@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import ClassVar, Self
 
+from punt_vox.voxd.voice_call.plain_text import PlainText
+
 __all__ = ["HandoffNote", "NoteFields", "NoteKind"]
 
 
@@ -52,6 +54,7 @@ class NoteFields:
         text = arguments.get("text")
         if not isinstance(text, str) or not text.strip():
             raise ValueError("text must be a non-empty string")
+        PlainText(text.strip()).require("text")
         if len(text) > cls.TEXT_CHARS:
             raise ValueError(
                 f"text is {len(text)} characters; the limit is {cls.TEXT_CHARS}"
@@ -90,7 +93,7 @@ class NoteFields:
             return None
         if not isinstance(value, str):
             raise ValueError(f"{field} must be a string")
-        return value
+        return PlainText(value).require(field)
 
     @staticmethod
     def _optional_number(arguments: dict[str, object]) -> int | None:

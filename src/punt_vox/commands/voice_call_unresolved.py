@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Self, final
 
+from punt_vox.commands.voice_call_wire_line import WireLine
+
 __all__ = ["UnresolvedItem"]
 
 
@@ -31,16 +33,17 @@ class UnresolvedItem:
         question = self._item.get("question")
         head = "handoff unresolved"
         if question is not None:
-            head = f"{head} {question}"
+            head = f"{head} {WireLine.of(question)}"
         return f"{head} ({self._label()}): {self._words()}"
 
     def _label(self) -> str:
         why = self._item.get("why", "open")
         kind = self._item.get("kind")
-        return f"{why} {kind}" if why == "unconfirmed" and kind else str(why)
+        label = f"{why} {kind}" if why == "unconfirmed" and kind else why
+        return WireLine.of(label)
 
-    def _words(self) -> object:
+    def _words(self) -> str:
         # An unconfirmed note's words are all there is: it has no brief ask.
         if self._item.get("question") is None or self._item.get("why") == "unconfirmed":
-            return self._item.get("text", "")
-        return self._item.get("ask", "")
+            return WireLine.of(self._item.get("text", ""))
+        return WireLine.of(self._item.get("ask", ""))

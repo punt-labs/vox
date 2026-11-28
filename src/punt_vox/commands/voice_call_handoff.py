@@ -6,6 +6,7 @@ from typing import Self, cast, final
 
 from punt_vox.client_errors import VoxdProtocolError
 from punt_vox.commands.voice_call_unresolved import UnresolvedItem
+from punt_vox.commands.voice_call_wire_line import WireLine
 
 __all__ = ["HandoffView"]
 
@@ -53,8 +54,13 @@ class HandoffView:
             return [self._unsealed(call_id, running=running)]
         found = [self._status_line()]
         found.extend(self._answer(a) for a in self._items("answers"))
-        found.extend(f"handoff decision: {t}" for t in self._texts("decisions"))
-        found.extend(f"handoff instruction: {t}" for t in self._texts("instructions"))
+        found.extend(
+            f"handoff decision: {WireLine.of(t)}" for t in self._texts("decisions")
+        )
+        found.extend(
+            f"handoff instruction: {WireLine.of(t)}"
+            for t in self._texts("instructions")
+        )
         found.extend(UnresolvedItem(u).line() for u in self._items("unresolved"))
         return found
 
@@ -69,14 +75,17 @@ class HandoffView:
     def _status_line(self) -> str:
         reason = self._wire.get("partial_reason")
         status = self._wire["status"]
-        return f"handoff: {status} ({reason})" if reason else f"handoff: {status}"
+        return (
+            f"handoff: {status} ({WireLine.of(reason)})"
+            if reason
+            else f"handoff: {status}"
+        )
 
     @staticmethod
     def _answer(item: dict[str, object]) -> str:
-        choice = f" [{item['choice']}]" if item.get("choice") else ""
-        return (
-            f"handoff answer {item.get('question', '?')}{choice} {item.get('said', '')}"
-        )
+        choice = f" [{WireLine.of(item['choice'])}]" if item.get("choice") else ""
+        question = WireLine.of(item.get("question", "?"))
+        return f"handoff answer {question}{choice} {WireLine.of(item.get('said', ''))}"
 
     def _texts(self, key: str) -> list[str]:
         return [str(t) for t in self._entries(key)]

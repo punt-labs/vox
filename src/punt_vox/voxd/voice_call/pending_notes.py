@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Self, final
 
+from punt_vox.voxd.voice_call.plain_text import PlainText
+
 __all__ = ["PendingNotes"]
 
 
@@ -54,9 +56,13 @@ class PendingNotes:
             parameters.get("kind"),
             parameters.get("question"),
         )
+        # A pending note was not read as a note yet, so its text is the agent's
+        # raw string: it is one line before it reaches the file or the session.
         return {
             "why": "unconfirmed",
-            "kind": kind if isinstance(kind, str) else None,
-            "text": text if isinstance(text, str) else "",
-            "question": question if isinstance(question, str) else None,
+            "kind": PlainText(kind).one_line() if isinstance(kind, str) else None,
+            "text": PlainText(text).one_line() if isinstance(text, str) else "",
+            "question": (
+                PlainText(question).one_line() if isinstance(question, str) else None
+            ),
         }
