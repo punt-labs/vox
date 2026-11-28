@@ -33,9 +33,17 @@ class CallStartup:
         self._follower = follower
         return self
 
-    def start(self, fields: dict[str, object]) -> None:
-        """Dial with the caller's input and echo protection options."""
+    def start(self, fields: dict[str, object], notice: str = "") -> None:
+        """Dial with the caller's input and echo protection options.
+
+        The call's ID is printed first, before voxd is asked, so a session that
+        is closed or interrupted still knows the call it can ask about; *notice*
+        follows it.
+        """
         call_id = uuid4().hex
+        typer.echo(f"call: {call_id}")
+        if notice:
+            typer.echo(notice)
         try:
             started = self._begin({**fields, "call_id": call_id})
         except KeyboardInterrupt:
