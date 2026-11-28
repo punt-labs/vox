@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import ClassVar, final
 
 from punt_vox.voxd.voice_agent.contracts import ClientTool
-from punt_vox.voxd.voice_call.handoff_tool import HandoffTool
+from punt_vox.voxd.voice_call.handoff_tool_spec import HandoffToolSpec
 from punt_vox.voxd.voice_call.lookup.tools import PROVIDER_DEADLINE_S
 
 __all__ = ["ToolCatalog"]
@@ -128,5 +128,5 @@ class ToolCatalog:
             ),
             response_timeout_secs=PROVIDER_DEADLINE_S,
         ),
-        HandoffTool.TOOL,
+        HandoffToolSpec.TOOL,
     )

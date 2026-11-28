@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, ClassVar, Final, Self, final
+from typing import TYPE_CHECKING, Final, Self, final
 
-from punt_vox.voxd.voice_agent.contracts import ClientTool
-from punt_vox.voxd.voice_call.handoff_note import NoteFields, NoteKind
+from punt_vox.voxd.voice_call.handoff_note import NoteFields
+from punt_vox.voxd.voice_call.handoff_tool_spec import HandoffToolSpec
 from punt_vox.voxd.voice_call.result_cache import ToolResultCache
 
 if TYPE_CHECKING:
@@ -15,55 +15,12 @@ if TYPE_CHECKING:
 
 __all__ = ["HandoffTool"]
 
-_NAME: Final = "note_handoff"
 _NONE: Final = "there are no notes to take on this call"
 
 
 @final
 class HandoffTool:
     """Run ``note_handoff`` against a call's handoff, or refuse on an unbriefed call."""
-
-    NAME: ClassVar[str] = _NAME
-    TOOL: ClassVar[ClientTool] = ClientTool(
-        _NAME,
-        "Record one thing the person said on a call started from a coding "
-        "session: an answer to one of its questions, a decision, an instruction, "
-        "or a point left open. Use the person's own words.",
-        {
-            "type": "object",
-            "properties": {
-                "kind": {
-                    "type": "string",
-                    "enum": [kind.value for kind in NoteKind],
-                    "description": "answer, decision, instruction or open",
-                },
-                "text": {
-                    "type": "string",
-                    "description": (
-                        "The person's words, or one faithful sentence "
-                        f"(at most {NoteFields.TEXT_CHARS} characters)"
-                    ),
-                },
-                "question": {
-                    "type": "string",
-                    "description": (
-                        "The id of the question: required for an answer, "
-                        "optional for open (a postponed question)"
-                    ),
-                },
-                "choice": {
-                    "type": "string",
-                    "description": "The offered option id, when the answer picks one",
-                },
-                "supersedes": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "description": "The note number the person has now changed",
-                },
-            },
-            "required": ["kind", "text"],
-        },
-    )
 
     __slots__ = ("_handoff",)
     _handoff: Handoff | None  # None: an unbriefed call, which takes no notes.
@@ -84,18 +41,25 @@ class HandoffTool:
         self._require().validate(NoteFields.read(arguments))
 
     async def record(self, arguments: dict[str, object]) -> object:
-        """Record the note and return its number."""
-        note = self._require().record(NoteFields.read(arguments))
+        """Record the note, take it out of pending, and return its number.
+
+        Recording settles the note here, not only when the answer returns: a
+        hang-up cancels the caller waiting on the answer while the record still
+        completes, and a recorded note must not be sealed as unconfirmed too.
+        """
+        handoff = self._require()
+        note = handoff.record(NoteFields.read(arguments))
+        handoff.settle(self._key(arguments), held=False)
         return {"status": "recorded", "note": note.number}
 
     def arrived(self, name: str, arguments: dict[str, object]) -> None:
         """Note, before anything answers it, that the agent sent a note."""
-        if name == _NAME and self._handoff is not None:
+        if name == HandoffToolSpec.NAME and self._handoff is not None:
             self._handoff.receive(self._key(arguments), arguments)
 
     def settled(self, name: str, arguments: dict[str, object], result: str) -> None:
         """Forget a note's arrival once answered, unless the answer holds it."""
-        if name == _NAME and self._handoff is not None:
+        if name == HandoffToolSpec.NAME and self._handoff is not None:
             held = json.loads(result).get("status") == "awaiting_confirmation"
             self._handoff.settle(self._key(arguments), held=held)
 
@@ -120,7 +84,7 @@ class HandoffTool:
 
     @staticmethod
     def _key(arguments: dict[str, object]) -> str:
-        return ToolResultCache.key(_NAME, arguments)
+        return ToolResultCache.key(HandoffToolSpec.NAME, arguments)
 
     def _require(self) -> Handoff:
         if self._handoff is None:

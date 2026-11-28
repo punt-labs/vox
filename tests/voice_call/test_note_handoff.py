@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import TYPE_CHECKING, cast
 
@@ -306,3 +307,48 @@ async def test_a_replayed_note_never_re_enters_pending_so_the_seal_has_no_unconf
     handoff.seal(CallOutcome("ended", None, 0, CallEnd.AGENT))
     assert "unconfirmed" not in [u["why"] for u in _unresolved(handoff)]
     assert handoff.wire()["status"] == "complete"
+
+
+async def test_a_note_recorded_as_the_call_is_cut_is_not_unconfirmed(
+    tmp_path: Path,
+) -> None:
+    tools, handoff, _ = _briefed(tmp_path)
+    notes = HandoffTool(handoff)
+    notes.arrived("note_handoff", _OPEN)
+    task = asyncio.create_task(tools.answer("note_handoff", _OPEN))
+    await asyncio.sleep(0)  # The answer task reaches its first suspension.
+    task.cancel()  # The hang-up cancels the listener, not the shielded record.
+    await asyncio.gather(task, return_exceptions=True)
+    await asyncio.sleep(0.05)  # The shielded execution finishes.
+    handoff.seal(CallOutcome("ended", None, 0, CallEnd.AGENT))
+    assert "unconfirmed" not in [u["why"] for u in _unresolved(handoff)]
+
+
+async def test_a_confirmed_note_whose_reply_was_cut_is_recorded_not_unconfirmed(
+    tmp_path: Path,
+) -> None:
+    tools, handoff, _ = _briefed(tmp_path)
+    notes = HandoffTool(handoff)
+    notes.arrived("note_handoff", _ANSWER)
+    held, _ = await tools.answer("note_handoff", _ANSWER)
+    await _yes(tools, held)
+    task = asyncio.create_task(tools.answer("note_handoff", _ANSWER))
+    await asyncio.sleep(0)
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    await asyncio.sleep(0.05)
+    handoff.seal(CallOutcome("ended", None, 0, CallEnd.AGENT))
+    assert "unconfirmed" not in [u["why"] for u in _unresolved(handoff)]
+    assert len(_answers(handoff)) == 1
+
+
+async def test_a_held_note_whose_confirming_call_is_cut_stays_unconfirmed(
+    tmp_path: Path,
+) -> None:
+    tools, handoff, _ = _briefed(tmp_path)
+    HandoffTool(handoff).arrived("note_handoff", _ANSWER)
+    await tools.answer("note_handoff", _ANSWER)  # Held: the yes never comes.
+    handoff.seal(CallOutcome("ended", None, 0, CallEnd.CALLER))
+    unconfirmed = [u for u in _unresolved(handoff) if u["why"] == "unconfirmed"]
+    assert [u["text"] for u in unconfirmed] == ["Postgres, for the importer"]
+    assert _answers(handoff) == []
