@@ -98,6 +98,10 @@ after you hang up and use their harness's existing permissions.
    Delete the brief file if you can. Report what happened in two or three
    sentences. If the command exited with an error instead (`Call
    unavailable`, `error:`), report the error from its output.
+   A briefed call whose output has no `handoff` block, or that says `voxd did
+   not accept the brief; restart voxd`, is a failure, not a call without
+   answers: the daemon ignored the brief. Tell the human to restart voxd
+   (`vox daemon restart`) and place the call again.
 
 ### Read the handoff
 

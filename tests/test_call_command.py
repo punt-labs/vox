@@ -93,3 +93,10 @@ def test_the_command_example_names_the_per_session_file() -> None:
     assert commands, "no example command passes --brief"
     for block in commands:
         assert "~/.punt-labs/vox/briefs/brief-<token>.json" in block, block
+
+
+def test_a_briefed_call_with_no_handoff_is_a_failure_to_report() -> None:
+    body = " ".join(_body().split())
+    assert "voxd did not accept the brief" in body
+    assert "restart voxd" in body
+    assert "failure" in body
