@@ -7,6 +7,7 @@ from typing import ClassVar, Literal, Self, final
 from punt_vox.client_errors import VoxdProtocolError
 from punt_vox.commands.voice_call_status import CallStatusView
 from punt_vox.daemon_control import DaemonControl
+from punt_vox.voxd.voice_call.tool_catalog import ToolCatalog
 
 __all__ = ["CallControl"]
 
@@ -29,12 +30,13 @@ class CallControl:
         "stop_scoped": 30.0,
     }
 
-    # Teardown deletes the agent and the eight catalog tools of the current
+    # Teardown deletes the agent and every catalog tool of the current
     # registration and of one replaced one, serially. Each delete is an
     # ownership read then a delete, each up to the provider's 10 s limit:
-    # 2 generations x 9 resources x 2 requests x 10 s, plus a minute for
-    # locking and I/O, so a slow batch still returns the ids it refused.
-    _TEARDOWN_S: ClassVar[float] = 2 * 9 * 2 * 10.0 + 60.0
+    # 2 generations x (the agent and each tool) x 2 requests x 10 s, plus a
+    # minute for locking and I/O, so a slow batch still returns the ids it
+    # refused.
+    _TEARDOWN_S: ClassVar[float] = 2 * (1 + len(ToolCatalog.TOOLS)) * 2 * 10.0 + 60.0
 
     def __new__(cls) -> Self:
         """Bind the call RPC family."""
@@ -58,9 +60,7 @@ class CallControl:
             ) from exc
         view = CallStatusView(result)
         if view.state != "idle" and not view.call_id:
-            raise VoxdProtocolError(
-                "Missing call ID in voxd status; upgrade or restart voxd"
-            )
+            raise VoxdProtocolError("Missing call ID in voxd status; restart voxd")
         return view
 
     async def status_snapshot(self) -> object:

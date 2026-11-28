@@ -1,7 +1,7 @@
 ---
 notify: "y"
-speak: "n"
-voice: "adam"
+speak: "y"
+voice: "eric"
 provider: "elevenlabs"
 model: "eleven_v3"
 ---
