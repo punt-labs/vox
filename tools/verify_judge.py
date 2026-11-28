@@ -13,7 +13,14 @@ from typing import TYPE_CHECKING, Final, Literal, Self, cast, final
 if TYPE_CHECKING:
     from verify_workers import Cleanup
 
-__all__ = ["STATUS_ASKED", "TIMEOUT_EXIT", "Judge", "Verdict", "is_final"]
+__all__ = [
+    "STATUS_ASKED",
+    "TIMEOUT_EXIT",
+    "HandoffJudge",
+    "Judge",
+    "Verdict",
+    "is_final",
+]
 
 _OLD_OPENER: Final = re.compile(r"start,? steer,? check,? and stop coding", re.I)
 _NAG: Final = re.compile(r"are you (still )?there|still there", re.I)
@@ -364,3 +371,143 @@ class Judge:
         if not self._ended:
             return Verdict("clean end", "FAIL", "the report names no end of the call")
         return Verdict("clean end", "PASS", "ended without a warning")
+
+
+@final
+class HandoffJudge:
+    """Judge the report of a briefed call: did its handoff come back, and right?
+
+    ``complete`` expects the person's answer to be noted and the agent to end the
+    call; ``partial`` expects a call cut before any answer to say so and to
+    list the question as not discussed. Only a real agent proves that the
+    brief reached it, that it asked and that it called ``note_handoff``.
+    """
+
+    __slots__ = (
+        "_agent",
+        "_kind",
+        "_lines",
+        "_marker",
+        "_question",
+        "_topic",
+        "_trace",
+    )
+    _kind: Literal["complete", "partial"]
+    _lines: list[str]
+    _agent: list[str]
+    _topic: str  # The words the agent must say to show it has the brief.
+    _question: str  # The id of the brief's question.
+    _marker: str  # Text only the brief holds: it must not reach the trace.
+    _trace: list[dict[str, object]] | None  # None: no trace was read.
+
+    def __new__(
+        cls,
+        report: str,
+        kind: Literal["complete", "partial"],
+        *,
+        topic: str,
+        question: str,
+        marker: str,
+        trace: list[dict[str, object]] | None,
+    ) -> Self:
+        """Bind the end-of-call report and what the brief held."""
+        self = super().__new__(cls)
+        self._kind, self._lines = kind, report.splitlines()
+        self._topic, self._question, self._marker = topic, question, marker
+        self._trace = trace
+        self._agent = [
+            x[len("agent: ") :] for x in self._lines if x.startswith("agent: ")
+        ]
+        return self
+
+    def verdicts(self) -> list[Verdict]:
+        """Return the expectations of this scenario, in order."""
+        if self._kind == "partial":
+            return [self._partial(), self._unresolved(), self._ended()]
+        return [
+            self._names_the_topic(),
+            self._noted(),
+            self._sealed_complete(),
+            self._answer(),
+            self._no_worker(),
+            self._ended_by_agent(),
+            self._brief_not_traced(),
+        ]
+
+    def _has(self, prefix: str) -> list[str]:
+        return [x for x in self._lines if x.startswith(prefix)]
+
+    def _names_the_topic(self) -> Verdict:
+        name = "topic"
+        said = " ".join(self._agent[:2]).lower()
+        if self._topic.lower() in said:
+            return Verdict(name, "PASS", "the agent named the topic from the brief")
+        return Verdict(name, "FAIL", f"the agent never named {self._topic!r}: {said!r}")
+
+    def _noted(self) -> Verdict:
+        name = "note"
+        calls = self._has("tool: note_handoff(")
+        if not calls:
+            return Verdict(name, "FAIL", "note_handoff was never called")
+        if not any(c.endswith("-> ok") for c in calls):
+            return Verdict(name, "FAIL", f"note_handoff never succeeded: {calls}")
+        return Verdict(name, "PASS", f"{len(calls)} note_handoff call(s)")
+
+    def _sealed_complete(self) -> Verdict:
+        name = "handoff complete"
+        if "handoff: complete" in self._lines:
+            return Verdict(name, "PASS", "handoff: complete")
+        found = self._has("handoff")
+        return Verdict(name, "FAIL", f"no 'handoff: complete' line: {found}")
+
+    def _answer(self) -> Verdict:
+        name = "answer"
+        want = f"handoff answer {self._question} [B] "
+        found = [x for x in self._lines if x.startswith(want)]
+        if found:
+            return Verdict(name, "PASS", found[0])
+        return Verdict(name, "FAIL", f"no {want!r} line: {self._has('handoff answer')}")
+
+    def _no_worker(self) -> Verdict:
+        started = self._has("tool: start_worker(")
+        if started:
+            return Verdict(
+                "no worker", "FAIL", f"a clarification call delegated: {started}"
+            )
+        return Verdict("no worker", "PASS", "no start_worker call")
+
+    def _ended_by_agent(self) -> Verdict:
+        if "ended by agent" in self._lines:
+            return Verdict("ended by agent", "PASS", "ended by agent")
+        return Verdict("ended by agent", "FAIL", f"{self._has('ended by')!r}")
+
+    def _brief_not_traced(self) -> Verdict:
+        name = "brief not in trace"
+        if self._trace is None:
+            return Verdict(name, "FAIL", "no trace to check the brief is absent from")
+        if self._marker in repr(self._trace):
+            return Verdict(name, "FAIL", "the brief's background is in the trace")
+        return Verdict(name, "PASS", "the brief's background is not in the trace")
+
+    def _partial(self) -> Verdict:
+        name = "handoff partial"
+        found = [x for x in self._lines if x.startswith("handoff: partial (")]
+        if found and not found[0].endswith("()"):
+            return Verdict(name, "PASS", found[0])
+        return Verdict(
+            name, "FAIL", f"no 'handoff: partial (reason)': {self._has('handoff')}"
+        )
+
+    def _unresolved(self) -> Verdict:
+        name = "unresolved"
+        want = f"handoff unresolved {self._question} (not discussed)"
+        if any(x.startswith(want) for x in self._lines):
+            return Verdict(name, "PASS", want)
+        return Verdict(name, "FAIL", f"no {want!r}: {self._has('handoff unresolved')}")
+
+    def _ended(self) -> Verdict:
+        if any(x.startswith(_FINAL_STATES) for x in self._lines[:1]) or self._has(
+            "ended by"
+        ):
+            return Verdict("ended", "PASS", "the call ended")
+        return Verdict("ended", "FAIL", "the report names no end of the call")
