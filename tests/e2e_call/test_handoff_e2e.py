@@ -310,6 +310,7 @@ async def _crash_scenario(
     env: dict[str, str], script: Path, brief: Path
 ) -> dict[str, object]:
     held_open = (*_FIRST_ANSWER, WaitForLogLine(_log_path(env), "never logged"))
+    read: list[dict[str, object]] = []  # Filled before the fixture's own assert.
     async with FakeConvAIAgent(held_open) as agent:
         with FakeConvAIRest(agent.signed_url) as rest:
             env = {**env, "VOX_CONVAI_BASE_URL": rest.base_url}
@@ -320,10 +321,12 @@ async def _crash_scenario(
                 ),
                 _daemon(env) as voxd,
             ):
-                document = await asyncio.to_thread(
-                    _kill_voxd_mid_call, env, script, brief, voxd
+                read.append(
+                    await asyncio.to_thread(
+                        _kill_voxd_mid_call, env, script, brief, voxd
+                    )
                 )
-    return document
+    return read[0]
 
 
 def test_a_daemon_killed_mid_call_leaves_the_notes_in_the_handoff_file(
