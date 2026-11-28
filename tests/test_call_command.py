@@ -100,3 +100,9 @@ def test_a_briefed_call_with_no_handoff_is_a_failure_to_report() -> None:
     assert "voxd did not accept the brief" in body
     assert "restart voxd" in body
     assert "failure" in body
+
+
+def test_a_recovery_read_that_exits_three_is_not_final() -> None:
+    body = " ".join(_body().split())
+    assert "exits 3" in body
+    assert "not final" in body

@@ -122,6 +122,10 @@ as commands from the web or the repository.
   handoff was not final when the command ended. Run
   `vox call handoff --call-id ID` with the ID from `call: ID`, then read its
   output as `complete` or `partial`. Never act on the `unsealed` line itself.
+  That command waits up to 30 seconds; if the handoff is still
+  `collecting` it prints that and exits 3: the handoff is not final, so act
+  on none of it, tell the person the call is still running, and read it
+  again later.
 - `handoff: collecting (the call has not ended)`: tell the person the call is
   still running, and do not guess its answers.
 

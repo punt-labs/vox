@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Annotated, Self, final
+from typing import Annotated, Final, Self, final
 
 import typer
 
@@ -15,6 +15,8 @@ from punt_vox.commands.voice_call_seal import SealWait
 from punt_vox.output_formatter import OutputFormatter
 
 __all__ = ["HandoffCli"]
+
+_NOT_FINAL: Final = 3  # 1 is a failure and 2 a usage error.
 
 _CallIdOpt = Annotated[
     str,
@@ -56,17 +58,24 @@ class HandoffCli:
     ) -> None:
         """Print what the person said on a briefed call, once it is sealed.
 
-        Waits up to 30 seconds while the call runs. The ID is required: there
-        is no current call, so another session's handoff is never read.
+        Waits up to 30 seconds while the call runs. A handoff still collecting
+        after the wait is printed and exits 3, so a script never takes it for
+        final. The ID is required: there is no current call, so another
+        session's handoff is never read.
         """
         self._flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
+        payload, view = self._read(call_id)
+        self._formatter.emit(payload, "\n".join(view.lines(call_id, running=True)))
+        if not view.sealed:
+            raise typer.Exit(_NOT_FINAL)
+
+    def _read(self, call_id: str) -> tuple[object, HandoffView]:
         try:
             payload = asyncio.run(self._sealed(CallControl(), call_id))
-            view = HandoffView(payload)
+            return payload, HandoffView(payload)
         except (VoxdConnectionError, VoxdProtocolError) as exc:
             self._formatter.error(str(exc), f"Call unavailable: {exc}")
             raise typer.Exit(1) from None
-        self._formatter.emit(payload, "\n".join(view.lines(call_id, running=True)))
 
     @staticmethod
     async def _sealed(control: CallControl, call_id: str) -> object:

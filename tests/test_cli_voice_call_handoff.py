@@ -142,9 +142,21 @@ def test_the_handoff_verb_waits_for_a_running_call_to_seal() -> None:
 def test_the_handoff_verb_gives_up_after_thirty_seconds_and_says_so() -> None:
     voxd = _Voxd(_COLLECTING)
     result = _run(voxd, "handoff", "--call-id", "abc")
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == 3, result.output
     assert result.output.strip() == "handoff: collecting (the call has not ended)"
     assert 30.0 / 0.5 <= voxd.count("handoff") <= 30.0 / 0.5 + 1
+
+
+def test_a_handoff_still_collecting_after_the_wait_is_json_with_its_own_exit() -> None:
+    result = _run(_Voxd(_COLLECTING), "handoff", "--call-id", "abc", "--json")
+    assert result.exit_code == 3, result.output
+    assert json.loads(result.output) == _COLLECTING
+
+
+def test_a_partial_handoff_is_final_and_exits_zero() -> None:
+    partial = {**_SEALED, "status": "partial", "partial_reason": "hung up"}
+    result = _run(_Voxd(partial), "handoff", "--call-id", "abc")
+    assert result.exit_code == 0, result.output
 
 
 def test_the_handoff_verb_needs_the_call_id() -> None:
