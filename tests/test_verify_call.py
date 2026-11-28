@@ -1534,7 +1534,6 @@ def _handoff(
     judge = verify_judge.HandoffJudge(
         report,
         kind,
-        topic=verify_script.HANDOFF_TOPIC,
         question=verify_script.HANDOFF_QUESTION,
         marker=verify_script.HANDOFF_MARKER,
         trace=[] if trace is None else trace,
@@ -1555,7 +1554,13 @@ def test_a_partial_handoff_report_passes_every_expectation() -> None:
 @pytest.mark.parametrize(
     ("break_it", "failed"),
     [
-        (("harbor ferry timetable", "something else"), "topic"),
+        (
+            (
+                "agent: Which ferry should the timetable list first?",
+                "agent: What would you like to talk about?",
+            ),
+            "topic",
+        ),
         (("tool: note_handoff({}) -> ok", "tool: x({}) -> ok"), "note"),
         (("handoff: complete", "handoff: partial (x)"), "handoff complete"),
         (("[B]", "[A]"), "answer"),
@@ -1571,6 +1576,16 @@ def test_each_complete_handoff_expectation_fails_on_its_own_fault(
     assert verdicts[failed] == "FAIL", verdicts
 
 
+def test_the_openers_topic_alone_does_not_show_the_brief_reached_the_agent() -> None:
+    """Voxd speaks the opener itself, so only a later turn proves the agent has it."""
+    report = _HANDOFF_COMPLETE.replace(
+        "agent: Which ferry should the timetable list first?",
+        "agent: What would you like to talk about?",
+    )
+    assert "the harbor ferry timetable" in report
+    assert _handoff(report, "complete")["topic"] == "FAIL"
+
+
 def test_a_brief_found_in_the_trace_fails_the_complete_handoff() -> None:
     leaked: list[dict[str, object]] = [
         {"detail": {"text": f"x {verify_script.HANDOFF_MARKER} y"}}
@@ -1584,7 +1599,6 @@ def test_a_missing_trace_cannot_prove_the_brief_stayed_out_of_it() -> None:
     judge = verify_judge.HandoffJudge(
         _HANDOFF_COMPLETE,
         "complete",
-        topic=verify_script.HANDOFF_TOPIC,
         question=verify_script.HANDOFF_QUESTION,
         marker=verify_script.HANDOFF_MARKER,
         trace=None,

@@ -25,7 +25,6 @@ from verify_judge import TIMEOUT_EXIT, HandoffJudge, Judge, is_final
 from verify_script import (
     HANDOFF_MARKER,
     HANDOFF_QUESTION,
-    HANDOFF_TOPIC,
     PCM_BYTES_PER_S,
     Scenario,
     Turn,
@@ -521,7 +520,6 @@ def _run_handoff(scenario: Scenario) -> int:
     verdicts = HandoffJudge(
         report,
         "partial" if scenario.name == "partial" else "complete",
-        topic=HANDOFF_TOPIC,
         question=HANDOFF_QUESTION,
         marker=HANDOFF_MARKER,
         trace=None if loaded is None else loaded.rows,

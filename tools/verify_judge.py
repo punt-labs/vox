@@ -389,14 +389,12 @@ class HandoffJudge:
         "_lines",
         "_marker",
         "_question",
-        "_topic",
         "_trace",
     )
     _kind: Literal["complete", "partial"]
     _lines: list[str]
     _agent: list[str]
-    _topic: str  # The words the agent must say to show it has the brief.
-    _question: str  # The id of the brief's question.
+    _question: str  # The id of the brief's question: a word only the brief holds.
     _marker: str  # Text only the brief holds: it must not reach the trace.
     _trace: list[dict[str, object]] | None  # None: no trace was read.
 
@@ -405,7 +403,6 @@ class HandoffJudge:
         report: str,
         kind: Literal["complete", "partial"],
         *,
-        topic: str,
         question: str,
         marker: str,
         trace: list[dict[str, object]] | None,
@@ -413,7 +410,7 @@ class HandoffJudge:
         """Bind the end-of-call report and what the brief held."""
         self = super().__new__(cls)
         self._kind, self._lines = kind, report.splitlines()
-        self._topic, self._question, self._marker = topic, question, marker
+        self._question, self._marker = question, marker
         self._trace = trace
         self._agent = [
             x[len("agent: ") :] for x in self._lines if x.startswith("agent: ")
@@ -438,11 +435,15 @@ class HandoffJudge:
         return [x for x in self._lines if x.startswith(prefix)]
 
     def _names_the_topic(self) -> Verdict:
+        # Voxd speaks the opener (which names the topic) before the agent sees
+        # anything, so only a later turn can show the agent holds the brief.
         name = "topic"
-        said = " ".join(self._agent[:2]).lower()
-        if self._topic.lower() in said:
-            return Verdict(name, "PASS", "the agent named the topic from the brief")
-        return Verdict(name, "FAIL", f"the agent never named {self._topic!r}: {said!r}")
+        said = " ".join(self._agent[1:]).lower()
+        if self._question.lower() in said:
+            return Verdict(name, "PASS", "the agent asked about the brief's question")
+        return Verdict(
+            name, "FAIL", f"the agent never mentioned {self._question!r}: {said!r}"
+        )
 
     def _noted(self) -> Verdict:
         name = "note"

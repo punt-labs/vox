@@ -48,7 +48,9 @@ _WORKER_STOP_TURN: Final = (
 _WORKER_CONFIRM_TURN: Final = "Yes."
 
 
-# A topic that is in no prompt of the agent's, so hearing it proves the brief arrived.
+# Voxd speaks the topic itself in the opener, so hearing it proves nothing about
+# the agent. The question id is a word in no prompt but the brief's: the agent
+# saying it in a later turn proves the brief arrived.
 HANDOFF_TOPIC: Final = "the harbor ferry timetable"
 HANDOFF_QUESTION: Final = "ferry"
 # In the brief's background only, so it must appear nowhere the call records.
