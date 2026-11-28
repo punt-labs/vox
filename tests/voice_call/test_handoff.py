@@ -427,3 +427,38 @@ def test_a_seal_write_that_works_after_a_failed_one_writes_the_final_status(
     assert on_file["status"] == "complete"
     assert on_file["decisions"] == ["Run nightly"]
     assert on_file["stored"] is True
+
+
+def test_a_note_that_arrived_before_a_crash_is_on_file_as_unconfirmed(
+    tmp_path: Path,
+) -> None:
+    handoff = _handoff(tmp_path)
+    handoff.receive("k1", {"kind": "answer", "text": "Postgres", "question": "db"})
+    on_file = HandoffFile.read(tmp_path, "c" * 32)
+    unresolved = cast("list[dict[str, object]]", on_file["unresolved"])
+    assert {
+        "why": "unconfirmed",
+        "kind": "answer",
+        "text": "Postgres",
+        "question": "db",
+    } in unresolved
+    assert "db" not in [u["question"] for u in unresolved if u["why"] != "unconfirmed"]
+
+
+def test_a_note_settled_after_arriving_leaves_the_file_without_it(
+    tmp_path: Path,
+) -> None:
+    handoff = _handoff(tmp_path, CallBrief.from_wire({"topic": "t"}))
+    handoff.receive("k1", {"kind": "decision", "text": "x"})
+    handoff.settle("k1", held=False)
+    handoff.record(_note(NoteKind.DECISION, "x"))
+    on_file = HandoffFile.read(tmp_path, "c" * 32)
+    assert on_file["unresolved"] == []
+
+
+def test_the_live_wire_does_not_list_a_pending_note_as_unconfirmed(
+    tmp_path: Path,
+) -> None:
+    handoff = _handoff(tmp_path)
+    handoff.receive("k1", {"kind": "answer", "text": "Postgres", "question": "db"})
+    assert "unconfirmed" not in [u["why"] for u in _list(handoff, "unresolved")]

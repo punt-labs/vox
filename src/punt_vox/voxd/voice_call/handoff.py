@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal, Self, final
+from typing import TYPE_CHECKING, Literal, Self, cast, final
 
 from punt_vox.voxd.voice_call.handoff_report import HandoffReport
 from punt_vox.voxd.voice_call.handoff_writer import HandoffWriter
@@ -74,6 +74,7 @@ class Handoff:
         """Note that the agent sent a note, before anything answers it."""
         if self._phase == "collecting":
             self._pending.add(key, parameters)
+            self._persist()
 
     def settle(self, key: str, *, held: bool) -> None:
         """Forget a received note once it was answered, unless it waits for a yes."""
@@ -142,4 +143,8 @@ class Handoff:
 
     def _persist(self) -> None:
         """Rewrite the private file; losing it never costs the call a note."""
-        self._writer.write(self.wire())
+        wire = self.wire()
+        # A crash before the answer leaves the file as the only trace of a
+        # note that has not been recorded yet.
+        unresolved = [*cast("list[object]", wire["unresolved"]), *self._pending.items()]
+        self._writer.write({**wire, "unresolved": unresolved})

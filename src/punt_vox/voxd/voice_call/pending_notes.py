@@ -37,9 +37,13 @@ class PendingNotes:
         """Forget a held note the person said no to."""
         self._notes.pop(key, None)
 
+    def items(self) -> list[dict[str, object]]:
+        """Return every pending note as an unconfirmed item, keeping them."""
+        return [self._item(parameters) for parameters in self._notes.values()]
+
     def drain(self) -> list[dict[str, object]]:
         """Return every pending note as an unconfirmed item, and forget them."""
-        items = [self._item(parameters) for parameters in self._notes.values()]
+        items = self.items()
         self._notes.clear()
         return items
 
