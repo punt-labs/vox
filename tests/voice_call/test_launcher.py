@@ -534,7 +534,7 @@ class TestTaskFailure:
             "Call task ended with RuntimeError: hold music player is not installed "
             "at <path>"
         )
-        assert lines == [("punt_vox.voxd.voice_call.launcher", ended)]
+        assert lines == [("punt_vox.voxd.voice_call.call_task", ended)]
 
     async def test_a_failed_task_nobody_awaits_never_reports_an_unretrieved_exception(
         self, tmp_path: Path
@@ -751,7 +751,7 @@ class TestDepartureNotSaved:
         caplog: pytest.LogCaptureFixture,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        caplog.set_level(logging.WARNING, logger="punt_vox.voxd.voice_call.launcher")
+        caplog.set_level(logging.WARNING, logger="punt_vox.voxd.voice_call.call_task")
 
         def refuse(_brief: ReturnBrief, _reported: dict[str, int]) -> None:
             raise PermissionError(
@@ -769,7 +769,7 @@ class TestDepartureNotSaved:
         (line,) = [
             r.message
             for r in caplog.records
-            if r.name == "punt_vox.voxd.voice_call.launcher"
+            if r.name == "punt_vox.voxd.voice_call.call_task"
         ]
         assert "/Users" not in line
         assert line == (
@@ -872,3 +872,33 @@ class TestCancelBeforeFirstStep:
         await active.cancel()
         (trace,) = reserved
         assert trace.stream.closed
+
+
+class TestBriefRefusal:
+    async def test_a_malformed_brief_is_refused_before_any_work(
+        self, tmp_path: Path
+    ) -> None:
+        connector = _Connector()
+        launcher = _launcher(tmp_path, connector=connector)
+        msg: dict[str, object] = {
+            "type": "call_start",
+            "script": _script(tmp_path),
+            "brief": {"topic": "t", "questions": [{"id": "db"}]},
+        }
+        with pytest.raises(ValueError, match='brief: question "db" has no ask'):
+            await launcher.launch(uuid4(), msg)
+        assert connector.connections == []
+        assert [p.name for p in tmp_path.iterdir() if p.name != "turn.pcm"] == []
+
+    async def test_a_token_in_the_brief_is_refused_without_echoing_it(
+        self, tmp_path: Path
+    ) -> None:
+        secret = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2"
+        msg: dict[str, object] = {
+            "type": "call_start",
+            "script": _script(tmp_path),
+            "brief": {"topic": f"use {secret}"},
+        }
+        with pytest.raises(ValueError) as failure:
+            await _launcher(tmp_path).launch(uuid4(), msg)
+        assert secret not in str(failure.value)
