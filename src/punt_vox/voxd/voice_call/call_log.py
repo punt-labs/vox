@@ -79,6 +79,8 @@ class CallLog:
         tool = cls._tool_name(name)
         if answer.error is None:
             logger.info("Call tool %s: ok", tool)
+        elif name == "note_handoff":  # A refusal may quote the brief's asks.
+            logger.info("Call tool %s: error", tool)
         else:
             logger.info("Call tool %s: error %s", tool, LogText.reason(answer.error))
 

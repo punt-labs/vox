@@ -21,9 +21,9 @@ from punt_vox.voxd.voice_agent.fault import ConvAIError
 from punt_vox.voxd.voice_call.boss_tools import BossTools
 from punt_vox.voxd.voice_call.call_log import CallLog
 from punt_vox.voxd.voice_call.call_outcome import CallEnd, CallOutcome
+from punt_vox.voxd.voice_call.handoff_tool import HandoffTool
 from punt_vox.voxd.voice_call.progress import CallProgress
-from punt_vox.voxd.voice_call.tool_reply import ToolReply
-from punt_vox.voxd.voice_call.tool_trace import ToolTrace
+from punt_vox.voxd.voice_call.tool_call_runner import ToolCallRunner
 from punt_vox.voxd.voice_call.transcript import CallTranscript
 
 if TYPE_CHECKING:
@@ -63,18 +63,19 @@ class VoiceAgentCall:
         "_ended_by",
         "_error",
         "_hung_up_by",
+        "_note_taker",
         "_notes",
         "_opener",
         "_progress",
+        "_runner",
         "_speaker",
         "_state",
-        "_tool_calls",
         "_tools",
-        "_tools_answered",
         "_trace",
         "_transcript",
     )
     _tools: BossTools
+    _note_taker: HandoffTool
     _progress: CallProgress
     _audio: CallInput
     _speaker: AgentSpeaker
@@ -86,10 +87,9 @@ class VoiceAgentCall:
     _ended_by: CallEnd | None  # None until the call ended without failing.
     _connected: asyncio.Event
     _transcript: CallTranscript
-    _tool_calls: list[dict[str, object]]  # Every one the call made, for the report.
+    _runner: ToolCallRunner
     _hung_up_by: CallEnd | None  # Published as ended_by once the call is ended.
     _notes: list[str]  # Device losses that came after the call had failed.
-    _tools_answered: int  # Every one, for the end line; the history is capped.
 
     def __new__(
         cls,
@@ -100,10 +100,12 @@ class VoiceAgentCall:
         trace: EventTrace,
         opener: Opener,
         progress: ProgressEvents,
+        notes: HandoffTool | None = None,  # None: an unbriefed call takes no notes.
     ) -> Self:
         """Bind the call's tools, caller audio, speaker, trace and peer opener."""
         self = super().__new__(cls)
         self._tools, self._audio, self._speaker = tools, audio, speaker
+        self._note_taker = notes if notes is not None else HandoffTool(None)
         self._progress = CallProgress(progress, tools.guard.provenance)
         self._trace = trace
         self._opener = opener
@@ -111,7 +113,7 @@ class VoiceAgentCall:
         self._ended_by = None
         self._connected = asyncio.Event()
         self._transcript = CallTranscript()
-        self._tool_calls, self._tools_answered = [], 0
+        self._runner = ToolCallRunner(tools, trace)
         self._notes = []
         self._hung_up_by = None
         return self
@@ -222,6 +224,7 @@ class VoiceAgentCall:
             self._conversation_id = conv.metadata.conversation_id
             CallLog.live(self._conversation_id)
             self._state = "live"
+            self._note_taker.go_live()
             self._connected.set()
             async with asyncio.TaskGroup() as group:
                 group.create_task(self._pump(conv))
@@ -245,15 +248,25 @@ class VoiceAgentCall:
         self._state, self._ended_by = "ended", CallEnd.CALLER
         self._connected.set()
 
+    def seal_handoff(self) -> None:
+        """Seal the call's handoff once the call is final; unbriefed calls have none.
+
+        Raises:
+            ValueError: When the call has not ended or failed yet.
+        """
+        if self._state in {"connecting", "live"}:
+            raise ValueError("the call has not ended")
+        self._note_taker.seal(self.outcome())
+
     def outcome(self) -> CallOutcome:
         """Return the call's state, failure reason, tool call count and who ended it."""
         return CallOutcome(
-            self._state, self._error, self._tools_answered, self._ended_by
+            self._state, self._error, self._runner.answered, self._ended_by
         )
 
     def status(self) -> dict[str, object]:
         """Return the call's state, whole transcript and every tool call."""
-        return {
+        status: dict[str, object] = {
             "state": self._state,
             "conversation_id": self._conversation_id,
             "error": self._error,
@@ -261,8 +274,11 @@ class VoiceAgentCall:
             "ended_by": None if self._ended_by is None else self._ended_by.value,
             "replayed_tool_calls": self._tools.replayed,
             "transcript": self._transcript.turns(),
-            "tool_calls": list(self._tool_calls),
+            "tool_calls": self._runner.history(),
         }
+        if (handoff := self._note_taker.wire()) is not None:
+            status["handoff"] = handoff
+        return status
 
     async def _pump(self, conv: Conversation) -> None:
         async with self._until_closed("caller_audio"):
@@ -303,7 +319,10 @@ class VoiceAgentCall:
                     await self._speaker.interrupt(event_id)
                 case ClientToolCall() as call:
                     self._speaker.note_tool_call()
-                    group.create_task(self._answer(conv, call))
+                    # Before the answer task exists, so a hang-up that cancels
+                    # the task still finds the note it never recorded.
+                    self._note_taker.arrived(call.tool_name, call.parameters)
+                    group.create_task(self._runner.answer(conv, call))
                 case UserTranscript() as turn:
                     self._progress.activity()
                     self._transcript.record(turn)
@@ -330,30 +349,3 @@ class VoiceAgentCall:
             self._trace.record(
                 "note", "agent_end_call", {"tool_call_id": ack.tool_call_id}
             )
-
-    async def _answer(self, conv: Conversation, call: ClientToolCall) -> None:
-        result, is_error = await self._tools.answer(call.tool_name, call.parameters)
-        try:
-            answer = ToolReply.from_wire(result, is_error=is_error)
-        except ValueError as exc:  # JSONDecodeError included: the call survives.
-            CallLog.unreadable(call.tool_name, exc)
-            answer = ToolReply.failed("tool reply was unreadable")
-        CallLog.tool(call.tool_name, answer)
-        self._tool_calls.append(
-            {
-                "tool": call.tool_name,
-                "arguments": call.parameters
-                if BossTools.keeps_arguments(call.tool_name)
-                else {},
-                "error": answer.is_error,
-            }
-        )
-        self._tools_answered += 1
-        try:
-            if call.expects_response:
-                await conv.send_tool_result(
-                    call.tool_call_id, answer.result, is_error=answer.is_error
-                )
-        finally:
-            if not answer.is_error:
-                ToolTrace(self._trace).record(call, answer.result)

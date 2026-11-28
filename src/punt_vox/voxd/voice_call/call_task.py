@@ -74,6 +74,9 @@ class CallTask:
                 raise
             finally:
                 self._audio.close()
+                # The state is final here: after the play-out, after any
+                # failure, and after a cancel became an ended call.
+                self._call.seal_handoff()
 
     def finished(self, task: asyncio.Task[None]) -> None:
         """End what the task left unfinished, then close the trace.
@@ -100,6 +103,7 @@ class CallTask:
                     with CallLog(self._trace.path, self._call.outcome):
                         self._call.mark_ended()
                         self._audio.close()
+                        self._call.seal_handoff()
             elif (exc := task.exception()) is not None:
                 logger.warning("Call task ended with %s", LogText.failure(exc))
         finally:

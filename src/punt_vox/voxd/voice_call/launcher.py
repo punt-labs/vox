@@ -13,7 +13,6 @@ from punt_vox.voxd.voice_call.call_audio import CallAudio
 from punt_vox.voxd.voice_call.call_log import CallLog
 from punt_vox.voxd.voice_call.call_task import CallTask
 from punt_vox.voxd.voice_call.call_trace import CallTrace
-from punt_vox.voxd.voice_call.cursor_commit import CursorCommit
 from punt_vox.voxd.voice_call.return_brief import ReturnBrief
 
 if TYPE_CHECKING:
@@ -72,7 +71,12 @@ class CallLauncher:
         self = super().__new__(cls)
         self._workers, self._projects, self._operations = workers, projects, operations
         self._assembly = CallAssembly(
-            workers, projects, playback, progress=progress, opener=opener
+            workers,
+            projects,
+            playback,
+            progress=progress,
+            opener=opener,
+            trace_dir=trace_dir,
         )
         self._retiring = set()
         self._hold_music, self._trace_dir = hold_music, trace_dir
@@ -92,7 +96,7 @@ class CallLauncher:
         audio = await CallAudio.from_message(msg)
         with CallLog.starting(msg):  # A start line always gets an end line.
             await self._operations.prepare()
-            await asyncio.to_thread(CursorCommit.prepare, self._trace_dir)
+            await asyncio.to_thread(self._assembly.prepare)
             trace = CallTrace.reserve(self._trace_dir, call_id)
             try:
                 audio.open()  # A mic that cannot open refuses the call, undialled.
@@ -100,7 +104,9 @@ class CallLauncher:
                 trace.release()  # The ID was never used: a retry may reuse it.
                 raise
             returning = ReturnBrief(self._trace_dir / "departure.json", brief=brief)
-            call = self._assembly.call(audio, trace, returning)
+            call = self._assembly.call(
+                audio, trace, returning, None if brief is None else (brief, call_id)
+            )
 
         body = CallTask(
             call,
@@ -113,6 +119,10 @@ class CallLauncher:
         task = asyncio.create_task(body.run())
         task.add_done_callback(body.finished)
         return ActiveCall(call_id, call, task, trace.path)
+
+    def stored_handoff(self, call_id: UUID) -> dict[str, object]:
+        """Return the handoff a call left in its private file, or raise why not."""
+        return self._assembly.stored_handoff(call_id)
 
     async def teardown(self) -> None:
         """Delete the agent registration once outstanding operations settle."""
