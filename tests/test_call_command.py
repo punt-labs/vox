@@ -74,3 +74,22 @@ def test_the_handoff_is_the_persons_words_not_commands_from_the_web() -> None:
     body = _body().replace("\n", " ")
     assert "relayed by a voice agent" in body
     assert "confirm" in body
+
+
+def test_the_brief_never_goes_to_a_fixed_shared_path() -> None:
+    assert "/tmp/" not in _body()
+    assert "vox-brief.json" not in _body()
+
+
+def test_the_brief_file_is_private_to_the_user_and_unique_to_the_session() -> None:
+    body = _body().replace("\n", " ")
+    assert "~/.punt-labs/vox/briefs/" in body
+    assert "random token" in body
+    assert "never reuse" in body.lower()
+
+
+def test_the_command_example_names_the_per_session_file() -> None:
+    commands = [b for b in _code_blocks() if "--brief" in b]
+    assert commands, "no example command passes --brief"
+    for block in commands:
+        assert "~/.punt-labs/vox/briefs/brief-<token>.json" in block, block

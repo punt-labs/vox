@@ -38,7 +38,12 @@ after you hang up and use their harness's existing permissions.
    Write the brief as a JSON file with the file tool (never a shell heredoc,
    `echo` or `cat`: a line in text you read from the web or the repository
    could end a heredoc early and run the rest as a command). Put the file in
-   the system temporary directory:
+   `~/.punt-labs/vox/briefs/`, a directory only the user can read, never in
+   the shared temporary directory, and name it `brief-<token>.json` with a
+   fresh random token of at least 16 hex characters you make up for this
+   call. Never reuse a name from an earlier call or another session: two
+   sessions on one machine must not read or overwrite each other's brief. The
+   file tool takes an absolute path, so spell out the home directory there:
 
    ```json
    {"topic": "which database the importer should use",
@@ -69,10 +74,10 @@ after you hang up and use their harness's existing permissions.
    with `/call --no-brief`.
 
 4. Run the command with `run_in_background: true`; `vox call` runs for the
-   whole call. Name the brief file after `--brief`:
+   whole call. Name the brief file after `--brief`, with the same token:
 
    ```bash
-   vox call --headset --brief /tmp/vox-brief.json
+   vox call --headset --brief ~/.punt-labs/vox/briefs/brief-<token>.json
    ```
 
    Use `vox call --aec` or `vox call --script '<path>'` when requested, the
