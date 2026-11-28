@@ -119,9 +119,9 @@ async def test_an_answer_decision_or_instruction_note_waits_for_a_yes_and_is_rea
     reply = json.loads(result)
     assert not error
     assert reply["status"] == "awaiting_confirmation"
-    assert reply["voxd_readback"] == (
-        f"Record this {kind} for the session: {note['text']}. Say yes to record it."
-    )
+    said = reply["voxd_readback"]
+    assert said.startswith(f"Record this {kind} for the session: {note['text']}.")
+    assert said.endswith("Say yes to record it.")
     assert handoff.wire()["answers"] == []
     assert handoff.wire()["decisions"] == []
 
@@ -460,3 +460,49 @@ async def test_a_pending_note_with_a_line_break_never_reaches_the_file_as_lines(
     for item in _unresolved(handoff):
         for value in item.values():
             assert "\n" not in str(value)
+
+
+async def test_an_answer_reads_back_the_question_and_the_chosen_option(
+    tmp_path: Path,
+) -> None:
+    tools, _, _ = _briefed(tmp_path)
+    held, _ = await tools.answer("note_handoff", _ANSWER)
+    said = json.loads(held)["voxd_readback"]
+    assert "Postgres, for the importer" in said
+    assert "Which database for the importer?" in said
+    assert 'option A, "Postgres"' in said
+    assert said.endswith("Say yes to record it.")
+
+
+async def test_a_changed_answer_reads_back_the_note_it_replaces(
+    tmp_path: Path,
+) -> None:
+    tools, handoff, _ = _briefed(tmp_path)
+    held, _ = await tools.answer("note_handoff", _ANSWER)
+    await _yes(tools, held)
+    await tools.answer("note_handoff", _ANSWER)
+    changed: dict[str, object] = {
+        "kind": "answer",
+        "text": "SQLite after all",
+        "question": "db",
+        "choice": "B",
+        "supersedes": 1,
+    }
+    again, _ = await tools.answer("note_handoff", changed)
+    said = json.loads(again)["voxd_readback"]
+    assert "replaces note 1" in said
+    assert "Postgres, for the importer" in said
+    assert 'option B, "SQLite"' in said
+    assert len(_answers(handoff)) == 1
+
+
+async def test_a_note_with_no_question_choice_or_supersedes_reads_back_as_before(
+    tmp_path: Path,
+) -> None:
+    tools, _, _ = _briefed(tmp_path)
+    held, _ = await tools.answer(
+        "note_handoff", {"kind": "decision", "text": "Run nightly"}
+    )
+    assert json.loads(held)["voxd_readback"] == (
+        "Record this decision for the session: Run nightly. Say yes to record it."
+    )

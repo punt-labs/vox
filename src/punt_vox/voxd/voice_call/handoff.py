@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Literal, Self, cast, final
 from punt_vox.voxd.voice_call.handoff_report import HandoffReport
 from punt_vox.voxd.voice_call.handoff_writer import HandoffWriter
 from punt_vox.voxd.voice_call.note_ledger import NoteLedger
+from punt_vox.voxd.voice_call.note_readback import NoteReadBack
 from punt_vox.voxd.voice_call.note_rules import NoteRules
 from punt_vox.voxd.voice_call.partial_reason import PartialReason
 from punt_vox.voxd.voice_call.pending_notes import PendingNotes
@@ -91,6 +92,10 @@ class Handoff:
         if self._phase != "collecting":
             raise ValueError("there are no notes to take: the call has ended")
         NoteRules(self._brief, self._ledger.standing()).check(fields)
+
+    def readback(self, fields: NoteFields) -> str:
+        """Return what the agent must read aloud before the note is recorded."""
+        return NoteReadBack(self._brief, self._ledger.standing()).of(fields)
 
     def record(self, fields: NoteFields) -> HandoffNote:
         """Record a note, rewrite the private file, and return the numbered note."""

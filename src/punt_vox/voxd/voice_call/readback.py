@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Final, Self, cast, final
 from punt_vox.voxd.voice_call.worker_brief import WorkerBrief
 
 if TYPE_CHECKING:
+    from punt_vox.voxd.voice_call.handoff_tool import HandoffTool
     from punt_vox.voxd.voice_call.worker_directory import WorkerDirectory
     from punt_vox.voxd.workers.types import WorkerPayload
 
@@ -26,13 +27,14 @@ class ReadBack:
     permission prompt for the exact question the person is answering.
     """
 
-    __slots__ = ("_directory",)
+    __slots__ = ("_directory", "_notes")
     _directory: WorkerDirectory
+    _notes: HandoffTool
 
-    def __new__(cls, directory: WorkerDirectory) -> Self:
-        """Bind the worker directory that resolves spoken identities."""
+    def __new__(cls, directory: WorkerDirectory, notes: HandoffTool) -> Self:
+        """Bind the worker directory that resolves spoken identities, and the notes."""
         self = super().__new__(cls)
-        self._directory = directory
+        self._directory, self._notes = directory, notes
         return self
 
     async def of(self, name: str, request: dict[str, object]) -> str:
@@ -40,7 +42,7 @@ class ReadBack:
         if name == "start_worker":
             return self._start(request)
         if name == "note_handoff":
-            return self._note(request)
+            return self._notes.readback(request)
         worker = await self._directory.find(str(request["worker_id"]))
         task = WorkerBrief.summary(worker)["task"]
         if name == "stop_worker":
@@ -58,14 +60,6 @@ class ReadBack:
             return False
         seq = cast("dict[str, object]", pending).get("seq")
         return seq is not None and seq == request.get("prompt_seq")
-
-    @staticmethod
-    def _note(request: dict[str, object]) -> str:
-        return (
-            f"Record this {request['kind']} for the session: "
-            f"{str(request['text']).strip()}. "
-            "Say yes to record it."
-        )
 
     @staticmethod
     def _start(request: dict[str, object]) -> str:

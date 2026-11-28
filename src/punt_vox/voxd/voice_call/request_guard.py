@@ -43,7 +43,7 @@ class RequestGuard:
         self = super().__new__(cls)
         self._provenance = provenance
         self._gate = ConfirmationGate(provenance, declined=notes.declined)
-        self._readback = ReadBack(directory)
+        self._readback = ReadBack(directory, notes)
         self._projects = projects
         self._notes = notes
         return self

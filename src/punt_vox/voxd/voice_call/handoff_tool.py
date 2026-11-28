@@ -40,6 +40,10 @@ class HandoffTool:
         """Raise why the note cannot be recorded; nothing is recorded."""
         self._require().validate(NoteFields.read(arguments))
 
+    def readback(self, arguments: dict[str, object]) -> str:
+        """Return what the agent must read aloud for a note, from its whole content."""
+        return self._require().readback(NoteFields.read(arguments))
+
     async def record(self, arguments: dict[str, object]) -> object:
         """Record the note, take it out of pending, and return its number.
 
