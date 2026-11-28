@@ -22,6 +22,7 @@ __all__ = [
     "Step",
     "WaitForLogLine",
     "WaitForToolResult",
+    "note_handoff_steps",
 ]
 
 
@@ -140,3 +141,24 @@ type Step = (
     | WaitForLogLine
     | HangUp
 )
+
+
+def note_handoff_steps(
+    number: int, arguments: dict[str, object], *, said: str
+) -> tuple[Step, ...]:
+    """Play one acting ``note_handoff`` the way the agent must on a briefed call.
+
+    The daemon holds an answer, decision or instruction until the person says
+    yes to its read-back: the agent sends the note, says the read-back
+    (``said``, the daemon's own words), hears the yes, sends the same note
+    again and only then moves on. ``number`` makes the tool call ids unique.
+    """
+    held, recorded = f"note_{number}_held", f"note_{number}"
+    return (
+        SendToolCall("note_handoff", held, arguments),
+        WaitForToolResult(held),
+        SendAgentResponse(said, number),
+        SendUserTranscript("yes"),
+        SendToolCall("note_handoff", recorded, arguments),
+        WaitForToolResult(recorded),
+    )
