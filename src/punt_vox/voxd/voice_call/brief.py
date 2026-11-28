@@ -89,6 +89,7 @@ class CallBrief:
         if not isinstance(raw, list):
             raise ValueError("brief: questions must be a list")
         listed = cast("list[object]", raw)
+        cls._cap(len(listed), cls.QUESTIONS, "brief: {} questions")
         questions = tuple(cls._question(n, item) for n, item in enumerate(listed, 1))
         return cls(topic, background, questions)
 
@@ -146,11 +147,7 @@ class CallBrief:
             )
         self._screen("topic", self._topic)
         self._screen("background", self._background)
-        if len(self._questions) > self.QUESTIONS:
-            raise ValueError(
-                f"brief: {len(self._questions)} questions; "
-                f"the limit is {self.QUESTIONS}"
-            )
+        self._cap(len(self._questions), self.QUESTIONS, "brief: {} questions")
         self._require_unique("brief: question id", [q.id for q in self._questions])
         for number, question in enumerate(self._questions, 1):
             self._screen(f"question {number} id", question.id)
@@ -170,14 +167,12 @@ class CallBrief:
                 f"the limit is {self.ASK_CHARS}"
             )
         self._screen(f"{where} ask", question.ask)
+        self._cap(
+            len(question.options), self.OPTIONS, f"brief: {where} has {{}} options"
+        )
         self._require_unique(
             f"brief: {where} option id", [o.id for o in question.options]
         )
-        if len(question.options) > self.OPTIONS:
-            raise ValueError(
-                f"brief: {where} has {len(question.options)} options; "
-                f"the limit is {self.OPTIONS}"
-            )
         for number, option in enumerate(question.options, 1):
             if len(option.text) > self.OPTION_CHARS:
                 raise ValueError(
@@ -187,10 +182,17 @@ class CallBrief:
             self._screen(f"{where} option {number} text", option.text)
 
     @staticmethod
+    def _cap(count: int, limit: int, template: str) -> None:
+        if count > limit:
+            raise ValueError(f"{template.format(count)}; the limit is {limit}")
+
+    @staticmethod
     def _require_unique(subject: str, ids: list[str]) -> None:
+        seen: set[str] = set()
         for each in ids:
-            if ids.count(each) > 1:
+            if each in seen:
                 raise ValueError(f'{subject} "{each}" is used twice')
+            seen.add(each)
 
     @staticmethod
     def _screen(field: str, text: str) -> None:
@@ -225,6 +227,7 @@ class CallBrief:
         if not isinstance(raw, list):
             raise ValueError(f"brief: {where} options must be a list")
         listed = cast("list[object]", raw)
+        cls._cap(len(listed), cls.OPTIONS, f"brief: {where} has {{}} options")
         options = tuple(cls._option(where, n, o) for n, o in enumerate(listed, 1))
         return BriefQuestion(qid, ask.strip(), options)
 

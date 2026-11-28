@@ -7217,10 +7217,10 @@
   "src/punt_vox/voxd/voice_call/brief.py": {
     "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.27,
+    "avg_params": 1.38,
     "max_complexity": 8.0,
-    "avg_complexity": 3.53,
-    "module_size": 190.0,
+    "avg_complexity": 3.31,
+    "module_size": 192.0,
     "classes_per_module": 1.0,
     "class_to_func_ratio": 1.0,
     "init_violations": 0.0,

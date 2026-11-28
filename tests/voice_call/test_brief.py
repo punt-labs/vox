@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 
 import pytest
 
@@ -223,3 +224,29 @@ def test_a_token_shaped_question_id_is_refused() -> None:
     token = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6"
     with pytest.raises(ValueError, match="brief: question 1 id contains a long random"):
         CallBrief.from_wire({"topic": "t", "questions": [{"id": token, "ask": "x"}]})
+
+
+def test_a_frame_of_ten_thousand_options_is_refused_before_it_is_built() -> None:
+    options = [{"id": f"o{n}", "text": "x"} for n in range(10_000)]
+    wire = {"topic": "t", "questions": [{"id": "q", "ask": "a?", "options": options}]}
+    started = time.perf_counter()
+    with pytest.raises(ValueError) as refusal:
+        CallBrief.from_wire(wire)
+    assert time.perf_counter() - started < 0.25
+    assert str(refusal.value) == 'brief: question "q" has 10000 options; the limit is 5'
+
+
+def test_a_frame_of_ten_thousand_questions_is_refused_before_it_is_built() -> None:
+    questions = [{"id": f"q{n}", "ask": "a?"} for n in range(10_000)]
+    started = time.perf_counter()
+    with pytest.raises(ValueError) as refusal:
+        CallBrief.from_wire({"topic": "t", "questions": questions})
+    assert time.perf_counter() - started < 0.25
+    assert str(refusal.value) == "brief: 10000 questions; the limit is 6"
+
+
+def test_a_repeated_option_id_is_still_refused_by_name() -> None:
+    options = [{"id": "A", "text": "x"}, {"id": "A", "text": "y"}]
+    wire = {"topic": "t", "questions": [{"id": "q", "ask": "a?", "options": options}]}
+    with pytest.raises(ValueError, match='option id "A" is used twice'):
+        CallBrief.from_wire(wire)
