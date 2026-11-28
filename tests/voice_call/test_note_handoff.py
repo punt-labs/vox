@@ -285,3 +285,24 @@ async def test_the_brief_is_not_in_a_note_reply(tmp_path: Path) -> None:
     tools, _, _ = _briefed(tmp_path)
     result, _ = await tools.answer("note_handoff", _OPEN)
     assert "BRIEF-ONLY-MARKER" not in result
+
+
+async def test_a_replayed_note_never_re_enters_pending_so_the_seal_has_no_unconfirmed(
+    tmp_path: Path,
+) -> None:
+    tools, handoff, _ = _briefed(tmp_path)
+    notes = HandoffTool(handoff)
+    held, _ = await tools.answer("note_handoff", _ANSWER)
+    await _yes(tools, held)
+    for _ in range(2):  # The first records it; the second is the replay.
+        notes.arrived("note_handoff", _ANSWER)
+        await tools.answer("note_handoff", _ANSWER)
+    _answer_retry: dict[str, object] = {
+        "kind": "open",
+        "text": "later",
+        "question": "retry",
+    }
+    await tools.answer("note_handoff", _answer_retry)
+    handoff.seal(CallOutcome("ended", None, 0, CallEnd.AGENT))
+    assert "unconfirmed" not in [u["why"] for u in _unresolved(handoff)]
+    assert handoff.wire()["status"] == "complete"

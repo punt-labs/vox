@@ -152,7 +152,8 @@ class CallBrief:
                 f"the limit is {self.QUESTIONS}"
             )
         self._require_unique("brief: question id", [q.id for q in self._questions])
-        for question in self._questions:
+        for number, question in enumerate(self._questions, 1):
+            self._screen(f"question {number} id", question.id)
             self._check_question(question)
         rendered = len(self.render().encode())
         if rendered > self.RENDERED_BYTES:

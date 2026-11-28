@@ -258,6 +258,12 @@ class VoiceAgentCall:
             raise ValueError("the call has not ended")
         self._note_taker.seal(self.outcome())
 
+    def seal_handoff_failed(self) -> None:
+        """Seal the handoff partial when sealing it normally failed."""
+        self._note_taker.seal(
+            CallOutcome("failed", "the handoff could not be sealed", 0)
+        )
+
     def outcome(self) -> CallOutcome:
         """Return the call's state, failure reason, tool call count and who ended it."""
         return CallOutcome(

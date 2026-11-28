@@ -443,3 +443,31 @@ async def test_an_unbriefed_call_starts_the_worker_as_before(
     run, workers = await _first_turn_start(tmp_path, None)
     assert "status" not in json.loads(run.results[0]["result"])
     assert workers.started == [("fix x", "/repo")]
+
+
+async def test_a_held_answer_and_its_readback_stay_out_of_the_trace_and_the_log(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    said = "Postgres-with-spoken-words-9"
+    answer = {"kind": "answer", "text": said, "question": "db", "choice": "A"}
+
+    async def peer(socket: ServerConnection, run: _Run) -> None:
+        await socket.send(_note("n1", **answer))
+        await _collect(socket, run, 1)
+        held = json.loads(run.results[0]["result"])
+        await socket.send(_agent_says(held["voxd_readback"]))
+        await socket.send(_person_says("yes"))
+        await socket.send(_note("n2", **answer))
+        await _collect(socket, run, 2)
+        await socket.send(json.dumps(_END_CALL))
+        await socket.close(code=1000)
+
+    run = await _run(tmp_path, peer, _brief(_QUESTIONS))
+    trace = Path(str(run.status["trace"])).read_text()
+    (handoff_file,) = run.calls.glob("*.handoff.json")
+    assert said in handoff_file.read_text()
+    for kept in (trace, caplog.text):
+        assert said not in kept
+        assert "Record this answer" not in kept
+        assert _MARKER not in kept

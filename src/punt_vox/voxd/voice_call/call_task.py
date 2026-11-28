@@ -73,10 +73,13 @@ class CallTask:
                 self._call.mark_failed(LogText.failure(exc))
                 raise
             finally:
-                self._audio.close()
                 # The state is final here: after the play-out, after any
-                # failure, and after a cancel became an ended call.
-                self._call.seal_handoff()
+                # failure, and after a cancel became an ended call. The seal
+                # runs whatever closing the input does.
+                try:
+                    self._seal()
+                finally:
+                    self._audio.close()
 
     def finished(self, task: asyncio.Task[None]) -> None:
         """End what the task left unfinished, then close the trace.
@@ -102,12 +105,26 @@ class CallTask:
                 if self._call.outcome().state == "connecting":
                     with CallLog(self._trace.path, self._call.outcome):
                         self._call.mark_ended()
-                        self._audio.close()
-                        self._call.seal_handoff()
+                        try:
+                            self._seal()
+                        finally:
+                            self._audio.close()
             elif (exc := task.exception()) is not None:
                 logger.warning("Call task ended with %s", LogText.failure(exc))
         finally:
             self._trace.stream.close()
+
+    def _seal(self) -> None:
+        """Seal the handoff without raising, so the call's own error survives.
+
+        A seal that fails is logged by exception type only, since its message
+        may quote a note, and the handoff is sealed partial instead.
+        """
+        try:
+            self._call.seal_handoff()
+        except (ValueError, KeyError, OSError) as exc:  # Never replace the original.
+            logger.warning("Call handoff could not be sealed (%s)", type(exc).__name__)
+            self._call.seal_handoff_failed()
 
     async def _depart(self, reported: dict[str, int]) -> None:
         try:

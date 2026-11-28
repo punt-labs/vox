@@ -90,3 +90,28 @@ def test_pruning_a_directory_that_does_not_exist_is_not_an_error(
     tmp_path: Path,
 ) -> None:
     HandoffFile.prune(tmp_path / "none", now=1.0)
+
+
+def test_a_stale_file_that_cannot_be_deleted_does_not_stop_the_others(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    stuck, other = (
+        tmp_path / "call-stuck.handoff.json",
+        tmp_path / "call-other.handoff.json",
+    )
+    for path in (stuck, other):
+        path.write_text("secret-content")
+        os.utime(path, (1.0, 1.0))
+    real = type(stuck).unlink
+
+    def unlink(self: Path, missing_ok: bool = False) -> None:
+        if self.name == stuck.name:
+            raise PermissionError(13, "denied", str(self))
+        real(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(type(stuck), "unlink", unlink)
+    HandoffFile.prune(tmp_path, now=1_800_000_000.0)
+    assert stuck.exists()
+    assert not other.exists()
+    assert "call-stuck.handoff.json" in caplog.text
+    assert "secret-content" not in caplog.text

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import TYPE_CHECKING, Final, Self, cast, final
 
 from punt_vox.voxd.voice_call.cursor_commit import CursorCommit
@@ -11,6 +12,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 __all__ = ["HandoffFile"]
+
+logger = logging.getLogger(__name__)
 
 _SUFFIX: Final = ".handoff.json"
 _MAX_AGE_S: Final = 14 * 86_400.0
@@ -67,8 +70,14 @@ class HandoffFile:
         if not directory.is_dir():
             return
         for path in directory.glob(f"call-*{_SUFFIX}"):
-            if now - path.stat().st_mtime > _MAX_AGE_S:
-                path.unlink(missing_ok=True)
+            try:
+                if now - path.stat().st_mtime > _MAX_AGE_S:
+                    path.unlink(missing_ok=True)
+            except OSError as exc:
+                # One stale file must not refuse every later call start.
+                logger.warning(
+                    "Handoff file %s not pruned (%s)", path.name, exc.strerror
+                )
 
     @staticmethod
     def _as_stopped(document: dict[str, object]) -> dict[str, object]:
