@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from itertools import chain
 from typing import TYPE_CHECKING, Final, Self, cast, final
 
 from punt_vox.voxd.voice_call.cursor_commit import CursorCommit
@@ -66,10 +67,16 @@ class HandoffFile:
 
     @classmethod
     def prune(cls, directory: Path, *, now: float) -> None:
-        """Delete the handoff files in ``directory`` older than 14 days."""
+        """Delete the handoff files, and temp files a crash left, older than 14 days."""
         if not directory.is_dir():
             return
-        for path in directory.glob(f"call-*{_SUFFIX}"):
+        # A write that died between its temp file and the rename leaves
+        # ``.call-ID.handoff.json.RANDOM.tmp``: private notes with no reader.
+        stale = chain(
+            directory.glob(f"call-*{_SUFFIX}"),
+            directory.glob(f".call-*{_SUFFIX}.*.tmp"),
+        )
+        for path in stale:
             try:
                 if now - path.stat().st_mtime > _MAX_AGE_S:
                     path.unlink(missing_ok=True)

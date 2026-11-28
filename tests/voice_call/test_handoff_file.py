@@ -115,3 +115,42 @@ def test_a_stale_file_that_cannot_be_deleted_does_not_stop_the_others(
     assert not other.exists()
     assert "call-stuck.handoff.json" in caplog.text
     assert "secret-content" not in caplog.text
+
+
+def test_a_temp_file_a_crash_left_beside_the_handoff_is_pruned_after_14_days(
+    tmp_path: Path,
+) -> None:
+    old = tmp_path / ".call-aaa.handoff.json.k3j9x2.tmp"
+    fresh = tmp_path / ".call-bbb.handoff.json.p0q8w1.tmp"
+    other = tmp_path / ".call-aaa.jsonl.z9y8x7.tmp"
+    for path in (old, fresh, other):
+        path.write_text("{}")
+    now = 1_800_000_000.0
+    os.utime(old, (now - 15 * _DAY, now - 15 * _DAY))
+    os.utime(fresh, (now - 1 * _DAY, now - 1 * _DAY))
+    os.utime(other, (now - 30 * _DAY, now - 30 * _DAY))
+    HandoffFile.prune(tmp_path, now=now)
+    assert not old.exists()
+    assert fresh.exists()
+    assert other.exists()  # Not a handoff temp file: another writer's.
+
+
+def test_a_temp_file_that_cannot_be_deleted_does_not_stop_the_others(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stuck = tmp_path / ".call-stuck.handoff.json.aaaaaa.tmp"
+    other = tmp_path / ".call-other.handoff.json.bbbbbb.tmp"
+    for path in (stuck, other):
+        path.write_text("x")
+        os.utime(path, (1.0, 1.0))
+    real = type(stuck).unlink
+
+    def unlink(self: Path, missing_ok: bool = False) -> None:
+        if self.name == stuck.name:
+            raise PermissionError(13, "Permission denied")
+        real(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(type(stuck), "unlink", unlink)
+    HandoffFile.prune(tmp_path, now=1_800_000_000.0)
+    assert stuck.exists()
+    assert not other.exists()
