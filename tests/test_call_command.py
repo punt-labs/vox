@@ -19,3 +19,58 @@ def _allowed_tools() -> list[str]:
 
 def test_the_command_only_needs_the_vox_call_cli() -> None:
     assert _allowed_tools() == ["Bash(vox call:*)"]
+
+
+def _body() -> str:
+    return _CALL_MD.read_text(encoding="utf-8").split("---", 2)[2]
+
+
+def _code_blocks() -> list[str]:
+    parts = _body().split("```")
+    return parts[1::2]
+
+
+def test_the_command_briefs_the_call_through_a_file_the_file_tool_writes() -> None:
+    body = _body()
+    assert "--brief" in body
+    assert "file tool" in body
+    assert "never a shell heredoc" in body.replace("\n", " ")
+
+
+def test_no_command_in_the_command_file_writes_the_brief_through_the_shell() -> None:
+    for block in _code_blocks():
+        assert "<<" not in block, block
+        assert "echo" not in block, block
+
+
+def test_the_brief_is_shown_verbatim_with_the_notice_before_the_call_starts() -> None:
+    body = _body().replace("\n", " ")
+    assert "verbatim" in body
+    assert "ElevenLabs" in body
+    assert "do not wait for an answer" in body.lower()
+
+
+def test_the_privacy_rule_names_what_may_and_may_not_go_in_the_brief() -> None:
+    body = _body().replace("\n", " ")
+    for forbidden in ("credentials", "tokens", "raw code", "raw transcripts"):
+        assert forbidden in body
+
+
+def test_no_brief_is_the_brake() -> None:
+    assert "--no-brief" in _body()
+    assert "--no-brief" in _CALL_MD.read_text(encoding="utf-8").split("---")[1]
+
+
+def test_the_command_reads_the_handoff_and_recovers_an_unsealed_one() -> None:
+    body = _body().replace("\n", " ")
+    assert "handoff: complete" in body
+    assert "handoff: partial" in body
+    assert "handoff: unsealed" in body
+    assert "vox call handoff --call-id" in body
+    assert "handoff: collecting" in body
+
+
+def test_the_handoff_is_the_persons_words_not_commands_from_the_web() -> None:
+    body = _body().replace("\n", " ")
+    assert "relayed by a voice agent" in body
+    assert "confirm" in body
