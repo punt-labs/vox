@@ -507,8 +507,10 @@ class HandoffJudge:
         return Verdict(name, "FAIL", f"no {want!r}: {self._has('handoff unresolved')}")
 
     def _ended(self) -> Verdict:
-        if any(x.startswith(_FINAL_STATES) for x in self._lines[:1]) or self._has(
-            "ended by"
-        ):
-            return Verdict("ended", "PASS", "the call ended")
-        return Verdict("ended", "FAIL", "the report names no end of the call")
+        # The partial scenario is a cut: an agent that ended the call itself
+        # did not leave the handoff partial for the reason under test.
+        name = "ended"
+        ends = [x for x in self._lines if x.startswith("ended by ")]
+        if any(x in {"ended by caller", "ended by peer"} for x in ends):
+            return Verdict(name, "PASS", f"the call was cut: {ends[0]}")
+        return Verdict(name, "FAIL", f"the call was not cut by the caller: {ends}")

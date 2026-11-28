@@ -1705,3 +1705,24 @@ def test_main_stops_at_the_first_scenario_that_fails(
 
 def test_every_scenario_runs_when_the_tool_is_run_with_no_arguments() -> None:
     assert verify_call.SCENARIOS == ("delegation", "complete", "partial")
+
+
+@pytest.mark.parametrize("who", ["caller", "peer"])
+def test_a_partial_handoff_after_a_hang_up_passes_the_cut_expectation(who: str) -> None:
+    report = _HANDOFF_PARTIAL.replace("ended by caller", f"ended by {who}")
+    assert _handoff(report, "partial")["ended"] == "PASS"
+
+
+def test_an_agent_ended_call_with_a_partial_handoff_fails_the_partial_scenario() -> (
+    None
+):
+    report = _HANDOFF_PARTIAL.replace("ended by caller", "ended by agent")
+    report = report.replace("call ended by caller", "call ended by agent")
+    assert _handoff(report, "partial")["ended"] == "FAIL"
+
+
+def test_a_partial_report_that_names_no_end_fails_the_cut_expectation() -> None:
+    report = "\n".join(
+        x for x in _HANDOFF_PARTIAL.splitlines() if not x.startswith("ended by")
+    )
+    assert _handoff(report, "partial")["ended"] == "FAIL"
