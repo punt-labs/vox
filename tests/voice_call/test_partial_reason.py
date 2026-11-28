@@ -46,3 +46,11 @@ def test_an_unconfirmed_note_alone_makes_it_partial() -> None:
 
 def test_an_agent_ended_call_with_nothing_unsettled_has_no_reason() -> None:
     assert _text(CallOutcome("ended", None, 0, CallEnd.AGENT)) is None
+
+
+def test_a_handoff_that_could_not_be_written_is_partial_when_all_else_is_settled() -> (
+    None
+):
+    outcome = CallOutcome("ended", None, 0, CallEnd.AGENT)
+    reason = PartialReason(outcome, [], has_unconfirmed=False, is_stored=False).text()
+    assert reason == "the handoff file could not be written, so its notes may be lost"

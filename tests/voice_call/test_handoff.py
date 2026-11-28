@@ -361,3 +361,54 @@ def test_a_crash_before_the_first_note_leaves_every_question_not_discussed(
         "not discussed",
         "not discussed",
     ]
+
+
+def _unwritable(tmp_path: Path) -> Handoff:
+    """Return a live handoff whose file can no longer be written."""
+    handoff = _handoff(tmp_path)
+    tmp_path.chmod(0o500)
+    return handoff
+
+
+def test_a_failed_write_is_reported_in_the_wire(tmp_path: Path) -> None:
+    handoff = _unwritable(tmp_path)
+    try:
+        _answer(handoff, "db", "A")
+        assert handoff.wire()["stored"] is False
+    finally:
+        tmp_path.chmod(0o700)
+
+
+def test_a_handoff_that_could_not_be_stored_is_partial_naming_the_write(
+    tmp_path: Path,
+) -> None:
+    handoff = _unwritable(tmp_path)
+    try:
+        _answer(handoff, "db", "A")
+        _answer(handoff, "retry")
+        handoff.seal(_ENDED_BY_AGENT)
+    finally:
+        tmp_path.chmod(0o700)
+    wire = handoff.wire()
+    assert wire["status"] == "partial"
+    assert "could not be written" in str(wire["partial_reason"])
+    assert wire["stored"] is False
+
+
+def test_a_failed_write_warning_names_the_call(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    handoff = _unwritable(tmp_path)
+    try:
+        _answer(handoff, "db", "A")
+    finally:
+        tmp_path.chmod(0o700)
+    assert f"call {'c' * 32}" in caplog.text
+
+
+def test_a_write_that_works_again_reports_stored(tmp_path: Path) -> None:
+    handoff = _unwritable(tmp_path)
+    _answer(handoff, "db", "A")
+    tmp_path.chmod(0o700)
+    _answer(handoff, "retry")
+    assert handoff.wire()["stored"] is True

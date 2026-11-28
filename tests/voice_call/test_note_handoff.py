@@ -352,3 +352,22 @@ async def test_a_held_note_whose_confirming_call_is_cut_stays_unconfirmed(
     unconfirmed = [u for u in _unresolved(handoff) if u["why"] == "unconfirmed"]
     assert [u["text"] for u in unconfirmed] == ["Postgres, for the importer"]
     assert _answers(handoff) == []
+
+
+async def test_a_note_the_file_could_not_hold_says_so_in_its_reply(
+    tmp_path: Path,
+) -> None:
+    tools, _, _ = _briefed(tmp_path)
+    tmp_path.chmod(0o500)
+    try:
+        result, error = await tools.answer("note_handoff", _OPEN)
+    finally:
+        tmp_path.chmod(0o700)
+    assert not error
+    assert json.loads(result) == {"status": "recorded", "note": 1, "stored": False}
+
+
+async def test_a_note_the_file_holds_keeps_the_plain_reply(tmp_path: Path) -> None:
+    tools, _, _ = _briefed(tmp_path)
+    result, _ = await tools.answer("note_handoff", _OPEN)
+    assert json.loads(result) == {"status": "recorded", "note": 1}

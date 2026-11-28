@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import logging
 from typing import TYPE_CHECKING, Literal, Self, final
 
-from punt_vox.voxd.log_text import LogText
 from punt_vox.voxd.voice_call.handoff_report import HandoffReport
+from punt_vox.voxd.voice_call.handoff_writer import HandoffWriter
 from punt_vox.voxd.voice_call.note_ledger import NoteLedger
 from punt_vox.voxd.voice_call.note_rules import NoteRules
 from punt_vox.voxd.voice_call.partial_reason import PartialReason
@@ -19,8 +18,6 @@ if TYPE_CHECKING:
     from punt_vox.voxd.voice_call.handoff_note import HandoffNote, NoteFields
 
 __all__ = ["Handoff"]
-
-logger = logging.getLogger(__name__)
 
 type Phase = Literal["waiting", "collecting", "complete", "partial"]
 
@@ -41,12 +38,12 @@ class Handoff:
         "_pending",
         "_phase",
         "_reason",
-        "_store",
         "_unconfirmed",
+        "_writer",
     )
     _brief: CallBrief
     _call_id: str
-    _store: HandoffFile
+    _writer: HandoffWriter
     _phase: Phase  # Waiting for the conversation, collecting, or sealed.
     _reason: str | None  # None unless the seal found a reason for partial.
     _ledger: NoteLedger
@@ -56,10 +53,11 @@ class Handoff:
     def __new__(cls, brief: CallBrief, call_id: str, store: HandoffFile) -> Self:
         """Start collecting the notes of ``call_id`` for the questions of ``brief``."""
         self = super().__new__(cls)
-        self._brief, self._call_id, self._store = brief, call_id, store
+        self._brief, self._call_id = brief, call_id
+        self._writer = HandoffWriter(brief, call_id, store)
         self._phase, self._reason = "waiting", None
-        self._ledger = NoteLedger()
-        self._pending, self._unconfirmed = PendingNotes(), []
+        self._ledger, self._pending = NoteLedger(), PendingNotes()
+        self._unconfirmed = []
         return self
 
     def go_live(self) -> None:
@@ -107,13 +105,18 @@ class Handoff:
         if self._phase in {"complete", "partial"}:
             return
         self._unconfirmed = self._pending.drain()
+        self._finish(outcome)
+        self._persist()
+        self._finish(outcome)  # Again: only the write says if the file has them.
+
+    def _finish(self, outcome: CallOutcome) -> None:
         self._reason = PartialReason(
             outcome,
             self._report().unanswered(),
             has_unconfirmed=bool(self._unconfirmed),
+            is_stored=self._writer.stored,
         ).text()
         self._phase = "complete" if self._reason is None else "partial"
-        self._persist()
 
     def wire(self) -> dict[str, object]:
         """Return the handoff as the session reads it."""
@@ -123,6 +126,7 @@ class Handoff:
             "call_id": self._call_id,
             "status": self._phase if sealed else "collecting",
             "partial_reason": self._reason,
+            "stored": self._writer.stored,
             "answers": report.answers(),
             "decisions": report.decisions(),
             "instructions": report.instructions(),
@@ -138,8 +142,4 @@ class Handoff:
 
     def _persist(self) -> None:
         """Rewrite the private file; losing it never costs the call a note."""
-        asked = [{"question": q.id, "ask": q.ask} for q in self._brief.questions]
-        try:
-            self._store.write({**self.wire(), "asked": asked})
-        except OSError as exc:
-            logger.warning("Call handoff file not written (%s)", LogText.failure(exc))
+        self._writer.write(self.wire())

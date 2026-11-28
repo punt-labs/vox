@@ -50,7 +50,10 @@ class HandoffTool:
         handoff = self._require()
         note = handoff.record(NoteFields.read(arguments))
         handoff.settle(self._key(arguments), held=False)
-        return {"status": "recorded", "note": note.number}
+        unstored: dict[str, object] = (
+            {} if handoff.wire()["stored"] else {"stored": False}
+        )
+        return {"status": "recorded", "note": note.number, **unstored}
 
     def arrived(self, name: str, arguments: dict[str, object]) -> None:
         """Note, before anything answers it, that the agent sent a note."""

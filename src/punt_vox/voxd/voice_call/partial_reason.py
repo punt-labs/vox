@@ -18,19 +18,26 @@ _HUNG_UP: Final = "the caller hung up before the agent closed the call"
 class PartialReason:
     """The first thing that keeps a call's handoff from being complete."""
 
-    __slots__ = ("_has_unconfirmed", "_outcome", "_unanswered")
+    __slots__ = ("_has_unconfirmed", "_is_stored", "_outcome", "_unanswered")
     _outcome: CallOutcome
     _unanswered: list[str]  # The asked questions nobody answered or postponed.
     _has_unconfirmed: bool  # A note was still pending when the call ended.
+    _is_stored: bool  # The handoff file holds the latest notes.
 
     def __new__(
-        cls, outcome: CallOutcome, unanswered: list[str], *, has_unconfirmed: bool
+        cls,
+        outcome: CallOutcome,
+        unanswered: list[str],
+        *,
+        has_unconfirmed: bool,
+        is_stored: bool = True,
     ) -> Self:
         """Weigh how ``outcome`` ended against what the call left unsettled."""
         self = super().__new__(cls)
         self._outcome = outcome
         self._unanswered = unanswered
         self._has_unconfirmed = has_unconfirmed
+        self._is_stored = is_stored
         return self
 
     def text(self) -> str | None:
@@ -43,4 +50,6 @@ class PartialReason:
             return f"questions not answered: {', '.join(self._unanswered)}"
         if self._has_unconfirmed:
             return "a note was not confirmed before the call ended"
+        if not self._is_stored:
+            return "the handoff file could not be written, so its notes may be lost"
         return None
