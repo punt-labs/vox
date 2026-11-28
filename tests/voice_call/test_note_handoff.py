@@ -111,7 +111,7 @@ async def test_an_answer_decision_or_instruction_note_waits_for_a_yes_and_is_rea
     tmp_path: Path, kind: str
 ) -> None:
     tools, handoff, _ = _briefed(tmp_path)
-    note = {**_ANSWER, "kind": kind}
+    note: dict[str, object] = {**_ANSWER, "kind": kind}
     if kind != "answer":
         note = {"kind": kind, "text": "Run the importer nightly"}
     result, error = await tools.answer("note_handoff", note)
