@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Final, Literal, Self, final
+from typing import TYPE_CHECKING, Literal, Self, final
 
 from punt_vox.voxd.log_text import LogText
-from punt_vox.voxd.voice_call.call_outcome import CallEnd
 from punt_vox.voxd.voice_call.handoff_report import HandoffReport
 from punt_vox.voxd.voice_call.note_ledger import NoteLedger
 from punt_vox.voxd.voice_call.note_rules import NoteRules
+from punt_vox.voxd.voice_call.partial_reason import PartialReason
 from punt_vox.voxd.voice_call.pending_notes import PendingNotes
 
 if TYPE_CHECKING:
@@ -23,8 +23,6 @@ __all__ = ["Handoff"]
 logger = logging.getLogger(__name__)
 
 type Phase = Literal["waiting", "collecting", "complete", "partial"]
-
-_HUNG_UP: Final = "the caller hung up before the agent closed the call"
 
 
 @final
@@ -65,9 +63,14 @@ class Handoff:
         return self
 
     def go_live(self) -> None:
-        """Start taking notes: the conversation is open."""
+        """Start taking notes: the conversation is open.
+
+        The file is written now, so a daemon that dies before the first note
+        still leaves a handoff the session reads as partial.
+        """
         if self._phase == "waiting":
             self._phase = "collecting"
+            self._persist()
 
     def receive(self, key: str, parameters: dict[str, object]) -> None:
         """Note that the agent sent a note, before anything answers it."""
@@ -104,7 +107,11 @@ class Handoff:
         if self._phase in {"complete", "partial"}:
             return
         self._unconfirmed = self._pending.drain()
-        self._reason = self._why_partial(outcome)
+        self._reason = PartialReason(
+            outcome,
+            self._report().unanswered(),
+            has_unconfirmed=bool(self._unconfirmed),
+        ).text()
         self._phase = "complete" if self._reason is None else "partial"
         self._persist()
 
@@ -128,17 +135,6 @@ class Handoff:
             q for item in self._unconfirmed if isinstance(q := item["question"], str)
         )
         return HandoffReport(self._brief, standing, held)
-
-    def _why_partial(self, outcome: CallOutcome) -> str | None:
-        if outcome.state == "failed":
-            return f"the call failed: {outcome.error}"
-        if outcome.ended_by is not CallEnd.AGENT:
-            return _HUNG_UP
-        if unanswered := self._report().unanswered():
-            return f"questions not answered: {', '.join(unanswered)}"
-        if self._unconfirmed:
-            return "a note was not confirmed before the call ended"
-        return None
 
     def _persist(self) -> None:
         """Rewrite the private file; losing it never costs the call a note."""

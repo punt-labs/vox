@@ -336,3 +336,28 @@ def test_a_file_that_cannot_be_written_does_not_lose_the_note(tmp_path: Path) ->
     handoff.go_live()
     _answer(handoff, "db", "A")
     assert len(_list(handoff, "answers")) == 1
+
+
+def test_going_live_writes_a_collecting_file_before_any_note(tmp_path: Path) -> None:
+    _handoff(tmp_path)
+    document = HandoffFile.read(tmp_path, "c" * 32)
+    assert document["status"] == "partial"
+    assert document["partial_reason"] == "voxd stopped before the call ended"
+
+
+def test_the_file_of_a_call_that_has_not_gone_live_is_not_written(
+    tmp_path: Path,
+) -> None:
+    Handoff(_BRIEF, "c" * 32, HandoffFile(tmp_path, "c" * 32))
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_crash_before_the_first_note_leaves_every_question_not_discussed(
+    tmp_path: Path,
+) -> None:
+    _handoff(tmp_path)
+    unresolved = HandoffFile.read(tmp_path, "c" * 32)["unresolved"]
+    assert [u["why"] for u in cast("list[dict[str, object]]", unresolved)] == [
+        "not discussed",
+        "not discussed",
+    ]

@@ -4,10 +4,17 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
+import signal
+import subprocess
+import sys
+import time
 from pathlib import Path
 from typing import cast
 
 import pytest
+
+from punt_vox.voxd.voice_call.handoff_file import HandoffFile
 
 from .fake_agent import FakeConvAIAgent
 from .fake_rest import FakeConvAIRest
@@ -17,12 +24,15 @@ from .steps import (
     SendToolResponse,
     SendUserTranscript,
     Step,
+    WaitForLogLine,
     note_handoff_steps,
 )
 from .test_call_e2e import (
     _AGENT_ENDS_STEPS,
+    Daemon,
     _daemon,
     _daemon_log,
+    _log_path,
     _run_call,
     _script,
     _trace_events,
@@ -250,3 +260,83 @@ def test_the_handoff_verb_reads_the_sealed_handoff_of_the_call_by_its_id(
     )
     assert out.splitlines()[0] == "handoff: complete", out
     assert "handoff answer fare Two dollars" in out
+
+
+def _wait_for_recorded_answer(env: dict[str, str]) -> Path:
+    """Return the handoff file once it holds the first note the person confirmed."""
+    deadline = time.monotonic() + 30.0
+    while time.monotonic() < deadline:
+        for path in _handoff_files(env):
+            try:
+                if json.loads(path.read_text())["answers"]:
+                    return path
+            except (OSError, ValueError):
+                pass  # Mid-rewrite or not yet written: look again.
+        time.sleep(0.1)
+    raise AssertionError("the handoff file never held the first answer")
+
+
+def _kill_voxd_mid_call(
+    env: dict[str, str], script: Path, brief: Path, voxd: Daemon
+) -> dict[str, object]:
+    """Place the briefed call, kill voxd once a note is on file, read the file."""
+    call = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "punt_vox",
+            "call",
+            "--script",
+            str(script),
+            "--brief",
+            str(brief),
+        ],
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        path = _wait_for_recorded_answer(env)
+        assert voxd.kill() == -signal.SIGKILL
+    finally:
+        call.kill()
+        call.wait(timeout=10)
+    call_id = re.fullmatch(r"call-(\w+)\.handoff\.json", path.name)
+    assert call_id is not None, path.name
+    return HandoffFile.read(path.parent, call_id.group(1))
+
+
+async def _crash_scenario(
+    env: dict[str, str], script: Path, brief: Path
+) -> dict[str, object]:
+    held_open = (*_FIRST_ANSWER, WaitForLogLine(_log_path(env), "never logged"))
+    async with FakeConvAIAgent(held_open) as agent:
+        with FakeConvAIRest(agent.signed_url) as rest:
+            env = {**env, "VOX_CONVAI_BASE_URL": rest.base_url}
+            # The fixture asserts a live daemon at exit: the kill is the point.
+            with (
+                pytest.raises(
+                    AssertionError, match=f"voxd exited with {-signal.SIGKILL}"
+                ),
+                _daemon(env) as voxd,
+            ):
+                document = await asyncio.to_thread(
+                    _kill_voxd_mid_call, env, script, brief, voxd
+                )
+    return document
+
+
+def test_a_daemon_killed_mid_call_leaves_the_notes_in_the_handoff_file(
+    tmp_path: Path, voxd_env: dict[str, str]
+) -> None:
+    document = asyncio.run(
+        _crash_scenario(voxd_env, _script(tmp_path), _brief_file(tmp_path))
+    )
+    assert document["status"] == "partial", document
+    assert document["partial_reason"] == "voxd stopped before the call ended"
+    answers = cast("list[dict[str, object]]", document["answers"])
+    assert [a["said"] for a in answers] == ["The evening ferry, please"], answers
+    unresolved = cast("list[dict[str, object]]", document["unresolved"])
+    assert [(u["question"], u["why"]) for u in unresolved] == [
+        ("fare", "not discussed")
+    ], unresolved
