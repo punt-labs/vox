@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING, ClassVar, Final, Self, final
+from typing import TYPE_CHECKING, ClassVar, Self, final
 
-from punt_vox.voxd.voice_agent.contracts import ClientTool
-from punt_vox.voxd.voice_call.lookup.tools import PROVIDER_DEADLINE_S, ResearchTools
+from punt_vox.voxd.voice_call.handoff_tool import HandoffTool
+from punt_vox.voxd.voice_call.lookup.tools import ResearchTools
 from punt_vox.voxd.voice_call.provenance import CallProvenance
 from punt_vox.voxd.voice_call.request_guard import RequestGuard
 from punt_vox.voxd.voice_call.steering import SteeringTool
 from punt_vox.voxd.voice_call.tool_answer import ToolAnswer
+from punt_vox.voxd.voice_call.tool_catalog import ToolCatalog
 from punt_vox.voxd.voice_call.tool_fields import ToolFields
 from punt_vox.voxd.voice_call.worker_brief import WorkerBrief
 from punt_vox.voxd.voice_call.worker_directory import WorkerDirectory
@@ -23,132 +24,16 @@ if TYPE_CHECKING:
 
 __all__ = ["BossTools"]
 
-_ID: Final = {
-    "type": "string",
-    "description": (
-        "A worker_id a tool returned, or a spoken worker label from this call's opener"
-    ),
-}
-
-
-def _schema(properties: dict[str, object], *required: str) -> dict[str, object]:
-    return {"type": "object", "properties": properties, "required": list(required)}
-
 
 @final
 class BossTools:
     """Run one call's tool requests, each at most once per distinct request."""
 
-    CATALOG: ClassVar[tuple[ClientTool, ...]] = (
-        ClientTool(
-            "start_worker",
-            "Start one persistent coding worker per task in an allowlisted repository.",
-            _schema(
-                {
-                    "task": {"type": "string", "description": "The task, verbatim"},
-                    "project": {
-                        "type": "string",
-                        "description": "Absolute repository path; omit if only one",
-                    },
-                },
-                "task",
-            ),
-        ),
-        ClientTool(
-            "steer_worker",
-            "Pass the person's words verbatim to a running worker.",
-            _schema(
-                {
-                    "worker_id": _ID,
-                    "words": {"type": "string", "description": "Words, verbatim"},
-                    "choice": {
-                        "type": "string",
-                        "enum": ["approve", "deny"],
-                        "description": (
-                            "Required for permission_prompt: approve=yes, deny=no. "
-                            "Also pass prompt_seq for the question you asked. "
-                            "Omit for ordinary input."
-                        ),
-                    },
-                    "prompt_seq": {
-                        "type": "integer",
-                        "minimum": 1,
-                        "description": (
-                            "Required with choice: seq of the permission prompt you "
-                            "asked the person about, from the voxd update or "
-                            "worker_status. Never substitute a newer prompt's seq."
-                        ),
-                    },
-                    "urgent": {
-                        "type": "boolean",
-                        "description": "Interrupt the worker's current step first",
-                    },
-                },
-                "worker_id",
-                "words",
-            ),
-        ),
-        ClientTool(
-            "worker_status",
-            "Report one worker's state (working, blocked, idle or finished), the "
-            "tool it is running, the files it is touching, any open failure, how "
-            "long since it last reported, and its latest progress.",
-            _schema({"worker_id": _ID}, "worker_id"),
-        ),
-        ClientTool("list_workers", "List every worker and its state.", _schema({})),
-        ClientTool(
-            "stop_worker",
-            "Stop a worker. Its branch and worktree are kept.",
-            _schema({"worker_id": _ID}, "worker_id"),
-        ),
-        ClientTool(
-            "remain_silent",
-            "Stay quiet: the person is not talking to you or asked for quiet.",
-            _schema({}),
-        ),
-        ClientTool(
-            "search_web",
-            "Search the web for current facts and news. Returns a few short, "
-            "quoted results.",
-            _schema(
-                {"query": {"type": "string", "description": "What to search for"}},
-                "query",
-            ),
-            response_timeout_secs=PROVIDER_DEADLINE_S,
-        ),
-        ClientTool(
-            "read_docs",
-            "Ask a question about a public code repository's documentation. "
-            "Returns a short, quoted answer. Infer the repository owner/name "
-            "yourself for well-known projects; never ask the person for an owner "
-            "or a name you can work out.",
-            _schema(
-                {
-                    "repo": {
-                        "type": "string",
-                        "description": (
-                            "Public repository as owner/name, such as "
-                            "modelcontextprotocol/python-sdk. A plain name is "
-                            "looked up for you; if unsure, call search_web first"
-                        ),
-                    },
-                    "question": {"type": "string", "description": "The question"},
-                },
-                "repo",
-                "question",
-            ),
-            response_timeout_secs=PROVIDER_DEADLINE_S,
-        ),
-    )
-    # Tools that change a worker: a re-ask must replay, never repeat, them.
+    CATALOG = ToolCatalog.TOOLS
+    # Tools that change a worker or record a note: a re-ask must replay, never
+    # repeat, them.
     _DURABLE: ClassVar[frozenset[str]] = frozenset(
-        {"start_worker", "steer_worker", "stop_worker"}
-    )
-
-    # Tools that start, change or stop a worker: held for the person's spoken
-    # yes whenever untrusted text has reached the conversation.
-    _CONFIRMED: ClassVar[frozenset[str]] = frozenset(
-        {"start_worker", "steer_worker", "stop_worker"}
+        {"start_worker", "steer_worker", "stop_worker", "note_handoff"}
     )
 
     # Tools whose results carry worker-written text.
@@ -156,13 +41,16 @@ class BossTools:
         {"worker_status", "list_workers", "search_web", "read_docs"}
     )
     # Tools whose arguments the call never keeps in its status or trace.
-    _PRIVATE: ClassVar[frozenset[str]] = frozenset({"search_web", "read_docs"})
+    _PRIVATE: ClassVar[frozenset[str]] = frozenset(
+        {"search_web", "read_docs", "note_handoff"}
+    )
 
     __slots__ = (
         "_answer",
         "_clock",
         "_directory",
         "_guard",
+        "_notes",
         "_projects",
         "_research",
         "_workers",
@@ -173,6 +61,7 @@ class BossTools:
     _projects: ProjectAllowlist
     _answer: ToolAnswer
     _guard: RequestGuard
+    _notes: HandoffTool
     _research: ResearchTools
 
     def __new__(
@@ -183,6 +72,7 @@ class BossTools:
         spoken_labels: dict[str, str] | None = None,
         research: ResearchTools | None = None,  # None: no search or docs set up.
         clock: Callable[[], float] = time.time,
+        notes: HandoffTool | None = None,  # None: an unbriefed call takes no notes.
     ) -> Self:
         """Bind the worker surface, its allowlist and a fresh per-call result cache."""
         self = super().__new__(cls)
@@ -191,7 +81,9 @@ class BossTools:
         self._directory = WorkerDirectory(workers, spoken_labels)
         self._answer = ToolAnswer()
         self._research = research if research is not None else ResearchTools()
-        self._guard = RequestGuard(CallProvenance(), self._directory, projects)
+        self._notes = notes if notes is not None else HandoffTool(None)
+        provenance = CallProvenance(briefed=self._notes.is_briefed)
+        self._guard = RequestGuard(provenance, self._directory, projects, self._notes)
         return self
 
     @property
@@ -230,6 +122,7 @@ class BossTools:
             "remain_silent": self._silent,
             "search_web": self._research.search_web,
             "read_docs": self._research.read_docs,
+            "note_handoff": self._notes.record,
         }
         operation = operations.get(name)
         if operation is None:
@@ -242,10 +135,13 @@ class BossTools:
             resolved = self._with_defaults(name, arguments)
             return resolved, resolved
 
-        guard = self._guard.for_tool(name) if name in self._CONFIRMED else None
+        guard = (
+            self._guard.for_tool(name) if RequestGuard.holds(name, arguments) else None
+        )
         answered = await self._answer.run(
             name, request, operation, durable=name in self._DURABLE, guard=guard
         )
+        self._notes.settled(name, arguments, answered[0])
         if name in self._UNTRUSTED:  # Worker text is now in the conversation.
             self._guard.provenance.taint()
         return answered

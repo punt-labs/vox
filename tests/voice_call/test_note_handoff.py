@@ -1,0 +1,287 @@
+"""Tests for the ``note_handoff`` tool: durable once, held for a yes when it acts."""
+
+from __future__ import annotations
+
+import json
+from typing import TYPE_CHECKING, cast
+
+import pytest
+
+from punt_vox.voxd.voice_call.boss_tools import BossTools
+from punt_vox.voxd.voice_call.brief import CallBrief
+from punt_vox.voxd.voice_call.call_outcome import CallEnd, CallOutcome
+from punt_vox.voxd.voice_call.handoff import Handoff
+from punt_vox.voxd.voice_call.handoff_file import HandoffFile
+from punt_vox.voxd.voice_call.handoff_tool import HandoffTool
+
+from .fakes import FakeWorkers, payload
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+_ID = "e" * 32
+_BRIEF = CallBrief.from_wire(
+    {
+        "topic": "which database the importer should use",
+        "background": "BRIEF-ONLY-MARKER",
+        "questions": [
+            {
+                "id": "db",
+                "ask": "Which database for the importer?",
+                "options": [
+                    {"id": "A", "text": "Postgres"},
+                    {"id": "B", "text": "SQLite"},
+                ],
+            },
+            {"id": "retry", "ask": "How many retries?"},
+        ],
+    }
+)
+_ANSWER: dict[str, object] = {
+    "kind": "answer",
+    "text": "Postgres, for the importer",
+    "question": "db",
+    "choice": "A",
+}
+_OPEN: dict[str, object] = {
+    "kind": "open",
+    "text": "postpone retries",
+    "question": "retry",
+}
+
+
+def _briefed(tmp_path: Path) -> tuple[BossTools, Handoff, FakeWorkers]:
+    handoff = Handoff(_BRIEF, _ID, HandoffFile(tmp_path, _ID))
+    handoff.go_live()
+    workers = FakeWorkers()
+    return BossTools(workers, workers, notes=HandoffTool(handoff)), handoff, workers
+
+
+async def _yes(tools: BossTools, held: str) -> None:
+    tools.guard.gate.agent_spoke(json.loads(held)["voxd_readback"])
+    tools.guard.gate.heard("yes")
+
+
+def _answers(handoff: Handoff) -> list[object]:
+    return cast("list[object]", handoff.wire()["answers"])
+
+
+def _unresolved(handoff: Handoff) -> list[dict[str, object]]:
+    return cast("list[dict[str, object]]", handoff.wire()["unresolved"])
+
+
+def test_note_handoff_is_in_the_catalog_every_call_registers() -> None:
+    assert "note_handoff" in BossTools.tool_names()
+
+
+def test_the_notes_and_the_brief_stay_out_of_the_status_arguments() -> None:
+    assert not BossTools.keeps_arguments("note_handoff")
+
+
+async def test_a_briefed_call_is_tainted_from_its_start(tmp_path: Path) -> None:
+    tools, _, _ = _briefed(tmp_path)
+    assert tools.guard.provenance.tainted
+
+
+async def test_an_unbriefed_call_is_not_tainted() -> None:
+    workers = FakeWorkers()
+    assert not BossTools(workers, workers).guard.provenance.tainted
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments"),
+    [
+        ("start_worker", {"task": "fix x"}),
+        ("steer_worker", {"worker_id": "abcd1234", "words": "Continue."}),
+        ("stop_worker", {"worker_id": "abcd1234"}),
+    ],
+)
+async def test_start_steer_and_stop_worker_wait_for_a_yes_on_a_briefed_call(
+    tmp_path: Path, name: str, arguments: dict[str, object]
+) -> None:
+    tools, _, workers = _briefed(tmp_path)
+    workers.known = [payload("abcd1234")]
+    result, _ = await tools.answer(name, arguments)
+    assert json.loads(result)["status"] == "awaiting_confirmation"
+    assert (workers.started, workers.steered, workers.stopped) == ([], [], [])
+
+
+@pytest.mark.parametrize("kind", ["answer", "decision", "instruction"])
+async def test_an_answer_decision_or_instruction_note_waits_for_a_yes_and_is_read_back(
+    tmp_path: Path, kind: str
+) -> None:
+    tools, handoff, _ = _briefed(tmp_path)
+    note = {**_ANSWER, "kind": kind}
+    if kind != "answer":
+        note = {"kind": kind, "text": "Run the importer nightly"}
+    result, error = await tools.answer("note_handoff", note)
+    reply = json.loads(result)
+    assert not error
+    assert reply["status"] == "awaiting_confirmation"
+    assert reply["voxd_readback"] == (
+        f"Record this {kind} for the session: {note['text']}. Say yes to record it."
+    )
+    assert handoff.wire()["answers"] == []
+    assert handoff.wire()["decisions"] == []
+
+
+async def test_a_yes_to_the_readback_records_the_note_once(tmp_path: Path) -> None:
+    tools, handoff, _ = _briefed(tmp_path)
+    held, _ = await tools.answer("note_handoff", _ANSWER)
+    await _yes(tools, held)
+    ran, error = await tools.answer("note_handoff", _ANSWER)
+    assert not error
+    assert json.loads(ran) == {"status": "recorded", "note": 1}
+    assert len(_answers(handoff)) == 1
+
+
+async def test_a_reasked_note_replays_and_records_once(tmp_path: Path) -> None:
+    tools, handoff, _ = _briefed(tmp_path)
+    held, _ = await tools.answer("note_handoff", _ANSWER)
+    await _yes(tools, held)
+    first = await tools.answer("note_handoff", _ANSWER)
+    again = await tools.answer("note_handoff", _ANSWER)
+    assert again == first
+    assert tools.replayed == 1
+    assert len(_answers(handoff)) == 1
+
+
+async def test_an_open_note_is_not_held(tmp_path: Path) -> None:
+    tools, handoff, _ = _briefed(tmp_path)
+    result, error = await tools.answer("note_handoff", _OPEN)
+    assert not error
+    assert json.loads(result) == {"status": "recorded", "note": 1}
+    assert handoff.wire()["unresolved"] == [
+        {"question": "retry", "ask": "How many retries?", "why": "deferred"}
+    ]
+
+
+async def test_a_note_on_an_unbriefed_call_is_refused() -> None:
+    workers = FakeWorkers()
+    result, error = await BossTools(workers, workers).answer("note_handoff", _OPEN)
+    assert error
+    assert "there are no notes to take on this call" in json.loads(result)["error"]
+
+
+async def test_a_note_on_an_unbriefed_tainted_call_is_refused_not_read_back() -> None:
+    workers = FakeWorkers()
+    tools = BossTools(workers, workers)
+    tools.guard.provenance.taint()
+    result, error = await tools.answer("note_handoff", _ANSWER)
+    assert error
+    assert "there are no notes to take on this call" in json.loads(result)["error"]
+
+
+async def test_an_invalid_note_is_refused_before_it_is_read_back(
+    tmp_path: Path,
+) -> None:
+    tools, handoff, _ = _briefed(tmp_path)
+    bad = {**_ANSWER, "choice": "C"}
+    result, error = await tools.answer("note_handoff", bad)
+    assert error
+    assert "db offers the choices A, B; not C" in json.loads(result)["error"]
+    assert handoff.wire()["answers"] == []
+
+
+async def test_a_malformed_note_is_refused_with_the_field_named(tmp_path: Path) -> None:
+    tools, _, _ = _briefed(tmp_path)
+    result, error = await tools.answer("note_handoff", {"kind": "gossip", "text": "x"})
+    assert error
+    assert (
+        "kind must be one of answer, decision, instruction, open"
+        in json.loads(result)["error"]
+    )
+
+
+async def test_a_held_note_that_the_person_declines_is_never_recorded(
+    tmp_path: Path,
+) -> None:
+    tools, handoff, _ = _briefed(tmp_path)
+    HandoffTool(handoff).arrived("note_handoff", _ANSWER)
+    held, _ = await tools.answer("note_handoff", _ANSWER)
+    tools.guard.gate.agent_spoke(json.loads(held)["voxd_readback"])
+    tools.guard.gate.heard("no")
+    handoff.seal(CallOutcome("ended", None, 0, CallEnd.AGENT))
+    why = [item["why"] for item in _unresolved(handoff)]
+    assert "unconfirmed" not in why
+    assert _answers(handoff) == []
+
+
+async def test_a_no_to_something_else_leaves_a_held_note_unconfirmed(
+    tmp_path: Path,
+) -> None:
+    tools, handoff, _ = _briefed(tmp_path)
+    HandoffTool(handoff).arrived("note_handoff", _ANSWER)
+    await tools.answer("note_handoff", _ANSWER)
+    tools.guard.gate.heard(
+        "no"
+    )  # The read-back was never said, so nothing is declined.
+    handoff.seal(CallOutcome("ended", None, 0, CallEnd.AGENT))
+    assert "unconfirmed" in [item["why"] for item in _unresolved(handoff)]
+
+
+async def test_a_choice_named_deny_is_a_note_not_a_permission_denial(
+    tmp_path: Path,
+) -> None:
+    brief = CallBrief.from_wire(
+        {
+            "topic": "t",
+            "questions": [
+                {
+                    "id": "go",
+                    "ask": "Proceed?",
+                    "options": [
+                        {"id": "deny", "text": "No"},
+                        {"id": "ok", "text": "Yes"},
+                    ],
+                }
+            ],
+        }
+    )
+    handoff = Handoff(brief, _ID, HandoffFile(tmp_path, _ID))
+    handoff.go_live()
+    workers = FakeWorkers()
+    tools = BossTools(workers, workers, notes=HandoffTool(handoff))
+    note: dict[str, object] = {
+        "kind": "answer",
+        "text": "No",
+        "question": "go",
+        "choice": "deny",
+    }
+    result, error = await tools.answer("note_handoff", note)
+    assert not error
+    assert json.loads(result)["status"] == "awaiting_confirmation"
+
+
+async def test_a_note_arriving_is_pending_until_it_is_answered(tmp_path: Path) -> None:
+    _, handoff, _ = _briefed(tmp_path)
+    HandoffTool(handoff).arrived("note_handoff", _OPEN)
+    handoff.seal(CallOutcome("ended", None, 0, CallEnd.AGENT))
+    assert handoff.wire()["status"] == "partial"
+
+
+async def test_an_answered_note_is_no_longer_pending(tmp_path: Path) -> None:
+    tools, handoff, _ = _briefed(tmp_path)
+    HandoffTool(handoff).arrived("note_handoff", _OPEN)
+    await tools.answer("note_handoff", _OPEN)
+    handoff.seal(CallOutcome("ended", None, 0, CallEnd.AGENT))
+    assert "unconfirmed" not in [u["why"] for u in _unresolved(handoff)]
+
+
+async def test_a_held_note_stays_pending_for_the_seal(tmp_path: Path) -> None:
+    tools, handoff, _ = _briefed(tmp_path)
+    HandoffTool(handoff).arrived("note_handoff", _ANSWER)
+    await tools.answer("note_handoff", _ANSWER)
+    handoff.seal(CallOutcome("ended", None, 0, CallEnd.AGENT))
+    (held,) = [
+        u
+        for u in json.loads(json.dumps(handoff.wire()["unresolved"]))
+        if u["why"] == "unconfirmed"
+    ]
+    assert held["question"] == "db"
+
+
+async def test_the_brief_is_not_in_a_note_reply(tmp_path: Path) -> None:
+    tools, _, _ = _briefed(tmp_path)
+    result, _ = await tools.answer("note_handoff", _OPEN)
+    assert "BRIEF-ONLY-MARKER" not in result

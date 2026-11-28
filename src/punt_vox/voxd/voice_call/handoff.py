@@ -7,21 +7,22 @@ from typing import TYPE_CHECKING, Final, Literal, Self, final
 
 from punt_vox.voxd.log_text import LogText
 from punt_vox.voxd.voice_call.call_outcome import CallEnd
-from punt_vox.voxd.voice_call.handoff_note import HandoffNote
 from punt_vox.voxd.voice_call.handoff_report import HandoffReport
+from punt_vox.voxd.voice_call.note_ledger import NoteLedger
 from punt_vox.voxd.voice_call.note_rules import NoteRules
+from punt_vox.voxd.voice_call.pending_notes import PendingNotes
 
 if TYPE_CHECKING:
     from punt_vox.voxd.voice_call.brief import CallBrief
     from punt_vox.voxd.voice_call.call_outcome import CallOutcome
     from punt_vox.voxd.voice_call.handoff_file import HandoffFile
-    from punt_vox.voxd.voice_call.handoff_note import NoteFields
+    from punt_vox.voxd.voice_call.handoff_note import HandoffNote, NoteFields
 
 __all__ = ["Handoff"]
 
 logger = logging.getLogger(__name__)
 
-type HandoffStatus = Literal["collecting", "complete", "partial"]
+type Phase = Literal["waiting", "collecting", "complete", "partial"]
 
 _HUNG_UP: Final = "the caller hung up before the agent closed the call"
 
@@ -38,73 +39,61 @@ class Handoff:
     __slots__ = (
         "_brief",
         "_call_id",
-        "_live",
-        "_notes",
+        "_ledger",
         "_pending",
+        "_phase",
         "_reason",
-        "_status",
         "_store",
-        "_superseded",
         "_unconfirmed",
     )
     _brief: CallBrief
     _call_id: str
     _store: HandoffFile
-    _live: bool
-    _status: HandoffStatus
+    _phase: Phase  # Waiting for the conversation, collecting, or sealed.
     _reason: str | None  # None unless the seal found a reason for partial.
-    _notes: list[HandoffNote]
-    _superseded: set[int]
-    _pending: dict[str, dict[str, object]]  # Sent by the agent, not yet recorded.
+    _ledger: NoteLedger
+    _pending: PendingNotes  # Sent by the agent, not yet recorded.
     _unconfirmed: list[dict[str, object]]  # What was still pending at the seal.
 
     def __new__(cls, brief: CallBrief, call_id: str, store: HandoffFile) -> Self:
         """Start collecting the notes of ``call_id`` for the questions of ``brief``."""
         self = super().__new__(cls)
         self._brief, self._call_id, self._store = brief, call_id, store
-        self._live, self._status, self._reason = False, "collecting", None
-        self._notes, self._superseded = [], set()
-        self._pending, self._unconfirmed = {}, []
+        self._phase, self._reason = "waiting", None
+        self._ledger = NoteLedger()
+        self._pending, self._unconfirmed = PendingNotes(), []
         return self
-
-    @property
-    def status(self) -> HandoffStatus:
-        """Return whether the handoff is still collecting, or sealed how."""
-        return self._status
 
     def go_live(self) -> None:
         """Start taking notes: the conversation is open."""
-        self._live = True
+        if self._phase == "waiting":
+            self._phase = "collecting"
 
     def receive(self, key: str, parameters: dict[str, object]) -> None:
         """Note that the agent sent a note, before anything answers it."""
-        if self._status == "collecting":
-            self._pending[key] = dict(parameters)
+        if self._phase == "collecting":
+            self._pending.add(key, parameters)
 
     def settle(self, key: str, *, held: bool) -> None:
         """Forget a received note once it was answered, unless it waits for a yes."""
-        if not held:
-            self._pending.pop(key, None)
+        self._pending.settle(key, held=held)
 
     def decline(self, key: str) -> None:
         """Forget a held note the person said no to."""
-        self._pending.pop(key, None)
+        self._pending.drop(key)
 
     def validate(self, fields: NoteFields) -> None:
         """Raise why the note cannot be recorded, naming the valid choices."""
-        if not self._live:
+        if self._phase == "waiting":
             raise ValueError("there are no notes to take: the call is not live")
-        if self._status != "collecting":
+        if self._phase != "collecting":
             raise ValueError("there are no notes to take: the call has ended")
-        NoteRules(self._brief, self._standing()).check(fields)
+        NoteRules(self._brief, self._ledger.standing()).check(fields)
 
     def record(self, fields: NoteFields) -> HandoffNote:
         """Record a note, rewrite the private file, and return the numbered note."""
         self.validate(fields)
-        note = HandoffNote(len(self._notes) + 1, fields)
-        self._notes.append(note)
-        if fields.supersedes is not None:
-            self._superseded.add(fields.supersedes)
+        note = self._ledger.add(fields)
         self._persist()
         return note
 
@@ -112,21 +101,20 @@ class Handoff:
         """Seal the handoff once the call is final; a sealed handoff stays."""
         if outcome.state not in {"ended", "failed"}:
             raise ValueError("the call has not ended")
-        if self._status != "collecting":
+        if self._phase in {"complete", "partial"}:
             return
-        self._unconfirmed = [self._unconfirmed_item(p) for p in self._pending.values()]
-        self._pending.clear()
+        self._unconfirmed = self._pending.drain()
         self._reason = self._why_partial(outcome)
-        self._status = "complete" if self._reason is None else "partial"
+        self._phase = "complete" if self._reason is None else "partial"
         self._persist()
 
     def wire(self) -> dict[str, object]:
         """Return the handoff as the session reads it."""
         report = self._report()
-        sealed = self._status != "collecting"
+        sealed = self._phase in {"complete", "partial"}
         return {
             "call_id": self._call_id,
-            "status": self._status,
+            "status": self._phase if sealed else "collecting",
             "partial_reason": self._reason,
             "answers": report.answers(),
             "decisions": report.decisions(),
@@ -134,11 +122,8 @@ class Handoff:
             "unresolved": [*report.unresolved(sealed=sealed), *self._unconfirmed],
         }
 
-    def _standing(self) -> tuple[HandoffNote, ...]:
-        return tuple(n for n in self._notes if n.number not in self._superseded)
-
     def _report(self) -> HandoffReport:
-        standing = self._standing()
+        standing = self._ledger.standing()
         held = frozenset(
             q for item in self._unconfirmed if isinstance(q := item["question"], str)
         )
@@ -154,20 +139,6 @@ class Handoff:
         if self._unconfirmed:
             return "a note was not confirmed before the call ended"
         return None
-
-    @staticmethod
-    def _unconfirmed_item(parameters: dict[str, object]) -> dict[str, object]:
-        text, kind, question = (
-            parameters.get("text"),
-            parameters.get("kind"),
-            parameters.get("question"),
-        )
-        return {
-            "why": "unconfirmed",
-            "kind": kind if isinstance(kind, str) else None,
-            "text": text if isinstance(text, str) else "",
-            "question": question if isinstance(question, str) else None,
-        }
 
     def _persist(self) -> None:
         """Rewrite the private file; losing it never costs the call a note."""

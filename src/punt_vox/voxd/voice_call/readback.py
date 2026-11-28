@@ -39,6 +39,8 @@ class ReadBack:
         """Return the read-back for the tool ``name`` and its resolved request."""
         if name == "start_worker":
             return self._start(request)
+        if name == "note_handoff":
+            return self._note(request)
         worker = await self._directory.find(str(request["worker_id"]))
         task = WorkerBrief.summary(worker)["task"]
         if name == "stop_worker":
@@ -56,6 +58,14 @@ class ReadBack:
             return False
         seq = cast("dict[str, object]", pending).get("seq")
         return seq is not None and seq == request.get("prompt_seq")
+
+    @staticmethod
+    def _note(request: dict[str, object]) -> str:
+        return (
+            f"Record this {request['kind']} for the session: "
+            f"{str(request['text']).strip()}. "
+            "Say yes to record it."
+        )
 
     @staticmethod
     def _start(request: dict[str, object]) -> str:

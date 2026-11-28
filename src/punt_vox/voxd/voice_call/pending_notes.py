@@ -1,0 +1,58 @@
+"""The notes the agent sent that were not recorded yet, and why they wait."""
+
+from __future__ import annotations
+
+from typing import Self, final
+
+__all__ = ["PendingNotes"]
+
+
+@final
+class PendingNotes:
+    """Hold each note from the moment the agent sends it until it is answered.
+
+    A note waits while its answer is in flight, or held for the person's yes. A
+    call that ends with notes still here reports them as unconfirmed.
+    """
+
+    __slots__ = ("_notes",)
+    _notes: dict[str, dict[str, object]]
+
+    def __new__(cls) -> Self:
+        """Start with nothing pending."""
+        self = super().__new__(cls)
+        self._notes = {}
+        return self
+
+    def add(self, key: str, parameters: dict[str, object]) -> None:
+        """Hold a note the agent just sent under its request key."""
+        self._notes[key] = dict(parameters)
+
+    def settle(self, key: str, *, held: bool) -> None:
+        """Forget a note once it was answered, unless the answer holds it."""
+        if not held:
+            self._notes.pop(key, None)
+
+    def drop(self, key: str) -> None:
+        """Forget a held note the person said no to."""
+        self._notes.pop(key, None)
+
+    def drain(self) -> list[dict[str, object]]:
+        """Return every pending note as an unconfirmed item, and forget them."""
+        items = [self._item(parameters) for parameters in self._notes.values()]
+        self._notes.clear()
+        return items
+
+    @staticmethod
+    def _item(parameters: dict[str, object]) -> dict[str, object]:
+        text, kind, question = (
+            parameters.get("text"),
+            parameters.get("kind"),
+            parameters.get("question"),
+        )
+        return {
+            "why": "unconfirmed",
+            "kind": kind if isinstance(kind, str) else None,
+            "text": text if isinstance(text, str) else "",
+            "question": question if isinstance(question, str) else None,
+        }

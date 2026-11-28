@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING, Final, Self, final
 from punt_vox.voxd.voice_call.spoken_answer import SpokenAnswer
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from punt_vox.voxd.voice_call.provenance import CallProvenance
 
 __all__ = ["ConfirmationGate"]
@@ -83,16 +85,23 @@ class ConfirmationGate:
     cache, so a refusal is never stored and cannot be replayed.
     """
 
-    __slots__ = ("_pending", "_provenance", "_recent", "_released")
+    __slots__ = ("_declined", "_pending", "_provenance", "_recent", "_released")
     _provenance: CallProvenance
+    _declined: Callable[[str], None] | None  # Told each request a no declined.
     _pending: dict[str, _Pending]
     _released: set[str]  # Keys that ran after a yes; a replay needs no second one.
     _recent: deque[str]  # What the agent and the read-backs recently said.
 
-    def __new__(cls, provenance: CallProvenance) -> Self:
-        """Bind the call's provenance."""
+    def __new__(
+        cls,
+        provenance: CallProvenance,
+        *,
+        declined: Callable[[str], None] | None = None,  # None: nobody hears of it.
+    ) -> Self:
+        """Bind the call's provenance and who hears of a declined request."""
         self = super().__new__(cls)
         self._provenance = provenance
+        self._declined = declined
         self._pending, self._released = {}, set()
         self._recent = deque(maxlen=_RECENT)
         return self
@@ -118,6 +127,10 @@ class ConfirmationGate:
             ensure_ascii=False,
         )
 
+    def released(self, key: str) -> bool:
+        """Return whether the request already ran after the person's yes."""
+        return key in self._released
+
     def agent_spoke(self, text: str) -> None:
         """Note the agent's reply; one that contains a read-back counts as saying it."""
         words = SpokenAnswer.normalize(text)
@@ -141,6 +154,8 @@ class ConfirmationGate:
             target.clear(self._provenance.epoch)
         else:
             del self._pending[target.key]
+            if self._declined is not None:
+                self._declined(target.key)
 
     @staticmethod
     def _needs_new_readback(pending: _Pending | None, readback: str) -> bool:
