@@ -2,12 +2,18 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
+import pytest
+
+from punt_vox.voxd.voice_call.brief import CallBrief
 from punt_vox.voxd.voice_call.seed import CallSeed
 
 from .fakes import payload
+
+if TYPE_CHECKING:
+    from punt_vox.voxd.workers.types import WorkerPayload
 
 
 def _state(prompt: str) -> dict[str, Any]:
@@ -163,3 +169,77 @@ def test_the_prompt_tells_the_agent_to_search_when_unsure_then_look_up_docs() ->
         "call search_web to find its GitHub repository, then call read_docs" in prompt
     )
     assert "ask only if it is still ambiguous after a search" in prompt
+
+
+def _brief(**changes: object) -> CallBrief:
+    wire: dict[str, object] = {
+        "topic": "which database the importer should use",
+        "background": "We are building the importer.",
+        "questions": [
+            {
+                "id": "db",
+                "ask": "Which database?",
+                "options": [{"id": "A", "text": "Postgres"}],
+            }
+        ],
+    }
+    return CallBrief.from_wire({**wire, **changes})
+
+
+def _briefed(workers: list[WorkerPayload] | None = None) -> str:
+    return CallSeed(("/repo",), workers or [], brief=_brief()).prompt()
+
+
+def test_a_briefed_prompt_carries_the_notes_between_the_role_and_the_workers() -> None:
+    prompt = _briefed([payload("a")])
+    notes = _brief().render()
+    assert prompt.index(CallSeed.baseline()) < prompt.index(notes)
+    assert prompt.index(notes) < prompt.index("Workers right now")
+
+
+def test_an_unbriefed_prompt_is_unchanged() -> None:
+    assert CallSeed(("/repo",), [], brief=None).prompt() == _prompt()
+    assert "note_handoff" not in _prompt()
+
+
+def test_a_briefed_prompt_tells_the_agent_not_to_start_workers_unasked() -> None:
+    prompt = _briefed()
+    assert "note_handoff" in prompt
+    assert "do not start, steer or stop a worker unless the person explicitly" in prompt
+
+
+def test_a_briefed_prompt_tells_the_agent_to_read_the_daemons_words_aloud() -> None:
+    assert "exactly the read-back words the tool returned" in _briefed()
+
+
+def test_the_brief_is_never_trimmed_and_workers_are_trimmed_against_the_base() -> None:
+    workers = [
+        payload(f"w{i:03d}" + "x" * i, "t" * 380, goal="g" * 380) for i in range(40)
+    ]
+    plain = CallSeed(("/a", "/b"), workers).prompt()
+    briefed = CallSeed(("/a", "/b"), workers, brief=_brief()).prompt()
+    assert _brief().render() in briefed
+    assert len(plain.encode()) <= CallSeed.LIMIT
+    assert len(briefed.encode()) > CallSeed.LIMIT
+    assert _state(briefed)["workers"] == _state(plain)["workers"]
+
+
+def test_the_largest_brief_fits_the_total_cap_beside_a_full_base() -> None:
+    questions = [
+        {"id": f"q{i}", "ask": "w" * 200, "options": [{"id": "A", "text": "x" * 100}]}
+        for i in range(6)
+    ]
+    brief = _brief(background="b" * 1_000, questions=questions)
+    workers = [payload(f"w{i:03d}" + "x" * i, "t" * 380) for i in range(40)]
+    prompt = CallSeed(("/a",), workers, brief=brief).prompt()
+    assert len(prompt.encode()) <= CallSeed.TOTAL_LIMIT
+
+
+def test_a_prompt_over_the_total_cap_is_refused_with_the_byte_counts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(CallSeed, "TOTAL_LIMIT", 100)
+    with pytest.raises(
+        ValueError, match=r"prompt is \d+ bytes with the brief; the limit"
+    ):
+        CallSeed(("/repo",), [], brief=_brief()).prompt()

@@ -88,8 +88,7 @@ class CallLauncher:
             ConvAIError: When the agent cannot be provisioned.
         """
         # A bad brief refuses the call before anything is opened or dialled.
-        if "brief" in msg:
-            CallBrief.from_wire(msg["brief"])
+        brief = CallBrief.from_wire(msg["brief"]) if "brief" in msg else None
         audio = await CallAudio.from_message(msg)
         with CallLog.starting(msg):  # A start line always gets an end line.
             await self._operations.prepare()
@@ -100,7 +99,7 @@ class CallLauncher:
             except OSError:
                 trace.release()  # The ID was never used: a retry may reuse it.
                 raise
-            returning = ReturnBrief(self._trace_dir / "departure.json")
+            returning = ReturnBrief(self._trace_dir / "departure.json", brief=brief)
             call = self._assembly.call(audio, trace, returning)
 
         body = CallTask(
