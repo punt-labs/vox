@@ -30,6 +30,7 @@ class NoteFields:
     """The fields of one ``note_handoff`` call, checked for shape."""
 
     TEXT_CHARS: ClassVar[int] = 400
+    ID_CHARS: ClassVar[int] = 32  # The brief's own limit for a question id.
 
     kind: NoteKind
     text: str
@@ -86,13 +87,15 @@ class NoteFields:
             "supersedes": fields.supersedes,
         }
 
-    @staticmethod
-    def _optional_text(arguments: dict[str, object], field: str) -> str | None:
+    @classmethod
+    def _optional_text(cls, arguments: dict[str, object], field: str) -> str | None:
         value = arguments.get(field)
         if value is None:
             return None
         if not isinstance(value, str):
             raise ValueError(f"{field} must be a string")
+        if len(value) > cls.ID_CHARS:
+            raise ValueError(f"{field} is longer than {cls.ID_CHARS} characters")
         return PlainText(value).require(field)
 
     @staticmethod

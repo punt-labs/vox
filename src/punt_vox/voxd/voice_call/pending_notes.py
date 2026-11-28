@@ -26,6 +26,15 @@ class PendingNotes:
         self._notes = {}
         return self
 
+    @property
+    def count(self) -> int:
+        """Return how many notes are pending."""
+        return len(self._notes)
+
+    def holds(self, key: str) -> bool:
+        """Return whether the note under ``key`` is pending."""
+        return key in self._notes
+
     def add(self, key: str, parameters: dict[str, object]) -> None:
         """Hold a note the agent just sent under its request key."""
         self._notes[key] = dict(parameters)

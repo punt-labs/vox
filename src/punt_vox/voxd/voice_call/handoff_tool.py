@@ -38,7 +38,9 @@ class HandoffTool:
 
     def check(self, arguments: dict[str, object]) -> None:
         """Raise why the note cannot be recorded; nothing is recorded."""
-        self._require().validate(NoteFields.read(arguments))
+        handoff = self._require()
+        handoff.refuse_if_crowded(self._key(arguments))
+        handoff.validate(NoteFields.read(arguments))
 
     def readback(self, arguments: dict[str, object]) -> str:
         """Return what the agent must read aloud for a note, from its whole content."""

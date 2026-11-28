@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal, Self, cast, final
+from typing import TYPE_CHECKING, ClassVar, Literal, Self, cast, final
 
+from punt_vox.voxd.voice_call.handoff_note import NoteFields
 from punt_vox.voxd.voice_call.handoff_report import HandoffReport
 from punt_vox.voxd.voice_call.handoff_writer import HandoffWriter
 from punt_vox.voxd.voice_call.note_ledger import NoteLedger
@@ -16,7 +17,7 @@ if TYPE_CHECKING:
     from punt_vox.voxd.voice_call.brief import CallBrief
     from punt_vox.voxd.voice_call.call_outcome import CallOutcome
     from punt_vox.voxd.voice_call.handoff_file import HandoffFile
-    from punt_vox.voxd.voice_call.handoff_note import HandoffNote, NoteFields
+    from punt_vox.voxd.voice_call.handoff_note import HandoffNote
 
 __all__ = ["Handoff"]
 
@@ -31,6 +32,8 @@ class Handoff:
     unconfirmed, so a hang-up never turns a discussed point into a skipped one.
     Once sealed the handoff never changes.
     """
+
+    MAX_PENDING: ClassVar[int] = 12  # Twice the brief's six questions at most.
 
     __slots__ = (
         "_brief",
@@ -73,9 +76,17 @@ class Handoff:
 
     def receive(self, key: str, parameters: dict[str, object]) -> None:
         """Note that the agent sent a note, before anything answers it."""
-        if self._phase == "collecting":
+        if self._phase == "collecting" and self._is_holdable(key, parameters):
             self._pending.add(key, parameters)
             self._persist()
+
+    def refuse_if_crowded(self, key: str) -> None:
+        """Raise when the note under ``key`` has no place among the waiting notes."""
+        if not self._pending.holds(key) and self._pending.count >= self.MAX_PENDING:
+            raise ValueError(
+                f"too many notes are waiting ({self.MAX_PENDING}); "
+                "confirm or drop one before sending another"
+            )
 
     def settle(self, key: str, *, held: bool) -> None:
         """Forget a received note once it was answered, unless it waits for a yes."""
@@ -138,6 +149,18 @@ class Handoff:
             "instructions": report.instructions(),
             "unresolved": [*report.unresolved(sealed=sealed), *self._unconfirmed],
         }
+
+    def _is_holdable(self, key: str, parameters: dict[str, object]) -> bool:
+        """Return whether a note could be recorded and has room to wait.
+
+        An unreadable or oversized note is refused by the tool anyway; holding it
+        would only grow the file the daemon rewrites for each note.
+        """
+        try:
+            NoteFields.read(parameters)
+        except ValueError:
+            return False
+        return self._pending.holds(key) or self._pending.count < self.MAX_PENDING
 
     def _report(self) -> HandoffReport:
         standing = self._ledger.standing()

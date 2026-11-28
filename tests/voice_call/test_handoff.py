@@ -462,3 +462,50 @@ def test_the_live_wire_does_not_list_a_pending_note_as_unconfirmed(
     handoff = _handoff(tmp_path)
     handoff.receive("k1", {"kind": "answer", "text": "Postgres", "question": "db"})
     assert "unconfirmed" not in [u["why"] for u in _list(handoff, "unresolved")]
+
+
+def test_a_note_too_long_to_record_is_not_held_as_pending(tmp_path: Path) -> None:
+    handoff = _handoff(tmp_path, CallBrief.from_wire({"topic": "t"}))
+    handoff.receive("k", {"kind": "decision", "text": "x" * 5_000})
+    handoff.seal(_ENDED_BY_AGENT)
+    assert handoff.wire()["status"] == "complete"
+    assert "x" * 100 not in json.dumps(HandoffFile.read(tmp_path, "c" * 32))
+
+
+def test_a_note_with_an_oversized_question_id_is_not_held_as_pending(
+    tmp_path: Path,
+) -> None:
+    handoff = _handoff(tmp_path)
+    handoff.receive("k", {"kind": "open", "text": "later", "question": "q" * 5_000})
+    handoff.seal(_ENDED_BY_AGENT)
+    assert "q" * 100 not in json.dumps(handoff.wire())
+
+
+def test_only_a_bounded_number_of_notes_wait_at_once(tmp_path: Path) -> None:
+    handoff = _handoff(tmp_path, CallBrief.from_wire({"topic": "t"}))
+    for n in range(Handoff.MAX_PENDING + 8):
+        handoff.receive(f"k{n}", {"kind": "decision", "text": f"note {n}"})
+    handoff.seal(_ENDED_BY_AGENT)
+    unconfirmed = [u for u in _list(handoff, "unresolved") if u["why"] == "unconfirmed"]
+    assert len(unconfirmed) == Handoff.MAX_PENDING
+
+
+def test_a_note_beyond_the_pending_cap_is_refused_with_a_plain_reason(
+    tmp_path: Path,
+) -> None:
+    handoff = _handoff(tmp_path, CallBrief.from_wire({"topic": "t"}))
+    for n in range(Handoff.MAX_PENDING):
+        handoff.receive(f"k{n}", {"kind": "decision", "text": f"note {n}"})
+    handoff.receive("extra", {"kind": "decision", "text": "one too many"})
+    with pytest.raises(ValueError, match="too many notes are waiting"):
+        handoff.refuse_if_crowded("extra")
+    handoff.refuse_if_crowded("k0")  # A note already waiting is never refused.
+
+
+def test_a_settled_note_frees_a_pending_place(tmp_path: Path) -> None:
+    handoff = _handoff(tmp_path, CallBrief.from_wire({"topic": "t"}))
+    for n in range(Handoff.MAX_PENDING):
+        handoff.receive(f"k{n}", {"kind": "decision", "text": f"note {n}"})
+    handoff.settle("k0", held=False)
+    handoff.receive("extra", {"kind": "decision", "text": "now there is room"})
+    handoff.refuse_if_crowded("extra")

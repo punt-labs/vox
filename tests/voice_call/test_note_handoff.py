@@ -506,3 +506,25 @@ async def test_a_note_with_no_question_choice_or_supersedes_reads_back_as_before
     assert json.loads(held)["voxd_readback"] == (
         "Record this decision for the session: Run nightly. Say yes to record it."
     )
+
+
+async def test_a_note_past_the_pending_cap_is_answered_with_the_plain_reason(
+    tmp_path: Path,
+) -> None:
+    tools, handoff, _ = _briefed(tmp_path)
+    notes = HandoffTool(handoff)
+    for n in range(Handoff.MAX_PENDING):
+        notes.arrived("note_handoff", {"kind": "decision", "text": f"held {n}"})
+    extra: dict[str, object] = {"kind": "decision", "text": "one too many"}
+    notes.arrived("note_handoff", extra)
+    result, error = await tools.answer("note_handoff", extra)
+    assert error
+    assert "too many notes are waiting" in json.loads(result)["error"]
+
+
+async def test_an_oversized_question_id_is_refused_by_the_tool(tmp_path: Path) -> None:
+    tools, _, _ = _briefed(tmp_path)
+    note: dict[str, object] = {**_OPEN, "question": "q" * 500}
+    result, error = await tools.answer("note_handoff", note)
+    assert error
+    assert "question" in json.loads(result)["error"]
