@@ -217,3 +217,49 @@ def test_an_unbriefed_call_needs_no_handoff() -> None:
     result = _call(_Voxd(_ENDED), "--headset", "--no-brief")
     assert result.exit_code == 0, result.output
     assert _BRIEF_IGNORED not in result.output
+
+
+def _shared_dir(tmp_path: Path, dir_mode: int, file_mode: int) -> Path:
+    path = _brief_file(tmp_path)
+    path.chmod(file_mode)
+    tmp_path.chmod(dir_mode)
+    return path
+
+
+def test_a_brief_others_can_read_in_a_directory_others_can_enter_is_refused(
+    tmp_path: Path,
+) -> None:
+    path = _shared_dir(tmp_path, 0o755, 0o644)
+    try:
+        voxd = _Voxd(_BRIEFED_END)
+        result = _call(voxd, "--headset", "--brief", str(path))
+    finally:
+        tmp_path.chmod(0o700)
+    assert result.exit_code == 2, result.output
+    assert "can be read by other users" in result.output
+    assert "chmod 700" in result.output
+    assert voxd.sent == []
+
+
+def test_a_private_brief_in_a_shared_directory_is_accepted(tmp_path: Path) -> None:
+    path = _shared_dir(tmp_path, 0o755, 0o600)
+    try:
+        result = _call(_Voxd(_BRIEFED_END), "--headset", "--brief", str(path))
+    finally:
+        tmp_path.chmod(0o700)
+    assert result.exit_code == 0, result.output
+
+
+def test_a_brief_in_a_private_directory_is_accepted_whatever_the_file_mode(
+    tmp_path: Path,
+) -> None:
+    path = _shared_dir(tmp_path, 0o700, 0o644)
+    result = _call(_Voxd(_BRIEFED_END), "--headset", "--brief", str(path))
+    assert result.exit_code == 0, result.output
+
+
+def test_a_brief_on_standard_input_has_no_file_to_check() -> None:
+    result = _call(
+        _Voxd(_BRIEFED_END), "--headset", "--brief", "-", stdin=json.dumps(_BRIEF)
+    )
+    assert result.exit_code == 0, result.output

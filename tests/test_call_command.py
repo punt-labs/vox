@@ -17,8 +17,11 @@ def _allowed_tools() -> list[str]:
     return tools
 
 
-def test_the_command_only_needs_the_vox_call_cli() -> None:
-    assert _allowed_tools() == ["Bash(vox call:*)"]
+def test_the_command_needs_the_vox_call_cli_and_the_private_briefs_directory() -> None:
+    assert _allowed_tools() == [
+        "Bash(vox call:*)",
+        "Bash(mkdir -p -m 700 ~/.punt-labs/vox/briefs)",
+    ]
 
 
 def _body() -> str:
@@ -106,3 +109,10 @@ def test_a_recovery_read_that_exits_three_is_not_final() -> None:
     body = " ".join(_body().split())
     assert "exits 3" in body
     assert "not final" in body
+
+
+def test_the_briefs_directory_is_created_private() -> None:
+    body = " ".join(_body().split())
+    assert "mkdir -p -m 700 ~/.punt-labs/vox/briefs" in body
+    assert "mode 0700" in body
+    assert "refuses a brief" in body

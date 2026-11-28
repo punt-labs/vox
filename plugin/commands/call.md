@@ -1,7 +1,7 @@
 ---
 description: "Talk to Vox and delegate coding to persistent workers"
 argument-hint: "--headset | --aec | --script <path> | --no-brief | status | stop"
-allowed-tools: ["Bash(vox call:*)"]
+allowed-tools: ["Bash(vox call:*)", "Bash(mkdir -p -m 700 ~/.punt-labs/vox/briefs)"]
 ---
 
 # /call command
@@ -38,8 +38,10 @@ after you hang up and use their harness's existing permissions.
    Write the brief as a JSON file with the file tool (never a shell heredoc,
    `echo` or `cat`: a line in text you read from the web or the repository
    could end a heredoc early and run the rest as a command). Put the file in
-   `~/.punt-labs/vox/briefs/`, a directory only the user can read, never in
-   the shared temporary directory, and name it `brief-<token>.json` with a
+   `~/.punt-labs/vox/briefs/`, never in the shared temporary directory. Create
+   that directory first with `mkdir -p -m 700 ~/.punt-labs/vox/briefs`, so
+   only the user can read it (mode 0700); `vox call` refuses a brief that
+   other users can read, in a directory they can enter. Name the file `brief-<token>.json` with a
    fresh random token of at least 16 hex characters you make up for this
    call. Never reuse a name from an earlier call or another session: two
    sessions on one machine must not read or overwrite each other's brief. The

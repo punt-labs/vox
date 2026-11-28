@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Self, cast, final
 
 import typer
 
+from punt_vox.commands.voice_call_brief_access import BriefAccess
 from punt_vox.option_file import OptionFile
 
 if TYPE_CHECKING:
@@ -45,6 +46,7 @@ class VoiceCallBrief:
         if str(source) == "-":
             text = sys.stdin.read()
         else:
+            BriefAccess(source).require_private()
             text = OptionFile(source, "--brief").text()
         if not text.strip():
             raise typer.BadParameter("the brief is empty", param_hint="--brief")
