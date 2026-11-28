@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Self, cast, final
 
 from punt_vox.client_errors import VoxdProtocolError
+from punt_vox.commands.voice_call_unresolved import UnresolvedItem
 
 __all__ = ["HandoffView"]
 
@@ -54,7 +55,7 @@ class HandoffView:
         found.extend(self._answer(a) for a in self._items("answers"))
         found.extend(f"handoff decision: {t}" for t in self._texts("decisions"))
         found.extend(f"handoff instruction: {t}" for t in self._texts("instructions"))
-        found.extend(self._unresolved(u) for u in self._items("unresolved"))
+        found.extend(UnresolvedItem(u).line() for u in self._items("unresolved"))
         return found
 
     @staticmethod
@@ -77,22 +78,16 @@ class HandoffView:
             f"handoff answer {item.get('question', '?')}{choice} {item.get('said', '')}"
         )
 
-    @staticmethod
-    def _unresolved(item: dict[str, object]) -> str:
-        why = item.get("why", "open")
-        if "question" not in item:
-            return f"handoff unresolved ({why}): {item.get('text', '')}"
-        return f"handoff unresolved {item['question']} ({why}): {item.get('ask', '')}"
-
     def _texts(self, key: str) -> list[str]:
-        value: object = self._wire.get(key)
-        return (
-            [str(t) for t in cast("list[object]", value)]
-            if isinstance(value, list)
-            else []
-        )
+        return [str(t) for t in self._entries(key)]
 
     def _items(self, key: str) -> list[dict[str, object]]:
+        return [
+            cast("dict[str, object]", e)
+            for e in self._entries(key)
+            if isinstance(e, dict)
+        ]
+
+    def _entries(self, key: str) -> list[object]:
         value: object = self._wire.get(key)
-        entries = cast("list[object]", value) if isinstance(value, list) else []
-        return [cast("dict[str, object]", e) for e in entries if isinstance(e, dict)]
+        return cast("list[object]", value) if isinstance(value, list) else []
