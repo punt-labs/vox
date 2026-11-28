@@ -13,7 +13,8 @@ __all__ = ["CallControl"]
 
 _NO_CALL_ID = "Missing call ID in voxd status; upgrade or restart voxd"
 
-type _CallOperation = Literal["start_scoped", "status", "stop_scoped"]
+type _StatusOperation = Literal["start_scoped", "status", "stop_scoped"]
+type _CallOperation = _StatusOperation | Literal["handoff"]
 
 
 @final
@@ -26,7 +27,12 @@ class CallControl:
 
     __slots__ = ("_rpc",)
     _rpc: DaemonControl
-    _TIMEOUTS: ClassVar = {"start_scoped": 60.0, "status": 30.0, "stop_scoped": 30.0}
+    _TIMEOUTS: ClassVar = {
+        "handoff": 30.0,
+        "start_scoped": 60.0,
+        "status": 30.0,
+        "stop_scoped": 30.0,
+    }
 
     # Teardown deletes the agent and every catalog tool of the current
     # registration and of one replaced one, serially. Each delete is an
@@ -43,23 +49,32 @@ class CallControl:
         return self
 
     async def request(
-        self, operation: _CallOperation, **fields: object
+        self, operation: _StatusOperation, **fields: object
     ) -> CallStatusView:
         """Send a call operation within its time budget and validate the reply."""
+        view = CallStatusView(
+            await self._send(operation, self._TIMEOUTS[operation], **fields)
+        )
+        if view.state != "idle" and not view.call_id:
+            raise VoxdProtocolError(_NO_CALL_ID)
+        return view
+
+    async def handoff(self, call_id: str) -> object:
+        """Return voxd's handoff payload for *call_id*, unvalidated."""
+        return await self._send("handoff", self._TIMEOUTS["handoff"], call_id=call_id)
+
+    async def _send(
+        self, operation: _CallOperation, timeout: float, **fields: object
+    ) -> object:
+        """Send *operation*, returning its payload; an old daemon says to upgrade."""
         try:
-            result = await self._rpc.request(
-                operation, timeout=self._TIMEOUTS[operation], **fields
-            )
+            return await self._rpc.request(operation, timeout=timeout, **fields)
         except VoxdProtocolError as exc:
             if str(exc) != f"unknown message type: call_{operation}":
                 raise
             raise VoxdProtocolError(
                 "voxd does not support this call operation; upgrade or restart voxd"
             ) from exc
-        view = CallStatusView(result)
-        if view.state != "idle" and not view.call_id:
-            raise VoxdProtocolError(_NO_CALL_ID)
-        return view
 
     async def status_snapshot(self) -> object:
         """Return the daemon's status payload for observation, not call control."""
