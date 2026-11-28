@@ -902,3 +902,36 @@ class TestBriefRefusal:
         with pytest.raises(ValueError) as failure:
             await _launcher(tmp_path).launch(uuid4(), msg)
         assert secret not in str(failure.value)
+
+
+class TestHandoffSeal:
+    async def test_a_task_cancelled_before_it_ran_is_sealed_partial_with_no_notes(
+        self, tmp_path: Path
+    ) -> None:
+        launcher = _launcher(tmp_path, connector=_Connector(), opener=_Opener())
+        msg: dict[str, object] = {
+            "type": "call_start",
+            "script": _script(tmp_path),
+            "brief": {"topic": "the importer database"},
+        }
+        active = await launcher.launch(uuid4(), msg)
+        await active.cancel()  # Before the task's first step.
+        handoff = cast("dict[str, object]", active.status()["handoff"])
+        assert handoff["status"] == "partial"
+        assert handoff["answers"] == []
+
+    async def test_a_settled_call_is_never_collecting(self, tmp_path: Path) -> None:
+        launcher = _launcher(tmp_path, connector=_Connector(), opener=_Opener())
+        msg: dict[str, object] = {
+            "type": "call_start",
+            "script": _script(tmp_path),
+            "brief": {"topic": "the importer database"},
+        }
+        active = await launcher.launch(uuid4(), msg)
+        await active.wait_connected(5)
+        while active.running:
+            await asyncio.sleep(0.01)
+        status = active.status()
+        assert status["state"] == "ended"
+        handoff = cast("dict[str, object]", status["handoff"])
+        assert handoff["status"] != "collecting"
