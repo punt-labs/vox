@@ -45,7 +45,8 @@ class HandoffWriter:
     def write(self, document: dict[str, object]) -> None:
         """Replace the file with ``document``; a failure is logged, not raised."""
         try:
-            self._store.write({**document, "asked": self._asked})
+            # A write that lands is a stored handoff, whatever the last write did.
+            self._store.write({**document, "asked": self._asked, "stored": True})
         except OSError as exc:
             self._stored = False
             logger.warning(

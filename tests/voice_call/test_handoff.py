@@ -412,3 +412,18 @@ def test_a_write_that_works_again_reports_stored(tmp_path: Path) -> None:
     tmp_path.chmod(0o700)
     _answer(handoff, "retry")
     assert handoff.wire()["stored"] is True
+
+
+def test_a_seal_write_that_works_after_a_failed_one_writes_the_final_status(
+    tmp_path: Path,
+) -> None:
+    handoff = _handoff(tmp_path, CallBrief.from_wire({"topic": "t"}))
+    tmp_path.chmod(0o500)
+    handoff.record(_note(NoteKind.DECISION, "Run nightly"))  # This write fails.
+    tmp_path.chmod(0o700)
+    handoff.seal(_ENDED_BY_AGENT)
+    on_file = HandoffFile.read(tmp_path, "c" * 32)
+    assert handoff.wire()["status"] == "complete"
+    assert on_file["status"] == "complete"
+    assert on_file["decisions"] == ["Run nightly"]
+    assert on_file["stored"] is True

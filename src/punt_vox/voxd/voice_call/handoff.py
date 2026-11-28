@@ -105,16 +105,16 @@ class Handoff:
         if self._phase in {"complete", "partial"}:
             return
         self._unconfirmed = self._pending.drain()
-        self._finish(outcome)
+        self._finish(outcome, is_stored=True)  # What this write will carry.
         self._persist()
-        self._finish(outcome)  # Again: only the write says if the file has them.
+        self._finish(outcome, is_stored=self._writer.stored)  # What it did carry.
 
-    def _finish(self, outcome: CallOutcome) -> None:
+    def _finish(self, outcome: CallOutcome, *, is_stored: bool) -> None:
         self._reason = PartialReason(
             outcome,
             self._report().unanswered(),
             has_unconfirmed=bool(self._unconfirmed),
-            is_stored=self._writer.stored,
+            is_stored=is_stored,
         ).text()
         self._phase = "complete" if self._reason is None else "partial"
 
