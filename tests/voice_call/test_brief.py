@@ -250,3 +250,43 @@ def test_a_repeated_option_id_is_still_refused_by_name() -> None:
     wire = {"topic": "t", "questions": [{"id": "q", "ask": "a?", "options": options}]}
     with pytest.raises(ValueError, match='option id "A" is used twice'):
         CallBrief.from_wire(wire)
+
+
+@pytest.mark.parametrize(
+    ("secret", "kind"),
+    [
+        ("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "a secret key"),
+        ("postgres://app:Hunter2pass@db/x", "a password in a URL"),
+        ("DB_PASSWORD=correcthorsebatterystaple", "a credential assignment"),
+        ("sk-" + chr(0x200B) + "a1B2c3D4e5F6g7H8i9J0k1L2", "an API key"),
+        ("xghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2", "an API key"),
+        (chr(0xFF53) + chr(0xFF4B) + "-a1B2c3D4e5F6g7H8i9J0k1L2", "an API key"),
+    ],
+)
+def test_credential_shapes_the_first_screen_missed_are_refused(
+    secret: str, kind: str
+) -> None:
+    wire = _wire(background=f"Context first. {secret} Then more.")
+    with pytest.raises(ValueError) as failure:
+        CallBrief.from_wire(wire)
+    assert f"brief: background contains {kind}" in str(failure.value)
+    assert secret not in str(failure.value)
+
+
+def test_a_credential_assignment_in_a_question_option_is_refused() -> None:
+    options = [{"id": "A", "text": "api_key: abcdef123456"}]
+    wire = _wire(questions=[{"id": "k", "ask": "Which?", "options": options}])
+    with pytest.raises(ValueError, match="option 1 text contains a credential"):
+        CallBrief.from_wire(wire)
+
+
+def test_an_ordinary_brief_about_tokens_paths_and_urls_still_passes() -> None:
+    wire = _wire(
+        topic="whether the importer should retry on a 429",
+        background=(
+            "See https://example.com/docs/api and src/punt_vox/voxd/voice_call/"
+            "handoff_tool_registry.py. The task-force-planning notes say the "
+            "tokenizer is slow; the password reset flow is out of scope."
+        ),
+    )
+    assert CallBrief.from_wire(wire).topic
