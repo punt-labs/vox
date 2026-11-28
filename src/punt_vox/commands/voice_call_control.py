@@ -11,6 +11,8 @@ from punt_vox.voxd.voice_call.tool_catalog import ToolCatalog
 
 __all__ = ["CallControl"]
 
+_NO_CALL_ID = "Missing call ID in voxd status; upgrade or restart voxd"
+
 type _CallOperation = Literal["start_scoped", "status", "stop_scoped"]
 
 
@@ -24,11 +26,7 @@ class CallControl:
 
     __slots__ = ("_rpc",)
     _rpc: DaemonControl
-    _TIMEOUTS: ClassVar[dict[_CallOperation, float]] = {
-        "start_scoped": 60.0,
-        "status": 30.0,
-        "stop_scoped": 30.0,
-    }
+    _TIMEOUTS: ClassVar = {"start_scoped": 60.0, "status": 30.0, "stop_scoped": 30.0}
 
     # Teardown deletes the agent and every catalog tool of the current
     # registration and of one replaced one, serially. Each delete is an
@@ -60,7 +58,7 @@ class CallControl:
             ) from exc
         view = CallStatusView(result)
         if view.state != "idle" and not view.call_id:
-            raise VoxdProtocolError("Missing call ID in voxd status; restart voxd")
+            raise VoxdProtocolError(_NO_CALL_ID)
         return view
 
     async def status_snapshot(self) -> object:
