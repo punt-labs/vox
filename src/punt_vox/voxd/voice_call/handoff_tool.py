@@ -86,8 +86,18 @@ class HandoffTool:
         return None if self._handoff is None else self._handoff.wire()
 
     @staticmethod
-    def _key(arguments: dict[str, object]) -> str:
-        return ToolResultCache.key(HandoffToolSpec.NAME, arguments)
+    def identity(name: str, arguments: dict[str, object]) -> dict[str, object]:
+        """Return what the result cache keys a request on: a note's trimmed fields."""
+        return (
+            NoteFields.identity(arguments)
+            if name == HandoffToolSpec.NAME
+            else arguments
+        )
+
+    @classmethod
+    def _key(cls, arguments: dict[str, object]) -> str:
+        name = HandoffToolSpec.NAME
+        return ToolResultCache.key(name, cls.identity(name, arguments))
 
     def _require(self) -> Handoff:
         if self._handoff is None:

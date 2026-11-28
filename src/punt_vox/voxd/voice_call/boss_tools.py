@@ -133,7 +133,7 @@ class BossTools:
                 resolved = await steering.resolve(arguments)
                 return steering.identity(resolved), resolved
             resolved = self._with_defaults(name, arguments)
-            return resolved, resolved
+            return self._notes.identity(name, resolved), resolved
 
         guard = (
             self._guard.for_tool(name) if RequestGuard.holds(name, arguments) else None

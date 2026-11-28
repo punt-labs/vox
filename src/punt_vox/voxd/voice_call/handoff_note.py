@@ -64,6 +64,25 @@ class NoteFields:
             cls._optional_number(arguments),
         )
 
+    @classmethod
+    def identity(cls, arguments: dict[str, object]) -> dict[str, object]:
+        """Return what a note says, trimmed, as the identity a re-ask shares.
+
+        Arguments that do not read as a note are their own identity: the tool
+        refuses them, and nothing is recorded under it.
+        """
+        try:
+            fields = cls.read(arguments)
+        except ValueError:
+            return arguments
+        return {
+            "kind": fields.kind.value,
+            "text": fields.text,
+            "question": fields.question,
+            "choice": fields.choice,
+            "supersedes": fields.supersedes,
+        }
+
     @staticmethod
     def _optional_text(arguments: dict[str, object], field: str) -> str | None:
         value = arguments.get(field)

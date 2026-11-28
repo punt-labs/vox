@@ -371,3 +371,30 @@ async def test_a_note_the_file_holds_keeps_the_plain_reply(tmp_path: Path) -> No
     tools, _, _ = _briefed(tmp_path)
     result, _ = await tools.answer("note_handoff", _OPEN)
     assert json.loads(result) == {"status": "recorded", "note": 1}
+
+
+async def test_a_reask_differing_only_in_surrounding_whitespace_replays(
+    tmp_path: Path,
+) -> None:
+    tools, handoff, _ = _briefed(tmp_path)
+    note: dict[str, object] = {"kind": "decision", "text": "Run the importer nightly"}
+    held, _ = await tools.answer("note_handoff", note)
+    await _yes(tools, held)
+    first = await tools.answer("note_handoff", note)
+    padded = {**note, "text": "  Run the importer nightly \n"}
+    again = await tools.answer("note_handoff", padded)
+    assert again == first
+    assert tools.replayed == 1
+    assert handoff.wire()["decisions"] == ["Run the importer nightly"]
+
+
+async def test_a_padded_note_arriving_settles_under_the_same_key(
+    tmp_path: Path,
+) -> None:
+    tools, handoff, _ = _briefed(tmp_path)
+    notes = HandoffTool(handoff)
+    padded: dict[str, object] = {**_OPEN, "text": " postpone retries "}
+    notes.arrived("note_handoff", padded)
+    await tools.answer("note_handoff", _OPEN)
+    handoff.seal(CallOutcome("ended", None, 0, CallEnd.AGENT))
+    assert "unconfirmed" not in [u["why"] for u in _unresolved(handoff)]
