@@ -137,22 +137,27 @@ class ConfirmationGate:
         """Return whether the request already ran after the person's yes."""
         return key in self._released
 
-    def agent_spoke(self, text: str) -> None:
-        """Note the agent's reply; one that contains a read-back counts as saying it."""
-        words = SpokenAnswer.normalize(text)
-        self._speech.say(words, self._mark_spoken(words))
+    def agent_spoke(self, text: str, response_id: str | None = None) -> None:
+        """Note the agent's reply; one that contains a read-back counts as saying it.
 
-    def agent_corrected(self, text: str) -> None:
-        """Replace the latest reply with what was actually spoken before the cut.
-
-        An interrupted reply is announced whole and then corrected to the part
-        the person heard. A read-back only the cut-off part held was never
-        said, so a yes after it must not release the request.
+        ``response_id`` names the reply so a later correction can find it.
         """
         words = SpokenAnswer.normalize(text)
-        for pending in self._speech.retract():
-            pending.unmark_spoken()
-        self._speech.say(words, self._mark_spoken(words))
+        self._speech.say(response_id, words, self._mark_spoken(words))
+
+    def agent_corrected(self, text: str, response_id: str) -> None:
+        """Replace the reply named ``response_id`` with what was actually spoken.
+
+        An interrupted reply is announced whole and then corrected to the part
+        the person heard, possibly after a newer reply. A read-back only the
+        cut-off part held was never said, so a yes after it must not release
+        the request; one a remaining reply still holds stays said.
+        """
+        words = SpokenAnswer.normalize(text)
+        for pending in self._speech.retract(response_id):
+            if not self._speech.holds(SpokenAnswer.normalize(pending.readback)):
+                pending.unmark_spoken()
+        self._speech.say(response_id, words, self._mark_spoken(words))
 
     def _mark_spoken(self, words: str) -> list[_Pending]:
         """Mark each pending request whose read-back ``words`` holds; return them."""

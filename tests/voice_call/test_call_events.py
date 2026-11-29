@@ -1027,7 +1027,7 @@ async def test_a_correction_that_cuts_the_readback_off_releases_nothing_on_a_yes
         [
             ClientToolCall("t1", "worker_status", {"worker_id": "abcd1234"}, True),
             ClientToolCall("t2", "start_worker", start, expects_response=True),
-            AgentResponse(_READBACK, event_id=1),
+            AgentResponse(_READBACK, event_id=1, response_id="r1"),
             AgentResponseCorrection(_READBACK, "Start a worker in", 1, "r1"),
             UserTranscript("yes", event_id=2),
             ClientToolCall("t3", "start_worker", start, expects_response=True),
@@ -1044,7 +1044,7 @@ async def test_a_correction_that_keeps_the_readback_still_releases_on_a_yes() ->
         [
             ClientToolCall("t1", "worker_status", {"worker_id": "abcd1234"}, True),
             ClientToolCall("t2", "start_worker", start, expects_response=True),
-            AgentResponse(f"{_READBACK} Is that all?", event_id=1),
+            AgentResponse(f"{_READBACK} Is that all?", event_id=1, response_id="r1"),
             AgentResponseCorrection(f"{_READBACK} Is that all?", _READBACK, 1, "r1"),
             UserTranscript("yes", event_id=2),
             ClientToolCall("t3", "start_worker", start, expects_response=True),
@@ -1053,3 +1053,23 @@ async def test_a_correction_that_keeps_the_readback_still_releases_on_a_yes() ->
     await call.run(_dial)
     assert "awaiting_confirmation" not in peer.results[2]
     assert workers.started == [("fix x", "/repo")]
+
+
+async def test_a_correction_to_an_older_reply_after_a_newer_one_releases_nothing() -> (
+    None
+):
+    start: dict[str, object] = {"task": "fix x"}
+    call, peer, workers = _gated_call(
+        [
+            ClientToolCall("t1", "worker_status", {"worker_id": "abcd1234"}, True),
+            ClientToolCall("t2", "start_worker", start, expects_response=True),
+            AgentResponse(_READBACK, event_id=1, response_id="r1"),
+            AgentResponse("Anything else?", event_id=2, response_id="r2"),
+            AgentResponseCorrection(_READBACK, "Start a worker in", 1, "r1"),
+            UserTranscript("yes", event_id=3),
+            ClientToolCall("t3", "start_worker", start, expects_response=True),
+        ]
+    )
+    await call.run(_dial)
+    assert "awaiting_confirmation" in peer.results[2]
+    assert workers.started == []
