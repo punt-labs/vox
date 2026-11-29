@@ -40,6 +40,57 @@ class TestRun:
         assert shown.returncode != 0
         assert not shown.stdout
 
+    def test_fails_rather_than_answer_for_a_repository_the_environment_names(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        outer = _init(tmp_path / "outer")
+        inner = outer / "inner"
+        (inner / ".git").mkdir(parents=True)
+        monkeypatch.setenv("GIT_DIR", str(outer / ".git"))
+        monkeypatch.setenv("GIT_WORK_TREE", str(outer))
+        shown = RootedGit(inner).run("rev-parse", "--absolute-git-dir")
+        assert shown.returncode != 0
+        assert not shown.stdout
+
+    def test_answers_for_the_root_whatever_repository_the_environment_names(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        elsewhere = _init(tmp_path / "elsewhere")
+        repo = _init(tmp_path / "repo")
+        monkeypatch.setenv("GIT_DIR", str(elsewhere / ".git"))
+        monkeypatch.setenv("GIT_INDEX_FILE", str(elsewhere / ".git" / "index"))
+        shown = RootedGit(repo).run("rev-parse", "--absolute-git-dir")
+        assert Path(shown.stdout.strip()) == (repo / ".git").resolve()
+
+    def test_drops_every_variable_git_calls_repository_local(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Git's own list is the oracle, so a new variable fails this test."""
+        listed = subprocess.run(
+            ["git", "rev-parse", "--local-env-vars"],
+            cwd=_init(tmp_path / "repo"),
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.split()
+        for name in listed:
+            monkeypatch.setenv(name, "set-by-the-caller")
+        monkeypatch.setenv("VOX_UNRELATED", "kept")
+        seen: list[dict[str, str]] = []
+
+        def record(
+            argv: list[str], *, env: dict[str, str], **_options: object
+        ) -> subprocess.CompletedProcess[str]:
+            seen.append(env)
+            return subprocess.CompletedProcess(argv, 0, "", "")
+
+        with patch("punt_vox.rooted_git.subprocess.run", record):
+            RootedGit(tmp_path / "repo").run("status")
+        (env,) = seen
+        assert listed
+        assert not set(listed) & set(env)
+        assert env["VOX_UNRELATED"] == "kept"
+
     def test_reaches_the_root_through_a_symlink(self, tmp_path: Path) -> None:
         repo = _init(tmp_path / "repo")
         link = tmp_path / "link"

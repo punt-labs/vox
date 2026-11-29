@@ -191,6 +191,29 @@ def test_verify_never_writes_an_enclosing_repositorys_info_exclude(
 
 
 @pytest.mark.subprocess
+def test_verify_never_writes_the_info_exclude_the_environment_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``GIT_DIR`` in the caller's environment does not redirect the guard."""
+    outer = tmp_path / "outer"
+    outer.mkdir()
+    _git(outer, "init", "--quiet", "--template=")
+    inner = outer / "inner"
+    (inner / ".git").mkdir(parents=True)
+    monkeypatch.setenv("GIT_DIR", str(outer / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(outer))
+
+    refusal = ""
+    try:
+        PersonalTargetGuard(inner).verify(inner / "CLAUDE.local.md")
+    except ValueError as exc:
+        refusal = str(exc)
+
+    assert not (outer / ".git" / "info" / "exclude").exists()
+    assert "not gitignored" in refusal
+
+
+@pytest.mark.subprocess
 def test_local_enable_refuses_when_target_is_tracked(tmp_path: Path) -> None:
     repo = _init_repo_with_baseline(tmp_path)
     local_claude = repo / "CLAUDE.local.md"
