@@ -121,7 +121,11 @@ exactly 12 genre-accurate `variations`, one per pool slot, and pass a human
 Guidance:
 
 - Write the prompts by following the `music-create` skill and its genre
-  templates. The skill holds every prompt-writing rule.
+  templates, when the plugin is installed. Without it, two rules still hold:
+- Vary *within* the genre (form, tempo, mode, lead instrument, mood) — never
+  drift to genre-alien instruments.
+- **Never name an artist, band, composer, or copyrighted work.** ElevenLabs
+  rejects those (`bad_prompt`) — describe the music itself instead.
 - Music needs an ElevenLabs paid plan (~2,000 credits per ~3-minute track).
 - Control actions are silent on success: `on`, `stop`, `play`, `next`, `prev`,
   `pause`, and `resume` are fire-and-forget — the ♪ audio panel is the whole
