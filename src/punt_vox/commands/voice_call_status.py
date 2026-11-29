@@ -7,6 +7,7 @@ from typing import Required, Self, TypedDict, cast, final
 from punt_vox.client_errors import VoxdProtocolError
 from punt_vox.commands.voice_call_handoff import HandoffView
 from punt_vox.commands.voice_call_turns import CallTurns
+from punt_vox.commands.voice_call_wire_line import WireLine
 
 __all__ = ["CallStatusView"]
 
@@ -112,12 +113,14 @@ class CallStatusView:
         """Return the end-of-call lines: turns, tools, error, trace, handoff."""
         lines = CallTurns(self._status).lines()
         if self.ended_by:
-            lines.append(f"ended by {self.ended_by}")
-        lines.extend(f"note: {note}" for note in self._status.get("notes", []))
+            lines.append(f"ended by {WireLine.of(self.ended_by)}")
+        lines.extend(
+            f"note: {WireLine.of(note)}" for note in self._status.get("notes", [])
+        )
         if error := self._status.get("error"):
-            lines.append(f"error: {error}")
+            lines.append(f"error: {WireLine.of(error)}")
         if self.trace:
-            lines.append(f"trace: {self.trace}")
+            lines.append(f"trace: {WireLine.of(self.trace)}")
         if (handoff := self.handoff) is not None:
             lines.extend(handoff.lines(self.call_id, running=self.running))
         return lines

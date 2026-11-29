@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal, Self, cast, final
 
+from punt_vox.commands.voice_call_wire_line import WireLine
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -34,15 +36,19 @@ class CallTurns:
         transcript = self._entries("transcript")
         if not transcript:
             return ""
-        text = " ".join(str(transcript[-1].get("text", "")).split())
+        text = WireLine.of(transcript[-1].get("text", ""))
         if len(text) > _TEXT_WIDTH:
             text = text[: _TEXT_WIDTH - 3] + "..."
-        return f"{transcript[-1].get('role', '?')}: {text}"
+        return f"{WireLine.of(transcript[-1].get('role', '?'))}: {text}"
 
     def lines(self) -> list[str]:
-        """Return every turn as ``role: text``, then every tool call."""
+        """Return every turn as ``role: text``, then every tool call, one line each.
+
+        A turn is the agent's or the person's own words, so each field is made one
+        line: no line but the handoff block may begin ``handoff``.
+        """
         turns = [
-            f"{turn.get('role', '?')}: {turn.get('text', '')}"
+            f"{WireLine.of(turn.get('role', '?'))}: {WireLine.of(turn.get('text', ''))}"
             for turn in self._entries("transcript")
         ]
         return [*turns, *(self._tool_line(c) for c in self._entries("tool_calls"))]
@@ -52,7 +58,7 @@ class CallTurns:
         """Return one tool call as ``tool: name(args) -> ok|error``."""
         outcome = "error" if call.get("error") else "ok"
         name, arguments = call.get("tool", "?"), call.get("arguments", {})
-        return f"tool: {name}({arguments}) -> {outcome}"
+        return f"tool: {WireLine.of(name)}({WireLine.of(arguments)}) -> {outcome}"
 
     def _entries(
         self, key: Literal["transcript", "tool_calls"]
