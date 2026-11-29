@@ -157,6 +157,40 @@ def test_guard_never_consults_or_edits_an_enclosing_repository(
 
 
 @pytest.mark.subprocess
+@pytest.mark.parametrize("existing", [None, "*.log\n"], ids=["absent", "present"])
+def test_verify_never_writes_an_enclosing_repositorys_info_exclude(
+    tmp_path: Path, existing: str | None
+) -> None:
+    """A root that is not a valid repository leaves the repo around it untouched.
+
+    The guard adds vox's rules to ``info/exclude`` when a target is not yet
+    ignored.  That file must be the bound root's own, never the one git finds
+    by walking up to the checkout that happens to contain the root.
+    """
+    outer = tmp_path / "outer"
+    outer.mkdir()
+    _git(outer, "init", "--quiet", "--template=")
+    exclude = outer / ".git" / "info" / "exclude"
+    if existing is not None:
+        exclude.parent.mkdir()
+        exclude.write_text(existing, encoding="utf-8")
+    inner = outer / "inner"
+    (inner / ".git").mkdir(parents=True)
+
+    # The file is checked before the refusal, so a write shows up as the failure
+    # even when the write is what made the guard accept the target.
+    refusal = ""
+    try:
+        PersonalTargetGuard(inner).verify(inner / "CLAUDE.local.md")
+    except ValueError as exc:
+        refusal = str(exc)
+
+    written = exclude.read_text(encoding="utf-8") if exclude.exists() else None
+    assert written == existing
+    assert "not gitignored" in refusal
+
+
+@pytest.mark.subprocess
 def test_local_enable_refuses_when_target_is_tracked(tmp_path: Path) -> None:
     repo = _init_repo_with_baseline(tmp_path)
     local_claude = repo / "CLAUDE.local.md"
