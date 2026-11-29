@@ -110,6 +110,21 @@ def test_the_skill_lists_exactly_the_templates_that_ship() -> None:
     assert listed == {path.stem for path in _template_paths()}
 
 
+def test_an_empty_status_style_falls_back_to_the_newest_saved_album() -> None:
+    """A stop clears ``status.style``; the skill must not forget the last genre.
+
+    The style the user chose before a stop still names the newest saved album,
+    which ``list`` returns first. The skill reads it there, offers it first, and
+    asks for a style only when neither source has one.
+    """
+    skill = " ".join(_SKILL_MD.read_text(encoding="utf-8").split())
+    assert 'subcommand="list"' in skill
+    assert "first entry of its `programs`" in skill
+    assert "offer it as the first option" in skill
+    assert "Only when neither `status` nor `list` names a style" in skill
+    assert "which a bare `/music on` reuses" not in skill
+
+
 @pytest.mark.parametrize("template", _templates(), ids=lambda t: t.stem)
 def test_template_is_chosen_by_its_style_name(template: MusicTemplate) -> None:
     assert template.stem == template.fields["style"].replace(" ", "-")
