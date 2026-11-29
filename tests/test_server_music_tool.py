@@ -117,6 +117,17 @@ def _rotating_status() -> ProgramStatus:
 # ---------------------------------------------------------------------------
 
 
+def test_dispatch_doc_offers_no_fallback_prompt() -> None:
+    """The agent-facing doc says prompts are always written, never defaulted."""
+    doc = " ".join((MusicTool.dispatch.__doc__ or "").split())
+    assert "instrumental, loopable" not in doc
+    assert "fall back" not in doc
+    assert "music-create" in doc
+    assert "vary within the genre" in doc
+    assert "never name an artist, band, composer or copyrighted work" in doc
+    assert "``bad_prompt``" in doc
+
+
 def test_dispatch_refreshes_the_session_first() -> None:
     session = _FakeSession()
     tool = _tool(session=session)

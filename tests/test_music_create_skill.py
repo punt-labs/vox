@@ -142,6 +142,21 @@ def test_music_command_keeps_no_prompt_text() -> None:
     assert "music-create" in music
 
 
+def test_music_command_offers_no_fallback_prompt() -> None:
+    """The command never presents the bare style-and-mood prompt as a choice."""
+    music = " ".join(_MUSIC_MD.read_text(encoding="utf-8").split())
+    assert "falls back to a bare prompt" not in music
+    assert "If you pass neither" not in music
+
+
+def test_music_command_states_the_two_rules_without_the_skill() -> None:
+    """Prompts are always written: by the skill, or by its two standing rules."""
+    music = " ".join(_MUSIC_MD.read_text(encoding="utf-8").split())
+    assert "Vary *within* the genre" in music
+    assert "Never name an artist, band, composer, or copyrighted work" in music
+    assert "`bad_prompt`" in music
+
+
 def test_vibe_command_hands_the_repool_to_the_skill() -> None:
     vibe = _VIBE_MD.read_text(encoding="utf-8")
     assert "music-create" in vibe

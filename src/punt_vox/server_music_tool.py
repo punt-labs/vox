@@ -118,9 +118,12 @@ class MusicTool:
         prompts. On ``on`` (and on any style/vibe change) supply ``base_prompt``
         plus exactly 12 literal, genre-accurate ``variations`` (one per pool
         slot); voxd generates track ``i`` from ``base_prompt`` + ``variations[i]``.
-        Omit both to fall back to ``"<style> music, <mood>. instrumental,
-        loopable."``. The ``music-create`` skill holds the authoring rules
-        and one template per genre.
+        Always write them: follow the ``music-create`` skill, which holds the
+        authoring rules and one template per genre. Without the skill, two
+        rules still hold: vary within the genre (form, tempo, mode, lead
+        instrument, mood), never drifting to genre-alien instruments; and
+        never name an artist, band, composer or copyrighted work -- ElevenLabs
+        rejects those with ``bad_prompt``, so describe the music itself.
 
         Args:
             subcommand: The verb -- ``on``/``stop``/``play``/``next`` drive the

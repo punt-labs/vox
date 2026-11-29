@@ -29,9 +29,13 @@ exactly 12 `variations` (one per pool slot) and a `title`; voxd generates track
 `i` from `base_prompt` + `variations[i]`. The `music-create` skill
 (`vox:music-create`) writes those strings: it holds the authoring rules and one
 template per genre, and asks the user only for what the request and the session
-mood leave open. If you pass neither `base_prompt` nor `variations`, voxd falls
-back to a bare prompt built from the style and mood alone -- functional, but
-flavorless.
+mood leave open. Always write the prompts. Without the skill, two rules still
+hold:
+
+- Vary *within* the genre (form, tempo, mode, lead instrument, mood) — never
+  drift to genre-alien instruments.
+- **Never name an artist, band, composer, or copyrighted work.** ElevenLabs
+  rejects those (`bad_prompt`) — describe the music itself instead.
 
 ## Usage
 
