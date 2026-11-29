@@ -309,9 +309,9 @@ Release scripts: `scripts/release-plugin.sh` (swap `vox-dev` → `vox`), `script
 - `docs/architecture.tex` → `docs/architecture.pdf` — system architecture
 - `prfaq.tex` → `prfaq.pdf` — product direction
 - `docs/vox-notify.tex` — Z specification for notification system
+@.punt-labs/beadle/CLAUDE.md
+@.punt-labs/biff/CLAUDE.md
 @.punt-labs/ethos/CLAUDE.md
+@.punt-labs/punt/CLAUDE.md
 @.punt-labs/vox/CLAUDE.md
 @.punt-labs/z-spec/CLAUDE.md
-@.punt-labs/beadle/CLAUDE.md
-@.punt-labs/punt/CLAUDE.md
-@.punt-labs/biff/CLAUDE.md
