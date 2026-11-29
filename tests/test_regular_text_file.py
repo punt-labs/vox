@@ -96,7 +96,7 @@ class TestRead:
         listener = socket.socket(socket.AF_UNIX)
         try:
             listener.bind(str(path))
-            with pytest.raises((ValueError, OSError)):
+            with pytest.raises(ValueError, match="not a regular file"):
                 RegularTextFile(path).read()
             with pytest.raises(ValueError, match="not a regular file"):
                 RegularTextFile(path).replace("ours\n")

@@ -190,6 +190,28 @@ class TestRun:
         assert set(listed.split()) & set(env) == kept
         assert env["VOX_UNRELATED"] == "kept"
 
+    def test_drops_the_callers_pathspec_settings(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        names = {
+            "GIT_LITERAL_PATHSPECS",
+            "GIT_GLOB_PATHSPECS",
+            "GIT_NOGLOB_PATHSPECS",
+            "GIT_ICASE_PATHSPECS",
+        }
+        for name in names:
+            monkeypatch.setenv(name, "1")
+        (env,) = self._environments(tmp_path / "repo")
+        assert not names & set(env)
+
+    def test_a_failure_names_the_subcommand_not_an_option_before_it(
+        self, tmp_path: Path
+    ) -> None:
+        root = tmp_path / "not-a-repo"
+        root.mkdir()
+        with pytest.raises(GitError, match=git_failure(root, "ls-files")):
+            RootedGit(root).output("--literal-pathspecs", "ls-files", "--", "x")
+
     def test_missing_git_is_a_clear_error(self, tmp_path: Path) -> None:
         def nowhere(_name: str) -> None:
             return None

@@ -38,6 +38,17 @@ _REPOSITORY_VARIABLES = frozenset(
     }
 )
 
+# How git reads a path argument is the asker's choice.  Left in place, the
+# caller's setting could make a path match nothing, or match its neighbours.
+_PATHSPEC_VARIABLES = frozenset(
+    {
+        "GIT_GLOB_PATHSPECS",
+        "GIT_ICASE_PATHSPECS",
+        "GIT_LITERAL_PATHSPECS",
+        "GIT_NOGLOB_PATHSPECS",
+    }
+)
+
 
 class GitError(ValueError):
     """Git could not answer: it failed, never finished, or is not installed.
@@ -132,14 +143,16 @@ class RootedGit:
     def _failure(self, args: tuple[str, ...], reason: str) -> GitError:
         """Build the error for a question git could not answer."""
         detail = reason.strip() or "no message from git"
-        return GitError(f"git {args[0]} failed in {self._root}: {detail}")
+        # Name the subcommand, not an option given to git ahead of it.
+        subcommand = next((arg for arg in args if not arg.startswith("-")), args[0])
+        return GitError(f"git {subcommand} failed in {self._root}: {detail}")
 
     def _environment(self) -> dict[str, str]:
         """Return the caller's environment with git held to the root."""
         env = {
             name: value
             for name, value in os.environ.items()
-            if name not in _REPOSITORY_VARIABLES
+            if name not in _REPOSITORY_VARIABLES | _PATHSPEC_VARIABLES
         }
         ceilings = (str(self._root.parent), env.get("GIT_CEILING_DIRECTORIES", ""))
         env["GIT_CEILING_DIRECTORIES"] = os.pathsep.join(filter(None, ceilings))

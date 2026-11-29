@@ -365,7 +365,8 @@ class TestWritableConfigDir:
         def counting(
             rooted: RootedGit, args: tuple[str, ...]
         ) -> subprocess.CompletedProcess[str]:
-            asked.append(args)
+            # Record from the subcommand on, without git's own leading options.
+            asked.append(tuple(arg for arg in args if arg != "--literal-pathspecs"))
             return run(rooted, args)
 
         with patch.object(RootedGit, "_run", counting):

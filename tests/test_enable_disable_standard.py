@@ -493,6 +493,32 @@ class TestGitCannotAnswer:
         with pytest.raises(ValueError, match="contains git-tracked file"):
             guard.verify_dir_untracked(tracked.parent)
 
+    @pytest.mark.parametrize(
+        "variable",
+        [
+            "GIT_LITERAL_PATHSPECS",
+            "GIT_GLOB_PATHSPECS",
+            "GIT_NOGLOB_PATHSPECS",
+            "GIT_ICASE_PATHSPECS",
+        ],
+    )
+    def test_the_callers_pathspec_settings_cannot_hide_a_tracked_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, variable: str
+    ) -> None:
+        """How the guard's paths are read is the guard's choice, not the caller's."""
+        repo = _repo_with_tracked_local_state(tmp_path / "repo")
+        tracked = repo / ".punt-labs" / "local" / "vox" / "notes.md"
+        monkeypatch.setenv(variable, "1")
+        guard = PersonalTargetGuard(repo)
+
+        assert guard.is_tracked(tracked)
+        assert not guard.is_tracked(tracked.with_name("NOTES.md"))
+        with pytest.raises(ValueError, match="contains git-tracked file"):
+            guard.verify_dir_untracked(tracked.parent)
+        with pytest.raises(ValueError, match="contains git-tracked file"):
+            RepoEnablement.for_repo(repo, scope="local").purge()
+        assert tracked.read_text(encoding="utf-8") == "keep me\n"
+
     def test_verify_dir_untracked_reaches_the_repo_through_a_symlink(
         self, tmp_path: Path
     ) -> None:

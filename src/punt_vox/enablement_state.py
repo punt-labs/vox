@@ -40,6 +40,10 @@ type EnablementStatus = Literal[
 ]
 
 _SHARED_DIR = Path(".punt-labs") / "vox"
+# ``ls-files`` reads its arguments as pathspecs, where ``[1]`` and ``*`` are
+# patterns: ``app[1]`` would match a tracked ``app1``.  The option makes git
+# match each path character for character.
+_LS_FILES = ("--literal-pathspecs", "ls-files")
 _LOCAL_DIR = Path(".punt-labs") / "local" / "vox"
 
 
@@ -213,17 +217,7 @@ class PersonalTargetGuard:
 
     def _tracks(self, rel: Path) -> bool:
         """Return whether repo-relative *rel* is in the git index."""
-        return self._git.says("ls-files", "--error-unmatch", "--", self._literal(rel))
-
-    @staticmethod
-    def _literal(rel: Path) -> str:
-        """Return *rel* as a pathspec git matches character for character.
-
-        ``ls-files`` reads its arguments as pathspecs, where ``[1]`` and ``*``
-        are patterns: ``app[1]`` would match a tracked ``app1``.
-        ``check-ignore`` rejects this marking; see :meth:`_is_rel_ignored`.
-        """
-        return f":(literal){rel}"
+        return self._git.says(*_LS_FILES, "--error-unmatch", "--", str(rel))
 
     def _is_rel_ignored(self, rel: Path) -> bool:
         """Return whether an ignore rule covers repo-relative *rel*.
@@ -231,8 +225,9 @@ class PersonalTargetGuard:
         ``--no-index`` asks about the rules alone.  Without it git first
         matches the path against the index as a pattern, so ``app[1]/x`` beside
         a tracked ``app1/x`` is taken for that tracked file and reported as
-        not ignored whatever the rules say.  Whether a path is tracked is a
-        separate question, asked with a literal pathspec.
+        not ignored whatever the rules say.  ``check-ignore`` rejects
+        ``--literal-pathspecs``; whether a path is tracked is a separate
+        question, asked of ``ls-files`` with that option.
         """
         return self._git.says("check-ignore", "-q", "--no-index", "--", str(rel))
 
@@ -313,7 +308,7 @@ class PersonalTargetGuard:
             msg = f"refusing to purge directory outside repo: {target_dir}"
             raise ValueError(msg)
         rel = located.relative_to(self._git.root)
-        if self._git.output("ls-files", "--", self._literal(rel)).strip():
+        if self._git.output(*_LS_FILES, "--", str(rel)).strip():
             msg = (
                 f"refusing personal-scope purge of {target_dir}: "
                 f"contains git-tracked file(s)"

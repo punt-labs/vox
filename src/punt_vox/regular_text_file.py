@@ -62,9 +62,11 @@ class RegularTextFile:
         except FileNotFoundError:
             return ""
         except OSError as exc:
-            if exc.errno != errno.ELOOP:
-                raise
-            raise self._is_a_symlink() from exc
+            if exc.errno == errno.ELOOP:
+                raise self._is_a_symlink() from exc
+            # A socket cannot be opened at all, so it never reaches the check below.
+            self._require_regular(os.lstat(self._path))
+            raise
         try:
             self._require_regular(os.fstat(opened))
             file = os.fdopen(opened, encoding="utf-8", newline="")
