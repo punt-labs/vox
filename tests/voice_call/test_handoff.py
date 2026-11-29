@@ -640,7 +640,8 @@ def test_a_stale_collecting_file_is_an_incomplete_snapshot_not_a_stored_one(
     # Another call has since replaced this one; its old id is read from disk.
     recovered = HandoffFile.read(tmp_path, "c" * 32)
     assert recovered["status"] == "partial"
-    assert recovered["stored"] is False
+    assert recovered["snapshot"] is True
+    assert "stored" not in recovered
     assert "may be missing" in str(recovered["partial_reason"])
     unresolved = cast("list[dict[str, str]]", recovered["unresolved"])
     assert "not discussed" not in [u["why"] for u in unresolved]

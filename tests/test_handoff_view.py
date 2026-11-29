@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from punt_vox.commands.voice_call_handoff import HandoffView
+from punt_vox.voxd.voice_call.brief import CallBrief
+from punt_vox.voxd.voice_call.handoff import Handoff
+from punt_vox.voxd.voice_call.handoff_file import HandoffFile
 
 
 def _lines(*unresolved: dict[str, object]) -> list[str]:
@@ -120,3 +125,25 @@ def test_a_stored_handoff_prints_no_storage_warning() -> None:
 def test_a_handoff_with_no_stored_field_prints_no_storage_warning() -> None:
     lines = HandoffView(_sealed_wire()).lines("abc", running=False)
     assert not [x for x in lines if "warning" in x]
+
+
+def test_a_recovered_snapshot_never_attempted_the_seal_so_no_write_failed() -> None:
+    wire = _sealed_wire(
+        partial_reason="voxd stopped before the call ended; notes may be missing",
+        snapshot=True,
+    )
+    lines = HandoffView(wire).lines("abc", running=False)
+    assert "may be missing" in lines[0]
+    assert not [x for x in lines if "could not be written" in x]
+
+
+def test_a_snapshot_read_from_disk_prints_no_write_failure_warning(
+    tmp_path: Path,
+) -> None:
+    handoff = Handoff(
+        CallBrief.from_wire({"topic": "t"}), "c" * 32, HandoffFile(tmp_path, "c" * 32)
+    )
+    handoff.go_live()  # Every write worked; the seal was simply never attempted.
+    lines = HandoffView(HandoffFile.read(tmp_path, "c" * 32)).lines("c", running=False)
+    assert "may be missing" in lines[0]
+    assert not [x for x in lines if "could not be written" in x]

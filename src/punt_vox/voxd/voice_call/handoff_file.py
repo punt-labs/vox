@@ -50,9 +50,10 @@ class HandoffFile:
 
         A file still ``collecting`` belongs to a call that no longer runs. It is
         the last snapshot a write reached the disk with, not proof of what was
-        said: a later write may have failed. It reads as partial and not
-        stored, with the notes it holds, and every asked question it holds no
-        answer for as not recorded (never as not discussed).
+        said: a later write may have failed. It reads as partial and marked a
+        snapshot, with no ``stored`` claim either way, with the notes it holds,
+        and every asked question it holds no answer for as not recorded (never
+        as not discussed).
 
         Raises:
             ValueError: When no handoff was recorded for the call, or the file
@@ -105,10 +106,13 @@ class HandoffFile:
             for q in asked
             if q["question"] not in answered
         ]
+        document.pop("stored", None)
         return {
             **document,
             "status": "partial",
             "partial_reason": _STOPPED,
-            "stored": False,  # A snapshot of a call that never sealed it.
+            # A snapshot, not a verdict on storage: no write is known to have
+            # failed, so "stored" is left out rather than claimed either way.
+            "snapshot": True,
             "unresolved": [*unresolved, *missing],
         }

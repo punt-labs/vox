@@ -44,7 +44,8 @@ def test_a_collecting_file_with_no_running_call_reads_as_partial_voxd_stopped(
     assert wire["partial_reason"] == (
         "voxd stopped before the call ended; notes after the last write may be missing"
     )
-    assert wire["stored"] is False
+    assert wire["snapshot"] is True
+    assert "stored" not in wire  # Unknown: no write is known to have failed.
     assert wire["unresolved"] == [
         {"question": "retry", "ask": "How many?", "why": "not recorded"}
     ]
