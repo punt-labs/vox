@@ -21,7 +21,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, cast, final
 
-from verify_judge import TIMEOUT_EXIT, HandoffJudge, Judge, is_final
+from verify_judge import TIMEOUT_EXIT, HandoffJudge, Judge, Verdict, is_final
 from verify_script import (
     HANDOFF_MARKER,
     HANDOFF_QUESTION,
@@ -513,6 +513,7 @@ def _run_handoff(scenario: Scenario) -> int:
         except ValueError as exc:
             print(f"FAIL {'run' if run.placed else 'setup'}: {exc}")
             return 1 if run.placed else 4
+        problems = run.cleanup.problems
     try:
         loaded = load_trace(report)
     except ValueError as exc:
@@ -525,6 +526,10 @@ def _run_handoff(scenario: Scenario) -> int:
         marker=HANDOFF_MARKER,
         trace=None if loaded is None else loaded.rows,
     ).verdicts()
+    if problems:
+        # A passing report does not excuse a worker the call left running or a
+        # sweep that could not check one.
+        verdicts.append(Verdict("cleanup", "FAIL", "; ".join(problems)))
     for verdict in verdicts:
         print(f"{verdict.status} {scenario.name}: {verdict.name}: {verdict.why}")
     failed = [v.name for v in verdicts if v.status == "FAIL"]

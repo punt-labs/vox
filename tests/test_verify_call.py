@@ -1742,3 +1742,25 @@ def test_an_unknown_scenario_name_is_a_usage_error_and_places_no_call(
     out = capsys.readouterr().out
     assert "unknown scenario 'partail'" in out
     assert "delegation, complete, partial" in out
+
+
+def test_a_passing_handoff_report_still_fails_when_a_worker_could_not_be_stopped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    voxd = _Voxd(_trace_file(tmp_path), {}, {})
+    voxd.after_code = 1  # The worker list after the call cannot be read.
+    voxd.launch_out = _HANDOFF_PARTIAL.replace("/tmp/call.jsonl", str(voxd.trace))
+    voxd.status_out = voxd.launch_out
+    monkeypatch.setattr(verify_call.subprocess, "run", voxd)
+    monkeypatch.setattr(verify_workers.subprocess, "run", voxd)
+    monkeypatch.setattr(verify_call.shutil, "which", _which)
+    monkeypatch.setattr(verify_call, "_search_configured", lambda: False)
+
+    def script(self: object, plan: list[object]) -> Path:
+        return tmp_path / "script.jsonl"
+
+    monkeypatch.setattr(verify_call.CallRun, "_write_script", script)
+    assert verify_call.main(("partial",)) == 1
+    out = capsys.readouterr().out
+    assert "FAIL partial: cleanup" in out
+    assert "verify-call partial FAILED: cleanup" in out
