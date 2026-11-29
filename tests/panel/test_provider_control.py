@@ -31,6 +31,21 @@ class TestToDict:
         wire = control.to_dict()
         assert wire["selected"] == 0
 
+    def test_empty_provider_list_renders_an_inert_combo(self) -> None:
+        """With nothing to pick, the combo shows its empty label and cannot publish.
+
+        A handler here would send back an index that
+        :meth:`ProviderControl.provider_for_index` refuses for every value.
+        """
+        control = ProviderControl(providers=(), current=None)
+        assert control.to_dict() == {
+            "kind": "combo",
+            "id": "vox.panel.provider",
+            "label": "Provider",
+            "items": ["(no providers)"],
+            "selected": 0,
+        }
+
 
 class TestProviderForIndex:
     @pytest.mark.parametrize("current", [None, "elevenlabs", "openai"])
