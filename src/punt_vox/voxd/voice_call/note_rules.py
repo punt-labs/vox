@@ -74,12 +74,20 @@ class NoteRules:
         )
         if earlier is None:
             raise ValueError(f"there is no note {fields.supersedes} to change")
-        if earlier.fields.kind is not fields.kind:
-            raise ValueError(
-                f"note {earlier.number} is a {earlier.fields.kind}, "
-                f"not {self._article(fields.kind)}"
-            )
+        self._check_replaceable(earlier.number, earlier.fields, fields)
         return earlier
+
+    def _check_replaceable(self, number: int, old: NoteFields, new: NoteFields) -> None:
+        if old.kind is not new.kind:
+            raise ValueError(
+                f"note {number} is a {old.kind}, not {self._article(new.kind)}"
+            )
+        if old.question != new.question:
+            # Retiring it would report the other question as unanswered.
+            raise ValueError(
+                f"note {number} is about {old.question or 'no question'}, "
+                f"not {new.question or 'no question'}"
+            )
 
     def _check_unanswered(
         self, fields: NoteFields, earlier: HandoffNote | None

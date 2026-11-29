@@ -570,3 +570,57 @@ def test_a_failed_write_on_settle_is_reported_as_not_stored(tmp_path: Path) -> N
         assert handoff.wire()["stored"] is False
     finally:
         tmp_path.chmod(0o700)
+
+
+def test_an_answer_cannot_supersede_the_answer_to_another_question(
+    tmp_path: Path,
+) -> None:
+    handoff = _handoff(tmp_path)
+    first = handoff.record(
+        _note(NoteKind.ANSWER, "Postgres", question="db", choice="A")
+    )
+    with pytest.raises(ValueError, match="note 1 is about db, not retry"):
+        handoff.record(
+            _note(NoteKind.ANSWER, "Three", question="retry", supersedes=first.number)
+        )
+    answers = _list(handoff, "answers")
+    assert [a["question"] for a in answers] == ["db"]
+
+
+def test_the_refused_cross_question_supersede_leaves_the_first_answer_standing(
+    tmp_path: Path,
+) -> None:
+    handoff = _handoff(tmp_path)
+    first = handoff.record(
+        _note(NoteKind.ANSWER, "Postgres", question="db", choice="A")
+    )
+    with pytest.raises(ValueError):
+        handoff.record(
+            _note(NoteKind.ANSWER, "Three", question="retry", supersedes=first.number)
+        )
+    handoff.seal(_ENDED_BY_AGENT)
+    unanswered = [
+        u["question"]
+        for u in _list(handoff, "unresolved")
+        if u["why"] == "not discussed"
+    ]
+    assert unanswered == ["retry"]  # db is still answered.
+
+
+def test_an_answer_can_supersede_the_earlier_answer_to_its_own_question(
+    tmp_path: Path,
+) -> None:
+    handoff = _handoff(tmp_path)
+    first = handoff.record(
+        _note(NoteKind.ANSWER, "Postgres", question="db", choice="A")
+    )
+    handoff.record(
+        _note(
+            NoteKind.ANSWER,
+            "SQLite",
+            question="db",
+            choice="B",
+            supersedes=first.number,
+        )
+    )
+    assert [a["choice"] for a in _list(handoff, "answers")] == ["B"]
