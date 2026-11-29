@@ -897,6 +897,27 @@ class TestConfigWriteSignals:
         assert not (unreadable_repo / ".gitignore").exists()
 
     @pytest.mark.asyncio
+    async def test_the_warning_survives_a_rejected_value_and_comes_again(
+        self, unreadable_repo: Path
+    ) -> None:
+        """The warning is not spent on a call whose write was refused."""
+        import punt_vox.server as srv
+
+        refused = json.loads(
+            _text_of(await srv.mcp.call_tool("vibe", {"mood": "two\nlines"}))
+        )
+        assert "newline" in refused["error"]
+        assert "vox.local.md left trackable" in refused["warning"]
+
+        for _ in range(2):
+            reply = json.loads(
+                _text_of(await srv.mcp.call_tool("vibe", {"mood": "ok"}))
+            )
+            assert "error" not in reply
+            assert "vox.local.md left trackable" in reply["warning"]
+        assert not (unreadable_repo / ".gitignore").exists()
+
+    @pytest.mark.asyncio
     @pytest.mark.parametrize("tool", sorted(_MODE_CALLS))
     async def test_a_healthy_repo_gets_no_warning(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool: str

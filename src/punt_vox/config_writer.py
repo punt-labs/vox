@@ -50,15 +50,20 @@ logger = logging.getLogger(__name__)
 class Written:
     """How one guarded config write ended."""
 
-    # The JSON error envelope; None when the write landed, which is the contract.
+    # Why the write failed; None when it landed, which is the contract.
     error: str | None
     notices: tuple[str, ...] = ()
 
     def reply(self, payload: dict[str, object]) -> str:
-        """Return the JSON reply for a write that landed: *payload* and any warning."""
+        """Return the JSON reply: *payload*, or the error envelope if the write failed.
+
+        Either way a notice the write raised rides along as ``warning``: what
+        it reports is true whether or not the write that found it landed.
+        """
+        body = payload if self.error is None else {"error": self.error}
         if self.notices:
-            payload = payload | {"warning": "; ".join(self.notices)}
-        return json.dumps(payload)
+            body = body | {"warning": "; ".join(self.notices)}
+        return json.dumps(body)
 
 
 @final
@@ -76,7 +81,8 @@ class ConfigWriter:
 
     def refresh(self, session: SessionConfig) -> str | None:
         """Refresh *session* from disk; return an error envelope, or None on success."""
-        return self._guarded(session.refresh_from_config)
+        fault = self._fault(session.refresh_from_config)
+        return None if fault is None else json.dumps({"error": fault})
 
     def write_voice(self, voice: str, check: _ConfigCheck) -> Written:
         """Persist *voice* after checking the current config under the write lock."""
@@ -91,18 +97,26 @@ class ConfigWriter:
     def _written(self, action: Callable[[], None]) -> Written:
         """Run the write *action*, keeping any notice it raised beside its outcome."""
         with SeedNotices.collected() as notices:
-            error = self._guarded(action)
-        return Written(error, tuple(notices))
+            fault = self._fault(action)
+        return Written(fault, tuple(notices))
 
     def _store(self) -> ConfigStore:
         return ConfigStore(self._config_dir_finder())
 
     @staticmethod
-    def _guarded(action: Callable[[], None]) -> str | None:
-        """Run *action*, funnelling filesystem/config faults to a JSON envelope."""
+    def _fault(action: Callable[[], None]) -> str | None:
+        """Run *action* and return why it failed, or None when it did not.
+
+        A filesystem fault is logged with its traceback.  A rejected value or
+        a malformed config is the caller's or the file's content, not an I/O
+        failure, so it is logged as one line.
+        """
         try:
             action()
-        except (OSError, ValueError) as exc:
+        except OSError as exc:
             logger.exception("Config I/O failed")
-            return json.dumps({"error": str(exc)})
+            return str(exc)
+        except ValueError as exc:
+            logger.warning("Config change refused: %s", exc)
+            return str(exc)
         return None

@@ -189,11 +189,9 @@ class VibeCommand:
         # A rejected value (mood or tags carrying a newline or double-quote) and
         # a filesystem fault both come back as an error envelope.
         written = self._config.write_fields(updates)
-        if written.error is not None:
-            return written.error
-
         payload: dict[str, object] = {"vibe": updates}
-        self._enrich_with_music(payload)
+        if written.error is None:
+            self._enrich_with_music(payload)
         return written.reply(payload)
 
     def _enrich_with_music(self, payload: dict[str, object]) -> None:

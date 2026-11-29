@@ -70,16 +70,20 @@ class ModeTools:
         session = self._session_provider()
         session.refresh_from_config()
         updates: dict[str, str] = {"notify": mode}
-        session.set_notify(mode)
-
         # "n" is the default sentinel: while speak is still at its default,
         # enabling notifications starts in voice mode.
-        if session.speak == "n" and not session.speak_explicit:
+        starts_speaking = session.speak == "n" and not session.speak_explicit
+        if starts_speaking:
             updates["speak"] = "y"
-            session.set_speak("y", explicit=False)
 
+        # The session changes only once the files have: after an error reply
+        # the two still agree.
         written = self._config.write_fields(updates)
-        return written.error or written.reply({"notify": updates})
+        if written.error is None:
+            session.set_notify(mode)
+            if starts_speaking:
+                session.set_speak("y", explicit=False)
+        return written.reply({"notify": updates})
 
     def speak(self, mode: str) -> str:
         """Toggle spoken notifications on or off.
@@ -99,6 +103,7 @@ class ModeTools:
         session.refresh_from_config()
         if not SpeakMode.accepts(mode):
             return json.dumps({"error": f"Invalid mode '{mode}'. Use y/n."})
-        session.set_speak(mode)
         written = self._config.write_fields({"speak": mode})
-        return written.error or written.reply({"speak": mode})
+        if written.error is None:
+            session.set_speak(mode)
+        return written.reply({"speak": mode})

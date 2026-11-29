@@ -60,3 +60,34 @@ def test_a_notice_raised_by_the_write_rides_the_reply(
     reply = json.loads(tools.notify("y") if tool == "notify" else tools.speak("y"))
     assert reply["warning"] == "vox.local.md left trackable: git said why"
     assert "error" not in reply
+
+
+@pytest.mark.parametrize("tool", ["notify", "speak"])
+def test_a_failed_write_leaves_the_session_as_it_was(tool: str) -> None:
+    """The session and the files never disagree after an error reply."""
+
+    def held() -> Path:
+        raise TimeoutError("another vox/punt process is writing .gitignore; retry")
+
+    session = SessionConfig()
+    session.refresh_from_config()  # what the tool itself reads before it acts
+    before = (session.notify, session.speak, session.speak_explicit)
+    tools = ModeTools(lambda: session, held)
+
+    reply = json.loads(tools.notify("c") if tool == "notify" else tools.speak("y"))
+
+    assert "error" in reply
+    assert (session.notify, session.speak, session.speak_explicit) == before
+
+
+@pytest.mark.parametrize("tool", ["notify", "speak"])
+def test_a_notice_rides_the_error_reply_too(tool: str) -> None:
+    def noticing_then_failing() -> Path:
+        SeedNotices.report("vox.local.md left trackable: git said why")
+        raise PermissionError(13, "Permission denied", "/repo/.punt-labs/vox")
+
+    tools = ModeTools(SessionConfig, noticing_then_failing)
+    reply = json.loads(tools.notify("y") if tool == "notify" else tools.speak("y"))
+
+    assert set(reply) == {"error", "warning"}
+    assert reply["warning"] == "vox.local.md left trackable: git said why"

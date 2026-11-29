@@ -149,10 +149,9 @@ class ModelTool:
             return _error(voice_default.message)
 
         written = self._config.write_fields({"model": resolved, "voice": voice_default})
-        if written.error is not None:
-            return written.error
-        session.model = resolved
-        session.voice = voice_default or None
+        if written.error is None:
+            session.model = resolved
+            session.voice = voice_default or None
         return written.reply({"model": resolved, "voice": voice_default})
 
 
@@ -238,11 +237,10 @@ class ProviderTool:
             "voice": voice_default,
         }
         written = self._config.write_fields(updates)
-        if written.error is not None:
-            return written.error
-        session.provider = name
-        session.model = target.model
-        session.voice = voice_default or None
+        if written.error is None:
+            session.provider = name
+            session.model = target.model
+            session.voice = voice_default or None
         return written.reply(dict(updates))
 
 
@@ -317,9 +315,8 @@ class VoiceTool:
         written = self._config.write_voice(
             normalized, VoiceRoster.selection_check(target)
         )
-        if written.error is not None:
-            return written.error
-        session.voice = normalized
+        if written.error is None:
+            session.voice = normalized
         return written.reply({"voice": normalized})
 
     def _list(self, session: SessionConfig) -> str:

@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from _git_sandbox import init_repo
+from _git_sandbox import break_head, git, init_repo
 
 from punt_vox.config import ConfigStore
 from punt_vox.dirs import (
@@ -19,6 +19,9 @@ from punt_vox.dirs import (
     find_repo_root,
     writable_config_dir,
 )
+from punt_vox.nudge_hook import NudgeHook
+from punt_vox.rooted_git import RootedGit
+from punt_vox.seed_notices import SeedNotices
 
 # ---------------------------------------------------------------------------
 # DEFAULT_CONFIG_DIR
@@ -303,6 +306,65 @@ class TestWritableConfigDir:
 
         assert not (base / ".gitignore").exists()
         assert (repo / ".gitignore").read_text(encoding="utf-8") == "*.local.*\n"
+
+    @pytest.mark.subprocess
+    def test_the_ignore_rule_is_added_once_git_can_be_asked_again(
+        self, no_config_dir: Path
+    ) -> None:
+        """A write that could not assure the rule does not close the question."""
+        repo = break_head(init_repo(no_config_dir))
+        own = _config(repo, vox_md='---\nvoice: "roger"\n---\n')
+
+        with SeedNotices.collected() as first:
+            ConfigStore(writable_config_dir(repo)).write_field("vibe", "calm")
+        assert (own / "vox.local.md").is_file()
+        assert not (repo / ".gitignore").exists()
+        assert len(first) == 1
+
+        (repo / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+        with SeedNotices.collected() as second:
+            ConfigStore(writable_config_dir(repo)).write_field("vibe", "focused")
+
+        assert second == []
+        assert ".punt-labs/**/*.local.*" in (repo / ".gitignore").read_text()
+        assert "vox.local.md" not in git(repo, "status", "--short", "-uall")
+
+    @pytest.mark.subprocess
+    def test_local_state_a_hook_created_is_ignored_by_the_next_setting_write(
+        self, no_config_dir: Path
+    ) -> None:
+        """The prompt hook writes its counter without asking git anything.
+
+        It runs on every prompt, so it pays for no git process and adds no
+        rule; the next setting write finds the file unignored and adds one.
+        """
+        repo = init_repo(no_config_dir)
+        own = _config(repo, vox_md='---\nvoice: "roger"\n---\n')
+        asked: list[tuple[str, ...]] = []
+        run = RootedGit._run
+
+        def counting(
+            rooted: RootedGit, args: tuple[str, ...]
+        ) -> subprocess.CompletedProcess[str]:
+            asked.append(args)
+            return run(rooted, args)
+
+        with patch.object(RootedGit, "_run", counting):
+            assert NudgeHook(own).persist(1) is True
+            assert find_config_dir(repo) == own
+            assert asked == []
+            assert (own / "vox.local.md").is_file()
+            assert not (repo / ".gitignore").exists()
+
+            ConfigStore(writable_config_dir(repo)).write_field("vibe", "calm")
+            assert [args[0] for args in asked] == ["check-ignore", "check-ignore"]
+            assert ".punt-labs/**/*.local.*" in (repo / ".gitignore").read_text()
+
+            asked.clear()
+            ConfigStore(writable_config_dir(repo)).write_field("vibe", "focused")
+            assert [args[0] for args in asked] == ["check-ignore"]
+
+        assert "vox.local.md" not in git(repo, "status", "--short", "-uall")
 
     @pytest.mark.parametrize("entry", ["vox.md", "vox.local.md", "directory", "locks"])
     @pytest.mark.parametrize("inherited", [False, True], ids=["fresh", "inherited"])

@@ -10,6 +10,7 @@ from unittest.mock import MagicMock
 from _program_fakes import FakeProgramGateway
 
 from punt_vox.client_errors import VoxdConnectionError
+from punt_vox.seed_notices import SeedNotices
 from punt_vox.server import SessionConfig
 from punt_vox.types_programs.control import CommandOutcome
 from punt_vox.types_programs.status import ProgramStatus
@@ -269,3 +270,19 @@ class TestVibeCommand:
             SessionConfig(), FakeProgramGateway(), lambda: tmp_path, MusicPreference()
         )
         assert "error" in json.loads(command.apply(None, None, None))
+
+
+def test_a_notice_rides_the_reply_when_the_mood_is_rejected(tmp_path: Path) -> None:
+    """A warning collected before the write was refused is not dropped."""
+
+    def noticing() -> Path:
+        SeedNotices.report("vox.local.md left trackable: git said why")
+        return tmp_path
+
+    command = VibeCommand(
+        SessionConfig(), FakeProgramGateway(), noticing, MusicPreference()
+    )
+    reply = json.loads(command.apply("two\nlines", None, None))
+
+    assert set(reply) == {"error", "warning"}
+    assert reply["warning"] == "vox.local.md left trackable: git said why"
