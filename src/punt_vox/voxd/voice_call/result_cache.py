@@ -69,8 +69,13 @@ class ToolResultCache:
         return " ".join(word for word in words if word)
 
     def forget(self, key: str) -> None:
-        """Drop the stored result of ``key``: what it recorded no longer stands."""
+        """Drop the stored result of ``key``: what it recorded no longer stands.
+
+        An execution still running under ``key`` loses ownership of it, so the
+        callback that would publish its result later is dropped.
+        """
         self._settled.pop(key, None)
+        self._running.pop(key, None)
 
     async def run(
         self, key: str, execute: Callable[[], Awaitable[str]], *, durable: bool
@@ -93,7 +98,10 @@ class ToolResultCache:
         return await asyncio.shield(task)
 
     def _settle(self, key: str, task: asyncio.Task[str], *, durable: bool) -> None:
-        if self._running.get(key) is task:
-            del self._running[key]
+        # Only the task that still owns the key may publish: a key retired while
+        # its work was finishing must not get the stale result put back.
+        if self._running.get(key) is not task:
+            return
+        del self._running[key]
         if durable and not task.cancelled() and task.exception() is None:
             self._settled[key] = task.result()
