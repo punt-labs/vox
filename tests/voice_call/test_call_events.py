@@ -1017,3 +1017,39 @@ async def test_the_handoff_of_a_call_that_has_not_ended_cannot_be_sealed() -> No
     call = _call(_Peer([]))
     with pytest.raises(ValueError, match="the call has not ended"):
         call.seal_handoff()
+
+
+async def test_a_correction_that_cuts_the_readback_off_releases_nothing_on_a_yes() -> (
+    None
+):
+    start: dict[str, object] = {"task": "fix x"}
+    call, peer, workers = _gated_call(
+        [
+            ClientToolCall("t1", "worker_status", {"worker_id": "abcd1234"}, True),
+            ClientToolCall("t2", "start_worker", start, expects_response=True),
+            AgentResponse(_READBACK, event_id=1),
+            AgentResponseCorrection(_READBACK, "Start a worker in", 1, "r1"),
+            UserTranscript("yes", event_id=2),
+            ClientToolCall("t3", "start_worker", start, expects_response=True),
+        ]
+    )
+    await call.run(_dial)
+    assert "awaiting_confirmation" in peer.results[2]
+    assert workers.started == []
+
+
+async def test_a_correction_that_keeps_the_readback_still_releases_on_a_yes() -> None:
+    start: dict[str, object] = {"task": "fix x"}
+    call, peer, workers = _gated_call(
+        [
+            ClientToolCall("t1", "worker_status", {"worker_id": "abcd1234"}, True),
+            ClientToolCall("t2", "start_worker", start, expects_response=True),
+            AgentResponse(f"{_READBACK} Is that all?", event_id=1),
+            AgentResponseCorrection(f"{_READBACK} Is that all?", _READBACK, 1, "r1"),
+            UserTranscript("yes", event_id=2),
+            ClientToolCall("t3", "start_worker", start, expects_response=True),
+        ]
+    )
+    await call.run(_dial)
+    assert "awaiting_confirmation" not in peer.results[2]
+    assert workers.started == [("fix x", "/repo")]

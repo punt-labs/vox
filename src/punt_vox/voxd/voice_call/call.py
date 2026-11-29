@@ -341,9 +341,10 @@ class VoiceAgentCall:
     def _heard_agent(self, turn: AgentResponse | AgentResponseCorrection) -> None:
         """Record what the agent said."""
         self._transcript.record(turn)
-        self._tools.guard.gate.agent_spoke(
-            turn.text if isinstance(turn, AgentResponse) else turn.corrected_text
-        )
+        if isinstance(turn, AgentResponse):
+            self._tools.guard.gate.agent_spoke(turn.text)
+        else:
+            self._tools.guard.gate.agent_corrected(turn.corrected_text)
 
     def _acknowledged(self, ack: AgentToolResponse) -> None:
         """Taint on a tool voxd did not run; note end_call, the agent's hang-up."""

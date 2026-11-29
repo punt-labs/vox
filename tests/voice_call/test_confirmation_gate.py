@@ -214,3 +214,51 @@ def test_only_the_newest_pending_requests_are_kept() -> None:
     assert gate.check('["start_worker",{"task":"t11"}]', "Start t11.") is None
     # The oldest was dropped: it is held again, with a fresh read-back.
     assert gate.check('["start_worker",{"task":"t0"}]', "Start t0.") is not None
+
+
+def _held(gate: ConfirmationGate, provenance: CallProvenance) -> None:
+    provenance.taint()
+    assert gate.check(_KEY, _READBACK) is not None
+
+
+def test_a_correction_without_the_readback_revokes_it_and_a_yes_releases_nothing() -> (
+    None
+):
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke(f"Sure. {_READBACK}")
+    gate.agent_corrected("Sure. Start a worker in")  # Cut before the question.
+    gate.heard("yes")
+    again = gate.check(_KEY, _READBACK)
+    assert again is not None
+    reply = json.loads(again)
+    assert reply["status"] == "awaiting_confirmation"
+    assert reply["voxd_readback"] == _READBACK
+
+
+def test_a_correction_that_still_holds_the_readback_keeps_the_gate_satisfied() -> None:
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke(f"Sure. {_READBACK} Anything else?")
+    gate.agent_corrected(f"Sure. {_READBACK}")
+    gate.heard("yes")
+    assert gate.check(_KEY, _READBACK) is None
+
+
+def test_a_correction_does_not_revoke_a_readback_an_earlier_reply_carried() -> None:
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke(_READBACK)  # Said whole, in its own reply.
+    gate.agent_spoke("Is that right?")
+    gate.agent_corrected("Is that")
+    gate.heard("yes")
+    assert gate.check(_KEY, _READBACK) is None
+
+
+def test_a_correction_that_adds_the_readback_counts_as_saying_it() -> None:
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke("One moment.")
+    gate.agent_corrected(_READBACK)
+    gate.heard("yes")
+    assert gate.check(_KEY, _READBACK) is None

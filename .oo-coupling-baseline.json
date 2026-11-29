@@ -4011,11 +4011,11 @@
     "avg_lcom": 0.5
   },
   "src/punt_vox/voxd/voice_call/confirmation_gate.py": {
-    "efferent_coupling": 1.0,
+    "efferent_coupling": 2.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.607,
-    "avg_lcom": 0.47
+    "max_lcom": 0.611,
+    "avg_lcom": 0.496
   },
   "src/punt_vox/voxd/voice_call/connector.py": {
     "efferent_coupling": 4.0,
