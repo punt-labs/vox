@@ -116,3 +116,20 @@ def test_the_briefs_directory_is_created_private() -> None:
     assert "mkdir -p -m 700 ~/.punt-labs/vox/briefs" in body
     assert "mode 0700" in body
     assert "refuses a brief" in body
+
+
+def test_only_the_explicit_message_means_restart_voxd() -> None:
+    body = " ".join(_body().split())
+    assert "Only the message `voxd did not accept the brief; restart voxd`" in body
+    assert "Any other error before a handoff is reported as that error" in body
+
+
+def test_a_successful_exit_with_no_handoff_is_recovered_by_call_id_first() -> None:
+    body = " ".join(_body().split())
+    assert "exited successfully with no `handoff` block" in body
+    assert "recover it with `vox call handoff --call-id ID` first" in body
+
+
+def test_a_refused_brief_is_not_blamed_on_the_daemon() -> None:
+    body = " ".join(_body().split())
+    assert "a brief refused by validation is a mistake in the brief" in body
