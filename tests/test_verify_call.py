@@ -1726,3 +1726,19 @@ def test_a_partial_report_that_names_no_end_fails_the_cut_expectation() -> None:
         x for x in _HANDOFF_PARTIAL.splitlines() if not x.startswith("ended by")
     )
     assert _handoff(report, "partial")["ended"] == "FAIL"
+
+
+def test_an_unknown_scenario_name_is_a_usage_error_and_places_no_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    voxd = _Voxd(_trace_file(tmp_path), {}, {})
+    monkeypatch.setattr(verify_call.subprocess, "run", voxd)
+    monkeypatch.setattr(verify_workers.subprocess, "run", voxd)
+    monkeypatch.setattr(verify_call.shutil, "which", _which)
+    monkeypatch.setattr(verify_call, "_search_configured", lambda: False)
+    assert verify_call.main(("partial", "partail")) == 2
+    assert voxd.scripts() == []
+    assert voxd.commands == []
+    out = capsys.readouterr().out
+    assert "unknown scenario 'partail'" in out
+    assert "delegation, complete, partial" in out

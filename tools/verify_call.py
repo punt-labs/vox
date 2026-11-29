@@ -49,6 +49,7 @@ __all__ = [
 
 _STOP_TIMEOUT_S: Final = 30
 SCENARIOS: Final = ("delegation", "complete", "partial")
+_NAMES: Final = ", ".join(SCENARIOS)
 _KEYS_ENV: Final = Path.home() / ".punt-labs" / "vox" / "keys.env"
 _SETTLE_POLLS: Final = 10
 _SETTLE_WAIT_S: Final = 2.0
@@ -539,11 +540,15 @@ def _run_handoff(scenario: Scenario) -> int:
 
 
 def _scenario(name: str, *, search: bool) -> int:
-    if name == "complete":
-        return _run_handoff(Scenario.complete())
-    if name == "partial":
-        return _run_handoff(Scenario.partial())
-    return _run_delegation(search=search)
+    match name:
+        case "delegation":
+            return _run_delegation(search=search)
+        case "complete":
+            return _run_handoff(Scenario.complete())
+        case "partial":
+            return _run_handoff(Scenario.partial())
+        case _:
+            raise ValueError(f"unknown scenario {name!r}; one of: {_NAMES}")
 
 
 def main(scenarios: Sequence[str] = ("delegation",)) -> int:
@@ -552,6 +557,9 @@ def main(scenarios: Sequence[str] = ("delegation",)) -> int:
     ``delegation`` is workers, docs and search; ``complete`` and ``partial`` are
     briefed calls judged on their handoff. Exits non-zero on any FAIL.
     """
+    if unknown := next((n for n in scenarios if n not in SCENARIOS), None):
+        print(f"FAIL usage: unknown scenario {unknown!r}; one of: {_NAMES}")
+        return 2
     missing = [
         tool for tool in ("say", "ffmpeg", "vox", "timeout") if not shutil.which(tool)
     ]
