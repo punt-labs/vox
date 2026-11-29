@@ -178,19 +178,20 @@ class VibeCommand:
 
     def apply(self, mood: str | None, tags: str | None, mode: str | None) -> str:
         """Return the JSON reply for the vibe change: updates plus an optional hint."""
+        change = VibeChange(mood=mood, tags=tags, mode=mode)
         try:
-            updates = self._session.change_vibe(
-                VibeChange(mood=mood, tags=tags, mode=mode)
-            )
+            updates = change.resolve()
         except ValueError:
             return _error(f"Invalid mode '{mode}'. Use auto/manual/off.")
         if not updates:
             return _error("Provide at least one of: mood, tags, mode.")
         # A rejected value (mood or tags carrying a newline or double-quote) and
-        # a filesystem fault both come back as an error envelope.
+        # a filesystem fault both come back as an error envelope.  The session
+        # changes only once the files have, so the two agree after either.
         written = self._config.write_fields(updates)
         payload: dict[str, object] = {"vibe": updates}
         if written.error is None:
+            self._session.change_vibe(change)
             self._enrich_with_music(payload)
         return written.reply(payload)
 

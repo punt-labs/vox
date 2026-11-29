@@ -286,3 +286,35 @@ def test_a_notice_rides_the_reply_when_the_mood_is_rejected(tmp_path: Path) -> N
 
     assert set(reply) == {"error", "warning"}
     assert reply["warning"] == "vox.local.md left trackable: git said why"
+
+
+def test_a_failed_write_leaves_the_session_as_it_was() -> None:
+    """The session and the files never disagree after an error reply."""
+
+    def held() -> Path:
+        raise TimeoutError("another vox/punt process is writing .gitignore; retry")
+
+    session = SessionConfig()
+    before = (session.vibe, session.vibe_tags, session.vibe_mode)
+    command = VibeCommand(session, FakeProgramGateway(), held, MusicPreference())
+
+    reply = json.loads(command.apply("wired", "[fast]", "manual"))
+
+    assert reply == {"error": "another vox/punt process is writing .gitignore; retry"}
+    assert (session.vibe, session.vibe_tags, session.vibe_mode) == before
+
+
+def test_a_write_that_lands_changes_the_session(tmp_path: Path) -> None:
+    session = SessionConfig()
+    command = VibeCommand(
+        session, FakeProgramGateway(), lambda: tmp_path, MusicPreference()
+    )
+
+    reply = json.loads(command.apply("wired", "[fast]", "manual"))
+
+    assert "error" not in reply
+    assert (session.vibe, session.vibe_tags, session.vibe_mode) == (
+        "wired",
+        "[fast]",
+        "manual",
+    )
