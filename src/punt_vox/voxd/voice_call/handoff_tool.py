@@ -22,13 +22,16 @@ _NONE: Final = "there are no notes to take on this call"
 class HandoffTool:
     """Run ``note_handoff`` against a call's handoff, or refuse on an unbriefed call."""
 
-    __slots__ = ("_handoff",)
+    __slots__ = ("_handoff", "_latest", "_retired")
     _handoff: Handoff | None  # None: an unbriefed call, which takes no notes.
+    _latest: dict[str, str]  # Each question to the key of its latest recorded note.
+    _retired: list[str]  # Keys of notes a later note of their question replaced.
 
     def __new__(cls, handoff: Handoff | None) -> Self:
         """Bind the call's handoff, or none for an unbriefed call."""
         self = super().__new__(cls)
         self._handoff = handoff
+        self._latest, self._retired = {}, []
         return self
 
     @property
@@ -54,8 +57,10 @@ class HandoffTool:
         completes, and a recorded note must not be sealed as unconfirmed too.
         """
         handoff = self._require()
-        note = handoff.record(NoteFields.read(arguments))
+        fields = NoteFields.read(arguments)
+        note = handoff.record(fields)
         handoff.settle(self._key(arguments), held=False)
+        self._supersede(fields, self._key(arguments))
         unstored: dict[str, object] = (
             {} if handoff.wire()["stored"] else {"stored": False}
         )
@@ -71,6 +76,24 @@ class HandoffTool:
         if name == HandoffToolSpec.NAME and self._handoff is not None:
             held = json.loads(result).get("status") == "awaiting_confirmation"
             self._handoff.settle(self._key(arguments), held=held)
+
+    def take_retired(self) -> list[str]:
+        """Return, once, the keys of notes a later note of their question replaced.
+
+        A replay answers a re-ask after an interrupted call, so it must stand for
+        the question's current state: an identical answer sent after the person
+        postponed the question is a new submission, not a retry of the old one.
+        """
+        retired, self._retired = self._retired, []
+        return retired
+
+    def _supersede(self, fields: NoteFields, key: str) -> None:
+        if fields.question is None:
+            return
+        old = self._latest.get(fields.question)
+        if old is not None and old != key:
+            self._retired.append(old)
+        self._latest[fields.question] = key
 
     def declined(self, key: str) -> None:
         """Forget a held note the person said no to."""

@@ -528,3 +528,54 @@ async def test_an_oversized_question_id_is_refused_by_the_tool(tmp_path: Path) -
     result, error = await tools.answer("note_handoff", note)
     assert error
     assert "question" in json.loads(result)["error"]
+
+
+async def test_an_identical_answer_after_a_deferral_is_a_new_held_and_recorded_note(
+    tmp_path: Path,
+) -> None:
+    tools, handoff, _ = _briefed(tmp_path)
+    held, _ = await tools.answer("note_handoff", _ANSWER)
+    await _yes(tools, held)
+    await tools.answer("note_handoff", _ANSWER)  # Note 1: db is Postgres.
+    deferral: dict[str, object] = {
+        "kind": "open",
+        "text": "postpone it",
+        "question": "db",
+    }
+    await tools.answer("note_handoff", deferral)  # Note 2: the person postponed it.
+    again, error = await tools.answer("note_handoff", _ANSWER)  # The same answer.
+    assert not error
+    assert json.loads(again)["status"] == "awaiting_confirmation"
+    await _yes(tools, again)
+    ran, error = await tools.answer("note_handoff", _ANSWER)
+    assert not error
+    assert json.loads(ran) == {"status": "recorded", "note": 3}
+    handoff.seal(CallOutcome("ended", None, 0, CallEnd.AGENT))
+    assert [a["question"] for a in cast("list[dict[str, str]]", _answers(handoff))] == [
+        "db"
+    ]
+    assert "deferred" not in [u["why"] for u in _unresolved(handoff)]
+
+
+async def test_an_immediate_retry_of_the_current_note_still_records_one_note(
+    tmp_path: Path,
+) -> None:
+    tools, handoff, _ = _briefed(tmp_path)
+    held, _ = await tools.answer("note_handoff", _ANSWER)
+    await _yes(tools, held)
+    first = await tools.answer("note_handoff", _ANSWER)
+    retry = await tools.answer("note_handoff", _ANSWER)
+    assert retry == first
+    assert len(_answers(handoff)) == 1
+
+
+async def test_a_deferral_replays_while_it_is_the_latest_note_of_its_question(
+    tmp_path: Path,
+) -> None:
+    tools, handoff, _ = _briefed(tmp_path)
+    first = await tools.answer("note_handoff", _OPEN)
+    again = await tools.answer("note_handoff", _OPEN)
+    assert again == first
+    assert tools.replayed == 1
+    handoff.seal(CallOutcome("ended", None, 0, CallEnd.AGENT))
+    assert [u["why"] for u in _unresolved(handoff)].count("deferred") == 1

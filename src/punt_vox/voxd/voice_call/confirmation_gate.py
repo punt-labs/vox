@@ -142,6 +142,10 @@ class ConfirmationGate:
         """Return whether the request already ran after the person's yes."""
         return key in self._released
 
+    def forget(self, key: str) -> None:
+        """Forget that ``key`` ran after a yes: the same words are a new request."""
+        self._released.discard(key)
+
     def agent_spoke(self, text: str, response_id: str | None = None) -> None:
         """Note the agent's reply; one that contains a read-back counts as saying it.
 

@@ -112,6 +112,9 @@ class BossTools:
         :class:`ToolAnswer` classifies the outcome: a refusal is spoken
         verbatim, a daemon-side fault is spoken without its path.
         """
+        for stale in self._notes.take_retired():
+            self._answer.forget(stale)
+            self._guard.retire(stale)
         steering = SteeringTool(self._workers, self._directory)
         operations: dict[str, Callable[[dict[str, object]], Awaitable[object]]] = {
             "start_worker": self._start,

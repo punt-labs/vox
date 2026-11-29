@@ -92,18 +92,24 @@ class NoteRules:
     def _check_unanswered(
         self, fields: NoteFields, earlier: HandoffNote | None
     ) -> None:
-        answered = next(
+        # The question's latest answer or deferral stands: an answer after a
+        # deferral is the person's new word, not a second answer to change.
+        latest = next(
             (
                 n
-                for n in self._standing
-                if n.fields.kind is NoteKind.ANSWER
-                and n.fields.question == fields.question
+                for n in reversed(self._standing)
+                if n.fields.question == fields.question
+                and n.fields.kind in {NoteKind.ANSWER, NoteKind.OPEN}
             ),
             None,
         )
-        if answered is not None and answered is not earlier:
+        if (
+            latest is not None
+            and latest.fields.kind is NoteKind.ANSWER
+            and latest is not earlier
+        ):
             raise ValueError(
-                f"{fields.question} is already answered by note {answered.number}; "
+                f"{fields.question} is already answered by note {latest.number}; "
                 "pass supersedes to change it"
             )
 

@@ -68,6 +68,10 @@ class ToolResultCache:
         words = (word.strip(_EDGES) for word in text.casefold().split())
         return " ".join(word for word in words if word)
 
+    def forget(self, key: str) -> None:
+        """Drop the stored result of ``key``: what it recorded no longer stands."""
+        self._settled.pop(key, None)
+
     async def run(
         self, key: str, execute: Callable[[], Awaitable[str]], *, durable: bool
     ) -> str:

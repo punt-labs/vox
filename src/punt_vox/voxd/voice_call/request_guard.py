@@ -58,6 +58,10 @@ class RequestGuard:
         """Return the gate the call feeds with what was said."""
         return self._gate
 
+    def retire(self, key: str) -> None:
+        """Take back the confirmation of a request that no longer stands."""
+        self._gate.forget(key)
+
     @staticmethod
     def holds(name: str, arguments: dict[str, object]) -> bool:
         """Return whether a tainted call holds this request for the person's yes.

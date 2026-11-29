@@ -721,3 +721,20 @@ def test_an_answer_after_a_deferral_reports_the_answer_and_no_deferral(
         answers = cast("list[dict[str, str]]", wire["answers"])
         assert [a["question"] for a in answers] == ["retry", "db"]
         assert wire["unresolved"] == []
+
+
+def test_an_answer_after_a_deferral_needs_no_supersedes(tmp_path: Path) -> None:
+    handoff = _handoff(tmp_path)
+    _answer(handoff, "db", "A")
+    handoff.record(_note(NoteKind.OPEN, "postpone", question="db"))
+    _answer(handoff, "db", "B")  # The person's new word: no supersedes needed.
+    assert [a["choice"] for a in _list(handoff, "answers")] == ["B"]
+
+
+def test_a_second_answer_with_no_deferral_between_still_needs_supersedes(
+    tmp_path: Path,
+) -> None:
+    handoff = _handoff(tmp_path)
+    _answer(handoff, "db", "A")
+    with pytest.raises(ValueError, match="already answered by note 1"):
+        _answer(handoff, "db", "B")
