@@ -170,3 +170,29 @@ class TestSeedInsideAnotherRepository:
         InheritedConfig(None).seed(inner, _own(inner))
         rules = (inner / ".gitignore").read_text().splitlines()
         assert ".punt-labs/**/*.local.*" in rules
+
+
+@pytest.mark.subprocess
+class TestSeedBelowTheCheckoutTop:
+    """A config under ``<checkout>/packages/app`` is judged by the checkout."""
+
+    @pytest.fixture
+    def checkout(self, tmp_path: Path) -> Path:
+        top = tmp_path / "checkout"
+        top.mkdir()
+        _git_init(top)
+        return top
+
+    def test_rule_at_the_top_already_covers_it(self, checkout: Path) -> None:
+        (checkout / ".gitignore").write_text("*.local.*\n")
+        app = checkout / "packages" / "app"
+        InheritedConfig(None).seed(checkout, _own(app))
+        assert not (app / ".gitignore").exists()
+        assert (checkout / ".gitignore").read_text() == "*.local.*\n"
+
+    def test_missing_rule_lands_beside_the_config(self, checkout: Path) -> None:
+        app = checkout / "packages" / "app"
+        app.mkdir(parents=True)
+        InheritedConfig(None).seed(checkout, _own(app))
+        assert ".punt-labs/**/*.local.*" in (app / ".gitignore").read_text()
+        assert not (checkout / ".gitignore").exists()

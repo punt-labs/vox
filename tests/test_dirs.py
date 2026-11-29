@@ -285,6 +285,24 @@ class TestWritableConfigDir:
         ignore = (base / ".gitignore").relative_to(repo).as_posix()
         assert status == [f"?? {ignore}"]
 
+    @pytest.mark.subprocess
+    def test_nested_config_ignored_by_the_top_gitignore_gains_no_gitignore(
+        self, no_config_dir: Path
+    ) -> None:
+        """A config below the repository top is judged by the whole checkout."""
+        repo = no_config_dir
+        base = repo / "packages" / "app"
+        own = _config(base, vox_md='---\nvoice: "roger"\n---\n')
+        child = base / "src"
+        child.mkdir()
+        subprocess.run(["git", "init", "-q", "--template="], cwd=repo, check=True)
+        (repo / ".gitignore").write_text("*.local.*\n", encoding="utf-8")
+
+        assert writable_config_dir(child) == own
+
+        assert not (base / ".gitignore").exists()
+        assert (repo / ".gitignore").read_text(encoding="utf-8") == "*.local.*\n"
+
     @pytest.mark.parametrize("entry", ["vox.md", "vox.local.md", "directory", "locks"])
     @pytest.mark.parametrize("inherited", [False, True], ids=["fresh", "inherited"])
     def test_first_write_refuses_a_destination_outside_the_checkout(

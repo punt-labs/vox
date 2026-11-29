@@ -38,7 +38,7 @@ class RepoConfigTarget:
             if not (found / CONFIG_PATHS[1].name).exists() and found.resolve() == found:
                 base = found.parent.parent
                 self._check_contained(base / _LOCK_DIR)
-                InheritedConfig(None).seed(base, found)
+                InheritedConfig(None).seed(self._root, found)
             return found
         paths = (DEFAULT_CONFIG_DIR, *CONFIG_PATHS, _LOCK_DIR)
         self._check_contained(*(self._root / path for path in paths))
