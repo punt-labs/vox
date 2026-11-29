@@ -239,3 +239,75 @@ def test_a_leading_mood_tag_on_the_agents_reply_still_matches() -> None:
     meant = SpokenWords.meant("Record this: keep it simple.")
     said = SpokenWords.said("[calm] Record this: keep it simple. [neutral] Say yes.")
     assert SpokenWords.contains(said, meant)
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        ("1.5", "15"),
+        ("$100", "100"),
+        ("-5", "5"),
+        ("50%", "50"),
+        ("1,000", "1000"),
+        ("007", "7"),
+        ("a<b", "a b"),
+        ("a>b", "a b"),
+        ("a=b", "a b"),
+        ("3.14", "314"),
+        ("1.50", "1.5"),
+        ("€5", "$5"),
+        ("+5", "5"),
+    ],
+)
+def test_words_that_change_meaning_never_match_each_other(one: str, other: str) -> None:
+    for meant_text, said_text in ((one, other), (other, one)):
+        meant = SpokenWords.meant(f"set it to {meant_text} now")
+        said = SpokenWords.said(f"set it to {said_text} now")
+        assert not SpokenWords.contains(said, meant), (meant_text, said_text)
+
+
+@pytest.mark.parametrize(
+    ("digits", "words"),
+    [
+        ("Thread 1", "Thread one"),
+        ("12", "twelve"),
+        ("21", "twenty-one"),
+        ("1779", "one thousand seven hundred seventy nine"),
+        ("0", "zero"),
+        ("100", "one hundred"),
+    ],
+)
+def test_plain_whole_numbers_still_match_their_number_words(
+    digits: str, words: str
+) -> None:
+    meant = SpokenWords.meant(f"it is {digits} today")
+    said = SpokenWords.said(f"it is {words} today")
+    assert SpokenWords.contains(said, meant)
+    assert SpokenWords.contains(SpokenWords.said(f"it is {digits} today"), meant)
+
+
+@pytest.mark.parametrize("literal", ["1.5", "$100", "-5", "50%", "1,000", "007"])
+def test_a_number_with_a_sign_or_separator_matches_itself_exactly(literal: str) -> None:
+    meant = SpokenWords.meant(f"set it to {literal} now")
+    assert SpokenWords.contains(
+        SpokenWords.said(f"[calm] set it to {literal} now"), meant
+    )
+
+
+def test_a_hyphen_between_letters_or_before_a_code_is_not_a_minus() -> None:
+    assert SpokenWords.meant("PL-1779 e-mail") == (
+        "pl",
+        "one",
+        "thousand",
+        "seven",
+        "hundred",
+        "seventy",
+        "nine",
+        "e",
+        "mail",
+    )
+
+
+def test_a_sentence_final_stop_is_not_part_of_the_number() -> None:
+    assert SpokenWords.meant("it costs 5.") == ("it", "costs", "five")
+    assert SpokenWords.meant("a, 5, b") == ("a", "five", "b")
