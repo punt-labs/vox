@@ -1,7 +1,7 @@
 # REVIEW.md
 
 Instructions for code reviewers of this repository: Qodo, Devin Review,
-Bugbot, Copilot, and the local review agents (`code-reviewer`,
+Copilot, and the local review agents (`code-reviewer`,
 `silent-failure-hunter`, `invariant-completeness-reviewer`). Read this before
 raising a finding.
 
@@ -46,7 +46,7 @@ against the product.
 - `__new__` as the constructor. It is the standard here.
 - Suppressions (`# noqa`, `# type: ignore`, `xfail`). Never suggest them.
 - PR titles, descriptions, commit messages and CHANGELOG wording.
-- Agent process rules. `CLAUDE.md`, `docs/WORKFLOW.md`, `.punt-labs/**` and
+- Agent process rules. `CLAUDE.md`, `docs/WORKFLOW.md`, `docs/WORKFLOW-PR-LOOP.md`, `.punt-labs/**` and
   the mission records describe how agents work this repository: missions,
   review rounds, delegation, issue tracking, demo and merge gates. They are
   not code. Do not grade a diff against them, do not grade their pseudocode
@@ -69,6 +69,10 @@ against the product.
   issue, and names in the diff by its PL number, is known; do not raise it
   again. This never covers a security finding: raise those whatever the diff
   cites.
+- Usability-breaking "security" refusals. Normal user workflows (`vox enable`,
+  `vox disable`, `--refresh`, startup, and personal-scope `.git/info/exclude`
+  auto-setup) must work without extra user approval or manual setup; do not ask
+  to make normal commands refuse to run.
 
 ## Docs-only pull requests
 
