@@ -13,7 +13,9 @@ from typing import Self, final
 __all__ = ["RegularTextFile"]
 
 _CREATE = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
-_READ = os.O_RDONLY | os.O_NOFOLLOW
+# Non-blocking, so opening a named pipe returns at once instead of waiting for
+# a writer; the descriptor's type is checked before anything is read from it.
+_READ = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 
 
 @final
@@ -50,10 +52,10 @@ class RegularTextFile:
         and otherwise left alone.
 
         Raises:
-            ValueError: A symlink is at the path.
+            ValueError: A symlink is at the path, or something that is not a
+                regular file: a directory, a named pipe, a device.
             UnicodeDecodeError: The file is not UTF-8 text.  The reason names
                 the file, which the codec's own message omits.
-            OSError: The path cannot be read, for example it is a directory.
         """
         try:
             opened = os.open(self._path, _READ)
@@ -64,6 +66,7 @@ class RegularTextFile:
                 raise
             raise self._is_a_symlink() from exc
         try:
+            self._require_regular(os.fstat(opened))
             file = os.fdopen(opened, encoding="utf-8", newline="")
         except BaseException:
             # fdopen takes the descriptor only when it succeeds.
@@ -89,7 +92,8 @@ class RegularTextFile:
         itself: a link planted there is not written through.
 
         Raises:
-            ValueError: A symlink is at the path.
+            ValueError: A symlink is at the path, or something that is not a
+                regular file.
         """
         created = self._created()
         try:
@@ -126,6 +130,7 @@ class RegularTextFile:
         found = os.lstat(self._path)
         if stat.S_ISLNK(found.st_mode):
             raise self._is_a_symlink()
+        self._require_regular(found)
         fd, name = tempfile.mkstemp(
             dir=self._path.parent, prefix=f".{self._path.name}.", suffix=".tmp"
         )
@@ -141,6 +146,12 @@ class RegularTextFile:
             with contextlib.suppress(OSError):
                 temporary.unlink(missing_ok=True)
             raise
+
+    def _require_regular(self, found: os.stat_result) -> None:
+        """Refuse a directory, pipe, socket or device standing where the file goes."""
+        if not stat.S_ISREG(found.st_mode):
+            msg = f"{self._path} is not a regular file; vox won't read or edit it"
+            raise ValueError(msg)
 
     def _is_a_symlink(self) -> ValueError:
         return ValueError(f"{self._path} is a symlink; vox won't read or edit it")

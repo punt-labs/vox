@@ -91,3 +91,21 @@ def test_a_notice_rides_the_error_reply_too(tool: str) -> None:
 
     assert set(reply) == {"error", "warning"}
     assert reply["warning"] == "vox.local.md left trackable: git said why"
+
+
+@pytest.mark.parametrize("tool", ["notify", "speak"])
+def test_a_fault_refreshing_the_session_is_an_error_envelope(
+    tool: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Reading the config can fail too; the reply is the same clean error."""
+
+    def malformed(_session: SessionConfig) -> None:
+        raise ValueError("vox.md frontmatter is malformed")
+
+    monkeypatch.setattr(SessionConfig, "refresh_from_config", malformed)
+    tools = _tools(SessionConfig(), tmp_path)
+
+    reply = json.loads(tools.notify("c") if tool == "notify" else tools.speak("y"))
+
+    assert reply == {"error": "vox.md frontmatter is malformed"}
+    assert not list(tmp_path.iterdir())

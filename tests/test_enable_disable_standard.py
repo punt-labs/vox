@@ -26,6 +26,7 @@ from unittest.mock import patch
 import pytest
 from _git_sandbox import (
     break_head,
+    commit_all,
     corrupt_index,
     git,
     init_repo,
@@ -469,6 +470,27 @@ class TestGitCannotAnswer:
         repo = _repo_with_tracked_local_state(tmp_path / "repo")
         with pytest.raises(ValueError, match="contains git-tracked file"):
             RepoEnablement.for_repo(repo, scope="local").purge()
+
+    def test_brackets_in_a_path_are_not_a_pattern_for_tracked_neighbours(
+        self, tmp_path: Path
+    ) -> None:
+        """A tracked file under ``app1`` says nothing about ``app[1]``."""
+        repo = init_repo(tmp_path / "repo")
+        tracked = repo / "app1" / "local" / "notes.md"
+        tracked.parent.mkdir(parents=True)
+        tracked.write_text("keep me\n", encoding="utf-8")
+        commit_all(repo)
+        VoxGitignore(repo).ensure()
+        bracketed = repo / "app[1]" / "local"
+        bracketed.mkdir(parents=True)
+        guard = PersonalTargetGuard(repo)
+
+        guard.verify_dir_untracked(bracketed)
+        assert not guard.is_tracked(bracketed / "notes.md")
+        assert guard.is_tracked(tracked)
+        assert guard.is_ignored(repo / "app[1]" / "CLAUDE.local.md")
+        with pytest.raises(ValueError, match="contains git-tracked file"):
+            guard.verify_dir_untracked(tracked.parent)
 
     def test_verify_dir_untracked_reaches_the_repo_through_a_symlink(
         self, tmp_path: Path

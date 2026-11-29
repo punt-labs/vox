@@ -68,7 +68,9 @@ class ModeTools:
             envelope when it could not be written.
         """
         session = self._session_provider()
-        session.refresh_from_config()
+        fault = self._config.refresh(session)
+        if fault is not None:
+            return fault
         updates: dict[str, str] = {"notify": mode}
         # "n" is the default sentinel: while speak is still at its default,
         # enabling notifications starts in voice mode.
@@ -100,7 +102,9 @@ class ModeTools:
             envelope when the mode is invalid or could not be written.
         """
         session = self._session_provider()
-        session.refresh_from_config()
+        fault = self._config.refresh(session)
+        if fault is not None:
+            return fault
         if not SpeakMode.accepts(mode):
             return json.dumps({"error": f"Invalid mode '{mode}'. Use y/n."})
         written = self._config.write_fields({"speak": mode})

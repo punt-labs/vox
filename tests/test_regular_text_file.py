@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import os
+import socket
+import stat
+import tempfile
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -34,7 +38,7 @@ class TestRead:
         assert not path.exists()
         assert not path.parent.exists()
 
-    def test_a_directory_at_the_path_raises_and_leaks_no_descriptor(
+    def test_a_directory_at_the_path_is_refused_and_leaks_no_descriptor(
         self, path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         path.mkdir(parents=True)
@@ -46,13 +50,58 @@ class TestRead:
             return opened[-1]
 
         monkeypatch.setattr("punt_vox.regular_text_file.os.open", recording)
-        with pytest.raises(IsADirectoryError):
+        with pytest.raises(ValueError, match="not a regular file") as refusal:
             RegularTextFile(path).read()
 
+        assert str(path) in str(refusal.value)
         assert opened
         for descriptor in opened:
             with pytest.raises(OSError, match="Bad file descriptor"):
                 os.fstat(descriptor)
+
+    @pytest.mark.parametrize("operation", ["read", "replace"])
+    def test_a_named_pipe_at_the_path_is_refused_without_waiting_for_a_writer(
+        self, path: Path, operation: str
+    ) -> None:
+        """Opening a FIFO for reading blocks until someone writes to it."""
+        path.parent.mkdir()
+        os.mkfifo(path)
+        outcome: list[BaseException] = []
+
+        def attempt() -> None:
+            file = RegularTextFile(path)
+            try:
+                if operation == "read":
+                    file.read()
+                else:
+                    file.replace("ours\n")
+            except ValueError as exc:
+                outcome.append(exc)
+
+        # A daemon thread, so an open that blocks fails this test, not the run.
+        worker = threading.Thread(target=attempt, daemon=True)
+        worker.start()
+        worker.join(5)
+
+        assert not worker.is_alive()
+        (refusal,) = outcome
+        assert "not a regular file" in str(refusal)
+        assert stat.S_ISFIFO(path.lstat().st_mode)
+
+    def test_a_socket_at_the_path_is_refused(self, tmp_path: Path) -> None:
+        # A short path: a unix socket address has a small length limit.
+        path = Path(tempfile.mkdtemp(dir="/tmp")) / "s"
+        listener = socket.socket(socket.AF_UNIX)
+        try:
+            listener.bind(str(path))
+            with pytest.raises((ValueError, OSError)):
+                RegularTextFile(path).read()
+            with pytest.raises(ValueError, match="not a regular file"):
+                RegularTextFile(path).replace("ours\n")
+        finally:
+            listener.close()
+            path.unlink()
+            path.parent.rmdir()
 
     def test_reads_a_read_only_file_and_leaves_its_mode(self, path: Path) -> None:
         path.parent.mkdir()

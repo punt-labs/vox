@@ -106,3 +106,21 @@ def test_adding_the_rules_is_logged_with_the_file_that_changed(
     (record,) = caplog.records
     assert record.levelno == logging.INFO
     assert str(repo / ".gitignore") in record.getMessage()
+
+
+def test_a_bracketed_directory_is_not_mistaken_for_a_tracked_neighbour(
+    repo: Path,
+) -> None:
+    """``app[1]`` is a directory name, not a pattern that matches ``app1``."""
+    neighbour = _own(repo / "packages" / "app1") / "vox.local.md"
+    neighbour.parent.mkdir(parents=True)
+    neighbour.write_text("---\n---\n")
+    commit_all(repo)
+    bracketed = repo / "packages" / "app[1]"
+    bracketed.mkdir()
+
+    LocalStateIgnore(repo, _own(bracketed)).ensure()
+
+    assert _RULE in (bracketed / ".gitignore").read_text().splitlines()
+    ignored = git(repo, "status", "--short", "--ignored", "-uall")
+    assert "packages/app1" not in ignored
