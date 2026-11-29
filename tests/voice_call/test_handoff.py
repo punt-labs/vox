@@ -659,3 +659,29 @@ def test_a_failed_seal_write_after_a_hang_up_keeps_the_hang_up_and_reports_not_s
     wire = handoff.wire()
     assert "hung up" in str(wire["partial_reason"])
     assert wire["stored"] is False
+
+
+def test_a_confirmed_answer_retires_the_earlier_deferral_of_the_same_question(
+    tmp_path: Path,
+) -> None:
+    handoff = _handoff(tmp_path)
+    handoff.record(_note(NoteKind.OPEN, "later", question="retry"))
+    _answer(handoff, "retry")
+    _answer(handoff, "db", "A")
+    handoff.seal(_ENDED_BY_AGENT)
+    wire = handoff.wire()
+    assert wire["status"] == "complete"
+    assert [a["question"] for a in _list(handoff, "answers")] == ["retry", "db"]
+    assert _list(handoff, "unresolved") == []
+    stored = HandoffFile.read(tmp_path, "c" * 32)
+    assert stored["unresolved"] == []
+
+
+def test_a_deferral_of_a_question_nobody_answered_still_stands(
+    tmp_path: Path,
+) -> None:
+    handoff = _handoff(tmp_path)
+    handoff.record(_note(NoteKind.OPEN, "later", question="retry"))
+    _answer(handoff, "db", "A")
+    handoff.seal(_ENDED_BY_AGENT)
+    assert [u["why"] for u in _list(handoff, "unresolved")] == ["deferred"]

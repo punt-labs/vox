@@ -69,8 +69,12 @@ class HandoffReport:
 
     def unresolved(self, *, sealed: bool) -> list[dict[str, object]]:
         """Return the postponed and open points, and once sealed the undiscussed."""
+        answered = {n.fields.question for n in self._of(NoteKind.ANSWER)}
+        # A question answered after it was deferred is no longer open.
         items: list[dict[str, object]] = [
-            self._open(note) for note in self._of(NoteKind.OPEN)
+            self._open(note)
+            for note in self._of(NoteKind.OPEN)
+            if note.fields.question not in answered
         ]
         if sealed:
             for question_id in self.unanswered():
