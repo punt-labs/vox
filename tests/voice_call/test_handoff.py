@@ -645,3 +645,17 @@ def test_a_stale_collecting_file_is_an_incomplete_snapshot_not_a_stored_one(
     unresolved = cast("list[dict[str, str]]", recovered["unresolved"])
     assert "not discussed" not in [u["why"] for u in unresolved]
     assert [u["why"] for u in unresolved] == ["not recorded", "not recorded"]
+
+
+def test_a_failed_seal_write_after_a_hang_up_keeps_the_hang_up_and_reports_not_stored(
+    tmp_path: Path,
+) -> None:
+    handoff = _handoff(tmp_path, CallBrief.from_wire({"topic": "t"}))
+    tmp_path.chmod(0o500)
+    try:
+        handoff.seal(CallOutcome("ended", None, 0, CallEnd.CALLER))
+    finally:
+        tmp_path.chmod(0o700)
+    wire = handoff.wire()
+    assert "hung up" in str(wire["partial_reason"])
+    assert wire["stored"] is False

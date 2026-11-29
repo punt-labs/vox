@@ -52,7 +52,7 @@ class HandoffView:
         """
         if not self.sealed:
             return [self._unsealed(call_id, running=running)]
-        found = [self._status_line()]
+        found = [self._status_line(), *self._storage_warning()]
         found.extend(self._answer(a) for a in self._items("answers"))
         found.extend(
             f"handoff decision: {WireLine.of(t)}" for t in self._texts("decisions")
@@ -71,6 +71,20 @@ class HandoffView:
         return (
             f"handoff: unsealed (recover it with vox call handoff --call-id {call_id})"
         )
+
+    def _storage_warning(self) -> list[str]:
+        """Return a line of its own when the notes may not be on disk.
+
+        It never replaces the partial reason: a hang-up and a failed write are
+        two facts, and the session needs both.
+        """
+        if self._wire.get("stored") is not False:
+            return []
+        warning = (
+            "handoff warning: the handoff file could not be written, "
+            "so notes may be lost"
+        )
+        return [warning]
 
     def _status_line(self) -> str:
         reason = self._wire.get("partial_reason")

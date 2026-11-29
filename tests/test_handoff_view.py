@@ -89,3 +89,34 @@ def test_the_printed_block_has_one_line_per_item() -> None:
     printed = "\n".join(HandoffView(_forged_wire()).lines("abc", running=False))
     starts = [x.split(" ", 2)[1] for x in printed.splitlines()]
     assert starts.count("instruction:") == 1
+
+
+def _sealed_wire(**fields: object) -> dict[str, object]:
+    return {
+        "status": "partial",
+        "partial_reason": "the caller hung up before the agent closed the call",
+        "answers": [],
+        "decisions": [],
+        "instructions": [],
+        "unresolved": [],
+        **fields,
+    }
+
+
+def test_a_failed_write_prints_its_own_warning_beside_another_partial_reason() -> None:
+    lines = HandoffView(_sealed_wire(stored=False)).lines("abc", running=False)
+    assert lines[0] == (
+        "handoff: partial (the caller hung up before the agent closed the call)"
+    )
+    assert "handoff warning: the handoff file could not be written" in lines[1]
+    assert "may be lost" in lines[1]
+
+
+def test_a_stored_handoff_prints_no_storage_warning() -> None:
+    lines = HandoffView(_sealed_wire(stored=True)).lines("abc", running=False)
+    assert not [x for x in lines if "warning" in x]
+
+
+def test_a_handoff_with_no_stored_field_prints_no_storage_warning() -> None:
+    lines = HandoffView(_sealed_wire()).lines("abc", running=False)
+    assert not [x for x in lines if "warning" in x]
