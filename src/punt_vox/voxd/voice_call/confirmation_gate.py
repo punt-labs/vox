@@ -44,10 +44,12 @@ class _Pending:
         "_readback",
         "_replies",
         "_said_in",
+        "_then",
     )
     _key: str
     _readback: str
     _meant: tuple[str, ...]  # The spoken words a reply must hold to count.
+    _then: tuple[str, ...]  # What may follow them: the invitation's first word.
     _said_in: set[object]  # The replies whose words held the read-back.
     _cleared_at: int | None  # The taint epoch the person's yes was given in.
     _replies: int  # How many agent replies came since the request was held.
@@ -61,6 +63,8 @@ class _Pending:
         self = super().__new__(cls)
         self._key, self._readback = key, readback
         self._meant = SpokenWords.meant(substance)
+        tail = readback.removeprefix(substance) if readback != substance else ""
+        self._then = SpokenWords.meant(tail)[:1]
         self._said_in, self._cleared_at = set(), None
         self._replies = 0
         return self
@@ -93,7 +97,7 @@ class _Pending:
     def said_in(self, reply: object, said: tuple[str, ...]) -> None:
         """Take ``reply`` as evidence when its spoken words hold the substance."""
         self._replies += 1
-        if SpokenWords.contains(said, self._meant):
+        if SpokenWords.contains(said, self._meant, self._then):
             self._said_in.add(reply)
 
     def is_retry_of(self, readback: str) -> bool:
