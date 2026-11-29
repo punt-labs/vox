@@ -64,9 +64,15 @@ _ANSWER: dict[str, object] = {
     "choice": "B",
     "text": "The evening ferry, please",
 }
+# The daemon's own words, with the question and the picked option read back too.
 _READ_BACK = (
     "Record this answer for the session: The evening ferry, please. "
-    "Say yes to record it."
+    'It is about the question "Which ferry should the timetable list first?". '
+    'It picks option B, "The evening ferry". Say yes to record it.'
+)
+_FARE_READ_BACK = (
+    "Record this answer for the session: Two dollars. "
+    'It is about the question "What should the fare be?". Say yes to record it.'
 )
 _FIRST_ANSWER: tuple[Step, ...] = (
     SendUserTranscript("the second one"),
@@ -83,7 +89,7 @@ _COMPLETE_STEPS: tuple[Step, ...] = (
     *note_handoff_steps(
         2,
         _FARE,
-        said="Record this answer for the session: Two dollars. Say yes to record it.",
+        said=_FARE_READ_BACK,
     ),
     SendAgentResponse("Goodbye for now.", 9),
     SendToolResponse("end_call", "end_1", "system"),
@@ -309,23 +315,27 @@ def _kill_voxd_mid_call(
 async def _crash_scenario(
     env: dict[str, str], script: Path, brief: Path
 ) -> dict[str, object]:
-    held_open = (*_FIRST_ANSWER, WaitForLogLine(_log_path(env), "never logged"))
+    # The agent holds the call open until voxd is killed; the wait outlasts the
+    # slowest runner (the answer is read from the file within 30 s).
+    hold = WaitForLogLine(_log_path(env), "never logged", timeout_s=60.0)
+    held_open = (*_FIRST_ANSWER, hold)
     read: list[dict[str, object]] = []  # Filled before the fixture's own assert.
     async with FakeConvAIAgent(held_open) as agent:
         with FakeConvAIRest(agent.signed_url) as rest:
             env = {**env, "VOX_CONVAI_BASE_URL": rest.base_url}
-            # The fixture asserts a live daemon at exit: the kill is the point.
-            with (
-                pytest.raises(
-                    AssertionError, match=f"voxd exited with {-signal.SIGKILL}"
-                ),
-                _daemon(env) as voxd,
-            ):
-                read.append(
-                    await asyncio.to_thread(
-                        _kill_voxd_mid_call, env, script, brief, voxd
+            try:
+                with _daemon(env) as voxd:
+                    read.append(
+                        await asyncio.to_thread(
+                            _kill_voxd_mid_call, env, script, brief, voxd
+                        )
                     )
-                )
+            except AssertionError as exc:
+                # The fixture asserts a live daemon at exit: the kill is the
+                # point. Any other failure before the kill is the real one.
+                if not read:
+                    raise
+                assert f"voxd exited with {-signal.SIGKILL}" in str(exc), exc
     return read[0]
 
 
