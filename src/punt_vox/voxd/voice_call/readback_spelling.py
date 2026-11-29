@@ -95,6 +95,12 @@ _TOKEN: Final = re.compile(
 )
 
 
+# Not injective over natural text, and not meant to be: "and" is also how "&" is
+# read, "slash" "/", "plus" "+", and "point"/"comma" the separators, and a silent
+# sentence stop is not told apart from whitespace. A person hears the same meaning
+# either way and the note records what was heard, in words. What is kept distinct
+# is everything that could change what is recorded: digits, signs, symbols, stops
+# that carry meaning and the boundaries between numbers.
 @final
 class ReadBackSpelling:
     """Turn a read-back into words only: digits, signs and symbols are named.
@@ -166,15 +172,26 @@ class ReadBackSpelling:
         groups = re.split(r"([.,])", run)
         spelled = [cls._whole(groups[0])]
         for separator, digits in zip(groups[1::2], groups[2::2], strict=True):
-            spelled += [_SEPARATORS[separator], cls._digits(digits)]
+            spelled += [_SEPARATORS[separator], cls._group(digits)]
         return " ".join(spelled)
 
     @classmethod
     def _whole(cls, digits: str) -> str:
         """Spell a whole number; a leading zero or a long one goes digit by digit."""
-        value = int(digits)
         plain = len(digits) <= _WHOLE_DIGITS and (digits == "0" or digits[0] != "0")
-        return cls._cardinal(value) if plain else cls._digits(digits)
+        if plain:
+            return cls._cardinal(int(digits))
+        # "digits" marks a digit string, so "007" and "0 0 7" are told apart.
+        return f"digits {cls._digits(digits)}"
+
+    @classmethod
+    def _group(cls, digits: str) -> str:
+        """Spell the digits after a separator; "digits" marks two or more.
+
+        So "3.14" (point, digits one four) is not "3.1 4" (point, one, four).
+        """
+        marker = "digits " if len(digits) > 1 else ""
+        return marker + cls._digits(digits)
 
     @staticmethod
     def _digits(digits: str) -> str:

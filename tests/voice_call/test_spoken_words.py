@@ -110,8 +110,8 @@ def test_a_reply_that_extends_changes_or_cuts_the_substance_does_not_count(
         ("it is 50%", "Record this: it is fifty percent."),
         ("pay $100", "Record this: pay dollar sign one hundred."),
         ("it is -5", "Record this: it is minus five."),
-        ("item 007", "Record this: item zero zero seven."),
-        ("set 1,000", "Record this: set one comma zero zero zero."),
+        ("item 007", "Record this: item digits zero zero seven."),
+        ("set 1,000", "Record this: set one comma digits zero zero zero."),
     ],
 )
 def test_the_spelled_words_confirm_what_they_spell(text: str, spoken: str) -> None:
@@ -126,7 +126,7 @@ def test_the_spelled_words_confirm_what_they_spell(text: str, spoken: str) -> No
         ("it is 50%", "Record this: it is fifty."),
         ("pay $100", "Record this: pay one hundred."),
         ("it is -5", "Record this: it is five."),
-        ("item 007", "Record this: item seven."),
+        ("item 007", "Record this: item zero zero seven."),
         ("set 1,000", "Record this: set one thousand."),
         ("a<b", "Record this: a b."),
     ],

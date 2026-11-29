@@ -24,12 +24,12 @@ def _words(text: str) -> tuple[str, ...]:
         ("100", "one hundred"),
         ("1779", "one thousand seven hundred seventy nine"),
         ("20000", "twenty thousand"),
-        ("007", "zero zero seven"),
+        ("007", "digits zero zero seven"),
         ("0", "zero"),
-        ("1234567", "one two three four five six seven"),
+        ("1234567", "digits one two three four five six seven"),
         ("1.5", "one point five"),
-        ("0.05", "zero point zero five"),
-        ("1,000", "one comma zero zero zero"),
+        ("0.05", "zero point digits zero five"),
+        ("1,000", "one comma digits zero zero zero"),
         ("50%", "fifty percent"),
         ("$100", "dollar sign one hundred"),
         ("-5", "minus five"),
@@ -145,3 +145,49 @@ def test_stops_that_differ_in_meaning_spell_to_different_words() -> None:
     inputs = ["../", "./", "rm -rf .", "rm -rf", "a..b", "a.b", "v1.2", "v12", "a b"]
     spelled = {_words(text) for text in inputs}
     assert len(spelled) == len(inputs)
+
+
+@pytest.mark.parametrize(
+    ("text", "spelled"),
+    [
+        ("007", "digits zero zero seven"),
+        ("0 0 7", "zero zero seven"),
+        ("1234567", "digits one two three four five six seven"),
+        ("1 2 3 4 5 6 7", "one two three four five six seven"),
+        ("12", "twelve"),
+        ("1 2", "one two"),
+        ("1,2", "one comma two"),
+        ("v1.2", "v one point two"),
+        ("v12", "v twelve"),
+        ("12:30", "twelve colon thirty"),
+    ],
+)
+def test_the_boundaries_between_digit_runs_and_words_are_unambiguous(
+    text: str, spelled: str
+) -> None:
+    assert " ".join(_words(text)) == spelled
+
+
+_TABLE = [
+    "20", "21", "20000", "007", "0 0 7", "7", "items[0]", "items[1]", "50%", "50",
+    "$100", "100", "-5", "5", "-.5", ".5", "$.50", "50.%", "1,000", "1000",
+    "1.5", "15", "1,5", "a<b", "a b", "+5", "5-3", "53", "5 3", "1 2", "12", "1,2",
+    "v1.2", "v12", "../", "./", "rm -rf .", "rm -rf", "a..b", "a.b", "1234567",
+    "1 2 3 4 5 6 7", "12:30", "12 30", "1230", "3.14", "314", "3.1 4", "x=1", "x 1",
+    "a/b", "a|b", "a&b", "#1", "1#", "@a", "a@", "0", "00", "0 0", "1.0",
+    "1.00", "10", "0.5", "00.5", "-0.5", "-0.05", "e-mail", "5%", "%5",
+]  # fmt: skip
+
+
+def test_no_two_different_inputs_in_the_table_spell_to_the_same_words() -> None:
+    # Full injectivity over natural text is impossible and not the goal: "and" can
+    # be written "&", "slash" "/", "plus" "+" and "point" a decimal mark, and
+    # whitespace and a silent sentence stop are not told apart. A person hears the
+    # same meaning either way, and the note records what was heard in words. What
+    # must hold is that digits, signs, symbols, stops and number boundaries never
+    # collapse into each other, which this table checks pairwise.
+    seen: dict[tuple[str, ...], str] = {}
+    for text in _TABLE:
+        words = _words(text)
+        assert words not in seen, (text, seen[words])
+        seen[words] = text
