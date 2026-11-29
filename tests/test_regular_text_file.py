@@ -153,3 +153,21 @@ class TestReplace:
             RegularTextFile(path).replace("new\n")
         assert path.read_text() == "old\n"
         assert [entry.name for entry in path.parent.iterdir()] == ["exclude"]
+
+    def test_a_failed_first_write_never_removes_another_writers_file(
+        self, path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Only the file this call created is cleaned up after it."""
+
+        def another_writer_then_fail(_file: RegularTextFile, _text: str) -> None:
+            # The other writer renames its own file over the path, as an
+            # atomic writer does, so the two files exist at once.
+            theirs = path.with_name("theirs.tmp")
+            theirs.write_text("theirs\n")
+            theirs.replace(path)
+            raise OSError(28, "No space left on device")
+
+        monkeypatch.setattr(RegularTextFile, "_swap_in", another_writer_then_fail)
+        with pytest.raises(OSError, match="No space"):
+            RegularTextFile(path).replace("ours\n")
+        assert path.read_text() == "theirs\n"

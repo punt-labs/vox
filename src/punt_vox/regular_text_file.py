@@ -95,20 +95,31 @@ class RegularTextFile:
         try:
             self._swap_in(text)
         except BaseException:
-            if created:
-                with contextlib.suppress(OSError):
+            # Remove only the file this call made.  Another writer may have put
+            # its own file at the path since; that one is not ours to delete.
+            with contextlib.suppress(OSError):
+                found = os.lstat(self._path)
+                if (found.st_dev, found.st_ino) == created:
                     self._path.unlink()
             raise
 
-    def _created(self) -> bool:
-        """Create the file if it is missing; return whether this call made it."""
+    def _created(self) -> tuple[int, ...]:
+        """Create the file if it is missing; return the new file's identity.
+
+        The identity is its device and inode, or ``()`` when the file was
+        already there and nothing was created.
+        """
         self._path.parent.mkdir(parents=True, exist_ok=True)
         try:
             # An exclusive create never follows a link, dangling or not.
-            os.close(os.open(self._path, _CREATE, 0o666))
+            opened = os.open(self._path, _CREATE, 0o666)
         except FileExistsError:
-            return False
-        return True
+            return ()
+        try:
+            made = os.fstat(opened)
+        finally:
+            os.close(opened)
+        return (made.st_dev, made.st_ino)
 
     def _swap_in(self, text: str) -> None:
         """Write *text* beside the file and rename it over the file's own path."""
