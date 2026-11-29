@@ -375,7 +375,7 @@ def test_the_second_hold_after_an_unheard_readback_says_what_is_missing() -> Non
     instruction = json.loads(again)["instruction"]
     assert "was not heard as written" in instruction
     assert "again" in instruction
-    assert "wait for the person's yes" in instruction
+    assert "wait for the person's fresh yes" in instruction
 
 
 def test_the_first_hold_keeps_the_plain_instruction() -> None:
@@ -386,16 +386,38 @@ def test_the_first_hold_keeps_the_plain_instruction() -> None:
     assert "was not heard as written" not in json.loads(first)["instruction"]
 
 
-def test_a_yes_given_after_a_reply_stays_valid_across_one_retry_of_the_readback() -> (
-    None
-):
+def test_a_yes_spoken_before_any_matching_readback_never_releases_the_request() -> None:
     gate, provenance = _gate()
     _held(gate, provenance)
-    gate.agent_spoke("Got it, noting that now.", "r1")  # The agent spoke, but not it.
-    gate.heard("yes")  # The yes came before the read-back was credited.
-    assert gate.check(_KEY, _READBACK) is not None  # Held again: not yet heard.
-    gate.agent_spoke(_READBACK, "r2")  # The retry reads it back.
-    assert gate.check(_KEY, _READBACK) is None  # The earlier yes still counts.
+    gate.agent_spoke("Got it, noting that now.", "r1")  # The agent spoke, not it.
+    gate.heard("yes")  # Said before the read-back was heard.
+    gate.agent_spoke(_READBACK, "r2")  # A later reply speaks the read-back.
+    held = gate.check(_KEY, _READBACK)
+    assert held is not None  # The old yes was to nothing the person had heard.
+    assert json.loads(held)["status"] == "awaiting_confirmation"
+
+
+def test_a_fresh_yes_after_the_readback_releases_what_an_early_yes_did_not() -> None:
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke("Got it, noting that now.", "r1")
+    gate.heard("yes")
+    gate.agent_spoke(_READBACK, "r2")
+    assert gate.check(_KEY, _READBACK) is not None
+    gate.heard("yes")  # Fresh: given after the read-back was spoken.
+    assert gate.check(_KEY, _READBACK) is None
+
+
+def test_a_no_after_an_early_yes_leaves_nothing_to_release() -> None:
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke("Got it, noting that now.", "r1")
+    gate.heard("yes")
+    gate.heard("no")
+    gate.agent_spoke(_READBACK, "r2")
+    held = gate.check(_KEY, _READBACK)
+    assert held is not None
+    assert json.loads(held)["status"] == "awaiting_confirmation"
 
 
 def test_a_yes_before_the_agent_said_anything_is_never_kept() -> None:
@@ -404,26 +426,3 @@ def test_a_yes_before_the_agent_said_anything_is_never_kept() -> None:
     gate.heard("yes")
     gate.agent_spoke(_READBACK, "r1")
     assert gate.check(_KEY, _READBACK) is not None
-
-
-def test_a_kept_yes_is_voided_by_untrusted_text_before_the_retry() -> None:
-    gate, provenance = _gate()
-    _held(gate, provenance)
-    gate.agent_spoke("Got it, noting that now.", "r1")
-    gate.heard("yes")
-    provenance.taint()  # More untrusted text arrived.
-    gate.agent_spoke(_READBACK, "r2")
-    assert gate.check(_KEY, _READBACK) is not None
-
-
-def test_a_kept_yes_covers_one_retry_only() -> None:
-    gate, provenance = _gate()
-    _held(gate, provenance)
-    gate.agent_spoke("Noting that.", "r1")
-    gate.heard("yes")
-    gate.agent_spoke(_READBACK, "r2")
-    assert gate.check(_KEY, _READBACK) is None  # Released once.
-    gate.forget(_KEY)  # The same words asked again are a new request.
-    assert gate.check(_KEY, _READBACK) is not None
-    gate.agent_spoke(_READBACK, "r3")
-    assert gate.check(_KEY, _READBACK) is not None  # No yes is left to spend.
