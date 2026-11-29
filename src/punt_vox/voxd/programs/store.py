@@ -15,8 +15,9 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.voxd.programs.catalog import Album
-    from punt_vox.voxd.programs.manifest import AlbumManifest, ManifestDraft, PartEntry
+    from punt_vox.voxd.programs.manifest import AlbumManifest, ManifestDraft
     from punt_vox.voxd.programs.part import Part
+    from punt_vox.voxd.programs.part_entry import PartEntry
 
 __all__ = ["PartStore", "ProgramStore"]
 

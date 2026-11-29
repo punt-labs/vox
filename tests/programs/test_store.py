@@ -19,8 +19,9 @@ from punt_vox.voxd.programs.filesystem_store import (
     FilesystemPartStore,
     FilesystemProgramStore,
 )
-from punt_vox.voxd.programs.manifest import ManifestDraft, PartEntry
+from punt_vox.voxd.programs.manifest import ManifestDraft
 from punt_vox.voxd.programs.part import PartStatus
+from punt_vox.voxd.programs.part_entry import PartEntry
 from punt_vox.voxd.programs.store import PartStore, ProgramStore
 from punt_vox.voxd.programs.store_errors import AlbumNotFoundError
 

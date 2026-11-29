@@ -32,7 +32,8 @@ from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
 from punt_vox.voxd.programs.control_channel import ControlChannel
 from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.voxd.programs.filler import Filler, FillPlan
-from punt_vox.voxd.programs.manifest import ManifestDraft, PartEntry
+from punt_vox.voxd.programs.manifest import ManifestDraft
+from punt_vox.voxd.programs.part_entry import PartEntry
 from punt_vox.voxd.programs.producer import (
     PartSpec,
     ProducerBadInputError,

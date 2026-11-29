@@ -15,7 +15,7 @@ from .conftest import AvoidRepeatPolicy
 if TYPE_CHECKING:
     import pytest
 
-    from punt_vox.voxd.programs.manifest import PartEntry
+    from punt_vox.voxd.programs.part_entry import PartEntry
     from punt_vox.voxd.programs.store import PartStore
 
 

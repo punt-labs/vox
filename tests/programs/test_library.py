@@ -23,8 +23,9 @@ from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
 from punt_vox.voxd.programs.catalog import Catalog
 from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.voxd.programs.library import MusicLibrary
-from punt_vox.voxd.programs.manifest import ManifestDraft, PartEntry
+from punt_vox.voxd.programs.manifest import ManifestDraft
 from punt_vox.voxd.programs.part import Part, PartStatus
+from punt_vox.voxd.programs.part_entry import PartEntry
 from punt_vox.voxd.programs.producer import (
     PartSpec,
     ProducerBadInputError,
@@ -123,6 +124,13 @@ class TestMusicNew:
         assert album is not None
         assert len(album.ready_parts()) == 1
         assert (fx.root / album.locator / "001.mp3").is_file()
+
+    async def test_new_stores_its_prompt_in_the_manifest(self, tmp_path: Path) -> None:
+        fx = _fx(tmp_path)
+        album_id = await fx.library.new("warm analog pads, D minor", name=None)
+        album = fx.service.catalog.by_id(album_id)
+        assert album is not None
+        assert album.read().parts[0].prompt == "warm analog pads, D minor"
 
     async def test_new_mints_a_six_hex_id(self, tmp_path: Path) -> None:
         fx = _fx(tmp_path)

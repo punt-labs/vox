@@ -22,8 +22,8 @@ from punt_vox.voxd.programs.fill_signal import (
     Produced,
     TransientFailure,
 )
-from punt_vox.voxd.programs.manifest import PartEntry
 from punt_vox.voxd.programs.part import Part, PartStatus
+from punt_vox.voxd.programs.part_entry import PartEntry
 from punt_vox.voxd.wire_text import SafeText
 
 if TYPE_CHECKING:

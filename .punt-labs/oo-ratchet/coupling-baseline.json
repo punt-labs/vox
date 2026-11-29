@@ -3339,7 +3339,7 @@
     "avg_lcom": 0.334
   },
   "src/punt_vox/voxd/programs/filesystem_store.py": {
-    "efferent_coupling": 8.0,
+    "efferent_coupling": 9.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
     "max_lcom": 0.722,
@@ -3423,7 +3423,7 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/voxd/programs/library.py": {
-    "efferent_coupling": 8.0,
+    "efferent_coupling": 9.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.618,
@@ -3459,7 +3459,7 @@
   },
   "src/punt_vox/voxd/programs/manifest.py": {
     "efferent_coupling": 6.0,
-    "public_names": 3.0,
+    "public_names": 2.0,
     "circular_imports": 0.0,
     "max_lcom": 0.542,
     "avg_lcom": 0.542
@@ -3540,6 +3540,13 @@
     "circular_imports": 0.0,
     "max_lcom": 0.2,
     "avg_lcom": 0.1
+  },
+  "src/punt_vox/voxd/programs/part_entry.py": {
+    "efferent_coupling": 2.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
   },
   "src/punt_vox/voxd/programs/part_tags.py": {
     "efferent_coupling": 0.0,

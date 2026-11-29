@@ -23,8 +23,9 @@ from punt_vox.voxd.containment import ContainmentRoot
 from punt_vox.voxd.programs.album_export_reader import AlbumExportReader
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
 from punt_vox.voxd.programs.catalog import Album
-from punt_vox.voxd.programs.manifest import ManifestDraft, PartEntry
+from punt_vox.voxd.programs.manifest import ManifestDraft
 from punt_vox.voxd.programs.part import PartStatus
+from punt_vox.voxd.programs.part_entry import PartEntry
 from punt_vox.voxd.programs.part_tags import PartTags
 from punt_vox.voxd.programs.producer import (
     PartSpec,
@@ -215,7 +216,7 @@ class MusicLibrary:
             ),
         )
         await self._producer.produce(spec, target)
-        store.record(PartEntry(index=1, file=target.name, status=PartStatus.READY))
+        store.record(PartEntry(1, target.name, PartStatus.READY, prompt=prompt))
 
     def _discard(self, locator: str) -> None:
         """Best-effort remove a half-authored album directory after a failed gen."""

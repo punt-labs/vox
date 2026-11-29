@@ -24,7 +24,8 @@ from punt_vox.voxd.containment import ContainmentRoot
 from punt_vox.voxd.path_status import PathStatus
 from punt_vox.voxd.programs.album_manifest_file import AlbumManifestFile
 from punt_vox.voxd.programs.catalog import Album
-from punt_vox.voxd.programs.manifest import AlbumManifest, ManifestDraft, PartEntry
+from punt_vox.voxd.programs.manifest import AlbumManifest, ManifestDraft
+from punt_vox.voxd.programs.part_entry import PartEntry
 
 if TYPE_CHECKING:
     from punt_vox.voxd.programs.part import Part
