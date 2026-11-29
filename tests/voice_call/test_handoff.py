@@ -342,7 +342,7 @@ def test_going_live_writes_a_collecting_file_before_any_note(tmp_path: Path) -> 
     _handoff(tmp_path)
     document = HandoffFile.read(tmp_path, "c" * 32)
     assert document["status"] == "partial"
-    assert document["partial_reason"] == "voxd stopped before the call ended"
+    assert "voxd stopped before the call ended" in str(document["partial_reason"])
 
 
 def test_the_file_of_a_call_that_has_not_gone_live_is_not_written(
@@ -352,14 +352,14 @@ def test_the_file_of_a_call_that_has_not_gone_live_is_not_written(
     assert list(tmp_path.iterdir()) == []
 
 
-def test_a_crash_before_the_first_note_leaves_every_question_not_discussed(
+def test_a_crash_before_the_first_note_leaves_every_question_not_recorded(
     tmp_path: Path,
 ) -> None:
     _handoff(tmp_path)
     unresolved = HandoffFile.read(tmp_path, "c" * 32)["unresolved"]
     assert [u["why"] for u in cast("list[dict[str, object]]", unresolved)] == [
-        "not discussed",
-        "not discussed",
+        "not recorded",
+        "not recorded",
     ]
 
 
@@ -624,3 +624,24 @@ def test_an_answer_can_supersede_the_earlier_answer_to_its_own_question(
         )
     )
     assert [a["choice"] for a in _list(handoff, "answers")] == ["B"]
+
+
+def test_a_stale_collecting_file_is_an_incomplete_snapshot_not_a_stored_one(
+    tmp_path: Path,
+) -> None:
+    handoff = _handoff(tmp_path)  # The first write works: a collecting file.
+    tmp_path.chmod(0o500)
+    try:
+        handoff.record(_note(NoteKind.ANSWER, "Postgres", question="db", choice="A"))
+        handoff.seal(_ENDED_BY_AGENT)  # The seal write fails too.
+    finally:
+        tmp_path.chmod(0o700)
+    assert handoff.wire()["stored"] is False
+    # Another call has since replaced this one; its old id is read from disk.
+    recovered = HandoffFile.read(tmp_path, "c" * 32)
+    assert recovered["status"] == "partial"
+    assert recovered["stored"] is False
+    assert "may be missing" in str(recovered["partial_reason"])
+    unresolved = cast("list[dict[str, str]]", recovered["unresolved"])
+    assert "not discussed" not in [u["why"] for u in unresolved]
+    assert [u["why"] for u in unresolved] == ["not recorded", "not recorded"]

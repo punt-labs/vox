@@ -18,7 +18,9 @@ logger = logging.getLogger(__name__)
 
 _SUFFIX: Final = ".handoff.json"
 _MAX_AGE_S: Final = 14 * 86_400.0
-_STOPPED: Final = "voxd stopped before the call ended"
+_STOPPED: Final = (
+    "voxd stopped before the call ended; notes after the last write may be missing"
+)
 
 
 @final
@@ -46,9 +48,11 @@ class HandoffFile:
     def read(cls, directory: Path, call_id: str) -> dict[str, object]:
         """Return the handoff of ``call_id`` as its seal left it.
 
-        A file still ``collecting`` belongs to a call that no longer runs, so it
-        reads as partial: the notes it holds, and every asked question it holds
-        no answer for as not discussed.
+        A file still ``collecting`` belongs to a call that no longer runs. It is
+        the last snapshot a write reached the disk with, not proof of what was
+        said: a later write may have failed. It reads as partial and not
+        stored, with the notes it holds, and every asked question it holds no
+        answer for as not recorded (never as not discussed).
 
         Raises:
             ValueError: When no handoff was recorded for the call, or the file
@@ -97,7 +101,7 @@ class HandoffFile:
         unresolved = cast("list[dict[str, str]]", document["unresolved"])
         answered |= {u["question"] for u in unresolved if "question" in u}
         missing = [
-            {"question": q["question"], "ask": q["ask"], "why": "not discussed"}
+            {"question": q["question"], "ask": q["ask"], "why": "not recorded"}
             for q in asked
             if q["question"] not in answered
         ]
@@ -105,5 +109,6 @@ class HandoffFile:
             **document,
             "status": "partial",
             "partial_reason": _STOPPED,
+            "stored": False,  # A snapshot of a call that never sealed it.
             "unresolved": [*unresolved, *missing],
         }

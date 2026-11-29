@@ -237,7 +237,9 @@ question that was never answered or deferred makes the handoff `partial`:
   sent that was not recorded when the call ended, either in flight or held for
   the person's spoken yes (`why`: "unconfirmed", with its text and question).
   A held note is never reported as "not discussed": it was discussed and not
-  confirmed. The session never has to infer that something was skipped.
+  confirmed. A handoff file read after voxd stopped before the seal is only the
+  last snapshot a write reached the disk with: it reads partial and not stored,
+  and a question with no answer in it is "not recorded", never "not discussed". The session never has to infer that something was skipped.
 - A brief may have no questions (a person thinking out loud about the topic).
   Then `complete` means only that the agent closed the call and nothing is
   pending, and the handoff may hold no notes at all.

@@ -41,9 +41,12 @@ def test_a_collecting_file_with_no_running_call_reads_as_partial_voxd_stopped(
     _collecting(tmp_path)
     wire = HandoffFile.read(tmp_path, _ID)
     assert wire["status"] == "partial"
-    assert wire["partial_reason"] == "voxd stopped before the call ended"
+    assert wire["partial_reason"] == (
+        "voxd stopped before the call ended; notes after the last write may be missing"
+    )
+    assert wire["stored"] is False
     assert wire["unresolved"] == [
-        {"question": "retry", "ask": "How many?", "why": "not discussed"}
+        {"question": "retry", "ask": "How many?", "why": "not recorded"}
     ]
     assert "asked" not in wire
 

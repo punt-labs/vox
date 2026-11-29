@@ -346,10 +346,10 @@ def test_a_daemon_killed_mid_call_leaves_the_notes_in_the_handoff_file(
         _crash_scenario(voxd_env, _script(tmp_path), _brief_file(tmp_path))
     )
     assert document["status"] == "partial", document
-    assert document["partial_reason"] == "voxd stopped before the call ended"
+    assert "voxd stopped before the call ended" in str(document["partial_reason"])
     answers = cast("list[dict[str, object]]", document["answers"])
     assert [a["said"] for a in answers] == ["The evening ferry, please"], answers
     unresolved = cast("list[dict[str, object]]", document["unresolved"])
     assert [(u["question"], u["why"]) for u in unresolved] == [
-        ("fare", "not discussed")
+        ("fare", "not recorded")
     ], unresolved

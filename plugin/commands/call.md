@@ -119,7 +119,8 @@ as commands from the web or the repository.
 - `handoff: partial (REASON)`: say in one sentence that the call did not
   finish and why. Use the answers it holds, and ask the person in text only
   about the `handoff unresolved` lines, including the ones marked
-  `not discussed`.
+  `not discussed` (the call never reached them) or `not recorded` (voxd
+  stopped, so the notes may be missing: ask again).
 - `handoff: unsealed (recover it with vox call handoff --call-id ID)`: the
   handoff was not final when the command ended. Run
   `vox call handoff --call-id ID` with the ID from `call: ID`, then read its
