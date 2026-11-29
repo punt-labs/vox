@@ -91,7 +91,6 @@ uv.toml
 MagicMock/
 .idea/
 **/.cursor/*
-!/.cursor/BUGBOT.md
 .punt-labs/quarry/
 
 # Vendored ethos (project-local): vox tracks the identity registry
@@ -174,3 +173,9 @@ spikes/vox-bst7-el-convai/agent.json
 
 # Leftover local state from the retired beads tracker
 .beads/
+
+# Punt Labs tool-enable-disable baseline (TED-20)
+.punt-labs/**/*.local.*
+CLAUDE.local.md
+.claude/settings.local.json
+.*.punt-import.lock

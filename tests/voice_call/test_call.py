@@ -20,6 +20,7 @@ from test_workers import FakeWorkerProvider, _registry
 from websockets.asyncio.server import serve
 
 from punt_vox.voxd.hook_context_store import HookContextStore
+from punt_vox.voxd.pcm_loss import DeviceLoss
 from punt_vox.voxd.voice_agent import Conversation
 from punt_vox.voxd.voice_agent.fault import ConvAIError
 from punt_vox.voxd.voice_call.agent_operations import AgentOperations
@@ -37,7 +38,7 @@ from punt_vox.voxd.workers.records import WorkerRecords
 from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
 from punt_vox.voxd.workers.wiring import WorkerSubsystem
 
-from .fakes import FakePlayback, FakeWorkers, payload
+from .fakes import FakePlayback, FakeWorkers, LatePlayback, UnconfirmedPlayback, payload
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -88,6 +89,10 @@ class _Connector:
     def __init__(self, url: str) -> None:
         self.url = url
         self.teardowns = 0
+        self.retirements = 0
+
+    def retire_stale(self) -> None:
+        self.retirements += 1
 
     def connection(self, tools: object) -> tuple[str, tuple[str, ...]]:
         del tools
@@ -238,6 +243,118 @@ async def test_remote_hangup_ends_the_call(
     (ended,) = [m for m in messages if m.startswith("Call ended:")]
     assert "Call ended: ended by peer, 0 tool calls" in ended
     assert str(cast("dict[str, object]", status)["trace"]) in ended
+
+
+async def test_a_hangup_whose_last_reply_never_played_out_fails_the_call(
+    tmp_path: Path,
+) -> None:
+    async def peer(socket: ServerConnection) -> None:
+        await socket.recv()
+        await socket.send(json.dumps(_METADATA))
+        await socket.send(_audio(b"\x01\x00" * 8, 1))
+
+    pcm = tmp_path / "turn.pcm"
+    pcm.write_bytes(bytes(640))
+    playback = UnconfirmedPlayback()
+    async with asyncio.timeout(10), serve(peer, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        handlers = _handlers(
+            FakeWorkers(),
+            playback,
+            tmp_path,
+            connector=_Connector(f"ws://127.0.0.1:{port}/convai"),
+            opener=_LOOPBACK,
+        )
+        await _rpc(handlers, {"type": "call_start", "script": [{"pcm_path": str(pcm)}]})
+        while True:
+            status = cast(
+                "dict[str, object]",
+                (await _rpc(handlers, {"type": "call_status"}))["result"],
+            )
+            if status["state"] == "failed":
+                break
+            await asyncio.sleep(0.01)
+        await _rpc(handlers, {"type": "call_stop"})  # joins the call's task
+    assert playback.released == 1
+    assert not playback.mutex.locked()
+    assert status["state"] == "failed"
+    assert "played out" in str(status["error"])
+
+
+async def test_a_hangup_whose_device_confirmed_late_ends_normally_with_a_note(
+    tmp_path: Path,
+) -> None:
+    async def peer(socket: ServerConnection) -> None:
+        await socket.recv()
+        await socket.send(json.dumps(_METADATA))
+        await socket.send(_audio(b"\x01\x00" * 8, 1))
+
+    pcm = tmp_path / "turn.pcm"
+    pcm.write_bytes(bytes(640))
+    playback = LatePlayback()
+    async with asyncio.timeout(10), serve(peer, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        handlers = _handlers(
+            FakeWorkers(),
+            playback,
+            tmp_path,
+            connector=_Connector(f"ws://127.0.0.1:{port}/convai"),
+            opener=_LOOPBACK,
+        )
+        await _rpc(handlers, {"type": "call_start", "script": [{"pcm_path": str(pcm)}]})
+        while True:
+            status = cast(
+                "dict[str, object]",
+                (await _rpc(handlers, {"type": "call_status"}))["result"],
+            )
+            if status["notes"]:  # the last reply is released and noted
+                break
+            await asyncio.sleep(0.01)
+        await _rpc(handlers, {"type": "call_stop"})  # joins the call's task
+    assert playback.released == 1
+    assert not playback.mutex.locked()
+    assert status["state"] == "ended"
+    assert status["error"] is None
+    assert status["notes"] == [DeviceLoss.UNCONFIRMED.message]
+
+
+async def test_a_hangup_is_not_final_until_the_last_reply_played_out(
+    tmp_path: Path,
+) -> None:
+    """Clients stop following at "ended": it must not precede a failure."""
+
+    async def peer(socket: ServerConnection) -> None:
+        await socket.recv()
+        await socket.send(json.dumps(_METADATA))
+        await socket.send(_audio(b"\x01\x00" * 8, 1))
+
+    pcm = tmp_path / "turn.pcm"
+    pcm.write_bytes(bytes(640))
+    playback = UnconfirmedPlayback()
+    playback.play_out_s = 0.3
+    states: list[object] = []
+    status: dict[str, object] = {}
+    async with asyncio.timeout(10), serve(peer, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        handlers = _handlers(
+            FakeWorkers(),
+            playback,
+            tmp_path,
+            connector=_Connector(f"ws://127.0.0.1:{port}/convai"),
+            opener=_LOOPBACK,
+        )
+        await _rpc(handlers, {"type": "call_start", "script": [{"pcm_path": str(pcm)}]})
+        while not states or states[-1] not in {"ended", "failed"}:
+            status = cast(
+                "dict[str, object]",
+                (await _rpc(handlers, {"type": "call_status"}))["result"],
+            )
+            states.append(status["state"])
+            await asyncio.sleep(0.005)
+        await _rpc(handlers, {"type": "call_stop"})
+    assert "ended" not in states
+    assert states[-1] == "failed"
+    assert status["ended_by"] is None
 
 
 _END_CALL_ACK = {
@@ -1059,6 +1176,9 @@ class _SlowConnector:
         self.release.wait()
         raise ConvAIError("agent provisioning failed")
 
+    def retire_stale(self) -> None:
+        """Nothing is provisioned, so nothing was replaced."""
+
     def teardown(self) -> None:
         raise AssertionError("unexpected teardown")
 
@@ -1217,6 +1337,21 @@ async def test_agent_teardown_resolves_the_cold_connector_off_loop(
 
     assert reply["result"] == {"state": "idle"}
     assert connector.teardowns == 1
+
+
+async def test_a_teardown_that_leaves_resources_behind_is_an_error_reply(
+    tmp_path: Path,
+) -> None:
+    class _Leaving(_Connector):
+        def teardown(self) -> None:
+            raise ConvAIError("tool tool_a: lacks this host's marker; not deleted")
+
+    handlers = _handlers(
+        FakeWorkers(), FakePlayback(), tmp_path, connector=_Leaving("ws://unused")
+    )
+    reply = await _rpc(handlers, {"type": "call_teardown"})
+    assert "tool tool_a: lacks this host's marker" in str(reply.get("message"))
+    assert "result" not in reply
 
 
 async def test_agent_teardown_waits_for_cancelled_call_provisioning(
