@@ -1,0 +1,161 @@
+---
+name: music-create
+allowed-tools: Read, Glob, AskUserQuestion, mcp__plugin_vox_mic__status, mcp__plugin_vox_mic__music
+description: >
+  This skill should be used to write the prompts for vox background music:
+  when the user runs "/music on", asks to "play some music", "start music",
+  "put on klezmer", "play flamenco", "change the music style", or names a
+  genre to play, and whenever a vibe change returns a music_hint and the pool
+  must be re-authored for the new mood. It turns a style and a mood into the
+  base_prompt, the 12 variations and the album title the music tool needs.
+---
+
+# Music: author the prompts
+
+## Purpose
+
+vox does not know what a genre sounds like. ElevenLabs generates each track
+from text you write: one `base_prompt` shared by every track, plus 12
+`variations`, one per pool slot. voxd generates track `i` from
+`base_prompt` + `variations[i]`. Those 13 strings and a short album `title`
+decide whether the user hears twelve distinct pieces of their genre or twelve
+copies of the same mellow bed.
+
+This skill produces those strings. It starts from a template when one exists
+for the style, and from the rules below when one does not.
+
+## Templates
+
+One template per style lives in `${CLAUDE_PLUGIN_ROOT}/skills/music-create/templates/`.
+The file name is the style's name, lowercased with hyphens:
+`klezmer.md`. Each template's frontmatter carries:
+
+- `style` — the name the template answers to;
+- `aliases` — other names a user might type for the same style;
+- `title` — a default album title;
+- `mood` — the mood the template's text is written for.
+
+The body holds the `base_prompt`, exactly 12 numbered variations, and a
+"Shading the mood" section that says how to move the template toward a
+calmer or a more intense mood without leaving the genre.
+
+Use Glob on that directory to see which templates exist. Do not assume the
+list above is complete.
+
+## Phase 1: Gather what is already known
+
+Before asking anything, collect what the request and the session already say.
+
+1. **Style.** Take it from the request: `/music on style flamenco`, "play some
+   klezmer", or the `music.style` field of a `vibe` reply that carried a
+   `music_hint`. If none of those name a style, call the `status` tool and
+   read its `style` field: the style the user last chose, which a bare
+   `/music on` reuses. An empty `style` means no style is known.
+2. **Mood.** Take it from the request ("something calm", "celebratory"), or
+   from the `vibe` reply that carried the `music_hint`. Otherwise call the
+   `status` tool and read `vibe`. An empty vibe or `vibe_mode` of `off` means
+   no mood is known.
+3. **Title.** Take it from `--title` or from the request ("call it Friday
+   Night"). A missing title is never asked for; it is defaulted in Phase 3.
+
+### The vibe re-pool path asks nothing
+
+When this skill runs because a `vibe` reply returned a `music_hint`, the style
+and the mood are both known. Do not ask the user anything. Go straight to
+Phase 2.
+
+## Phase 2: Ask only what is missing, in one round
+
+If the style and the mood are both known, skip this phase.
+
+Otherwise call `AskUserQuestion` once, with one question for each missing
+input and nothing else. Never ask a second round.
+
+- **Style missing.** `question`: `"Which style of music?"`, `header`:
+  `"Style"`, `multiSelect`: false. Offer up to four templates as options,
+  chosen to suit the mood when the mood is known; each option's `label` is
+  the template's `style`, its `description` the template's first line of
+  `base_prompt`, cut to one clause. The user can type any other style through
+  the built-in "Other" answer.
+- **Mood missing.** `question`: `"What mood should it have?"`, `header`:
+  `"Mood"`, `multiSelect`: false. Options: `calm` ("slower tempos, softer
+  leads"), `focused` ("steady mid tempos, little drama"), `upbeat`
+  ("faster tempos, brighter keys"), `intense` ("fastest tempos, full
+  ensemble").
+
+If the user dismisses the question, use the defaults in Phase 3.
+
+## Phase 3: Default the rest
+
+- **No style after Phase 2:** `klezmer`.
+- **No mood after Phase 2:** the template's `mood`. With no template, write
+  the pool in the genre's most typical register.
+- **No title:** the template's `title` when the mood matches the template's
+  `mood`; otherwise a two- or three-word name made from the style and the mood
+  ("Slow Flamenco", "Klezmer Wedding"). Never a name that copies a real album,
+  song, or artist.
+
+## Phase 4: Write the pool
+
+1. **Find the template.** Lowercase the style and replace spaces with hyphens.
+   Read `templates/<that-name>.md` if it exists; otherwise read the template
+   whose `aliases` contain the style. A style with no template is written
+   from the rules below, and the closest template is read as a model of the
+   level of detail expected.
+2. **Start from the template's text.** When the mood matches the template's
+   `mood`, the template's `base_prompt` and 12 variations can be used as they
+   stand. The template wraps the `base_prompt` across lines; join them into
+   one string with single spaces. When it does not, apply its "Shading the mood" section: change the
+   mood word in `base_prompt`, move tempos, pick forms and keys that carry the
+   new mood. The mood shades the genre; it never replaces it. Relaxing flamenco
+   is a slow soleá or guajira, not ambient guitar.
+3. **Check every string against the rules** before calling the tool.
+
+### The rules
+
+- **Genre-forward and literal.** Lead with the genre and let it dominate.
+  Name the real instruments, mode or scale, and forms of the style.
+  "Klezmer, freylekh dance, clarinet and violin, in D freygish", not
+  "upbeat happy music".
+- **Never name an artist, composer, band, or copyrighted work.** ElevenLabs
+  Music rejects these under its Terms of Service: the request fails with
+  `bad_prompt` and no track is generated. Describe the music itself (form,
+  instruments, mode, era, tempo, key, mood) so the words evoke the sound
+  without the name. "Romantic-era solo piano nocturne in E-flat major,
+  lyrical right-hand melody over rolling left-hand arpeggios", never the
+  composer's name. Named regional styles and dance forms (bossa nova,
+  bulerías, Detroit techno) are genres, not artists, and are allowed.
+- **Vary within the genre.** The 12 variations are 12 distinct tracks of the
+  same genre. Vary the dance form, the tempo (BPM), the mode or key, the lead
+  instrument, and the shade of the mood. Never drift to genre-alien
+  instruments or production: a lo-fi Rhodes on a Klezmer pool is the bug.
+- **`base_prompt`** is the stem shared by all 12: genre, core
+  instrumentation, the mood, and "instrumental, loopable". End it without
+  trailing punctuation.
+- **Each variation** is a short, self-contained clause that voxd appends to
+  the base. Exactly 12, no blanks, no two the same.
+- **No boilerplate tail.** Never add "background music for deep work",
+  "smooth ambient texture that cycles", "driving beat but not overwhelming",
+  "afternoon focus", "steady working pace" or anything like them. That tail
+  turns every genre into the same smooth bed.
+
+## Phase 5: Call the tool
+
+Call `music` once:
+
+```text
+music(subcommand="on", style="<style>", title="<title>",
+      base_prompt="<base_prompt>", variations=[<12 strings>])
+```
+
+Pass `style` as the user named it (or as the `music_hint` reply named it), so
+the daemon keys the pool by the same name next time.
+
+For a single track instead of a pool (`/music new`), write one finished prompt
+by the same rules, base and one variation joined into one string, and call
+`music(subcommand="new", base_prompt="<that prompt>", title="<title>")`.
+
+`on` and `new` are control actions: the audio panel is the whole response.
+Write no text after the call unless the tool returns an `{"error": ...}`
+reply, which you report. A `bad_prompt` error almost always means a name of
+an artist or a work slipped in: rewrite that string and call again.

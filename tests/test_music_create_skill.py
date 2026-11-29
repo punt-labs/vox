@@ -1,0 +1,146 @@
+"""Tests for the ``music-create`` skill and its genre templates.
+
+The templates are the prompt text ElevenLabs Music receives, so their shape is
+a contract: exactly 12 distinct variations, a ``base_prompt`` that ends in
+"instrumental, loopable" with no trailing punctuation, and none of the
+boilerplate tail that flattens every genre into the same bed.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Self
+
+import pytest
+
+_PLUGIN = Path(__file__).resolve().parent.parent / "plugin"
+_SKILL_DIR = _PLUGIN / "skills" / "music-create"
+_SKILL_MD = _SKILL_DIR / "SKILL.md"
+_TEMPLATES = _SKILL_DIR / "templates"
+_MUSIC_MD = _PLUGIN / "commands" / "music.md"
+_VIBE_MD = _PLUGIN / "commands" / "vibe.md"
+
+_BOILERPLATE = (
+    "background music for deep work",
+    "smooth ambient texture",
+    "driving beat but not overwhelming",
+    "afternoon focus",
+    "steady working pace",
+)
+_VARIATION = re.compile(r"^(\d+)\. (.+)$")
+_FIELD = re.compile(r"^(\w+): (.+)$")
+
+
+@dataclass(frozen=True, slots=True)
+class MusicTemplate:
+    """One parsed genre template: its frontmatter, base prompt and variations."""
+
+    _stem: str
+    _fields: dict[str, str]
+    _base_prompt: str
+    _variations: tuple[str, ...]
+
+    @classmethod
+    def read(cls, path: Path) -> Self:
+        """Parse ``path`` into its frontmatter fields and two prompt sections."""
+        _, frontmatter, body = path.read_text(encoding="utf-8").split("---\n", 2)
+        fields = {
+            m.group(1): m.group(2)
+            for line in frontmatter.splitlines()
+            if (m := _FIELD.match(line))
+        }
+        sections = cls._sections(body)
+        base = " ".join(sections["base_prompt"].split())
+        variations = tuple(
+            m.group(2)
+            for line in sections["Variations"].splitlines()
+            if (m := _VARIATION.match(line))
+        )
+        return cls(path.stem, fields, base, variations)
+
+    @staticmethod
+    def _sections(body: str) -> dict[str, str]:
+        parts = re.split(r"^## (.+)$", body, flags=re.MULTILINE)
+        return {parts[i].strip(): parts[i + 1].strip() for i in range(1, len(parts), 2)}
+
+    @property
+    def stem(self) -> str:
+        return self._stem
+
+    @property
+    def fields(self) -> dict[str, str]:
+        return self._fields
+
+    @property
+    def base_prompt(self) -> str:
+        return self._base_prompt
+
+    @property
+    def variations(self) -> tuple[str, ...]:
+        return self._variations
+
+    def prompt_text(self) -> str:
+        return " ".join((self._base_prompt, *self._variations)).lower()
+
+
+def _template_paths() -> list[Path]:
+    return sorted(_TEMPLATES.glob("*.md"))
+
+
+def _templates() -> list[MusicTemplate]:
+    return [MusicTemplate.read(path) for path in _template_paths()]
+
+
+def test_the_skill_is_named_music_create() -> None:
+    frontmatter = _SKILL_MD.read_text(encoding="utf-8").split("---")[1]
+    assert "name: music-create" in frontmatter.splitlines()
+
+
+def test_the_klezmer_template_ships() -> None:
+    assert "klezmer" in [path.stem for path in _template_paths()]
+
+
+def test_the_skill_lists_exactly_the_templates_that_ship() -> None:
+    skill = _SKILL_MD.read_text(encoding="utf-8")
+    listed = set(re.findall(r"`([a-z-]+)\.md`", skill))
+    assert listed == {path.stem for path in _template_paths()}
+
+
+@pytest.mark.parametrize("template", _templates(), ids=lambda t: t.stem)
+def test_template_is_chosen_by_its_style_name(template: MusicTemplate) -> None:
+    assert template.stem == template.fields["style"].replace(" ", "-")
+    for key in ("aliases", "title", "mood"):
+        assert template.fields[key]
+
+
+@pytest.mark.parametrize("template", _templates(), ids=lambda t: t.stem)
+def test_template_has_twelve_distinct_variations(template: MusicTemplate) -> None:
+    assert len(template.variations) == 12
+    assert len(set(template.variations)) == 12
+
+
+@pytest.mark.parametrize("template", _templates(), ids=lambda t: t.stem)
+def test_base_prompt_is_a_bare_stem(template: MusicTemplate) -> None:
+    assert template.base_prompt.endswith("instrumental, loopable")
+
+
+@pytest.mark.parametrize("template", _templates(), ids=lambda t: t.stem)
+def test_template_carries_no_boilerplate_tail(template: MusicTemplate) -> None:
+    text = template.prompt_text()
+    assert [phrase for phrase in _BOILERPLATE if phrase in text] == []
+
+
+def test_music_command_keeps_no_prompt_text() -> None:
+    music = _MUSIC_MD.read_text(encoding="utf-8")
+    assert "## Authoring prompts" not in music
+    assert "freygish" not in music
+    assert "instrumental, loopable" not in music
+    assert "music-create" in music
+
+
+def test_vibe_command_hands_the_repool_to_the_skill() -> None:
+    vibe = _VIBE_MD.read_text(encoding="utf-8")
+    assert "music-create" in vibe
+    assert "authoring rules in `/music`" not in vibe
