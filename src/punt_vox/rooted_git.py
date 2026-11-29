@@ -8,18 +8,23 @@ import subprocess
 from pathlib import Path
 from typing import Self, final
 
-__all__ = ["RootedGit"]
+__all__ = ["GitError", "RootedGit"]
 
-# What ``git rev-parse --local-env-vars`` lists: the variables that name a
-# repository or its parts.  Git itself clears them before running a command in
-# another repository, and a commit hook's environment sets several of them.
+# A local question (is this path ignored, is it tracked) is answered in
+# milliseconds.  The wait only bounds a git that hangs on a lock or a dead
+# network filesystem, so a hook cannot stall its session; it matches the wait
+# the worker worktree code gives its own git calls.
+_ANSWER_WITHIN_SECONDS = 20
+
+# The variables that name a repository or its parts.  Git itself clears them
+# before running a command in another repository, and a commit hook's
+# environment sets several of them.  This is what
+# ``git rev-parse --local-env-vars`` lists, less the two in _CALLER_CONFIG.
 _REPOSITORY_VARIABLES = frozenset(
     {
         "GIT_ALTERNATE_OBJECT_DIRECTORIES",
         "GIT_COMMON_DIR",
         "GIT_CONFIG",
-        "GIT_CONFIG_COUNT",
-        "GIT_CONFIG_PARAMETERS",
         "GIT_DIR",
         "GIT_GRAFT_FILE",
         "GIT_IMPLICIT_WORK_TREE",
@@ -34,6 +39,14 @@ _REPOSITORY_VARIABLES = frozenset(
 )
 
 
+class GitError(ValueError):
+    """Git could not answer: it failed, never finished, or is not installed.
+
+    The message names the repository root and carries git's own words, so a
+    caller that refuses an operation because of it states the real cause.
+    """
+
+
 @final
 class RootedGit:
     """Git, confined to the repository rooted at one directory.
@@ -46,6 +59,18 @@ class RootedGit:
     about, and its files are not the caller's to edit.  So the walk is stopped
     at the root and those variables are dropped: git finds the repository at
     the root or fails.
+
+    Config given through the environment (``GIT_CONFIG_COUNT``,
+    ``GIT_CONFIG_PARAMETERS``, which is how ``git -c`` reaches a child) is
+    kept, so a ``core.excludesFile`` given that way decides these questions as
+    it decides the caller's own git.  Git lists both among its repository
+    variables, but neither can select a repository: git reads
+    ``core.worktree`` and ``core.bare`` from the repository's own config file
+    only.
+
+    A failure is never an answer.  Git exits 1 to say no and anything else
+    when it cannot say; only :meth:`says` turns an exit status into a bool,
+    and both methods raise :class:`GitError` when git could not answer.
     """
 
     __slots__ = ("_root",)
@@ -62,26 +87,52 @@ class RootedGit:
         """The resolved directory every command runs in."""
         return self._root
 
-    def run(self, *args: str) -> subprocess.CompletedProcess[str]:
-        """Run ``git *args`` in the root and return the finished process.
-
-        A non-zero exit is the caller's to interpret: ``check-ignore`` and
-        ``ls-files --error-unmatch`` report "no" that way.
+    def says(self, *args: str) -> bool:
+        """Return git's yes (exit 0) or no (exit 1) to the question *args*.
 
         Raises:
-            ValueError: If there is no ``git`` executable on ``PATH``.
+            GitError: Git exited with any other status, did not finish in
+                time, or is not installed.
         """
+        done = self._run(args)
+        if done.returncode not in (0, 1):
+            raise self._failure(args, done.stderr)
+        return done.returncode == 0
+
+    def output(self, *args: str) -> str:
+        """Return what ``git *args`` printed.
+
+        Raises:
+            GitError: Git exited non-zero, did not finish in time, or is not
+                installed.
+        """
+        done = self._run(args)
+        if done.returncode != 0:
+            raise self._failure(args, done.stderr)
+        return done.stdout
+
+    def _run(self, args: tuple[str, ...]) -> subprocess.CompletedProcess[str]:
+        """Run ``git *args`` in the root and return the finished process."""
         git = shutil.which("git")
         if git is None:
-            msg = "git executable not found on PATH"
-            raise ValueError(msg)
-        return subprocess.run(
-            [git, "-C", str(self._root), *args],
-            capture_output=True,
-            text=True,
-            check=False,
-            env=self._environment(),
-        )
+            raise self._failure(args, "git executable not found on PATH")
+        try:
+            return subprocess.run(
+                [git, "-C", str(self._root), *args],
+                capture_output=True,
+                text=True,
+                check=False,
+                env=self._environment(),
+                timeout=_ANSWER_WITHIN_SECONDS,
+            )
+        except subprocess.TimeoutExpired as exc:
+            reason = f"no answer within {_ANSWER_WITHIN_SECONDS} s"
+            raise self._failure(args, reason) from exc
+
+    def _failure(self, args: tuple[str, ...], reason: str) -> GitError:
+        """Build the error for a question git could not answer."""
+        detail = reason.strip() or "no message from git"
+        return GitError(f"git {args[0]} failed in {self._root}: {detail}")
 
     def _environment(self) -> dict[str, str]:
         """Return the caller's environment with git held to the root."""

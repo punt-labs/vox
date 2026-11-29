@@ -10,8 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import Self, final
 
-from punt_vox.enablement_state import PersonalTargetGuard
-from punt_vox.gitignore_entry import VoxGitignore
+from punt_vox.local_state_ignore import LocalStateIgnore
 
 __all__ = ["InheritedConfig"]
 
@@ -58,9 +57,16 @@ class InheritedConfig:
         concurrent writer created first.  The ``.gitignore`` gains vox's
         local-state rules before any copy lands, so the copied
         ``vox.local.md`` is never committed.
+
+        Seeding does not depend on that: when git cannot say whether the
+        state is ignored, or the rules cannot be added or do not take effect,
+        the reason is logged and the config is still seeded, so a setting can
+        be changed in a repository whose git is broken.
         """
-        if not PersonalTargetGuard(checkout).is_ignored(own / _CONFIG_FILES[1]):
-            self._add_ignore_rules(own.parent.parent)
+        try:
+            LocalStateIgnore(checkout, own).ensure()
+        except ValueError as exc:
+            logger.warning("vox.local.md left trackable: %s", exc)
         if self._files:
             self._copy_inherited(own)
 
@@ -75,14 +81,6 @@ class InheritedConfig:
                 with contextlib.suppress(FileNotFoundError):
                     shutil.copy2(file, staging / file.name)
             self._move_into(staging, own)
-
-    @staticmethod
-    def _add_ignore_rules(directory: Path) -> None:
-        """Add vox's local-state rules to *directory*'s ``.gitignore``."""
-        try:
-            VoxGitignore(directory).ensure()
-        except ValueError as exc:
-            logger.warning("vox.local.md left trackable: %s", exc)
 
     @staticmethod
     def _move_into(staging: Path, own: Path) -> None:

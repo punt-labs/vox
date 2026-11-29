@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 import shutil
-import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from _git_sandbox import break_head, init_repo, stale_gitfile
 
 from punt_vox.config_seed import InheritedConfig
 
@@ -27,17 +28,13 @@ def inherited(tmp_path: Path) -> Path:
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
     """A nested git repo with no vox config of its own."""
-    root = tmp_path / "workspace" / "inner"
-    (root / ".git").mkdir(parents=True)
-    return root
+    return init_repo(tmp_path / "workspace" / "inner")
 
 
 @pytest.fixture
 def scratch(tmp_path: Path) -> Path:
     """An ignored directory of a real enclosing repository."""
-    outer = tmp_path / "outer"
-    outer.mkdir()
-    _git_init(outer)
+    outer = init_repo(tmp_path / "outer")
     (outer / ".gitignore").write_text("scratch/\n")
     ignored = outer / "scratch"
     ignored.mkdir()
@@ -46,10 +43,6 @@ def scratch(tmp_path: Path) -> Path:
 
 def _own(repo: Path) -> Path:
     return repo / ".punt-labs" / "vox"
-
-
-def _git_init(repo: Path) -> None:
-    subprocess.run(["git", "init", "-q", "--template=", str(repo)], check=True)
 
 
 class TestSeed:
@@ -155,21 +148,112 @@ class TestSeedInsideAnotherRepository:
     """
 
     def test_real_nested_repo_gets_its_own_ignore_rule(self, scratch: Path) -> None:
-        inner = scratch / "inner"
-        inner.mkdir()
-        _git_init(inner)
+        inner = init_repo(scratch / "inner")
         InheritedConfig(None).seed(inner, _own(inner))
         rules = (inner / ".gitignore").read_text().splitlines()
         assert ".punt-labs/**/*.local.*" in rules
 
     def test_enclosing_repo_does_not_answer_for_a_root_git_rejects(
-        self, scratch: Path
+        self, scratch: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
+        """The outer repo ignores ``scratch/``; that says nothing about *inner*.
+
+        Had the outer repo answered, the state would count as ignored and
+        nothing would be logged.  Git cannot read *inner*, so no rule is
+        written either: the failure is reported instead.
+        """
         inner = scratch / "inner"
         (inner / ".git").mkdir(parents=True)
-        InheritedConfig(None).seed(inner, _own(inner))
-        rules = (inner / ".gitignore").read_text().splitlines()
-        assert ".punt-labs/**/*.local.*" in rules
+        with caplog.at_level(logging.WARNING):
+            InheritedConfig(None).seed(inner, _own(inner))
+        assert "vox.local.md left trackable" in caplog.text
+        assert "not a git repository" in caplog.text
+        assert not (inner / ".gitignore").exists()
+
+
+@pytest.mark.subprocess
+class TestSeedWhenIgnoringCannotBeAssured:
+    """Seeding goes on, writes no rule it cannot justify, and says why."""
+
+    @pytest.fixture
+    def outer(self, tmp_path: Path) -> Path:
+        return init_repo(tmp_path / "outer")
+
+    @staticmethod
+    def _seed(inherited: Path, checkout: Path) -> None:
+        InheritedConfig(inherited).seed(checkout, _own(checkout))
+
+    def test_a_repo_git_cannot_read_gets_no_ignore_rule(
+        self, inherited: Path, repo: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        break_head(repo)
+        with caplog.at_level(logging.WARNING):
+            self._seed(inherited, repo)
+        assert not (repo / ".gitignore").exists()
+        assert "vox.local.md left trackable" in caplog.text
+        assert "not a git repository" in caplog.text
+        assert str(repo) in caplog.text
+        assert (_own(repo) / "vox.md").read_text() == _VOICE
+
+    def test_a_stale_worktree_inside_a_healthy_repo_gets_no_ignore_rule(
+        self, inherited: Path, outer: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        stale = stale_gitfile(outer / "stale")
+        with caplog.at_level(logging.WARNING):
+            self._seed(inherited, stale)
+        assert not (stale / ".gitignore").exists()
+        assert not (outer / ".gitignore").exists()
+        assert not (outer / ".git" / "info" / "exclude").exists()
+        assert "not a git repository" in caplog.text
+        assert str(stale) in caplog.text
+
+    def test_a_gitignore_that_is_not_utf8_is_named_and_left_alone(
+        self, inherited: Path, repo: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        (repo / ".gitignore").write_bytes(b"caf\xe9/\n")
+        with caplog.at_level(logging.WARNING):
+            self._seed(inherited, repo)
+        assert (repo / ".gitignore").read_bytes() == b"caf\xe9/\n"
+        assert "vox.local.md left trackable" in caplog.text
+        assert str(repo / ".gitignore") in caplog.text
+        assert "not valid UTF-8" in caplog.text
+
+    def test_a_symlinked_gitignore_is_named(
+        self,
+        inherited: Path,
+        repo: Path,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        target = tmp_path / "elsewhere"
+        target.write_text("x\n")
+        (repo / ".gitignore").symlink_to(target)
+        with caplog.at_level(logging.WARNING):
+            self._seed(inherited, repo)
+        assert str(repo / ".gitignore") in caplog.text
+        assert "symlink" in caplog.text
+
+    def test_a_rule_that_re_includes_the_file_is_reported(
+        self, inherited: Path, repo: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A deeper ``.gitignore`` outranks the rules seeding adds above it."""
+        deeper = repo / ".punt-labs" / ".gitignore"
+        deeper.parent.mkdir()
+        deeper.write_text("!vox.local.md\n")
+        with caplog.at_level(logging.WARNING):
+            self._seed(inherited, repo)
+        assert ".punt-labs/**/*.local.*" in (repo / ".gitignore").read_text()
+        assert "vox.local.md left trackable" in caplog.text
+        assert "still not ignored" in caplog.text
+        assert str(_own(repo) / "vox.local.md") in caplog.text
+
+    def test_nothing_is_logged_when_the_rules_take_effect(
+        self, inherited: Path, repo: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level(logging.WARNING):
+            self._seed(inherited, repo)
+        assert ".punt-labs/**/*.local.*" in (repo / ".gitignore").read_text()
+        assert not caplog.records
 
 
 @pytest.mark.subprocess
@@ -178,10 +262,7 @@ class TestSeedBelowTheCheckoutTop:
 
     @pytest.fixture
     def checkout(self, tmp_path: Path) -> Path:
-        top = tmp_path / "checkout"
-        top.mkdir()
-        _git_init(top)
-        return top
+        return init_repo(tmp_path / "checkout")
 
     def test_rule_at_the_top_already_covers_it(self, checkout: Path) -> None:
         (checkout / ".gitignore").write_text("*.local.*\n")

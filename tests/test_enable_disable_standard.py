@@ -16,10 +16,21 @@ Covers:
 from __future__ import annotations
 
 import json
+import os
 import subprocess
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
+from _git_sandbox import (
+    break_head,
+    corrupt_index,
+    git,
+    init_repo,
+    repo_with_bad_head,
+    repo_with_corrupt_index,
+    stale_gitfile,
+)
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
@@ -42,15 +53,7 @@ from punt_vox.settings_registration import SettingsRegistration
 _HOOKS_DIR = Path(__file__).resolve().parent.parent / "plugin" / "hooks"
 
 
-def _git(repo: Path, *args: str) -> str:
-    result = subprocess.run(
-        ["git", *args],
-        cwd=repo,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return result.stdout
+_git = git
 
 
 def _init_repo_with_baseline(tmp_path: Path) -> Path:
@@ -151,7 +154,7 @@ def test_guard_never_consults_or_edits_an_enclosing_repository(
     (inner / ".git").mkdir(parents=True)
     target = inner / ".punt-labs" / "local" / "vox" / "enabled"
 
-    with pytest.raises(ValueError, match="not gitignored"):
+    with pytest.raises(ValueError, match="not a git repository"):
         PersonalTargetGuard(inner).verify(target)
     assert not (tmp_path / ".git" / "info" / "exclude").exists()
 
@@ -187,7 +190,7 @@ def test_verify_never_writes_an_enclosing_repositorys_info_exclude(
 
     written = exclude.read_text(encoding="utf-8") if exclude.exists() else None
     assert written == existing
-    assert "not gitignored" in refusal
+    assert "not a git repository" in refusal
 
 
 @pytest.mark.subprocess
@@ -210,7 +213,7 @@ def test_verify_never_writes_the_info_exclude_the_environment_names(
         refusal = str(exc)
 
     assert not (outer / ".git" / "info" / "exclude").exists()
-    assert "not gitignored" in refusal
+    assert "not a git repository" in refusal
 
 
 @pytest.mark.subprocess
@@ -244,11 +247,33 @@ class TestExcludeWrite:
     def _add_rules(repo: Path) -> None:
         PersonalTargetGuard(repo).verify(repo / "CLAUDE.local.md")
 
-    def test_a_new_file_is_readable_like_the_one_git_creates(
-        self, tmp_path: Path, exclude: Path
+    @pytest.fixture
+    def umask(self) -> Iterator[Callable[[int], int]]:
+        """Let one test set the process umask, then put the old one back."""
+        before = os.umask(0o022)
+        try:
+            yield os.umask
+        finally:
+            os.umask(before)
+
+    @pytest.mark.parametrize(
+        ("mask", "mode"), [(0o022, 0o644), (0o077, 0o600), (0o002, 0o664)]
+    )
+    def test_a_new_file_gets_the_mode_the_umask_gives_gits_own_files(
+        self,
+        tmp_path: Path,
+        exclude: Path,
+        umask: Callable[[int], int],
+        mask: int,
+        mode: int,
     ) -> None:
+        umask(mask)
         self._add_rules(tmp_path)
-        assert exclude.stat().st_mode & 0o777 == 0o644
+        assert exclude.stat().st_mode & 0o777 == mode
+        # Git's own new file under the same umask is the oracle.
+        (tmp_path / "tracked.txt").write_text("x\n", encoding="utf-8")
+        git(tmp_path, "add", "tracked.txt")
+        assert (tmp_path / ".git" / "index").stat().st_mode & 0o777 == mode
 
     @pytest.mark.parametrize("mode", [0o600, 0o664])
     def test_an_existing_file_keeps_its_mode(
@@ -270,6 +295,170 @@ class TestExcludeWrite:
         written = exclude.read_bytes()
         assert written.startswith(b"*.log\r\nbuild/\r\n.punt-labs/")
         assert written.endswith(b".*.punt-import.lock\n")
+
+
+def _repo_with_tracked_local_state(root: Path) -> Path:
+    """Create a repo whose local vox directory holds a committed file."""
+    repo = init_repo(root)
+    tracked = repo / ".punt-labs" / "local" / "vox" / "notes.md"
+    tracked.parent.mkdir(parents=True)
+    tracked.write_text("keep me\n", encoding="utf-8")
+    git(repo, "add", "-f", str(tracked))
+    git(
+        repo,
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@punt-labs.com",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "--quiet",
+        "-m",
+        "track local state",
+    )
+    return repo
+
+
+@pytest.mark.subprocess
+class TestGitCannotAnswer:
+    """A git failure is never read as "untracked" or "not ignored"."""
+
+    @pytest.mark.parametrize(
+        ("damage", "cause"),
+        [(break_head, "not a git repository"), (corrupt_index, "index")],
+        ids=["bad-head", "corrupt-index"],
+    )
+    def test_purge_refuses_and_keeps_tracked_files(
+        self, tmp_path: Path, damage: Callable[[Path], Path], cause: str
+    ) -> None:
+        repo = damage(_repo_with_tracked_local_state(tmp_path / "repo"))
+        tracked = repo / ".punt-labs" / "local" / "vox" / "notes.md"
+
+        with pytest.raises(ValueError, match=cause) as refusal:
+            RepoEnablement.for_repo(repo, scope="local").purge()
+
+        assert str(repo) in str(refusal.value)
+        assert tracked.read_text(encoding="utf-8") == "keep me\n"
+
+    def test_purge_still_refuses_tracked_files_in_a_healthy_repo(
+        self, tmp_path: Path
+    ) -> None:
+        repo = _repo_with_tracked_local_state(tmp_path / "repo")
+        with pytest.raises(ValueError, match="contains git-tracked file"):
+            RepoEnablement.for_repo(repo, scope="local").purge()
+
+    def test_verify_dir_untracked_reaches_the_repo_through_a_symlink(
+        self, tmp_path: Path
+    ) -> None:
+        repo = _repo_with_tracked_local_state(tmp_path / "repo")
+        link = tmp_path / "link"
+        link.symlink_to(repo, target_is_directory=True)
+        guard = PersonalTargetGuard(link)
+        with pytest.raises(ValueError, match="contains git-tracked file"):
+            guard.verify_dir_untracked(link / ".punt-labs" / "local" / "vox")
+        with pytest.raises(ValueError, match="outside repo"):
+            guard.verify_dir_untracked(tmp_path / "elsewhere")
+
+    @pytest.mark.parametrize(
+        ("broken", "cause"),
+        [
+            (repo_with_bad_head, "not a git repository"),
+            (repo_with_corrupt_index, "index"),
+            (stale_gitfile, "not a git repository"),
+        ],
+        ids=["bad-head", "corrupt-index", "stale-gitfile"],
+    )
+    def test_verify_names_the_git_failure(
+        self, tmp_path: Path, broken: Callable[[Path], Path], cause: str
+    ) -> None:
+        repo = broken(tmp_path / "repo")
+        with pytest.raises(ValueError, match=cause) as refusal:
+            PersonalTargetGuard(repo).verify(repo / "CLAUDE.local.md")
+        assert "not gitignored" not in str(refusal.value)
+        assert str(repo) in str(refusal.value)
+
+    def test_is_ignored_raises_rather_than_answer_no(self, tmp_path: Path) -> None:
+        repo = break_head(init_repo(tmp_path / "repo"))
+        with pytest.raises(ValueError, match="not a git repository"):
+            PersonalTargetGuard(repo).is_ignored(repo / "CLAUDE.local.md")
+
+    def test_verify_names_a_symlinked_info_exclude(self, tmp_path: Path) -> None:
+        repo = init_repo(tmp_path / "repo")
+        elsewhere = tmp_path / "shared-excludes"
+        elsewhere.write_text("*.log\n", encoding="utf-8")
+        exclude = repo / ".git" / "info" / "exclude"
+        exclude.parent.mkdir()
+        exclude.symlink_to(elsewhere)
+
+        with pytest.raises(ValueError, match="is a symlink") as refusal:
+            PersonalTargetGuard(repo).verify(repo / "CLAUDE.local.md")
+
+        assert str(exclude) in str(refusal.value)
+        assert elsewhere.read_text(encoding="utf-8") == "*.log\n"
+
+    def test_verify_names_a_path_through_a_symlinked_directory(
+        self, tmp_path: Path
+    ) -> None:
+        repo = init_repo(tmp_path / "repo")
+        (repo / "real").mkdir()
+        (repo / "alias").symlink_to(repo / "real", target_is_directory=True)
+        VoxGitignore(repo).ensure()
+
+        with pytest.raises(ValueError, match="beyond a symbolic link"):
+            PersonalTargetGuard(repo).verify(repo / "alias" / "CLAUDE.local.md")
+
+    def test_verify_names_an_info_exclude_that_is_not_utf8(
+        self, tmp_path: Path
+    ) -> None:
+        repo = init_repo(tmp_path / "repo")
+        exclude = repo / ".git" / "info" / "exclude"
+        exclude.parent.mkdir()
+        exclude.write_bytes(b"caf\xe9/\n")
+
+        with pytest.raises(ValueError, match="not valid UTF-8") as refusal:
+            PersonalTargetGuard(repo).verify(repo / "CLAUDE.local.md")
+
+        assert not isinstance(refusal.value, UnicodeDecodeError)
+        assert str(exclude) in str(refusal.value)
+        assert exclude.read_bytes() == b"caf\xe9/\n"
+
+
+@pytest.mark.subprocess
+class TestIsIgnoredWithASymlinkedLeaf:
+    """The last path component is judged under its own name, as git judges it."""
+
+    @pytest.fixture
+    def repo(self, tmp_path: Path) -> Path:
+        root = tmp_path / "repo"
+        root.mkdir()
+        _init_repo_with_baseline(root)
+        (root / "README.md").write_text("readme\n", encoding="utf-8")
+        (root / ".punt-labs" / "vox").mkdir(parents=True)
+        return root
+
+    def test_an_ignored_name_linked_to_an_unignored_file_is_ignored(
+        self, repo: Path
+    ) -> None:
+        leaf = repo / ".punt-labs" / "vox" / "vox.local.md"
+        leaf.symlink_to(repo / "README.md")
+        assert PersonalTargetGuard(repo).is_ignored(leaf)
+
+    def test_an_unignored_name_linked_to_an_ignored_file_is_not_ignored(
+        self, repo: Path
+    ) -> None:
+        ignored = repo / ".punt-labs" / "vox" / "vox.local.md"
+        ignored.write_text("---\n---\n", encoding="utf-8")
+        leaf = repo / "notes.md"
+        leaf.symlink_to(ignored)
+        assert not PersonalTargetGuard(repo).is_ignored(leaf)
+
+    def test_a_link_that_leaves_the_repo_is_still_judged_by_its_name(
+        self, repo: Path, tmp_path: Path
+    ) -> None:
+        leaf = repo / ".punt-labs" / "vox" / "vox.local.md"
+        leaf.symlink_to(tmp_path / "outside.md")
+        assert PersonalTargetGuard(repo).is_ignored(leaf)
 
 
 @pytest.mark.subprocess

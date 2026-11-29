@@ -1,0 +1,63 @@
+"""Keep a config directory's local state out of its checkout's commits."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Self, final
+
+from punt_vox.enablement_state import PersonalTargetGuard
+from punt_vox.gitignore_entry import VoxGitignore
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+__all__ = ["LocalStateIgnore"]
+
+
+@final
+class LocalStateIgnore:
+    """Whether git ignores one config directory's ``vox.local.md``, and making it so.
+
+    The checkout that holds the config decides whether the file is ignored.
+    A rule that is missing goes in the ``.gitignore`` beside the config's
+    ``.punt-labs`` directory, where it covers that config and no other.
+    """
+
+    __slots__ = ("_gitignore", "_guard", "_local")
+
+    _gitignore: Path
+    _guard: PersonalTargetGuard
+    _local: Path
+
+    def __new__(cls, checkout: Path, own: Path) -> Self:
+        """Bind the top of the Git *checkout* and the config directory *own*."""
+        self = super().__new__(cls)
+        self._guard = PersonalTargetGuard(checkout)
+        self._local = own / "vox.local.md"
+        self._gitignore = own.parent.parent / ".gitignore"
+        return self
+
+    def ensure(self) -> None:
+        """Add vox's ignore rules unless git already ignores the local state.
+
+        Nothing is written unless git has said the file is not ignored: a
+        repository git cannot read gets no rule.
+
+        Raises:
+            ValueError: Git could not answer, the ``.gitignore`` cannot be
+                edited, or the file is still not ignored once the rules are
+                there.  The message names the file or repository and the
+                reason.
+        """
+        if self._guard.is_ignored(self._local):
+            return
+        try:
+            VoxGitignore(self._gitignore.parent).ensure()
+        except UnicodeDecodeError as exc:
+            msg = f"{self._gitignore} is not valid UTF-8; vox won't edit it ({exc})"
+            raise ValueError(msg) from exc
+        if not self._guard.is_ignored(self._local):
+            msg = (
+                f"{self._local} is still not ignored after adding rules to "
+                f"{self._gitignore}; another ignore rule re-includes it"
+            )
+            raise ValueError(msg)

@@ -17,6 +17,7 @@ import pytest
 import typer
 from _cli_introspect import command_opts, option_help
 from _config_resolvers import resolver_at
+from _git_sandbox import init_repo
 from _lifecycle_fakes import FakeWorld, lifecycle
 from typer.testing import CliRunner
 
@@ -884,7 +885,10 @@ class TestApiKeyInputPaths:
         result = runner.invoke(app, ["say", "hello", "--api-key-file", str(key_path)])
 
         assert result.exit_code != 0
-        assert "is empty" in result.output or "is empty" in result.stderr
+        # The error box wraps at a width that depends on the length of the
+        # temp path, so "is" and "empty" can land on different lines.
+        shown = (result.output + result.stderr).replace("│", " ")
+        assert "is empty" in " ".join(shown.split())
 
     def test_api_key_file_not_utf8_json(
         self,
@@ -1490,7 +1494,9 @@ class TestNotifyCommand:
         child = no_config_dir / "a" / "b"
         child.mkdir(parents=True)
         if in_repo:
-            (no_config_dir / ".git").mkdir()
+            # A real repository: git must be able to say the state is not
+            # ignored, or the command reports that it could not ask.
+            init_repo(no_config_dir)
         else:
             monkeypatch.setattr(
                 "punt_vox.dirs.find_repo_root", MagicMock(return_value=None)

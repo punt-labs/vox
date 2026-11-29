@@ -4,78 +4,229 @@ from __future__ import annotations
 
 import os
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from _git_sandbox import (
+    git,
+    init_repo,
+    repo_with_bad_head,
+    repo_with_corrupt_index,
+    stale_gitfile,
+)
 
-from punt_vox.rooted_git import RootedGit
+from punt_vox.rooted_git import GitError, RootedGit
 
 
-def _init(root: Path) -> Path:
-    root.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["git", "init", "-q", "--template=", str(root)], check=True)
+def _empty_git_dir(root: Path) -> Path:
+    (root / ".git").mkdir(parents=True)
     return root
 
 
+def _toplevel(root: Path) -> Path:
+    return Path(RootedGit(root).output("rev-parse", "--show-toplevel").strip())
+
+
 @pytest.mark.subprocess
-class TestRun:
-    def test_answers_for_a_repository_at_the_root(self, tmp_path: Path) -> None:
-        repo = _init(tmp_path / "repo")
-        shown = RootedGit(repo).run("rev-parse", "--show-toplevel")
-        assert shown.returncode == 0
-        assert Path(shown.stdout.strip()) == repo.resolve()
+class TestWhichRepositoryAnswers:
+    def test_the_repository_at_the_root(self, tmp_path: Path) -> None:
+        repo = init_repo(tmp_path / "repo")
+        assert _toplevel(repo) == repo.resolve()
 
-    def test_answers_for_a_repository_nested_in_another(self, tmp_path: Path) -> None:
-        inner = _init(_init(tmp_path / "outer") / "scratch" / "inner")
-        shown = RootedGit(inner).run("rev-parse", "--show-toplevel")
-        assert Path(shown.stdout.strip()) == inner.resolve()
+    def test_a_repository_nested_in_another(self, tmp_path: Path) -> None:
+        inner = init_repo(init_repo(tmp_path / "outer") / "scratch" / "inner")
+        assert _toplevel(inner) == inner.resolve()
 
-    def test_fails_rather_than_answer_for_an_enclosing_repository(
-        self, tmp_path: Path
-    ) -> None:
-        inner = _init(tmp_path / "outer") / "inner"
-        (inner / ".git").mkdir(parents=True)
-        shown = RootedGit(inner).run("rev-parse", "--show-toplevel")
-        assert shown.returncode != 0
-        assert not shown.stdout
+    def test_never_an_enclosing_repository(self, tmp_path: Path) -> None:
+        inner = _empty_git_dir(init_repo(tmp_path / "outer") / "inner")
+        with pytest.raises(GitError, match="not a git repository"):
+            _toplevel(inner)
 
-    def test_fails_rather_than_answer_for_a_repository_the_environment_names(
+    def test_never_a_repository_the_environment_names(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        outer = _init(tmp_path / "outer")
-        inner = outer / "inner"
-        (inner / ".git").mkdir(parents=True)
+        outer = init_repo(tmp_path / "outer")
+        inner = _empty_git_dir(outer / "inner")
         monkeypatch.setenv("GIT_DIR", str(outer / ".git"))
         monkeypatch.setenv("GIT_WORK_TREE", str(outer))
-        shown = RootedGit(inner).run("rev-parse", "--absolute-git-dir")
-        assert shown.returncode != 0
-        assert not shown.stdout
+        with pytest.raises(GitError, match="not a git repository"):
+            _toplevel(inner)
 
-    def test_answers_for_the_root_whatever_repository_the_environment_names(
+    def test_the_root_whatever_repository_the_environment_names(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        elsewhere = _init(tmp_path / "elsewhere")
-        repo = _init(tmp_path / "repo")
+        elsewhere = init_repo(tmp_path / "elsewhere")
+        repo = init_repo(tmp_path / "repo")
         monkeypatch.setenv("GIT_DIR", str(elsewhere / ".git"))
         monkeypatch.setenv("GIT_INDEX_FILE", str(elsewhere / ".git" / "index"))
-        shown = RootedGit(repo).run("rev-parse", "--absolute-git-dir")
-        assert Path(shown.stdout.strip()) == (repo / ".git").resolve()
+        shown = RootedGit(repo).output("rev-parse", "--absolute-git-dir")
+        assert Path(shown.strip()) == (repo / ".git").resolve()
 
-    def test_drops_every_variable_git_calls_repository_local(
+    def test_the_root_reached_through_a_symlink(self, tmp_path: Path) -> None:
+        repo = init_repo(tmp_path / "repo")
+        link = tmp_path / "link"
+        link.symlink_to(repo, target_is_directory=True)
+        assert RootedGit(link).root == repo.resolve()
+        assert _toplevel(link) == repo.resolve()
+
+
+@pytest.mark.subprocess
+class TestConfigFromTheEnvironment:
+    """Config the caller gives git (``git -c``) reaches it, and cannot move it."""
+
+    @staticmethod
+    def _count(settings: dict[str, str]) -> dict[str, str]:
+        numbered = {"GIT_CONFIG_COUNT": str(len(settings))}
+        for index, (key, value) in enumerate(settings.items()):
+            numbered[f"GIT_CONFIG_KEY_{index}"] = key
+            numbered[f"GIT_CONFIG_VALUE_{index}"] = value
+        return numbered
+
+    @staticmethod
+    def _parameters(settings: dict[str, str]) -> dict[str, str]:
+        pairs = " ".join(f"'{key}={value}'" for key, value in settings.items())
+        return {"GIT_CONFIG_PARAMETERS": pairs}
+
+    @pytest.mark.parametrize("variables", [_count, _parameters])
+    def test_cannot_select_another_work_tree_or_repository(
+        self,
+        tmp_path: Path,
+        variables: Callable[[dict[str, str]], dict[str, str]],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        repo = init_repo(tmp_path / "repo")
+        other = init_repo(tmp_path / "other")
+        settings = {"core.worktree": str(other), "core.bare": "true"}
+        for name, value in variables(settings).items():
+            monkeypatch.setenv(name, value)
+        answers = RootedGit(repo)
+        assert _toplevel(repo) == repo.resolve()
+        git_dir = answers.output("rev-parse", "--absolute-git-dir").strip()
+        assert Path(git_dir) == (repo / ".git").resolve()
+        assert answers.output("rev-parse", "--is-bare-repository") == "false\n"
+
+    @pytest.mark.parametrize("variables", [_count, _parameters])
+    def test_an_excludes_file_given_that_way_decides_what_is_ignored(
+        self,
+        tmp_path: Path,
+        variables: Callable[[dict[str, str]], dict[str, str]],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        repo = init_repo(tmp_path / "repo")
+        excludes = tmp_path / "my-excludes"
+        excludes.write_text("*.scratch\n", encoding="utf-8")
+        answers = RootedGit(repo)
+        assert not answers.says("check-ignore", "-q", "--", "notes.scratch")
+        for name, value in variables({"core.excludesFile": str(excludes)}).items():
+            monkeypatch.setenv(name, value)
+        assert answers.says("check-ignore", "-q", "--", "notes.scratch")
+
+
+@pytest.mark.subprocess
+class TestAnswers:
+    """Git exits 0 for yes, 1 for no, and anything else when it cannot say."""
+
+    def test_says_yes_and_no(self, tmp_path: Path) -> None:
+        repo = init_repo(tmp_path / "repo")
+        (repo / ".gitignore").write_text("build/\n", encoding="utf-8")
+        answers = RootedGit(repo)
+        assert answers.says("check-ignore", "-q", "--", "build/out.o")
+        assert not answers.says("check-ignore", "-q", "--", "src/main.c")
+
+    @pytest.mark.parametrize(
+        ("broken", "cause"),
+        [
+            (repo_with_bad_head, "not a git repository"),
+            (repo_with_corrupt_index, "index"),
+            (stale_gitfile, "not a git repository"),
+            (_empty_git_dir, "not a git repository"),
+        ],
+        ids=["bad-head", "corrupt-index", "stale-gitfile", "empty-git-dir"],
+    )
+    def test_a_repository_git_cannot_read_is_an_error_not_a_no(
+        self, tmp_path: Path, broken: Callable[[Path], Path], cause: str
+    ) -> None:
+        root = broken(tmp_path / "repo")
+        answers = RootedGit(root)
+        with pytest.raises(GitError, match=cause) as says:
+            answers.says("check-ignore", "-q", "--", "notes.txt")
+        assert str(root) in str(says.value)
+        with pytest.raises(GitError, match=cause):
+            answers.output("ls-files", "--", ".")
+
+    def test_output_is_what_git_printed(self, tmp_path: Path) -> None:
+        repo = init_repo(tmp_path / "repo")
+        (repo / "tracked.txt").write_text("x\n", encoding="utf-8")
+        git(repo, "add", "tracked.txt")
+        assert RootedGit(repo).output("ls-files", "--", ".") == "tracked.txt\n"
+
+    def test_output_treats_a_no_as_an_error(self, tmp_path: Path) -> None:
+        repo = init_repo(tmp_path / "repo")
+        with pytest.raises(GitError, match="ls-files"):
+            RootedGit(repo).output("ls-files", "--error-unmatch", "--", "absent.txt")
+
+
+class TestRun:
+    def test_keeps_the_callers_own_ceilings(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("GIT_CEILING_DIRECTORIES", "/srv/builds")
+        (env,) = self._environments(tmp_path / "repo")
+        assert env["GIT_CEILING_DIRECTORIES"].split(os.pathsep) == [
+            str(tmp_path.resolve()),
+            "/srv/builds",
+        ]
+
+    @pytest.mark.subprocess
+    def test_drops_every_repository_variable_git_lists_but_the_callers_config(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Git's own list is the oracle, so a new variable fails this test."""
-        listed = subprocess.run(
-            ["git", "rev-parse", "--local-env-vars"],
-            cwd=_init(tmp_path / "repo"),
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout.split()
-        for name in listed:
+        listed = git(init_repo(tmp_path / "repo"), "rev-parse", "--local-env-vars")
+        for name in listed.split():
             monkeypatch.setenv(name, "set-by-the-caller")
         monkeypatch.setenv("VOX_UNRELATED", "kept")
+        (env,) = self._environments(tmp_path / "repo")
+        kept = {"GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS"}
+        assert kept < set(listed.split())
+        assert set(listed.split()) & set(env) == kept
+        assert env["VOX_UNRELATED"] == "kept"
+
+    def test_missing_git_is_a_clear_error(self, tmp_path: Path) -> None:
+        def nowhere(_name: str) -> None:
+            return None
+
+        with (
+            patch("punt_vox.rooted_git.shutil.which", nowhere),
+            pytest.raises(GitError, match="git executable not found"),
+        ):
+            RootedGit(tmp_path).output("status")
+
+    def test_a_git_that_never_answers_is_an_error_naming_the_wait(
+        self, tmp_path: Path
+    ) -> None:
+        waits: list[float] = []
+
+        def hang(
+            argv: list[str], *, timeout: float, **_options: object
+        ) -> subprocess.CompletedProcess[str]:
+            waits.append(timeout)
+            raise subprocess.TimeoutExpired(argv, timeout)
+
+        with (
+            patch("punt_vox.rooted_git.subprocess.run", hang),
+            pytest.raises(GitError, match=r"no answer within 20 s") as failure,
+        ):
+            RootedGit(tmp_path).says("check-ignore", "-q", "--", "notes.txt")
+        assert waits == [20]
+        assert str(tmp_path.resolve()) in str(failure.value)
+        assert "check-ignore" in str(failure.value)
+
+    @staticmethod
+    def _environments(root: Path) -> list[dict[str, str]]:
+        """Return the environment of each git process a question starts."""
         seen: list[dict[str, str]] = []
 
         def record(
@@ -85,48 +236,5 @@ class TestRun:
             return subprocess.CompletedProcess(argv, 0, "", "")
 
         with patch("punt_vox.rooted_git.subprocess.run", record):
-            RootedGit(tmp_path / "repo").run("status")
-        (env,) = seen
-        assert listed
-        assert not set(listed) & set(env)
-        assert env["VOX_UNRELATED"] == "kept"
-
-    def test_reaches_the_root_through_a_symlink(self, tmp_path: Path) -> None:
-        repo = _init(tmp_path / "repo")
-        link = tmp_path / "link"
-        link.symlink_to(repo, target_is_directory=True)
-        git = RootedGit(link)
-        assert git.root == repo.resolve()
-        assert git.run("rev-parse", "--git-dir").returncode == 0
-
-
-class TestEnvironment:
-    def test_keeps_the_callers_own_ceilings(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("GIT_CEILING_DIRECTORIES", "/srv/builds")
-        seen: list[str] = []
-
-        def record(
-            argv: list[str], *, env: dict[str, str], **_options: object
-        ) -> subprocess.CompletedProcess[str]:
-            seen.append(env["GIT_CEILING_DIRECTORIES"])
-            return subprocess.CompletedProcess(argv, 0, "", "")
-
-        with patch("punt_vox.rooted_git.subprocess.run", record):
-            RootedGit(tmp_path / "repo").run("status")
-        (ceilings,) = seen
-        assert ceilings.split(os.pathsep) == [
-            str(tmp_path.resolve()),
-            "/srv/builds",
-        ]
-
-    def test_missing_git_is_a_clear_error(self, tmp_path: Path) -> None:
-        def nowhere(_name: str) -> None:
-            return None
-
-        with (
-            patch("punt_vox.rooted_git.shutil.which", nowhere),
-            pytest.raises(ValueError, match="git executable not found"),
-        ):
-            RootedGit(tmp_path).run("status")
+            RootedGit(root).output("status")
+        return seen
