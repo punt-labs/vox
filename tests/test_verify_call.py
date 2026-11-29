@@ -1764,3 +1764,9 @@ def test_a_passing_handoff_report_still_fails_when_a_worker_could_not_be_stopped
     out = capsys.readouterr().out
     assert "FAIL partial: cleanup" in out
     assert "verify-call partial FAILED: cleanup" in out
+
+
+def test_the_complete_scenario_ends_with_the_goodbye_the_prompt_waits_for() -> None:
+    last = [t.text for t in verify_script.Scenario.complete().plan if t.text][-1]
+    assert "that is all" in last
+    assert "Goodbye" in last

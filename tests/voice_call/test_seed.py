@@ -9,6 +9,7 @@ import pytest
 
 from punt_vox.voxd.voice_call.brief import CallBrief
 from punt_vox.voxd.voice_call.seed import CallSeed
+from punt_vox.voxd.voice_call.seed_text import SeedText
 
 from .fakes import payload
 
@@ -243,3 +244,19 @@ def test_a_prompt_over_the_total_cap_is_refused_with_the_byte_counts(
         ValueError, match=r"prompt is \d+ bytes with the brief; the limit"
     ):
         CallSeed(("/repo",), [], brief=_brief()).prompt()
+
+
+def test_the_briefed_prompt_does_not_end_the_call_before_the_person_says_so() -> None:
+    text = SeedText.CLARIFY
+    ending = text.index("end_call")
+    before = text[:ending]
+    # The role forbids ending the call except at the person's goodbye or request,
+    # so the briefed prompt may only end it once they have answered the recap.
+    assert "wait for their answer" in before.split("anything to add")[-1]
+    assert "never end the call before they have answered" in text
+    assert "Then say one short goodbye and call end_call" not in text
+
+
+def test_the_briefed_prompt_and_the_role_agree_on_when_the_call_ends() -> None:
+    assert "Never end the call otherwise" in SeedText.ROLE
+    assert "nothing to add" in SeedText.CLARIFY or "says goodbye" in SeedText.CLARIFY

@@ -95,9 +95,11 @@ their yes, call note_handoff again with the same words, and only then say \
 give an instruction that is not one of the questions, note that too. If they \
 want to postpone a question, note that as deferred. When every question is \
 answered or deferred, read the decisions back in one or two sentences and ask \
-whether there is anything to add. Then say one short goodbye and call \
-end_call. The session does the work after the call: do not start, steer or \
-stop a worker unless the person explicitly asks you to.\
+whether there is anything to add, then wait for their answer. If they add \
+something, note it and ask again. When they say they have nothing to add, or \
+say goodbye, say one short goodbye and call end_call; never end the call \
+before they have answered. The session does the work after the call: do not \
+start, steer or stop a worker unless the person explicitly asks you to.\
 """
 
     NO_REPOS: Final = (
