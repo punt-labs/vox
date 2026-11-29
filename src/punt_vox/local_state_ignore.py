@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.enablement_state import PersonalTargetGuard
@@ -11,6 +12,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 __all__ = ["LocalStateIgnore"]
+
+logger = logging.getLogger(__name__)
 
 
 @final
@@ -40,7 +43,10 @@ class LocalStateIgnore:
         """Add vox's ignore rules unless git already ignores the local state.
 
         Nothing is written unless git has said the file is not ignored: a
-        repository git cannot read gets no rule.
+        repository git cannot read gets no rule.  A file the repository
+        tracks is left alone too.  Git never reports a tracked file as
+        ignored, so a rule would change nothing, and committing the file was
+        the repository's choice.
 
         Raises:
             ValueError: Git could not answer, the ``.gitignore`` cannot be
@@ -50,8 +56,12 @@ class LocalStateIgnore:
         """
         if self._guard.is_ignored(self._local):
             return
+        if self._guard.is_tracked(self._local):
+            logger.info("%s is tracked in git; no ignore rule added", self._local)
+            return
         try:
-            VoxGitignore(self._gitignore.parent).ensure()
+            if VoxGitignore(self._gitignore.parent).ensure():
+                logger.info("Added vox's ignore rules to %s", self._gitignore)
         except UnicodeDecodeError as exc:
             # The writer's reason already names the file.
             msg = f"{exc.reason}; vox won't edit it"

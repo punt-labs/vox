@@ -30,7 +30,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.config import ConfigStore
+from punt_vox.config_text import ConfigEncodingError
 from punt_vox.seed_notices import SeedNotices
+from punt_vox.types_errors import ConfigValueError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -107,16 +109,21 @@ class ConfigWriter:
     def _fault(action: Callable[[], None]) -> str | None:
         """Run *action* and return why it failed, or None when it did not.
 
-        A filesystem fault is logged with its traceback.  A rejected value or
-        a malformed config is the caller's or the file's content, not an I/O
-        failure, so it is logged as one line.
+        A value the caller sent that cannot be stored is a refusal, logged as
+        one line.  Everything else is a fault and keeps its traceback: a
+        filesystem error, a config file that cannot be decoded (named here,
+        since the codec's own message omits it), or any other ``ValueError``
+        raised beneath the action.
         """
         try:
             action()
-        except OSError as exc:
-            logger.exception("Config I/O failed")
-            return str(exc)
-        except ValueError as exc:
+        except ConfigValueError as exc:
             logger.warning("Config change refused: %s", exc)
+            return str(exc)
+        except ConfigEncodingError as exc:
+            logger.exception("Config file %s is not valid UTF-8", exc.path)
+            return f"{exc.path} is not valid UTF-8: {exc}"
+        except (OSError, ValueError) as exc:
+            logger.exception("Config I/O failed")
             return str(exc)
         return None

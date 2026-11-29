@@ -15,6 +15,7 @@ from pathlib import Path
 __all__ = [
     "break_head",
     "clean_git_env",
+    "commit_all",
     "corrupt_index",
     "git",
     "init_repo",
@@ -47,6 +48,14 @@ def init_repo(root: Path) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     git(root, "init", "--quiet", "--template=")
     return root
+
+
+def commit_all(repo: Path) -> Path:
+    """Stage and commit everything in *repo*, ignored files excepted."""
+    git(repo, "add", "--all")
+    identity = ("-c", "user.name=Test", "-c", "user.email=test@punt-labs.com")
+    git(repo, *identity, "-c", "commit.gpgsign=false", "commit", "-qm", "all")
+    return repo
 
 
 def break_head(repo: Path) -> Path:

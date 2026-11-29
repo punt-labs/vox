@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from _git_sandbox import break_head, git, init_repo
+from _git_sandbox import break_head, commit_all, git, init_repo
 
 from punt_vox.config import ConfigStore
 from punt_vox.dirs import (
@@ -330,6 +330,25 @@ class TestWritableConfigDir:
         assert "vox.local.md" not in git(repo, "status", "--short", "-uall")
 
     @pytest.mark.subprocess
+    def test_a_repo_that_commits_its_local_state_is_left_alone(
+        self, no_config_dir: Path
+    ) -> None:
+        """No rule is written and no warning raised, write after write."""
+        repo = init_repo(no_config_dir)
+        own = _config(repo, vox_md='---\nvoice: "roger"\n---\n')
+        (own / "vox.local.md").write_text("---\n---\n")
+        commit_all(repo)
+
+        for mood in ("calm", "focused"):
+            with SeedNotices.collected() as notices:
+                ConfigStore(writable_config_dir(repo)).write_field("vibe", mood)
+            assert notices == []
+
+        assert not (repo / ".gitignore").exists()
+        changed = git(repo, "status", "--short", "-uall").splitlines()
+        assert " M .punt-labs/vox/vox.local.md" in changed
+
+    @pytest.mark.subprocess
     def test_local_state_a_hook_created_is_ignored_by_the_next_setting_write(
         self, no_config_dir: Path
     ) -> None:
@@ -357,7 +376,11 @@ class TestWritableConfigDir:
             assert not (repo / ".gitignore").exists()
 
             ConfigStore(writable_config_dir(repo)).write_field("vibe", "calm")
-            assert [args[0] for args in asked] == ["check-ignore", "check-ignore"]
+            assert [args[0] for args in asked] == [
+                "check-ignore",
+                "ls-files",
+                "check-ignore",
+            ]
             assert ".punt-labs/**/*.local.*" in (repo / ".gitignore").read_text()
 
             asked.clear()

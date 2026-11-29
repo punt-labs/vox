@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import pytest
-from _git_sandbox import break_head, init_repo
+from _git_sandbox import break_head, commit_all, git, init_repo
 
 from punt_vox.local_state_ignore import LocalStateIgnore
 from punt_vox.rooted_git import GitError
@@ -69,3 +70,39 @@ def test_a_gitignore_that_cannot_be_edited_raises_naming_it(
     with pytest.raises(ValueError, match="symlink") as failure:
         LocalStateIgnore(repo, _own(repo)).ensure()
     assert str(repo / ".gitignore") in str(failure.value)
+
+
+def test_a_committed_local_state_file_gets_no_rule_and_no_complaint(
+    repo: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A repo that tracks vox.local.md chose to; git never ignores a tracked file."""
+    local = _own(repo) / "vox.local.md"
+    local.parent.mkdir(parents=True)
+    local.write_text("---\n---\n")
+    commit_all(repo)
+
+    with caplog.at_level(logging.INFO, logger="punt_vox.local_state_ignore"):
+        LocalStateIgnore(repo, _own(repo)).ensure()
+        LocalStateIgnore(repo, _own(repo)).ensure()
+
+    assert not (repo / ".gitignore").exists()
+    assert git(repo, "status", "--short", "-uall") == ""
+    assert [record.levelno for record in caplog.records] == [logging.INFO] * 2
+    assert str(local) in caplog.text
+    assert "tracked in git" in caplog.text
+
+
+def test_adding_the_rules_is_logged_with_the_file_that_changed(
+    repo: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    (repo / ".gitignore").write_text("build/\n")
+    commit_all(repo)
+
+    with caplog.at_level(logging.INFO, logger="punt_vox.local_state_ignore"):
+        LocalStateIgnore(repo, _own(repo)).ensure()
+        LocalStateIgnore(repo, _own(repo)).ensure()
+
+    assert git(repo, "status", "--short") == " M .gitignore\n"
+    (record,) = caplog.records
+    assert record.levelno == logging.INFO
+    assert str(repo / ".gitignore") in record.getMessage()

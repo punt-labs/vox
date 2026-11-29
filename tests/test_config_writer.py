@@ -5,12 +5,14 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
 from punt_vox.config import ConfigStore
 from punt_vox.config_writer import ConfigWriter, Written
 from punt_vox.seed_notices import SeedNotices
+from punt_vox.server import SessionConfig
 
 
 def test_a_write_that_lands_has_no_error_and_no_notices(tmp_path: Path) -> None:
@@ -91,3 +93,54 @@ def test_a_filesystem_fault_is_logged_with_its_traceback(
     (record,) = caplog.records
     assert record.levelno == logging.ERROR
     assert record.exc_info is not None
+
+
+def test_any_other_value_error_inside_the_write_keeps_its_traceback(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Only a value the caller sent is a refusal; the rest are faults to trace."""
+
+    def finder() -> Path:
+        raise ValueError("an index was out of range")
+
+    with caplog.at_level(logging.DEBUG, logger="punt_vox.config_writer"):
+        written = ConfigWriter(finder).write_fields({"notify": "c"})
+    assert written.error == "an index was out of range"
+    (record,) = caplog.records
+    assert record.levelno == logging.ERROR
+    assert record.exc_info is not None
+    assert "refused" not in record.getMessage()
+
+
+def test_a_config_file_that_is_not_utf8_is_named(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    (tmp_path / "vox.local.md").write_bytes(b"---\nvibe: caf\xe9\n---\n")
+    with caplog.at_level(logging.DEBUG, logger="punt_vox.config_writer"):
+        written = ConfigWriter(lambda: tmp_path).write_fields({"vibe": "calm"})
+    assert written.error is not None
+    assert str(tmp_path / "vox.local.md") in written.error
+    (record,) = caplog.records
+    assert record.levelno == logging.ERROR
+    assert "refused" not in record.getMessage()
+
+
+def test_a_refresh_fault_is_not_logged_as_a_refused_change(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    session = SessionConfig()
+
+    def malformed(_session: SessionConfig) -> None:
+        raise ValueError("vox.md frontmatter is malformed")
+
+    with (
+        patch.object(SessionConfig, "refresh_from_config", malformed),
+        caplog.at_level(logging.DEBUG, logger="punt_vox.config_writer"),
+    ):
+        envelope = ConfigWriter(lambda: None).refresh(session)
+    assert envelope is not None
+    assert json.loads(envelope) == {"error": "vox.md frontmatter is malformed"}
+    (record,) = caplog.records
+    assert record.levelno == logging.ERROR
+    assert record.exc_info is not None
+    assert "refused" not in record.getMessage()

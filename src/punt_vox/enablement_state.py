@@ -204,12 +204,16 @@ class PersonalTargetGuard:
 
     def _fault(self, rel: Path) -> str:
         """Return why *rel* is unsafe for personal state, or ``""`` when it is safe."""
-        if self._git.says("ls-files", "--error-unmatch", "--", str(rel)):
+        if self._tracks(rel):
             return "is tracked in git"
         if not self._is_rel_ignored(rel):
             # The repo's shared rules do not cover it; ignore it locally instead.
             self._add_local_exclude_rules()
         return "" if self._is_rel_ignored(rel) else "is not gitignored"
+
+    def _tracks(self, rel: Path) -> bool:
+        """Return whether repo-relative *rel* is in the git index."""
+        return self._git.says("ls-files", "--error-unmatch", "--", str(rel))
 
     def _is_rel_ignored(self, rel: Path) -> bool:
         """Return whether repo-relative *rel* is ignored by git."""
@@ -264,6 +268,19 @@ class PersonalTargetGuard:
         if not located.is_relative_to(root):
             return False
         return self._is_rel_ignored(located.relative_to(root))
+
+    def is_tracked(self, target: Path) -> bool:
+        """Return whether *target* inside the repo is in the git index.
+
+        A target outside the repository is not tracked by it.
+
+        Raises:
+            GitError: Git could not read the repository, so there is no answer.
+        """
+        located = self._located(target)
+        if not located.is_relative_to(self._git.root):
+            return False
+        return self._tracks(located.relative_to(self._git.root))
 
     def verify_dir_untracked(self, target_dir: Path) -> None:
         """Raise ``ValueError`` if any file under *target_dir* is tracked in git.
