@@ -422,3 +422,88 @@ class TestErrorGuardPreserved:
         assert msg in out["additionalContext"]
         assert _STOP_MARK not in out["additionalContext"]
         assert out["updatedMCPToolOutput"] == "♪ error"
+
+
+_WARNING = (
+    "vox.local.md left trackable: git check-ignore failed in /repo: "
+    'fatal: not a git repository "quoted"'
+)
+
+
+class TestWarningReachesBothChannels:
+    """A reply's ``warning`` is shown in the panel and handed to the agent.
+
+    The settings tools add ``warning`` when a write succeeded (or failed) but
+    left something the user must act on. A fixed panel line or the
+    stop-narration directive would drop it, so the user never learns of it.
+    """
+
+    @pytest.mark.parametrize(
+        ("tool", "payload", "line"),
+        [
+            ("vibe", {"vibe": {"vibe": "calm"}}, "♪ mood: calm"),
+            ("notify", {"notify": {"notify": "c"}}, "♪ continuous mode on"),
+            ("speak", {"speak": "n"}, "♪ chimes only"),
+        ],
+    )
+    def test_panel_and_context_carry_the_warning(
+        self, tool: str, payload: dict[str, object], line: str
+    ) -> None:
+        out = _run_hook(tool, payload | {"warning": _WARNING})
+        assert out["updatedMCPToolOutput"] == f"{line}\n  warning: {_WARNING}"
+        assert json.loads(out["additionalContext"])["warning"] == _WARNING
+        assert _STOP_MARK not in out["additionalContext"]
+
+    @pytest.mark.parametrize(
+        ("tool", "payload", "line"),
+        [
+            ("vibe", {"vibe": {"vibe": "calm"}}, "♪ mood: calm"),
+            ("notify", {"notify": {"notify": "c"}}, "♪ continuous mode on"),
+            ("speak", {"speak": "n"}, "♪ chimes only"),
+        ],
+    )
+    def test_no_warning_renders_one_line(
+        self, tool: str, payload: dict[str, object], line: str
+    ) -> None:
+        out = _run_hook(tool, payload)
+        assert out["updatedMCPToolOutput"] == line
+        assert "warning" not in out["additionalContext"]
+
+    def test_vibe_without_warning_stays_silent(self) -> None:
+        out = _run_hook("vibe", {"vibe": {"vibe": "calm"}})
+        assert _STOP_MARK in out["additionalContext"]
+
+    def test_vibe_music_hint_and_warning_both_reach_context(self) -> None:
+        hint = "Music is playing. Author 12 fresh prompts and re-pool."
+        out = _run_hook(
+            "vibe",
+            {"vibe": {"vibe": "calm"}, "music_hint": hint, "warning": _WARNING},
+        )
+        assert out["updatedMCPToolOutput"] == f"♪ mood: calm\n  warning: {_WARNING}"
+        assert out["additionalContext"] == f"{hint}\n\nwarning: {_WARNING}"
+
+    @pytest.mark.parametrize("tool", ["vibe", "notify", "speak", "model"])
+    def test_error_reply_keeps_its_warning(self, tool: str) -> None:
+        out = _run_hook(tool, {"error": "disk full", "warning": _WARNING})
+        assert (
+            out["updatedMCPToolOutput"] == f"♪ error: disk full\n  warning: {_WARNING}"
+        )
+        context = json.loads(out["additionalContext"])
+        assert context == {"error": "disk full", "warning": _WARNING}
+
+    @pytest.mark.parametrize(
+        ("tool", "payload"),
+        [
+            ("model", {"model": "eleven_v3", "voice": "matilda"}),
+            ("provider", {"provider": "polly", "voice": "joanna"}),
+            ("voice", {"voice": "matilda"}),
+        ],
+    )
+    def test_switch_tools_show_the_warning(
+        self, tool: str, payload: dict[str, object]
+    ) -> None:
+        # No dedicated formatter: the whole reply is the panel, and the panel
+        # text is also what the agent reads, so the warning reaches both.
+        reply = payload | {"warning": _WARNING}
+        out = _run_hook(tool, reply)
+        assert json.loads(out["updatedMCPToolOutput"]) == reply

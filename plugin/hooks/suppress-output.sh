@@ -66,8 +66,21 @@ message_line() {
 # substitution, never --arg: an --arg value lands in jq's argv and a payload
 # past ARG_MAX would make the whole hook fail exec, delivering neither the panel
 # line nor the context. Read from a pipe and no size limit applies.
+#
+# A reply's "warning" names something the user must act on, so it outranks both
+# the one-line panel and the stay-silent directive: it is appended to the panel,
+# and the agent gets the RESULT that carries it instead of being told to say
+# nothing. A context that is neither (the vibe music hint) gains it as a line.
 emit() {
   local summary="$1" ctx="$2"
+  if [[ -n "$WARNING" ]]; then
+    summary+=$'\n'"  warning: ${WARNING}"
+    if [[ "$ctx" == "$STOP_NARRATION" ]]; then
+      ctx="$RESULT"
+    elif [[ "$ctx" != "$RESULT" ]]; then
+      ctx+=$'\n\n'"warning: ${WARNING}"
+    fi
+  fi
   jq -n --arg summary "$summary" --rawfile ctx <(printf '%s' "$ctx") '{
     hookSpecificOutput: {
       hookEventName: "PostToolUse",
@@ -90,6 +103,8 @@ emit() {
 # notify drives /vox c (lists featured voices). Those keep the RESULT, exactly
 # like the query tools (status/who/music_list), so the flow has the data.
 STOP_NARRATION="The audio panel has already shown this to the user. This tool call is the complete response — reply with no text, no summary, no narration. Stop."
+
+WARNING=$(printf '%s' "$RESULT" | jq -r 'objects | .warning // empty' 2>/dev/null)
 
 # Error guard: if the result contains an error field, surface it directly.
 ERROR_MSG=$(printf '%s' "$RESULT" | jq -r '.error // empty' 2>/dev/null)
