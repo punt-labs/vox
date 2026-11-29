@@ -4,19 +4,20 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
+import pytest
 from _program_fakes import FakeProgramGateway
 
 from punt_vox.client_errors import VoxdConnectionError
 from punt_vox.server import SessionConfig
-from punt_vox.types_programs.control import CommandOutcome
+from punt_vox.types_programs.control import (
+    CommandOutcome,
+    ProgramSummary,
+    SelectionRequest,
+)
 from punt_vox.types_programs.status import ProgramStatus
 from punt_vox.vibe_command import MusicPreference, VibeCommand
-
-if TYPE_CHECKING:
-    import pytest
 
 
 def _playing() -> ProgramStatus:
@@ -100,6 +101,27 @@ class TestMusicPreference:
         pref.confirm_started(CommandOutcome.ok(""), "techno", "wired", authored=False)
 
         assert any("music on style=techno" in line for line in _lines(log))
+
+    def test_confirm_selected_lookup_failure_traces_an_unknown_style(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A failed lookup must not leave a proof line claiming a genre: the trace
+        # says style=unknown, and the fault reaches the caller to report.
+        log = _redirect_trace(monkeypatch, tmp_path)
+        pref = MusicPreference("flamenco")
+
+        def down() -> tuple[ProgramSummary, ...]:
+            raise VoxdConnectionError("not running")
+
+        with pytest.raises(VoxdConnectionError):
+            pref.confirm_selected(
+                CommandOutcome.ok(""), SelectionRequest(id="a3f1c9"), down
+            )
+
+        assert pref.style is None
+        lines = _lines(log)
+        assert any("music play style=unknown" in line for line in lines)
+        assert all("music play style=flamenco" not in line for line in lines)
 
 
 class TestVibeCommand:

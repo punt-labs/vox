@@ -16,17 +16,16 @@ class-count thresholds, mirroring how ``server_audio_tools.py`` was split out.
 from __future__ import annotations
 
 import json
-import logging
 from typing import TYPE_CHECKING, ClassVar, Literal, Self, final
 
 from punt_vox.music_args import MusicArgs
-from punt_vox.music_catalog_view import SavedAlbums
 from punt_vox.music_faults import DAEMON_ERRORS, MusicFault
 from punt_vox.music_phrases import MusicMarquee
 from punt_vox.music_state_view import MusicStateView
 from punt_vox.server_music_catalog import CatalogVerbs
+from punt_vox.server_music_replay import ReplayVerbs
 from punt_vox.server_music_transport import TransportVerbs
-from punt_vox.types_programs.control import SelectionRequest, StartRequest
+from punt_vox.types_programs.control import StartRequest
 from punt_vox.types_programs.prompts import PromptSet
 
 if TYPE_CHECKING:
@@ -38,8 +37,6 @@ if TYPE_CHECKING:
     from punt_vox.vibe_command import MusicPreference
 
 __all__ = ["MusicSubcommand", "MusicTool"]
-
-logger = logging.getLogger(__name__)
 
 MusicSubcommand = Literal[
     "on",
@@ -73,12 +70,14 @@ class MusicTool:
         "_marquee",
         "_pref_provider",
         "_program_factory",
+        "_replay",
         "_session_provider",
         "_transport",
     )
     _program_factory: Callable[[], ProgramGateway]
     _catalog: CatalogVerbs
     _transport: TransportVerbs
+    _replay: ReplayVerbs
     _session_provider: Callable[[], MusicSession]
     _pref_provider: Callable[[], MusicPreference]
     _marquee: MusicMarquee
@@ -98,6 +97,7 @@ class MusicTool:
         self._pref_provider = pref_provider
         self._marquee = MusicMarquee()
         self._transport = TransportVerbs(program_factory, self._marquee)
+        self._replay = ReplayVerbs(program_factory, pref_provider, self._marquee)
         return self
 
     def dispatch(
@@ -143,7 +143,8 @@ class MusicTool:
 
         Returns:
             JSON string: ``{"message", "applied"}`` for the control/playback
-            verbs, ``{"message", "programs"}`` for ``list``,
+            verbs (``play`` adds a ``warning`` when its genre lookup failed and
+            no re-pool hint will follow), ``{"message", "programs"}`` for ``list``,
             ``{"message", "program", "music_mode"}`` for ``status``, ``{"album_id"}``/
             ``{"album_id", "path"}``/``{"removed"}`` for the catalog verbs, and
             an ``{"error": ...}`` envelope on a daemon fault or malformed prompt.
@@ -200,39 +201,8 @@ class MusicTool:
         return json.dumps({"message": message, "applied": outcome.applied})
 
     def _play(self, args: MusicArgs) -> str:
-        """Replay a Selection resolved by tags, an exact album id, or last-played.
-
-        A call carrying no id and no tags is the bare ``play``: the daemon repeats
-        the last-played album, and with none played yet the reject is rendered with
-        the saved-album list (:meth:`_no_history`) rather than an arbitrary album.
-        """
-        request = SelectionRequest(
-            style=args.style, vibe=args.vibe, name=args.name, id=args.album_id
-        )
-        gateway = self._program_factory()
-        try:
-            outcome = gateway.select(request)
-        except (ValueError, *DAEMON_ERRORS) as exc:  # bad id / no match, or fault
-            if request.is_empty:
-                return self._no_history(str(exc))
-            return MusicFault.of(exc)
-        self._pref_provider().confirm_selected(outcome, request, gateway.catalog)
-        message = f"♪ {outcome.display(self._marquee.replay(request.name))}"
-        return json.dumps({"message": message, "applied": outcome.applied})
-
-    def _no_history(self, message: str) -> str:
-        """Return the no-history reject with the saved-album list appended.
-
-        A bare ``play`` over a fresh daemon has no album to repeat: the daemon's
-        *message* says so, and the saved-album list gives the caller something to
-        pick. The list is best-effort -- a second daemon fault (unreachable, not a
-        missing history) drops it, so the caller still sees the original reject.
-        """
-        try:
-            summaries = self._program_factory().catalog()
-        except DAEMON_ERRORS:
-            return MusicFault.rejecting(message)
-        return MusicFault.rejecting(SavedAlbums(summaries).appended_to(message))
+        """Replay a Selection and record its genre."""
+        return self._replay.play(args)
 
     def _advance(self, _args: MusicArgs) -> str:
         """User transport next -- step the replay cursor forward, or skip a Program."""
@@ -252,12 +222,7 @@ class MusicTool:
 
     def _list(self, _args: MusicArgs) -> str:
         """List saved albums with their tags and ready/total part counts."""
-        try:
-            summaries = self._program_factory().catalog()
-        except DAEMON_ERRORS as exc:
-            return MusicFault.of(exc)
-        albums = SavedAlbums.marked(summaries)
-        return json.dumps({"message": albums.announced(), "programs": albums.to_wire()})
+        return self._replay.saved()
 
     def _status(self, _args: MusicArgs) -> str:
         """Report what the daemon is playing, read fresh on every call.

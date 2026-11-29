@@ -259,8 +259,12 @@ def test_play_named_style_never_reads_the_catalog() -> None:
     assert pref.style == "klezmer"
 
 
-def test_play_lookup_failure_keeps_the_stored_style() -> None:
-    """A failed genre lookup is unknown, not a union: the register is untouched."""
+def test_play_lookup_failure_clears_the_stored_style() -> None:
+    """A failed genre lookup on an id replay leaves no style to name: cleared.
+
+    A different album may now be playing, so keeping the old genre would let the
+    next vibe change re-pool to the wrong one; an unknown style means no hint.
+    """
     program = FakeProgramGateway(catalog_error="catalog down")
     pref = MusicPreference("techno")
 
@@ -270,7 +274,27 @@ def test_play_lookup_failure_keeps_the_stored_style() -> None:
 
     assert result["applied"] is True
     assert program.verbs() == ["select", "catalog"]
-    assert pref.style == "techno"
+    assert pref.style is None
+
+
+def test_play_lookup_failure_reply_carries_a_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The caller learns the genre is unknown; vox.log records the fault."""
+    program = FakeProgramGateway(catalog_error="catalog down")
+
+    result = json.loads(_tool(program=program).dispatch("play", album_id="a3f1c9"))
+
+    assert result["applied"] is True
+    assert result["warning"] == "genre lookup failed; re-pool hint suppressed"
+    assert "genre lookup failed" in caplog.text
+    assert "catalog down" in caplog.text
+
+
+def test_play_with_a_resolved_genre_carries_no_warning() -> None:
+    result = json.loads(_tool().dispatch("play", style="klezmer"))
+
+    assert "warning" not in result
 
 
 def test_play_spanning_several_genres_clears_the_stored_style() -> None:

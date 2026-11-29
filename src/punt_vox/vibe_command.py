@@ -105,16 +105,19 @@ class MusicPreference:
         """Adopt an applied replay's genre and log the proof; ignore a rejected one.
 
         *request* reads *catalog* only when it does not name its own style. A
-        lookup fault keeps the stored style rather than clearing it: an unknown
-        genre is not the style-less union radio that clears the register, and the
-        fault never fails a replay the daemon already applied.
+        lookup fault clears the style -- another album may now be playing, and an
+        unknown genre must suppress the re-pool hint rather than name a stale one
+        -- traces ``style=unknown``, and re-raises so the caller can report that
+        no hint will follow without failing a replay the daemon already applied.
         """
         if not outcome.applied:
             return
         try:
             self.selected(request.resolved_style(catalog))
         except _DAEMON_ERRORS as exc:
-            self._trace.record(f"music play: genre lookup failed, style kept: {exc}")
+            self._style = None
+            self._trace.record(f"music play style=unknown fault={exc}")
+            raise
         self._record(
             "music play", style=self._style, vibe=request.vibe, name=request.name
         )
@@ -186,9 +189,8 @@ class VibeCommand:
     def apply(self, mood: str | None, tags: str | None, mode: str | None) -> str:
         """Return the JSON reply for the vibe change: updates plus an optional hint."""
         try:
-            updates = self._session.change_vibe(
-                VibeChange(mood=mood, tags=tags, mode=mode)
-            )
+            change = VibeChange(mood=mood, tags=tags, mode=mode)
+            updates = self._session.change_vibe(change)
         except ValueError:
             return _error(f"Invalid mode '{mode}'. Use auto/manual/off.")
         if not updates:
@@ -213,8 +215,7 @@ class VibeCommand:
         style, vibe = self._pref.style, self._session.vibe
         hint = None if status is None else MusicHint.for_status(status, vibe, style)
         if hint is not None:
-            payload["music"] = hint.music_state()
-            payload["music_hint"] = hint.directive
+            payload |= {"music": hint.music_state(), "music_hint": hint.directive}
         # music_playing is a truthful tri-state: "unknown" when the status read
         # failed (never a false "false" masking a daemon outage as music-off), else
         # the audible gate; hint_emitted stays false unless a known style is playing.
