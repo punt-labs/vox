@@ -40,6 +40,7 @@ class FakeProgramGateway:
     __slots__ = (
         "_applied",
         "_catalog",
+        "_catalog_error",
         "_reason",
         "_select_error",
         "_status",
@@ -56,6 +57,9 @@ class FakeProgramGateway:
     # When set, :meth:`status` raises it -- an unreachable daemon, the fault a
     # status surface must report rather than swallow.
     _status_error: str | None
+    # When set, :meth:`catalog` raises it -- an unreachable daemon, so a surface
+    # can prove a failed lookup is told apart from a genuine answer.
+    _catalog_error: str | None
     calls: list[GatewayCall]
 
     def __new__(
@@ -67,6 +71,7 @@ class FakeProgramGateway:
         reason: str | None = None,
         select_error: str | None = None,
         status_error: str | None = None,
+        catalog_error: str | None = None,
     ) -> Self:
         self = super().__new__(cls)
         self._status = status if status is not None else ProgramStatus.idle()
@@ -75,6 +80,7 @@ class FakeProgramGateway:
         self._reason = reason
         self._select_error = select_error
         self._status_error = status_error
+        self._catalog_error = catalog_error
         self.calls = []
         return self
 
@@ -134,6 +140,8 @@ class FakeProgramGateway:
 
     def catalog(self) -> tuple[ProgramSummary, ...]:
         self.calls.append(GatewayCall("catalog"))
+        if self._catalog_error is not None:
+            raise VoxdProtocolError(self._catalog_error)
         return self._catalog
 
     def verbs(self) -> list[str]:

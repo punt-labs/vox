@@ -206,33 +206,18 @@ class MusicTool:
         request = SelectionRequest(
             style=args.style, vibe=args.vibe, name=args.name, id=args.album_id
         )
-        vibe, name = request.vibe, request.name
         gateway = self._program_factory()
         try:
             outcome = gateway.select(request)
         except (ValueError, *DAEMON_ERRORS) as exc:  # bad id / no match, or fault
             if request.is_empty:
-                return self._no_history(str(exc), gateway)
+                return self._no_history(str(exc))
             return MusicFault.of(exc)
-        style = self._repool_style(request) if outcome.applied else None
-        self._pref_provider().confirm_selected(outcome, style, vibe, name)
-        message = f"♪ {outcome.display(self._marquee.replay(name))}"
+        self._pref_provider().confirm_selected(outcome, request, gateway.catalog)
+        message = f"♪ {outcome.display(self._marquee.replay(request.name))}"
         return json.dumps({"message": message, "applied": outcome.applied})
 
-    def _repool_style(self, request: SelectionRequest) -> str | None:
-        """Name an applied replay's re-pool genre from the live catalog.
-
-        ``None`` means the genre is unknown: a catalog fault never fails the
-        applied replay, and it is logged so the dropped style is traceable.
-        """
-        try:
-            return request.resolved_style(self._program_factory().catalog())
-        except DAEMON_ERRORS as exc:
-            logger.warning("music play: re-pool genre lookup failed: %s", exc)
-            return None
-
-    @staticmethod
-    def _no_history(message: str, gateway: ProgramGateway) -> str:
+    def _no_history(self, message: str) -> str:
         """Return the no-history reject with the saved-album list appended.
 
         A bare ``play`` over a fresh daemon has no album to repeat: the daemon's
@@ -241,7 +226,7 @@ class MusicTool:
         missing history) drops it, so the caller still sees the original reject.
         """
         try:
-            summaries = gateway.catalog()
+            summaries = self._program_factory().catalog()
         except DAEMON_ERRORS:
             return MusicFault.rejecting(message)
         return MusicFault.rejecting(SavedAlbums(summaries).appended_to(message))

@@ -90,6 +90,7 @@ def _tool(
     program: FakeProgramGateway | None = None,
     catalog: _FakeCatalog | None = None,
     session: _FakeSession | None = None,
+    pref: MusicPreference | None = None,
 ) -> MusicTool:
     prog = program if program is not None else FakeProgramGateway()
     cat = catalog if catalog is not None else _FakeCatalog()
@@ -98,7 +99,7 @@ def _tool(
         lambda: prog,
         cast("Callable[[], CatalogGateway]", lambda: cat),
         cast("Callable[[], MusicSession]", lambda: ses),
-        MusicPreference,
+        (lambda: pref) if pref is not None else MusicPreference,
     )
 
 
@@ -231,6 +232,54 @@ def test_play_no_argument_without_history_errors_and_lists() -> None:
     assert "no album played yet" in result["error"]
     assert "a3f1c9" in result["error"]  # the saved-album list is included
     assert program.verbs() == ["select", "catalog"]  # never a play of album #1
+
+
+def test_play_named_style_never_reads_the_catalog() -> None:
+    """A style named with no id needs no lookup: the catalog is not fetched."""
+    program = FakeProgramGateway(catalog_error="catalog down")
+    pref = MusicPreference("techno")
+
+    result = json.loads(
+        _tool(program=program, pref=pref).dispatch("play", style="klezmer")
+    )
+
+    assert result["applied"] is True
+    assert program.verbs() == ["select"]
+    assert pref.style == "klezmer"
+
+
+def test_play_lookup_failure_keeps_the_stored_style() -> None:
+    """A failed genre lookup is unknown, not a union: the register is untouched."""
+    program = FakeProgramGateway(catalog_error="catalog down")
+    pref = MusicPreference("techno")
+
+    result = json.loads(
+        _tool(program=program, pref=pref).dispatch("play", album_id="a3f1c9")
+    )
+
+    assert result["applied"] is True
+    assert program.verbs() == ["select", "catalog"]
+    assert pref.style == "techno"
+
+
+def test_play_spanning_several_genres_clears_the_stored_style() -> None:
+    """A replay whose matches span two genres has no single style: cleared."""
+    program = FakeProgramGateway(
+        catalog=(
+            ProgramSummary(
+                id="a1", style="trance", vibe="calm", format="music", ready=3
+            ),
+            ProgramSummary(
+                id="a2", style="techno", vibe="calm", format="music", ready=3
+            ),
+        )
+    )
+    pref = MusicPreference("techno")
+
+    result = json.loads(_tool(program=program, pref=pref).dispatch("play", vibe="calm"))
+
+    assert result["applied"] is True
+    assert pref.style is None
 
 
 def test_next_routes_to_program_advance() -> None:

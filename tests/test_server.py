@@ -1662,8 +1662,9 @@ class TestMusicPlayTool:
 
         Naming the genre for the re-pool hint is a best-effort follow-up to a
         replay that has already applied; a daemon fault resolving it must not
-        turn that success into a reported error. The style is left unknown (the
-        hint is simply omitted), and no exception escapes.
+        turn that success into a reported error. A failed lookup says nothing
+        about the genre, so the stored style is kept rather than cleared as a
+        style-less union would be, and no exception escapes.
         """
         import punt_vox.server as srv
 
@@ -1677,7 +1678,7 @@ class TestMusicPlayTool:
 
         assert "error" not in result
         assert result["applied"] is True
-        assert srv._music_pref.style is None
+        assert srv._music_pref.style == "flamenco"
 
 
 class TestMusicListTool:

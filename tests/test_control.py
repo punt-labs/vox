@@ -22,21 +22,24 @@ class TestResolvedStyle:
         # bounded the same way so it matches its album instead of clearing.
         catalog = [_album("trance", "calm focus")]
         request = SelectionRequest(vibe="calm   focus!!")
-        assert request.resolved_style(catalog) == "trance"
+        assert request.resolved_style(lambda: catalog) == "trance"
 
     def test_nonmatching_vibe_returns_none(self) -> None:
         catalog = [_album("trance", "calm focus")]
         request = SelectionRequest(vibe="anxious energy")
-        assert request.resolved_style(catalog) is None
+        assert request.resolved_style(lambda: catalog) is None
 
     def test_id_lookup_ignores_the_vibe_axis(self) -> None:
         catalog = [_album("trance", "calm focus", album_id="a1")]
         request = SelectionRequest(id="a1", vibe="anything")
-        assert request.resolved_style(catalog) == "trance"
+        assert request.resolved_style(lambda: catalog) == "trance"
 
     def test_explicit_style_short_circuits_the_catalog(self) -> None:
+        def unreachable() -> list[ProgramSummary]:
+            raise AssertionError("a named style must not fetch the catalog")
+
         request = SelectionRequest(style="techno", vibe="wired")
-        assert request.resolved_style([]) == "techno"
+        assert request.resolved_style(unreachable) == "techno"
 
     def test_curated_name_in_the_id_slot_resolves_its_style(self) -> None:
         # The positional play path can carry a curated NAME in the id slot. That
@@ -44,16 +47,16 @@ class TestResolvedStyle:
         # clear the register as a style-less union radio would.
         catalog = [_album("trance", "calm", album_id="a1", name="focus-beats")]
         request = SelectionRequest(id="focus-beats")
-        assert request.resolved_style(catalog) == "trance"
+        assert request.resolved_style(lambda: catalog) == "trance"
 
     def test_id_in_the_id_slot_still_resolves_its_style(self) -> None:
         catalog = [_album("techno", "wired", album_id="a1", name="focus-beats")]
         request = SelectionRequest(id="a1")
-        assert request.resolved_style(catalog) == "techno"
+        assert request.resolved_style(lambda: catalog) == "techno"
 
     def test_unknown_specific_ref_clears_to_none(self) -> None:
         # A ref matching no album (neither id nor name) has no album to name: None,
         # so the caller clears rather than naming a wrong genre.
         catalog = [_album("trance", "calm", album_id="a1", name="focus-beats")]
         request = SelectionRequest(id="does-not-exist")
-        assert request.resolved_style(catalog) is None
+        assert request.resolved_style(lambda: catalog) is None
