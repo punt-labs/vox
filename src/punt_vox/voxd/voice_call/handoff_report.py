@@ -41,6 +41,8 @@ class HandoffReport:
         """Return each answer with the ask and options copied from the brief."""
         found: list[dict[str, object]] = []
         for note in self._of(NoteKind.ANSWER):
+            if note not in self._latest_per_question:
+                continue
             question = self._brief.question(str(note.fields.question))
             found.append(
                 {
@@ -69,12 +71,13 @@ class HandoffReport:
 
     def unresolved(self, *, sealed: bool) -> list[dict[str, object]]:
         """Return the postponed and open points, and once sealed the undiscussed."""
-        answered = {n.fields.question for n in self._of(NoteKind.ANSWER)}
-        # A question answered after it was deferred is no longer open.
+        # A question's latest answer or deferral decides: one answered after it
+        # was deferred is no longer open, one deferred after it was answered no
+        # longer has an answer to apply.
         items: list[dict[str, object]] = [
             self._open(note)
             for note in self._of(NoteKind.OPEN)
-            if note.fields.question not in answered
+            if note.fields.question is None or note in self._latest_per_question
         ]
         if sealed:
             for question_id in self.unanswered():
@@ -87,6 +90,17 @@ class HandoffReport:
                     }
                 )
         return items
+
+    @property
+    def _latest_per_question(self) -> tuple[HandoffNote, ...]:
+        """Return the answers and deferrals that are the last word on a question."""
+        latest = {
+            n.fields.question: n
+            for n in self._notes
+            if n.fields.question is not None
+            and n.fields.kind in {NoteKind.ANSWER, NoteKind.OPEN}
+        }
+        return tuple(latest.values())
 
     def _open(self, note: HandoffNote) -> dict[str, object]:
         if note.fields.question is None:

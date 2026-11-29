@@ -685,3 +685,38 @@ def test_a_deferral_of_a_question_nobody_answered_still_stands(
     _answer(handoff, "db", "A")
     handoff.seal(_ENDED_BY_AGENT)
     assert [u["why"] for u in _list(handoff, "unresolved")] == ["deferred"]
+
+
+def _latest_wins(tmp_path: Path, first: NoteKind, then: NoteKind) -> Handoff:
+    handoff = _handoff(tmp_path)
+    for kind in (first, then):
+        if kind is NoteKind.ANSWER:
+            _answer(handoff, "retry")
+        else:
+            handoff.record(_note(NoteKind.OPEN, "later", question="retry"))
+    _answer(handoff, "db", "A")
+    handoff.seal(_ENDED_BY_AGENT)
+    return handoff
+
+
+def test_a_deferral_after_an_answer_reports_the_deferral_not_the_answer(
+    tmp_path: Path,
+) -> None:
+    handoff = _latest_wins(tmp_path, NoteKind.ANSWER, NoteKind.OPEN)
+    for wire in (handoff.wire(), HandoffFile.read(tmp_path, "c" * 32)):
+        answers = cast("list[dict[str, str]]", wire["answers"])
+        unresolved = cast("list[dict[str, str]]", wire["unresolved"])
+        assert [a["question"] for a in answers] == ["db"]
+        assert [(u["question"], u["why"]) for u in unresolved] == [
+            ("retry", "deferred")
+        ]
+
+
+def test_an_answer_after_a_deferral_reports_the_answer_and_no_deferral(
+    tmp_path: Path,
+) -> None:
+    handoff = _latest_wins(tmp_path, NoteKind.OPEN, NoteKind.ANSWER)
+    for wire in (handoff.wire(), HandoffFile.read(tmp_path, "c" * 32)):
+        answers = cast("list[dict[str, str]]", wire["answers"])
+        assert [a["question"] for a in answers] == ["retry", "db"]
+        assert wire["unresolved"] == []
