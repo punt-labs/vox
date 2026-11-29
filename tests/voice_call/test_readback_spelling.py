@@ -57,7 +57,7 @@ def test_sentence_punctuation_stays_as_it_is() -> None:
     assert ReadBackSpelling.of("Yes, that works. Really? Fine!") == (
         "Yes, that works. Really? Fine!"
     )
-    assert ReadBackSpelling.of("wait... ok") == "wait... ok"
+    assert ReadBackSpelling.of("wait... ok") != "wait... ok"
 
 
 def test_the_spelled_forms_that_differ_in_meaning_are_pairwise_different() -> None:
@@ -104,3 +104,44 @@ def test_the_real_calls_question_is_spelled_so_the_agents_words_match() -> None:
         'go in now, the way Devin suggests, with a failing test first?".'
     )
     assert 'question "Thread one: should the stale' in spelled
+
+
+@pytest.mark.parametrize(
+    ("text", "spelled"),
+    [
+        ("rm -rf .", "rm dash rf dot"),
+        ("cd ../", "cd dot dot slash"),
+        ("cd ./", "cd dot slash"),
+        ("a..b", "a dot dot b"),
+        ("a.b", "a dot b"),
+        ("wait... ok", "wait dot dot dot ok"),
+        ("what?!", "what question mark exclamation mark"),
+        ("so,, then", "so comma comma then"),
+        ("v1.2", "v one point two"),
+        ("v12", "v twelve"),
+        ("go .", "go dot"),
+        ("(see this.)", "left parenthesis see this dot right parenthesis"),
+    ],
+)
+def test_a_stop_that_carries_meaning_is_named(text: str, spelled: str) -> None:
+    assert " ".join(_words(text)) == spelled
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Yes. That works.",
+        "Really?",
+        "First, second; third: done!",
+        'He said "stop." Then left.',
+        "ok.",
+    ],
+)
+def test_a_single_sentence_ending_stop_is_left_as_punctuation(text: str) -> None:
+    assert ReadBackSpelling.of(text) == text
+
+
+def test_stops_that_differ_in_meaning_spell_to_different_words() -> None:
+    inputs = ["../", "./", "rm -rf .", "rm -rf", "a..b", "a.b", "v1.2", "v12", "a b"]
+    spelled = {_words(text) for text in inputs}
+    assert len(spelled) == len(inputs)

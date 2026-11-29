@@ -200,14 +200,31 @@ def test_a_leading_mood_tag_on_the_agents_reply_still_matches() -> None:
     assert SpokenWords.contains(said, meant)
 
 
-def test_the_old_doubled_stop_readback_goes_through_the_gate_and_is_accepted() -> None:
+def test_an_accidental_doubled_stop_is_named_so_the_agents_single_stop_is_refused() -> (
+    None
+):
+    """The daemon no longer doubles a stop; if one did, it carries meaning, so it is
+    spelled ("dot dot") and an agent that reads a single stop does not confirm it."""
     gate = ConfirmationGate(_tainted())
-    old = ReadBackSpelling.of(_OLD_DAEMON)  # The doubled stop, with digits spelled.
+    old = ReadBackSpelling.of(_OLD_DAEMON)
+    assert "dot dot" in old
     substance = old.removesuffix(" Say yes to record it.")
     assert gate.check("note-key", old, substance) is not None
-    gate.agent_spoke(_SPOKEN, "r13")  # What the real agent said, single stops.
+    gate.agent_spoke(_SPOKEN, "r13")
     gate.heard("Yes.")
-    assert gate.check("note-key", old, substance) is None
+    assert gate.check("note-key", old, substance) is not None
+
+
+def test_the_current_single_stop_readback_goes_through_the_gate_and_is_accepted() -> (
+    None
+):
+    gate = ConfirmationGate(_tainted())
+    current = ReadBackSpelling.of(_SUBSTANCE + " Say yes to record it.")
+    substance = ReadBackSpelling.of(_SUBSTANCE)
+    assert gate.check("note-key", current, substance) is not None
+    gate.agent_spoke(_SPOKEN, "r13")
+    gate.heard("Yes.")
+    assert gate.check("note-key", current, substance) is None
 
 
 def test_the_doubled_stop_does_not_help_a_reply_that_leaves_words_out() -> None:

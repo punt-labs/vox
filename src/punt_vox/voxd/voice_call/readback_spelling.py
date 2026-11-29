@@ -82,11 +82,14 @@ _BEFORE_STOP: Final = re.compile(r"\s+([.,;:!?]+)(?=[\s\"']|$)")
 _QUOTES: Final = "'\"" + "".join(
     chr(c) for c in (0x2018, 0x2019, 0x201C, 0x201D, 0xAB, 0xBB)
 )
-# A stop at the end of a clause (before a space, the end, a closing quote or the
-# next stop) is punctuation; one that sits between characters is named.
+# A stop is silent punctuation only when it is ONE sentence-ending mark, right
+# after a word or number and before whitespace, a closing quote or the end. Any
+# other stop (in a run, beside another stop, alone, or between characters, as in
+# "../", "rm -rf ." or "a..b") carries meaning and is named.
 _TOKEN: Final = re.compile(
     r"(?P<number>\d+(?:[.,]\d+)*)"
-    rf"|(?P<stops>[.,;:!?]+(?=[{_QUOTES}]*(?:\s|$|[.,;:!?])))"
+    rf"|(?P<stops>(?<=[^\s.,;:!?])[.,;:!?]"
+    rf"(?=[{_QUOTES}]*(?:\s|$)|[{_QUOTES}]+[.,;:!?](?:\s|$)))"
     r"|(?P<one>.)",
     re.DOTALL,
 )
