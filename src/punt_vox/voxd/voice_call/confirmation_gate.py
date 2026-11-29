@@ -226,8 +226,7 @@ class ConfirmationGate:
                 self._declined(target.key)
 
     def _hold(self, key: str, readback: str, substance: str) -> None:
-        """Hold the request, newest last; a request already held for the same
-        read-back keeps its evidence."""
+        """Hold the request, newest last; the same read-back keeps its evidence."""
         pending = self._pending.pop(key, None)
         if self._needs_new_readback(pending, readback):
             pending = _Pending(key, readback, substance)
