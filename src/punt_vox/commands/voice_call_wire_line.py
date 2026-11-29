@@ -28,3 +28,15 @@ class WireLine:
             " " if unicodedata.category(c) in _BREAKING else c for c in str(value)
         )
         return " ".join("".join(cleaned).split())
+
+    @staticmethod
+    def path(value: object) -> str:
+        """Return a file path as printed: spaces kept, breaks and controls marked.
+
+        Collapsing whitespace would turn ``my  dir`` into ``my dir``, a path
+        that no longer opens; a line break or terminal control is replaced
+        by ``?`` so it can neither start a line nor move the cursor.
+        """
+        return "".join(
+            "?" if unicodedata.category(c) in _BREAKING else c for c in str(value)
+        )

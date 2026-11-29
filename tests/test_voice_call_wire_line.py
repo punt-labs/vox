@@ -18,3 +18,12 @@ def test_runs_of_whitespace_collapse_and_the_ends_are_trimmed() -> None:
 
 def test_a_value_that_is_not_text_is_printed_as_text() -> None:
     assert WireLine.of(None) == "None"
+
+
+def test_a_path_keeps_every_space() -> None:
+    assert WireLine.path("/tmp/a  b /c") == "/tmp/a  b /c"
+
+
+@pytest.mark.parametrize("breaker", ["\n", "\r", "\x1b", chr(0x2028), chr(0x2029)])
+def test_a_path_neutralizes_a_break_or_control(breaker: str) -> None:
+    assert WireLine.path(f"/tmp/a{breaker}b") == "/tmp/a?b"

@@ -3505,3 +3505,6 @@
 {"ts":"2026-11-29T15:30:04Z","commit":"28ef3658","source":null,"files_scored":676,"files_improved":0,"files_regressed":1,"verdict":"fail","deltas":{},"removed":[]}
 {"ts":"2026-11-29T15:30:13Z","commit":"28ef3658","source":null,"files_scored":1,"files_improved":0,"files_regressed":1,"verdict":"rebaseline-files","reason":"the briefed prompt waits for the person's answer before ending the call: the added sentences are the fix","deltas":{"src/punt_vox/voxd/voice_call/seed_text.py":{"module_size":[101.0,103.0]}},"removed":[],"improved":{}}
 {"ts":"2026-11-29T15:30:16Z","commit":"28ef3658","source":null,"files_scored":676,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{},"removed":[]}
+{"ts":"2026-11-29T15:30:42Z","commit":"98cea1c0","source":null,"files_scored":676,"files_improved":0,"files_regressed":1,"verdict":"fail","deltas":{},"removed":[]}
+{"ts":"2026-11-29T15:30:49Z","commit":"98cea1c0","source":null,"files_scored":1,"files_improved":0,"files_regressed":1,"verdict":"rebaseline-files","reason":"a path rendering that keeps spaces is the fix: WireLine.path","deltas":{"src/punt_vox/commands/voice_call_wire_line.py":{"module_size":[14.0,19.0]}},"removed":[],"improved":{}}
+{"ts":"2026-11-29T15:30:51Z","commit":"98cea1c0","source":null,"files_scored":676,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{},"removed":[]}

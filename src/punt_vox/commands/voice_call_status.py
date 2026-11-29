@@ -120,7 +120,7 @@ class CallStatusView:
         if error := self._status.get("error"):
             lines.append(f"error: {WireLine.of(error)}")
         if self.trace:
-            lines.append(f"trace: {WireLine.of(self.trace)}")
+            lines.append(f"trace: {WireLine.path(self.trace)}")
         if (handoff := self.handoff) is not None:
             lines.extend(handoff.lines(self.call_id, running=self.running))
         return lines
