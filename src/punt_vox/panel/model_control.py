@@ -38,8 +38,10 @@ class ModelControl:
 
     def to_dict(self, *, element_id: str) -> dict[str, object]:
         """Return the combo's wire dict; a modelless provider renders inert."""
-        return self._choices().to_combo(
-            element_id=element_id, label="Model", topic=PanelTopic.MODEL.value
+        return dict(
+            self._choices().to_combo(
+                element_id=element_id, label="Model", topic=PanelTopic.MODEL.value
+            )
         )
 
     def model_for_index(self, index: int) -> str:

@@ -11,6 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final, final
 
+from punt_vox.panel.combo_types import ComboWire
+
 __all__ = ["ChoiceList"]
 
 _UNCHOSEN_ITEM: Final = "(none)"
@@ -62,9 +64,9 @@ class ChoiceList:
             return 0
         return self.items.index(self.current) + 1
 
-    def to_combo(self, *, element_id: str, label: str, topic: str) -> dict[str, object]:
+    def to_combo(self, *, element_id: str, label: str, topic: str) -> ComboWire:
         """Serialize a labeled combo; an empty list has no change handler."""
-        combo: dict[str, object] = {
+        combo: ComboWire = {
             "kind": "combo",
             "id": element_id,
             "label": label,

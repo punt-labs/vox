@@ -39,8 +39,10 @@ class ProviderControl:
 
     def to_dict(self) -> dict[str, object]:
         """Return the combo's wire dict, selected at ``current``'s entry."""
-        return self._choices().to_combo(
-            element_id=_COMBO_ID, label="Provider", topic=PanelTopic.PROVIDER.value
+        return dict(
+            self._choices().to_combo(
+                element_id=_COMBO_ID, label="Provider", topic=PanelTopic.PROVIDER.value
+            )
         )
 
     def provider_for_index(self, index: int) -> str:

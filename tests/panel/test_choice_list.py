@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from typing import assert_type, get_type_hints, is_typeddict
+
 import pytest
 
 from punt_vox.panel.choice_list import ChoiceList
+from punt_vox.panel.combo_types import ComboHandler
 
 _ITEMS = ("alpha", "beta", "gamma")
 
@@ -42,6 +45,22 @@ class TestToCombo:
             "items": ["(nothing)"],
             "selected": 0,
         }
+
+    def test_combo_payload_has_a_typed_schema(self) -> None:
+        """``to_combo`` returns a ``TypedDict``, so every key has a checked type.
+
+        The ``assert_type`` lines are checked by mypy and pyright under
+        ``make type``: a plain ``dict[str, object]`` types every value as
+        ``object`` and fails them. ``handlers`` may be absent (an inert
+        combo omits it), so it is read with ``get``.
+        """
+        combo = _choices("beta").to_combo(
+            element_id="combo.rev", label="Choice", topic="on-choice"
+        )
+        assert is_typeddict(get_type_hints(ChoiceList.to_combo)["return"])
+        assert_type(combo["items"], list[str])
+        assert_type(combo["selected"], int)
+        assert_type(combo.get("handlers"), list[ComboHandler] | None)
 
 
 class TestSomethingChosen:
