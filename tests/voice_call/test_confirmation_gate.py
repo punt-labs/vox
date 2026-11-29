@@ -349,3 +349,18 @@ def test_every_reply_that_read_it_back_must_be_cut_before_the_request_is_unheard
     again = gate.check(_KEY, _READBACK)
     assert again is not None
     assert json.loads(again)["status"] == "awaiting_confirmation"
+
+
+def test_a_correction_after_the_reply_left_the_speech_history_still_withdraws_it() -> (
+    None
+):
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke(_READBACK, "r1")  # The only read-back.
+    for n in range(12):  # Far more replies than the history keeps.
+        gate.agent_spoke(f"Reply number {n} while waiting.", f"filler{n}")
+    gate.agent_corrected("Start a worker in", "r1")  # r1 is long evicted.
+    gate.heard("yes")
+    again = gate.check(_KEY, _READBACK)
+    assert again is not None
+    assert json.loads(again)["status"] == "awaiting_confirmation"
