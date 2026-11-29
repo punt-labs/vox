@@ -49,6 +49,8 @@ from punt_vox.enablement_state import (
 )
 from punt_vox.gitignore_entry import VoxGitignore
 from punt_vox.guide_stamp import GuideStamp
+from punt_vox.ignore_text import IgnoreText
+from punt_vox.regular_text_file import RegularTextFile
 from punt_vox.server import mcp
 from punt_vox.server_enablement import EnablementTool
 from punt_vox.settings_registration import SettingsRegistration
@@ -290,6 +292,77 @@ class TestExcludeWrite:
         assert exclude.stat().st_mode & 0o777 == mode
         assert "CLAUDE.local.md" in exclude.read_text(encoding="utf-8")
 
+    def test_a_read_only_file_lacking_the_rules_gains_them_and_stays_read_only(
+        self, tmp_path: Path, exclude: Path
+    ) -> None:
+        exclude.parent.mkdir()
+        exclude.write_text("*.log\n", encoding="utf-8")
+        exclude.chmod(0o444)
+        self._add_rules(tmp_path)
+        assert exclude.stat().st_mode & 0o777 == 0o444
+        rules = exclude.read_text(encoding="utf-8").splitlines()
+        assert rules[0] == "*.log"
+        assert "CLAUDE.local.md" in rules
+
+    def test_a_link_planted_after_the_file_was_read_is_never_written_through(
+        self, tmp_path: Path, exclude: Path
+    ) -> None:
+        """The refusal holds through the write, not only at the first check."""
+        outside = tmp_path / "outside.txt"
+        outside.write_text("not vox's file\n", encoding="utf-8")
+        exclude.parent.mkdir()
+        exclude.write_text("*.log\n", encoding="utf-8")
+        with_rules = IgnoreText.with_rules
+
+        def plant_then_merge(text: IgnoreText, rules: tuple[str, ...]) -> str:
+            exclude.unlink()
+            exclude.symlink_to(outside)
+            return with_rules(text, rules)
+
+        with (
+            patch.object(IgnoreText, "with_rules", plant_then_merge),
+            pytest.raises(ValueError, match="symlink") as refusal,
+        ):
+            self._add_rules(tmp_path)
+
+        assert outside.read_text(encoding="utf-8") == "not vox's file\n"
+        assert str(exclude) in str(refusal.value)
+
+    def test_a_link_planted_before_the_file_is_opened_is_never_read_or_created(
+        self, tmp_path: Path, exclude: Path
+    ) -> None:
+        """A dangling link is not followed to create its target either."""
+        outside = tmp_path / "not-yet-there.txt"
+        for_exclude = VoxGitignore.for_exclude
+
+        def plant_then_open(path: Path) -> VoxGitignore:
+            path.parent.mkdir(exist_ok=True)
+            path.unlink(missing_ok=True)
+            path.symlink_to(outside)
+            return for_exclude(path)
+
+        with (
+            patch.object(VoxGitignore, "for_exclude", plant_then_open),
+            pytest.raises(ValueError, match="symlink"),
+        ):
+            self._add_rules(tmp_path)
+
+        assert not outside.exists()
+
+    def test_an_unwritable_info_directory_is_reported_as_the_action_that_failed(
+        self, tmp_path: Path, exclude: Path
+    ) -> None:
+        exclude.parent.mkdir()
+        exclude.parent.chmod(0o555)
+        try:
+            with pytest.raises(ValueError, match="cannot add ignore rules") as refusal:
+                self._add_rules(tmp_path)
+        finally:
+            exclude.parent.chmod(0o755)
+        assert not isinstance(refusal.value, OSError)
+        assert str(exclude) in str(refusal.value)
+        assert "Permission denied" in str(refusal.value)
+
     def test_a_rule_another_writer_adds_mid_write_is_not_lost(
         self, tmp_path: Path, exclude: Path
     ) -> None:
@@ -305,23 +378,20 @@ class TestExcludeWrite:
         has_read = threading.Event()
         may_replace = threading.Event()
         held: list[str] = []
-        replace = AtomicFile.replace
+        replace = RegularTextFile.replace
 
-        def held_replace(
-            file: AtomicFile, text: str, *, mode: int | None = None
-        ) -> None:
-            if not held:
-                held.append(text)
-                has_read.set()
-                may_replace.wait(5)
-            replace(file, text, mode=mode)
+        def held_replace(file: RegularTextFile, text: str) -> None:
+            held.append(text)
+            has_read.set()
+            may_replace.wait(5)
+            replace(file, text)
 
         def add_another_rule() -> None:
             with SiblingLock(exclude).held():
                 file = AtomicFile(exclude)
                 file.replace(f"{file.read()}*.other\n")
 
-        with patch.object(AtomicFile, "replace", held_replace):
+        with patch.object(RegularTextFile, "replace", held_replace):
             vox = threading.Thread(target=self._add_rules, args=(tmp_path,))
             vox.start()
             assert has_read.wait(5)

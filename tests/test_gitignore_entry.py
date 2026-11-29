@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from unittest.mock import patch
 
 import pytest
 
 from punt_vox.gitignore_entry import VoxGitignore
+from punt_vox.ignore_text import IgnoreText
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -104,3 +106,35 @@ def test_for_exclude_adds_the_rules_to_that_file_under_its_sibling_lock(
     assert (exclude.parent / ".exclude.punt-import.lock").is_file()
     assert VoxGitignore.for_exclude(exclude).ensure() is False
     assert not _host(tmp_path).exists()
+
+
+def test_ensure_never_writes_through_a_link_planted_after_the_read(
+    tmp_path: Path,
+) -> None:
+    outside = tmp_path / "outside.txt"
+    outside.write_text("not vox's file\n")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _host(repo).write_text("dist/\n")
+    with_rules = IgnoreText.with_rules
+
+    def plant_then_merge(text: IgnoreText, rules: tuple[str, ...]) -> str:
+        _host(repo).unlink()
+        _host(repo).symlink_to(outside)
+        return with_rules(text, rules)
+
+    with (
+        patch.object(IgnoreText, "with_rules", plant_then_merge),
+        pytest.raises(ValueError, match="symlink"),
+    ):
+        VoxGitignore(repo).ensure()
+
+    assert outside.read_text() == "not vox's file\n"
+
+
+def test_ensure_keeps_a_read_only_hosts_mode(tmp_path: Path) -> None:
+    _host(tmp_path).write_text("dist/\n")
+    _host(tmp_path).chmod(0o444)
+    assert VoxGitignore(tmp_path).ensure() is True
+    assert _host(tmp_path).stat().st_mode & 0o777 == 0o444
+    assert _ENTRY in _host(tmp_path).read_text().splitlines()

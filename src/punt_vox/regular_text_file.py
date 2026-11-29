@@ -1,0 +1,106 @@
+"""A text file vox creates, reads and replaces only as a regular file."""
+
+from __future__ import annotations
+
+import contextlib
+import errno
+import os
+import stat
+import tempfile
+from pathlib import Path
+from typing import Self, final
+
+__all__ = ["RegularTextFile"]
+
+_CREATE = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+_READ = os.O_RDONLY | os.O_NOFOLLOW
+
+
+@final
+class RegularTextFile:
+    """A file that must stay where it is: never a symlink, never a link's target.
+
+    A git ignore file belongs to the repository that holds it.  A symlink at
+    its path would send vox's read or write to a file somewhere else, so every
+    step here refuses one, and no step can be led through one planted between
+    two others: the opens do not follow links, and the replace renames over
+    the path itself.
+    """
+
+    __slots__ = ("_path",)
+
+    _path: Path
+
+    def __new__(cls, path: Path) -> Self:
+        """Bind the file's own *path*."""
+        self = super().__new__(cls)
+        self._path = path
+        return self
+
+    @property
+    def path(self) -> Path:
+        """The path the file is created, read and replaced at."""
+        return self._path
+
+    def read(self) -> str:
+        """Return the file's text verbatim, creating the file when it is missing.
+
+        A new file gets the mode the umask gives any new file.  An existing
+        one, read-only or not, is opened for reading and otherwise left alone.
+
+        Raises:
+            ValueError: A symlink is at the path.
+            UnicodeDecodeError: The file is not UTF-8 text.  The reason names
+                the file, which the codec's own message omits.
+        """
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        # An exclusive create never follows a link, dangling or not.
+        with contextlib.suppress(FileExistsError):
+            os.close(os.open(self._path, _CREATE, 0o666))
+        try:
+            opened = os.open(self._path, _READ)
+        except OSError as exc:
+            if exc.errno != errno.ELOOP:
+                raise
+            raise self._is_a_symlink() from exc
+        try:
+            with os.fdopen(opened, encoding="utf-8", newline="") as file:
+                return file.read()
+        except UnicodeDecodeError as exc:
+            reason = f"{exc.reason}; {self._path} is not valid UTF-8"
+            raise UnicodeDecodeError(
+                exc.encoding, exc.object, exc.start, exc.end, reason
+            ) from exc
+
+    def replace(self, text: str) -> None:
+        """Replace the file's text atomically, keeping its mode.
+
+        The text goes to a temporary sibling that is renamed over the path, so
+        an interrupted write leaves the old file whole and a read-only file is
+        replaced without being opened for writing.  The rename lands on the
+        path itself: a link planted there is not written through.
+
+        Raises:
+            ValueError: A symlink is at the path.
+        """
+        found = os.lstat(self._path)
+        if stat.S_ISLNK(found.st_mode):
+            raise self._is_a_symlink()
+        fd, name = tempfile.mkstemp(
+            dir=self._path.parent, prefix=f".{self._path.name}.", suffix=".tmp"
+        )
+        temporary = Path(name)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as file:
+                file.write(text)
+                file.flush()
+                os.fsync(file.fileno())
+            temporary.chmod(stat.S_IMODE(found.st_mode))
+            temporary.replace(self._path)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                temporary.unlink(missing_ok=True)
+            raise
+
+    def _is_a_symlink(self) -> ValueError:
+        return ValueError(f"{self._path} is a symlink; vox won't read or edit it")

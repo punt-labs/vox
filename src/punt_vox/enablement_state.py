@@ -14,7 +14,6 @@ by git, and not be tracked.
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Self, final
@@ -220,35 +219,27 @@ class PersonalTargetGuard:
         """Add the personal-state rules ``<git-dir>/info/exclude`` lacks.
 
         The write takes the file's sibling lock, as the ``.gitignore`` write
-        does, so a rule another writer adds meanwhile is not lost.
+        does, so a rule another writer adds meanwhile is not lost, and the
+        file is only ever touched as a regular file at its own path.
 
         Raises:
-            ValueError: The file is a symlink or is not UTF-8 text, so vox
-                will not edit it.
-        """
-        try:
-            VoxGitignore.for_exclude(self._local_exclude()).ensure()
-        except UnicodeDecodeError as exc:
-            msg = f"cannot add ignore rules: {exc.reason}"
-            raise ValueError(msg) from exc
-
-    def _local_exclude(self) -> Path:
-        """Return the repository's ``info/exclude``, created if it was missing.
-
-        Raises:
-            ValueError: The file is a symlink, so vox will not edit it.
+            ValueError: The rules cannot be added: the file is a symlink, is
+                not UTF-8 text, or cannot be read, locked or replaced.  The
+                message names the file and the reason.
+            TimeoutError: Another process holds the file's lock; retry.
         """
         raw = self._git.output("rev-parse", "--git-path", "info/exclude").strip()
         exclude = self._git.root / raw
-        if exclude.is_symlink():
-            msg = f"cannot add ignore rules: {exclude} is a symlink; vox won't edit it"
-            raise ValueError(msg)
-        # Create a missing file as git would, so the umask decides its mode; the
-        # atomic rewrite then keeps whatever mode the file has.  An existing
-        # file is opened and left exactly as it is.
-        exclude.parent.mkdir(parents=True, exist_ok=True)
-        os.close(os.open(exclude, os.O_CREAT | os.O_WRONLY, 0o666))
-        return exclude
+        try:
+            VoxGitignore.for_exclude(exclude).ensure()
+        except TimeoutError:
+            raise
+        except UnicodeDecodeError as exc:
+            msg = f"cannot add ignore rules: {exc.reason}"
+            raise ValueError(msg) from exc
+        except (OSError, ValueError) as exc:
+            msg = f"cannot add ignore rules to {exclude}: {exc}"
+            raise ValueError(msg) from exc
 
     @staticmethod
     def _located(path: Path) -> Path:

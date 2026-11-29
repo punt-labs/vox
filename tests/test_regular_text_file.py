@@ -1,0 +1,122 @@
+"""Tests for punt_vox.regular_text_file -- a file never reached through a link."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from punt_vox.regular_text_file import RegularTextFile
+
+
+@pytest.fixture
+def path(tmp_path: Path) -> Path:
+    return tmp_path / "info" / "exclude"
+
+
+@pytest.fixture
+def outside(tmp_path: Path) -> Path:
+    elsewhere = tmp_path / "elsewhere.txt"
+    elsewhere.write_text("theirs\n")
+    return elsewhere
+
+
+class TestRead:
+    def test_returns_the_text_without_newline_translation(self, path: Path) -> None:
+        path.parent.mkdir()
+        path.write_bytes(b"one\r\ntwo\rthree\n")
+        assert RegularTextFile(path).read() == "one\r\ntwo\rthree\n"
+
+    def test_creates_a_missing_file_and_its_directory(self, path: Path) -> None:
+        assert RegularTextFile(path).read() == ""
+        assert path.read_bytes() == b""
+
+    @pytest.fixture
+    def umask(self) -> Iterator[None]:
+        before = os.umask(0o077)
+        try:
+            yield
+        finally:
+            os.umask(before)
+
+    @pytest.mark.usefixtures("umask")
+    def test_a_new_file_gets_the_mode_the_umask_gives(self, path: Path) -> None:
+        RegularTextFile(path).read()
+        assert path.stat().st_mode & 0o777 == 0o600
+
+    def test_reads_a_read_only_file_and_leaves_its_mode(self, path: Path) -> None:
+        path.parent.mkdir()
+        path.write_text("kept\n")
+        path.chmod(0o444)
+        assert RegularTextFile(path).read() == "kept\n"
+        assert path.stat().st_mode & 0o777 == 0o444
+
+    def test_refuses_a_symlink(self, path: Path, outside: Path) -> None:
+        path.parent.mkdir()
+        path.symlink_to(outside)
+        with pytest.raises(ValueError, match="symlink") as refusal:
+            RegularTextFile(path).read()
+        assert str(path) in str(refusal.value)
+
+    def test_never_creates_a_dangling_links_target(
+        self, path: Path, tmp_path: Path
+    ) -> None:
+        target = tmp_path / "not-yet-there.txt"
+        path.parent.mkdir()
+        path.symlink_to(target)
+        with pytest.raises(ValueError, match="symlink"):
+            RegularTextFile(path).read()
+        assert not target.exists()
+
+    def test_names_a_file_that_is_not_utf8(self, path: Path) -> None:
+        path.parent.mkdir()
+        path.write_bytes(b"caf\xe9\n")
+        with pytest.raises(UnicodeDecodeError) as failure:
+            RegularTextFile(path).read()
+        assert str(path) in str(failure.value)
+        assert "not valid UTF-8" in str(failure.value)
+
+
+class TestReplace:
+    def test_replaces_the_text_and_leaves_no_temporary_file(self, path: Path) -> None:
+        file = RegularTextFile(path)
+        file.read()
+        file.replace("new\r\n")
+        assert path.read_bytes() == b"new\r\n"
+        assert [entry.name for entry in path.parent.iterdir()] == ["exclude"]
+
+    @pytest.mark.parametrize("mode", [0o444, 0o600, 0o664])
+    def test_keeps_the_files_mode(self, path: Path, mode: int) -> None:
+        path.parent.mkdir()
+        path.write_text("old\n")
+        path.chmod(mode)
+        RegularTextFile(path).replace("new\n")
+        assert path.read_text() == "new\n"
+        assert path.stat().st_mode & 0o777 == mode
+
+    def test_refuses_a_symlink_and_leaves_its_target(
+        self, path: Path, outside: Path
+    ) -> None:
+        path.parent.mkdir()
+        path.symlink_to(outside)
+        with pytest.raises(ValueError, match="symlink"):
+            RegularTextFile(path).replace("ours\n")
+        assert outside.read_text() == "theirs\n"
+        assert path.is_symlink()
+
+    def test_a_failed_write_leaves_the_old_text_and_no_temporary_file(
+        self, path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        path.parent.mkdir()
+        path.write_text("old\n")
+
+        def full(_fd: int) -> None:
+            raise OSError(28, "No space left on device")
+
+        monkeypatch.setattr("punt_vox.regular_text_file.os.fsync", full)
+        with pytest.raises(OSError, match="No space"):
+            RegularTextFile(path).replace("new\n")
+        assert path.read_text() == "old\n"
+        assert [entry.name for entry in path.parent.iterdir()] == ["exclude"]
