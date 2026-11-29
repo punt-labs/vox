@@ -264,7 +264,12 @@ voxd keeps the notes (`Handoff`, one per call) and returns the note number.
 An unknown question or an option the brief did not offer is refused with the
 valid choices, which the agent speaks, so a mis-heard answer is corrected in
 the conversation and not after it. `note_handoff` is a durable tool, so a
-re-ask after a barge-in replays and never records twice (property H7). On a
+re-ask of the question's current note after a barge-in replays and never
+records twice (property H7). The person's latest word on a question wins: a
+note that answers or postpones it retires the earlier note's replay, so
+sending the earlier words again is a new submission, held for the spoken yes
+and recorded as a new note (an answer sent after a postponement needs no
+`supersedes`, and a postponement sent after an answer postpones it). On a
 call with no brief the tool refuses ("there are no notes to take on this
 call"), the agent is told, and nothing is recorded.
 
@@ -445,7 +450,7 @@ New operations: `StartBriefed` and `StartPlain` (H1), `ReceiveNoteB` (H2, H6),
 | H4 Complete is earned | `complete` means the agent ended the call (C12), every question was answered or deferred, and no note is pending |
 | H5 Partial is stated | any other end of a briefed call, and every failure, is `partial` |
 | H6 Notes survive the cut | sealing keeps every note made while live, and every note still pending, whatever ended the call |
-| H7 Durable once | a re-asked note replays; no second note |
+| H7 Durable once | a re-asked note replays while it is still its question's latest note; no second note. A later answer or deferral of the question retires the replay: the same words sent again are a new note |
 | H8 A sealed handoff stays | only the next `Start` changes it |
 | H9 Acting notes need a yes | on a tainted call an answer, decision or instruction is recorded only after the person's spoken yes; a briefed call is tainted for its whole length |
 

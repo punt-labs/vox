@@ -579,3 +579,24 @@ async def test_a_deferral_replays_while_it_is_the_latest_note_of_its_question(
     assert tools.replayed == 1
     handoff.seal(CallOutcome("ended", None, 0, CallEnd.AGENT))
     assert [u["why"] for u in _unresolved(handoff)].count("deferred") == 1
+
+
+async def test_a_deferral_sent_again_after_an_answer_is_a_new_postponement(
+    tmp_path: Path,
+) -> None:
+    tools, handoff, _ = _briefed(tmp_path)
+    held, _ = await tools.answer("note_handoff", _ANSWER)
+    await _yes(tools, held)
+    await tools.answer("note_handoff", _ANSWER)  # Note 1: db is Postgres.
+    deferral: dict[str, object] = {"kind": "open", "text": "postpone", "question": "db"}
+    first, _ = await tools.answer("note_handoff", deferral)  # Note 2: postponed.
+    assert json.loads(first) == {"status": "recorded", "note": 2}
+    # The person answered again, then postponed again: the latest word wins.
+    held_again, _ = await tools.answer("note_handoff", _ANSWER)
+    await _yes(tools, held_again)
+    await tools.answer("note_handoff", _ANSWER)  # Note 3.
+    again, _ = await tools.answer("note_handoff", deferral)
+    assert json.loads(again) == {"status": "recorded", "note": 4}
+    handoff.seal(CallOutcome("ended", None, 0, CallEnd.AGENT))
+    assert [u["why"] for u in _unresolved(handoff)].count("deferred") == 1
+    assert _answers(handoff) == []
