@@ -113,7 +113,7 @@ dev = [
     "pydoclint==0.12.0",
     "markdown==3.11.3",
     "types-markdown>=3.10,<4",
-    "punt-oo-ratchet==0.4.0",
+    "punt-oo-ratchet==0.6.0",
     "mypy>=1.18.1",
     "pyright>=1.1.400",
     "ruff>=0.13.0",
@@ -132,10 +132,10 @@ docs = [
 
 # Keep this group's pin equal to build-system.requires. The runtime builder
 # seeds the locked backend wheel for offline editable installs.
-handoff-runtime = ["uv_build==0.13.1"]
+handoff-runtime = ["uv_build==0.13.10"]
 
 [build-system]
-requires = ["uv_build==0.13.1"]
+requires = ["uv_build==0.13.10"]
 build-backend = "uv_build"
 
 # The parser distributions share an import namespace; install only the fork.
@@ -230,9 +230,10 @@ ignore = [
 "tests/*" = ["S101", "S105", "S106", "S108", "S603", "S607", "T20", "SLF001", "ARG", "FBT", "PLC0415", "C901"]
 "scripts/*" = ["T20", "S108", "S603", "S607", "PLC0415"]
 "tools/*" = ["T20", "S603", "S607", "C901", "PERF403", "SIM102", "N806", "C420"]
-"typings/*" = ["A002"]
+"typings/*" = ["A002", "N818"]
 "src/punt_vox/__main__.py" = ["T20", "PLC0415", "S603", "C901"]
 "src/punt_vox/doctor.py" = ["PLC0415", "C901"]
+"src/punt_vox/enablement_state.py" = ["S603"]
 "src/punt_vox/doctor_mpv.py" = ["S603"]
 "src/punt_vox/server.py" = ["PLC0415", "C901"]
 "src/punt_vox/voxd/daemon.py" = ["PLC0415"]

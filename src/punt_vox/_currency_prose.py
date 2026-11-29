@@ -6,12 +6,10 @@ import re
 from typing import final
 
 from punt_vox._currency_grammar import UNITS, CurrencyGrammar
-from punt_vox._currency_patterns import CurrencyPatterns
+from punt_vox._currency_suffix import SuffixCurrency
 
 _SYMBOLS = "".join(UNITS)
 _CURRENCY_SYMBOL = re.compile(rf"[{_SYMBOLS}]")
-_SUFFIX_AMOUNT = CurrencyPatterns.suffix_amount(_SYMBOLS)
-_TRAILING_PUNCTUATION = rf"(?:[^\w\s`{_SYMBOLS}]|_)*"
 
 
 @final
@@ -25,38 +23,31 @@ class ProseCurrency:
         *,
         tag: re.Pattern[str] | None,  # Plain prose has no expressive tag boundaries.
     ) -> str:
-        """Join written scales to prefix amounts and move trailing currency signs."""
+        """Move trailing currency signs, then join written scales to amounts."""
         if not _CURRENCY_SYMBOL.search(prose):
             return prose
         tag_pattern = tag.pattern if tag is not None else r"(?!)"
-        prefixed = re.sub(
-            rf"(?P<boundary>(?<!\S)|{tag_pattern}){_SUFFIX_AMOUNT}"
-            rf"(?:(?P<before_tag>{_TRAILING_PUNCTUATION})"
-            rf"(?=(?:{tag_pattern})+(?:\w|[.,]\d))"
-            rf"|(?={_TRAILING_PUNCTUATION}(?:(?!\S)|{tag_pattern})))",
-            cls._prefix_amount,
-            prose,
+        return cls._attach_scale(
+            SuffixCurrency.move_signs(prose, tag_pattern), tag_pattern
         )
-        return cls._attach_scale(prefixed, tag_pattern)
 
     @classmethod
     def _attach_scale(cls, prose: str, tag_pattern: str) -> str:
+        boundary = rf"(?P<boundary>(?<![^\s—])|{tag_pattern})"
+        leading = rf"[^\w\s~/.,`{_SYMBOLS}]*"
+        currency = CurrencyGrammar.spaced_prose_pattern(prose).pattern
+        end = r"(?![^\W_]|-[^\W\d_])"
+        next_amount = rf"(?:{tag_pattern})+[-+−]?[{_SYMBOLS}]"
         return re.sub(
-            rf"(?:(?<![^\s\u2014])|{tag_pattern})_*[^\w\s~/.,`{_SYMBOLS}]*"
-            rf"{CurrencyGrammar.spaced_prose_pattern(prose).pattern}(?![^\W_]|-[^\W\d_])"
-            rf"(?:(?P<before_tag>[.,?!:;]*)"
-            rf"(?=(?:{tag_pattern})+[-+\u2212]?[{_SYMBOLS}]))?",
-            lambda match: (
-                CurrencyGrammar.HORIZONTAL_GAP.sub("", match[0]) + cls._tag_gap(match)
-            ),
+            rf"{boundary}(?P<price>_*{leading}{currency}){end}"
+            rf"(?:(?P<before_tag>[.,?!:;]*)(?={next_amount}))?",
+            cls._remove_scale_gap,
             prose,
         )
 
-    @classmethod
-    def _prefix_amount(cls, match: re.Match[str]) -> str:
-        amount = match.expand(r"\g<boundary>\g<leading>\g<sign>\g<symbol>\g<amount>")
-        return amount + (match["before_tag"] or "") + cls._tag_gap(match)
-
     @staticmethod
-    def _tag_gap(match: re.Match[str]) -> str:
-        return "" if match["before_tag"] is None else " "
+    def _remove_scale_gap(match: re.Match[str]) -> str:
+        price = CurrencyGrammar.HORIZONTAL_GAP.sub("", match["price"])
+        if match["before_tag"] is None:
+            return match["boundary"] + price
+        return f"{match['boundary']}{price}{match['before_tag']} "
