@@ -89,7 +89,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   amounts separate when a pause tag is stripped. Amounts after prose and an
   em dash, amounts in quotes or parentheses beside an em dash or a pause tag,
   and a possessive on a rate word (`$5/process’s`) are spoken too, and
-  `5.50€ million` reads like `€5.50 million`. (PL-1606)
+  `5.50€ million` reads like `€5.50 million`, also beside an em dash
+  (`cost—5€`). A range whose dash follows a pause tag stays a range.
+  (PL-1606)
 
 - A first settings write in a Git checkout ignores `vox.local.md` and its locks
   even before `vox enable`, including when `vox.md` is already tracked. (PL-1605)

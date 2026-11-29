@@ -121,6 +121,10 @@ class TestApplyVibeForSynthesis:
             ("$1 million—“€2 billion”", "1 million dollars—2 billion euros"),
             ("(€2 billion),—$5", "2 billion euros,—5 dollars"),
             ("Total—$5—done", "Total—5 dollars—done"),
+            ("cost—5€", "cost—5 euros"),
+            ("The cost—5.50€ million.", "The cost—5.50 million euros."),
+            ("$1—5€", "1 dollar—5 euros"),
+            ("5€—enough", "5 euros—enough"),
             ("$5\u2019s worth", "5 dollars worth"),
             ("$5/process\u2019s lifetime", "5 dollars per process\u2019s lifetime"),
             ("$1/bus's fare", "1 dollar per bus's fare"),
@@ -180,6 +184,26 @@ class TestApplyVibeForSynthesis:
             text, SynthesisSpec(provider="elevenlabs", model=model)
         )
         assert request.text == f"{left} {pause}{right}"
+
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("$1 million-[pause]$2 million", "1 million dollars to 2 million dollars"),
+            ("$1 million[pause]-$2 million", "1 million dollars to 2 million dollars"),
+            (
+                "$1 million[pause]\u2013€2 million",
+                "1 million dollars to 2 million euros",
+            ),
+            ("$1[pause]\u2013€2", "1 dollar to 2 euros"),
+        ],
+    )
+    def test_range_survives_a_stripped_pause_tag(
+        self, text: str, expected: str
+    ) -> None:
+        request = SpeechPreparation.audio_request(
+            text, SynthesisSpec(provider="elevenlabs", model="eleven_multilingual_v2")
+        )
+        assert request.text == expected
 
     @pytest.mark.parametrize(
         ("provider", "model", "expected"),

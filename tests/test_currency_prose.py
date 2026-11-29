@@ -13,6 +13,7 @@ from punt_vox._link_labels import VIBE_TAG_RE
         ("₹5 5₹ 5₩ 5₽", "₹5 ₹5 ₩5 ₽5"),
         ("€1,50 1,50€ ,50€ /tmp/5€", "€1,50 €1,50 ,50€ /tmp/5€"),
         ("5k€ 5€/month 5€-10€", "5k€ 5€/month 5€-10€"),
+        ("cost—5€ $1—5,50€", "cost—€5 $1—€5,50"),
     ],
 )
 def test_prefix_suffix_amounts(prose: str, expected: str) -> None:

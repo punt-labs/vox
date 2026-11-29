@@ -29,6 +29,8 @@ def test_amounts_are_joined_to_scales_and_kept_apart(prose: str, expected: str) 
     "prose",
     [
         "$1-[pause]$2",
+        "$1[pause]-$2",
+        "$1[pause]\u2013€2",
         "$1[pause]then",
         "$1 [pause] €2",
         "x$1[pause]€2",

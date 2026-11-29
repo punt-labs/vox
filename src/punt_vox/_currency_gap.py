@@ -13,8 +13,9 @@ _CURRENCY_SYMBOL = re.compile(rf"[{_SYMBOLS}]")
 _OPENING = rf"_*[^\w\s~/.,`{_SYMBOLS}]*"
 # A letter or a hyphenated word right after the amount makes it a word.
 _END = r"(?![^\W_]|-[^\W\d_])"
-# Marks that may close an amount before a tag. Dashes stay out, so a range
-# that spans a tag is still one range once the tag is gone.
+# Marks that may close an amount before a tag. Range dashes neither close an
+# amount before a tag nor open one after it, so a range that spans a tag is
+# still one range once the tag is gone.
 _CLOSING = rf"(?:_|[^\w\s~/`{_SYMBOLS}\-\u2013\u2014])*"
 
 
@@ -50,7 +51,7 @@ class AmountGap:
         currency = CurrencyGrammar.prose_pattern(prose).pattern
         return re.sub(
             rf"(?:(?<![^\s\u2014])|{tag_pattern}){_OPENING}{currency}{_END}"
-            rf"{_CLOSING}(?=(?:{tag_pattern})+{_OPENING}[{_SYMBOLS}])",
+            rf"{_CLOSING}(?=(?:{tag_pattern})+(?![-\u2013]){_OPENING}[{_SYMBOLS}])",
             r"\g<0> ",
             prose,
         )
