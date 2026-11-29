@@ -85,6 +85,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Vox asks git about one repository only and never treats a git failure as an
+  answer. The guard that keeps personal settings out of git used
+  `git -C <dir>`; when git rejected that directory it answered for the
+  enclosing repository, wrote ignore rules into that repository's
+  `.git/info/exclude`, and then accepted the file as ignored. It now fails for
+  such a directory and writes nothing outside it. `vox disable --purge`
+  refuses when git cannot read the repository, where it used to delete tracked
+  files. A settings write in a repository git cannot read writes no ignore
+  rule and returns a `warning` in the `mic` reply, which the panel shows; the
+  rule is added on the next write once git answers. A `vox.local.md` that is
+  tracked in git gets no rule and no warning. Ignore files are read and
+  replaced only as regular files, under a lock, so a planted symlink is never
+  written through. `mic:notify`, `mic:speak` and `mic:vibe` return a clean
+  error when another vox process holds the lock, and change the session only
+  after the write lands. Six tests that failed when pytest's temp directory
+  was inside a checkout now pass anywhere. (PL-1848)
 - Keep scaled currency units next to em dashes and possessives, and keep
   amounts separate when a pause tag is stripped. Amounts after prose and an
   em dash, amounts in quotes or parentheses beside an em dash or a pause tag,
