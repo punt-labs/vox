@@ -509,3 +509,64 @@ def test_a_settled_note_frees_a_pending_place(tmp_path: Path) -> None:
     handoff.settle("k0", held=False)
     handoff.receive("extra", {"kind": "decision", "text": "now there is room"})
     handoff.refuse_if_crowded("extra")
+
+
+def _on_file(tmp_path: Path) -> dict[str, object]:
+    return HandoffFile.read(tmp_path, "c" * 32)
+
+
+def test_a_recorded_and_settled_note_is_not_unconfirmed_after_a_crash(
+    tmp_path: Path,
+) -> None:
+    handoff = _handoff(tmp_path)
+    fields: dict[str, object] = {"kind": "answer", "text": "Postgres", "question": "db"}
+    handoff.receive("k1", fields)
+    handoff.record(_note(NoteKind.ANSWER, "Postgres", question="db"))
+    handoff.settle("k1", held=False)
+    on_file = _on_file(tmp_path)  # What a crash right now would leave.
+    assert [a["said"] for a in cast("list[dict[str, str]]", on_file["answers"])] == [
+        "Postgres"
+    ]
+    assert "unconfirmed" not in [
+        u["why"] for u in cast("list[dict[str, str]]", on_file["unresolved"])
+    ]
+
+
+def test_a_declined_held_note_is_not_unconfirmed_after_a_crash(
+    tmp_path: Path,
+) -> None:
+    handoff = _handoff(tmp_path, CallBrief.from_wire({"topic": "t"}))
+    handoff.receive("k1", {"kind": "decision", "text": "x"})
+    handoff.settle("k1", held=True)
+    handoff.decline("k1")
+    assert _on_file(tmp_path)["unresolved"] == []
+
+
+def test_a_note_still_held_stays_on_file_as_unconfirmed(tmp_path: Path) -> None:
+    handoff = _handoff(tmp_path, CallBrief.from_wire({"topic": "t"}))
+    handoff.receive("k1", {"kind": "decision", "text": "x"})
+    handoff.settle("k1", held=True)
+    unresolved = cast("list[dict[str, str]]", _on_file(tmp_path)["unresolved"])
+    assert [u["why"] for u in unresolved] == ["unconfirmed"]
+
+
+def test_settling_after_the_seal_does_not_rewrite_the_sealed_file(
+    tmp_path: Path,
+) -> None:
+    handoff = _handoff(tmp_path, CallBrief.from_wire({"topic": "t"}))
+    handoff.seal(_ENDED_BY_AGENT)
+    before = (tmp_path / f"call-{'c' * 32}.handoff.json").read_text()
+    handoff.settle("late", held=False)
+    handoff.decline("late")
+    assert (tmp_path / f"call-{'c' * 32}.handoff.json").read_text() == before
+
+
+def test_a_failed_write_on_settle_is_reported_as_not_stored(tmp_path: Path) -> None:
+    handoff = _handoff(tmp_path, CallBrief.from_wire({"topic": "t"}))
+    handoff.receive("k1", {"kind": "decision", "text": "x"})
+    tmp_path.chmod(0o500)
+    try:
+        handoff.settle("k1", held=False)
+        assert handoff.wire()["stored"] is False
+    finally:
+        tmp_path.chmod(0o700)

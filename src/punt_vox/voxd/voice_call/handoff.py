@@ -90,11 +90,14 @@ class Handoff:
 
     def settle(self, key: str, *, held: bool) -> None:
         """Forget a received note once it was answered, unless it waits for a yes."""
-        self._pending.settle(key, held=held)
+        if not held:
+            self.decline(key)
 
     def decline(self, key: str) -> None:
-        """Forget a held note the person said no to."""
+        """Forget a held note the person said no to, and the file's copy of it."""
         self._pending.drop(key)
+        if self._phase == "collecting":
+            self._persist()
 
     def validate(self, fields: NoteFields) -> None:
         """Raise why the note cannot be recorded, naming the valid choices."""

@@ -39,11 +39,6 @@ class PendingNotes:
         """Hold a note the agent just sent under its request key."""
         self._notes[key] = dict(parameters)
 
-    def settle(self, key: str, *, held: bool) -> None:
-        """Forget a note once it was answered, unless the answer holds it."""
-        if not held:
-            self._notes.pop(key, None)
-
     def drop(self, key: str) -> None:
         """Forget a held note the person said no to."""
         self._notes.pop(key, None)
