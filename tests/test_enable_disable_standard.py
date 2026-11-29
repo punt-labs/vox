@@ -232,6 +232,47 @@ def test_is_ignored_follows_a_symlink_on_the_way_to_the_repository(
 
 
 @pytest.mark.subprocess
+class TestExcludeWrite:
+    """How the guard leaves ``.git/info/exclude`` when it adds vox's rules."""
+
+    @pytest.fixture
+    def exclude(self, tmp_path: Path) -> Path:
+        _git(tmp_path, "init", "--quiet", "--template=")
+        return tmp_path / ".git" / "info" / "exclude"
+
+    @staticmethod
+    def _add_rules(repo: Path) -> None:
+        PersonalTargetGuard(repo).verify(repo / "CLAUDE.local.md")
+
+    def test_a_new_file_is_readable_like_the_one_git_creates(
+        self, tmp_path: Path, exclude: Path
+    ) -> None:
+        self._add_rules(tmp_path)
+        assert exclude.stat().st_mode & 0o777 == 0o644
+
+    @pytest.mark.parametrize("mode", [0o600, 0o664])
+    def test_an_existing_file_keeps_its_mode(
+        self, tmp_path: Path, exclude: Path, mode: int
+    ) -> None:
+        exclude.parent.mkdir()
+        exclude.write_text("*.log\n", encoding="utf-8")
+        exclude.chmod(mode)
+        self._add_rules(tmp_path)
+        assert exclude.stat().st_mode & 0o777 == mode
+        assert "CLAUDE.local.md" in exclude.read_text(encoding="utf-8")
+
+    def test_existing_crlf_lines_are_kept_byte_for_byte(
+        self, tmp_path: Path, exclude: Path
+    ) -> None:
+        exclude.parent.mkdir()
+        exclude.write_bytes(b"*.log\r\nbuild/\r\n")
+        self._add_rules(tmp_path)
+        written = exclude.read_bytes()
+        assert written.startswith(b"*.log\r\nbuild/\r\n.punt-labs/")
+        assert written.endswith(b".*.punt-import.lock\n")
+
+
+@pytest.mark.subprocess
 def test_local_enable_refuses_when_target_is_tracked(tmp_path: Path) -> None:
     repo = _init_repo_with_baseline(tmp_path)
     local_claude = repo / "CLAUDE.local.md"
