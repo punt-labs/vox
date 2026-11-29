@@ -17,7 +17,7 @@ import pytest
 import typer
 from _cli_introspect import command_opts, option_help
 from _config_resolvers import resolver_at
-from _git_sandbox import init_repo
+from _git_sandbox import break_head, init_repo
 from _lifecycle_fakes import FakeWorld, lifecycle
 from typer.testing import CliRunner
 
@@ -1516,6 +1516,25 @@ class TestNotifyCommand:
         expected = (no_config_dir if in_repo else child) / relative_config
         assert list(no_config_dir.rglob("vox.local.md")) == [expected / "vox.local.md"]
         assert ConfigStore(expected).read_field("notify") == "c"
+
+    def test_notify_in_a_repo_git_cannot_read_warns_on_stderr(
+        self, no_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The setting is written, stdout stays JSON and stderr says why to look."""
+        repo = break_head(init_repo(no_config_dir))
+        monkeypatch.chdir(repo)
+        monkeypatch.setattr("punt_vox.dirs.find_config_dir", real_find_config_dir)
+        monkeypatch.setattr(
+            "punt_vox.cli_enablement.writable_config_dir", real_writable_config_dir
+        )
+
+        result = CliRunner().invoke(app, ["notify", "continuous", "--json"])
+
+        assert result.exit_code == 0, result.output
+        assert json.loads(result.stdout) == {"notify": "c", "speak": "y"}
+        assert "vox.local.md left trackable" in result.stderr
+        assert "not a git repository" in result.stderr
+        assert not (repo / ".gitignore").exists()
 
     def test_unchanged_provider_in_nested_repo_keeps_inheriting(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

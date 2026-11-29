@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, NoReturn, cast, final
 from unittest.mock import MagicMock
 
 import pytest
+from _git_sandbox import break_head, init_repo
 from _program_fakes import FakeProgramGateway
 from mcp.shared.memory import create_connected_server_and_client_session
 from mcp.types import TextContent
@@ -833,6 +834,109 @@ class TestVibeToolMusicHint:
         vibe(mood="wired", mode="manual")
 
         assert fake.verbs() == ["status"]
+
+
+# ---------------------------------------------------------------------------
+# what a config-writing tool tells its caller
+# ---------------------------------------------------------------------------
+
+
+def _text_of(result: object) -> str:
+    """Return the first text block of a ``call_tool`` result, whatever its shape."""
+    if isinstance(result, TextContent):
+        return result.text
+    if isinstance(result, list | tuple):
+        for part in cast("list[object]", result):
+            if text := _text_of(part):
+                return text
+    return ""
+
+
+def _enabled_repo(root: Path) -> Path:
+    """Create a real repository with vox enabled, so its tools are not dormant."""
+    marker = init_repo(root) / ".punt-labs" / "vox" / "enabled"
+    marker.parent.mkdir(parents=True)
+    marker.touch()
+    return root
+
+
+_MODE_CALLS: dict[str, dict[str, str]] = {
+    "notify": {"mode": "c"},
+    "speak": {"mode": "y"},
+    "vibe": {"mood": "calm"},
+}
+
+
+class TestConfigWriteSignals:
+    """A tool that wrote a setting says what went wrong beside the write."""
+
+    @pytest.fixture
+    def unreadable_repo(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        """A repo git cannot read, so the ignore rule cannot be assured."""
+        repo = break_head(_enabled_repo(tmp_path / "repo"))
+        monkeypatch.chdir(repo)
+        monkeypatch.setattr("punt_vox.dirs.find_config_dir", real_find_config_dir)
+        monkeypatch.setattr(
+            "punt_vox.dirs.writable_config_dir", real_writable_config_dir
+        )
+        return repo
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("tool", sorted(_MODE_CALLS))
+    async def test_the_reply_carries_the_seed_warning(
+        self, unreadable_repo: Path, tool: str
+    ) -> None:
+        import punt_vox.server as srv
+
+        reply = json.loads(_text_of(await srv.mcp.call_tool(tool, _MODE_CALLS[tool])))
+
+        assert "error" not in reply
+        assert "vox.local.md left trackable" in reply["warning"]
+        assert "not a git repository" in reply["warning"]
+        assert (unreadable_repo / ".punt-labs" / "vox" / "vox.local.md").is_file()
+        assert not (unreadable_repo / ".gitignore").exists()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("tool", sorted(_MODE_CALLS))
+    async def test_a_healthy_repo_gets_no_warning(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool: str
+    ) -> None:
+        import punt_vox.server as srv
+
+        monkeypatch.chdir(_enabled_repo(tmp_path / "repo"))
+        monkeypatch.setattr("punt_vox.dirs.find_config_dir", real_find_config_dir)
+        monkeypatch.setattr(
+            "punt_vox.dirs.writable_config_dir", real_writable_config_dir
+        )
+
+        reply = json.loads(_text_of(await srv.mcp.call_tool(tool, _MODE_CALLS[tool])))
+
+        assert "warning" not in reply
+        assert "error" not in reply
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("tool", sorted(_MODE_CALLS))
+    @pytest.mark.parametrize(
+        "fault",
+        [
+            TimeoutError("another vox/punt process is writing .gitignore; retry"),
+            PermissionError(13, "Permission denied", "/repo/.punt-labs/vox"),
+        ],
+        ids=["lock-held", "unwritable"],
+    )
+    async def test_a_fault_resolving_the_config_is_a_clean_error_reply(
+        self, monkeypatch: pytest.MonkeyPatch, tool: str, fault: OSError
+    ) -> None:
+        import punt_vox.server as srv
+
+        def failing(_start: Path | None = None) -> Path:
+            raise fault
+
+        monkeypatch.setattr("punt_vox.dirs.writable_config_dir", failing)
+
+        reply = json.loads(_text_of(await srv.mcp.call_tool(tool, _MODE_CALLS[tool])))
+
+        assert reply == {"error": str(fault)}
 
 
 # ---------------------------------------------------------------------------

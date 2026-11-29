@@ -148,14 +148,12 @@ class ModelTool:
         if isinstance(voice_default, RosterError):
             return _error(voice_default.message)
 
-        write_err = self._config.write_fields(
-            {"model": resolved, "voice": voice_default}
-        )
-        if write_err is not None:
-            return write_err
+        written = self._config.write_fields({"model": resolved, "voice": voice_default})
+        if written.error is not None:
+            return written.error
         session.model = resolved
         session.voice = voice_default or None
-        return json.dumps({"model": resolved, "voice": voice_default})
+        return written.reply({"model": resolved, "voice": voice_default})
 
 
 @final
@@ -239,13 +237,13 @@ class ProviderTool:
             "model": target.model_field,
             "voice": voice_default,
         }
-        write_err = self._config.write_fields(updates)
-        if write_err is not None:
-            return write_err
+        written = self._config.write_fields(updates)
+        if written.error is not None:
+            return written.error
         session.provider = name
         session.model = target.model
         session.voice = voice_default or None
-        return json.dumps(updates)
+        return written.reply(dict(updates))
 
 
 @final
@@ -316,13 +314,13 @@ class VoiceTool:
         if error is not None:
             return _error(error)
 
-        write_err = self._config.write_voice(
+        written = self._config.write_voice(
             normalized, VoiceRoster.selection_check(target)
         )
-        if write_err is not None:
-            return write_err
+        if written.error is not None:
+            return written.error
         session.voice = normalized
-        return json.dumps({"voice": normalized})
+        return written.reply({"voice": normalized})
 
     def _list(self, session: SessionConfig) -> str:
         """Return the voice roster for the current provider, blurbs included.

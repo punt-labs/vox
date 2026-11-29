@@ -20,13 +20,15 @@ from typing import TYPE_CHECKING, Protocol, Self, final
 from websockets.exceptions import WebSocketException
 
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
-from punt_vox.config import ConfigStore
+from punt_vox.config_writer import ConfigWriter
 from punt_vox.music_hint import MusicHint
 from punt_vox.program_gateway import ProgramGateway
 from punt_vox.vibe import VibeChange
 from punt_vox.vibe_trace import VibeTraceLog
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     # Annotation-only: the daemon Program types are named in signatures but never
     # constructed or type-tested here, so they carry no runtime dependency.
     from punt_vox.types_programs import CommandOutcome, ProgramStatus
@@ -150,11 +152,11 @@ class VibeSession(Protocol):
 class VibeCommand:
     """Apply a vibe change to the session and enrich the reply with a music hint."""
 
-    __slots__ = ("_config_dir", "_gateway", "_pref", "_session", "_trace")
+    __slots__ = ("_config", "_gateway", "_pref", "_session", "_trace")
 
     _session: VibeSession
     _gateway: ProgramGateway
-    _config_dir: Path | None
+    _config: ConfigWriter
     _pref: MusicPreference
     _trace: VibeTraceLog
 
@@ -162,14 +164,14 @@ class VibeCommand:
         cls,
         session: VibeSession,
         gateway: ProgramGateway,
-        config_dir: Path | None,
+        config_dir_finder: Callable[[], Path | None],
         pref: MusicPreference,
     ) -> Self:
-        """Create a vibe command."""
+        """Create a vibe command; the config directory is resolved at write time."""
         self = super().__new__(cls)
         self._session = session
         self._gateway = gateway
-        self._config_dir = config_dir
+        self._config = ConfigWriter(config_dir_finder)
         self._pref = pref
         self._trace = VibeTraceLog.default()
         return self
@@ -184,14 +186,15 @@ class VibeCommand:
             return _error(f"Invalid mode '{mode}'. Use auto/manual/off.")
         if not updates:
             return _error("Provide at least one of: mood, tags, mode.")
-        try:
-            ConfigStore(self._config_dir).write_fields(updates)
-        except ValueError as exc:  # mood/tags carrying a newline or double-quote
-            return _error(str(exc))
+        # A rejected value (mood or tags carrying a newline or double-quote) and
+        # a filesystem fault both come back as an error envelope.
+        written = self._config.write_fields(updates)
+        if written.error is not None:
+            return written.error
 
         payload: dict[str, object] = {"vibe": updates}
         self._enrich_with_music(payload)
-        return json.dumps(payload)
+        return written.reply(payload)
 
     def _enrich_with_music(self, payload: dict[str, object]) -> None:
         """Add a music hint when a Program plays; always emit the vibe-set trace.

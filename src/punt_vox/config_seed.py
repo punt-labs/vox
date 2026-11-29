@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Self, final
 
 from punt_vox.local_state_ignore import LocalStateIgnore
+from punt_vox.seed_notices import SeedNotices
 
 __all__ = ["InheritedConfig"]
 
@@ -58,15 +59,28 @@ class InheritedConfig:
         local-state rules before any copy lands, so the copied
         ``vox.local.md`` is never committed.
 
-        Seeding does not depend on that: when git cannot say whether the
-        state is ignored, or the rules cannot be added or do not take effect,
-        the reason is logged and the config is still seeded, so a setting can
-        be changed in a repository whose git is broken.
+        Which failures of that step stop the seed:
+
+        * Seeding goes on when git cannot say whether the state is ignored
+          (it failed or timed out), when the ``.gitignore`` is one vox will
+          not edit (a symlink, or not UTF-8), or when the rules are there but
+          another rule re-includes the file.  The config is still seeded, so
+          a setting can be changed in a repository whose git is broken.  The
+          reason is logged and reported through :class:`SeedNotices`.
+        * Seeding aborts on any ``OSError``: another process holding the
+          ``.gitignore`` lock (``TimeoutError``, the caller should retry), or
+          a ``.gitignore`` or directory that cannot be created, read or
+          replaced.  Nothing is copied.
+
+        Raises:
+            OSError: The ignore step or a copy failed as described above.
         """
         try:
             LocalStateIgnore(checkout, own).ensure()
         except ValueError as exc:
-            logger.warning("vox.local.md left trackable: %s", exc)
+            notice = f"vox.local.md left trackable: {exc}"
+            logger.warning("%s", notice)
+            SeedNotices.report(notice)
         if self._files:
             self._copy_inherited(own)
 

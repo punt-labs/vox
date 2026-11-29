@@ -109,7 +109,7 @@ class TestVibeCommand:
         gateway = FakeProgramGateway(status=_playing())
         pref = MusicPreference("flamenco")
 
-        command = VibeCommand(SessionConfig(), gateway, tmp_path, pref)
+        command = VibeCommand(SessionConfig(), gateway, lambda: tmp_path, pref)
         result = json.loads(command.apply("relaxing", "[calm]", "manual"))
 
         assert result["music_hint"].startswith('Music is playing (style="flamenco")')
@@ -119,7 +119,9 @@ class TestVibeCommand:
     def test_no_hint_when_music_off(self, tmp_path: Path) -> None:
         gateway = FakeProgramGateway(status=ProgramStatus.idle())
 
-        command = VibeCommand(SessionConfig(), gateway, tmp_path, MusicPreference())
+        command = VibeCommand(
+            SessionConfig(), gateway, lambda: tmp_path, MusicPreference()
+        )
         result = json.loads(command.apply("relaxing", None, None))
 
         assert "music_hint" not in result
@@ -130,7 +132,9 @@ class TestVibeCommand:
         gateway = FakeProgramGateway(status=_playing())
 
         pref = MusicPreference("techno")
-        VibeCommand(SessionConfig(), gateway, tmp_path, pref).apply("wired", None, None)
+        VibeCommand(SessionConfig(), gateway, lambda: tmp_path, pref).apply(
+            "wired", None, None
+        )
 
         assert gateway.verbs() == ["status"]
 
@@ -141,7 +145,7 @@ class TestVibeCommand:
         gateway = FakeProgramGateway(status=_playing())
         pref = MusicPreference("flamenco")
 
-        VibeCommand(SessionConfig(), gateway, tmp_path, pref).apply(
+        VibeCommand(SessionConfig(), gateway, lambda: tmp_path, pref).apply(
             "relaxing", None, "manual"
         )
 
@@ -165,7 +169,7 @@ class TestVibeCommand:
         gateway = FakeProgramGateway(status=_playing())
         pref = MusicPreference()  # no known style
 
-        VibeCommand(SessionConfig(), gateway, tmp_path, pref).apply(
+        VibeCommand(SessionConfig(), gateway, lambda: tmp_path, pref).apply(
             "relaxing", None, "manual"
         )
 
@@ -183,9 +187,9 @@ class TestVibeCommand:
         log = _redirect_trace(monkeypatch, tmp_path)
         gateway = FakeProgramGateway(status=ProgramStatus.idle())
 
-        VibeCommand(SessionConfig(), gateway, tmp_path, MusicPreference()).apply(
-            "relaxing", None, "manual"
-        )
+        VibeCommand(
+            SessionConfig(), gateway, lambda: tmp_path, MusicPreference()
+        ).apply("relaxing", None, "manual")
 
         assert any(
             "vibe set" in line
@@ -207,7 +211,7 @@ class TestVibeCommand:
         gateway.status.side_effect = VoxdConnectionError("not running")
 
         VibeCommand(
-            SessionConfig(), gateway, tmp_path, MusicPreference("flamenco")
+            SessionConfig(), gateway, lambda: tmp_path, MusicPreference("flamenco")
         ).apply("relaxing", None, "manual")
 
         assert any(
@@ -224,7 +228,7 @@ class TestVibeCommand:
         pref = MusicPreference("flamenco")
 
         result = json.loads(
-            VibeCommand(SessionConfig(), gateway, tmp_path, pref).apply(
+            VibeCommand(SessionConfig(), gateway, lambda: tmp_path, pref).apply(
                 "calm", None, "manual"
             )
         )
@@ -246,7 +250,7 @@ class TestVibeCommand:
         gateway.status.side_effect = VoxdConnectionError("connection refused")
 
         VibeCommand(
-            SessionConfig(), gateway, tmp_path, MusicPreference("flamenco")
+            SessionConfig(), gateway, lambda: tmp_path, MusicPreference("flamenco")
         ).apply("calm", None, "manual")
 
         assert any(
@@ -256,12 +260,12 @@ class TestVibeCommand:
 
     def test_invalid_mode_reports_error(self, tmp_path: Path) -> None:
         command = VibeCommand(
-            SessionConfig(), FakeProgramGateway(), tmp_path, MusicPreference()
+            SessionConfig(), FakeProgramGateway(), lambda: tmp_path, MusicPreference()
         )
         assert "error" in json.loads(command.apply(None, None, "sideways"))
 
     def test_empty_change_reports_error(self, tmp_path: Path) -> None:
         command = VibeCommand(
-            SessionConfig(), FakeProgramGateway(), tmp_path, MusicPreference()
+            SessionConfig(), FakeProgramGateway(), lambda: tmp_path, MusicPreference()
         )
         assert "error" in json.loads(command.apply(None, None, None))

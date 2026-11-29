@@ -11,6 +11,8 @@ import pytest
 from _git_sandbox import break_head, init_repo, stale_gitfile
 
 from punt_vox.config_seed import InheritedConfig
+from punt_vox.seed_notices import SeedNotices
+from punt_vox.sibling_lock import SiblingLock
 
 _VOICE = '---\nvoice: "roger"\n---\n'
 
@@ -277,3 +279,40 @@ class TestSeedBelowTheCheckoutTop:
         InheritedConfig(None).seed(checkout, _own(app))
         assert ".punt-labs/**/*.local.*" in (app / ".gitignore").read_text()
         assert not (checkout / ".gitignore").exists()
+
+
+class TestSeedSignals:
+    """What a caller learns when the ignore rule cannot be assured."""
+
+    def test_the_reason_reaches_a_caller_that_is_collecting(
+        self, inherited: Path, repo: Path
+    ) -> None:
+        break_head(repo)
+        with SeedNotices.collected() as notices:
+            InheritedConfig(inherited).seed(repo, _own(repo))
+        (notice,) = notices
+        assert notice.startswith("vox.local.md left trackable: ")
+        assert "not a git repository" in notice
+        assert (_own(repo) / "vox.local.md").exists()
+
+    def test_nothing_is_reported_when_the_rules_take_effect(
+        self, inherited: Path, repo: Path
+    ) -> None:
+        with SeedNotices.collected() as notices:
+            InheritedConfig(inherited).seed(repo, _own(repo))
+        assert notices == []
+
+    def test_a_peer_holding_the_gitignore_lock_aborts_the_seed(
+        self, inherited: Path, repo: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Lock contention is not skipped past: the caller is told to retry."""
+        monkeypatch.setattr(SiblingLock, "_ACQUIRE_ATTEMPTS", 1)
+        monkeypatch.setattr(SiblingLock, "_ACQUIRE_INTERVAL_S", 0)
+        host = repo / ".gitignore"
+        peer = SiblingLock(
+            host, lock_path=repo / ".punt-labs" / "local" / "vox" / "gitignore.lock"
+        )
+        with peer.held(), pytest.raises(TimeoutError, match="retry"):
+            InheritedConfig(inherited).seed(repo, _own(repo))
+        assert not _own(repo).exists()
+        assert not host.exists()

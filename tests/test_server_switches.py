@@ -25,6 +25,7 @@ import pytest
 
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.config import ConfigStore
+from punt_vox.seed_notices import SeedNotices
 from punt_vox.server_switches import ModelTool, ProviderTool, VoiceTool
 from punt_vox.voice_target import VoiceTarget
 
@@ -795,3 +796,20 @@ def test_voice_carries_provider_and_model_from_session(
     voice.dispatch()
 
     client.voices.assert_called_once_with(VoiceTarget(provider_name, model))
+
+
+def test_voice_set_reply_carries_a_notice_raised_by_the_write(tmp_path: Path) -> None:
+    """The switch tools pass a seed notice through, as the mode tools do."""
+    session = _FakeSession(provider="elevenlabs")
+    ConfigStore(tmp_path).write_field("provider", "elevenlabs")
+
+    def finder() -> Path:
+        SeedNotices.report("vox.local.md left trackable: git said why")
+        return tmp_path
+
+    voice = VoiceTool(_session_provider(session), finder, _client_factory(MagicMock()))
+
+    assert json.loads(voice.dispatch("XrExE9yKIg1WjnnlVkGX")) == {
+        "voice": "XrExE9yKIg1WjnnlVkGX",
+        "warning": "vox.local.md left trackable: git said why",
+    }
