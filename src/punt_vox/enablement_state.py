@@ -14,13 +14,12 @@ by git, and not be tracked.
 
 from __future__ import annotations
 
-import os
-import shutil
-import subprocess
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Self, final
+
+from punt_vox.atomic_file import AtomicFile
+from punt_vox.rooted_git import RootedGit
 
 __all__ = [
     "EffectiveEnablement",
@@ -57,22 +56,6 @@ def find_repo_root(start: Path | None = None) -> Path | None:
     return next((p for p in (path, *path.parents) if (p / ".git").exists()), None)
 
 
-def _is_regular_file(path: Path) -> bool:
-    """Return whether *path* is an existing regular file (symlinks count as absent)."""
-    try:
-        return path.is_file() and not path.is_symlink()
-    except OSError:
-        return False
-
-
-def _is_dir(path: Path) -> bool:
-    """Return whether *path* is an existing directory, tolerating permission errors."""
-    try:
-        return path.is_dir()
-    except OSError:
-        return False
-
-
 @dataclass(frozen=True, slots=True)
 class EffectiveEnablement:
     """Result of evaluating vox's enablement markers in one repository."""
@@ -107,59 +90,48 @@ class EnablementState:
         """
         shared_dir = repo_root / _SHARED_DIR
         local_dir = repo_root / _LOCAL_DIR
-
-        opt_out = shared_dir / "opt-out"
-        if _is_regular_file(opt_out):
-            return EffectiveEnablement(
-                on=False,
-                status="opted_out",
-                deciding_file=opt_out,
-                shared_guide_loads=False,
-            )
-
         shared_enabled = shared_dir / "enabled"
-        shared_present = _is_regular_file(shared_enabled)
-
-        local_disabled = local_dir / "disabled"
-        if _is_regular_file(local_disabled):
-            return EffectiveEnablement(
-                on=False,
-                status="disabled_local",
-                deciding_file=local_disabled,
-                shared_guide_loads=shared_present,
-            )
-
-        if shared_present:
-            return EffectiveEnablement(
-                on=True,
-                status="enabled_project",
-                deciding_file=shared_enabled,
-                shared_guide_loads=True,
-            )
-
-        local_enabled = local_dir / "enabled"
-        if _is_regular_file(local_enabled):
-            return EffectiveEnablement(
-                on=True,
-                status="enabled_local",
-                deciding_file=local_enabled,
-                shared_guide_loads=False,
-            )
-
-        if _is_dir(shared_dir):
-            return EffectiveEnablement(
-                on=False,
-                status="dormant",
-                deciding_file=None,
-                shared_guide_loads=False,
-            )
-
+        # Each row: marker, effective state, status, whether the shared guide loads.
+        precedence: tuple[tuple[Path, bool, EnablementStatus, bool], ...] = (
+            (shared_dir / "opt-out", False, "opted_out", False),
+            (
+                local_dir / "disabled",
+                False,
+                "disabled_local",
+                cls._is_regular_file(shared_enabled),
+            ),
+            (shared_enabled, True, "enabled_project", True),
+            (local_dir / "enabled", True, "enabled_local", False),
+        )
+        for marker, on, status, shared_guide_loads in precedence:
+            if cls._is_regular_file(marker):
+                return EffectiveEnablement(
+                    on=on,
+                    status=status,
+                    deciding_file=marker,
+                    shared_guide_loads=shared_guide_loads,
+                )
         return EffectiveEnablement(
             on=False,
-            status="absent",
+            status="dormant" if cls._is_dir(shared_dir) else "absent",
             deciding_file=None,
-            shared_guide_loads=False,
         )
+
+    @staticmethod
+    def _is_regular_file(path: Path) -> bool:
+        """Return whether *path* is an existing regular file; a symlink is absent."""
+        try:
+            return path.is_file() and not path.is_symlink()
+        except OSError:
+            return False
+
+    @staticmethod
+    def _is_dir(path: Path) -> bool:
+        """Return whether *path* is an existing directory; unreadable is absent."""
+        try:
+            return path.is_dir()
+        except OSError:
+            return False
 
     @classmethod
     def resolve_cwd(cls, start: Path | None = None) -> EffectiveEnablement | None:
@@ -191,13 +163,13 @@ class PersonalTargetGuard:
     write or removal happens (TED-8).
     """
 
-    __slots__ = ("_repo_root",)
-    _repo_root: Path
+    __slots__ = ("_git",)
+    _git: RootedGit
 
     def __new__(cls, repo_root: Path) -> Self:
         """Bind *repo_root* for git ignore and tracking checks."""
         self = super().__new__(cls)
-        self._repo_root = repo_root.resolve()
+        self._git = RootedGit(repo_root)
         return self
 
     def verify(self, *targets: Path) -> None:
@@ -212,8 +184,9 @@ class PersonalTargetGuard:
 
     def _verify_one(self, target: Path) -> None:
         """Validate one path and its resolved target."""
+        root = self._git.root
         resolved = target.resolve()
-        if not resolved.is_relative_to(self._repo_root):
+        if not resolved.is_relative_to(root):
             msg = (
                 f"refusing personal-scope write to {target}: "
                 f"resolves outside repository ({resolved})"
@@ -222,77 +195,38 @@ class PersonalTargetGuard:
 
         # Check both the logical path under the repo and the resolved target so a
         # symlink from an ignored name to a tracked file (e.g. CLAUDE.local.md ->
-        # CLAUDE.md) is caught on the resolved path.
-        candidates: list[Path] = []
-        abs_target = target if target.is_absolute() else (self._repo_root / target)
-        if abs_target.is_relative_to(self._repo_root):
-            candidates.append(abs_target.relative_to(self._repo_root))
-        rel_resolved = resolved.relative_to(self._repo_root)
-        if rel_resolved not in candidates:
-            candidates.append(rel_resolved)
-
+        # CLAUDE.md) is caught on the resolved path.  The dict keeps the order
+        # and drops the second path when the two are the same.
+        candidates = dict.fromkeys(
+            path.relative_to(root)
+            for path in (root / target, resolved)
+            if path.is_relative_to(root)
+        )
         for rel in candidates:
-            self._check_git_untracked(rel, target)
-            self._check_git_ignored(rel, target)
+            if fault := self._fault(rel):
+                msg = f"refusing personal-scope operation on {target}: {rel} {fault}"
+                raise ValueError(msg)
 
-    @staticmethod
-    def _git_bin() -> str:
-        """Return the resolved ``git`` executable path."""
-        git = shutil.which("git")
-        if git is None:
-            msg = "git executable not found on PATH"
-            raise ValueError(msg)
-        return git
-
-    def _check_git_ignored(self, rel: Path, original: Path) -> None:
-        """Ensure *rel* is ignored by git, adding local exclude rules if needed."""
-        if self._is_rel_ignored(rel):
-            return
-        self._ensure_local_exclude()
+    def _fault(self, rel: Path) -> str:
+        """Return why *rel* is unsafe for personal state, or ``""`` when it is safe."""
+        if self._git.run("ls-files", "--error-unmatch", "--", str(rel)).returncode == 0:
+            return "is tracked in git"
         if not self._is_rel_ignored(rel):
-            msg = (
-                f"refusing personal-scope operation on {original}: "
-                f"{rel} is not gitignored"
-            )
-            raise ValueError(msg)
+            # The repo's shared rules do not cover it; ignore it locally instead.
+            self._ensure_local_exclude()
+        return "" if self._is_rel_ignored(rel) else "is not gitignored"
 
     def _is_rel_ignored(self, rel: Path) -> bool:
         """Return whether repo-relative *rel* is ignored by git."""
-        result = subprocess.run(
-            [
-                self._git_bin(),
-                "-C",
-                str(self._repo_root),
-                "check-ignore",
-                "-q",
-                "--",
-                str(rel),
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        return result.returncode == 0
+        return self._git.run("check-ignore", "-q", "--", str(rel)).returncode == 0
 
     def _ensure_local_exclude(self) -> None:
         """Append missing personal-state rules to ``<git-dir>/info/exclude``."""
-        result = subprocess.run(
-            [
-                self._git_bin(),
-                "-C",
-                str(self._repo_root),
-                "rev-parse",
-                "--git-path",
-                "info/exclude",
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        result = self._git.run("rev-parse", "--git-path", "info/exclude")
         if result.returncode != 0 or not result.stdout.strip():
             return
         raw = Path(result.stdout.strip())
-        exclude = raw if raw.is_absolute() else (self._repo_root / raw)
+        exclude = raw if raw.is_absolute() else (self._git.root / raw)
         self._append_exclude_rules(exclude)
 
     @staticmethod
@@ -300,96 +234,34 @@ class PersonalTargetGuard:
         """Append missing ``_LOCAL_EXCLUDE_RULES`` lines to *exclude*."""
         if exclude.is_symlink():
             return
-        exclude.parent.mkdir(parents=True, exist_ok=True)
-        existing = exclude.read_text(encoding="utf-8") if exclude.exists() else ""
+        file = AtomicFile(exclude)
+        existing = file.read()
         listed = {
             line.removesuffix("\r").rstrip(" ").removeprefix("/")
             for line in existing.splitlines()
         }
         missing = [rule for rule in _LOCAL_EXCLUDE_RULES if rule not in listed]
-        if not missing:
-            return
-        prefix = (
-            existing if (not existing or existing.endswith("\n")) else f"{existing}\n"
-        )
-        content = f"{prefix}{'\n'.join(missing)}\n"
-        fd, tmp_name = tempfile.mkstemp(
-            dir=exclude.parent, prefix=".exclude.", suffix=".tmp"
-        )
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                handle.write(content)
-            Path(tmp_name).replace(exclude)
-        except BaseException:
-            Path(tmp_name).unlink(missing_ok=True)
-            raise
-
-    def _check_git_untracked(self, rel: Path, original: Path) -> None:
-        """Raise ``ValueError`` if *rel* is tracked in the git index."""
-        result = subprocess.run(
-            [
-                self._git_bin(),
-                "-C",
-                str(self._repo_root),
-                "ls-files",
-                "--error-unmatch",
-                "--",
-                str(rel),
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if result.returncode == 0:
-            msg = (
-                f"refusing personal-scope operation on {original}: "
-                f"{rel} is tracked in git"
-            )
-            raise ValueError(msg)
+        if missing:
+            # Finish an unterminated last line so no rule fuses onto it.
+            ending = "" if not existing or existing.endswith("\n") else "\n"
+            file.replace(f"{existing}{ending}{'\n'.join(missing)}\n")
 
     def is_ignored(self, target: Path) -> bool:
         """Return whether *target* inside the repo is currently ignored by git."""
         try:
-            rel = target.relative_to(self._repo_root)
+            rel = target.relative_to(self._git.root)
         except ValueError:
             return False
-        result = subprocess.run(
-            [
-                self._git_bin(),
-                "-C",
-                str(self._repo_root),
-                "check-ignore",
-                "-q",
-                "--",
-                str(rel),
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        return result.returncode == 0
+        return self._is_rel_ignored(rel)
 
     def verify_dir_untracked(self, target_dir: Path) -> None:
         """Raise ``ValueError`` if any file under *target_dir* is tracked in git."""
         try:
-            rel = target_dir.relative_to(self._repo_root)
+            rel = target_dir.relative_to(self._git.root)
         except ValueError as exc:
             msg = f"refusing to purge directory outside repo: {target_dir}"
             raise ValueError(msg) from exc
-        result = subprocess.run(
-            [
-                self._git_bin(),
-                "-C",
-                str(self._repo_root),
-                "ls-files",
-                "--",
-                str(rel),
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if result.stdout.strip():
+        if self._git.run("ls-files", "--", str(rel)).stdout.strip():
             msg = (
                 f"refusing personal-scope purge of {target_dir}: "
                 f"contains git-tracked file(s)"

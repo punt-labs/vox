@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
@@ -31,8 +32,24 @@ def repo(tmp_path: Path) -> Path:
     return root
 
 
+@pytest.fixture
+def scratch(tmp_path: Path) -> Path:
+    """An ignored directory of a real enclosing repository."""
+    outer = tmp_path / "outer"
+    outer.mkdir()
+    _git_init(outer)
+    (outer / ".gitignore").write_text("scratch/\n")
+    ignored = outer / "scratch"
+    ignored.mkdir()
+    return ignored
+
+
 def _own(repo: Path) -> Path:
     return repo / ".punt-labs" / "vox"
+
+
+def _git_init(repo: Path) -> None:
+    subprocess.run(["git", "init", "-q", "--template=", str(repo)], check=True)
 
 
 class TestSeed:
@@ -126,3 +143,30 @@ class TestSeed:
             InheritedConfig(inherited).seed(repo, _own(repo))
         assert not _own(repo).exists()
         assert not list(_own(repo).parent.glob(".vox-seed-*"))
+
+
+@pytest.mark.subprocess
+class TestSeedInsideAnotherRepository:
+    """Only the seeded repo's own rules decide whether its state is ignored.
+
+    A repo checked out under another repo's ignored directory (a worktree
+    in a scratch directory, say) is ignored by its host, which says nothing
+    about what the repo itself would commit.
+    """
+
+    def test_real_nested_repo_gets_its_own_ignore_rule(self, scratch: Path) -> None:
+        inner = scratch / "inner"
+        inner.mkdir()
+        _git_init(inner)
+        InheritedConfig(None).seed(inner, _own(inner))
+        rules = (inner / ".gitignore").read_text().splitlines()
+        assert ".punt-labs/**/*.local.*" in rules
+
+    def test_enclosing_repo_does_not_answer_for_a_root_git_rejects(
+        self, scratch: Path
+    ) -> None:
+        inner = scratch / "inner"
+        (inner / ".git").mkdir(parents=True)
+        InheritedConfig(None).seed(inner, _own(inner))
+        rules = (inner / ".gitignore").read_text().splitlines()
+        assert ".punt-labs/**/*.local.*" in rules

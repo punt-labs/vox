@@ -28,7 +28,11 @@ from punt_vox.config import ConfigStore
 from punt_vox.deposited_files import DepositedGuide
 from punt_vox.doctor_guide import GuideCheck
 from punt_vox.enablement import RepoEnablement
-from punt_vox.enablement_state import EnablementScope, EnablementState
+from punt_vox.enablement_state import (
+    EnablementScope,
+    EnablementState,
+    PersonalTargetGuard,
+)
 from punt_vox.gitignore_entry import VoxGitignore
 from punt_vox.guide_stamp import GuideStamp
 from punt_vox.server import mcp
@@ -135,6 +139,21 @@ def test_local_enable_auto_excludes_when_gitignore_baseline_missing(
     exclude = (tmp_path / ".git" / "info" / "exclude").read_text(encoding="utf-8")
     assert ".punt-labs/local/" in exclude
     assert "CLAUDE.local.md" in exclude
+
+
+@pytest.mark.subprocess
+def test_guard_never_consults_or_edits_an_enclosing_repository(
+    tmp_path: Path,
+) -> None:
+    """A root git rejects is not vouched for by the checkout around it."""
+    _git(tmp_path, "init", "--quiet", "--template=")
+    inner = tmp_path / "inner"
+    (inner / ".git").mkdir(parents=True)
+    target = inner / ".punt-labs" / "local" / "vox" / "enabled"
+
+    with pytest.raises(ValueError, match="not gitignored"):
+        PersonalTargetGuard(inner).verify(target)
+    assert not (tmp_path / ".git" / "info" / "exclude").exists()
 
 
 @pytest.mark.subprocess
