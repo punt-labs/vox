@@ -7994,6 +7994,19 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/punt_vox/voxd/voice_call/spoken_numbers.py": {
+    "method_ratio": 1.0,
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.29,
+    "max_complexity": 6.0,
+    "avg_complexity": 3.86,
+    "module_size": 95.0,
+    "classes_per_module": 1.0,
+    "class_to_func_ratio": 1.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/punt_vox/voxd/voice_call/spoken_path.py": {
     "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
@@ -8010,10 +8023,10 @@
   "src/punt_vox/voxd/voice_call/spoken_words.py": {
     "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.17,
-    "max_complexity": 6.0,
-    "avg_complexity": 3.17,
-    "module_size": 87.0,
+    "avg_params": 1.64,
+    "max_complexity": 7.0,
+    "avg_complexity": 3.64,
+    "module_size": 127.0,
     "classes_per_module": 1.0,
     "class_to_func_ratio": 1.0,
     "init_violations": 0.0,

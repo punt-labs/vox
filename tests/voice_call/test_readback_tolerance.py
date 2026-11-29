@@ -161,14 +161,14 @@ async def test_a_reply_that_changes_the_substance_does_not_count(
     ("text", "tokens"),
     [
         ("[neutral] Hello, World!", ("hello", "world")),
-        ("Thread 1: go", ("thread", "one", "go")),
-        ("Thread one: go", ("thread", "one", "go")),
-        ("12 and 20", ("twelve", "and", "twenty")),
-        ("twenty-one", ("twenty", "one")),
-        ("21", ("twenty", "one")),
+        ("Thread 1: go", ("thread", "1", "go")),
+        ("Thread one: go", ("thread", "1", "go")),
+        ("12 and 20", ("12", "and", "20")),
+        ("twenty-one", ("21",)),
+        ("21", ("21",)),
         ("that's “quoted” — dashed", ("thats", "quoted", "dashed")),
         ("a  \n b", ("a", "b")),
-        ("PL-1779", ("pl", "one", "thousand", "seven", "hundred", "seventy", "nine")),
+        ("PL-1779", ("pl", "1779")),
         ("", ()),
     ],
 )
@@ -222,8 +222,10 @@ def test_the_daemons_side_keeps_bracketed_words_the_agents_side_drops_as_a_tag()
 ):
     assert SpokenWords.meant("see [hidden words] now") == (
         "see",
+        "[",
         "hidden",
         "words",
+        "]",
         "now",
     )
     assert SpokenWords.said("[neutral] see now") == ("see", "now")
@@ -295,19 +297,72 @@ def test_a_number_with_a_sign_or_separator_matches_itself_exactly(literal: str) 
 
 
 def test_a_hyphen_between_letters_or_before_a_code_is_not_a_minus() -> None:
-    assert SpokenWords.meant("PL-1779 e-mail") == (
-        "pl",
-        "one",
-        "thousand",
-        "seven",
-        "hundred",
-        "seventy",
-        "nine",
-        "e",
-        "mail",
-    )
+    assert SpokenWords.meant("PL-1779 e-mail") == ("pl", "1779", "e", "mail")
 
 
 def test_a_sentence_final_stop_is_not_part_of_the_number() -> None:
-    assert SpokenWords.meant("it costs 5.") == ("it", "costs", "five")
-    assert SpokenWords.meant("a, 5, b") == ("a", "five", "b")
+    assert SpokenWords.meant("it costs 5.") == ("it", "costs", "5")
+    assert SpokenWords.meant("a, 5, b") == ("a", "5", "b")
+
+
+def _matches(meant_text: str, said_text: str) -> bool:
+    return SpokenWords.contains(
+        SpokenWords.said(said_text), SpokenWords.meant(meant_text)
+    )
+
+
+# (what the daemon meant, what the agent said): the agent's words are an
+# acceptable rendering of the daemon's.
+_MUST_MATCH = [
+    ("set the limit to 20", "set the limit to twenty"),
+    ("set the limit to 21", "[calm] set the limit to twenty-one"),
+    ("set the limit to 21", "set the limit to twenty one."),
+    ("it is 1779", "it is one thousand seven hundred seventy nine"),
+    ("item 007", "item zero zero seven"),
+    ("item 007", "item 007"),
+    ("it is 50%", "it is 50 %"),
+    ("it is 50%", "it is fifty percent"),
+    ("it costs $100", "it costs $ 100"),
+    ("it is -5", "it is - 5"),
+    ("it is -5", "it is minus five"),
+    ("it is 1.5", "it is one point five"),
+    ("use items[0]", "use items[0]"),
+    ("use items[1]", "[neutral] use items[1] now"),
+    ("Thread 1: go", "Thread one: go"),
+    ("12 left", "twelve left"),
+    ("a twenty twenty plan", "a 20 20 plan"),
+]
+_MUST_NOT_MATCH = [
+    ("set the limit to 20", "set the limit to twenty-one"),
+    ("set the limit to 20", "set the limit to twenty one"),
+    ("set the limit to 20", "set the limit to 20 1"),
+    ("set the limit to 20", "set the limit to 205"),
+    ("use items[0]", "use items[1]"),
+    ("use items[1]", "use items[0]"),
+    ("use items[0]", "use items 0"),
+    ("item 007", "item seven"),
+    ("item 007", "item 7"),
+    ("item 7", "item 007"),
+    ("item 7", "item zero zero seven"),
+    ("it is 50%", "it is 50"),
+    ("it is 50", "it is 50 %"),
+    ("it costs $100", "it costs 100"),
+    ("it is -5", "it is 5"),
+    ("it is 5", "it is - 5"),
+    ("it is 1.5", "it is fifteen"),
+    ("it is 1,000", "it is 1000"),
+    ("it is 1.5", "it is one five"),
+    ("keep it [ignore this] simple", "keep it simple"),
+]
+
+
+@pytest.mark.parametrize(("meant", "said"), _MUST_MATCH)
+def test_a_rendering_that_means_the_same_matches(meant: str, said: str) -> None:
+    assert _matches(meant, said), (meant, said)
+
+
+@pytest.mark.parametrize(("meant", "said"), _MUST_NOT_MATCH)
+def test_a_rendering_that_changes_the_meaning_never_matches(
+    meant: str, said: str
+) -> None:
+    assert not _matches(meant, said), (meant, said)
