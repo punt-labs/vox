@@ -8,14 +8,13 @@ from typing import final
 from punt_vox._currency_grammar import UNITS, CurrencyGrammar
 
 _SYMBOLS = "".join(UNITS)
-_CURRENCY_SYMBOL = re.compile(rf"[{_SYMBOLS}]")
 # Wrappers and signs that may open an amount, kept as part of it.
 _OPENING = rf"_*[^\w\s~/.,`{_SYMBOLS}]*"
 # A letter or a hyphenated word right after the amount makes it a word.
 _END = r"(?![^\W_]|-[^\W\d_])"
-# Marks that may close an amount before a tag. Range dashes neither close an
-# amount before a tag nor open one after it, so a range that spans a tag is
-# still one range once the tag is gone.
+# Marks that may close an amount before a tag. Range dashes stay out, and an
+# amount that meets its tags directly gets no gap before a range dash, so a
+# range that spans a tag is still one range once the tag is gone.
 _CLOSING = rf"(?:_|[^\w\s~/`{_SYMBOLS}\-\u2013\u2014])*"
 
 
@@ -26,7 +25,7 @@ class AmountGap:
     @classmethod
     def respace(cls, prose: str, tag_pattern: str) -> str:
         """Join written scales, then space amounts that a stripped tag would join."""
-        if not _CURRENCY_SYMBOL.search(prose):
+        if not re.search(rf"[{_SYMBOLS}]", prose):
             return prose
         return cls._keep_apart(cls._attach_scale(prose, tag_pattern), tag_pattern)
 
@@ -51,7 +50,8 @@ class AmountGap:
         currency = CurrencyGrammar.prose_pattern(prose).pattern
         return re.sub(
             rf"(?:(?<![^\s\u2014])|{tag_pattern}){_OPENING}{currency}{_END}"
-            rf"{_CLOSING}(?=(?:{tag_pattern})+(?![-\u2013]){_OPENING}[{_SYMBOLS}])",
+            rf"{_CLOSING}(?!(?<=[^\W_])(?:{tag_pattern})+[-\u2013])"
+            rf"(?=(?:{tag_pattern})+{_OPENING}[{_SYMBOLS}])",
             r"\g<0> ",
             prose,
         )

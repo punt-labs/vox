@@ -17,6 +17,7 @@ def _respace(prose: str) -> str:
         ("($1)[pause](€2)", "($1) [pause](€2)"),
         ('"$1."[pause]"€2"', '"$1." [pause]"€2"'),
         ("$1[pause][pause]€2", "$1 [pause][pause]€2"),
+        ("$5.[pause]-€2", "$5. [pause]-€2"),
         ("$1 million[pause](€2 million)", "$1million [pause](€2million)"),
         ("cost—€2 billion", "cost—€2billion"),
     ],

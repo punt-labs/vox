@@ -142,6 +142,10 @@ class TestApplyVibeForSynthesis:
                 "https://example.org/price—$1 million",
             ),
             ("/tmp/price—$1million", "/tmp/price—$1million"),
+            (
+                "Check /tmp/price—5€—final.csv for changes.",
+                "Check /tmp/price—5€—final.csv for changes.",
+            ),
         ],
     )
     def test_scaled_currency_at_punctuation(
@@ -168,6 +172,7 @@ class TestApplyVibeForSynthesis:
                 "2 million euros",
             ),
             ("($1)[pause]€2", "1 dollar", "2 euros"),
+            ("$5.[pause]-€2", "5 dollars.", "minus 2 euros"),
         ],
     )
     @pytest.mark.parametrize(
