@@ -28,7 +28,8 @@ for the style, and from the rules below when one does not.
 
 One template per style lives in `${CLAUDE_PLUGIN_ROOT}/skills/music-create/templates/`.
 The file name is the style's name, lowercased with hyphens:
-`klezmer.md`. Each template's frontmatter carries:
+`klezmer.md`, `flamenco.md`, `techno.md`, `bossa-nova.md`, `baroque.md`,
+`lo-fi-hip-hop.md`. Each template's frontmatter carries:
 
 - `style` — the name the template answers to;
 - `aliases` — other names a user might type for the same style;

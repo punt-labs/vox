@@ -98,8 +98,10 @@ def test_the_skill_is_named_music_create() -> None:
     assert "name: music-create" in frontmatter.splitlines()
 
 
-def test_the_klezmer_template_ships() -> None:
-    assert "klezmer" in [path.stem for path in _template_paths()]
+def test_there_are_several_templates_and_klezmer_is_one() -> None:
+    stems = [path.stem for path in _template_paths()]
+    assert "klezmer" in stems
+    assert len(stems) >= 4
 
 
 def test_the_skill_lists_exactly_the_templates_that_ship() -> None:
