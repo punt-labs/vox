@@ -230,6 +230,24 @@ class TestSynthesisCache:
         assert raised.value is denied
         assert not source.exists()
 
+    async def test_store_submission_error_removes_output_and_propagates(
+        self, tmp_path: Path
+    ) -> None:
+        source = tmp_path / "output.mp3"
+        source.write_bytes(b"audio")
+        output = SynthesisOutcome(source, False)
+        lookup = SynthesisCache(CacheKey("hello", "", "openai"), SynthesisSpec(), 5)
+        failure = RuntimeError("cache executor unavailable")
+        with (
+            patch.object(
+                asyncio.get_running_loop(), "run_in_executor", side_effect=failure
+            ),
+            pytest.raises(RuntimeError, match="cache executor unavailable") as raised,
+        ):
+            await lookup.store(output)
+        assert raised.value is failure
+        assert not source.exists()
+
     async def test_store_then_lookup(self, tmp_path: Path) -> None:
         lookup = SynthesisCache.for_request(
             "hello", SynthesisSpec(provider="openai"), 5

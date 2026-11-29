@@ -60,9 +60,7 @@ class SynthesisCache:
         """Store anonymous audio; discard the output if the store cannot finish."""
         if not self._anonymous:
             return None
-        work = asyncio.get_running_loop().run_in_executor(
-            None, cache_put, self._key, output.path
-        )
+        work = asyncio.create_task(asyncio.to_thread(cache_put, self._key, output.path))
         try:
             return await asyncio.shield(work)
         except asyncio.CancelledError:
