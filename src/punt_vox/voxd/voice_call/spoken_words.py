@@ -17,12 +17,19 @@ _APOSTROPHES: Final = re.compile("['" + chr(0x2018) + chr(0x2019) + chr(0x02BC) 
 _TOKEN: Final = re.compile(
     r"(?P<number>(?<![^\W_])\d+(?:[.,]\d+)*)"
     r"|(?P<mark>[$€£¥%<>=\[\]+-])"
+    r"|(?P<boundary>[.,;:?!\n])"
     r"|(?P<word>[^\W_]+)"
 )
 _PREFIXES: Final = frozenset("$€£¥+-")
 _KEPT_MARKS: Final = frozenset("<>=[]")
 _NUMERIC: Final = re.compile(r"[-+$€£¥]*\d")
 _SIGN_WORDS: Final = {"minus": "-", "plus": "+"}
+# Words that scale or extend a number. A match that ends in a number and is
+# followed by one of these was cut off inside a bigger number.
+_EXTENDS: Final = frozenset(
+    {"hundred", "thousand", "million", "billion", "trillion", "point", "percent"}
+)
+_SCALES: Final = {"hundred": 100, "thousand": 1000}
 
 type _Item = tuple[str, str]  # A kind (number, mark or word) and its text.
 
@@ -81,7 +88,9 @@ class SpokenWords:
         before = said[start - 1] if start > 0 else ""
         after = said[start + width] if start + width < len(said) else ""
         starts_in_number = cls._is_number(meant[0]) and cls._is_number(before)
-        ends_in_number = cls._is_number(meant[-1]) and cls._is_number(after)
+        ends_in_number = cls._is_number(meant[-1]) and (
+            cls._is_number(after) or after in _EXTENDS
+        )
         return not (starts_in_number or ends_in_number)
 
     @staticmethod
@@ -108,24 +117,63 @@ class SpokenWords:
             items.append((kind, text))
         return items
 
-    @staticmethod
-    def _numbered(items: list[_Item]) -> list[_Item]:
+    @classmethod
+    def _numbered(cls, items: list[_Item]) -> list[_Item]:
         """Replace each run of number words by the one digit token it spells."""
         out: list[_Item] = []
         i = 0
         while i < len(items):
             kind, text = items[i]
             if kind == "word" and SpokenNumbers.starts(text):
-                run = 0
-                while i + run < len(items) and items[i + run][0] == "word":
-                    run += 1
+                run = cls._run(items, i)
                 digits, used = SpokenNumbers.read([t for _, t in items[i : i + run]])
                 out.append(("number", digits))
+                i += used
+            elif kind == "number":
+                merged, used = cls._scaled(items, i)
+                out.append(("number", merged))
                 i += used
             else:
                 out.append((kind, text))
                 i += 1
         return out
+
+    @staticmethod
+    def _run(items: list[_Item], start: int) -> int:
+        """Return how many words in a row begin at ``start``; punctuation ends it."""
+        run = 0
+        while start + run < len(items) and items[start + run][0] == "word":
+            run += 1
+        return run
+
+    @classmethod
+    def _scaled(cls, items: list[_Item], i: int) -> tuple[str, int]:
+        """Join a plain digit number to a following "thousand", "hundred" or "point".
+
+        Only words that follow with nothing between: punctuation ends a number.
+        """
+        text = items[i][1]
+        if not text.isdecimal() or (text != "0" and text.startswith("0")):
+            return text, 1
+        follower = items[i + 1] if i + 1 < len(items) else ("", "")
+        if follower[1] in _SCALES and follower[0] == "word":
+            return str(int(text) * _SCALES[follower[1]]), 2
+        if follower == ("word", "point"):
+            return cls._decimal(items, i)
+        return text, 1
+
+    @classmethod
+    def _decimal(cls, items: list[_Item], i: int) -> tuple[str, int]:
+        """Join ``N point D`` (digit words or one digit number) into ``N.D``."""
+        text = items[i][1]
+        after = [t for _, t in items[i + 2 : i + 2 + cls._run(items, i + 2)]]
+        fraction, used = SpokenNumbers.fraction(after)
+        if fraction:
+            return f"{text}.{fraction}", 2 + used
+        spelled = items[i + 2] if i + 2 < len(items) else ("", "")
+        if spelled[0] == "number" and spelled[1].isdecimal():
+            return f"{text}.{spelled[1]}", 3
+        return text, 1
 
     @classmethod
     def _attach(cls, items: list[_Item]) -> list[str]:

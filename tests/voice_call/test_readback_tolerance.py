@@ -392,3 +392,54 @@ def _tainted() -> CallProvenance:
     provenance = CallProvenance()
     provenance.taint()
     return provenance
+
+
+_MUST_MATCH.extend(
+    [
+        ("set the limit to 20000", "set the limit to twenty thousand"),
+        ("set the limit to 20000", "set the limit to 20 thousand"),
+        ("set the limit to 20.5", "set the limit to twenty point five"),
+        ("set the limit to 20.5", "set the limit to 20 point 5"),
+        ("set the limit to 500", "set the limit to 5 hundred"),
+        ("set to 21", "set to twenty-one"),
+    ]
+)
+_MUST_NOT_MATCH.extend(
+    [
+        ("set the limit to 20", "set the limit to twenty thousand"),
+        ("set the limit to 20", "set the limit to twenty point five"),
+        ("set the limit to 20", "set the limit to twenty million"),
+        ("set the limit to 20", "set the limit to 20 thousand"),
+        ("set the limit to 20", "set the limit to 20 point five"),
+        ("set the limit to 20", "set the limit to 20 million"),
+        ("set the limit to 20", "set the limit to 20 billion"),
+        ("set to 21", "set to twenty. one"),
+        ("set to 42", "set to forty, two"),
+        ("set to 21", "set to twenty; one"),
+        ("set to 21", "set to twenty\none"),
+        ("set to 20", "set to twenty: one"),
+        ("it is 50%", "it is 50. %"),
+        ("it is 5", "it is minus. five"),
+    ]
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "tokens"),
+    [
+        ("twenty. One", ("20", "1")),
+        ("forty, two", ("40", "2")),
+        ("twenty; one", ("20", "1")),
+        ("20 thousand", ("20000",)),
+        ("20 point five", ("20.5",)),
+        ("5 hundred", ("500",)),
+        ("twenty million", ("20", "million")),
+        ("twenty point five", ("20.5",)),
+        ("it is 1.5 now", ("it", "is", "1.5", "now")),
+        ("see 5. Next", ("see", "5", "next")),
+    ],
+)
+def test_numbers_join_across_words_and_scales_but_not_across_punctuation(
+    text: str, tokens: tuple[str, ...]
+) -> None:
+    assert SpokenWords.said(text) == tokens

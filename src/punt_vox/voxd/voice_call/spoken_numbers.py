@@ -72,6 +72,12 @@ class SpokenNumbers:
         return cls._point(str(value), words, used)
 
     @classmethod
+    def fraction(cls, words: list[str]) -> tuple[str, int]:
+        """Return the digits of the spoken digit words ``words`` begins with."""
+        run = cls._digit_run(words)
+        return "".join(run), len(run)
+
+    @classmethod
     def _point(cls, whole: str, words: list[str], used: int) -> tuple[str, int]:
         """Add a decimal part when "point" and digit words follow."""
         after = words[used + 1 :]
