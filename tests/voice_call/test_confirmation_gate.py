@@ -296,3 +296,56 @@ def test_a_correction_to_a_reply_the_gate_never_saw_only_says_the_corrected_word
     gate.agent_corrected(_READBACK, "unknown")
     gate.heard("yes")
     assert gate.check(_KEY, _READBACK) is None
+
+
+def test_a_declined_readback_is_no_evidence_for_the_retried_request() -> None:
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke(_READBACK, "r1")
+    gate.heard("no")  # Declined: the request is dropped.
+    retried = gate.check(_KEY, _READBACK)  # The agent asks again.
+    assert retried is not None
+    gate.agent_spoke(_READBACK, "r2")  # The new read-back, cut short:
+    gate.agent_corrected("Start a worker in", "r2")
+    gate.heard("yes")
+    again = gate.check(_KEY, _READBACK)
+    assert again is not None
+    reply = json.loads(again)
+    assert reply["status"] == "awaiting_confirmation"
+    assert reply["voxd_readback"] == _READBACK
+
+
+def test_a_retried_request_read_back_whole_is_released_by_a_yes() -> None:
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke(_READBACK, "r1")
+    gate.heard("no")
+    assert gate.check(_KEY, _READBACK) is not None
+    gate.agent_spoke(_READBACK, "r2")
+    gate.heard("yes")
+    assert gate.check(_KEY, _READBACK) is None
+
+
+def test_a_reply_that_repeats_the_readback_survives_the_correction_of_another() -> None:
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke(_READBACK, "r1")
+    gate.agent_spoke(f"Again: {_READBACK}", "r2")
+    gate.agent_corrected("Start a worker in", "r1")
+    gate.heard("yes")
+    assert gate.check(_KEY, _READBACK) is None
+
+
+def test_every_reply_that_read_it_back_must_be_cut_before_the_request_is_unheard() -> (
+    None
+):
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke(_READBACK, "r1")
+    gate.agent_spoke(f"Again: {_READBACK}", "r2")
+    gate.agent_corrected("Start a worker in", "r1")
+    gate.agent_corrected("Again: Start a worker", "r2")
+    gate.heard("yes")
+    again = gate.check(_KEY, _READBACK)
+    assert again is not None
+    assert json.loads(again)["status"] == "awaiting_confirmation"

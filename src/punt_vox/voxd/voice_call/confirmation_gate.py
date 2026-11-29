@@ -25,19 +25,23 @@ _INSTRUCTION: Final = (
 
 @final
 class _Pending:
-    """One held request: its read-back, whether it was spoken, and its clearance."""
+    """One held request: its read-back, the replies that said it, its clearance.
 
-    __slots__ = ("_cleared_at", "_key", "_readback", "_spoken")
+    The evidence is kept per instance: a request dropped by a spoken no takes
+    its evidence with it, so a retried request starts with none.
+    """
+
+    __slots__ = ("_cleared_at", "_key", "_readback", "_said_in")
     _key: str
     _readback: str
-    _spoken: bool
+    _said_in: set[object]  # The replies whose words held the read-back.
     _cleared_at: int | None  # The taint epoch the person's yes was given in.
 
     def __new__(cls, key: str, readback: str) -> Self:
         """Hold a request whose read-back has not been spoken yet."""
         self = super().__new__(cls)
         self._key, self._readback = key, readback
-        self._spoken, self._cleared_at = False, None
+        self._said_in, self._cleared_at = set(), None
         return self
 
     @property
@@ -52,21 +56,22 @@ class _Pending:
 
     @property
     def spoken(self) -> bool:
-        """Return whether the agent has said the read-back."""
-        return self._spoken
+        """Return whether a surviving reply said the read-back."""
+        return bool(self._said_in)
 
     @property
     def has_clearance(self) -> bool:
         """Return whether a yes was ever recorded, current or revoked."""
         return self._cleared_at is not None
 
-    def mark_spoken(self) -> None:
-        """Record that the agent said the read-back."""
-        self._spoken = True
+    def said_in(self, reply: object, words: str) -> None:
+        """Take ``reply`` as evidence when its normalized ``words`` hold the text."""
+        if SpokenAnswer.normalize(self._readback) in words:
+            self._said_in.add(reply)
 
-    def unmark_spoken(self) -> None:
-        """Record that the read-back was not said after all."""
-        self._spoken = False
+    def forget(self, reply: object) -> None:
+        """Drop ``reply`` as evidence: it was cut off or corrected."""
+        self._said_in.discard(reply)
 
     def clear(self, epoch: int) -> None:
         """Record the person's yes, given while the taint was at ``epoch``."""
@@ -93,7 +98,7 @@ class ConfirmationGate:
     _declined: Callable[[str], None] | None  # Told each request a no declined.
     _pending: dict[str, _Pending]
     _released: set[str]  # Keys that ran after a yes; a replay needs no second one.
-    _speech: AgentSpeech[_Pending]  # What the agent recently said, and earned.
+    _speech: AgentSpeech  # What the agent recently said, for echo detection.
 
     def __new__(
         cls,
@@ -140,35 +145,29 @@ class ConfirmationGate:
     def agent_spoke(self, text: str, response_id: str | None = None) -> None:
         """Note the agent's reply; one that contains a read-back counts as saying it.
 
-        ``response_id`` names the reply so a later correction can find it.
+        ``response_id`` names the reply so a later correction can find it; a
+        reply with none cannot be corrected and stays evidence for good.
         """
         words = SpokenAnswer.normalize(text)
-        self._speech.say(response_id, words, self._mark_spoken(words))
+        reply: object = response_id if response_id is not None else object()
+        self._speech.say(response_id, words)
+        for pending in self._pending.values():
+            pending.said_in(reply, words)
 
     def agent_corrected(self, text: str, response_id: str) -> None:
         """Replace the reply named ``response_id`` with what was actually spoken.
 
         An interrupted reply is announced whole and then corrected to the part
-        the person heard, possibly after a newer reply. A read-back only the
-        cut-off part held was never said, so a yes after it must not release
-        the request; one a remaining reply still holds stays said.
+        the person heard, possibly after a newer reply. Each held request keeps
+        the replies that said its read-back, so a correction takes back only
+        that reply's evidence: a request another surviving reply read back stays
+        read back, and one read back only in the cut-off words does not.
         """
         words = SpokenAnswer.normalize(text)
-        for pending in self._speech.retract(response_id):
-            if not self._speech.holds(SpokenAnswer.normalize(pending.readback)):
-                pending.unmark_spoken()
-        self._speech.say(response_id, words, self._mark_spoken(words))
-
-    def _mark_spoken(self, words: str) -> list[_Pending]:
-        """Mark each pending request whose read-back ``words`` holds; return them."""
-        said = [
-            p
-            for p in self._pending.values()
-            if not p.spoken and SpokenAnswer.normalize(p.readback) in words
-        ]
-        for pending in said:
-            pending.mark_spoken()
-        return said
+        self._speech.say(response_id, words)
+        for pending in self._pending.values():
+            pending.forget(response_id)
+            pending.said_in(response_id, words)
 
     def heard(self, text: str) -> None:
         """Apply what the person said to the newest request whose read-back was said."""
