@@ -95,6 +95,10 @@ class RequestGuard:
                 and await self._readback.is_pending(resolved)
             ):
                 return None
-            return self._gate.check(key, await self._readback.of(name, resolved))
+            return self._gate.check(
+                key,
+                await self._readback.of(name, resolved),
+                self._readback.substance_of(name, resolved),
+            )
 
         return hold

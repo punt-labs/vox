@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.voxd.voice_call.agent_speech import AgentSpeech
 from punt_vox.voxd.voice_call.spoken_answer import SpokenAnswer
+from punt_vox.voxd.voice_call.spoken_words import SpokenWords
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -31,16 +32,22 @@ class _Pending:
     its evidence with it, so a retried request starts with none.
     """
 
-    __slots__ = ("_cleared_at", "_key", "_readback", "_said_in")
+    __slots__ = ("_cleared_at", "_key", "_meant", "_readback", "_said_in")
     _key: str
     _readback: str
+    _meant: tuple[str, ...]  # The spoken words a reply must hold to count.
     _said_in: set[object]  # The replies whose words held the read-back.
     _cleared_at: int | None  # The taint epoch the person's yes was given in.
 
-    def __new__(cls, key: str, readback: str) -> Self:
-        """Hold a request whose read-back has not been spoken yet."""
+    def __new__(cls, key: str, readback: str, substance: str) -> Self:
+        """Hold a request whose read-back has not been spoken yet.
+
+        Only the ``substance`` must be heard: a yes that barges in over the
+        closing invitation still follows everything the request does.
+        """
         self = super().__new__(cls)
         self._key, self._readback = key, readback
+        self._meant = SpokenWords.tokens(substance)
         self._said_in, self._cleared_at = set(), None
         return self
 
@@ -64,9 +71,9 @@ class _Pending:
         """Return whether a yes was ever recorded, current or revoked."""
         return self._cleared_at is not None
 
-    def said_in(self, reply: object, words: str) -> None:
-        """Take ``reply`` as evidence when its normalized ``words`` hold the text."""
-        if SpokenAnswer.normalize(self._readback) in words:
+    def said_in(self, reply: object, said: tuple[str, ...]) -> None:
+        """Take ``reply`` as evidence when its spoken words hold the substance."""
+        if SpokenWords.contains(said, self._meant):
             self._said_in.add(reply)
 
     def forget(self, reply: object) -> None:
@@ -114,8 +121,14 @@ class ConfirmationGate:
         self._speech = AgentSpeech()
         return self
 
-    def check(self, key: str, readback: str) -> str | None:
-        """Return ``None`` to run the request, else the result that holds it."""
+    def check(
+        self, key: str, readback: str, substance: str | None = None
+    ) -> str | None:
+        """Return ``None`` to run the request, else the result that holds it.
+
+        ``substance`` is the part of ``readback`` the person must hear before a
+        yes counts (the whole read-back when omitted).
+        """
         if not self._provenance.tainted or key in self._released:
             return None
         epoch = self._provenance.epoch
@@ -126,7 +139,7 @@ class ConfirmationGate:
             return None
         if self._needs_new_readback(pending, readback):
             self._pending.pop(key, None)
-            self._pending[key] = _Pending(key, readback)
+            self._pending[key] = _Pending(key, readback, substance or readback)
             while len(self._pending) > _PENDING:
                 del self._pending[next(iter(self._pending))]
         return json.dumps(
@@ -152,11 +165,11 @@ class ConfirmationGate:
         ``response_id`` names the reply so a later correction can find it; a
         reply with none cannot be corrected and stays evidence for good.
         """
-        words = SpokenAnswer.normalize(text)
         reply: object = response_id if response_id is not None else object()
-        self._speech.say(response_id, words)
+        self._speech.say(response_id, SpokenAnswer.normalize(text))
+        said = SpokenWords.tokens(text)
         for pending in self._pending.values():
-            pending.said_in(reply, words)
+            pending.said_in(reply, said)
 
     def agent_corrected(self, text: str, response_id: str) -> None:
         """Replace the reply named ``response_id`` with what was actually spoken.
@@ -167,11 +180,11 @@ class ConfirmationGate:
         that reply's evidence: a request another surviving reply read back stays
         read back, and one read back only in the cut-off words does not.
         """
-        words = SpokenAnswer.normalize(text)
-        self._speech.say(response_id, words)
+        self._speech.say(response_id, SpokenAnswer.normalize(text))
+        said = SpokenWords.tokens(text)
         for pending in self._pending.values():
             pending.forget(response_id)
-            pending.said_in(response_id, words)
+            pending.said_in(response_id, said)
 
     def heard(self, text: str) -> None:
         """Apply what the person said to the newest request whose read-back was said."""

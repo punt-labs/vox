@@ -37,6 +37,13 @@ class ReadBack:
         self._directory, self._notes = directory, notes
         return self
 
+    def substance_of(self, name: str, request: dict[str, object]) -> str | None:
+        """Return the part of a note's read-back a yes must have heard.
+
+        ``None`` for any other tool: its whole read-back is what the yes covers.
+        """
+        return self._notes.substance(request) if name == "note_handoff" else None
+
     async def of(self, name: str, request: dict[str, object]) -> str:
         """Return the read-back for the tool ``name`` and its resolved request."""
         if name == "start_worker":

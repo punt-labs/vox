@@ -32,13 +32,19 @@ class NoteReadBack:
 
     def of(self, fields: NoteFields) -> str:
         """Return what the agent must read aloud for the note ``fields``."""
+        return f"{self.substance(fields)} Say yes to record it."
+
+    def substance(self, fields: NoteFields) -> str:
+        """Return the part of the read-back a yes covers: the note, not the invitation.
+
+        A person who says yes over the closing invitation has heard all of this.
+        """
         sentence = self._sentence(fields.text)
         parts = [f"Record this {fields.kind.value} for the session: {sentence}"]
         if fields.question is not None:
             parts.append(self._question(fields))
         if fields.supersedes is not None:
             parts.append(self._replaced(fields.supersedes))
-        parts.append("Say yes to record it.")
         return " ".join(parts)
 
     @staticmethod

@@ -49,6 +49,10 @@ class HandoffTool:
         """Return what the agent must read aloud for a note, from its whole content."""
         return self._require().readback(NoteFields.read(arguments))
 
+    def substance(self, arguments: dict[str, object]) -> str:
+        """Return the part of a note's read-back that a yes must have heard."""
+        return self._require().substance(NoteFields.read(arguments))
+
     async def record(self, arguments: dict[str, object]) -> object:
         """Record the note, take it out of pending, and return its number.
 

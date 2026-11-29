@@ -111,6 +111,10 @@ class Handoff:
         """Return what the agent must read aloud before the note is recorded."""
         return NoteReadBack(self._brief, self._ledger.standing()).of(fields)
 
+    def substance(self, fields: NoteFields) -> str:
+        """Return the part of the read-back that a yes must have heard."""
+        return NoteReadBack(self._brief, self._ledger.standing()).substance(fields)
+
     def record(self, fields: NoteFields) -> HandoffNote:
         """Record a note, rewrite the private file, and return the numbered note."""
         self.validate(fields)
