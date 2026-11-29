@@ -2,20 +2,19 @@
 
 from __future__ import annotations
 
-import subprocess
 from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from _git_sandbox import init_repo
 
 from punt_vox.hook_context_admission import HookContextAdmission
 
 
 def _repo(root: Path, *, enabled: bool) -> Path:
     """Create a real git repository, with vox's project marker when *enabled*."""
-    root.mkdir(parents=True)
-    subprocess.run(["git", "init", "-q", "--template=", str(root)], check=True)
+    init_repo(root)
     if enabled:
         marker = root / ".punt-labs" / "vox" / "enabled"
         marker.parent.mkdir(parents=True)
@@ -99,3 +98,15 @@ class TestOutsideAnyRepository:
         (cwd.parents[0] / ".punt-labs" / "vox").mkdir(parents=True)
         self._mark(cwd.parents[1], "vox/enabled")
         assert _admits(cwd)
+
+    def test_no_marker_in_any_ancestor_refuses(self) -> None:
+        """The walk runs out at the filesystem root and the hook is refused.
+
+        The cwd need not exist, so it is placed under a top-level name that
+        does not: every directory the walk visits is then absent except the
+        filesystem root itself.  Wherever the suite runs, the only thing this
+        depends on is that ``/`` carries no vox marker of its own.
+        """
+        nowhere = Path("/vox-test-no-such-top-level-directory/project/src")
+        assert not nowhere.parents[1].exists()
+        assert not _admits(nowhere)

@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from _git_sandbox import init_repo
 
 from punt_vox.config import ConfigStore
 from punt_vox.dirs import (
@@ -295,7 +296,7 @@ class TestWritableConfigDir:
         own = _config(base, vox_md='---\nvoice: "roger"\n---\n')
         child = base / "src"
         child.mkdir()
-        subprocess.run(["git", "init", "-q", "--template="], cwd=repo, check=True)
+        init_repo(repo)
         (repo / ".gitignore").write_text("*.local.*\n", encoding="utf-8")
 
         assert writable_config_dir(child) == own
