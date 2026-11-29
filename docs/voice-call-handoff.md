@@ -267,9 +267,12 @@ the conversation and not after it. `note_handoff` is a durable tool, so a
 re-ask of the question's current note after a barge-in replays and never
 records twice (property H7). The person's latest word on a question wins: a
 note that answers or postpones it retires the earlier note's replay, so
-sending the earlier words again is a new submission, held for the spoken yes
-and recorded as a new note (an answer sent after a postponement needs no
-`supersedes`, and a postponement sent after an answer postpones it). On a
+sending the earlier words again is a new submission and a new note. An answer,
+decision or instruction is held for the spoken yes before it is recorded; a
+postponement (`open`) is not held, because it only asks the session to raise
+the question in text, so it is recorded at once. An answer sent after a
+postponement needs no `supersedes`, and a postponement sent after an answer
+postpones it. On a
 call with no brief the tool refuses ("there are no notes to take on this
 call"), the agent is told, and nothing is recorded.
 

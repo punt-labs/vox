@@ -15,9 +15,11 @@ import pytest
 from punt_vox.voxd.voice_call.boss_tools import BossTools
 from punt_vox.voxd.voice_call.brief import CallBrief
 from punt_vox.voxd.voice_call.call_outcome import CallEnd, CallOutcome
+from punt_vox.voxd.voice_call.confirmation_gate import ConfirmationGate
 from punt_vox.voxd.voice_call.handoff import Handoff
 from punt_vox.voxd.voice_call.handoff_file import HandoffFile
 from punt_vox.voxd.voice_call.handoff_tool import HandoffTool
+from punt_vox.voxd.voice_call.provenance import CallProvenance
 from punt_vox.voxd.voice_call.spoken_words import SpokenWords
 
 from .fakes import FakeWorkers
@@ -366,3 +368,27 @@ def test_a_rendering_that_changes_the_meaning_never_matches(
     meant: str, said: str
 ) -> None:
     assert not _matches(meant, said), (meant, said)
+
+
+def test_the_old_doubled_stop_readback_goes_through_the_gate_and_is_accepted() -> None:
+    gate = ConfirmationGate(_tainted())
+    old_substance = _OLD_DAEMON.removesuffix(" Say yes to record it.")
+    assert gate.check("note-key", _OLD_DAEMON, old_substance) is not None
+    gate.agent_spoke(_SPOKEN, "r13")  # What the real agent said, single stops.
+    gate.heard("Yes.")
+    assert gate.check("note-key", _OLD_DAEMON, old_substance) is None
+
+
+def test_the_doubled_stop_does_not_help_a_reply_that_leaves_words_out() -> None:
+    gate = ConfirmationGate(_tainted())
+    old_substance = _OLD_DAEMON.removesuffix(" Say yes to record it.")
+    gate.check("note-key", _OLD_DAEMON, old_substance)
+    gate.agent_spoke(_CUT_IN_QUESTION, "r17")
+    gate.heard("Yes.")
+    assert gate.check("note-key", _OLD_DAEMON, old_substance) is not None
+
+
+def _tainted() -> CallProvenance:
+    provenance = CallProvenance()
+    provenance.taint()
+    return provenance
