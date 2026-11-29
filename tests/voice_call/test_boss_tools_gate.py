@@ -135,7 +135,7 @@ async def test_an_approval_reads_back_the_workers_actual_prompt_text() -> None:
     )
     reply = json.loads(result)
     assert reply["status"] == "awaiting_confirmation"
-    assert "Run rm -rf build?" in reply["voxd_readback"]
+    assert "Run rm dash rf build?" in reply["voxd_readback"]
     assert workers.steered == []
 
 

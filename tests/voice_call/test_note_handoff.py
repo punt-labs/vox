@@ -490,7 +490,7 @@ async def test_a_changed_answer_reads_back_the_note_it_replaces(
     }
     again, _ = await tools.answer("note_handoff", changed)
     said = json.loads(again)["voxd_readback"]
-    assert "replaces note 1" in said
+    assert "replaces note one" in said
     assert "Postgres, for the importer" in said
     assert 'option B, "SQLite"' in said
     assert len(_answers(handoff)) == 1

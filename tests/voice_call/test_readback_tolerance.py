@@ -443,3 +443,34 @@ def test_numbers_join_across_words_and_scales_but_not_across_punctuation(
     text: str, tokens: tuple[str, ...]
 ) -> None:
     assert SpokenWords.said(text) == tokens
+
+
+async def test_the_readback_the_agent_is_handed_has_no_digit_and_spells_the_ask(
+    tmp_path: Path,
+) -> None:
+    tools, _ = _briefed(tmp_path)
+    said = await _held(tools)
+    assert not any(c.isdigit() for c in said), said
+    assert 'question "Thread one: should the stale' in said
+    assert said.endswith("Say yes to record it.")
+
+
+async def test_a_note_with_digits_and_symbols_is_read_back_in_words(
+    tmp_path: Path,
+) -> None:
+    tools, _ = _briefed(tmp_path)
+    note: dict[str, object] = {**_NOTE, "text": "Set it to 50% by 12:30, not $7"}
+    held, _ = await tools.answer("note_handoff", note)
+    said = json.loads(held)["voxd_readback"]
+    assert "fifty percent by twelve colon thirty, not dollar sign seven" in said
+    assert not any(c.isdigit() for c in said)
+
+
+async def test_a_worker_readback_is_spelled_too(tmp_path: Path) -> None:
+    workers = FakeWorkers()
+    tools = BossTools(workers, workers)
+    tools.guard.provenance.taint()
+    held, _ = await tools.answer("start_worker", {"task": "fix 12 bugs in a/b"})
+    said = json.loads(held)["voxd_readback"]
+    assert "fix twelve bugs in a slash b" in said
+    assert not any(c.isdigit() for c in said)
