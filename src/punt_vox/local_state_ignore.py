@@ -53,7 +53,8 @@ class LocalStateIgnore:
         try:
             VoxGitignore(self._gitignore.parent).ensure()
         except UnicodeDecodeError as exc:
-            msg = f"{self._gitignore} is not valid UTF-8; vox won't edit it ({exc})"
+            # The writer's reason already names the file.
+            msg = f"{exc.reason}; vox won't edit it"
             raise ValueError(msg) from exc
         if not self._guard.is_ignored(self._local):
             msg = (

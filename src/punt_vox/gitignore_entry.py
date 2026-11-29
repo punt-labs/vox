@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import re
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.atomic_file import AtomicFile
+from punt_vox.ignore_text import IgnoreText
 from punt_vox.sibling_lock import SiblingLock
 
 if TYPE_CHECKING:
@@ -26,7 +26,9 @@ _LOCAL_IGNORES = (
 class VoxGitignore:
     """Keep vox's local state and locks out of a host repo's changes.
 
-    Add all missing rules under one lock and in one atomic write.
+    Add all missing rules under one lock and in one atomic write.  The host is
+    the repo's ``.gitignore``, or its ``info/exclude`` for rules that must not
+    be committed; both take the same rules under the same discipline.
     """
 
     __slots__ = ("_file", "_lock")
@@ -35,7 +37,7 @@ class VoxGitignore:
     _lock: SiblingLock
 
     def __new__(cls, repo: Path) -> Self:
-        """Create a gitignore writer."""
+        """Create a writer for *repo*'s ``.gitignore``."""
         self = super().__new__(cls)
         host = repo / ".gitignore"
         self._file = AtomicFile(host)
@@ -44,17 +46,31 @@ class VoxGitignore:
         )
         return self
 
+    @classmethod
+    def for_exclude(cls, exclude: Path) -> Self:
+        """Create a writer for *exclude*, a repository's ``info/exclude``.
+
+        The lock is the file's own sibling, the name every punt tool takes
+        before it rewrites the file.
+        """
+        self = super().__new__(cls)
+        self._file = AtomicFile(exclude)
+        self._lock = SiblingLock(exclude)
+        return self
+
     def ensure(self) -> bool:
         """Append missing rules. Return ``True`` if the file changed.
 
-        A missing ``.gitignore`` is created. Appended lines use the host's
-        first line terminator and a missing final terminator is added first,
-        so a rule never fuses onto the user's last rule.
+        A missing host is created. Appended lines use the host's first line
+        terminator and a missing final terminator is added first, so a rule
+        never fuses onto the user's last rule.
 
         Raises:
             ValueError: If the host is a symlink. Git does not read a symlinked
                 ``.gitignore``, and writing through it would edit a file
                 outside the repo.
+            UnicodeDecodeError: If the host is not UTF-8 text.  The error's
+                reason names the file, which the codec's own message omits.
         """
         with self._lock.held():
             if self._file.path.is_symlink():
@@ -62,29 +78,19 @@ class VoxGitignore:
                     f"{self._file.path} is a symlink; git ignores it, vox won't edit it"
                 )
                 raise ValueError(msg)
-            text = self._file.read()
-            missing = self._missing_entries(text)
-            if not missing:
+            text = self._read()
+            merged = IgnoreText(text).with_rules(_LOCAL_IGNORES)
+            if merged == text:
                 return False
-            eol = self._eol(text)
-            if text and not text.endswith("\n"):
-                # Finish a trailing CR without writing a second one.
-                text += eol.removeprefix(text[-1])
-            self._file.replace(f"{text}{eol.join(missing)}{eol}")
+            self._file.replace(merged)
             return True
 
-    @staticmethod
-    def _missing_entries(text: str) -> tuple[str, ...]:
-        """Recognize listed rules with either spelling and git's trailing spaces."""
-        listed = {
-            line.removesuffix("\r").rstrip(" ").removeprefix("/")
-            for line in text.split("\n")
-        }
-        return tuple(
-            entry for entry in _LOCAL_IGNORES if entry.removeprefix("/") not in listed
-        )
-
-    @staticmethod
-    def _eol(text: str) -> str:
-        """Use CRLF only when the host's first newline uses CRLF."""
-        return match[0] if (match := re.search(r"\r?\n", text)) else "\n"
+    def _read(self) -> str:
+        """Return the host's text, naming the host when it cannot be decoded."""
+        try:
+            return self._file.read()
+        except UnicodeDecodeError as exc:
+            reason = f"{exc.reason}; {self._file.path} is not valid UTF-8"
+            raise UnicodeDecodeError(
+                exc.encoding, exc.object, exc.start, exc.end, reason
+            ) from exc

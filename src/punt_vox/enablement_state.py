@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Self, final
 
-from punt_vox.atomic_file import AtomicFile
+from punt_vox.gitignore_entry import VoxGitignore
 from punt_vox.rooted_git import RootedGit
 
 __all__ = [
@@ -42,13 +42,6 @@ type EnablementStatus = Literal[
 
 _SHARED_DIR = Path(".punt-labs") / "vox"
 _LOCAL_DIR = Path(".punt-labs") / "local" / "vox"
-_LOCAL_EXCLUDE_RULES = (
-    ".punt-labs/**/*.local.*",
-    ".punt-labs/local/",
-    "CLAUDE.local.md",
-    ".claude/settings.local.json",
-    ".*.punt-import.lock",
-)
 
 
 def find_repo_root(start: Path | None = None) -> Path | None:
@@ -216,35 +209,28 @@ class PersonalTargetGuard:
             return "is tracked in git"
         if not self._is_rel_ignored(rel):
             # The repo's shared rules do not cover it; ignore it locally instead.
-            self._append_exclude_rules(self._local_exclude())
+            self._add_local_exclude_rules()
         return "" if self._is_rel_ignored(rel) else "is not gitignored"
 
     def _is_rel_ignored(self, rel: Path) -> bool:
         """Return whether repo-relative *rel* is ignored by git."""
         return self._git.says("check-ignore", "-q", "--", str(rel))
 
-    @staticmethod
-    def _append_exclude_rules(exclude: Path) -> None:
-        """Append the personal-state rules *exclude* does not list yet.
+    def _add_local_exclude_rules(self) -> None:
+        """Add the personal-state rules ``<git-dir>/info/exclude`` lacks.
+
+        The write takes the file's sibling lock, as the ``.gitignore`` write
+        does, so a rule another writer adds meanwhile is not lost.
 
         Raises:
-            ValueError: The file is not UTF-8 text, so vox will not edit it.
+            ValueError: The file is a symlink or is not UTF-8 text, so vox
+                will not edit it.
         """
-        file = AtomicFile(exclude)
         try:
-            existing = file.read()
+            VoxGitignore.for_exclude(self._local_exclude()).ensure()
         except UnicodeDecodeError as exc:
-            msg = f"cannot add ignore rules: {file.path} is not valid UTF-8 ({exc})"
+            msg = f"cannot add ignore rules: {exc.reason}"
             raise ValueError(msg) from exc
-        listed = {
-            line.removesuffix("\r").rstrip(" ").removeprefix("/")
-            for line in existing.splitlines()
-        }
-        missing = [rule for rule in _LOCAL_EXCLUDE_RULES if rule not in listed]
-        if missing:
-            # Finish an unterminated last line so no rule fuses onto it.
-            ending = "" if not existing or existing.endswith("\n") else "\n"
-            file.replace(f"{existing}{ending}{'\n'.join(missing)}\n")
 
     def _local_exclude(self) -> Path:
         """Return the repository's ``info/exclude``, created if it was missing.

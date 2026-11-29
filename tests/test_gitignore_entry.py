@@ -80,3 +80,27 @@ def test_ensure_appends_only_missing_rules(tmp_path: Path) -> None:
         "\r\n.punt-labs/local/\r\nCLAUDE.local.md\r\n.claude/settings.local.json\r\n"
     )
     assert _host(tmp_path).read_bytes() == (original + appended).encode()
+
+
+def test_ensure_names_a_host_that_is_not_utf8(tmp_path: Path) -> None:
+    """The codec's own message names no file; the error raised here does."""
+    original = b"# user rules\ncaf\xe9/\n"
+    _host(tmp_path).write_bytes(original)
+    with pytest.raises(UnicodeDecodeError) as failure:
+        VoxGitignore(tmp_path).ensure()
+    assert str(_host(tmp_path)) in str(failure.value)
+    assert "not valid UTF-8" in str(failure.value)
+    assert _host(tmp_path).read_bytes() == original
+
+
+def test_for_exclude_adds_the_rules_to_that_file_under_its_sibling_lock(
+    tmp_path: Path,
+) -> None:
+    exclude = tmp_path / ".git" / "info" / "exclude"
+    exclude.parent.mkdir(parents=True)
+    exclude.write_text("*.log\n")
+    assert VoxGitignore.for_exclude(exclude).ensure() is True
+    assert exclude.read_text().splitlines() == ["*.log", *_RULES]
+    assert (exclude.parent / ".exclude.punt-import.lock").is_file()
+    assert VoxGitignore.for_exclude(exclude).ensure() is False
+    assert not _host(tmp_path).exists()

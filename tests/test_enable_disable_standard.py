@@ -18,8 +18,10 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import threading
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from _git_sandbox import (
@@ -34,6 +36,7 @@ from _git_sandbox import (
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
+from punt_vox.atomic_file import AtomicFile
 from punt_vox.claude_md import ClaudeMdImport
 from punt_vox.config import ConfigStore
 from punt_vox.deposited_files import DepositedGuide
@@ -49,6 +52,7 @@ from punt_vox.guide_stamp import GuideStamp
 from punt_vox.server import mcp
 from punt_vox.server_enablement import EnablementTool
 from punt_vox.settings_registration import SettingsRegistration
+from punt_vox.sibling_lock import SiblingLock
 
 _HOOKS_DIR = Path(__file__).resolve().parent.parent / "plugin" / "hooks"
 
@@ -286,6 +290,53 @@ class TestExcludeWrite:
         assert exclude.stat().st_mode & 0o777 == mode
         assert "CLAUDE.local.md" in exclude.read_text(encoding="utf-8")
 
+    def test_a_rule_another_writer_adds_mid_write_is_not_lost(
+        self, tmp_path: Path, exclude: Path
+    ) -> None:
+        """Two writers adding different rules to one file both land.
+
+        The guard is held between reading the file and replacing it.  A
+        second writer that takes the file's sibling lock, as every punt tool
+        does, then adds its own rule.  Unserialized, the second writer
+        finishes inside that window and the guard's replace discards its rule.
+        """
+        exclude.parent.mkdir()
+        exclude.write_text("*.log\n", encoding="utf-8")
+        has_read = threading.Event()
+        may_replace = threading.Event()
+        held: list[str] = []
+        replace = AtomicFile.replace
+
+        def held_replace(
+            file: AtomicFile, text: str, *, mode: int | None = None
+        ) -> None:
+            if not held:
+                held.append(text)
+                has_read.set()
+                may_replace.wait(5)
+            replace(file, text, mode=mode)
+
+        def add_another_rule() -> None:
+            with SiblingLock(exclude).held():
+                file = AtomicFile(exclude)
+                file.replace(f"{file.read()}*.other\n")
+
+        with patch.object(AtomicFile, "replace", held_replace):
+            vox = threading.Thread(target=self._add_rules, args=(tmp_path,))
+            vox.start()
+            assert has_read.wait(5)
+            other = threading.Thread(target=add_another_rule)
+            other.start()
+            other.join(0.5)  # Long enough to finish when nothing serializes them.
+            may_replace.set()
+            vox.join(10)
+            other.join(10)
+
+        rules = exclude.read_text(encoding="utf-8").splitlines()
+        assert "*.log" in rules
+        assert "CLAUDE.local.md" in rules
+        assert "*.other" in rules
+
     def test_existing_crlf_lines_are_kept_byte_for_byte(
         self, tmp_path: Path, exclude: Path
     ) -> None:
@@ -294,7 +345,8 @@ class TestExcludeWrite:
         self._add_rules(tmp_path)
         written = exclude.read_bytes()
         assert written.startswith(b"*.log\r\nbuild/\r\n.punt-labs/")
-        assert written.endswith(b".*.punt-import.lock\n")
+        assert written.endswith(b".*.punt-import.lock\r\n")
+        assert written.count(b"\n") == written.count(b"\r\n")
 
 
 def _repo_with_tracked_local_state(root: Path) -> Path:
