@@ -32,13 +32,13 @@ class SuffixCurrency:
 
     @classmethod
     def move_signs(cls, prose: str, tag_pattern: str) -> str:
-        """Move suffix signs at prose, tag, and em dash boundaries outside paths."""
-        boundary = rf"(?P<boundary>(?<!\S)(?:[^\s/\\:@]*?\u2014)??|{tag_pattern})"
+        """Move suffix signs at prose and tag boundaries."""
+        boundary = rf"(?P<boundary>(?<!\S)|{tag_pattern})"
         return re.sub(
             rf"{boundary}{cls.amount_pattern(_SYMBOLS)}"
             rf"(?:(?P<before_tag>{_TRAILING_PUNCTUATION})"
             rf"(?=(?:{tag_pattern})+(?:\w|[.,]\d))"
-            rf"|(?={_TRAILING_PUNCTUATION}(?:(?![^\s\u2014])|{tag_pattern})))",
+            rf"|(?={_TRAILING_PUNCTUATION}(?:(?!\S)|{tag_pattern})))",
             cls._prefix_amount,
             prose,
         )
