@@ -349,6 +349,19 @@ class TestAnIgnoredTargetWithAnUncoveredLock:
         assert "is a symlink" in caplog.text
         assert linked_exclude.read_text(encoding="utf-8") == "*.log\n"
 
+    def test_a_rule_that_re_includes_the_lock_is_named_and_the_target_is_safe(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """The exclude rule lands, but ``.gitignore`` outranks it."""
+        repo = init_repo(tmp_path / "negated")
+        (repo / ".gitignore").write_text("!.*.punt-import.lock\n", encoding="utf-8")
+
+        with caplog.at_level(logging.WARNING, logger="punt_vox.personal_target_guard"):
+            PersonalTargetGuard(repo).verify(repo / "CLAUDE.local.md")
+
+        assert ".CLAUDE.local.md.punt-import.lock is not gitignored" in caplog.text
+        assert ".gitignore:1:!.*.punt-import.lock" in caplog.text
+
     def test_a_target_that_is_not_ignored_is_still_refused(
         self, repo: Path, linked_exclude: Path
     ) -> None:

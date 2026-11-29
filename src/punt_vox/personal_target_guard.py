@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.gitignore_entry import VoxGitignore
 from punt_vox.rooted_git import RootedGit
+from punt_vox.seed_notices import SeedNotices
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -93,26 +94,48 @@ class PersonalTargetGuard:
         if self._tracks(rel):
             return "is tracked in git"
         if not self._is_rel_ignored(rel):
-            # The repo's shared rules do not cover it; ignore it locally.  The
-            # same rules cover its sibling lock.
+            # The repo's shared rules do not cover it; ignore it locally.
             self._add_local_exclude_rules()
-            return "" if self._is_rel_ignored(rel) else "is not gitignored"
+            if not self._is_rel_ignored(rel):
+                return "is not gitignored"
         self._cover_lock(rel.with_name(_SIBLING_LOCK.format(rel.name)))
         return ""
 
     def _cover_lock(self, lock: Path) -> None:
-        """Ignore the lock a write leaves beside an already ignored target.
+        """Ignore the lock a write leaves beside an ignored target.
 
         The target is safe whatever happens here: an uncovered lock is clutter
-        in ``git status``, not personal state in a commit.  So a rule that
-        cannot be added is reported, never a reason to refuse the target.
+        in ``git status``, not personal state in a commit.  So a lock that
+        stays uncovered, because the rule cannot be added or because a rule
+        that outranks it re-includes the lock, is reported, never a reason to
+        refuse the target.
         """
         if self._is_rel_ignored(lock):
             return
         try:
             self._add_local_exclude_rules()
         except (TimeoutError, ValueError) as exc:
-            logger.warning("%s is not gitignored and cannot be: %s", lock, exc)
+            self._report_uncovered(lock, str(exc))
+            return
+        if not self._is_rel_ignored(lock):
+            self._report_uncovered(lock, self._reincluded_by(lock))
+
+    def _reincluded_by(self, lock: Path) -> str:
+        """Say which rule keeps *lock* from being ignored, as git reports it."""
+        answer = self._git.reply(
+            "check-ignore", "-v", "-n", "--no-index", "--", self._own(lock)
+        )
+        source = answer.partition("\t")[0]
+        if source.strip(":"):
+            return f"{source} re-includes it"
+        return "an ignore rule that outranks info/exclude re-includes it"
+
+    @staticmethod
+    def _report_uncovered(lock: Path, reason: str) -> None:
+        """Log that *lock* stays uncovered and hand it to a collecting caller."""
+        notice = f"{lock} is not gitignored and cannot be: {reason}"
+        logger.warning("%s", notice)
+        SeedNotices.report(notice)
 
     def _tracks(self, rel: Path) -> bool:
         """Return whether repo-relative *rel* is in the git index."""

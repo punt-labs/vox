@@ -4,17 +4,15 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING
 
+import pytest
+from _git_sandbox import init_repo
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
 from punt_vox.enablement import RepoEnablement
 from punt_vox.enablement_state import EffectiveEnablement, EnablementScope
 from punt_vox.server_enablement import EnablementTool
-
-if TYPE_CHECKING:
-    import pytest
 
 _IMPORT = "@.punt-labs/vox/CLAUDE.md"
 
@@ -37,6 +35,25 @@ def test_enable_action_writes_marker_and_import(tmp_path: Path) -> None:
     assert reply["repo"] == str(tmp_path)
     assert _marker(tmp_path).is_file()
     assert _IMPORT in (tmp_path / "CLAUDE.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.subprocess
+def test_an_uncovered_lock_reaches_the_reply(tmp_path: Path) -> None:
+    """The warning a log line alone would carry is in the tool's answer."""
+    repo = init_repo(tmp_path / "repo")
+    (repo / ".gitignore").write_text("!.*.punt-import.lock\n", encoding="utf-8")
+
+    reply = json.loads(_tool(repo).dispatch("enable"))
+
+    assert reply["enabled"] is True
+    [notice] = {n for n in reply["notices"] if "CLAUDE.local.md" in n}
+    assert notice.startswith(".CLAUDE.local.md.punt-import.lock is not gitignored")
+    assert ".gitignore:1:!.*.punt-import.lock" in notice
+
+
+def test_a_clean_enable_carries_no_notices(tmp_path: Path) -> None:
+    reply = json.loads(_tool(tmp_path).dispatch("enable", scope="project"))
+    assert "notices" not in reply
 
 
 def test_disable_action_removes_marker_and_import(tmp_path: Path) -> None:

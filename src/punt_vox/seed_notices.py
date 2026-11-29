@@ -1,4 +1,4 @@
-"""Hand a config write's side notices to the caller that asked for them."""
+"""Hand a write's side notices to the caller that asked for them."""
 
 from __future__ import annotations
 
@@ -20,11 +20,13 @@ class SeedNotices:
     """Reasons a write succeeded but left something for the user to fix.
 
     Seeding a config goes on when the ignore rule for ``vox.local.md`` cannot
-    be assured, and logs why.  A log line is not enough for a caller whose
-    stderr nobody reads, such as the MCP server, so a caller that wants the
-    reason opens :meth:`collected` around the write and gets every
-    :meth:`report` made beneath it.  With nobody collecting, a report goes
-    nowhere and the log line stands alone, which is what a hook wants.
+    be assured, and enabling goes on when a lock file vox leaves beside a
+    personal file cannot be ignored; both log why.  A log line is not enough
+    for a caller whose stderr nobody reads, such as the MCP server, so a
+    caller that wants the reason opens :meth:`collected` around the write
+    and gets every :meth:`report` made beneath it.  With nobody collecting,
+    a report goes nowhere and the log line stands alone, which is what a
+    hook wants.
 
     The collector lives in a context variable, so concurrent calls, in
     threads or tasks, each see their own.

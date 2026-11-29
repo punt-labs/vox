@@ -110,6 +110,17 @@ class RootedGit:
             raise self._failure(args, done.stderr)
         return done.returncode == 0
 
+    def reply(self, *args: str) -> str:
+        """Return what git printed when answering yes (exit 0) or no (exit 1).
+
+        Raises:
+            GitError: As for :meth:`says`.
+        """
+        done = self._run(args)
+        if done.returncode not in (0, 1):
+            raise self._failure(args, done.stderr)
+        return done.stdout
+
     def output(self, *args: str) -> str:
         """Return what ``git *args`` printed.
 

@@ -163,6 +163,19 @@ class TestAnswers:
         with pytest.raises(GitError, match="ls-files"):
             RootedGit(repo).output("ls-files", "--error-unmatch", "--", "absent.txt")
 
+    def test_reply_is_what_git_printed_with_a_yes_or_a_no(self, tmp_path: Path) -> None:
+        repo = init_repo(tmp_path / "repo")
+        (repo / ".gitignore").write_text("*.o\n!keep.o\n", encoding="utf-8")
+        answers = RootedGit(repo)
+        ask = ("check-ignore", "-v", "-n", "--")
+        assert answers.reply(*ask, "out.o") == ".gitignore:1:*.o\tout.o\n"
+        assert answers.reply(*ask, "keep.o") == ".gitignore:2:!keep.o\tkeep.o\n"
+
+    def test_reply_is_an_error_when_git_cannot_answer(self, tmp_path: Path) -> None:
+        root = repo_with_bad_head(tmp_path / "repo")
+        with pytest.raises(GitError, match=git_failure(root, "check-ignore")):
+            RootedGit(root).reply("check-ignore", "-v", "-n", "--", "notes.txt")
+
 
 class TestRun:
     def test_keeps_the_callers_own_ceilings(
