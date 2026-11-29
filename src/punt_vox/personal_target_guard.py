@@ -9,15 +9,19 @@ must hold no tracked file and no other repository.
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.gitignore_entry import VoxGitignore
 from punt_vox.rooted_git import RootedGit
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
 
 __all__ = ["PersonalTargetGuard"]
+
+logger = logging.getLogger(__name__)
 
 # ``ls-files`` reads its arguments as pathspecs, where ``[1]`` and ``*`` are
 # patterns: ``app[1]`` would match a tracked ``app1``.  The option makes git
@@ -88,15 +92,27 @@ class PersonalTargetGuard:
         """Return why *rel* is unsafe for personal state, or ``""`` when it is safe."""
         if self._tracks(rel):
             return "is tracked in git"
-        # A write to the file leaves its sibling lock beside it.  The repo's
-        # rules may cover the file and not the lock, so both are asked about.
-        lock = rel.with_name(_SIBLING_LOCK.format(rel.name))
-        ignored = self._is_rel_ignored(rel)
-        if not (ignored and self._is_rel_ignored(lock)):
-            # The repo's shared rules do not cover them; ignore them locally.
+        if not self._is_rel_ignored(rel):
+            # The repo's shared rules do not cover it; ignore it locally.  The
+            # same rules cover its sibling lock.
             self._add_local_exclude_rules()
-            ignored = self._is_rel_ignored(rel)
-        return "" if ignored else "is not gitignored"
+            return "" if self._is_rel_ignored(rel) else "is not gitignored"
+        self._cover_lock(rel.with_name(_SIBLING_LOCK.format(rel.name)))
+        return ""
+
+    def _cover_lock(self, lock: Path) -> None:
+        """Ignore the lock a write leaves beside an already ignored target.
+
+        The target is safe whatever happens here: an uncovered lock is clutter
+        in ``git status``, not personal state in a commit.  So a rule that
+        cannot be added is reported, never a reason to refuse the target.
+        """
+        if self._is_rel_ignored(lock):
+            return
+        try:
+            self._add_local_exclude_rules()
+        except (TimeoutError, ValueError) as exc:
+            logger.warning("%s is not gitignored and cannot be: %s", lock, exc)
 
     def _tracks(self, rel: Path) -> bool:
         """Return whether repo-relative *rel* is in the git index."""
@@ -233,13 +249,36 @@ class PersonalTargetGuard:
         This repository's index lists nothing of a repository checked out
         below the directory, so ``ls-files`` cannot see its files, and a
         purge would delete them with their history.  A ``.git`` file marks a
-        submodule or a linked worktree as surely as a ``.git`` directory.
+        submodule or a linked worktree as surely as a ``.git`` directory.  A
+        subdirectory that cannot be read could hold one, so it is refused too,
+        before the purge changes anything.
         """
+        refusal = f"refusing personal-scope purge of {target_dir}"
         own_git = self._git.root / ".git"
-        for entry in located.rglob(".git"):
-            if entry != own_git:
-                msg = (
-                    f"refusing personal-scope purge of {target_dir}: "
-                    f"{entry.parent} is another repository"
-                )
-                raise ValueError(msg)
+        try:
+            for top in self._git_holders(located):
+                if top / ".git" != own_git:
+                    msg = f"{refusal}: {top} is another repository"
+                    raise ValueError(msg)
+        except OSError as exc:
+            msg = f"{refusal}: cannot read {exc}"
+            raise ValueError(msg) from exc
+
+    @staticmethod
+    def _git_holders(located: Path) -> Iterator[Path]:
+        """Yield each directory at or below *located* that holds a ``.git`` entry.
+
+        A ``.git`` directory is not searched itself.
+
+        Raises:
+            OSError: A directory cannot be read, so what it holds is unknown.
+        """
+        for top, dirs, files in located.walk(on_error=PersonalTargetGuard._reraise):
+            if ".git" in dirs or ".git" in files:
+                yield top
+            dirs[:] = [name for name in dirs if name != ".git"]
+
+    @staticmethod
+    def _reraise(exc: OSError) -> None:
+        """Raise *exc*; ``Path.walk`` would otherwise skip what it cannot read."""
+        raise exc
