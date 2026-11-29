@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from typing import TYPE_CHECKING, Self, final
 
 if TYPE_CHECKING:
@@ -18,8 +19,9 @@ __all__ = ["SealWait"]
 class SealWait:
     """Re-read a reply every ``poll_s`` until it is final or ``bound_s`` has passed.
 
-    Time is counted in sleeps, not read from a clock, so the bound holds
-    however long each read takes: a slow daemon is not waited on twice.
+    The bound is counted in sleeps and also held by a monotonic deadline, so
+    neither a clock that a test stands still nor a slow daemon (each read has
+    its own long timeout) can stretch the wait past the limit it advertises.
     """
 
     __slots__ = ("_bound_s", "_poll_s")
@@ -72,8 +74,16 @@ class SealWait:
     ) -> T:
         """Return *first*, or the first later read that is *final*, else the last."""
         latest, waited = first, 0.0
+        deadline = time.monotonic() + self._bound_s
         while not final(latest) and waited < self._bound_s:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
             await asyncio.sleep(self._poll_s)
             waited += self._poll_s
-            latest = await read()
+            try:
+                async with asyncio.timeout(max(deadline - time.monotonic(), 0.0)):
+                    latest = await read()
+            except TimeoutError:
+                break  # A read still in flight at the deadline is not waited on.
         return latest
