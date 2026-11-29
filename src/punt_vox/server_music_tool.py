@@ -119,7 +119,8 @@ class MusicTool:
         plus exactly 12 literal, genre-accurate ``variations`` (one per pool
         slot); voxd generates track ``i`` from ``base_prompt`` + ``variations[i]``.
         Omit both to fall back to ``"<style> music, <mood>. instrumental,
-        loopable."``. See ``/music`` for a worked example.
+        loopable."``. The ``music-create`` skill holds the authoring rules
+        and one template per genre.
 
         Args:
             subcommand: The verb -- ``on``/``stop``/``play``/``next`` drive the
@@ -157,8 +158,7 @@ class MusicTool:
             variations=variations,
             dest=dest,
         )
-        handler = self._HANDLERS.get(subcommand)
-        if handler is None:
+        if (handler := self._HANDLERS.get(subcommand)) is None:
             return MusicFault.rejecting(f"unknown music subcommand: {subcommand!r}")
         return handler(self, args)
 
@@ -214,22 +214,25 @@ class MusicTool:
             if request.is_empty:
                 return self._no_history(str(exc), gateway)
             return MusicFault.of(exc)
-        # Name the re-pool genre from the live catalog on an applied replay; a
-        # catalog fault falls back to None, never failing the applied replay.
-        resolved_style: str | None = None
-        if outcome.applied:
-            try:
-                resolved_style = request.resolved_style(gateway.catalog())
-            except DAEMON_ERRORS as exc:
-                # Best-effort: a fault here never fails the applied replay, but
-                # log it so the dropped re-pool style is traceable, not silent.
-                logger.warning("music play: re-pool genre lookup failed: %s", exc)
-                resolved_style = None
-        self._pref_provider().confirm_selected(outcome, resolved_style, vibe, name)
+        style = self._repool_style(request) if outcome.applied else None
+        self._pref_provider().confirm_selected(outcome, style, vibe, name)
         message = f"♪ {outcome.display(self._marquee.replay(name))}"
         return json.dumps({"message": message, "applied": outcome.applied})
 
-    def _no_history(self, message: str, gateway: ProgramGateway) -> str:
+    def _repool_style(self, request: SelectionRequest) -> str | None:
+        """Name an applied replay's re-pool genre from the live catalog.
+
+        ``None`` means the genre is unknown: a catalog fault never fails the
+        applied replay, and it is logged so the dropped style is traceable.
+        """
+        try:
+            return request.resolved_style(self._program_factory().catalog())
+        except DAEMON_ERRORS as exc:
+            logger.warning("music play: re-pool genre lookup failed: %s", exc)
+            return None
+
+    @staticmethod
+    def _no_history(message: str, gateway: ProgramGateway) -> str:
         """Return the no-history reject with the saved-album list appended.
 
         A bare ``play`` over a fresh daemon has no album to repeat: the daemon's

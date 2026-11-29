@@ -3044,9 +3044,9 @@
   "src/punt_vox/server_music_tool.py": {
     "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.8,
-    "max_complexity": 5.0,
-    "avg_complexity": 1.67,
+    "avg_params": 1.75,
+    "max_complexity": 4.0,
+    "avg_complexity": 1.62,
     "module_size": 192.0,
     "classes_per_module": 1.0,
     "class_to_func_ratio": 1.0,
