@@ -102,7 +102,9 @@ class EnablementTool:
         }
         if notices:
             # The call succeeded but left something the user should fix.  The
-            # panel hook shows ``warning`` and hands it to the agent.
+            # panel hook has no enablement branch: its final fallback shows
+            # this whole JSON reply, warning included, with no separate
+            # warning line.
             reply["warning"] = "; ".join(notices)
         return json.dumps(reply)
 
