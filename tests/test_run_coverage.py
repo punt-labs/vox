@@ -163,6 +163,27 @@ def test_cli_serial_workers(monkeypatch: pytest.MonkeyPatch) -> None:
     run.assert_called_once_with(None, "0")
 
 
+@pytest.mark.parametrize("explicit", ["0", "2"])
+def test_explicit_workers_override_environment(
+    runner: tuple[Path, MagicMock],
+    monkeypatch: pytest.MonkeyPatch,
+    explicit: str,
+) -> None:
+    monkeypatch.setenv("PYTEST_WORKERS", "auto")
+    monkeypatch.setattr("sys.argv", ["run_coverage", "--workers", explicit])
+    pytest_args: list[list[str]] = []
+
+    def run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        if "pytest" in args:
+            pytest_args.append(args)
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr("tools.run_coverage.subprocess.run", run)
+    assert main() == 0
+    [args] = pytest_args
+    assert args[args.index("-n") + 1] == explicit
+
+
 def test_runner_removes_hook_after_spawn_error(
     runner: tuple[Path, MagicMock], monkeypatch: pytest.MonkeyPatch
 ) -> None:

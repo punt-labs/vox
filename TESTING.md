@@ -20,7 +20,7 @@ failing checks.
 | --- | --- | --- | --- |
 | Pre-commit | Staged Python changes | Ruff format/check on staged files, `uv run mypy src/ tests/`, Pyright on staged files, `make test-changed` | <30s for a typical one-file change with warm type caches |
 | Pre-push | Every local push | `make lint type test-push` | <3 min |
-| Required PR checks | Pull request | Parallel `make coverage` (includes default, slow, subprocess and installed-wheel e2e), offline `make test-roundtrip`, packaging `make test-e2e`, no-drop coverage comparison | <10 min normally |
+| Required PR checks | Pull request | `make install` then `uv run python tools/run_coverage.py --workers auto` (one worker per core; includes default, slow, subprocess and installed-wheel e2e; reproduce locally with `make coverage PYTEST_WORKERS=auto`), offline `make test-roundtrip`, packaging `make test-e2e`, 95% line and branch coverage floor | <10 min normally |
 | Main verification | Push to main | Same CI suite; save successful coverage as `coverage-baseline-<sha>` | <10 min normally |
 
 `make test` runs the default tier in parallel. `make test-push` includes slow
@@ -388,7 +388,9 @@ its cost to a particular component or to machine contention.
 `make test`, `make test-push`, `make test-changed`, and `make coverage` use four
 pytest-xdist workers by default. `make check` uses the same setting through
 `make test`. Override the count with `PYTEST_WORKERS`, for example
-`make coverage PYTEST_WORKERS=auto` to use one worker per core.
+`make coverage PYTEST_WORKERS=auto` to use one worker per core, as CI's head
+coverage run does. An explicit `tools/run_coverage.py --workers N` takes
+precedence over `PYTEST_WORKERS`.
 
 ## The MP3 Problem
 
@@ -635,8 +637,10 @@ command currently selects no tests. Live audio requires manual listening, not pa
 
 What runs on every push/PR (`.github/workflows/test.yml`): **the default
 tier, `slow`, `subprocess`, and installed-wheel `e2e`, in one pytest-cov
-invocation.** `make coverage` builds and installs the wheel first, so packaging
-tests do not silently skip for lack of an installed binary. The separate
+invocation.** CI runs `make install` before
+`tools/run_coverage.py --workers auto`, so packaging tests do not silently skip
+for lack of an installed binary, and the coverage run uses one worker per core
+rather than the local default of four. The separate
 packaging-e2e job remains as a fast packaging diagnostic.
 The separate `roundtrip` job enforces offline speech WER on PRs. The shared
 `roundtrip-live.yml` suite runs espeak-ng, cloud providers, playback capture,
