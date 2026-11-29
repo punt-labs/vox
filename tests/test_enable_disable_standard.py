@@ -214,6 +214,24 @@ def test_verify_never_writes_the_info_exclude_the_environment_names(
 
 
 @pytest.mark.subprocess
+def test_is_ignored_follows_a_symlink_on_the_way_to_the_repository(
+    tmp_path: Path,
+) -> None:
+    """A caller that reached the repo through a link gets git's real answer."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _init_repo_with_baseline(repo)
+    link = tmp_path / "link"
+    link.symlink_to(repo, target_is_directory=True)
+
+    guard = PersonalTargetGuard(link)
+
+    assert guard.is_ignored(link / ".punt-labs" / "vox" / "vox.local.md")
+    assert not guard.is_ignored(link / "README.md")
+    assert not guard.is_ignored(tmp_path / "elsewhere" / "vox.local.md")
+
+
+@pytest.mark.subprocess
 def test_local_enable_refuses_when_target_is_tracked(tmp_path: Path) -> None:
     repo = _init_repo_with_baseline(tmp_path)
     local_claude = repo / "CLAUDE.local.md"

@@ -247,12 +247,17 @@ class PersonalTargetGuard:
             file.replace(f"{existing}{ending}{'\n'.join(missing)}\n")
 
     def is_ignored(self, target: Path) -> bool:
-        """Return whether *target* inside the repo is currently ignored by git."""
-        try:
-            rel = target.relative_to(self._git.root)
-        except ValueError:
+        """Return whether *target* inside the repo is currently ignored by git.
+
+        A target outside the repository is not ignored by it.
+        """
+        # The directory is resolved, as the root was, so a caller that came
+        # through a link is still inside.  The leaf is not: a link named
+        # vox.local.md is judged under its own name, which is what git sees.
+        located = target.parent.resolve() / target.name
+        if not located.is_relative_to(self._git.root):
             return False
-        return self._is_rel_ignored(rel)
+        return self._is_rel_ignored(located.relative_to(self._git.root))
 
     def verify_dir_untracked(self, target_dir: Path) -> None:
         """Raise ``ValueError`` if any file under *target_dir* is tracked in git."""
