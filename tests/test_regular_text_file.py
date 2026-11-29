@@ -29,22 +29,30 @@ class TestRead:
         path.write_bytes(b"one\r\ntwo\rthree\n")
         assert RegularTextFile(path).read() == "one\r\ntwo\rthree\n"
 
-    def test_creates_a_missing_file_and_its_directory(self, path: Path) -> None:
+    def test_a_missing_file_reads_as_empty_and_is_not_created(self, path: Path) -> None:
         assert RegularTextFile(path).read() == ""
-        assert path.read_bytes() == b""
+        assert not path.exists()
+        assert not path.parent.exists()
 
-    @pytest.fixture
-    def umask(self) -> Iterator[None]:
-        before = os.umask(0o077)
-        try:
-            yield
-        finally:
-            os.umask(before)
+    def test_a_directory_at_the_path_raises_and_leaks_no_descriptor(
+        self, path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        path.mkdir(parents=True)
+        opened: list[int] = []
+        real_open = os.open
 
-    @pytest.mark.usefixtures("umask")
-    def test_a_new_file_gets_the_mode_the_umask_gives(self, path: Path) -> None:
-        RegularTextFile(path).read()
-        assert path.stat().st_mode & 0o777 == 0o600
+        def recording(target: Path, flags: int, mode: int = 0o777) -> int:
+            opened.append(real_open(target, flags, mode))
+            return opened[-1]
+
+        monkeypatch.setattr("punt_vox.regular_text_file.os.open", recording)
+        with pytest.raises(IsADirectoryError):
+            RegularTextFile(path).read()
+
+        assert opened
+        for descriptor in opened:
+            with pytest.raises(OSError, match="Bad file descriptor"):
+                os.fstat(descriptor)
 
     def test_reads_a_read_only_file_and_leaves_its_mode(self, path: Path) -> None:
         path.parent.mkdir()
@@ -80,9 +88,34 @@ class TestRead:
 
 
 class TestReplace:
+    @pytest.fixture
+    def umask(self) -> Iterator[None]:
+        before = os.umask(0o077)
+        try:
+            yield
+        finally:
+            os.umask(before)
+
+    @pytest.mark.usefixtures("umask")
+    def test_a_new_file_gets_the_mode_the_umask_gives(self, path: Path) -> None:
+        RegularTextFile(path).replace("new\n")
+        assert path.read_text() == "new\n"
+        assert path.stat().st_mode & 0o777 == 0o600
+
+    def test_a_failed_first_write_leaves_no_empty_file_behind(
+        self, path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def full(_fd: int) -> None:
+            raise OSError(28, "No space left on device")
+
+        monkeypatch.setattr("punt_vox.regular_text_file.os.fsync", full)
+        with pytest.raises(OSError, match="No space"):
+            RegularTextFile(path).replace("new\n")
+        assert not path.exists()
+        assert list(path.parent.iterdir()) == []
+
     def test_replaces_the_text_and_leaves_no_temporary_file(self, path: Path) -> None:
         file = RegularTextFile(path)
-        file.read()
         file.replace("new\r\n")
         assert path.read_bytes() == b"new\r\n"
         assert [entry.name for entry in path.parent.iterdir()] == ["exclude"]

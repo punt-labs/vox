@@ -43,28 +43,34 @@ class RegularTextFile:
         return self._path
 
     def read(self) -> str:
-        """Return the file's text verbatim, creating the file when it is missing.
+        """Return the file's text verbatim, or ``""`` when there is no file.
 
-        A new file gets the mode the umask gives any new file.  An existing
-        one, read-only or not, is opened for reading and otherwise left alone.
+        Reading creates nothing: a file appears only when there is text to
+        put in it.  An existing file, read-only or not, is opened for reading
+        and otherwise left alone.
 
         Raises:
             ValueError: A symlink is at the path.
             UnicodeDecodeError: The file is not UTF-8 text.  The reason names
                 the file, which the codec's own message omits.
+            OSError: The path cannot be read, for example it is a directory.
         """
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        # An exclusive create never follows a link, dangling or not.
-        with contextlib.suppress(FileExistsError):
-            os.close(os.open(self._path, _CREATE, 0o666))
         try:
             opened = os.open(self._path, _READ)
+        except FileNotFoundError:
+            return ""
         except OSError as exc:
             if exc.errno != errno.ELOOP:
                 raise
             raise self._is_a_symlink() from exc
         try:
-            with os.fdopen(opened, encoding="utf-8", newline="") as file:
+            file = os.fdopen(opened, encoding="utf-8", newline="")
+        except BaseException:
+            # fdopen takes the descriptor only when it succeeds.
+            os.close(opened)
+            raise
+        try:
+            with file:
                 return file.read()
         except UnicodeDecodeError as exc:
             reason = f"{exc.reason}; {self._path} is not valid UTF-8"
@@ -75,14 +81,37 @@ class RegularTextFile:
     def replace(self, text: str) -> None:
         """Replace the file's text atomically, keeping its mode.
 
-        The text goes to a temporary sibling that is renamed over the path, so
-        an interrupted write leaves the old file whole and a read-only file is
-        replaced without being opened for writing.  The rename lands on the
-        path itself: a link planted there is not written through.
+        A missing file is created first, with the mode the umask gives any new
+        file, and removed again if the write then fails.  The text goes to a
+        temporary sibling that is renamed over the path, so an interrupted
+        write leaves the old file whole and a read-only file is replaced
+        without being opened for writing.  The rename lands on the path
+        itself: a link planted there is not written through.
 
         Raises:
             ValueError: A symlink is at the path.
         """
+        created = self._created()
+        try:
+            self._swap_in(text)
+        except BaseException:
+            if created:
+                with contextlib.suppress(OSError):
+                    self._path.unlink()
+            raise
+
+    def _created(self) -> bool:
+        """Create the file if it is missing; return whether this call made it."""
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            # An exclusive create never follows a link, dangling or not.
+            os.close(os.open(self._path, _CREATE, 0o666))
+        except FileExistsError:
+            return False
+        return True
+
+    def _swap_in(self, text: str) -> None:
+        """Write *text* beside the file and rename it over the file's own path."""
         found = os.lstat(self._path)
         if stat.S_ISLNK(found.st_mode):
             raise self._is_a_symlink()
