@@ -95,8 +95,8 @@ class SynthesisPipeline:
                     provider = get_provider(name, model=spec.model)
                     temp = TempFileSynthesis(provider, request, len(text))
                     outcome = SynthesisOutcome(path=await temp.run(), cached=False)
+                    suffix = ", cached" if await lookup.store(outcome) else ""
                     unclaimed.callback(outcome.discard)
-                    suffix = ", cached" if lookup.store(outcome.path) else ""
                     logger.info("synthesized %d chars%s", len(text), suffix)
                     unclaimed.pop_all()
                     return outcome
