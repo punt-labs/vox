@@ -1,0 +1,128 @@
+"""Make one part: up to three attempts, then write the outcome to the catalog."""
+
+from __future__ import annotations
+
+import logging
+from typing import TYPE_CHECKING, Final, Self, final
+
+from punt_vox.voxd.programs.part import PartStatus
+from punt_vox.voxd.programs.part_entry import PartEntry
+from punt_vox.voxd.programs.producer import (
+    ProducerBadInputError,
+    ProducerTransientError,
+)
+from punt_vox.voxd.wire_text import SafeText
+
+if TYPE_CHECKING:
+    from punt_vox.voxd.programs.producer import PartSpec, Producer
+    from punt_vox.voxd.programs.sleeper import Sleeper
+    from punt_vox.voxd.programs.store import PartStore
+
+__all__ = ["ATTEMPTS", "PartAttempts"]
+
+logger = logging.getLogger(__name__)
+
+ATTEMPTS: Final = 3
+"""Requests sent for one part before it is recorded failed."""
+
+_FIRST_WAIT_SECONDS: Final = 2.0
+_MAX_WAIT_SECONDS: Final = 60.0
+
+
+@final
+class PartAttempts:
+    """Make one part of a creation and record what became of it.
+
+    Every failed attempt counts, whatever its cause. A transient failure waits
+    and tries the same part again, the wait doubling from 2 seconds to a cap of
+    60; the third failed attempt fails the part with the reason of the last. A
+    permanent failure (a refused prompt, a missing key) fails the part at once,
+    because the same request would fail the same way. A finished part is
+    written to the manifest the moment its audio is on disk, with the prompt it
+    was made from; a failed part is written as failed with its reason and never
+    becomes playable.
+    """
+
+    __slots__ = ("_producer", "_sleeper", "_store")
+    _producer: Producer
+    _sleeper: Sleeper
+    _store: PartStore
+
+    def __new__(cls, producer: Producer, sleeper: Sleeper, store: PartStore) -> Self:
+        """Create the attempts for parts of the album behind ``store``."""
+        self = super().__new__(cls)
+        self._producer = producer
+        self._sleeper = sleeper
+        self._store = store
+        return self
+
+    async def make(self, spec: PartSpec) -> None:
+        """Make the part ``spec`` describes and record it finished or failed."""
+        wait = _FIRST_WAIT_SECONDS
+        for attempt in range(1, ATTEMPTS + 1):
+            retry_reason = await self._attempt(spec)
+            if retry_reason is None:
+                return
+            logger.info(
+                "music: part %d attempt %d of %d failed: %s",
+                spec.index,
+                attempt,
+                ATTEMPTS,
+                retry_reason,
+            )
+            if attempt == ATTEMPTS:
+                self._failed(spec, retry_reason)
+                return
+            await self._sleeper.sleep(wait)
+            wait = min(wait * 2, _MAX_WAIT_SECONDS)
+
+    # None is the "settled" contract: no further attempt is wanted.
+    async def _attempt(self, spec: PartSpec) -> str | None:
+        """Send one request; record a final outcome or return why to try again.
+
+        ``None`` means the part is settled -- finished or failed for good -- and
+        a returned reason means a transient failure the caller may retry.
+        """
+        target = self._store.write_target(spec.index)
+        try:
+            await self._producer.produce(spec, target)
+        except ProducerTransientError as exc:
+            return self._reason(exc, "transient")
+        except ProducerBadInputError as exc:
+            self._failed(spec, self._reason(exc, "permanent"))
+        except Exception as exc:
+            # Each part runs as its own task, so this is the task's top: an
+            # unexpected error is a bug, logged with its trace and recorded as the
+            # part's failure rather than lost with the task.
+            logger.exception("music: unexpected error making part %d", spec.index)
+            self._failed(spec, self._reason(exc, "unexpected"))
+        else:
+            self._finished(spec, target.name)
+        return None
+
+    def _finished(self, spec: PartSpec, file: str) -> None:
+        """Write the finished part, with its prompt, to the manifest."""
+        self._store.record(
+            PartEntry(spec.index, file, PartStatus.READY, prompt=spec.prompt)
+        )
+        logger.info("music: made part %d", spec.index)
+
+    def _failed(self, spec: PartSpec, reason: str) -> None:
+        """Write the failed part and its reason to the manifest."""
+        file = self._store.write_target(spec.index).name
+        self._store.record(
+            PartEntry(
+                spec.index, file, PartStatus.FAILED, reason=reason, prompt=spec.prompt
+            )
+        )
+        logger.warning("music: part %d failed: %s", spec.index, reason)
+
+    @staticmethod
+    def _reason(exc: Exception, fallback: str) -> str:
+        """Return the failure text, path-sanitized, as clients may read it.
+
+        A provider message can embed an absolute path, so it crosses
+        :class:`SafeText` before it is written where any client can read it. An
+        empty message falls back so the recorded reason is never blank.
+        """
+        return SafeText.of(str(exc)).text or fallback

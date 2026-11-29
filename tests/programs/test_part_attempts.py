@@ -1,0 +1,98 @@
+"""Tests for one part's attempts: three tries, every failure counted, outcome kept."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from punt_vox.voxd.programs.creation import ATTEMPTS, PartAttempts
+from punt_vox.voxd.programs.part import PartStatus
+from punt_vox.voxd.programs.producer import ProducerTransientError
+
+from .conftest import FakeSleeper
+from .creation_fakes import (
+    ScriptedProducer,
+    album_request,
+    always_transient,
+    refused,
+)
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from punt_vox.voxd.programs.creation import AlbumRequest
+    from punt_vox.voxd.programs.part_entry import PartEntry
+
+
+def _entry(request: AlbumRequest, index: int) -> PartEntry:
+    (entry,) = (e for e in request.store.manifest().parts if e.index == index)
+    return entry
+
+
+async def _make(
+    tmp_path: Path, producer: ScriptedProducer, sleeper: FakeSleeper | None = None
+) -> AlbumRequest:
+    request = album_request(tmp_path)
+    attempts = PartAttempts(producer, sleeper or FakeSleeper(), request.store)
+    await attempts.make(request.spec_for(1))
+    return request
+
+
+class TestFinishedPart:
+    async def test_is_written_ready_with_its_prompt(self, tmp_path: Path) -> None:
+        request = await _make(tmp_path, ScriptedProducer(lambda _i, _c: None))
+        entry = _entry(request, 1)
+        assert (entry.status, entry.prompt) == (
+            PartStatus.READY,
+            request.spec_for(1).prompt,
+        )
+
+    async def test_two_transient_failures_then_success_is_ready(
+        self, tmp_path: Path
+    ) -> None:
+        def script(_index: int, call: int) -> Exception | None:
+            return ProducerTransientError("503") if call < ATTEMPTS else None
+
+        request = await _make(tmp_path, ScriptedProducer(script))
+        assert _entry(request, 1).status is PartStatus.READY
+
+
+class TestFailedPart:
+    async def test_three_transient_failures_fail_the_part(self, tmp_path: Path) -> None:
+        request = await _make(tmp_path, ScriptedProducer(always_transient(1)))
+        entry = _entry(request, 1)
+        assert (entry.status, entry.reason) == (
+            PartStatus.FAILED,
+            "429 Too Many Requests",
+        )
+
+    async def test_exactly_three_requests_are_sent(self, tmp_path: Path) -> None:
+        producer = ScriptedProducer(always_transient(1))
+        await _make(tmp_path, producer)
+        assert producer.calls[1] == ATTEMPTS
+
+    async def test_waits_double_between_attempts(self, tmp_path: Path) -> None:
+        sleeper = FakeSleeper()
+        await _make(tmp_path, ScriptedProducer(always_transient(1)), sleeper)
+        assert sleeper.sleeps == [2.0, 4.0]
+
+    async def test_a_refusal_fails_at_once(self, tmp_path: Path) -> None:
+        producer = ScriptedProducer(refused(1))
+        request = await _make(tmp_path, producer)
+        assert (producer.calls[1], _entry(request, 1).reason) == (1, "bad_prompt")
+
+    async def test_an_unexpected_error_is_recorded_not_lost(
+        self, tmp_path: Path
+    ) -> None:
+        def script(_index: int, _call: int) -> Exception | None:
+            return RuntimeError("bug")
+
+        request = await _make(tmp_path, ScriptedProducer(script))
+        assert _entry(request, 1).status is PartStatus.FAILED
+
+    async def test_failed_part_keeps_its_prompt(self, tmp_path: Path) -> None:
+        request = await _make(tmp_path, ScriptedProducer(always_transient(1)))
+        assert _entry(request, 1).prompt == request.spec_for(1).prompt
+
+    async def test_failed_part_is_never_playable(self, tmp_path: Path) -> None:
+        request = await _make(tmp_path, ScriptedProducer(always_transient(1)))
+        assert request.store.ready_parts() == ()
