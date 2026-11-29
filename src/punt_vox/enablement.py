@@ -29,9 +29,9 @@ from punt_vox.enablement_state import (
     EffectiveEnablement,
     EnablementScope,
     EnablementState,
-    PersonalTargetGuard,
 )
 from punt_vox.gitignore_entry import VoxGitignore
+from punt_vox.personal_target_guard import PersonalTargetGuard
 from punt_vox.settings_registration import SettingsRegistration
 
 if TYPE_CHECKING:

@@ -5,8 +5,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.enablement_state import PersonalTargetGuard
 from punt_vox.gitignore_entry import VoxGitignore
+from punt_vox.personal_target_guard import PersonalTargetGuard
 
 if TYPE_CHECKING:
     from pathlib import Path

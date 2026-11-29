@@ -44,14 +44,11 @@ from punt_vox.config import ConfigStore
 from punt_vox.deposited_files import DepositedGuide
 from punt_vox.doctor_guide import GuideCheck
 from punt_vox.enablement import RepoEnablement
-from punt_vox.enablement_state import (
-    EnablementScope,
-    EnablementState,
-    PersonalTargetGuard,
-)
+from punt_vox.enablement_state import EnablementScope, EnablementState
 from punt_vox.gitignore_entry import VoxGitignore
 from punt_vox.guide_stamp import GuideStamp
 from punt_vox.ignore_text import IgnoreText
+from punt_vox.personal_target_guard import PersonalTargetGuard
 from punt_vox.regular_text_file import RegularTextFile
 from punt_vox.rooted_git import GitError
 from punt_vox.server import mcp
@@ -567,6 +564,50 @@ class TestGitCannotAnswer:
         with pytest.raises(ValueError, match=refusal):
             guard.is_tracked(vox / "notes.md")
 
+    def test_purge_refuses_a_repository_nested_below_the_directory(
+        self, tmp_path: Path
+    ) -> None:
+        """A repository under the purged directory is someone's work, not vox's."""
+        repo = init_repo(tmp_path / "repo")
+        VoxGitignore(repo).ensure()
+        RepoEnablement.for_repo(repo, scope="local").enable()
+        vox = repo / ".punt-labs" / "local" / "vox"
+        inner = init_repo(vox / "deep" / "inner")
+        (inner / "work.txt").write_text("unpushed\n", encoding="utf-8")
+
+        with pytest.raises(ValueError, match="another repository") as refusal:
+            RepoEnablement.for_repo(repo, scope="local").purge()
+
+        assert str(inner) in str(refusal.value)
+        assert (inner / ".git").is_dir()
+        assert (inner / "work.txt").read_text(encoding="utf-8") == "unpushed\n"
+        assert (vox / "enabled").is_file()
+
+    def test_purge_refuses_a_gitfile_checkout_below_the_directory(
+        self, tmp_path: Path
+    ) -> None:
+        """A ``.git`` file marks a checkout as surely as a ``.git`` directory."""
+        repo = init_repo(tmp_path / "repo")
+        vox = repo / ".punt-labs" / "local" / "vox"
+        checkout = vox / "worktree"
+        checkout.mkdir(parents=True)
+        (checkout / ".git").write_text("gitdir: /elsewhere\n", encoding="utf-8")
+
+        with pytest.raises(ValueError, match="another repository") as refusal:
+            PersonalTargetGuard(repo).verify_dir_untracked(vox)
+
+        assert str(checkout) in str(refusal.value)
+
+    def test_verify_dir_untracked_at_the_root_answers_for_the_root(
+        self, tmp_path: Path
+    ) -> None:
+        repo = _repo_with_tracked_local_state(tmp_path / "repo")
+        with pytest.raises(ValueError, match="contains git-tracked file"):
+            PersonalTargetGuard(repo).verify_dir_untracked(repo)
+        PersonalTargetGuard(init_repo(tmp_path / "empty")).verify_dir_untracked(
+            tmp_path / "empty"
+        )
+
     def test_a_repository_that_is_itself_a_submodule_is_served_as_usual(
         self, parent_with_submodule: Path
     ) -> None:
@@ -686,6 +727,34 @@ class TestIsIgnoredWithASymlinkedLeaf:
         leaf = repo / ".punt-labs" / "vox" / "vox.local.md"
         leaf.symlink_to(tmp_path / "outside.md")
         assert PersonalTargetGuard(repo).is_ignored(leaf)
+
+
+@pytest.mark.subprocess
+def test_lock_files_are_ignored_even_when_the_repo_already_ignores_the_targets(
+    tmp_path: Path,
+) -> None:
+    """Nothing vox creates beside a personal file is left for ``git add -A``.
+
+    The repository's own rules cover every personal target, so vox has no
+    reason to add rules for them.  The lock files it creates beside two of
+    them need the rule all the same.
+    """
+    repo = init_repo(tmp_path / "repo")
+    (repo / ".gitignore").write_text(
+        ".punt-labs/local/\nCLAUDE.local.md\n.claude/settings.local.json\n",
+        encoding="utf-8",
+    )
+    commit_all(repo)
+
+    RepoEnablement.for_repo(repo, scope="local").enable()
+
+    assert (repo / ".CLAUDE.local.md.punt-import.lock").exists()
+    assert _porcelain(repo) == ""
+    git(repo, "add", "-A")
+    assert git(repo, "diff", "--cached", "--name-only") == ""
+
+    RepoEnablement.for_repo(repo, scope="local").disable()
+    assert _porcelain(repo) == ""
 
 
 @pytest.mark.subprocess
