@@ -1,0 +1,41 @@
+"""Scales join amounts, and amounts stay apart where a stripped tag would join them."""
+
+import pytest
+
+from punt_vox._currency_gap import AmountGap
+from punt_vox._link_labels import VIBE_TAG_RE
+
+
+def _respace(prose: str) -> str:
+    return AmountGap.respace(prose, VIBE_TAG_RE.pattern)
+
+
+@pytest.mark.parametrize(
+    ("prose", "expected"),
+    [
+        ("$1[pause]€2", "$1 [pause]€2"),
+        ("($1)[pause](€2)", "($1) [pause](€2)"),
+        ('"$1."[pause]"€2"', '"$1." [pause]"€2"'),
+        ("$1[pause][pause]€2", "$1 [pause][pause]€2"),
+        ("$1 million[pause](€2 million)", "$1million [pause](€2million)"),
+        ("cost—€2 billion", "cost—€2billion"),
+    ],
+)
+def test_amounts_are_joined_to_scales_and_kept_apart(prose: str, expected: str) -> None:
+    assert _respace(prose) == expected
+
+
+@pytest.mark.parametrize(
+    "prose",
+    [
+        "$1-[pause]$2",
+        "$1[pause]then",
+        "$1 [pause] €2",
+        "x$1[pause]€2",
+        "$1[pause]5",
+        "$1 millionaire",
+        "1 million[pause]2 million",
+    ],
+)
+def test_ranges_words_and_spaced_tags_stay(prose: str) -> None:
+    assert _respace(prose) == prose

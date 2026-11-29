@@ -19,6 +19,14 @@ from punt_vox._currency_speech import CurrencySpeech
         ("$1million—_€2million", "1 million dollars—2 million euros"),
         ("$1's", "1 dollar's"),
         ("$5's", "5 dollars"),
+        ("$5/process\u2019s", "5 dollars per process\u2019s"),
+        ("$1/bus's", "1 dollar per bus's"),
+        ("$5.50's", "5 dollars and 50 cents"),
+        ("cost—€2billion", "cost—2 billion euros"),
+        ("$1million—(€2billion", "1 million dollars—2 billion euros"),
+        ("€2billion),—$5", "2 billion euros,—5 dollars"),
+        ("https://example.org/price—$1million", "https://example.org/price—$1million"),
+        ("/tmp/price—$1million", "/tmp/price—$1million"),
     ],
 )
 def test_speak_prose(core: str, expected: str) -> None:
