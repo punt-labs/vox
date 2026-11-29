@@ -13,12 +13,14 @@ if TYPE_CHECKING:
 
 __all__ = ["VoxGitignore"]
 
+# The standard's rule for the sibling lock every punt tool takes beside a file.
+_LOCK_RULE = ".*.punt-import.lock"
 _LOCAL_IGNORES = (
     ".punt-labs/**/*.local.*",
     ".punt-labs/local/",
     "CLAUDE.local.md",
     ".claude/settings.local.json",
-    ".*.punt-import.lock",
+    _LOCK_RULE,
 )
 
 
@@ -31,10 +33,11 @@ class VoxGitignore:
     be committed; both take the same rules under the same discipline.
     """
 
-    __slots__ = ("_file", "_lock")
+    __slots__ = ("_file", "_lock", "_rules")
 
     _file: RegularTextFile
     _lock: SiblingLock
+    _rules: tuple[str, ...]
 
     def __new__(cls, repo: Path) -> Self:
         """Create a writer for *repo*'s ``.gitignore``."""
@@ -44,6 +47,7 @@ class VoxGitignore:
         self._lock = SiblingLock(
             host, lock_path=repo / ".punt-labs" / "local" / "vox" / "gitignore.lock"
         )
+        self._rules = _LOCAL_IGNORES
         return self
 
     @classmethod
@@ -56,6 +60,18 @@ class VoxGitignore:
         self = super().__new__(cls)
         self._file = RegularTextFile(exclude)
         self._lock = SiblingLock(exclude)
+        self._rules = _LOCAL_IGNORES
+        return self
+
+    @classmethod
+    def locks_for_exclude(cls, exclude: Path) -> Self:
+        """Create a writer that adds only the lock rule to *exclude*.
+
+        A repository that already ignores the personal files needs no more;
+        the rest of the baseline would hide files it never meant to.
+        """
+        self = cls.for_exclude(exclude)
+        self._rules = (_LOCK_RULE,)
         return self
 
     def ensure(self) -> bool:
@@ -76,7 +92,7 @@ class VoxGitignore:
         """
         with self._lock.held():
             text = self._file.read()
-            merged = IgnoreText(text).with_rules(_LOCAL_IGNORES)
+            merged = IgnoreText(text).with_rules(self._rules)
             if merged == text:
                 return False
             self._file.replace(merged)

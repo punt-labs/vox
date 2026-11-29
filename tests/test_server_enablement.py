@@ -46,14 +46,36 @@ def test_an_uncovered_lock_reaches_the_reply(tmp_path: Path) -> None:
     reply = json.loads(_tool(repo).dispatch("enable"))
 
     assert reply["enabled"] is True
-    [notice] = {n for n in reply["notices"] if "CLAUDE.local.md" in n}
-    assert notice.startswith(".CLAUDE.local.md.punt-import.lock is not gitignored")
-    assert ".gitignore:1:!.*.punt-import.lock" in notice
+    # One string, as the settings tools carry it, for the panel's warning line.
+    reason = "is not gitignored and cannot be: .gitignore:1:!.*.punt-import.lock"
+    assert reply["warning"].split("; ") == [
+        f".CLAUDE.local.md.punt-import.lock {reason} re-includes it",
+        f".claude/.settings.local.json.punt-import.lock {reason} re-includes it",
+    ]
 
 
-def test_a_clean_enable_carries_no_notices(tmp_path: Path) -> None:
+@pytest.mark.subprocess
+def test_no_warning_for_a_file_whose_writer_takes_no_lock(tmp_path: Path) -> None:
+    """The marker, guide and disabled files are written without a sibling lock."""
+    repo = init_repo(tmp_path / "repo")
+    (repo / ".gitignore").write_text(
+        ".punt-labs/local/vox/*\n"
+        "CLAUDE.local.md\n"
+        ".claude/settings.local.json\n"
+        "!.*.punt-import.lock\n",
+        encoding="utf-8",
+    )
+
+    reply = json.loads(_tool(repo).dispatch("enable"))
+
+    assert reply["enabled"] is True
+    assert ".punt-labs/local/vox/" not in reply["warning"]
+    assert ".CLAUDE.local.md.punt-import.lock" in reply["warning"]
+
+
+def test_a_clean_enable_carries_no_warning(tmp_path: Path) -> None:
     reply = json.loads(_tool(tmp_path).dispatch("enable", scope="project"))
-    assert "notices" not in reply
+    assert "warning" not in reply
 
 
 def test_disable_action_removes_marker_and_import(tmp_path: Path) -> None:

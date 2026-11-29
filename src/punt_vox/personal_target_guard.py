@@ -17,7 +17,7 @@ from punt_vox.rooted_git import RootedGit
 from punt_vox.seed_notices import SeedNotices
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
     from pathlib import Path
 
 __all__ = ["PersonalTargetGuard"]
@@ -28,9 +28,6 @@ logger = logging.getLogger(__name__)
 # patterns: ``app[1]`` would match a tracked ``app1``.  The option makes git
 # match each path character for character.
 _LS_FILES = ("--literal-pathspecs", "ls-files")
-# The lock a serialized write takes beside its host file, named as the
-# enable/disable standard mandates for every tool.
-_SIBLING_LOCK = ".{}.punt-import.lock"
 
 
 @final
@@ -94,26 +91,32 @@ class PersonalTargetGuard:
         if self._tracks(rel):
             return "is tracked in git"
         if not self._is_rel_ignored(rel):
-            # The repo's shared rules do not cover it; ignore it locally.
-            self._add_local_exclude_rules()
-            if not self._is_rel_ignored(rel):
-                return "is not gitignored"
-        self._cover_lock(rel.with_name(_SIBLING_LOCK.format(rel.name)))
-        return ""
+            # The repo's shared rules do not cover it; add the personal-state
+            # baseline locally.
+            self._add_local_exclude_rules(VoxGitignore.for_exclude)
+        return "" if self._is_rel_ignored(rel) else "is not gitignored"
+
+    def cover_locks(self, *locks: Path) -> None:
+        """Ignore each sibling lock a writer takes beside a verified target.
+
+        The writer names its lock; a file written without one has none to
+        cover.  The target is safe whatever happens here: an uncovered lock is
+        clutter in ``git status``, not personal state in a commit.  So a lock
+        that stays uncovered, because the rule cannot be added or because a
+        rule that outranks it re-includes the lock, is reported, never refused.
+        """
+        root = self._git.root
+        for lock in locks:
+            located = self._located(lock)
+            if located.is_relative_to(root):
+                self._cover_lock(located.relative_to(root))
 
     def _cover_lock(self, lock: Path) -> None:
-        """Ignore the lock a write leaves beside an ignored target.
-
-        The target is safe whatever happens here: an uncovered lock is clutter
-        in ``git status``, not personal state in a commit.  So a lock that
-        stays uncovered, because the rule cannot be added or because a rule
-        that outranks it re-includes the lock, is reported, never a reason to
-        refuse the target.
-        """
+        """Add the lock rule unless *lock* is ignored; report it if it stays not."""
         if self._is_rel_ignored(lock):
             return
         try:
-            self._add_local_exclude_rules()
+            self._add_local_exclude_rules(VoxGitignore.locks_for_exclude)
         except (TimeoutError, ValueError) as exc:
             self._report_uncovered(lock, str(exc))
             return
@@ -180,8 +183,8 @@ class PersonalTargetGuard:
         """
         return self._git.says("check-ignore", "-q", "--no-index", "--", self._own(rel))
 
-    def _add_local_exclude_rules(self) -> None:
-        """Add the personal-state rules ``<git-dir>/info/exclude`` lacks.
+    def _add_local_exclude_rules(self, writer: Callable[[Path], VoxGitignore]) -> None:
+        """Add the rules *writer* carries that ``<git-dir>/info/exclude`` lacks.
 
         The write takes the file's sibling lock, as the ``.gitignore`` write
         does, so a rule another writer adds meanwhile is not lost, and the
@@ -196,7 +199,7 @@ class PersonalTargetGuard:
         raw = self._git.output("rev-parse", "--git-path", "info/exclude").strip()
         exclude = self._git.root / raw
         try:
-            VoxGitignore.for_exclude(exclude).ensure()
+            writer(exclude).ensure()
         except TimeoutError:
             raise
         except UnicodeDecodeError as exc:

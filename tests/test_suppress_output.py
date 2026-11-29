@@ -497,6 +497,7 @@ class TestWarningReachesBothChannels:
             ("model", {"model": "eleven_v3", "voice": "matilda"}),
             ("provider", {"provider": "polly", "voice": "joanna"}),
             ("voice", {"voice": "matilda"}),
+            ("enablement", {"action": "enable", "enabled": True}),
         ],
     )
     def test_switch_tools_show_the_warning(

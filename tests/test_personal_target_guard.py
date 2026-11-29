@@ -330,10 +330,19 @@ class TestAnIgnoredTargetWithAnUncoveredLock:
         exclude.symlink_to(elsewhere)
         return elsewhere
 
-    def test_the_lock_rule_is_added(self, repo: Path) -> None:
-        PersonalTargetGuard(repo).verify(repo / "CLAUDE.local.md")
+    @staticmethod
+    def _verify_and_cover(repo: Path) -> None:
+        """Verify ``CLAUDE.local.md`` and cover the lock its writer takes."""
+        guard = PersonalTargetGuard(repo)
+        guard.verify(repo / "CLAUDE.local.md")
+        guard.cover_locks(repo / ".CLAUDE.local.md.punt-import.lock")
+
+    def test_the_lock_rule_alone_is_added(self, repo: Path) -> None:
+        self._verify_and_cover(repo)
         lock = ".CLAUDE.local.md.punt-import.lock"
         assert git(repo, "check-ignore", lock).strip() == lock
+        exclude = repo / ".git" / "info" / "exclude"
+        assert exclude.read_text(encoding="utf-8") == ".*.punt-import.lock\n"
 
     def test_a_failed_lock_rule_write_is_logged_and_the_target_is_safe(
         self,
@@ -343,7 +352,7 @@ class TestAnIgnoredTargetWithAnUncoveredLock:
     ) -> None:
         """The target is safe on its own; only the lock is left uncovered."""
         with caplog.at_level(logging.WARNING, logger="punt_vox.personal_target_guard"):
-            PersonalTargetGuard(repo).verify(repo / "CLAUDE.local.md")
+            self._verify_and_cover(repo)
 
         assert ".CLAUDE.local.md.punt-import.lock" in caplog.text
         assert "is a symlink" in caplog.text
@@ -357,7 +366,7 @@ class TestAnIgnoredTargetWithAnUncoveredLock:
         (repo / ".gitignore").write_text("!.*.punt-import.lock\n", encoding="utf-8")
 
         with caplog.at_level(logging.WARNING, logger="punt_vox.personal_target_guard"):
-            PersonalTargetGuard(repo).verify(repo / "CLAUDE.local.md")
+            self._verify_and_cover(repo)
 
         assert ".CLAUDE.local.md.punt-import.lock is not gitignored" in caplog.text
         assert ".gitignore:1:!.*.punt-import.lock" in caplog.text

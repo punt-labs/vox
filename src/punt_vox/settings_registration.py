@@ -72,6 +72,11 @@ class SettingsRegistration:
         return self._path
 
     @property
+    def lock_path(self) -> Path:
+        """Return the sibling lock every write of the settings file takes."""
+        return self._lock.path
+
+    @property
     def rules(self) -> Mapping[str, tuple[str, ...]]:
         """Return the rules this instance owns, keyed by ``permissions`` tier."""
         return self._rules

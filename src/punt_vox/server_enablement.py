@@ -101,8 +101,9 @@ class EnablementTool:
             "shared_guide_loads": state.shared_guide_loads,
         }
         if notices:
-            # The call succeeded but left something the user should fix.
-            reply["notices"] = notices
+            # The call succeeded but left something the user should fix.  The
+            # panel hook shows ``warning`` and hands it to the agent.
+            reply["warning"] = "; ".join(notices)
         return json.dumps(reply)
 
     @staticmethod
