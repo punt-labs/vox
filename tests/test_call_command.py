@@ -133,3 +133,9 @@ def test_a_successful_exit_with_no_handoff_is_recovered_by_call_id_first() -> No
 def test_a_refused_brief_is_not_blamed_on_the_daemon() -> None:
     body = " ".join(_body().split())
     assert "a brief refused by validation is a mistake in the brief" in body
+
+
+def test_only_a_briefed_call_with_no_handoff_block_is_recovered_by_call_id() -> None:
+    body = " ".join(_body().split())
+    assert "A briefed call that exited successfully with no `handoff` block" in body
+    assert "An unbriefed call has no handoff and none is requested" in body

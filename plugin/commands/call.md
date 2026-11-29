@@ -104,9 +104,11 @@ after you hang up and use their harness's existing permissions.
    daemon ignored the brief: tell the human to restart voxd (`vox daemon
    restart`) and place the call again. Any other error before a handoff is
    reported as that error: a brief refused by validation is a mistake in the
-   brief (the message names the field), not an outdated daemon. A call that
-   exited successfully with no `handoff` block is not a failure yet: recover
-   it with `vox call handoff --call-id ID` first, using the ID from `call: ID`.
+   brief (the message names the field), not an outdated daemon. A briefed call
+   that exited successfully with no `handoff` block is not a failure yet:
+   recover it with `vox call handoff --call-id ID` first, using the ID from
+   `call: ID`. An unbriefed call has no handoff and none is requested: the
+   daemon refuses to give one for a call placed without a brief.
 
 ### Read the handoff
 
