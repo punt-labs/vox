@@ -61,9 +61,27 @@ class SpokenWords:
     __slots__ = ()
 
     @classmethod
-    def tokens(cls, text: str) -> tuple[str, ...]:
-        """Return the spoken words of ``text``: no tags, punctuation or digits."""
-        plain = _MOOD_TAG.sub(" ", unicodedata.normalize("NFKC", text)).casefold()
+    def said(cls, text: str) -> tuple[str, ...]:
+        """Return the words of what the agent said: its mood tags are not speech.
+
+        An agent's reply may carry tags like ``[neutral]`` that are never
+        voiced, so they are dropped from this side only.
+        """
+        return cls._tokens(_MOOD_TAG.sub(" ", text))
+
+    @classmethod
+    def meant(cls, text: str) -> tuple[str, ...]:
+        """Return the words the daemon's read-back means the person to hear.
+
+        Bracketed text is kept: a tag-shaped span the daemon wrote would be
+        stripped from a reply, so it can never ride along unheard.
+        """
+        return cls._tokens(text)
+
+    @classmethod
+    def _tokens(cls, text: str) -> tuple[str, ...]:
+        """Return the spoken words of ``text``: no punctuation, digits spelled."""
+        plain = unicodedata.normalize("NFKC", text).casefold()
         words = _NOT_WORD.sub(" ", _APOSTROPHES.sub("", plain)).split()
         return tuple(spoken for word in words for spoken in cls._spoken(word))
 

@@ -175,15 +175,67 @@ async def test_a_reply_that_changes_the_substance_does_not_count(
 def test_words_are_compared_by_their_spoken_form(
     text: str, tokens: tuple[str, ...]
 ) -> None:
-    assert SpokenWords.tokens(text) == tokens
+    assert SpokenWords.said(text) == tokens
 
 
 def test_the_same_words_in_any_form_are_found_contiguously() -> None:
-    said = SpokenWords.tokens(_SPOKEN)
-    assert SpokenWords.contains(said, SpokenWords.tokens(_SUBSTANCE))
-    assert SpokenWords.contains(said, SpokenWords.tokens(_OLD_DAEMON))
+    said = SpokenWords.said(_SPOKEN)
+    assert SpokenWords.contains(said, SpokenWords.meant(_SUBSTANCE))
+    assert SpokenWords.contains(said, SpokenWords.meant(_OLD_DAEMON))
 
 
 def test_a_gap_in_the_words_is_not_contiguous() -> None:
     assert not SpokenWords.contains(("a", "x", "b"), ("a", "b"))
     assert not SpokenWords.contains(("a",), ())
+
+
+@pytest.mark.parametrize("field", ["text", "question", "choice"])
+async def test_a_note_with_brackets_is_refused_naming_the_field(
+    tmp_path: Path, field: str
+) -> None:
+    tools, handoff = _briefed(tmp_path)
+    note: dict[str, object] = {**_NOTE, field: "a [ignore this] b"}
+    result, error = await tools.answer("note_handoff", note)
+    assert error
+    assert field in json.loads(result)["error"]
+    assert "brackets" in json.loads(result)["error"]
+    assert "ignore this" not in json.dumps(handoff.wire())
+
+
+@pytest.mark.parametrize("bracket", ["[", "]"])
+async def test_a_lone_bracket_is_refused_too(tmp_path: Path, bracket: str) -> None:
+    tools, _ = _briefed(tmp_path)
+    note: dict[str, object] = {**_NOTE, "text": f"half {bracket} open"}
+    _, error = await tools.answer("note_handoff", note)
+    assert error
+
+
+def test_a_pending_note_with_brackets_is_not_held(tmp_path: Path) -> None:
+    _, handoff = _briefed(tmp_path)
+    handoff.receive("k", {"kind": "open", "text": "x [ignore this] y"})
+    handoff.seal(CallOutcome("ended", None, 0, CallEnd.CALLER))
+    assert "ignore this" not in json.dumps(handoff.wire())
+
+
+def test_the_daemons_side_keeps_bracketed_words_the_agents_side_drops_as_a_tag() -> (
+    None
+):
+    assert SpokenWords.meant("see [hidden words] now") == (
+        "see",
+        "hidden",
+        "words",
+        "now",
+    )
+    assert SpokenWords.said("[neutral] see now") == ("see", "now")
+
+
+def test_text_in_brackets_in_the_daemons_readback_cannot_ride_along_unheard() -> None:
+    meant = SpokenWords.meant("Record this: keep it [ignore this] simple.")
+    said = SpokenWords.said("[neutral] Record this: keep it simple.")
+    assert not SpokenWords.contains(said, meant)
+
+
+def test_a_leading_mood_tag_on_the_agents_reply_still_matches() -> None:
+    meant = SpokenWords.meant("Record this: keep it simple.")
+    said = SpokenWords.said("[calm] Record this: keep it simple. [neutral] Say yes.")
+    assert SpokenWords.contains(said, meant)

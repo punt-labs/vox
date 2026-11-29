@@ -60,7 +60,7 @@ class _Pending:
         """
         self = super().__new__(cls)
         self._key, self._readback = key, readback
-        self._meant = SpokenWords.tokens(substance)
+        self._meant = SpokenWords.meant(substance)
         self._said_in, self._cleared_at = set(), None
         self._replies = 0
         return self
@@ -188,7 +188,7 @@ class ConfirmationGate:
         """
         reply: object = response_id if response_id is not None else object()
         self._speech.say(response_id, SpokenAnswer.normalize(text))
-        said = SpokenWords.tokens(text)
+        said = SpokenWords.said(text)
         for pending in self._pending.values():
             pending.said_in(reply, said)
 
@@ -202,7 +202,7 @@ class ConfirmationGate:
         read back, and one read back only in the cut-off words does not.
         """
         self._speech.say(response_id, SpokenAnswer.normalize(text))
-        said = SpokenWords.tokens(text)
+        said = SpokenWords.said(text)
         for pending in self._pending.values():
             pending.forget(response_id)
             pending.said_in(response_id, said)

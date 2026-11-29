@@ -55,6 +55,7 @@ class NoteFields:
         text = arguments.get("text")
         if not isinstance(text, str) or not text.strip():
             raise ValueError("text must be a non-empty string")
+        cls._no_brackets("text", text)
         PlainText(text.strip()).require("text")
         if len(text) > cls.TEXT_CHARS:
             raise ValueError(
@@ -87,6 +88,12 @@ class NoteFields:
             "supersedes": fields.supersedes,
         }
 
+    @staticmethod
+    def _no_brackets(field: str, value: str) -> None:
+        """Refuse ``[`` and ``]``: bracketed spans are tags a reply never voices."""
+        if "[" in value or "]" in value:
+            raise ValueError(f"{field} must not contain brackets")
+
     @classmethod
     def _optional_text(cls, arguments: dict[str, object], field: str) -> str | None:
         value = arguments.get(field)
@@ -96,6 +103,7 @@ class NoteFields:
             raise ValueError(f"{field} must be a string")
         if len(value) > cls.ID_CHARS:
             raise ValueError(f"{field} is longer than {cls.ID_CHARS} characters")
+        cls._no_brackets(field, value)
         return PlainText(value).require(field)
 
     @staticmethod
