@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, NoReturn, cast, final
 from unittest.mock import MagicMock
 
 import pytest
-from _git_sandbox import break_head, init_repo
+from _git_sandbox import break_head, git_failure, init_repo
 from _program_fakes import FakeProgramGateway
 from mcp.shared.memory import create_connected_server_and_client_session
 from mcp.types import TextContent
@@ -892,7 +892,7 @@ class TestConfigWriteSignals:
 
         assert "error" not in reply
         assert "vox.local.md left trackable" in reply["warning"]
-        assert "not a git repository" in reply["warning"]
+        assert git_failure(unreadable_repo, "check-ignore").search(reply["warning"])
         assert (unreadable_repo / ".punt-labs" / "vox" / "vox.local.md").is_file()
         assert not (unreadable_repo / ".gitignore").exists()
 

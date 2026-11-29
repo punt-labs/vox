@@ -11,6 +11,7 @@ from unittest.mock import patch
 import pytest
 from _git_sandbox import (
     git,
+    git_failure,
     init_repo,
     repo_with_bad_head,
     repo_with_corrupt_index,
@@ -41,7 +42,7 @@ class TestWhichRepositoryAnswers:
 
     def test_never_an_enclosing_repository(self, tmp_path: Path) -> None:
         inner = _empty_git_dir(init_repo(tmp_path / "outer") / "inner")
-        with pytest.raises(GitError, match="not a git repository"):
+        with pytest.raises(GitError, match=git_failure(inner, "rev-parse")):
             _toplevel(inner)
 
     def test_never_a_repository_the_environment_names(
@@ -51,7 +52,7 @@ class TestWhichRepositoryAnswers:
         inner = _empty_git_dir(outer / "inner")
         monkeypatch.setenv("GIT_DIR", str(outer / ".git"))
         monkeypatch.setenv("GIT_WORK_TREE", str(outer))
-        with pytest.raises(GitError, match="not a git repository"):
+        with pytest.raises(GitError, match=git_failure(inner, "rev-parse")):
             _toplevel(inner)
 
     def test_the_root_whatever_repository_the_environment_names(
@@ -136,24 +137,19 @@ class TestAnswers:
         assert not answers.says("check-ignore", "-q", "--", "src/main.c")
 
     @pytest.mark.parametrize(
-        ("broken", "cause"),
-        [
-            (repo_with_bad_head, "not a git repository"),
-            (repo_with_corrupt_index, "index"),
-            (stale_gitfile, "not a git repository"),
-            (_empty_git_dir, "not a git repository"),
-        ],
+        "broken",
+        [repo_with_bad_head, repo_with_corrupt_index, stale_gitfile, _empty_git_dir],
         ids=["bad-head", "corrupt-index", "stale-gitfile", "empty-git-dir"],
     )
     def test_a_repository_git_cannot_read_is_an_error_not_a_no(
-        self, tmp_path: Path, broken: Callable[[Path], Path], cause: str
+        self, tmp_path: Path, broken: Callable[[Path], Path]
     ) -> None:
+        """The error is vox's, naming subcommand and root, and carries git's words."""
         root = broken(tmp_path / "repo")
         answers = RootedGit(root)
-        with pytest.raises(GitError, match=cause) as says:
+        with pytest.raises(GitError, match=git_failure(root, "check-ignore")):
             answers.says("check-ignore", "-q", "--", "notes.txt")
-        assert str(root) in str(says.value)
-        with pytest.raises(GitError, match=cause):
+        with pytest.raises(GitError, match=git_failure(root, "ls-files")):
             answers.output("ls-files", "--", ".")
 
     def test_output_is_what_git_printed(self, tmp_path: Path) -> None:

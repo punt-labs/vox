@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -1533,7 +1534,9 @@ class TestNotifyCommand:
         assert result.exit_code == 0, result.output
         assert json.loads(result.stdout) == {"notify": "c", "speak": "y"}
         assert "vox.local.md left trackable" in result.stderr
-        assert "not a git repository" in result.stderr
+        # The CLI's log writes the home directory as "~", so match the tail.
+        said = rf"git check-ignore failed in \S*{re.escape(repo.name)}: fatal: \S"
+        assert re.search(said, result.stderr)
         assert not (repo / ".gitignore").exists()
 
     def test_unchanged_provider_in_nested_repo_keeps_inheriting(

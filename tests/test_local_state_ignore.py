@@ -6,7 +6,7 @@ import logging
 from pathlib import Path
 
 import pytest
-from _git_sandbox import break_head, commit_all, git, init_repo
+from _git_sandbox import break_head, commit_all, git, git_failure, init_repo
 
 from punt_vox.local_state_ignore import LocalStateIgnore
 from punt_vox.rooted_git import GitError
@@ -46,7 +46,7 @@ def test_rules_for_a_config_below_the_top_land_beside_that_config(repo: Path) ->
 
 def test_a_repository_git_cannot_read_raises_and_gets_no_rule(repo: Path) -> None:
     break_head(repo)
-    with pytest.raises(GitError, match="not a git repository"):
+    with pytest.raises(GitError, match=git_failure(repo, "check-ignore")):
         LocalStateIgnore(repo, _own(repo)).ensure()
     assert not (repo / ".gitignore").exists()
 

@@ -9,6 +9,7 @@ git command here runs with those variables removed.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -18,6 +19,7 @@ __all__ = [
     "commit_all",
     "corrupt_index",
     "git",
+    "git_failure",
     "init_repo",
     "repo_with_bad_head",
     "repo_with_corrupt_index",
@@ -41,6 +43,17 @@ def git(repo: Path, *args: str) -> str:
         text=True,
     )
     return done.stdout
+
+
+def git_failure(root: Path, subcommand: str = r"\S+") -> re.Pattern[str]:
+    """Match the error vox raises when git cannot answer in *root*.
+
+    The pattern holds what vox owns: its own words, the subcommand, the
+    resolved root, and that git's ``fatal:`` line is carried.  What git says
+    after that differs between git versions, so it is not matched.
+    """
+    where = re.escape(str(root.resolve()))
+    return re.compile(rf"git {subcommand} failed in {where}: fatal: \S")
 
 
 def init_repo(root: Path) -> Path:

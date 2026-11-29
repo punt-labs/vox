@@ -29,6 +29,7 @@ from _git_sandbox import (
     commit_all,
     corrupt_index,
     git,
+    git_failure,
     init_repo,
     repo_with_bad_head,
     repo_with_corrupt_index,
@@ -52,6 +53,7 @@ from punt_vox.gitignore_entry import VoxGitignore
 from punt_vox.guide_stamp import GuideStamp
 from punt_vox.ignore_text import IgnoreText
 from punt_vox.regular_text_file import RegularTextFile
+from punt_vox.rooted_git import GitError
 from punt_vox.server import mcp
 from punt_vox.server_enablement import EnablementTool
 from punt_vox.settings_registration import SettingsRegistration
@@ -161,7 +163,7 @@ def test_guard_never_consults_or_edits_an_enclosing_repository(
     (inner / ".git").mkdir(parents=True)
     target = inner / ".punt-labs" / "local" / "vox" / "enabled"
 
-    with pytest.raises(ValueError, match="not a git repository"):
+    with pytest.raises(GitError, match=git_failure(inner, "ls-files")):
         PersonalTargetGuard(inner).verify(target)
     assert not (tmp_path / ".git" / "info" / "exclude").exists()
 
@@ -197,7 +199,7 @@ def test_verify_never_writes_an_enclosing_repositorys_info_exclude(
 
     written = exclude.read_text(encoding="utf-8") if exclude.exists() else None
     assert written == existing
-    assert "not a git repository" in refusal
+    assert git_failure(inner, "ls-files").search(refusal)
 
 
 @pytest.mark.subprocess
@@ -220,7 +222,7 @@ def test_verify_never_writes_the_info_exclude_the_environment_names(
         refusal = str(exc)
 
     assert not (outer / ".git" / "info" / "exclude").exists()
-    assert "not a git repository" in refusal
+    assert git_failure(inner, "ls-files").search(refusal)
 
 
 @pytest.mark.subprocess
@@ -362,7 +364,9 @@ class TestExcludeWrite:
             exclude.parent.chmod(0o755)
         assert not isinstance(refusal.value, OSError)
         assert str(exclude) in str(refusal.value)
-        assert "Permission denied" in str(refusal.value)
+        cause = refusal.value.__cause__
+        assert isinstance(cause, PermissionError)
+        assert str(cause) in str(refusal.value)
 
     def test_a_rule_another_writer_adds_mid_write_is_not_lost(
         self, tmp_path: Path, exclude: Path
@@ -448,20 +452,17 @@ class TestGitCannotAnswer:
     """A git failure is never read as "untracked" or "not ignored"."""
 
     @pytest.mark.parametrize(
-        ("damage", "cause"),
-        [(break_head, "not a git repository"), (corrupt_index, "index")],
-        ids=["bad-head", "corrupt-index"],
+        "damage", [break_head, corrupt_index], ids=["bad-head", "corrupt-index"]
     )
     def test_purge_refuses_and_keeps_tracked_files(
-        self, tmp_path: Path, damage: Callable[[Path], Path], cause: str
+        self, tmp_path: Path, damage: Callable[[Path], Path]
     ) -> None:
         repo = damage(_repo_with_tracked_local_state(tmp_path / "repo"))
         tracked = repo / ".punt-labs" / "local" / "vox" / "notes.md"
 
-        with pytest.raises(ValueError, match=cause) as refusal:
+        with pytest.raises(GitError, match=git_failure(repo, "ls-files")):
             RepoEnablement.for_repo(repo, scope="local").purge()
 
-        assert str(repo) in str(refusal.value)
         assert tracked.read_text(encoding="utf-8") == "keep me\n"
 
     def test_purge_still_refuses_tracked_files_in_a_healthy_repo(
@@ -505,26 +506,21 @@ class TestGitCannotAnswer:
             guard.verify_dir_untracked(tmp_path / "elsewhere")
 
     @pytest.mark.parametrize(
-        ("broken", "cause"),
-        [
-            (repo_with_bad_head, "not a git repository"),
-            (repo_with_corrupt_index, "index"),
-            (stale_gitfile, "not a git repository"),
-        ],
+        "broken",
+        [repo_with_bad_head, repo_with_corrupt_index, stale_gitfile],
         ids=["bad-head", "corrupt-index", "stale-gitfile"],
     )
     def test_verify_names_the_git_failure(
-        self, tmp_path: Path, broken: Callable[[Path], Path], cause: str
+        self, tmp_path: Path, broken: Callable[[Path], Path]
     ) -> None:
         repo = broken(tmp_path / "repo")
-        with pytest.raises(ValueError, match=cause) as refusal:
+        with pytest.raises(GitError, match=git_failure(repo, "ls-files")) as refusal:
             PersonalTargetGuard(repo).verify(repo / "CLAUDE.local.md")
         assert "not gitignored" not in str(refusal.value)
-        assert str(repo) in str(refusal.value)
 
     def test_is_ignored_raises_rather_than_answer_no(self, tmp_path: Path) -> None:
         repo = break_head(init_repo(tmp_path / "repo"))
-        with pytest.raises(ValueError, match="not a git repository"):
+        with pytest.raises(GitError, match=git_failure(repo, "check-ignore")):
             PersonalTargetGuard(repo).is_ignored(repo / "CLAUDE.local.md")
 
     def test_verify_names_a_symlinked_info_exclude(self, tmp_path: Path) -> None:
@@ -549,8 +545,9 @@ class TestGitCannotAnswer:
         (repo / "alias").symlink_to(repo / "real", target_is_directory=True)
         VoxGitignore(repo).ensure()
 
-        with pytest.raises(ValueError, match="beyond a symbolic link"):
+        with pytest.raises(GitError, match=git_failure(repo)) as refusal:
             PersonalTargetGuard(repo).verify(repo / "alias" / "CLAUDE.local.md")
+        assert "not gitignored" not in str(refusal.value)
 
     def test_verify_names_an_info_exclude_that_is_not_utf8(
         self, tmp_path: Path

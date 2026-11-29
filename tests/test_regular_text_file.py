@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import socket
 import stat
@@ -56,8 +57,9 @@ class TestRead:
         assert str(path) in str(refusal.value)
         assert opened
         for descriptor in opened:
-            with pytest.raises(OSError, match="Bad file descriptor"):
+            with pytest.raises(OSError) as closed:
                 os.fstat(descriptor)
+            assert closed.value.errno == errno.EBADF
 
     @pytest.mark.parametrize("operation", ["read", "replace"])
     def test_a_named_pipe_at_the_path_is_refused_without_waiting_for_a_writer(

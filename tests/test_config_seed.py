@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from _git_sandbox import break_head, init_repo, stale_gitfile
+from _git_sandbox import break_head, git_failure, init_repo, stale_gitfile
 
 from punt_vox.config_seed import InheritedConfig
 from punt_vox.seed_notices import SeedNotices
@@ -169,7 +169,7 @@ class TestSeedInsideAnotherRepository:
         with caplog.at_level(logging.WARNING):
             InheritedConfig(None).seed(inner, _own(inner))
         assert "vox.local.md left trackable" in caplog.text
-        assert "not a git repository" in caplog.text
+        assert git_failure(inner, "check-ignore").search(caplog.text)
         assert not (inner / ".gitignore").exists()
 
 
@@ -193,8 +193,7 @@ class TestSeedWhenIgnoringCannotBeAssured:
             self._seed(inherited, repo)
         assert not (repo / ".gitignore").exists()
         assert "vox.local.md left trackable" in caplog.text
-        assert "not a git repository" in caplog.text
-        assert str(repo) in caplog.text
+        assert git_failure(repo, "check-ignore").search(caplog.text)
         assert (_own(repo) / "vox.md").read_text() == _VOICE
 
     def test_a_stale_worktree_inside_a_healthy_repo_gets_no_ignore_rule(
@@ -206,8 +205,7 @@ class TestSeedWhenIgnoringCannotBeAssured:
         assert not (stale / ".gitignore").exists()
         assert not (outer / ".gitignore").exists()
         assert not (outer / ".git" / "info" / "exclude").exists()
-        assert "not a git repository" in caplog.text
-        assert str(stale) in caplog.text
+        assert git_failure(stale, "check-ignore").search(caplog.text)
 
     def test_a_gitignore_that_is_not_utf8_is_named_and_left_alone(
         self, inherited: Path, repo: Path, caplog: pytest.LogCaptureFixture
@@ -292,7 +290,7 @@ class TestSeedSignals:
             InheritedConfig(inherited).seed(repo, _own(repo))
         (notice,) = notices
         assert notice.startswith("vox.local.md left trackable: ")
-        assert "not a git repository" in notice
+        assert git_failure(repo, "check-ignore").search(notice)
         assert (_own(repo) / "vox.local.md").exists()
 
     def test_nothing_is_reported_when_the_rules_take_effect(
