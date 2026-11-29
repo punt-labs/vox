@@ -13,6 +13,7 @@ from punt_vox._link_labels import VIBE_TAG_RE
         ("₹5 5₹ 5₩ 5₽", "₹5 ₹5 ₩5 ₽5"),
         ("€1,50 1,50€ ,50€ /tmp/5€", "€1,50 €1,50 ,50€ /tmp/5€"),
         ("5k€ 5€/month 5€-10€", "5k€ 5€/month 5€-10€"),
+        ("/tmp/price—5€—final.csv a/b—5€", "/tmp/price—5€—final.csv a/b—5€"),
     ],
 )
 def test_prefix_suffix_amounts(prose: str, expected: str) -> None:
@@ -23,10 +24,15 @@ def test_prefix_suffix_amounts(prose: str, expected: str) -> None:
     ("spaced", "attached"),
     [
         ("$1 million-[pause]$2 million", "$1million-[pause]$2million"),
-        ("$1 million[pause]€2 million", "$1million[pause]€2million"),
+        ("$1 million[pause]€2 million", "$1million [pause]€2million"),
+        ("$1 million[pause]2€", "$1million [pause]€2"),
+        ("$1 million[pause](€2 million)", "$1million [pause](€2million)"),
+        ('"$1 million"[pause]"€2 million"', '"$1million" [pause]"€2million"'),
+        ("($1 million)[pause]€2 million", "($1million) [pause]€2million"),
+        ("5.50€ million", "€5.50million"),
         ("$1 million—€2 billion", "$1million—€2billion"),
         ("$1 million—enough", "$1million—enough"),
     ],
 )
-def test_scale_join_only_removes_whitespace(spaced: str, attached: str) -> None:
+def test_scale_join_preserves_amount_boundaries(spaced: str, attached: str) -> None:
     assert ProseCurrency.canonicalize(spaced, tag=VIBE_TAG_RE) == attached
