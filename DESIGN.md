@@ -1906,7 +1906,7 @@ Full spec, error taxonomy, and z-spec state machine: `docs/vox-ig52-music-resili
 
 ### Decision
 
-Background music is rebuilt on a **Program** model — a named, persisted pool of parts plus a manifest, driven by an explicit state machine — replacing the filename-pattern "pool" and the 29-method `MusicScheduler` god-facade. Phase 1 realizes the `playlist` format; `podcast`/`audiobook` are named in the type vocabulary but not built. Design of record: `docs/audio-programs-phase1-design.md`; formal contract: `docs/audio-programs.tex` (a fuzz-clean Z model, 16 state invariants validated by construction).
+Background music is rebuilt on a **Program** model — a named, persisted pool of parts plus a manifest, driven by an explicit state machine — replacing the filename-pattern "pool" and the 29-method `MusicScheduler` god-facade. Phase 1 realizes the `playlist` format; `podcast`/`audiobook` are named in the type vocabulary but not built. Design of record and formal contract: `docs/audio-programs.tex` (a fuzz-clean Z model, 16 state invariants validated by construction).
 
 Key decisions:
 
@@ -4041,3 +4041,163 @@ globally unless explicitly exercising it under a temporary HOME.
 - Mirroring daemon logs to stderr creates a second, non-private durable copy.
 - Failing all clients closed on diagnostics errors breaks hooks for unrelated
   filesystem problems. Failing the daemon open hides a broken diagnostic sink.
+
+## DES-076: Podcasts and Audiobooks Are Made With the Agent, on Any Subject; a Spoken Program Yields to Agent Speech
+
+**Date:** 2026-11-27
+**Status:** SETTLED
+**Topic:** What the two spoken Program formats are, what they may be about, how they share the speakers with the agent, and the order they are built in
+
+### Decision
+
+The product vision for the two spoken formats is the companion PR/FAQ
+`prfaq-audio-programs.tex`. Delivery is the Linear project "vox: podcasts and
+audiobooks" under the Audio Programs epic (PL-827). The rulings below are Jim's,
+made 2026-11-26 and 2026-11-27.
+
+1. **A collaboration.** The developer asks in plain words. The agent in the
+   session writes the script. vox voices it, saves it and plays it. vox holds no
+   language model. The command line takes a finished script on standard input.
+2. **The subject is open.** A show or book may be about the codebase, its
+   domain, a technology, a language being learned, fiction, or something with no
+   connection to work. No source is fixed for either format, and neither format
+   is tied to the repository.
+3. **The formats differ only in form.** A podcast is a stable cast of hosts in
+   conversation, over one or many episodes. An audiobook is one narrator reading
+   chapters that follow one another. Topic, register, language and level belong
+   to neither format.
+4. **No length cap.** A book runs as many chapters as it needs. A series grows
+   by appending episodes. Audio is generated a part or two ahead of the listener.
+5. **Vibe is an input.** The session mood that drives voice and music is passed
+   to the agent when it writes.
+6. **Two voices never talk at once.** A spoken program pauses when the agent
+   speaks and for a voice call. It resumes a set time after the agent's last
+   spoken word. That delay is one user setting and the only tuning value. Chimes
+   play over a spoken program. Music never pauses: it keeps the fixed lower
+   level of DES-030 and DES-061. A pause the developer chose never resumes by
+   itself.
+7. **Playback heartbeat.** While anything plays, voxd reports the current part
+   and position at least every 30 seconds. The saved position and the progress
+   bar, for music as well, both come from it.
+8. **Audiobook is built before podcast.** Narration is one speech request per
+   chapter. A podcast episode is about five stitched multi-speaker requests, and
+   the joins have not been heard.
+9. **Direct to the ElevenLabs speech and dialogue endpoints.** The Studio API
+   answers 403 for this account (probe of 2026-11-26, `spikes/vox-audiobook-api/`).
+10. **A listening session gates the spoken formats.** No product code for them
+    is written until a generated episode and chapter have been heard and judged.
+
+### What this supersedes
+
+- **DES-047, in part.** Its roadmap bullet describes "codebase-aware" podcast
+  and audiobook programs whose content is drawn from the codebase's domain, its
+  technology, or fiction inspired by it. Ruling 2 replaces that: the subject is
+  open. The rest of DES-047 stands.
+- **The phase order in DES-041 and DES-051.** Both name podcast as Phase 2 and
+  audiobook as Phase 3. Ruling 8 reverses the order. The Program model of
+  DES-041 stands.
+- **The length rulings of the audio-programs concept** (2026-07-05): a book of
+  about 30 minutes and six chapters. Ruling 4 removes the cap. The provisional
+  `poolSize` of 6 for podcast and audiobook in `docs/audio-programs.tex` and in
+  the `Format` type is a placeholder that the audiobook slice replaces.
+- **"Cast management deferred" and "length and credit budgeting deferred"**
+  from the same concept. A stable cast is part of the podcast format, and each
+  part reports the credits it used.
+
+### Rejected alternatives
+
+| Alternative | Rejected because |
+|-------------|------------------|
+| Tie each format to a source: audiobooks to the repository, podcasts to current events | The developer may want the opposite of work. Fixed sources turn a creative companion into a content pipeline. |
+| Pause a spoken program for every agent sound | Only two voices at once is a problem. A chime over a narrator is fine, as it is over music. |
+| Resume only after the agent has been busy for a while | The developer is in control and can pause by hand. One delay setting after the last spoken word is simpler to tune. |
+| Duck a spoken program under agent speech, as music sits under it | Two voices at once cannot both be followed. |
+| ElevenLabs Studio as the generation backend | Closed to this account, and built for a person producing a book in an editor. |
+| A language model inside vox, so the daemon can write the next part | The agent in the session already knows the code and the day's work. vox stays a pipe to the speech engine. |
+| Build podcast first, as the earlier phase order had it | The harder engine path would gate the simpler one. |
+
+## DES-077: The Clarification Call — A Session Briefs the Call Agent and Gets the Person's Answers Back
+
+**Status:** decided (2026-11-28, PL-1779). Design mission `m-2026-11-28-002`,
+accepted by the evaluator in round 2. The operator did not rule on the four
+choices below and told the leader to proceed without waiting, so each
+recommendation stands; the operator can overrule any of them.
+Amends DES-070's sentence "no primary-session snapshot ships" for the briefed
+call only. The full design, with the alternative each decision beat, is
+[`docs/voice-call-handoff.md`](docs/voice-call-handoff.md); the model is the
+"Session handoff" section of [`docs/voice-call.tex`](docs/voice-call.tex).
+
+### Context
+
+Inside a Claude Code session the operator wants to run `/call`, talk through
+the situation the session was discussing, clarify, hang up, and have the
+session carry on with the answers. This replaces the multiple-choice question
+the text mode asks. Today the call agent knows nothing of the session, and the
+call ends with a raw transcript.
+
+### Decisions
+
+1. **The session writes a small JSON brief** to a file with its file tool
+   (never a shell heredoc, which text in the brief could close early) and names
+   it with `vox call --brief <file>`. The CLI sends the content, never the
+   path, because voxd can be on another machine. voxd validates the brief and refuses a bad one before
+   dialing. Caps (3,500 bytes rendered, at most six questions) make "distilled,
+   not a raw transcript" a property of the format. The brief rides the existing
+   per-call prompt override, outside the 10,000-byte worker budget.
+2. **One agent, one tool catalog; the mode is a prompt section.** A briefed
+   call clarifies and asks the questions.
+3. **The agent records answers with a durable `note_handoff` tool** while the
+   call is live. voxd copies each question's ask and options from the brief and
+   assembles the handoff; every unanswered question reads "not discussed". voxd
+   rewrites a private `call-<id>.handoff.json` after each note, so a hang-up or
+   crash loses nothing. Post-call extraction from the transcript lost: it needs
+   a model voxd does not have.
+4. **The handoff is `complete` or `partial`.** `complete` means the agent
+   closed the call and every question is resolved. Every failure or early end
+   is `partial`, with a stated reason. voxd seals the handoff after the call is
+   final (after play-out), in the launcher's `finally` and in `_finished`.
+5. **The return trip is the existing background-command exit.** The handoff is
+   the last block of the `vox call` output; `vox call handoff --call-id <id>`
+   recovers it if the session closed or compacted.
+6. **The raw brief and the rendered prompt are never persisted.** What the
+   agent speaks (topic, questions, options, read-backs) is in the transcript,
+   the status reply, the session and ElevenLabs. Consent is notice, not prior
+   authorization.
+7. **Every briefed call is tainted from its start.** Worker tools wait for a
+   spoken yes, and `decision` and `instruction` notes get a read-back and a
+   yes. The brief is written by a model session that may have read untrusted
+   text, so prompt wording alone is not a gate. `answer` notes are held too: a
+   note the person did not say must never be recorded.
+
+### Operator rulings requested
+
+| Choice | Recommendation |
+|--------|----------------|
+| Brief sent without a per-call "send this?" prompt (`--no-brief`, `/call stop` are the brakes) | yes |
+| Ctrl-C before the agent has ended the call (after it, `complete`) | `partial` |
+| Briefed calls start workers only when asked | yes |
+| Taint every briefed call (a spoken yes per answer, decision or instruction note) | yes |
+
+### Consequences for the implementation mission
+
+- The catalog gains a ninth tool, so `CallControl._TEARDOWN_S` must count
+  `len(BossTools.CATALOG)`, and the next call after the change provisions one
+  fresh agent through the existing replacement path.
+- `RequestGuard`, `ReadBack` and `ToolFields` each need a `note_handoff` case.
+- `seal_handoff()` must not raise inside a `finally`: it logs and seals partial.
+- A re-asked `note_handoff` takes the replay path and never re-enters `pending`;
+  a test pins it.
+- `vox call handoff` requires `--call-id`; there is no current-call or
+  newest-file fallback, so one session never receives another's answers.
+- Unverified and recorded in the design: ElevenLabs conversation retention,
+  latency at about 15,000 bytes of prompt, the file-based command under
+  `Bash(vox call:*)`, and the background exit waking the session.
+
+### Rejected alternatives
+
+| Alternative | Rejected because |
+|-------------|------------------|
+| Dynamic variables, `contextual_update` or a second agent for the brief | The per-call prompt override already exists and carries it; the others add platform surface this design did not verify. |
+| Post-call extraction of the handoff from the transcript | Needs a model voxd does not have, or the platform's asynchronous analysis, which was not verified. |
+| A path instead of content on the command line | voxd can run on another machine. |
+| Trust the prompt wording instead of tainting | A poisoned brief can lead the agent to start a worker with no spoken yes. |
