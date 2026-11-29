@@ -1,7 +1,7 @@
 ---
 style: flamenco
 aliases: [flamenco, flamenco guitar, spanish guitar, andalusian]
-title: Noche Andaluza
+album: Noche Andaluza
 mood: passionate
 ---
 

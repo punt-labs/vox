@@ -1,7 +1,7 @@
 ---
 style: bossa nova
 aliases: [bossa nova, bossa, brazilian jazz, samba jazz]
-title: Rio Afternoon
+album: Rio Afternoon
 mood: relaxed
 ---
 

@@ -1,7 +1,7 @@
 ---
 style: klezmer
 aliases: [klezmer, klezmorim, yiddish folk]
-title: Klezmer Wedding
+album: Klezmer Wedding
 mood: celebratory
 ---
 

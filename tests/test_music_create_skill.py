@@ -113,7 +113,7 @@ def test_the_skill_lists_exactly_the_templates_that_ship() -> None:
 @pytest.mark.parametrize("template", _templates(), ids=lambda t: t.stem)
 def test_template_is_chosen_by_its_style_name(template: MusicTemplate) -> None:
     assert template.stem == template.fields["style"].replace(" ", "-")
-    for key in ("aliases", "title", "mood"):
+    for key in ("aliases", "album", "mood"):
         assert template.fields[key]
 
 

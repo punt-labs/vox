@@ -33,7 +33,7 @@ The file name is the style's name, lowercased with hyphens:
 
 - `style` — the name the template answers to;
 - `aliases` — other names a user might type for the same style;
-- `title` — a default album title;
+- `album` — a default album title, passed as the tool's `title`;
 - `mood` — the mood the template's text is written for.
 
 The body holds the `base_prompt`, exactly 12 numbered variations, and a
@@ -91,7 +91,7 @@ If the user dismisses the question, use the defaults in Phase 3.
 - **No style after Phase 2:** `klezmer`.
 - **No mood after Phase 2:** the template's `mood`. With no template, write
   the pool in the genre's most typical register.
-- **No title:** the template's `title` when the mood matches the template's
+- **No title:** the template's `album` when the mood matches the template's
   `mood`; otherwise a two- or three-word name made from the style and the mood
   ("Slow Flamenco", "Klezmer Wedding"). Never a name that copies a real album,
   song, or artist.

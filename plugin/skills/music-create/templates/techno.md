@@ -1,7 +1,7 @@
 ---
 style: techno
 aliases: [techno, minimal techno, acid techno, dub techno, warehouse techno]
-title: Warehouse Hours
+album: Warehouse Hours
 mood: driving
 ---
 

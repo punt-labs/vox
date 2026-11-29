@@ -1,7 +1,7 @@
 ---
 style: lo-fi hip hop
 aliases: [lo-fi hip hop, lofi, lo-fi, lofi hip hop, chillhop, lo-fi beats]
-title: Rainy Window Tapes
+album: Rainy Window Tapes
 mood: mellow
 ---
 

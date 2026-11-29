@@ -1,7 +1,7 @@
 ---
 style: baroque
 aliases: [baroque, baroque chamber, harpsichord, early music, classical baroque]
-title: Chamber Hours
+album: Chamber Hours
 mood: poised
 ---
 
