@@ -519,6 +519,66 @@ class TestGitCannotAnswer:
             RepoEnablement.for_repo(repo, scope="local").purge()
         assert tracked.read_text(encoding="utf-8") == "keep me\n"
 
+    @pytest.fixture
+    def parent_with_submodule(self, tmp_path: Path) -> Path:
+        """A checkout whose ``.punt-labs`` is a submodule tracking local vox files.
+
+        The parent's index holds one gitlink for the submodule, not its files,
+        and the parent's ignore rules cover ``.punt-labs/local/``.
+        """
+        source = _repo_with_tracked_local_state(tmp_path / "source" / ".punt-labs")
+        git(source, "mv", ".punt-labs/local", "local")
+        (source / "local" / "vox" / "enabled").touch()
+        commit_all(source)
+        parent = init_repo(tmp_path / "parent")
+        allow = ("-c", "protocol.file.allow=always")
+        git(parent, *allow, "submodule", "add", "--quiet", str(source), ".punt-labs")
+        VoxGitignore(parent).ensure()
+        commit_all(parent)
+        return parent
+
+    def test_purge_refuses_files_a_submodule_tracks(
+        self, parent_with_submodule: Path
+    ) -> None:
+        """The parent's ignore rule says nothing about files its submodule tracks."""
+        vox = parent_with_submodule / ".punt-labs" / "local" / "vox"
+        (vox / "notes.md").write_text("edited, not staged\n", encoding="utf-8")
+
+        with pytest.raises(ValueError, match="another repository"):
+            RepoEnablement.for_repo(parent_with_submodule, scope="local").purge()
+
+        assert (vox / "enabled").is_file()
+        assert (vox / "notes.md").read_text(encoding="utf-8") == "edited, not staged\n"
+
+    def test_the_guard_never_vouches_for_a_path_inside_a_submodule(
+        self, parent_with_submodule: Path
+    ) -> None:
+        vox = parent_with_submodule / ".punt-labs" / "local" / "vox"
+        guard = PersonalTargetGuard(parent_with_submodule)
+        refusal = "another repository"
+
+        with pytest.raises(ValueError, match=refusal) as refused:
+            guard.verify(vox / "enabled")
+        assert str(parent_with_submodule / ".punt-labs") in str(refused.value)
+        with pytest.raises(ValueError, match=refusal):
+            guard.verify_dir_untracked(vox)
+        with pytest.raises(ValueError, match=refusal):
+            guard.is_ignored(vox / "enabled")
+        with pytest.raises(ValueError, match=refusal):
+            guard.is_tracked(vox / "notes.md")
+
+    def test_a_repository_that_is_itself_a_submodule_is_served_as_usual(
+        self, parent_with_submodule: Path
+    ) -> None:
+        """Asked from the submodule's own top, its files are its own to judge."""
+        submodule = parent_with_submodule / ".punt-labs"
+        guard = PersonalTargetGuard(submodule)
+
+        assert guard.is_tracked(submodule / "local" / "vox" / "notes.md")
+        assert not guard.is_ignored(submodule / "local" / "vox" / "notes.md")
+        with pytest.raises(ValueError, match="contains git-tracked file"):
+            guard.verify_dir_untracked(submodule / "local" / "vox")
+
     def test_verify_dir_untracked_reaches_the_repo_through_a_symlink(
         self, tmp_path: Path
     ) -> None:

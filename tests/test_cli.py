@@ -1522,7 +1522,8 @@ class TestNotifyCommand:
         self, no_config_dir: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """The setting is written, stdout stays JSON and stderr says why to look."""
-        repo = break_head(init_repo(no_config_dir))
+        # A temp root can hold a space (TMPDIR may); this path always does.
+        repo = break_head(init_repo(no_config_dir / "my projects" / "repo"))
         monkeypatch.chdir(repo)
         monkeypatch.setattr("punt_vox.dirs.find_config_dir", real_find_config_dir)
         monkeypatch.setattr(
@@ -1535,8 +1536,10 @@ class TestNotifyCommand:
         assert json.loads(result.stdout) == {"notify": "c", "speak": "y"}
         assert "vox.local.md left trackable" in result.stderr
         # The CLI's log writes the home directory as "~", so match the tail.
-        said = rf"git check-ignore failed in \S*{re.escape(repo.name)}: fatal: \S"
-        assert re.search(said, result.stderr)
+        tail = re.escape("my projects/repo")
+        assert re.search(
+            rf"git check-ignore failed in [^\n]*{tail}: fatal: \S", result.stderr
+        )
         assert not (repo / ".gitignore").exists()
 
     def test_unchanged_provider_in_nested_repo_keeps_inheriting(

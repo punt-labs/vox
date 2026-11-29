@@ -217,7 +217,30 @@ class PersonalTargetGuard:
 
     def _tracks(self, rel: Path) -> bool:
         """Return whether repo-relative *rel* is in the git index."""
-        return self._git.says(*_LS_FILES, "--error-unmatch", "--", str(rel))
+        return self._git.says(*_LS_FILES, "--error-unmatch", "--", self._own(rel))
+
+    def _own(self, rel: Path) -> str:
+        """Return *rel* for a git question, refusing a path in a nested repository.
+
+        A submodule, or any repository checked out below the root, has its own
+        index and its own ignore rules.  The root's index holds at most one
+        entry for it, never its files, and the root's rules do not govern it,
+        so nothing this repository answers about such a path is true.  A
+        repository's top carries a ``.git`` entry; one at or above the path
+        and below the root marks the path as someone else's.
+
+        Raises:
+            ValueError: The path is inside another repository.
+        """
+        root = self._git.root
+        for inner in (rel, *rel.parents[:-1]):
+            if (root / inner / ".git").exists():
+                msg = (
+                    f"{root / rel} is inside another repository ({root / inner}); "
+                    f"{root} cannot answer for it"
+                )
+                raise ValueError(msg)
+        return str(rel)
 
     def _is_rel_ignored(self, rel: Path) -> bool:
         """Return whether an ignore rule covers repo-relative *rel*.
@@ -228,8 +251,11 @@ class PersonalTargetGuard:
         not ignored whatever the rules say.  ``check-ignore`` rejects
         ``--literal-pathspecs``; whether a path is tracked is a separate
         question, asked of ``ls-files`` with that option.
+
+        Rules alone would also vouch for a path inside a submodule, which the
+        indexed form refuses; :meth:`_own` refuses it first.
         """
-        return self._git.says("check-ignore", "-q", "--no-index", "--", str(rel))
+        return self._git.says("check-ignore", "-q", "--no-index", "--", self._own(rel))
 
     def _add_local_exclude_rules(self) -> None:
         """Add the personal-state rules ``<git-dir>/info/exclude`` lacks.
@@ -308,7 +334,7 @@ class PersonalTargetGuard:
             msg = f"refusing to purge directory outside repo: {target_dir}"
             raise ValueError(msg)
         rel = located.relative_to(self._git.root)
-        if self._git.output(*_LS_FILES, "--", str(rel)).strip():
+        if self._git.output(*_LS_FILES, "--", self._own(rel)).strip():
             msg = (
                 f"refusing personal-scope purge of {target_dir}: "
                 f"contains git-tracked file(s)"

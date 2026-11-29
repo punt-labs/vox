@@ -1430,12 +1430,12 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/enablement_state.py": {
-    "method_ratio": 0.944,
+    "method_ratio": 0.947,
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.83,
+    "avg_params": 0.84,
     "max_complexity": 6.0,
-    "avg_complexity": 2.56,
-    "module_size": 170.0,
+    "avg_complexity": 2.58,
+    "module_size": 180.0,
     "classes_per_module": 2.0,
     "class_to_func_ratio": 0.75,
     "init_violations": 0.0,
