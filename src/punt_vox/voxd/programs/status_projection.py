@@ -67,7 +67,7 @@ class StatusProjection:
         live = self._supervisor.fault or self._health.fault
         if live is not None:
             return live
-        if (unreadable := source.selection.read_fault()) is not None:
+        if (unreadable := source.read_fault) is not None:
             return PlaybackFault.process_level(
                 unreadable, PlaybackFaultKind.ALBUM_UNREADABLE
             )

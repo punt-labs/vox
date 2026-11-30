@@ -13,6 +13,7 @@ from punt_vox.voxd.programs.playback_health import PlaybackHealth
 from punt_vox.voxd.programs.selection import Selection
 from punt_vox.voxd.programs.selection_playback import SelectionPlayback
 from punt_vox.voxd.programs.status_projection import StatusProjection
+from punt_vox.voxd.programs.store_errors import AlbumNotFoundError
 
 from .conftest import (
     AvoidRepeatPolicy,
@@ -85,6 +86,39 @@ class TestUnreadableSelection:
             PlaybackFaultKind.ALBUM_UNREADABLE,
             "could not read album a3f1c9: [Errno 5] Input/output error",
         )
+
+
+class TestStoppedSelection:
+    """A stopped selection reports why it stopped, not an older read fault."""
+
+    def test_an_album_gone_after_a_read_fault_reports_nothing_to_play(
+        self, tmp_path: Path
+    ) -> None:
+        store = FlakyProgramStore(make_manifest(1, 2))
+        selection = Selection.live(store.scan())
+        source = SelectionPlayback(selection, AvoidRepeatPolicy())
+        store.failure = OSError(5, "Input/output error")
+        source.rotate()  # still playing the parts last read
+        store.failure = AlbumNotFoundError("no saved album")
+        source.rotate()  # the album is gone: playback stops
+        projection = StatusProjection(
+            ControlChannel(source),
+            MpvSupervisor(tmp_path / "mpv.sock", FakeSleeper()),
+            PlaybackHealth(),
+        )
+        fault = projection.of(
+            ActiveSelection(tmp_path, selection, "radio")
+        ).playback_error
+        assert fault is not None
+        assert fault.kind is PlaybackFaultKind.NOTHING_TO_PLAY
+
+    def test_a_stopped_selection_reports_no_read_fault(self) -> None:
+        store = FlakyProgramStore(make_manifest(1))
+        source = SelectionPlayback(Selection.live(store.scan()), AvoidRepeatPolicy())
+        store.failure = AlbumNotFoundError("no saved album")
+        source.rotate()
+        store.failure = OSError(5, "Input/output error")
+        assert source.read_fault is None
 
 
 class TestPlayingSelection:

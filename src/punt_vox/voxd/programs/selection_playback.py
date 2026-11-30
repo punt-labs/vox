@@ -62,6 +62,16 @@ class SelectionPlayback:
         index = self._index(self._selection.playable_pool())
         return None if index is None else index + 1
 
+    # None is the documented "no current fault" contract.
+    @property
+    def read_fault(self) -> str | None:
+        """Return an album read fault while a part plays, else ``None``.
+
+        Once the cursor has stopped nothing reads the albums for playback, so
+        an older fault would describe a read no one is making.
+        """
+        return None if self._playing is None else self._selection.read_fault()
+
     # None is the documented "still playing" contract: there is no reason.
     @property
     def stopped_reason(self) -> str | None:
