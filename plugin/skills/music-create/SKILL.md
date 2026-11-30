@@ -7,7 +7,8 @@ description: >
   "put on klezmer", "play flamenco", "change the music style", or names a
   genre to play, and whenever a vibe change returns a music_hint and the pool
   must be re-authored for the new mood. It turns a style and a mood into the
-  base_prompt, the 12 variations and the album title the music tool needs.
+  base_prompt and the 12 variations the music tool needs, plus an album title
+  on a fresh /music on.
 ---
 
 # Music: author the prompts
@@ -17,9 +18,9 @@ description: >
 vox does not know what a genre sounds like. ElevenLabs generates each track
 from text you write: one `base_prompt` shared by every track, plus 12
 `variations`, one per pool slot. voxd generates track `i` from
-`base_prompt` + `variations[i]`. Those 13 strings and a short album `title`
-decide whether the user hears twelve distinct pieces of their genre or twelve
-copies of the same mellow bed.
+`base_prompt` + `variations[i]`. Those 13 strings (and, on a fresh
+`/music on`, a short album `title`) decide whether the user hears twelve
+distinct pieces of their genre or twelve copies of the same mellow bed.
 
 This skill produces those strings. It starts from a template when one exists
 for the style, and from the rules below when one does not.
@@ -33,7 +34,8 @@ The file name is the style's name, lowercased with hyphens:
 
 - `style` — the name the template answers to;
 - `aliases` — other names a user might type for the same style;
-- `album` — a default album title, passed as the tool's `title`;
+- `album` — a default album title, passed as the tool's `title` on a fresh
+  `/music on` only, never on a vibe re-pool;
 - `mood` — the mood the template's text is written for.
 
 The body holds the `base_prompt`, exactly 12 numbered variations, and a

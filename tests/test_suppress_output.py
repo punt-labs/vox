@@ -183,6 +183,18 @@ class TestVibeMusicHint:
         assert warning in out["additionalContext"]
         assert _STOP_MARK not in out["additionalContext"]
 
+    def test_music_play_multiline_warning_panel_takes_first_line(self) -> None:
+        result = {
+            "message": "♪ spinning flamenco",
+            "applied": True,
+            "warning": "genre lookup failed\nsecond line",
+        }
+        out = _run_hook("music", result, subcommand="play")
+        assert (
+            out["updatedMCPToolOutput"] == "♪ spinning flamenco (genre lookup failed)"
+        )
+        assert "second line" in out["additionalContext"]
+
     def test_music_off_panel_is_the_message(self) -> None:
         out = _run_hook("music", {"message": "♪ Music off.", "applied": True})
         assert _STOP_MARK in out["additionalContext"]

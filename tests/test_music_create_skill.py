@@ -134,6 +134,9 @@ def test_a_vibe_repool_passes_no_defaulted_title() -> None:
     skill = " ".join(_SKILL_MD.read_text(encoding="utf-8").split())
     assert "On the vibe re-pool path, pass no `title`" in skill
     assert "only on a fresh `/music on`" in skill
+    assert "passed as the tool's `title`;" not in skill
+    assert "passed as the tool's `title` on a fresh `/music on` only" in skill
+    assert "the album title the music tool needs" not in skill
     guide = _PLUGIN.parent / "src" / "punt_vox" / "assets" / "agent-guide.md"
     text = " ".join(guide.read_text(encoding="utf-8").split())
     assert "On a vibe re-pool, pass no `title` unless the user named one" in text
