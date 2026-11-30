@@ -62,13 +62,19 @@ Before asking anything, collect what the request and the session already say.
    `status` tool and read `vibe`. An empty vibe or `vibe_mode` of `off` means
    no mood is known.
 3. **Title.** Take it from `--title` or from the request ("call it Friday
-   Night"). A missing title is never asked for; it is defaulted in Phase 3.
+   Night"). A missing title is never asked for. It is defaulted in Phase 3
+   only on a fresh `/music on`, never on the vibe re-pool path.
 
 ### The vibe re-pool path asks nothing
 
 When this skill runs because a `vibe` reply returned a `music_hint`, the style
 and the mood are both known. Do not ask the user anything. Go straight to
 Phase 2.
+
+On the vibe re-pool path, pass no `title` unless the user named one in this
+request. The daemon selects an album by its title: a defaulted title on every
+re-pool would mint a duplicate album when the session returns to an earlier
+mood, instead of reusing that mood's pool.
 
 ## Phase 2: Ask only what is missing, in one round
 
@@ -97,8 +103,8 @@ If the user dismisses the question, use the defaults in Phase 3.
 - **No style after Phase 2:** `klezmer`.
 - **No mood after Phase 2:** the template's `mood`. With no template, write
   the pool in the genre's most typical register.
-- **No title:** the template's `album` when the mood matches the template's
-  `mood`; otherwise a two- or three-word name made from the style and the mood
+- **No title, only on a fresh `/music on`:** the template's `album` when the
+  mood matches the template's `mood`; otherwise a two- or three-word name made from the style and the mood
   ("Slow Flamenco", "Klezmer Wedding"). Never a name that copies a real album,
   song, or artist.
 
@@ -156,7 +162,8 @@ music(subcommand="on", style="<style>", title="<title>",
 ```
 
 Pass `style` as the user named it (or as the `music_hint` reply named it), so
-the daemon keys the pool by the same name next time.
+the daemon keys the pool by the same name next time. Leave `title` out of the
+call on a vibe re-pool unless the user named one.
 
 For a single track instead of a pool (`/music new`), write one finished prompt
 by the same rules, base and one variation joined into one string, and call

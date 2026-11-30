@@ -125,6 +125,20 @@ def test_an_empty_status_style_falls_back_to_the_newest_saved_album() -> None:
     assert "which a bare `/music on` reuses" not in skill
 
 
+def test_a_vibe_repool_passes_no_defaulted_title() -> None:
+    """A re-pool must not invent a title: the daemon selects albums by it.
+
+    A defaulted title on every re-pool would mint a duplicate album when the
+    session returns to an earlier mood, instead of reusing the original pool.
+    """
+    skill = " ".join(_SKILL_MD.read_text(encoding="utf-8").split())
+    assert "On the vibe re-pool path, pass no `title`" in skill
+    assert "only on a fresh `/music on`" in skill
+    guide = _PLUGIN.parent / "src" / "punt_vox" / "assets" / "agent-guide.md"
+    text = " ".join(guide.read_text(encoding="utf-8").split())
+    assert "On a vibe re-pool, pass no `title` unless the user named one" in text
+
+
 @pytest.mark.parametrize("template", _templates(), ids=lambda t: t.stem)
 def test_template_is_chosen_by_its_style_name(template: MusicTemplate) -> None:
     assert template.stem == template.fields["style"].replace(" ", "-")
