@@ -53,13 +53,11 @@ Before asking anything, collect what the request and the session already say.
 1. **Style.** Take it from the request: `/music on style flamenco`, "play some
    klezmer", or the `music.style` field of a `vibe` reply that carried a
    `music_hint`. If none of those name a style, call the `status` tool and
-   read its `style` field: the style of the music playing now. A stop clears
-   it, so an empty `style` does not mean the user never chose one. Then call
-   the `music` tool with `subcommand="list"` and take the `style` of the
-   first entry of its `programs`: the newest saved album, the genre the user
-   chose last. Use that style as the default, and if Phase 2 asks the style
-   question, offer it as the first option. Only when neither `status` nor
-   `list` names a style is the style unknown.
+   read its `style` field: the style of the music playing now. An empty
+   `style` means the style is unknown. Phase 2 then asks the style question,
+   with the session mood as context. Do not read a style from the saved
+   albums: the newest-created album is not the last one played, and a
+   one-off album carries the placeholder style `custom`.
 2. **Mood.** Take it from the request ("something calm", "celebratory"), or
    from the `vibe` reply that carried the `music_hint`. Otherwise call the
    `status` tool and read `vibe`. An empty vibe or `vibe_mode` of `off` means
@@ -86,7 +84,6 @@ input and nothing else. Never ask a second round.
 
 - **Style missing.** `question`: `"Which style of music?"`, `header`:
   `"Style"`, `multiSelect`: false. Offer up to four templates as options,
-  the newest saved album's style first when `list` gave one, the rest
   chosen to suit the mood when the mood is known; each option's `label` is
   the template's `style`, its `description` the template's first line of
   `base_prompt`, cut to one clause. The user can type any other style through

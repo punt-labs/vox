@@ -110,18 +110,21 @@ def test_the_skill_lists_exactly_the_templates_that_ship() -> None:
     assert listed == {path.stem for path in _template_paths()}
 
 
-def test_an_empty_status_style_falls_back_to_the_newest_saved_album() -> None:
-    """A stop clears ``status.style``; the skill must not forget the last genre.
+def test_an_empty_status_style_means_the_style_is_unknown() -> None:
+    """The catalog does not say which genre the user chose last.
 
-    The style the user chose before a stop still names the newest saved album,
-    which ``list`` returns first. The skill reads it there, offers it first, and
-    asks for a style only when neither source has one.
+    The newest-created album is not the last one played, and a one-off album
+    carries the placeholder style ``custom``. So the skill never reads a style
+    from ``music list``: an empty ``status.style`` leaves the style unknown,
+    and the skill asks its one question with the session mood as context.
     """
     skill = " ".join(_SKILL_MD.read_text(encoding="utf-8").split())
-    assert 'subcommand="list"' in skill
-    assert "first entry of its `programs`" in skill
-    assert "offer it as the first option" in skill
-    assert "Only when neither `status` nor `list` names a style" in skill
+    assert 'subcommand="list"' not in skill
+    assert "`programs`" not in skill
+    assert "newest saved album" not in skill
+    assert "the genre the user chose last" not in skill
+    assert "An empty `style` means the style is unknown" in skill
+    assert "with the session mood as context" in skill
     assert "which a bare `/music on` reuses" not in skill
 
 
