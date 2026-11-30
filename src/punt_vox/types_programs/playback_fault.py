@@ -15,8 +15,9 @@ lifecycle -- ``PLAYER_UNAVAILABLE`` (mpv missing, too old, or never brought up),
 restart cap was exceeded). Two describe the selection rather than the player:
 ``NOTHING_TO_PLAY`` records that playback stopped because the selection's
 albums hold no finished track -- deleted underneath -- and ``ALBUM_UNREADABLE``
-that an album's manifest could not be read, so playback serves the parts it
-last read. A fault that names no single part carries ``part_index == 0``.
+that an album's manifest could not be read: playback serves the parts it last
+read, and when none was ever read the reason says "no parts read yet". A
+fault that names no single part carries ``part_index == 0``.
 """
 
 from __future__ import annotations
@@ -42,7 +43,7 @@ class PlaybackFaultKind(StrEnum):
     PLAYER_CRASH = "player_crash"  # mpv died mid-playback; a restart is under way
     PLAYER_FAILED = "player_failed"  # the restart cap was exceeded; tier is dead
     NOTHING_TO_PLAY = "nothing_to_play"  # no album in the selection has a track
-    ALBUM_UNREADABLE = "album_unreadable"  # a manifest read failed; last parts play
+    ALBUM_UNREADABLE = "album_unreadable"  # an album's manifest could not be read
 
 
 @final

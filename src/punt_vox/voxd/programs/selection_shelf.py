@@ -82,7 +82,9 @@ class AlbumShelf:
             logger.warning("skipping missing album %s: %s", self._album.id.value, exc)
             self._last = ()
         except (OSError, ValueError) as exc:
-            self._note(f"could not read album {self._album.id.value}: {exc}")
+            fault = f"could not read album {self._album.id.value}: {exc}"
+            # With nothing read before, there is nothing to keep playing.
+            self._note(fault if self._last else f"{fault}; no parts read yet")
             return self._last
         self._note(None)
         return self._last
@@ -97,8 +99,10 @@ class AlbumShelf:
         if fault != self._fault:
             if fault is None:
                 logger.info("album %s reads again", self._album.id.value)
-            else:
+            elif self._last:
                 logger.error("%s; playing the parts last read", fault)
+            else:
+                logger.error("%s", fault)
         self._fault = fault
 
     def __eq__(self, other: object) -> bool:

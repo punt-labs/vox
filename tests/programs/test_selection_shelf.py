@@ -116,6 +116,7 @@ class TestReadFault:
         store = FlakyProgramStore(make_manifest(1))
         (album,) = store.scan()
         shelf = AlbumShelf(album)
+        shelf.ready_parts()  # a good read first: its parts keep playing
         store.failure = OSError(5, "Input/output error")
         shelf.ready_parts()
         assert (
@@ -136,6 +137,23 @@ class TestReadFault:
         shelf = AlbumShelf(_album_over(AlbumNotFoundError("no saved album")))
         shelf.ready_parts()
         assert shelf.fault is None
+
+    def test_a_failed_first_read_says_no_parts_were_read(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        # Nothing was ever read, so nothing can keep playing from this album.
+        store = FlakyProgramStore(make_manifest(1))
+        (album,) = store.scan()
+        shelf = AlbumShelf(album)
+        store.failure = OSError(5, "Input/output error")
+        with caplog.at_level(logging.ERROR):
+            shelf.ready_parts()
+        messages = " ".join(r.getMessage() for r in caplog.records)
+        expected = (
+            "could not read album a3f1c9: [Errno 5] Input/output error;"
+            " no parts read yet"
+        )
+        assert (shelf.fault, "playing" in messages) == (expected, False)
 
     def test_a_standing_fault_is_logged_once(
         self, caplog: pytest.LogCaptureFixture
