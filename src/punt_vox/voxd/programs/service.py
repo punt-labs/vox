@@ -120,6 +120,8 @@ class ProgramService:
         self._changes = ChangeSignal()
         self._channel.attach_change_signal(self._changes)
         self._catalog.attach_change_signal(self._changes)
+        # A removed album takes its creation bookkeeping with it.
+        self._changes.subscribe(self._creator)
         self._last_played = LastPlayed()
         self._projection = StatusProjection(
             self._channel, self._supervisor, self._health

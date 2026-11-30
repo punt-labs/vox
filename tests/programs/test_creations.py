@@ -206,6 +206,39 @@ class TestUnrecordedTracks:
         assert _start(creations, _LOCATOR, request) == ()
 
 
+class TestLedgerLifetime:
+    """Bookkeeping lives only while an album holds a track or a lost one."""
+
+    async def test_a_clean_creation_leaves_no_bookkeeping(self, tmp_path: Path) -> None:
+        creations = _creations(ScriptedProducer(lambda _track, _call: None))
+        _start(creations, _LOCATOR, album_request(tmp_path))
+        await creations.join()
+        assert creations.tracked() == frozenset()
+
+    async def test_a_full_album_creates_no_bookkeeping(self, tmp_path: Path) -> None:
+        creations = _creations(ScriptedProducer(lambda _track, _call: None))
+        request = album_request(tmp_path)
+        _start(creations, _LOCATOR, request)
+        await creations.join()
+        _start(creations, _LOCATOR, request)  # nothing left to make
+        assert creations.tracked() == frozenset()
+
+    async def test_an_unrecorded_track_keeps_its_album_tracked(
+        self, tmp_path: Path
+    ) -> None:
+        creations = _creations(ScriptedProducer(lambda _track, _call: None))
+        _start(creations, _LOCATOR, faulty_record_request(tmp_path, 3))
+        await creations.join()
+        assert creations.tracked() == frozenset({_LOCATOR})
+
+    async def test_a_removed_album_is_forgotten(self, tmp_path: Path) -> None:
+        creations = _creations(ScriptedProducer(lambda _track, _call: None))
+        _start(creations, _LOCATOR, faulty_record_request(tmp_path, 3))
+        await creations.join()
+        creations.forget_except(frozenset())  # the catalog no longer has it
+        assert creations.unrecorded(_LOCATOR) == ()
+
+
 class TestStoreFault:
     async def test_the_other_tracks_are_still_made(self, tmp_path: Path) -> None:
         creations = _creations(ScriptedProducer(lambda _track, _call: None))

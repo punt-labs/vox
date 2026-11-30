@@ -37,6 +37,11 @@ class AlbumLedger:
         """Return whether a creation holds any track of this album."""
         return bool(self._held)
 
+    @property
+    def is_empty(self) -> bool:
+        """Return whether the ledger holds nothing worth keeping."""
+        return not self._held and not self._unrecorded
+
     def taken(self) -> frozenset[int]:
         """Return the indices a new creation must leave alone."""
         return frozenset(self._held | self._unrecorded.keys())

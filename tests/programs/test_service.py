@@ -26,7 +26,10 @@ from punt_vox.types_programs import Format, Mode
 from punt_vox.types_programs.prompts import PromptSet
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.album_tags import PromptFingerprint, TagQuery
-from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.voxd.programs.filesystem_store import (
+    FilesystemPartStore,
+    FilesystemProgramStore,
+)
 from punt_vox.voxd.programs.library import MusicLibrary
 
 from .conftest import QuietProducer, make_creations, make_service, seed_album
@@ -38,6 +41,7 @@ if TYPE_CHECKING:
 
     from punt_vox.types_programs.status_views import NowPlaying
     from punt_vox.voxd.programs.creation import Creations
+    from punt_vox.voxd.programs.part_entry import PartEntry
     from punt_vox.voxd.programs.producer import Producer
     from punt_vox.voxd.programs.service import ProgramService
 
@@ -159,6 +163,27 @@ class TestCreate:
             service.create(style="synthwave", vibe="calm", name="Mix", prompts=_TWO)
             names = {a.manifest.tags.name for a in service.catalog_albums()}
         assert names == {"Mix", "Mix1"}
+
+
+class TestUnrecordedAfterRemove:
+    async def test_removing_an_album_forgets_its_unrecorded_tracks(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        real = FilesystemPartStore.record
+
+        def full_for_track_4(self: FilesystemPartStore, entry: PartEntry) -> None:
+            if entry.index == 4:
+                raise OSError(28, "No space left on device")
+            real(self, entry)
+
+        monkeypatch.setattr(FilesystemPartStore, "record", full_for_track_4)
+        async with _running(tmp_path) as (service, creations):
+            service.create(style="lofi", vibe="calm", name=None, prompts=_ONE)
+            await creations.join()
+            (album,) = service.catalog_albums()
+            lost_before = service.unrecorded(album.locator)
+            service.catalog.remove(album.id)
+            assert (len(lost_before), service.unrecorded(album.locator)) == (1, ())
 
 
 class TestCreationsAreIndependent:

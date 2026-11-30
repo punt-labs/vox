@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections import defaultdict
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.voxd.programs.creation.album_ledger import AlbumLedger
@@ -43,7 +42,7 @@ class Creations:
     _settings: Callable[[], DaemonSettings]
     _tasks: set[asyncio.Task[None]]
     # Album locator -> the tracks held by its creations and those unrecorded.
-    _ledgers: defaultdict[str, AlbumLedger]
+    _ledgers: dict[str, AlbumLedger]
 
     def __new__(
         cls,
@@ -57,7 +56,7 @@ class Creations:
         self._sleeper = sleeper
         self._settings = settings
         self._tasks = set()
-        self._ledgers = defaultdict(AlbumLedger)
+        self._ledgers = {}
         return self
 
     def parts_at_once(self) -> int:
@@ -80,7 +79,9 @@ class Creations:
         Returns without waiting for any track. An album with nothing missing
         starts nothing and returns an empty tuple.
         """
-        ledger = self._ledgers[locator]
+        # A ledger is kept only while it holds something: one is filed here
+        # just as tracks are held, never for an album with nothing to make.
+        ledger = self._ledgers.get(locator) or AlbumLedger()
         indices = request.missing(ledger.taken())
         if not indices:
             return indices
@@ -88,6 +89,7 @@ class Creations:
         # must leave nothing held with no task to release it.
         specs = tuple(request.spec_for(i) for i in indices)
         ledger.hold(indices)
+        self._ledgers[locator] = ledger
         attempts = PartAttempts(self._producer, self._sleeper, request.store)
         run = CreationRun(locator, attempts, ledger, parts_at_once)
         task = asyncio.create_task(run.run(specs))
@@ -112,6 +114,21 @@ class Creations:
         ledger = self._ledgers.get(locator)
         return () if ledger is None else ledger.unrecorded()
 
+    def tracked(self) -> frozenset[str]:
+        """Return the albums with any creation bookkeeping held in memory."""
+        return frozenset(self._ledgers)
+
+    def forget_except(self, live: frozenset[str]) -> None:
+        """Drop the bookkeeping of every idle album not in ``live``.
+
+        The catalog calls this through its change signal, so an album removed
+        from the catalog takes its unrecorded tracks with it. A busy album is
+        kept: removal refuses an album a creation is writing into.
+        """
+        for locator in tuple(self._ledgers):
+            if locator not in live and not self._ledgers[locator].is_busy:
+                del self._ledgers[locator]
+
     async def join(self) -> None:
         """Wait until every creation started so far has ended."""
         await asyncio.gather(*self._tasks, return_exceptions=True)
@@ -124,6 +141,7 @@ class Creations:
         otherwise vanish with the task.
         """
         self._tasks.discard(task)
+        self._ledgers = {k: v for k, v in self._ledgers.items() if not v.is_empty}
         if task.cancelled():
             return
         exc = task.exception()

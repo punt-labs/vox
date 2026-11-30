@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.voxd.programs.album_binder import AlbumBinder
-from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
+from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint, TagQuery
 from punt_vox.voxd.programs.creation import AlbumRequest, CreationStart
 
 if TYPE_CHECKING:
@@ -31,8 +31,9 @@ class AlbumCreator:
     store and reads nothing that plays.
     """
 
-    __slots__ = ("_binder", "_creations", "_store")
+    __slots__ = ("_binder", "_catalog", "_creations", "_store")
     _binder: AlbumBinder
+    _catalog: Catalog
     _store: ProgramStore
     _creations: Creations
 
@@ -42,9 +43,19 @@ class AlbumCreator:
         """Create an album creator over the shared catalog and store."""
         self = super().__new__(cls)
         self._binder = AlbumBinder(catalog, store)
+        self._catalog = catalog
         self._store = store
         self._creations = creations
         return self
+
+    def notify_changed(self) -> None:
+        """Forget the creation bookkeeping of albums the catalog no longer has.
+
+        A :class:`ChangeListener`: the catalog fires after every add and
+        remove, so a removed album's unrecorded tracks go with it.
+        """
+        live = frozenset(album.locator for album in self._catalog.by_tags(TagQuery()))
+        self._creations.forget_except(live)
 
     def create(
         self,
