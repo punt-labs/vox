@@ -46,10 +46,3 @@ class PlainText:
                 f"{field} must be one line, with no control or line-break characters"
             )
         return self._text
-
-    def one_line(self) -> str:
-        """Return the text with every run of whitespace and control as one space."""
-        cleaned = (
-            " " if unicodedata.category(c) in _BREAKING else c for c in self._text
-        )
-        return " ".join("".join(cleaned).split())

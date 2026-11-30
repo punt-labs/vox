@@ -10,8 +10,6 @@ from punt_vox.voxd.voice_call.spoken_answer import SpokenAnswer
 from punt_vox.voxd.voice_call.spoken_words import SpokenWords
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from punt_vox.voxd.voice_call.provenance import CallProvenance
 
 __all__ = ["ConfirmationGate"]
@@ -21,11 +19,6 @@ _INSTRUCTION: Final = (
     "Read voxd_readback to the person aloud, word for word, then wait for "
     "their answer. Do nothing else and do not call this tool again until "
     "they have answered."
-)
-_RETRY: Final = (
-    "The read-back was not heard as written. Say voxd_readback again, word for "
-    "word, then wait for the person's fresh yes. Do nothing else and do not call "
-    "this tool again until they have answered."
 )
 
 
@@ -42,31 +35,20 @@ class _Pending:
         "_key",
         "_meant",
         "_readback",
-        "_replies",
         "_said_in",
-        "_then",
     )
     _key: str
     _readback: str
     _meant: tuple[str, ...]  # The spoken words a reply must hold to count.
-    _then: tuple[str, ...]  # What may follow them: the invitation's first word.
     _said_in: set[object]  # The replies whose words held the read-back.
     _cleared_at: int | None  # The taint epoch the person's yes was given in.
-    _replies: int  # How many agent replies came since the request was held.
 
-    def __new__(cls, key: str, readback: str, substance: str) -> Self:
-        """Hold a request whose read-back has not been spoken yet.
-
-        Only the ``substance`` must be heard: a yes that barges in over the
-        closing invitation still follows everything the request does.
-        """
+    def __new__(cls, key: str, readback: str) -> Self:
+        """Hold a request whose read-back has not been spoken yet."""
         self = super().__new__(cls)
         self._key, self._readback = key, readback
-        self._meant = SpokenWords.meant(substance)
-        tail = readback.removeprefix(substance) if readback != substance else ""
-        self._then = SpokenWords.meant(tail)[:1]
+        self._meant = SpokenWords.meant(readback)
         self._said_in, self._cleared_at = set(), None
-        self._replies = 0
         return self
 
     @property
@@ -89,20 +71,10 @@ class _Pending:
         """Return whether a yes was ever recorded, current or revoked."""
         return self._cleared_at is not None
 
-    @property
-    def was_replied_to(self) -> bool:
-        """Return whether the agent has spoken since the request was held."""
-        return self._replies > 0
-
     def said_in(self, reply: object, said: tuple[str, ...]) -> None:
         """Take ``reply`` as evidence when its spoken words hold the substance."""
-        self._replies += 1
-        if SpokenWords.contains(said, self._meant, self._then):
+        if SpokenWords.contains(said, self._meant):
             self._said_in.add(reply)
-
-    def is_retry_of(self, readback: str) -> bool:
-        """Return whether the agent spoke since this hold but never read it back."""
-        return self._readback == readback and self._replies > 0 and not self.spoken
 
     def forget(self, reply: object) -> None:
         """Drop ``reply`` as evidence: it was cut off or corrected."""
@@ -128,9 +100,8 @@ class ConfirmationGate:
     cache, so a refusal is never stored and cannot be replayed.
     """
 
-    __slots__ = ("_declined", "_pending", "_provenance", "_released", "_speech")
+    __slots__ = ("_pending", "_provenance", "_released", "_speech")
     _provenance: CallProvenance
-    _declined: Callable[[str], None] | None  # Told each request a no declined.
     _pending: dict[str, _Pending]
     _released: set[str]  # Keys that ran after a yes; a replay needs no second one.
     _speech: AgentSpeech  # What the agent recently said, for echo detection.
@@ -138,25 +109,16 @@ class ConfirmationGate:
     def __new__(
         cls,
         provenance: CallProvenance,
-        *,
-        declined: Callable[[str], None] | None = None,  # None: nobody hears of it.
     ) -> Self:
-        """Bind the call's provenance and who hears of a declined request."""
+        """Bind the call's provenance."""
         self = super().__new__(cls)
         self._provenance = provenance
-        self._declined = declined
         self._pending, self._released = {}, set()
         self._speech = AgentSpeech()
         return self
 
-    def check(
-        self, key: str, readback: str, substance: str | None = None
-    ) -> str | None:
-        """Return ``None`` to run the request, else the result that holds it.
-
-        ``substance`` is the part of ``readback`` the person must hear before a
-        yes counts (the whole read-back when omitted).
-        """
+    def check(self, key: str, readback: str) -> str | None:
+        """Return ``None`` to run the request, else the result that holds it."""
         if not self._provenance.tainted or key in self._released:
             return None
         epoch = self._provenance.epoch
@@ -165,13 +127,12 @@ class ConfirmationGate:
             del self._pending[key]
             self._released.add(key)
             return None
-        retry = pending is not None and pending.is_retry_of(readback)
-        self._hold(key, readback, substance or readback)
+        self._hold(key, readback)
         return json.dumps(
             {
                 "status": "awaiting_confirmation",
                 "voxd_readback": readback,
-                "instruction": _RETRY if retry else _INSTRUCTION,
+                "instruction": _INSTRUCTION,
             },
             ensure_ascii=False,
         )
@@ -179,10 +140,6 @@ class ConfirmationGate:
     def released(self, key: str) -> bool:
         """Return whether the request already ran after the person's yes."""
         return key in self._released
-
-    def forget(self, key: str) -> None:
-        """Forget that ``key`` ran after a yes: the same words are a new request."""
-        self._released.discard(key)
 
     def agent_spoke(self, text: str, response_id: str | None = None) -> None:
         """Note the agent's reply; one that contains a read-back counts as saying it.
@@ -226,14 +183,12 @@ class ConfirmationGate:
             target.clear(self._provenance.epoch)
         else:
             del self._pending[target.key]
-            if self._declined is not None:
-                self._declined(target.key)
 
-    def _hold(self, key: str, readback: str, substance: str) -> None:
+    def _hold(self, key: str, readback: str) -> None:
         """Hold the request, newest last; the same read-back keeps its evidence."""
         pending = self._pending.pop(key, None)
         if self._needs_new_readback(pending, readback):
-            pending = _Pending(key, readback, substance)
+            pending = _Pending(key, readback)
         self._pending[key] = cast("_Pending", pending)
         while len(self._pending) > _PENDING:
             del self._pending[next(iter(self._pending))]

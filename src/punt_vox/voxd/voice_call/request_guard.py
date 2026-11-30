@@ -10,7 +10,6 @@ from punt_vox.voxd.voice_call.tool_fields import ToolFields
 
 if TYPE_CHECKING:
     from punt_vox.voxd.voice_call.contracts import ProjectAllowlist
-    from punt_vox.voxd.voice_call.handoff_tool import HandoffTool
     from punt_vox.voxd.voice_call.provenance import CallProvenance
     from punt_vox.voxd.voice_call.tool_answer import Guard
     from punt_vox.voxd.voice_call.worker_directory import WorkerDirectory
@@ -25,9 +24,8 @@ _CONFIRMED: Final = frozenset({"start_worker", "steer_worker", "stop_worker"})
 class RequestGuard:
     """Hold a tainted call's request, unless it is a bare denial of a live prompt."""
 
-    __slots__ = ("_gate", "_notes", "_projects", "_provenance", "_readback")
+    __slots__ = ("_gate", "_projects", "_provenance", "_readback")
     _provenance: CallProvenance
-    _notes: HandoffTool
     _gate: ConfirmationGate
     _readback: ReadBack
     _projects: ProjectAllowlist
@@ -37,15 +35,13 @@ class RequestGuard:
         provenance: CallProvenance,
         directory: WorkerDirectory,
         projects: ProjectAllowlist,
-        notes: HandoffTool,
     ) -> Self:
-        """Bind the call's taint record, worker directory, allowlist and note taker."""
+        """Bind the call's taint record, worker directory and allowlist."""
         self = super().__new__(cls)
         self._provenance = provenance
-        self._gate = ConfirmationGate(provenance, declined=notes.declined)
-        self._readback = ReadBack(directory, notes)
+        self._gate = ConfirmationGate(provenance)
+        self._readback = ReadBack(directory)
         self._projects = projects
-        self._notes = notes
         return self
 
     @property
@@ -58,20 +54,14 @@ class RequestGuard:
         """Return the gate the call feeds with what was said."""
         return self._gate
 
-    def retire(self, key: str) -> None:
-        """Take back the confirmation of a request that no longer stands."""
-        self._gate.forget(key)
-
     @staticmethod
     def holds(name: str, arguments: dict[str, object]) -> bool:
         """Return whether a tainted call holds this request for the person's yes.
 
-        A request that starts, changes or stops a worker, or records an answer,
-        decision or instruction the session will act on, is held. An open note
-        is a question for the session to ask in text, so nothing holds it.
+        Only a request that starts, changes or stops a worker is held. A handoff
+        note is the person's own word, recorded when the agent sends it.
         """
-        if name == "note_handoff":
-            return arguments.get("kind") != "open"
+        del arguments
         return name in _CONFIRMED
 
     def for_tool(self, name: str) -> Guard:
@@ -83,10 +73,7 @@ class RequestGuard:
             if not self._provenance.tainted or self._gate.released(key):
                 return None
             # A request that would be refused anyway is refused, not read back.
-            if name == "note_handoff":
-                self._notes.check(resolved)
-            else:
-                ToolFields.validate(name, resolved, self._projects)
+            ToolFields.validate(name, resolved, self._projects)
             # The one exemption: the fixed denial text, with no model words, of
             # the permission prompt the worker is showing now.
             if (
@@ -95,10 +82,6 @@ class RequestGuard:
                 and await self._readback.is_pending(resolved)
             ):
                 return None
-            return self._gate.check(
-                key,
-                await self._readback.of(name, resolved),
-                self._readback.substance_of(name, resolved),
-            )
+            return self._gate.check(key, await self._readback.of(name, resolved))
 
         return hold

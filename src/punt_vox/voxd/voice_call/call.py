@@ -50,6 +50,7 @@ logger = logging.getLogger(__name__)
 # Failures a call can meet in normal operation (ConvAIError is a RuntimeError);
 # anything else is logged as a bug.
 _EXPECTED: Final = (OSError, ValueError, RuntimeError)
+_UNSEALED: Final = "the handoff could not be sealed"
 
 
 @final
@@ -260,9 +261,7 @@ class VoiceAgentCall:
 
     def seal_handoff_failed(self) -> None:
         """Seal the handoff partial when sealing it normally failed."""
-        self._note_taker.seal(
-            CallOutcome("failed", "the handoff could not be sealed", 0)
-        )
+        self._note_taker.seal(CallOutcome("failed", _UNSEALED, self._runner.answered))
 
     def outcome(self) -> CallOutcome:
         """Return the call's state, failure reason, tool call count and who ended it."""
@@ -325,9 +324,6 @@ class VoiceAgentCall:
                     await self._speaker.interrupt(event_id)
                 case ClientToolCall() as call:
                     self._speaker.note_tool_call()
-                    # Before the answer task exists, so a hang-up that cancels
-                    # the task still finds the note it never recorded.
-                    self._note_taker.arrived(call.tool_name, call.parameters)
                     group.create_task(self._runner.answer(conv, call))
                 case UserTranscript() as turn:
                     self._progress.activity()

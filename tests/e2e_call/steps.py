@@ -143,22 +143,14 @@ type Step = (
 )
 
 
-def note_handoff_steps(
-    number: int, arguments: dict[str, object], *, said: str
-) -> tuple[Step, ...]:
-    """Play one acting ``note_handoff`` the way the agent must on a briefed call.
+def note_handoff_steps(number: int, arguments: dict[str, object]) -> tuple[Step, ...]:
+    """Play one ``note_handoff`` the way the agent does: call it, wait for the reply.
 
-    The daemon holds an answer, decision or instruction until the person says
-    yes to its read-back: the agent sends the note, says the read-back
-    (``said``, the daemon's own words), hears the yes, sends the same note
-    again and only then moves on. ``number`` makes the tool call ids unique.
+    A note is recorded the moment it is sent, so there is no read-back and no
+    yes. ``number`` makes the tool call ids unique.
     """
-    held, recorded = f"note_{number}_held", f"note_{number}"
+    call = f"note_{number}"
     return (
-        SendToolCall("note_handoff", held, arguments),
-        WaitForToolResult(held),
-        SendAgentResponse(said, number),
-        SendUserTranscript("yes"),
-        SendToolCall("note_handoff", recorded, arguments),
-        WaitForToolResult(recorded),
+        SendToolCall("note_handoff", call, arguments),
+        WaitForToolResult(call),
     )

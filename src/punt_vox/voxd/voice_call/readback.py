@@ -9,7 +9,6 @@ from punt_vox.voxd.voice_call.readback_spelling import ReadBackSpelling
 from punt_vox.voxd.voice_call.worker_brief import WorkerBrief
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.voice_call.handoff_tool import HandoffTool
     from punt_vox.voxd.voice_call.worker_directory import WorkerDirectory
     from punt_vox.voxd.workers.types import WorkerPayload
 
@@ -28,24 +27,14 @@ class ReadBack:
     permission prompt for the exact question the person is answering.
     """
 
-    __slots__ = ("_directory", "_notes")
+    __slots__ = ("_directory",)
     _directory: WorkerDirectory
-    _notes: HandoffTool
 
-    def __new__(cls, directory: WorkerDirectory, notes: HandoffTool) -> Self:
-        """Bind the worker directory that resolves spoken identities, and the notes."""
+    def __new__(cls, directory: WorkerDirectory) -> Self:
+        """Bind the worker directory that resolves spoken identities."""
         self = super().__new__(cls)
-        self._directory, self._notes = directory, notes
+        self._directory = directory
         return self
-
-    def substance_of(self, name: str, request: dict[str, object]) -> str | None:
-        """Return the part of a note's read-back a yes must have heard.
-
-        ``None`` for any other tool: its whole read-back is what the yes covers.
-        """
-        if name != "note_handoff":
-            return None
-        return ReadBackSpelling.of(self._notes.substance(request))
 
     async def of(self, name: str, request: dict[str, object]) -> str:
         """Return the read-back for the tool ``name``, with every digit spelled.
@@ -58,8 +47,6 @@ class ReadBack:
     async def _written(self, name: str, request: dict[str, object]) -> str:
         if name == "start_worker":
             return self._start(request)
-        if name == "note_handoff":
-            return self._notes.readback(request)
         worker = await self._directory.find(str(request["worker_id"]))
         task = WorkerBrief.summary(worker)["task"]
         if name == "stop_worker":

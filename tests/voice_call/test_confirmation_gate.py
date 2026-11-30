@@ -366,26 +366,6 @@ def test_a_correction_after_the_reply_left_the_speech_history_still_withdraws_it
     assert json.loads(again)["status"] == "awaiting_confirmation"
 
 
-def test_the_second_hold_after_an_unheard_readback_says_what_is_missing() -> None:
-    gate, provenance = _gate()
-    _held(gate, provenance)
-    gate.agent_spoke("One moment, let me note that.", "r1")  # Not the read-back.
-    again = gate.check(_KEY, _READBACK)
-    assert again is not None
-    instruction = json.loads(again)["instruction"]
-    assert "was not heard as written" in instruction
-    assert "again" in instruction
-    assert "wait for the person's fresh yes" in instruction
-
-
-def test_the_first_hold_keeps_the_plain_instruction() -> None:
-    gate, provenance = _gate()
-    provenance.taint()
-    first = gate.check(_KEY, _READBACK)
-    assert first is not None
-    assert "was not heard as written" not in json.loads(first)["instruction"]
-
-
 def test_a_yes_spoken_before_any_matching_readback_never_releases_the_request() -> None:
     gate, provenance = _gate()
     _held(gate, provenance)

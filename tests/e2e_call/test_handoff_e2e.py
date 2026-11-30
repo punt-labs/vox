@@ -64,21 +64,9 @@ _ANSWER: dict[str, object] = {
     "choice": "B",
     "text": "The evening ferry, please",
 }
-# What a real model says: a mood tag, number words for digits, its own
-# punctuation. The daemon's text is never repeated character for character.
-_READ_BACK = (
-    "[neutral] Record this answer for the session: The evening ferry, please. "
-    'It is about the question "Which ferry should the timetable list first on '
-    'line two?" It picks option B, "The evening ferry". Say yes to record it.'
-)
-# One answer is read back verbatim, so the exact-text path stays covered.
-_FARE_READ_BACK = (
-    "Record this answer for the session: Two dollars. "
-    'It is about the question "What should the fare be?". Say yes to record it.'
-)
 _FIRST_ANSWER: tuple[Step, ...] = (
     SendUserTranscript("the second one"),
-    *note_handoff_steps(1, _ANSWER, said=_READ_BACK),
+    *note_handoff_steps(1, _ANSWER),
 )
 _FARE: dict[str, object] = {
     "kind": "answer",
@@ -88,11 +76,9 @@ _FARE: dict[str, object] = {
 _COMPLETE_STEPS: tuple[Step, ...] = (
     *_FIRST_ANSWER,
     SendUserTranscript("two dollars"),
-    *note_handoff_steps(
-        2,
-        _FARE,
-        said=_FARE_READ_BACK,
-    ),
+    *note_handoff_steps(2, _FARE),
+    SendAgentResponse("So: the evening ferry and two dollars. Anything wrong?", 8),
+    SendUserTranscript("no, that is all"),
     SendAgentResponse("Goodbye for now.", 9),
     SendToolResponse("end_call", "end_1", "system"),
     HangUp(),

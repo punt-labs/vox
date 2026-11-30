@@ -250,62 +250,6 @@ def test_seal_keeps_every_note_made_while_live(tmp_path: Path) -> None:
     assert wire["decisions"] == ["Run nightly"]
 
 
-def test_a_note_received_but_not_recorded_when_the_call_ends_is_unconfirmed_and_partial(
-    tmp_path: Path,
-) -> None:
-    handoff = _handoff(tmp_path, CallBrief.from_wire({"topic": "t"}))
-    handoff.receive("k1", {"kind": "decision", "text": "Run nightly"})
-    handoff.seal(_ENDED_BY_AGENT)
-    wire = handoff.wire()
-    assert wire["status"] == "partial"
-    assert wire["unresolved"] == [
-        {
-            "why": "unconfirmed",
-            "kind": "decision",
-            "text": "Run nightly",
-            "question": None,
-        }
-    ]
-
-
-def test_a_note_held_for_a_yes_when_the_call_ends_is_unconfirmed_not_undiscussed(
-    tmp_path: Path,
-) -> None:
-    handoff = _handoff(tmp_path)
-    handoff.receive("k1", {"kind": "answer", "text": "Postgres", "question": "db"})
-    handoff.settle("k1", held=True)
-    _answer(handoff, "retry")
-    handoff.seal(_ENDED_BY_AGENT)
-    assert handoff.wire()["unresolved"] == [
-        {"why": "unconfirmed", "kind": "answer", "text": "Postgres", "question": "db"}
-    ]
-
-
-def test_a_note_that_settled_is_no_longer_pending(tmp_path: Path) -> None:
-    handoff = _handoff(tmp_path, CallBrief.from_wire({"topic": "t"}))
-    handoff.receive("k1", {"kind": "decision", "text": "x"})
-    handoff.settle("k1", held=False)
-    handoff.seal(_ENDED_BY_AGENT)
-    assert handoff.wire()["status"] == "complete"
-
-
-def test_declining_a_held_note_drops_it(tmp_path: Path) -> None:
-    handoff = _handoff(tmp_path, CallBrief.from_wire({"topic": "t"}))
-    handoff.receive("k1", {"kind": "decision", "text": "x"})
-    handoff.settle("k1", held=True)
-    handoff.decline("k1")
-    handoff.seal(_ENDED_BY_AGENT)
-    assert handoff.wire()["status"] == "complete"
-
-
-def test_declining_a_note_that_was_not_held_changes_nothing(tmp_path: Path) -> None:
-    handoff = _handoff(tmp_path, CallBrief.from_wire({"topic": "t"}))
-    handoff.receive("k1", {"kind": "decision", "text": "x"})
-    handoff.decline("other")
-    handoff.seal(_ENDED_BY_AGENT)
-    assert handoff.wire()["status"] == "partial"
-
-
 def test_sealing_a_call_that_has_not_ended_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="the call has not ended"):
         _handoff(tmp_path).seal(CallOutcome("live", None, 0))
@@ -317,7 +261,8 @@ def test_a_sealed_handoff_does_not_change_until_the_next_start(tmp_path: Path) -
     handoff.seal(_ENDED_BY_AGENT)
     sealed = handoff.wire()
     handoff.seal(CallOutcome("failed", "later", 0))
-    handoff.receive("k1", {"kind": "decision", "text": "x"})
+    with pytest.raises(ValueError, match="the call has ended"):
+        handoff.record(_note(NoteKind.DECISION, "x"))
     assert handoff.wire() == sealed
 
 
@@ -429,147 +374,8 @@ def test_a_seal_write_that_works_after_a_failed_one_writes_the_final_status(
     assert on_file["stored"] is True
 
 
-def test_a_note_that_arrived_before_a_crash_is_on_file_as_unconfirmed(
-    tmp_path: Path,
-) -> None:
-    handoff = _handoff(tmp_path)
-    handoff.receive("k1", {"kind": "answer", "text": "Postgres", "question": "db"})
-    on_file = HandoffFile.read(tmp_path, "c" * 32)
-    unresolved = cast("list[dict[str, object]]", on_file["unresolved"])
-    assert {
-        "why": "unconfirmed",
-        "kind": "answer",
-        "text": "Postgres",
-        "question": "db",
-    } in unresolved
-    assert "db" not in [u["question"] for u in unresolved if u["why"] != "unconfirmed"]
-
-
-def test_a_note_settled_after_arriving_leaves_the_file_without_it(
-    tmp_path: Path,
-) -> None:
-    handoff = _handoff(tmp_path, CallBrief.from_wire({"topic": "t"}))
-    handoff.receive("k1", {"kind": "decision", "text": "x"})
-    handoff.settle("k1", held=False)
-    handoff.record(_note(NoteKind.DECISION, "x"))
-    on_file = HandoffFile.read(tmp_path, "c" * 32)
-    assert on_file["unresolved"] == []
-
-
-def test_the_live_wire_does_not_list_a_pending_note_as_unconfirmed(
-    tmp_path: Path,
-) -> None:
-    handoff = _handoff(tmp_path)
-    handoff.receive("k1", {"kind": "answer", "text": "Postgres", "question": "db"})
-    assert "unconfirmed" not in [u["why"] for u in _list(handoff, "unresolved")]
-
-
-def test_a_note_too_long_to_record_is_not_held_as_pending(tmp_path: Path) -> None:
-    handoff = _handoff(tmp_path, CallBrief.from_wire({"topic": "t"}))
-    handoff.receive("k", {"kind": "decision", "text": "x" * 5_000})
-    handoff.seal(_ENDED_BY_AGENT)
-    assert handoff.wire()["status"] == "complete"
-    assert "x" * 100 not in json.dumps(HandoffFile.read(tmp_path, "c" * 32))
-
-
-def test_a_note_with_an_oversized_question_id_is_not_held_as_pending(
-    tmp_path: Path,
-) -> None:
-    handoff = _handoff(tmp_path)
-    handoff.receive("k", {"kind": "open", "text": "later", "question": "q" * 5_000})
-    handoff.seal(_ENDED_BY_AGENT)
-    assert "q" * 100 not in json.dumps(handoff.wire())
-
-
-def test_only_a_bounded_number_of_notes_wait_at_once(tmp_path: Path) -> None:
-    handoff = _handoff(tmp_path, CallBrief.from_wire({"topic": "t"}))
-    for n in range(Handoff.MAX_PENDING + 8):
-        handoff.receive(f"k{n}", {"kind": "decision", "text": f"note {n}"})
-    handoff.seal(_ENDED_BY_AGENT)
-    unconfirmed = [u for u in _list(handoff, "unresolved") if u["why"] == "unconfirmed"]
-    assert len(unconfirmed) == Handoff.MAX_PENDING
-
-
-def test_a_note_beyond_the_pending_cap_is_refused_with_a_plain_reason(
-    tmp_path: Path,
-) -> None:
-    handoff = _handoff(tmp_path, CallBrief.from_wire({"topic": "t"}))
-    for n in range(Handoff.MAX_PENDING):
-        handoff.receive(f"k{n}", {"kind": "decision", "text": f"note {n}"})
-    handoff.receive("extra", {"kind": "decision", "text": "one too many"})
-    with pytest.raises(ValueError, match="too many notes are waiting"):
-        handoff.refuse_if_crowded("extra")
-    handoff.refuse_if_crowded("k0")  # A note already waiting is never refused.
-
-
-def test_a_settled_note_frees_a_pending_place(tmp_path: Path) -> None:
-    handoff = _handoff(tmp_path, CallBrief.from_wire({"topic": "t"}))
-    for n in range(Handoff.MAX_PENDING):
-        handoff.receive(f"k{n}", {"kind": "decision", "text": f"note {n}"})
-    handoff.settle("k0", held=False)
-    handoff.receive("extra", {"kind": "decision", "text": "now there is room"})
-    handoff.refuse_if_crowded("extra")
-
-
 def _on_file(tmp_path: Path) -> dict[str, object]:
     return HandoffFile.read(tmp_path, "c" * 32)
-
-
-def test_a_recorded_and_settled_note_is_not_unconfirmed_after_a_crash(
-    tmp_path: Path,
-) -> None:
-    handoff = _handoff(tmp_path)
-    fields: dict[str, object] = {"kind": "answer", "text": "Postgres", "question": "db"}
-    handoff.receive("k1", fields)
-    handoff.record(_note(NoteKind.ANSWER, "Postgres", question="db"))
-    handoff.settle("k1", held=False)
-    on_file = _on_file(tmp_path)  # What a crash right now would leave.
-    assert [a["said"] for a in cast("list[dict[str, str]]", on_file["answers"])] == [
-        "Postgres"
-    ]
-    assert "unconfirmed" not in [
-        u["why"] for u in cast("list[dict[str, str]]", on_file["unresolved"])
-    ]
-
-
-def test_a_declined_held_note_is_not_unconfirmed_after_a_crash(
-    tmp_path: Path,
-) -> None:
-    handoff = _handoff(tmp_path, CallBrief.from_wire({"topic": "t"}))
-    handoff.receive("k1", {"kind": "decision", "text": "x"})
-    handoff.settle("k1", held=True)
-    handoff.decline("k1")
-    assert _on_file(tmp_path)["unresolved"] == []
-
-
-def test_a_note_still_held_stays_on_file_as_unconfirmed(tmp_path: Path) -> None:
-    handoff = _handoff(tmp_path, CallBrief.from_wire({"topic": "t"}))
-    handoff.receive("k1", {"kind": "decision", "text": "x"})
-    handoff.settle("k1", held=True)
-    unresolved = cast("list[dict[str, str]]", _on_file(tmp_path)["unresolved"])
-    assert [u["why"] for u in unresolved] == ["unconfirmed"]
-
-
-def test_settling_after_the_seal_does_not_rewrite_the_sealed_file(
-    tmp_path: Path,
-) -> None:
-    handoff = _handoff(tmp_path, CallBrief.from_wire({"topic": "t"}))
-    handoff.seal(_ENDED_BY_AGENT)
-    before = (tmp_path / f"call-{'c' * 32}.handoff.json").read_text()
-    handoff.settle("late", held=False)
-    handoff.decline("late")
-    assert (tmp_path / f"call-{'c' * 32}.handoff.json").read_text() == before
-
-
-def test_a_failed_write_on_settle_is_reported_as_not_stored(tmp_path: Path) -> None:
-    handoff = _handoff(tmp_path, CallBrief.from_wire({"topic": "t"}))
-    handoff.receive("k1", {"kind": "decision", "text": "x"})
-    tmp_path.chmod(0o500)
-    try:
-        handoff.settle("k1", held=False)
-        assert handoff.wire()["stored"] is False
-    finally:
-        tmp_path.chmod(0o700)
 
 
 def test_an_answer_cannot_supersede_the_answer_to_another_question(

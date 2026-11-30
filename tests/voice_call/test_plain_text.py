@@ -21,8 +21,3 @@ def test_ordinary_words_and_punctuation_are_plain() -> None:
 def test_require_names_the_field() -> None:
     with pytest.raises(ValueError, match="text must be one line"):
         PlainText("a\nb").require("text")
-
-
-@pytest.mark.parametrize("breaker", _BREAKS)
-def test_one_line_turns_every_break_into_a_space(breaker: str) -> None:
-    assert PlainText(f"a{breaker}b").one_line() == "a b"

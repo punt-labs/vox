@@ -240,7 +240,7 @@ async def test_the_agent_ending_a_fully_answered_briefed_call_reports_complete(
     assert str(run.status["call_id"]) in str(next(run.calls.glob("*.handoff.json")))
 
 
-async def test_a_held_answer_confirmed_aloud_is_recorded_and_the_call_is_complete(
+async def test_an_answer_is_recorded_at_once_and_the_call_is_complete(
     tmp_path: Path,
 ) -> None:
     answer = {
@@ -253,17 +253,11 @@ async def test_a_held_answer_confirmed_aloud_is_recorded_and_the_call_is_complet
     async def peer(socket: ServerConnection, run: _Run) -> None:
         await socket.send(_note("n1", **answer))
         await _collect(socket, run, 1)
-        held = json.loads(run.results[0]["result"])
-        await socket.send(_agent_says(held["voxd_readback"]))
-        await socket.send(_person_says("yes"))
-        await socket.send(_note("n2", **answer))
-        await _collect(socket, run, 2)
         await socket.send(json.dumps(_END_CALL))
         await socket.close(code=1000)
 
     run = await _run(tmp_path, peer, _brief(_QUESTIONS))
-    assert json.loads(run.results[0]["result"])["status"] == "awaiting_confirmation"
-    assert json.loads(run.results[1]["result"]) == {"status": "recorded", "note": 1}
+    assert json.loads(run.results[0]["result"]) == {"status": "recorded", "note": 1}
     handoff = _handoff(run)
     assert handoff["status"] == "complete"
     assert handoff["answers"][0]["choice"] == "A"
@@ -284,7 +278,7 @@ async def test_a_peer_hang_up_after_one_note_reports_partial_and_lists_the_unask
         handoff["partial_reason"]
         == "the caller hung up before the agent closed the call"
     )
-    assert [u["why"] for u in handoff["unresolved"]] == ["not discussed", "unconfirmed"]
+    assert [u["why"] for u in handoff["unresolved"]] == ["not discussed"]
 
 
 async def test_a_failed_play_out_after_a_hang_up_is_partial_never_complete(

@@ -17,24 +17,14 @@ __all__ = ["HandoffReport"]
 class HandoffReport:
     """Read the notes that still stand against the questions the brief asked."""
 
-    __slots__ = ("_brief", "_discussed", "_notes")
+    __slots__ = ("_brief", "_notes")
     _brief: CallBrief
     _notes: tuple[HandoffNote, ...]
-    _discussed: frozenset[str]
 
-    def __new__(
-        cls,
-        brief: CallBrief,
-        notes: tuple[HandoffNote, ...],
-        discussed: frozenset[str],
-    ) -> Self:
-        """Bind the brief, the notes no later note replaced and the questions held.
-
-        ``discussed`` names the questions of notes the call ended before it
-        confirmed: they were talked about, so they are never "not discussed".
-        """
+    def __new__(cls, brief: CallBrief, notes: tuple[HandoffNote, ...]) -> Self:
+        """Bind the brief and the notes no later note replaced."""
         self = super().__new__(cls)
-        self._brief, self._notes, self._discussed = brief, notes, discussed
+        self._brief, self._notes = brief, notes
         return self
 
     def answers(self) -> list[dict[str, object]]:
@@ -66,7 +56,6 @@ class HandoffReport:
     def unanswered(self) -> list[str]:
         """Return the asked questions the person neither answered nor postponed."""
         settled = {n.fields.question for n in self._notes if n.fields.question}
-        settled |= self._discussed
         return [q.id for q in self._brief.questions if q.id not in settled]
 
     def unresolved(self, *, sealed: bool) -> list[dict[str, object]]:

@@ -13,10 +13,8 @@ __all__ = ["UnresolvedItem"]
 class UnresolvedItem:
     """One ``unresolved`` entry of a handoff reply, as the session reads it.
 
-    Voxd sends two shapes: a brief question nobody settled (``question`` and
-    ``ask``), and a note it never saw confirmed (``kind`` and ``text`` always,
-    ``question`` only when the note answered one). A note's ``question`` is
-    present but ``None`` when it answered none.
+    Voxd sends two shapes: a brief question with its ``ask`` (deferred or not
+    discussed), and an open point with only its ``text``.
     """
 
     __slots__ = ("_item",)
@@ -37,13 +35,9 @@ class UnresolvedItem:
         return f"{head} ({self._label()}): {self._words()}"
 
     def _label(self) -> str:
-        why = self._item.get("why", "open")
-        kind = self._item.get("kind")
-        label = f"{why} {kind}" if why == "unconfirmed" and kind else why
-        return WireLine.of(label)
+        return WireLine.of(self._item.get("why", "open"))
 
     def _words(self) -> str:
-        # An unconfirmed note's words are all there is: it has no brief ask.
-        if self._item.get("question") is None or self._item.get("why") == "unconfirmed":
+        if self._item.get("question") is None:
             return WireLine.of(self._item.get("text", ""))
         return WireLine.of(self._item.get("ask", ""))

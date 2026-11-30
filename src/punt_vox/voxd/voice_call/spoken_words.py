@@ -42,25 +42,12 @@ class SpokenWords:
         return cls._words(text)
 
     @staticmethod
-    def contains(
-        said: tuple[str, ...],
-        meant: tuple[str, ...],
-        then: tuple[str, ...] = (),
-    ) -> bool:
-        """Return whether ``meant`` appears unbroken in ``said``.
-
-        When ``then`` is given, the match must also end the reply or be followed
-        by one of those words: a read-back whose last word can be run on ("twenty"
-        into "twenty one") is not heard as written when it is.
-        """
+    def contains(said: tuple[str, ...], meant: tuple[str, ...]) -> bool:
+        """Return whether ``meant`` appears unbroken in ``said``."""
         if not meant:
             return False
         width = len(meant)
-        return any(
-            said[i : i + width] == meant
-            and (not then or i + width == len(said) or said[i + width] in then)
-            for i in range(len(said) - width + 1)
-        )
+        return any(said[i : i + width] == meant for i in range(len(said) - width + 1))
 
     @staticmethod
     def _words(text: str) -> tuple[str, ...]:

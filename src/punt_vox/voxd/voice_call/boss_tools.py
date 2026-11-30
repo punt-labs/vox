@@ -83,7 +83,7 @@ class BossTools:
         self._research = research if research is not None else ResearchTools()
         self._notes = notes if notes is not None else HandoffTool(None)
         provenance = CallProvenance(briefed=self._notes.is_briefed)
-        self._guard = RequestGuard(provenance, self._directory, projects, self._notes)
+        self._guard = RequestGuard(provenance, self._directory, projects)
         return self
 
     @property
@@ -114,7 +114,6 @@ class BossTools:
         """
         for stale in self._notes.take_retired():
             self._answer.forget(stale)
-            self._guard.retire(stale)
         steering = SteeringTool(self._workers, self._directory)
         operations: dict[str, Callable[[dict[str, object]], Awaitable[object]]] = {
             "start_worker": self._start,
@@ -144,7 +143,6 @@ class BossTools:
         answered = await self._answer.run(
             name, request, operation, durable=name in self._DURABLE, guard=guard
         )
-        self._notes.settled(name, arguments, answered[0])
         if name in self._UNTRUSTED:  # Worker text is now in the conversation.
             self._guard.provenance.taint()
         return answered
