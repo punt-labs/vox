@@ -687,7 +687,8 @@ writes a short JSON brief (`topic`, `background`, `questions` with optional
 `options`) and runs `vox call --headset --brief brief.json`. The brief goes to
 ElevenLabs, so it holds no credentials, personal data about others, raw code
 or transcripts. The agent opens with the topic, asks each question, records
-your answers and ends the call. `vox call` then ends with a `handoff:` block:
+your answers as you give them, gives one short recap you can correct, and ends
+the call. `vox call` then ends with a `handoff:` block:
 
 ```text
 handoff: complete
