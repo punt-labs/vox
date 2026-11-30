@@ -127,7 +127,7 @@ class TestVibeMusicHint:
     def test_music_hint_replaces_stop_narration(self) -> None:
         hint = (
             "Music is playing (style=trance). Author 12 rich trance x focused "
-            'prompts and call music(mode="on", style="trance", base_prompt=..., '
+            'prompts and call music(subcommand="on", style="trance", base_prompt=..., '
             "variations=[<12 genre-mood prompts>]). Do it now."
         )
         out = _run_hook(
@@ -171,6 +171,17 @@ class TestVibeMusicHint:
         )
         assert _STOP_MARK in out["additionalContext"]
         assert out["updatedMCPToolOutput"] == "♪ Music on — generating ambient music..."
+
+    def test_music_play_warning_reaches_the_panel_and_the_agent(self) -> None:
+        # A replay whose genre lookup failed still applied, but its reply warns
+        # that no re-pool hint will follow. The stop directive would swallow that,
+        # so the panel shows it and the agent gets the full RESULT instead.
+        warning = "genre lookup failed; re-pool hint suppressed"
+        result = {"message": "♪ spinning flamenco", "applied": True, "warning": warning}
+        out = _run_hook("music", result, subcommand="play")
+        assert out["updatedMCPToolOutput"] == f"♪ spinning flamenco ({warning})"
+        assert warning in out["additionalContext"]
+        assert _STOP_MARK not in out["additionalContext"]
 
     def test_music_off_panel_is_the_message(self) -> None:
         out = _run_hook("music", {"message": "♪ Music off.", "applied": True})
