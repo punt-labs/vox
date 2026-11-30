@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.types_programs.control import CommandOutcome
 
 if TYPE_CHECKING:
+    from punt_vox.voxd.programs.album_tags import AlbumTags
     from punt_vox.voxd.programs.manifest import AlbumManifest
 
 __all__ = ["CreationStart"]
@@ -27,19 +28,24 @@ class CreationStart:
     reason: str = ""
 
     @classmethod
-    def of(
-        cls, manifest: AlbumManifest, indices: tuple[int, ...], *, held: bool
-    ) -> Self:
-        """Return the start of ``indices`` for the album ``manifest`` describes.
+    def started(cls, tags: AlbumTags, indices: tuple[int, ...]) -> Self:
+        """Return a start of ``indices``, named from the album's durable tags.
 
-        With no indices the reason names the cause. A track already in the
-        manifest -- finished or failed -- is never made again, so an album whose
-        every track is recorded has nothing left; an album whose missing tracks
-        another creation holds (``held``) is already underway.
+        Reads nothing from disk: the creation is already running, so no read
+        error may turn its reply into a failure.
+        """
+        return cls(tags.name or tags.slug(), indices)
+
+    @classmethod
+    def nothing_to_make(cls, manifest: AlbumManifest, *, held: bool) -> Self:
+        """Return an empty start for the album ``manifest`` describes, and why.
+
+        A track already in the manifest -- finished or failed -- is never made
+        again, so an album whose every track is recorded has nothing left; an
+        album whose missing tracks another creation holds (``held``) is already
+        underway.
         """
         album = manifest.tags.name or manifest.tags.slug()
-        if indices:
-            return cls(album, indices)
         if held:
             return cls(album, (), f"the rest of {album} is already being made")
         ready = len(manifest.ready_parts())

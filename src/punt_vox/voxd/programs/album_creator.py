@@ -80,8 +80,10 @@ class AlbumCreator:
         store = self._store.open(album.locator)
         request = AlbumRequest(store=store, tags=album.manifest.tags, prompts=prompts)
         indices = self._creations.start(album.locator, request, parts_at_once)
+        if indices:
+            return CreationStart.started(album.manifest.tags, indices)
         held = album.locator in self._creations.locators()
-        return CreationStart.of(store.manifest(), indices, held=held)
+        return CreationStart.nothing_to_make(store.manifest(), held=held)
 
     def locators(self) -> frozenset[str]:
         """Return the albums a creation is writing into right now."""

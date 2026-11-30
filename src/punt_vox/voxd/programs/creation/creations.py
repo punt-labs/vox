@@ -82,8 +82,10 @@ class Creations:
         indices = request.missing(held)
         if not indices:
             return indices
-        held.update(indices)
+        # Build every spec before holding an index: a read that fails here
+        # must leave nothing held with no task to release it.
         specs = tuple(request.spec_for(i) for i in indices)
+        held.update(indices)
         attempts = PartAttempts(self._producer, self._sleeper, request.store)
         run = CreationRun(locator, attempts, held, parts_at_once)
         task = asyncio.create_task(run.run(specs))
