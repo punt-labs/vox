@@ -63,8 +63,8 @@ class MusicHint:
         mood = json.dumps(self._mood or _UNKNOWN_MOOD)
         return (
             f"Music is playing (style={style}). Author 12 rich {style} x {mood} "
-            f'prompts and call music(mode="on", style={style}, base_prompt=..., '
-            "variations=[<12 genre-mood prompts>]). Do it now."
+            f'prompts and call music(subcommand="on", style={style}, '
+            "base_prompt=..., variations=[<12 genre-mood prompts>]). Do it now."
         )
 
     def music_state(self) -> dict[str, object]:

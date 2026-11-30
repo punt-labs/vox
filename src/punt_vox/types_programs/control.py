@@ -7,7 +7,7 @@ catalogue entry -- plain value objects with no I/O, shared by CLI, MCP, and fake
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Self, final
 
@@ -15,6 +15,9 @@ from punt_vox.types_programs.prompts import PromptSet
 from punt_vox.types_programs.vibe_label import VibeLabel
 
 __all__ = ["CommandOutcome", "ProgramSummary", "SelectionRequest", "StartRequest"]
+
+# The deferred catalog read a replay calls only when it must look its genre up.
+type CatalogRead = Callable[[], Iterable[ProgramSummary]]
 
 
 @final
@@ -94,14 +97,9 @@ class SelectionRequest:
         carries nothing; the surface routes it to the last-played replay rather
         than an all-wildcard union radio.
         """
-        return (
-            self.style is None
-            and self.vibe is None
-            and self.name is None
-            and self.id is None
-        )
+        return all(axis is None for axis in (self.style, self.vibe, self.name, self.id))
 
-    def resolved_style(self, catalog: Iterable[ProgramSummary]) -> str | None:
+    def resolved_style(self, catalog: CatalogRead) -> str | None:  # None: a union
         """Return the single genre this replay selects, else ``None`` for a union.
 
         Names the *actual* album's style -- what is now playing -- rather than the
@@ -110,10 +108,15 @@ class SelectionRequest:
         name: ``None``, so the caller clears the register instead of naming a wrong
         genre. An explicit ``style`` is returned outright only when no ``id`` is
         present; an ``id`` takes precedence, resolving the genre from the catalog.
+
+        *catalog* is called only when the answer needs it, so a named style never
+        costs a daemon round trip, and a fault from that call is never mistaken for
+        a style-less union: it propagates, and the caller decides what an unknown
+        genre means.
         """
         if self.style is not None and self.id is None:
             return self.style
-        return self._single_style(s for s in catalog if self._selects(s))
+        return self._single_style(s for s in catalog() if self._selects(s))
 
     def _selects(self, summary: ProgramSummary) -> bool:
         """Return whether *summary* is this replay's target: specific album, else tags.

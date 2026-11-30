@@ -94,10 +94,13 @@ id, never a path. One `mic:rec` tool takes a `subcommand`:
 One `mic:music` tool takes a `subcommand`. **You author the prompts** — vox is
 a pipe to ElevenLabs, it does not decide what a genre sounds like. On
 `subcommand="on"` (and on every style/vibe change) write a `base_prompt` plus
-exactly 12 genre-accurate `variations`, one per pool slot, and pass a human
-`title` — a short album name coherent with the music, which becomes the album's
-`name` and rides the ID3 `TALB`/`TIT2` frames (absent, voxd falls back to a
-`{vibe}-{style}-{date}` slug).
+exactly 12 genre-accurate `variations`, one per pool slot. Pass `title` only
+when the user named one, on a fresh start and on a re-pool alike; it becomes
+the album's `name` and rides the ID3 `TALB`/`TIT2` frames. Otherwise omit it,
+and voxd names the album itself (a `{vibe}-{style}-{date}` slug). Never invent
+or default a title: voxd treats a title as a request to resume the saved album
+of that name, even a full one written from different prompts, so an invented
+title replays stale music.
 
 - `mic:music subcommand="on"` — start or re-pool the background program from your
   `base_prompt` + 12 `variations`, with an optional `title`.
@@ -120,6 +123,8 @@ exactly 12 genre-accurate `variations`, one per pool slot, and pass a human
 
 Guidance:
 
+- Write the prompts by following the `music-create` skill and its genre
+  templates, when the plugin is installed. Without it, two rules still hold:
 - Vary *within* the genre (form, tempo, mode, lead instrument, mood) — never
   drift to genre-alien instruments.
 - **Never name an artist, band, composer, or copyrighted work.** ElevenLabs
