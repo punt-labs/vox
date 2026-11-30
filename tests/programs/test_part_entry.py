@@ -53,7 +53,7 @@ def test_an_entry_without_a_prompt_reads_back_without_one() -> None:
 
 
 def test_an_unknown_status_is_refused() -> None:
-    record = {"index": 1, "file": "001.mp3", "status": "unheard"}
+    record: dict[str, object] = {"index": 1, "file": "001.mp3", "status": "unheard"}
     with pytest.raises(ValueError, match="unheard"):
         PartEntry.from_wire(JsonObject(record, "part"))
 
