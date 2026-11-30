@@ -374,10 +374,6 @@ def test_a_seal_write_that_works_after_a_failed_one_writes_the_final_status(
     assert on_file["stored"] is True
 
 
-def _on_file(tmp_path: Path) -> dict[str, object]:
-    return HandoffFile.read(tmp_path, "c" * 32)
-
-
 def test_an_answer_cannot_supersede_the_answer_to_another_question(
     tmp_path: Path,
 ) -> None:

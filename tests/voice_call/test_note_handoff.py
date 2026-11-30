@@ -57,15 +57,6 @@ def _briefed(tmp_path: Path) -> tuple[BossTools, Handoff, FakeWorkers]:
     return BossTools(workers, workers, notes=HandoffTool(handoff)), handoff, workers
 
 
-async def _yes(tools: BossTools, held: str) -> None:
-    tools.guard.gate.agent_spoke(json.loads(held)["voxd_readback"])
-    tools.guard.gate.heard("yes")
-
-
-def _answers(handoff: Handoff) -> list[object]:
-    return cast("list[object]", handoff.wire()["answers"])
-
-
 def _unresolved(handoff: Handoff) -> list[dict[str, object]]:
     return cast("list[dict[str, object]]", handoff.wire()["unresolved"])
 
