@@ -125,21 +125,31 @@ def test_an_empty_status_style_falls_back_to_the_newest_saved_album() -> None:
     assert "which a bare `/music on` reuses" not in skill
 
 
-def test_a_vibe_repool_passes_no_defaulted_title() -> None:
-    """A re-pool must not invent a title: the daemon selects albums by it.
+def test_the_skill_passes_a_title_only_when_the_user_named_one() -> None:
+    """voxd resumes the album a title names, so a defaulted title replays stale music.
 
-    A defaulted title on every re-pool would mint a duplicate album when the
-    session returns to an earlier mood, instead of reusing the original pool.
+    The daemon's album binder treats any title as a request to resume the
+    album of that name. A title defaulted from a template's ``album`` would
+    resume an old album, even a full one written from different prompts. The
+    skill sends ``title`` only when the user named one; otherwise voxd names
+    the album itself, on a fresh ``/music on`` and on a re-pool alike.
     """
     skill = " ".join(_SKILL_MD.read_text(encoding="utf-8").split())
-    assert "On the vibe re-pool path, pass no `title`" in skill
-    assert "only on a fresh `/music on`" in skill
-    assert "passed as the tool's `title`;" not in skill
-    assert "passed as the tool's `title` on a fresh `/music on` only" in skill
-    assert "the album title the music tool needs" not in skill
+    assert "Pass `title` only when the user named one" in skill
+    assert "voxd names the album itself" in skill
+    assert "never sent unless the user picks it" in skill
+    assert "a default album title" not in skill
+    assert "passed as the tool's `title`" not in skill
+    assert "No title, only on a fresh `/music on`" not in skill
+    assert "the template's `album` when the mood matches" not in skill
+    assert "It is defaulted in Phase 3" not in skill
+    assert 'title="<title>"' not in skill
     guide = _PLUGIN.parent / "src" / "punt_vox" / "assets" / "agent-guide.md"
     text = " ".join(guide.read_text(encoding="utf-8").split())
-    assert "On a vibe re-pool, pass no `title` unless the user named one" in text
+    assert "Pass `title` only when the user named one" in text
+    assert "On a fresh start, pass a human `title`" not in text
+    music = " ".join(_MUSIC_MD.read_text(encoding="utf-8").split())
+    assert "12 `variations` (one per pool slot) and a `title`;" not in music
 
 
 @pytest.mark.parametrize("template", _templates(), ids=lambda t: t.stem)

@@ -7,8 +7,8 @@ description: >
   "put on klezmer", "play flamenco", "change the music style", or names a
   genre to play, and whenever a vibe change returns a music_hint and the pool
   must be re-authored for the new mood. It turns a style and a mood into the
-  base_prompt and the 12 variations the music tool needs, plus an album title
-  on a fresh /music on.
+  base_prompt and the 12 variations the music tool needs, plus the album
+  title when the user named one.
 ---
 
 # Music: author the prompts
@@ -18,9 +18,9 @@ description: >
 vox does not know what a genre sounds like. ElevenLabs generates each track
 from text you write: one `base_prompt` shared by every track, plus 12
 `variations`, one per pool slot. voxd generates track `i` from
-`base_prompt` + `variations[i]`. Those 13 strings (and, on a fresh
-`/music on`, a short album `title`) decide whether the user hears twelve
-distinct pieces of their genre or twelve copies of the same mellow bed.
+`base_prompt` + `variations[i]`. Those 13 strings decide whether the user
+hears twelve distinct pieces of their genre or twelve copies of the same
+mellow bed.
 
 This skill produces those strings. It starts from a template when one exists
 for the style, and from the rules below when one does not.
@@ -34,8 +34,9 @@ The file name is the style's name, lowercased with hyphens:
 
 - `style` — the name the template answers to;
 - `aliases` — other names a user might type for the same style;
-- `album` — a default album title, passed as the tool's `title` on a fresh
-  `/music on` only, never on a vibe re-pool;
+- `album` — a suggested album title. The skill may offer it as an option
+  when it asks the user a question, but it is never sent unless the user
+  picks it;
 - `mood` — the mood the template's text is written for.
 
 The body holds the `base_prompt`, exactly 12 numbered variations, and a
@@ -64,19 +65,17 @@ Before asking anything, collect what the request and the session already say.
    `status` tool and read `vibe`. An empty vibe or `vibe_mode` of `off` means
    no mood is known.
 3. **Title.** Take it from `--title` or from the request ("call it Friday
-   Night"). A missing title is never asked for. It is defaulted in Phase 3
-   only on a fresh `/music on`, never on the vibe re-pool path.
+   Night"). Pass `title` only when the user named one; otherwise omit it, and
+   voxd names the album itself. A missing title is never asked for in a
+   question of its own and never defaulted. voxd treats a title as a request
+   to resume the saved album of that name, even a full album written from
+   different prompts, so an invented title replays stale music.
 
 ### The vibe re-pool path asks nothing
 
 When this skill runs because a `vibe` reply returned a `music_hint`, the style
 and the mood are both known. Do not ask the user anything. Go straight to
 Phase 2.
-
-On the vibe re-pool path, pass no `title` unless the user named one in this
-request. The daemon selects an album by its title: a defaulted title on every
-re-pool would mint a duplicate album when the session returns to an earlier
-mood, instead of reusing that mood's pool.
 
 ## Phase 2: Ask only what is missing, in one round
 
@@ -105,10 +104,7 @@ If the user dismisses the question, use the defaults in Phase 3.
 - **No style after Phase 2:** `klezmer`.
 - **No mood after Phase 2:** the template's `mood`. With no template, write
   the pool in the genre's most typical register.
-- **No title, only on a fresh `/music on`:** the template's `album` when the
-  mood matches the template's `mood`; otherwise a two- or three-word name made from the style and the mood
-  ("Slow Flamenco", "Klezmer Wedding"). Never a name that copies a real album,
-  song, or artist.
+- **No title:** none. Leave `title` out of the call; voxd names the album.
 
 ## Phase 4: Write the pool
 
@@ -159,17 +155,19 @@ If the user dismisses the question, use the defaults in Phase 3.
 Call `music` once:
 
 ```text
-music(subcommand="on", style="<style>", title="<title>",
+music(subcommand="on", style="<style>",
       base_prompt="<base_prompt>", variations=[<12 strings>])
 ```
 
 Pass `style` as the user named it (or as the `music_hint` reply named it), so
-the daemon keys the pool by the same name next time. Leave `title` out of the
-call on a vibe re-pool unless the user named one.
+the daemon keys the pool by the same name next time. Add
+`title="<the user's title>"` only when the user named one, on a fresh
+`/music on` and on a re-pool alike.
 
 For a single track instead of a pool (`/music new`), write one finished prompt
 by the same rules, base and one variation joined into one string, and call
-`music(subcommand="new", base_prompt="<that prompt>", title="<title>")`.
+`music(subcommand="new", base_prompt="<that prompt>")`, adding `title` only
+when the user named one.
 
 `on` and `new` are control actions: the audio panel is the whole response.
 Write no text after the call unless the tool returns an `{"error": ...}`

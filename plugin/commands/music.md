@@ -25,7 +25,8 @@ new pool and calls this tool.)
 **You author the prompts, with the `music-create` skill.** vox is a pipe to
 ElevenLabs; it never decides what a genre sounds like. When you turn music on
 (and on any style/vibe change) you pass the `music` tool a `base_prompt` plus
-exactly 12 `variations` (one per pool slot) and a `title`; voxd generates track
+exactly 12 `variations` (one per pool slot), plus a `title` only when the user
+named one; voxd generates track
 `i` from `base_prompt` + `variations[i]`. The `music-create` skill
 (`vox:music-create`) writes those strings: it holds the authoring rules and one
 template per genre, and asks the user only for what the request and the session
@@ -88,8 +89,9 @@ Every music action is ONE call to the `music` MCP tool, whose first argument is
 
 Run the `music-create` skill. It reads the style words after `on style`, the
 `--title` value and the session vibe, asks for anything missing in one round,
-and makes the single `music` call with `subcommand="on"`, `style`, `title`,
-`base_prompt` and the 12 `variations`. Run it again whenever the style or vibe
+and makes the single `music` call with `subcommand="on"`, `style`,
+`base_prompt` and the 12 `variations`, adding `title` only when the user named
+one. Run it again whenever the style or vibe
 changes.
 
 ### `stop`
