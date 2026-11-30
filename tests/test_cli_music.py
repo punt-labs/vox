@@ -466,11 +466,11 @@ def test_on_non_object_pool_is_a_clean_error(
 def test_on_incomplete_object_pool_is_a_clean_error(
     monkeypatch: pytest.MonkeyPatch, payload: str
 ) -> None:
-    """A piped object lacking a non-empty base_prompt is malformed, not a fallback.
+    """A piped object lacking a non-empty base_prompt is a malformed pool.
 
-    Nothing piped falls back to the daemon (None); but a piped object -- empty,
-    or with variations and no base_prompt -- clearly supplied a payload, so it is
-    a clean CLI error rather than a silent fallback to the minimal literal prompt.
+    Nothing piped sends no prompts (None), which the daemon refuses; but a
+    piped object -- empty, or with variations and no base_prompt -- clearly
+    supplied a payload, so the CLI rejects it before any request is sent.
     """
     monkeypatch.setattr("sys.stdin", io.StringIO(payload))
     fake = FakeProgramGateway()

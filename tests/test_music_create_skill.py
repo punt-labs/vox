@@ -211,9 +211,44 @@ def test_music_new_is_reported_as_catalog_data() -> None:
     """
     skill = " ".join(_SKILL_MD.read_text(encoding="utf-8").split())
     assert "`on` and `new` are control actions" not in skill
-    assert "`on` is a control action" in skill
     assert "`new` is not a control action" in skill
     assert "report the `album_id`" in skill
+
+
+_GUIDE_MD = _PLUGIN.parent / "src" / "punt_vox" / "assets" / "agent-guide.md"
+_MUSIC_DOCS = (_MUSIC_MD, _VIBE_MD, _SKILL_MD, _GUIDE_MD)
+
+
+@pytest.mark.parametrize("doc", _MUSIC_DOCS, ids=lambda p: p.stem)
+def test_no_doc_says_on_plays_music(doc: Path) -> None:
+    """``on`` starts a creation and plays nothing; no doc may promise otherwise."""
+    text = " ".join(doc.read_text(encoding="utf-8").split())
+    for stale in (
+        "plays the first track",
+        "auto-advances** to a different track as each one ends",
+        "start or re-pool the background program",
+        "The daemon rotates the pool for free",
+        "`on` is a control action",
+        "Control actions are silent on success: `on`",
+        "re-pool path",
+    ):
+        assert stale not in text
+
+
+@pytest.mark.parametrize("doc", (_MUSIC_MD, _SKILL_MD, _GUIDE_MD), ids=lambda p: p.stem)
+def test_docs_say_to_play_once_a_track_is_finished(doc: Path) -> None:
+    text = " ".join(doc.read_text(encoding="utf-8").split())
+    assert "plays nothing" in text
+    assert "`play <album_id>`" in text
+
+
+@pytest.mark.parametrize("doc", (_MUSIC_MD, _GUIDE_MD), ids=lambda p: p.stem)
+def test_status_promises_no_failure_lines(doc: Path) -> None:
+    """Status reports playback only; failed tracks are shown by ``list``."""
+    text = " ".join(doc.read_text(encoding="utf-8").split())
+    assert "`error:` line" not in text
+    assert "one line per permanently failed part" not in text
+    assert "failed tracks" in text
 
 
 @pytest.mark.parametrize("command", [_MUSIC_MD, _VIBE_MD], ids=lambda p: p.stem)

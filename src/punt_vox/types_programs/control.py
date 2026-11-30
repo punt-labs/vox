@@ -23,11 +23,12 @@ type CatalogRead = Callable[[], Iterable[ProgramSummary]]
 @final
 @dataclass(frozen=True, slots=True)
 class StartRequest:
-    """The authoring input for turning a Program on (the ``music on`` command).
+    """The authoring input for making an album (the ``music on`` command).
 
-    All fields optional: ``style`` persists, ``vibe`` is the session mood tag,
-    ``name`` binds a curated album, ``prompts`` carries the agent base + per-slot
-    variations (``None`` => a minimal literal fallback -- absence is the contract).
+    ``style`` and ``vibe`` tag the album, ``name`` binds a curated album, and
+    ``prompts`` carries the agent's base + per-track variations. ``prompts`` is
+    ``None`` when the caller supplied none; the daemon refuses that request,
+    since vox writes no music prompt.
     """
 
     style: str | None = None

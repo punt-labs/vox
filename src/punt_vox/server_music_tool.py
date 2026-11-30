@@ -114,10 +114,17 @@ class MusicTool:
     ) -> str:
         """Route one ``music`` call to its subcommand handler.
 
+        Making and playing are separate. ``on`` starts a creation of an
+        album's tracks and returns at once; it plays nothing, so tell the user
+        the album is being made. Once ``list`` shows a finished track in that
+        album, call ``play`` with its ``album_id``; tracks finished later join
+        playback by themselves. ``status`` reports playback only; failed
+        tracks, which are never made again, show in ``list``.
+
         vox never interprets a genre -- YOU, the calling agent, author the
         prompts. On ``on`` (and on any style/vibe change) supply ``base_prompt``
-        plus exactly 12 literal, genre-accurate ``variations`` (one per pool
-        slot); voxd generates track ``i`` from ``base_prompt`` + ``variations[i]``.
+        plus exactly 12 literal, genre-accurate ``variations`` (one per track);
+        voxd makes track ``i`` from ``base_prompt`` + ``variations[i]``.
         Always write them: follow the ``music-create`` skill, which holds the
         authoring rules and one template per genre. Without the skill, two
         rules still hold: vary within the genre (form, tempo, mode, lead
@@ -126,10 +133,12 @@ class MusicTool:
         rejects those with ``bad_prompt``, so describe the music itself.
 
         Args:
-            subcommand: The verb -- ``on``/``stop``/``play``/``next`` drive the
-                running Program; ``new``/``get``/``remove`` mutate the saved
-                catalog; ``list`` shows it and ``status`` reports what is playing.
-            style: Style tag; persists across calls for ``on``/``play``.
+            subcommand: The verb -- ``on`` makes an album; ``play``/``stop``/
+                ``next``/``prev``/``pause``/``resume`` drive playback;
+                ``new``/``get``/``remove`` mutate the saved catalog; ``list``
+                shows it and ``status`` reports what is playing.
+            style: Style tag the album ``on`` makes is filed under, and the
+                tag radio ``play`` selects by.
             vibe: Vibe tag radio for ``play``.
             name: Existing album handle ``play`` replays by name.
             title: Human album title the authoring verbs (``on``/``new``)
@@ -138,17 +147,21 @@ class MusicTool:
             album_id: Bare album id for ``play``/``get``/``remove``.
             base_prompt: Authored base for ``on`` (with the 12 ``variations``)
                 and the verbatim single prompt for ``new``.
-            variations: The 12-entry ``on`` pool; requires ``base_prompt``.
+            variations: The 12 ``on`` track variations; requires ``base_prompt``.
             dest: Destination directory ``get`` exports the album into.
 
         Returns:
-            JSON string: ``{"message", "applied"}`` for the control/playback
-            verbs (``play`` adds a ``warning`` when its genre lookup failed and
-            no re-pool hint will follow), ``{"message", "programs"}`` for ``list``,
-            ``{"message", "program", "music_mode"}`` for ``status``, ``{"album_id"}``/
-            ``{"album_id", "path"}``/``{"removed"}`` for the catalog verbs, and
-            an ``{"error": ...}`` envelope on a daemon fault or malformed prompt.
-            Control actions emit no agent prose; the JSON drives the panel only.
+            JSON string: ``{"message", "applied", "started"}`` for ``on`` --
+            ``started`` lists the tracks being made, and an empty one comes
+            with ``applied`` false and a "no tracks to make" message saying
+            why; ``{"message", "applied"}`` for the playback verbs (``play``
+            adds a ``warning`` when its genre lookup failed and no vibe hint
+            will follow); ``{"message", "programs"}`` for ``list``;
+            ``{"message", "program", "music_mode"}`` for ``status``;
+            ``{"album_id"}``/``{"album_id", "path"}``/``{"removed"}`` for the
+            catalog verbs; and an ``{"error": ...}`` envelope on a daemon fault
+            or malformed prompt. The playback verbs emit no agent prose; ``on``
+            is reported to the user, because it plays nothing.
         """
         self._session_provider().refresh_from_config()
         args = MusicArgs(
@@ -167,7 +180,11 @@ class MusicTool:
         return handler(self, args)
 
     def _on(self, args: MusicArgs) -> str:
-        """Start a Program from the authored pool (or the fallback literal)."""
+        """Start a creation of the album's tracks from the authored prompts.
+
+        Returns at once with the tracks started, or the reason there are
+        none. Nothing plays: ``play`` the album once a track is finished.
+        """
         session = self._session_provider()
         style = args.canonical_style
         try:
@@ -187,7 +204,7 @@ class MusicTool:
         return json.dumps({**outcome.to_dict(), "message": message})
 
     def _stop(self, _args: MusicArgs) -> str:
-        """Halt the active Program; clear the style register."""
+        """Stop playback and clear the style register; creations carry on."""
         try:
             outcome = self._program_factory().stop()
             self._pref_provider().confirm_stopped(outcome)
@@ -201,7 +218,7 @@ class MusicTool:
         return self._replay.play(args)
 
     def _advance(self, _args: MusicArgs) -> str:
-        """User transport next -- step the replay cursor forward, or skip a Program."""
+        """User transport next -- step to the next finished track, held at the last."""
         return self._transport.advance()
 
     def _prev(self, _args: MusicArgs) -> str:
@@ -225,12 +242,11 @@ class MusicTool:
 
         A query verb, not a control action: the caller gets the same
         :class:`MusicStateView` fields the ``status`` tool reports, plus the
-        human summary :class:`ProgramStatus` renders for every surface -- a
-        headline line that grows an indented ``error:`` line on a generation
-        failure and one line per permanently failed part. The panel formatter
-        shows only the first line, so the failure lines reach the agent through
-        the result rather than the panel. A daemon fault returns the
-        ``{"error": ...}`` envelope instead, carrying no ``message``.
+        one-line summary :class:`ProgramStatus` renders for every surface --
+        the album, the format and the position, or why playback stopped.
+        Status reports playback only; failed tracks show in ``list``. A daemon
+        fault returns the ``{"error": ...}`` envelope instead, carrying no
+        ``message``.
         """
         try:
             report = self._program_factory().status()

@@ -5,13 +5,14 @@ line the user sees) and ``additionalContext`` (text injected back into the
 agent). The invariant under test is which tools stay silent.
 
 Silence is decided per action by whether the flow driving it wants the panel as
-the whole response. Only the music-control subcommands and vibe qualify: on
-success ``music`` with ``subcommand`` ``on``/``off``/``play``/``next`` and
-``vibe`` put a terminal stop-narration directive in ``additionalContext``
-instead of the result JSON. Every other action keeps its RESULT so the flow that
-needs it can reply — the ``rec`` verbs and the ``music`` catalog/list/status
-subcommands return ids, paths, bytes, and program state the agent addresses
-later, ``unmute``
+the whole response. Only the music playback controls and vibe qualify: on
+success ``music`` with ``subcommand`` ``stop``/``play``/``next`` and the other
+transport steps, and ``vibe``, put a terminal stop-narration directive in
+``additionalContext`` instead of the result JSON. Every other action keeps its
+RESULT so the flow that needs it can reply — ``music on`` plays nothing and
+returns the tracks it started, the ``rec`` verbs and the ``music``
+catalog/list/status subcommands return ids, paths, bytes, and playback state
+the agent addresses later, ``unmute``
 drives ``/vox model|provider``, ``speak`` drives ``/mute``, ``notify`` drives
 ``/vox c``, and the query subcommands report data. On any tool error the failure
 must still reach ``additionalContext``.
@@ -114,14 +115,14 @@ class TestSilentToolsStopNarration:
 
 
 class TestVibeMusicHint:
-    """A vibe change while music plays must deliver the re-pool directive.
+    """A vibe change while music plays must deliver the music directive.
 
-     makes ``vibe`` return a ``music_hint`` — an imperative "author 12
-    prompts and call music(...)" instruction — whenever a Program is playing.
-    ``vibe`` is in the STOP_NARRATION silent set, so without this branch the
-    directive is swallowed and the whole re-pool feature does nothing through
-    the hook. When a hint is present it REPLACES the stop directive; when music
-    is off (no hint) the vibe change stays silent.
+    ``vibe`` returns a ``music_hint`` — an imperative "author 12 prompts, call
+    music(on), then play the new album" instruction — whenever music is
+    playing. ``vibe`` is in the STOP_NARRATION silent set, so without this
+    branch the directive is swallowed and no album is made. When a hint is
+    present it REPLACES the stop directive; when music is off (no hint) the
+    vibe change stays silent.
     """
 
     def test_music_hint_replaces_stop_narration(self) -> None:
@@ -152,25 +153,32 @@ class TestVibeMusicHint:
         assert out["updatedMCPToolOutput"] == "♪ vibe shifted to [calm]"
 
     def test_music_on_panel_is_the_message(self) -> None:
-        # music returns {"message", "applied"} — the panel is the message line,
-        # and additionalContext is the stop directive (no payload to narrate).
         out = _run_hook(
             "music",
-            {"message": "♪ Music on — generating a trance track...", "applied": True},
+            {"message": "♪ recording a trance album", "applied": True, "started": [1]},
+            subcommand="on",
         )
-        assert _STOP_MARK in out["additionalContext"]
-        assert "applied" not in out["additionalContext"]
-        assert (
-            out["updatedMCPToolOutput"] == "♪ Music on — generating a trance track..."
-        )
+        assert out["updatedMCPToolOutput"] == "♪ recording a trance album"
 
-    def test_music_on_ambient_panel_is_the_message(self) -> None:
-        out = _run_hook(
-            "music",
-            {"message": "♪ Music on — generating ambient music...", "applied": True},
+    def test_music_on_hands_the_agent_the_started_tracks(self) -> None:
+        # ``on`` plays nothing: the agent must tell the user and later play the
+        # album, so it gets the reply, never the stay-silent directive.
+        result = {"message": "♪ recording an album", "applied": True, "started": [1]}
+        out = _run_hook("music", result, subcommand="on")
+        assert _STOP_MARK not in out["additionalContext"]
+        assert json.loads(out["additionalContext"])["started"] == [1]
+
+    def test_music_on_with_nothing_to_make_reaches_the_agent(self) -> None:
+        reason = "♪ no tracks to make: mix has 12 finished and 0 failed tracks"
+        result = {"message": reason, "applied": False, "started": []}
+        out = _run_hook("music", result, subcommand="on")
+        assert (
+            out["updatedMCPToolOutput"],
+            _STOP_MARK in out["additionalContext"],
+        ) == (
+            reason,
+            False,
         )
-        assert _STOP_MARK in out["additionalContext"]
-        assert out["updatedMCPToolOutput"] == "♪ Music on — generating ambient music..."
 
     def test_music_play_warning_reaches_the_panel_and_the_agent(self) -> None:
         # A replay whose genre lookup failed still applied, but its reply warns

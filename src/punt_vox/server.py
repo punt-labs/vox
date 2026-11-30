@@ -570,9 +570,10 @@ def vibe(
             set here.
 
     Returns:
-        JSON string with the updated vibe state. When a Program is playing, the
+        JSON string with the updated vibe state. When music is playing, the
         reply also carries the music state and a ``music_hint`` directive telling
-        you to re-pool the music to the new mood (see the ``/vibe`` skill).
+        you to make an album in the new mood and play it once a track is
+        finished (see the ``/vibe`` skill).
     """
     _session.refresh_from_config()
     return VibeCommand(
