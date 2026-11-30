@@ -77,7 +77,8 @@ class TestSelectHandler:
         reply = await _reply(service, {"id": "req", "style": "techno"})
 
         assert reply["type"] == "error"
-        assert reply["message"] == "no albums match the selection"
+        # The catalog still names the album; its tracks are gone from disk.
+        assert reply["message"] == "1 album matches, but none has a finished track"
 
     async def test_by_id_is_a_direct_lookup(self, tmp_path: Path) -> None:
         seed_album(

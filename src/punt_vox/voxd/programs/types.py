@@ -20,6 +20,8 @@ class AlbumListRow(TypedDict):
     name: str | None  # None means an unnamed, tag-addressed album.
     ready: int
     total: int
+    failed: int
+    last_failure: str | None  # None when no track failed
     created: str
 
 

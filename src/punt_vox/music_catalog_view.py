@@ -75,6 +75,8 @@ class SavedAlbums:
                 "format": album.format,
                 "ready": album.ready,
                 "total": album.total,
+                "failed": album.failed,
+                "last_failure": album.last_failure,
             }
             for album in self._summaries
         ]

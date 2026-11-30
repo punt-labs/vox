@@ -188,9 +188,14 @@ class ProgramSummary:
     ready: int  # playable Parts
     total: int = 0  # all Parts incl. failed; defaults to ready when unspecified
     name: str | None = None  # the curated handle, or None for a tag-addressed album
+    failed: int = 0  # Parts whose creation failed; they are never made again
+    last_failure: str | None = None  # the reason of the highest-index failure
 
     def display_line(self) -> str:
         """Return a human-readable one-line summary of the album."""
         parts = max(self.total, self.ready)  # total counts ready+failed, or 0 unset
         handle = self.name or f"{self.style}--{self.vibe}"
-        return f"{handle} [{self.id}] — {self.ready}/{parts} part(s) [{self.format}]"
+        counts = f"{self.ready}/{parts} part(s)"
+        if self.failed:
+            counts += f", {self.failed} failed (last: {self.last_failure or '-'})"
+        return f"{handle} [{self.id}] — {counts} [{self.format}]"

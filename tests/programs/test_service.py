@@ -362,16 +362,30 @@ class TestReplay:
         with pytest.raises(ValueError, match="no album with id"):
             _service(tmp_path).replay_album(AlbumId("badbad"))
 
-    def test_replay_existing_empty_album_raises_distinct_error(
+    def test_an_empty_album_nothing_is_making_says_none_will_come(
         self, tmp_path: Path
     ) -> None:
-        # An album that EXISTS but has no ready tracks yet must not report the
-        # generic tag-miss message (which reads as "unknown album"); it reports
-        # the distinct "no playable tracks yet".
+        # No creation runs for it, so "yet" would promise tracks that never come.
         seed_album(tmp_path / "programs", style="trance", vibe="calm", album_id="a3")
         service = _service(tmp_path)
-        with pytest.raises(ValueError, match="has no playable tracks yet"):
+        with pytest.raises(ValueError, match="has no finished tracks and none"):
             service.replay_album(AlbumId("a3"))
+
+    async def test_an_empty_album_being_made_says_tracks_are_coming(
+        self, tmp_path: Path
+    ) -> None:
+        async with _running(tmp_path, GatedProducer()) as (service, _):
+            service.create(style="lofi", vibe="calm", name=None, prompts=_ONE)
+            album = service.catalog_albums()[0]
+            with pytest.raises(ValueError, match="no finished tracks yet; its tracks"):
+                service.replay_album(album.id)
+
+    def test_tag_play_tells_matching_albums_with_no_tracks_apart(
+        self, tmp_path: Path
+    ) -> None:
+        seed_album(tmp_path / "programs", style="trance", vibe="calm", album_id="a3")
+        with pytest.raises(ValueError, match="1 album matches, but none has a fin"):
+            _service(tmp_path).replay(TagQuery(style="trance"))
 
 
 class TestStop:

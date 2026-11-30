@@ -30,6 +30,7 @@ from punt_vox.voxd.programs.lifecycle_signal import TurnOff
 from punt_vox.voxd.programs.loop import ProgramLoop
 from punt_vox.voxd.programs.mpv.mpv_program_player import MpvProgramPlayer
 from punt_vox.voxd.programs.mpv.mpv_supervisor import MpvSupervisor
+from punt_vox.voxd.programs.nothing_to_play import NothingToPlay
 from punt_vox.voxd.programs.playback_health import PlaybackHealth
 from punt_vox.voxd.programs.playback_signal import StepBack, StepForward
 from punt_vox.voxd.programs.rotate_policy import RotatePolicy
@@ -237,8 +238,16 @@ class ProgramService:
     # -- playback (never touches creation) ---------------------------------
 
     def replay(self, query: TagQuery) -> None:
-        """Play the union Selection of every album matching ``query``."""
-        self._start_replay(self._catalog.select(query), _RADIO_LABEL)
+        """Play the union Selection of every album matching ``query``.
+
+        Raises:
+            ValueError: If no album matches, or albums match but none has a
+                finished track -- the two are told apart.
+        """
+        selection = self._catalog.select(query)
+        if not selection:
+            raise ValueError(NothingToPlay.for_query(self._catalog.by_tags(query)))
+        self._start_replay(selection, _RADIO_LABEL)
 
     # None is the bare ``play``: replay the album played last.
     def replay_album(self, album_id: AlbumId | None) -> None:
@@ -248,9 +257,8 @@ class ProgramService:
         last recorded here, so a bare ``play`` never silently falls back to an
         arbitrary album -- with no history the register raises and the surface
         lists the catalog instead. Distinguishes an unknown id from a
-        known-but-empty album: a resolved album with zero ready tracks reports
-        "no playable tracks yet" rather than the generic tag-miss message,
-        which would misread as an unknown album.
+        known-but-empty album, and an empty album a creation is filling from
+        one nothing will fill.
 
         Raises:
             ValueError: If there is no last-played album, or the album is
@@ -264,8 +272,8 @@ class ProgramService:
             raise ValueError(msg)
         selection = Selection.live([album])
         if not selection:
-            msg = f"album {album_id.value!r} has no playable tracks yet"
-            raise ValueError(msg)
+            being_made = album.locator in self._creator.locators()
+            raise ValueError(NothingToPlay.for_album(album_id, being_made=being_made))
         self._last_played.remember(album_id)
         self._start_replay(selection, album.locator)
 
@@ -320,10 +328,8 @@ class ProgramService:
         from a playing *or* paused source it displaces the active album and begins
         the new one at part 1. Resetting the user pause prevents the newly chosen
         album from inheriting the displaced one's pause; a call hold still applies.
+        Both callers have already refused an empty ``selection``.
         """
-        if not selection:
-            msg = "no albums match the selection"
-            raise ValueError(msg)
         playback = SelectionPlayback(selection, RotatePolicy())
         active = ActiveSelection(self._root, selection, label)
         self._suspension.reset()

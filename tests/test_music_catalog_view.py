@@ -78,7 +78,7 @@ class TestSavedAlbumsToWire:
         assert SavedAlbums([]).to_wire() == []
 
     def test_carries_every_reported_field(self) -> None:
-        assert SavedAlbums([_summary("a", name="Set")]).to_wire() == [
+        assert SavedAlbums([_failed_summary()]).to_wire() == [
             {
                 "id": "a",
                 "style": "klezmer",
@@ -87,8 +87,34 @@ class TestSavedAlbumsToWire:
                 "format": "music",
                 "ready": 3,
                 "total": 4,
+                "failed": 1,
+                "last_failure": "bad_prompt",
             }
         ]
 
     def test_reports_an_untitled_album_with_a_null_name(self) -> None:
         assert SavedAlbums([_summary("a")]).to_wire()[0]["name"] is None
+
+
+class TestFailedTracksInTheListing:
+    def test_a_line_names_the_failed_count_and_last_reason(self) -> None:
+        listing = SavedAlbums([_failed_summary()]).announced()
+        assert "1 failed (last: bad_prompt)" in listing.splitlines()[1]
+
+    def test_a_line_without_failures_says_nothing_of_them(self) -> None:
+        listing = SavedAlbums([_summary("a")]).announced()
+        assert "failed" not in listing
+
+
+def _failed_summary() -> ProgramSummary:
+    return ProgramSummary(
+        id="a",
+        style="klezmer",
+        vibe="bright",
+        format="music",
+        ready=3,
+        total=4,
+        name="Set",
+        failed=1,
+        last_failure="bad_prompt",
+    )

@@ -64,6 +64,11 @@ _PROMPTS: dict[str, object] = {
 }
 
 
+def _refuse_some(track: int, _call: int) -> Exception | None:
+    """Refuse tracks 4 and 9, each with a reason naming it; make the rest."""
+    return ProducerBadInputError(f"track {track} refused") if track in {4, 9} else None
+
+
 def _service(tmp_path: Path) -> ProgramService:
     return make_service(tmp_path / "programs")
 
@@ -354,6 +359,24 @@ class TestListHandler:
         assert trance["style"] == "trance"
         assert trance["vibe"] == "calm"
         assert trance["ready"] == 2
+
+    async def test_lists_failed_tracks_and_the_last_reason(
+        self, tmp_path: Path
+    ) -> None:
+        creations = make_creations(ScriptedProducer(_refuse_some))
+        service = make_service(tmp_path / "programs", creations)
+        msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
+        await _reply(OnHandler(service), msg)
+        await creations.join()
+        reply = await _reply(ListHandler(service), {"id": "5"})
+        programs = reply["programs"]
+        assert isinstance(programs, list)
+        (album,) = programs
+        assert (album["ready"], album["failed"], album["last_failure"]) == (
+            10,
+            2,
+            "track 9 refused",
+        )
 
     async def test_empty_catalogue(self, tmp_path: Path) -> None:
         reply = await _reply(ListHandler(_service(tmp_path)), {"id": "6"})

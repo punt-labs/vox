@@ -1637,6 +1637,8 @@ class TestVoxClientProgram:
                         "format": "music",
                         "ready": 5,
                         "total": 12,
+                        "failed": 2,
+                        "last_failure": "bad_prompt",
                     }
                 ],
             }
@@ -1649,6 +1651,7 @@ class TestVoxClientProgram:
         assert catalog[0].ready == 5
         assert catalog[0].total == 12
         assert catalog[0].name == "mix"
+        assert (catalog[0].failed, catalog[0].last_failure) == (2, "bad_prompt")
 
     @pytest.mark.asyncio
     async def test_malformed_status_raises_protocol_error(self) -> None:

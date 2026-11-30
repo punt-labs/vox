@@ -821,4 +821,6 @@ class VoxClient:
             ready=obj.require_int("ready"),
             total=obj.opt_int("total") or 0,
             name=obj.opt_str("name"),
+            failed=obj.opt_int("failed") or 0,
+            last_failure=obj.opt_str("last_failure"),
         )

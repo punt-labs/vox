@@ -81,6 +81,8 @@ class AlbumListReader:
         """Count Parts from the live manifest; fill can add them after startup."""
         manifest = album.read()
         tags = manifest.tags
+        # Entries are in index order, so the last failure is the highest index.
+        failures = [entry for entry in manifest.parts if not entry.is_ready]
         return AlbumListRow(
             id=manifest.id.value,
             format=manifest.format.label,
@@ -89,6 +91,8 @@ class AlbumListReader:
             name=tags.name,
             ready=len(manifest.ready_parts()),
             total=len(manifest.parts),
+            failed=len(failures),
+            last_failure=failures[-1].reason if failures else None,
             created=manifest.created.isoformat(),
         )
 
