@@ -26,9 +26,8 @@ new pool and calls this tool.)
 ElevenLabs; it never decides what a genre sounds like. When you turn music on
 (and on any style/vibe change) you pass the `music` tool a `base_prompt` plus
 exactly 12 `variations` (one per pool slot), plus a `title` only when the user
-named one; voxd generates track
-`i` from `base_prompt` + `variations[i]`. The `music-create` skill
-(`vox:music-create`) writes those strings: it holds the authoring rules and one
+named one; voxd generates track `i` from `base_prompt` + `variations[i]`. The
+`music-create` skill writes those strings: it holds the authoring rules and one
 template per genre, and asks the user only for what the request and the session
 mood leave open. Always write the prompts. Without the skill, two rules still
 hold:

@@ -202,6 +202,28 @@ def test_music_command_states_the_two_rules_without_the_skill() -> None:
     assert "`bad_prompt`" in music
 
 
+def test_music_new_is_reported_as_catalog_data() -> None:
+    """``new`` starts nothing and returns an ``album_id``, which the agent reports.
+
+    Only ``on`` is a control action whose audio panel is the whole response.
+    Treating ``new`` the same way would leave the user with no word of the
+    album it created.
+    """
+    skill = " ".join(_SKILL_MD.read_text(encoding="utf-8").split())
+    assert "`on` and `new` are control actions" not in skill
+    assert "`on` is a control action" in skill
+    assert "`new` is not a control action" in skill
+    assert "report the `album_id`" in skill
+
+
+@pytest.mark.parametrize("command", [_MUSIC_MD, _VIBE_MD], ids=lambda p: p.stem)
+def test_commands_name_the_skill_without_a_plugin_prefix(command: Path) -> None:
+    """The dev plugin loads as ``vox-dev``; ``vox:music-create`` would not resolve."""
+    text = command.read_text(encoding="utf-8")
+    assert "vox:music-create" not in text
+    assert "`music-create`" in text
+
+
 def test_vibe_command_hands_the_repool_to_the_skill() -> None:
     vibe = _VIBE_MD.read_text(encoding="utf-8")
     assert "music-create" in vibe

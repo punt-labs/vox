@@ -89,8 +89,7 @@ following — on the manual `/vibe` path *and* whenever the auto reminder makes
 you set the vibe:
 
 1. Read `music.style` from the reply.
-2. Run the `music-create` skill (`vox:music-create`) with that style and the
-   new mood. Both are known, so it asks the user nothing: it writes the
+2. Run the `music-create` skill with that style and the new mood. Both are known, so it asks the user nothing: it writes the
    `base_prompt` and 12 `variations` for `(new mood × that style)` from the
    genre's template, shading the genre without replacing it.
 3. The skill calls `music(subcommand="on", style="<that style>",

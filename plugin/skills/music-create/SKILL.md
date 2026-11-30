@@ -166,7 +166,13 @@ by the same rules, base and one variation joined into one string, and call
 `music(subcommand="new", base_prompt="<that prompt>")`, adding `title` only
 when the user named one.
 
-`on` and `new` are control actions: the audio panel is the whole response.
-Write no text after the call unless the tool returns an `{"error": ...}`
-reply, which you report. A `bad_prompt` error almost always means a name of
-an artist or a work slipped in: rewrite that string and call again.
+`on` is a control action: the audio panel is the whole response. Write no
+text after it unless the tool returns an `{"error": ...}` reply, which you
+report.
+
+`new` is not a control action. It starts no playback; it writes one track
+into a fresh catalog album and returns `{"album_id": ...}`; report the
+`album_id` to the user, who plays the album with `/music play <id>`.
+
+A `bad_prompt` error from either call almost always means a name of an artist
+or a work slipped in: rewrite that string and call again.
