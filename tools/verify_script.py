@@ -107,11 +107,10 @@ class Scenario:
 
     @classmethod
     def complete(cls) -> Scenario:
-        """Answer the one question, say yes to the read-back, and say goodbye."""
+        """Answer the one question, hear the recap, and say goodbye."""
         plan = [
             Turn("", _LEAD_IN_S),
             Turn(_HANDOFF_ANSWER_TURN, 25),
-            Turn(_WORKER_GO_TURN, 25),
             Turn(_HANDOFF_GOODBYE_TURN, 20),
         ]
         return cls("complete", plan, handoff_brief())

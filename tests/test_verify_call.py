@@ -1615,7 +1615,7 @@ def test_a_partial_handoff_that_says_complete_fails() -> None:
 def test_the_complete_scenario_answers_confirms_and_says_goodbye() -> None:
     scenario = verify_script.Scenario.complete()
     spoken = [t.text for t in scenario.plan if t.text]
-    assert spoken == ["The second one.", "Yes.", "No, that is all. Goodbye."]
+    assert spoken == ["The second one.", "No, that is all. Goodbye."]
     assert scenario.plan[0].text == ""  # The lead-in: the greeting plays whole.
 
 
