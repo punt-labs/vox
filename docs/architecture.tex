@@ -73,11 +73,12 @@ a complete MP3 file before playback begins.  There is no audio mixing and
 no real-time pitch manipulation.  Vox is a batch synthesizer with
 a playback queue.  The \texttt{voxd} daemon accepts requests over
 WebSocket and serializes playback.  Since v4.x it also generates,
-persists, and plays background music as an ownership-free
-\emph{Program} --- a named on-disk pool of instrumental tracks
-(\texttt{elevenlabs\_music}) that fills in the background, auto-advances,
-and shuffle-rotates once full --- through a separate reduced-volume
-subprocess outside the speech queue, and can be driven from a remote
+persists, and plays background music.  A \emph{creation} makes the
+instrumental tracks of a named on-disk album (\texttt{elevenlabs\_music})
+and writes each one as it finishes; \emph{playback}, which is
+independent of creation, auto-advances and shuffle-rotates over the
+finished tracks only, through a separate reduced-volume player process
+outside the speech queue.  The daemon can be driven from a remote
 host over the network (\texttt{VOXD\_HOST} / \texttt{VOXD\_PORT} /
 \texttt{VOXD\_TOKEN}).
 
@@ -103,9 +104,9 @@ host over the network (\texttt{VOXD\_HOST} / \texttt{VOXD\_PORT} /
     files for the vibe-nudge cadence.  The \texttt{voxd} daemon
     is stateless with respect to \emph{speech} sessions---it synthesizes
     and plays whatever clients send it.  Background music is the one
-    piece of daemon-owned state: a single persisted, ownership-free
-    \emph{Program} that any session drives and no session owns
-    (\S\ref{sec:music}, DES-041).
+    piece of daemon-owned state: the persisted album catalog, its
+    running creations, and one ownership-free playback that any session
+    drives and no session owns (\S\ref{sec:music}, DES-041).
   \item \textbf{Fail fast.}  Invalid input raises exceptions.
     No defensive fallbacks, no silent degradation.  If a voice
     doesn't exist, the call fails with a
@@ -272,21 +273,23 @@ Applet     & \modpath{applet.py}     & Lux display applet: element tree
              reads \texttt{keys.env} into the environment at startup \\
         & \texttt{synthesis\_result.py} & Typed synthesis outcome carried
              back across the WebSocket boundary \\
-        & \texttt{programs/} & Background-music \emph{Program} package
+        & \texttt{programs/} & Background-music package
              (ownership-free, persisted; \S\ref{sec:music}):
-             \texttt{program.py} / \texttt{state.py} / \texttt{invariants.py}
-             (the state machine and its sixteen invariants);
-             \texttt{control\_channel.py} plus the typed
-             \texttt{*\_signal.py} (single-writer control);
-             \texttt{filler.py} / \texttt{fill\_reconciler.py} /
-             \texttt{producer.py} / \texttt{retry\_machine.py} (background
-             fill and resilient retry); \texttt{rotate\_policy.py} /
-             \texttt{player.py} / \texttt{subprocess\_player.py}
-             (auto-advance, shuffle-rotation, reduced-volume playback);
+             \texttt{creation/} (\texttt{creations.py},
+             \texttt{part\_attempts.py}: tracks made three at a time, three
+             attempts each) and \texttt{album\_creator.py} (bind or mint the
+             album a \texttt{music on} names); \texttt{catalog.py} (the
+             albums and their finished tracks, where creation and playback
+             meet); \texttt{control\_channel.py} plus the typed
+             \texttt{*\_signal.py} (single-writer playback control);
+             \texttt{selection.py} / \texttt{selection\_playback.py} /
+             \texttt{rotate\_policy.py} / \texttt{loop.py} (playback over
+             finished tracks: auto-advance and shuffle-rotation);
+             \texttt{mpv/} (the reduced-volume \texttt{mpv} player);
              \texttt{filesystem\_store.py} / \texttt{manifest.py} /
-             \texttt{part\_tags.py} (persistence and ID3 tagging); the
-             per-command handlers; and \texttt{service.py} (composition
-             root) \\
+             \texttt{part\_entry.py} / \texttt{part\_tags.py} (persistence,
+             per-track prompt, and ID3 tagging); the per-command handlers;
+             and \texttt{service.py} (composition root) \\
 \midrule
 \modpath{service/} & \texttt{installer.py} & \texttt{ServiceInstaller}
              composing the platform backends; \texttt{install} /
@@ -763,17 +766,16 @@ tools: four speech/state tools (\tool{unmute}, \tool{record},
   vibe\_signals, music\_mode. \\
 \tool{music} & \texttt{(mode, style?, name?, base\_prompt?, variations?)}
   --- Start (\texttt{"on"}) or stop (\texttt{"off"}) background music.
-  When on, \texttt{voxd} builds (or reopens) a named, persisted
-  \emph{Program}: it plays the first generated track at once and fills a
-  pool of up to twelve distinct instrumental tracks in the background,
-  auto-advancing as each ends and shuffle-rotating the full pool at zero
-  credits.  The Program is daemon-owned and ownership-free --- any
-  session drives it (DES-041), superseding the old session-ownership
-  model.  A matching saved \field{name} reopens the pool with no
-  generation. \\
-\tool{music\_play} & \texttt{(name)} --- Reopen and play a saved Program
-  by name.  No generation, no credits. \\
-\tool{music\_list} & \texttt{()} --- List saved Programs with name, size,
+  When on, \texttt{voxd} binds (or mints) a named, persisted album and
+  starts a creation that makes its twelve instrumental tracks, three at
+  a time by default, and returns at once; it plays nothing and is refused without
+  prompts.  Playback plays an album's finished tracks only,
+  auto-advancing as each ends and shuffle-rotating at zero credits.
+  Music is daemon-owned and ownership-free --- any session drives it
+  (DES-041). \\
+\tool{music\_play} & \texttt{(name)} --- Play the finished tracks of a
+  saved album by name.  No generation, no credits. \\
+\tool{music\_list} & \texttt{()} --- List saved albums with name, size,
   and date. \\
 \tool{music\_next} & \texttt{()} --- Advance to the next track now: rotate
   the full pool (zero credits) or generate one if the pool is not yet
@@ -904,46 +906,63 @@ file or flush the queue.
 \subsection{Background Music}
 \label{sec:music}
 
-Since v4.x, \texttt{voxd} generates, persists, and plays instrumental
-background music as an ownership-free \emph{Program}: a named on-disk
-pool of tracks with an explicit, formally-modelled lifecycle
-(\texttt{docs/audio-programs.tex}; DES-041).  This generalised and
-replaced an earlier session-owned, single-looping-track design --- the
-superseded DES-031 (session ownership) and DES-033 (vibe-triggered
-regeneration).  Music deliberately sidesteps the speech playback queue:
+\texttt{voxd} creates, persists, and plays instrumental background
+music.  Creation and playback are independent: they meet only in the
+catalog of albums on disk.  A creation writes finished tracks into the
+catalog; playback reads finished tracks out of it.  Neither reads the
+other's state, and neither starts, waits for, or stops the other.
+Music is daemon-owned and ownership-free (DES-041), and it sidesteps
+the speech playback queue:
 
 \begin{itemize}
-  \item \textbf{Ownership-free, daemon-owned (DES-041).} \texttt{voxd}
-    holds exactly one Program.  There is no \field{owner\_id} and no
+  \item \textbf{Creation makes finished tracks.} \texttt{music("on")}
+    binds the named album (or mints a new one), starts a creation, and
+    returns at once; it plays nothing, and it is refused without
+    prompts.  A creation (\texttt{Creations}) runs as its own
+    \texttt{asyncio} task and makes the album's missing tracks up to
+    \field{parts\_at\_once} at a time (a daemon setting, 3 to 5,
+    default 3).  Each track gets at most three requests
+    (\texttt{PartAttempts}): a transient failure waits, doubling from
+    2 to at most 60 seconds, and tries again; a refused prompt or a
+    missing key fails the track at once.  Each finished track is
+    written to the album's manifest, with the prompt it was made from,
+    the moment it is made; a failed track is written failed, with its
+    reason.  Creations run in parallel with each other and with
+    playback.  Only daemon shutdown cancels one: \texttt{stop} does not,
+    and a second \texttt{music on} for a new mood starts a new creation
+    and cancels nothing.
+  \item \textbf{Playback plays finished tracks.} Playback is a
+    \texttt{Selection} over one or more catalog albums, played by
+    \texttt{SelectionPlayback}.  It reads each album's finished tracks
+    at every pick and never caches them, so a track a creation
+    finishes while the album plays joins at the next pick.  Playback
+    auto-advances as each track ends and shuffle-rotates
+    (\texttt{RotatePolicy}) --- never repeating the just-played track
+    when another is ready --- at zero credits.  It starts no creation.
+    The reported mode is \texttt{off} or \texttt{playing}; a status
+    carries no creation progress.
+  \item \textbf{Single-writer playback control.} \texttt{voxd} holds
+    one active playback source.  There is no \field{owner\_id} and no
     non-owner rejection --- any session, and the CLI, drive the same
-    Program.  A single-writer \texttt{ControlChannel} serialises every
-    mutation as a typed \texttt{ControlSignal}, so concurrent clients
-    never race the pool, and \texttt{ProgramState} re-validates all
-    sixteen state invariants by construction on every transition.
-  \item \textbf{Pool, auto-advance, and rotation.} \texttt{music("on")}
-    plays the first generated track immediately, then a background filler
-    generates up to twelve distinct tracks (one \texttt{asyncio} task at a
-    time).  Playback auto-advances as each track ends; once the pool is
-    full, generation stops and playback shuffle-rotates the pool ---
-    never repeating the just-played track --- at zero credits.  A
-    resilient retry sub-machine (\texttt{retry\_machine.py}) absorbs
-    transient generation failures without corrupting the pool
-    (see the \texttt{RetryCapped}/\texttt{RetryExhausted} transitions in
-    the Z model).
-  \item \textbf{Persisted and replayable.} Each Program is a directory
+    playback.  A single-writer \texttt{ControlChannel} applies every
+    playback command (\texttt{next}, \texttt{prev}, \texttt{stop},
+    automatic advances, source switches) as a typed
+    \texttt{ControlSignal}, one at a time, so concurrent clients never
+    race.  Creation never posts to it.
+  \item \textbf{Persisted and replayable.} Each album is a directory
     \texttt{\~{}/Music/vox/<name>/} of \texttt{NNN.mp3} parts plus a
     manifest; every track carries ID3 tags (artist \texttt{vox}, album =
-    program name, title = the variation clause, genre = style, and track
-    index), so pools drop straight into Music.app or Ubuntu players.
-    Both the CLI and MCP can \texttt{list}, \texttt{play}, \texttt{loop},
-    and address a specific part (\texttt{playlist:N}) of a saved
-    Program --- consume-only replay with no generation and no credits.
-  \item \textbf{Separate subprocess at reduced volume (DES-030).} Each
-    track plays through its own player process (\texttt{afplay
-    -{}-volume 0.3} on macOS, \texttt{ffplay -volume 30} on Linux),
-    completely outside the speech mutex.  Speech and chimes overlay at
-    full volume; the volume differential makes speech intelligible over
-    the music with no runtime ducking or pausing.
+    album name, title = the variation clause, genre = style, and track
+    index), so albums drop straight into Music.app or Ubuntu players.
+    Both the CLI and MCP can \texttt{list} and \texttt{play} a saved
+    album --- replay of its finished tracks with no generation and no
+    credits.
+  \item \textbf{Separate player at reduced volume (DES-030).} Music
+    plays through its own \texttt{mpv} process at a reduced volume
+    (\texttt{-{}-volume=60}), completely outside the speech mutex.
+    Speech and chimes overlay at full volume; the volume differential
+    makes speech intelligible over the music with no runtime ducking or
+    pausing.
   \item \textbf{LLM-authored prompts.} The agent authors a
     \field{base\_prompt} plus twelve genre-accurate \field{variations}
     (scaffolded by \texttt{music\_prompts.py}); \texttt{voxd} is a pipe to
@@ -962,9 +981,9 @@ still accepted on the tool surface for callers.
 
 Persistent output (via \tool{record} or \field{ephemeral=false})
 goes to \texttt{\~{}/Music/vox/} (overridable via
-\texttt{VOX\_OUTPUT\_DIR}) or a user-specified directory.  Generated
-music Programs live under \texttt{\~{}/Music/vox/<name>/} --- one
-directory per named Program (\S\ref{sec:music}).
+\texttt{VOX\_OUTPUT\_DIR}) or a user-specified directory.  Music
+albums live under \texttt{\~{}/Music/vox/<name>/} --- one directory
+per named album (\S\ref{sec:music}).
 
 \subsection{Format Handling}
 
@@ -1554,10 +1573,10 @@ the process restarts (next Claude Code session).
 \texttt{test\_signal.py}            & \texttt{Signal}/\texttt{SignalLog}
   classification and accumulation \\
 \texttt{cli\_music.py} tests, \texttt{tests/programs/} & The client-side
-  music command surface and the \texttt{voxd/programs/} Program suite:
-  state-machine invariants (\texttt{test\_invariants},
-  \texttt{test\_properties}), the single-writer control channel, the
-  filler and retry sub-machines, rotation, the filesystem store and
+  music command surface and the \texttt{voxd/programs/} suite: creation
+  (\texttt{test\_creations}, \texttt{test\_part\_attempts}), the
+  single-writer control channel, playback over finished tracks
+  (\texttt{test\_selection\_playback}, rotation), the filesystem store and
   manifest, and the per-command handlers \\
 \texttt{test\_api\_key\_resolver.py} & Four-source mutual-exclusion key
   resolution and permission warnings \\
