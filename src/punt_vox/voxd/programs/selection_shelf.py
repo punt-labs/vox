@@ -82,11 +82,24 @@ class AlbumShelf:
             logger.warning("skipping missing album %s: %s", self._album.id.value, exc)
             self._last = ()
         except (OSError, ValueError) as exc:
-            self._fault = f"could not read album {self._album.id.value}: {exc}"
-            logger.error("%s; playing the parts last read", self._fault)
+            self._note(f"could not read album {self._album.id.value}: {exc}")
             return self._last
-        self._fault = None
+        self._note(None)
         return self._last
+
+    # None records a clean read.
+    def _note(self, fault: str | None) -> None:
+        """Record the latest read's fault, logging only when it changes.
+
+        Every pick and status poll reads again, so a standing fault is logged
+        once, not once per read; a recovery is logged once too.
+        """
+        if fault != self._fault:
+            if fault is None:
+                logger.info("album %s reads again", self._album.id.value)
+            else:
+                logger.error("%s; playing the parts last read", fault)
+        self._fault = fault
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, AlbumShelf):

@@ -137,6 +137,33 @@ class TestReadFault:
         shelf.ready_parts()
         assert shelf.fault is None
 
+    def test_a_standing_fault_is_logged_once(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        store = FlakyProgramStore(make_manifest(1))
+        (album,) = store.scan()
+        shelf = AlbumShelf(album)
+        store.failure = OSError(5, "Input/output error")
+        with caplog.at_level(logging.ERROR):
+            for _ in range(5):  # every pick and status poll reads again
+                shelf.ready_parts()
+        assert len([r for r in caplog.records if r.levelno == logging.ERROR]) == 1
+
+    def test_a_new_fault_after_recovery_is_logged_again(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        store = FlakyProgramStore(make_manifest(1))
+        (album,) = store.scan()
+        shelf = AlbumShelf(album)
+        with caplog.at_level(logging.ERROR):
+            store.failure = OSError(5, "Input/output error")
+            shelf.ready_parts()
+            store.failure = None
+            shelf.ready_parts()
+            store.failure = OSError(5, "Input/output error")
+            shelf.ready_parts()
+        assert len([r for r in caplog.records if r.levelno == logging.ERROR]) == 2
+
     def test_a_fixed_shelf_has_no_fault(self) -> None:
         assert FixedShelf("album", ()).fault is None
 
