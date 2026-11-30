@@ -172,7 +172,7 @@ report.
 
 `new` is not a control action. It starts no playback; it writes one track
 into a fresh catalog album and returns `{"album_id": ...}`; report the
-`album_id` to the user, who plays the album with `/music play <id>`.
+`album_id` to the user, who plays the album with `vox music play <id>`.
 
 A `bad_prompt` error from either call almost always means a name of an artist
 or a work slipped in: rewrite that string and call again.
