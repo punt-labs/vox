@@ -20,8 +20,8 @@ if TYPE_CHECKING:
 
 
 class TestAlbumTagMatches:
-    def test_select_rejects_a_manifest_replaced_by_a_directory(
-        self, tmp_path: Path
+    def test_a_manifest_replaced_by_a_directory_plays_nothing(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
         locator = seed_album(tmp_path, 1)
         store = FilesystemProgramStore(tmp_path)
@@ -31,8 +31,12 @@ class TestAlbumTagMatches:
         path.mkdir()
 
         selection = matches.select()  # reads nothing until playback picks
-        with pytest.raises(OSError, match="manifest is not a regular file"):
-            selection.playable_pool()
+        with caplog.at_level(logging.ERROR):
+            assert selection.playable_pool() == ()
+        assert any(
+            r.levelno == logging.ERROR and "manifest is not a regular file" in r.message
+            for r in caplog.records
+        )
 
     def test_select_skips_an_album_lost_during_open(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
@@ -58,16 +62,23 @@ class TestAlbumTagMatches:
             f"skipping missing album a3f1c9: no saved album at directory {locator!r}",
         ) in caplog.record_tuples
 
-    @pytest.mark.parametrize("fault", [PermissionError, KeyError])
-    def test_select_does_not_treat_other_faults_as_absence(
-        self, tmp_path: Path, fault: type[Exception]
-    ) -> None:
+    def test_an_unreadable_album_plays_nothing(self, tmp_path: Path) -> None:
+        seed_album(tmp_path, 1)
+        store = FilesystemProgramStore(tmp_path)
+        selection = AlbumTagMatches(store.scan(), TagQuery(style="techno")).select()
+
+        with patch.object(
+            FilesystemProgramStore, "open", side_effect=PermissionError("read")
+        ):
+            assert selection.playable_pool() == ()
+
+    def test_a_bug_in_the_read_is_not_treated_as_absence(self, tmp_path: Path) -> None:
         seed_album(tmp_path, 1)
         store = FilesystemProgramStore(tmp_path)
         selection = AlbumTagMatches(store.scan(), TagQuery(style="techno")).select()
 
         with (
-            patch.object(FilesystemProgramStore, "open", side_effect=fault("read")),
-            pytest.raises(fault, match="read"),
+            patch.object(FilesystemProgramStore, "open", side_effect=KeyError("read")),
+            pytest.raises(KeyError, match="read"),
         ):
             selection.playable_pool()  # the read happens when playback picks

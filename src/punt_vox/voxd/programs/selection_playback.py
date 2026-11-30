@@ -8,13 +8,15 @@ defined once. It plays only finished parts and generates nothing.
 
 from __future__ import annotations
 
-from typing import Self, final
+from typing import Final, Self, final
 
 from punt_vox.voxd.programs.part import Part
 from punt_vox.voxd.programs.playback_policy import Advance, PlaybackPolicy
 from punt_vox.voxd.programs.selection import Selection
 
 __all__ = ["SelectionPlayback"]
+
+_NOTHING_LEFT: Final = "no finished tracks are left to play"
 
 
 @final
@@ -60,6 +62,12 @@ class SelectionPlayback:
         index = self._index(self._selection.playable_pool())
         return None if index is None else index + 1
 
+    # None is the documented "still playing" contract: there is no reason.
+    @property
+    def stopped_reason(self) -> str | None:
+        """Return why nothing plays, or ``None`` while a part is playing."""
+        return None if self._playing is not None else _NOTHING_LEFT
+
     @property
     def last_played(self) -> Part | None:
         """Return the Part played immediately before, or ``None``."""
@@ -69,14 +77,16 @@ class SelectionPlayback:
         """Advance to another finished part (auto-advance, next, skip).
 
         The policy's anti-repeat rule picks from the pool as it is now; a
-        singleton pool replays its sole member, and an empty one leaves the
-        cursor where it is.
+        singleton pool replays its sole member. A pool that is empty now --
+        its albums deleted or unreadable underneath -- stops the cursor, so the
+        loop idles instead of replaying a part whose file is gone.
 
         Raises:
             AssertionError: If the rotation policy returns an invalid result.
         """
         pool = self._selection.playable_pool()
         if not pool:
+            self._last_played, self._playing = self._playing, None
             return
         result = self._policy.next_part(pool, self._playing)
         if not isinstance(result, Advance):

@@ -12,8 +12,10 @@ a *per-part* fault (``TRACK_ERROR`` -- mpv reported a bad or corrupt part file),
 and the *process-level* mpv faults that describe the one persistent player's
 lifecycle -- ``PLAYER_UNAVAILABLE`` (mpv missing, too old, or never brought up),
 ``PLAYER_CRASH`` (mpv died and is being restarted), and ``PLAYER_FAILED`` (the
-restart cap was exceeded). A process-level fault names no single part, so it
-carries ``part_index == 0``.
+restart cap was exceeded). ``NOTHING_TO_PLAY`` records that playback stopped
+because the playing selection has no finished tracks left, its albums deleted
+or unreadable underneath. A fault that names no single part carries
+``part_index == 0``.
 """
 
 from __future__ import annotations
@@ -38,6 +40,7 @@ class PlaybackFaultKind(StrEnum):
     PLAYER_UNAVAILABLE = "player_unavailable"  # mpv missing/too-old/never brought up
     PLAYER_CRASH = "player_crash"  # mpv died mid-playback; a restart is under way
     PLAYER_FAILED = "player_failed"  # the restart cap was exceeded; tier is dead
+    NOTHING_TO_PLAY = "nothing_to_play"  # the selection's tracks are gone; stopped
 
 
 @final

@@ -36,8 +36,9 @@ class AlbumShelf:
 
     Playback never hears that a track was made: it reads the manifest each
     time it chooses, and a creation writing into the album is invisible to it
-    except through what the manifest holds. An album deleted underneath is an
-    empty contributor, logged, never a crash in the playback loop.
+    except through what the manifest holds. An album deleted underneath, or
+    one whose manifest cannot be read, is an empty contributor, logged, never a
+    crash in the playback loop.
     """
 
     __slots__ = ("_album",)
@@ -60,7 +61,10 @@ class AlbumShelf:
             return self._album.ready_parts()
         except AlbumNotFoundError as exc:
             logger.warning("skipping missing album %s: %s", self._album.id.value, exc)
-            return ()
+        except (OSError, ValueError) as exc:
+            # Unreadable or torn, unlike a deleted album: a fault worth an ERROR.
+            logger.error("skipping unreadable album %s: %s", self._album.id.value, exc)
+        return ()
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, AlbumShelf):

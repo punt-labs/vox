@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.types_programs.playback_fault import PlaybackFault, PlaybackFaultKind
 from punt_vox.types_programs.status import ProgramStatus
 from punt_vox.types_programs.status_views import NowPlaying
 from punt_vox.voxd.programs.selection_playback import SelectionPlayback
 
 if TYPE_CHECKING:
-    from punt_vox.types_programs.playback_fault import PlaybackFault
     from punt_vox.voxd.programs.active_context import ActiveSelection
     from punt_vox.voxd.programs.control_channel import ControlChannel
     from punt_vox.voxd.programs.mpv.mpv_supervisor import MpvSupervisor
@@ -53,18 +53,21 @@ class StatusProjection:
         if not isinstance(source, SelectionPlayback):
             return ProgramStatus.idle()
         return ProgramStatus.radio(
-            active.name, self._now_playing(source), self._fault()
+            active.name, self._now_playing(source), self._fault(source)
         )
 
-    def _fault(self) -> PlaybackFault | None:
+    def _fault(self, source: SelectionPlayback) -> PlaybackFault | None:
         """Return the standing fault a client sees, process-level first.
 
         The one persistent mpv process is the more serious failure -- missing,
         crashed, or given up -- so a supervisor fault outranks a per-part track
-        error. Either way the fault is surfaced through ``playback_error``, never
-        a log-only signal.
+        error, and both outrank a selection that stopped for want of tracks.
+        Every one is surfaced through ``playback_error``, never a log-only signal.
         """
-        return self._supervisor.fault or self._health.fault
+        live = self._supervisor.fault or self._health.fault
+        if live is not None or (stopped := source.stopped_reason) is None:
+            return live
+        return PlaybackFault.process_level(stopped, PlaybackFaultKind.NOTHING_TO_PLAY)
 
     @staticmethod
     def _now_playing(source: SelectionPlayback) -> NowPlaying | None:

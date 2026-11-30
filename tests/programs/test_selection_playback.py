@@ -117,6 +117,29 @@ class TestEmptyBoundary:
         source.rotate()
         assert source.playing is None
 
+    def test_rotate_after_the_album_emptied_stops_the_cursor(self) -> None:
+        # An album deleted outside ``remove`` empties the pool mid-play; the
+        # stale part must not be replayed forever.
+        shelf = GrowingShelf("album-a", [Part("001.mp3", 1)])
+        source = SelectionPlayback(Selection((shelf,)), AvoidRepeatPolicy())
+        shelf.parts.clear()
+        source.rotate()
+        assert source.playing is None
+
+    def test_an_emptied_selection_no_longer_advances_on_end(self) -> None:
+        shelf = GrowingShelf("album-a", [Part("001.mp3", 1)])
+        source = SelectionPlayback(Selection((shelf,)), AvoidRepeatPolicy())
+        shelf.parts.clear()
+        source.rotate()
+        assert source.advances_on_end is False
+
+    def test_an_emptied_selection_says_why_it_stopped(self) -> None:
+        shelf = GrowingShelf("album-a", [Part("001.mp3", 1)])
+        source = SelectionPlayback(Selection((shelf,)), AvoidRepeatPolicy())
+        shelf.parts.clear()
+        source.rotate()
+        assert source.stopped_reason == "no finished tracks are left to play"
+
 
 def _single_album() -> Selection:
     return Selection.from_albums(

@@ -89,9 +89,11 @@ class ProgramStatus:
 
     @property
     def _transport(self) -> str:
-        """Return the transport phrase -- a position, or ``stopped`` when silent."""
-        now = self.now_playing
-        return "stopped" if now is None else now.position(paused=self.paused)
+        """Return the transport phrase -- a position, or why it is ``stopped``."""
+        now, fault = self.now_playing, self.playback_error
+        if now is not None:
+            return now.position(paused=self.paused)
+        return "stopped" if fault is None else f"stopped: {fault.reason}"
 
     def to_dict(self) -> dict[str, object]:
         """Return the JSON object form -- the wire shape every client reads.

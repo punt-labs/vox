@@ -1,0 +1,60 @@
+"""Tests for projecting the playing source into a client-facing status."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from punt_vox.types_programs.playback_fault import PlaybackFaultKind
+from punt_vox.voxd.programs.active_context import ActiveSelection
+from punt_vox.voxd.programs.control_channel import ControlChannel
+from punt_vox.voxd.programs.mpv.mpv_supervisor import MpvSupervisor
+from punt_vox.voxd.programs.part import Part
+from punt_vox.voxd.programs.playback_health import PlaybackHealth
+from punt_vox.voxd.programs.selection import Selection
+from punt_vox.voxd.programs.selection_playback import SelectionPlayback
+from punt_vox.voxd.programs.status_projection import StatusProjection
+
+from .conftest import AvoidRepeatPolicy, FakeSleeper, GrowingShelf
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from punt_vox.types_programs.status import ProgramStatus
+
+
+def _status(tmp_path: Path, shelf: GrowingShelf, *, empty: bool) -> ProgramStatus:
+    selection = Selection((shelf,))
+    source = SelectionPlayback(selection, AvoidRepeatPolicy())
+    if empty:
+        shelf.parts.clear()
+        source.rotate()
+    projection = StatusProjection(
+        ControlChannel(source),
+        MpvSupervisor(tmp_path / "mpv.sock", FakeSleeper()),
+        PlaybackHealth(),
+    )
+    return projection.of(ActiveSelection(tmp_path, selection, "radio"))
+
+
+class TestEmptiedSelection:
+    def test_reports_that_playback_stopped_and_why(self, tmp_path: Path) -> None:
+        shelf = GrowingShelf("album-a", [Part("001.mp3", 1)])
+        summary = _status(tmp_path, shelf, empty=True).summary()
+        assert summary.endswith("stopped: no finished tracks are left to play")
+
+    def test_carries_the_reason_as_a_playback_fault(self, tmp_path: Path) -> None:
+        shelf = GrowingShelf("album-a", [Part("001.mp3", 1)])
+        fault = _status(tmp_path, shelf, empty=True).playback_error
+        assert fault is not None
+        assert fault.kind is PlaybackFaultKind.NOTHING_TO_PLAY
+
+
+class TestPlayingSelection:
+    def test_reports_the_position(self, tmp_path: Path) -> None:
+        shelf = GrowingShelf("album-a", [Part("001.mp3", 1), Part("002.mp3", 2)])
+        summary = _status(tmp_path, shelf, empty=False).summary()
+        assert summary.endswith("playing 1 of 2")
+
+    def test_has_no_fault(self, tmp_path: Path) -> None:
+        shelf = GrowingShelf("album-a", [Part("001.mp3", 1)])
+        assert _status(tmp_path, shelf, empty=False).playback_error is None
