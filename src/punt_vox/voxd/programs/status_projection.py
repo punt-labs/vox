@@ -65,8 +65,14 @@ class StatusProjection:
         Every one is surfaced through ``playback_error``, never a log-only signal.
         """
         live = self._supervisor.fault or self._health.fault
-        if live is not None or (stopped := source.stopped_reason) is None:
+        if live is not None:
             return live
+        if (unreadable := source.selection.read_fault()) is not None:
+            return PlaybackFault.process_level(
+                unreadable, PlaybackFaultKind.ALBUM_UNREADABLE
+            )
+        if (stopped := source.stopped_reason) is None:
+            return None
         return PlaybackFault.process_level(stopped, PlaybackFaultKind.NOTHING_TO_PLAY)
 
     @staticmethod

@@ -12,7 +12,12 @@ from punt_vox.voxd.programs.part import Part
 from punt_vox.voxd.programs.selection_shelf import AlbumShelf, FixedShelf
 from punt_vox.voxd.programs.store_errors import AlbumNotFoundError
 
-from .conftest import InMemoryProgramStore, locator_of, make_manifest
+from .conftest import (
+    FlakyProgramStore,
+    InMemoryProgramStore,
+    locator_of,
+    make_manifest,
+)
 
 if TYPE_CHECKING:
     from punt_vox.voxd.programs.manifest import ManifestDraft
@@ -94,6 +99,46 @@ class TestAlbumShelf:
     def test_two_shelves_over_one_album_are_equal(self) -> None:
         album = _album_over(OSError("unused"))
         assert AlbumShelf(album) == AlbumShelf(album)
+
+
+class TestReadFault:
+    """A manifest that cannot be read for a while is not an album that is gone."""
+
+    def test_a_read_fault_keeps_the_last_parts_read(self) -> None:
+        store = FlakyProgramStore(make_manifest(1, 2))
+        (album,) = store.scan()
+        shelf = AlbumShelf(album)
+        shelf.ready_parts()
+        store.failure = OSError(5, "Input/output error")
+        assert [part.index for part in shelf.ready_parts()] == [1, 2]
+
+    def test_a_read_fault_names_the_album_and_the_error(self) -> None:
+        store = FlakyProgramStore(make_manifest(1))
+        (album,) = store.scan()
+        shelf = AlbumShelf(album)
+        store.failure = OSError(5, "Input/output error")
+        shelf.ready_parts()
+        assert (
+            shelf.fault == "could not read album a3f1c9: [Errno 5] Input/output error"
+        )
+
+    def test_a_good_read_clears_the_fault(self) -> None:
+        store = FlakyProgramStore(make_manifest(1))
+        (album,) = store.scan()
+        shelf = AlbumShelf(album)
+        store.failure = ValueError("torn manifest")
+        shelf.ready_parts()
+        store.failure = None
+        shelf.ready_parts()
+        assert shelf.fault is None
+
+    def test_a_deleted_album_is_gone_not_faulted(self) -> None:
+        shelf = AlbumShelf(_album_over(AlbumNotFoundError("no saved album")))
+        shelf.ready_parts()
+        assert shelf.fault is None
+
+    def test_a_fixed_shelf_has_no_fault(self) -> None:
+        assert FixedShelf("album", ()).fault is None
 
 
 class TestFixedShelf:

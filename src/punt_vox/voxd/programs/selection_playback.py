@@ -78,8 +78,9 @@ class SelectionPlayback:
 
         The policy's anti-repeat rule picks from the pool as it is now; a
         singleton pool replays its sole member. A pool that is empty now --
-        its albums deleted or unreadable underneath -- stops the cursor, so the
-        loop idles instead of replaying a part whose file is gone.
+        its albums deleted underneath -- stops the cursor, so the loop idles
+        instead of replaying a part whose file is gone. A manifest that cannot
+        be read is not an empty pool: its shelf serves the parts it last read.
 
         Raises:
             AssertionError: If the rotation policy returns an invalid result.

@@ -14,7 +14,13 @@ from punt_vox.voxd.programs.selection import Selection
 from punt_vox.voxd.programs.selection_playback import SelectionPlayback
 from punt_vox.voxd.programs.status_projection import StatusProjection
 
-from .conftest import AvoidRepeatPolicy, FakeSleeper, GrowingShelf
+from .conftest import (
+    AvoidRepeatPolicy,
+    FakeSleeper,
+    FlakyProgramStore,
+    GrowingShelf,
+    make_manifest,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -47,6 +53,38 @@ class TestEmptiedSelection:
         fault = _status(tmp_path, shelf, empty=True).playback_error
         assert fault is not None
         assert fault.kind is PlaybackFaultKind.NOTHING_TO_PLAY
+
+
+def _unreadable_album_status(tmp_path: Path) -> tuple[SelectionPlayback, ProgramStatus]:
+    """Play an album, make its manifest unreadable, rotate, and read status."""
+    store = FlakyProgramStore(make_manifest(1, 2))
+    selection = Selection.live(store.scan())
+    source = SelectionPlayback(selection, AvoidRepeatPolicy())
+    store.failure = OSError(5, "Input/output error")
+    source.rotate()
+    projection = StatusProjection(
+        ControlChannel(source),
+        MpvSupervisor(tmp_path / "mpv.sock", FakeSleeper()),
+        PlaybackHealth(),
+    )
+    return source, projection.of(ActiveSelection(tmp_path, selection, "radio"))
+
+
+class TestUnreadableSelection:
+    """A read fault is not an album that is gone: playback carries on."""
+
+    def test_playback_keeps_a_part_to_play(self, tmp_path: Path) -> None:
+        source, _ = _unreadable_album_status(tmp_path)
+        assert source.playing is not None
+
+    def test_status_names_the_read_fault(self, tmp_path: Path) -> None:
+        _, status = _unreadable_album_status(tmp_path)
+        fault = status.playback_error
+        assert fault is not None
+        assert (fault.kind, fault.reason) == (
+            PlaybackFaultKind.ALBUM_UNREADABLE,
+            "could not read album a3f1c9: [Errno 5] Input/output error",
+        )
 
 
 class TestPlayingSelection:

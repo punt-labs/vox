@@ -29,6 +29,12 @@ class Shelf(Protocol):
         """Return the album's finished parts, ordered by index."""
         ...
 
+    # None is the documented "read cleanly" contract: there is no fault.
+    @property
+    def fault(self) -> str | None:
+        """Return why the last read failed, or ``None`` when it succeeded."""
+        ...
+
 
 @final
 class AlbumShelf:
@@ -36,18 +42,25 @@ class AlbumShelf:
 
     Playback never hears that a track was made: it reads the manifest each
     time it chooses, and a creation writing into the album is invisible to it
-    except through what the manifest holds. An album deleted underneath, or
-    one whose manifest cannot be read, is an empty contributor, logged, never a
-    crash in the playback loop.
+    except through what the manifest holds. Two failures are told apart. An
+    album deleted underneath is gone: an empty contributor. A manifest that
+    cannot be read right now -- a permission change, a file mid-replace -- is a
+    fault, not an empty album: the shelf keeps serving the parts it last read,
+    so playback carries on, and :attr:`fault` names the album and the error
+    until a read succeeds again.
     """
 
-    __slots__ = ("_album",)
+    __slots__ = ("_album", "_fault", "_last")
     _album: Album
+    _last: tuple[Part, ...]
+    _fault: str | None  # None while the last read succeeded
 
     def __new__(cls, album: Album) -> Self:
         """Create a live shelf over ``album``."""
         self = super().__new__(cls)
         self._album = album
+        self._last = ()
+        self._fault = None
         return self
 
     @property
@@ -55,16 +68,25 @@ class AlbumShelf:
         """Return the album's opaque directory locator."""
         return self._album.locator
 
+    # None is the documented "read cleanly" contract: there is no fault.
+    @property
+    def fault(self) -> str | None:
+        """Return why the last read failed, or ``None`` when it succeeded."""
+        return self._fault
+
     def ready_parts(self) -> tuple[Part, ...]:
         """Return the album's finished parts as the manifest holds them now."""
         try:
-            return self._album.ready_parts()
+            self._last = self._album.ready_parts()
         except AlbumNotFoundError as exc:
             logger.warning("skipping missing album %s: %s", self._album.id.value, exc)
+            self._last = ()
         except (OSError, ValueError) as exc:
-            # Unreadable or torn, unlike a deleted album: a fault worth an ERROR.
-            logger.error("skipping unreadable album %s: %s", self._album.id.value, exc)
-        return ()
+            self._fault = f"could not read album {self._album.id.value}: {exc}"
+            logger.error("%s; playing the parts last read", self._fault)
+            return self._last
+        self._fault = None
+        return self._last
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, AlbumShelf):
@@ -89,3 +111,9 @@ class FixedShelf:
     def ready_parts(self) -> tuple[Part, ...]:
         """Return the fixed parts."""
         return self.parts
+
+    # None is the documented "read cleanly" contract: a fixed set never fails.
+    @property
+    def fault(self) -> str | None:
+        """Return ``None``: fixed parts are never read from disk."""
+        return None

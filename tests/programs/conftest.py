@@ -104,6 +104,10 @@ class GrowingShelf:
     def ready_parts(self) -> tuple[Part, ...]:
         return tuple(self.parts)
 
+    @property
+    def fault(self) -> str | None:
+        return None
+
 
 @pytest.fixture
 def rotating() -> SelectionPlayback:
@@ -263,6 +267,44 @@ class InMemoryProgramStore:
         # already-missing album is a no-op, not an error, so a caller can forget
         # its catalog entry without a stale directory leaving a ghost id.
         self._stores.pop(directory, None)
+
+
+@final
+class FlakyProgramStore:
+    """An in-memory store whose ``open`` raises ``failure`` while it is set.
+
+    Models a manifest that cannot be read for a while -- a permission change,
+    a file mid-replace -- and then reads again.
+    """
+
+    __slots__ = ("_inner", "failure")
+    _inner: InMemoryProgramStore
+    # None means reads succeed; set it to make every open raise.
+    failure: Exception | None
+
+    def __new__(cls, *manifests: AlbumManifest) -> Self:
+        self = super().__new__(cls)
+        self._inner = InMemoryProgramStore()
+        for manifest in manifests:
+            self._inner.preload(manifest)
+        self.failure = None
+        return self
+
+    def scan(self) -> tuple[Album, ...]:
+        return tuple(
+            Album(album.manifest, album.locator, self) for album in self._inner.scan()
+        )
+
+    def open(self, directory: str) -> InMemoryPartStore:
+        if self.failure is not None:
+            raise self.failure
+        return self._inner.open(directory)
+
+    def create(self, draft: ManifestDraft) -> InMemoryPartStore:
+        return self._inner.create(draft)
+
+    def delete(self, directory: str) -> None:
+        self._inner.delete(directory)
 
 
 @pytest.fixture

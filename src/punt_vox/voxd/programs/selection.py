@@ -93,6 +93,13 @@ class Selection:
             for part in shelf.ready_parts()
         )
 
+    # None is the documented "every album read cleanly" contract.
+    def read_fault(self) -> str | None:
+        """Return the first album read fault of the latest picks, or ``None``."""
+        return next(
+            (shelf.fault for shelf in self._shelves if shelf.fault is not None), None
+        )
+
     @property
     def locators(self) -> frozenset[str]:
         """Return the locators of every album this selection draws from."""
