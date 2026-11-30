@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.types_programs.prompts import PromptSet
@@ -21,13 +22,18 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
+    from punt_vox.voxd.programs.manifest import AlbumManifest
+    from punt_vox.voxd.programs.part_entry import PartEntry
     from punt_vox.voxd.programs.producer import PartSpec
+    from punt_vox.voxd.programs.store import PartStore
 
 __all__ = [
+    "FaultyRecordStore",
     "GatedProducer",
     "ScriptedProducer",
     "album_request",
     "always_transient",
+    "faulty_record_request",
     "refused",
     "twelve_prompts",
 ]
@@ -49,6 +55,47 @@ def album_request(root: Path, prompts: PromptSet | None = None) -> AlbumRequest:
         tags=AlbumTags(style="techno", vibe="ambient"),
         prompts=prompts or twelve_prompts(),
     )
+
+
+@final
+class FaultyRecordStore:
+    """A part store whose ``record`` raises for the chosen track indices."""
+
+    __slots__ = ("_faulty", "_inner")
+    _inner: PartStore
+    _faulty: frozenset[int]
+
+    def __new__(cls, inner: PartStore, *faulty: int) -> Self:
+        self = super().__new__(cls)
+        self._inner = inner
+        self._faulty = frozenset(faulty)
+        return self
+
+    def ready_parts(self) -> tuple[Part, ...]:
+        return self._inner.ready_parts()
+
+    def next_index(self) -> int:
+        return self._inner.next_index()
+
+    def write_target(self, index: int) -> Path:
+        return self._inner.write_target(index)
+
+    def record(self, entry: PartEntry) -> None:
+        if entry.index in self._faulty:
+            raise OSError(28, "No space left on device")
+        self._inner.record(entry)
+
+    def manifest(self) -> AlbumManifest:
+        return self._inner.manifest()
+
+    def prepare(self) -> None:
+        self._inner.prepare()
+
+
+def faulty_record_request(root: Path, *faulty: int) -> AlbumRequest:
+    """Return an album request whose store fails to record ``faulty`` tracks."""
+    request = album_request(root)
+    return replace(request, store=FaultyRecordStore(request.store, *faulty))
 
 
 @final

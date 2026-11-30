@@ -7,6 +7,7 @@ import logging
 from collections import defaultdict
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.voxd.programs.creation.creation_run import CreationRun
 from punt_vox.voxd.programs.creation.part_attempts import PartAttempts
 
 if TYPE_CHECKING:
@@ -14,7 +15,7 @@ if TYPE_CHECKING:
 
     from punt_vox.voxd.daemon_settings import DaemonSettings
     from punt_vox.voxd.programs.creation.album_request import AlbumRequest
-    from punt_vox.voxd.programs.producer import PartSpec, Producer
+    from punt_vox.voxd.programs.producer import Producer
     from punt_vox.voxd.programs.sleeper import Sleeper
 
 __all__ = ["Creations"]
@@ -48,7 +49,7 @@ class Creations:
         sleeper: Sleeper,
         settings: Callable[[], DaemonSettings],
     ) -> Self:
-        """Create the registry; ``settings`` is read as each creation starts."""
+        """Create the registry; ``settings`` is read by :meth:`parts_at_once`."""
         self = super().__new__(cls)
         self._producer = producer
         self._sleeper = sleeper
@@ -57,20 +58,35 @@ class Creations:
         self._reserved = defaultdict(set)
         return self
 
-    def start(self, locator: str, request: AlbumRequest) -> tuple[int, ...]:
+    def parts_at_once(self) -> int:
+        """Return how many tracks a creation makes at a time, from the settings.
+
+        Read before anything is minted or held, so a settings file that cannot
+        be read or holds a bad value refuses the request with nothing to undo.
+
+        Raises:
+            ValueError: If the settings file holds an invalid value.
+            OSError: If the settings file cannot be read.
+        """
+        return self._settings().parts_at_once
+
+    def start(
+        self, locator: str, request: AlbumRequest, parts_at_once: int
+    ) -> tuple[int, ...]:
         """Start making the album's missing tracks; return their indices at once.
 
         Returns without waiting for any track. An album with nothing missing
         starts nothing and returns an empty tuple.
         """
-        indices = request.missing(self._reserved[locator])
+        held = self._reserved[locator]
+        indices = request.missing(held)
         if not indices:
             return indices
-        self._reserved[locator].update(indices)
+        held.update(indices)
         specs = tuple(request.spec_for(i) for i in indices)
-        parts_at_once = self._settings().parts_at_once
         attempts = PartAttempts(self._producer, self._sleeper, request.store)
-        task = asyncio.create_task(self._run(locator, specs, attempts, parts_at_once))
+        run = CreationRun(locator, attempts, held, parts_at_once)
+        task = asyncio.create_task(run.run(specs))
         self._tasks.add(task)
         task.add_done_callback(self._on_done)
         logger.info(
@@ -87,14 +103,14 @@ class Creations:
 
     async def join(self) -> None:
         """Wait until every creation started so far has ended."""
-        while self._tasks:
-            await asyncio.wait(tuple(self._tasks))
+        await asyncio.gather(*self._tasks, return_exceptions=True)
 
     def _on_done(self, task: asyncio.Task[None]) -> None:
         """Forget a finished creation, logging any error that escaped it.
 
-        A part's own failures are recorded in the manifest; what reaches here is
-        a store write that failed, which would otherwise vanish with the task.
+        A track's own failures, and a store write that failed for one track,
+        are handled inside the run; what reaches here is a bug, which would
+        otherwise vanish with the task.
         """
         self._tasks.discard(task)
         if task.cancelled():
@@ -107,27 +123,3 @@ class Creations:
         """Cancel every creation's task: the daemon is stopping."""
         for task in tuple(self._tasks):
             task.cancel()
-
-    async def _run(
-        self,
-        locator: str,
-        specs: tuple[PartSpec, ...],
-        attempts: PartAttempts,
-        parts_at_once: int,
-    ) -> None:
-        """Make every spec, ``parts_at_once`` at a time, releasing each index."""
-        gate = asyncio.Semaphore(parts_at_once)
-
-        async def make_one(spec: PartSpec) -> None:
-            async with gate:
-                try:
-                    await attempts.make(spec)
-                finally:
-                    self._reserved[locator].discard(spec.index)
-
-        # The semaphore admits waiters in arrival order, so tracks start in
-        # ascending index order even though they may finish in any order.
-        async with asyncio.TaskGroup() as group:
-            for spec in specs:
-                group.create_task(make_one(spec))
-        logger.info("music: creation for %s ended", locator)

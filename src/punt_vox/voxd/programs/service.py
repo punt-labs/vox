@@ -227,7 +227,9 @@ class ProgramService:
         resume-or-mint rules.
 
         Raises:
-            ValueError: If no prompts were given; vox writes no music prompt.
+            ValueError: If no prompts were given (vox writes no music prompt),
+                or the daemon settings hold an invalid value.
+            OSError: If the daemon settings file cannot be read.
         """
         return self._creator.create(style=style, vibe=vibe, name=name, prompts=prompts)
 

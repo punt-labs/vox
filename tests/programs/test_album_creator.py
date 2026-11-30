@@ -10,14 +10,15 @@ from punt_vox.types_programs.prompts import PromptSet
 from punt_vox.voxd.programs.album_creator import AlbumCreator
 from punt_vox.voxd.programs.album_tags import TagQuery
 from punt_vox.voxd.programs.catalog import Catalog
+from punt_vox.voxd.programs.creation import Creations
 from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
 
-from .conftest import QuietProducer, make_creations
+from .conftest import FakeSleeper, QuietProducer, make_creations
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.voxd.programs.creation import Creations
+    from punt_vox.voxd.daemon_settings import DaemonSettings
 
 _ONE = PromptSet(base="one", variations=())
 
@@ -27,6 +28,17 @@ def _creator(tmp_path: Path) -> tuple[AlbumCreator, Catalog, Creations]:
     catalog = Catalog(store.scan())
     creations = make_creations(QuietProducer())
     return AlbumCreator(catalog, store, creations), catalog, creations
+
+
+def _creator_with_bad_settings(tmp_path: Path) -> tuple[AlbumCreator, Catalog]:
+    def bad_settings() -> DaemonSettings:
+        msg = "parts_at_once must be 3 to 5, got 9"
+        raise ValueError(msg)
+
+    store = FilesystemProgramStore(tmp_path)
+    catalog = Catalog(store.scan())
+    creations = Creations(QuietProducer(), FakeSleeper(), bad_settings)
+    return AlbumCreator(catalog, store, creations), catalog
 
 
 class TestCreate:
@@ -49,6 +61,18 @@ class TestCreate:
         held = creator.locators()
         await creations.join()
         assert held == frozenset(album.locator for album in catalog.by_tags(TagQuery()))
+
+    async def test_a_bad_settings_file_mints_no_album(self, tmp_path: Path) -> None:
+        creator, catalog = _creator_with_bad_settings(tmp_path)
+        with pytest.raises(ValueError, match="parts_at_once"):
+            creator.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+        assert catalog.by_tags(TagQuery()) == ()
+
+    async def test_a_bad_settings_file_holds_no_track(self, tmp_path: Path) -> None:
+        creator, _ = _creator_with_bad_settings(tmp_path)
+        with pytest.raises(ValueError, match="parts_at_once"):
+            creator.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+        assert creator.locators() == frozenset()
 
     async def test_shutdown_cancels_the_creation(self, tmp_path: Path) -> None:
         creator, catalog, creations = _creator(tmp_path)

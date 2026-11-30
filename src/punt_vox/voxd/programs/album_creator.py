@@ -61,21 +61,24 @@ class AlbumCreator:
         ``(style, vibe)`` tags and the prompt fingerprint resumes, and a
         mismatch mints a fresh album.
 
+        Both checks run before the album is bound, so a refused request mints
+        no album and holds no track.
+
         Raises:
-            ValueError: If no prompts were given; vox writes no music prompt.
+            ValueError: If no prompts were given (vox writes no music prompt),
+                or the daemon settings hold an invalid value.
+            OSError: If the daemon settings file cannot be read.
         """
         if prompts is None:
             raise ValueError(_NO_PROMPTS)
+        parts_at_once = self._creations.parts_at_once()
         clean_style = AlbumTags.canonical(style or "") or _DEFAULT_STYLE
         clean_vibe = AlbumTags.canonical(vibe or "") or clean_style
         fingerprint = PromptFingerprint.from_prompts(prompts.base, prompts.variations)
         album = self._binder.bind(clean_style, clean_vibe, name, fingerprint)
-        request = AlbumRequest(
-            store=self._store.open(album.locator),
-            tags=album.manifest.tags,
-            prompts=prompts,
-        )
-        return self._creations.start(album.locator, request)
+        store = self._store.open(album.locator)
+        request = AlbumRequest(store=store, tags=album.manifest.tags, prompts=prompts)
+        return self._creations.start(album.locator, request, parts_at_once)
 
     def locators(self) -> frozenset[str]:
         """Return the albums a creation is writing into right now."""

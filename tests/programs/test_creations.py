@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import TYPE_CHECKING
 
 from punt_vox.voxd.daemon_settings import DaemonSettings
 from punt_vox.voxd.programs.creation import Creations
 from punt_vox.voxd.programs.part import PartStatus
+from punt_vox.voxd.programs.producer import ProducerBadInputError
 
 from .conftest import FakeSleeper
 from .creation_fakes import (
@@ -15,11 +17,15 @@ from .creation_fakes import (
     ScriptedProducer,
     album_request,
     always_transient,
+    faulty_record_request,
 )
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import pytest
+
+    from punt_vox.voxd.programs.creation import AlbumRequest
     from punt_vox.voxd.programs.producer import Producer
 
 _LOCATOR = "techno-ambient-a3f1c9"
@@ -28,6 +34,12 @@ _LOCATOR = "techno-ambient-a3f1c9"
 def _creations(producer: Producer, parts_at_once: int = 3) -> Creations:
     settings = DaemonSettings(parts_at_once=parts_at_once)
     return Creations(producer, FakeSleeper(), lambda: settings)
+
+
+def _start(
+    creations: Creations, locator: str, request: AlbumRequest
+) -> tuple[int, ...]:
+    return creations.start(locator, request, creations.parts_at_once())
 
 
 async def _settle() -> None:
@@ -40,7 +52,7 @@ class TestPartsAtOnce:
     async def test_three_tracks_are_made_at_a_time(self, tmp_path: Path) -> None:
         producer = GatedProducer()
         creations = _creations(producer)
-        creations.start(_LOCATOR, album_request(tmp_path))
+        _start(creations, _LOCATOR, album_request(tmp_path))
         await _settle()
         producer.release_all()
         await creations.join()
@@ -49,7 +61,7 @@ class TestPartsAtOnce:
     async def test_the_setting_raises_the_limit(self, tmp_path: Path) -> None:
         producer = GatedProducer()
         creations = _creations(producer, parts_at_once=5)
-        creations.start(_LOCATOR, album_request(tmp_path))
+        _start(creations, _LOCATOR, album_request(tmp_path))
         await _settle()
         producer.release_all()
         await creations.join()
@@ -58,7 +70,7 @@ class TestPartsAtOnce:
     async def test_tracks_start_in_ascending_order(self, tmp_path: Path) -> None:
         producer = GatedProducer()
         creations = _creations(producer)
-        creations.start(_LOCATOR, album_request(tmp_path))
+        _start(creations, _LOCATOR, album_request(tmp_path))
         await _settle()
         producer.release_all()
         await creations.join()
@@ -70,7 +82,7 @@ class TestStart:
         producer = GatedProducer()
         creations = _creations(producer)
         request = album_request(tmp_path)
-        indices = creations.start(_LOCATOR, request)
+        indices = _start(creations, _LOCATOR, request)
         assert (indices, request.store.ready_parts()) == (tuple(range(1, 13)), ())
         creations.shutdown()
 
@@ -78,7 +90,7 @@ class TestStart:
         producer = GatedProducer()
         creations = _creations(producer)
         request = album_request(tmp_path)
-        creations.start(_LOCATOR, request)
+        _start(creations, _LOCATOR, request)
         producer.release_all()
         await creations.join()
         assert len(request.store.ready_parts()) == 12
@@ -89,8 +101,8 @@ class TestStart:
         producer = GatedProducer()
         creations = _creations(producer)
         request = album_request(tmp_path)
-        creations.start(_LOCATOR, request)
-        assert creations.start(_LOCATOR, request) == ()
+        _start(creations, _LOCATOR, request)
+        assert _start(creations, _LOCATOR, request) == ()
         creations.shutdown()
 
 
@@ -101,7 +113,7 @@ class TestCatalogWrites:
         producer = GatedProducer()
         creations = _creations(producer)
         request = album_request(tmp_path)
-        creations.start(_LOCATOR, request)
+        _start(creations, _LOCATOR, request)
         await _settle()
         producer.release(2)
         await _settle()
@@ -112,7 +124,7 @@ class TestCatalogWrites:
         producer = GatedProducer()
         creations = _creations(producer)
         request = album_request(tmp_path)
-        creations.start(_LOCATOR, request)
+        _start(creations, _LOCATOR, request)
         producer.release_all()
         await creations.join()
         prompts = [entry.prompt for entry in request.store.manifest().parts]
@@ -123,7 +135,7 @@ class TestCatalogWrites:
     ) -> None:
         creations = _creations(ScriptedProducer(always_transient(4)))
         request = album_request(tmp_path)
-        creations.start(_LOCATOR, request)
+        _start(creations, _LOCATOR, request)
         await creations.join()
         statuses = {e.index: e.status for e in request.store.manifest().parts}
         assert (statuses[4], len(request.store.ready_parts())) == (
@@ -132,12 +144,60 @@ class TestCatalogWrites:
         )
 
 
+class TestStoreFault:
+    async def test_the_other_tracks_are_still_made(self, tmp_path: Path) -> None:
+        creations = _creations(ScriptedProducer(lambda _track, _call: None))
+        request = faulty_record_request(tmp_path, 1)
+        _start(creations, _LOCATOR, request)
+        await creations.join()
+        ready = [part.index for part in request.store.ready_parts()]
+        assert ready == list(range(2, 13))
+
+    async def test_every_index_is_released(self, tmp_path: Path) -> None:
+        creations = _creations(ScriptedProducer(lambda _track, _call: None))
+        _start(creations, _LOCATOR, faulty_record_request(tmp_path, 1, 5))
+        await creations.join()
+        assert creations.locators() == frozenset()
+
+    async def test_the_fault_is_logged_with_album_and_index(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        creations = _creations(ScriptedProducer(lambda _track, _call: None))
+        _start(creations, _LOCATOR, faulty_record_request(tmp_path, 7))
+        with caplog.at_level(logging.ERROR):
+            await creations.join()
+        messages = [
+            r.getMessage() for r in caplog.records if r.levelno == logging.ERROR
+        ]
+        assert any("track 7" in m and _LOCATOR in m for m in messages)
+
+    async def test_a_failed_track_is_also_released_on_a_store_fault(
+        self, tmp_path: Path
+    ) -> None:
+        refuse_all = ScriptedProducer(lambda _t, _c: ProducerBadInputError("refused"))
+        creations = _creations(refuse_all)
+        _start(creations, _LOCATOR, faulty_record_request(tmp_path, *range(1, 13)))
+        await creations.join()
+        assert creations.locators() == frozenset()
+
+
+class TestShutdown:
+    async def test_shutdown_releases_queued_indices(self, tmp_path: Path) -> None:
+        producer = GatedProducer()
+        creations = _creations(producer)
+        _start(creations, _LOCATOR, album_request(tmp_path))
+        await _settle()
+        creations.shutdown()
+        await creations.join()
+        assert creations.locators() == frozenset()
+
+
 class TestIndependence:
     async def test_two_albums_are_made_in_parallel(self, tmp_path: Path) -> None:
         producer = GatedProducer()
         creations = _creations(producer)
-        creations.start("first", album_request(tmp_path / "a"))
-        creations.start("second", album_request(tmp_path / "b"))
+        _start(creations, "first", album_request(tmp_path / "a"))
+        _start(creations, "second", album_request(tmp_path / "b"))
         await _settle()
         in_flight = producer.in_flight
         creations.shutdown()
@@ -146,7 +206,7 @@ class TestIndependence:
     async def test_locators_name_albums_being_made(self, tmp_path: Path) -> None:
         producer = GatedProducer()
         creations = _creations(producer)
-        creations.start(_LOCATOR, album_request(tmp_path))
+        _start(creations, _LOCATOR, album_request(tmp_path))
         held = creations.locators()
         producer.release_all()
         await creations.join()
