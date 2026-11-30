@@ -180,11 +180,7 @@ class MusicTool:
                     prompts=prompts,
                 )
             )
-            # confirm_started adopts the genre and traces only on an applied
-            # outcome, so a rejected/lost-race start leaves the register untouched.
-            self._pref_provider().confirm_started(
-                outcome, style, session.vibe, authored=args.authored
-            )
+            self._pref_provider().confirm_started(outcome, style, session.vibe)
             message = f"♪ {outcome.display(self._marquee.generating(style))}"
         except (ValueError, *DAEMON_ERRORS) as exc:  # malformed prompt or fault
             return MusicFault.of(exc)

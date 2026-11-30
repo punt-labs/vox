@@ -802,7 +802,7 @@ class TestVibeToolMusicHint:
     ) -> None:
         import punt_vox.server as srv
 
-        srv._music_pref.started("flamenco")
+        srv._music_pref.selected("flamenco")
         _install_fake(
             monkeypatch, FakeProgramGateway(status=ProgramStatus.radio(None, None))
         )
@@ -822,7 +822,7 @@ class TestVibeToolMusicHint:
     ) -> None:
         import punt_vox.server as srv
 
-        srv._music_pref.started("techno")
+        srv._music_pref.selected("techno")
         fake = FakeProgramGateway(status=ProgramStatus.radio(None, None))
         _install_fake(monkeypatch, fake)
 
@@ -1199,7 +1199,7 @@ class TestStatusTool:
         """status surfaces the current music style for a client to observe."""
         import punt_vox.server as srv
 
-        srv._music_pref.started("flamenco")
+        srv._music_pref.selected("flamenco")
         result = json.loads(status())
         assert result["style"] == "flamenco"
 
@@ -1407,10 +1407,10 @@ class TestMusicTool:
         request = fake.calls[0].request
         assert request is not None and request.style == "techno"
 
-    def test_on_remembers_style_and_traces(
+    def test_on_traces_and_leaves_the_playing_style(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
-        """music on records the style for the vibe hint and emits a [vibe-trace]."""
+        """music on plays nothing: the vibe-hint style stays; a trace is written."""
         import punt_vox.server as srv
         from punt_vox.vibe_command import MusicPreference
 
@@ -1422,7 +1422,7 @@ class TestMusicTool:
 
         music(mode="on", style="jazz")
 
-        assert srv._music_pref.style == "jazz"
+        assert srv._music_pref.style is None
         lines = (tmp_path / "vibe-trace.log").read_text(encoding="utf-8").splitlines()
         assert any("music on" in line and "style=jazz" in line for line in lines)
 
@@ -1432,7 +1432,7 @@ class TestMusicTool:
         """A rejected start must not adopt the genre nor write a success trace."""
         import punt_vox.server as srv
 
-        srv._music_pref.started("flamenco")
+        srv._music_pref.selected("flamenco")
         _install_fake(monkeypatch, FakeProgramGateway(applied=False))
 
         music(mode="on", style="jazz")
@@ -1464,7 +1464,7 @@ class TestMusicTool:
         """A start that raises leaves the register and writes no success trace."""
         import punt_vox.server as srv
 
-        srv._music_pref.started("flamenco")
+        srv._music_pref.selected("flamenco")
         fake = MagicMock()
         fake.start.side_effect = VoxdConnectionError("not running")
         monkeypatch.setattr(srv, "_program_tools", fake)
@@ -1530,7 +1530,7 @@ class TestMusicTool:
         """music stop clears the style so a later vibe change gets no stale hint."""
         import punt_vox.server as srv
 
-        srv._music_pref.started("flamenco")
+        srv._music_pref.selected("flamenco")
         _install_fake(monkeypatch, FakeProgramGateway())
 
         music(mode="stop")
@@ -1543,7 +1543,7 @@ class TestMusicTool:
         """A rejected stop must not clear the style nor write a success trace."""
         import punt_vox.server as srv
 
-        srv._music_pref.started("flamenco")
+        srv._music_pref.selected("flamenco")
         _install_fake(monkeypatch, FakeProgramGateway(applied=False))
 
         music(mode="stop")
@@ -1615,7 +1615,7 @@ class TestMusicPlayTool:
         """A styled replay makes that style the current genre for the hint."""
         import punt_vox.server as srv
 
-        srv._music_pref.started("flamenco")
+        srv._music_pref.selected("flamenco")
         _install_fake(monkeypatch, FakeProgramGateway())
 
         music_play(style="techno")
@@ -1628,7 +1628,7 @@ class TestMusicPlayTool:
         """A by-name replay absent from the catalog clears the style (no genre)."""
         import punt_vox.server as srv
 
-        srv._music_pref.started("flamenco")
+        srv._music_pref.selected("flamenco")
         _install_fake(monkeypatch, FakeProgramGateway())
 
         music_play(name="deep cuts")
@@ -1662,7 +1662,7 @@ class TestMusicPlayTool:
         """A bare replay-last request has no single style, so the register clears."""
         import punt_vox.server as srv
 
-        srv._music_pref.started("flamenco")
+        srv._music_pref.selected("flamenco")
         catalog = (
             ProgramSummary(
                 id="a3f1c9", style="trance", vibe="calm", format="music", ready=5
@@ -1683,7 +1683,7 @@ class TestMusicPlayTool:
         """A rejected replay must not adopt the style nor write a success trace."""
         import punt_vox.server as srv
 
-        srv._music_pref.started("flamenco")
+        srv._music_pref.selected("flamenco")
         _install_fake(monkeypatch, FakeProgramGateway(applied=False))
 
         music_play(style="techno")
@@ -1782,7 +1782,7 @@ class TestMusicPlayTool:
         """
         import punt_vox.server as srv
 
-        srv._music_pref.started("flamenco")
+        srv._music_pref.selected("flamenco")
         fake = MagicMock()
         fake.select.return_value = CommandOutcome.ok("")
         fake.catalog.side_effect = VoxdConnectionError("not running")
@@ -1801,7 +1801,7 @@ class TestMusicPlayTool:
         """An id replay whose genre lookup failed must not re-pool the old genre."""
         import punt_vox.server as srv
 
-        srv._music_pref.started("flamenco")
+        srv._music_pref.selected("flamenco")
         fake = FakeProgramGateway(
             status=ProgramStatus.radio(None, None), catalog_error="catalog down"
         )

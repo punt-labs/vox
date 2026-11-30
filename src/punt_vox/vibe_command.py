@@ -44,10 +44,9 @@ class MusicPreference:
     """The genre the agent last set music to -- the style the re-pool hint names.
 
     A session register held apart from the vibe cluster so a stale style never
-    names the wrong genre: every playback change updates it. A start adopts a
-    named style (or keeps the current one, matching the daemon's style-persist);
-    a replay adopts the selection's style (or clears for a style-less union
-    radio); a stop clears it.
+    names the wrong genre: every playback change updates it. A replay adopts
+    the selection's style (or clears for a style-less union radio) and a stop
+    clears it; starting a creation plays nothing and leaves it alone.
     """
 
     __slots__ = ("_style", "_trace")
@@ -67,11 +66,6 @@ class MusicPreference:
         """Return the current music style, or ``None`` when off or style-less."""
         return self._style
 
-    def started(self, style: str | None) -> None:
-        """Record a ``music on``: adopt *style*, or keep the current one if omitted."""
-        if style is not None:
-            self._style = style
-
     def selected(self, style: str | None) -> None:
         """Record a ``music play``: adopt the selection's style, else clear it."""
         self._style = style
@@ -81,25 +75,17 @@ class MusicPreference:
         self._style = None
 
     def confirm_started(
-        self,
-        outcome: CommandOutcome,
-        style: str | None,
-        vibe: str | None,
-        *,
-        authored: bool,
+        self, outcome: CommandOutcome, style: str | None, vibe: str | None
     ) -> None:
-        """Adopt *style* and log the proof only when the daemon applied the start.
+        """Log an applied creation; the playing style is left as it is.
 
-        The register and its trace turn solely on ``outcome.applied``, so a
-        rejected/lost-race start leaves the genre untouched and never claims a
-        false re-pool -- the one place that decision lives.
+        ``music on`` starts a creation and plays nothing, so the genre that
+        plays -- the one a re-pool hint names -- does not change. Only ``play``
+        and ``stop`` move the register; the trace names the style still
+        playing so the log shows the hint's genre did not move.
         """
-        if not outcome.applied:
-            return
-        self.started(style)
-        # Name the EFFECTIVE style: persisted when the arg was omitted.
-        prompts = "authored" if authored else "fallback"
-        self._record("music on", style=self._style, vibe=vibe, prompts=prompts)
+        if outcome.applied:
+            self._record("music on", style=style, vibe=vibe, playing=self._style)
 
     def confirm_selected(
         self, outcome: CommandOutcome, request: SelectionRequest, catalog: CatalogRead
@@ -133,7 +119,7 @@ class MusicPreference:
         """Clear the style and log the proof only when the daemon applied the stop."""
         if not outcome.applied:
             return
-        self.stopped()
+        self._style = None
         self._trace.record("music off")
 
 
@@ -194,9 +180,9 @@ class VibeCommand:
         try:
             updates = change.resolve()
         except ValueError:
-            return _error(f"Invalid mode '{mode}'. Use auto/manual/off.")
+            return self._error(f"Invalid mode '{mode}'. Use auto/manual/off.")
         if not updates:
-            return _error("Provide at least one of: mood, tags, mode.")
+            return self._error("Provide at least one of: mood, tags, mode.")
         # A rejected value (mood or tags carrying a newline or double-quote) and
         # a filesystem fault both come back as an error envelope.  The session
         # changes only once the files have, so the two agree after either.
@@ -237,7 +223,7 @@ class VibeCommand:
             self._trace.record(f"vibe set: status unavailable, no hint: {exc}")
             return None
 
-
-def _error(message: str) -> str:
-    """Return a JSON error string."""
-    return json.dumps({"error": message})
+    @staticmethod
+    def _error(message: str) -> str:
+        """Return the JSON error reply."""
+        return json.dumps({"error": message})

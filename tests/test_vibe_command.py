@@ -53,16 +53,6 @@ class TestMusicPreference:
     def test_defaults_to_no_style(self) -> None:
         assert MusicPreference().style is None
 
-    def test_started_adopts_named_style(self) -> None:
-        pref = MusicPreference()
-        pref.started("flamenco")
-        assert pref.style == "flamenco"
-
-    def test_started_without_style_keeps_current(self) -> None:
-        pref = MusicPreference("flamenco")
-        pref.started(None)
-        assert pref.style == "flamenco"
-
     def test_selected_adopts_style(self) -> None:
         pref = MusicPreference("flamenco")
         pref.selected("techno")
@@ -78,30 +68,36 @@ class TestMusicPreference:
         pref.stopped()
         assert pref.style is None
 
-    def test_confirm_started_trace_names_persisted_style_when_omitted(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        # music(on) may omit style so the daemon keeps the playing genre. The
-        # trace must name that EFFECTIVE, persisted style -- never "-" -- or the
-        # re-pool proof would claim no genre is in effect when one plainly is.
-        log = _redirect_trace(monkeypatch, tmp_path)
-        pref = MusicPreference("flamenco")
-
-        pref.confirm_started(CommandOutcome.ok(""), None, "relaxing", authored=True)
-
-        lines = _lines(log)
-        assert any("music on style=flamenco" in line for line in lines)
-        assert all("style=-" not in line for line in lines)
-
-    def test_confirm_started_trace_names_explicit_style(
+    def test_confirm_started_trace_names_the_created_style(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         log = _redirect_trace(monkeypatch, tmp_path)
         pref = MusicPreference("flamenco")
 
-        pref.confirm_started(CommandOutcome.ok(""), "techno", "wired", authored=False)
+        pref.confirm_started(CommandOutcome.ok(""), "techno", "wired")
 
         assert any("music on style=techno" in line for line in _lines(log))
+
+    def test_a_refused_start_is_not_traced(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        log = _redirect_trace(monkeypatch, tmp_path)
+        pref = MusicPreference("flamenco")
+
+        pref.confirm_started(CommandOutcome.rejected("no"), "techno", "wired")
+
+        assert all("music on" not in line for line in _lines(log))
+
+    def test_a_started_creation_keeps_the_playing_style(self) -> None:
+        # ``music on`` plays nothing, so the genre that plays is unchanged.
+        pref = MusicPreference("flamenco")
+        pref.confirm_started(CommandOutcome.ok(""), "techno", "wired")
+        assert pref.style == "flamenco"
+
+    def test_a_started_creation_sets_no_style_when_nothing_plays(self) -> None:
+        pref = MusicPreference()
+        pref.confirm_started(CommandOutcome.ok(""), "techno", "wired")
+        assert pref.style is None
 
     def test_confirm_selected_lookup_failure_traces_an_unknown_style(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
