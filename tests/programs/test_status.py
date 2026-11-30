@@ -26,6 +26,11 @@ def test_is_playing_is_the_audible_gate() -> None:
     assert (ProgramStatus.idle().is_playing, _playing().is_playing) == (False, True)
 
 
+def test_a_selection_with_no_track_playing_is_not_playing() -> None:
+    # An emptied selection keeps its name and mode, but no track plays.
+    assert ProgramStatus.radio(ProgramName("radio"), None).is_playing is False
+
+
 def test_status_carries_nothing_of_creation() -> None:
     record = _playing().to_dict()
     assert {"generation", "failed_parts"}.isdisjoint(record)

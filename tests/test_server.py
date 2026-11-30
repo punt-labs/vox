@@ -804,7 +804,8 @@ class TestVibeToolMusicHint:
 
         srv._music_pref.selected("flamenco")
         _install_fake(
-            monkeypatch, FakeProgramGateway(status=ProgramStatus.radio(None, None))
+            monkeypatch,
+            FakeProgramGateway(status=ProgramStatus.radio(None, NowPlaying(1, 1))),
         )
 
         result = json.loads(vibe(mood="relaxing", mode="manual"))
@@ -823,7 +824,7 @@ class TestVibeToolMusicHint:
         import punt_vox.server as srv
 
         srv._music_pref.selected("techno")
-        fake = FakeProgramGateway(status=ProgramStatus.radio(None, None))
+        fake = FakeProgramGateway(status=ProgramStatus.radio(None, NowPlaying(1, 1)))
         _install_fake(monkeypatch, fake)
 
         vibe(mood="wired", mode="manual")
@@ -1819,7 +1820,8 @@ class TestMusicPlayTool:
 
         srv._music_pref.selected("flamenco")
         fake = FakeProgramGateway(
-            status=ProgramStatus.radio(None, None), catalog_error="catalog down"
+            status=ProgramStatus.radio(None, NowPlaying(1, 1)),
+            catalog_error="catalog down",
         )
         _install_fake(monkeypatch, fake)
 

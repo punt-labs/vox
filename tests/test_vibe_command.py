@@ -17,12 +17,15 @@ from punt_vox.types_programs.control import (
     ProgramSummary,
     SelectionRequest,
 )
+from punt_vox.types_programs.identifiers import ProgramName
+from punt_vox.types_programs.playback_fault import PlaybackFault, PlaybackFaultKind
 from punt_vox.types_programs.status import ProgramStatus
+from punt_vox.types_programs.status_views import NowPlaying
 from punt_vox.vibe_command import MusicPreference, VibeCommand
 
 
 def _playing() -> ProgramStatus:
-    return ProgramStatus.radio(None, None)
+    return ProgramStatus.radio(None, NowPlaying(1, 1))
 
 
 def _redirect_trace(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
@@ -134,6 +137,22 @@ class TestVibeCommand:
         assert result["music_hint"].startswith('Music is playing (style="flamenco")')
         assert result["music"] == {"playing": True, "style": "flamenco"}
         assert result["vibe"]["vibe"] == "relaxing"
+
+    def test_no_hint_when_the_selection_emptied(self, tmp_path: Path) -> None:
+        # The playing album's tracks are gone: status keeps the name and mode,
+        # but nothing plays, so no hint may claim music is playing.
+        fault = PlaybackFault.process_level(
+            "no finished tracks are left to play", PlaybackFaultKind.NOTHING_TO_PLAY
+        )
+        stopped = ProgramStatus.radio(ProgramName("radio"), None, fault)
+        gateway = FakeProgramGateway(status=stopped)
+
+        command = VibeCommand(
+            SessionConfig(), gateway, tmp_path, MusicPreference("flamenco")
+        )
+        result = json.loads(command.apply("relaxing", None, "manual"))
+
+        assert "music_hint" not in result
 
     def test_no_hint_when_music_off(self, tmp_path: Path) -> None:
         gateway = FakeProgramGateway(status=ProgramStatus.idle())

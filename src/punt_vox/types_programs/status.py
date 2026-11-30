@@ -73,8 +73,12 @@ class ProgramStatus:
 
     @property
     def is_playing(self) -> bool:
-        """Return whether a Part is audibly playing (the single audible gate)."""
-        return self.mode is Mode.PLAYING
+        """Return whether a Part is playing (the single audible gate).
+
+        A selection whose tracks are gone keeps its name and mode with no part
+        under the cursor; that is not playing.
+        """
+        return self.mode is Mode.PLAYING and self.now_playing is not None
 
     def summary(self) -> str:
         """Return the human render of this status: one headline line.

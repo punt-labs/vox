@@ -1,4 +1,4 @@
-"""Tests for the read-only music re-pool hint (src/punt_vox/music_hint.py)."""
+"""Tests for the read-only music hint a vibe change returns (music_hint.py)."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from punt_vox.server_music_tool import MusicTool
 from punt_vox.types_programs.format import Format
 from punt_vox.types_programs.mode import Mode
 from punt_vox.types_programs.status import ProgramStatus
+from punt_vox.types_programs.status_views import NowPlaying
 
 
 def _status(mode: Mode) -> ProgramStatus:
@@ -18,8 +19,8 @@ def _status(mode: Mode) -> ProgramStatus:
 
 
 def _playing() -> ProgramStatus:
-    """Return a status whose Program is genuinely playing."""
-    return ProgramStatus.radio(None, None)
+    """Return a status with a track playing."""
+    return ProgramStatus.radio(None, NowPlaying(1, 1))
 
 
 def _off() -> ProgramStatus:
@@ -37,8 +38,13 @@ class TestMusicHint:
         assert MusicHint.for_status(_status(Mode.OFF), "relaxing", "flamenco") is None
 
     def test_hint_when_audible(self) -> None:
-        hint = MusicHint.for_status(_status(Mode.PLAYING), "relaxing", "flamenco")
+        hint = MusicHint.for_status(_playing(), "relaxing", "flamenco")
         assert hint is not None
+
+    def test_no_hint_when_the_mode_plays_but_no_track_does(self) -> None:
+        assert (
+            MusicHint.for_status(_status(Mode.PLAYING), "relaxing", "flamenco") is None
+        )
 
     def test_directive_creates_and_never_switches(self) -> None:
         # A mood change is a new creation; the current album keeps playing.
