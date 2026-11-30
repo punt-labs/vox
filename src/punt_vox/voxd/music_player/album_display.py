@@ -13,8 +13,8 @@ the full catalog. ``AlbumDisplay`` needs only the single album; ``AlbumNames``
 needs them all.
 
 The track count is *held*, not fetched. ``genre`` and ``id`` read durable metadata
-that is fixed at creation, but an album's Parts grow on disk as the background
-fill lands, so the count has to be read live -- and a live read belongs at the
+that is fixed at creation, but an album's Parts grow on disk as a creation
+records each track, so the count has to be read live -- and a live read belongs at the
 player's seam, not inside a render. :meth:`AlbumDisplay.read` is that read;
 :class:`~punt_vox.voxd.music_player.track_count_cache.TrackCountCache` is where
 it happens, off the hot path via ``asyncio.to_thread``, never inline in a

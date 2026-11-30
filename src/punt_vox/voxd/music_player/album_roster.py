@@ -2,7 +2,7 @@
 
 This is the one seam where the scene consumes the per-album track count, and
 the point of it is that it does NOT touch disk. An album's Parts are a *disk
-read* -- the background fill grows the on-disk manifest long after the catalog
+read* -- a creation grows the on-disk manifest long after the catalog
 registers the album, so the creation-time snapshot reports zero for the
 album's whole life -- but reading them live, inline, on every projection would
 put a stat, a read, and a JSON parse per album into a render that runs on the

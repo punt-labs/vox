@@ -1,11 +1,12 @@
 """The per-format generation seam: author one spec into one ready Part.
 
-``Producer`` is the boundary between the format-general fill orchestration and
-the format-specific generation call (ElevenLabs music, later dialogue and
-narration). It raises one of two error types so the fill loop routes cleanly to
-the right Program transition: a permanent error (bad prompt / ToS / missing key)
-becomes ``ProducerBadInputError``; a transient one (429 / quota / 5xx / timeout)
-becomes ``ProducerTransientError``.
+``Producer`` is the boundary between a creation's attempts at a track and the
+format-specific generation call (ElevenLabs music, later dialogue and
+narration). It raises one of two error types so the attempts decide cleanly: a
+permanent error (bad prompt / ToS / missing key) becomes
+``ProducerBadInputError`` and fails the track at once; a transient one (429 /
+quota / 5xx / timeout) becomes ``ProducerTransientError`` and is tried again,
+up to the attempt limit.
 """
 
 from __future__ import annotations

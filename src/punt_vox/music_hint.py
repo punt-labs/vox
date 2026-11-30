@@ -39,13 +39,13 @@ class MusicHint:
     ) -> Self | None:
         """Return a hint only when *status* is audible and *style* is known.
 
-        A hint fires solely for the two playing modes with a known genre. Off,
-        generating, retrying, and failed are NOT playing -- a re-pool directive
-        would be a lie there. An unknown *style* (``None``) also returns ``None``:
-        with no genre to name, a re-pool cannot preserve it, and following the
-        hint would silently switch to the default genre. Both are the documented
-        "nothing to re-pool" contract. A cleared mood (``/vibe auto``/``off``)
-        still hints while a Program plays with a known style.
+        A hint fires solely while music plays with a known genre. Idle is not
+        playing, so an album for the new mood would be a surprise there. An
+        unknown *style* (``None``) also returns ``None``: with no genre to name,
+        a new album cannot keep it, and following the hint would silently
+        switch to the default genre. Both are the documented "no hint"
+        contract. A cleared mood (``/vibe auto``/``off``) still hints while
+        music plays with a known style.
         """
         if not status.is_playing or style is None:
             return None
@@ -53,7 +53,7 @@ class MusicHint:
 
     @property
     def style(self) -> str:
-        """Return the known style being re-pooled."""
+        """Return the known style the new album keeps."""
         return self._style
 
     @property

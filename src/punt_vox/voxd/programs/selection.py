@@ -1,14 +1,12 @@
 """The ordered ``Selection`` of ready Parts and the album-tagged ``SelectedPart``.
 
-A ``Selection`` is the consume-only replay target: an ordered tuple of ready
-Parts drawn from one or more albums (the Z ``Selection == power PART``, refined
-to an ordered tuple for deterministic rotation). Each :class:`SelectedPart` carries an
-*opaque locator* -- the album's directory-name string, never a live ``Path``, so
-this module imports no ``pathlib``; the store dereferences the
-locator to a directory. A union of two albums whose files both count ``001.mp3``
-stays distinct because each part's :attr:`SelectedPart.playable` identity is
-namespaced by its locator -- faithful to the Z Selection as a set of distinct
-Parts.
+A ``Selection`` is what playback plays: the ready Parts of one or more
+albums, read in order at every pick. Each :class:`SelectedPart` carries an
+*opaque locator* -- the album's directory-name string, never a live ``Path``,
+so this module imports no ``pathlib``; the store dereferences the locator to a
+directory. A union of two albums whose files both count ``001.mp3`` stays
+distinct because each part's :attr:`SelectedPart.playable` identity is
+namespaced by its locator, so no two members of a selection are the same Part.
 """
 
 from __future__ import annotations
@@ -35,8 +33,7 @@ class SelectedPart:
     ``locator`` is the album's directory-name string (the persistence seam
     resolves it to a ``Path``). :attr:`playable` is a selection-unique Part whose
     identity is namespaced ``<locator>/<file>`` so two albums that both hold
-    ``001.mp3`` contribute distinct members to a union -- the refinement that
-    realises the Z Selection's set-of-distinct-Parts semantics.
+    ``001.mp3`` contribute distinct members to a union.
     """
 
     part: Part

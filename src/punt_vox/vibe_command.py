@@ -1,4 +1,4 @@
-"""Apply a vibe change and, while music plays, hint the agent to re-pool it.
+"""Apply a vibe change and, while music plays, hint at an album for the mood.
 
 The ``vibe`` MCP tool is a thin adapter over :class:`VibeCommand`. The command
 mutates the session, persists the change to config, and -- reading the daemon's
@@ -41,7 +41,7 @@ _DAEMON_ERRORS = (VoxdConnectionError, VoxdProtocolError, WebSocketException, OS
 
 @final
 class MusicPreference:
-    """The genre the agent last set music to -- the style the re-pool hint names.
+    """The genre playing now -- the style the vibe hint names.
 
     A session register held apart from the vibe cluster so a stale style never
     names the wrong genre: every playback change updates it. A replay adopts
@@ -80,7 +80,7 @@ class MusicPreference:
         """Log an applied creation; the playing style is left as it is.
 
         ``music on`` starts a creation and plays nothing, so the genre that
-        plays -- the one a re-pool hint names -- does not change. Only ``play``
+        plays -- the one a vibe hint names -- does not change. Only ``play``
         and ``stop`` move the register; the trace names the style still
         playing so the log shows the hint's genre did not move.
         """
@@ -94,7 +94,7 @@ class MusicPreference:
 
         *request* reads *catalog* only when it does not name its own style. A
         lookup fault clears the style -- another album may now be playing, and an
-        unknown genre must suppress the re-pool hint rather than name a stale one
+        unknown genre must suppress the vibe hint rather than name a stale one
         -- traces ``style=unknown``, and re-raises so the caller can report that
         no hint will follow without failing a replay the daemon already applied.
         """

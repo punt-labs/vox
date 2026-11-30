@@ -36,7 +36,8 @@ _PLAYLIST_MAX_MS: Final = 210_000
 
 # The provider's transport faults -- worth a retry. Not every OSError: a local
 # PermissionError or a full disk is no network blip, and retrying it as one
-# would hide it; it escapes to the fill loop's unexpected path instead.
+# would hide it; it escapes to the track attempts' unexpected path instead,
+# which records the track failed with its reason.
 _TRANSIENT_ERRORS: Final = (ProviderTransportError, TimeoutError)
 
 # Every provider failure ``produce`` maps; anything else escapes unclassified.
@@ -52,8 +53,8 @@ class LengthPolicy:
     """Sample a realistic, slightly-randomized Part length in milliseconds.
 
     Draws a uniform length in the closed range ``[min_ms, max_ms]``; the
-    playlist default is 90--210s. Replaces the hard-wired 120s so a pool of
-    tracks varies in length rather than being uniform.
+    playlist default is 90--210s, so an album's tracks vary in length rather
+    than being uniform.
     """
 
     __slots__ = ("_max_ms", "_min_ms")
@@ -131,7 +132,7 @@ class MusicProducer:
     def _classify(
         cls, exc: Exception
     ) -> ProducerBadInputError | ProducerTransientError:
-        """Route a generation failure to the Producer error the fill loop expects."""
+        """Route a generation failure to the Producer error the attempts expect."""
         if cls._is_permanent(exc):
             return ProducerBadInputError(str(exc))
         return ProducerTransientError(str(exc))

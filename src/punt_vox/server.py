@@ -362,8 +362,8 @@ class SessionConfig:
 # Module-level singleton; initialized in run_server().
 _session: SessionConfig = SessionConfig()
 
-# The genre the agent last set music to. The music tools keep it current on every
-# playback change so the vibe re-pool hint never names a stale style (the daemon
+# The genre playing now. The music tools keep it current on every playback
+# change (play, stop) so the vibe hint never names a stale style (the daemon
 # status deliberately omits subject data). Session-scoped, held apart from the
 # vibe cluster so SessionConfig stays cohesive.
 _music_pref: MusicPreference = MusicPreference()

@@ -111,8 +111,8 @@ class AlbumManifest:
         """Return the ready Part whose intrinsic index matches ``ref``, else raise.
 
         Matches on the intrinsic manifest index, never list position:
-        with a gap from a permanent fill failure (ready indices 1, 2, 4),
-        ``playlist:4`` finds the index-4 Part, not the fourth pool slot.
+        with a gap from a failed track (ready indices 1, 2, 4),
+        ``playlist:4`` finds the index-4 Part, not the third ready one.
 
         Raises:
             ValueError: If the requested part does not exist in the manifest.

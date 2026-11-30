@@ -78,7 +78,7 @@ class AlbumListReader:
 
     @staticmethod
     def _row(album: Album) -> AlbumListRow:
-        """Count Parts from the live manifest; fill can add them after startup."""
+        """Count Parts from the live manifest; a creation adds them after startup."""
         manifest = album.read()
         tags = manifest.tags
         # Entries are in index order, so the last failure is the highest index.
