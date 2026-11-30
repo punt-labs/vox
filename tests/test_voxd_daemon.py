@@ -221,7 +221,7 @@ async def test_lifespan_creation_starts_no_playback(tmp_path: Path) -> None:
         started_playing = await _wait_for_mode(daemon, Mode.PLAYING)
         creating = service.active_backing_locators()
 
-    assert (len(made), started_playing, len(creating)) == (12, False, 1)
+    assert (len(made.indices), started_playing, len(creating)) == (12, False, 1)
 
 
 async def test_daemon_shutdown_logs_failed_jobs_and_still_releases_resources(

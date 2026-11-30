@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.voxd.programs.album_binder import AlbumBinder
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
-from punt_vox.voxd.programs.creation import AlbumRequest
+from punt_vox.voxd.programs.creation import AlbumRequest, CreationStart
 
 if TYPE_CHECKING:
     from punt_vox.types_programs.prompts import PromptSet
@@ -52,10 +52,11 @@ class AlbumCreator:
         vibe: str | None,
         name: str | None,
         prompts: PromptSet | None,
-    ) -> tuple[int, ...]:
+    ) -> CreationStart:
         """Bind or mint the album and start making its missing tracks.
 
-        Returns the indices being made, at once: no track is waited for.
+        Returns the indices being made -- or why there are none -- at once:
+        no track is waited for.
         Resolution is the catalog's: ``--name`` resumes the named album (or
         mints an auto-suffixed one), else the newest album matching the
         ``(style, vibe)`` tags and the prompt fingerprint resumes, and a
@@ -78,7 +79,9 @@ class AlbumCreator:
         album = self._binder.bind(clean_style, clean_vibe, name, fingerprint)
         store = self._store.open(album.locator)
         request = AlbumRequest(store=store, tags=album.manifest.tags, prompts=prompts)
-        return self._creations.start(album.locator, request, parts_at_once)
+        indices = self._creations.start(album.locator, request, parts_at_once)
+        held = album.locator in self._creations.locators()
+        return CreationStart.of(store.manifest(), indices, held=held)
 
     def locators(self) -> frozenset[str]:
         """Return the albums a creation is writing into right now."""

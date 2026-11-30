@@ -2208,6 +2208,23 @@ class TestVoxClientSyncFrameDispatch:
         assert frame["base_prompt"] == "lofi base"
         assert frame["variations"] == ["v1", "v2"]
 
+    def test_program_on_reads_the_started_indices(self) -> None:
+        outcome, _ = self._run(
+            lambda s: s.program_on(),
+            [{"type": "program_on", "applied": True, "message": "", "started": [1, 2]}],
+        )
+        assert outcome.started == (1, 2)
+
+    def test_program_on_reads_a_start_that_made_nothing(self) -> None:
+        reply = {
+            "type": "program_on",
+            "applied": False,
+            "message": "no tracks to make: mix has 12 finished and 0 failed tracks",
+            "started": [],
+        }
+        outcome, _ = self._run(lambda s: s.program_on(), [reply])
+        assert (outcome.applied, outcome.started) == (False, ())
+
     def test_program_on_omits_absent_kwargs_from_the_wire(self) -> None:
         # program_on with no args must send only ``type`` and ``id``.
         # A default of None on any of the four kwargs that leaked

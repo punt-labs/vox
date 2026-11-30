@@ -145,11 +145,14 @@ class CommandOutcome:
 
     Queued commands receive a bare acknowledgement at enqueue, before the
     single writer applies them. A synchronous no-op reports
-    ``applied=False`` and a reason in the command reply.
+    ``applied=False`` and a reason in the command reply. ``music on`` also
+    carries the track indices its creation started.
     """
 
     applied: bool
     message: str
+    # None: not a creation command; () is a creation that started nothing.
+    started: tuple[int, ...] | None = None
 
     @classmethod
     def ok(cls, message: str) -> Self:
@@ -164,6 +167,13 @@ class CommandOutcome:
     def display(self, applied_default: str) -> str:
         """Return the daemon's reason, or ``applied_default`` when it is silent."""
         return self.message or applied_default
+
+    def to_dict(self) -> dict[str, object]:
+        """Return the wire form; ``started`` only for a creation command."""
+        record: dict[str, object] = {"applied": self.applied, "message": self.message}
+        if self.started is not None:
+            record["started"] = list(self.started)
+        return record
 
 
 @final

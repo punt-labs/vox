@@ -23,12 +23,14 @@ from punt_vox.voxd.programs.catalog import Album
 from punt_vox.voxd.programs.command_handler import ProgramCommandHandler
 from punt_vox.voxd.programs.list_handler import ListHandler
 from punt_vox.voxd.programs.on_handler import OnHandler
+from punt_vox.voxd.programs.producer import ProducerBadInputError
 from punt_vox.voxd.programs.select_handler import SelectHandler
 from punt_vox.voxd.programs.status_handler import StatusHandler
 from punt_vox.voxd.programs.stop_handler import StopHandler
 from punt_vox.voxd.programs.transport_handler import TransportHandler
 
 from .conftest import QuietProducer, make_creations, make_service, seed_album
+from .creation_fakes import GatedProducer, ScriptedProducer
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -100,8 +102,38 @@ class TestMutatingHandlers:
         reply = await _reply(OnHandler(service), msg)
         creating = service.active_backing_locators()
         await creations.join()
-        assert reply == {"type": "program_on", "id": "1"}
+        assert reply["started"] == list(range(1, 13))
         assert len(creating) == 1
+
+    async def test_on_with_nothing_to_make_says_so(self, tmp_path: Path) -> None:
+        creations = make_creations(QuietProducer())
+        service = make_service(tmp_path / "programs", creations)
+        msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
+        await _reply(OnHandler(service), msg)
+        await creations.join()
+        reply = await _reply(OnHandler(service), {**msg, "id": "2"})
+        assert (reply["applied"], reply["started"]) == (False, [])
+        assert str(reply["message"]).startswith("no tracks to make")
+
+    async def test_on_names_failed_tracks_as_the_reason(self, tmp_path: Path) -> None:
+        refuse = ScriptedProducer(lambda _t, _c: ProducerBadInputError("bad_prompt"))
+        creations = make_creations(refuse)
+        service = make_service(tmp_path / "programs", creations)
+        msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
+        await _reply(OnHandler(service), msg)
+        await creations.join()
+        reply = await _reply(OnHandler(service), {**msg, "id": "2"})
+        assert "12 failed" in str(reply["message"])
+
+    async def test_on_while_a_creation_runs_says_so(self, tmp_path: Path) -> None:
+        creations = make_creations(GatedProducer())
+        service = make_service(tmp_path / "programs", creations)
+        msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
+        await _reply(OnHandler(service), msg)
+        reply = await _reply(OnHandler(service), {**msg, "id": "2"})
+        creations.shutdown()
+        await creations.join()
+        assert "already being made" in str(reply["message"])
 
     async def test_on_starts_no_playback(self, tmp_path: Path) -> None:
         creations = make_creations(QuietProducer())

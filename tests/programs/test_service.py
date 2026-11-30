@@ -99,10 +99,8 @@ class TestCreate:
 
     async def test_create_returns_the_indices_at_once(self, tmp_path: Path) -> None:
         async with _running(tmp_path, GatedProducer()) as (service, _):
-            indices = service.create(
-                style="techno", vibe="calm", name=None, prompts=_ONE
-            )
-            assert indices == tuple(range(1, _POOL_SIZE + 1))
+            start = service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            assert start.indices == tuple(range(1, _POOL_SIZE + 1))
 
     async def test_create_does_not_start_playback(self, tmp_path: Path) -> None:
         async with _running(tmp_path) as (service, creations):
@@ -206,7 +204,7 @@ class TestResumeVsMint:
         async with _running(tmp_path, GatedProducer()) as (service, _):
             service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
             again = service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
-            assert again == ()
+            assert again.indices == ()
 
     async def test_differing_fingerprint_mints_fresh(self, tmp_path: Path) -> None:
         # A (style, vibe) hit with a different prompt-set mints fresh.
@@ -269,7 +267,7 @@ class TestResumeVsMint:
                 prompts=PromptSet(base="alpha", variations=()),
             )
             assert len(service.catalog_albums()) == 1  # same fingerprint -> resumed
-        assert made == tuple(range(3, _POOL_SIZE + 1))  # only the missing tracks
+        assert made.indices == tuple(range(3, _POOL_SIZE + 1))  # only the missing
 
     async def test_named_full_album_resumes_regardless_of_fingerprint(
         self, tmp_path: Path
@@ -287,7 +285,12 @@ class TestResumeVsMint:
                 prompts=PromptSet(base="beta", variations=()),
             )
             albums = service.catalog_albums()
-        assert (made, len(albums), albums[0].manifest.tags.name) == ((), 1, "mix")
+        assert (made.indices, len(albums), albums[0].manifest.tags.name) == (
+            (),
+            1,
+            "mix",
+        )
+        assert made.reason.startswith("mix has 12 finished and 0 failed")
 
 
 class TestFinishedAlbumLiveReads:

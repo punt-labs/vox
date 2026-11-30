@@ -797,7 +797,18 @@ class VoxClient:
             obj = JsonObject.coerce(resp, "command")
             applied = obj.opt_bool("applied") is not False
             message = obj.opt_str("message") or ("" if applied else "command rejected")
-            return CommandOutcome(applied=applied, message=message)
+            started = VoxClient._started(obj) if "started" in resp else None
+            return CommandOutcome(applied=applied, message=message, started=started)
+
+    @staticmethod
+    def _started(obj: JsonObject) -> tuple[int, ...]:
+        """Read the track indices a ``program_on`` creation started."""
+        raw = obj.require_list("started")
+        ints = tuple(i for i in raw if isinstance(i, int) and not isinstance(i, bool))
+        if len(ints) != len(raw):
+            msg = "command: field 'started' must be a list of integers"
+            raise ValueError(msg)
+        return ints
 
     @staticmethod
     def _summary(obj: JsonObject) -> ProgramSummary:

@@ -22,6 +22,7 @@ from _program_fakes import FakeProgramGateway
 from typer.testing import CliRunner
 from websockets.exceptions import WebSocketException
 
+from punt_vox import music_control_verb as control
 from punt_vox.cli_io import OutputFlags
 from punt_vox.cli_music import MusicCli
 from punt_vox.output_formatter import OutputFormatter
@@ -367,10 +368,44 @@ def test_on_pipes_the_authored_pool_into_the_start_request(
     assert request.style == "trance"
 
 
-def test_on_with_empty_stdin_falls_back_to_none(
+def test_on_reports_the_started_tracks_in_json(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """No pipe (empty stdin) sends prompts=None -- the daemon's literal fallback."""
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    cli, formatter = _cli(FakeProgramGateway(started=(1, 2, 3)))
+
+    cli.on()
+
+    payload, _ = _emitted(formatter)
+    assert payload == {
+        "music": "on",
+        "applied": True,
+        "message": control.ON.phrase,
+        "started": [1, 2, 3],
+    }
+
+
+def test_on_says_no_tracks_to_make_with_the_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    reason = "no tracks to make: mix has 10 finished and 2 failed tracks"
+    cli, formatter = _cli(FakeProgramGateway(applied=False, reason=reason, started=()))
+
+    cli.on()
+
+    _, text = _emitted(formatter)
+    assert text == reason
+
+
+def test_on_success_line_says_nothing_plays_yet() -> None:
+    assert "list" in control.ON.phrase
+
+
+def test_on_with_empty_stdin_sends_no_prompts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No pipe (empty stdin) sends prompts=None; the daemon refuses it."""
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
     fake = FakeProgramGateway()
 

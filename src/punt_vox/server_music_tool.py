@@ -184,7 +184,7 @@ class MusicTool:
             message = f"♪ {outcome.display(self._marquee.generating(style))}"
         except (ValueError, *DAEMON_ERRORS) as exc:  # malformed prompt or fault
             return MusicFault.of(exc)
-        return json.dumps({"message": message, "applied": outcome.applied})
+        return json.dumps({**outcome.to_dict(), "message": message})
 
     def _stop(self, _args: MusicArgs) -> str:
         """Halt the active Program; clear the style register."""

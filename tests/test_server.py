@@ -1407,6 +1407,22 @@ class TestMusicTool:
         request = fake.calls[0].request
         assert request is not None and request.style == "techno"
 
+    def test_on_reports_the_started_tracks(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _install_fake(monkeypatch, FakeProgramGateway(started=(1, 2, 3)))
+        result = json.loads(music(mode="on", style="techno"))
+        assert result["started"] == [1, 2, 3]
+
+    def test_on_with_nothing_to_make_says_why(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        reason = "no tracks to make: mix has 10 finished and 2 failed tracks"
+        fake = FakeProgramGateway(applied=False, reason=reason, started=())
+        _install_fake(monkeypatch, fake)
+        result = json.loads(music(mode="on", style="techno"))
+        assert (result["applied"], result["message"]) == (False, f"♪ {reason}")
+
     def test_on_traces_and_leaves_the_playing_style(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:

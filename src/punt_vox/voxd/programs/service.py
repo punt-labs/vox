@@ -45,7 +45,7 @@ if TYPE_CHECKING:
 
     from punt_vox.types_programs.prompts import PromptSet
     from punt_vox.voxd.programs.album_id import AlbumId
-    from punt_vox.voxd.programs.creation import Creations
+    from punt_vox.voxd.programs.creation import Creations, CreationStart
     from punt_vox.voxd.programs.part import Part
     from punt_vox.voxd.programs.sleeper import Sleeper
     from punt_vox.voxd.programs.store import ProgramStore
@@ -218,10 +218,11 @@ class ProgramService:
         vibe: str | None,
         name: str | None,
         prompts: PromptSet | None,
-    ) -> tuple[int, ...]:
+    ) -> CreationStart:
         """Bind or mint the album and start making its missing tracks.
 
-        Returns the indices being made, at once: no track is waited for.
+        Returns the indices being made, or why there are none, at once: no
+        track is waited for.
         Nothing that plays is stopped, switched or started -- the agent plays
         the album once a track is finished. :class:`AlbumCreator` holds the
         resume-or-mint rules.
