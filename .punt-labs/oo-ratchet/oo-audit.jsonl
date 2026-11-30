@@ -3886,3 +3886,6 @@
 {"ts":"2026-11-30T05:14:28Z","commit":"f5f13bb","source":null,"files_scored":651,"files_improved":0,"files_regressed":1,"verdict":"fail","deltas":{},"removed":[]}
 {"ts":"2026-11-30T05:14:31Z","commit":"f5f13bb","source":null,"files_scored":651,"files_improved":0,"files_regressed":1,"verdict":"relaxed","reason":"is_playing requires a part under the cursor, not only the playing mode","deltas":{"src/punt_vox/types_programs/status.py":{"avg_complexity":[2.11,2.22]}},"removed":[]}
 {"ts":"2026-11-30T05:14:32Z","commit":"f5f13bb","source":null,"files_scored":651,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{},"removed":[]}
+{"ts":"2026-11-30T05:15:32Z","commit":"30601bd","source":null,"files_scored":651,"files_improved":0,"files_regressed":1,"verdict":"fail","deltas":{},"removed":[]}
+{"ts":"2026-11-30T05:15:35Z","commit":"30601bd","source":null,"files_scored":651,"files_improved":0,"files_regressed":1,"verdict":"relaxed","reason":"record re-reads the disk manifest and updates memory only after the save succeeds","deltas":{"src/punt_vox/voxd/programs/filesystem_store.py":{"module_size":[108.0,110.0]}},"removed":[]}
+{"ts":"2026-11-30T05:15:37Z","commit":"30601bd","source":null,"files_scored":651,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{},"removed":[]}

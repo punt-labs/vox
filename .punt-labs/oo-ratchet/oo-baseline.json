@@ -6160,7 +6160,7 @@
     "avg_params": 0.61,
     "max_complexity": 4.0,
     "avg_complexity": 1.33,
-    "module_size": 108.0,
+    "module_size": 110.0,
     "classes_per_module": 2.0,
     "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
