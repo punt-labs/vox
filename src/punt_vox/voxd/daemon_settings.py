@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Final, Self, final
 
+from punt_vox.paths import config_dir
 from punt_vox.types_programs.wire import JsonObject
 
 if TYPE_CHECKING:
@@ -60,6 +61,15 @@ class DaemonSettings:
             raise ValueError(msg) from exc
         parts = record.opt_int("parts_at_once")
         return cls() if parts is None else cls(parts_at_once=parts)
+
+    @classmethod
+    def installed(cls) -> Self:
+        """Read the daemon's own ``settings.json`` in the vox config directory.
+
+        Raises:
+            ValueError: If the file is not a JSON object or a value is invalid.
+        """
+        return cls.load(config_dir() / "settings.json")
 
     @property
     def parts_at_once(self) -> int:

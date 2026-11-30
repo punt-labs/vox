@@ -5,17 +5,16 @@ from __future__ import annotations
 from collections import deque
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.voxd.programs.lifecycle_signal import TurnOff, TurnOn
+from punt_vox.voxd.programs.lifecycle_signal import TurnOff
 from punt_vox.voxd.programs.playback_signal import StepBack, StepForward
 from punt_vox.voxd.programs.select_signal import SwitchSelection
-from punt_vox.voxd.programs.switch_signal import SwitchProgram
 
 if TYPE_CHECKING:
     from punt_vox.voxd.programs.control_signal import ControlSignal
 
 __all__ = ["StepAdmission"]
 
-_SOURCE_CHANGES = (SwitchProgram, SwitchSelection, TurnOn, TurnOff)
+_SOURCE_CHANGES = (SwitchSelection, TurnOff)
 
 
 @final

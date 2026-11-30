@@ -5,23 +5,16 @@ from __future__ import annotations
 import inspect
 import re
 
-import pytest
-
 from punt_vox.music_hint import MusicHint
 from punt_vox.server_music_tool import MusicTool
 from punt_vox.types_programs.format import Format
 from punt_vox.types_programs.mode import Mode
 from punt_vox.types_programs.status import ProgramStatus
-from punt_vox.types_programs.status_views import GenerationStatus
 
 
 def _status(mode: Mode) -> ProgramStatus:
-    """Return a status in *mode* with an idle generation surface."""
-    return ProgramStatus(
-        format=Format.PLAYLIST,
-        mode=mode,
-        generation=GenerationStatus(filling=False, attempts=0),
-    )
+    """Return a status in *mode*."""
+    return ProgramStatus(format=Format.PLAYLIST, mode=mode)
 
 
 def _playing() -> ProgramStatus:
@@ -40,18 +33,23 @@ class TestMusicHint:
     def test_no_hint_when_music_off(self) -> None:
         assert MusicHint.for_status(_off(), "relaxing", "flamenco") is None
 
-    @pytest.mark.parametrize(
-        "mode",
-        [Mode.OFF, Mode.GENERATING_FIRST, Mode.RETRYING, Mode.FAILED],
-    )
-    def test_no_hint_when_not_audible(self, mode: Mode) -> None:
-        # A FAILED/RETRYING/generating Program is not "playing" -- a re-pool
-        # directive would be false, so no hint fires.
-        assert MusicHint.for_status(_status(mode), "relaxing", "flamenco") is None
+    def test_no_hint_when_not_audible(self) -> None:
+        assert MusicHint.for_status(_status(Mode.OFF), "relaxing", "flamenco") is None
 
-    @pytest.mark.parametrize("mode", [Mode.PLAYING_FILLING, Mode.PLAYING_ROTATING])
-    def test_hint_when_audible(self, mode: Mode) -> None:
-        assert MusicHint.for_status(_status(mode), "relaxing", "flamenco") is not None
+    def test_hint_when_audible(self) -> None:
+        hint = MusicHint.for_status(_status(Mode.PLAYING), "relaxing", "flamenco")
+        assert hint is not None
+
+    def test_directive_creates_and_never_switches(self) -> None:
+        # A mood change is a new creation; the current album keeps playing.
+        hint = MusicHint.for_status(_playing(), "relaxing", "flamenco")
+        assert hint is not None
+        assert "the current album keeps playing" in hint.directive
+
+    def test_directive_plays_the_new_album_once_a_track_is_finished(self) -> None:
+        hint = MusicHint.for_status(_playing(), "relaxing", "flamenco")
+        assert hint is not None
+        assert 'music(subcommand="play", album_id=<its id>)' in hint.directive
 
     def test_hint_when_playing_names_style_and_mood(self) -> None:
         hint = MusicHint.for_status(_playing(), "relaxing", "flamenco")
@@ -62,8 +60,8 @@ class TestMusicHint:
 
     def test_directive_example_is_unambiguous_and_executable(self) -> None:
         # The agent executes the rendered call, so the example must be accurate:
-        # subcommand is a quoted string and variations reads as 12 authored prompts,
-        # never a one-element list holding the integer 12.
+        # subcommand is a quoted string and variations reads as 12 authored
+        # prompts, never a one-element list holding the integer 12.
         styled = MusicHint.for_status(_playing(), "relaxing", "flamenco")
         assert styled is not None
         assert 'subcommand="on"' in styled.directive

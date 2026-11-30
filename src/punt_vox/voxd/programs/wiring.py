@@ -1,35 +1,29 @@
 """The daemon's one seam to the Programs domain -- service plus wire handlers.
 
 ``ProgramSubsystem`` is the composition seam the daemon holds instead of reaching
-into a dozen program modules: it builds the :class:`ProgramService` from the
-on-disk store and the ElevenLabs producer and hands out the seven ``program_*``
-wire handlers bound to that service. Keeping the wiring here gives the daemon a
-single import into the subsystem (PY-DP-10) and keeps the handler roster in
-exactly one place.
+into a dozen program modules: it builds the :class:`ProgramService` and its
+:class:`Creations` from the on-disk store and the music producer, and hands
+out the ``program_*`` and ``music_*`` wire handlers bound to that service.
+Keeping the wiring here gives the daemon a single import into the subsystem
+(PY-DP-10) and keeps the handler roster in exactly one place.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.voxd.daemon_settings import DaemonSettings
 from punt_vox.voxd.output_health import OutputHealth
+from punt_vox.voxd.programs.creation import Creations
 from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.voxd.programs.handler_set import ProgramHandlerSet
 from punt_vox.voxd.programs.library import MusicLibrary
-from punt_vox.voxd.programs.library_handlers import (
-    MusicManifestHandler,
-    MusicNewHandler,
-    MusicRemoveHandler,
-)
-from punt_vox.voxd.programs.list_handler import ListHandler
-from punt_vox.voxd.programs.on_handler import OnHandler
-from punt_vox.voxd.programs.select_handler import SelectHandler
+from punt_vox.voxd.programs.playlist_music import PlaylistMusic
 from punt_vox.voxd.programs.service import ProgramService
 from punt_vox.voxd.programs.sleeper import RealSleeper
-from punt_vox.voxd.programs.status_handler import StatusHandler
-from punt_vox.voxd.programs.stop_handler import StopHandler
-from punt_vox.voxd.programs.transport_handler import TransportHandler
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from punt_vox.voxd.programs.producer import Producer
@@ -47,16 +41,33 @@ class ProgramSubsystem:
     _service: ProgramService
     _library: MusicLibrary
 
-    def __new__(cls, root: Path, producer: Producer, mpv_socket: Path) -> Self:
-        """Create a program subsystem."""
+    def __new__(
+        cls,
+        root: Path,
+        producer: Producer,
+        mpv_socket: Path,
+        settings: Callable[[], DaemonSettings],
+    ) -> Self:
+        """Create a program subsystem; ``settings`` is read as each creation starts."""
         self = super().__new__(cls)
         store = FilesystemProgramStore(root)
         self._output_health = OutputHealth(root)
-        self._service = ProgramService(producer, store, root, RealSleeper(), mpv_socket)
+        sleeper = RealSleeper()
+        creations = Creations(producer, sleeper, settings)
+        self._service = ProgramService(creations, store, root, sleeper, mpv_socket)
         # The library shares the service's one catalog and store, so an authored
         # album is instantly listable/playable and a removed one vanishes.
         self._library = MusicLibrary(self._service.catalog, store, root, producer)
         return self
+
+    @classmethod
+    def production(cls, root: Path, mpv_socket: Path) -> Self:
+        """Build the daemon's subsystem: the playlist producer, installed settings.
+
+        The settings file is re-read as each creation starts, so a changed
+        ``parts_at_once`` applies to the next ``music on`` without a restart.
+        """
+        return cls(root, PlaylistMusic.producer(), mpv_socket, DaemonSettings.installed)
 
     @property
     def service(self) -> ProgramService:
@@ -75,18 +86,4 @@ class ProgramSubsystem:
 
     def handlers(self) -> dict[str, MessageHandler]:
         """Return the playback ``program_*`` and catalog ``music_*`` wire handlers."""
-        service = self._service
-        library = self._library
-        return {
-            "program_on": OnHandler(service),
-            "program_stop": StopHandler(service),
-            **TransportHandler.handlers(service),
-            "program_select": SelectHandler(service),
-            "program_list": ListHandler(service),
-            "program_status": StatusHandler(service),
-            "music_new": MusicNewHandler(library),
-            "music_manifest": MusicManifestHandler(library),
-            "music_remove": MusicRemoveHandler(
-                library, service.active_backing_locators
-            ),
-        }
+        return ProgramHandlerSet(self._service, self._library).routes()

@@ -28,7 +28,7 @@ from punt_vox.voxd.programs.status_handler import StatusHandler
 from punt_vox.voxd.programs.stop_handler import StopHandler
 from punt_vox.voxd.programs.transport_handler import TransportHandler
 
-from .conftest import make_service, seed_album
+from .conftest import QuietProducer, make_creations, make_service, seed_album
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -54,6 +54,12 @@ class FakeWebSocket:
 
     async def send_json(self, payload: dict[str, object]) -> None:
         self.sent.append(payload)
+
+
+_PROMPTS: dict[str, object] = {
+    "base_prompt": "warm pads",
+    "variations": [f"variation {i}" for i in range(1, 13)],
+}
 
 
 def _service(tmp_path: Path) -> ProgramService:
@@ -87,15 +93,28 @@ class TestStatusHandler:
 
 
 class TestMutatingHandlers:
-    async def test_on_acks_and_activates(self, tmp_path: Path) -> None:
-        service = _service(tmp_path)
-        reply = await _reply(
-            OnHandler(service), {"id": "1", "style": "t", "vibe": "calm", "name": "mix"}
-        )
+    async def test_on_acks_and_starts_a_creation(self, tmp_path: Path) -> None:
+        creations = make_creations(QuietProducer())
+        service = make_service(tmp_path / "programs", creations)
+        msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
+        reply = await _reply(OnHandler(service), msg)
+        creating = service.active_backing_locators()
+        await creations.join()
         assert reply == {"type": "program_on", "id": "1"}
-        await service.run_once()
-        service.shutdown()
-        assert not service.status().is_idle
+        assert len(creating) == 1
+
+    async def test_on_starts_no_playback(self, tmp_path: Path) -> None:
+        creations = make_creations(QuietProducer())
+        service = make_service(tmp_path / "programs", creations)
+        msg = {"id": "1", "style": "t", "vibe": "calm", **_PROMPTS}
+        await _reply(OnHandler(service), msg)
+        await creations.join()
+        assert service.status().is_idle
+
+    async def test_on_without_prompts_is_refused(self, tmp_path: Path) -> None:
+        service = _service(tmp_path)
+        reply = await _reply(OnHandler(service), {"id": "1", "style": "t"})
+        assert (reply["type"], service.catalog_albums()) == ("error", ())
 
     async def test_off_acks(self, tmp_path: Path) -> None:
         reply = await _reply(StopHandler(_service(tmp_path)), {"id": "9"})
@@ -196,9 +215,10 @@ class TestMutatingHandlers:
         wire_type: str,
         stopped_program: bool,
     ) -> None:
+        seed_album(tmp_path / "programs", 1, 2, style="trance", vibe="calm")
         service = _service(tmp_path)
         if stopped_program:
-            service.turn_on(style="trance", vibe="calm", name=None, prompts=None)
+            service.replay_album(AlbumId("a3f1c9"))
             await service.run_once()
             service.stop()
             await service.run_once()

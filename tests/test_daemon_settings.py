@@ -51,3 +51,14 @@ class TestPartsAtOnce:
     def test_constructor_rejects_out_of_range(self) -> None:
         with pytest.raises(ValueError, match="parts_at_once"):
             DaemonSettings(parts_at_once=6)
+
+
+class TestInstalled:
+    def test_reads_settings_json_in_the_config_directory(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _write(tmp_path / "settings.json", {"parts_at_once": 5})
+        monkeypatch.setattr(
+            "punt_vox.voxd.daemon_settings.config_dir", lambda: tmp_path
+        )
+        assert DaemonSettings.installed().parts_at_once == 5

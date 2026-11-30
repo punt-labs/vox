@@ -1,0 +1,56 @@
+"""The ``program_*`` and ``music_*`` wire handlers, bound to one service and library."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, final
+
+from punt_vox.voxd.programs.library_handlers import (
+    MusicManifestHandler,
+    MusicNewHandler,
+    MusicRemoveHandler,
+)
+from punt_vox.voxd.programs.list_handler import ListHandler
+from punt_vox.voxd.programs.on_handler import OnHandler
+from punt_vox.voxd.programs.select_handler import SelectHandler
+from punt_vox.voxd.programs.status_handler import StatusHandler
+from punt_vox.voxd.programs.stop_handler import StopHandler
+from punt_vox.voxd.programs.transport_handler import TransportHandler
+
+if TYPE_CHECKING:
+    from punt_vox.voxd.programs.library import MusicLibrary
+    from punt_vox.voxd.programs.service import ProgramService
+    from punt_vox.voxd.types import MessageHandler
+
+__all__ = ["ProgramHandlerSet"]
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class ProgramHandlerSet:
+    """The wire roster: playback verbs on the service, catalog verbs on the library.
+
+    ``program_on`` is the one handler that reaches creation, and it goes through
+    the service, which starts a creation and leaves playback alone.
+    """
+
+    service: ProgramService
+    library: MusicLibrary
+
+    def routes(self) -> dict[str, MessageHandler]:
+        """Return every handler keyed by the wire type it answers."""
+        service = self.service
+        library = self.library
+        return {
+            "program_on": OnHandler(service),
+            "program_stop": StopHandler(service),
+            **TransportHandler.handlers(service),
+            "program_select": SelectHandler(service),
+            "program_list": ListHandler(service),
+            "program_status": StatusHandler(service),
+            "music_new": MusicNewHandler(library),
+            "music_manifest": MusicManifestHandler(library),
+            "music_remove": MusicRemoveHandler(
+                library, service.active_backing_locators
+            ),
+        }

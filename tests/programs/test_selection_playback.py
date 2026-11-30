@@ -2,7 +2,8 @@
 
 Asserts the modeled Radio invariants by name: ``playing in selection``, no
 immediate repeat when ``#selection >= 2`` (reusing ``RotatePolicy``), a singleton
-replays, a Selection never generates, and an empty Selection is a caught boundary.
+replays, a track finished mid-play is picked up at the next pick, and an empty
+Selection is a caught boundary.
 """
 
 from __future__ import annotations
@@ -12,6 +13,8 @@ from punt_vox.voxd.programs.playback_source import PlaybackSource
 from punt_vox.voxd.programs.rotate_policy import RotatePolicy
 from punt_vox.voxd.programs.selection import Selection
 from punt_vox.voxd.programs.selection_playback import SelectionPlayback
+
+from .conftest import AvoidRepeatPolicy, GrowingShelf
 
 
 def _union() -> Selection:
@@ -84,9 +87,20 @@ class TestPosition:
         assert source.position is None
 
 
-class TestNeverGenerates:
-    def test_wants_generation_is_false(self) -> None:
-        assert SelectionPlayback(_union(), RotatePolicy()).wants_generation is False
+class TestReadsFinishedTracksAtEachPick:
+    def test_a_track_finished_mid_play_is_picked_next(self) -> None:
+        # Playback never hears of a creation: it reads the album at each pick,
+        # so a track finished while the first plays is the next one picked.
+        shelf = GrowingShelf("album-a", [Part("001.mp3", 1)])
+        source = SelectionPlayback(Selection((shelf,)), AvoidRepeatPolicy())
+        shelf.parts.append(Part("002.mp3", 2))
+        source.rotate()
+        assert source.playing == Part("album-a/002.mp3", 2)
+
+    def test_an_empty_album_starts_with_nothing_playing(self) -> None:
+        shelf = GrowingShelf("album-a", [])
+        source = SelectionPlayback(Selection((shelf,)), AvoidRepeatPolicy())
+        assert source.playing is None
 
     def test_advances_on_end_tracks_the_cursor(self) -> None:
         assert SelectionPlayback(_union(), RotatePolicy()).advances_on_end is True

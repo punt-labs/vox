@@ -15,15 +15,19 @@ from typing import TYPE_CHECKING, Self, final
 
 import httpx
 import uvicorn
+from programs.conftest import seed_album
 
 from punt_vox.client import VoxClient
 from punt_vox.types_programs.mode import Mode
+from punt_vox.types_programs.prompts import PromptSet
 from punt_vox.voxd.background_tasks import BackgroundTasks
 from punt_vox.voxd.config import DaemonConfig
 from punt_vox.voxd.daemon import VoxDaemon
+from punt_vox.voxd.daemon_settings import DaemonSettings
 from punt_vox.voxd.health import DaemonHealth
 from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.port_file import PortFile
+from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
 from punt_vox.voxd.router import WebSocketRouter
 from punt_vox.voxd.synthesis import SynthesisPipeline
@@ -41,13 +45,15 @@ if TYPE_CHECKING:
     from punt_vox.voxd.programs.producer import PartSpec
 
 
+_ONE = PromptSet(base="one", variations=())
+
+
 @final
 class _BlockingProducer:
-    """A producer whose generation never completes -- the pool stays generating.
+    """A producer whose generation never completes -- a creation stays running.
 
-    Keeps the Program parked in ``generating_first`` (nothing playing) so the test
-    asserts the control writer applied ``turn_on`` without the playback loop trying
-    to spawn a real player for a produced Part.
+    Keeps every track of a creation in flight, so a test sees a creation that
+    is running and never finishes while the daemon's lifespan is up.
     """
 
     __slots__ = ()
@@ -104,15 +110,19 @@ class _CountingLux:
 
 
 def _daemon(tmp_path: Path, lux: _CountingLux | None = None) -> VoxDaemon:
-    """Build a VoxDaemon with a blocking producer so no real player spawns."""
+    """Build a VoxDaemon with a blocking producer and one two-track album."""
     lux = lux if lux is not None else _CountingLux()
+    seed_album(tmp_path / "programs", 1, 2)
     run_dir = tmp_path / "run"
     run_dir.mkdir()
     config = DaemonConfig(run_dir=run_dir, config_dir=tmp_path, log_dir=tmp_path)
     playback = PlaybackQueue()
     synthesis = SynthesisPipeline(playback_mutex=playback.mutex)
     programs = ProgramSubsystem(
-        tmp_path / "programs", _BlockingProducer(), tmp_path / "mpv.sock"
+        tmp_path / "programs",
+        _BlockingProducer(),
+        tmp_path / "mpv.sock",
+        DaemonSettings,
     )
     health = DaemonHealth(playback, lambda: 0, 0)
     handlers = programs.handlers()
@@ -194,10 +204,24 @@ async def test_lifespan_starts_tasks_and_applies_a_command(
             )
             # (b) a posted command is applied end-to-end by the running writer.
             assert service.status().mode is Mode.OFF
-            service.turn_on(style="techno", vibe="calm", name="mix", prompts=None)
-            applied = await _wait_for_mode(daemon, Mode.GENERATING_FIRST)
+            service.replay_album(AlbumId("a3f1c9"))
+            applied = await _wait_for_mode(daemon, Mode.PLAYING)
 
-    assert applied  # the control writer listened and applied turn_on
+    assert applied  # the control writer listened and applied the switch
+
+
+async def test_lifespan_creation_starts_no_playback(tmp_path: Path) -> None:
+    """``music on`` in a running daemon starts a creation and plays nothing."""
+    daemon = _daemon(tmp_path)
+    app = daemon.build_app()
+    service = daemon._programs.service  # pyright: ignore[reportPrivateUsage]
+
+    async with daemon._lifespan(app):  # pyright: ignore[reportPrivateUsage]
+        made = service.create(style="techno", vibe="calm", name="mix", prompts=_ONE)
+        started_playing = await _wait_for_mode(daemon, Mode.PLAYING)
+        creating = service.active_backing_locators()
+
+    assert (len(made), started_playing, len(creating)) == (12, False, 1)
 
 
 async def test_daemon_shutdown_logs_failed_jobs_and_still_releases_resources(

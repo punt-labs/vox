@@ -6,12 +6,11 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.types_programs.status import ProgramStatus
 from punt_vox.types_programs.status_views import NowPlaying
-from punt_vox.voxd.programs.program import Program
 from punt_vox.voxd.programs.selection_playback import SelectionPlayback
 
 if TYPE_CHECKING:
     from punt_vox.types_programs.playback_fault import PlaybackFault
-    from punt_vox.voxd.programs.active_context import ActiveSource
+    from punt_vox.voxd.programs.active_context import ActiveSelection
     from punt_vox.voxd.programs.control_channel import ControlChannel
     from punt_vox.voxd.programs.mpv.mpv_supervisor import MpvSupervisor
     from punt_vox.voxd.programs.playback_health import PlaybackHealth
@@ -48,16 +47,14 @@ class StatusProjection:
         self._health = health
         return self
 
-    def of(self, active: ActiveSource) -> ProgramStatus:
+    def of(self, active: ActiveSelection) -> ProgramStatus:
         """Return the active source's base status (before the paused overlay)."""
         source = self._channel.source
-        fault = self._fault()
-        if isinstance(source, Program):
-            return source.to_status(active.name, fault)
-        if isinstance(source, SelectionPlayback):
-            cursor = self._now_playing(source)
-            return ProgramStatus.radio(active.name, cursor, fault)
-        return ProgramStatus.idle()
+        if not isinstance(source, SelectionPlayback):
+            return ProgramStatus.idle()
+        return ProgramStatus.radio(
+            active.name, self._now_playing(source), self._fault()
+        )
 
     def _fault(self) -> PlaybackFault | None:
         """Return the standing fault a client sees, process-level first.
@@ -71,12 +68,10 @@ class StatusProjection:
 
     @staticmethod
     def _now_playing(source: SelectionPlayback) -> NowPlaying | None:
-        """Return the replay cursor's "Part N of M" view, or ``None`` when idle.
+        """Return the cursor's "Part N of M" view, or ``None`` when nothing plays.
 
         ``N`` is the playing track's 1-based position in the selection and ``M``
-        is the selection's size, so ``N <= M`` always holds -- the same
-        position-of-count contract the generate-Program status uses. The cursor is
-        read O(1) from the source, never rescanned over an uncapped selection.
+        is the selection's size, so ``N <= M`` always holds.
         """
         position = source.position
         if position is None:

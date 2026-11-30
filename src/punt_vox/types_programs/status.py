@@ -1,59 +1,48 @@
-"""Represent format-neutral, daemon-authoritative program status.
+"""Represent format-neutral, daemon-authoritative playback status.
 
-CLI and MCP clients share this view. Program-level generation failures are
-separate from permanent per-part failures that let playback continue.
+CLI and MCP clients share this view. It reports playback only: what plays,
+where in the program, and whether the player faulted. Tracks being made and
+tracks that failed are the catalog's record, read with ``music list``.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Self, final
 
 from punt_vox.types_programs.format import Format
 from punt_vox.types_programs.identifiers import ProgramName
-from punt_vox.types_programs.mode import Mode, PlaybackStatus
+from punt_vox.types_programs.mode import Mode
 from punt_vox.types_programs.playback_fault import PlaybackFault
-from punt_vox.types_programs.status_views import (
-    FailedPartView,
-    GenerationStatus,
-    NowPlaying,
-)
+from punt_vox.types_programs.status_views import NowPlaying
 from punt_vox.types_programs.wire import JsonObject
 
 __all__ = ["ProgramStatus"]
-
-_NO_GENERATION = GenerationStatus(filling=False, attempts=0)
-"""The generation surface of an idle daemon -- nothing filling, no error."""
 
 
 @final
 @dataclass(frozen=True, slots=True)
 class ProgramStatus:
-    """The current Program's runtime status, regardless of format (design section 5).
+    """What the daemon is playing right now, regardless of format.
 
-    ``name is None`` means the daemon is idle (no active Program). An ``off``
-    Program whose pool is saved on disk reports ``mode == off`` with ``name`` set
-    and ``now_playing is None``, so a client tells "there is a pool to play" from
-    "there is nothing".
+    ``name is None`` means the daemon is idle: nothing plays.
     """
 
     format: Format
     mode: Mode
-    generation: GenerationStatus
-    name: ProgramName | None = None  # None means the daemon is idle (no active Program)
+    name: ProgramName | None = None  # None means the daemon is idle
     now_playing: NowPlaying | None = None  # None when nothing is playing
-    failed_parts: tuple[FailedPartView, ...] = field(default_factory=tuple)
     # None means the player is healthy; a fault means a Part could not be spawned
     # (missing afplay/ffplay, or an OS limit) -- observable, not a Program state.
     playback_error: PlaybackFault | None = None
     # True while the active source is suspended in place (transport pause); the
-    # cursor is held and never auto-advances. Idle and generating are never paused.
+    # cursor is held and never auto-advances. Idle is never paused.
     paused: bool = False
 
     @classmethod
     def idle(cls) -> Self:
-        """Return the status of an idle daemon with no active Program."""
-        return cls(format=Format.PLAYLIST, mode=Mode.OFF, generation=_NO_GENERATION)
+        """Return the status of an idle daemon: nothing plays."""
+        return cls(format=Format.PLAYLIST, mode=Mode.OFF)
 
     @classmethod
     def radio(
@@ -62,19 +51,16 @@ class ProgramStatus:
         now_playing: NowPlaying | None,
         playback_error: PlaybackFault | None = None,
     ) -> Self:
-        """Assemble the status of an active consume-only replay Selection.
+        """Assemble the status of a program playing from the catalog.
 
-        A replay generates nothing, so the generation surface is idle and the
-        coarse mode is ``playing_rotating`` (a full, rotating pool). ``name`` is
-        the replay's display handle; ``now_playing`` is the cursor's position. A
-        radio track can still fault (a missing/corrupt file exits non-zero), so
-        the daemon's live ``playback_error`` is surfaced here exactly as it is for
-        a generate Program -- a replay fault is never invisible to a client.
+        ``name`` is the playback's display handle; ``now_playing`` is the
+        cursor's position. A track can still fault (a missing or corrupt file
+        exits non-zero), so the daemon's live ``playback_error`` is surfaced
+        here, never invisible to a client.
         """
         return cls(
             format=Format.PLAYLIST,
-            mode=Mode.PLAYING_ROTATING,
-            generation=_NO_GENERATION,
+            mode=Mode.PLAYING,
             name=name,
             now_playing=now_playing,
             playback_error=playback_error,
@@ -82,16 +68,16 @@ class ProgramStatus:
 
     @property
     def is_idle(self) -> bool:
-        """Return whether no Program is active (the daemon holds nothing)."""
+        """Return whether nothing plays (the daemon holds no program)."""
         return self.name is None
 
     @property
     def is_playing(self) -> bool:
         """Return whether a Part is audibly playing (the single audible gate)."""
-        return self.mode.status is PlaybackStatus.PLAYING
+        return self.mode is Mode.PLAYING
 
     def summary(self) -> str:
-        """Return the human render of this status: a headline plus any failures.
+        """Return the human render of this status: one headline line.
 
         Every surface that reports music state in prose -- the ``music`` MCP
         tool's ``status`` verb and ``vox music status`` -- prints this, so a
@@ -99,14 +85,7 @@ class ProgramStatus:
         """
         if self.name is None:
             return "Nothing playing."
-        head = f"{self.name.value} [{self.format.label}]"
-        return "\n".join(
-            [
-                f"{head} — {self._transport} ({self.mode.value})",
-                *self.generation.error_lines(),
-                *(part.line() for part in self.failed_parts),
-            ]
-        )
+        return f"{self.name.value} [{self.format.label}] — {self._transport}"
 
     @property
     def _transport(self) -> str:
@@ -127,8 +106,6 @@ class ProgramStatus:
             "now_playing": None
             if self.now_playing is None
             else self.now_playing.to_dict(),
-            "generation": self.generation.to_dict(),
-            "failed_parts": [view.to_dict() for view in self.failed_parts],
             "playback_error": None
             if self.playback_error is None
             else self.playback_error.to_dict(),
@@ -151,13 +128,8 @@ class ProgramStatus:
         return cls(
             format=Format(obj.require_str("format")),
             mode=Mode(obj.require_str("mode")),
-            generation=GenerationStatus.from_wire(obj.require_object("generation")),
             name=cls._name_of(obj.opt_str("name")),
             now_playing=None if now is None else NowPlaying.from_wire(now),
-            failed_parts=tuple(
-                FailedPartView.from_wire(JsonObject.coerce(item, "status.failed_parts"))
-                for item in obj.require_list("failed_parts")
-            ),
             playback_error=None if fault is None else PlaybackFault.from_wire(fault),
             paused=obj.opt_bool("paused") or False,
         )

@@ -25,20 +25,10 @@ from websockets.exceptions import WebSocketException
 from punt_vox.cli_io import OutputFlags
 from punt_vox.cli_music import MusicCli
 from punt_vox.output_formatter import OutputFormatter
-from punt_vox.types_programs import Reason
 from punt_vox.types_programs.control import ProgramSummary
 from punt_vox.types_programs.identifiers import ProgramName
 from punt_vox.types_programs.status import ProgramStatus
-from punt_vox.voxd.programs import Part, Program, ProgramState
-from punt_vox.voxd.programs.playback_policy import Advance, AdvanceResult
-
-
-class _AvoidRepeat:
-    def next_part(self, pool: tuple[Part, ...], playing: Part | None) -> AdvanceResult:
-        for part in pool:
-            if part != playing:
-                return Advance(part)
-        return Advance(pool[0])
+from punt_vox.types_programs.status_views import NowPlaying
 
 
 def _cli(gateway: FakeProgramGateway) -> tuple[MusicCli, MagicMock]:
@@ -287,12 +277,8 @@ def test_next_rejected_surfaces_reason() -> None:
     assert text == "nothing is playing"
 
 
-def test_status_renders_now_playing_and_failures() -> None:
-    program = Program(ProgramState.initial(), _AvoidRepeat())
-    program.turn_on()
-    program.first_track_ok(Part("id001", 1))
-    program.fill_bad_part(Part("id002", 2), Reason("ToS"))
-    status = program.to_status(ProgramName("ambient_techno"))
+def test_status_renders_now_playing() -> None:
+    status = ProgramStatus.radio(ProgramName("ambient_techno"), NowPlaying(1, 1))
     cli, formatter = _cli(FakeProgramGateway(status=status))
 
     cli.status()
@@ -300,14 +286,11 @@ def test_status_renders_now_playing_and_failures() -> None:
     _, text = _emitted(formatter)
     assert "ambient_techno" in text
     assert "playing 1 of 1" in text
-    assert "part 2 failed" in text
 
 
 def test_status_renders_paused_when_the_source_is_suspended() -> None:
-    program = Program(ProgramState.initial(), _AvoidRepeat())
-    program.turn_on()
-    program.first_track_ok(Part("id001", 1))
-    status = replace(program.to_status(ProgramName("ambient_techno")), paused=True)
+    playing = ProgramStatus.radio(ProgramName("ambient_techno"), NowPlaying(1, 1))
+    status = replace(playing, paused=True)
     cli, formatter = _cli(FakeProgramGateway(status=status))
 
     cli.status()

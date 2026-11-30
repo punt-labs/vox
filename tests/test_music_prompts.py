@@ -85,39 +85,6 @@ class TestPromptForAgentSet:
         assert ps.prompt_for(POOL_SIZE) == ps.prompt_for(0)
 
 
-class TestFallback:
-    """The fallback is a minimal literal prompt, free of deep-work boilerplate."""
-
-    _BANNED = (
-        "background music for deep work",
-        "smooth ambient texture",
-        "driving beat",
-        "afternoon focus",
-        "steady working pace",
-    )
-
-    def test_shape(self) -> None:
-        ps = PromptSet.fallback("Klezmer", "sad")
-        assert ps.prompt_for(0) == "Klezmer music, sad. instrumental, loopable."
-
-    def test_every_track_uses_the_same_minimal_prompt(self) -> None:
-        ps = PromptSet.fallback("techno", "focused")
-        assert ps.prompt_for(0) == ps.prompt_for(7)
-
-    def test_empty_style_becomes_ambient(self) -> None:
-        ps = PromptSet.fallback("", "calm")
-        assert ps.prompt_for(0) == "ambient music, calm. instrumental, loopable."
-
-    def test_empty_mood_dropped(self) -> None:
-        ps = PromptSet.fallback("jazz", "")
-        assert ps.prompt_for(0) == "jazz music. instrumental, loopable."
-
-    def test_no_boilerplate(self) -> None:
-        prompt = PromptSet.fallback("Klezmer", "sad").prompt_for(0)
-        for banned in self._BANNED:
-            assert banned not in prompt
-
-
 class TestFromWire:
     """from_wire parses a wire message into a PromptSet or None."""
 

@@ -7,11 +7,9 @@ never touches the running Program. It shares the one live :class:`Catalog` and
 ``list`` and resolves for ``play``/``get`` at once, and a removed one vanishes
 from both.
 
-The Z model (``docs/audio-programs.tex``, Catalog/System delta) governs the
-mutations: :meth:`new` is ``MusicNew`` (grows the Catalog, frames ``ΞProgram``,
-``ΞRadio``); a generation rejection is ``MusicNewBadPrompt`` (``ΞSystem`` -- the
-Program never enters ``failed``); :meth:`remove` is ``MusicRemove`` (refuses an
-album whose Parts back the active pool or selection).
+:meth:`new` grows the catalog by one single-track album and leaves playback
+untouched; a generation rejection leaves the catalog unchanged; :meth:`remove`
+refuses an album a creation is writing into or the playing selection spans.
 """
 
 from __future__ import annotations

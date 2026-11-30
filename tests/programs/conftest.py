@@ -1,10 +1,8 @@
 """Shared fixtures and in-memory doubles for the audio-programs domain tests.
 
-The domain is pure, so the only injected seam most tests need is the
-``PlaybackPolicy``. Three fakes cover the branches ``Program.rotate`` cares
-about: one that avoids an immediate repeat (stands in for the real
-``RotatePolicy``), one that always returns a named Part, and one that signals
-``COMPLETE`` (to exercise the "a playlist has no end" assertion arm). The
+Three ``PlaybackPolicy`` fakes cover the branches a rotation cares about: one
+that avoids an immediate repeat (stands in for the real ``RotatePolicy``), one
+that always returns a named Part, and one that signals ``COMPLETE``. The
 persistence doubles model the catalog-era store: ``scan``/``open(directory)``/
 ``create(draft)`` over an in-memory dict keyed by the album's ``<slug>-<id>``.
 """
@@ -21,23 +19,24 @@ from typing import Self, final
 import pytest
 
 from punt_vox.types_programs import Format, Reason
+from punt_vox.voxd.daemon_settings import DaemonSettings
 from punt_vox.voxd.programs import (
     COMPLETE,
     Advance,
     AdvanceResult,
     Part,
-    PlaybackPolicy,
-    Program,
-    ProgramState,
 )
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
 from punt_vox.voxd.programs.catalog import Album
+from punt_vox.voxd.programs.creation import Creations
 from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.voxd.programs.manifest import AlbumManifest, ManifestDraft
 from punt_vox.voxd.programs.part import PartStatus
 from punt_vox.voxd.programs.part_entry import PartEntry
-from punt_vox.voxd.programs.producer import PartSpec
+from punt_vox.voxd.programs.producer import PartSpec, Producer
+from punt_vox.voxd.programs.selection import Selection
+from punt_vox.voxd.programs.selection_playback import SelectionPlayback
 from punt_vox.voxd.programs.service import ProgramService
 from punt_vox.voxd.programs.store_errors import AlbumNotFoundError
 
@@ -94,6 +93,25 @@ class FakeSleeper:
         self.sleeps.append(seconds)
 
 
+@final
+@dataclass(frozen=True, slots=True)
+class GrowingShelf:
+    """An album whose finished parts a test appends to, as a creation would."""
+
+    locator: str
+    parts: list[Part]
+
+    def ready_parts(self) -> tuple[Part, ...]:
+        return tuple(self.parts)
+
+
+@pytest.fixture
+def rotating() -> SelectionPlayback:
+    """Return playback over a full twelve-part album, at its first part."""
+    shelf = GrowingShelf("album", [make_part(i) for i in range(1, 13)])
+    return SelectionPlayback(Selection((shelf,)), AvoidRepeatPolicy())
+
+
 def make_part(index: int) -> Part:
     """Build a Part whose identity is derived from its 1-based index."""
     return Part(f"id{index:03d}", index)
@@ -132,28 +150,6 @@ def reason() -> Reason:
 def sleeper() -> FakeSleeper:
     """Return a no-op Sleeper so backoff paths run instantly."""
     return FakeSleeper()
-
-
-def build_rotating(policy: PlaybackPolicy) -> Program:
-    """Drive a fresh Program to ``playing_rotating`` with a full 12-Part pool."""
-    prog = Program(ProgramState.initial(), policy)
-    prog.turn_on()
-    prog.first_track_ok(make_part(1))
-    for i in range(2, Format.PLAYLIST.pool_size + 1):
-        prog.fill_ok(make_part(i))
-    return prog
-
-
-@pytest.fixture
-def rotating() -> Program:
-    """Return a Program driven to ``playing_rotating`` with a full 12-Part pool."""
-    return build_rotating(AvoidRepeatPolicy())
-
-
-@pytest.fixture
-def make_rotating() -> Callable[[PlaybackPolicy], Program]:
-    """Return the factory that builds a fresh full-pool rotating Program."""
-    return build_rotating
 
 
 # ---------------------------------------------------------------------------
@@ -311,19 +307,27 @@ class QuietProducer:
         return Part(target.name, spec.index)
 
 
-def make_service(root: Path) -> ProgramService:
+def make_service(root: Path, creations: Creations | None = None) -> ProgramService:
     """Build a ProgramService over a real filesystem store rooted at ``root``.
 
-    The mpv supervisor is built but never run in these tests (its ``run`` is not
+    ``creations`` defaults to a registry over a :class:`QuietProducer`; a test
+    that must await or cancel the creations it starts passes its own. The mpv
+    supervisor is built but never run in these tests (its ``run`` is not
     started), so no real mpv is spawned; the socket path is a scratch locator.
     """
     return ProgramService(
-        QuietProducer(),
+        creations or make_creations(QuietProducer()),
         FilesystemProgramStore(root),
         root,
         FakeSleeper(),
         root / "mpv.sock",
     )
+
+
+def make_creations(producer: Producer) -> Creations:
+    """Build a Creations registry at the default three parts at once."""
+    settings = DaemonSettings()
+    return Creations(producer, FakeSleeper(), lambda: settings)
 
 
 def seed_album(

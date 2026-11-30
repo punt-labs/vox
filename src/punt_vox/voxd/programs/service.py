@@ -1,13 +1,14 @@
 """The ``ProgramService`` composition root -- the daemon's one playback seam.
 
-``ProgramService`` owns the whole live orchestration: the single-writer
-:class:`ControlChannel` over the active :class:`PlaybackSource`, the background
-:class:`Filler`, the :class:`ProgramLoop` and its player, the :class:`Catalog`
-built once from ``store.scan()``, and the :class:`ActiveContext` that names which
-source is animated. It is an *orchestrator, not an algorithm*: the
-catalog owns query resolution (``by_name``/``resume``/``select``/``by_id``); the
-service owns only the mint side-effect (a domain object must not call
-``store.create``), seeds a source, and posts one serialized signal.
+``ProgramService`` owns the live orchestration: the single-writer
+:class:`ControlChannel` over the active :class:`PlaybackSource`, the
+:class:`ProgramLoop` and its player, the :class:`Catalog` built once from
+``store.scan()``, the :class:`ActiveContext` that names which source plays, and
+the :class:`AlbumCreator` that starts creations. Creation and playback meet only
+in the catalog:
+``create`` starts a creation and touches no playback state, and every playback
+command plays the catalog's finished tracks and never starts, waits for, or
+stops a creation.
 """
 
 from __future__ import annotations
@@ -16,20 +17,14 @@ from contextlib import contextmanager
 from dataclasses import replace
 from typing import TYPE_CHECKING, Final, Self, final
 
-from punt_vox.types_programs.prompts import PromptSet
 from punt_vox.types_programs.status import ProgramStatus
-from punt_vox.voxd.programs.active_context import (
-    ActiveContext,
-    ActiveProgram,
-    ActiveSelection,
-)
-from punt_vox.voxd.programs.album_binder import AlbumBinder
-from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint, TagQuery
+from punt_vox.voxd.programs.active_context import ActiveContext, ActiveSelection
+from punt_vox.voxd.programs.album_creator import AlbumCreator
+from punt_vox.voxd.programs.album_tags import TagQuery
 from punt_vox.voxd.programs.catalog import Album, Catalog
 from punt_vox.voxd.programs.change_signal import ChangeSignal
 from punt_vox.voxd.programs.control_channel import ControlChannel
-from punt_vox.voxd.programs.fill_reconciler import FillReconciler
-from punt_vox.voxd.programs.filler import Filler
+from punt_vox.voxd.programs.idle_playback import IdlePlayback
 from punt_vox.voxd.programs.last_played import LastPlayed
 from punt_vox.voxd.programs.lifecycle_signal import TurnOff
 from punt_vox.voxd.programs.loop import ProgramLoop
@@ -37,32 +32,26 @@ from punt_vox.voxd.programs.mpv.mpv_program_player import MpvProgramPlayer
 from punt_vox.voxd.programs.mpv.mpv_supervisor import MpvSupervisor
 from punt_vox.voxd.programs.playback_health import PlaybackHealth
 from punt_vox.voxd.programs.playback_signal import StepBack, StepForward
-from punt_vox.voxd.programs.program import Program
 from punt_vox.voxd.programs.rotate_policy import RotatePolicy
 from punt_vox.voxd.programs.select_signal import SwitchSelection
 from punt_vox.voxd.programs.selection import Selection
 from punt_vox.voxd.programs.selection_playback import SelectionPlayback
-from punt_vox.voxd.programs.state import ProgramState
 from punt_vox.voxd.programs.status_projection import StatusProjection
 from punt_vox.voxd.programs.suspension import PlaybackSuspension
-from punt_vox.voxd.programs.switch_signal import SwitchProgram
 
 if TYPE_CHECKING:
     from collections.abc import Generator
     from pathlib import Path
 
-    from punt_vox.voxd.programs.active_context import ActiveSource
+    from punt_vox.types_programs.prompts import PromptSet
     from punt_vox.voxd.programs.album_id import AlbumId
-    from punt_vox.voxd.programs.filler import FillPlan
+    from punt_vox.voxd.programs.creation import Creations
     from punt_vox.voxd.programs.part import Part
-    from punt_vox.voxd.programs.playback_source import PlaybackSource
-    from punt_vox.voxd.programs.producer import Producer
     from punt_vox.voxd.programs.sleeper import Sleeper
     from punt_vox.voxd.programs.store import ProgramStore
 
 __all__ = ["ProgramService"]
 
-_DEFAULT_STYLE: Final = "ambient"
 _RADIO_LABEL: Final = "radio"
 
 
@@ -71,28 +60,24 @@ class ProgramService:
     """Own and drive the one active source; the handler-facing daemon seam."""
 
     __slots__ = (
-        "_binder",
         "_catalog",
         "_changes",
         "_channel",
         "_context",
-        "_filler",
+        "_creator",
         "_health",
         "_last_played",
         "_loop",
         "_projection",
         "_root",
-        "_store",
         "_supervisor",
         "_suspension",
     )
-    _store: ProgramStore
     _root: Path
     _catalog: Catalog
-    _binder: AlbumBinder
     _context: ActiveContext
     _channel: ControlChannel
-    _filler: Filler
+    _creator: AlbumCreator
     _health: PlaybackHealth
     _loop: ProgramLoop
     _changes: ChangeSignal
@@ -103,7 +88,7 @@ class ProgramService:
 
     def __new__(
         cls,
-        producer: Producer,
+        creations: Creations,
         store: ProgramStore,
         root: Path,
         sleeper: Sleeper,
@@ -111,14 +96,11 @@ class ProgramService:
     ) -> Self:
         """Create a program service."""
         self = super().__new__(cls)
-        self._store = store
         self._root = root
         self._catalog = Catalog(store.scan())
-        self._binder = AlbumBinder(self._catalog, store)
+        self._creator = AlbumCreator(self._catalog, store, creations)
         self._context = ActiveContext()
-        self._channel = ControlChannel(cls._idle_program())
-        self._filler = Filler(producer, self._channel, sleeper)
-        self._channel.attach_reconciler(FillReconciler(self._filler, self))
+        self._channel = ControlChannel(IdlePlayback())
         self._health = PlaybackHealth()
         # The one persistent mpv process: the supervisor owns its lifecycle, the
         # derived player drives it, and the loop owns every loadfile. The service
@@ -147,11 +129,7 @@ class ProgramService:
         """Return the change signal the music player subscribes to (PY-DP-8)."""
         return self._changes
 
-    # -- injected seams (FillPlanSource + PlayerDirectory) ------------------
-
-    def current_plan(self) -> FillPlan:
-        """Return the active fill plan -- the fill reconciliation's source."""
-        return self._context.plan()
+    # -- injected seam (PlayerDirectory) -------------------------------------
 
     def locate(self, part: Part) -> Path:
         """Return the on-disk path of ``part`` for the active source (the player)."""
@@ -180,22 +158,21 @@ class ProgramService:
         await self._channel.apply_next()
 
     def shutdown(self) -> None:
-        """Tear down live work on daemon stop: cancel the background fill.
+        """Tear down live work on daemon stop: cancel the running creations.
 
-        The one mpv process is torn down by cancelling the supervisor task (its
-        ``run`` finally quits then kills mpv), so this only stops the fill.
+        The daemon stopping is the one thing that ends a creation early. The
+        one mpv process is torn down by cancelling the supervisor task (its
+        ``run`` finally quits then kills mpv), so this only stops creation.
         """
-        self._filler.cancel()
+        self._creator.shutdown()
 
     # -- observation (authoritative, read per call, never cached) ----------
 
     def status(self, *, user_pause_only: bool = False) -> ProgramStatus:
-        """Return the daemon's authoritative status, read fresh per call.
+        """Return the daemon's authoritative playback status, read fresh per call.
 
-        A generate Program reports the full Program status; a replay Selection
-        reports the consume-only radio status; an idle daemon reports idle. The
-        pause flag normally includes an active call hold. The music panel opts
-        into just the user pause so its toggle remains an intent control.
+        The pause flag normally includes an active call hold. The music panel
+        opts into just the user pause so its toggle remains an intent control.
         """
         active = self._context.current
         if active is None:
@@ -214,145 +191,92 @@ class ProgramService:
 
     @property
     def catalog(self) -> Catalog:
-        """Return the one catalog the play machine and the library both mutate."""
+        """Return the one catalog creation writes and playback reads."""
         return self._catalog
 
     def active_backing_locators(self) -> frozenset[str]:
-        """Return the album locators whose Parts back the active source (D-2).
+        """Return the album locators ``remove`` must refuse.
 
-        ``MusicRemove`` refuses an album exactly when its locator is here: a
-        generate Program contributes its own album while it is *live* -- playing
-        a ready Part (``advances_on_end``) or generating into its directory
-        (``wants_generation``) -- so the first track being written in
-        ``generating_first`` (an empty pool) is protected too, and removing it
-        cannot corrupt the in-flight generation; a Radio contributes every album
-        its Selection spans; an idle daemon none. A Program halted by ``stop``
-        is neither playing nor generating, so its retained pool -- kept only for
-        a later re-``on`` -- backs nothing and must not block removal, mirroring
-        how a Radio ``stop`` clears its selection.
+        An album a creation is writing into is protected, so removing it cannot
+        pull the directory out from under a track being made; so is every album
+        the playing selection spans.
         """
-        active = self._context.current
-        if active is None:
-            return frozenset()
-        return self._backing_locators(self._channel.source, active)
+        playing = self._channel.source
+        spanned: frozenset[str] = (
+            playing.selection.locators
+            if isinstance(playing, SelectionPlayback)
+            else frozenset()
+        )
+        return spanned | self._creator.locators()
 
-    def _backing_locators(
-        self, source: PlaybackSource, active: ActiveSource
-    ) -> frozenset[str]:
-        """Dispatch D-2 backing by source kind: a generate Program vs a replay Radio.
+    # -- creation (never touches playback) ---------------------------------
 
-        A generate Program backs its album while it is live -- playing a ready
-        Part or generating one. A stopped Program (``off``) is neither, so its
-        retained pool contributes nothing and the album becomes removable.
-        """
-        if isinstance(source, Program):
-            backs = source.advances_on_end or source.wants_generation
-            return frozenset({active.name.value}) if backs else frozenset()
-        if isinstance(source, SelectionPlayback):
-            return frozenset(selected.locator for selected in source.selection)
-        return frozenset()
-
-    # -- handler-facing mutators (each POSTs one serialized command) --------
-
-    def turn_on(
+    def create(
         self,
         *,
         style: str | None,
         vibe: str | None,
         name: str | None,
         prompts: PromptSet | None,
-    ) -> None:
-        """Bind an album by tags/name (+ fingerprint) or mint one, then generate.
+    ) -> tuple[int, ...]:
+        """Bind or mint the album and start making its missing tracks.
 
-        Resolution is the catalog's: ``--name`` resumes the named album (or mints
-        an auto-suffixed one on a fresh name); otherwise the newest album matching
-        the ``(style, vibe)`` tags *and* the incoming prompt fingerprint resumes,
-        and a fingerprint mismatch mints a fresh album rather than growing a
-        foreign pool. The recorded vibe tag is the session vibe, not the style.
-        """
-        clean_style = AlbumTags.canonical(style or "") or _DEFAULT_STYLE
-        clean_vibe = AlbumTags.canonical(vibe or "") or clean_style
-        prompt_set = (
-            prompts if prompts is not None else PromptSet.fallback(clean_style, "")
-        )
-        fingerprint = PromptFingerprint.from_prompts(
-            prompt_set.base, prompt_set.variations
-        )
-        album = self._binder.bind(clean_style, clean_vibe, name, fingerprint)
-        active = ActiveProgram(
-            album_id=album.id,
-            store=self._store.open(album.locator),
-            tags=album.manifest.tags,
-            directory=self._root / album.locator,
-            prompts=prompt_set,
-        )
-        # Seed the pool from the freshly-opened store, never a catalog snapshot:
-        # a re-``on`` of a filled album must restore its live parts, or the fill
-        # would see disk already full, start nothing, and the loop would hang.
-        program = Program(
-            ProgramState.restored(
-                album.manifest.format, frozenset(active.store.ready_parts())
-            ),
-            RotatePolicy(),
-        )
-        self._suspension.reset()
-        self._channel.post(
-            SwitchProgram(self._channel, self._context, program, active, target=None)
-        )
-
-    def replay(self, query: TagQuery) -> None:
-        """Replay the union Selection of every album matching ``query`` (no fill)."""
-        self._start_replay(self._catalog.select(query), _RADIO_LABEL)
-
-    def replay_album(self, album_id: AlbumId) -> None:
-        """Replay a single album resolved by its id -- a direct lookup.
-
-        Distinguishes an unknown id from a known-but-empty album: a resolved
-        album with zero ready tracks reports "no playable tracks yet" rather than
-        the generic tag-miss message, which would misread as an unknown album.
+        Returns the indices being made, at once: no track is waited for.
+        Nothing that plays is stopped, switched or started -- the agent plays
+        the album once a track is finished. :class:`AlbumCreator` holds the
+        resume-or-mint rules.
 
         Raises:
-            ValueError: If the album is missing or contains no playable parts.
+            ValueError: If no prompts were given; vox writes no music prompt.
         """
+        return self._creator.create(style=style, vibe=vibe, name=name, prompts=prompts)
+
+    # -- playback (never touches creation) ---------------------------------
+
+    def replay(self, query: TagQuery) -> None:
+        """Play the union Selection of every album matching ``query``."""
+        self._start_replay(self._catalog.select(query), _RADIO_LABEL)
+
+    # None is the bare ``play``: replay the album played last.
+    def replay_album(self, album_id: AlbumId | None) -> None:
+        """Replay a single album resolved by its id, or the last one played.
+
+        With no id this is the no-argument ``play`` path: it repeats the album
+        last recorded here, so a bare ``play`` never silently falls back to an
+        arbitrary album -- with no history the register raises and the surface
+        lists the catalog instead. Distinguishes an unknown id from a
+        known-but-empty album: a resolved album with zero ready tracks reports
+        "no playable tracks yet" rather than the generic tag-miss message,
+        which would misread as an unknown album.
+
+        Raises:
+            ValueError: If there is no last-played album, or the album is
+                missing or contains no playable parts.
+        """
+        if album_id is None:
+            album_id = self._last_played.require()
         album = self._catalog.by_id(album_id)
         if album is None:
             msg = f"no album with id {album_id.value!r}"
             raise ValueError(msg)
-        selection = Selection.from_albums([(album.locator, album.ready_parts())])
+        selection = Selection.live([album])
         if not selection:
             msg = f"album {album_id.value!r} has no playable tracks yet"
             raise ValueError(msg)
         self._last_played.remember(album_id)
         self._start_replay(selection, album.locator)
 
-    def replay_last(self) -> None:
-        """Replay the last single album played, or raise when none has yet.
-
-        The no-argument ``play`` path: it repeats the album ``replay_album`` last
-        recorded, so a bare ``play`` never silently falls back to an arbitrary
-        album -- with no history the register raises and the surface lists the
-        catalog instead.
-
-        Raises:
-            ValueError: If there is no last-played album or it is no longer playable.
-        """
-        self.replay_album(self._last_played.require())
-
     def advance(self) -> bool:
-        """User transport next: step a replay forward, or skip a generate Program.
+        """User transport next: step the cursor forward, stalling at the last part.
 
-        The user's next (Z ``Next``) is distinct from the loop's end-of-part
-        auto-advance (Z ``AutoAdvance``, which the loop posts as its own ``Rotate``):
-        on a single-album replay it walks the ordered pool by one and stalls at the
-        last part, rather than wrapping. Return False if the queue tail is off.
+        Distinct from the loop's end-of-part advance (its own ``Rotate``), which
+        wraps. Return False if the queue tail is off.
         """
         return self._channel.post(StepForward())
 
     def prev(self) -> bool:
         """User transport prev: step a replay cursor back, floored at the first part.
 
-        Only a replay Selection has an ordered position; a generate Program has no
-        previous, so the signal is rejected as a lost race there (Z ``Prev``).
         Return False if the queue tail is off.
         """
         return self._channel.post(StepBack())
@@ -376,13 +300,13 @@ class ProgramService:
             self._changes.emit()
 
     def stop(self) -> None:
-        """Stop the active source (a Program keeps its pool; a replay goes idle).
+        """Stop playback and go idle; a creation writing an album carries on.
 
-        Resetting the user pause first lets ``stop`` from a paused source land idle
-        exactly as from a playing one (Z ``Stop`` from either active mode).
+        Resetting the user pause first lets ``stop`` from a paused source land
+        idle exactly as from a playing one.
         """
         self._suspension.reset()
-        self._channel.post(TurnOff(self._channel, self._context, self._idle_program()))
+        self._channel.post(TurnOff(self._channel, self._context, IdlePlayback()))
 
     # -- internals ---------------------------------------------------------
 
@@ -403,8 +327,3 @@ class ProgramService:
         self._channel.post(
             SwitchSelection(self._channel, self._context, playback, active)
         )
-
-    @staticmethod
-    def _idle_program() -> Program:
-        """Return a fresh idle Program -- the off/initial source (mode off)."""
-        return Program(ProgramState.initial(), RotatePolicy())

@@ -1,0 +1,86 @@
+"""Turn a ``music on`` request into a bound album and a running creation."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Final, Self, final
+
+from punt_vox.voxd.programs.album_binder import AlbumBinder
+from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
+from punt_vox.voxd.programs.creation import AlbumRequest
+
+if TYPE_CHECKING:
+    from punt_vox.types_programs.prompts import PromptSet
+    from punt_vox.voxd.programs.catalog import Catalog
+    from punt_vox.voxd.programs.creation import Creations
+    from punt_vox.voxd.programs.store import ProgramStore
+
+__all__ = ["AlbumCreator"]
+
+_DEFAULT_STYLE: Final = "ambient"
+_NO_PROMPTS: Final = (
+    "music needs prompts: pass base_prompt and 12 variations written for the style"
+)
+
+
+@final
+class AlbumCreator:
+    """Bind or mint the album a request names and start making its tracks.
+
+    The creation side of the service: it writes into the catalog and the
+    store and reads nothing that plays.
+    """
+
+    __slots__ = ("_binder", "_creations", "_store")
+    _binder: AlbumBinder
+    _store: ProgramStore
+    _creations: Creations
+
+    def __new__(
+        cls, catalog: Catalog, store: ProgramStore, creations: Creations
+    ) -> Self:
+        """Create an album creator over the shared catalog and store."""
+        self = super().__new__(cls)
+        self._binder = AlbumBinder(catalog, store)
+        self._store = store
+        self._creations = creations
+        return self
+
+    def create(
+        self,
+        *,
+        style: str | None,
+        vibe: str | None,
+        name: str | None,
+        prompts: PromptSet | None,
+    ) -> tuple[int, ...]:
+        """Bind or mint the album and start making its missing tracks.
+
+        Returns the indices being made, at once: no track is waited for.
+        Resolution is the catalog's: ``--name`` resumes the named album (or
+        mints an auto-suffixed one), else the newest album matching the
+        ``(style, vibe)`` tags and the prompt fingerprint resumes, and a
+        mismatch mints a fresh album.
+
+        Raises:
+            ValueError: If no prompts were given; vox writes no music prompt.
+        """
+        if prompts is None:
+            raise ValueError(_NO_PROMPTS)
+        clean_style = AlbumTags.canonical(style or "") or _DEFAULT_STYLE
+        clean_vibe = AlbumTags.canonical(vibe or "") or clean_style
+        fingerprint = PromptFingerprint.from_prompts(prompts.base, prompts.variations)
+        album = self._binder.bind(clean_style, clean_vibe, name, fingerprint)
+        request = AlbumRequest(
+            store=self._store.open(album.locator),
+            tags=album.manifest.tags,
+            prompts=prompts,
+        )
+        return self._creations.start(album.locator, request)
+
+    def locators(self) -> frozenset[str]:
+        """Return the albums a creation is writing into right now."""
+        return self._creations.locators()
+
+    def shutdown(self) -> None:
+        """Cancel every running creation: the daemon is stopping."""
+        self._creations.shutdown()

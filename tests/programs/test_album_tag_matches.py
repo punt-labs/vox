@@ -30,8 +30,9 @@ class TestAlbumTagMatches:
         path.unlink()
         path.mkdir()
 
+        selection = matches.select()  # reads nothing until playback picks
         with pytest.raises(OSError, match="manifest is not a regular file"):
-            matches.select()
+            selection.playable_pool()
 
     def test_select_skips_an_album_lost_during_open(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
@@ -52,7 +53,7 @@ class TestAlbumTagMatches:
             tmp_path / locator / "manifest.json", os.O_RDONLY | os.O_NOFOLLOW
         )
         assert (
-            "punt_vox.voxd.programs.album_tag_matches",
+            "punt_vox.voxd.programs.selection_shelf",
             logging.WARNING,
             f"skipping missing album a3f1c9: no saved album at directory {locator!r}",
         ) in caplog.record_tuples
@@ -63,10 +64,10 @@ class TestAlbumTagMatches:
     ) -> None:
         seed_album(tmp_path, 1)
         store = FilesystemProgramStore(tmp_path)
-        matches = AlbumTagMatches(store.scan(), TagQuery(style="techno"))
+        selection = AlbumTagMatches(store.scan(), TagQuery(style="techno")).select()
 
         with (
             patch.object(FilesystemProgramStore, "open", side_effect=fault("read")),
             pytest.raises(fault, match="read"),
         ):
-            matches.select()
+            selection.playable_pool()  # the read happens when playback picks

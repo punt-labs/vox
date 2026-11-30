@@ -1,12 +1,10 @@
-"""The ``PlaybackSource`` protocol -- the source union the loop and channel animate.
+"""The ``PlaybackSource`` protocol -- the source the loop and channel animate.
 
-The daemon plays exactly one source at a time, and that source is a union: a
-generate-mode :class:`Program` or a consume-only :class:`SelectionPlayback`. Both
-satisfy this narrowed structural interface, so the single-writer channel and the
-playback loop drive either without narrowing on the concrete type. The
-protocol carries no ``filling`` and no ``locate``: path
-resolution is the persistence seam's job, and "wants generation" is the one
-generation signal the fill reconciler reads.
+The daemon plays exactly one source at a time: a :class:`SelectionPlayback`
+over the catalog's finished parts, or :class:`IdlePlayback` when nothing plays.
+Both satisfy this interface, so the single-writer channel and the playback
+loop drive either without testing its type. A source never generates and
+never reads creation: it plays what is in the catalog.
 """
 
 from __future__ import annotations
@@ -20,7 +18,7 @@ __all__ = ["PlaybackSource"]
 
 @runtime_checkable
 class PlaybackSource(Protocol):
-    """The source the loop plays and the channel retargets (Program or Selection)."""
+    """The source the loop plays and the channel retargets."""
 
     @property
     def playing(self) -> Part | None:
@@ -31,23 +29,20 @@ class PlaybackSource(Protocol):
         """Advance the cursor to another Part (auto-advance, next, or skip)."""
         ...
 
-    @property
-    def wants_generation(self) -> bool:
-        """Whether the fill reconciler should keep generation running.
+    def step_forward(self) -> bool:
+        """Move the cursor to the next part; return whether it moved."""
+        ...
 
-        ``True`` for a :class:`Program` that is filling or retrying (so a
-        transient backoff keeps the retry engine running and is never stranded);
-        ``False`` for a Selection, which never generates.
-        """
+    def step_back(self) -> bool:
+        """Move the cursor to the previous part; return whether it moved."""
         ...
 
     @property
     def advances_on_end(self) -> bool:
-        """Whether the loop should auto-advance this source on a track end.
+        """Whether the loop should auto-advance this source on a track end."""
+        ...
 
-        The source-agnostic advance gate, named for its contract rather than for
-        playing-status (it is *not* ``playing``): a :class:`Program` reports
-        its mode gate, a Selection reports ``playing is not None`` -- so a radio
-        auto-advances on track-end exactly as a generate pool does.
-        """
+    @property
+    def is_off(self) -> bool:
+        """Whether this source is the idle one, refusing transport steps."""
         ...

@@ -51,8 +51,8 @@ class TestSelectHandler:
         assert service.status().now_playing is not None
 
     async def test_by_tags_skips_a_deleted_album(self, tmp_path: Path) -> None:
-        first = seed_album(tmp_path, 2, album_id="bbbbbb")
-        second = seed_album(tmp_path, 3, album_id="cccccc", vibe="calm")
+        seed_album(tmp_path, 2, album_id="bbbbbb")
+        seed_album(tmp_path, 3, album_id="cccccc", vibe="calm")
         missing = seed_album(tmp_path, 1)
         service = make_service(tmp_path)
         rmtree(tmp_path / missing)
@@ -61,8 +61,10 @@ class TestSelectHandler:
 
         assert reply == {"type": "program_select", "id": "req"}
         await service.run_once()
-        assert service.active_backing_locators() == frozenset({first, second})
-        assert service.status().now_playing is not None
+        now = service.status().now_playing
+        # The deleted album contributes nothing: only the two live tracks play.
+        assert now is not None
+        assert now.of == 2
 
     async def test_by_tags_errors_when_all_matching_albums_are_deleted(
         self, tmp_path: Path

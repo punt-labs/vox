@@ -12,7 +12,6 @@ import pytest
 from levels import meter
 from levels.transition import Transition
 from punt_vox.providers.elevenlabs_music import ElevenLabsMusicProvider
-from punt_vox.types_programs.prompts import PromptSet
 from punt_vox.voxd.chimes import ChimeResolver
 from punt_vox.voxd.programs.edge_trim import EdgeTrim, EdgeTrimmedMusic
 from punt_vox.voxd.programs.mpv.mpv_launcher import _MUSIC_VOLUME
@@ -46,7 +45,7 @@ def tracks(tmp_path_factory: pytest.TempPathFactory) -> list[Path]:
             await asyncio.gather(
                 *(
                     provider.generate_track(
-                        PromptSet.fallback(style, mood).prompt_for(0),
+                        f"{style} music, {mood}. instrumental.",
                         TRACK_MS,
                         folder / f"{style}.mp3",
                     )

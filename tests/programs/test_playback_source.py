@@ -2,8 +2,8 @@
 
 The protocol is the source union the loop and channel animate. These tests pin
 its structural surface -- a conforming source satisfies ``isinstance`` and a
-missing member fails it -- so the Program/SelectionPlayback adapters that arrive
-later are checked against a stable contract.
+missing member fails it -- so ``SelectionPlayback`` and ``IdlePlayback`` are
+checked against a stable contract.
 """
 
 from __future__ import annotations
@@ -33,18 +33,24 @@ class _ConformingSource:
     def rotate(self) -> None:
         return None
 
-    @property
-    def wants_generation(self) -> bool:
+    def step_forward(self) -> bool:
+        return False
+
+    def step_back(self) -> bool:
         return False
 
     @property
     def advances_on_end(self) -> bool:
         return self._playing is not None
 
+    @property
+    def is_off(self) -> bool:
+        return False
+
 
 @final
 class _MissingMembers:
-    """A source missing ``wants_generation``/``advances_on_end`` -- not conforming."""
+    """A source missing the step, ``advances_on_end`` and ``is_off`` members."""
 
     __slots__ = ()
 

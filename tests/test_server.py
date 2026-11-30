@@ -45,13 +45,12 @@ from punt_vox.server import (
 )
 from punt_vox.server_music_tool import MusicSubcommand
 from punt_vox.types import VoiceNotFoundError
-from punt_vox.types_programs import ProgramName, ProgramStatus, Reason
+from punt_vox.types_programs import ProgramName, ProgramStatus
 from punt_vox.types_programs.control import CommandOutcome, ProgramSummary
+from punt_vox.types_programs.status_views import NowPlaying
 from punt_vox.vibe import VibeChange
 from punt_vox.voice_target import VoiceTarget
 from punt_vox.voices import voice_not_found_message
-from punt_vox.voxd.programs import Part, Program, ProgramState
-from punt_vox.voxd.programs.playback_policy import Advance, AdvanceResult
 
 
 def music(
@@ -101,14 +100,9 @@ def music_next() -> str:
     return srv._music_tool.dispatch("next")
 
 
-class _StatusPolicy:
-    """Anti-repeat policy stand-in for building a playing Program in tests."""
-
-    def next_part(self, pool: tuple[Part, ...], playing: Part | None) -> AdvanceResult:
-        for part in pool:
-            if part != playing:
-                return Advance(part)
-        return Advance(pool[0])
+def _playing(name: str) -> ProgramStatus:
+    """Return the status of the daemon playing track 1 of 1 of ``name``."""
+    return ProgramStatus.radio(ProgramName(name), NowPlaying(1, 1))
 
 
 _DAEMON_DOWN = "voxd unreachable (hermetic test default)"
@@ -1237,12 +1231,9 @@ class TestStatusTool:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """``music_mode`` is 'on' when the authoritative Program is playing."""
-        program = Program(ProgramState.initial(), _StatusPolicy())
-        program.turn_on()
-        program.first_track_ok(Part("id001", 1))
         _install_fake(
             monkeypatch,
-            FakeProgramGateway(status=program.to_status(ProgramName("amb"))),
+            FakeProgramGateway(status=_playing("amb")),
         )
         assert json.loads(status())["music_mode"] == "on"
 
@@ -1266,10 +1257,7 @@ class TestStatusTool:
         _install_fake(monkeypatch, fake)
         assert json.loads(status())["music_mode"] == "off"
 
-        program = Program(ProgramState.initial(), _StatusPolicy())
-        program.turn_on()
-        program.first_track_ok(Part("id001", 1))
-        fake.set_status(program.to_status(ProgramName("amb")))
+        fake.set_status(_playing("amb"))
         assert json.loads(status())["music_mode"] == "on"
 
 
@@ -1912,22 +1900,19 @@ class TestMusicNextTool:
 class TestStatusProgramSurface:
     """The status tool serves the daemon's authoritative Program status."""
 
-    def test_status_includes_both_failure_surfaces(
+    def test_status_reports_playback_only(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Both the program-level error and per-Part failures reach the client."""
-        program = Program(ProgramState.initial(), _StatusPolicy())
-        program.turn_on()
-        program.first_track_ok(Part("id001", 1))
-        program.fill_bad_part(Part("id002", 2), Reason("bad_prompt: unsafe"))
-        status_value = program.to_status(ProgramName("ambient_techno"))
-        _install_fake(monkeypatch, FakeProgramGateway(status=status_value))
+        """The program block is playback: what plays, and nothing of creation."""
+        _install_fake(monkeypatch, FakeProgramGateway(status=_playing("ambient")))
 
         block = json.loads(status())["program"]
 
-        assert block["mode"] == "playing_filling"
-        assert block["now_playing"] is not None
-        assert block["failed_parts"][0]["index"] == 2
+        assert (block["mode"], "generation" in block, "failed_parts" in block) == (
+            "playing",
+            False,
+            False,
+        )
 
     def test_status_reads_fresh_no_server_cache(
         self, monkeypatch: pytest.MonkeyPatch
@@ -1940,10 +1925,7 @@ class TestStatusProgramSurface:
         assert first.get("name") is None
 
         # A different client turns music on; the server must not serve a shadow.
-        program = Program(ProgramState.initial(), _StatusPolicy())
-        program.turn_on()
-        program.first_track_ok(Part("id001", 1))
-        fake.set_status(program.to_status(ProgramName("ambient_techno")))
+        fake.set_status(_playing("ambient_techno"))
 
         second = json.loads(status())["program"]
         assert second["name"] == "ambient_techno"

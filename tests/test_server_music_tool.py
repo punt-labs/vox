@@ -157,7 +157,7 @@ def test_on_forwards_the_authored_pool() -> None:
     assert request.prompts.variations == tuple(_pool())
 
 
-def test_on_without_prompts_sends_none_for_the_daemon_fallback() -> None:
+def test_on_without_prompts_sends_none_for_the_daemon_to_refuse() -> None:
     program = FakeProgramGateway()
     _tool(program=program).dispatch("on", style="techno")
 
@@ -354,7 +354,7 @@ def test_status_reports_the_daemons_authoritative_state() -> None:
     result = json.loads(_tool(program=program).dispatch("status"))
 
     assert result["music_mode"] == "on"
-    assert result["program"]["mode"] == "playing_rotating"
+    assert result["program"]["mode"] == "playing"
     assert "ambient_techno" in result["message"]
 
 
