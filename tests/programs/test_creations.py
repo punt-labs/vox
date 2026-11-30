@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from punt_vox.voxd.daemon_settings import DaemonSettings
 from punt_vox.voxd.programs.creation import Creations
+from punt_vox.voxd.programs.filesystem_store import FilesystemPartStore
 from punt_vox.voxd.programs.part import PartStatus
 from punt_vox.voxd.programs.producer import ProducerBadInputError
 
@@ -176,6 +177,25 @@ class TestUnrecordedTracks:
         assert track.describe() == (
             "track 2 failed (bad_prompt) and the failure was not recorded:"
             " [Errno 28] No space left on device"
+        )
+
+    async def test_a_manifest_deleted_mid_creation_cancels_no_sibling(
+        self, tmp_path: Path
+    ) -> None:
+        producer = GatedProducer()
+        creations = _creations(producer)
+        request = album_request(tmp_path)
+        store = request.store
+        assert isinstance(store, FilesystemPartStore)
+        _start(creations, _LOCATOR, request)
+        await _settle()
+        (store.directory / "manifest.json").unlink()
+        producer.release_all()
+        await creations.join()
+        unrecorded = [track.index for track in creations.unrecorded(_LOCATOR)]
+        assert (producer.started, unrecorded) == (
+            list(range(1, 13)),
+            list(range(1, 13)),
         )
 
     async def test_a_later_start_does_not_make_it_again(self, tmp_path: Path) -> None:

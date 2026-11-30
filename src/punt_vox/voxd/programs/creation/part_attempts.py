@@ -15,6 +15,7 @@ from punt_vox.voxd.programs.producer import (
     ProducerBadInputError,
     ProducerTransientError,
 )
+from punt_vox.voxd.programs.store_errors import AlbumNotFoundError
 from punt_vox.voxd.wire_text import SafeText
 
 if TYPE_CHECKING:
@@ -22,12 +23,15 @@ if TYPE_CHECKING:
     from punt_vox.voxd.programs.sleeper import Sleeper
     from punt_vox.voxd.programs.store import PartStore
 
-__all__ = ["ATTEMPTS", "PartAttempts"]
+__all__ = ["ATTEMPTS", "STORE_FAULTS", "PartAttempts"]
 
 logger = logging.getLogger(__name__)
 
 ATTEMPTS: Final = 3
 """Requests sent for one part before it is recorded failed."""
+
+STORE_FAULTS: Final = (OSError, ValueError, AlbumNotFoundError)
+"""What a manifest write raises: disk, a torn manifest, or an album gone."""
 
 _FIRST_WAIT_SECONDS: Final = 2.0
 _MAX_WAIT_SECONDS: Final = 60.0
@@ -130,13 +134,13 @@ class PartAttempts:
         """
         try:
             self._store.record(entry)
-        except (OSError, ValueError) as first:
+        except STORE_FAULTS as first:
             logger.warning(
                 "music: writing part %d failed, trying again: %s", entry.index, first
             )
             try:
                 self._store.record(entry)
-            except (OSError, ValueError) as exc:
+            except STORE_FAULTS as exc:
                 raise UnrecordedTrackError(UnrecordedTrack.of(entry, exc)) from exc
 
     @staticmethod

@@ -6,6 +6,7 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.voxd.programs.creation.part_attempts import STORE_FAULTS
 from punt_vox.voxd.programs.creation.unrecorded_track import UnrecordedTrackError
 
 if TYPE_CHECKING:
@@ -72,7 +73,7 @@ class CreationRun:
         except UnrecordedTrackError as exc:
             logger.error("music: %s of %s", exc.track.describe(), self._locator)
             self._ledger.lose(exc.track)
-        except (OSError, ValueError):
+        except STORE_FAULTS:
             logger.exception(
                 "music: could not record track %d of %s", spec.index, self._locator
             )
