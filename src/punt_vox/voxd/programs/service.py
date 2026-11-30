@@ -47,6 +47,7 @@ if TYPE_CHECKING:
     from punt_vox.types_programs.prompts import PromptSet
     from punt_vox.voxd.programs.album_id import AlbumId
     from punt_vox.voxd.programs.creation import Creations, CreationStart
+    from punt_vox.voxd.programs.creation.unrecorded_track import UnrecordedTrack
     from punt_vox.voxd.programs.part import Part
     from punt_vox.voxd.programs.sleeper import Sleeper
     from punt_vox.voxd.programs.store import ProgramStore
@@ -209,6 +210,10 @@ class ProgramService:
             else frozenset()
         )
         return spanned | self._creator.locators()
+
+    def unrecorded(self, locator: str) -> tuple[UnrecordedTrack, ...]:
+        """Return the album's tracks whose outcome could not be written."""
+        return self._creator.unrecorded(locator)
 
     # -- creation (never touches playback) ---------------------------------
 

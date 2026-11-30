@@ -5,6 +5,10 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Final, Self, final
 
+from punt_vox.voxd.programs.creation.unrecorded_track import (
+    UnrecordedTrack,
+    UnrecordedTrackError,
+)
 from punt_vox.voxd.programs.part import PartStatus
 from punt_vox.voxd.programs.part_entry import PartEntry
 from punt_vox.voxd.programs.producer import (
@@ -102,20 +106,38 @@ class PartAttempts:
 
     def _finished(self, spec: PartSpec, file: str) -> None:
         """Write the finished part, with its prompt, to the manifest."""
-        self._store.record(
-            PartEntry(spec.index, file, PartStatus.READY, prompt=spec.prompt)
-        )
+        self._record(PartEntry(spec.index, file, PartStatus.READY, prompt=spec.prompt))
         logger.info("music: made part %d", spec.index)
 
     def _failed(self, spec: PartSpec, reason: str) -> None:
         """Write the failed part and its reason to the manifest."""
         file = self._store.write_target(spec.index).name
-        self._store.record(
+        self._record(
             PartEntry(
                 spec.index, file, PartStatus.FAILED, reason=reason, prompt=spec.prompt
             )
         )
         logger.warning("music: part %d failed: %s", spec.index, reason)
+
+    def _record(self, entry: PartEntry) -> None:
+        """Write ``entry``, trying once more if the first write fails.
+
+        A made track's audio is already paid for, so one failed write must not
+        lose it; a second failure is raised for the creation to remember.
+
+        Raises:
+            UnrecordedTrackError: If both writes fail.
+        """
+        try:
+            self._store.record(entry)
+        except (OSError, ValueError) as first:
+            logger.warning(
+                "music: writing part %d failed, trying again: %s", entry.index, first
+            )
+            try:
+                self._store.record(entry)
+            except (OSError, ValueError) as exc:
+                raise UnrecordedTrackError(UnrecordedTrack.of(entry, exc)) from exc
 
     @staticmethod
     def _reason(exc: Exception, fallback: str) -> str:

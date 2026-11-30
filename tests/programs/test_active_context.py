@@ -8,7 +8,6 @@ identity is refused before the path could reach ``loadfile``.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -17,16 +16,7 @@ from punt_vox.voxd.programs.active_context import ActiveContext, ActiveSelection
 from punt_vox.voxd.programs.part import Part
 from punt_vox.voxd.programs.selection import Selection
 
-
-@dataclass(frozen=True, slots=True)
-class _GrowingShelf:
-    """A shelf whose parts the test appends to, as a creation would."""
-
-    locator: str
-    parts: list[Part]
-
-    def ready_parts(self) -> tuple[Part, ...]:
-        return tuple(self.parts)
+from .conftest import GrowingShelf
 
 
 def _album_dir(root: Path, name: str, *files: str) -> Path:
@@ -79,7 +69,7 @@ class TestActiveSelection:
 class TestLiveParts:
     def test_a_part_finished_after_play_resolves(self, tmp_path: Path) -> None:
         shelf: list[Part] = [Part("001.mp3", 1)]
-        selection = Selection((_GrowingShelf("album-a", shelf),))
+        selection = Selection((GrowingShelf("album-a", shelf),))
         active = ActiveSelection(tmp_path, selection, "album-a")
         _album_dir(tmp_path, "album-a", "001.mp3", "002.mp3")
         shelf.append(Part("002.mp3", 2))

@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from punt_vox.types_programs.prompts import PromptSet
     from punt_vox.voxd.programs.catalog import Catalog
     from punt_vox.voxd.programs.creation import Creations
+    from punt_vox.voxd.programs.creation.unrecorded_track import UnrecordedTrack
     from punt_vox.voxd.programs.store import ProgramStore
 
 __all__ = ["AlbumCreator"]
@@ -83,11 +84,16 @@ class AlbumCreator:
         if indices:
             return CreationStart.started(album.manifest.tags, indices)
         held = album.locator in self._creations.locators()
-        return CreationStart.nothing_to_make(store.manifest(), held=held)
+        lost = len(self._creations.unrecorded(album.locator))
+        return CreationStart.nothing_to_make(store.manifest(), held=held, lost=lost)
 
     def locators(self) -> frozenset[str]:
         """Return the albums a creation is writing into right now."""
         return self._creations.locators()
+
+    def unrecorded(self, locator: str) -> tuple[UnrecordedTrack, ...]:
+        """Return the album's tracks whose outcome could not be written."""
+        return self._creations.unrecorded(locator)
 
     def shutdown(self) -> None:
         """Cancel every running creation: the daemon is stopping."""

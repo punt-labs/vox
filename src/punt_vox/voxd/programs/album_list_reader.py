@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.voxd.programs.types import AlbumListRow, ListRead
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.programs.catalog import Album, Catalog
+    from punt_vox.voxd.programs.catalog import Album
     from punt_vox.voxd.programs.service import ProgramService
 
 __all__ = ["AlbumListReader"]
@@ -49,7 +49,7 @@ class AlbumListReader:
             stopped.set()
             work.add_done_callback(self._report_abandoned_failure)
             raise
-        return self._current_rows(service.catalog, reads)
+        return self._current_rows(service, reads)
 
     def _release_slot(self, _: asyncio.Future[list[ListRead]]) -> None:
         self._slot.release()
@@ -93,15 +93,22 @@ class AlbumListReader:
             total=len(manifest.parts),
             failed=len(failures),
             last_failure=failures[-1].reason if failures else None,
+            unrecorded=[],
             created=manifest.created.isoformat(),
         )
 
     @staticmethod
-    def _current_rows(catalog: Catalog, reads: list[ListRead]) -> list[AlbumListRow]:
-        """Skip removed or replaced albums and report faults for current entries."""
+    def _current_rows(
+        service: ProgramService, reads: list[ListRead]
+    ) -> list[AlbumListRow]:
+        """Skip removed or replaced albums and report faults for current entries.
+
+        Runs on the loop, where the creations' memory of unrecorded tracks
+        lives: those are not in any manifest, so they join each row here.
+        """
         rows: list[AlbumListRow] = []
         for album, row in reads:
-            if catalog.by_id(album.id) is not album:
+            if service.catalog.by_id(album.id) is not album:
                 continue
             if isinstance(row, str):
                 logger.error(
@@ -111,5 +118,7 @@ class AlbumListReader:
                     row,
                 )
             else:
+                lost = service.unrecorded(album.locator)
+                row["unrecorded"] = [track.describe() for track in lost]
                 rows.append(row)
         return rows

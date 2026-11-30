@@ -1640,6 +1640,7 @@ class TestVoxClientProgram:
                         "total": 12,
                         "failed": 2,
                         "last_failure": "bad_prompt",
+                        "unrecorded": ["track 4 was made but not recorded: x"],
                     }
                 ],
             }
@@ -1653,6 +1654,7 @@ class TestVoxClientProgram:
         assert catalog[0].total == 12
         assert catalog[0].name == "mix"
         assert (catalog[0].failed, catalog[0].last_failure) == (2, "bad_prompt")
+        assert catalog[0].unrecorded == ("track 4 was made but not recorded: x",)
 
     @pytest.mark.asyncio
     async def test_malformed_status_raises_protocol_error(self) -> None:

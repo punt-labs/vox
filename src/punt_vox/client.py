@@ -823,4 +823,5 @@ class VoxClient:
             name=obj.opt_str("name"),
             failed=obj.opt_int("failed") or 0,
             last_failure=obj.opt_str("last_failure"),
+            unrecorded=obj.opt_strings("unrecorded"),
         )

@@ -63,12 +63,13 @@ class FaultyRecordStore:
 
     __slots__ = ("_faulty", "_inner")
     _inner: PartStore
-    _faulty: frozenset[int]
+    _faulty: dict[int, int]
 
-    def __new__(cls, inner: PartStore, *faulty: int) -> Self:
+    def __new__(cls, inner: PartStore, *faulty: int, times: int = 1_000) -> Self:
+        """Fail ``record`` for each ``faulty`` index its first ``times`` calls."""
         self = super().__new__(cls)
         self._inner = inner
-        self._faulty = frozenset(faulty)
+        self._faulty = dict.fromkeys(faulty, times)
         return self
 
     def ready_parts(self) -> tuple[Part, ...]:
@@ -81,7 +82,8 @@ class FaultyRecordStore:
         return self._inner.write_target(index)
 
     def record(self, entry: PartEntry) -> None:
-        if entry.index in self._faulty:
+        if self._faulty.get(entry.index, 0) > 0:
+            self._faulty[entry.index] -= 1
             raise OSError(28, "No space left on device")
         self._inner.record(entry)
 
@@ -92,10 +94,11 @@ class FaultyRecordStore:
         self._inner.prepare()
 
 
-def faulty_record_request(root: Path, *faulty: int) -> AlbumRequest:
+def faulty_record_request(root: Path, *faulty: int, times: int = 1_000) -> AlbumRequest:
     """Return an album request whose store fails to record ``faulty`` tracks."""
     request = album_request(root)
-    return replace(request, store=FaultyRecordStore(request.store, *faulty))
+    store = FaultyRecordStore(request.store, *faulty, times=times)
+    return replace(request, store=store)
 
 
 @final

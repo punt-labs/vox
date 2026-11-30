@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
+from punt_vox.voxd.programs.creation.album_ledger import AlbumLedger
 from punt_vox.voxd.programs.creation.creation_run import CreationRun
 from punt_vox.voxd.programs.creation.part_attempts import PartAttempts
 
@@ -22,38 +23,48 @@ if TYPE_CHECKING:
     from punt_vox.voxd.programs.creation import AlbumRequest
     from punt_vox.voxd.programs.producer import PartSpec, Producer
 
+_ALL = range(1, 13)
+
 
 def _run(
-    producer: Producer, request: AlbumRequest, held: set[int]
+    producer: Producer, request: AlbumRequest, ledger: AlbumLedger
 ) -> tuple[CreationRun, tuple[PartSpec, ...]]:
+    ledger.hold(_ALL)
     attempts = PartAttempts(producer, FakeSleeper(), request.store)
-    specs = tuple(request.spec_for(i) for i in sorted(held))
-    return CreationRun("album", attempts, held, 3), specs
+    specs = tuple(request.spec_for(i) for i in _ALL)
+    return CreationRun("album", attempts, ledger, 3), specs
 
 
 async def test_a_finished_run_holds_nothing(tmp_path: Path) -> None:
-    held = set(range(1, 13))
+    ledger = AlbumLedger()
     run, specs = _run(
-        ScriptedProducer(lambda _t, _c: None), album_request(tmp_path), held
+        ScriptedProducer(lambda _t, _c: None), album_request(tmp_path), ledger
     )
     await run.run(specs)
-    assert held == set()
+    assert ledger.is_busy is False
 
 
 async def test_an_unrecordable_track_does_not_stop_the_others(tmp_path: Path) -> None:
     request = faulty_record_request(tmp_path, 3)
-    held = set(range(1, 13))
-    run, specs = _run(ScriptedProducer(lambda _t, _c: None), request, held)
+    run, specs = _run(ScriptedProducer(lambda _t, _c: None), request, AlbumLedger())
     await run.run(specs)
     assert len(request.store.ready_parts()) == 11
 
 
+async def test_an_unrecordable_track_is_kept_in_the_ledger(tmp_path: Path) -> None:
+    ledger = AlbumLedger()
+    request = faulty_record_request(tmp_path, 3)
+    run, specs = _run(ScriptedProducer(lambda _t, _c: None), request, ledger)
+    await run.run(specs)
+    assert [track.index for track in ledger.unrecorded()] == [3]
+
+
 async def test_a_cancelled_run_releases_waiting_tracks(tmp_path: Path) -> None:
-    held = set(range(1, 13))
-    run, specs = _run(GatedProducer(), album_request(tmp_path), held)
+    ledger = AlbumLedger()
+    run, specs = _run(GatedProducer(), album_request(tmp_path), ledger)
     task = asyncio.create_task(run.run(specs))
     for _ in range(10):
         await asyncio.sleep(0)
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
-    assert held == set()
+    assert ledger.is_busy is False

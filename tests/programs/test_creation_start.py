@@ -27,6 +27,16 @@ def test_a_full_album_names_its_finished_and_failed_tracks() -> None:
     )
 
 
+def test_unrecorded_tracks_are_named_as_a_reason() -> None:
+    manifest = make_manifest(*range(1, 12), name="mix")
+    outcome = CreationStart.nothing_to_make(manifest, held=False, lost=1).outcome()
+    assert outcome.message == (
+        "no tracks to make: mix has 11 finished and 0 failed tracks, and 1 whose"
+        " outcome was not recorded (see music list); a failed track is not made"
+        " again"
+    )
+
+
 def test_a_held_album_says_it_is_already_being_made() -> None:
     manifest = make_manifest(name="mix")
     outcome = CreationStart.nothing_to_make(manifest, held=True).outcome()

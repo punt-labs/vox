@@ -144,6 +144,48 @@ class TestCatalogWrites:
         )
 
 
+class TestUnrecordedTracks:
+    """A made track whose manifest write fails is retried, then remembered."""
+
+    async def test_a_write_that_fails_once_is_retried(self, tmp_path: Path) -> None:
+        creations = _creations(ScriptedProducer(lambda _track, _call: None))
+        request = faulty_record_request(tmp_path, 3, times=1)
+        _start(creations, _LOCATOR, request)
+        await creations.join()
+        assert 3 in [part.index for part in request.store.ready_parts()]
+
+    async def test_a_track_that_cannot_be_recorded_is_remembered(
+        self, tmp_path: Path
+    ) -> None:
+        creations = _creations(ScriptedProducer(lambda _track, _call: None))
+        _start(creations, _LOCATOR, faulty_record_request(tmp_path, 3))
+        await creations.join()
+        (track,) = creations.unrecorded(_LOCATOR)
+        assert track.describe() == (
+            "track 3 was made but not recorded: [Errno 28] No space left on device"
+        )
+
+    async def test_an_unrecordable_failure_is_remembered_with_its_reason(
+        self, tmp_path: Path
+    ) -> None:
+        refuse = ScriptedProducer(lambda _t, _c: ProducerBadInputError("bad_prompt"))
+        creations = _creations(refuse)
+        _start(creations, _LOCATOR, faulty_record_request(tmp_path, 2))
+        await creations.join()
+        (track,) = creations.unrecorded(_LOCATOR)
+        assert track.describe() == (
+            "track 2 failed (bad_prompt) and the failure was not recorded:"
+            " [Errno 28] No space left on device"
+        )
+
+    async def test_a_later_start_does_not_make_it_again(self, tmp_path: Path) -> None:
+        creations = _creations(ScriptedProducer(lambda _track, _call: None))
+        request = faulty_record_request(tmp_path, 3)
+        _start(creations, _LOCATOR, request)
+        await creations.join()
+        assert _start(creations, _LOCATOR, request) == ()
+
+
 class TestStoreFault:
     async def test_the_other_tracks_are_still_made(self, tmp_path: Path) -> None:
         creations = _creations(ScriptedProducer(lambda _track, _call: None))

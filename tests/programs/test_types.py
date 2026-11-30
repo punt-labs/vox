@@ -18,6 +18,7 @@ def test_album_list_row_requires_all_wire_fields() -> None:
         "total": int,
         "failed": int,
         "last_failure": str | None,
+        "unrecorded": list[str],
         "created": str,
     }
     assert AlbumListRow.__required_keys__ == expected.keys()

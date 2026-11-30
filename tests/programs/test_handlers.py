@@ -21,6 +21,7 @@ import pytest
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.catalog import Album
 from punt_vox.voxd.programs.command_handler import ProgramCommandHandler
+from punt_vox.voxd.programs.filesystem_store import FilesystemPartStore
 from punt_vox.voxd.programs.list_handler import ListHandler
 from punt_vox.voxd.programs.on_handler import OnHandler
 from punt_vox.voxd.programs.producer import ProducerBadInputError
@@ -38,6 +39,7 @@ if TYPE_CHECKING:
     from starlette.websockets import WebSocket
 
     from punt_vox.voxd.programs.manifest import AlbumManifest
+    from punt_vox.voxd.programs.part_entry import PartEntry
     from punt_vox.voxd.programs.service import ProgramService
     from punt_vox.voxd.types import MessageHandler
 
@@ -377,6 +379,30 @@ class TestListHandler:
             2,
             "track 9 refused",
         )
+
+    async def test_lists_a_track_that_could_not_be_recorded(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        real = FilesystemPartStore.record
+
+        def disk_full_for_track_4(self: FilesystemPartStore, entry: PartEntry) -> None:
+            if entry.index == 4:
+                raise OSError(28, "No space left on device")
+            real(self, entry)
+
+        monkeypatch.setattr(FilesystemPartStore, "record", disk_full_for_track_4)
+        creations = make_creations(QuietProducer())
+        service = make_service(tmp_path / "programs", creations)
+        msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
+        await _reply(OnHandler(service), msg)
+        await creations.join()
+        reply = await _reply(ListHandler(service), {"id": "5"})
+        programs = reply["programs"]
+        assert isinstance(programs, list)
+        (album,) = programs
+        assert album["unrecorded"] == [
+            "track 4 was made but not recorded: [Errno 28] No space left on device"
+        ]
 
     async def test_empty_catalogue(self, tmp_path: Path) -> None:
         reply = await _reply(ListHandler(_service(tmp_path)), {"id": "6"})

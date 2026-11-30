@@ -135,7 +135,10 @@ track is refused, saying so.
 
 Call `music` with `subcommand="list"` and display the albums. Each line shows
 finished and total tracks, and, when some failed, the failed tracks and the
-reason of the last failure. Failed tracks are not made again.
+reason of the last failure. Failed tracks are not made again. A track whose
+outcome could not be written to the album (a full disk, for one) is listed
+under its album with the error; it is not made again either. Report those
+lines to the user.
 
 ### `status` (or no argument)
 

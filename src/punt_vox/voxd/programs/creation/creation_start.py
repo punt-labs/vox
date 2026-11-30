@@ -37,23 +37,31 @@ class CreationStart:
         return cls(tags.name or tags.slug(), indices)
 
     @classmethod
-    def nothing_to_make(cls, manifest: AlbumManifest, *, held: bool) -> Self:
+    def nothing_to_make(
+        cls, manifest: AlbumManifest, *, held: bool, lost: int = 0
+    ) -> Self:
         """Return an empty start for the album ``manifest`` describes, and why.
 
         A track already in the manifest -- finished or failed -- is never made
         again, so an album whose every track is recorded has nothing left; an
         album whose missing tracks another creation holds (``held``) is already
-        underway.
+        underway; and ``lost`` tracks were made or failed but their outcome
+        could not be written, so they are not made again either.
         """
         album = manifest.tags.name or manifest.tags.slug()
         if held:
             return cls(album, (), f"the rest of {album} is already being made")
         ready = len(manifest.ready_parts())
         failed = len(manifest.parts) - ready
+        unrecorded = (
+            f", and {lost} whose outcome was not recorded (see music list)"
+            if lost
+            else ""
+        )
         return cls(
             album,
             (),
-            f"{album} has {ready} finished and {failed} failed tracks;"
+            f"{album} has {ready} finished and {failed} failed tracks{unrecorded};"
             " a failed track is not made again",
         )
 

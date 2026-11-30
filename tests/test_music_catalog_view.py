@@ -89,6 +89,7 @@ class TestSavedAlbumsToWire:
                 "total": 4,
                 "failed": 1,
                 "last_failure": "bad_prompt",
+                "unrecorded": ["track 4 was made but not recorded: disk full"],
             }
         ]
 
@@ -100,6 +101,12 @@ class TestFailedTracksInTheListing:
     def test_a_line_names_the_failed_count_and_last_reason(self) -> None:
         listing = SavedAlbums([_failed_summary()]).announced()
         assert "1 failed (last: bad_prompt)" in listing.splitlines()[1]
+
+    def test_an_unrecorded_track_is_listed_under_its_album(self) -> None:
+        listing = SavedAlbums([_failed_summary()]).announced()
+        assert listing.splitlines()[2] == (
+            "    track 4 was made but not recorded: disk full"
+        )
 
     def test_a_line_without_failures_says_nothing_of_them(self) -> None:
         listing = SavedAlbums([_summary("a")]).announced()
@@ -117,4 +124,5 @@ def _failed_summary() -> ProgramSummary:
         name="Set",
         failed=1,
         last_failure="bad_prompt",
+        unrecorded=("track 4 was made but not recorded: disk full",),
     )

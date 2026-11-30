@@ -6,7 +6,10 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.voxd.programs.creation.unrecorded_track import UnrecordedTrackError
+
 if TYPE_CHECKING:
+    from punt_vox.voxd.programs.creation.album_ledger import AlbumLedger
     from punt_vox.voxd.programs.creation.part_attempts import PartAttempts
     from punt_vox.voxd.programs.producer import PartSpec
 
@@ -19,25 +22,30 @@ logger = logging.getLogger(__name__)
 class CreationRun:
     """Make one album's tracks, ``parts_at_once`` at a time.
 
-    ``held`` is the set of indices the album's creations hold; each track's
-    index leaves it when that track ends, however it ends -- made, failed,
-    unrecordable, or cancelled while still waiting for its turn.
+    ``ledger`` holds the album's indices; each track's index is released when
+    that track ends, however it ends -- made, failed, unrecordable, or
+    cancelled while still waiting for its turn. A track whose outcome could not
+    be written is remembered in the ledger.
     """
 
-    __slots__ = ("_attempts", "_gate", "_held", "_locator")
+    __slots__ = ("_attempts", "_gate", "_ledger", "_locator")
     _locator: str
     _attempts: PartAttempts
-    _held: set[int]
+    _ledger: AlbumLedger
     _gate: asyncio.Semaphore
 
     def __new__(
-        cls, locator: str, attempts: PartAttempts, held: set[int], parts_at_once: int
+        cls,
+        locator: str,
+        attempts: PartAttempts,
+        ledger: AlbumLedger,
+        parts_at_once: int,
     ) -> Self:
         """Create the run for the album at ``locator``."""
         self = super().__new__(cls)
         self._locator = locator
         self._attempts = attempts
-        self._held = held
+        self._ledger = ledger
         self._gate = asyncio.Semaphore(parts_at_once)
         return self
 
@@ -55,15 +63,18 @@ class CreationRun:
 
         The release wraps the gate too: a track still waiting for its turn when
         the daemon stops must not leave its index held, or the album would stay
-        "being made" with nothing making it. A store write that fails is this
-        track's loss alone -- the sibling tracks of the creation carry on.
+        "being made" with nothing making it. A track whose outcome could not be
+        written is this track's loss alone -- the sibling tracks carry on.
         """
         try:
             async with self._gate:
                 await self._attempts.make(spec)
+        except UnrecordedTrackError as exc:
+            logger.error("music: %s of %s", exc.track.describe(), self._locator)
+            self._ledger.lose(exc.track)
         except (OSError, ValueError):
             logger.exception(
                 "music: could not record track %d of %s", spec.index, self._locator
             )
         finally:
-            self._held.discard(spec.index)
+            self._ledger.release(spec.index)

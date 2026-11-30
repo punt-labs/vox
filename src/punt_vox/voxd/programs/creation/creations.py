@@ -7,6 +7,7 @@ import logging
 from collections import defaultdict
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.voxd.programs.creation.album_ledger import AlbumLedger
 from punt_vox.voxd.programs.creation.creation_run import CreationRun
 from punt_vox.voxd.programs.creation.part_attempts import PartAttempts
 
@@ -15,6 +16,7 @@ if TYPE_CHECKING:
 
     from punt_vox.voxd.daemon_settings import DaemonSettings
     from punt_vox.voxd.programs.creation.album_request import AlbumRequest
+    from punt_vox.voxd.programs.creation.unrecorded_track import UnrecordedTrack
     from punt_vox.voxd.programs.producer import Producer
     from punt_vox.voxd.programs.sleeper import Sleeper
 
@@ -35,13 +37,13 @@ class Creations:
     manifest the moment it is made, so playback sees it at its next pick.
     """
 
-    __slots__ = ("_producer", "_reserved", "_settings", "_sleeper", "_tasks")
+    __slots__ = ("_ledgers", "_producer", "_settings", "_sleeper", "_tasks")
     _producer: Producer
     _sleeper: Sleeper
     _settings: Callable[[], DaemonSettings]
     _tasks: set[asyncio.Task[None]]
-    # Album locator -> the track indices a running creation holds for it.
-    _reserved: defaultdict[str, set[int]]
+    # Album locator -> the tracks held by its creations and those unrecorded.
+    _ledgers: defaultdict[str, AlbumLedger]
 
     def __new__(
         cls,
@@ -55,7 +57,7 @@ class Creations:
         self._sleeper = sleeper
         self._settings = settings
         self._tasks = set()
-        self._reserved = defaultdict(set)
+        self._ledgers = defaultdict(AlbumLedger)
         return self
 
     def parts_at_once(self) -> int:
@@ -78,16 +80,16 @@ class Creations:
         Returns without waiting for any track. An album with nothing missing
         starts nothing and returns an empty tuple.
         """
-        held = self._reserved[locator]
-        indices = request.missing(held)
+        ledger = self._ledgers[locator]
+        indices = request.missing(ledger.taken())
         if not indices:
             return indices
         # Build every spec before holding an index: a read that fails here
         # must leave nothing held with no task to release it.
         specs = tuple(request.spec_for(i) for i in indices)
-        held.update(indices)
+        ledger.hold(indices)
         attempts = PartAttempts(self._producer, self._sleeper, request.store)
-        run = CreationRun(locator, attempts, held, parts_at_once)
+        run = CreationRun(locator, attempts, ledger, parts_at_once)
         task = asyncio.create_task(run.run(specs))
         self._tasks.add(task)
         task.add_done_callback(self._on_done)
@@ -101,7 +103,14 @@ class Creations:
 
     def locators(self) -> frozenset[str]:
         """Return the albums a creation is writing into right now."""
-        return frozenset(locator for locator, held in self._reserved.items() if held)
+        return frozenset(
+            locator for locator, ledger in self._ledgers.items() if ledger.is_busy
+        )
+
+    def unrecorded(self, locator: str) -> tuple[UnrecordedTrack, ...]:
+        """Return the album's tracks whose outcome could not be written."""
+        ledger = self._ledgers.get(locator)
+        return () if ledger is None else ledger.unrecorded()
 
     async def join(self) -> None:
         """Wait until every creation started so far has ended."""

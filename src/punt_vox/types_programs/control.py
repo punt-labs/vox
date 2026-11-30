@@ -191,6 +191,8 @@ class ProgramSummary:
     name: str | None = None  # the curated handle, or None for a tag-addressed album
     failed: int = 0  # Parts whose creation failed; they are never made again
     last_failure: str | None = None  # the reason of the highest-index failure
+    # Tracks made or failed whose manifest write failed: one line each.
+    unrecorded: tuple[str, ...] = ()
 
     def display_line(self) -> str:
         """Return a human-readable one-line summary of the album."""
