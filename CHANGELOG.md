@@ -88,6 +88,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The auto-vibe reminder no longer fires, and its cadence counter is no longer
+  written to `vox.local.md`, while notifications or speech are off. Muting now
+  silences the every-fifth-prompt "Vibe check" context as well as speech.
+
 - Stopping a worker whose pane is still part way through exiting no longer fails
   with a bare `[Errno 1] Operation not permitted` on macOS. The stop waits out
   the pane's exit within its budget, and a pane that stays alive past the budget

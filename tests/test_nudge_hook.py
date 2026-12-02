@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from pathlib import Path
-from typing import TYPE_CHECKING
 from unittest.mock import patch
+
+import pytest
 
 from punt_vox.config import ConfigStore, VoxConfig
 from punt_vox.nudge_hook import NudgeHook
 from punt_vox.vibe_nudge import DEFAULT_THRESHOLD, VIBE_NUDGE_REMINDER
-
-if TYPE_CHECKING:
-    import pytest
 
 
 def _redirect_trace(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
@@ -29,10 +28,10 @@ def _redirect_trace(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     return logs / "vibe-trace.log"
 
 
-def _config(*, mode: str, turns: int) -> VoxConfig:
+def _config(*, mode: str, turns: int, notify: str = "y", speak: str = "y") -> VoxConfig:
     return VoxConfig(
-        notify="y",
-        speak="y",
+        notify=notify,
+        speak=speak,
         vibe_mode=mode,
         voice=None,
         provider=None,
@@ -72,6 +71,26 @@ class TestNudgeHook:
         assert not log.exists()
         assert ConfigStore(tmp_path).read().vibe_nudge_turns == 1
 
+    @pytest.mark.parametrize(
+        ("notify", "speak"), [("n", "y"), ("y", "n"), ("n", "n")], ids=str
+    )
+    def test_muted_session_stays_silent_and_writes_nothing(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        notify: str,
+        speak: str,
+    ) -> None:
+        # The mood only colours speech, so with notifications or speech off the
+        # reminder has no audible effect: no context, no trace, no counter write.
+        log = _redirect_trace(monkeypatch, tmp_path)
+        config = _config(
+            mode="auto", turns=DEFAULT_THRESHOLD - 1, notify=notify, speak=speak
+        )
+        assert NudgeHook(tmp_path).run(config) is None
+        assert not log.exists()
+        assert not (tmp_path / "vox.local.md").exists()
+
     def test_manual_mode_stays_silent(self, tmp_path: Path) -> None:
         assert NudgeHook(tmp_path).run(_config(mode="manual", turns=99)) is None
 
@@ -93,7 +112,9 @@ class TestNudgeHook:
         original = b'---\nvibe_mode: "off"\n---\n\xff\n'
         path.write_bytes(original)
 
-        config = ConfigStore(tmp_path).read()
+        # An unreadable file falls back to defaults, which are muted; unmute so the
+        # nudge reaches the cadence write this test is about.
+        config = replace(ConfigStore(tmp_path).read(), notify="y", speak="y")
         assert config.vibe_mode == "auto"
         assert NudgeHook(tmp_path).run(config) is None
         assert "vibe-nudge: cannot persist cadence" in caplog.text

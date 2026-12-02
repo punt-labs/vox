@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Self, final
 
 from punt_vox.config import ConfigStore, VoxConfig
-from punt_vox.vibe_nudge import VibeNudge
+from punt_vox.vibe_nudge import NudgeDecision, VibeNudge
 from punt_vox.vibe_trace import VibeTraceLog
 
 __all__ = ["NudgeHook"]
@@ -46,12 +46,28 @@ class NudgeHook:
         coupled to the reset -- a failed persist stays silent so it never re-fires
         on every later prompt. ``None`` is the documented "no nudge" contract
         (PY-TS-14), not a failure to produce a value.
+
+        The mood only colours synthesized speech, so with notifications or
+        speech off the reminder has no audible effect: stay silent and leave the
+        counter (and the config file that holds it) untouched.
         """
+        if not self._audible(config):
+            return None
         decision = self._nudge.advance(
             mode=config.vibe_mode, turns=config.vibe_nudge_turns
         )
         if config.vibe_mode == "auto" and not self.persist(decision.next_turns):
             return None
+        return NudgeHook._fire(config, decision)
+
+    @staticmethod
+    def _audible(config: VoxConfig) -> bool:
+        """Report whether speech can play, so a mood tag can be heard."""
+        return config.notify != "n" and config.speak != "n"
+
+    @staticmethod
+    def _fire(config: VoxConfig, decision: NudgeDecision) -> dict[str, object] | None:
+        """Record the nudge event and wrap its reminder; ``None`` when none is due."""
         if decision.reminder is None:
             return None
         VibeTraceLog.default().record(
