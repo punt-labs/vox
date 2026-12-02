@@ -44,6 +44,37 @@ def _listing(stdout: str) -> subprocess.CompletedProcess[str]:
     return subprocess.CompletedProcess(_PS, 0, stdout, "")
 
 
+def test_a_group_that_is_already_gone_has_exited() -> None:
+    with (
+        patch("os.getpgrp", return_value=1),
+        patch("os.killpg", side_effect=ProcessLookupError),
+    ):
+        PaneProcessGroup(42).wait_for_exit()
+
+
+def test_a_permission_error_off_darwin_is_a_real_error() -> None:
+    with (
+        patch("os.getpgrp", return_value=1),
+        patch("platform.system", return_value="Linux"),
+        patch("os.killpg", side_effect=PermissionError),
+        pytest.raises(PermissionError),
+    ):
+        PaneProcessGroup(42).wait_for_exit()
+
+
+def test_a_spent_budget_reports_the_stop_budget_without_scanning() -> None:
+    with (
+        patch("os.getpgrp", return_value=1),
+        patch("platform.system", return_value="Darwin"),
+        patch("os.killpg", side_effect=PermissionError),
+        patch("time.monotonic", side_effect=[0, 4, 5]),
+        patch("subprocess.run") as scan,
+        pytest.raises(RuntimeError, match="did not exit"),
+    ):
+        PaneProcessGroup(42).wait_for_exit()
+    scan.assert_not_called()
+
+
 def test_a_member_still_exiting_is_waited_for_not_reported_as_a_permission_error() -> (
     None
 ):
