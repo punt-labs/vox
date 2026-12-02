@@ -4163,12 +4163,14 @@ call ends with a raw transcript.
    agent speaks (topic, questions, options, the closing recap) is in the transcript,
    the status reply, the session and ElevenLabs. Consent is notice, not prior
    authorization.
-7. **Every briefed call is tainted from its start.** Worker tools wait for a
-   spoken yes. A handoff note does not: the agent acts on the person's word and
-   a note is recorded when it is sent (Jim's ruling: the per-note read-back and
-   yes looped a real call and was removed). The person's one chance to correct
-   a note is the agent's closing recap, which a correction fixes with
-   `supersedes`.
+7. **The agent acts on the person's word.** Worker tools and handoff notes take
+   effect when the agent calls them, in a briefed call and in an unbriefed one;
+   there is no read-back and no spoken yes (Jim's ruling, 2026-12-02: the call
+   agent is like speech-to-text wired to his terminal, and the limits are the
+   permissions the worker runs with). The field checks, the project allowlist
+   and the worker policy still refuse what they refuse. The person's one chance
+   to correct a note is the agent's closing recap, which a correction fixes
+   with `supersedes`.
 
 ### Operator rulings requested
 
@@ -4177,7 +4179,7 @@ call ends with a raw transcript.
 | Brief sent without a per-call "send this?" prompt (`--no-brief`, `/call stop` are the brakes) | yes |
 | Ctrl-C before the agent has ended the call (after it, `complete`) | `partial` |
 | Briefed calls start workers only when asked | yes |
-| Taint every briefed call (worker tools wait for a spoken yes; notes are recorded when sent) | yes |
+| The agent acts on the person's word (worker tools and notes take effect when called) | yes |
 
 ### Consequences for the implementation mission
 
@@ -4199,4 +4201,3 @@ call ends with a raw transcript.
 | Dynamic variables, `contextual_update` or a second agent for the brief | The per-call prompt override already exists and carries it; the others add platform surface this design did not verify. |
 | Post-call extraction of the handoff from the transcript | Needs a model voxd does not have, or the platform's asynchronous analysis, which was not verified. |
 | A path instead of content on the command line | voxd can run on another machine. |
-| Trust the prompt wording instead of tainting | A poisoned brief can lead the agent to start a worker with no spoken yes. |

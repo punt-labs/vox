@@ -43,10 +43,9 @@ Microphone input is out of scope.
   the oldest workers are dropped. The role text alone is about 4,200 bytes.
 - The agent has eight client tools (`BossTools.CATALOG`) plus the provider's
   built-in `end_call` and `skip_turn`. Tools that start, steer or stop a
-  worker are held for the person's spoken "yes" once untrusted text has
-  reached the conversation (`RequestGuard`, `ConfirmationGate`,
-  `CallProvenance`). Durable tools run once per call and replay on a re-ask
-  (`ToolAnswer`, `ToolResultCache`).
+  worker run when the agent calls them: the agent acts on the person's word, and
+  the limits are the permissions the worker runs with. Durable tools run once
+  per call and replay on a re-ask (`ToolAnswer`, `ToolResultCache`).
 - When the call ends, `vox call` prints the transcript, one `tool:` line per
   tool call, `ended by`, notes, `error:` and `trace:`
   (`CallStatusView.report`). The `/call` command in the plugin runs
@@ -262,39 +261,23 @@ records twice (property H7). The person's latest word on a question wins: a
 note that answers or postpones it retires the earlier note's replay, so
 sending the earlier words again is a new submission and a new note. An answer,
 decision or instruction is the person's own word and is recorded when the
-agent sends it; there is no read-back and no spoken yes for a note. An answer sent after a
+agent sends it. An answer sent after a
 postponement needs no `supersedes`, and a postponement sent after an answer
 postpones it. On a
 call with no brief the tool refuses ("there are no notes to take on this
 call"), the agent is told, and nothing is recorded.
 
-**Security (for `djb` review before implementation).** The brief is written
-by the coding session, a model that may have read web pages or repository text
-an attacker controls. A poisoned brief could tell the call agent to start a
-worker, or to record a fake instruction that the session then carries out. The
-prompt wording in D2 is not a defense; the defense is the existing spoken-yes
-gate, applied as follows.
-
-- *A briefed call is tainted from its start.* `CallProvenance.taint()` runs
-  when the call is built with a brief. From then on `start_worker`,
-  `steer_worker` and `stop_worker` are held for the person's spoken yes, with
-  voxd's own read-back, for the whole call. The cost is one "yes" when the
-  person asks for a worker on a briefed call, which D2 already makes rare.
-  The existing exemption for a bare denial of a live permission prompt stays.
-- *A note is not held.* The agent acts on the person's word: an answer,
-  decision, instruction or open note is recorded the moment the agent calls
-  `note_handoff`, after voxd checks it against the question and options the
-  brief offered. The taint stays so the worker tools remain held; the session
-  treats every `handoff` line as the person's words relayed by a voice agent
-  and confirms in text before anything destructive.
-- This is modeled as H9 (`NoteHandoff`: an acting note on a tainted call needs
-  `confirmed?`; a briefed call is always tainted) and tested at the unit tier.
-
-Alternative: leave the brief untainted and rely on the prompt. Lost, for the
-reason above. Alternative: hold every note including `open`. Lost: an open point is a
-question for the session, not something it acts on. Alternative: taint at start but gate no notes:
-lost, because an injected instruction then reaches the session with no human
-check.
+**Trust.** The brief is written by the coding session, a model that may have
+read web pages or repository text an attacker controls. The call agent acts on
+the person's word, like speech-to-text wired to their terminal: there is no
+confirmation layer between what the agent hears and what it does. The limits
+are the ones that exist for other reasons. `ToolFields` checks every field of a
+tool call, the project allowlist and the worker policy bound what a worker can
+start, and the worker runs with its own permissions. An answer, decision,
+instruction or open note is recorded the moment the agent calls `note_handoff`,
+after voxd checks it against the question and options the brief offered. The
+session treats every `handoff` line as the person's words relayed by a voice
+agent and confirms in text before anything destructive.
 
 After each item voxd rewrites a private file next to the call's trace,
 `call-<id>.handoff.json` (`0600`, written atomically). A hang-up, a failure or
@@ -317,9 +300,6 @@ a daemon crash therefore never loses a recorded answer.
   notes degrade to a shorter record, not an empty one.
 - *Notes are free text, no kinds.* Lost: the session needs answers keyed to its
   questions to resume without re-reading the call.
-- *A spoken read-back and yes for every note.* Lost, and removed: it doubles
-  the length of the call, and a real call looped on it. The one closing recap
-  in D2 is the person's chance to correct a note.
 
 The agent's notes can still be wrong, since a voice model hears through
 speech recognition. That is why the report carries the transcript and why a
@@ -423,7 +403,7 @@ existing `Call` state, a `HandoffRecord` (`handoff`, `asked`, `resolved`,
 edited; each existing operation is lifted with `\Xi HandoffRecord`.
 
 New operations: `StartBriefed` and `StartPlain` (H1), `ReceiveNoteB` (H2, H6),
-`NoteDurable` (H2, H7, H9), `SealBriefed` (H3 to H6). The properties:
+`NoteDurable` (H2, H7), `SealBriefed` (H3 to H6). The properties:
 
 | Property | Statement |
 |---|---|
@@ -435,7 +415,6 @@ New operations: `StartBriefed` and `StartPlain` (H1), `ReceiveNoteB` (H2, H6),
 | H6 Notes survive the cut | sealing keeps every note made while live, and every note still pending, whatever ended the call |
 | H7 Durable once | a re-asked note replays while it is still its question's latest note; no second note. A later answer or deferral of the question retires the replay: the same words sent again are a new note |
 | H8 A sealed handoff stays | only the next `Start` changes it |
-| H9 A briefed call stays tainted | a briefed call is tainted for its whole length, so worker tools are held for the person's spoken yes; a note is recorded when sent |
 
 **Complete means the agent hung up.** If the person stops the call with
 Ctrl-C before the agent has ended it, the call's `ended by` is the person, so
@@ -485,20 +464,20 @@ with one initialisation, and this file holds several unrelated state schemas,
 so it fails at initialisation (`INITIALISATION FAILS`, `identifier_not_found`).
 Restructuring the existing schemas for ProB is outside this change. In its
 place I enumerated the lifted state machine by brute force (two questions,
-three notes, 5,812 reachable states). The script and its output are in the
+three notes, 2,690 reachable states). The script and its output are in the
 appendix below, so anyone can re-run it:
 every new and lifted operation is enabled in some reachable state, no
 operation is refused by the invariants except `SettleCallB` while
 `collecting`, there is no deadlock, a `complete` handoff is always
 `endedBy = byAgent` with every question resolved and nothing pending, a
-failed call is never `complete`, a briefed call is always tainted, and no seal
+failed call is never `complete`, and no seal
 happens while the call is connecting or live. The first draft of the
 invariants refused a failed call that had not yet sealed; this check found it
 and the invariant is corrected. The enumeration checks the model, not the code:
 the code's placement of the seal is proved by the H3 tests below.
 
-**Not modeled, and where each is proved.** Privacy (H10), report delivery
-(H11) and the durable file after a daemon restart (H12) are not state-machine
+**Not modeled, and where each is proved.** Privacy (H9), report delivery
+(H10) and the durable file after a daemon restart (H11) are not state-machine
 properties of the call. The test plan covers them at the unit and e2e tiers.
 
 ### D6. Privacy and consent
@@ -607,8 +586,8 @@ says goodbye; a fake agent cannot.
 
 Tiers, as in `CLAUDE.md`: unit (default), `call_e2e` (a real voxd against a
 fake ElevenLabs agent on loopback), `live_call` (`make verify-call`, spends
-credits). Test names are proposals. H1 to H9 are the modeled properties; H10 to
-H12 are not state-machine properties and are named here so each has a test.
+credits). Test names are proposals. H1 to H8 are the modeled properties; H9 to
+H10 are not state-machine properties and are named here so each has a test.
 
 | Property | Tier | Test (proposed) |
 |---|---|---|
@@ -627,12 +606,12 @@ H12 are not state-machine properties and are named here so each has a test.
 | H6, daemon crash | call_e2e | `test_a_daemon_killed_mid_call_leaves_the_notes_in_the_handoff_file` |
 | H7 durable once | unit | `test_a_retry_of_the_same_note_records_one_note` in test_note_immediate.py |
 | H8 sealed stays | unit | `test_a_sealed_handoff_does_not_change_until_the_next_start` |
-| H9 a briefed call stays tainted | unit | `test_a_briefed_call_is_tainted_from_its_start` and `test_start_steer_and_stop_worker_wait_for_a_yes_on_a_briefed_call` in test_note_handoff.py; `test_an_answer_is_recorded_at_once_with_no_hold` in test_note_immediate.py |
-| H10 the raw brief and rendered prompt are not persisted | unit, call_e2e | `test_a_brief_only_marker_is_not_in_the_trace_the_log_or_the_handoff_file`: the e2e brief carries a unique marker string in `background` that the fake agent never speaks, and the run greps the trace file, the daemon log and the handoff file for it (absent) and the fake agent's received initiation payload (present). A second test asserts the spoken topic and question text do appear in the transcript, because spoken content is in the status reply by design |
-| H10 privacy screen | unit | `test_a_brief_with_a_token_shaped_string_is_refused_without_echoing_it`, `test_an_oversized_brief_is_refused_not_truncated` |
-| H11 delivery | call_e2e | `test_the_report_ends_with_the_handoff_block`, `test_a_call_with_no_brief_prints_no_handoff_block` |
-| H11 delivery, wake-up and reading | live_call | `verify-call` runs `vox call` as the plugin does and judges the last block. The plugin's `/call` is also run once by hand in a session to confirm the exit wakes the session and the file-based command raises no permission prompt: a gap no tier covers, silent, closed by the leader's recorded run |
-| H12 a `collecting` file with no running call reads as partial | unit | `test_a_collecting_file_with_no_running_call_reads_as_partial_voxd_stopped`; `test_handoff_without_an_id_after_a_restart_refuses_and_never_reads_the_newest_file`; `test_handoff_files_older_than_14_days_are_pruned_at_call_start` |
+| H9 a worker action runs when the agent calls it | unit | `test_start_worker_runs_when_called`, `test_steer_worker_runs_when_called` and `test_stop_worker_runs_when_called` in test_worker_actions_immediate.py, each in a briefed and an unbriefed call; `test_a_lookup_result_does_not_hold_a_later_worker_action` |
+| H9 the raw brief and rendered prompt are not persisted | unit, call_e2e | `test_a_brief_only_marker_is_not_in_the_trace_the_log_or_the_handoff_file`: the e2e brief carries a unique marker string in `background` that the fake agent never speaks, and the run greps the trace file, the daemon log and the handoff file for it (absent) and the fake agent's received initiation payload (present). A second test asserts the spoken topic and question text do appear in the transcript, because spoken content is in the status reply by design |
+| H9 privacy screen | unit | `test_a_brief_with_a_token_shaped_string_is_refused_without_echoing_it`, `test_an_oversized_brief_is_refused_not_truncated` |
+| H10 delivery | call_e2e | `test_the_report_ends_with_the_handoff_block`, `test_a_call_with_no_brief_prints_no_handoff_block` |
+| H10 delivery, wake-up and reading | live_call | `verify-call` runs `vox call` as the plugin does and judges the last block. The plugin's `/call` is also run once by hand in a session to confirm the exit wakes the session and the file-based command raises no permission prompt: a gap no tier covers, silent, closed by the leader's recorded run |
+| H11 a `collecting` file with no running call reads as partial | unit | `test_a_collecting_file_with_no_running_call_reads_as_partial_voxd_stopped`; `test_handoff_without_an_id_after_a_restart_refuses_and_never_reads_the_newest_file`; `test_handoff_files_older_than_14_days_are_pruned_at_call_start` |
 | Prompt budget | unit | `test_the_brief_is_never_trimmed_and_workers_are_trimmed_against_the_base_budget`, `test_a_prompt_over_the_total_cap_is_refused` |
 | Clarify, not delegate | unit | `test_a_briefed_prompt_tells_the_agent_not_to_start_workers_unasked` (prompt text) |
 | Catalog and teardown arithmetic | unit | the existing teardown timeout test, updated to count `len(CATALOG)` |
@@ -664,15 +643,12 @@ Derived by following the callers of the code that changes (`grep` over
 
 **Changed, with the callers that force each change:**
 
-- `voice_call/boss_tools.py`: `CATALOG`, `_DURABLE`, `_CONFIRMED`, `_PRIVATE`,
+- `voice_call/boss_tools.py`: `CATALOG`, `_DURABLE`, `_PRIVATE`,
   the `operations` map, and a `Handoff` constructor argument. Callers of
   `BossTools(`: `launcher.py`, `call_log.py`; tests `test_boss_tools.py`,
-  `test_boss_tools_gate.py`, `test_research.py`, `test_call.py`,
+  `test_research.py`, `test_call.py`,
   `test_call_events.py`, `test_cli_voice_call.py`, `test_worker_steering.py`,
   `tests/voice_agent/test_agent_settings.py` (which reads `CATALOG`).
-- `voice_call/request_guard.py`, `voice_call/readback.py`,
-  `voice_call/tool_fields.py`: the gate and read-back stay worker-only; a note
-  never reaches them.
 - `voice_call/seed.py`, `voice_call/opening.py`, `voice_call/greeting.py`: the
   clarification block, the brief block outside the worker budget, the topic
   opener. Callers: `return_brief.py` (`CallOpening(`), `test_seed.py`,
@@ -685,9 +661,6 @@ Derived by following the callers of the code that changes (`grep` over
 - `voice_call/call.py`: `seal_handoff()`, the pending-note registration in
   `_listen`, the handoff in `status()`. Callers of `VoiceAgentCall(`:
   `launcher.py`, `test_call_events.py`.
-- `voice_call/provenance.py`: taint at a briefed start. Callers: `boss_tools.py`
-  (`CallProvenance()` in `BossTools.__new__`), `request_guard.py`,
-  `tests/voice_call/test_boss_tools_gate.py`.
 - `voice_call/handlers.py`: the `call_handoff` route in `ROUTES`; the `brief`
   field read in `launch`.
 - `voice_call/call_log.py`: never log a brief or a note.
@@ -731,11 +704,9 @@ Recommendation first in each. No answer in two minutes means proceed with it.
    tells the agent not to start workers unless asked, because the session
    does the work. Alternative: leave worker behavior unchanged on briefed
    calls.
-4. **Taint every briefed call and hold acting notes for a yes.**
-   Recommendation: yes (D3, Security). It costs one spoken "yes" when the
-   person asks for a worker, and one per answer, decision or instruction note.
-   Alternative: leave the call untainted and rely on the prompt, which a
-   poisoned brief can defeat.
+4. **The agent acts on the person's word.** Recommendation: yes (D3, Trust).
+   Worker actions and notes take effect when the agent calls the tool; the
+   limits are the field checks, the allowlist and the worker's permissions.
 
 ## Open items to verify during implementation
 
@@ -769,26 +740,23 @@ three notes, and checks the invariants after each step. It is not part of the
 repository; run it with `python3`. It printed:
 
 ```text
-reachable states: 5812
+reachable states: 2690
 initial state satisfies the invariants: True
-operations enabled somewhere: ['AgentEndCall', 'Connect', 'DeclineNoteB', 'End', 'EndFail', 'HoldNoteB', 'NoteDurable', 'ProvisionFail', 'ReceiveNoteB', 'ReplayNote', 'SealBriefed', 'SettleCallB', 'StartBriefed', 'StartPlain']
+operations enabled somewhere: ['AgentEndCall', 'Connect', 'End', 'EndFail', 'NoteDurable', 'ProvisionFail', 'ReceiveNoteB', 'ReplayNote', 'SealBriefed', 'SettleCallB', 'StartBriefed', 'StartPlain']
 steps refused by an invariant other than seal-before-settle: 0
 deadlocks: 0
 every reachable state satisfies the invariants: True
 SettleCallB refused only while collecting: True
 complete implies agent-ended, resolved, nothing pending: True
 a failed call is never complete: True
-a briefed call is always tainted: True
 no seal while connecting or live: True
-a declined note is always a held one: True
 ```
 
 ```python
 """Exhaustive search of the Briefed state machine of docs/voice-call.tex.
 
-State: (call, settled, endedBy, handoff, tainted, asked, resolved, noted,
-pending, held). Two questions, three notes; every operation of the model is
-a step.
+State: (call, settled, endedBy, handoff, asked, resolved, noted, pending).
+Two questions, three notes; every operation of the model is a step.
 """
 
 from __future__ import annotations
@@ -797,14 +765,13 @@ from itertools import product
 Q = (1, 2)
 NOTES = (1, 2, 3)
 E = frozenset()
-IDLE = ("idle", True, "nobody", "noBrief", False, E, E, E, E, E)
+IDLE = ("idle", True, "nobody", "noBrief", E, E, E, E)
 
 
 def inv(s):
-    call, settled, by, h, taint, asked, res, noted, pend, held = s
-    ok = res <= asked and not (pend & noted) and held <= pend
-    ok &= h != "noBrief" or (not asked and not noted and not pend and not held)
-    ok &= h == "noBrief" or taint
+    call, settled, by, h, asked, res, noted, pend = s
+    ok = res <= asked and not (pend & noted)
+    ok &= h != "noBrief" or (not asked and not noted and not pend)
     ok &= call != "idle" or settled
     ok &= call not in ("connecting", "live") or not settled
     ok &= call not in ("idle", "connecting", "failed") or by == "nobody"
@@ -827,50 +794,34 @@ def subsets(xs):
 
 
 def steps(s):
-    call, settled, by, h, taint, asked, res, noted, pend, held = s
+    call, settled, by, h, asked, res, noted, pend = s
     out = []
     if call in ("idle", "ended", "failed") and settled:
         for qs in subsets(Q):
             out.append(
                 (
                     "StartBriefed",
-                    ("connecting", False, "nobody", "collecting", True, qs, E, E, E, E),
+                    ("connecting", False, "nobody", "collecting", qs, E, E, E),
                 )
             )
         out.append(
-            (
-                "StartPlain",
-                ("connecting", False, "nobody", "noBrief", False, E, E, E, E, E),
-            )
+            ("StartPlain", ("connecting", False, "nobody", "noBrief", E, E, E, E))
         )
     if call == "connecting":
+        out.append(("Connect", ("live", settled, by, h, asked, res, noted, pend)))
         out.append(
-            ("Connect", ("live", settled, by, h, taint, asked, res, noted, pend, held))
-        )
-        out.append(
-            (
-                "ProvisionFail",
-                ("failed", settled, "nobody", h, taint, asked, res, noted, pend, held),
-            )
+            ("ProvisionFail", ("failed", settled, "nobody", h, asked, res, noted, pend))
         )
     if call == "live" and by == "nobody":
         out.append(
-            (
-                "AgentEndCall",
-                (call, settled, "byAgent", h, taint, asked, res, noted, pend, held),
-            )
+            ("AgentEndCall", (call, settled, "byAgent", h, asked, res, noted, pend))
         )
     if call in ("connecting", "live"):
         for who in ("byPeer", "byCaller"):
             e = by if by == "byAgent" else who
-            out.append(
-                ("End", ("ended", False, e, h, taint, asked, res, noted, pend, held))
-            )
+            out.append(("End", ("ended", False, e, h, asked, res, noted, pend)))
         out.append(
-            (
-                "EndFail",
-                ("failed", False, "nobody", h, taint, asked, res, noted, pend, held),
-            )
+            ("EndFail", ("failed", False, "nobody", h, asked, res, noted, pend))
         )
     if call == "live" and h == "collecting":
         for n in NOTES:
@@ -878,54 +829,16 @@ def steps(s):
                 out.append(
                     (
                         "ReceiveNoteB",
-                        (
-                            call,
-                            settled,
-                            by,
-                            h,
-                            taint,
-                            asked,
-                            res,
-                            noted,
-                            pend | {n},
-                            held,
-                        ),
+                        (call, settled, by, h, asked, res, noted, pend | {n}),
                     )
                 )
-        for n in pend - held:
-            # The gate holds an acting note on a tainted call for the person's yes.
-            out.append(
-                (
-                    "HoldNoteB",
-                    (call, settled, by, h, taint, asked, res, noted, pend, held | {n}),
-                )
-            )
-        for n in held:
-            out.append(
-                (
-                    "DeclineNoteB",
-                    (
-                        call,
-                        settled,
-                        by,
-                        h,
-                        taint,
-                        asked,
-                        res,
-                        noted,
-                        pend - {n},
-                        held - {n},
-                    ),
-                )
-            )
         for n in noted:
             # A re-asked note replays: ReplayNote frames the handoff, no change.
             out.append(("ReplayNote", s))
         for n in pend:
             for ans in subsets(asked):
                 if len(ans) <= 1:
-                    # An acting note on a tainted call is recorded only after it
-                    # was held and confirmed; an open point is recorded unheld.
+                    # Every note is recorded the moment the agent sends it.
                     out.append(
                         (
                             "NoteDurable",
@@ -934,12 +847,10 @@ def steps(s):
                                 settled,
                                 by,
                                 h,
-                                taint,
                                 asked,
                                 res | ans,
                                 noted | {n},
                                 pend - {n},
-                                held - {n},
                             ),
                         )
                     )
@@ -953,19 +864,15 @@ def steps(s):
                     settled,
                     by,
                     "complete" if done else "partial",
-                    taint,
                     asked,
                     res,
                     noted,
                     pend,
-                    held,
                 ),
             )
         )
     if call in ("ended", "failed") and not settled:
-        out.append(
-            ("SettleCallB", (call, True, by, h, taint, asked, res, noted, pend, held))
-        )
+        out.append(("SettleCallB", (call, True, by, h, asked, res, noted, pend)))
     return out
 
 
@@ -999,7 +906,7 @@ print(
 print(
     "complete implies agent-ended, resolved, nothing pending:",
     all(
-        s[2] == "byAgent" and s[5] <= s[6] and not s[8]
+        s[2] == "byAgent" and s[4] <= s[5] and not s[7]
         for s in seen
         if s[3] == "complete"
     ),
@@ -1008,18 +915,8 @@ print(
     "a failed call is never complete:",
     all(s[3] != "complete" for s in seen if s[0] == "failed"),
 )
-print("a briefed call is always tainted:", all(s[4] for s in seen if s[3] != "noBrief"))
 print(
     "no seal while connecting or live:",
     all(s[3] != "partial" or s[0] in ("ended", "failed") for s in seen),
-)
-print(
-    "a declined note is always a held one:",
-    all(
-        len(s[8] - t[8]) == 1 and (s[8] - t[8]) <= s[9]
-        for s in seen
-        for name, t in steps(s)
-        if name == "DeclineNoteB"
-    ),
 )
 ```
