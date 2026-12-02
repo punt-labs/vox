@@ -2,7 +2,8 @@
 
 Covers:
 - Default local scope vs explicit ``--scope project`` (CLI & MCP)
-- PersonalTargetGuard refusing untracked/unignored local targets
+- Local purge refusing tracked files, nested repositories and unreadable
+  directories (the guard itself is tested in ``test_personal_target_guard.py``)
 - Effective state precedence and deciding-file reporting (status & doctor)
 - Committed opt-out (``--opt-out``, refusal in both scopes, ``--clear-opt-out``)
 - Local disable overriding project enablement (``disabled`` marker + shared guide note)
@@ -17,9 +18,23 @@ from __future__ import annotations
 
 import json
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from _git_sandbox import (
+    break_head,
+    commit_all,
+    corrupt_index,
+    git,
+    git_failure,
+    init_repo,
+)
+from _vox_repos import (
+    init_repo_with_baseline,
+    parent_with_submodule_at,
+    repo_with_tracked_local_state,
+)
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
@@ -31,6 +46,8 @@ from punt_vox.enablement import RepoEnablement
 from punt_vox.enablement_state import EnablementScope, EnablementState
 from punt_vox.gitignore_entry import VoxGitignore
 from punt_vox.guide_stamp import GuideStamp
+from punt_vox.personal_target_guard import PersonalTargetGuard
+from punt_vox.rooted_git import GitError
 from punt_vox.server import mcp
 from punt_vox.server_enablement import EnablementTool
 from punt_vox.settings_registration import SettingsRegistration
@@ -38,26 +55,9 @@ from punt_vox.settings_registration import SettingsRegistration
 _HOOKS_DIR = Path(__file__).resolve().parent.parent / "plugin" / "hooks"
 
 
-def _git(repo: Path, *args: str) -> str:
-    result = subprocess.run(
-        ["git", *args],
-        cwd=repo,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return result.stdout
-
-
-def _init_repo_with_baseline(tmp_path: Path) -> Path:
-    """Create a real git repo with the TED-20 gitignore baseline committed."""
-    _git(tmp_path, "init", "--quiet", "--template=")
-    _git(tmp_path, "config", "user.email", "test@punt-labs.com")
-    _git(tmp_path, "config", "user.name", "Test")
-    VoxGitignore(tmp_path).ensure()
-    _git(tmp_path, "add", ".gitignore")
-    _git(tmp_path, "commit", "-m", "Add gitignore baseline", "--quiet")
-    return tmp_path
+_git = git
+_init_repo_with_baseline = init_repo_with_baseline
+_repo_with_tracked_local_state = repo_with_tracked_local_state
 
 
 def _porcelain(repo: Path) -> str:
@@ -135,6 +135,202 @@ def test_local_enable_auto_excludes_when_gitignore_baseline_missing(
     exclude = (tmp_path / ".git" / "info" / "exclude").read_text(encoding="utf-8")
     assert ".punt-labs/local/" in exclude
     assert "CLAUDE.local.md" in exclude
+
+
+@pytest.mark.subprocess
+class TestGitCannotAnswer:
+    """A git failure is never read as "untracked" or "not ignored"."""
+
+    @pytest.fixture
+    def parent_with_submodule(self, tmp_path: Path) -> Path:
+        return parent_with_submodule_at(tmp_path)
+
+    @pytest.mark.parametrize(
+        "damage", [break_head, corrupt_index], ids=["bad-head", "corrupt-index"]
+    )
+    def test_purge_refuses_and_keeps_tracked_files(
+        self, tmp_path: Path, damage: Callable[[Path], Path]
+    ) -> None:
+        repo = damage(_repo_with_tracked_local_state(tmp_path / "repo"))
+        tracked = repo / ".punt-labs" / "local" / "vox" / "notes.md"
+
+        with pytest.raises(GitError, match=git_failure(repo, "ls-files")):
+            RepoEnablement.for_repo(repo, scope="local").purge()
+
+        assert tracked.read_text(encoding="utf-8") == "keep me\n"
+
+    def test_purge_still_refuses_tracked_files_in_a_healthy_repo(
+        self, tmp_path: Path
+    ) -> None:
+        repo = _repo_with_tracked_local_state(tmp_path / "repo")
+        with pytest.raises(ValueError, match="contains git-tracked file"):
+            RepoEnablement.for_repo(repo, scope="local").purge()
+
+    @pytest.mark.parametrize(
+        "variable",
+        [
+            "GIT_LITERAL_PATHSPECS",
+            "GIT_GLOB_PATHSPECS",
+            "GIT_NOGLOB_PATHSPECS",
+            "GIT_ICASE_PATHSPECS",
+        ],
+    )
+    def test_the_callers_pathspec_settings_cannot_hide_a_tracked_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, variable: str
+    ) -> None:
+        """How the guard's paths are read is the guard's choice, not the caller's."""
+        repo = _repo_with_tracked_local_state(tmp_path / "repo")
+        tracked = repo / ".punt-labs" / "local" / "vox" / "notes.md"
+        monkeypatch.setenv(variable, "1")
+        guard = PersonalTargetGuard(repo)
+
+        assert guard.is_tracked(tracked)
+        assert not guard.is_tracked(tracked.with_name("NOTES.md"))
+        with pytest.raises(ValueError, match="contains git-tracked file"):
+            guard.verify_dir_untracked(tracked.parent)
+        with pytest.raises(ValueError, match="contains git-tracked file"):
+            RepoEnablement.for_repo(repo, scope="local").purge()
+        assert tracked.read_text(encoding="utf-8") == "keep me\n"
+
+    def test_purge_refuses_files_a_submodule_tracks(
+        self, parent_with_submodule: Path
+    ) -> None:
+        """The parent's ignore rule says nothing about files its submodule tracks."""
+        vox = parent_with_submodule / ".punt-labs" / "local" / "vox"
+        (vox / "notes.md").write_text("edited, not staged\n", encoding="utf-8")
+
+        with pytest.raises(ValueError, match="another repository"):
+            RepoEnablement.for_repo(parent_with_submodule, scope="local").purge()
+
+        assert (vox / "enabled").is_file()
+        assert (vox / "notes.md").read_text(encoding="utf-8") == "edited, not staged\n"
+
+    def test_purge_refuses_a_repository_nested_below_the_directory(
+        self, tmp_path: Path
+    ) -> None:
+        """A repository under the purged directory is someone's work, not vox's."""
+        repo = init_repo(tmp_path / "repo")
+        VoxGitignore(repo).ensure()
+        RepoEnablement.for_repo(repo, scope="local").enable()
+        vox = repo / ".punt-labs" / "local" / "vox"
+        inner = init_repo(vox / "deep" / "inner")
+        (inner / "work.txt").write_text("unpushed\n", encoding="utf-8")
+
+        with pytest.raises(ValueError, match="another repository") as refusal:
+            RepoEnablement.for_repo(repo, scope="local").purge()
+
+        assert str(inner) in str(refusal.value)
+        assert (inner / ".git").is_dir()
+        assert (inner / "work.txt").read_text(encoding="utf-8") == "unpushed\n"
+        assert (vox / "enabled").is_file()
+
+    def test_purge_refuses_an_unreadable_directory_before_changing_anything(
+        self, tmp_path: Path
+    ) -> None:
+        """A directory purge cannot search could hide a repository; nothing moves."""
+        repo = init_repo(tmp_path / "repo")
+        VoxGitignore(repo).ensure()
+        RepoEnablement.for_repo(repo, scope="local").enable()
+        vox = repo / ".punt-labs" / "local" / "vox"
+        sealed = vox / "sealed"
+        sealed.mkdir()
+        before = sorted(vox.rglob("*"))
+        claude_local = (repo / "CLAUDE.local.md").read_text(encoding="utf-8")
+
+        sealed.chmod(0)
+        try:
+            with pytest.raises(ValueError, match="cannot read") as refusal:
+                RepoEnablement.for_repo(repo, scope="local").purge()
+        finally:
+            sealed.chmod(0o755)
+
+        assert str(sealed) in str(refusal.value)
+        assert sorted(vox.rglob("*")) == before
+        assert (repo / "CLAUDE.local.md").read_text(encoding="utf-8") == claude_local
+        assert EnablementState.resolve(repo).on
+
+
+@pytest.mark.subprocess
+def test_lock_files_are_ignored_even_when_the_repo_already_ignores_the_targets(
+    tmp_path: Path,
+) -> None:
+    """Nothing vox creates beside a personal file is left for ``git add -A``.
+
+    The repository's own rules cover every personal target, so vox has no
+    reason to add rules for them.  The lock files it creates beside two of
+    them need the rule all the same.
+    """
+    repo = init_repo(tmp_path / "repo")
+    (repo / ".gitignore").write_text(
+        ".punt-labs/local/\nCLAUDE.local.md\n.claude/settings.local.json\n",
+        encoding="utf-8",
+    )
+    commit_all(repo)
+
+    RepoEnablement.for_repo(repo, scope="local").enable()
+
+    assert (repo / ".CLAUDE.local.md.punt-import.lock").exists()
+    assert _porcelain(repo) == ""
+    git(repo, "add", "-A")
+    assert git(repo, "diff", "--cached", "--name-only") == ""
+
+    RepoEnablement.for_repo(repo, scope="local").disable()
+    assert _porcelain(repo) == ""
+
+
+@pytest.mark.subprocess
+def test_a_lock_only_repair_hides_nothing_but_the_locks(tmp_path: Path) -> None:
+    """Covering the locks does not bring in the rest of the personal baseline.
+
+    The baseline's ``.punt-labs/**/*.local.*`` would hide an example file a
+    developer means to commit.
+    """
+    repo = init_repo(tmp_path / "repo")
+    (repo / ".gitignore").write_text(
+        ".punt-labs/local/\nCLAUDE.local.md\n.claude/settings.local.json\n",
+        encoding="utf-8",
+    )
+    example = repo / ".punt-labs" / "vox" / "settings.local.example"
+    example.parent.mkdir(parents=True)
+    example.write_text("provider: say\n", encoding="utf-8")
+
+    RepoEnablement.for_repo(repo, scope="local").enable()
+
+    assert _porcelain(repo).splitlines() == [
+        "?? .gitignore",
+        "?? .punt-labs/vox/settings.local.example",
+    ]
+
+
+@pytest.mark.subprocess
+def test_a_lock_only_repair_on_disable_hides_nothing_but_the_locks(
+    tmp_path: Path,
+) -> None:
+    """Disable covers the locks of files it rewrites, and only the locks.
+
+    The lock rules are removed after enable, so both writers' locks are visible
+    to Git again when disable rewrites the import and the settings.
+    """
+    repo = init_repo(tmp_path / "repo")
+    (repo / ".gitignore").write_text(
+        ".punt-labs/local/\nCLAUDE.local.md\n.claude/settings.local.json\n",
+        encoding="utf-8",
+    )
+    example = repo / ".punt-labs" / "vox" / "settings.local.example"
+    example.parent.mkdir(parents=True)
+    example.write_text("provider: say\n", encoding="utf-8")
+    RepoEnablement.for_repo(repo, scope="local").enable()
+    exclude = repo / ".git" / "info" / "exclude"
+    exclude.write_text("", encoding="utf-8")
+    uncovered = _porcelain(repo)
+    assert ".CLAUDE.local.md.punt-import.lock" in uncovered
+
+    RepoEnablement.for_repo(repo, scope="local").disable()
+
+    assert _porcelain(repo).splitlines() == [
+        "?? .gitignore",
+        "?? .punt-labs/vox/settings.local.example",
+    ]
 
 
 @pytest.mark.subprocess

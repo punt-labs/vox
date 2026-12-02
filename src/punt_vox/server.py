@@ -12,7 +12,7 @@ import logging
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, final
+from typing import TYPE_CHECKING, Any, final
 
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
@@ -32,6 +32,7 @@ from punt_vox.logging_config import (
 from punt_vox.music_state_view import MusicStateView
 from punt_vox.server_audio_tools import RecTool
 from punt_vox.server_enablement import EnablementTool
+from punt_vox.server_modes import ModeTools
 from punt_vox.server_music_tool import MusicTool
 from punt_vox.server_switches import ModelTool, ProviderTool, VoiceTool
 from punt_vox.session_spec import SessionSpec
@@ -575,7 +576,7 @@ def vibe(
     """
     _session.refresh_from_config()
     return VibeCommand(
-        _session, _program_tools, _writable_config_dir(), _music_pref
+        _session, _program_tools, _writable_config_dir, _music_pref
     ).apply(mood, tags, mode)
 
 
@@ -619,71 +620,12 @@ mcp.tool(name=usage.McpTool.provider.value)(_provider_tool.dispatch)
 mcp.tool(name=usage.McpTool.voice.value)(_voice_tool.dispatch)
 
 
-@mcp.tool(name=usage.McpTool.notify.value)
-def notify(
-    mode: Literal["y", "c"],
-) -> str:
-    """Set notification mode.
-
-    Whether notifications are chimes or TTS speech is controlled by the
-    separate ``speak`` field (see the ``speak`` tool). Enabling initializes
-    speak to "y" the first time; a later ``/mute`` or ``/unmute`` sticks.
-
-    Route "off" through ``mic:enablement action="disable"`` -- disablement
-    is the enablement channel, not a notify level (tool-enable-disable.md 2.3).
-    Change the session voice through ``mic:voice`` -- notify is a mode toggle,
-    not a voice-write channel.
-
-    Args:
-        mode: "y" (on) or "c" (continuous, adds real-time signals).
-
-    Returns:
-        JSON string with the updated config fields.
-    """
-    _session.refresh_from_config()
-    updates: dict[str, str] = {"notify": mode}
-    _session.set_notify(mode)
-
-    # Initialize speak to "y" if not explicitly set yet.
-    # "n" is the default sentinel; if it's still at default and we're
-    # enabling notifications, default to voice mode.
-    if mode in ("y", "c") and _session.speak == "n" and not _session.speak_explicit:
-        updates["speak"] = "y"
-        _session.set_speak("y", explicit=False)
-
-    # Persist to disk so hooks (which read config independently) see the change
-    ConfigStore(_writable_config_dir()).write_fields(updates)
-
-    return json.dumps({"notify": updates})
-
-
-@mcp.tool(name=usage.McpTool.speak.value)
-def speak(
-    mode: str,
-) -> str:
-    """Toggle spoken notifications on or off.
-
-    Change the session voice through ``mic:voice`` -- speak is a mode
-    toggle, not a voice-write channel.
-
-    Args:
-        mode: "y" for voice (TTS speech) or "n" for chimes only.
-
-    Returns:
-        JSON string with the updated fields.
-    """
-    _session.refresh_from_config()
-
-    if not SpeakMode.accepts(mode):
-        return _error(f"Invalid mode '{mode}'. Use y/n.")
-
-    updates: dict[str, str] = {"speak": mode}
-    _session.set_speak(mode)
-
-    # Persist to disk so hooks (which read config independently) see the change
-    ConfigStore(_writable_config_dir()).write_fields(updates)
-
-    return json.dumps(updates)
+# The two mode tools. Like the switch tools they hold call-time providers and
+# write through ``ConfigWriter``, so a fault is an error envelope and a notice
+# the write raised rides the reply; the class lives in server_modes.
+_mode_tools = ModeTools(lambda: _session, lambda: _writable_config_dir())
+notify = mcp.tool(name=usage.McpTool.notify.value)(_mode_tools.notify)
+speak = mcp.tool(name=usage.McpTool.speak.value)(_mode_tools.speak)
 
 
 @mcp.tool(name=usage.McpTool.status.value)

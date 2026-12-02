@@ -1,0 +1,111 @@
+"""Tests for punt_vox.server_modes -- the ``mic:notify`` and ``mic:speak`` tools."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from punt_vox.config import ConfigStore
+from punt_vox.seed_notices import SeedNotices
+from punt_vox.server import SessionConfig
+from punt_vox.server_modes import ModeTools
+
+
+def _tools(session: SessionConfig, directory: Path) -> ModeTools:
+    return ModeTools(lambda: session, lambda: directory)
+
+
+def test_notify_persists_the_mode(tmp_path: Path) -> None:
+    session = SessionConfig()
+    reply = json.loads(_tools(session, tmp_path).notify("c"))
+    assert reply["notify"]["notify"] == "c"
+    assert session.notify == "c"
+    assert ConfigStore(tmp_path).read_field("notify") == "c"
+
+
+def test_speak_persists_the_mode(tmp_path: Path) -> None:
+    session = SessionConfig()
+    assert json.loads(_tools(session, tmp_path).speak("y")) == {"speak": "y"}
+    assert session.speak == "y"
+    assert ConfigStore(tmp_path).read_field("speak") == "y"
+
+
+def test_speak_rejects_an_unknown_mode_without_writing(tmp_path: Path) -> None:
+    reply = json.loads(_tools(SessionConfig(), tmp_path).speak("loud"))
+    assert reply == {"error": "Invalid mode 'loud'. Use y/n."}
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("tool", ["notify", "speak"])
+def test_a_fault_resolving_the_directory_is_an_error_envelope(tool: str) -> None:
+    def held() -> Path:
+        raise TimeoutError("another vox/punt process is writing .gitignore; retry")
+
+    tools = ModeTools(SessionConfig, held)
+    reply = json.loads(tools.notify("y") if tool == "notify" else tools.speak("y"))
+    assert reply == {"error": "another vox/punt process is writing .gitignore; retry"}
+
+
+@pytest.mark.parametrize("tool", ["notify", "speak"])
+def test_a_notice_raised_by_the_write_rides_the_reply(
+    tmp_path: Path, tool: str
+) -> None:
+    def noticing() -> Path:
+        SeedNotices.report("vox.local.md left trackable: git said why")
+        return tmp_path
+
+    tools = ModeTools(SessionConfig, noticing)
+    reply = json.loads(tools.notify("y") if tool == "notify" else tools.speak("y"))
+    assert reply["warning"] == "vox.local.md left trackable: git said why"
+    assert "error" not in reply
+
+
+@pytest.mark.parametrize("tool", ["notify", "speak"])
+def test_a_failed_write_leaves_the_session_as_it_was(tool: str) -> None:
+    """The session and the files never disagree after an error reply."""
+
+    def held() -> Path:
+        raise TimeoutError("another vox/punt process is writing .gitignore; retry")
+
+    session = SessionConfig()
+    session.refresh_from_config()  # what the tool itself reads before it acts
+    before = (session.notify, session.speak, session.speak_explicit)
+    tools = ModeTools(lambda: session, held)
+
+    reply = json.loads(tools.notify("c") if tool == "notify" else tools.speak("y"))
+
+    assert "error" in reply
+    assert (session.notify, session.speak, session.speak_explicit) == before
+
+
+@pytest.mark.parametrize("tool", ["notify", "speak"])
+def test_a_notice_rides_the_error_reply_too(tool: str) -> None:
+    def noticing_then_failing() -> Path:
+        SeedNotices.report("vox.local.md left trackable: git said why")
+        raise PermissionError(13, "Permission denied", "/repo/.punt-labs/vox")
+
+    tools = ModeTools(SessionConfig, noticing_then_failing)
+    reply = json.loads(tools.notify("y") if tool == "notify" else tools.speak("y"))
+
+    assert set(reply) == {"error", "warning"}
+    assert reply["warning"] == "vox.local.md left trackable: git said why"
+
+
+@pytest.mark.parametrize("tool", ["notify", "speak"])
+def test_a_fault_refreshing_the_session_is_an_error_envelope(
+    tool: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Reading the config can fail too; the reply is the same clean error."""
+
+    def malformed(_session: SessionConfig) -> None:
+        raise ValueError("vox.md frontmatter is malformed")
+
+    monkeypatch.setattr(SessionConfig, "refresh_from_config", malformed)
+    tools = _tools(SessionConfig(), tmp_path)
+
+    reply = json.loads(tools.notify("c") if tool == "notify" else tools.speak("y"))
+
+    assert reply == {"error": "vox.md frontmatter is malformed"}
+    assert not list(tmp_path.iterdir())

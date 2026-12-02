@@ -29,9 +29,9 @@ from punt_vox.enablement_state import (
     EffectiveEnablement,
     EnablementScope,
     EnablementState,
-    PersonalTargetGuard,
 )
 from punt_vox.gitignore_entry import VoxGitignore
+from punt_vox.personal_target_guard import PersonalTargetGuard
 from punt_vox.settings_registration import SettingsRegistration
 
 if TYPE_CHECKING:
@@ -211,6 +211,7 @@ class RepoEnablement:
             self._import.path,
             self._settings.path,
         )
+        self._guard.cover_locks(self._import.lock_path, self._settings.lock_path)
 
     def enable(
         self,
@@ -286,15 +287,7 @@ class RepoEnablement:
     def _disable_local(self) -> None:
         """Execute personal-scope disable (TED-8, TED-10)."""
         if self._guard is not None:
-            targets: list[Path] = [
-                p
-                for p in (self._marker.path, self._import.path, self._settings.path)
-                if p.exists() or p.is_symlink()
-            ]
-            if self._shared_marker.is_present():
-                targets.append(self._local_disabled.path)
-            if targets:
-                self._guard.verify(*targets)
+            self._verify_disable_targets(self._guard)
         if self._import.path.exists():
             self._import.prune()
         self._marker.remove()
@@ -302,6 +295,27 @@ class RepoEnablement:
             self._settings.deregister()
         if self._shared_marker.is_present():
             self._local_disabled.write()
+
+    def _verify_disable_targets(self, guard: PersonalTargetGuard) -> None:
+        """Verify what personal disable rewrites or removes, and cover its locks."""
+        targets: list[Path] = [
+            p
+            for p in (self._marker.path, self._import.path, self._settings.path)
+            if p.exists() or p.is_symlink()
+        ]
+        if self._shared_marker.is_present():
+            targets.append(self._local_disabled.path)
+        if targets:
+            guard.verify(*targets)
+        # Only the import and settings writers take a lock, and only when
+        # their file exists to be rewritten.
+        guard.cover_locks(
+            *(
+                writer.lock_path
+                for writer in (self._import, self._settings)
+                if writer.path.exists()
+            )
+        )
 
     def _disable_project(self, *, opt_out: bool) -> None:
         """Execute shared-scope disable and optional opt-out (TED-10, TED-23)."""
