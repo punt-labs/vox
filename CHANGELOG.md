@@ -85,6 +85,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The auto-vibe reminder no longer fires, and its cadence counter is no longer
+  written to `vox.local.md`, while notifications or speech are off. Muting now
+  silences the every-fifth-prompt "Vibe check" context as well as speech.
+
 - Keep scaled currency units next to em dashes and possessives, and keep
   amounts separate when a pause tag is stripped. Amounts after prose and an
   em dash, amounts in quotes or parentheses beside an em dash or a pause tag,
