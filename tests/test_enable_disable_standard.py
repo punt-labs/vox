@@ -303,6 +303,37 @@ def test_a_lock_only_repair_hides_nothing_but_the_locks(tmp_path: Path) -> None:
 
 
 @pytest.mark.subprocess
+def test_a_lock_only_repair_on_disable_hides_nothing_but_the_locks(
+    tmp_path: Path,
+) -> None:
+    """Disable covers the locks of files it rewrites, and only the locks.
+
+    The lock rules are removed after enable, so both writers' locks are visible
+    to Git again when disable rewrites the import and the settings.
+    """
+    repo = init_repo(tmp_path / "repo")
+    (repo / ".gitignore").write_text(
+        ".punt-labs/local/\nCLAUDE.local.md\n.claude/settings.local.json\n",
+        encoding="utf-8",
+    )
+    example = repo / ".punt-labs" / "vox" / "settings.local.example"
+    example.parent.mkdir(parents=True)
+    example.write_text("provider: say\n", encoding="utf-8")
+    RepoEnablement.for_repo(repo, scope="local").enable()
+    exclude = repo / ".git" / "info" / "exclude"
+    exclude.write_text("", encoding="utf-8")
+    uncovered = _porcelain(repo)
+    assert ".CLAUDE.local.md.punt-import.lock" in uncovered
+
+    RepoEnablement.for_repo(repo, scope="local").disable()
+
+    assert _porcelain(repo).splitlines() == [
+        "?? .gitignore",
+        "?? .punt-labs/vox/settings.local.example",
+    ]
+
+
+@pytest.mark.subprocess
 def test_local_enable_refuses_when_target_is_tracked(tmp_path: Path) -> None:
     repo = _init_repo_with_baseline(tmp_path)
     local_claude = repo / "CLAUDE.local.md"
