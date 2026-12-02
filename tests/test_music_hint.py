@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import inspect
+import re
+
 import pytest
 
 from punt_vox.music_hint import MusicHint
+from punt_vox.server_music_tool import MusicTool
 from punt_vox.types_programs.format import Format
 from punt_vox.types_programs.mode import Mode
 from punt_vox.types_programs.status import ProgramStatus
@@ -58,14 +62,27 @@ class TestMusicHint:
 
     def test_directive_example_is_unambiguous_and_executable(self) -> None:
         # The agent executes the rendered call, so the example must be accurate:
-        # mode is a quoted string and variations reads as 12 authored prompts,
+        # subcommand is a quoted string and variations reads as 12 authored prompts,
         # never a one-element list holding the integer 12.
         styled = MusicHint.for_status(_playing(), "relaxing", "flamenco")
         assert styled is not None
-        assert 'mode="on"' in styled.directive
+        assert 'subcommand="on"' in styled.directive
         assert "variations=[12]" not in styled.directive
         assert "variations=[<12 genre-mood prompts>]" in styled.directive
         assert 'style="flamenco"' in styled.directive
+
+    def test_directive_names_only_parameters_the_music_tool_takes(self) -> None:
+        # The agent copies the rendered call verbatim, so every keyword in it must
+        # be a parameter of the tool it names, or the call fails validation.
+        hint = MusicHint.for_status(_playing(), "relaxing", "flamenco")
+        assert hint is not None
+        call = re.search(r"music\((.*)\)", hint.directive)
+        assert call is not None
+        keywords = re.findall(r"(\w+)=", call.group(1))
+        parameters = set(inspect.signature(MusicTool.dispatch).parameters) - {"self"}
+        assert keywords
+        assert set(keywords) <= parameters
+        assert keywords[0] == "subcommand"
 
     def test_directive_escapes_double_quote_in_style(self) -> None:
         # A style carrying a double quote must render as an escaped literal in

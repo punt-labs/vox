@@ -90,6 +90,7 @@ def _tool(
     program: FakeProgramGateway | None = None,
     catalog: _FakeCatalog | None = None,
     session: _FakeSession | None = None,
+    pref: MusicPreference | None = None,
 ) -> MusicTool:
     prog = program if program is not None else FakeProgramGateway()
     cat = catalog if catalog is not None else _FakeCatalog()
@@ -98,7 +99,7 @@ def _tool(
         lambda: prog,
         cast("Callable[[], CatalogGateway]", lambda: cat),
         cast("Callable[[], MusicSession]", lambda: ses),
-        MusicPreference,
+        (lambda: pref) if pref is not None else MusicPreference,
     )
 
 
@@ -114,6 +115,17 @@ def _rotating_status() -> ProgramStatus:
 # ---------------------------------------------------------------------------
 # dispatch -- each subcommand reaches the right op
 # ---------------------------------------------------------------------------
+
+
+def test_dispatch_doc_offers_no_fallback_prompt() -> None:
+    """The agent-facing doc says prompts are always written, never defaulted."""
+    doc = " ".join((MusicTool.dispatch.__doc__ or "").split())
+    assert "instrumental, loopable" not in doc
+    assert "fall back" not in doc
+    assert "music-create" in doc
+    assert "vary within the genre" in doc
+    assert "never name an artist, band, composer or copyrighted work" in doc
+    assert "``bad_prompt``" in doc
 
 
 def test_dispatch_refreshes_the_session_first() -> None:
@@ -231,6 +243,78 @@ def test_play_no_argument_without_history_errors_and_lists() -> None:
     assert "no album played yet" in result["error"]
     assert "a3f1c9" in result["error"]  # the saved-album list is included
     assert program.verbs() == ["select", "catalog"]  # never a play of album #1
+
+
+def test_play_named_style_never_reads_the_catalog() -> None:
+    """A style named with no id needs no lookup: the catalog is not fetched."""
+    program = FakeProgramGateway(catalog_error="catalog down")
+    pref = MusicPreference("techno")
+
+    result = json.loads(
+        _tool(program=program, pref=pref).dispatch("play", style="klezmer")
+    )
+
+    assert result["applied"] is True
+    assert program.verbs() == ["select"]
+    assert pref.style == "klezmer"
+
+
+def test_play_lookup_failure_clears_the_stored_style() -> None:
+    """A failed genre lookup on an id replay leaves no style to name: cleared.
+
+    A different album may now be playing, so keeping the old genre would let the
+    next vibe change re-pool to the wrong one; an unknown style means no hint.
+    """
+    program = FakeProgramGateway(catalog_error="catalog down")
+    pref = MusicPreference("techno")
+
+    result = json.loads(
+        _tool(program=program, pref=pref).dispatch("play", album_id="a3f1c9")
+    )
+
+    assert result["applied"] is True
+    assert program.verbs() == ["select", "catalog"]
+    assert pref.style is None
+
+
+def test_play_lookup_failure_reply_carries_a_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The caller learns the genre is unknown; vox.log records the fault."""
+    program = FakeProgramGateway(catalog_error="catalog down")
+
+    result = json.loads(_tool(program=program).dispatch("play", album_id="a3f1c9"))
+
+    assert result["applied"] is True
+    assert result["warning"] == "genre lookup failed; re-pool hint suppressed"
+    assert "genre lookup failed" in caplog.text
+    assert "catalog down" in caplog.text
+
+
+def test_play_with_a_resolved_genre_carries_no_warning() -> None:
+    result = json.loads(_tool().dispatch("play", style="klezmer"))
+
+    assert "warning" not in result
+
+
+def test_play_spanning_several_genres_clears_the_stored_style() -> None:
+    """A replay whose matches span two genres has no single style: cleared."""
+    program = FakeProgramGateway(
+        catalog=(
+            ProgramSummary(
+                id="a1", style="trance", vibe="calm", format="music", ready=3
+            ),
+            ProgramSummary(
+                id="a2", style="techno", vibe="calm", format="music", ready=3
+            ),
+        )
+    )
+    pref = MusicPreference("techno")
+
+    result = json.loads(_tool(program=program, pref=pref).dispatch("play", vibe="calm"))
+
+    assert result["applied"] is True
+    assert pref.style is None
 
 
 def test_next_routes_to_program_advance() -> None:

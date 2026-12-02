@@ -267,8 +267,16 @@ if [[ "$TOOL_NAME" == "music" ]]; then
       emit "♪ removed album ${ALBUM}" "$RESULT"
       ;;
     *)
-      # on/off/play/next: control actions produce NO agent text.
-      emit "$(message_line "$RESULT")" "$STOP_NARRATION"
+      # on/off/play/next: control actions produce NO agent text -- unless the
+      # reply carries a warning (a replay whose genre lookup failed, so no
+      # re-pool hint will follow). The stop directive would swallow it, so the
+      # panel shows it and the agent gets the full RESULT to report.
+      WARNING=$(printf '%s' "$RESULT" | jq -r '.warning // empty | split("\n")[0]' 2>/dev/null)
+      if [[ -n "$WARNING" ]]; then
+        emit "$(message_line "$RESULT") (${WARNING})" "$RESULT"
+      else
+        emit "$(message_line "$RESULT")" "$STOP_NARRATION"
+      fi
       ;;
   esac
   exit 0
