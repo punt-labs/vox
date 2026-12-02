@@ -40,10 +40,114 @@ def test_wait_deadline_is_bounded() -> None:
         PaneProcessGroup(42).wait_for_exit()
 
 
+def _listing(stdout: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.CompletedProcess(_PS, 0, stdout, "")
+
+
+def test_a_group_that_is_already_gone_has_exited() -> None:
+    with (
+        patch("os.getpgrp", return_value=1),
+        patch("os.killpg", side_effect=ProcessLookupError),
+    ):
+        PaneProcessGroup(42).wait_for_exit()
+
+
+def test_a_permission_error_off_darwin_is_a_real_error() -> None:
+    with (
+        patch("os.getpgrp", return_value=1),
+        patch("platform.system", return_value="Linux"),
+        patch("os.killpg", side_effect=PermissionError),
+        pytest.raises(PermissionError),
+    ):
+        PaneProcessGroup(42).wait_for_exit()
+
+
+def test_a_scan_that_times_out_at_the_deadline_reports_the_stop_budget() -> None:
+    # The scan's timeout is the budget left, so it expires at the deadline: that
+    # is the budget running out, not a failed scan.
+    with (
+        patch("os.getpgrp", return_value=1),
+        patch("platform.system", return_value="Darwin"),
+        patch("os.killpg", side_effect=PermissionError),
+        patch("time.monotonic", side_effect=[0, 2.9, 4, 5]),
+        patch(
+            "subprocess.run", side_effect=subprocess.TimeoutExpired(_PS, 0.1)
+        ) as scan,
+        pytest.raises(RuntimeError, match="did not exit"),
+    ):
+        PaneProcessGroup(42).wait_for_exit()
+    scan.assert_called_once()
+
+
+def test_a_spent_budget_reports_the_stop_budget_without_scanning() -> None:
+    with (
+        patch("os.getpgrp", return_value=1),
+        patch("platform.system", return_value="Darwin"),
+        patch("os.killpg", side_effect=PermissionError),
+        patch("time.monotonic", side_effect=[0, 4, 5]),
+        patch("subprocess.run") as scan,
+        pytest.raises(RuntimeError, match="did not exit"),
+    ):
+        PaneProcessGroup(42).wait_for_exit()
+    scan.assert_not_called()
+
+
+def test_a_member_still_exiting_is_waited_for_not_reported_as_a_permission_error() -> (
+    None
+):
+    # Darwin answers EPERM for a group that is only part way through exiting; the
+    # member is live in one listing and a zombie in the next.
+    with (
+        patch("os.getpgrp", return_value=1),
+        patch("platform.system", return_value="Darwin"),
+        patch("os.killpg", side_effect=PermissionError),
+        patch(
+            "subprocess.run", side_effect=[_listing("42 S\n"), _listing("42 Z\n")]
+        ) as scan,
+        patch("time.sleep") as nap,
+    ):
+        PaneProcessGroup(42).wait_for_exit()
+    assert scan.call_count == 2
+    # A full process-table listing is not repeated every 10 ms while a member lives.
+    assert nap.call_args_list[0].args[0] >= 0.05
+
+
+def test_a_member_that_never_exits_reports_the_stop_budget_not_a_permission_error() -> (
+    None
+):
+    with (
+        patch("os.getpgrp", return_value=1),
+        patch("platform.system", return_value="Darwin"),
+        patch("os.killpg", side_effect=PermissionError),
+        patch("time.monotonic", side_effect=[0, 1, 4, 5]),
+        patch("subprocess.run", return_value=_listing("42 S\n")),
+        patch("time.sleep") as nap,
+        pytest.raises(RuntimeError, match="did not exit"),
+    ):
+        PaneProcessGroup(42).wait_for_exit()
+    nap.assert_not_called()
+
+
+def test_a_live_rescan_sleeps_only_the_budget_left_after_the_scan() -> None:
+    # The scan consumes nearly all of the 3 s budget; the rescan pause must not
+    # run past the deadline.
+    with (
+        patch("os.getpgrp", return_value=1),
+        patch("platform.system", return_value="Darwin"),
+        patch("os.killpg", side_effect=PermissionError),
+        patch("time.monotonic", side_effect=[0, 0, 2.95, 3.0]),
+        patch("subprocess.run", return_value=_listing("42 S\n")),
+        patch("time.sleep") as nap,
+        pytest.raises(RuntimeError, match="did not exit"),
+    ):
+        PaneProcessGroup(42).wait_for_exit()
+    nap.assert_called_once()
+    assert nap.call_args.args[0] <= 0.05 + 1e-9
+
+
 @pytest.mark.parametrize(
     ("stdout", "stderr", "error"),
     [
-        ("42 Z\n42 S\n", "", PermissionError),
         ("42 ZN\n43 S\n", "", None),
         ("", "cannot read process table\n", RuntimeError),
         ("", "", RuntimeError),
