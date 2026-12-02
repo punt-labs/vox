@@ -40,10 +40,44 @@ def test_wait_deadline_is_bounded() -> None:
         PaneProcessGroup(42).wait_for_exit()
 
 
+def _listing(stdout: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.CompletedProcess(_PS, 0, stdout, "")
+
+
+def test_a_member_still_exiting_is_waited_for_not_reported_as_a_permission_error() -> (
+    None
+):
+    # Darwin answers EPERM for a group that is only part way through exiting; the
+    # member is live in one listing and a zombie in the next.
+    with (
+        patch("os.getpgrp", return_value=1),
+        patch("platform.system", return_value="Darwin"),
+        patch("os.killpg", side_effect=PermissionError),
+        patch(
+            "subprocess.run", side_effect=[_listing("42 S\n"), _listing("42 Z\n")]
+        ) as scan,
+    ):
+        PaneProcessGroup(42).wait_for_exit()
+    assert scan.call_count == 2
+
+
+def test_a_member_that_never_exits_reports_the_stop_budget_not_a_permission_error() -> (
+    None
+):
+    with (
+        patch("os.getpgrp", return_value=1),
+        patch("platform.system", return_value="Darwin"),
+        patch("os.killpg", side_effect=PermissionError),
+        patch("time.monotonic", side_effect=[0, 1, 4]),
+        patch("subprocess.run", return_value=_listing("42 S\n")),
+        pytest.raises(RuntimeError, match="did not exit"),
+    ):
+        PaneProcessGroup(42).wait_for_exit()
+
+
 @pytest.mark.parametrize(
     ("stdout", "stderr", "error"),
     [
-        ("42 Z\n42 S\n", "", PermissionError),
         ("42 ZN\n43 S\n", "", None),
         ("", "cannot read process table\n", RuntimeError),
         ("", "", RuntimeError),

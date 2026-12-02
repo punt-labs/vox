@@ -40,13 +40,14 @@ class PaneProcessGroup:
         except ProcessLookupError:
             return True
         except PermissionError:
-            # Darwin also returns EPERM for groups made up only of zombies.
-            remaining = deadline - time.monotonic()
-            if (
-                platform.system() != "Darwin"
-                or remaining <= 0
-                or DarwinProcessTable.has_live_members(self._group, remaining)
-            ):
+            # Darwin also returns EPERM for groups made up only of zombies, and
+            # for a group part way through exiting. A live member is therefore
+            # not an error: report "not yet" and let the caller's deadline end
+            # the wait, so a slow exit says so instead of leaking the errno.
+            if platform.system() != "Darwin":
                 raise
-            return True
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return False
+            return not DarwinProcessTable.has_live_members(self._group, remaining)
         return False

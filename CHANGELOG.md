@@ -88,6 +88,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Stopping a worker whose pane is still part way through exiting no longer fails
+  with a bare `[Errno 1] Operation not permitted` on macOS. The stop waits out
+  the pane's exit within its budget, and a pane that stays alive past the budget
+  reports "Worker pane did not exit after stop".
+
 - Keep scaled currency units next to em dashes and possessives, and keep
   amounts separate when a pause tag is stripped. Amounts after prose and an
   em dash, amounts in quotes or parentheses beside an em dash or a pause tag,
