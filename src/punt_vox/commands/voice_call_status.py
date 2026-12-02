@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Literal, Required, Self, TypedDict, cast, final
+from typing import Required, Self, TypedDict, cast, final
 
 from punt_vox.client_errors import VoxdProtocolError
+from punt_vox.commands.voice_call_handoff import HandoffView
+from punt_vox.commands.voice_call_turns import CallTurns
+from punt_vox.commands.voice_call_wire_line import WireLine
 
 __all__ = ["CallStatusView"]
 
-_TEXT_WIDTH = 72
 _STATES = frozenset({"idle", "connecting", "live", "ended", "failed"})
 
 
@@ -23,6 +25,7 @@ class _CallStatus(TypedDict, total=False):
     ended_by: str | None  # None until the call ended without failing.
     transcript: list[object]
     tool_calls: list[object]
+    handoff: dict[str, object]  # Present only on a briefed call.
 
 
 @final
@@ -46,9 +49,17 @@ class CallStatusView:
             not isinstance(call_id, str) or not call_id.strip()
         ):
             raise VoxdProtocolError("Invalid call ID in voxd status")
+        if "handoff" in fields:
+            HandoffView(fields["handoff"])
         self = super().__new__(cls)
         self._status = cast("_CallStatus", fields)
         return self
+
+    @property
+    def handoff(self) -> HandoffView | None:
+        """Return the briefed call's handoff, or None when it had no brief."""
+        wire = self._status.get("handoff")
+        return None if wire is None else HandoffView(wire)
 
     @property
     def state(self) -> str:
@@ -89,50 +100,27 @@ class CallStatusView:
     def line(self) -> str:
         """Return the live line: state, who ended the call, tool calls, last turn."""
         state = f"call {self.state}"
+        turns = CallTurns(self._status)
         parts = [
             f"{state} by {self.ended_by}" if self.ended_by else state,
-            f"{len(self._entries('tool_calls'))} tool calls",
+            f"{turns.tool_count()} tool calls",
         ]
-        transcript = self._entries("transcript")
-        if transcript:
-            last = transcript[-1]
-            text = " ".join(str(last.get("text", "")).split())
-            if len(text) > _TEXT_WIDTH:
-                text = text[: _TEXT_WIDTH - 3] + "..."
-            parts.append(f"{last.get('role', '?')}: {text}")
+        if last := turns.last():
+            parts.append(last)
         return " | ".join(parts)
 
     def report(self) -> list[str]:
-        """Return the end-of-call lines: transcript, tool calls, error, trace."""
-        lines = [
-            f"{turn.get('role', '?')}: {turn.get('text', '')}"
-            for turn in self._entries("transcript")
-        ]
-        lines.extend(self._tool_line(call) for call in self._entries("tool_calls"))
+        """Return the end-of-call lines: turns, tools, error, trace, handoff."""
+        lines = CallTurns(self._status).lines()
         if self.ended_by:
-            lines.append(f"ended by {self.ended_by}")
-        lines.extend(f"note: {note}" for note in self._status.get("notes", []))
+            lines.append(f"ended by {WireLine.of(self.ended_by)}")
+        lines.extend(
+            f"note: {WireLine.of(note)}" for note in self._status.get("notes", [])
+        )
         if error := self._status.get("error"):
-            lines.append(f"error: {error}")
+            lines.append(f"error: {WireLine.of(error)}")
         if self.trace:
-            lines.append(f"trace: {self.trace}")
+            lines.append(f"trace: {WireLine.path(self.trace)}")
+        if (handoff := self.handoff) is not None:
+            lines.extend(handoff.lines(self.call_id, running=self.running))
         return lines
-
-    @staticmethod
-    def _tool_line(call: dict[str, object]) -> str:
-        """Return one tool call as ``tool: name(args) -> ok|error``."""
-        outcome = "error" if call.get("error") else "ok"
-        name, arguments = call.get("tool", "?"), call.get("arguments", {})
-        return f"tool: {name}({arguments}) -> {outcome}"
-
-    def _entries(
-        self, key: Literal["transcript", "tool_calls"]
-    ) -> list[dict[str, object]]:
-        """Return the dict entries of a list field, skipping anything else."""
-        value: object = self._status.get(key)
-        entries = cast("list[object]", value) if isinstance(value, list) else []
-        return [
-            cast("dict[str, object]", entry)
-            for entry in entries
-            if isinstance(entry, dict)
-        ]

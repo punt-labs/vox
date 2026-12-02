@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Self, final
 import typer
 
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.commands.voice_call_seal import SealWait
 
 if TYPE_CHECKING:
     from collections.abc import Coroutine
@@ -103,7 +104,7 @@ class CallFollower:
             if polled.line() != view.line():
                 self._show(polled.line())
             view = polled
-        return view
+        return await SealWait.after_end().ended(self._control, view)
 
     def hang_up(self, call_id: str) -> CallStatusView:
         """Stop the named call and return its ended status."""

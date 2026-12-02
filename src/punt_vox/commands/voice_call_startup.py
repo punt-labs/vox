@@ -9,6 +9,7 @@ from uuid import uuid4
 import typer
 
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.commands.voice_call_brief_guard import BriefGuard
 
 if TYPE_CHECKING:
     from punt_vox.commands.voice_call_control import CallControl
@@ -33,9 +34,19 @@ class CallStartup:
         self._follower = follower
         return self
 
-    def start(self, fields: dict[str, object]) -> None:
-        """Dial with the caller's input and echo protection options."""
+    def start(self, fields: dict[str, object], notice: str = "") -> None:
+        """Dial with the caller's input and echo protection options.
+
+        The call's ID is printed first, before voxd is asked, so a session that
+        is closed or interrupted still knows the call it can ask about. *notice*
+        says what a brief sent, so it follows only once voxd accepted the start.
+
+        A call placed with a brief whose status carries no handoff was not
+        briefed: an old voxd ignores the field. That is a failure, never a call
+        the session waits on for answers that cannot come.
+        """
         call_id = uuid4().hex
+        typer.echo(f"call: {call_id}")
         try:
             started = self._begin({**fields, "call_id": call_id})
         except KeyboardInterrupt:
@@ -45,8 +56,22 @@ class CallStartup:
         if started.failed:
             typer.echo("Call unavailable", err=True)
             self._follower.finish(started)
-        else:
-            self._follower.finish(self._follower.until_end(started))
+            return
+        self._follow(call_id, started, BriefGuard(fields), notice)
+
+    def _follow(
+        self, call_id: str, started: CallStatusView, guard: BriefGuard, notice: str
+    ) -> None:
+        """Follow an accepted start to its end, failing a brief voxd ignored."""
+        if guard.is_unbriefed(started):
+            guard.announce()
+            self._follower.finish(self._follower.hang_up(call_id))
+            raise typer.Exit(1)
+        if notice:
+            typer.echo(notice)
+        ended = self._follower.until_end(started)
+        self._follower.finish(ended)
+        guard.require(ended)
 
     def _begin(self, fields: dict[str, object]) -> CallStatusView:
         """Send the start request and surface a refusal without polling."""

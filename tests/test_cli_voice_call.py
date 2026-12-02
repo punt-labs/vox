@@ -604,3 +604,14 @@ def test_terminal_call_report_starts_on_a_new_line(
         CallFollower.finish(CallStatusView(_ENDED))
 
     assert capsys.readouterr().out.startswith("\n")
+
+
+def test_call_teardown_wait_covers_two_registrations_of_the_whole_catalog() -> None:
+    """The current and one replaced registration are each deleted serially."""
+    resources = 1 + len(BossTools.CATALOG)
+    worst_case_s = 2 * resources * 2 * REQUEST_TIMEOUT_S
+    with patch.object(DaemonControl, "request", return_value={"state": "idle"}) as rpc:
+        result = runner.invoke(CallCli.build_app(), ["teardown"])
+    assert result.exit_code == 0, result.output
+    assert rpc.await_args is not None
+    assert rpc.await_args.kwargs["timeout"] >= worst_case_s + 60.0

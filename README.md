@@ -185,6 +185,7 @@ There are two chimes: one for task completion and one for a permission prompt. T
 | `/music status` | Show the current music state (same as `/music`) |
 | `/music stop` | Stop background music |
 | `/call --headset` | Talk to voxd's call agent, which delegates coding to persistent workers |
+| `/call --no-brief` | Place the call without a brief from this session; by default the session briefs the call with its open questions, shows you the brief, and reads your answers back afterwards |
 | `/call status` | Show voxd's call: state, tool calls, transcript so far |
 | `/call stop` | Hang up |
 
@@ -274,7 +275,10 @@ failure cases and a script that reads partial results.
 | `vox call --headset` | Talk to voxd's call agent while wearing a headset; prints a live status line, then the transcript |
 | `vox call --aec` | Use an audio path already configured for acoustic echo cancellation |
 | `vox call --script greet.jsonl` | Feed recorded caller turns (`{"pcm_path": ..., "pause_s": ...}` per line) instead of the microphone |
-| `vox call status` | Show voxd's call: state, tool calls, transcript so far |
+| `vox call --headset --brief brief.json` | Brief the call: a JSON file (`-` for stdin) with a topic, background and questions. Prints `call: ID`, then the transcript and a `handoff:` block with the person's answers |
+| `vox call --headset --no-brief` | Place the call without a brief (refused together with `--brief`) |
+| `vox call handoff --call-id ID [--json]` | Print the sealed handoff of a briefed call; waits up to 30 s while the call runs |
+| `vox call status` | Show voxd's call: state, tool calls, transcript so far, and the handoff of a briefed call |
 | `vox call teardown` | Delete the managed ElevenLabs agent and tools; the next call provisions them again |
 | `vox call stop` | Hang up without stopping workers |
 | `vox call context --session <id>` | Inspect curated Claude Code hook context and sequence gaps |
@@ -677,6 +681,26 @@ The first terminal prints the transcript, worker tool activity and a
 private trace path. Hanging up (including with Ctrl-C) does not stop the
 worker. In Claude Code, `/call --headset`, `/call status` and `/call stop`
 use the same call.
+
+A briefed call is for a coding session that needs your decision. The session
+writes a short JSON brief (`topic`, `background`, `questions` with optional
+`options`) and runs `vox call --headset --brief brief.json`. The brief goes to
+ElevenLabs, so it holds no credentials, personal data about others, raw code
+or transcripts. The agent opens with the topic, asks each question, records
+your answers as you give them, gives one short recap you can correct, and ends
+the call. `vox call` then ends with a `handoff:` block:
+
+```text
+handoff: complete
+handoff answer db [A] Postgres, for sure
+handoff decision: Run the importer nightly
+handoff unresolved retry (deferred): How many times should a failed import retry?
+```
+
+A call that ends before every question is answered says
+`handoff: partial (reason)`. A handoff that is not final when the command ends
+reads `handoff: unsealed (recover it with vox call handoff --call-id ID)`; run
+that command to read it.
 
 Use `--aec` instead of `--headset` only if you already have a system audio
 path configured for echo cancellation; Vox does not enable or verify it.

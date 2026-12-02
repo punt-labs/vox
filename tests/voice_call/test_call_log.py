@@ -71,6 +71,15 @@ class TestTool:
         CallLog.tool("list_workers", ToolReply.ok(json.dumps({"workers": []})))
         assert _messages(records) == ["Call tool list_workers: ok"]
 
+    def test_a_refused_note_logs_no_text_because_it_may_quote_the_brief(
+        self, records: pytest.LogCaptureFixture
+    ) -> None:
+        CallLog.tool(
+            "note_handoff",
+            ToolReply.failed("no question secret-ask; the questions are: db"),
+        )
+        assert _messages(records) == ["Call tool note_handoff: error"]
+
     def test_a_failed_tool_logs_the_error_text(
         self, records: pytest.LogCaptureFixture
     ) -> None:

@@ -214,3 +214,195 @@ def test_only_the_newest_pending_requests_are_kept() -> None:
     assert gate.check('["start_worker",{"task":"t11"}]', "Start t11.") is None
     # The oldest was dropped: it is held again, with a fresh read-back.
     assert gate.check('["start_worker",{"task":"t0"}]', "Start t0.") is not None
+
+
+def _held(gate: ConfirmationGate, provenance: CallProvenance) -> None:
+    provenance.taint()
+    assert gate.check(_KEY, _READBACK) is not None
+
+
+def test_a_correction_without_the_readback_revokes_it_and_a_yes_releases_nothing() -> (
+    None
+):
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke(f"Sure. {_READBACK}", "r1")
+    gate.agent_corrected("Sure. Start a worker in", "r1")  # Cut before the question.
+    gate.heard("yes")
+    again = gate.check(_KEY, _READBACK)
+    assert again is not None
+    reply = json.loads(again)
+    assert reply["status"] == "awaiting_confirmation"
+    assert reply["voxd_readback"] == _READBACK
+
+
+def test_a_correction_that_still_holds_the_readback_keeps_the_gate_satisfied() -> None:
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke(f"Sure. {_READBACK} Anything else?", "r1")
+    gate.agent_corrected(f"Sure. {_READBACK}", "r1")
+    gate.heard("yes")
+    assert gate.check(_KEY, _READBACK) is None
+
+
+def test_a_correction_does_not_revoke_a_readback_an_earlier_reply_carried() -> None:
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke(_READBACK, "r1")  # Said whole, in its own reply.
+    gate.agent_spoke("Is that right?", "r2")
+    gate.agent_corrected("Is that", "r2")
+    gate.heard("yes")
+    assert gate.check(_KEY, _READBACK) is None
+
+
+def test_a_correction_that_adds_the_readback_counts_as_saying_it() -> None:
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke("One moment.", "r1")
+    gate.agent_corrected(_READBACK, "r1")
+    gate.heard("yes")
+    assert gate.check(_KEY, _READBACK) is None
+
+
+def test_a_correction_to_an_older_reply_revokes_what_that_reply_earned() -> None:
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke(_READBACK, "r1")  # The read-back, later cut off.
+    gate.agent_spoke("Another thought.", "r2")  # A newer reply arrives first.
+    gate.agent_corrected("Start a worker in", "r1")  # The correction names r1.
+    gate.heard("yes")
+    again = gate.check(_KEY, _READBACK)
+    assert again is not None
+    assert json.loads(again)["status"] == "awaiting_confirmation"
+
+
+def test_a_newer_reply_that_repeats_the_readback_keeps_it_said_after_a_correction() -> (
+    None
+):
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke(_READBACK, "r1")
+    gate.agent_spoke(f"Again: {_READBACK}", "r2")
+    gate.agent_corrected("Start a worker in", "r1")
+    gate.heard("yes")
+    assert gate.check(_KEY, _READBACK) is None
+
+
+def test_a_correction_to_a_reply_the_gate_never_saw_only_says_the_corrected_words() -> (
+    None
+):
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_corrected(_READBACK, "unknown")
+    gate.heard("yes")
+    assert gate.check(_KEY, _READBACK) is None
+
+
+def test_a_declined_readback_is_no_evidence_for_the_retried_request() -> None:
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke(_READBACK, "r1")
+    gate.heard("no")  # Declined: the request is dropped.
+    retried = gate.check(_KEY, _READBACK)  # The agent asks again.
+    assert retried is not None
+    gate.agent_spoke(_READBACK, "r2")  # The new read-back, cut short:
+    gate.agent_corrected("Start a worker in", "r2")
+    gate.heard("yes")
+    again = gate.check(_KEY, _READBACK)
+    assert again is not None
+    reply = json.loads(again)
+    assert reply["status"] == "awaiting_confirmation"
+    assert reply["voxd_readback"] == _READBACK
+
+
+def test_a_retried_request_read_back_whole_is_released_by_a_yes() -> None:
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke(_READBACK, "r1")
+    gate.heard("no")
+    assert gate.check(_KEY, _READBACK) is not None
+    gate.agent_spoke(_READBACK, "r2")
+    gate.heard("yes")
+    assert gate.check(_KEY, _READBACK) is None
+
+
+def test_a_reply_that_repeats_the_readback_survives_the_correction_of_another() -> None:
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke(_READBACK, "r1")
+    gate.agent_spoke(f"Again: {_READBACK}", "r2")
+    gate.agent_corrected("Start a worker in", "r1")
+    gate.heard("yes")
+    assert gate.check(_KEY, _READBACK) is None
+
+
+def test_every_reply_that_read_it_back_must_be_cut_before_the_request_is_unheard() -> (
+    None
+):
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke(_READBACK, "r1")
+    gate.agent_spoke(f"Again: {_READBACK}", "r2")
+    gate.agent_corrected("Start a worker in", "r1")
+    gate.agent_corrected("Again: Start a worker", "r2")
+    gate.heard("yes")
+    again = gate.check(_KEY, _READBACK)
+    assert again is not None
+    assert json.loads(again)["status"] == "awaiting_confirmation"
+
+
+def test_a_correction_after_the_reply_left_the_speech_history_still_withdraws_it() -> (
+    None
+):
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke(_READBACK, "r1")  # The only read-back.
+    for n in range(12):  # Far more replies than the history keeps.
+        gate.agent_spoke(f"Reply number {n} while waiting.", f"filler{n}")
+    gate.agent_corrected("Start a worker in", "r1")  # r1 is long evicted.
+    gate.heard("yes")
+    again = gate.check(_KEY, _READBACK)
+    assert again is not None
+    assert json.loads(again)["status"] == "awaiting_confirmation"
+
+
+def test_a_yes_spoken_before_any_matching_readback_never_releases_the_request() -> None:
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke("Got it, noting that now.", "r1")  # The agent spoke, not it.
+    gate.heard("yes")  # Said before the read-back was heard.
+    gate.agent_spoke(_READBACK, "r2")  # A later reply speaks the read-back.
+    held = gate.check(_KEY, _READBACK)
+    assert held is not None  # The old yes was to nothing the person had heard.
+    assert json.loads(held)["status"] == "awaiting_confirmation"
+
+
+def test_a_fresh_yes_after_the_readback_releases_what_an_early_yes_did_not() -> None:
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke("Got it, noting that now.", "r1")
+    gate.heard("yes")
+    gate.agent_spoke(_READBACK, "r2")
+    assert gate.check(_KEY, _READBACK) is not None
+    gate.heard("yes")  # Fresh: given after the read-back was spoken.
+    assert gate.check(_KEY, _READBACK) is None
+
+
+def test_a_no_after_an_early_yes_leaves_nothing_to_release() -> None:
+    gate, provenance = _gate()
+    _held(gate, provenance)
+    gate.agent_spoke("Got it, noting that now.", "r1")
+    gate.heard("yes")
+    gate.heard("no")
+    gate.agent_spoke(_READBACK, "r2")
+    held = gate.check(_KEY, _READBACK)
+    assert held is not None
+    assert json.loads(held)["status"] == "awaiting_confirmation"
+
+
+def test_a_yes_before_the_agent_said_anything_is_never_kept() -> None:
+    gate, provenance = _gate()
+    _held(gate, provenance)  # Held; the agent has not spoken since.
+    gate.heard("yes")
+    gate.agent_spoke(_READBACK, "r1")
+    assert gate.check(_KEY, _READBACK) is not None

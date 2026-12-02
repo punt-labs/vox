@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Self, final
+from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.voxd.voice_call.confirmation_gate import ConfirmationGate
 from punt_vox.voxd.voice_call.readback import ReadBack
@@ -15,6 +15,9 @@ if TYPE_CHECKING:
     from punt_vox.voxd.voice_call.worker_directory import WorkerDirectory
 
 __all__ = ["RequestGuard"]
+
+# Tools that start, change or stop a worker.
+_CONFIRMED: Final = frozenset({"start_worker", "steer_worker", "stop_worker"})
 
 
 @final
@@ -33,7 +36,7 @@ class RequestGuard:
         directory: WorkerDirectory,
         projects: ProjectAllowlist,
     ) -> Self:
-        """Bind the call's taint record, worker directory and repository allowlist."""
+        """Bind the call's taint record, worker directory and allowlist."""
         self = super().__new__(cls)
         self._provenance = provenance
         self._gate = ConfirmationGate(provenance)
@@ -51,18 +54,32 @@ class RequestGuard:
         """Return the gate the call feeds with what was said."""
         return self._gate
 
+    @staticmethod
+    def holds(name: str, arguments: dict[str, object]) -> bool:
+        """Return whether a tainted call holds this request for the person's yes.
+
+        Only a request that starts, changes or stops a worker is held. A handoff
+        note is the person's own word, recorded when the agent sends it.
+        """
+        del arguments
+        return name in _CONFIRMED
+
     def for_tool(self, name: str) -> Guard:
         """Return the guard the answerer runs, before its cache, for ``name``."""
 
         async def hold(key: str, resolved: dict[str, object]) -> str | None:
-            if not self._provenance.tainted:
+            # A request that already ran replays from the cache; checking it
+            # again would refuse a note for the answer it recorded itself.
+            if not self._provenance.tainted or self._gate.released(key):
                 return None
             # A request that would be refused anyway is refused, not read back.
             ToolFields.validate(name, resolved, self._projects)
             # The one exemption: the fixed denial text, with no model words, of
             # the permission prompt the worker is showing now.
-            if resolved.get("choice") == "deny" and await self._readback.is_pending(
-                resolved
+            if (
+                name == "steer_worker"
+                and resolved.get("choice") == "deny"
+                and await self._readback.is_pending(resolved)
             ):
                 return None
             return self._gate.check(key, await self._readback.of(name, resolved))

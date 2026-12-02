@@ -4160,14 +4160,15 @@ call ends with a raw transcript.
    the last block of the `vox call` output; `vox call handoff --call-id <id>`
    recovers it if the session closed or compacted.
 6. **The raw brief and the rendered prompt are never persisted.** What the
-   agent speaks (topic, questions, options, read-backs) is in the transcript,
+   agent speaks (topic, questions, options, the closing recap) is in the transcript,
    the status reply, the session and ElevenLabs. Consent is notice, not prior
    authorization.
 7. **Every briefed call is tainted from its start.** Worker tools wait for a
-   spoken yes, and `decision` and `instruction` notes get a read-back and a
-   yes. The brief is written by a model session that may have read untrusted
-   text, so prompt wording alone is not a gate. `answer` notes are held too: a
-   note the person did not say must never be recorded.
+   spoken yes. A handoff note does not: the agent acts on the person's word and
+   a note is recorded when it is sent (Jim's ruling: the per-note read-back and
+   yes looped a real call and was removed). The person's one chance to correct
+   a note is the agent's closing recap, which a correction fixes with
+   `supersedes`.
 
 ### Operator rulings requested
 
@@ -4176,17 +4177,15 @@ call ends with a raw transcript.
 | Brief sent without a per-call "send this?" prompt (`--no-brief`, `/call stop` are the brakes) | yes |
 | Ctrl-C before the agent has ended the call (after it, `complete`) | `partial` |
 | Briefed calls start workers only when asked | yes |
-| Taint every briefed call (a spoken yes per answer, decision or instruction note) | yes |
+| Taint every briefed call (worker tools wait for a spoken yes; notes are recorded when sent) | yes |
 
 ### Consequences for the implementation mission
 
 - The catalog gains a ninth tool, so `CallControl._TEARDOWN_S` must count
   `len(BossTools.CATALOG)`, and the next call after the change provisions one
   fresh agent through the existing replacement path.
-- `RequestGuard`, `ReadBack` and `ToolFields` each need a `note_handoff` case.
 - `seal_handoff()` must not raise inside a `finally`: it logs and seals partial.
-- A re-asked `note_handoff` takes the replay path and never re-enters `pending`;
-  a test pins it.
+- A re-asked `note_handoff` takes the replay path; a test pins it.
 - `vox call handoff` requires `--call-id`; there is no current-call or
   newest-file fallback, so one session never receives another's answers.
 - Unverified and recorded in the design: ElevenLabs conversation retention,
