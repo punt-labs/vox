@@ -286,9 +286,11 @@ if [[ "$TOOL_NAME" == "music" ]]; then
       # reply carries a warning (a replay whose genre lookup failed, so no
       # re-pool hint will follow). The stop directive would swallow it, so the
       # panel shows it and the agent gets the full RESULT to report.
-      WARNING=$(printf '%s' "$RESULT" | jq -r '.warning // empty | split("\n")[0]' 2>/dev/null)
-      if [[ -n "$WARNING" ]]; then
-        emit "$(message_line "$RESULT") (${WARNING})" "$RESULT"
+      WARNING_LINE=$(printf '%s' "$RESULT" | jq -r '.warning // empty | split("\n")[0]' 2>/dev/null)
+      if [[ -n "$WARNING_LINE" ]]; then
+        # Shown inline here, so emit must not append it to the panel again.
+        WARNING=""
+        emit "$(message_line "$RESULT") (${WARNING_LINE})" "$RESULT"
       else
         emit "$(message_line "$RESULT")" "$STOP_NARRATION"
       fi
