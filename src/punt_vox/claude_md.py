@@ -70,6 +70,11 @@ class ClaudeMdImport:
         return self._path
 
     @property
+    def lock_path(self) -> Path:
+        """Return the sibling lock every write of the host file takes."""
+        return self._lock.path
+
+    @property
     def import_line(self) -> str:
         """Return the canonical ``@``-import line this instance owns."""
         return self._import_line

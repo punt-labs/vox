@@ -145,12 +145,6 @@ def _wait_for_port_file(
     raise TimeoutError("voxd did not write serve.port\n" + _daemon_detail(home, stderr))
 
 
-@pytest.fixture
-def voxd_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
-    """Return a daemon environment rooted at ``tmp_path`` with no mic needed."""
-    return _daemon_env(tmp_path, monkeypatch)
-
-
 def _daemon_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
     """Build the fixture's environment; callable directly by the fixture's tests.
 
@@ -258,7 +252,9 @@ def _vox(
     )
 
 
-def _vox_call(env: dict[str, str], script: Path) -> subprocess.CompletedProcess[str]:
+def _vox_call(
+    env: dict[str, str], script: Path, *extra: str
+) -> subprocess.CompletedProcess[str]:
     """Place one scripted call; whatever happens, leave no call live in voxd.
 
     The call's own outcome is primary: when it raised or exited non-zero, a
@@ -269,7 +265,9 @@ def _vox_call(env: dict[str, str], script: Path) -> subprocess.CompletedProcess[
     call it never finished, or a stop that failed, is the error.
     """
     try:
-        result = _vox(env, "call", "--script", str(script), timeout=_CALL_TIMEOUT_S)
+        result = _vox(
+            env, "call", "--script", str(script), *extra, timeout=_CALL_TIMEOUT_S
+        )
     except BaseException as exc:
         if (failure := _stop_failure(env)) is not None:
             exc.add_note(failure)
@@ -338,9 +336,9 @@ class CallRun:
     status: dict[str, object]  # ``vox call status --json`` after the call ended.
 
 
-def _call_then_teardown(env: dict[str, str], script: Path) -> CallRun:
+def _call_then_teardown(env: dict[str, str], script: Path, *extra: str) -> CallRun:
     """Place the call, read its final status, then delete the agent and tools."""
-    result = _vox_call(env, script)
+    result = _vox_call(env, script, *extra)
     status = _vox(env, "call", "status", "--json", timeout=_STOP_TIMEOUT_S)
     assert status.returncode == 0, status.stdout + status.stderr
     teardown = _vox(env, "call", "teardown", timeout=_STOP_TIMEOUT_S)
@@ -349,7 +347,7 @@ def _call_then_teardown(env: dict[str, str], script: Path) -> CallRun:
 
 
 async def _run_call(
-    env: dict[str, str], script: Path, steps: tuple[Step, ...]
+    env: dict[str, str], script: Path, steps: tuple[Step, ...], *extra: str
 ) -> tuple[FakeConvAIAgent, FakeConvAIRest, CallRun]:
     """Start both fakes, then voxd with their addresses, then place the call.
 
@@ -361,7 +359,7 @@ async def _run_call(
         with FakeConvAIRest(agent.signed_url) as rest:
             env = {**env, "VOX_CONVAI_BASE_URL": rest.base_url}
             with _daemon(env):
-                run = await asyncio.to_thread(_call_then_teardown, env, script)
+                run = await asyncio.to_thread(_call_then_teardown, env, script, *extra)
             return agent, rest, run
 
 

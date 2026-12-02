@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `vox call teardown` waits for the whole tool catalog, which now holds
+  `note_handoff`, instead of a count written into the code. (PL-1779)
+
 - The voice-call speaker no longer clicks when agent audio runs dry
   mid-utterance, when the caller barges in (the fade now sounds before the
   device is released), or when a response ends. The daemon fades the last
@@ -88,6 +91,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The auto-vibe reminder no longer fires, and its cadence counter is no longer
   written to `vox.local.md`, while notifications or speech are off. Muting now
   silences the every-fifth-prompt "Vibe check" context as well as speech.
+
+- Vox asks git about one repository only and never treats a git failure as an
+  answer. The guard that keeps personal settings out of git used
+  `git -C <dir>`; when git rejected that directory it answered for the
+  enclosing repository, wrote ignore rules into that repository's
+  `.git/info/exclude`, and then accepted the file as ignored. It now fails for
+  such a directory and writes nothing outside it. `vox disable --purge`
+  refuses when git cannot read the repository, where it used to delete tracked
+  files. A settings write in a repository git cannot read writes no ignore
+  rule and returns a `warning` in the `mic` reply, which the panel shows; the
+  rule is added on the next write once git answers. A `vox.local.md` that is
+  tracked in git gets no rule and no warning. Ignore files are read and
+  replaced only as regular files, under a lock, so a planted symlink is never
+  written through. `mic:notify`, `mic:speak` and `mic:vibe` return a clean
+  error when another vox process holds the lock, and change the session only
+  after the write lands. Six tests that failed when pytest's temp directory
+  was inside a checkout now pass anywhere. (PL-1848)
 
 - Keep scaled currency units next to em dashes and possessives, and keep
   amounts separate when a pause tag is stripped. Amounts after prose and an
@@ -411,6 +431,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is evicted from the speech cache. (PL-1191)
 
 ### Added
+
+- A coding session can brief a call and get the person's answers back.
+  `vox call --brief FILE` (`-` reads standard input) sends the session's
+  topic, background and questions to voxd as content, never a path.
+  `vox call` prints `call: ID` first and `brief: N bytes, M questions sent to
+  the call agent`; `--no-brief` places the call without one. A briefed call is
+  followed until its handoff is sealed (at most 10 seconds past the end), and
+  its report ends with `handoff: complete` or `handoff: partial (reason)` and
+  one `handoff answer`, `decision`, `instruction` or `unresolved` line per
+  item. Past the bound it prints `handoff: unsealed (recover it with vox call
+  handoff --call-id ID)`. `vox call handoff --call-id ID [--json]` reads one
+  handoff by call ID and waits up to 30 seconds while the call runs. `vox call
+  status` shows the handoff too. `/call` writes the brief with the file tool,
+  shows it to the human with the notice that it goes to ElevenLabs, reads the
+  handoff afterwards and recovers an unsealed one. `make verify-call` gains a
+  complete and a partial scenario. (PL-1779)
 
 - `vox doctor` asks the running daemon to open its default microphone for one
   second (`mic_probe`) and reports the device, sample rate and peak level,

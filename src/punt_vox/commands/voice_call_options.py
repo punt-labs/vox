@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Literal, Self, final
 
 import typer
 
+from punt_vox.commands.voice_call_brief import VoiceCallBrief
 from punt_vox.commands.voice_call_script import VoiceCallScript
 
 if TYPE_CHECKING:
@@ -19,30 +20,59 @@ type EchoControl = Literal["headset", "aec"]
 class VoiceCallOptions:
     """A recording to play or the caller's declaration of echo protection."""
 
-    __slots__ = ("_echo_control", "_script")
+    __slots__ = ("_brief", "_echo_control", "_script")
     _script: Path | None
     _echo_control: EchoControl | None
+    _brief: VoiceCallBrief | None
 
-    def __new__(cls, script: Path | None, echo_control: EchoControl | None) -> Self:
+    def __new__(
+        cls,
+        script: Path | None,
+        echo_control: EchoControl | None,
+        brief: VoiceCallBrief | None = None,
+    ) -> Self:
         """Reject echo declarations for prerecorded input."""
         if script is not None and echo_control is not None:
             raise typer.BadParameter("--headset/--aec apply only to live calls")
         self = super().__new__(cls)
-        self._script, self._echo_control = script, echo_control
+        self._script, self._echo_control, self._brief = script, echo_control, brief
         return self
 
     @classmethod
-    def from_flags(cls, script: Path | None, *, headset: bool, aec: bool) -> Self:
-        """Validate the CLI input choice before contacting the daemon."""
+    def from_flags(
+        cls,
+        script: Path | None,
+        *,
+        headset: bool,
+        aec: bool,
+        brief: Path | None = None,
+        no_brief: bool = False,
+    ) -> Self:
+        """Validate the CLI input choice, and read the brief, before dialing."""
         if headset and aec:
             raise typer.BadParameter("--headset and --aec are mutually exclusive")
+        if brief is not None and no_brief:
+            raise typer.BadParameter("--brief and --no-brief are mutually exclusive")
         echo_control: EchoControl | None = (
             "headset" if headset else "aec" if aec else None
         )
-        return cls(script, echo_control)
+        return cls(
+            script,
+            echo_control,
+            None if brief is None else VoiceCallBrief.read(brief),
+        )
 
     def wire(self) -> dict[str, object]:
         """Load the script if supplied and serialize the call start fields."""
+        fields: dict[str, object] = {}
         if self._script is not None:
-            return {"script": VoiceCallScript.read(self._script).wire()}
-        return {"echo_control": self._echo_control} if self._echo_control else {}
+            fields["script"] = VoiceCallScript.read(self._script).wire()
+        elif self._echo_control:
+            fields["echo_control"] = self._echo_control
+        if self._brief is not None:
+            fields["brief"] = self._brief.wire()
+        return fields
+
+    def notice(self) -> str:
+        """Return what the session should see about the call's start; may be empty."""
+        return "" if self._brief is None else self._brief.notice()

@@ -31,6 +31,20 @@ _AecOpt = Annotated[
     bool,
     typer.Option("--aec", help="Declare a system echo-cancelled audio path."),
 ]
+_BriefOpt = Annotated[
+    Path | None,
+    typer.Option(
+        "--brief",
+        help=(
+            "JSON file (or - for standard input) with the topic, background and "
+            "questions the call agent asks for the coding session; voxd reads "
+            "its content, never the path."
+        ),
+    ),
+]
+_NoBriefOpt = Annotated[
+    bool, typer.Option("--no-brief", help="Place the call without a brief.")
+]
 
 
 @final
@@ -60,15 +74,25 @@ class VoiceCallCli:
         script: _ScriptOpt = None,
         headset: _HeadsetOpt = False,
         aec: _AecOpt = False,
+        brief: _BriefOpt = None,
+        no_brief: _NoBriefOpt = False,
     ) -> None:
         """Start voxd's call (mic, or --script audio) and follow it to its end."""
         if ctx.invoked_subcommand is None:
             VoiceCall().start(
-                VoiceCallOptions.from_flags(script, headset=headset, aec=aec)
+                VoiceCallOptions.from_flags(
+                    script, headset=headset, aec=aec, brief=brief, no_brief=no_brief
+                )
             )
         else:
             self._reject_call_only_options(
-                {"--script": script is not None, "--headset": headset, "--aec": aec}
+                {
+                    "--script": script is not None,
+                    "--headset": headset,
+                    "--aec": aec,
+                    "--brief": brief is not None,
+                    "--no-brief": no_brief,
+                }
             )
 
     @staticmethod

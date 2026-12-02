@@ -10,8 +10,8 @@ import tempfile
 from pathlib import Path
 from typing import Self, final
 
-from punt_vox.enablement_state import PersonalTargetGuard
-from punt_vox.gitignore_entry import VoxGitignore
+from punt_vox.local_state_ignore import LocalStateIgnore
+from punt_vox.seed_notices import SeedNotices
 
 __all__ = ["InheritedConfig"]
 
@@ -30,51 +30,71 @@ class InheritedConfig:
     written setting differs and the repo reads its own copy.
     """
 
-    __slots__ = ("_source",)
+    __slots__ = ("_files",)
 
-    _source: Path | None  # None for ignore-only setup with no config to copy.
+    _files: tuple[Path, ...]  # Empty for ignore-only setup with no config to copy.
 
+    # *source* is None when the repo inherits nothing: absence is the contract.
     def __new__(cls, source: Path | None) -> Self:
         """Wrap the inherited config directory *source*, if one exists."""
         self = super().__new__(cls)
-        self._source = source
+        self._files = tuple(map(source.joinpath, _CONFIG_FILES)) if source else ()
         return self
 
-    def seed(self, repo: Path, own: Path) -> None:
+    def seed(self, checkout: Path, own: Path) -> None:
         """Ignore local state and seed *own* with any inherited files.
+
+        *checkout* is the top of the Git checkout that holds *own*, which may
+        sit below it (``<checkout>/packages/app/.punt-labs/vox``).  The whole
+        checkout decides whether the local state is already ignored; a rule
+        that is missing goes in the ``.gitignore`` beside *own*'s
+        ``.punt-labs`` directory, where it covers that config and no other.
 
         The copies are staged in a sibling directory and renamed into place,
         so an interrupted or failed seed never leaves *own* with only some of
         them, nor a stray staging directory.
         When *own* already exists without config (say, only the ``enabled``
         marker) each copy is linked in on its own, never replacing a file a
-        concurrent writer created first.  The repo's ``.gitignore`` gains
-        vox's local-state rules before any copy lands, so the copied
+        concurrent writer created first.  The ``.gitignore`` gains vox's
+        local-state rules before any copy lands, so the copied
         ``vox.local.md`` is never committed.
+
+        Which failures of that step stop the seed:
+
+        * Seeding goes on when git cannot say whether the state is ignored
+          (it failed or timed out), when the ``.gitignore`` is one vox will
+          not edit (a symlink, or not UTF-8), or when the rules are there but
+          another rule re-includes the file.  The config is still seeded, so
+          a setting can be changed in a repository whose git is broken.  The
+          reason is logged and reported through :class:`SeedNotices`.
+        * Seeding aborts on any ``OSError``: another process holding the
+          ``.gitignore`` lock (``TimeoutError``, the caller should retry), or
+          a ``.gitignore`` or directory that cannot be created, read or
+          replaced.  Nothing is copied.
+
+        Raises:
+            OSError: The ignore step or a copy failed as described above.
         """
-        self._ignore_local_state(repo)
-        if self._source is None:
-            return
+        try:
+            LocalStateIgnore(checkout, own).ensure()
+        except ValueError as exc:
+            notice = f"vox.local.md left trackable: {exc}"
+            logger.warning("%s", notice)
+            SeedNotices.report(notice)
+        if self._files:
+            self._copy_inherited(own)
+
+    def _copy_inherited(self, own: Path) -> None:
+        """Stage the inherited files that exist and move them into *own*."""
         own.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(
             prefix=".vox-seed-", dir=own.parent, ignore_cleanup_errors=True
         ) as directory:
             staging = Path(directory)
-            for name in _CONFIG_FILES:
+            for file in self._files:
                 with contextlib.suppress(FileNotFoundError):
-                    shutil.copy2(self._source / name, staging / name)
+                    shutil.copy2(file, staging / file.name)
             self._move_into(staging, own)
-
-    @staticmethod
-    def _ignore_local_state(repo: Path) -> None:
-        """Add vox's local-state rules to *repo*'s ``.gitignore`` if needed."""
-        local_cfg = repo / ".punt-labs" / "vox" / "vox.local.md"
-        if PersonalTargetGuard(repo).is_ignored(local_cfg):
-            return
-        try:
-            VoxGitignore(repo).ensure()
-        except ValueError as exc:
-            logger.warning("vox.local.md left trackable: %s", exc)
 
     @staticmethod
     def _move_into(staging: Path, own: Path) -> None:

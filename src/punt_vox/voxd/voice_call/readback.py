@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import PurePath
 from typing import TYPE_CHECKING, Final, Self, cast, final
 
+from punt_vox.voxd.voice_call.readback_spelling import ReadBackSpelling
 from punt_vox.voxd.voice_call.worker_brief import WorkerBrief
 
 if TYPE_CHECKING:
@@ -36,7 +37,14 @@ class ReadBack:
         return self
 
     async def of(self, name: str, request: dict[str, object]) -> str:
-        """Return the read-back for the tool ``name`` and its resolved request."""
+        """Return the read-back for the tool ``name``, with every digit spelled.
+
+        The agent reads it aloud and the gate compares what it said with these
+        words, so nothing in it may be said more than one way.
+        """
+        return ReadBackSpelling.of(await self._written(name, request))
+
+    async def _written(self, name: str, request: dict[str, object]) -> str:
         if name == "start_worker":
             return self._start(request)
         worker = await self._directory.find(str(request["worker_id"]))

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -17,6 +18,7 @@ import pytest
 import typer
 from _cli_introspect import command_opts, option_help
 from _config_resolvers import resolver_at
+from _git_sandbox import break_head, init_repo
 from _lifecycle_fakes import FakeWorld, lifecycle
 from typer.testing import CliRunner
 
@@ -884,7 +886,10 @@ class TestApiKeyInputPaths:
         result = runner.invoke(app, ["say", "hello", "--api-key-file", str(key_path)])
 
         assert result.exit_code != 0
-        assert "is empty" in result.output or "is empty" in result.stderr
+        # The error box wraps at a width that depends on the length of the
+        # temp path, so "is" and "empty" can land on different lines.
+        shown = (result.output + result.stderr).replace("│", " ")
+        assert "is empty" in " ".join(shown.split())
 
     def test_api_key_file_not_utf8_json(
         self,
@@ -1490,7 +1495,9 @@ class TestNotifyCommand:
         child = no_config_dir / "a" / "b"
         child.mkdir(parents=True)
         if in_repo:
-            (no_config_dir / ".git").mkdir()
+            # A real repository: git must be able to say the state is not
+            # ignored, or the command reports that it could not ask.
+            init_repo(no_config_dir)
         else:
             monkeypatch.setattr(
                 "punt_vox.dirs.find_repo_root", MagicMock(return_value=None)
@@ -1510,6 +1517,30 @@ class TestNotifyCommand:
         expected = (no_config_dir if in_repo else child) / relative_config
         assert list(no_config_dir.rglob("vox.local.md")) == [expected / "vox.local.md"]
         assert ConfigStore(expected).read_field("notify") == "c"
+
+    def test_notify_in_a_repo_git_cannot_read_warns_on_stderr(
+        self, no_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The setting is written, stdout stays JSON and stderr says why to look."""
+        # A temp root can hold a space (TMPDIR may); this path always does.
+        repo = break_head(init_repo(no_config_dir / "my projects" / "repo"))
+        monkeypatch.chdir(repo)
+        monkeypatch.setattr("punt_vox.dirs.find_config_dir", real_find_config_dir)
+        monkeypatch.setattr(
+            "punt_vox.cli_enablement.writable_config_dir", real_writable_config_dir
+        )
+
+        result = CliRunner().invoke(app, ["notify", "continuous", "--json"])
+
+        assert result.exit_code == 0, result.output
+        assert json.loads(result.stdout) == {"notify": "c", "speak": "y"}
+        assert "vox.local.md left trackable" in result.stderr
+        # The CLI's log writes the home directory as "~", so match the tail.
+        tail = re.escape("my projects/repo")
+        assert re.search(
+            rf"git check-ignore failed in [^\n]*{tail}: fatal: \S", result.stderr
+        )
+        assert not (repo / ".gitignore").exists()
 
     def test_unchanged_provider_in_nested_repo_keeps_inheriting(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
