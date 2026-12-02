@@ -4,17 +4,15 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING
 
+import pytest
+from _git_sandbox import init_repo
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
 from punt_vox.enablement import RepoEnablement
 from punt_vox.enablement_state import EffectiveEnablement, EnablementScope
 from punt_vox.server_enablement import EnablementTool
-
-if TYPE_CHECKING:
-    import pytest
 
 _IMPORT = "@.punt-labs/vox/CLAUDE.md"
 
@@ -37,6 +35,47 @@ def test_enable_action_writes_marker_and_import(tmp_path: Path) -> None:
     assert reply["repo"] == str(tmp_path)
     assert _marker(tmp_path).is_file()
     assert _IMPORT in (tmp_path / "CLAUDE.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.subprocess
+def test_an_uncovered_lock_reaches_the_reply(tmp_path: Path) -> None:
+    """The warning a log line alone would carry is in the tool's answer."""
+    repo = init_repo(tmp_path / "repo")
+    (repo / ".gitignore").write_text("!.*.punt-import.lock\n", encoding="utf-8")
+
+    reply = json.loads(_tool(repo).dispatch("enable"))
+
+    assert reply["enabled"] is True
+    # One string, as the settings tools carry it, for the panel's warning line.
+    reason = "is not gitignored and cannot be: .gitignore:1:!.*.punt-import.lock"
+    assert reply["warning"].split("; ") == [
+        f".CLAUDE.local.md.punt-import.lock {reason} re-includes it",
+        f".claude/.settings.local.json.punt-import.lock {reason} re-includes it",
+    ]
+
+
+@pytest.mark.subprocess
+def test_no_warning_for_a_file_whose_writer_takes_no_lock(tmp_path: Path) -> None:
+    """The marker, guide and disabled files are written without a sibling lock."""
+    repo = init_repo(tmp_path / "repo")
+    (repo / ".gitignore").write_text(
+        ".punt-labs/local/vox/*\n"
+        "CLAUDE.local.md\n"
+        ".claude/settings.local.json\n"
+        "!.*.punt-import.lock\n",
+        encoding="utf-8",
+    )
+
+    reply = json.loads(_tool(repo).dispatch("enable"))
+
+    assert reply["enabled"] is True
+    assert ".punt-labs/local/vox/" not in reply["warning"]
+    assert ".CLAUDE.local.md.punt-import.lock" in reply["warning"]
+
+
+def test_a_clean_enable_carries_no_warning(tmp_path: Path) -> None:
+    reply = json.loads(_tool(tmp_path).dispatch("enable", scope="project"))
+    assert "warning" not in reply
 
 
 def test_disable_action_removes_marker_and_import(tmp_path: Path) -> None:

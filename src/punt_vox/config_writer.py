@@ -15,15 +15,24 @@ Holding the guard here (rather than duplicating three try/except pairs in
 tool composes a :class:`ConfigWriter` at construction and calls
 ``self._config.refresh(...)`` and a guarded write on its
 config-side paths.
+
+A write can land and still leave something for the user to fix (see
+:class:`~punt_vox.seed_notices.SeedNotices`).  Each write returns a
+:class:`Written`, which carries those notices into the tool's reply as a
+``warning`` field; the tool passes them through and decides nothing.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.config import ConfigStore
+from punt_vox.config_text import ConfigEncodingError
+from punt_vox.seed_notices import SeedNotices
+from punt_vox.types_errors import ConfigValueError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -33,9 +42,30 @@ if TYPE_CHECKING:
 
     type _ConfigCheck = Callable[[dict[str, str]], None]
 
-__all__ = ["ConfigWriter"]
+__all__ = ["ConfigWriter", "Written"]
 
 logger = logging.getLogger(__name__)
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class Written:
+    """How one guarded config write ended."""
+
+    # Why the write failed; None when it landed, which is the contract.
+    error: str | None
+    notices: tuple[str, ...] = ()
+
+    def reply(self, payload: dict[str, object]) -> str:
+        """Return the JSON reply: *payload*, or the error envelope if the write failed.
+
+        Either way a notice the write raised rides along as ``warning``: what
+        it reports is true whether or not the write that found it landed.
+        """
+        body = payload if self.error is None else {"error": self.error}
+        if self.notices:
+            body = body | {"warning": "; ".join(self.notices)}
+        return json.dumps(body)
 
 
 @final
@@ -53,27 +83,47 @@ class ConfigWriter:
 
     def refresh(self, session: SessionConfig) -> str | None:
         """Refresh *session* from disk; return an error envelope, or None on success."""
-        return self._guarded(session.refresh_from_config)
+        fault = self._fault(session.refresh_from_config)
+        return None if fault is None else json.dumps({"error": fault})
 
-    def write_voice(self, voice: str, check: _ConfigCheck) -> str | None:
+    def write_voice(self, voice: str, check: _ConfigCheck) -> Written:
         """Persist *voice* after checking the current config under the write lock."""
-        return self._guarded(
+        return self._written(
             lambda: self._store().write_field("voice", voice, check=check)
         )
 
-    def write_fields(self, updates: dict[str, str]) -> str | None:
-        """Persist *updates* in one write; return an error envelope, or None."""
-        return self._guarded(lambda: self._store().write_fields(updates))
+    def write_fields(self, updates: dict[str, str]) -> Written:
+        """Persist *updates* in one write and say how it ended."""
+        return self._written(lambda: self._store().write_fields(updates))
+
+    def _written(self, action: Callable[[], None]) -> Written:
+        """Run the write *action*, keeping any notice it raised beside its outcome."""
+        with SeedNotices.collected() as notices:
+            fault = self._fault(action)
+        return Written(fault, tuple(notices))
 
     def _store(self) -> ConfigStore:
         return ConfigStore(self._config_dir_finder())
 
     @staticmethod
-    def _guarded(action: Callable[[], None]) -> str | None:
-        """Run *action*, funnelling filesystem/config faults to a JSON envelope."""
+    def _fault(action: Callable[[], None]) -> str | None:
+        """Run *action* and return why it failed, or None when it did not.
+
+        A value the caller sent that cannot be stored is a refusal, logged as
+        one line.  Everything else is a fault and keeps its traceback: a
+        filesystem error, a config file that cannot be decoded (named here,
+        since the codec's own message omits it), or any other ``ValueError``
+        raised beneath the action.
+        """
         try:
             action()
+        except ConfigValueError as exc:
+            logger.warning("Config change refused: %s", exc)
+            return str(exc)
+        except ConfigEncodingError as exc:
+            logger.exception("Config file %s is not valid UTF-8", exc.path)
+            return f"{exc.path} is not valid UTF-8: {exc}"
         except (OSError, ValueError) as exc:
             logger.exception("Config I/O failed")
-            return json.dumps({"error": str(exc)})
+            return str(exc)
         return None

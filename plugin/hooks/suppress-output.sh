@@ -66,8 +66,21 @@ message_line() {
 # substitution, never --arg: an --arg value lands in jq's argv and a payload
 # past ARG_MAX would make the whole hook fail exec, delivering neither the panel
 # line nor the context. Read from a pipe and no size limit applies.
+#
+# A reply's "warning" names something the user must act on, so it outranks both
+# the one-line panel and the stay-silent directive: it is appended to the panel,
+# and the agent gets the RESULT that carries it instead of being told to say
+# nothing. A context that is neither (the vibe music hint) gains it as a line.
 emit() {
   local summary="$1" ctx="$2"
+  if [[ -n "$WARNING" ]]; then
+    summary+=$'\n'"  warning: ${WARNING}"
+    if [[ "$ctx" == "$STOP_NARRATION" ]]; then
+      ctx="$RESULT"
+    elif [[ "$ctx" != "$RESULT" ]]; then
+      ctx+=$'\n\n'"warning: ${WARNING}"
+    fi
+  fi
   jq -n --arg summary "$summary" --rawfile ctx <(printf '%s' "$ctx") '{
     hookSpecificOutput: {
       hookEventName: "PostToolUse",
@@ -90,6 +103,8 @@ emit() {
 # notify drives /vox c (lists featured voices). Those keep the RESULT, exactly
 # like the query tools (status/who/music_list), so the flow has the data.
 STOP_NARRATION="The audio panel has already shown this to the user. This tool call is the complete response — reply with no text, no summary, no narration. Stop."
+
+WARNING=$(printf '%s' "$RESULT" | jq -r 'objects | .warning // empty' 2>/dev/null)
 
 # Error guard: if the result contains an error field, surface it directly.
 ERROR_MSG=$(printf '%s' "$RESULT" | jq -r '.error // empty' 2>/dev/null)
@@ -271,9 +286,11 @@ if [[ "$TOOL_NAME" == "music" ]]; then
       # reply carries a warning (a replay whose genre lookup failed, so no
       # re-pool hint will follow). The stop directive would swallow it, so the
       # panel shows it and the agent gets the full RESULT to report.
-      WARNING=$(printf '%s' "$RESULT" | jq -r '.warning // empty | split("\n")[0]' 2>/dev/null)
-      if [[ -n "$WARNING" ]]; then
-        emit "$(message_line "$RESULT") (${WARNING})" "$RESULT"
+      WARNING_LINE=$(printf '%s' "$RESULT" | jq -r '.warning // empty | split("\n")[0]' 2>/dev/null)
+      if [[ -n "$WARNING_LINE" ]]; then
+        # Shown inline here, so emit must not append it to the panel again.
+        WARNING=""
+        emit "$(message_line "$RESULT") (${WARNING_LINE})" "$RESULT"
       else
         emit "$(message_line "$RESULT")" "$STOP_NARRATION"
       fi

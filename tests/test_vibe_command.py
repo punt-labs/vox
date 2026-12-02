@@ -10,6 +10,7 @@ import pytest
 from _program_fakes import FakeProgramGateway
 
 from punt_vox.client_errors import VoxdConnectionError
+from punt_vox.seed_notices import SeedNotices
 from punt_vox.server import SessionConfig
 from punt_vox.types_programs.control import (
     CommandOutcome,
@@ -131,7 +132,7 @@ class TestVibeCommand:
         gateway = FakeProgramGateway(status=_playing())
         pref = MusicPreference("flamenco")
 
-        command = VibeCommand(SessionConfig(), gateway, tmp_path, pref)
+        command = VibeCommand(SessionConfig(), gateway, lambda: tmp_path, pref)
         result = json.loads(command.apply("relaxing", "[calm]", "manual"))
 
         assert result["music_hint"].startswith('Music is playing (style="flamenco")')
@@ -141,7 +142,9 @@ class TestVibeCommand:
     def test_no_hint_when_music_off(self, tmp_path: Path) -> None:
         gateway = FakeProgramGateway(status=ProgramStatus.idle())
 
-        command = VibeCommand(SessionConfig(), gateway, tmp_path, MusicPreference())
+        command = VibeCommand(
+            SessionConfig(), gateway, lambda: tmp_path, MusicPreference()
+        )
         result = json.loads(command.apply("relaxing", None, None))
 
         assert "music_hint" not in result
@@ -152,7 +155,9 @@ class TestVibeCommand:
         gateway = FakeProgramGateway(status=_playing())
 
         pref = MusicPreference("techno")
-        VibeCommand(SessionConfig(), gateway, tmp_path, pref).apply("wired", None, None)
+        VibeCommand(SessionConfig(), gateway, lambda: tmp_path, pref).apply(
+            "wired", None, None
+        )
 
         assert gateway.verbs() == ["status"]
 
@@ -163,7 +168,7 @@ class TestVibeCommand:
         gateway = FakeProgramGateway(status=_playing())
         pref = MusicPreference("flamenco")
 
-        VibeCommand(SessionConfig(), gateway, tmp_path, pref).apply(
+        VibeCommand(SessionConfig(), gateway, lambda: tmp_path, pref).apply(
             "relaxing", None, "manual"
         )
 
@@ -187,7 +192,7 @@ class TestVibeCommand:
         gateway = FakeProgramGateway(status=_playing())
         pref = MusicPreference()  # no known style
 
-        VibeCommand(SessionConfig(), gateway, tmp_path, pref).apply(
+        VibeCommand(SessionConfig(), gateway, lambda: tmp_path, pref).apply(
             "relaxing", None, "manual"
         )
 
@@ -205,9 +210,9 @@ class TestVibeCommand:
         log = _redirect_trace(monkeypatch, tmp_path)
         gateway = FakeProgramGateway(status=ProgramStatus.idle())
 
-        VibeCommand(SessionConfig(), gateway, tmp_path, MusicPreference()).apply(
-            "relaxing", None, "manual"
-        )
+        VibeCommand(
+            SessionConfig(), gateway, lambda: tmp_path, MusicPreference()
+        ).apply("relaxing", None, "manual")
 
         assert any(
             "vibe set" in line
@@ -229,7 +234,7 @@ class TestVibeCommand:
         gateway.status.side_effect = VoxdConnectionError("not running")
 
         VibeCommand(
-            SessionConfig(), gateway, tmp_path, MusicPreference("flamenco")
+            SessionConfig(), gateway, lambda: tmp_path, MusicPreference("flamenco")
         ).apply("relaxing", None, "manual")
 
         assert any(
@@ -246,7 +251,7 @@ class TestVibeCommand:
         pref = MusicPreference("flamenco")
 
         result = json.loads(
-            VibeCommand(SessionConfig(), gateway, tmp_path, pref).apply(
+            VibeCommand(SessionConfig(), gateway, lambda: tmp_path, pref).apply(
                 "calm", None, "manual"
             )
         )
@@ -268,7 +273,7 @@ class TestVibeCommand:
         gateway.status.side_effect = VoxdConnectionError("connection refused")
 
         VibeCommand(
-            SessionConfig(), gateway, tmp_path, MusicPreference("flamenco")
+            SessionConfig(), gateway, lambda: tmp_path, MusicPreference("flamenco")
         ).apply("calm", None, "manual")
 
         assert any(
@@ -278,12 +283,60 @@ class TestVibeCommand:
 
     def test_invalid_mode_reports_error(self, tmp_path: Path) -> None:
         command = VibeCommand(
-            SessionConfig(), FakeProgramGateway(), tmp_path, MusicPreference()
+            SessionConfig(), FakeProgramGateway(), lambda: tmp_path, MusicPreference()
         )
         assert "error" in json.loads(command.apply(None, None, "sideways"))
 
     def test_empty_change_reports_error(self, tmp_path: Path) -> None:
         command = VibeCommand(
-            SessionConfig(), FakeProgramGateway(), tmp_path, MusicPreference()
+            SessionConfig(), FakeProgramGateway(), lambda: tmp_path, MusicPreference()
         )
         assert "error" in json.loads(command.apply(None, None, None))
+
+
+def test_a_notice_rides_the_reply_when_the_mood_is_rejected(tmp_path: Path) -> None:
+    """A warning collected before the write was refused is not dropped."""
+
+    def noticing() -> Path:
+        SeedNotices.report("vox.local.md left trackable: git said why")
+        return tmp_path
+
+    command = VibeCommand(
+        SessionConfig(), FakeProgramGateway(), noticing, MusicPreference()
+    )
+    reply = json.loads(command.apply("two\nlines", None, None))
+
+    assert set(reply) == {"error", "warning"}
+    assert reply["warning"] == "vox.local.md left trackable: git said why"
+
+
+def test_a_failed_write_leaves_the_session_as_it_was() -> None:
+    """The session and the files never disagree after an error reply."""
+
+    def held() -> Path:
+        raise TimeoutError("another vox/punt process is writing .gitignore; retry")
+
+    session = SessionConfig()
+    before = (session.vibe, session.vibe_tags, session.vibe_mode)
+    command = VibeCommand(session, FakeProgramGateway(), held, MusicPreference())
+
+    reply = json.loads(command.apply("wired", "[fast]", "manual"))
+
+    assert reply == {"error": "another vox/punt process is writing .gitignore; retry"}
+    assert (session.vibe, session.vibe_tags, session.vibe_mode) == before
+
+
+def test_a_write_that_lands_changes_the_session(tmp_path: Path) -> None:
+    session = SessionConfig()
+    command = VibeCommand(
+        session, FakeProgramGateway(), lambda: tmp_path, MusicPreference()
+    )
+
+    reply = json.loads(command.apply("wired", "[fast]", "manual"))
+
+    assert "error" not in reply
+    assert (session.vibe, session.vibe_tags, session.vibe_mode) == (
+        "wired",
+        "[fast]",
+        "manual",
+    )

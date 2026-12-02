@@ -25,6 +25,7 @@ import pytest
 
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.config import ConfigStore
+from punt_vox.seed_notices import SeedNotices
 from punt_vox.server_switches import ModelTool, ProviderTool, VoiceTool
 from punt_vox.voice_target import VoiceTarget
 
@@ -795,3 +796,92 @@ def test_voice_carries_provider_and_model_from_session(
     voice.dispatch()
 
     client.voices.assert_called_once_with(VoiceTarget(provider_name, model))
+
+
+def test_voice_set_reply_carries_a_notice_raised_by_the_write(tmp_path: Path) -> None:
+    """The switch tools pass a seed notice through, as the mode tools do."""
+    session = _FakeSession(provider="elevenlabs")
+    ConfigStore(tmp_path).write_field("provider", "elevenlabs")
+
+    def finder() -> Path:
+        SeedNotices.report("vox.local.md left trackable: git said why")
+        return tmp_path
+
+    voice = VoiceTool(_session_provider(session), finder, _client_factory(MagicMock()))
+
+    assert json.loads(voice.dispatch("XrExE9yKIg1WjnnlVkGX")) == {
+        "voice": "XrExE9yKIg1WjnnlVkGX",
+        "warning": "vox.local.md left trackable: git said why",
+    }
+
+
+_NOTICE = "vox.local.md left trackable: git said why"
+
+
+def _noticing(tmp_path: Path) -> Callable[[], Path]:
+    """Return a directory finder that reports a seed notice, as seeding does."""
+
+    def finder() -> Path:
+        SeedNotices.report(_NOTICE)
+        return tmp_path
+
+    return finder
+
+
+def _client_with_voices(*names: str) -> Callable[[], VoxClientSync]:
+    client = MagicMock()
+    client.voices.return_value = list(names)
+    return _client_factory(client)
+
+
+def test_model_set_reply_carries_a_notice_raised_by_the_write(tmp_path: Path) -> None:
+    session = _FakeSession(provider="elevenlabs")
+    model = ModelTool(
+        _session_provider(session), _noticing(tmp_path), _client_with_voices("roger")
+    )
+    assert json.loads(model.dispatch("v3")) == {
+        "model": "eleven_v3",
+        "voice": "roger",
+        "warning": _NOTICE,
+    }
+
+
+def test_provider_set_reply_carries_a_notice_raised_by_the_write(
+    tmp_path: Path,
+) -> None:
+    session = _FakeSession(provider="elevenlabs")
+    provider = ProviderTool(
+        _session_provider(session), _noticing(tmp_path), _client_with_voices("alloy")
+    )
+    reply = json.loads(provider.dispatch("openai"))
+    assert reply["provider"] == "openai"
+    assert reply["voice"] == "alloy"
+    assert reply["warning"] == _NOTICE
+
+
+def test_a_switch_whose_write_fails_still_reports_the_notice_and_keeps_the_session(
+    tmp_path: Path,
+) -> None:
+    def noticing_then_failing() -> Path:
+        SeedNotices.report(_NOTICE)
+        raise PermissionError(13, "Permission denied", str(tmp_path))
+
+    session = _FakeSession(provider="elevenlabs", model="eleven_v3", voice="matilda")
+    of_session = _session_provider(session)
+    client = _client_with_voices("roger")
+    model = ModelTool(of_session, noticing_then_failing, client)
+    provider = ProviderTool(of_session, noticing_then_failing, client)
+    voice = VoiceTool(of_session, noticing_then_failing, client)
+
+    for reply in (
+        model.dispatch("flash"),
+        provider.dispatch("openai"),
+        voice.dispatch("XrExE9yKIg1WjnnlVkGX"),
+    ):
+        assert set(json.loads(reply)) == {"error", "warning"}
+        assert json.loads(reply)["warning"] == _NOTICE
+    assert (session.provider, session.model, session.voice) == (
+        "elevenlabs",
+        "eleven_v3",
+        "matilda",
+    )
