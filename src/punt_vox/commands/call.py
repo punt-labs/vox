@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, final
 
 from punt_vox.commands.call_context import CallContextCommand
 from punt_vox.commands.voice_call_cli import VoiceCallCli
+from punt_vox.commands.voice_call_handoff_cli import HandoffCli
 from punt_vox.commands.voice_call_status_cli import CallStatusCli
 
 if TYPE_CHECKING:
@@ -36,5 +37,6 @@ class CallCli:
         """Return the ``vox call`` Typer group with bound methods (no wrappers)."""
         app = VoiceCallCli.build_app()
         app.command("status")(CallStatusCli(output).status)
+        app.command("handoff")(HandoffCli(output).handoff)
         app.command("context")(CallContextCommand.show)
         return app

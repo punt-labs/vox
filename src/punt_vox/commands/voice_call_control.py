@@ -6,11 +6,15 @@ from typing import ClassVar, Literal, Self, final
 
 from punt_vox.client_errors import VoxdProtocolError
 from punt_vox.commands.voice_call_status import CallStatusView
+from punt_vox.commands.voice_call_teardown import TeardownBudget
 from punt_vox.daemon_control import DaemonControl
 
 __all__ = ["CallControl"]
 
-type _CallOperation = Literal["start_scoped", "status", "stop_scoped"]
+_NO_CALL_ID = "Missing call ID in voxd status; upgrade or restart voxd"
+
+type _StatusOperation = Literal["start_scoped", "status", "stop_scoped"]
+type _CallOperation = _StatusOperation | Literal["handoff"]
 
 
 @final
@@ -23,18 +27,7 @@ class CallControl:
 
     __slots__ = ("_rpc",)
     _rpc: DaemonControl
-    _TIMEOUTS: ClassVar[dict[_CallOperation, float]] = {
-        "start_scoped": 60.0,
-        "status": 30.0,
-        "stop_scoped": 30.0,
-    }
-
-    # Teardown deletes the agent and the eight catalog tools of the current
-    # registration and of one replaced one, serially. Each delete is an
-    # ownership read then a delete, each up to the provider's 10 s limit:
-    # 2 generations x 9 resources x 2 requests x 10 s, plus a minute for
-    # locking and I/O, so a slow batch still returns the ids it refused.
-    _TEARDOWN_S: ClassVar[float] = 2 * 9 * 2 * 10.0 + 60.0
+    _TIMEOUTS: ClassVar = {"start_scoped": 60.0, "status": 30.0, "stop_scoped": 30.0}
 
     def __new__(cls) -> Self:
         """Bind the call RPC family."""
@@ -43,25 +36,32 @@ class CallControl:
         return self
 
     async def request(
-        self, operation: _CallOperation, **fields: object
+        self, operation: _StatusOperation, **fields: object
     ) -> CallStatusView:
         """Send a call operation within its time budget and validate the reply."""
+        view = CallStatusView(
+            await self._send(operation, self._TIMEOUTS[operation], **fields)
+        )
+        if view.state != "idle" and not view.call_id:
+            raise VoxdProtocolError(_NO_CALL_ID)
+        return view
+
+    async def handoff(self, call_id: str) -> object:
+        """Return voxd's handoff payload for *call_id*, unvalidated."""
+        return await self._send("handoff", self._TIMEOUTS["status"], call_id=call_id)
+
+    async def _send(
+        self, operation: _CallOperation, timeout: float, **fields: object
+    ) -> object:
+        """Send *operation*, returning its payload; an old daemon says to upgrade."""
         try:
-            result = await self._rpc.request(
-                operation, timeout=self._TIMEOUTS[operation], **fields
-            )
+            return await self._rpc.request(operation, timeout=timeout, **fields)
         except VoxdProtocolError as exc:
             if str(exc) != f"unknown message type: call_{operation}":
                 raise
             raise VoxdProtocolError(
                 "voxd does not support this call operation; upgrade or restart voxd"
             ) from exc
-        view = CallStatusView(result)
-        if view.state != "idle" and not view.call_id:
-            raise VoxdProtocolError(
-                "Missing call ID in voxd status; upgrade or restart voxd"
-            )
-        return view
 
     async def status_snapshot(self) -> object:
         """Return the daemon's status payload for observation, not call control."""
@@ -69,4 +69,4 @@ class CallControl:
 
     async def teardown(self) -> None:
         """Remove the managed agent without interpreting the unused call status."""
-        await self._rpc.request("teardown", timeout=self._TEARDOWN_S)
+        await self._rpc.request("teardown", timeout=TeardownBudget.seconds())

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Self, final
+from typing import TYPE_CHECKING, Self, cast, final
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -43,6 +43,19 @@ class ActiveCall:
     def running(self) -> bool:
         """Return whether the call still owns its resources."""
         return not self._task.done()
+
+    def is_call(self, call_id: UUID) -> bool:
+        """Return whether ``call_id`` names this call."""
+        return call_id == self._call_id
+
+    def handoff(self) -> dict[str, object]:
+        """Return this call's handoff, or raise why it has none."""
+        status = self._call.status()
+        if "handoff" not in status:
+            raise ValueError(
+                "this call was started without a brief, so it has no handoff"
+            )
+        return cast("dict[str, object]", status["handoff"])
 
     def status(self) -> dict[str, object]:
         """Return this call's status with its identity and trace."""

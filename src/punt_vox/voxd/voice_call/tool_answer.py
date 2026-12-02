@@ -53,6 +53,10 @@ class ToolAnswer:
         """Return how many tool calls were answered from an earlier execution."""
         return self._cache.hits
 
+    def forget(self, key: str) -> None:
+        """Drop the stored result of the request under ``key``."""
+        self._cache.forget(key)
+
     async def run(
         self,
         name: str,

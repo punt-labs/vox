@@ -1787,8 +1787,9 @@ class TestMusicPlayTool:
 
         Naming the genre for the re-pool hint is a best-effort follow-up to a
         replay that has already applied; a daemon fault resolving it must not
-        turn that success into a reported error. The style is left unknown (the
-        hint is simply omitted), and no exception escapes.
+        turn that success into a reported error. A failed lookup leaves the genre
+        unknown, so the stored style is cleared (a different album may be
+        playing), the reply warns, and no exception escapes.
         """
         import punt_vox.server as srv
 
@@ -1802,7 +1803,25 @@ class TestMusicPlayTool:
 
         assert "error" not in result
         assert result["applied"] is True
+        assert result["warning"] == "genre lookup failed; re-pool hint suppressed"
         assert srv._music_pref.style is None
+
+    def test_vibe_after_a_failed_genre_lookup_emits_no_hint(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An id replay whose genre lookup failed must not re-pool the old genre."""
+        import punt_vox.server as srv
+
+        srv._music_pref.started("flamenco")
+        fake = FakeProgramGateway(
+            status=ProgramStatus.radio(None, None), catalog_error="catalog down"
+        )
+        _install_fake(monkeypatch, fake)
+
+        music_play(album_id="a3f1c9")
+        result = json.loads(vibe(mood="relaxing", mode="manual"))
+
+        assert "music_hint" not in result
 
 
 class TestMusicListTool:

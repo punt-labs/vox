@@ -11,6 +11,7 @@ from punt_vox.voxd.voice_call.opening import CallOpening
 
 if TYPE_CHECKING:
     from punt_vox.voxd.voice_agent.contracts import SessionOptions
+    from punt_vox.voxd.voice_call.brief import CallBrief
     from punt_vox.voxd.workers.types import WorkerPayload
 
 
@@ -18,14 +19,16 @@ if TYPE_CHECKING:
 class ReturnBrief:
     """Use only the provider's curated worker snapshot, never the live event log."""
 
-    __slots__ = ("_covered", "_cursor", "_labels")
+    __slots__ = ("_brief", "_covered", "_cursor", "_labels")
+    _brief: CallBrief | None  # None: an unbriefed call.
     _covered: dict[str, int]
     _cursor: DepartureCursor
     _labels: dict[str, str]
 
-    def __new__(cls, path: Path) -> Self:
-        """Bind the durable departure state for one prospective call."""
+    def __new__(cls, path: Path, *, brief: CallBrief | None = None) -> Self:
+        """Bind the durable departure state and the brief of one prospective call."""
         self = super().__new__(cls)
+        self._brief = brief
         self._cursor = DepartureCursor(path)
         self._covered = {}
         self._labels = {}
@@ -55,7 +58,9 @@ class ReturnBrief:
         self._labels.update(
             (label.casefold(), worker_id) for label, worker_id in labels.items()
         )
-        return CallOpening(projects, workers).options(tool_ids, labels, away)
+        return CallOpening(projects, workers, brief=self._brief).options(
+            tool_ids, labels, away
+        )
 
     def _away(self, workers: list[WorkerPayload]) -> tuple[str, dict[str, str]]:
         """Name the most recent away results and the current worker questions."""

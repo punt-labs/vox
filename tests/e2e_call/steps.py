@@ -22,6 +22,7 @@ __all__ = [
     "Step",
     "WaitForLogLine",
     "WaitForToolResult",
+    "note_handoff_steps",
 ]
 
 
@@ -140,3 +141,16 @@ type Step = (
     | WaitForLogLine
     | HangUp
 )
+
+
+def note_handoff_steps(number: int, arguments: dict[str, object]) -> tuple[Step, ...]:
+    """Play one ``note_handoff`` the way the agent does: call it, wait for the reply.
+
+    A note is recorded the moment it is sent, so there is no read-back and no
+    yes. ``number`` makes the tool call ids unique.
+    """
+    call = f"note_{number}"
+    return (
+        SendToolCall("note_handoff", call, arguments),
+        WaitForToolResult(call),
+    )

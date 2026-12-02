@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     # Annotation-only: the daemon Program types are named in signatures but never
     # constructed or type-tested here, so they carry no runtime dependency.
     from punt_vox.types_programs import CommandOutcome, ProgramStatus
+    from punt_vox.types_programs.control import CatalogRead, SelectionRequest
 
 __all__ = ["MusicPreference", "VibeCommand", "VibeSession"]
 
@@ -97,25 +98,36 @@ class MusicPreference:
             return
         self.started(style)
         # Name the EFFECTIVE style: persisted when the arg was omitted.
-        self._trace.record(
-            f"music on style={self._style or '-'} vibe={vibe or '-'} "
-            f"prompts={'authored' if authored else 'fallback'}"
-        )
+        prompts = "authored" if authored else "fallback"
+        self._record("music on", style=self._style, vibe=vibe, prompts=prompts)
 
     def confirm_selected(
-        self,
-        outcome: CommandOutcome,
-        style: str | None,
-        vibe: str | None,
-        name: str | None,
+        self, outcome: CommandOutcome, request: SelectionRequest, catalog: CatalogRead
     ) -> None:
-        """Adopt the replay's style and log the proof only on an applied replay."""
+        """Adopt an applied replay's genre and log the proof; ignore a rejected one.
+
+        *request* reads *catalog* only when it does not name its own style. A
+        lookup fault clears the style -- another album may now be playing, and an
+        unknown genre must suppress the re-pool hint rather than name a stale one
+        -- traces ``style=unknown``, and re-raises so the caller can report that
+        no hint will follow without failing a replay the daemon already applied.
+        """
         if not outcome.applied:
             return
-        self.selected(style)
-        self._trace.record(
-            f"music play style={style or '-'} vibe={vibe or '-'} name={name or '-'}"
+        try:
+            self.selected(request.resolved_style(catalog))
+        except _DAEMON_ERRORS as exc:
+            self._style = None
+            self._trace.record(f"music play style=unknown fault={exc}")
+            raise
+        self._record(
+            "music play", style=self._style, vibe=request.vibe, name=request.name
         )
+
+    def _record(self, event: str, **fields: str | None) -> None:
+        """Trace *event* with its ``key=value`` fields, an absent value as ``-``."""
+        pairs = (f"{key}={value or '-'}" for key, value in fields.items())
+        self._trace.record(" ".join((event, *pairs)))
 
     def confirm_stopped(self, outcome: CommandOutcome) -> None:
         """Clear the style and log the proof only when the daemon applied the stop."""
@@ -203,21 +215,16 @@ class VibeCommand:
         a Program retune is never a side effect of setting the session mood.
         """
         status = self._read_status()
-        style = self._pref.style
-        hint = (
-            None
-            if status is None
-            else MusicHint.for_status(status, self._session.vibe, style)
-        )
+        style, vibe = self._pref.style, self._session.vibe
+        hint = None if status is None else MusicHint.for_status(status, vibe, style)
         if hint is not None:
-            payload["music"] = hint.music_state()
-            payload["music_hint"] = hint.directive
+            payload |= {"music": hint.music_state(), "music_hint": hint.directive}
         # music_playing is a truthful tri-state: "unknown" when the status read
         # failed (never a false "false" masking a daemon outage as music-off), else
         # the audible gate; hint_emitted stays false unless a known style is playing.
         music_playing = "unknown" if status is None else str(status.is_playing).lower()
         self._trace.record(
-            f"vibe set mood={self._session.vibe or '-'} "
+            f"vibe set mood={vibe or '-'} "
             f"mode={self._session.vibe_mode} music_playing={music_playing} "
             f"hint_emitted={str(hint is not None).lower()} style={style or '-'}"
         )

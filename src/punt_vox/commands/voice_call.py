@@ -51,7 +51,7 @@ class VoiceCall:
                 and ``CallFollower.hang_up`` for Ctrl-C while the call starts.
         """
         follower = CallFollower(self._control, self._poll_s)
-        CallStartup(self._control, follower).start(options.wire())
+        CallStartup(self._control, follower).start(options.wire(), options.notice())
 
     def stop(self) -> None:
         """Stop the running call; refuse when no call is running.

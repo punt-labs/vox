@@ -86,7 +86,7 @@ This exercises the segment path: per-segment voice override, sequential playback
 
 ### Step 5 — music start
 
-Call `mcp__plugin_vox_mic__music` with `mode="on"`. The first time per vibe, ElevenLabs Music generates a fresh ~2-minute track (10–15 seconds wall time). Subsequent calls reuse the cached track.
+Call `mcp__plugin_vox_mic__music` with `subcommand="on"`. The first time per vibe, ElevenLabs Music generates a fresh ~2-minute track (10–15 seconds wall time). Subsequent calls reuse the cached track.
 
 Confirm in `/tmp/voxd.log` that the music track is written under `~/Music/vox/tracks/`. Confirm the loop player is running: `pgrep -fl 'afplay|ffplay'` — the background player is `afplay --volume 0.3 .../<track>.mp3` on macOS, or `ffplay ... -volume 30 .../<track>.mp3` on Linux.
 

@@ -18,6 +18,8 @@ class CallProvenance:
     """Record untrusted text for the rest of the call and count each arrival.
 
     The call is tainted from the first untrusted text on; nothing untaints it.
+    A briefed call starts tainted: the session that wrote the brief may have
+    read text an attacker controls.
     The epoch counts arrivals so a clearance granted before newer untrusted
     text can be told apart from one granted after it.
     """
@@ -25,10 +27,10 @@ class CallProvenance:
     __slots__ = ("_epoch",)
     _epoch: int
 
-    def __new__(cls) -> Self:
-        """Start a call with no untrusted text."""
+    def __new__(cls, *, briefed: bool = False) -> Self:
+        """Start a call with no untrusted text, or tainted when it is briefed."""
         self = super().__new__(cls)
-        self._epoch = 0
+        self._epoch = 1 if briefed else 0
         return self
 
     @property

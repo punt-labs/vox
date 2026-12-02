@@ -1,7 +1,7 @@
 ---
 description: "Set session mood for TTS voice"
 argument-hint: "<mood> | auto | off"
-allowed-tools: ["mcp__plugin_vox_mic__vibe", "mcp__plugin_vox_mic__status", "mcp__plugin_vox_mic__music"]
+allowed-tools: ["mcp__plugin_vox_mic__vibe", "mcp__plugin_vox_mic__status", "mcp__plugin_vox_mic__music", "Skill", "Read", "Glob"]
 ---
 
 # /vibe command
@@ -89,13 +89,12 @@ following — on the manual `/vibe` path *and* whenever the auto reminder makes
 you set the vibe:
 
 1. Read `music.style` from the reply.
-2. Author exactly 12 genre-accurate `variations` plus a `base_prompt` for
-   `(new mood × that style)` — the mood shades the genre, it never replaces it
-   (relaxing flamenco = slow *soleá*/*guajira*; intense flamenco = fast
-   *bulerías*). Follow the authoring rules in `/music`.
-3. Call `music(subcommand="on", style="<that style>", base_prompt="…",
-   variations=[… 12 …])`. The daemon rotates the pool for free if it already
-   exists, or generates it if it is new.
+2. Run the `music-create` skill with that style and the new mood. Both are known, so it asks the user nothing: it writes the
+   `base_prompt` and 12 `variations` for `(new mood × that style)` from the
+   genre's template, shading the genre without replacing it.
+3. The skill calls `music(subcommand="on", style="<that style>",
+   base_prompt="…", variations=[… 12 …])`. The daemon rotates the pool for
+   free if it already exists, or generates it if it is new.
 
 No `music_hint` (music off) → do nothing music-wise. No text output after
 changes — the panel confirms with the vibe shift.

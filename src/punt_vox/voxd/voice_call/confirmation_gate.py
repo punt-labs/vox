@@ -3,18 +3,18 @@
 from __future__ import annotations
 
 import json
-from collections import deque
-from typing import TYPE_CHECKING, Final, Self, final
+from typing import TYPE_CHECKING, Final, Self, cast, final
 
+from punt_vox.voxd.voice_call.agent_speech import AgentSpeech
 from punt_vox.voxd.voice_call.spoken_answer import SpokenAnswer
+from punt_vox.voxd.voice_call.spoken_words import SpokenWords
 
 if TYPE_CHECKING:
     from punt_vox.voxd.voice_call.provenance import CallProvenance
 
 __all__ = ["ConfirmationGate"]
 
-_RECENT: Final = 8
-_ECHO_MIN_WORDS: Final = 4  # A short "yes" is the person; a sentence is an echo.
+_PENDING: Final = 8  # How many held requests are kept.
 _INSTRUCTION: Final = (
     "Read voxd_readback to the person aloud, word for word, then wait for "
     "their answer. Do nothing else and do not call this tool again until "
@@ -24,19 +24,31 @@ _INSTRUCTION: Final = (
 
 @final
 class _Pending:
-    """One held request: its read-back, whether it was spoken, and its clearance."""
+    """One held request: its read-back, the replies that said it, its clearance.
 
-    __slots__ = ("_cleared_at", "_key", "_readback", "_spoken")
+    The evidence is kept per instance: a request dropped by a spoken no takes
+    its evidence with it, so a retried request starts with none.
+    """
+
+    __slots__ = (
+        "_cleared_at",
+        "_key",
+        "_meant",
+        "_readback",
+        "_said_in",
+    )
     _key: str
     _readback: str
-    _spoken: bool
+    _meant: tuple[str, ...]  # The spoken words a reply must hold to count.
+    _said_in: set[object]  # The replies whose words held the read-back.
     _cleared_at: int | None  # The taint epoch the person's yes was given in.
 
     def __new__(cls, key: str, readback: str) -> Self:
         """Hold a request whose read-back has not been spoken yet."""
         self = super().__new__(cls)
         self._key, self._readback = key, readback
-        self._spoken, self._cleared_at = False, None
+        self._meant = SpokenWords.meant(readback)
+        self._said_in, self._cleared_at = set(), None
         return self
 
     @property
@@ -51,17 +63,22 @@ class _Pending:
 
     @property
     def spoken(self) -> bool:
-        """Return whether the agent has said the read-back."""
-        return self._spoken
+        """Return whether a surviving reply said the read-back."""
+        return bool(self._said_in)
 
     @property
     def has_clearance(self) -> bool:
         """Return whether a yes was ever recorded, current or revoked."""
         return self._cleared_at is not None
 
-    def mark_spoken(self) -> None:
-        """Record that the agent said the read-back."""
-        self._spoken = True
+    def said_in(self, reply: object, said: tuple[str, ...]) -> None:
+        """Take ``reply`` as evidence when its spoken words hold the substance."""
+        if SpokenWords.contains(said, self._meant):
+            self._said_in.add(reply)
+
+    def forget(self, reply: object) -> None:
+        """Drop ``reply`` as evidence: it was cut off or corrected."""
+        self._said_in.discard(reply)
 
     def clear(self, epoch: int) -> None:
         """Record the person's yes, given while the taint was at ``epoch``."""
@@ -83,18 +100,21 @@ class ConfirmationGate:
     cache, so a refusal is never stored and cannot be replayed.
     """
 
-    __slots__ = ("_pending", "_provenance", "_recent", "_released")
+    __slots__ = ("_pending", "_provenance", "_released", "_speech")
     _provenance: CallProvenance
     _pending: dict[str, _Pending]
     _released: set[str]  # Keys that ran after a yes; a replay needs no second one.
-    _recent: deque[str]  # What the agent and the read-backs recently said.
+    _speech: AgentSpeech  # What the agent recently said, for echo detection.
 
-    def __new__(cls, provenance: CallProvenance) -> Self:
+    def __new__(
+        cls,
+        provenance: CallProvenance,
+    ) -> Self:
         """Bind the call's provenance."""
         self = super().__new__(cls)
         self._provenance = provenance
         self._pending, self._released = {}, set()
-        self._recent = deque(maxlen=_RECENT)
+        self._speech = AgentSpeech()
         return self
 
     def check(self, key: str, readback: str) -> str | None:
@@ -107,8 +127,7 @@ class ConfirmationGate:
             del self._pending[key]
             self._released.add(key)
             return None
-        if self._needs_new_readback(pending, readback):
-            self._hold(key, readback)
+        self._hold(key, readback)
         return json.dumps(
             {
                 "status": "awaiting_confirmation",
@@ -118,18 +137,41 @@ class ConfirmationGate:
             ensure_ascii=False,
         )
 
-    def agent_spoke(self, text: str) -> None:
-        """Note the agent's reply; one that contains a read-back counts as saying it."""
-        words = SpokenAnswer.normalize(text)
-        self._recent.append(words)
+    def released(self, key: str) -> bool:
+        """Return whether the request already ran after the person's yes."""
+        return key in self._released
+
+    def agent_spoke(self, text: str, response_id: str | None = None) -> None:
+        """Note the agent's reply; one that contains a read-back counts as saying it.
+
+        ``response_id`` names the reply so a later correction can find it; a
+        reply with none cannot be corrected and stays evidence for good.
+        """
+        reply: object = response_id if response_id is not None else object()
+        self._speech.say(response_id, SpokenAnswer.normalize(text))
+        said = SpokenWords.said(text)
         for pending in self._pending.values():
-            if SpokenAnswer.normalize(pending.readback) in words:
-                pending.mark_spoken()
+            pending.said_in(reply, said)
+
+    def agent_corrected(self, text: str, response_id: str) -> None:
+        """Replace the reply named ``response_id`` with what was actually spoken.
+
+        An interrupted reply is announced whole and then corrected to the part
+        the person heard, possibly after a newer reply. Each held request keeps
+        the replies that said its read-back, so a correction takes back only
+        that reply's evidence: a request another surviving reply read back stays
+        read back, and one read back only in the cut-off words does not.
+        """
+        self._speech.say(response_id, SpokenAnswer.normalize(text))
+        said = SpokenWords.said(text)
+        for pending in self._pending.values():
+            pending.forget(response_id)
+            pending.said_in(response_id, said)
 
     def heard(self, text: str) -> None:
         """Apply what the person said to the newest request whose read-back was said."""
         words = SpokenAnswer.normalize(text)
-        if not words or self._is_echo(words):
+        if not words or self._speech.is_echo(words):
             return
         answer = SpokenAnswer.of(text)
         if answer == "other":
@@ -142,6 +184,15 @@ class ConfirmationGate:
         else:
             del self._pending[target.key]
 
+    def _hold(self, key: str, readback: str) -> None:
+        """Hold the request, newest last; the same read-back keeps its evidence."""
+        pending = self._pending.pop(key, None)
+        if self._needs_new_readback(pending, readback):
+            pending = _Pending(key, readback)
+        self._pending[key] = cast("_Pending", pending)
+        while len(self._pending) > _PENDING:
+            del self._pending[next(iter(self._pending))]
+
     @staticmethod
     def _needs_new_readback(pending: _Pending | None, readback: str) -> bool:
         """Return whether the request must be read back again.
@@ -149,21 +200,4 @@ class ConfirmationGate:
         A revoked clearance counts: the person's old yes was to a conversation
         that has since taken in more untrusted text.
         """
-        return (
-            pending is None
-            or pending.readback != readback
-            or pending.has_clearance
-            or not pending.spoken
-        )
-
-    def _hold(self, key: str, readback: str) -> None:
-        self._pending.pop(key, None)
-        self._pending[key] = _Pending(key, readback)
-        while len(self._pending) > _RECENT:
-            del self._pending[next(iter(self._pending))]
-
-    def _is_echo(self, words: str) -> bool:
-        """Return whether a sentence-length transcript is the agent's own speech."""
-        if len(words.split()) < _ECHO_MIN_WORDS:
-            return False
-        return any(f" {words} " in f" {said} " for said in self._recent)
+        return pending is None or pending.readback != readback or pending.has_clearance
