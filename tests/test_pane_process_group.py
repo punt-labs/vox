@@ -104,9 +104,12 @@ def test_a_member_still_exiting_is_waited_for_not_reported_as_a_permission_error
         patch(
             "subprocess.run", side_effect=[_listing("42 S\n"), _listing("42 Z\n")]
         ) as scan,
+        patch("time.sleep") as nap,
     ):
         PaneProcessGroup(42).wait_for_exit()
     assert scan.call_count == 2
+    # A full process-table listing is not repeated every 10 ms while a member lives.
+    assert nap.call_args_list[0].args[0] >= 0.05
 
 
 def test_a_member_that_never_exits_reports_the_stop_budget_not_a_permission_error() -> (

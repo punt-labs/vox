@@ -11,6 +11,9 @@ from typing import Self, final
 from punt_vox.voxd.workers.darwin_process_table import DarwinProcessTable
 from punt_vox.voxd.workers.startup_probes import StartupProbes
 
+# Seconds between process-table scans while a member of the group is still live.
+_RESCAN_PAUSE = 0.1
+
 
 @final
 class PaneProcessGroup:
@@ -56,7 +59,7 @@ class PaneProcessGroup:
         if remaining <= 0:
             return False
         try:
-            return not DarwinProcessTable.has_live_members(self._group, remaining)
+            live = DarwinProcessTable.has_live_members(self._group, remaining)
         except subprocess.TimeoutExpired:
             # The scan's timeout is the budget left, so it expires at the
             # deadline: the budget running out, not a failed scan. A scan that
@@ -64,3 +67,7 @@ class PaneProcessGroup:
             if time.monotonic() < deadline:
                 raise
             return False
+        if live:
+            # A full process-table listing is not worth repeating every 10 ms.
+            time.sleep(min(_RESCAN_PAUSE, remaining))
+        return not live
