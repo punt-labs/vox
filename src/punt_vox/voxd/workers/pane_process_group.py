@@ -4,15 +4,12 @@ from __future__ import annotations
 
 import os
 import platform
+import subprocess
 import time
 from typing import Self, final
 
 from punt_vox.voxd.workers.darwin_process_table import DarwinProcessTable
 from punt_vox.voxd.workers.startup_probes import StartupProbes
-
-# Seconds a ps scan needs to finish under load; the table scan takes about 30 ms
-# idle, so a quarter second leaves room without eating the 3 s stop budget.
-_MIN_SCAN_BUDGET = 0.25
 
 
 @final
@@ -50,10 +47,20 @@ class PaneProcessGroup:
             # the wait, so a slow exit says so instead of leaking the errno.
             if platform.system() != "Darwin":
                 raise
-            remaining = deadline - time.monotonic()
-            # A scan started with less than this left could time out and leak
-            # that instead of the budget; the caller's deadline ends the wait.
-            if remaining < _MIN_SCAN_BUDGET:
-                return False
-            return not DarwinProcessTable.has_live_members(self._group, remaining)
+            return self._darwin_exited(deadline)
         return False
+
+    def _darwin_exited(self, deadline: float) -> bool:
+        """Report whether the process table shows no live member of the group."""
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        try:
+            return not DarwinProcessTable.has_live_members(self._group, remaining)
+        except subprocess.TimeoutExpired:
+            # The scan's timeout is the budget left, so it expires at the
+            # deadline: the budget running out, not a failed scan. A scan that
+            # fails earlier still propagates.
+            if time.monotonic() < deadline:
+                raise
+            return False

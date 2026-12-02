@@ -62,21 +62,21 @@ def test_a_permission_error_off_darwin_is_a_real_error() -> None:
         PaneProcessGroup(42).wait_for_exit()
 
 
-def test_a_scan_is_not_started_with_too_little_budget_to_finish() -> None:
-    # 0.1 s left: a normal ps takes about 30 ms under load far longer, so a scan
-    # started now could time out and leak TimeoutExpired instead of the budget.
+def test_a_scan_that_times_out_at_the_deadline_reports_the_stop_budget() -> None:
+    # The scan's timeout is the budget left, so it expires at the deadline: that
+    # is the budget running out, not a failed scan.
     with (
         patch("os.getpgrp", return_value=1),
         patch("platform.system", return_value="Darwin"),
         patch("os.killpg", side_effect=PermissionError),
-        patch("time.monotonic", side_effect=[0, 2.9, 4]),
+        patch("time.monotonic", side_effect=[0, 2.9, 4, 5]),
         patch(
             "subprocess.run", side_effect=subprocess.TimeoutExpired(_PS, 0.1)
         ) as scan,
         pytest.raises(RuntimeError, match="did not exit"),
     ):
         PaneProcessGroup(42).wait_for_exit()
-    scan.assert_not_called()
+    scan.assert_called_once()
 
 
 def test_a_spent_budget_reports_the_stop_budget_without_scanning() -> None:
