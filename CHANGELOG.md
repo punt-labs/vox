@@ -91,7 +91,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Stopping a worker whose pane is still part way through exiting no longer fails
   with a bare `[Errno 1] Operation not permitted` on macOS. The stop waits out
   the pane's exit within its budget, and a pane that stays alive past the budget
-  reports "Worker pane did not exit after stop".
+  reports "Worker pane did not exit after stop" rather than a bare `ps` timeout.
 
 - Vox asks git about one repository only and never treats a git failure as an
   answer. The guard that keeps personal settings out of git used
