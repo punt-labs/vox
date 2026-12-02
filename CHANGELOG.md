@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Upgrade the quality-gate dev dependency to `punt-oo-ratchet==0.9.0`. The
+  gates now exit 2 when they cannot read all of their input (an unparseable
+  or unreadable module, an unlistable directory) instead of scoring what they
+  could read. A scoped `--rebaseline` that would drop rows for other files is
+  refused, `--rebaseline` requires `--reason` once a baseline exists, and a
+  baseline is written atomically with its audit line.
+
 - The voice-call speaker no longer clicks when agent audio runs dry
   mid-utterance, when the caller barges in (the fade now sounds before the
   device is released), or when a response ends. The daemon fades the last
