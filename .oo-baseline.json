@@ -8673,10 +8673,10 @@
   "src/punt_vox/voxd/workers/pane_process_group.py": {
     "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.75,
+    "avg_params": 0.8,
     "max_complexity": 5.0,
-    "avg_complexity": 3.5,
-    "module_size": 48.0,
+    "avg_complexity": 3.2,
+    "module_size": 53.0,
     "classes_per_module": 1.0,
     "class_to_func_ratio": 1.0,
     "init_violations": 0.0,

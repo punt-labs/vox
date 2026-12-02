@@ -68,11 +68,17 @@ class PaneProcessGroup:
                 raise
             return False
         if live:
-            # The scan itself took time: sleep only within the budget that is
-            # still left, not the one measured before the scan.
-            budget = deadline - time.monotonic()
-            if budget <= 0:
-                return False
-            # A full process-table listing is not worth repeating every 10 ms.
-            time.sleep(min(_RESCAN_PAUSE, budget))
+            self._pause_before_rescan(deadline)
         return not live
+
+    @staticmethod
+    def _pause_before_rescan(deadline: float) -> None:
+        """Sleep between scans, never past the deadline.
+
+        The scan itself took time, so the budget is measured again here, not
+        before the scan. A full process-table listing is not worth repeating
+        every 10 ms.
+        """
+        budget = deadline - time.monotonic()
+        if budget > 0:
+            time.sleep(min(_RESCAN_PAUSE, budget))
