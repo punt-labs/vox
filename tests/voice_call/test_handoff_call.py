@@ -103,16 +103,6 @@ def _note(call_id: str, **parameters: object) -> str:
     return json.dumps({"type": "client_tool_call", "client_tool_call": call})
 
 
-def _agent_says(text: str) -> str:
-    body = {"agent_response": text, "event_id": 3}
-    return json.dumps({"type": "agent_response", "agent_response_event": body})
-
-
-def _person_says(text: str) -> str:
-    body = {"user_transcript": text, "event_id": 4}
-    return json.dumps({"type": "user_transcript", "user_transcription_event": body})
-
-
 def _audio(pcm: bytes, event_id: int) -> str:
     body = {"audio_base_64": base64.b64encode(pcm).decode(), "event_id": event_id}
     return json.dumps({"type": "audio", "audio_event": body})
@@ -423,12 +413,12 @@ async def _first_turn_start(
     return await _run(tmp_path, peer, brief, workers=workers), workers
 
 
-async def test_a_briefed_call_holds_start_worker_for_a_yes_from_its_first_turn(
+async def test_a_briefed_call_starts_the_worker_from_its_first_turn(
     tmp_path: Path,
 ) -> None:
     run, workers = await _first_turn_start(tmp_path, _brief())
-    assert json.loads(run.results[0]["result"])["status"] == "awaiting_confirmation"
-    assert workers.started == []
+    assert "status" not in json.loads(run.results[0]["result"])
+    assert workers.started == [("fix x", "/repo")]
 
 
 async def test_an_unbriefed_call_starts_the_worker_as_before(
@@ -439,7 +429,7 @@ async def test_an_unbriefed_call_starts_the_worker_as_before(
     assert workers.started == [("fix x", "/repo")]
 
 
-async def test_a_held_answer_and_its_readback_stay_out_of_the_trace_and_the_log(
+async def test_a_recorded_answer_stays_out_of_the_trace_and_the_log(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.DEBUG)
@@ -449,11 +439,6 @@ async def test_a_held_answer_and_its_readback_stay_out_of_the_trace_and_the_log(
     async def peer(socket: ServerConnection, run: _Run) -> None:
         await socket.send(_note("n1", **answer))
         await _collect(socket, run, 1)
-        held = json.loads(run.results[0]["result"])
-        await socket.send(_agent_says(held["voxd_readback"]))
-        await socket.send(_person_says("yes"))
-        await socket.send(_note("n2", **answer))
-        await _collect(socket, run, 2)
         await socket.send(json.dumps(_END_CALL))
         await socket.close(code=1000)
 

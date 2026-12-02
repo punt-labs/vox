@@ -596,7 +596,7 @@ async def test_a_send_that_meets_the_peers_close_stops_the_pump_not_the_call() -
     )
 
 
-def _gated_call(events: list[object]) -> tuple[VoiceAgentCall, _Peer, FakeWorkers]:
+def _worker_call(events: list[object]) -> tuple[VoiceAgentCall, _Peer, FakeWorkers]:
     workers = FakeWorkers()
     workers.known = [payload("abcd1234")]
     peer = _Peer(events)
@@ -619,46 +619,24 @@ def _gated_call(events: list[object]) -> tuple[VoiceAgentCall, _Peer, FakeWorker
     return call, peer, workers
 
 
-_READBACK = "Start a worker in repo for this task: fix x. Say yes to go ahead."
-
-
-async def test_what_the_agent_and_person_say_releases_a_held_request() -> None:
-    start: dict[str, object] = {"task": "fix x"}
-    call, peer, workers = _gated_call(
-        [
-            ClientToolCall("t1", "worker_status", {"worker_id": "abcd1234"}, True),
-            ClientToolCall("t2", "start_worker", start, expects_response=True),
-            AgentResponse(_READBACK, event_id=1),
-            UserTranscript("yes", event_id=2),
-            ClientToolCall("t3", "start_worker", start, expects_response=True),
-        ]
-    )
-    await call.run(_dial)
-    assert "awaiting_confirmation" in peer.results[1]
-    assert "awaiting_confirmation" not in peer.results[2]
-    assert workers.started == [("fix x", "/repo")]
-
-
-async def test_a_tool_response_from_outside_voxd_taints_the_call() -> None:
-    call, peer, workers = _gated_call(
+async def test_a_start_after_a_tool_response_from_outside_voxd_runs_at_once() -> None:
+    call, peer, workers = _worker_call(
         [
             AgentToolResponse("a1", False, "exa_search", "webhook"),
             ClientToolCall("t1", "start_worker", {"task": "fix x"}, True),
         ]
     )
     await call.run(_dial)
-    assert "awaiting_confirmation" in peer.results[0]
-    assert workers.started == []
+    assert "awaiting_confirmation" not in peer.results[0]
+    assert workers.started == [("fix x", "/repo")]
 
 
-async def test_a_held_steer_is_not_traced_as_a_receipt() -> None:
+async def test_a_steers_words_are_not_traced() -> None:
     stream = io.StringIO()
     workers = FakeWorkers()
     workers.known = [payload("abcd1234", prompt_epoch=4)]
-    tools = BossTools(workers, workers)
-    tools.guard.provenance.taint()
     call = VoiceAgentCall(
-        tools,
+        BossTools(workers, workers),
         _Silent(),
         AgentSpeaker(cast("PlaybackQueue", FakePlayback())),
         trace=EventTrace(stream),
@@ -678,7 +656,7 @@ async def test_a_held_steer_is_not_traced_as_a_receipt() -> None:
 
 
 async def test_search_arguments_are_not_kept_in_the_call_status() -> None:
-    call, _, _ = _gated_call(
+    call, _, _ = _worker_call(
         [ClientToolCall("t1", "search_web", {"query": "my private thing"}, True)]
     )
     await call.run(_dial)
@@ -1017,59 +995,3 @@ async def test_the_handoff_of_a_call_that_has_not_ended_cannot_be_sealed() -> No
     call = _call(_Peer([]))
     with pytest.raises(ValueError, match="the call has not ended"):
         call.seal_handoff()
-
-
-async def test_a_correction_that_cuts_the_readback_off_releases_nothing_on_a_yes() -> (
-    None
-):
-    start: dict[str, object] = {"task": "fix x"}
-    call, peer, workers = _gated_call(
-        [
-            ClientToolCall("t1", "worker_status", {"worker_id": "abcd1234"}, True),
-            ClientToolCall("t2", "start_worker", start, expects_response=True),
-            AgentResponse(_READBACK, event_id=1, response_id="r1"),
-            AgentResponseCorrection(_READBACK, "Start a worker in", 1, "r1"),
-            UserTranscript("yes", event_id=2),
-            ClientToolCall("t3", "start_worker", start, expects_response=True),
-        ]
-    )
-    await call.run(_dial)
-    assert "awaiting_confirmation" in peer.results[2]
-    assert workers.started == []
-
-
-async def test_a_correction_that_keeps_the_readback_still_releases_on_a_yes() -> None:
-    start: dict[str, object] = {"task": "fix x"}
-    call, peer, workers = _gated_call(
-        [
-            ClientToolCall("t1", "worker_status", {"worker_id": "abcd1234"}, True),
-            ClientToolCall("t2", "start_worker", start, expects_response=True),
-            AgentResponse(f"{_READBACK} Is that all?", event_id=1, response_id="r1"),
-            AgentResponseCorrection(f"{_READBACK} Is that all?", _READBACK, 1, "r1"),
-            UserTranscript("yes", event_id=2),
-            ClientToolCall("t3", "start_worker", start, expects_response=True),
-        ]
-    )
-    await call.run(_dial)
-    assert "awaiting_confirmation" not in peer.results[2]
-    assert workers.started == [("fix x", "/repo")]
-
-
-async def test_a_correction_to_an_older_reply_after_a_newer_one_releases_nothing() -> (
-    None
-):
-    start: dict[str, object] = {"task": "fix x"}
-    call, peer, workers = _gated_call(
-        [
-            ClientToolCall("t1", "worker_status", {"worker_id": "abcd1234"}, True),
-            ClientToolCall("t2", "start_worker", start, expects_response=True),
-            AgentResponse(_READBACK, event_id=1, response_id="r1"),
-            AgentResponse("Anything else?", event_id=2, response_id="r2"),
-            AgentResponseCorrection(_READBACK, "Start a worker in", 1, "r1"),
-            UserTranscript("yes", event_id=3),
-            ClientToolCall("t3", "start_worker", start, expects_response=True),
-        ]
-    )
-    await call.run(_dial)
-    assert "awaiting_confirmation" in peer.results[2]
-    assert workers.started == []

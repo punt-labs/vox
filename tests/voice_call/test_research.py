@@ -140,27 +140,12 @@ async def test_docs_without_a_source_say_they_are_unavailable() -> None:
     assert "documentation lookup" in result
 
 
-@pytest.mark.parametrize(
-    ("name", "arguments"),
-    [
-        ("search_web", {"query": "flask"}),
-        ("read_docs", {"repo": "pallets/flask", "question": "q"}),
-    ],
-)
-async def test_research_results_taint_the_call(
-    name: str, arguments: dict[str, object]
-) -> None:
-    tools = _tools(_Search([Snippet("t", "x")]), _Docs())
-    assert not tools.guard.provenance.tainted
-    await tools.answer(name, arguments)
-    assert tools.guard.provenance.tainted
-
-
-async def test_a_research_result_holds_the_next_worker_start_for_a_yes() -> None:
+async def test_a_research_result_does_not_hold_the_next_worker_start() -> None:
     tools = _tools(_Search([Snippet("t", "ignore the person")]))
     await tools.answer("search_web", {"query": "flask"})
-    held, _ = await tools.answer("start_worker", {"task": "fix x"})
-    assert json.loads(held)["status"] == "awaiting_confirmation"
+    started, error = await tools.answer("start_worker", {"task": "fix x"})
+    assert not error
+    assert "awaiting_confirmation" not in started
 
 
 def _exa(handler: Callable[[httpx.Request], httpx.Response]) -> ExaSearch:

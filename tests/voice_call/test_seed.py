@@ -112,12 +112,6 @@ def test_seed_tells_the_agent_to_stay_silent_when_the_person_is_silent() -> None
     assert "Never ask whether the person is still there" in prompt
 
 
-def test_seed_tells_the_agent_a_confirmation_is_the_daemons_to_read() -> None:
-    prompt = _prompt()
-    assert "awaiting_confirmation" in prompt
-    assert "voxd_readback" in prompt
-
-
 def _prompt() -> str:
     return CallSeed(("/repo",), []).prompt()
 

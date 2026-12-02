@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.voxd.voice_call.handoff_note import NoteFields
 from punt_vox.voxd.voice_call.handoff_tool_spec import HandoffToolSpec
+from punt_vox.voxd.voice_call.note_supersession import NoteSupersession
 from punt_vox.voxd.voice_call.result_cache import ToolResultCache
 
 if TYPE_CHECKING:
@@ -21,29 +22,23 @@ _NONE: Final = "there are no notes to take on this call"
 class HandoffTool:
     """Run ``note_handoff`` against a call's handoff, or refuse on an unbriefed call."""
 
-    __slots__ = ("_handoff", "_latest", "_retired")
+    __slots__ = ("_handoff", "_superseded")
     _handoff: Handoff | None  # None: an unbriefed call, which takes no notes.
-    _latest: dict[str, str]  # Each question to the key of its latest recorded note.
-    _retired: list[str]  # Keys of notes a later note of their question replaced.
+    _superseded: NoteSupersession
 
     def __new__(cls, handoff: Handoff | None) -> Self:
         """Bind the call's handoff, or none for an unbriefed call."""
         self = super().__new__(cls)
         self._handoff = handoff
-        self._latest, self._retired = {}, []
+        self._superseded = NoteSupersession()
         return self
-
-    @property
-    def is_briefed(self) -> bool:
-        """Return whether the call was started with a brief."""
-        return self._handoff is not None
 
     async def record(self, arguments: dict[str, object]) -> object:
         """Record the note at once, and return its number."""
         handoff = self._require()
         fields = NoteFields.read(arguments)
         note = handoff.record(fields)
-        self._supersede(fields, self._key(arguments))
+        self._superseded.note(fields.question, self._key(arguments))
         unstored: dict[str, object] = (
             {} if handoff.wire()["stored"] else {"stored": False}
         )
@@ -56,16 +51,7 @@ class HandoffTool:
         the question's current state: an identical answer sent after the person
         postponed the question is a new submission, not a retry of the old one.
         """
-        retired, self._retired = self._retired, []
-        return retired
-
-    def _supersede(self, fields: NoteFields, key: str) -> None:
-        if fields.question is None:
-            return
-        old = self._latest.get(fields.question)
-        if old is not None and old != key:
-            self._retired.append(old)
-        self._latest[fields.question] = key
+        return self._superseded.take_retired()
 
     def go_live(self) -> None:
         """Start taking notes."""

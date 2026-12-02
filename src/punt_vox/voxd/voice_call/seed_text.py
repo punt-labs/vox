@@ -49,9 +49,8 @@ the whole spoken label (for example, "worker 2 in repo") as worker_id.
 - When the person says goodbye, or asks you to end the call or hang up, say \
 one short closing sentence and then call end_call. Never end the call \
 otherwise; a worker keeps running after the call ends.
-- When a worker tool answers awaiting_confirmation, read voxd_readback to the \
-person aloud, word for word, then wait for their answer. Do nothing else, and \
-do not call the tool again until they have answered.
+- start_worker, steer_worker and stop_worker take effect when you call them; \
+there is no confirmation step. Call them only when the person asks.
 - If a tool call is interrupted and the person asks again, call the same tool \
 again with the same arguments; it answers at once.
 - A task the person repeats after interrupting you, in any wording, is the \

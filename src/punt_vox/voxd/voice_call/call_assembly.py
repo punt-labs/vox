@@ -92,7 +92,7 @@ class CallAssembly:
         """Return the call that reads ``audio`` and writes ``trace``.
 
         ``briefed`` is the brief and the call's ID for a call started with one;
-        that call collects a handoff and is tainted from its start.
+        that call collects a handoff.
         """
         handoff = None
         if briefed is not None:

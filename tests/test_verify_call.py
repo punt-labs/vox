@@ -12,8 +12,6 @@ from typing import Protocol, cast
 
 import pytest
 
-from punt_vox.voxd.voice_call.spoken_answer import SpokenAnswer
-
 _TOOLS = Path(__file__).resolve().parents[1] / "tools"
 
 
@@ -470,36 +468,28 @@ def test_worker_status_fails_when_the_trace_shows_no_worker_started() -> None:
     assert _worker_status(trace=bare) == "FAIL"
 
 
-def test_the_plan_confirms_the_start_before_asking_what_the_worker_is_doing() -> None:
+def test_the_plan_starts_the_worker_before_asking_what_it_is_doing() -> None:
     texts = [t.text for t in verify_script.script_plan(search=False)]
     start = next(i for i, t in enumerate(texts) if "start a coding worker" in t)
-    assert texts[start + 1] == "Yes."
     status = next(i for i, t in enumerate(texts) if "what the worker is doing" in t)
-    assert start + 1 < status
+    assert start + 1 == status
 
 
-def test_the_start_confirmation_pauses_long_enough_for_the_worker_to_launch() -> None:
+def test_the_start_pauses_long_enough_for_the_worker_to_launch() -> None:
     plan = verify_script.script_plan(search=False)
     start = next(i for i, t in enumerate(plan) if "start a coding worker" in t.text)
-    assert plan[start + 1].pause_s >= 45
+    assert plan[start].pause_s >= 45
 
 
-def test_the_stop_request_names_the_worker_it_started_then_confirms() -> None:
+def test_the_stop_request_names_the_worker_it_started() -> None:
     texts = [t.text for t in verify_script.script_plan(search=False)]
     stop = next(i for i, t in enumerate(texts) if "stop" in t and "worker" in t)
     assert "git status worker you just started" in texts[stop]
-    assert texts[stop + 1] == "Yes."
 
 
-def test_every_scripted_confirmation_is_a_yes_the_daemon_will_accept() -> None:
+def test_the_plan_has_no_bare_yes_turn() -> None:
     texts = [t.text for t in verify_script.script_plan(search=False)]
-    requests = [
-        i
-        for i, t in enumerate(texts)
-        if "start a coding worker" in t or "stop the" in t
-    ]
-    assert len(requests) == 2
-    assert [SpokenAnswer.of(texts[i + 1]) for i in requests] == ["yes", "yes"]
+    assert "Yes." not in texts
 
 
 def test_the_worker_task_is_read_only() -> None:
@@ -1427,7 +1417,7 @@ def test_a_stop_that_worked_is_said_and_one_that_failed_is_not() -> None:
 
 def test_a_lookup_and_reply_during_the_stop_turn_are_not_the_status_answer() -> None:
     # The status question (190) goes unanswered; the agent looks the worker up
-    # again at the stop request (410) and asks for stop confirmation (440).
+    # again at the stop request (410) and replies about it (440).
     trace: list[dict[str, object]] = [dict(r) for r in _TRACE if r["ms"] != 300]
     later: list[dict[str, object]] = [
         {
