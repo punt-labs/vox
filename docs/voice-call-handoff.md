@@ -820,9 +820,7 @@ def steps(s):
         for who in ("byPeer", "byCaller"):
             e = by if by == "byAgent" else who
             out.append(("End", ("ended", False, e, h, asked, res, noted, pend)))
-        out.append(
-            ("EndFail", ("failed", False, "nobody", h, asked, res, noted, pend))
-        )
+        out.append(("EndFail", ("failed", False, "nobody", h, asked, res, noted, pend)))
     if call == "live" and h == "collecting":
         for n in NOTES:
             if n not in noted and n not in pend:
