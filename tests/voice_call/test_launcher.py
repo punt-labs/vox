@@ -31,6 +31,7 @@ from punt_vox.voxd.voice_agent.events import AgentToolResponse, Metadata
 from punt_vox.voxd.voice_agent.fault import ConvAIError
 from punt_vox.voxd.voice_agent.session import Conversation
 from punt_vox.voxd.voice_call.agent_operations import AgentOperations
+from punt_vox.voxd.voice_call.call_services import CallServices
 from punt_vox.voxd.voice_call.call_trace import CallTrace
 from punt_vox.voxd.voice_call.handoff import Handoff
 from punt_vox.voxd.voice_call.inputs import ScriptInput
@@ -146,12 +147,15 @@ def _launcher(
     sessions: FakeSessions | None = None,
 ) -> CallLauncher:
     workers = FakeWorkers()
-    return CallLauncher(
+    services = CallServices(
         workers,
         cast("ProjectAllowlist", workers),
         cast("PlaybackQueue", FakePlayback()),
-        AgentOperations(connector),
         sessions or FakeSessions(),
+    )
+    return CallLauncher(
+        services,
+        AgentOperations(connector),
         progress=ProgressEvents(),
         hold_music=hold_music,
         trace_dir=trace_dir,

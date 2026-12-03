@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, final
 
 from punt_vox.voxd.hook_context_handlers import HookContextHandlers
 from punt_vox.voxd.hook_context_store import HookContextStore
+from punt_vox.voxd.voice_call.call_services import CallServices
 from punt_vox.voxd.voice_call.handlers import CallHandlers
 from punt_vox.voxd.voice_call.progress import ProgressEvents
 from punt_vox.voxd.wire_reply import WireReply
@@ -59,7 +60,9 @@ class WorkerContext:
             **WorkerHandlers(actor).handlers(store, events),
             **allowlist,
             **CallHandlers.compose(
-                actor, policy, playback, store, progress=events, hold_music=hold_music
+                CallServices(actor, policy, playback, store),
+                progress=events,
+                hold_music=hold_music,
             ).handlers(),
         }
 

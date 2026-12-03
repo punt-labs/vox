@@ -25,6 +25,7 @@ from punt_vox.voxd.voice_agent import Conversation
 from punt_vox.voxd.voice_agent.fault import ConvAIError
 from punt_vox.voxd.voice_call.agent_operations import AgentOperations
 from punt_vox.voxd.voice_call.boss_tools import BossTools
+from punt_vox.voxd.voice_call.call_services import CallServices
 from punt_vox.voxd.voice_call.connector import CallConnector
 from punt_vox.voxd.voice_call.greeting import CallGreeting
 from punt_vox.voxd.voice_call.handlers import CallHandlers
@@ -122,12 +123,15 @@ def _handlers(
     opener: Opener = _LOOPBACK,
 ) -> CallHandlers:
     """Build handlers over a launcher wired to the test's fakes."""
-    launcher = CallLauncher(
+    services = CallServices(
         workers,
         projects if projects is not None else cast("ProjectAllowlist", workers),
         cast("PlaybackQueue", playback),
-        AgentOperations(connector),
         FakeSessions(),
+    )
+    launcher = CallLauncher(
+        services,
+        AgentOperations(connector),
         progress=ProgressEvents(),
         hold_music=nullcontext,
         trace_dir=trace_dir,

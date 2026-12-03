@@ -20,6 +20,7 @@ from websockets.asyncio.server import serve
 
 from punt_vox.voxd.voice_agent.session import Conversation
 from punt_vox.voxd.voice_call.agent_operations import AgentOperations
+from punt_vox.voxd.voice_call.call_services import CallServices
 from punt_vox.voxd.voice_call.handlers import CallHandlers
 from punt_vox.voxd.voice_call.launcher import CallLauncher
 from punt_vox.voxd.voice_call.progress import ProgressEvents
@@ -111,12 +112,15 @@ def _audio(pcm: bytes, event_id: int) -> str:
 def _handlers(
     playback: FakePlayback, trace_dir: Path, url: str, workers: FakeWorkers
 ) -> CallHandlers:
-    launcher = CallLauncher(
+    services = CallServices(
         workers,
         cast("ProjectAllowlist", workers),
         cast("PlaybackQueue", playback),
-        AgentOperations(_Connector(url)),
         FakeSessions(),
+    )
+    launcher = CallLauncher(
+        services,
+        AgentOperations(_Connector(url)),
         progress=ProgressEvents(),
         hold_music=nullcontext,
         trace_dir=trace_dir,
