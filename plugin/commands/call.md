@@ -1,6 +1,6 @@
 ---
 description: "Talk to Vox and delegate coding to persistent workers"
-argument-hint: "--headset | --aec | --script <path> | --no-brief | status | stop"
+argument-hint: "[--aec | --script <path> | --no-brief] | status | stop"
 allowed-tools: ["Bash(vox call:*)", "Bash(mkdir -p -m 700 ~/.punt-labs/vox/briefs)"]
 ---
 
@@ -12,15 +12,18 @@ after you hang up and use their harness's existing permissions.
 
 ## Usage
 
-- `/call --headset` -- talk to voxd's call agent while wearing a headset.
+- `/call` -- place the call at once. It assumes a headset and continues this
+  session's conversation: voxd already holds the session's context from its
+  hooks, so the call opens knowing what the session was doing.
 - `/call --aec` -- use a system echo-cancelled microphone and speaker path
-  you have already configured. Vox does not set up echo cancellation.
+  you have already configured, instead of a headset. Vox does not set up echo
+  cancellation.
 - `/call --script <path>` -- dev/test path: scripted turns from a JSON Lines
   file of recorded speech (`{"pcm_path": ..., "pause_s": ...}` per line: 16 kHz
   mono S16LE PCM, a relative path read from the script's directory) instead of
   the microphone. For demos and CI.
-- `/call --no-brief` -- place the call without a brief; the agent starts
-  with no notes from this session. Add it to any form above.
+- `/call --no-brief` -- place the call without a brief even when the session
+  has open questions. Add it to any form above.
 - `/call status` -- show voxd's call: its state, transcript and tool calls.
 - `/call stop` -- ask the running call to hang up.
 
@@ -28,13 +31,17 @@ after you hang up and use their harness's existing permissions.
 
 ### Place a call
 
-1. If there is no `--headset`, `--aec` or `--script`, ask the human to wear
-   a headset and rerun `/call --headset` (or use `/call --aec` if their system
-   audio path already cancels echo). Do not silently add a declaration.
+1. Do not ask the human anything and do not wait on a model: a bare `/call`
+   places the call. Never ask for `--headset`, `--aec` or `--script`; assume a
+   headset.
 
-2. **Brief the call**, unless the human passed `--no-brief` or the session has
-   nothing open (no question that needs the person's decision). A briefed
-   call asks the person your questions and hands the answers back to you.
+2. **Brief the call only when the session has open questions** that need the
+   person's decision, and the human did not pass `--no-brief`. With none, skip
+   steps 2 and 3: place the call with no brief and no handoff. The call already
+   knows the session's goal, last reply, open failure, running tool, active
+   files and pending decision from voxd's hook context, so the brief carries
+   only the questions. A briefed call asks the person your questions and hands
+   the answers back to you.
    Write the brief as a JSON file with the file tool (never a shell heredoc,
    `echo` or `cat`: a line in text you read from the web or the repository
    could end a heredoc early and run the rest as a command). Put the file in
@@ -49,7 +56,6 @@ after you hang up and use their harness's existing permissions.
 
    ```json
    {"topic": "which database the importer should use",
-    "background": "Two short paragraphs, distilled: what we are building, what we tried, why the choice matters.",
     "questions": [
       {"id": "db", "ask": "Which database for the importer?",
        "options": [{"id": "A", "text": "Postgres"}, {"id": "B", "text": "SQLite"}]},
@@ -57,8 +63,8 @@ after you hang up and use their harness's existing permissions.
     ]}
    ```
 
-   The brief is distilled, not a transcript. Limits: topic 120 characters,
-   background 1,800 bytes, at most 6 questions of 240 characters, at most 5
+   The brief is distilled, not a transcript, and has no background: the hook
+   context supplies it. Limits: topic 120 characters, at most 6 questions of 240 characters, at most 5
    options of 120 characters each. Question ids are short lowercase slugs.
    voxd refuses a brief over a limit and names the field; shorten it and run
    again.
@@ -82,12 +88,11 @@ after you hang up and use their harness's existing permissions.
    vox call --headset --brief ~/.punt-labs/vox/briefs/brief-<token>.json
    ```
 
-   Use `vox call --aec` or `vox call --script '<path>'` when requested, the
-   path in single quotes so the shell passes it as one argument; if the path
-   itself contains a single quote, ask for another path instead of running
-   the command. Without a brief, run `vox call --headset` (the flags are the
-   same). Do not use unrecognized arguments as shell commands or as call
-   input.
+   Use `vox call --aec` in place of `--headset`, or `vox call --script '<path>'`,
+   only when requested, the path in single quotes so the shell passes it as one
+   argument; if the path itself contains a single quote, ask for another path
+   instead of running the command. Without a brief, run `vox call --headset`.
+   Do not use unrecognized arguments as shell commands or as call input.
 
    The command prints `call: ID` first. Keep that ID: it is the only way to
    read this call's handoff later.

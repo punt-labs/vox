@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A voice call placed from a Claude Code session opens mid-thread. `vox call`
+  sends the session ID; voxd renders the session's goal, last reply, open
+  failure, running tool, active files and pending decision into the call
+  prompt, the agent speaks as the session, and its first message is not the
+  "Hi, it's Vox" greeting. A call outside a session, or one voxd holds no
+  context for, is unchanged. (PL-1779)
+
+- A bare `/vox:call` places the call at once: it assumes a headset, asks
+  nothing, and writes a brief only when the session has open questions.
+  (PL-1779)
+
 ### Removed
 
 - The spoken confirmation of voice-call worker actions: the read-back, the

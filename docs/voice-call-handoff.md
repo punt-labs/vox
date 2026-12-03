@@ -51,6 +51,9 @@ Microphone input is out of scope.
   (`CallStatusView.report`). The `/call` command in the plugin runs
   `vox call` in the background and, when it exits, tells the session to report
   what the workers did (`plugin/commands/call.md`).
+- A call placed from a session also carries the session's context: `vox call`
+  sends `CLAUDE_CODE_SESSION_ID` and voxd renders that session's hook context
+  into the prompt (`SessionBlock`), so the brief needs only the questions.
 - ElevenLabs does not record the person's voice (`privacy.record_voice` is
   false). Trace files are private (`0600`) under `calls_dir()` and never hold
   prompts.

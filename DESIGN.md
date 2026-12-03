@@ -4204,3 +4204,43 @@ call ends with a raw transcript.
 | Dynamic variables, `contextual_update` or a second agent for the brief | The per-call prompt override already exists and carries it; the others add platform surface this design did not verify. |
 | Post-call extraction of the handoff from the transcript | Needs a model voxd does not have, or the platform's asynchronous analysis, which was not verified. |
 | A path instead of content on the command line | voxd can run on another machine. |
+
+## DES-078: A Call Placed From a Session Continues That Session
+
+**Status:** first slice built (2026-12-03, PL-1779, mission `m-2026-12-03-001`).
+Extends DES-077. The full design is `docs/voice-call-session-continuity.md` on
+branch `design/session-call-continuity`; this slice is the session ID, the
+context block and the two call modes. The N-exchange window, `AskUserQuestion`
+capture, the gap-count fix and removing `background` from the brief are later
+slices.
+
+### Decisions
+
+1. **The mode is the session ID.** `vox call` sends `CLAUDE_CODE_SESSION_ID`
+   in `call_start`. A call with the variable unset, an ID voxd holds no context
+   for, or a snapshot with no goal is a fresh call: today's greeting and
+   persona, unchanged. The mode is never guessed from the working directory.
+2. **voxd builds the block.** It reads the session's snapshot from the hook
+   context store at call start and renders the goal, last assistant message,
+   open failure (tool name only), running tool, active files and pending
+   decision. The block never holds tool output, the gap report or the ordering
+   fields. It has its own 5,000-byte budget added to the base prompt, so a busy
+   worker list never refuses it; over budget it loses its files, then clips the
+   reply, then drops the question, and never the goal.
+3. **Two persona texts, selected by mode.** `SeedText.SESSION_ROLE` says the
+   agent is the session ("I") and starts workers as something it does;
+   `SeedText.ROLE` is unchanged. The tool rules are shared.
+4. **The opener is built from the block, with no model step.** A session call
+   opens with the thread, then the open question or "What would you like to
+   do?", not "Hi, it's Vox".
+5. **A bare `/vox:call` places the call.** It assumes a headset, asks nothing
+   and writes a brief only when the session has open questions.
+
+### Rejected alternatives
+
+| Alternative | Rejected because |
+|-------------|------------------|
+| The client builds the block | Clients stay thin and voxd may be remote; the store is in voxd. |
+| The session writes the context as a brief | It costs the session a model turn before the call starts. |
+| A "get context" tool | A round trip before the first sentence. |
+| Guessing the session from the working directory | Two sessions in one repository are ambiguous. |
