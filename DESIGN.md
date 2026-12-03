@@ -4222,8 +4222,10 @@ slices.
    greeting and persona, unchanged. The mode is never guessed from the working
    directory. voxd reports the mode in the start reply, the call status and the
    log (`session`, `fresh:no-session-id`, `fresh:no-context`, `fresh:no-goal`),
-   and `vox call` prints one `context:` line, so a session whose call knows
-   nothing of it writes a full brief.
+   and `vox call` prints one `context:` line. The session reads it only after
+   the call ends: with `context: none` and no brief it tells the person, in one
+   sentence, that the call had no session context; it never stops or redials a
+   call because of the line.
 2. **voxd builds the block.** It reads the session's snapshot from the hook
    context store at call start and renders the goal, last assistant message,
    open failure (its tool name clipped to 80 characters and its message to

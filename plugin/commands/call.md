@@ -99,16 +99,18 @@ after you hang up and use their harness's existing permissions.
    read this call's handoff later.
 
 5. Tell the human the call is starting, then end your turn. Do not poll.
-   The command prints a `context:` line once voxd accepts the start. `context:
-   this session` means the call knows this session's thread. `context: none
-   (...)` means it does not: if you placed the call without a brief, run
-   `/call stop`, write a full brief (the topic and the questions, worded so
-   the call needs no other background) and place the call again.
+   The session never stops or redials a call because of the `context:` line:
+   the line is read only after the call has ended.
 
 6. **When the background command exits**, its output ends with the call's
    transcript (`user:` / `agent:` lines), one `tool:` line per tool the agent
    called, a `trace:` path and, on a briefed call, the handoff block.
-   Delete the brief file if you can. Report what happened in two or three
+   Delete the brief file if you can. The output carries a `context:` line:
+   `context: this session` means the call knew this session's thread. When the
+   output says `context: none` and no brief was sent, say in one sentence that
+   the call had no session context, so the person knows why the agent asked
+   what they were working on, then carry on. When a brief was sent, say nothing
+   extra. Report what happened in two or three
    sentences. If the command exited with an error instead (`Call
    unavailable`, `error:`), report the error from its output.
    Only the message `voxd did not accept the brief; restart voxd` means the

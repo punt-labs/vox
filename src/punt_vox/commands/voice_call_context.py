@@ -15,8 +15,8 @@ _NOTHING: Final = "the session has nothing to continue yet"
 class ContextNotice:
     """One line saying whether the call knows the session's thread.
 
-    The session reads it: when it says none, the call knows nothing of the
-    session and the session must write a full brief.
+    The session reads it after the call ends: when it says none, the call knew
+    nothing of the session, and the session says so once.
     """
 
     __slots__ = ("_mode",)
