@@ -32,3 +32,16 @@ def test_a_briefed_session_call_puts_the_block_before_the_brief() -> None:
     brief = CallBrief.from_wire({"topic": "the importer database"})
     text = PromptNotes(brief, _SESSION).text()
     assert text.index("coding session you are continuing") < text.index("Notes from")
+
+
+def test_the_budget_and_the_cap_grow_by_what_the_notes_and_persona_need() -> None:
+    fresh = PromptNotes(None, None)
+    assert (fresh.budget(10_000), fresh.cap(15_000)) == (10_000, 15_000)
+    assert _SESSION is not None
+    session = PromptNotes(None, _SESSION)
+    assert session.budget(10_000) == (
+        10_000 + len(_SESSION.render().encode()) + session.persona_excess()
+    )
+    assert session.cap(15_000) == (
+        15_000 + len(_SESSION.render().encode()) + session.persona_excess()
+    )

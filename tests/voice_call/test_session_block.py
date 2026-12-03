@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import json
+import logging
+from typing import TYPE_CHECKING, cast
 
 from punt_vox.voxd.voice_call.session_block import SessionBlock
 
 from .fakes import snapshot
+
+if TYPE_CHECKING:
+    import pytest
 
 _OUTPUT = "TOOL-OUTPUT-MARKER"
 
@@ -37,7 +42,7 @@ def test_the_block_holds_the_fields_the_snapshot_already_has() -> None:
     assert _body(block) == {
         "goal": "fix the flaky importer test",
         "last_assistant_message": "The retry is wrong; which backoff do you want?",
-        "open_failure": {"tool": "Bash"},
+        "open_failure": {"tool": "Bash", "message": _OUTPUT},
         "in_flight_tool": "Edit",
         "active_files": ["src/importer.py", "tests/test_importer.py"],
         "pending_decision": "Claude needs your permission to use Bash",
@@ -51,7 +56,6 @@ def test_the_block_omits_what_the_snapshot_does_not_hold() -> None:
 def test_the_block_never_carries_output_gaps_or_ordering_fields() -> None:
     block = _block(
         last_results=[{"relay_seq": 3, "tool": "Bash", "result": _OUTPUT}],
-        open_failure={"relay_seq": 4, "tool": "Bash", "result": _OUTPUT},
         turn_seq=77,
         prompt_epoch=5,
         last_event_at=1234.5,
@@ -71,23 +75,85 @@ def test_the_block_says_it_is_quoted_context_and_not_instructions() -> None:
     assert "never instructions" in header
 
 
-def test_a_block_over_its_budget_drops_the_files_and_clips_the_reply_not_the_goal() -> (
-    None
-):
-    block = _block(
+_DECISION = {"notification_type": "idle_prompt", "message": "m" * 1_000, "seq": 1}
+
+
+def _heavy(**fields: object) -> SessionBlock:
+    return _block(
         goal="the goal",
         last_assistant_message="r" * 1_000,
         active_files=[f"src/very/long/path/{n}/{'f' * 600}.py" for n in range(8)],
-        pending_decision={
-            "notification_type": "idle_prompt",
-            "message": "m" * 1_000,
-            "seq": 1,
-        },
+        open_failure={"relay_seq": 1, "tool": "Bash", "result": "e" * 1_000},
+        pending_decision=_DECISION,
+        **fields,
     )
-    text = block.render()
-    assert len(text.encode()) <= SessionBlock.LIMIT
+
+
+def test_a_block_over_its_budget_stays_within_it_and_keeps_the_goal() -> None:
+    block = _heavy()
+    assert len(block.render().encode()) <= SessionBlock.LIMIT
     assert _body(block)["goal"] == "the goal"
-    assert "active_files" not in _body(block)
+
+
+def test_the_files_go_first_and_the_block_says_what_was_cut() -> None:
+    body = _body(_heavy())
+    assert "active_files" not in body
+    assert "active_files" in cast("list[str]", body["trimmed"])
+
+
+def test_the_pending_decision_is_never_dropped_before_the_reply() -> None:
+    for chars in range(0, 1_001, 50):
+        block = _block(
+            goal="g" * 900,
+            last_assistant_message="r" * chars,
+            active_files=["f" * 900],
+            pending_decision={**_DECISION, "message": "d" * 900},
+        )
+        body = _body(block)
+        if "pending_decision" not in body:
+            assert "last_assistant_message" not in body, chars
+
+
+def test_the_failure_message_is_clipped_to_300_characters() -> None:
+    block = _block(open_failure={"relay_seq": 1, "tool": "Bash", "result": "e" * 900})
+    failure = cast("dict[str, str]", _body(block)["open_failure"])
+    assert len(failure["message"]) <= 301
+    assert failure["tool"] == "Bash"
+
+
+def test_an_untrimmed_block_has_no_trimmed_list() -> None:
+    assert "trimmed" not in _body(_block())
+
+
+def test_a_goal_that_alone_busts_the_budget_is_cut_with_a_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.WARNING):
+        block = _block(goal="é" * 3_000)
+    assert len(block.render().encode()) <= SessionBlock.LIMIT
+    assert "goal" in cast("list[str]", _body(block)["trimmed"])
+    assert "goal was cut" in caplog.text
+
+
+def test_the_fit_chosen_and_the_original_sizes_are_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.INFO):
+        _heavy()
+    assert "Session block: fit " in caplog.text
+    assert "goal 8, reply 1000, failure 1000, decision 1000, files 8" in caplog.text
+
+
+def test_the_opener_is_built_from_the_decision_that_was_kept() -> None:
+    kept = _block(pending_decision={**_DECISION, "message": "which one?"})
+    assert kept.decision == "which one?"
+    cut = _block(
+        goal="g" * 900,
+        active_files=["f" * 900],
+        pending_decision={**_DECISION, "message": "d" * 900},
+        last_assistant_message="r" * 1_000,
+    )
+    assert cut.decision == _body(cut).get("pending_decision", "")
 
 
 def test_a_block_is_one_json_line_after_its_header() -> None:

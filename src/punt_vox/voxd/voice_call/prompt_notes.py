@@ -17,34 +17,40 @@ __all__ = ["PromptNotes"]
 class PromptNotes:
     """The session block and the brief's notes, with the persona they select."""
 
-    __slots__ = ("_brief", "_session")
-    _brief: CallBrief | None  # None: an unbriefed call, delegating as always.
-    _session: SessionBlock | None  # None: a fresh call, not a session's.
+    __slots__ = ("_role", "_session_bytes", "_text")
+    _role: str  # The session's persona, or Vox's on a fresh call.
+    _session_bytes: int  # The session block alone: it has its own budget.
+    _text: str  # The session block then the brief's notes; empty for neither.
 
     def __new__(cls, brief: CallBrief | None, session: SessionBlock | None) -> Self:
         """Bind the brief and the session of one call."""
         self = super().__new__(cls)
-        self._brief = brief
-        self._session = session
+        block = "" if session is None else session.render()
+        self._role = SeedText.ROLE if session is None else SeedText.SESSION_ROLE
+        self._session_bytes = len(block.encode())
+        self._text = "\n".join(filter(None, (block, SeedText.notes(brief))))
         return self
 
     def role(self) -> str:
         """Return the persona: the session's own, or Vox's on a fresh call."""
-        return SeedText.ROLE if self._session is None else SeedText.SESSION_ROLE
+        return self._role
 
     def persona_excess(self) -> int:
         """Return the bytes the persona adds over the fresh role's."""
-        return len(self.role().encode()) - len(SeedText.ROLE.encode())
+        return len(self._role.encode()) - len(SeedText.ROLE.encode())
 
     def session_bytes(self) -> int:
         """Return the size of the session block, which has its own budget."""
-        return len(self._session_text().encode())
+        return self._session_bytes
+
+    def budget(self, base: int) -> int:
+        """Return ``base`` plus the room the notes and the persona need."""
+        return base + len(self._text.encode()) + self.persona_excess()
+
+    def cap(self, total: int) -> int:
+        """Return ``total`` plus the session block's own budget and the persona's."""
+        return total + self._session_bytes + self.persona_excess()
 
     def text(self) -> str:
         """Return the session block and the brief's notes; empty for neither."""
-        return "\n".join(
-            filter(None, (self._session_text(), SeedText.notes(self._brief)))
-        )
-
-    def _session_text(self) -> str:
-        return "" if self._session is None else self._session.render()
+        return self._text

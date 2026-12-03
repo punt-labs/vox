@@ -4218,15 +4218,28 @@ slices.
 
 1. **The mode is the session ID.** `vox call` sends `CLAUDE_CODE_SESSION_ID`
    in `call_start`. A call with the variable unset, an ID voxd holds no context
-   for, or a snapshot with no goal is a fresh call: today's greeting and
-   persona, unchanged. The mode is never guessed from the working directory.
+   for, or a snapshot with no goal, question or failure is a fresh call: today's
+   greeting and persona, unchanged. The mode is never guessed from the working
+   directory. voxd reports the mode in the start reply, the call status and the
+   log (`session`, `fresh:no-session-id`, `fresh:no-context`, `fresh:no-goal`),
+   and `vox call` prints one `context:` line, so a session whose call knows
+   nothing of it writes a full brief.
 2. **voxd builds the block.** It reads the session's snapshot from the hook
    context store at call start and renders the goal, last assistant message,
-   open failure (tool name only), running tool, active files and pending
-   decision. The block never holds tool output, the gap report or the ordering
-   fields. It has its own 5,000-byte budget added to the base prompt, so a busy
-   worker list never refuses it; over budget it loses its files, then clips the
-   reply, then drops the question, and never the goal.
+   open failure (its tool and its message clipped to 300 characters), running
+   tool, active files and pending decision. A goal is not required: a goal, an
+   open question or an open failure is enough, so a daemon restarted mid-session
+   still opens on what is open. The block never holds the snapshot's last
+   results, the gap report or the ordering fields. It is framed as quoted notes,
+   never instructions, and has its own 5,000-byte budget added to the base
+   prompt, so a busy worker list never refuses it. Over budget it cuts, in this
+   order: the files, the reply (to 400, 120, then 0 characters), the failure's
+   message, the pending decision (to 120, then 0 characters), and as a last
+   resort the goal (to 150 characters, with a warning). The question that needs
+   the person outlives the reply. A `trimmed` list in the block names what was
+   cut, so the agent knows it works from partial notes; the log names the fit
+   chosen and the original sizes, and the opener is built from the fit used.
+   A slash command typed into the session is never recorded as its goal.
 3. **Two persona texts, selected by mode.** `SeedText.SESSION_ROLE` says the
    agent is the session ("I") and starts workers as something it does;
    `SeedText.ROLE` is unchanged. The tool rules are shared.

@@ -61,17 +61,18 @@ class CallSeed:
 
         The brief, its clarification and the session block are added to that
         budget, never taken from it, and are never trimmed. The block has its
-        own budget on top of TOTAL_LIMIT.
+        own budget on top of TOTAL_LIMIT, as is the session persona's excess.
 
         Raises:
             ValueError: When the prompt with the brief exceeds TOTAL_LIMIT.
         """
         text = self._fitted(labels or {}, self._notes.text())
         size = len(text.encode())
-        if size > self.TOTAL_LIMIT + self._notes.session_bytes():
+        limit = self._notes.cap(self.TOTAL_LIMIT)
+        if size > limit:
             raise ValueError(
-                f"the call prompt is {size} bytes with the brief; "
-                f"the limit is {self.TOTAL_LIMIT}"
+                f"the call prompt is {size} bytes with the brief and the session "
+                f"block; the limit is {limit}"
             )
         return text
 
@@ -79,7 +80,7 @@ class CallSeed:
         """Render, dropping the oldest workers until the base fits LIMIT."""
         # The session persona is longer than the fresh one; the base budget is
         # for the workers, so the difference is not taken from them.
-        budget = self.LIMIT + len(notes.encode()) + self._notes.persona_excess()
+        budget = self._notes.budget(self.LIMIT)
         briefs = [WorkerBrief.snapshot(worker) for worker in self._workers]
         if len(self._render([], labels, notes).encode()) > budget:
             labels = {}
