@@ -63,8 +63,9 @@ after you hang up and use their harness's existing permissions.
     ]}
    ```
 
-   The brief is distilled, not a transcript, and has no background: the hook
-   context supplies it. Limits: topic 120 characters, at most 6 questions of 240 characters, at most 5
+   The brief is distilled, not a transcript. The hook context supplies the
+   background, so a brief needs only the topic and the questions. Limits:
+   topic 120 characters, at most 6 questions of 240 characters, at most 5
    options of 120 characters each. Question ids are short lowercase slugs.
    voxd refuses a brief over a limit and names the field; shorten it and run
    again.
@@ -101,8 +102,8 @@ after you hang up and use their harness's existing permissions.
    The command prints a `context:` line once voxd accepts the start. `context:
    this session` means the call knows this session's thread. `context: none
    (...)` means it does not: if you placed the call without a brief, run
-   `/call stop`, write a full brief (topic, questions and the background the
-   call needs in the topic and questions) and place the call again.
+   `/call stop`, write a full brief (the topic and the questions, worded so
+   the call needs no other background) and place the call again.
 
 6. **When the background command exits**, its output ends with the call's
    transcript (`user:` / `agent:` lines), one `tool:` line per tool the agent

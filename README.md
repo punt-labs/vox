@@ -275,7 +275,7 @@ failure cases and a script that reads partial results.
 | `vox call --headset` | Talk to voxd's call agent while wearing a headset; prints a live status line, then the transcript |
 | `vox call --aec` | Use an audio path already configured for acoustic echo cancellation |
 | `vox call --script greet.jsonl` | Feed recorded caller turns (`{"pcm_path": ..., "pause_s": ...}` per line) instead of the microphone |
-| `vox call --headset --brief brief.json` | Brief the call: a JSON file (`-` for stdin) with a topic and questions. Prints `call: ID`, then the transcript and a `handoff:` block with the person's answers |
+| `vox call --headset --brief brief.json` | Brief the call: a JSON file (`-` for stdin) with a topic and questions; the session's hook context supplies the background. Prints `call: ID`, then the transcript and a `handoff:` block with the person's answers |
 | `vox call --headset --no-brief` | Place the call without a brief (refused together with `--brief`) |
 | `vox call handoff --call-id ID [--json]` | Print the sealed handoff of a briefed call; waits up to 30 s while the call runs |
 | `vox call status` | Show voxd's call: state, tool calls, transcript so far, and the handoff of a briefed call |
@@ -686,9 +686,10 @@ A call placed from a session opens in the middle of that session's thread:
 last reply and open question. Outside a session it opens with a plain hello.
 
 A briefed call is for a coding session that needs your decision. The session
-writes a short JSON brief (`topic`, `questions` with optional
-`options`) and runs `vox call --headset --brief brief.json`. The brief goes to
-ElevenLabs, so it holds no credentials, personal data about others, raw code
+writes a short JSON brief (a `topic` and `questions` with optional
+`options`) and runs `vox call --headset --brief brief.json`; the session's hook
+context supplies the background, so the brief needs nothing more. The brief
+goes to ElevenLabs, so it holds no credentials, personal data about others, raw code
 or transcripts. The agent opens with the topic, asks each question, records
 your answers as you give them, gives one short recap you can correct, and ends
 the call. `vox call` then ends with a `handoff:` block:

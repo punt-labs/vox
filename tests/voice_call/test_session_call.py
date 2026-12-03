@@ -13,6 +13,7 @@ from punt_vox.voxd.voice_call.return_brief import ReturnBrief
 from punt_vox.voxd.voice_call.seed import CallSeed
 from punt_vox.voxd.voice_call.seed_text import SeedText
 from punt_vox.voxd.voice_call.session_block import SessionBlock
+from punt_vox.voxd.voice_call.session_greeting import SessionGreeting
 
 from .fakes import payload, snapshot
 
@@ -117,73 +118,22 @@ class TestBudget:
 
 
 class TestOpening:
-    def test_a_session_call_does_not_open_with_the_greeting(self) -> None:
-        options = CallOpening(("/repo",), [], session=_session()).options((), {}, "")
-        assert options.first_message is not None
-        assert "Hi, it's Vox" not in options.first_message
-        assert "fix the flaky importer test" in options.first_message
-
-    def test_an_open_decision_is_asked_before_anything_else(self) -> None:
-        session = _session(
-            pending_decision={
-                "notification_type": "permission_prompt",
-                "message": "Claude needs your permission to use Bash",
-                "seq": 3,
-            }
-        )
-        options = CallOpening(("/repo",), [], session=session).options((), {}, "")
-        assert options.first_message is not None
-        assert "needs your permission to use Bash" in options.first_message
-
-    def test_an_open_failure_is_named_by_its_tool(self) -> None:
-        session = _session(
-            open_failure={"relay_seq": 1, "tool": "Bash", "result": "boom"}
-        )
-        options = CallOpening(("/repo",), [], session=session).options((), {}, "")
-        assert options.first_message is not None
-        assert "Bash" in options.first_message
-        assert "boom" not in options.first_message
-
-    def test_a_long_goal_is_spoken_clipped_on_one_line(self) -> None:
-        session = _session(goal="make the importer retry\n" + "words " * 100)
-        options = CallOpening(("/repo",), [], session=session).options((), {}, "")
-        assert options.first_message is not None
-        assert "\n" not in options.first_message
-        assert len(options.first_message) < 400
-
-    def test_a_briefed_session_call_names_the_topic_and_still_is_no_greeting(
+    def test_a_session_call_opens_with_the_session_greeting_not_the_hello(
         self,
     ) -> None:
+        session = _session()
+        options = CallOpening(("/repo",), [], session=session).options((), {}, "")
+        assert options.first_message == SessionGreeting(session).spoken()
+
+    def test_a_briefed_session_call_opens_with_the_brief_topic(self) -> None:
         brief = CallBrief.from_wire({"topic": "the importer database"})
-        options = CallOpening(("/repo",), [], brief=brief, session=_session()).options(
+        session = _session()
+        options = CallOpening(("/repo",), [], brief=brief, session=session).options(
             (), {}, ""
         )
-        assert options.first_message is not None
-        assert "the importer database" in options.first_message
-        assert "Hi, it's Vox" not in options.first_message
-
-    def test_a_goalless_session_opens_on_what_is_open_without_a_goal(self) -> None:
-        session = _session(
-            goal=None, open_failure={"relay_seq": 1, "tool": "Bash", "result": "x"}
-        )
-        options = CallOpening(("/repo",), [], session=session).options((), {}, "")
-        assert options.first_message == (
-            "Picking this back up. A Bash step failed and is open. "
-            "What would you like to do?"
-        )
-
-    def test_a_goalless_session_with_a_question_asks_it(self) -> None:
-        session = _session(
-            goal=None,
-            pending_decision={
-                "notification_type": "idle_prompt",
-                "message": "Which backoff?",
-                "seq": 1,
-            },
-        )
-        options = CallOpening(("/repo",), [], session=session).options((), {}, "")
-        assert options.first_message == (
-            "Picking this back up. I am waiting on you: Which backoff?"
+        assert (
+            options.first_message
+            == SessionGreeting(session, topic=brief.topic).spoken()
         )
 
     def test_the_away_text_still_follows_the_opening(self) -> None:

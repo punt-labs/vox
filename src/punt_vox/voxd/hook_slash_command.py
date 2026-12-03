@@ -7,9 +7,9 @@ from typing import Final, final
 
 __all__ = ["SlashCommand"]
 
-# A path such as `/usr/bin/python` has a second slash before any space, so it is
-# a task that mentions a path, not a command.
-_COMMAND: Final = re.compile(r"\s*/[\w:.-]+(\s|$)")
+# A path such as `/usr/bin/python` or `/README.md` has a slash or a dot inside its
+# first word, so it is a task that mentions a path, not a command.
+_COMMAND: Final = re.compile(r"\s*/[\w:-]+(\s|$)")
 
 
 @final
