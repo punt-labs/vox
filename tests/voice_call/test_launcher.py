@@ -134,6 +134,9 @@ class _HoldMusic:
         self.left += 1
 
 
+_FRESH_TAIL = ", context fresh:no-session-id, session -"
+
+
 def _launcher(
     trace_dir: Path,
     *,
@@ -302,7 +305,10 @@ class TestTraceAndLog:
         while active.running:
             await asyncio.sleep(0.01)
         messages = [r.message for r in caplog.records if r.name == _LOG]
-        assert messages[0] == "Call starting: input script, echo control none"
+        assert (
+            messages[0]
+            == "Call starting: input script, echo control none" + _FRESH_TAIL
+        )
         assert messages[1] == "Call live: conversation conv_launch"
         assert messages[2].startswith(
             "Call ended: ended by peer, 0 tool calls, duration "
@@ -433,7 +439,7 @@ class TestSetupFailure:
                 uuid4(), {"type": "call_start", "script": _script(tmp_path)}
             )
         assert self._lines(caplog) == [
-            "Call starting: input script, echo control none",
+            "Call starting: input script, echo control none" + _FRESH_TAIL,
             "Call not started: ConvAIError",
         ]
 
@@ -455,7 +461,7 @@ class TestSetupFailure:
         lines = self._lines(caplog)
         assert sum(line.startswith("Call ended:") for line in lines) == 1
         assert lines[-2:] == [
-            "Call starting: input script, echo control none",
+            "Call starting: input script, echo control none" + _FRESH_TAIL,
             "Call not started: ValueError",
         ]
 
@@ -1126,3 +1132,37 @@ class TestSessionCall:
             )
         assert connector.connections == []
         assert [p.name for p in tmp_path.iterdir()] == ["turn.pcm"]
+
+
+class TestContextMode:
+    async def _status(
+        self, tmp_path: Path, msg: dict[str, object], sessions: FakeSessions
+    ) -> dict[str, object]:
+        launcher = _launcher(
+            tmp_path, connector=_Connector(), opener=_Opener(), sessions=sessions
+        )
+        active = await launcher.launch(
+            uuid4(), {"type": "call_start", "script": _script(tmp_path), **msg}
+        )
+        status = active.status()
+        await active.wait_connected(5)
+        await active.cancel()
+        return status
+
+    async def test_the_start_status_names_a_session_call(self, tmp_path: Path) -> None:
+        status = await self._status(
+            tmp_path, {"session_id": "abc"}, FakeSessions(abc=snapshot())
+        )
+        assert status["context"] == "session"
+
+    @pytest.mark.parametrize(
+        ("msg", "mode"),
+        [
+            ({}, "fresh:no-session-id"),
+            ({"session_id": "gone"}, "fresh:no-context"),
+        ],
+    )
+    async def test_the_start_status_names_why_a_call_is_fresh(
+        self, tmp_path: Path, msg: dict[str, object], mode: str
+    ) -> None:
+        assert (await self._status(tmp_path, msg, FakeSessions()))["context"] == mode

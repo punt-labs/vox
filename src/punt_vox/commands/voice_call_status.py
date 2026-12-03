@@ -26,6 +26,7 @@ class _CallStatus(TypedDict, total=False):
     transcript: list[object]
     tool_calls: list[object]
     handoff: dict[str, object]  # Present only on a briefed call.
+    context: str  # Absent from a daemon that predates session calls.
 
 
 @final
@@ -60,6 +61,11 @@ class CallStatusView:
         """Return the briefed call's handoff, or None when it had no brief."""
         wire = self._status.get("handoff")
         return None if wire is None else HandoffView(wire)
+
+    @property
+    def context(self) -> str | None:
+        """Return the context mode voxd gave the call; None from an old daemon."""
+        return self._status.get("context")
 
     @property
     def state(self) -> str:

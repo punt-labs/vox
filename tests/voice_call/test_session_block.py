@@ -3,17 +3,10 @@
 from __future__ import annotations
 
 import json
-import logging
-from typing import TYPE_CHECKING
-
-import pytest
 
 from punt_vox.voxd.voice_call.session_block import SessionBlock
 
-from .fakes import FakeSessions, snapshot
-
-if TYPE_CHECKING:
-    from punt_vox.voxd.hook_snapshot import HookContextSnapshot
+from .fakes import snapshot
 
 _OUTPUT = "TOOL-OUTPUT-MARKER"
 
@@ -69,7 +62,7 @@ def test_the_block_never_carries_output_gaps_or_ordering_fields() -> None:
         assert name not in text
 
 
-def test_a_snapshot_without_a_goal_is_no_session_to_continue() -> None:
+def test_a_snapshot_with_a_goal_no_decision_and_no_failure_only_is_empty() -> None:
     assert SessionBlock.from_snapshot(snapshot(goal=None)) is None
 
 
@@ -101,44 +94,11 @@ def test_a_block_is_one_json_line_after_its_header() -> None:
     assert len(_block(goal="two\nlines").render().splitlines()) == 2
 
 
-class TestLookup:
-    def test_a_request_naming_a_known_session_gets_its_block(self) -> None:
-        sessions = FakeSessions(abc=snapshot())
-        block = SessionBlock.for_request({"session_id": "abc"}, sessions)
-        assert block is not None
-        assert _body(block)["goal"] == "fix the flaky importer test"
-
-    def test_a_request_naming_no_session_is_a_fresh_call(self) -> None:
-        assert SessionBlock.for_request({}, FakeSessions(abc=snapshot())) is None
-
-    def test_a_session_voxd_has_no_context_for_is_a_fresh_call(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        with caplog.at_level(logging.INFO):
-            block = SessionBlock.for_request({"session_id": "gone"}, FakeSessions())
-        assert block is None
-        assert "no hook context" in caplog.text
-
-    def test_a_session_whose_snapshot_has_no_goal_is_a_fresh_call(self) -> None:
-        sessions = FakeSessions(abc=snapshot(goal=None))
-        assert SessionBlock.for_request({"session_id": "abc"}, sessions) is None
-
-    @pytest.mark.parametrize("value", [7, ["abc"], None, "", "  ", "x" * 257])
-    def test_a_session_id_that_is_not_valid_is_refused(self, value: object) -> None:
-        with pytest.raises(ValueError, match="call_start requires a valid session_id"):
-            SessionBlock.for_request({"session_id": value}, FakeSessions())
-
-    def test_a_failure_that_is_not_an_unknown_session_is_not_swallowed(self) -> None:
-        class Broken:
-            def snapshot(self, session: str) -> HookContextSnapshot:
-                raise ValueError("the store is broken")
-
-        with pytest.raises(ValueError, match="the store is broken"):
-            SessionBlock.for_request({"session_id": "abc"}, Broken())
-
-    def test_the_longest_valid_session_id_is_accepted(self) -> None:
-        key = "x" * 256
-        block = SessionBlock.for_request(
-            {"session_id": key}, FakeSessions(**{key: snapshot()})
+def test_a_snapshot_holding_a_failure_alone_has_a_block() -> None:
+    block = SessionBlock.from_snapshot(
+        snapshot(
+            goal=None, open_failure={"relay_seq": 1, "tool": "Bash", "result": "x"}
         )
-        assert block is not None
+    )
+    assert block is not None
+    assert "goal" not in _body(block)

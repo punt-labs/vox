@@ -10,6 +10,7 @@ import typer
 
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.commands.voice_call_brief_guard import BriefGuard
+from punt_vox.commands.voice_call_context import ContextNotice
 
 if TYPE_CHECKING:
     from punt_vox.commands.voice_call_control import CallControl
@@ -67,6 +68,8 @@ class CallStartup:
             guard.announce()
             self._follower.finish(self._follower.hang_up(call_id))
             raise typer.Exit(1)
+        if started.context is not None:
+            typer.echo(ContextNotice(started.context).line())
         if notice:
             typer.echo(notice)
         ended = self._follower.until_end(started)

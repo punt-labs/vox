@@ -162,6 +162,30 @@ class TestOpening:
         assert "the importer database" in options.first_message
         assert "Hi, it's Vox" not in options.first_message
 
+    def test_a_goalless_session_opens_on_what_is_open_without_a_goal(self) -> None:
+        session = _session(
+            goal=None, open_failure={"relay_seq": 1, "tool": "Bash", "result": "x"}
+        )
+        options = CallOpening(("/repo",), [], session=session).options((), {}, "")
+        assert options.first_message == (
+            "Picking this back up. A Bash step failed and is open. "
+            "What would you like to do?"
+        )
+
+    def test_a_goalless_session_with_a_question_asks_it(self) -> None:
+        session = _session(
+            goal=None,
+            pending_decision={
+                "notification_type": "idle_prompt",
+                "message": "Which backoff?",
+                "seq": 1,
+            },
+        )
+        options = CallOpening(("/repo",), [], session=session).options((), {}, "")
+        assert options.first_message == (
+            "Picking this back up. I am waiting on you: Which backoff?"
+        )
+
     def test_the_away_text_still_follows_the_opening(self) -> None:
         away = "While you were away, the worker in repo finished: Done."
         options = CallOpening(("/repo",), [], session=_session()).options((), {}, away)

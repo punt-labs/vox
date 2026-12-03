@@ -451,6 +451,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "Hi, it's Vox" greeting. A call outside a session, or one voxd holds no
   context for, is unchanged. (PL-1779)
 
+- `vox call` prints a `context:` line saying whether the call knows the
+  session's thread, or why not; the daemon log and call status carry the same
+  mode. A daemon restarted mid-session still opens a call on the session's open
+  failure or question. A slash command is never recorded as the session's goal.
+  (PL-1779)
+
 - A bare `/vox:call` places the call at once: it assumes a headset, asks
   nothing, and writes a brief only when the session has open questions.
   (PL-1779)

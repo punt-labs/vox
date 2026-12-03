@@ -10,11 +10,11 @@ from punt_vox.voxd.voice_call.boss_tools import BossTools
 from punt_vox.voxd.voice_call.brief import CallBrief
 from punt_vox.voxd.voice_call.call_assembly import CallAssembly
 from punt_vox.voxd.voice_call.call_audio import CallAudio
+from punt_vox.voxd.voice_call.call_context import CallContext
 from punt_vox.voxd.voice_call.call_log import CallLog
 from punt_vox.voxd.voice_call.call_task import CallTask
 from punt_vox.voxd.voice_call.call_trace import CallTrace
 from punt_vox.voxd.voice_call.return_brief import ReturnBrief
-from punt_vox.voxd.voice_call.session_block import SessionBlock
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -99,9 +99,9 @@ class CallLauncher:
         """
         # A bad brief refuses the call before anything is opened or dialled.
         brief = CallBrief.from_wire(msg["brief"]) if "brief" in msg else None
-        session = SessionBlock.for_request(msg, self._sessions)
+        context = CallContext.for_request(msg, self._sessions)
         audio = await CallAudio.from_message(msg)
-        with CallLog.starting(msg):  # A start line always gets an end line.
+        with CallLog.starting(msg, context):  # A start line always gets an end line.
             await self._operations.prepare()
             await asyncio.to_thread(self._assembly.prepare)
             trace = CallTrace.reserve(self._trace_dir, call_id)
@@ -111,7 +111,7 @@ class CallLauncher:
                 trace.release()  # The ID was never used: a retry may reuse it.
                 raise
             returning = ReturnBrief(
-                self._trace_dir / "departure.json", brief=brief, session=session
+                self._trace_dir / "departure.json", brief=brief, session=context.block
             )
             call = self._assembly.call(
                 audio, trace, returning, None if brief is None else (brief, call_id)
@@ -127,7 +127,7 @@ class CallLauncher:
         )
         task = asyncio.create_task(body.run())
         task.add_done_callback(body.finished)
-        return ActiveCall(call_id, call, task, trace.path)
+        return ActiveCall(call_id, call, task, trace.path, context.mode)
 
     def stored_handoff(self, call_id: UUID) -> dict[str, object]:
         """Return the handoff a call left in its private file, or raise why not."""

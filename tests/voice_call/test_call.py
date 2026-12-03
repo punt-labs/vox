@@ -77,6 +77,9 @@ def _fake_microphone(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_sounddevice(monkeypatch)
 
 
+_FRESH_TAIL = ", context fresh:no-session-id, session -"
+
+
 def _audio(pcm: bytes, event_id: int) -> str:
     body = {"audio_base_64": base64.b64encode(pcm).decode(), "event_id": event_id}
     return json.dumps({"type": "audio", "audio_event": body})
@@ -246,7 +249,7 @@ async def test_remote_hangup_ends_the_call(
     assert cast("dict[str, object]", status)["ended_by"] == "peer"
     messages = [r.message for r in caplog.records]
     started = [m for m in messages if m.startswith("Call starting:")]
-    assert started == ["Call starting: input script, echo control none"]
+    assert started == ["Call starting: input script, echo control none" + _FRESH_TAIL]
     assert "Call live: conversation conv_call" in messages
     (ended,) = [m for m in messages if m.startswith("Call ended:")]
     assert "Call ended: ended by peer, 0 tool calls" in ended
@@ -1229,7 +1232,10 @@ async def test_a_failed_provisioning_is_reported_to_the_caller(
     status = (await _rpc(handlers, {"type": "call_status"}))["result"]
     assert cast("dict[str, object]", status)["state"] == "failed"
     messages = [r.message for r in caplog.records]
-    assert f"Call starting: input mic, echo control {echo_control}" in messages
+    assert (
+        f"Call starting: input mic, echo control {echo_control}{_FRESH_TAIL}"
+        in messages
+    )
     (ended,) = [m for m in messages if m.startswith("Call ended:")]
     assert ended.startswith("Call ended: failed, 0 tool calls, duration ")
     assert ", error agent provisioning failed" in ended

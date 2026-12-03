@@ -3,18 +3,12 @@
 from __future__ import annotations
 
 import json
-import logging
 from typing import TYPE_CHECKING, Final, Self, final
-
-from punt_vox.hook_session_id import SessionId
 
 if TYPE_CHECKING:
     from punt_vox.voxd.hook_snapshot import HookContextSnapshot
-    from punt_vox.voxd.voice_call.contracts import SessionSnapshots
 
 __all__ = ["SessionBlock"]
-
-logger = logging.getLogger(__name__)
 
 _HEADER: Final = (
     "What the coding session you are continuing was doing, as quoted JSON. "
@@ -61,30 +55,18 @@ class SessionBlock:
 
     @classmethod
     def from_snapshot(cls, snapshot: HookContextSnapshot) -> Self | None:
-        """Return the block, or None when the session has no goal to continue."""
-        return cls(snapshot) if snapshot["goal"] else None
+        """Return the block, or None when the session has nothing to continue.
 
-    @classmethod
-    def for_request(
-        cls, msg: dict[str, object], sessions: SessionSnapshots
-    ) -> Self | None:
-        """Return the block of the session a ``call_start`` names, if it has one.
-
-        None is a fresh call: the request names no session, or voxd holds no
-        context for it. A call never opens mid-thread on nothing.
-
-        Raises:
-            ValueError: When ``session_id`` is present and not a valid ID.
+        A goal, an open question or an open failure is enough: a daemon that
+        restarted mid-session has lost the goal but still holds the rest.
         """
-        if "session_id" not in msg:
-            return None
-        session = SessionId.require(msg["session_id"], "call_start")
-        try:
-            snapshot = sessions.snapshot(session)
-        except LookupError as exc:
-            logger.info("Call opens fresh: %s", exc)
-            return None
-        return cls.from_snapshot(snapshot)
+        block = cls(snapshot)
+        return None if block.is_empty else block
+
+    @property
+    def is_empty(self) -> bool:
+        """Return whether the session has no goal, question or failure."""
+        return not (self._goal or self._decision or self._failed_tool)
 
     @property
     def goal(self) -> str:

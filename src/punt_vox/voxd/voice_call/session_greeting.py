@@ -38,8 +38,7 @@ class SessionGreeting:
         if self._topic is not None:
             notes = self._sentence(self._topic, _GOAL_CHARS)
             return f"Picking this back up: I have the notes on {notes}"
-        thread = self._sentence(self._session.goal, _GOAL_CHARS)
-        parts = [f"Picking this back up: {thread}"]
+        parts = [self._thread()]
         if self._session.decision:
             question = self._sentence(self._session.decision, _QUESTION_CHARS)
             parts.append(f"I am waiting on you: {question}")
@@ -49,10 +48,19 @@ class SessionGreeting:
             parts.append("What would you like to do?")
         return " ".join(parts)
 
+    def _thread(self) -> str:
+        if not self._session.goal:  # Restarted mid-session: only what is open.
+            return "Picking this back up."
+        return (
+            f"Picking this back up: {self._sentence(self._session.goal, _GOAL_CHARS)}"
+        )
+
     @staticmethod
     def _sentence(text: str, chars: int) -> str:
         """Return ``text`` as one clipped line that ends in a full stop or ellipsis."""
-        line = " ".join(text.split()).rstrip(".!?:;, ")
+        line = " ".join(text.split())
+        ending = "?" if line.endswith("?") else "."
+        line = line.rstrip(".!?:;, ")
         if len(line) <= chars:
-            return f"{line}."
+            return f"{line}{ending}"
         return line[:chars].rsplit(" ", 1)[0].rstrip(".!?:;, ") + "…"

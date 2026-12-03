@@ -98,6 +98,11 @@ after you hang up and use their harness's existing permissions.
    read this call's handoff later.
 
 5. Tell the human the call is starting, then end your turn. Do not poll.
+   The command prints a `context:` line once voxd accepts the start. `context:
+   this session` means the call knows this session's thread. `context: none
+   (...)` means it does not: if you placed the call without a brief, run
+   `/call stop`, write a full brief (topic, questions and the background the
+   call needs in the topic and questions) and place the call again.
 
 6. **When the background command exits**, its output ends with the call's
    transcript (`user:` / `agent:` lines), one `tool:` line per tool the agent
