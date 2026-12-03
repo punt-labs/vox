@@ -80,7 +80,6 @@ first sentence. A tool for mid-call lookups is out of scope for this change.
 
 | Field | Source | Notes |
 |---|---|---|
-| Summary | the brief's `background`, written by the session | optional; the distilled whole conversation, which no verbatim window can cover |
 | Recent exchanges | new rolling window of the last N prompt and reply pairs | N is a named constant, default 10, set through a vox setting; prompt clipped to 600 characters, reply to 1,000 |
 | Goal | latest nonempty prompt | already stored |
 | Open decision | new: the question and options of an `AskUserQuestion` call, plus the existing permission and idle notices | sent with the last assistant message, which holds a plain-text question |
@@ -117,13 +116,19 @@ the worker policy, silence handling and the end-of-call rule are shared.
 
 ### 6. What the brief becomes
 
-The brief keeps all three fields. `topic` and `questions` (with ids and
-options) are the return path, and the handoff answers come back against those
-ids. `background` becomes the session's summary of the whole conversation and
-is optional: hooks supply the last 10 exchanges verbatim, and only the session
-can distill what came before them. The handoff wire format is unchanged. A call
-with no brief is still allowed, still has no handoff, and in a session call
-still gets the hook block.
+The call must start fast, so no step on the default path waits on a model.
+A session summary written by the session's model would add seconds before
+the call starts, and a slow start is how a feature goes unused. History older
+than the window is covered by a larger N, which costs nothing, not by a
+generated summary.
+
+The brief keeps `topic` and `questions` (with ids and options): they are the
+return path, and the handoff answers come back against those ids. It loses
+`background`, which the hook context replaces. The session writes a brief only
+when it already has open questions for the person. With none, `/vox:call`
+places the call at once with no brief, no handoff, and the hook block. The
+handoff wire format is unchanged. The `background` field is deleted in the same
+change, with no compatibility handling.
 
 ### 7. Failure cases
 
@@ -139,8 +144,8 @@ still gets the hook block.
 ### 8. A bare `/vox:call` places the call
 
 The person types only `/vox:call`, and the call starts. The command asks
-nothing. The session writes the summary and questions without being asked, and
-the hook context is automatic. Calls assume a headset, so no audio declaration
+nothing and waits on no model. The hook context is automatic, and the session
+writes questions only when it already has some. Calls assume a headset, so no audio declaration
 is typed or asked for. `--aec`, `--script` and `--no-brief` remain optional
 overrides for a single call. Whether the audio path can be detected, so that
 speakers without echo cancellation are handled without a question, is
@@ -161,10 +166,10 @@ investigated in the first code step; until it is, the call does not ask.
 3. voxd builds the context block from the store at call start, and renders it
    into the prompt with its own budget.
 4. A session-mode opening and persona text. The fresh-call text stays.
-5. `plugin/commands/call.md` places the call from a bare `/vox:call`, with no
-   question and no required flag. It also tells the session that `background` is now its
-   summary of the whole conversation, and that the recent turns come from
-   hooks, so it is not repeated there.
+5. `plugin/commands/call.md` places the call from a bare `/vox:call` at once,
+   with no question, no required flag and no model step. It writes a brief
+   only when the session has open questions, and the brief has no
+   `background`. `CallBrief` drops the field.
 6. The gap over-count is reproduced by a failing test, then fixed.
 
 ## Proof
@@ -181,7 +186,7 @@ investigated in the first code step; until it is, the call does not ask.
 
 ## For ratification
 
-1. `background` stays as the session's optional summary of the conversation
-   before the window (decision 6).
+1. `background` is deleted and no model step runs on the default path, so the
+   call starts at once (decision 6).
 2. The window size N is a constant, default 10, configurable (decision 4),
    subject to the provider prompt limit the first code step measures.
