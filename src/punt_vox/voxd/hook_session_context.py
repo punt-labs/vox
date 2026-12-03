@@ -8,6 +8,7 @@ from punt_vox.voxd.hook_context_projection import HOOK_TOOL_EVENTS, HookText
 from punt_vox.voxd.hook_decisions import HookDecisions
 from punt_vox.voxd.hook_gaps import HookGaps
 from punt_vox.voxd.hook_input_history import HookInputHistory
+from punt_vox.voxd.hook_slash_command import SlashCommand
 from punt_vox.voxd.hook_snapshot import CheckpointOrdering
 from punt_vox.voxd.hook_tool_history import HookToolHistory
 
@@ -78,10 +79,7 @@ class SessionContext:
             case "SessionStart":
                 self._started = True
             case "UserPromptSubmit":
-                self._prompt_seq = max(self._prompt_seq, sequence)
-                self._goal = self._newest(
-                    self._goal, sequence, HookText.clip(payload.get("prompt"))
-                )
+                self._prompt(sequence, payload)
             case "Stop":
                 text = HookText.clip(payload.get("last_assistant_message"))
                 self._assistant = self._newest(self._assistant, sequence, text)
@@ -89,6 +87,12 @@ class SessionContext:
                 self._tools.ingest(sequence, event, payload)
             case _:
                 pass
+
+    def _prompt(self, sequence: int, payload: dict[str, object]) -> None:
+        self._prompt_seq = max(self._prompt_seq, sequence)
+        text = HookText.clip(payload.get("prompt"))
+        if not SlashCommand.is_typed(text):
+            self._goal = self._newest(self._goal, sequence, text)
 
     def _worker_event(
         self, sequence: int, event: str, payload: dict[str, object], *, at: float
