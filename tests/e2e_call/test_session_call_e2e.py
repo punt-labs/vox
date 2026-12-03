@@ -51,7 +51,7 @@ def _store_the_session() -> None:
 
 def _initiation(
     env: dict[str, str], tmp_path: Path, session: str | None
-) -> dict[str, object]:
+) -> tuple[dict[str, object], str]:
     agent, rest, run = asyncio.run(
         _run_call(
             {**env, **({"CLAUDE_CODE_SESSION_ID": session} if session else {})},
@@ -67,13 +67,13 @@ def _initiation(
         "dict[str, dict[str, object]]",
         agent.initiation["conversation_config_override"],
     )
-    return override["agent"]
+    return override["agent"], run.result.stdout + run.result.stderr
 
 
 def test_a_session_call_sends_the_block_and_opens_without_the_greeting(
     tmp_path: Path, voxd_env: dict[str, str]
 ) -> None:
-    agent = _initiation(voxd_env, tmp_path, _SESSION)
+    agent, report = _initiation(voxd_env, tmp_path, _SESSION)
     prompt = cast("dict[str, str]", agent["prompt"])["prompt"]
     first = str(agent["first_message"])
     assert _GOAL in prompt
@@ -82,14 +82,18 @@ def test_a_session_call_sends_the_block_and_opens_without_the_greeting(
     assert prompt.startswith("You are the coding session")
     assert "Hi, it's Vox" not in first
     assert _GOAL in first
+    assert "context: this session" in report.splitlines()
 
 
 def test_a_call_with_the_variable_unset_keeps_the_greeting_and_the_persona(
     tmp_path: Path, voxd_env: dict[str, str]
 ) -> None:
-    agent = _initiation(voxd_env, tmp_path, None)
+    agent, report = _initiation(voxd_env, tmp_path, None)
     prompt = cast("dict[str, str]", agent["prompt"])["prompt"]
     first = str(agent["first_message"])
     assert _GOAL not in prompt
     assert prompt.startswith("You are Vox")
     assert first.startswith("Hi, it's Vox")
+    assert (
+        "context: none (the call was not placed from a session)" in report.splitlines()
+    )
