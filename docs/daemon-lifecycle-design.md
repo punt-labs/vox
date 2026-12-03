@@ -518,7 +518,7 @@ Known residuals, accepted:
   asks the service manager. The confirmed stop is `DaemonLifecycle.stop()`.
   `ServiceInstaller.is_running()` becomes `ServiceBackend.is_active()`.
 
-OO-ratchet effect, measured against the baselines in `.oo-baseline.json` on
+OO-ratchet effect, measured against the baselines in `.punt-labs/oo-ratchet/oo-baseline.json` on
 this branch:
 
 | File | Metric | Baseline | Expected |
@@ -532,7 +532,7 @@ this branch:
 `systemd.py`, `launchd.py` and `health.py` grow by real feature code
 (`PrivilegedRun`, `installed_bind`, `pid()`). If a rebaseline is needed, it
 covers only those `module_size` entries, each with its reason.
-`.oo-coupling-baseline.json` is checked in the same commit.
+`.punt-labs/oo-ratchet/coupling-baseline.json` is checked in the same commit.
 
 There is no migration, compatibility or shim element. `stop_daemon`, the
 `ensure_port_free`/`is_running` wrappers in `service/__init__`,
@@ -623,7 +623,7 @@ Change:
   `tests/test_service_health.py`, `tests/test_service_health_verify.py`,
   `tests/test_service_installer.py`, and `tests/test_cli.py` (the restart
   tests around lines 2640–3020)
-- `.oo-baseline.json`, `.oo-audit.jsonl`, `.oo-coupling-baseline.json`
+- `.punt-labs/oo-ratchet/oo-baseline.json`, `.punt-labs/oo-ratchet/oo-audit.jsonl`, `.punt-labs/oo-ratchet/coupling-baseline.json`
 - `docs/testing/manual-tests.md` line 206: add `stop`/`start`
 
 Delete: `src/punt_vox/daemon_restarter.py`, `tests/test_daemon_restarter.py`.

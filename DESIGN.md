@@ -2845,8 +2845,8 @@ including `.git`) for an equivalent shallow full clone — a 22x file-count and
 Cone mode always materializes the files sitting in the *repo root*, so ~1.9 MB
 of the remaining 2.0 MB is root documents and root state, not the plugin. In
 this repo the largest contributors are the OO-ratchet artifacts
-(`.oo-audit.jsonl` 460 KB, `.oo-coupling-audit.jsonl` 176 KB,
-`.oo-baseline.json` 100 KB), `uv.lock` (272 KB), `prfaq.pdf` (220 KB),
+(`.punt-labs/oo-ratchet/oo-audit.jsonl` 460 KB, `.punt-labs/oo-ratchet/coupling-audit.jsonl` 176 KB,
+`.punt-labs/oo-ratchet/oo-baseline.json` 100 KB), `uv.lock` (272 KB), `prfaq.pdf` (220 KB),
 `CHANGELOG.md` (188 KB), and `DESIGN.md` (168 KB). Shrinking that remainder
 means moving root files into a subdirectory; this decision does not attempt it.
 

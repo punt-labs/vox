@@ -689,7 +689,7 @@ Derived by following the callers of the code that changes (`grep` over
 - Docs, outside this design mission's write set but part of the code PR:
   `DESIGN.md` (DES-077), `README.md` (the `/call` and `vox call` tables),
   `CHANGELOG.md`.
-- `.oo-baseline.json`: the OO ratchet needs a genuine improvement on each
+- `.punt-labs/oo-ratchet/oo-baseline.json`: the OO ratchet needs a genuine improvement on each
   touched file, per `CLAUDE.md`.
 
 ## Decisions for Jim

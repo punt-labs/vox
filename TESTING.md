@@ -318,7 +318,7 @@ the verdict to its job summary, even after another gate fails, without gating.
 The layer map in `pyproject.toml` separates entry wiring, concrete adapters,
 application orchestration and domain models; findings remain advisory.
 
-The dev dependency `punt-oo-ratchet==0.4.0` supplies all three gates through
+The dev dependency `punt-oo-ratchet==0.9.0` supplies all three gates through
 `oo-ratchet {oo,coupling,suppressions}`. Their implementation tests live in
 [`python-oo-ratchet`](https://github.com/punt-labs/python-oo-ratchet), not in
 this repository. Run `make check-oo check-coupling check-suppressions` to
