@@ -7,6 +7,8 @@ import logging
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Final, NamedTuple, Self, final
 
+from punt_vox.voxd.voice_call.brief_screen import BriefScreen
+
 if TYPE_CHECKING:
     from punt_vox.voxd.hook_snapshot import HookContextSnapshot
 
@@ -66,11 +68,16 @@ class _Notes:
         """Take the fields of ``snapshot`` the agent speaks from."""
         failure = snapshot["open_failure"]
         pending = snapshot["pending_decision"]
+        # A failure's message can echo a credential the hook did not redact.
+        # Withhold it from the provider; the tool name stays.
+        message = "" if failure is None else failure["result"]
+        if BriefScreen.kind(message) is not None:
+            message = ""
         return cls(
             goal=snapshot["goal"] or "",
             reply=snapshot["last_assistant_message"] or "",
             failed_tool="" if failure is None else failure["tool"][:_TOOL_CHARS],
-            failure="" if failure is None else failure["result"],
+            failure=message,
             running=(snapshot["in_flight_tool"] or "")[:_TOOL_CHARS],
             files=tuple(snapshot["active_files"]),
             decision="" if pending is None else pending["message"],

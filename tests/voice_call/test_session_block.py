@@ -114,6 +114,16 @@ def test_the_pending_decision_is_never_dropped_before_the_reply() -> None:
             assert "last_assistant_message" not in body, chars
 
 
+def test_a_failure_message_that_holds_a_credential_is_withheld() -> None:
+    key = "sk-" + "a1B2c3D4e5F6g7H8i9J0k1L2"
+    block = _block(
+        open_failure={"relay_seq": 1, "tool": "Bash", "result": f"auth failed: {key}"}
+    )
+    failure = cast("dict[str, str]", _body(block)["open_failure"])
+    assert failure == {"tool": "Bash"}
+    assert key not in block.render()
+
+
 def test_the_failure_message_is_clipped_to_300_characters() -> None:
     block = _block(open_failure={"relay_seq": 1, "tool": "Bash", "result": "e" * 900})
     failure = cast("dict[str, str]", _body(block)["open_failure"])
