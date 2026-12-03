@@ -23,6 +23,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Upgrade the quality-gate dev dependency to `punt-oo-ratchet==0.9.1`, which requires openai 3.62 or newer. The
+  gates now exit 2 when they cannot read all of their input (an unparseable
+  or unreadable module, an unlistable directory) instead of scoring what they
+  could read. A scoped `--rebaseline` that would drop rows for other files is
+  refused, `--rebaseline` requires `--reason` once a baseline exists, and a
+  baseline is written atomically with its audit line.
+
 - `vox call teardown` waits for the whole tool catalog, which now holds
   `note_handoff`, instead of a count written into the code. (PL-1779)
 
