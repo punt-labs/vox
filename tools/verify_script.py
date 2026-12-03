@@ -51,6 +51,10 @@ HANDOFF_TOPIC: Final = "the harbor ferry timetable"
 HANDOFF_QUESTION: Final = "ferry"
 # In the brief's background only, so it must appear nowhere the call records.
 HANDOFF_MARKER: Final = "verify-marker-7f3a2c"
+# The opener names the topic and asks nothing, so the caller acknowledges it and
+# gives the agent time to say its question aloud before answering.
+_HANDOFF_ACK_TURN: Final = "Okay, go ahead."
+_QUESTION_PAUSE_S: Final = 15
 _HANDOFF_ANSWER_TURN: Final = "The second one."
 _HANDOFF_GOODBYE_TURN: Final = "No, that is all. Goodbye."
 
@@ -101,9 +105,10 @@ class Scenario:
 
     @classmethod
     def complete(cls) -> Scenario:
-        """Answer the one question, hear the recap, and say goodbye."""
+        """Acknowledge, answer the one question, hear the recap, say goodbye."""
         plan = [
             Turn("", _LEAD_IN_S),
+            Turn(_HANDOFF_ACK_TURN, _QUESTION_PAUSE_S),
             Turn(_HANDOFF_ANSWER_TURN, 25),
             Turn(_HANDOFF_GOODBYE_TURN, 20),
         ]

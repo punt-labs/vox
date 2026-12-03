@@ -554,7 +554,8 @@ second `Judge` set so the existing checks are untouched:
 
 1. *Complete.* A brief with one question and two options, and a made-up topic
    that does not appear in the role text ("the harbor ferry timetable").
-   The scripted caller answers "the second one", hears the agent's one recap,
+   The scripted caller says "okay, go ahead", waits 15 s for the question,
+   answers "the second one", hears the agent's one recap,
    and says goodbye. The judge requires: the agent's opener or first reply names the topic (proof that the
    brief reached the agent); a `note_handoff` call; `handoff: complete`; the
    answer line with `choice` B; no `start_worker` call; `ended by agent`.

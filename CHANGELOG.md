@@ -95,6 +95,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `make verify-call`'s completed briefed call no longer answers before the
+  question is asked: the scripted caller acknowledges the opener, waits for the
+  question, then answers. (PL-1779)
+
 - The auto-vibe reminder no longer fires, and its cadence counter is no longer
   written to `vox.local.md`, while notifications or speech are off. Muting now
   silences the every-fifth-prompt "Vibe check" context as well as speech.

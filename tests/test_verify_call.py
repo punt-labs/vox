@@ -1621,8 +1621,23 @@ def test_a_partial_handoff_that_says_complete_fails() -> None:
 def test_the_complete_scenario_answers_confirms_and_says_goodbye() -> None:
     scenario = verify_script.Scenario.complete()
     spoken = [t.text for t in scenario.plan if t.text]
-    assert spoken == ["The second one.", "No, that is all. Goodbye."]
+    assert spoken == ["Okay, go ahead.", "The second one.", "No, that is all. Goodbye."]
     assert scenario.plan[0].text == ""  # The lead-in: the greeting plays whole.
+
+
+def test_the_complete_scenario_waits_for_the_question_before_answering() -> None:
+    plan = verify_script.Scenario.complete().plan
+    assert [(t.text, t.pause_s) for t in plan] == [
+        ("", 6),
+        ("Okay, go ahead.", 15),
+        ("The second one.", 25),
+        ("No, that is all. Goodbye.", 20),
+    ]
+
+
+def test_the_complete_scenario_is_cut_off_after_its_pauses_and_the_drain() -> None:
+    plan = verify_script.Scenario.complete().plan
+    assert verify_script.plan_timeout_s(plan, 0.0) == 15 + 25 + 20 + 45
 
 
 def test_the_partial_scenario_says_nothing() -> None:
