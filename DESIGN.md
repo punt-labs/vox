@@ -4208,8 +4208,9 @@ call ends with a raw transcript.
 ## DES-078: A Call Placed From a Session Continues That Session
 
 **Status:** first slice built (2026-12-03, PL-1779, mission `m-2026-12-03-001`).
-Extends DES-077. The full design is `docs/voice-call-session-continuity.md` on
-branch `design/session-call-continuity`; this slice is the session ID, the
+Extends DES-077. The full design is
+[`docs/voice-call-session-continuity.md`](docs/voice-call-session-continuity.md);
+this slice is the session ID, the
 context block and the two call modes. The N-exchange window, `AskUserQuestion`
 capture, the gap-count fix and removing `background` from the brief are later
 slices.
