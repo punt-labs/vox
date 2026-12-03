@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from punt_vox.voxd.voice_call.session_block import SessionBlock
 from punt_vox.voxd.voice_call.session_greeting import SessionGreeting
 
@@ -73,3 +75,44 @@ def test_a_goalless_session_with_a_question_asks_it_and_keeps_its_question_mark(
         },
     )
     assert spoken == "Picking this back up. I am waiting on you: Which backoff?"
+
+
+@pytest.mark.parametrize("unbroken", ["https://example.test/" + "a" * 300, "x" * 300])
+def test_a_long_unbroken_goal_keeps_a_character_clipped_prefix(unbroken: str) -> None:
+    spoken = _spoken(goal=unbroken)
+    assert f"Picking this back up: {unbroken[:140]}…" in spoken
+
+
+@pytest.mark.parametrize("unbroken", ["https://example.test/" + "a" * 300, "x" * 300])
+def test_a_long_unbroken_question_keeps_a_character_clipped_prefix(
+    unbroken: str,
+) -> None:
+    spoken = _spoken(
+        pending_decision={
+            "notification_type": "idle_prompt",
+            "message": unbroken,
+            "seq": 1,
+        }
+    )
+    assert f"I am waiting on you: {unbroken[:160]}…" in spoken
+
+
+@pytest.mark.parametrize("lead", ["fix ", "... "])
+def test_an_early_space_never_reduces_a_long_goal_to_its_first_word(lead: str) -> None:
+    goal = lead + "https://example.test/" + "a" * 300
+    assert f"Picking this back up: {goal[:140]}…" in _spoken(goal=goal)
+
+
+@pytest.mark.parametrize("lead", ["see ", "... "])
+def test_an_early_space_never_reduces_a_long_question_to_its_first_word(
+    lead: str,
+) -> None:
+    message = lead + "https://example.test/" + "a" * 300
+    spoken = _spoken(
+        pending_decision={
+            "notification_type": "idle_prompt",
+            "message": message,
+            "seq": 1,
+        }
+    )
+    assert f"I am waiting on you: {message[:160]}…" in spoken

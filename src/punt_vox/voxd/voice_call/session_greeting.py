@@ -63,4 +63,10 @@ class SessionGreeting:
         line = line.rstrip(".!?:;, ")
         if len(line) <= chars:
             return f"{line}{ending}"
-        return line[:chars].rsplit(" ", 1)[0].rstrip(".!?:;, ") + "…"
+        clipped = line[:chars]
+        whole_words = clipped.rsplit(" ", 1)[0].rstrip(".!?:;, ")
+        # A long URL or identifier leaves the last space near the start: cutting
+        # there would say nothing, so keep the character-clipped prefix.
+        if len(whole_words) < chars // 2:
+            return clipped.rstrip(".!?:;, ") + "…"
+        return whole_words + "…"

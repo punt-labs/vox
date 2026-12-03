@@ -68,20 +68,24 @@ class _Notes:
         """Take the fields of ``snapshot`` the agent speaks from."""
         failure = snapshot["open_failure"]
         pending = snapshot["pending_decision"]
-        # A failure's message can echo a credential the hook did not redact.
-        # Withhold it from the provider; the tool name stays.
-        message = "" if failure is None else failure["result"]
-        if BriefScreen.kind(message) is not None:
-            message = ""
         return cls(
             goal=snapshot["goal"] or "",
             reply=snapshot["last_assistant_message"] or "",
             failed_tool="" if failure is None else failure["tool"][:_TOOL_CHARS],
-            failure=message,
+            failure=cls._sendable("" if failure is None else failure["result"]),
             running=(snapshot["in_flight_tool"] or "")[:_TOOL_CHARS],
             files=tuple(snapshot["active_files"]),
             decision="" if pending is None else pending["message"],
         )
+
+    @staticmethod
+    def _sendable(message: str) -> str:
+        """Return a failure's message, or nothing when it looks like a credential.
+
+        A message can echo a credential the hook did not redact, so it is
+        withheld from the provider; the tool name still goes.
+        """
+        return "" if BriefScreen.kind(message) is not None else message
 
     def fitted(self, limit: int) -> Self:
         """Return the notes rendered within ``limit`` bytes, cut as little as needed."""
