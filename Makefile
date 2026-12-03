@@ -112,13 +112,13 @@ handoff-runtime-npm-cache:
 check-oo: ## OO ratchet — must improve over baseline, never regress
 	uv run oo-ratchet oo src/punt_vox/ --check $(OO_BASE)
 
-update-oo: ## Update OO baseline after improvements (stage .oo-baseline.json and .oo-audit.jsonl)
+update-oo: ## Update OO baseline after improvements (stage .punt-labs/oo-ratchet/oo-baseline.json and .punt-labs/oo-ratchet/oo-audit.jsonl)
 	uv run oo-ratchet oo src/punt_vox/ --update $(OO_BASE)
 
 check-coupling: ## Coupling ratchet — merge-base scoped, must not regress
 	uv run oo-ratchet coupling src/punt_vox/ --check $(COUPLING_BASE)
 
-update-coupling: ## Update coupling baseline (stage .oo-coupling-baseline.json and .oo-coupling-audit.jsonl)
+update-coupling: ## Update coupling baseline (stage .punt-labs/oo-ratchet/coupling-baseline.json and .punt-labs/oo-ratchet/coupling-audit.jsonl)
 	uv run oo-ratchet coupling src/punt_vox/ --update $(COUPLING_BASE)
 
 check-suppressions: ## Suppression ratchet — base-commit scoped, count must not increase

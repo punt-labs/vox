@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Upgrade the quality-gate dev dependency to `punt-oo-ratchet==0.9.0`. The
+- Upgrade the quality-gate dev dependency to `punt-oo-ratchet==0.9.1`, which requires openai 3.62 or newer. The
   gates now exit 2 when they cannot read all of their input (an unparseable
   or unreadable module, an unlistable directory) instead of scoring what they
   could read. A scoped `--rebaseline` that would drop rows for other files is
