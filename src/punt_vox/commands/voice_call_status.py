@@ -26,7 +26,7 @@ class _CallStatus(TypedDict, total=False):
     transcript: list[object]
     tool_calls: list[object]
     handoff: dict[str, object]  # Present only on a briefed call.
-    context: str
+    context: Required[str]  # Present on the status of any call that started.
 
 
 @final
