@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from punt_vox.voxd.voice_call.brief import CallBrief
 from punt_vox.voxd.voice_call.greeting import CallGreeting
 from punt_vox.voxd.voice_call.return_brief import ReturnBrief
 
@@ -62,3 +63,16 @@ def test_greeting_precedes_unchanged_away_updates(tmp_path: Path) -> None:
     assert options.first_message == (
         f"{CallGreeting(('/a/alpha', '/b/beta')).spoken()} {away}"
     )
+
+
+def test_a_briefed_call_opens_on_the_topic_and_its_prompt_carries_the_notes(
+    tmp_path: Path,
+) -> None:
+    brief = CallBrief.from_wire({"topic": "the importer database"})
+    options = ReturnBrief(tmp_path / "departure.json", brief=brief).options(
+        [], ("/repo",), ()
+    )
+
+    assert options.first_message is not None
+    assert "I have the notes on the importer database" in options.first_message
+    assert brief.render() in options.prompt

@@ -23,7 +23,7 @@ from punt_vox.voxd.workers.worktrees import WorkerWorktrees
 from .fakes import FakeWorkers, payload
 
 
-def test_catalog_names_the_boss_and_research_tools() -> None:
+def test_catalog_names_the_boss_research_and_note_tools() -> None:
     assert {tool.name for tool in BossTools.CATALOG} == {
         "start_worker",
         "steer_worker",
@@ -33,6 +33,7 @@ def test_catalog_names_the_boss_and_research_tools() -> None:
         "remain_silent",
         "search_web",
         "read_docs",
+        "note_handoff",
     }
 
 
@@ -335,10 +336,6 @@ async def test_list_stop_and_silence() -> None:
     tools = _tools(workers)
     listed, _ = await tools.answer("list_workers", {})
     assert [w["worker_id"] for w in json.loads(listed)] == ["abcd1234"]
-    held, _ = await tools.answer("stop_worker", {"worker_id": "abcd1234"})
-    # Listing put worker text in the conversation, so the stop waits for a yes.
-    tools.guard.gate.agent_spoke(json.loads(held)["voxd_readback"])
-    tools.guard.gate.heard("yes")
     stopped, _ = await tools.answer("stop_worker", {"worker_id": "abcd1234"})
     assert (json.loads(stopped)["state"], json.loads(stopped)["lifecycle"]) == (
         "finished",

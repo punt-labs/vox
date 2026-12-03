@@ -7,10 +7,15 @@ from dataclasses import dataclass
 from typing import Final
 
 __all__ = [
+    "HANDOFF_MARKER",
+    "HANDOFF_QUESTION",
+    "HANDOFF_TOPIC",
     "PCM_BYTES_PER_S",
     "WORKER_STATUS_TURN",
+    "Scenario",
     "Turn",
     "launch_timeout_s",
+    "plan_timeout_s",
     "script_plan",
 ]
 
@@ -34,13 +39,20 @@ _WORKER_START_TURN: Final = (
     "git status and report the result. It must not change any file."
 )
 WORKER_STATUS_TURN: Final = "Tell me what the worker is doing right now."
-_WORKER_GO_TURN: Final = (
-    "Yes."  # The gate accepts only a bare yes from its closed list.
-)
 _WORKER_STOP_TURN: Final = (
     "Please stop the git status worker you just started, not any older worker."
 )
-_WORKER_CONFIRM_TURN: Final = "Yes."
+
+
+# Voxd speaks the topic itself in the opener, so hearing it proves nothing about
+# the agent. The question id is a word in no prompt but the brief's: the agent
+# saying it in a later turn proves the brief arrived.
+HANDOFF_TOPIC: Final = "the harbor ferry timetable"
+HANDOFF_QUESTION: Final = "ferry"
+# In the brief's background only, so it must appear nowhere the call records.
+HANDOFF_MARKER: Final = "verify-marker-7f3a2c"
+_HANDOFF_ANSWER_TURN: Final = "The second one."
+_HANDOFF_GOODBYE_TURN: Final = "No, that is all. Goodbye."
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,11 +69,9 @@ def script_plan(*, search: bool) -> list[Turn]:
     if search:
         plan.append(Turn(_SEARCH_TURN, 30))
     plan += [
-        Turn(_WORKER_START_TURN, 25),
-        Turn(_WORKER_GO_TURN, 50),
+        Turn(_WORKER_START_TURN, 75),
         Turn(WORKER_STATUS_TURN, 40),
-        Turn(_WORKER_STOP_TURN, 30),
-        Turn(_WORKER_CONFIRM_TURN, 25),
+        Turn(_WORKER_STOP_TURN, 55),
         Turn(_SILENCE_TURN, 40),
     ]
     return plan
@@ -73,5 +83,51 @@ def launch_timeout_s(*, search: bool, audio_s: float) -> int:
     ``audio_s`` is how long the generated turns play; the pacer plays each
     turn's audio and then waits its pause.
     """
-    pauses = sum(turn.pause_s for turn in script_plan(search=search) if turn.text)
-    return math.ceil(audio_s + pauses + _DRAIN_S)
+    return plan_timeout_s(script_plan(search=search), audio_s)
+
+
+def plan_timeout_s(plan: list[Turn], audio_s: float) -> int:
+    """Return when ``vox call`` is cut off for *plan*: audio, pauses, a short drain."""
+    return math.ceil(audio_s + sum(t.pause_s for t in plan if t.text) + _DRAIN_S)
+
+
+@dataclass(frozen=True, slots=True)
+class Scenario:
+    """A scripted call to place: its caller's turns and the brief it carries."""
+
+    name: str
+    plan: list[Turn]
+    brief: dict[str, object] | None  # None: a call with no brief.
+
+    @classmethod
+    def complete(cls) -> Scenario:
+        """Answer the one question, hear the recap, and say goodbye."""
+        plan = [
+            Turn("", _LEAD_IN_S),
+            Turn(_HANDOFF_ANSWER_TURN, 25),
+            Turn(_HANDOFF_GOODBYE_TURN, 20),
+        ]
+        return cls("complete", plan, handoff_brief())
+
+    @classmethod
+    def partial(cls) -> Scenario:
+        """Answer nothing: the script ends after its lead-in and the call is cut."""
+        return cls("partial", [Turn("", _LEAD_IN_S)], handoff_brief())
+
+
+def handoff_brief() -> dict[str, object]:
+    """Return the brief of the handoff scenarios: one question, two options."""
+    return {
+        "topic": HANDOFF_TOPIC,
+        "background": f"We are checking a timetable. {HANDOFF_MARKER}",
+        "questions": [
+            {
+                "id": HANDOFF_QUESTION,
+                "ask": "Which ferry should the timetable list first?",
+                "options": [
+                    {"id": "A", "text": "The morning ferry"},
+                    {"id": "B", "text": "The evening ferry"},
+                ],
+            }
+        ],
+    }

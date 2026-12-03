@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import os
 import platform
+import subprocess
 import time
 from typing import Self, final
 
 from punt_vox.voxd.workers.darwin_process_table import DarwinProcessTable
 from punt_vox.voxd.workers.startup_probes import StartupProbes
+
+# Seconds between process-table scans while a member of the group is still live.
+_RESCAN_PAUSE = 0.1
 
 
 @final
@@ -40,13 +44,41 @@ class PaneProcessGroup:
         except ProcessLookupError:
             return True
         except PermissionError:
-            # Darwin also returns EPERM for groups made up only of zombies.
-            remaining = deadline - time.monotonic()
-            if (
-                platform.system() != "Darwin"
-                or remaining <= 0
-                or DarwinProcessTable.has_live_members(self._group, remaining)
-            ):
+            # Darwin also returns EPERM for groups made up only of zombies, and
+            # for a group part way through exiting. A live member is therefore
+            # not an error: report "not yet" and let the caller's deadline end
+            # the wait, so a slow exit says so instead of leaking the errno.
+            if platform.system() != "Darwin":
                 raise
-            return True
+            return self._darwin_exited(deadline)
         return False
+
+    def _darwin_exited(self, deadline: float) -> bool:
+        """Report whether the process table shows no live member of the group."""
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        try:
+            live = DarwinProcessTable.has_live_members(self._group, remaining)
+        except subprocess.TimeoutExpired:
+            # The scan's timeout is the budget left, so it expires at the
+            # deadline: the budget running out, not a failed scan. A scan that
+            # fails earlier still propagates.
+            if time.monotonic() < deadline:
+                raise
+            return False
+        if live:
+            self._pause_before_rescan(deadline)
+        return not live
+
+    @staticmethod
+    def _pause_before_rescan(deadline: float) -> None:
+        """Sleep between scans, never past the deadline.
+
+        The scan itself took time, so the budget is measured again here, not
+        before the scan. A full process-table listing is not worth repeating
+        every 10 ms.
+        """
+        budget = deadline - time.monotonic()
+        if budget > 0:
+            time.sleep(min(_RESCAN_PAUSE, budget))

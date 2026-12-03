@@ -27,11 +27,13 @@ from conversation_mode._mic_fakes import (
     fake_sounddevice,
 )
 
-from punt_vox.voxd.voice_agent.events import Metadata
+from punt_vox.voxd.voice_agent.events import AgentToolResponse, Metadata
 from punt_vox.voxd.voice_agent.fault import ConvAIError
 from punt_vox.voxd.voice_agent.session import Conversation
 from punt_vox.voxd.voice_call.agent_operations import AgentOperations
 from punt_vox.voxd.voice_call.call_trace import CallTrace
+from punt_vox.voxd.voice_call.handoff import Handoff
+from punt_vox.voxd.voice_call.inputs import ScriptInput
 from punt_vox.voxd.voice_call.launcher import CallLauncher
 from punt_vox.voxd.voice_call.progress import ProgressEvents
 from punt_vox.voxd.voice_call.return_brief import ReturnBrief
@@ -49,6 +51,7 @@ if TYPE_CHECKING:
     from punt_vox.voxd.voice_agent.contracts import SessionOptions
     from punt_vox.voxd.voice_agent.trace import EventTrace
     from punt_vox.voxd.voice_call.call import Opener
+    from punt_vox.voxd.voice_call.call_outcome import CallOutcome
     from punt_vox.voxd.voice_call.contracts import ProjectAllowlist
 
 _LOG = "punt_vox.voxd.voice_call.call_log"
@@ -534,7 +537,7 @@ class TestTaskFailure:
             "Call task ended with RuntimeError: hold music player is not installed "
             "at <path>"
         )
-        assert lines == [("punt_vox.voxd.voice_call.launcher", ended)]
+        assert lines == [("punt_vox.voxd.voice_call.call_task", ended)]
 
     async def test_a_failed_task_nobody_awaits_never_reports_an_unretrieved_exception(
         self, tmp_path: Path
@@ -751,7 +754,7 @@ class TestDepartureNotSaved:
         caplog: pytest.LogCaptureFixture,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        caplog.set_level(logging.WARNING, logger="punt_vox.voxd.voice_call.launcher")
+        caplog.set_level(logging.WARNING, logger="punt_vox.voxd.voice_call.call_task")
 
         def refuse(_brief: ReturnBrief, _reported: dict[str, int]) -> None:
             raise PermissionError(
@@ -769,7 +772,7 @@ class TestDepartureNotSaved:
         (line,) = [
             r.message
             for r in caplog.records
-            if r.name == "punt_vox.voxd.voice_call.launcher"
+            if r.name == "punt_vox.voxd.voice_call.call_task"
         ]
         assert "/Users" not in line
         assert line == (
@@ -872,3 +875,200 @@ class TestCancelBeforeFirstStep:
         await active.cancel()
         (trace,) = reserved
         assert trace.stream.closed
+
+
+class TestBriefRefusal:
+    async def test_a_malformed_brief_is_refused_before_any_work(
+        self, tmp_path: Path
+    ) -> None:
+        connector = _Connector()
+        launcher = _launcher(tmp_path, connector=connector)
+        msg: dict[str, object] = {
+            "type": "call_start",
+            "script": _script(tmp_path),
+            "brief": {"topic": "t", "questions": [{"id": "db"}]},
+        }
+        with pytest.raises(ValueError, match='brief: question "db" has no ask'):
+            await launcher.launch(uuid4(), msg)
+        assert connector.connections == []
+        assert [p.name for p in tmp_path.iterdir() if p.name != "turn.pcm"] == []
+
+    async def test_a_token_in_the_brief_is_refused_without_echoing_it(
+        self, tmp_path: Path
+    ) -> None:
+        secret = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2"
+        msg: dict[str, object] = {
+            "type": "call_start",
+            "script": _script(tmp_path),
+            "brief": {"topic": f"use {secret}"},
+        }
+        with pytest.raises(ValueError) as failure:
+            await _launcher(tmp_path).launch(uuid4(), msg)
+        assert secret not in str(failure.value)
+
+
+class TestHandoffSeal:
+    async def test_a_task_cancelled_before_it_ran_is_sealed_partial_with_no_notes(
+        self, tmp_path: Path
+    ) -> None:
+        launcher = _launcher(tmp_path, connector=_Connector(), opener=_Opener())
+        msg: dict[str, object] = {
+            "type": "call_start",
+            "script": _script(tmp_path),
+            "brief": {"topic": "the importer database"},
+        }
+        active = await launcher.launch(uuid4(), msg)
+        await active.cancel()  # Before the task's first step.
+        handoff = cast("dict[str, object]", active.status()["handoff"])
+        assert handoff["status"] == "partial"
+        assert handoff["answers"] == []
+
+    @pytest.mark.parametrize(
+        "end",
+        ["agent", "peer", "caller", "failure", "cancelled_during", "cancelled_before"],
+    )
+    async def test_a_settled_call_is_never_collecting(
+        self, tmp_path: Path, end: str
+    ) -> None:
+        opener = _EndingOpener(end)
+        launcher = _launcher(tmp_path, connector=_Connector(), opener=opener)
+        msg: dict[str, object] = {
+            "type": "call_start",
+            "script": _script(tmp_path),
+            "brief": {"topic": "the importer database"},
+        }
+        active = await launcher.launch(uuid4(), msg)
+        if end in {"caller", "cancelled_during"}:
+            await active.wait_connected(5)
+        if end != "cancelled_before":
+            await asyncio.sleep(0.05)
+        if end in {"caller", "cancelled_during", "cancelled_before"}:
+            await active.cancel()
+        while active.running:
+            await asyncio.sleep(0.01)
+        status = active.status()
+        assert status["state"] in {"ended", "failed"}
+        handoff = cast("dict[str, object]", status["handoff"])
+        assert handoff["status"] in {"complete", "partial"}
+
+    async def test_a_raising_input_close_still_seals_the_handoff(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def vanished() -> None:
+            raise OSError("device vanished")
+
+        monkeypatch.setattr(ScriptInput, "close", staticmethod(vanished))
+        launcher = _launcher(tmp_path, connector=_Connector(), opener=_Opener())
+        active = await launcher.launch(uuid4(), _briefed(tmp_path))
+        await active.wait_connected(5)
+        while active.running:
+            await asyncio.sleep(0.01)
+        handoff = cast("dict[str, object]", active.status()["handoff"])
+        assert handoff["status"] in {"complete", "partial"}
+
+    async def test_a_raising_input_close_still_seals_a_task_cancelled_before_it_ran(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def vanished() -> None:
+            raise OSError("device vanished")
+
+        monkeypatch.setattr(ScriptInput, "close", staticmethod(vanished))
+        launcher = _launcher(tmp_path, connector=_Connector(), opener=_Opener())
+        active = await launcher.launch(uuid4(), _briefed(tmp_path))
+        await active.cancel()
+        handoff = cast("dict[str, object]", active.status()["handoff"])
+        assert handoff["status"] == "partial"
+
+    async def test_a_seal_that_raises_leaves_the_original_error_and_a_partial_handoff(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        def broken(_handoff: Handoff, _outcome: object) -> None:
+            raise ValueError("secret-note-text exploded")
+
+        original = Handoff.seal
+        calls: list[object] = []
+
+        def flaky(handoff: Handoff, outcome: CallOutcome) -> None:
+            if not calls:
+                calls.append(outcome)
+                broken(handoff, outcome)
+            original(handoff, outcome)
+
+        monkeypatch.setattr(Handoff, "seal", flaky)
+        caplog.set_level(logging.WARNING)
+        launcher = _launcher(
+            tmp_path, connector=_Connector(), opener=_Opener(), hold_music=_Boom()
+        )
+        active = await launcher.launch(uuid4(), _briefed(tmp_path))
+        await asyncio.sleep(0.1)
+        await active.cancel()
+        status = active.status()
+        assert "boom" in str(status["error"])
+        handoff = cast("dict[str, object]", status["handoff"])
+        assert handoff["status"] == "partial"
+        assert "secret-note-text" not in caplog.text
+        assert "Call handoff could not be sealed" in caplog.text
+
+
+class _Boom:
+    """Hold music whose entry fails, so the task ends with an exception."""
+
+    def __call__(self) -> AbstractContextManager[None]:
+        return self
+
+    def __enter__(self) -> None:
+        raise RuntimeError("boom")
+
+    def __exit__(self, *exc_info: object) -> None:
+        return None
+
+
+def _briefed(tmp_path: Path) -> dict[str, object]:
+    return {
+        "type": "call_start",
+        "script": _script(tmp_path),
+        "brief": {"topic": "the importer database"},
+    }
+
+
+class _EndingOpener(_Opener):
+    """A peer that ends the call the way ``end`` names."""
+
+    def __init__(self, end: str) -> None:
+        super().__init__()
+        self._end = end
+
+    @asynccontextmanager
+    async def __call__(
+        self, url: str, options: SessionOptions, *, trace: EventTrace
+    ) -> AsyncGenerator[_HangUp]:
+        if self._end == "failure":
+            raise ConvAIError("the stream broke")
+        if self._end == "cancelled_during":
+            await asyncio.sleep(30)
+        peer = _AgentEnds() if self._end == "agent" else _HangUp()
+        if self._end in {"caller", "cancelled_before"}:
+            peer = _Silent()
+        yield peer
+
+
+class _AgentEnds(_HangUp):
+    def __init__(self) -> None:
+        super().__init__()
+        self._sent = False
+
+    async def receive(self) -> object:
+        await asyncio.sleep(0.01)
+        if self._sent:
+            raise EOFError
+        self._sent = True
+        return AgentToolResponse("end_1", False, "end_call", "system")
+
+
+class _Silent(_HangUp):
+    async def receive(self) -> object:
+        await asyncio.sleep(30)
+        raise EOFError

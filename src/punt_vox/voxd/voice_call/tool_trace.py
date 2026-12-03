@@ -44,13 +44,10 @@ class ToolTrace:
             CallLog.untraced(call.tool_name, exc)
 
     def _started(self, result: str) -> None:
-        """Trace which worker a start created; its task is the person's words.
-
-        A start held for a spoken yes answers with a status and created nothing.
-        """
+        """Trace which worker a start created; its task is the person's words."""
         started = self._object(result)
         worker_id = started.get("worker_id")
-        if "status" in started or not isinstance(worker_id, str):
+        if not isinstance(worker_id, str):
             return
         self._trace.record("note", "worker_started", {"worker_id": worker_id})
 
@@ -61,9 +58,9 @@ class ToolTrace:
         return cast("dict[str, object]", reply) if isinstance(reply, dict) else {}
 
     def _receipt(self, call: ClientToolCall, result: str) -> None:
-        """Trace a steer's receipt; a held request has none yet."""
+        """Trace a steer's receipt."""
         receipt = self._object(result)
-        if not receipt or "status" in receipt:
+        if not receipt:
             return
         if receipt.get("choice") in ("approve", "deny"):
             receipt["prompt_seq"] = call.parameters.get("prompt_seq")

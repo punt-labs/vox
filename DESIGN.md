@@ -4160,14 +4160,20 @@ call ends with a raw transcript.
    the last block of the `vox call` output; `vox call handoff --call-id <id>`
    recovers it if the session closed or compacted.
 6. **The raw brief and the rendered prompt are never persisted.** What the
-   agent speaks (topic, questions, options, read-backs) is in the transcript,
+   agent speaks (topic, questions, options, the closing recap) is in the transcript,
    the status reply, the session and ElevenLabs. Consent is notice, not prior
    authorization.
-7. **Every briefed call is tainted from its start.** Worker tools wait for a
-   spoken yes, and `decision` and `instruction` notes get a read-back and a
-   yes. The brief is written by a model session that may have read untrusted
-   text, so prompt wording alone is not a gate. `answer` notes are held too: a
-   note the person did not say must never be recorded.
+7. **The agent acts on the person's word.** Worker tools and handoff notes take
+   effect when the agent calls them, in a briefed call and in an unbriefed one;
+   there is no read-back and no spoken yes (Jim's ruling, 2026-12-02: the call
+   agent is like speech-to-text wired to his terminal, and the limits are the
+   permissions the worker runs with). The accepted risk: text that reaches the
+   call agent (a web page, a worker report) can make it start, steer or stop a
+   worker, or approve a worker's permission prompt, with no spoken yes from the
+   person. The field checks, the project allowlist
+   and the worker policy still refuse what they refuse. The person's one chance
+   to correct a note is the agent's closing recap, which a correction fixes
+   with `supersedes`.
 
 ### Operator rulings requested
 
@@ -4176,17 +4182,15 @@ call ends with a raw transcript.
 | Brief sent without a per-call "send this?" prompt (`--no-brief`, `/call stop` are the brakes) | yes |
 | Ctrl-C before the agent has ended the call (after it, `complete`) | `partial` |
 | Briefed calls start workers only when asked | yes |
-| Taint every briefed call (a spoken yes per answer, decision or instruction note) | yes |
+| The agent acts on the person's word (worker tools and notes take effect when called) | yes |
 
 ### Consequences for the implementation mission
 
 - The catalog gains a ninth tool, so `CallControl._TEARDOWN_S` must count
   `len(BossTools.CATALOG)`, and the next call after the change provisions one
   fresh agent through the existing replacement path.
-- `RequestGuard`, `ReadBack` and `ToolFields` each need a `note_handoff` case.
 - `seal_handoff()` must not raise inside a `finally`: it logs and seals partial.
-- A re-asked `note_handoff` takes the replay path and never re-enters `pending`;
-  a test pins it.
+- A re-asked `note_handoff` takes the replay path; a test pins it.
 - `vox call handoff` requires `--call-id`; there is no current-call or
   newest-file fallback, so one session never receives another's answers.
 - Unverified and recorded in the design: ElevenLabs conversation retention,
@@ -4200,4 +4204,3 @@ call ends with a raw transcript.
 | Dynamic variables, `contextual_update` or a second agent for the brief | The per-call prompt override already exists and carries it; the others add platform surface this design did not verify. |
 | Post-call extraction of the handoff from the transcript | Needs a model voxd does not have, or the platform's asynchronous analysis, which was not verified. |
 | A path instead of content on the command line | voxd can run on another machine. |
-| Trust the prompt wording instead of tainting | A poisoned brief can lead the agent to start a worker with no spoken yes. |

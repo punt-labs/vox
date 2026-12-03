@@ -35,8 +35,8 @@ canonical arguments; a durable key runs its operation at most once per call.
 
 A call started with a brief from a coding session also collects a
 handoff: the person's answers, decisions and instructions, noted while the
-call is live and sealed when it ends. The handoff section names nine more
-properties, H1 to H9, and leaves C1 to C12 as they are.
+call is live and sealed when it ends. The handoff section names eight more
+properties, H1 to H8, and leaves C1 to C12 as they are.
 
 The model names twelve call properties:
 
@@ -634,28 +634,20 @@ one recorded item (an answer, decision, instruction or open point).
 
 \begin{schema}{HandoffRecord}
   handoff : HANDOFF \\
-  tainted : ZBOOL \\
   asked, resolved : \power QUESTION \\
-  noted, pending, held : \power NOTE
+  noted, pending : \power NOTE
 \where
   resolved \subseteq asked \\
   pending \cap noted = \emptyset \\
-  held \subseteq pending \\
   handoff = noBrief \implies
-    (asked = \emptyset \land noted = \emptyset \land pending = \emptyset
-      \land held = \emptyset) \\
-  handoff \neq noBrief \implies tainted = ztrue
+    (asked = \emptyset \land noted = \emptyset \land pending = \emptyset)
 \end{schema}
 
 \texttt{resolved} holds the questions the person answered or deferred
 aloud; a question never discussed stays in \texttt{asked} alone and the
 daemon lists it as unresolved when it seals. \texttt{pending} holds notes
-the agent has sent that are not recorded yet: in flight, or held for the
-person's spoken yes. \texttt{tainted} is the call's provenance flag
-(untrusted text has reached the conversation). A briefed call is tainted
-from its start, because the brief is written by a model that may have read
-untrusted text; the last predicate says so. The flag is modeled only for
-briefed calls.
+the agent has sent that are not recorded yet: in flight. A note is recorded
+the moment the agent sends it, so nothing waits for the person.
 
 \begin{schema}{Briefed}
   Call \\
@@ -677,7 +669,7 @@ sealed is still \emph{collecting}, and the seal turns it partial. A terminal cal
 \texttt{settled = zfalse} between \texttt{End} and \texttt{SettleCall};
 the fourth predicate is why the seal comes first.
 
-The handoff adds nine properties:
+The handoff adds eight properties:
 
 \begin{enumerate}
   \item[H1] \emph{Starts as asked}: a call started with a brief begins
@@ -704,21 +696,16 @@ The handoff adds nine properties:
     note (C6).
   \item[H8] \emph{A sealed handoff stays}: nothing but the next
     \texttt{Start} changes a complete or partial handoff (C3).
-  \item[H9] \emph{Acting notes need a yes}: on a tainted call, a decision or
-    an instruction is recorded only after the person's spoken yes; every
-    briefed call is tainted, so this holds for the whole call.
 \end{enumerate}
 
 \begin{schema}{InitHandoff}
   HandoffRecord'
 \where
   handoff' = noBrief \\
-  tainted' = zfalse \\
   asked' = \emptyset \\
   resolved' = \emptyset \\
   noted' = \emptyset \\
   pending' = \emptyset \\
-  held' = \emptyset
 \end{schema}
 
 \begin{schema}{BeginHandoff}
@@ -726,24 +713,20 @@ The handoff adds nine properties:
   questions? : \power QUESTION
 \where
   handoff' = collecting \\
-  tainted' = ztrue \\
   asked' = questions? \\
   resolved' = \emptyset \\
   noted' = \emptyset \\
   pending' = \emptyset \\
-  held' = \emptyset
 \end{schema}
 
 \begin{schema}{BeginNoHandoff}
   \Delta HandoffRecord
 \where
   handoff' = noBrief \\
-  tainted' = zfalse \\
   asked' = \emptyset \\
   resolved' = \emptyset \\
   noted' = \emptyset \\
   pending' = \emptyset \\
-  held' = \emptyset
 \end{schema}
 
 \begin{schema}{ReceiveNote}
@@ -755,16 +738,14 @@ The handoff adds nine properties:
   handoff = collecting \\
   note? \notin noted \cup pending \\
   pending' = pending \cup \{ note? \} \\
-  held' = held \\
   noted' = noted \\
   asked' = asked \\
   resolved' = resolved \\
   handoff' = handoff \\
-  tainted' = tainted
 \end{schema}
 
 \texttt{ReceiveNote} is the daemon seeing the agent's \texttt{note\_handoff}
-call, before it is validated, gated or recorded. It happens in the call's
+call, before it is validated or recorded. It happens in the call's
 listener as the tool call arrives, so a note the agent sent is never lost to
 the cancellation that follows a hang-up: if the call ends before the note is
 recorded, it is still in \texttt{pending} when the handoff seals.
@@ -773,80 +754,23 @@ recorded, it is still in \texttt{pending} when the handoff seals.
   \Delta HandoffRecord \\
   Call \\
   note? : NOTE \\
-  answers? : \power QUESTION \\
-  acting?, confirmed? : ZBOOL
+  answers? : \power QUESTION
 \where
   call = live \\
   handoff = collecting \\
   note? \in pending \\
   answers? \subseteq asked \\
-  (acting? = ztrue \land tainted = ztrue) \implies
-    (confirmed? = ztrue \land note? \in held) \\
   noted' = noted \cup \{ note? \} \\
   pending' = pending \setminus \{ note? \} \\
-  held' = held \setminus \{ note? \} \\
   resolved' = resolved \cup answers? \\
   asked' = asked \\
-  handoff' = handoff \\
-  tainted' = tainted
+  handoff' = handoff
 \end{schema}
 
 \texttt{answers?} is the questions this note resolves: one for an answer
-or a deferral, none for a decision, an instruction or an open point.
-\texttt{acting?} marks an answer, a decision or an instruction, that is,
-every note the session will act on; \texttt{confirmed?} is the person's
-spoken yes to the daemon's read-back of it (H9). Only an open point is not
-acting. The daemon also checks an answer against the question and its offered
-options.
-
-\begin{schema}{HoldNote}
-  \Delta HandoffRecord \\
-  Call \\
-  note? : NOTE \\
-  acting? : ZBOOL
-\where
-  call = live \\
-  handoff = collecting \\
-  note? \in pending \setminus held \\
-  acting? = ztrue \land tainted = ztrue \\
-  held' = held \cup \{ note? \} \\
-  pending' = pending \\
-  noted' = noted \\
-  asked' = asked \\
-  resolved' = resolved \\
-  handoff' = handoff \\
-  tainted' = tainted
-\end{schema}
-
-\texttt{HoldNote} is the confirmation gate holding an acting note on a
-tainted call for the person's spoken yes: the note stays pending and is now
-also \texttt{held}. A note the gate has not seen, and an open point, is never
-held.
-
-\begin{schema}{DeclineNote}
-  \Delta HandoffRecord \\
-  Call \\
-  note? : NOTE
-\where
-  call = live \\
-  handoff = collecting \\
-  note? \in held \\
-  held' = held \setminus \{ note? \} \\
-  pending' = pending \setminus \{ note? \} \\
-  noted' = noted \\
-  asked' = asked \\
-  resolved' = resolved \\
-  handoff' = handoff \\
-  tainted' = tainted
-\end{schema}
-
-\texttt{DeclineNote} is the person saying no to a held note, or the
-confirmation gate dropping it. Only a held note can be declined, so a note
-still in flight, one the gate has not yet seen, is never discarded this way.
-The declined note leaves \texttt{pending} and is never recorded, so a
-replacement the person confirms is a new note and the declined one cannot
-make the handoff partial. A note still held when the call ends is not a
-decline: it stays pending and the handoff is partial (H6).
+or a deferral, none for a decision, an instruction or an open point. Every
+note is recorded the moment the agent sends it; the daemon checks an answer
+against the question and its offered options and refuses a mismatch.
 
 \begin{schema}{SealHandoff}
   \Delta HandoffRecord \\
@@ -858,8 +782,6 @@ decline: it stays pending and the handoff is partial (H6).
   resolved' = resolved \\
   noted' = noted \\
   pending' = pending \\
-  held' = held \\
-  tainted' = tainted \\
   (call = ended \land endedBy = byAgent \land asked \subseteq resolved
     \land pending = \emptyset) \implies handoff' = complete \\
   \lnot (call = ended \land endedBy = byAgent \land asked \subseteq resolved
@@ -886,8 +808,6 @@ start, receive or record a note, or seal.
   StartPlain \defs (Start \land BeginNoHandoff) \land \Delta Briefed \\
   ReceiveNoteB \defs (ReceiveNote \land \Xi Call) \land \Delta Briefed \\
   NoteDurable \defs (RunDurable \land NoteHandoff) \land \Delta Briefed \\
-  HoldNoteB \defs (HoldNote \land \Xi Call) \land \Delta Briefed \\
-  DeclineNoteB \defs (DeclineNote \land \Xi Call) \land \Delta Briefed \\
   ReplayNote \defs Replay \land \Xi HandoffRecord \\
   SealBriefed \defs SealHandoff \land \Delta Briefed \\
   ProvisionAgentB \defs ProvisionAgent \land \Xi HandoffRecord \land \Delta Briefed \\

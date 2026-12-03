@@ -46,6 +46,7 @@ class CallHandlers:
         "call_stop_scoped",
         "call_status",
         "call_teardown",
+        "call_handoff",
     )
 
     def __new__(cls, launcher: CallLauncher) -> Self:
@@ -93,6 +94,8 @@ class CallHandlers:
                         status = await self._stop(CallId.requested(msg))
                 case "call_teardown":
                     status = await self._teardown()
+                case "call_handoff":
+                    status = self._handoff(CallId.required(msg))
                 case _:
                     status = self._status()
         except (ValueError, OSError, ConvAIError) as exc:
@@ -102,6 +105,12 @@ class CallHandlers:
 
     def _status(self) -> dict[str, object]:
         return self._active.status() if self._active is not None else {"state": "idle"}
+
+    def _handoff(self, call_id: UUID) -> dict[str, object]:
+        """Return the handoff of ``call_id``: the live call's, else its file's."""
+        if self._active is not None and self._active.is_call(call_id):
+            return self._active.handoff()
+        return self._launcher.stored_handoff(call_id)
 
     def _require_idle(self) -> None:
         if self._active is not None and self._active.running:

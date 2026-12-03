@@ -8,11 +8,9 @@ import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
-from typing import Protocol
+from typing import Protocol, cast
 
 import pytest
-
-from punt_vox.voxd.voice_call.spoken_answer import SpokenAnswer
 
 _TOOLS = Path(__file__).resolve().parents[1] / "tools"
 
@@ -470,36 +468,28 @@ def test_worker_status_fails_when_the_trace_shows_no_worker_started() -> None:
     assert _worker_status(trace=bare) == "FAIL"
 
 
-def test_the_plan_confirms_the_start_before_asking_what_the_worker_is_doing() -> None:
+def test_the_plan_starts_the_worker_before_asking_what_it_is_doing() -> None:
     texts = [t.text for t in verify_script.script_plan(search=False)]
     start = next(i for i, t in enumerate(texts) if "start a coding worker" in t)
-    assert texts[start + 1] == "Yes."
     status = next(i for i, t in enumerate(texts) if "what the worker is doing" in t)
-    assert start + 1 < status
+    assert start + 1 == status
 
 
-def test_the_start_confirmation_pauses_long_enough_for_the_worker_to_launch() -> None:
+def test_the_start_pauses_long_enough_for_the_worker_to_launch() -> None:
     plan = verify_script.script_plan(search=False)
     start = next(i for i, t in enumerate(plan) if "start a coding worker" in t.text)
-    assert plan[start + 1].pause_s >= 45
+    assert plan[start].pause_s >= 45
 
 
-def test_the_stop_request_names_the_worker_it_started_then_confirms() -> None:
+def test_the_stop_request_names_the_worker_it_started() -> None:
     texts = [t.text for t in verify_script.script_plan(search=False)]
     stop = next(i for i, t in enumerate(texts) if "stop" in t and "worker" in t)
     assert "git status worker you just started" in texts[stop]
-    assert texts[stop + 1] == "Yes."
 
 
-def test_every_scripted_confirmation_is_a_yes_the_daemon_will_accept() -> None:
+def test_the_plan_has_no_bare_yes_turn() -> None:
     texts = [t.text for t in verify_script.script_plan(search=False)]
-    requests = [
-        i
-        for i, t in enumerate(texts)
-        if "start a coding worker" in t or "stop the" in t
-    ]
-    assert len(requests) == 2
-    assert [SpokenAnswer.of(texts[i + 1]) for i in requests] == ["yes", "yes"]
+    assert "Yes." not in texts
 
 
 def test_the_worker_task_is_read_only() -> None:
@@ -1427,7 +1417,7 @@ def test_a_stop_that_worked_is_said_and_one_that_failed_is_not() -> None:
 
 def test_a_lookup_and_reply_during_the_stop_turn_are_not_the_status_answer() -> None:
     # The status question (190) goes unanswered; the agent looks the worker up
-    # again at the stop request (410) and asks for stop confirmation (440).
+    # again at the stop request (410) and replies about it (440).
     trace: list[dict[str, object]] = [dict(r) for r in _TRACE if r["ms"] != 300]
     later: list[dict[str, object]] = [
         {
@@ -1497,3 +1487,276 @@ def test_an_unconfirmed_stop_is_not_called_a_failed_stop() -> None:
     assert status == "FAIL"
     assert "left a running; this run's stop could not be confirmed" in why
     assert "stopping it failed" not in why
+
+
+# --- the briefed-call scenarios: a complete and a partial handoff -------------
+
+_HANDOFF_COMPLETE = """\
+call ended by agent | 3 tool calls | agent: Goodbye.
+agent: Hi, it's Vox. I have the notes on the harbor ferry timetable.
+agent: Which ferry should the timetable list first?
+user: The second one.
+tool: note_handoff({}) -> ok
+agent: Got it.
+user: Yes.
+tool: note_handoff({}) -> ok
+agent: Goodbye.
+ended by agent
+trace: /tmp/call.jsonl
+handoff: complete
+handoff answer ferry [B] The evening ferry
+"""
+_HANDOFF_PARTIAL = """\
+call ended by caller | 0 tool calls | agent: Which ferry?
+agent: Hi, it's Vox. I have the notes on the harbor ferry timetable.
+ended by caller
+trace: /tmp/call.jsonl
+handoff: partial (the caller hung up before the agent closed the call)
+handoff unresolved ferry (not discussed): Which ferry should the timetable list first?
+"""
+
+
+def _handoff(
+    report: str,
+    kind: str,
+    trace: list[dict[str, object]] | None = None,
+) -> dict[str, str]:
+    judge = verify_judge.HandoffJudge(
+        report,
+        kind,
+        question=verify_script.HANDOFF_QUESTION,
+        marker=verify_script.HANDOFF_MARKER,
+        trace=[] if trace is None else trace,
+    )
+    return {v.name: v.status for v in judge.verdicts()}
+
+
+def test_a_complete_handoff_report_passes_every_expectation() -> None:
+    assert set(_handoff(_HANDOFF_COMPLETE, "complete").values()) == {"PASS"}
+
+
+def test_a_partial_handoff_report_passes_every_expectation() -> None:
+    verdicts = _handoff(_HANDOFF_PARTIAL, "partial")
+    assert set(verdicts.values()) == {"PASS"}
+    assert set(verdicts) == {"handoff partial", "unresolved", "ended"}
+
+
+@pytest.mark.parametrize(
+    ("break_it", "failed"),
+    [
+        (
+            (
+                "agent: Which ferry should the timetable list first?",
+                "agent: What would you like to talk about?",
+            ),
+            "topic",
+        ),
+        (("tool: note_handoff({}) -> ok", "tool: x({}) -> ok"), "note"),
+        (("handoff: complete", "handoff: partial (x)"), "handoff complete"),
+        (("[B]", "[A]"), "answer"),
+        (("ended by agent", "ended by caller"), "ended by agent"),
+        (("agent: Goodbye.\n", "tool: start_worker({}) -> ok\n"), "no worker"),
+    ],
+)
+def test_each_complete_handoff_expectation_fails_on_its_own_fault(
+    break_it: tuple[str, str], failed: str
+) -> None:
+    report = _HANDOFF_COMPLETE.replace(*break_it)
+    verdicts = _handoff(report, "complete")
+    assert verdicts[failed] == "FAIL", verdicts
+
+
+def test_the_openers_topic_alone_does_not_show_the_brief_reached_the_agent() -> None:
+    """Voxd speaks the opener itself, so only a later turn proves the agent has it."""
+    report = _HANDOFF_COMPLETE.replace(
+        "agent: Which ferry should the timetable list first?",
+        "agent: What would you like to talk about?",
+    )
+    assert "the harbor ferry timetable" in report
+    assert _handoff(report, "complete")["topic"] == "FAIL"
+
+
+def test_a_brief_found_in_the_trace_fails_the_complete_handoff() -> None:
+    leaked: list[dict[str, object]] = [
+        {"detail": {"text": f"x {verify_script.HANDOFF_MARKER} y"}}
+    ]
+    assert _handoff(_HANDOFF_COMPLETE, "complete", leaked)["brief not in trace"] == (
+        "FAIL"
+    )
+
+
+def test_a_missing_trace_cannot_prove_the_brief_stayed_out_of_it() -> None:
+    judge = verify_judge.HandoffJudge(
+        _HANDOFF_COMPLETE,
+        "complete",
+        question=verify_script.HANDOFF_QUESTION,
+        marker=verify_script.HANDOFF_MARKER,
+        trace=None,
+    )
+    assert {v.name: v.status for v in judge.verdicts()}["brief not in trace"] == "FAIL"
+
+
+def test_a_partial_handoff_that_says_complete_fails() -> None:
+    verdicts = _handoff(_HANDOFF_COMPLETE, "partial")
+    assert verdicts["handoff partial"] == "FAIL"
+    assert verdicts["unresolved"] == "FAIL"
+
+
+def test_the_complete_scenario_answers_confirms_and_says_goodbye() -> None:
+    scenario = verify_script.Scenario.complete()
+    spoken = [t.text for t in scenario.plan if t.text]
+    assert spoken == ["The second one.", "No, that is all. Goodbye."]
+    assert scenario.plan[0].text == ""  # The lead-in: the greeting plays whole.
+
+
+def test_the_partial_scenario_says_nothing() -> None:
+    assert [t.text for t in verify_script.Scenario.partial().plan if t.text] == []
+
+
+def test_the_brief_names_a_topic_the_role_text_does_not_hold() -> None:
+    brief = verify_script.handoff_brief()
+    assert brief["topic"] == "the harbor ferry timetable"
+    assert verify_script.HANDOFF_MARKER in str(brief["background"])
+    assert verify_script.HANDOFF_MARKER not in str(brief["topic"])
+    questions = cast("list[dict[str, object]]", brief["questions"])
+    assert [q["id"] for q in questions] == ["ferry"]
+
+
+def test_a_scenario_with_a_brief_launches_the_call_with_a_brief_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    voxd = _Voxd(_trace_file(tmp_path, "new"), {}, {"new": "stopped"})
+    monkeypatch.setattr(verify_call.subprocess, "run", voxd)
+    monkeypatch.setattr(verify_workers.subprocess, "run", voxd)
+
+    def script(self: object, plan: list[object]) -> Path:
+        return tmp_path / "script.jsonl"
+
+    monkeypatch.setattr(verify_call.CallRun, "_write_script", script)
+    scenario = verify_script.Scenario.complete()
+    verify_call.CallRun(tmp_path).place(search=False, scenario=scenario)
+    command = voxd.scripts()[0]
+    brief = Path(command[command.index("--brief") + 1])
+    assert json.loads(brief.read_text()) == verify_script.handoff_brief()
+    assert command[:2] == [
+        "timeout",
+        str(verify_script.plan_timeout_s(scenario.plan, 0.0)),
+    ]
+
+
+def test_the_delegation_scenario_launches_without_a_brief(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    voxd = _Voxd(_trace_file(tmp_path, "new"), {}, {"new": "stopped"})
+    _place(tmp_path, monkeypatch, voxd)
+    assert "--brief" not in voxd.scripts()[0]
+
+
+def test_main_runs_a_handoff_scenario_and_prints_its_verdicts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    voxd = _Voxd(_trace_file(tmp_path), {}, {})
+    voxd.launch_out = _HANDOFF_PARTIAL.replace("/tmp/call.jsonl", str(voxd.trace))
+    voxd.status_out = voxd.launch_out
+    monkeypatch.setattr(verify_call.subprocess, "run", voxd)
+    monkeypatch.setattr(verify_workers.subprocess, "run", voxd)
+    monkeypatch.setattr(verify_call.shutil, "which", _which)
+    monkeypatch.setattr(verify_call, "_search_configured", lambda: False)
+
+    def script(self: object, plan: list[object]) -> Path:
+        return tmp_path / "script.jsonl"
+
+    monkeypatch.setattr(verify_call.CallRun, "_write_script", script)
+    assert verify_call.main(("partial",)) == 0
+    out = capsys.readouterr().out
+    assert "PASS partial: handoff partial" in out
+    assert "verify-call partial passed" in out
+
+
+def test_main_stops_at_the_first_scenario_that_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    voxd = _Voxd(_trace_file(tmp_path), {}, {})
+    voxd.launch_out = _HANDOFF_COMPLETE.replace("/tmp/call.jsonl", str(voxd.trace))
+    voxd.status_out = voxd.launch_out
+    monkeypatch.setattr(verify_call.subprocess, "run", voxd)
+    monkeypatch.setattr(verify_workers.subprocess, "run", voxd)
+    monkeypatch.setattr(verify_call.shutil, "which", _which)
+    monkeypatch.setattr(verify_call, "_search_configured", lambda: False)
+
+    def script(self: object, plan: list[object]) -> Path:
+        return tmp_path / "script.jsonl"
+
+    monkeypatch.setattr(verify_call.CallRun, "_write_script", script)
+    assert verify_call.main(("partial", "complete")) == 1
+    assert len(voxd.scripts()) == 1
+    assert "verify-call partial FAILED" in capsys.readouterr().out
+
+
+def test_every_scenario_runs_when_the_tool_is_run_with_no_arguments() -> None:
+    assert verify_call.SCENARIOS == ("delegation", "complete", "partial")
+
+
+@pytest.mark.parametrize("who", ["caller", "peer"])
+def test_a_partial_handoff_after_a_hang_up_passes_the_cut_expectation(who: str) -> None:
+    report = _HANDOFF_PARTIAL.replace("ended by caller", f"ended by {who}")
+    assert _handoff(report, "partial")["ended"] == "PASS"
+
+
+def test_an_agent_ended_call_with_a_partial_handoff_fails_the_partial_scenario() -> (
+    None
+):
+    report = _HANDOFF_PARTIAL.replace("ended by caller", "ended by agent")
+    report = report.replace("call ended by caller", "call ended by agent")
+    assert _handoff(report, "partial")["ended"] == "FAIL"
+
+
+def test_a_partial_report_that_names_no_end_fails_the_cut_expectation() -> None:
+    report = "\n".join(
+        x for x in _HANDOFF_PARTIAL.splitlines() if not x.startswith("ended by")
+    )
+    assert _handoff(report, "partial")["ended"] == "FAIL"
+
+
+def test_an_unknown_scenario_name_is_a_usage_error_and_places_no_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    voxd = _Voxd(_trace_file(tmp_path), {}, {})
+    monkeypatch.setattr(verify_call.subprocess, "run", voxd)
+    monkeypatch.setattr(verify_workers.subprocess, "run", voxd)
+    monkeypatch.setattr(verify_call.shutil, "which", _which)
+    monkeypatch.setattr(verify_call, "_search_configured", lambda: False)
+    assert verify_call.main(("partial", "partail")) == 2
+    assert voxd.scripts() == []
+    assert voxd.commands == []
+    out = capsys.readouterr().out
+    assert "unknown scenario 'partail'" in out
+    assert "delegation, complete, partial" in out
+
+
+def test_a_passing_handoff_report_still_fails_when_a_worker_could_not_be_stopped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    voxd = _Voxd(_trace_file(tmp_path), {}, {})
+    voxd.after_code = 1  # The worker list after the call cannot be read.
+    voxd.launch_out = _HANDOFF_PARTIAL.replace("/tmp/call.jsonl", str(voxd.trace))
+    voxd.status_out = voxd.launch_out
+    monkeypatch.setattr(verify_call.subprocess, "run", voxd)
+    monkeypatch.setattr(verify_workers.subprocess, "run", voxd)
+    monkeypatch.setattr(verify_call.shutil, "which", _which)
+    monkeypatch.setattr(verify_call, "_search_configured", lambda: False)
+
+    def script(self: object, plan: list[object]) -> Path:
+        return tmp_path / "script.jsonl"
+
+    monkeypatch.setattr(verify_call.CallRun, "_write_script", script)
+    assert verify_call.main(("partial",)) == 1
+    out = capsys.readouterr().out
+    assert "FAIL partial: cleanup" in out
+    assert "verify-call partial FAILED: cleanup" in out
+
+
+def test_the_complete_scenario_ends_with_the_goodbye_the_prompt_waits_for() -> None:
+    last = [t.text for t in verify_script.Scenario.complete().plan if t.text][-1]
+    assert "that is all" in last
+    assert "Goodbye" in last

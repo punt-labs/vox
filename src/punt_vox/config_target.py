@@ -35,10 +35,12 @@ class RepoConfigTarget:
             PermissionError: The destination resolves outside the checkout.
         """
         if found is not None and found.is_relative_to(self._root):
-            if not (found / CONFIG_PATHS[1].name).exists() and found.resolve() == found:
-                base = found.parent.parent
-                self._check_contained(base / _LOCK_DIR)
-                InheritedConfig(None).seed(base, found)
+            # Every write asks git again whether the local state is ignored:
+            # an earlier write may have been unable to ask, and a hook may
+            # have created the file since without asking at all.
+            if found.resolve() == found:
+                self._check_contained(found.parent.parent / _LOCK_DIR)
+                InheritedConfig(None).seed(self._root, found)
             return found
         paths = (DEFAULT_CONFIG_DIR, *CONFIG_PATHS, _LOCK_DIR)
         self._check_contained(*(self._root / path for path in paths))

@@ -20,6 +20,7 @@ from punt_vox.enablement_state import (
     EnablementScope,
     EnablementState,
 )
+from punt_vox.seed_notices import SeedNotices
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -79,13 +80,14 @@ class EnablementTool:
         except ValueError as exc:
             return self._error(str(exc))
         try:
-            state = self._apply(
-                enablement,
-                action,
-                refresh=refresh,
-                opt_out=opt_out,
-                clear_opt_out=clear_opt_out,
-            )
+            with SeedNotices.collected() as notices:
+                state = self._apply(
+                    enablement,
+                    action,
+                    refresh=refresh,
+                    opt_out=opt_out,
+                    clear_opt_out=clear_opt_out,
+                )
         except (OSError, ValueError) as exc:
             return self._error(str(exc))
         reply: dict[str, object] = {
@@ -95,11 +97,15 @@ class EnablementTool:
             "enabled": state.on,
             "status": state.status,
             "marker": str(enablement.marker_path),
-            "deciding_file": (
-                str(state.deciding_file) if state.deciding_file is not None else None
-            ),
+            "deciding_file": self._deciding_file(state),
             "shared_guide_loads": state.shared_guide_loads,
         }
+        if notices:
+            # The call succeeded but left something the user should fix.  The
+            # panel hook has no enablement branch: its final fallback shows
+            # this whole JSON reply, warning included, with no separate
+            # warning line.
+            reply["warning"] = "; ".join(notices)
         return json.dumps(reply)
 
     @staticmethod
@@ -124,7 +130,6 @@ class EnablementTool:
         state = EnablementState.resolve_cwd()
         if state is None or state.on:
             return None
-        deciding = str(state.deciding_file) if state.deciding_file is not None else None
         payload = json.dumps(
             {
                 "error": (
@@ -133,7 +138,7 @@ class EnablementTool:
                 ),
                 "enabled": False,
                 "status": state.status,
-                "deciding_file": deciding,
+                "deciding_file": EnablementTool._deciding_file(state),
             }
         )
         return [TextContent(type="text", text=payload)]
@@ -152,11 +157,14 @@ class EnablementTool:
         return {
             "enabled": state.on,
             "enablement_status": state.status,
-            "deciding_file": (
-                str(state.deciding_file) if state.deciding_file is not None else None
-            ),
+            "deciding_file": EnablementTool._deciding_file(state),
             "shared_guide_loads": state.shared_guide_loads,
         }
+
+    @staticmethod
+    def _deciding_file(state: EffectiveEnablement) -> str | None:
+        """Return the deciding file as JSON carries it; ``None`` when none decides."""
+        return str(state.deciding_file) if state.deciding_file is not None else None
 
     @staticmethod
     def _error(message: str) -> str:

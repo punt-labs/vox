@@ -104,3 +104,50 @@ def test_empty_steering_words_remain_distinct_from_missing_words() -> None:
     assert ToolResultCache.key("steer_worker", {"words": ""}) != ToolResultCache.key(
         "steer_worker", {}
     )
+
+
+async def test_a_result_retired_before_its_callback_runs_is_not_published() -> None:
+    cache = ToolResultCache()
+    runs: list[int] = []
+
+    async def execute() -> str:
+        runs.append(1)
+        # Another handler drains the retirement between the work finishing and
+        # the cache callback that publishes its result.
+        cache.forget("k")
+        return f"result {len(runs)}"
+
+    assert await cache.run("k", execute, durable=True) == "result 1"
+    await asyncio.sleep(0)  # The completion callback runs.
+    assert await cache.run("k", execute, durable=True) == "result 2"
+    assert runs == [1, 1]
+
+
+async def test_a_key_still_owned_publishes_and_replays() -> None:
+    cache = ToolResultCache()
+    runs: list[int] = []
+
+    async def execute() -> str:
+        runs.append(1)
+        return "once"
+
+    assert await cache.run("k", execute, durable=True) == "once"
+    await asyncio.sleep(0)
+    assert await cache.run("k", execute, durable=True) == "once"
+    assert runs == [1]
+    assert cache.hits == 1
+
+
+async def test_forgetting_a_settled_key_makes_the_next_call_run_again() -> None:
+    cache = ToolResultCache()
+    runs: list[int] = []
+
+    async def execute() -> str:
+        runs.append(1)
+        return "r"
+
+    await cache.run("k", execute, durable=True)
+    await asyncio.sleep(0)
+    cache.forget("k")
+    await cache.run("k", execute, durable=True)
+    assert runs == [1, 1]

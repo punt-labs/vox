@@ -24,6 +24,8 @@ class CallId:
         if "call_id" not in msg:
             if msg.get("type") in ("call_start_scoped", "call_stop_scoped"):
                 raise ValueError("call_id is required for a scoped request")
+            if msg.get("type") == "call_handoff":
+                raise ValueError("call_id is required to read a handoff")
             return None
         value = msg["call_id"]
         if not isinstance(value, str):
@@ -32,6 +34,18 @@ class CallId:
             return uuid.UUID(value)
         except ValueError:
             raise ValueError("call_id must be a UUID string") from None
+
+    @classmethod
+    def required(cls, msg: dict[str, object]) -> uuid.UUID:
+        """Return the ID a request must name.
+
+        Raises:
+            ValueError: When the request names no ID, or a malformed one.
+        """
+        call_id = cls.requested(msg)
+        if call_id is None:  # Unreachable for the types requested() refuses.
+            raise ValueError("call_id is required")
+        return call_id
 
     @classmethod
     def for_start(cls, msg: dict[str, object]) -> uuid.UUID:

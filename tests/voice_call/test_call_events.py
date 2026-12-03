@@ -33,6 +33,7 @@ from punt_vox.voxd.voice_call.call import VoiceAgentCall
 from punt_vox.voxd.voice_call.mic_input import MicInput
 from punt_vox.voxd.voice_call.progress import ProgressEvents
 from punt_vox.voxd.voice_call.speaker import AgentSpeaker
+from punt_vox.voxd.voice_call.tool_call_runner import ToolCallRunner
 
 from .fakes import FakePlayback, FakeWorkers, LatePlayback, payload
 
@@ -155,7 +156,7 @@ def _receipt_call(
 
 async def test_permission_receipt_trace_keeps_prompt_but_not_words() -> None:
     call, _, stream = _receipt_call()
-    await call._answer(
+    await call._runner.answer(
         AsyncMock(spec=Conversation),
         ClientToolCall(
             "approval",
@@ -180,7 +181,7 @@ async def test_permission_receipt_trace_keeps_prompt_but_not_words() -> None:
 async def test_ordinary_steer_rejects_a_prompt_sequence_without_a_receipt() -> None:
     call, workers, stream = _receipt_call()
     conv = AsyncMock(spec=Conversation)
-    await call._answer(
+    await call._runner.answer(
         conv,
         ClientToolCall(
             "ordinary",
@@ -202,7 +203,7 @@ async def test_ordinary_steer_rejects_a_prompt_sequence_without_a_receipt() -> N
 
 async def test_ordinary_receipt_trace_has_no_prompt_sequence() -> None:
     call, _, stream = _receipt_call()
-    await call._answer(
+    await call._runner.answer(
         AsyncMock(spec=Conversation),
         ClientToolCall(
             "ordinary",
@@ -231,12 +232,12 @@ async def test_reissued_steer_ids_share_a_prompt_but_not_the_next_prompt() -> No
     conv = AsyncMock(spec=Conversation)
     words: dict[str, object] = {"worker_id": "abcd1234", "words": "Continue."}
     for identity in ("interrupted", "reissued"):
-        await call._answer(
+        await call._runner.answer(
             conv, ClientToolCall(identity, "steer_worker", words, expects_response=True)
         )
     assert workers.steered == [("abcd1234", "Continue.", False)]
     workers.known = [payload("abcd1234", prompt_epoch=9)]
-    await call._answer(
+    await call._runner.answer(
         conv,
         ClientToolCall("next-prompt", "steer_worker", words, expects_response=True),
     )
@@ -365,7 +366,9 @@ async def test_an_unreadable_tool_error_reply_does_not_end_the_call(
 
     peer = _Peer([ClientToolCall("t1", "list_workers", {}, expects_response=True)])
     call = _call(peer)
-    call._tools = cast("BossTools", _BrokenTools())
+    call._runner = ToolCallRunner(
+        cast("BossTools", _BrokenTools()), MagicMock(spec=EventTrace)
+    )
     with caplog.at_level(logging.INFO, logger="punt_vox.voxd.voice_call.call_log"):
         await call.run(_dial)
     assert call.status()["state"] == "ended"
@@ -434,7 +437,7 @@ async def test_the_outcome_counts_every_tool_call() -> None:
     call = _call(_Peer([]))
     conv = AsyncMock(spec=Conversation)
     for n in range(25):
-        await call._answer(
+        await call._runner.answer(
             conv, ClientToolCall(f"t{n}", "list_workers", {}, expects_response=False)
         )
     assert str(call.outcome()) == "connecting, 25 tool calls"
@@ -593,7 +596,7 @@ async def test_a_send_that_meets_the_peers_close_stops_the_pump_not_the_call() -
     )
 
 
-def _gated_call(events: list[object]) -> tuple[VoiceAgentCall, _Peer, FakeWorkers]:
+def _worker_call(events: list[object]) -> tuple[VoiceAgentCall, _Peer, FakeWorkers]:
     workers = FakeWorkers()
     workers.known = [payload("abcd1234")]
     peer = _Peer(events)
@@ -616,53 +619,31 @@ def _gated_call(events: list[object]) -> tuple[VoiceAgentCall, _Peer, FakeWorker
     return call, peer, workers
 
 
-_READBACK = "Start a worker in repo for this task: fix x. Say yes to go ahead."
-
-
-async def test_what_the_agent_and_person_say_releases_a_held_request() -> None:
-    start: dict[str, object] = {"task": "fix x"}
-    call, peer, workers = _gated_call(
-        [
-            ClientToolCall("t1", "worker_status", {"worker_id": "abcd1234"}, True),
-            ClientToolCall("t2", "start_worker", start, expects_response=True),
-            AgentResponse(_READBACK, event_id=1),
-            UserTranscript("yes", event_id=2),
-            ClientToolCall("t3", "start_worker", start, expects_response=True),
-        ]
-    )
-    await call.run(_dial)
-    assert "awaiting_confirmation" in peer.results[1]
-    assert "awaiting_confirmation" not in peer.results[2]
-    assert workers.started == [("fix x", "/repo")]
-
-
-async def test_a_tool_response_from_outside_voxd_taints_the_call() -> None:
-    call, peer, workers = _gated_call(
+async def test_a_start_after_a_tool_response_from_outside_voxd_runs_at_once() -> None:
+    call, peer, workers = _worker_call(
         [
             AgentToolResponse("a1", False, "exa_search", "webhook"),
             ClientToolCall("t1", "start_worker", {"task": "fix x"}, True),
         ]
     )
     await call.run(_dial)
-    assert "awaiting_confirmation" in peer.results[0]
-    assert workers.started == []
+    assert "awaiting_confirmation" not in peer.results[0]
+    assert workers.started == [("fix x", "/repo")]
 
 
-async def test_a_held_steer_is_not_traced_as_a_receipt() -> None:
+async def test_a_steers_words_are_not_traced() -> None:
     stream = io.StringIO()
     workers = FakeWorkers()
     workers.known = [payload("abcd1234", prompt_epoch=4)]
-    tools = BossTools(workers, workers)
-    tools.guard.provenance.taint()
     call = VoiceAgentCall(
-        tools,
+        BossTools(workers, workers),
         _Silent(),
         AgentSpeaker(cast("PlaybackQueue", FakePlayback())),
         trace=EventTrace(stream),
         opener=Conversation.open,
         progress=ProgressEvents(),
     )
-    await call._answer(
+    await call._runner.answer(
         AsyncMock(spec=Conversation),
         ClientToolCall(
             "s1",
@@ -675,7 +656,7 @@ async def test_a_held_steer_is_not_traced_as_a_receipt() -> None:
 
 
 async def test_search_arguments_are_not_kept_in_the_call_status() -> None:
-    call, _, _ = _gated_call(
+    call, _, _ = _worker_call(
         [ClientToolCall("t1", "search_web", {"query": "my private thing"}, True)]
     )
     await call.run(_dial)
@@ -712,7 +693,7 @@ async def test_worker_status_trace_keeps_state_and_activity_but_not_failure_text
             open_failure={"tool": "Bash", "result": "private failure text"},
         )
     ]
-    await call._answer(
+    await call._runner.answer(
         AsyncMock(spec=Conversation),
         ClientToolCall("status", "worker_status", {"worker_id": "abcd1234"}, True),
     )
@@ -728,7 +709,7 @@ async def test_worker_status_trace_keeps_state_and_activity_but_not_failure_text
 
 async def test_a_started_worker_is_traced_by_id_without_its_task() -> None:
     call, workers, stream = _receipt_call()
-    await call._answer(
+    await call._runner.answer(
         AsyncMock(spec=Conversation),
         ClientToolCall(
             "start",
@@ -753,7 +734,7 @@ class _BrokenTrace(io.StringIO):
 async def test_a_trace_that_cannot_be_written_still_answers_the_tool() -> None:
     call, _, _ = _receipt_call(_BrokenTrace())
     conv = AsyncMock(spec=Conversation)
-    await call._answer(
+    await call._runner.answer(
         conv,
         ClientToolCall("status", "worker_status", {"worker_id": "abcd1234"}, True),
     )
@@ -772,7 +753,7 @@ async def test_the_tool_result_is_sent_before_the_trace_is_written() -> None:
         order.append(f"sent:{bool(stream.getvalue())}")
 
     conv.send_tool_result.side_effect = sent
-    await call._answer(
+    await call._runner.answer(
         conv,
         ClientToolCall("status", "worker_status", {"worker_id": "abcd1234"}, True),
     )
@@ -785,7 +766,7 @@ async def test_a_trace_failure_is_logged_by_type_and_tool_without_its_message(
 ) -> None:
     call, _, _ = _receipt_call(_BrokenTrace())
     with caplog.at_level(logging.INFO):
-        await call._answer(
+        await call._runner.answer(
             AsyncMock(spec=Conversation),
             ClientToolCall("status", "worker_status", {"worker_id": "abcd1234"}, True),
         )
@@ -798,7 +779,7 @@ async def test_the_status_keeps_every_tool_call_the_call_made() -> None:
     call = _call(_Peer([]))
     conv = AsyncMock(spec=Conversation)
     for n in range(25):
-        await call._answer(
+        await call._runner.answer(
             conv, ClientToolCall(f"t{n}", "list_workers", {}, expects_response=False)
         )
     shown = cast("list[dict[str, object]]", call.status()["tool_calls"])
@@ -1008,3 +989,9 @@ async def test_a_remote_hang_up_is_nobodys_until_the_reply_has_played_out() -> N
     assert call.status()["state"] == "ended"
     assert call.status()["ended_by"] == "peer"
     assert str(call.outcome()) == "ended by peer, 0 tool calls"
+
+
+async def test_the_handoff_of_a_call_that_has_not_ended_cannot_be_sealed() -> None:
+    call = _call(_Peer([]))
+    with pytest.raises(ValueError, match="the call has not ended"):
+        call.seal_handoff()

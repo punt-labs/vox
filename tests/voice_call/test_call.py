@@ -1274,6 +1274,7 @@ async def test_a_call_that_never_connects_times_out(
             "call_stop_scoped",
             "call_status",
             "call_teardown",
+            "call_handoff",
         }
         reply = await _rpc(handlers, {"type": "call_start", "echo_control": "headset"})
         result = cast("dict[str, object]", reply["result"])

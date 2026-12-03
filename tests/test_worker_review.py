@@ -157,9 +157,9 @@ def test_invalid_managed_record_cannot_admit_hooks(tmp_path: Path, data: str) ->
     record = registry.start("edit", str(tmp_path), provider="fake", harness="test")
     (tmp_path / "workers" / f"{record.id}.json").write_text(data)
     rebuilt = _registry(tmp_path, FakeWorkerProvider())
+    # The worktree is its own repository root on disk, so no checkout that
+    # happens to enclose the test's directory can opt these hooks in.
+    (Path(record.worktree) / ".git").mkdir(parents=True)
     payload: dict[str, object] = {"session_id": record.id, "cwd": record.worktree}
-    with (
-        patch("punt_vox.hook_context_admission.find_repo_root", return_value=None),
-    ):
-        assert not HookContextRelay(payload).enabled()
-        assert not rebuilt.admits_hook(record.id, record.worktree)
+    assert not HookContextRelay(payload).enabled()
+    assert not rebuilt.admits_hook(record.id, record.worktree)

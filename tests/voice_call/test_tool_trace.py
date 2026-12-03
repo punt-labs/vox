@@ -27,11 +27,6 @@ def test_a_started_worker_is_traced_by_id() -> None:
     ]
 
 
-def test_a_start_held_for_a_spoken_yes_traces_no_worker() -> None:
-    held = {"status": "awaiting_confirmation", "voxd_readback": "Start a worker?"}
-    assert _record("start_worker", json.dumps(held)) == []
-
-
 def test_a_start_with_no_worker_id_traces_no_worker() -> None:
     assert _record("start_worker", json.dumps({"worker_id": None})) == []
     assert _record("start_worker", json.dumps({"task": "x"})) == []
