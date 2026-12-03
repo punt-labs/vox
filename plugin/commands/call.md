@@ -105,9 +105,10 @@ after you hang up and use their harness's existing permissions.
 6. **When the background command exits**, its output ends with the call's
    transcript (`user:` / `agent:` lines), one `tool:` line per tool the agent
    called, a `trace:` path and, on a briefed call, the handoff block.
-   Delete the brief file if you can. The output carries a `context:` line:
-   `context: this session` means the call knew this session's thread. When the
-   output says `context: none` and no brief was sent, say in one sentence that
+   Delete the brief file if you can. A call placed from this session carries a `context:` line (a
+   plain-terminal call prints no `context:` line): `context: this session`
+   means the call knew this session's thread. When the output says
+   `context: none (...)` and no brief was sent, say in one sentence that
    the call had no session context, so the person knows why the agent asked
    what they were working on, then carry on. When a brief was sent, say nothing
    extra. Report what happened in two or three

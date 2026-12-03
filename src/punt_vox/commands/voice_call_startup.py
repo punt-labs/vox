@@ -58,7 +58,8 @@ class CallStartup:
             typer.echo("Call unavailable", err=True)
             self._follower.finish(started)
             return
-        self._follow(call_id, started, BriefGuard(fields), notice)
+        notices = "\n".join(filter(None, (ContextNotice.of(fields, started), notice)))
+        self._follow(call_id, started, BriefGuard(fields), notices)
 
     def _follow(
         self, call_id: str, started: CallStatusView, guard: BriefGuard, notice: str
@@ -68,8 +69,6 @@ class CallStartup:
             guard.announce()
             self._follower.finish(self._follower.hang_up(call_id))
             raise typer.Exit(1)
-        if started.context is not None:
-            typer.echo(ContextNotice(started.context).line())
         if notice:
             typer.echo(notice)
         ended = self._follower.until_end(started)

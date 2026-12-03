@@ -8,7 +8,9 @@ from typing import Final, final
 __all__ = ["SlashCommand"]
 
 # A path such as `/usr/bin/python` or `/README.md` has a slash or a dot inside its
-# first word, so it is a task that mentions a path, not a command.
+# first word, so it is a task that mentions a path, not a command. A prompt like
+# "/etc is broken" is read as a command because text alone cannot tell it from
+# "/clear"; the cost is that the previous goal stays.
 _COMMAND: Final = re.compile(r"\s*/[\w:-]+(\s|$)")
 
 

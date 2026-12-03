@@ -152,5 +152,6 @@ def test_the_session_never_stops_or_redials_a_call_because_of_the_context_line()
 
 def test_a_call_with_no_context_and_no_brief_is_explained_once_when_it_ends() -> None:
     body = " ".join(_body().split())
-    assert "output says `context: none` and no brief was sent" in body
+    assert "output says `context: none (...)` and no brief was sent" in body
+    assert "a plain-terminal call prints no `context:` line" in body
     assert "in one sentence" in body

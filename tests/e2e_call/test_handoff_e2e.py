@@ -121,8 +121,7 @@ def test_the_agent_ending_a_fully_answered_briefed_call_reports_complete(
     lines = _lines(report)
     call_id = lines[0].removeprefix("call: ")
     assert lines[0].startswith("call: ") and len(call_id) == 32, lines[0]
-    assert lines[1].startswith("context: none"), lines[1]
-    assert lines[2].startswith("brief: ") and "2 questions sent" in lines[2], lines[2]
+    assert lines[1].startswith("brief: ") and "2 questions sent" in lines[1], lines[1]
     assert lines[-3:] == [
         "handoff: complete",
         "handoff answer ferry [B] The evening ferry, please",

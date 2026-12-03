@@ -94,6 +94,4 @@ def test_a_call_with_the_variable_unset_keeps_the_greeting_and_the_persona(
     assert _GOAL not in prompt
     assert prompt.startswith("You are Vox")
     assert first.startswith("Hi, it's Vox")
-    assert (
-        "context: none (the call was not placed from a session)" in report.splitlines()
-    )
+    assert "context:" not in report
