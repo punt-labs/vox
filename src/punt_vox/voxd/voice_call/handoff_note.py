@@ -19,11 +19,6 @@ class NoteKind(StrEnum):
     INSTRUCTION = "instruction"  # Something the person wants done.
     OPEN = "open"  # A point left open, or a question postponed.
 
-    @property
-    def acts(self) -> bool:
-        """Return whether the session carries the note out, so it needs a yes."""
-        return self is not NoteKind.OPEN
-
 
 @dataclass(frozen=True, slots=True)
 class NoteFields:

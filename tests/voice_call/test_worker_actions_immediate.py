@@ -19,6 +19,8 @@ from .fakes import FakeWorkers, payload
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from punt_vox.voxd.workers.types import WorkerPayload
+
 _BRIEF = CallBrief.from_wire(
     {"topic": "the importer", "questions": [{"id": "db", "ask": "Which database?"}]}
 )
@@ -110,3 +112,47 @@ def test_no_prompt_mentions_a_confirmation_step() -> None:
     for text in (SeedText.ROLE, SeedText.CLARIFY):
         assert "awaiting_confirmation" not in text
         assert "voxd_readback" not in text
+
+
+@pytest.mark.parametrize("arguments", [{}, {"worker_id": ""}, {"worker_id": "  "}])
+async def test_a_stop_with_no_worker_id_is_refused_and_stops_nothing(
+    tmp_path: Path, briefed: bool, arguments: dict[str, object]
+) -> None:
+    workers = FakeWorkers()
+    workers.known = [payload(_WORKER_ID)]
+    _, error = await _tools(workers, tmp_path, briefed=briefed).answer(
+        "stop_worker", arguments
+    )
+    assert error
+    assert workers.stopped == []
+
+
+async def test_a_start_with_no_allowlisted_repo_is_refused_and_starts_nothing(
+    tmp_path: Path, briefed: bool
+) -> None:
+    workers = FakeWorkers(projects=())
+    result, error = await _tools(workers, tmp_path, briefed=briefed).answer(
+        "start_worker", {"task": "fix x", "project": "/elsewhere"}
+    )
+    assert error
+    assert "allowlisted" in result
+    assert workers.started == []
+
+
+class _RefusingWorkers(FakeWorkers):
+    """Refuse a start the way the registry's policy refuses a foreign project."""
+
+    async def start(self, task: str, project: str) -> WorkerPayload:
+        raise ValueError(f"not allowlisted: {project}")
+
+
+async def test_a_start_outside_the_allowlist_is_an_error_and_starts_nothing(
+    tmp_path: Path, briefed: bool
+) -> None:
+    workers = _RefusingWorkers()
+    result, error = await _tools(workers, tmp_path, briefed=briefed).answer(
+        "start_worker", {"task": "fix x", "project": "/elsewhere"}
+    )
+    assert error
+    assert "not allowlisted" in result
+    assert workers.started == []
