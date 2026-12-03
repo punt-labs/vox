@@ -51,11 +51,15 @@ class HookContextStore:
         self._sessions.remember(identity.session, context, managed=worker_input)
 
     def snapshot(self, session: str) -> HookContextSnapshot:
-        """Return only curated context and its gap report, never raw events."""
+        """Return only curated context and its gap report, never raw events.
+
+        Raises:
+            LookupError: When the store holds no context for the session.
+        """
         context = self._sessions.get(session)
         if context is None:
             msg = "no hook context for that session"
-            raise ValueError(msg)
+            raise LookupError(msg)
         return context.snapshot()
 
     def last_input(self, session: str) -> tuple[int, str]:

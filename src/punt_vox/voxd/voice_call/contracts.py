@@ -59,7 +59,7 @@ class SessionSnapshots(Protocol):
         """Return the session's snapshot.
 
         Raises:
-            ValueError: When the daemon holds no context for the session.
+            LookupError: When the daemon holds no context for the session.
         """
         ...
 

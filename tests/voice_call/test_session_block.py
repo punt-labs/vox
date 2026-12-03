@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import json
 import logging
+from typing import TYPE_CHECKING
 
 import pytest
 
 from punt_vox.voxd.voice_call.session_block import SessionBlock
 
 from .fakes import FakeSessions, snapshot
+
+if TYPE_CHECKING:
+    from punt_vox.voxd.hook_snapshot import HookContextSnapshot
 
 _OUTPUT = "TOOL-OUTPUT-MARKER"
 
@@ -104,11 +108,8 @@ class TestLookup:
         assert block is not None
         assert _body(block)["goal"] == "fix the flaky importer test"
 
-    @pytest.mark.parametrize("msg", [{}, {"session_id": ""}, {"session_id": "  "}])
-    def test_a_request_naming_no_session_is_a_fresh_call(
-        self, msg: dict[str, object]
-    ) -> None:
-        assert SessionBlock.for_request(msg, FakeSessions(abc=snapshot())) is None
+    def test_a_request_naming_no_session_is_a_fresh_call(self) -> None:
+        assert SessionBlock.for_request({}, FakeSessions(abc=snapshot())) is None
 
     def test_a_session_voxd_has_no_context_for_is_a_fresh_call(
         self, caplog: pytest.LogCaptureFixture
@@ -122,7 +123,22 @@ class TestLookup:
         sessions = FakeSessions(abc=snapshot(goal=None))
         assert SessionBlock.for_request({"session_id": "abc"}, sessions) is None
 
-    @pytest.mark.parametrize("value", [7, ["abc"], None])
-    def test_a_session_id_that_is_not_a_string_is_refused(self, value: object) -> None:
-        with pytest.raises(ValueError, match="session_id must be a string"):
+    @pytest.mark.parametrize("value", [7, ["abc"], None, "", "  ", "x" * 257])
+    def test_a_session_id_that_is_not_valid_is_refused(self, value: object) -> None:
+        with pytest.raises(ValueError, match="call_start requires a valid session_id"):
             SessionBlock.for_request({"session_id": value}, FakeSessions())
+
+    def test_a_failure_that_is_not_an_unknown_session_is_not_swallowed(self) -> None:
+        class Broken:
+            def snapshot(self, session: str) -> HookContextSnapshot:
+                raise ValueError("the store is broken")
+
+        with pytest.raises(ValueError, match="the store is broken"):
+            SessionBlock.for_request({"session_id": "abc"}, Broken())
+
+    def test_the_longest_valid_session_id_is_accepted(self) -> None:
+        key = "x" * 256
+        block = SessionBlock.for_request(
+            {"session_id": key}, FakeSessions(**{key: snapshot()})
+        )
+        assert block is not None

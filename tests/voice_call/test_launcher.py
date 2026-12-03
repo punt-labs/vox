@@ -1119,7 +1119,7 @@ class TestSessionCall:
     ) -> None:
         connector = _Connector()
         launcher = _launcher(tmp_path, connector=connector)
-        with pytest.raises(ValueError, match="session_id must be a string"):
+        with pytest.raises(ValueError, match="requires a valid session_id"):
             await launcher.launch(
                 uuid4(),
                 {"type": "call_start", "script": _script(tmp_path), "session_id": 7},

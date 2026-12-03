@@ -6,6 +6,8 @@ import json
 import logging
 from typing import TYPE_CHECKING, Final, Self, final
 
+from punt_vox.hook_session_id import SessionId
+
 if TYPE_CHECKING:
     from punt_vox.voxd.hook_snapshot import HookContextSnapshot
     from punt_vox.voxd.voice_call.contracts import SessionSnapshots
@@ -72,20 +74,17 @@ class SessionBlock:
         context for it. A call never opens mid-thread on nothing.
 
         Raises:
-            ValueError: When ``session_id`` is present and not a string.
+            ValueError: When ``session_id`` is present and not a valid ID.
         """
         if "session_id" not in msg:
             return None
-        session = msg["session_id"]
-        if not isinstance(session, str):
-            raise ValueError("session_id must be a string")
-        if not session.strip():
-            return None
+        session = SessionId.require(msg["session_id"], "call_start")
         try:
-            return cls.from_snapshot(sessions.snapshot(session.strip()))
-        except ValueError as exc:
+            snapshot = sessions.snapshot(session)
+        except LookupError as exc:
             logger.info("Call opens fresh: %s", exc)
             return None
+        return cls.from_snapshot(snapshot)
 
     @property
     def goal(self) -> str:

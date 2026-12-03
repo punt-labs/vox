@@ -161,7 +161,7 @@ class FakeSessions:
 
     def snapshot(self, session: str) -> HookContextSnapshot:
         if session not in self._snapshots:
-            raise ValueError("no hook context for that session")
+            raise LookupError("no hook context for that session")
         return self._snapshots[session]
 
 
