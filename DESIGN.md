@@ -4167,7 +4167,10 @@ call ends with a raw transcript.
    effect when the agent calls them, in a briefed call and in an unbriefed one;
    there is no read-back and no spoken yes (Jim's ruling, 2026-12-02: the call
    agent is like speech-to-text wired to his terminal, and the limits are the
-   permissions the worker runs with). The field checks, the project allowlist
+   permissions the worker runs with). The accepted risk: text that reaches the
+   call agent (a web page, a worker report) can make it start, steer or stop a
+   worker, or approve a worker's permission prompt, with no spoken yes from the
+   person. The field checks, the project allowlist
    and the worker policy still refuse what they refuse. The person's one chance
    to correct a note is the agent's closing recap, which a correction fixes
    with `supersedes`.
