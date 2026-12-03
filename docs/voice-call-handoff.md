@@ -166,7 +166,7 @@ When a brief is present, the prompt gains this section (proposed wording):
 > stop a worker unless the person explicitly asks you to.
 
 Workers stay available. A person on a briefed call who says "and start a worker
-on that now" gets one, with the same spoken-yes rule for workers as today. What changes is
+on that now" gets one: the worker starts when the agent calls the tool. What changes is
 the default: a briefed call clarifies, an unbriefed call delegates. The
 tool catalog is identical on every call, so the registered agent does not
 change per call.
@@ -477,8 +477,8 @@ and the invariant is corrected. The enumeration checks the model, not the code:
 the code's placement of the seal is proved by the H3 tests below.
 
 **Not modeled, and where each is proved.** Privacy (H9), report delivery
-(H10) and the durable file after a daemon restart (H11) are not state-machine
-properties of the call. The test plan covers them at the unit and e2e tiers.
+(H10), the durable file after a daemon restart (H11) and a worker action running
+when the agent calls it (H12) are not state-machine properties of the call. The test plan covers them at the unit and e2e tiers.
 
 ### D6. Privacy and consent
 
@@ -587,7 +587,7 @@ says goodbye; a fake agent cannot.
 Tiers, as in `CLAUDE.md`: unit (default), `call_e2e` (a real voxd against a
 fake ElevenLabs agent on loopback), `live_call` (`make verify-call`, spends
 credits). Test names are proposals. H1 to H8 are the modeled properties; H9 to
-H10 are not state-machine properties and are named here so each has a test.
+H12 are not state-machine properties and are named here so each has a test.
 
 | Property | Tier | Test (proposed) |
 |---|---|---|
@@ -606,7 +606,7 @@ H10 are not state-machine properties and are named here so each has a test.
 | H6, daemon crash | call_e2e | `test_a_daemon_killed_mid_call_leaves_the_notes_in_the_handoff_file` |
 | H7 durable once | unit | `test_a_retry_of_the_same_note_records_one_note` in test_note_immediate.py |
 | H8 sealed stays | unit | `test_a_sealed_handoff_does_not_change_until_the_next_start` |
-| H9 a worker action runs when the agent calls it | unit | `test_start_worker_runs_when_called`, `test_steer_worker_runs_when_called` and `test_stop_worker_runs_when_called` in test_worker_actions_immediate.py, each in a briefed and an unbriefed call; `test_a_lookup_result_does_not_hold_a_later_worker_action` |
+| H12 a worker action runs when the agent calls it | unit | `test_start_worker_runs_when_called`, `test_steer_worker_runs_when_called` and `test_stop_worker_runs_when_called` in test_worker_actions_immediate.py, each in a briefed and an unbriefed call; `test_a_lookup_result_does_not_hold_a_later_worker_action`; refusals stay refusals: `test_a_stop_with_no_worker_id_is_refused_and_stops_nothing`, `test_a_start_with_no_allowlisted_repo_is_refused_and_starts_nothing`, `test_a_start_outside_the_allowlist_is_an_error_and_starts_nothing` |
 | H9 the raw brief and rendered prompt are not persisted | unit, call_e2e | `test_a_brief_only_marker_is_not_in_the_trace_the_log_or_the_handoff_file`: the e2e brief carries a unique marker string in `background` that the fake agent never speaks, and the run greps the trace file, the daemon log and the handoff file for it (absent) and the fake agent's received initiation payload (present). A second test asserts the spoken topic and question text do appear in the transcript, because spoken content is in the status reply by design |
 | H9 privacy screen | unit | `test_a_brief_with_a_token_shaped_string_is_refused_without_echoing_it`, `test_an_oversized_brief_is_refused_not_truncated` |
 | H10 delivery | call_e2e | `test_the_report_ends_with_the_handoff_block`, `test_a_call_with_no_brief_prints_no_handoff_block` |
