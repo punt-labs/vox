@@ -221,7 +221,17 @@ class CallRun:
             text=True,
             check=False,
             timeout=timeout + 15,
+            env=self._environment(),
         )
+
+    @staticmethod
+    def _environment() -> dict[str, str]:
+        """Return the caller's environment without the session that runs this tool.
+
+        ``vox call`` continues the session named by ``CLAUDE_CODE_SESSION_ID``;
+        a verification call must open fresh, whatever session started it.
+        """
+        return {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_SESSION_ID"}
 
     def _attribute(
         self,

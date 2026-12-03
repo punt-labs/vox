@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -582,11 +583,14 @@ class _Voxd:
         self.stop_call_code = 0
         self.launch_raises: BaseException | None = None
         self.commands: list[list[str]] = []
+        self.launch_options: list[dict[str, object]] = []
 
     def __call__(
-        self, command: list[str], **_: object
+        self, command: list[str], **options: object
     ) -> subprocess.CompletedProcess[str]:
         self.commands.append(command)
+        if "--script" in command:
+            self.launch_options.append(options)
         if command[-2:] == ["call", "status"]:
             self.status_reads += 1
             if self.status_reads in self.status_fails:
@@ -677,6 +681,18 @@ def _place(
     status, _ = run.place(search=False)
     cleanup: _Cleanup = run.cleanup
     return cleanup, str(status)
+
+
+def test_the_placed_call_never_inherits_the_callers_session_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "the-session-running-this-tool")
+    voxd = _Voxd(_trace_file(tmp_path), {}, {})
+    _place(tmp_path, monkeypatch, voxd)
+    (options,) = voxd.launch_options
+    env = cast("dict[str, str]", options["env"])
+    assert "CLAUDE_CODE_SESSION_ID" not in env
+    assert env["PATH"] == os.environ["PATH"]
 
 
 def test_a_call_stops_only_the_workers_its_trace_says_it_started(
