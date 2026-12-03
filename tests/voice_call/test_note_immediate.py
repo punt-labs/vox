@@ -47,7 +47,6 @@ def _briefed(tmp_path: Path) -> tuple[BossTools, Handoff]:
     handoff.go_live()
     workers = FakeWorkers()
     tools = BossTools(workers, workers, notes=HandoffTool(handoff))
-    assert tools.guard.provenance.tainted  # A briefed call stays marked as one.
     return tools, handoff
 
 

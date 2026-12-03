@@ -14,7 +14,7 @@ from punt_vox.voxd.voice_call.handoff import Handoff
 from punt_vox.voxd.voice_call.handoff_file import HandoffFile
 from punt_vox.voxd.voice_call.handoff_tool import HandoffTool
 
-from .fakes import FakeWorkers, payload
+from .fakes import FakeWorkers
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -62,39 +62,11 @@ def _unresolved(handoff: Handoff) -> list[dict[str, object]]:
 
 
 def test_note_handoff_is_in_the_catalog_every_call_registers() -> None:
-    assert "note_handoff" in BossTools.tool_names()
+    assert "note_handoff" in {tool.name for tool in BossTools.CATALOG}
 
 
 def test_the_notes_and_the_brief_stay_out_of_the_status_arguments() -> None:
     assert not BossTools.keeps_arguments("note_handoff")
-
-
-async def test_a_briefed_call_is_tainted_from_its_start(tmp_path: Path) -> None:
-    tools, _, _ = _briefed(tmp_path)
-    assert tools.guard.provenance.tainted
-
-
-async def test_an_unbriefed_call_is_not_tainted() -> None:
-    workers = FakeWorkers()
-    assert not BossTools(workers, workers).guard.provenance.tainted
-
-
-@pytest.mark.parametrize(
-    ("name", "arguments"),
-    [
-        ("start_worker", {"task": "fix x"}),
-        ("steer_worker", {"worker_id": "abcd1234", "words": "Continue."}),
-        ("stop_worker", {"worker_id": "abcd1234"}),
-    ],
-)
-async def test_start_steer_and_stop_worker_wait_for_a_yes_on_a_briefed_call(
-    tmp_path: Path, name: str, arguments: dict[str, object]
-) -> None:
-    tools, _, workers = _briefed(tmp_path)
-    workers.known = [payload("abcd1234")]
-    result, _ = await tools.answer(name, arguments)
-    assert json.loads(result)["status"] == "awaiting_confirmation"
-    assert (workers.started, workers.steered, workers.stopped) == ([], [], [])
 
 
 async def test_an_open_note_is_not_held(tmp_path: Path) -> None:
@@ -114,16 +86,7 @@ async def test_a_note_on_an_unbriefed_call_is_refused() -> None:
     assert "there are no notes to take on this call" in json.loads(result)["error"]
 
 
-async def test_a_note_on_an_unbriefed_tainted_call_is_refused_not_read_back() -> None:
-    workers = FakeWorkers()
-    tools = BossTools(workers, workers)
-    tools.guard.provenance.taint()
-    result, error = await tools.answer("note_handoff", _ANSWER)
-    assert error
-    assert "there are no notes to take on this call" in json.loads(result)["error"]
-
-
-async def test_an_invalid_note_is_refused_before_it_is_read_back(
+async def test_an_invalid_note_is_refused_and_not_recorded(
     tmp_path: Path,
 ) -> None:
     tools, handoff, _ = _briefed(tmp_path)

@@ -44,13 +44,3 @@ class ToolFields:
         if not isinstance(project, str):
             raise ValueError("project must be a string")
         return task, project
-
-    @staticmethod
-    def validate(
-        name: str, arguments: dict[str, object], projects: ProjectAllowlist
-    ) -> None:
-        """Raise what the tool ``name`` would raise for these arguments."""
-        if name == "start_worker":
-            ToolFields.start(arguments, projects)
-        elif name == "stop_worker":
-            ToolFields.text(arguments, "worker_id")

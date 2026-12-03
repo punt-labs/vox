@@ -107,7 +107,7 @@ class VoiceAgentCall:
         self = super().__new__(cls)
         self._tools, self._audio, self._speaker = tools, audio, speaker
         self._note_taker = notes if notes is not None else HandoffTool(None)
-        self._progress = CallProgress(progress, tools.guard.provenance)
+        self._progress = CallProgress(progress)
         self._trace = trace
         self._opener = opener
         self._state, self._conversation_id, self._error = "connecting", None, None
@@ -328,27 +328,13 @@ class VoiceAgentCall:
                 case UserTranscript() as turn:
                     self._progress.activity()
                     self._transcript.record(turn)
-                    self._tools.guard.gate.heard(turn.text)
                 case AgentResponse() | AgentResponseCorrection() as turn:
-                    self._heard_agent(turn)
+                    self._transcript.record(turn)
                 case AgentToolResponse() as ack:
                     self._acknowledged(ack)
 
-    def _heard_agent(self, turn: AgentResponse | AgentResponseCorrection) -> None:
-        """Record what the agent said."""
-        self._transcript.record(turn)
-        if isinstance(turn, AgentResponse):
-            self._tools.guard.gate.agent_spoke(turn.text, turn.response_id)
-        else:
-            self._tools.guard.gate.agent_corrected(
-                turn.corrected_text, turn.response_id
-            )
-
     def _acknowledged(self, ack: AgentToolResponse) -> None:
-        """Taint on a tool voxd did not run; note end_call, the agent's hang-up."""
-        self._tools.guard.provenance.observe_tool_response(
-            ack.tool_name or "", ack.tool_type, self._tools.tool_names()
-        )
+        """Note end_call, the agent's hang-up."""
         if ack.ends_call:
             self._ended_by = CallEnd.AGENT
             self._trace.record(

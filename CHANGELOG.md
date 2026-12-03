@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- The spoken confirmation of voice-call worker actions: the read-back, the
+  wait for a spoken yes and the taint record behind them. The call agent's
+  `start_worker`, `steer_worker` and `stop_worker` take effect when it calls
+  them, in a briefed call and in an unbriefed one, like the handoff notes. The
+  field checks, the project allowlist, the worker policy and the replay of a
+  repeated request are unchanged. (PL-1779)
+
 - The unused voice and language resolver. Default voice selection is unchanged.
 
 - The unused append-log factory and stderr reporter from `PrivateState`.

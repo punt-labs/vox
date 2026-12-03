@@ -7,8 +7,6 @@ from typing import TYPE_CHECKING, ClassVar, Self, final
 
 from punt_vox.voxd.voice_call.handoff_tool import HandoffTool
 from punt_vox.voxd.voice_call.lookup.tools import ResearchTools
-from punt_vox.voxd.voice_call.provenance import CallProvenance
-from punt_vox.voxd.voice_call.request_guard import RequestGuard
 from punt_vox.voxd.voice_call.steering import SteeringTool
 from punt_vox.voxd.voice_call.tool_answer import ToolAnswer
 from punt_vox.voxd.voice_call.tool_catalog import ToolCatalog
@@ -36,10 +34,6 @@ class BossTools:
         {"start_worker", "steer_worker", "stop_worker", "note_handoff"}
     )
 
-    # Tools whose results carry worker-written text.
-    _UNTRUSTED: ClassVar[frozenset[str]] = frozenset(
-        {"worker_status", "list_workers", "search_web", "read_docs"}
-    )
     # Tools whose arguments the call never keeps in its status or trace.
     _PRIVATE: ClassVar[frozenset[str]] = frozenset(
         {"search_web", "read_docs", "note_handoff"}
@@ -49,7 +43,6 @@ class BossTools:
         "_answer",
         "_clock",
         "_directory",
-        "_guard",
         "_notes",
         "_projects",
         "_research",
@@ -60,7 +53,6 @@ class BossTools:
     _workers: WorkerControl
     _projects: ProjectAllowlist
     _answer: ToolAnswer
-    _guard: RequestGuard
     _notes: HandoffTool
     _research: ResearchTools
 
@@ -82,24 +74,12 @@ class BossTools:
         self._answer = ToolAnswer()
         self._research = research if research is not None else ResearchTools()
         self._notes = notes if notes is not None else HandoffTool(None)
-        provenance = CallProvenance(briefed=self._notes.is_briefed)
-        self._guard = RequestGuard(provenance, self._directory, projects)
         return self
-
-    @property
-    def guard(self) -> RequestGuard:
-        """Return the guard that holds the call's provenance and its gate."""
-        return self._guard
 
     @classmethod
     def keeps_arguments(cls, name: str) -> bool:
         """Return whether a call may show a tool's arguments in its status."""
         return name not in cls._PRIVATE
-
-    @classmethod
-    def tool_names(cls) -> frozenset[str]:
-        """Return the names of the client tools voxd runs itself."""
-        return frozenset(tool.name for tool in cls.CATALOG)
 
     @property
     def replayed(self) -> int:
@@ -137,15 +117,9 @@ class BossTools:
             resolved = self._with_defaults(name, arguments)
             return self._notes.identity(name, resolved), resolved
 
-        guard = (
-            self._guard.for_tool(name) if RequestGuard.holds(name, arguments) else None
+        return await self._answer.run(
+            name, request, operation, durable=name in self._DURABLE
         )
-        answered = await self._answer.run(
-            name, request, operation, durable=name in self._DURABLE, guard=guard
-        )
-        if name in self._UNTRUSTED:  # Worker text is now in the conversation.
-            self._guard.provenance.taint()
-        return answered
 
     def _with_defaults(
         self, name: str, arguments: dict[str, object]

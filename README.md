@@ -636,7 +636,8 @@ daemon and a system service.
 This list controls which repositories workers can start in, not which
 commands they can run. Workers inherit the harness's permissions. Vox
 does not add a command allowlist or require a spoken “yes” before running
-commands. If the harness itself prompts, Vox can relay the prompt and
+commands, and the call agent starts, steers and stops workers as soon as it
+calls the tool. If the harness itself prompts, Vox can relay the prompt and
 your answer; the harness still decides when approval is needed.
 
 ### Walkthrough
