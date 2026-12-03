@@ -4226,7 +4226,8 @@ slices.
    nothing of it writes a full brief.
 2. **voxd builds the block.** It reads the session's snapshot from the hook
    context store at call start and renders the goal, last assistant message,
-   open failure (its tool and its message clipped to 300 characters), running
+   open failure (its tool name clipped to 80 characters and its message to
+   300), running
    tool, active files and pending decision. A goal is not required: a goal, an
    open question or an open failure is enough, so a daemon restarted mid-session
    still opens on what is open. The block never holds the snapshot's last
