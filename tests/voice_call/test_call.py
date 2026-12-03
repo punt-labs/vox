@@ -38,7 +38,14 @@ from punt_vox.voxd.workers.records import WorkerRecords
 from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
 from punt_vox.voxd.workers.wiring import WorkerSubsystem
 
-from .fakes import FakePlayback, FakeWorkers, LatePlayback, UnconfirmedPlayback, payload
+from .fakes import (
+    FakePlayback,
+    FakeSessions,
+    FakeWorkers,
+    LatePlayback,
+    UnconfirmedPlayback,
+    payload,
+)
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -117,6 +124,7 @@ def _handlers(
         projects if projects is not None else cast("ProjectAllowlist", workers),
         cast("PlaybackQueue", playback),
         AgentOperations(connector),
+        FakeSessions(),
         progress=ProgressEvents(),
         hold_music=nullcontext,
         trace_dir=trace_dir,

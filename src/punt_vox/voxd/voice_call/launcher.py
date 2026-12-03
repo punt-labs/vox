@@ -14,6 +14,7 @@ from punt_vox.voxd.voice_call.call_log import CallLog
 from punt_vox.voxd.voice_call.call_task import CallTask
 from punt_vox.voxd.voice_call.call_trace import CallTrace
 from punt_vox.voxd.voice_call.return_brief import ReturnBrief
+from punt_vox.voxd.voice_call.session_block import SessionBlock
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -27,6 +28,7 @@ if TYPE_CHECKING:
     from punt_vox.voxd.voice_call.call import Opener
     from punt_vox.voxd.voice_call.contracts import (
         ProjectAllowlist,
+        SessionSnapshots,
         WorkerControl,
     )
     from punt_vox.voxd.voice_call.progress import ProgressEvents
@@ -44,11 +46,13 @@ class CallLauncher:
         "_operations",
         "_projects",
         "_retiring",
+        "_sessions",
         "_trace_dir",
         "_workers",
     )
     _workers: WorkerControl
     _projects: ProjectAllowlist
+    _sessions: SessionSnapshots
     _assembly: CallAssembly
     _operations: AgentOperations
     _hold_music: Callable[[], AbstractContextManager[None]]
@@ -61,6 +65,7 @@ class CallLauncher:
         projects: ProjectAllowlist,
         playback: PlaybackQueue,
         operations: AgentOperations,
+        sessions: SessionSnapshots,
         *,
         progress: ProgressEvents,
         hold_music: Callable[[], AbstractContextManager[None]],
@@ -70,6 +75,7 @@ class CallLauncher:
         """Bind what every call this daemon starts has in common."""
         self = super().__new__(cls)
         self._workers, self._projects, self._operations = workers, projects, operations
+        self._sessions = sessions
         self._assembly = CallAssembly(
             workers,
             projects,
@@ -86,13 +92,14 @@ class CallLauncher:
         """Start the call ``msg`` asks for and return its handle.
 
         Raises:
-            ValueError: When the script, echo declaration or brief is
+            ValueError: When the script, echo declaration, session ID or brief is
                 unusable, or the call ID was already used.
             OSError: When the trace directory cannot be prepared.
             ConvAIError: When the agent cannot be provisioned.
         """
         # A bad brief refuses the call before anything is opened or dialled.
         brief = CallBrief.from_wire(msg["brief"]) if "brief" in msg else None
+        session = SessionBlock.for_request(msg, self._sessions)
         audio = await CallAudio.from_message(msg)
         with CallLog.starting(msg):  # A start line always gets an end line.
             await self._operations.prepare()
@@ -103,7 +110,9 @@ class CallLauncher:
             except OSError:
                 trace.release()  # The ID was never used: a retry may reuse it.
                 raise
-            returning = ReturnBrief(self._trace_dir / "departure.json", brief=brief)
+            returning = ReturnBrief(
+                self._trace_dir / "departure.json", brief=brief, session=session
+            )
             call = self._assembly.call(
                 audio, trace, returning, None if brief is None else (brief, call_id)
             )

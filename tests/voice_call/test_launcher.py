@@ -38,7 +38,7 @@ from punt_vox.voxd.voice_call.launcher import CallLauncher
 from punt_vox.voxd.voice_call.progress import ProgressEvents
 from punt_vox.voxd.voice_call.return_brief import ReturnBrief
 
-from .fakes import FakePlayback, FakeWorkers
+from .fakes import FakePlayback, FakeSessions, FakeWorkers, snapshot
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
@@ -140,6 +140,7 @@ def _launcher(
     connector: _Connector | None = None,  # None: an account with no key.
     opener: _Opener | None = None,  # None: the real conversation opener.
     hold_music: Callable[[], AbstractContextManager[None]] = nullcontext,
+    sessions: FakeSessions | None = None,
 ) -> CallLauncher:
     workers = FakeWorkers()
     return CallLauncher(
@@ -147,6 +148,7 @@ def _launcher(
         cast("ProjectAllowlist", workers),
         cast("PlaybackQueue", FakePlayback()),
         AgentOperations(connector),
+        sessions or FakeSessions(),
         progress=ProgressEvents(),
         hold_music=hold_music,
         trace_dir=trace_dir,
@@ -1072,3 +1074,55 @@ class _Silent(_HangUp):
     async def receive(self) -> object:
         await asyncio.sleep(30)
         raise EOFError
+
+
+class TestSessionCall:
+    async def test_a_session_id_with_context_opens_the_call_mid_thread(
+        self, tmp_path: Path
+    ) -> None:
+        opener = _Opener()
+        launcher = _launcher(
+            tmp_path,
+            connector=_Connector(),
+            opener=opener,
+            sessions=FakeSessions(abc=snapshot()),
+        )
+        active = await launcher.launch(
+            uuid4(),
+            {"type": "call_start", "script": _script(tmp_path), "session_id": "abc"},
+        )
+        await active.wait_connected(5)
+        await active.cancel()
+        (_, options) = opener.dials[0]
+        assert "fix the flaky importer test" in options.prompt
+        assert options.first_message is not None
+        assert "Hi, it's Vox" not in options.first_message
+
+    async def test_an_unknown_session_id_keeps_the_greeting(
+        self, tmp_path: Path
+    ) -> None:
+        opener = _Opener()
+        launcher = _launcher(tmp_path, connector=_Connector(), opener=opener)
+        active = await launcher.launch(
+            uuid4(),
+            {"type": "call_start", "script": _script(tmp_path), "session_id": "none"},
+        )
+        await active.wait_connected(5)
+        await active.cancel()
+        (_, options) = opener.dials[0]
+        assert options.first_message is not None
+        assert options.first_message.startswith("Hi, it's Vox")
+        assert "coding session" not in options.prompt.split("\n")[0]
+
+    async def test_a_session_id_that_is_not_a_string_is_refused_before_any_work(
+        self, tmp_path: Path
+    ) -> None:
+        connector = _Connector()
+        launcher = _launcher(tmp_path, connector=connector)
+        with pytest.raises(ValueError, match="session_id must be a string"):
+            await launcher.launch(
+                uuid4(),
+                {"type": "call_start", "script": _script(tmp_path), "session_id": 7},
+            )
+        assert connector.connections == []
+        assert [p.name for p in tmp_path.iterdir()] == ["turn.pcm"]

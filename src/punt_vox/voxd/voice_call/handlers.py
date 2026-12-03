@@ -23,7 +23,11 @@ if TYPE_CHECKING:
 
     from punt_vox.voxd.playback import PlaybackQueue
     from punt_vox.voxd.types import MessageHandler
-    from punt_vox.voxd.voice_call.contracts import ProjectAllowlist, WorkerControl
+    from punt_vox.voxd.voice_call.contracts import (
+        ProjectAllowlist,
+        SessionSnapshots,
+        WorkerControl,
+    )
     from punt_vox.voxd.voice_call.progress import ProgressEvents
 
 __all__ = ["CallHandlers"]
@@ -61,6 +65,7 @@ class CallHandlers:
         workers: WorkerControl,
         projects: ProjectAllowlist,
         playback: PlaybackQueue,
+        sessions: SessionSnapshots,
         *,
         progress: ProgressEvents,
         hold_music: Callable[[], AbstractContextManager[None]],
@@ -71,6 +76,7 @@ class CallHandlers:
             projects,
             playback,
             AgentOperations(None),
+            sessions,
             progress=progress,
             hold_music=hold_music,
             trace_dir=calls_dir(),

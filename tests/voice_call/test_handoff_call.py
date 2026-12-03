@@ -24,7 +24,7 @@ from punt_vox.voxd.voice_call.handlers import CallHandlers
 from punt_vox.voxd.voice_call.launcher import CallLauncher
 from punt_vox.voxd.voice_call.progress import ProgressEvents
 
-from .fakes import FakePlayback, FakeWorkers, UnconfirmedPlayback
+from .fakes import FakePlayback, FakeSessions, FakeWorkers, UnconfirmedPlayback
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -116,6 +116,7 @@ def _handlers(
         cast("ProjectAllowlist", workers),
         cast("PlaybackQueue", playback),
         AgentOperations(_Connector(url)),
+        FakeSessions(),
         progress=ProgressEvents(),
         hold_music=nullcontext,
         trace_dir=trace_dir,

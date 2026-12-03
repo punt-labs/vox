@@ -159,6 +159,32 @@ def test_bare_call_without_a_script_starts_a_mic_call() -> None:
     assert set(voxd.sent[0][1]) == {"call_id"}
 
 
+@pytest.mark.usefixtures("no_poll_delay")
+def test_a_call_placed_inside_a_session_sends_the_session_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "session-1234")
+    voxd = _Voxd(_ENDED)
+    with _voxd(voxd):
+        result = runner.invoke(CallCli.build_app(), ["--headset"])
+    assert result.exit_code == 0, result.output
+    assert voxd.sent[0][1]["session_id"] == "session-1234"
+
+
+@pytest.mark.usefixtures("no_poll_delay")
+@pytest.mark.parametrize("value", [None, "", "   "])
+def test_a_call_outside_a_session_sends_no_session_id(
+    monkeypatch: pytest.MonkeyPatch, value: str | None
+) -> None:
+    if value is not None:
+        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", value)
+    voxd = _Voxd(_ENDED)
+    with _voxd(voxd):
+        result = runner.invoke(CallCli.build_app(), ["--headset"])
+    assert result.exit_code == 0, result.output
+    assert "session_id" not in voxd.sent[0][1]
+
+
 @pytest.mark.parametrize(("flag", "mode"), [("--headset", "headset"), ("--aec", "aec")])
 def test_bare_call_forwards_echo_declaration(flag: str, mode: str) -> None:
     voxd = _Voxd(_ENDED)
