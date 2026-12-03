@@ -1,4 +1,4 @@
-"""Refuse brief text that looks like a credential, naming the kind not the text."""
+"""Spot text that looks like a credential, naming the kind not the text."""
 
 from __future__ import annotations
 
@@ -65,9 +65,17 @@ class BriefScreen:
     @classmethod
     def kind(cls, text: str) -> str | None:
         """Return what ``text`` looks like, or ``None`` when it looks ordinary."""
+        return cls.named_kind(text) or cls._run_kind(cls._seen(text))
+
+    @classmethod
+    def named_kind(cls, text: str) -> str | None:
+        """Return the named credential shape ``text`` holds, or ``None``.
+
+        For text such as a tool's error, where a long unbroken run is usually a
+        commit hash, a digest or a path and no reason to hold the text back.
+        """
         seen = cls._seen(text)
-        named = next((name for name, shape in _SHAPES if shape.search(seen)), None)
-        return named or cls._run_kind(seen)
+        return next((name for name, shape in _SHAPES if shape.search(seen)), None)
 
     @classmethod
     def _run_kind(cls, seen: str) -> str | None:

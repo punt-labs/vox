@@ -4,14 +4,13 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import TYPE_CHECKING, cast
+from typing import cast
+
+import pytest
 
 from punt_vox.voxd.voice_call.session_block import SessionBlock
 
 from .fakes import snapshot
-
-if TYPE_CHECKING:
-    import pytest
 
 _OUTPUT = "TOOL-OUTPUT-MARKER"
 
@@ -120,8 +119,47 @@ def test_a_failure_message_that_holds_a_credential_is_withheld() -> None:
         open_failure={"relay_seq": 1, "tool": "Bash", "result": f"auth failed: {key}"}
     )
     failure = cast("dict[str, str]", _body(block)["open_failure"])
-    assert failure == {"tool": "Bash"}
+    assert failure == {"tool": "Bash", "message_withheld": "an API key"}
     assert key not in block.render()
+
+
+def test_a_withheld_message_is_logged_by_kind_never_by_text(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    key = "sk-" + "a1B2c3D4e5F6g7H8i9J0k1L2"
+    with caplog.at_level(logging.WARNING):
+        _block(open_failure={"relay_seq": 1, "tool": "Bash", "result": key})
+    (record,) = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert "an API key" in record.getMessage()
+    assert key not in caplog.text
+
+
+def test_a_message_that_is_sent_is_not_marked_or_warned_about(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.WARNING):
+        block = _block(open_failure={"relay_seq": 1, "tool": "Bash", "result": "boom"})
+    assert _body(block)["open_failure"] == {"tool": "Bash", "message": "boom"}
+    assert "withheld" not in caplog.text
+
+
+_LONG_PATH = "/Users/x/Coding/punt-labs/vox/tests/voice_call/test_v2Session"
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "fatal: bad object 4f2a9c1e7b3d5a8f0c6e2b9d1a7f4c3e8b5d0a92",
+        "digest mismatch sha256:" + "9f86d081884c7d659a2feaa0c55ad015" * 2,
+        f"FileNotFoundError: {_LONG_PATH}",
+    ],
+)
+def test_a_hash_or_a_path_in_a_failure_message_is_not_taken_for_a_secret(
+    message: str,
+) -> None:
+    block = _block(open_failure={"relay_seq": 1, "tool": "Bash", "result": message})
+    failure = cast("dict[str, str]", _body(block)["open_failure"])
+    assert failure == {"tool": "Bash", "message": message}
 
 
 def test_the_failure_message_is_clipped_to_300_characters() -> None:
