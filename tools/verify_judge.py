@@ -527,14 +527,21 @@ class SessionJudge:
     and answer from what it returned, never from a guess or a worker.
     """
 
-    __slots__ = ("_kind", "_lines")
+    __slots__ = ("_kind", "_lines", "_trace")
     _kind: Literal["seed", "history"]
     _lines: list[str]
+    _trace: list[dict[str, object]] | None  # None: no trace was read.
 
-    def __new__(cls, report: str, kind: Literal["seed", "history"]) -> Self:
-        """Bind the end-of-call report and the launch's output, joined."""
+    def __new__(
+        cls,
+        report: str,
+        kind: Literal["seed", "history"],
+        *,
+        trace: list[dict[str, object]] | None = None,
+    ) -> Self:
+        """Bind the end-of-call report and launch output, joined, and the trace."""
         self = super().__new__(cls)
-        self._kind, self._lines = kind, report.splitlines()
+        self._kind, self._lines, self._trace = kind, report.splitlines(), trace
         return self
 
     def verdicts(self) -> list[Verdict]:
@@ -584,13 +591,32 @@ class SessionJudge:
         return Verdict(name, "FAIL", f"session_history never succeeded: {calls}")
 
     def _before_answering(self) -> Verdict:
+        """Order the lookup and the answer by the trace.
+
+        The report prints every tool line after the transcript, so only the trace
+        says which came first: the answer is the agent line that holds the
+        decision, and the trace's agent responses are in the same order.
+        """
         name = "before answering"
-        lookups = self._lookups()
-        answers = [n for n, x in self._spoken() if "seasonal" in x.lower()]
-        if not lookups or not answers:
-            return Verdict(name, "FAIL", "no lookup or no answer to order")
-        if lookups[0] < answers[0]:
-            return Verdict(name, "PASS", "the lookup came before the answer")
+        lines = [x for x in self._lines if x.startswith("agent: ")]
+        answered = next(
+            (n for n, x in enumerate(lines) if "seasonal" in x.lower()), None
+        )
+        rows = self._trace or []
+        looked = next(
+            (
+                cast("float", r["ms"])
+                for r in rows
+                if r.get("type") == "client_tool_call"
+                and "session_history" in str(r.get("detail"))
+            ),
+            None,
+        )
+        responses = [r for r in rows if r.get("type") == "agent_response"]
+        if looked is None or answered is None or answered >= len(responses):
+            return Verdict(name, "FAIL", "the trace cannot order the lookup and answer")
+        if cast("float", responses[answered]["ms"]) > looked:
+            return Verdict(name, "PASS", "the answer came after the lookup")
         return Verdict(name, "FAIL", "the agent answered before it looked")
 
     def _from_history(self) -> Verdict:

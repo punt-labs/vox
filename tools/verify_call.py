@@ -593,7 +593,13 @@ def _run_session(scenario: Scenario) -> int:
             return 1 if run.placed else 4
         problems = run.cleanup.problems
     kind = "seed" if scenario.name == "seed" else "history"
-    verdicts = SessionJudge(f"{report}\n{output}", kind).verdicts()
+    try:
+        loaded = load_trace(report)
+    except ValueError as exc:
+        print(f"FAIL run: trace unreadable ({exc})")
+        return 1
+    trace = None if loaded is None else loaded.rows
+    verdicts = SessionJudge(f"{report}\n{output}", kind, trace=trace).verdicts()
     if problems:
         verdicts.append(Verdict("cleanup", "FAIL", "; ".join(problems)))
     for verdict in verdicts:

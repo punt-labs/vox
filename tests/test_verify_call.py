@@ -1849,8 +1849,24 @@ _SNAPSHOT = cast(
 )
 
 
-def _session_verdicts(report: str, kind: str) -> dict[str, str]:
-    judge = verify_judge.SessionJudge(report, kind)
+def _history_trace(*, answer_ms: float) -> list[dict[str, object]]:
+    """Return the trace rows of the history call: opener, preamble, tool, answer."""
+    return [
+        {"ms": 100.0, "type": "agent_response", "detail": {}},
+        {"ms": 900.0, "type": "agent_response", "detail": {}},
+        {
+            "ms": 900.0,
+            "type": "client_tool_call",
+            "detail": {"tool_name": "session_history"},
+        },
+        {"ms": answer_ms, "type": "agent_response", "detail": {}},
+    ]
+
+
+def _session_verdicts(
+    report: str, kind: str, trace: list[dict[str, object]] | None = None
+) -> dict[str, str]:
+    judge = verify_judge.SessionJudge(report, kind, trace=trace)
     return {v.name: v.status for v in judge.verdicts()}
 
 
@@ -1892,7 +1908,10 @@ def test_a_first_minute_question_answered_from_the_seed_passes_every_expectation
 
 
 def test_an_older_question_answered_after_a_lookup_passes_every_expectation() -> None:
-    assert set(_session_verdicts(_HISTORY_REPORT, "history").values()) == {"PASS"}
+    trace = _history_trace(answer_ms=1_500.0)
+    assert set(_session_verdicts(_HISTORY_REPORT, "history", trace).values()) == {
+        "PASS"
+    }
 
 
 def test_a_seed_question_that_needed_the_tool_fails_the_no_lookup_expectation() -> None:
@@ -1915,16 +1934,32 @@ def test_an_older_question_answered_without_the_tool_fails_the_lookup() -> None:
 
 
 def test_an_answer_spoken_before_the_lookup_fails_the_order() -> None:
-    lines = _HISTORY_REPORT.splitlines()
-    swapped = [*lines[:3], lines[5], lines[3], lines[4], *lines[6:]]
-    assert (
-        _session_verdicts("\n".join(swapped), "history")["before answering"] == "FAIL"
+    trace = _history_trace(answer_ms=500.0)
+    verdicts = _session_verdicts(_HISTORY_REPORT, "history", trace)
+    assert verdicts["before answering"] == "FAIL"
+
+
+def test_the_order_is_read_from_the_trace_not_the_report_layout() -> None:
+    """The report prints every tool line after the transcript, so it cannot order."""
+    report = (
+        "\n".join(x for x in _HISTORY_REPORT.splitlines() if "session_history" not in x)
+        + "\ntool: session_history({}) -> ok"
     )
+    trace = _history_trace(answer_ms=1_500.0)
+    assert _session_verdicts(report, "history", trace)["before answering"] == "PASS"
+
+
+def test_an_unreadable_trace_cannot_prove_the_order() -> None:
+    verdicts = _session_verdicts(_HISTORY_REPORT, "history", None)
+    assert verdicts["before answering"] == "FAIL"
 
 
 def test_an_older_answer_that_misses_the_decision_fails() -> None:
     report = _HISTORY_REPORT.replace("seasonal", "unknown")
-    assert _session_verdicts(report, "history")["answered from history"] == "FAIL"
+    trace = _history_trace(answer_ms=1_500.0)
+    assert (
+        _session_verdicts(report, "history", trace)["answered from history"] == "FAIL"
+    )
 
 
 def test_a_session_scenario_that_started_a_worker_fails() -> None:
