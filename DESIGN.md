@@ -4251,17 +4251,23 @@ brief are later slices.
 5. **The store keeps every exchange, whole.** The hook store keeps each
    session's exchanges as sent, with no cap on their number or length, in memory
    only and outside the snapshot, so a worker checkpoint never writes them.
-   A slash command is no exchange and is never a goal; a pasted block (a
-   `<pasted_content>` tag, a `[Pasted text]` mark, or an untagged prompt over 12
-   lines with a terminal prompt in it) is never the goal, and a long typed prompt
-   without a terminal prompt keeps its first 3 lines.
+   A slash command is no exchange and is never a goal. A prompt is stored whole,
+   with `[pasted text omitted]` in place of any text the prompt itself marks as
+   a paste (a `<pasted_content>` tag or a `[Pasted text]` mark). Only the goal
+   applies a heuristic: a pasted block (an untagged prompt over 12 lines with a
+   terminal prompt in it) is never the goal, and a long typed prompt without a
+   terminal prompt gives its first 3 lines as the goal.
 6. **Credential screen.** Every text bound for the model (each exchange, the
    focus, the last reply, the question, the failure's message and every history
-   result) is screened for the named credential shapes: a matching turn keeps its
-   slot as `[withheld]`, a matching focus or last reply keeps its field as `[withheld]`, and
-   the log and the block name the kind, never the text. The screen is
-   best-effort: a list of named shapes, not a guarantee, and it does not stop
-   encoded or split secrets (PL-1891).
+   result) is screened for the named credential shapes. A match in the focus or
+   the last reply leaves the field as `[withheld]`. A match in an earlier turn
+   or a history result makes only the matching side `[withheld]` and keeps the
+   other side and the slot. A matching question is dropped, so `pending_decision`
+   is absent. A matching failure message is dropped, the tool name stays and the
+   failure carries `message_withheld` naming the kind. The log and the block's
+   `withheld` field name the kind, never the text. The screen is best-effort: a
+   list of named shapes, not a guarantee, and it does not stop encoded or split
+   secrets (PL-1891).
 7. **Two persona texts, selected by mode.** `SeedText.SESSION_ROLE` says the
    agent is the session ("I"), starts workers as something it does, answers from
    the seed at once when it holds the answer, calls `session_history` before

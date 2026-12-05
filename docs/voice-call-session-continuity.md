@@ -122,7 +122,8 @@ The probe cost 11 calls of at most 50 seconds each.
 **The store keeps every exchange, whole.** Each session keeps every prompt and
 reply as sent, with no cap on how many or how long. Exchanges live in memory only,
 outside the snapshot, so a worker checkpoint never writes them. A slash command is no exchange and its reply
-is no exchange's reply; a paste shows as `[pasted text omitted]`.
+is no exchange's reply; a prompt is stored whole, with `[pasted text omitted]` only where the prompt
+itself marks a paste; the line-count paste heuristic shortens the goal alone.
 
 **`session_history`** is read-only and bound to the call's own session, fixed at
 call start from its own `call_start`; the agent can name no other. `action`
@@ -136,10 +137,18 @@ Privacy: users place calls with their own ElevenLabs keys and choose to use
 calls, so the seed and every history result go to ElevenLabs. Redaction runs
 before storage. Every text bound for the model (each exchange, the focus, the
 last reply, the pending question and the failure's message) is screened for the
-named credential shapes, as the brief is. A matching text keeps its slot as
-`[withheld]`, the focus and last reply included; the opener never speaks the
-marker. The log and the block's `withheld` field name the kind,
-never the text. `session_history` search matches only the cleaned text, so a
+named credential shapes, as the brief is. What a match does depends on the field:
+
+- `current_focus` and `last_assistant_message`: the field is the text `[withheld]`.
+- An earlier turn, in the seed or a `session_history` result: only the side that
+  matched (the person's prompt or the answer) becomes `[withheld]`; the other side
+  and the turn's slot stay.
+- `pending_decision`: the question is dropped, so the field is absent.
+- `open_failure`: the message is dropped, the tool name stays and the failure
+  carries `message_withheld` naming the kind.
+
+The opener never speaks the marker. The log and the block's `withheld` field name
+the kind, never the text (the failure's kind is in `message_withheld`). `session_history` search matches only the cleaned text, so a
 query can neither find a withheld secret nor learn by its count that one exists.
 The screen is best-effort: a list of named credential shapes (API keys, bearer
 and basic-auth tokens, JWTs, passwords in URLs, credential assignments), not a
