@@ -15,6 +15,7 @@ import typer
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.commands.voice_call_control import CallControl
 from punt_vox.commands.voice_call_follow import CallFollower
+from punt_vox.commands.voice_call_session import CallSession
 from punt_vox.commands.voice_call_startup import CallStartup
 
 if TYPE_CHECKING:
@@ -51,7 +52,8 @@ class VoiceCall:
                 and ``CallFollower.hang_up`` for Ctrl-C while the call starts.
         """
         follower = CallFollower(self._control, self._poll_s)
-        CallStartup(self._control, follower).start(options.wire(), options.notice())
+        fields = {**options.wire(), **CallSession.from_environment().wire()}
+        CallStartup(self._control, follower).start(fields, options.notice())
 
     def stop(self) -> None:
         """Stop the running call; refuse when no call is running.
