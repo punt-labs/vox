@@ -101,7 +101,11 @@ class CallLauncher:
                 self._trace_dir / "departure.json", brief=brief, session=context.block
             )
             call = self._assembly.call(
-                audio, trace, returning, None if brief is None else (brief, call_id)
+                audio,
+                trace,
+                returning,
+                None if brief is None else (brief, call_id),
+                context.history,
             )
 
         body = CallTask(

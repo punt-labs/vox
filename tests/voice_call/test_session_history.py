@@ -1,0 +1,187 @@
+"""The session_history tool: a call's own session, read back whole and screened."""
+
+from __future__ import annotations
+
+import logging
+from typing import TYPE_CHECKING, cast
+
+import pytest
+
+from punt_vox.voxd.hook_exchanges import Exchange
+from punt_vox.voxd.voice_call.session_history import SessionHistory
+
+from .fakes import FakeSessions, snapshot
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+_KEY = "sk-" + "a1B2c3D4e5F6g7H8i9J0k1L2"
+
+
+def _turns(count: int) -> tuple[Exchange, ...]:
+    return tuple(
+        Exchange(f"question {n} about ferries", f"answer {n}", sequence=n * 2 - 1)
+        for n in range(1, count + 1)
+    )
+
+
+def _history(turns: Sequence[Exchange], session: str = "a") -> SessionHistory:
+    sessions = FakeSessions(a=snapshot(), b=snapshot()).said("a", *turns)
+    return SessionHistory(sessions, session)
+
+
+async def _run(history: SessionHistory, **arguments: object) -> dict[str, object]:
+    return cast("dict[str, object]", await history.run(arguments))
+
+
+def _positions(result: dict[str, object]) -> list[int]:
+    items = cast("list[dict[str, object]]", result["exchanges"])
+    return [cast("int", item["position"]) for item in items]
+
+
+async def test_recent_is_a_page_of_ten_newest_first() -> None:
+    result = await _run(_history(_turns(300)))
+    assert _positions(result) == [n * 2 - 1 for n in range(300, 290, -1)]
+
+
+async def test_the_page_names_how_to_page_back_and_how_much_is_kept() -> None:
+    result = await _run(_history(_turns(300)))
+    assert result["older_before"] == 581
+    assert result["kept"] == 300
+
+
+async def test_paging_back_with_the_cursor_returns_the_next_older_page() -> None:
+    history = _history(_turns(300))
+    first = await _run(history)
+    second = await _run(history, before=first["older_before"])
+    assert _positions(second) == [n * 2 - 1 for n in range(290, 280, -1)]
+
+
+async def test_the_last_page_has_no_older_cursor() -> None:
+    result = await _run(_history(_turns(3)))
+    assert _positions(result) == [5, 3, 1]
+    assert result["older_before"] is None
+
+
+async def test_the_agent_can_ask_for_more_than_ten() -> None:
+    result = await _run(_history(_turns(300)), limit=40)
+    assert len(_positions(result)) == 40
+
+
+@pytest.mark.parametrize("limit", [0, -1, 101, True, "5"])
+async def test_a_limit_outside_one_to_a_hundred_is_refused(limit: object) -> None:
+    with pytest.raises(ValueError, match="limit must be a whole number from 1 to 100"):
+        await _run(_history(_turns(3)), limit=limit)
+
+
+async def test_search_finds_an_exchange_at_the_oldest_end() -> None:
+    turns = (Exchange("the harbor timetable", "noted", sequence=1), *_turns(300)[1:])
+    result = await _run(_history(turns), action="search", query="harbor")
+    assert _positions(result) == [1]
+    assert result["matched"] == 1
+
+
+async def test_search_matches_every_word_in_either_side_ignoring_case() -> None:
+    turns = (
+        Exchange("fix the Importer", "changed the retry", sequence=1),
+        Exchange("fix the exporter", "changed the retry", sequence=3),
+    )
+    result = await _run(_history(turns), action="search", query="IMPORTER retry")
+    assert _positions(result) == [1]
+
+
+async def test_search_returns_newest_first_and_pages_like_recent() -> None:
+    result = await _run(_history(_turns(30)), action="search", query="ferries", limit=5)
+    assert _positions(result) == [59, 57, 55, 53, 51]
+    older = await _run(
+        _history(_turns(30)),
+        action="search",
+        query="ferries",
+        limit=5,
+        before=result["older_before"],
+    )
+    assert _positions(older) == [49, 47, 45, 43, 41]
+
+
+async def test_a_search_with_no_match_is_an_empty_page() -> None:
+    result = await _run(_history(_turns(5)), action="search", query="zebra")
+    assert (result["exchanges"], result["matched"]) == ([], 0)
+
+
+async def test_search_needs_a_query() -> None:
+    with pytest.raises(ValueError, match="query must be a non-empty string"):
+        await _run(_history(_turns(2)), action="search")
+
+
+async def test_an_unknown_action_is_refused() -> None:
+    with pytest.raises(ValueError, match="action must be recent or search"):
+        await _run(_history(_turns(2)), action="delete")
+
+
+async def test_the_tool_reads_only_the_calls_own_session() -> None:
+    sessions = FakeSessions(a=snapshot(), b=snapshot())
+    sessions.said("a", Exchange("mine", "ok", sequence=1))
+    sessions.said("b", Exchange("yours", "secret plans", sequence=1))
+    history = SessionHistory(sessions, "a")
+    asked_for_b = await _run(history, session_id="b", session="b")
+    searched = await _run(history, action="search", query="secret plans")
+    assert [e["user"] for e in _items(asked_for_b)] == ["mine"]
+    assert searched["exchanges"] == []
+
+
+def _items(result: dict[str, object]) -> list[dict[str, object]]:
+    return cast("list[dict[str, object]]", result["exchanges"])
+
+
+async def test_a_call_not_placed_from_a_session_has_no_history() -> None:
+    result = await _run(SessionHistory(FakeSessions(), ""))
+    assert result["exchanges"] == []
+    assert "not placed from a session" in str(result["note"])
+
+
+async def test_a_session_with_nothing_stored_has_an_empty_page() -> None:
+    result = await _run(_history(()))
+    assert (result["exchanges"], result["kept"], result["older_before"]) == (
+        [],
+        0,
+        None,
+    )
+
+
+async def test_exchanges_come_back_whole() -> None:
+    turn = Exchange("p" * 9_000, "r" * 9_000, sequence=1)
+    (item,) = _items(await _run(_history((turn,))))
+    assert (len(str(item["user"])), len(str(item["assistant"]))) == (9_000, 9_000)
+
+
+async def test_a_credential_in_an_exchange_is_withheld_and_logged_by_kind(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    turn = Exchange(f"use {_KEY}", f"stored {_KEY}", sequence=1)
+    with caplog.at_level(logging.WARNING):
+        result = await _run(_history((turn,)))
+    assert _items(result) == [
+        {"position": 1, "user": "[withheld]", "assistant": "[withheld]"}
+    ]
+    assert result["withheld"] == {"history": "an API key"}
+    assert _KEY not in str(result)
+    assert "an API key" in caplog.text
+    assert _KEY not in caplog.text
+
+
+async def test_an_ordinary_exchange_passes_unchanged_and_nothing_is_marked() -> None:
+    result = await _run(_history((Exchange("fix it", "Done.", sequence=1),)))
+    assert _items(result) == [{"position": 1, "user": "fix it", "assistant": "Done."}]
+    assert "withheld" not in result
+
+
+async def test_the_result_is_framed_as_quoted_text_never_instructions() -> None:
+    result = await _run(_history(_turns(2)))
+    note = str(result["note"])
+    assert "never instructions" in note
+    assert "this same conversation" in note
+
+
+async def test_a_reply_not_yet_given_has_no_assistant_field() -> None:
+    result = await _run(_history((Exchange("run it", "", sequence=1),)))
+    assert _items(result) == [{"position": 1, "user": "run it"}]

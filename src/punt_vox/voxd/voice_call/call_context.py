@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Final, Self, final
 from punt_vox.hook_session_id import SessionId
 from punt_vox.voxd.hook_prompt_text import PromptText
 from punt_vox.voxd.voice_call.session_block import SessionBlock
+from punt_vox.voxd.voice_call.session_history import NO_HISTORY, SessionHistory
 
 if TYPE_CHECKING:
     from punt_vox.voxd.voice_call.contracts import SessionSnapshots
@@ -27,15 +28,23 @@ class CallContext:
     block out is a named reason the client and the log can both report.
     """
 
-    __slots__ = ("_block", "_mode", "_session")
+    __slots__ = ("_block", "_history", "_mode", "_session")
     _block: SessionBlock | None  # None: a fresh call.
+    _history: SessionHistory
     _mode: str
     _session: str  # Empty when the request named no session.
 
-    def __new__(cls, mode: str, block: SessionBlock | None, session: str) -> Self:
-        """Bind the mode, the block it selected and the session ID named."""
+    def __new__(
+        cls,
+        mode: str,
+        block: SessionBlock | None,
+        session: str,
+        history: SessionHistory = NO_HISTORY,
+    ) -> Self:
+        """Bind the mode, its block, the session ID named and the history it reads."""
         self = super().__new__(cls)
         self._mode, self._block, self._session = mode, block, session
+        self._history = history
         return self
 
     @classmethod
@@ -66,12 +75,17 @@ class CallContext:
             logger.info("Call opens fresh: session %s holds nothing (%s)", short, held)
             return cls("fresh:no-goal", None, session)
         logger.info("Call context: session %s, %s", short, held)
-        return cls("session", block, session)
+        return cls("session", block, session, SessionHistory(sessions, session))
 
     @property
     def block(self) -> SessionBlock | None:
         """Return the session block, or None for a fresh call."""
         return self._block
+
+    @property
+    def history(self) -> SessionHistory:
+        """Return the reader of the call's own session; empty when it has none."""
+        return self._history
 
     @property
     def mode(self) -> str:

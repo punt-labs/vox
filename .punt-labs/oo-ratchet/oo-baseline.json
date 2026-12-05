@@ -7473,14 +7473,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/voice_call/boss_tools.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.45,
+    "avg_params": 1.55,
     "max_complexity": 3.0,
     "avg_complexity": 1.73,
-    "module_size": 113.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 119.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7522,14 +7519,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/voice_call/call_assembly.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 2.75,
+    "avg_params": 3.0,
     "max_complexity": 2.0,
     "avg_complexity": 1.25,
-    "module_size": 91.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 94.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7564,8 +7558,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
     "max_complexity": 4.0,
-    "avg_complexity": 1.83,
-    "module_size": 56.0,
+    "avg_complexity": 1.71,
+    "module_size": 68.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7862,7 +7856,7 @@
     "avg_params": 1.67,
     "max_complexity": 4.0,
     "avg_complexity": 1.5,
-    "module_size": 109.0,
+    "module_size": 113.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -8119,6 +8113,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/punt_vox/voxd/voice_call/session_history.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.6,
+    "max_complexity": 8.0,
+    "avg_complexity": 3.3,
+    "module_size": 109.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/punt_vox/voxd/voice_call/session_notes.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 1.12,
@@ -8205,14 +8209,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/voice_call/tool_catalog.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 121.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 154.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

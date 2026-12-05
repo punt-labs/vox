@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -169,3 +169,18 @@ class TestExchangesAlone:
         assert context.mode == "fresh:no-goal"
         assert "goal no" in caplog.text
         assert "goal yes" not in caplog.text
+
+
+class TestHistory:
+    async def test_a_session_call_reads_its_own_sessions_exchanges(self) -> None:
+        sessions = FakeSessions(a=snapshot()).said("a", Exchange("hi", "hello", 1))
+        context = CallContext.for_request({"session_id": "a"}, sessions)
+        result = cast("dict[str, object]", await context.history.run({}))
+        assert result["exchanges"] == [
+            {"position": 1, "user": "hi", "assistant": "hello"}
+        ]
+
+    @pytest.mark.parametrize("msg", [{}, {"session_id": "gone"}])
+    async def test_a_fresh_call_has_no_history(self, msg: dict[str, object]) -> None:
+        result = cast("dict[str, object]", await _context(msg).history.run({}))
+        assert result["exchanges"] == []
