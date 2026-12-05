@@ -228,3 +228,29 @@ async def test_a_clipped_message_is_flagged_in_the_result() -> None:
 async def test_a_whole_message_carries_no_clipped_flag() -> None:
     (item,) = _items(await _run(_history((Exchange("p", "r", sequence=1),))))
     assert "clipped" not in item
+
+
+async def test_history_says_when_earlier_turns_were_lost() -> None:
+    sessions = FakeSessions(a=snapshot()).said("a", *_turns(2))
+    sessions.lost("a", "the daemon restarted")
+    result = await _run(SessionHistory(sessions, "a"))
+    assert result["earlier_turns_lost"] is True
+    assert result["earlier_turns_lost_reason"] == "the daemon restarted"
+
+
+async def test_history_with_nothing_lost_has_no_lost_field() -> None:
+    result = await _run(_history(_turns(2)))
+    assert "earlier_turns_lost" not in result
+
+
+async def test_a_session_the_daemon_no_longer_holds_is_an_error_not_an_empty_page() -> (
+    None
+):
+    history = SessionHistory(FakeSessions(a=snapshot()), "a", held_at_start=True)
+    with pytest.raises(ValueError, match="no longer held"):
+        await history.run({})
+
+
+async def test_a_session_that_never_had_exchanges_is_an_empty_page() -> None:
+    result = await _run(SessionHistory(FakeSessions(a=snapshot()), "a"))
+    assert result["exchanges"] == []

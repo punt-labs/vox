@@ -68,6 +68,11 @@ class HookContextStore:
         context = self._sessions.get(session)
         return context.exchanges() if context is not None else ()
 
+    def earlier_lost(self, session: str) -> str:
+        """Return why the session's oldest turns are not held; empty if none lost."""
+        context = self._sessions.get(session)
+        return context.earlier_lost() if context is not None else ""
+
     def last_input(self, session: str) -> tuple[int, str]:
         """Return the newest submitted prompt without changing the snapshot schema."""
         context = self._sessions.get(session)

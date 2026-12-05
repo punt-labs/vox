@@ -100,6 +100,10 @@ class SessionContext:
         """Return the recent exchanges, oldest first; never persisted."""
         return self._turns.exchanges()
 
+    def earlier_lost(self) -> str:
+        """Return why the oldest turns are not held, or nothing."""
+        return self._turns.earlier_lost()
+
     def last_input(self) -> tuple[int, str]:
         """Input acknowledgement is independent of Stop and turn completion."""
         return self._input.last()

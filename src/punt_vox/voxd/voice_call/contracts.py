@@ -73,6 +73,10 @@ class SessionSnapshots(Protocol):
         """Return the session's last prompt and reply pairs, oldest first."""
         ...
 
+    def earlier_lost(self, session: str) -> str:
+        """Return why the session's oldest turns are gone; empty when none are."""
+        ...
+
 
 class CallInput(Protocol):
     """A source of 16 kHz mono S16LE chunks paced at real time.

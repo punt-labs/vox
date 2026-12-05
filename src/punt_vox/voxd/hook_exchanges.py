@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 from bisect import bisect_left
 from collections.abc import Mapping
@@ -34,6 +35,9 @@ _REPLIES_PER_PROMPT: Final = 4  # A turn can Stop more than once; keep the newes
 _MAX_COMMANDS: Final = 4 * KEPT_EXCHANGES  # Only their sequences are kept.
 
 
+logger = logging.getLogger(__name__)
+
+
 @dataclass(frozen=True, slots=True)
 class Exchange:
     """One user prompt and the assistant reply that followed it."""
@@ -58,10 +62,11 @@ class HookExchanges:
     belongs to the newest prompt or command before it.
     """
 
-    __slots__ = ("_budget", "_clipped", "_commands", "_prompts", "_replies")
+    __slots__ = ("_budget", "_clipped", "_commands", "_dropped", "_prompts", "_replies")
     _budget: int
     _clipped: set[tuple[str, int]]  # ("prompt" or "reply", sequence) of a cut message.
     _commands: dict[int, None]
+    _dropped: int  # Prompts aged out past the budget since the session began.
     _prompts: dict[int, str]
     _replies: dict[int, str]
 
@@ -77,6 +82,7 @@ class HookExchanges:
         self._budget = budget
         self._clipped = set()
         self._commands = {}
+        self._dropped = 0
         self._prompts = {}
         self._replies = {}
         return self
@@ -122,6 +128,11 @@ class HookExchanges:
         """Return the sequences that begin a turn, prompts and commands, sorted."""
         return sorted(self._prompts.keys() | self._commands)
 
+    @property
+    def dropped(self) -> int:
+        """Return how many prompts have aged out of the window."""
+        return self._dropped
+
     def recent(self) -> tuple[Exchange, ...]:
         """Return the retained exchanges, oldest first."""
         order = self._starts()
@@ -153,8 +164,18 @@ class HookExchanges:
         )
 
     def _trim(self) -> None:
+        before = self._dropped
         while self._prompts and self._chars() > self._budget:
             del self._prompts[min(self._prompts)]
+            self._dropped += 1
+        if self._dropped > before:
+            logger.info(
+                "Hook exchange: %d oldest prompts aged out past the %d-character "
+                "budget (%d aged out in all)",
+                self._dropped - before,
+                self._budget,
+                self._dropped,
+            )
         self._forget_before(min(self._prompts, default=0))
         room = _REPLIES_PER_PROMPT * (len(self._prompts) + 1)
         self._replies = self._newest(self._replies, room)

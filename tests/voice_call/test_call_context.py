@@ -121,6 +121,9 @@ class TestLookup:
             def exchanges(self, session: str) -> tuple[Exchange, ...]:
                 return ()
 
+            def earlier_lost(self, session: str) -> str:
+                return ""
+
         with pytest.raises(ValueError, match="the store is broken"):
             CallContext.for_request({"session_id": "abc"}, Broken())
 

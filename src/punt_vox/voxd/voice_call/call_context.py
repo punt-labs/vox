@@ -75,7 +75,12 @@ class CallContext:
             logger.info("Call opens fresh: session %s holds nothing (%s)", short, held)
             return cls("fresh:no-goal", None, session)
         logger.info("Call context: session %s, %s", short, held)
-        return cls("session", block, session, SessionHistory(sessions, session))
+        return cls(
+            "session",
+            block,
+            session,
+            SessionHistory(sessions, session, held_at_start=True),
+        )
 
     @property
     def block(self) -> SessionBlock | None:

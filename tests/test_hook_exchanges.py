@@ -186,3 +186,13 @@ def test_the_flag_of_an_aged_out_message_goes_with_it() -> None:
     window.reply(4, "s" * 5)
     (kept,) = window.recent()
     assert kept.prompt_clipped is False
+
+
+def test_the_window_counts_the_prompts_it_aged_out() -> None:
+    window = _window(30)
+    assert window.dropped == 0
+    for n in (1, 3, 5):
+        window.prompt(n, "p" * 20)
+        window.reply(n + 1, "r" * 5)
+    assert window.dropped == 2
+    assert len(window.recent()) == 1

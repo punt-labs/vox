@@ -160,6 +160,15 @@ class FakeSessions:
     def __init__(self, **snapshots: HookContextSnapshot) -> None:
         self._snapshots = snapshots
         self._exchanges: dict[str, tuple[Exchange, ...]] = {}
+        self._lost: dict[str, str] = {}
+
+    def lost(self, session: str, reason: str) -> FakeSessions:
+        """Say *session* no longer holds its earliest turns, for *reason*."""
+        self._lost[session] = reason
+        return self
+
+    def earlier_lost(self, session: str) -> str:
+        return self._lost.get(session, "")
 
     def said(self, session: str, *turns: Exchange) -> FakeSessions:
         """Give *session* these recent exchanges, oldest first."""
