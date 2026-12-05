@@ -86,7 +86,8 @@ def test_a_session_call_sends_the_block_and_opens_without_the_greeting(
     assert _OUTPUT not in prompt
     assert prompt.startswith("You are the coding session")
     assert "Hi, it's Vox" not in first
-    assert _GOAL in first
+    assert _REPLY in first  # Where the work stands, from the last reply.
+    assert _GOAL not in first  # Never the person's own prompt read back.
     assert "context: this session" in report.splitlines()
 
 
@@ -194,7 +195,7 @@ def test_a_pasted_terminal_block_is_not_the_goal_or_the_opener(
         [_prompt("fix the importer"), _stop("Done."), _prompt(paste), _stop("I see.")],
     )
     assert notes["goal"] == "fix the importer"
-    assert "fix the importer" in first
+    assert "fix the importer" not in first
     for spoken in (prompt, first):
         assert "pasted_content" not in spoken
         assert "keble" not in spoken

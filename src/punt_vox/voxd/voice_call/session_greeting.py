@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Final, Self, final
 
 if TYPE_CHECKING:
@@ -10,7 +11,9 @@ if TYPE_CHECKING:
 __all__ = ["SessionGreeting"]
 
 _GOAL_CHARS: Final = 140
+_REPLY_CHARS: Final = 140
 _QUESTION_CHARS: Final = 160
+_SENTENCE_END: Final = re.compile(r"(?<=[.!?])\s+")
 
 
 @final
@@ -38,22 +41,30 @@ class SessionGreeting:
         if self._topic is not None:
             notes = self._sentence(self._topic, _GOAL_CHARS)
             return f"Picking this back up: I have the notes on {notes}"
-        parts = [self._thread()]
+        return " ".join(["Picking this back up.", *self._standing(), *self._open()])
+
+    def _standing(self) -> list[str]:
+        """Say where the work stands, from the last reply; nothing if none yet."""
+        first = self._first_sentence(self._session.reply)
+        if not first:
+            return []
+        return [f"Where we left off: {self._sentence(first, _REPLY_CHARS)}"]
+
+    def _open(self) -> list[str]:
+        """Say what waits on the person: a question, or a failure and what next."""
         if self._session.decision:
             question = self._sentence(self._session.decision, _QUESTION_CHARS)
-            parts.append(f"I am waiting on you: {question}")
-        else:
-            if self._session.failed_tool:
-                parts.append(f"A {self._session.failed_tool} step failed and is open.")
-            parts.append("What would you like to do?")
-        return " ".join(parts)
+            return [f"I am waiting on you: {question}"]
+        failed = self._session.failed_tool
+        failure = [f"A {failed} step failed and is open."] if failed else []
+        return [*failure, "What would you like to do?"]
 
-    def _thread(self) -> str:
-        if not self._session.goal:  # Restarted mid-session: only what is open.
-            return "Picking this back up."
-        return (
-            f"Picking this back up: {self._sentence(self._session.goal, _GOAL_CHARS)}"
-        )
+    @staticmethod
+    def _first_sentence(text: str) -> str:
+        """Return the first sentence of ``text`` on one line; all of it if none ends."""
+        line = " ".join(text.split())
+        first = _SENTENCE_END.split(line, maxsplit=1)[0]
+        return first if any(c.isalnum() for c in first) else line  # Not "...".
 
     @staticmethod
     def _sentence(text: str, chars: int) -> str:

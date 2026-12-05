@@ -8114,20 +8114,20 @@
   },
   "src/punt_vox/voxd/voice_call/session_block.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.67,
+    "avg_params": 0.57,
     "max_complexity": 2.0,
-    "avg_complexity": 1.17,
-    "module_size": 41.0,
+    "avg_complexity": 1.14,
+    "module_size": 44.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/voice_call/session_greeting.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.0,
+    "avg_params": 0.83,
     "max_complexity": 4.0,
-    "avg_complexity": 3.0,
-    "module_size": 48.0,
+    "avg_complexity": 2.67,
+    "module_size": 54.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

@@ -60,6 +60,11 @@ class SessionBlock:
         return self._notes.goal
 
     @property
+    def reply(self) -> str:
+        """Return the session's last reply as the block carries it; empty if none."""
+        return self._notes.reply
+
+    @property
     def decision(self) -> str:
         """Return the question as the block carries it; empty when cut or none."""
         return self._notes.decision
