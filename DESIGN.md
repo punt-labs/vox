@@ -4231,8 +4231,9 @@ brief are later slices.
    the person's current focus (the newest prompt, whole), the last assistant
    reply (whole), any open question, open failure (its message clipped to 300
    characters), running tool and active files, and the earlier exchanges newest
-   first, whole, as many as fit `SEED_BYTES`. An exchange that does not fit is
-   left out whole and counted in `older_exchanges_left_out`; the `trimmed` list
+   first, whole, the newest as many as fit `SEED_BYTES`. The first exchange that
+   does not fit and every older one are left out whole and counted in
+   `older_exchanges_left_out`; the `trimmed` list
    names what was cut. The notes' own ladder (files, then the reply, the failure's
    message, the question, last the focus) guards the budget.
    **`SEED_BYTES` is 30,000, a measurement.** On 2026-12-05 live scripted calls to
@@ -4248,8 +4249,9 @@ brief are later slices.
    first (10 by default, as many as asked for, with `older_before` to page back) and `search`
    returns the exchanges matching every word of a query, with their position.
    Exchanges come whole. Search matches only the cleaned text.
-5. **The store keeps every exchange, whole.** The hook store keeps each
-   session's exchanges as sent, with no cap on their number or length, in memory
+5. **The store keeps every turn, whole.** The hook store keeps each session's
+   turns, a prompt as sent and the newest reply of that turn (earlier replies of
+   the same turn are not kept), with no cap on their number or length, in memory
    only and outside the snapshot, so a worker checkpoint never writes them.
    A slash command is no exchange and is never a goal. A prompt is stored whole,
    with `[pasted text omitted]` in place of any text the prompt itself marks as
@@ -4292,5 +4294,5 @@ brief are later slices.
 | The session writes the context as a brief | It costs the session a model turn before the call starts. |
 | Only a "get context" tool, nothing in the prompt | A round trip before the first sentence, and the first minute sounds confused. |
 | The whole conversation in the system prompt | A voice agent's prompt stays ordinary and bounded; the rest is reached by a tool. |
-| A fixed count of exchanges (N, `call_exchanges`) | A count is a guess about what the call may know; the budget is measured and the store keeps every exchange. |
+| A fixed count of exchanges (N, `call_exchanges`) | A count is a guess about what the call may know; the budget is measured and the store keeps every turn. |
 | Guessing the session from the working directory | Two sessions in one repository are ambiguous. |

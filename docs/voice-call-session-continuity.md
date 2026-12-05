@@ -103,8 +103,8 @@ The seed is one block of quoted JSON, never instructions:
 | `pending_decision`, `open_failure`, `in_flight_tool`, `active_files` | what is open now: the question, the failed tool and its message (clipped to 300 characters), the running tool, the last 8 files |
 | `older_exchanges_left_out`, `trimmed` | how many earlier exchanges are not shown, and which notes were cut, so the agent knows the rest is in `session_history` |
 
-An exchange that does not fit is left out whole, never clipped; the oldest go
-first. The notes' own ladder (the files, then the reply, the failure's message,
+The seed carries the newest turns that fit as one run, each whole and never
+clipped: the first turn that does not fit and every older one are left out. The notes' own ladder (the files, then the reply, the failure's message,
 the question, and last the focus) guards the budget. The block never carries the
 snapshot's last results, its gap report or its ordering fields.
 
@@ -119,8 +119,9 @@ prompts over about 2,000 tokens add latency and cost, and a 2 MB ceiling) was no
 read in the measuring session, so the model's own context window is not checked.
 The probe cost 11 calls of at most 50 seconds each.
 
-**The store keeps every exchange, whole.** Each session keeps every prompt and
-reply as sent, with no cap on how many or how long. Exchanges live in memory only,
+**The store keeps every turn, whole.** Each session keeps every turn: the prompt as
+sent and the newest reply of that turn, with no cap on how many turns or how long
+(earlier replies of the same turn, such as several Stops, are not kept). Exchanges live in memory only,
 outside the snapshot, so a worker checkpoint never writes them. A slash command is no exchange and its reply
 is no exchange's reply; a prompt is stored whole, with `[pasted text omitted]` only where the prompt
 itself marks a paste; the line-count paste heuristic shortens the goal alone.
@@ -233,7 +234,7 @@ Built:
 4. `plugin/commands/call.md` places the call from a bare `/vox:call`, with no
    question, no required flag and no model step. It writes a brief only when
    the session has open questions, without a `background`.
-5. The hook store keeps every exchange of each session, whole.
+5. The hook store keeps every turn of each session, whole: the prompt and its newest reply.
 6. The seed carries the newest exchanges that fit the measured budget.
 7. The `session_history` tool reads the call's own session, whole and screened.
 
