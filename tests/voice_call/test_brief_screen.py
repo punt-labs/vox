@@ -66,13 +66,42 @@ def test_ordinary_text_passes_the_added_shapes(text: str) -> None:
     assert _kind(text) is None
 
 
-def test_one_unbroken_token_of_200000_characters_is_screened_in_linear_time() -> None:
-    started = time.perf_counter()
-    BriefScreen.kind("p" * 200_000)
-    BriefScreen.named_kind("p" * 200_000)
-    BriefScreen.named_kind("a1" * 100_000)
-    BriefScreen.named_kind("eyJ" * 66_667)
-    assert time.perf_counter() - started < 2.0
+# Four times the input costs about four times as long in linear time and sixteen
+# times as long in quadratic time, whatever the machine's speed. A ratio of eight
+# lies between the two; each time is the best of several runs, to drop noise.
+_SMALL = 12_500
+_GROWTH = 4
+_LINEAR_RATIO = 4
+_QUADRATIC_RATIO = 16
+_MAX_RATIO = (
+    8  # Between _LINEAR_RATIO and _QUADRATIC_RATIO, by a factor of two each way.
+)
+_RUNS = 7
+
+
+def _best_seconds(small: str, large: str) -> tuple[float, float]:
+    """Time both inputs on alternating runs, so a slow moment hits both alike."""
+    BriefScreen.kind(small)  # Warm up: the first call pays for lazy setup.
+    best = [float("inf"), float("inf")]
+    for _ in range(_RUNS):
+        for index, text in enumerate((small, large)):
+            started = time.perf_counter()
+            BriefScreen.kind(text)
+            best[index] = min(best[index], time.perf_counter() - started)
+    return best[0], best[1]
+
+
+@pytest.mark.parametrize("unit", ["p", "a1", "eyJ", "sk-", "Bearer ", "a://"])
+def test_screening_cost_grows_in_proportion_to_the_input_not_its_square(
+    unit: str,
+) -> None:
+    small, large = _best_seconds(
+        unit * (_SMALL // len(unit)), unit * (_SMALL * _GROWTH // len(unit))
+    )
+    assert large < small * _MAX_RATIO, (
+        f"{_GROWTH}x the input took {large / small:.1f}x as long "
+        f"(linear is about {_LINEAR_RATIO}x, quadratic {_QUADRATIC_RATIO}x)"
+    )
 
 
 @pytest.mark.parametrize(
