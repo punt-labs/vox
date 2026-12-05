@@ -467,8 +467,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tool lets the agent page back through the whole session or search it, for the
   call's own session only. The agent answers from the seed when it holds the
   answer and calls the tool for anything older. The hook store keeps every
-  turn of each session, whole (the prompt and the turn's newest reply), with no
-  cap on what a call may know. Every text bound for
+  turn the hook delivers, whole (the prompt and the turn's newest reply), with no
+  cap of its own on what a call may know; the hook sends at most 240 KiB per
+  event and keeps 1,000 characters of a larger one. Every text bound for
   the model, and every history result, is screened for credentials: a match is
   withheld and the log names the kind, never the text. The screen is best-effort:
   a list of named shapes, not a guarantee, and it does not stop encoded or split

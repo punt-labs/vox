@@ -4249,13 +4249,18 @@ brief are later slices.
    first (10 by default, as many as asked for, with `older_before` to page back) and `search`
    returns the exchanges matching every word of a query, with their position.
    Exchanges come whole. Search matches only the cleaned text.
-5. **The store keeps every turn, whole.** The hook store keeps each session's
-   turns, a prompt as sent and the newest reply of that turn (earlier replies of
-   the same turn are not kept), with no cap on their number or length, in memory
-   only and outside the snapshot, so a worker checkpoint never writes them.
-   A slash command is no exchange and is never a goal. A prompt is stored whole,
-   with `[pasted text omitted]` in place of any text the prompt itself marks as
-   a paste (a `<pasted_content>` tag or a `[Pasted text]` mark). Only the goal
+5. **The store keeps every turn the hook delivers, whole.** The hook store keeps
+   each session's turns, a prompt as sent and the newest reply of that turn
+   (earlier replies of the same turn are not kept once no event can still arrive
+   between them), with no cap of its own on their number or length, in memory only
+   and outside the snapshot, so a worker checkpoint never writes them. The hook
+   sends at most 240 KiB per event (`_HOOK_PAYLOAD_BUDGET` in
+   `hook_context_stage.py`, which prepares events to fit the daemon's WebSocket
+   frame cap) and keeps 1,000 characters of a prompt or reply from a larger
+   event, followed by `...`. A slash command is no exchange and is never a goal.
+   A prompt is stored with `[pasted text omitted]` in place of any text it marks
+   as a paste: a closed `<pasted_content>` tag, a `[Pasted text]` mark, or an
+   unclosed tag in a prompt the hook cut. Only the goal
    applies a heuristic: a pasted block (an untagged prompt over 12 lines with a
    terminal prompt in it) is never the goal, and a long typed prompt without a
    terminal prompt gives its first 3 lines as the goal.

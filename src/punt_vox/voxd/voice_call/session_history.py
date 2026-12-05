@@ -152,7 +152,9 @@ class SessionHistory:
         """Return the newest ``limit`` matches before the cursor, and if more follow.
 
         Each exchange is screened and only its cleaned text is matched, so a query
-        can neither find a withheld secret nor learn by its count that one exists.
+        cannot find a withheld secret by its words. The marker ``[withheld]`` is
+        part of the cleaned text, so a query for it finds the exchanges that were
+        withheld, and the result then names the kind, never the text.
         Only the exchanges returned add to ``screen``'s withheld kinds. The walk
         stops at the one match past ``limit``, so older exchanges are not screened.
         """

@@ -119,12 +119,19 @@ prompts over about 2,000 tokens add latency and cost, and a 2 MB ceiling) was no
 read in the measuring session, so the model's own context window is not checked.
 The probe cost 11 calls of at most 50 seconds each.
 
-**The store keeps every turn, whole.** Each session keeps every turn: the prompt as
-sent and the newest reply of that turn, with no cap on how many turns or how long
-(earlier replies of the same turn, such as several Stops, are not kept). Exchanges live in memory only,
-outside the snapshot, so a worker checkpoint never writes them. A slash command is no exchange and its reply
-is no exchange's reply; a prompt is stored whole, with `[pasted text omitted]` only where the prompt
-itself marks a paste; the line-count paste heuristic shortens the goal alone.
+**The store keeps every turn the hook delivers, whole.** Each session keeps every
+turn: the prompt as sent and the newest reply of that turn, with no cap of its
+own on how many turns or how long. Earlier replies of a turn (several Stops) are
+not kept once no event can still arrive between them. The hook sends the daemon at most 240 KiB per event (`_HOOK_PAYLOAD_BUDGET` in
+`hook_context_stage.py`, which prepares events to fit the daemon's WebSocket frame
+cap) and, for a larger event, keeps only the first 1,000 characters of a prompt
+or reply followed by `...`. Exchanges live
+in memory only, outside the snapshot, so a worker checkpoint never writes them. A
+slash command is no exchange and its reply is no exchange's reply; a prompt is
+stored with `[pasted text omitted]` only where it marks a paste (a closed
+`<pasted_content>` tag, a `[Pasted text]` mark, or an unclosed tag in a prompt the
+hook cut, whose closing tag went with the cut); the line-count paste heuristic
+shortens the goal alone.
 
 **`session_history`** is read-only and bound to the call's own session, fixed at
 call start from its own `call_start`; the agent can name no other. `action`
@@ -152,7 +159,8 @@ named credential shapes, as the brief is. What a match does depends on the field
 
 The opener never speaks the marker. The log and the block's `withheld` field name
 the kind, never the text (the failure's kind is in `message_withheld`). `session_history` search matches only the cleaned text, so a
-query can neither find a withheld secret nor learn by its count that one exists.
+query cannot find a withheld secret by its words (a query for `withheld` finds
+the withheld turns, and the result names the kind, never the text).
 The screen is best-effort: a list of named credential shapes (API keys, bearer
 and basic-auth tokens, JWTs, passwords in URLs, credential assignments), not a
 guarantee, and it does not stop encoded or split secrets (PL-1891).
