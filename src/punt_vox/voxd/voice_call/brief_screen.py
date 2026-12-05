@@ -18,6 +18,39 @@ class _Shape(Protocol):
 
 
 @final
+class _Jwt:
+    """A JWT, ``eyJ...part.part``, found by reading each run of its characters once.
+
+    One pattern for the three parts retries from every ``eyJ`` of a long run
+    (quadratic), so the runs are read once and each run of three joined by dots
+    is checked: ten characters after an ``eyJ`` in the first, ten in the second
+    and ten at the start of the third.
+    """
+
+    __slots__ = ()
+    _RUN: ClassVar[re.Pattern[str]] = re.compile(r"[A-Za-z0-9_-]+")
+    _PART: Final = 10
+
+    def search(self, string: str) -> bool:
+        """Return whether ``string`` holds a JWT."""
+        runs = [(m.start(), m.end()) for m in self._RUN.finditer(string)]
+        return any(self._is_jwt(string, *runs[i : i + 3]) for i in range(len(runs) - 2))
+
+    @classmethod
+    def _is_jwt(cls, string: str, *runs: tuple[int, int]) -> bool:
+        (s1, e1), (s2, e2), (s3, e3) = runs
+        if string[e1:s2] != "." or string[e2:s3] != ".":
+            return False
+        head = string.find("eyJ", s1, e1)
+        return (
+            head >= 0
+            and e1 - head - 3 >= cls._PART
+            and e2 - s2 >= cls._PART
+            and e3 - s3 >= cls._PART
+        )
+
+
+@final
 class _UrlPassword:
     """A password in a URL, ``scheme://user:password@``, found in linear time.
 
@@ -73,10 +106,7 @@ _SHAPES: Final[tuple[tuple[str, _Shape], ...]] = (
         # A capital or digit after the first letter tells base64 from a long word.
         re.compile(r"\bBasic\s+(?=[A-Za-z0-9+/]+[A-Z0-9+/])[A-Za-z0-9+/]{16,}"),
     ),
-    (
-        "a token",
-        re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),
-    ),
+    ("a token", _Jwt()),
     ("a password in a URL", _UrlPassword()),
     (
         "a credential assignment",

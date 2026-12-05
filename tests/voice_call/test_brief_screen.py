@@ -71,6 +71,7 @@ def test_one_unbroken_token_of_200000_characters_is_screened_in_linear_time() ->
     BriefScreen.kind("p" * 200_000)
     BriefScreen.named_kind("p" * 200_000)
     BriefScreen.named_kind("a1" * 100_000)
+    BriefScreen.named_kind("eyJ" * 66_667)
     assert time.perf_counter() - started < 2.0
 
 
@@ -93,3 +94,29 @@ def test_a_password_in_a_url_is_still_named(text: str) -> None:
 )
 def test_a_url_without_a_scheme_letter_or_password_is_not_named(text: str) -> None:
     assert BriefScreen.named_kind(text) != "a password in a URL"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dBjftJeZ4CVPmB92K27uhbUJU1p1r",
+        "token xeyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3.abcdefghijklmnop end",
+        "eyJeyJeyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3.abcdefghijklmnop",
+        "x.y.zzzzzzzzzz.eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0.abcdefghijkl",
+    ],
+)
+def test_a_jwt_is_still_named(text: str) -> None:
+    assert BriefScreen.named_kind(text) == "a token"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "eyJshort.eyJshort.eyJshort",
+        "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3",
+        "abcdefghijklmnop.eyJzdWIiOiIxMjM0NTY3.abcdefghijklmnop",
+        "eyJhbGciOiJIUzI1NiJ9 . eyJzdWIiOiIxMjM0NTY3 . abcdefghijklmnop",
+    ],
+)
+def test_text_that_is_not_a_jwt_is_not_named_a_token(text: str) -> None:
+    assert BriefScreen.named_kind(text) != "a token"
