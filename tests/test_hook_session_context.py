@@ -201,23 +201,50 @@ def test_an_ordinary_session_prompt_also_ends_the_tool_before_it(prompt: str) ->
     assert snapshot["turn_seq"] == 2
 
 
-def test_a_tool_event_that_closes_a_gap_releases_the_older_reply(
+def _settle_spy(
     monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    calls: list[int] = []
+) -> list[Callable[[int, int], bool]]:
+    """Record the gap predicate of each settle: the question it asks of the gaps."""
+    asked: list[Callable[[int, int], bool]] = []
     real = HookTurns.settle
 
     def spy(self: HookTurns, has_gap: Callable[[int, int], bool]) -> None:
-        calls.append(1)
+        asked.append(has_gap)
         real(self, has_gap)
 
     monkeypatch.setattr(HookTurns, "settle", spy)
+    return asked
+
+
+def test_a_tool_event_that_closes_a_gap_releases_the_older_reply(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Which replies a turn holds is not visible through exchanges() (only the
+    # newest is returned), so this asserts what the release depends on: the gap
+    # between Stop 10 and Stop 12 holds reply 10 until 11 arrives, and the
+    # settle that follows 11 sees it closed.
+    asked = _settle_spy(monkeypatch)
     session = SessionContext()
     session.ingest(9, "UserPromptSubmit", {"prompt": "run it"})
     session.ingest(10, "Stop", {"last_assistant_message": "first"})
     session.ingest(12, "Stop", {"last_assistant_message": "second"})
-    before = len(calls)
+    assert asked[-1](10, 12) is True  # 11 is missing: reply 10 is held.
+    held = len(asked)
     session.ingest(11, "PostToolUse", {"tool_name": "Bash"})
-    assert len(calls) == before + 1  # The gap at 11 closed, so reply 10 is released.
-    session.ingest(13, "PostToolUse", {"tool_name": "Bash"})
-    assert len(calls) == before + 1  # An ordinary tool event settles nothing.
+    assert len(asked) == held + 1
+    assert asked[-1](10, 12) is False  # 11 arrived: reply 10 can go.
+    assert session.exchanges()[0].reply == "second"
+
+
+def test_opening_a_gap_or_an_ordinary_tool_event_settles_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked = _settle_spy(monkeypatch)
+    session = SessionContext()
+    session.ingest(1, "SessionStart", {})
+    session.ingest(2, "PostToolUse", {"tool_name": "Bash"})
+    session.ingest(5, "PostToolUse", {"tool_name": "Bash"})  # Opens a gap at 3, 4.
+    session.ingest(6, "PostToolUse", {"tool_name": "Bash"})
+    assert asked == []
+    session.ingest(3, "PostToolUse", {"tool_name": "Bash"})  # Shrinks it.
+    assert len(asked) == 1

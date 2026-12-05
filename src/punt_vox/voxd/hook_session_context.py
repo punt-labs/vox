@@ -72,10 +72,16 @@ class SessionContext:
             self._worker_event(sequence, event, payload, at=at if is_new else 0.0)
         if is_new:
             self._fold(sequence, event, payload)
-        # A reply can be released when a text event adds one, or when any event
-        # closes or expires the gap that was holding an older reply back.
-        if self._gaps.state() != gaps_before or (is_new and event in _TEXT_EVENTS):
+        if (is_new and event in _TEXT_EVENTS) or self._gap_shrunk(gaps_before):
             self._turns.settle(self._gaps.has_missing_between)
+
+    def _gap_shrunk(self, before: tuple[int, int]) -> bool:
+        """Return whether an event closed or expired a gap since ``before``.
+
+        That is what can release an older reply: opening a gap frees nothing.
+        """
+        missing, expired = self._gaps.state()
+        return missing < before[0] or expired > before[1]
 
     def _fold(self, sequence: int, event: str, payload: dict[str, object]) -> None:
         match event:
