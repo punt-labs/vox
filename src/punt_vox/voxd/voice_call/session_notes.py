@@ -7,11 +7,11 @@ import logging
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Final, NamedTuple, Self
 
+from punt_vox.voxd.hook_exchanges import Exchange
 from punt_vox.voxd.hook_prompt_text import PromptText
-from punt_vox.voxd.voice_call.brief_screen import BriefScreen
+from punt_vox.voxd.voice_call.session_screen import WITHHELD, SessionScreen
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.hook_exchanges import Exchange
     from punt_vox.voxd.hook_snapshot import HookContextSnapshot
 
 __all__ = ["SessionNotes"]
@@ -68,7 +68,7 @@ class SessionNotes:
     running: str  # Empty: between tools.
     files: tuple[str, ...]
     decision: str  # Empty: no question is outstanding.
-    withheld: str  # The credential kind that held the message back; else empty.
+    withheld: dict[str, str]  # Each note that lost text, and the kind it matched.
     exchanges: tuple[Exchange, ...] = ()  # Oldest first.
     text: str = ""  # Empty until fitted.
 
@@ -79,31 +79,31 @@ class SessionNotes:
         """Take ``snapshot`` and the recent ``exchanges`` as the agent speaks them."""
         failure = snapshot["open_failure"]
         pending = snapshot["pending_decision"]
-        message, withheld = cls._screened("" if failure is None else failure["result"])
+        screen = SessionScreen()
+        turns = tuple(
+            Exchange(
+                screen.clean("recent_exchanges", e.prompt, marker=WITHHELD),
+                screen.clean("recent_exchanges", e.reply, marker=WITHHELD),
+            )
+            for e in exchanges
+        )
         return cls(
-            goal=PromptText(snapshot["goal"]).words,
-            reply=snapshot["last_assistant_message"] or "",
+            goal=screen.clean("goal", PromptText(snapshot["goal"]).words),
+            reply=screen.clean(
+                "last_assistant_message", snapshot["last_assistant_message"] or ""
+            ),
             failed_tool="" if failure is None else failure["tool"][:_TOOL_CHARS],
-            failure=message,
+            failure=screen.clean(
+                "open_failure", "" if failure is None else failure["result"]
+            ),
             running=(snapshot["in_flight_tool"] or "")[:_TOOL_CHARS],
             files=tuple(snapshot["active_files"]),
-            decision="" if pending is None else pending["message"],
-            withheld=withheld,
-            exchanges=exchanges,
+            decision=screen.clean(
+                "pending_decision", "" if pending is None else pending["message"]
+            ),
+            withheld=screen.withheld,
+            exchanges=turns,
         )
-
-    @staticmethod
-    def _screened(message: str) -> tuple[str, str]:
-        """Return the message to send and the credential kind that held it back.
-
-        A failure's message can echo a credential the hook did not redact, so
-        one holding a named credential shape never reaches the provider. Only
-        the kind is logged, never the text.
-        """
-        if (kind := BriefScreen.named_kind(message)) is None:
-            return message, ""
-        logger.warning("Session block: the failure message was withheld: %s", kind)
-        return "", kind
 
     def fitted(self, limit: int) -> Self:
         """Return the notes rendered within ``limit`` bytes, cut as little as needed."""
@@ -157,8 +157,8 @@ class SessionNotes:
             failure = {"tool": self.failed_tool}
             if message := self._clip(self.failure, fit.failure):
                 failure["message"] = message
-            if self.withheld:  # So the agent can say a message was held back.
-                failure["message_withheld"] = self.withheld
+            if kind := self.withheld.get("open_failure"):
+                failure["message_withheld"] = kind  # So the agent can say so.
         fields: dict[str, object] = {
             "goal": self.goal,
             "recent_exchanges": self._turns(fit.exchanges),
@@ -167,8 +167,13 @@ class SessionNotes:
             "in_flight_tool": self.running,
             "active_files": list(self.files[-fit.files :]) if fit.files else [],
             "pending_decision": self._clip(self.decision, fit.decision),
+            "withheld": self._withheld_notes(),
         }
         return {name: value for name, value in fields.items() if value}
+
+    def _withheld_notes(self) -> dict[str, str]:
+        """Name the notes, other than the failure's, that lost text, with the kind."""
+        return {n: k for n, k in self.withheld.items() if n != "open_failure"}
 
     def _turns(self, count: int) -> list[dict[str, str]]:
         """Return the newest ``count`` exchanges, each clipped, oldest first."""
