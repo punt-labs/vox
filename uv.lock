@@ -647,7 +647,7 @@ wheels = [
 
 [[package]]
 name = "elevenlabs"
-version = "2.79.0"
+version = "2.80.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
@@ -657,9 +657,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/96/a5/6e486a1f52c1621a9a6616234c656761c9b0ef212776e1c541b2bd4aabbf/elevenlabs-2.79.0.tar.gz", hash = "sha256:ff5bda55266ba33d046f9381c49347240e1512354a9035076bb1445c730a36f4", size = 1107869, upload-time = "2026-11-16T13:54:40.626Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/54/84/16412d6358f0842a7b875b5a328e8f81b4f7afe4e0e86cdda69d9da82c3a/elevenlabs-2.80.0.tar.gz", hash = "sha256:99ee4cfc25b9fcf2aeeb68cd0e5fb49912ed84ff454509cd1f5fd849e2c8be26", size = 1146261, upload-time = "2026-11-24T13:32:55.357Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ea/1b/b757bbd4d3582ca8015ea9c26bd0d578dd96eb33ce8672a03d204ae7a82a/elevenlabs-2.79.0-py3-none-any.whl", hash = "sha256:99ab0737dcd4ecdf540ab575ecdbf4b5f8fc098bdd018bc2d265a56eefaed131", size = 2823315, upload-time = "2026-11-16T13:54:38.629Z" },
+    { url = "https://files.pythonhosted.org/packages/be/ba/690e3a98dfffb184535071991b4af094b3454e6fbbcc6311d68ceb89a0d6/elevenlabs-2.80.0-py3-none-any.whl", hash = "sha256:aad9c3d321c6af6070cc326f31c933c507fa3c6b09a44c235143b5741a5cb295", size = 2855583, upload-time = "2026-11-24T13:32:53.86Z" },
 ]
 
 [[package]]
@@ -2704,11 +2704,11 @@ wheels = [
 
 [[package]]
 name = "types-markdown"
-version = "3.11.3.20261108"
+version = "3.11.4.20261128"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/56/49/b7e71464ac2a88112202cc19885169703897be958801ddc13d6f6b911e52/types_markdown-3.11.3.20261108.tar.gz", hash = "sha256:eac0188fc8dacbf9bbbea68a0aee98c7d3b0008f8b1def1a141cd669dd7c708a", size = 21043, upload-time = "2026-11-08T08:12:43.96Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b4/4d/a8af82a7b168c331583da8e63db8bca1576c81eadd2b8f197ddc669ab3f1/types_markdown-3.11.4.20261128.tar.gz", hash = "sha256:2a438f45cbafe0ff8cd9d6aed6d61317827d164f166b1e51a44269911d1f4f35", size = 21126, upload-time = "2026-11-28T09:32:37.895Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/01/c8/d6538cf551ca721782891de6455a129679eab0d2fedd39570e66e5057c77/types_markdown-3.11.3.20261108-py3-none-any.whl", hash = "sha256:f906be98f35c745906ce2b88bd803f5e2af78d2f2f146d700110152ac20ffc38", size = 26452, upload-time = "2026-11-08T08:12:43.074Z" },
+    { url = "https://files.pythonhosted.org/packages/76/d1/0a036be40b5fea97b8c1559dc583619740557835d97e4e71f06fb9b5c6dc/types_markdown-3.11.4.20261128-py3-none-any.whl", hash = "sha256:15b87bcd26fcedece048eee1146e419222df5176111f5e5c760005c8bcbab317", size = 26504, upload-time = "2026-11-28T09:32:36.832Z" },
 ]
 
 [[package]]
