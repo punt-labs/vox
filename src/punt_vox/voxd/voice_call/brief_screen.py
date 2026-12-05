@@ -4,14 +4,52 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import Final, final
+from typing import ClassVar, Final, Protocol, final
 
 __all__ = ["BriefScreen"]
+
+
+class _Shape(Protocol):
+    """What the screen needs of a credential shape: a search it can ask."""
+
+    def search(self, string: str) -> object:
+        """Return a truthy value when ``string`` holds the shape."""
+        ...
+
+
+@final
+class _UrlPassword:
+    """A password in a URL, ``scheme://user:password@``, found in linear time.
+
+    The scheme is a letter then letters, digits and ``+.-``. Searching for it
+    with one pattern retries from every letter of a long run (quadratic), so the
+    literal ``://`` is found first and the scheme is checked to its left.
+    """
+
+    __slots__ = ()
+    _AUTHORITY: ClassVar[re.Pattern[str]] = re.compile(r"://[^/\s:@]+:[^/\s@]+@")
+    _SCHEME_CHARS: ClassVar[re.Pattern[str]] = re.compile(r"[A-Za-z0-9+.-]*")
+
+    def search(self, string: str) -> bool:
+        """Return whether ``string`` holds a URL with a password."""
+        return any(
+            self._has_scheme(string, hit.start())
+            for hit in self._AUTHORITY.finditer(string)
+        )
+
+    @classmethod
+    def _has_scheme(cls, string: str, end: int) -> bool:
+        """Return whether the run of scheme characters before ``end`` has a letter."""
+        start = end
+        while start and cls._SCHEME_CHARS.fullmatch(string[start - 1]):
+            start -= 1
+        return any(c.isascii() and c.isalpha() for c in string[start:end])
+
 
 # Each entry: what the match is called in the refusal, and its shape. Only the
 # generic ``sk-`` prefix keeps a word boundary (without it ``task-...`` matches);
 # the rest are distinctive enough that a boundary only lets ``xghp_`` through.
-_SHAPES: Final = (
+_SHAPES: Final[tuple[tuple[str, _Shape], ...]] = (
     ("a private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
     (
         "an API key",
@@ -39,10 +77,7 @@ _SHAPES: Final = (
         "a token",
         re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),
     ),
-    (
-        "a password in a URL",
-        re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^/\s:@]+:[^/\s@]+@"),
-    ),
+    ("a password in a URL", _UrlPassword()),
     (
         "a credential assignment",
         re.compile(

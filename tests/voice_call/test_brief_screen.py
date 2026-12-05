@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from punt_vox.voxd.voice_call.brief_screen import BriefScreen
@@ -62,3 +64,32 @@ def test_each_added_shape_is_named(text: str, kind: str) -> None:
 )
 def test_ordinary_text_passes_the_added_shapes(text: str) -> None:
     assert _kind(text) is None
+
+
+def test_one_unbroken_token_of_200000_characters_is_screened_in_linear_time() -> None:
+    started = time.perf_counter()
+    BriefScreen.kind("p" * 200_000)
+    BriefScreen.named_kind("p" * 200_000)
+    BriefScreen.named_kind("a1" * 100_000)
+    assert time.perf_counter() - started < 2.0
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "https://user:hunter2@example.com/x",
+        "see xhttps://user:hunter2@example.com",
+        "1https://user:hunter2@example.com",
+        "ssh+git://deploy:hunter2@host:22",
+        "a" * 5_000 + "://user:hunter2@host",
+    ],
+)
+def test_a_password_in_a_url_is_still_named(text: str) -> None:
+    assert BriefScreen.named_kind(text) == "a password in a URL"
+
+
+@pytest.mark.parametrize(
+    "text", ["https://example.com/a:b@c", "://user:pw@host", "9://user:pw@host"]
+)
+def test_a_url_without_a_scheme_letter_or_password_is_not_named(text: str) -> None:
+    assert BriefScreen.named_kind(text) != "a password in a URL"
