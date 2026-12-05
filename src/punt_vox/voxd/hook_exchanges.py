@@ -23,8 +23,11 @@ __all__ = [
 # a prompt averages 4,600 characters; a reply is assumed to be the same size (it
 # was not measured), which makes an exchange about 9,200 characters. The store
 # keeps five times the largest session seen, so a long session is held whole.
-# At 64 retained sessions that is under 300 MB in the worst case, and a few MB
-# for the one or two sessions a person actually has open.
+# The budget counts characters, and CPython stores one byte per character up to
+# U+00FF, two up to U+FFFF and four above. At 64 retained sessions the worst case
+# is therefore 294 MB of Latin-1 text, 589 MB of text with any character above
+# U+00FF in each string, and 1.2 GB of emoji; it is a few MB for the one or two
+# sessions a person actually has open.
 AVERAGE_EXCHANGE_CHARS: Final = 2 * 4_600
 KEPT_EXCHANGES: Final = 500
 EXCHANGE_CHARS: Final = KEPT_EXCHANGES * AVERAGE_EXCHANGE_CHARS

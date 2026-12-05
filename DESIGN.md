@@ -4254,9 +4254,11 @@ brief are later slices.
    `EXCHANGE_CHARS`, 4,600,000 characters per session: one real session had over
    100 prompts totalling about 460,000 characters (4,600 per prompt), a reply is
    assumed the same size, so an exchange is about 9,200 characters, and the store
-   holds five times that session's 100 prompts (500 exchanges). At the 64
-   sessions the store retains that is under 300 MB in the worst case and a few MB
-   for the one or two sessions a person has open. A message over four average
+   holds five times that session's 100 prompts (500 exchanges). CPython
+   stores one byte per character up to U+00FF, two up to U+FFFF and four above,
+   so at the 64 sessions the store retains the worst case is 294 MB of Latin-1
+   text, 589 MB of text with a character above U+00FF in each string and 1.2 GB
+   of emoji; it is a few MB for the one or two sessions a person has open. A message over four average
    exchanges (`MESSAGE_CHARS`, 36,800) is a runaway and is the only text clipped.
    A slash command is no exchange and is never a goal; a pasted block (a
    `<pasted_content>` tag, a `[Pasted text]` mark, or an untagged prompt over 12

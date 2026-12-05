@@ -125,9 +125,11 @@ One real session had over 100 prompts totalling about 460,000 characters, so a
 prompt averages 4,600 characters; a reply is assumed the same size (not
 measured), so an exchange is about 9,200 characters
 (`AVERAGE_EXCHANGE_CHARS`). The store keeps 500 exchanges' worth, five times that
-session (`EXCHANGE_CHARS`, 4,600,000 characters per session): under 300 MB in the
-worst case at the 64 sessions the store retains, and a few MB for the one or two
-a person has open. One message over four average exchanges (`MESSAGE_CHARS`,
+session (`EXCHANGE_CHARS`, 4,600,000 characters per session): CPython stores one
+byte per character up to U+00FF, two up to U+FFFF and four above, so at the 64
+sessions the store retains the worst case is 294 MB of Latin-1 text, 589 MB of
+text with a character above U+00FF in each string and 1.2 GB of emoji; it is a
+few MB for the one or two a person has open. One message over four average exchanges (`MESSAGE_CHARS`,
 36,800 characters) is a runaway, such as a pasted log, and is clipped: the only
 text ever clipped. Exchanges live in memory only, outside the snapshot, so a
 worker checkpoint never writes them. A slash command is no exchange and its reply
