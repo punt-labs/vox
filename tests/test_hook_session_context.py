@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import pytest
 
 from punt_vox.voxd.hook_session_context import SessionContext
+from punt_vox.voxd.hook_turns import HookTurns
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 def test_empty_session_has_no_decision_input_goal_or_result() -> None:
@@ -193,3 +199,25 @@ def test_an_ordinary_session_prompt_also_ends_the_tool_before_it(prompt: str) ->
     snapshot = session.snapshot()
     assert snapshot["in_flight_tool"] is None
     assert snapshot["turn_seq"] == 2
+
+
+def test_a_tool_event_that_closes_a_gap_releases_the_older_reply(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[int] = []
+    real = HookTurns.settle
+
+    def spy(self: HookTurns, has_gap: Callable[[int, int], bool]) -> None:
+        calls.append(1)
+        real(self, has_gap)
+
+    monkeypatch.setattr(HookTurns, "settle", spy)
+    session = SessionContext()
+    session.ingest(9, "UserPromptSubmit", {"prompt": "run it"})
+    session.ingest(10, "Stop", {"last_assistant_message": "first"})
+    session.ingest(12, "Stop", {"last_assistant_message": "second"})
+    before = len(calls)
+    session.ingest(11, "PostToolUse", {"tool_name": "Bash"})
+    assert len(calls) == before + 1  # The gap at 11 closed, so reply 10 is released.
+    session.ingest(13, "PostToolUse", {"tool_name": "Bash"})
+    assert len(calls) == before + 1  # An ordinary tool event settles nothing.

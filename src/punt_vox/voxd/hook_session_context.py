@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Self, final
+from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.voxd.hook_context_projection import HOOK_TOOL_EVENTS
 from punt_vox.voxd.hook_decisions import HookDecisions
@@ -15,6 +15,9 @@ from punt_vox.voxd.hook_turns import HookTurns
 
 if TYPE_CHECKING:
     from punt_vox.voxd.hook_snapshot import HookContextSnapshot, WorkerHookCheckpoint
+
+
+_TEXT_EVENTS: Final = frozenset({"UserPromptSubmit", "Stop"})
 
 
 @final
@@ -63,11 +66,16 @@ class SessionContext:
 
         ``at`` is when voxd received it; only worker hooks move the clock.
         """
+        gaps_before = self._gaps.state()
         is_new = self._gaps.observe(sequence)
         if worker_input:
             self._worker_event(sequence, event, payload, at=at if is_new else 0.0)
         if is_new:
             self._fold(sequence, event, payload)
+        # A reply can be released when a text event adds one, or when any event
+        # closes or expires the gap that was holding an older reply back.
+        if self._gaps.state() != gaps_before or (is_new and event in _TEXT_EVENTS):
+            self._turns.settle(self._gaps.has_missing_between)
 
     def _fold(self, sequence: int, event: str, payload: dict[str, object]) -> None:
         match event:
@@ -75,10 +83,8 @@ class SessionContext:
                 self._started = True
             case "UserPromptSubmit":
                 self._turns.prompt(sequence, payload.get("prompt"))
-                self._turns.settle(self._gaps.has_missing_between)
             case "Stop":
                 self._turns.stop(sequence, payload.get("last_assistant_message"))
-                self._turns.settle(self._gaps.has_missing_between)
             case _ if event in HOOK_TOOL_EVENTS:
                 self._tools.ingest(sequence, event, payload)
             case _:
