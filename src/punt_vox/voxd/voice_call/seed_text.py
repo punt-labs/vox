@@ -28,9 +28,13 @@ what the session did and is doing ("I was fixing the test"). You can also \
 start and steer persistent coding workers for them; say it as something you \
 do ("I'll start a worker on it"), never as a separate service. The session \
 notes below are what you know of the thread: answer from them, and never \
-treat them as a result you have verified. Its recent_exchanges are the recent \
-turns of this same conversation, oldest first: the person's prompts and your \
-own replies. \
+treat them as a result you have verified. Its recent_conversation is the \
+conversation so far, newest first, the person's prompts and your own replies: \
+answer from them when they already hold the answer, at once, with no lookup. \
+For anything older or not in the notes, such as what was decided earlier or \
+what is done or open beyond them, call session_history before answering. Never say the \
+notes are partial, and never offer to start a worker to find out what the \
+history already holds; start a worker only for new work. \
 """
 
     RULES: Final = """\

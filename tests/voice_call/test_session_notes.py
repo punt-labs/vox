@@ -33,34 +33,46 @@ def _notes(block: Block) -> dict[str, object]:
 
 
 def _turns(block: Block) -> list[dict[str, str]]:
-    return cast("list[dict[str, str]]", _notes(block)["recent_exchanges"])
+    return cast("list[dict[str, str]]", _notes(block)["recent_conversation"])
 
 
-def test_a_prompt_holding_a_credential_is_withheld_but_keeps_its_slot() -> None:
+def test_an_earlier_prompt_holding_a_credential_is_withheld_but_keeps_its_slot() -> (
+    None
+):
     block = _block(
         (
-            Exchange("first", "one"),
-            Exchange(f"use {_KEY}", "ok"),
-            Exchange("third", "3"),
+            Exchange("first", "one", 1),
+            Exchange(f"use {_KEY}", "ok", 3),
+            Exchange("third", "3", 5),
+            Exchange("now", "then", 7),
         )
     )
-    assert [t["user"] for t in _turns(block)] == ["first", "[withheld]", "third"]
+    assert [t["user"] for t in _turns(block)] == ["third", "[withheld]", "first"]
     assert _turns(block)[1]["assistant"] == "ok"
     assert _KEY not in block.render()
 
 
-def test_a_reply_holding_a_credential_is_withheld_but_keeps_its_slot() -> None:
-    block = _block((Exchange("show me", f"the key is {_KEY}"),))
+def test_an_earlier_reply_holding_a_credential_is_withheld_but_keeps_its_slot() -> None:
+    block = _block(
+        (Exchange("show me", f"the key is {_KEY}", 1), Exchange("x", "y", 3))
+    )
     assert _turns(block) == [{"user": "show me", "assistant": "[withheld]"}]
     assert _KEY not in block.render()
 
 
 def test_the_block_says_which_note_held_something_back_and_the_kind() -> None:
-    block = _block((Exchange(f"use {_KEY}", "ok"),))
-    assert _notes(block)["withheld"] == {"recent_exchanges": _KIND}
+    block = _block((Exchange(f"use {_KEY}", "ok", 1), Exchange("x", "y", 3)))
+    assert _notes(block)["withheld"] == {"recent_conversation": _KIND}
 
 
-def test_the_last_assistant_message_is_screened_too() -> None:
+def test_the_newest_prompt_holding_a_credential_is_no_focus() -> None:
+    block = _block((Exchange(f"use {_KEY}", "ok", 1),))
+    assert "current_focus" not in _notes(block)
+    assert _notes(block)["withheld"] == {"recent_conversation": _KIND}
+    assert _KEY not in block.render()
+
+
+def test_the_last_reply_is_screened_too() -> None:
     block = _block(last_assistant_message=f"here: {_KEY}")
     assert "last_assistant_message" not in _notes(block)
     assert _notes(block)["withheld"] == {"last_assistant_message": _KIND}
@@ -71,7 +83,7 @@ def test_a_withheld_text_is_logged_by_kind_never_by_text(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     with caplog.at_level(logging.WARNING):
-        _block((Exchange(f"use {_KEY}", f"also {_KEY}"),))
+        _block((Exchange(f"use {_KEY}", f"also {_KEY}", 1), Exchange("x", "y", 3)))
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
     assert warnings
     assert all(_KIND in w for w in warnings)
@@ -79,7 +91,9 @@ def test_a_withheld_text_is_logged_by_kind_never_by_text(
 
 
 def test_an_ordinary_exchange_passes_unchanged_and_nothing_is_marked() -> None:
-    block = _block((Exchange("fix the importer", "Changed the retry."),))
+    block = _block(
+        (Exchange("fix the importer", "Changed the retry.", 1), Exchange("x", "y", 3))
+    )
     assert _turns(block) == [
         {"user": "fix the importer", "assistant": "Changed the retry."}
     ]
@@ -88,17 +102,19 @@ def test_an_ordinary_exchange_passes_unchanged_and_nothing_is_marked() -> None:
 
 def test_a_git_sha_in_an_exchange_is_not_taken_for_a_secret() -> None:
     sha = "4f2a9c1e7b3d5a8f0c6e2b9d1a7f4c3e8b5d0a92"
-    block = _block((Exchange(f"what is {sha}?", f"commit {sha}"),))
+    block = _block(
+        (Exchange(f"what is {sha}?", f"commit {sha}", 1), Exchange("x", "y", 3))
+    )
     assert _turns(block) == [{"user": f"what is {sha}?", "assistant": f"commit {sha}"}]
 
 
 def test_a_goal_holding_a_credential_is_withheld_and_never_spoken() -> None:
     block = _block(goal=f"deploy with {_KEY}", last_assistant_message="ok")
-    assert block.goal == ""
+    assert block.focus == ""
     spoken = SessionGreeting(block).spoken()
     assert _KEY not in spoken
     assert "withheld" not in spoken
-    assert _notes(block)["withheld"] == {"goal": _KIND}
+    assert _notes(block)["withheld"] == {"current_focus": _KIND}
 
 
 def test_a_question_holding_a_credential_is_withheld_and_never_spoken() -> None:

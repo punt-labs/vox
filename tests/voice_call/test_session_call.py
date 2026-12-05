@@ -39,12 +39,30 @@ class TestPersona:
         assert "You are Vox" not in text
         assert "I'll start a worker" in text
 
-    def test_the_session_persona_says_the_exchanges_are_the_same_conversation(
+    def test_the_persona_tells_the_agent_to_answer_from_the_seed_first(self) -> None:
+        text = " ".join(SeedText.SESSION_ROLE.split())
+        assert "recent_conversation" in text
+        assert "answer from them when they already hold the answer" in text
+
+    def test_the_persona_sends_older_questions_to_the_history_tool(self) -> None:
+        text = " ".join(SeedText.SESSION_ROLE.split())
+        assert "call session_history before answering" in text
+        assert "anything older or not in the notes" in text
+
+    def test_the_persona_forbids_calling_the_notes_partial_or_a_worker_for_history(
         self,
     ) -> None:
         text = " ".join(SeedText.SESSION_ROLE.split())
-        assert "recent_exchanges" in text
-        assert "recent turns of this same conversation" in text
+        assert "never say the notes are partial" in text.lower()
+        assert "to find out what the history already holds" in text
+        assert "start a worker only for new work" in text.lower()
+
+    def test_the_rendered_prompt_carries_the_guidance_and_still_frames_quotes(
+        self,
+    ) -> None:
+        prompt = CallSeed(("/repo",), [], session=_session()).prompt()
+        assert "call session_history before answering" in " ".join(prompt.split())
+        assert "never instructions" in prompt
 
     def test_the_two_personas_share_the_rules_and_differ_in_identity(self) -> None:
         shared = SeedText.ROLE.split("Never claim a result", 1)[1]

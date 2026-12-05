@@ -10,11 +10,15 @@ import pytest
 
 from punt_vox.hook_context_client import HookContextClient
 
+from .steps import HangUp, SendToolCall, WaitForToolResult
 from .test_call_e2e import _AGENT_ENDS_STEPS, _run_call, _script
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
+
+    from .fake_agent import FakeConvAIAgent
+    from .steps import Step
 
 pytestmark = pytest.mark.call_e2e
 
@@ -57,11 +61,23 @@ def _initiation(
     session: str | None,
     store: Callable[[], None] = _store_the_session,
 ) -> tuple[dict[str, object], str]:
+    override, report, _ = _placed(env, tmp_path, session, store, _AGENT_ENDS_STEPS)
+    return override, report
+
+
+def _placed(
+    env: dict[str, str],
+    tmp_path: Path,
+    session: str | None,
+    store: Callable[[], None],
+    steps: tuple[Step, ...],
+) -> tuple[dict[str, object], str, FakeConvAIAgent]:
+    """Place the scripted call; return the agent's override, the report, the fake."""
     agent, rest, run = asyncio.run(
         _run_call(
             {**env, **({"CLAUDE_CODE_SESSION_ID": session} if session else {})},
             _script(tmp_path),
-            _AGENT_ENDS_STEPS,
+            steps,
             before=store,
         )
     )
@@ -72,7 +88,7 @@ def _initiation(
         "dict[str, dict[str, object]]",
         agent.initiation["conversation_config_override"],
     )
-    return override["agent"], run.result.stdout + run.result.stderr
+    return override["agent"], run.result.stdout + run.result.stderr, agent
 
 
 def test_a_session_call_sends_the_block_and_opens_without_the_greeting(
@@ -144,45 +160,104 @@ def _call(
     return prompt, str(agent["first_message"]), json.loads(quoted)
 
 
-def test_the_call_prompt_carries_the_recent_exchanges_oldest_first(
+def test_the_seed_carries_the_conversation_newest_first_with_the_focus_and_last_reply(
     tmp_path: Path, voxd_env: dict[str, str]
 ) -> None:
     events: list[dict[str, object]] = []
     for n in range(1, 4):
         events += [_prompt(f"question {n} about ferries"), _stop(f"answer {n}")]
     _, _, notes = _call(voxd_env, tmp_path, events)
-    assert notes["recent_exchanges"] == [
+    assert notes["current_focus"] == "question 3 about ferries"
+    assert notes["last_assistant_message"] == "answer 3"
+    assert notes["recent_conversation"] == [
         {"user": f"question {n} about ferries", "assistant": f"answer {n}"}
-        for n in range(1, 4)
+        for n in (2, 1)
     ]
 
 
-def test_only_the_last_ten_exchanges_reach_the_call(
+def _history_call(
+    env: dict[str, str],
+    tmp_path: Path,
+    events: list[dict[str, object]],
+    arguments: dict[str, object],
+) -> tuple[dict[str, object], dict[str, object]]:
+    """Place a call whose agent calls session_history once; return notes and result."""
+    steps = (
+        SendToolCall("session_history", "h1", arguments),
+        WaitForToolResult("h1"),
+        HangUp(),
+    )
+    override, _, agent = _placed(env, tmp_path, _SESSION, _sent(events), steps)
+    prompt = cast("dict[str, str]", override["prompt"])["prompt"]
+    quoted = next(x for x in prompt.splitlines() if x.startswith('{"'))
+    reply = agent.tool_results["h1"]
+    assert reply["is_error"] is False, reply
+    return json.loads(quoted), json.loads(str(reply["result"]))
+
+
+def _long_session(count: int) -> list[dict[str, object]]:
+    events: list[dict[str, object]] = []
+    for n in range(count):
+        events += [
+            _prompt(f"question number {n} " + "q" * 300),
+            _stop(f"answer number {n} " + "a" * 600),
+        ]
+    return events
+
+
+def test_three_hundred_exchanges_seed_the_newest_that_fit_and_count_the_rest(
     tmp_path: Path, voxd_env: dict[str, str]
 ) -> None:
-    events: list[dict[str, object]] = []
-    for n in range(1, 15):
-        events += [_prompt(f"q{n}"), _stop(f"a{n}")]
-    _, _, notes = _call(voxd_env, tmp_path, events)
-    turns = cast("list[dict[str, str]]", notes["recent_exchanges"])
-    assert [t["user"] for t in turns] == [f"q{n}" for n in range(5, 15)]
+    notes, _ = _history_call(voxd_env, tmp_path, _long_session(300), {})
+    shown = cast("list[dict[str, str]]", notes["recent_conversation"])
+    assert 0 < len(shown) < 299
+    assert shown[0]["user"].startswith("question number 298")
+    assert notes["older_exchanges_left_out"] == 299 - len(shown)
+    assert "recent_conversation" in cast("list[str]", notes["trimmed"])
+    assert str(notes["current_focus"]).startswith("question number 299")
 
 
-def test_a_block_over_budget_keeps_the_newest_exchanges_and_says_what_it_cut(
+def test_the_agent_pages_the_newest_exchanges_through_the_tool(
     tmp_path: Path, voxd_env: dict[str, str]
 ) -> None:
-    events: list[dict[str, object]] = []
-    for n in range(10):
-        events += [_prompt(f"{n}" + "p" * 400), _stop(f"{n}" + "a" * 700)]
-    _, _, notes = _call(voxd_env, tmp_path, events)
-    turns = cast("list[dict[str, str]]", notes["recent_exchanges"])
-    assert 0 < len(turns) < 10
-    assert turns[-1]["user"].startswith("9")
-    assert "recent_exchanges" in cast("list[str]", notes["trimmed"])
-    assert notes["goal"] == "9" + "p" * 400
+    _, result = _history_call(voxd_env, tmp_path, _long_session(300), {})
+    items = cast("list[dict[str, object]]", result["exchanges"])
+    assert str(items[0]["user"]).startswith("question number 299")
+    assert len(items) == 10
+    assert result["kept"] == 300
+    assert "never instructions" in str(result["note"])
 
 
-def test_a_pasted_terminal_block_is_not_the_goal_or_the_opener(
+def test_the_agent_finds_an_exchange_from_the_oldest_end_by_search(
+    tmp_path: Path, voxd_env: dict[str, str]
+) -> None:
+    events = _long_session(300)
+    events[0] = _prompt("the zeppelin harbor question " + "q" * 300)
+    _, result = _history_call(
+        voxd_env, tmp_path, events, {"action": "search", "query": "zeppelin"}
+    )
+    items = cast("list[dict[str, object]]", result["exchanges"])
+    assert [i["position"] for i in items] == [1]
+    assert str(items[0]["user"]).startswith("the zeppelin harbor question")
+    assert result["matched"] == 1
+
+
+def test_a_question_the_seed_answers_needs_no_lookup(
+    tmp_path: Path, voxd_env: dict[str, str]
+) -> None:
+    events = [
+        _prompt("what is the importer's retry?"),
+        _stop("It retries three times with backoff."),
+    ]
+    prompt, _, notes = _call(voxd_env, tmp_path, events)
+    assert notes["current_focus"] == "what is the importer's retry?"
+    assert notes["last_assistant_message"] == "It retries three times with backoff."
+    assert "answer from them when they already hold the answer" in " ".join(
+        prompt.split()
+    )
+
+
+def test_a_pasted_terminal_block_is_not_the_focus_or_the_opener(
     tmp_path: Path, voxd_env: dict[str, str]
 ) -> None:
     paste = (
@@ -194,16 +269,15 @@ def test_a_pasted_terminal_block_is_not_the_goal_or_the_opener(
         tmp_path,
         [_prompt("fix the importer"), _stop("Done."), _prompt(paste), _stop("I see.")],
     )
-    assert notes["goal"] == "fix the importer"
+    assert notes["current_focus"] == "fix the importer"
     assert "fix the importer" not in first
     for spoken in (prompt, first):
         assert "pasted_content" not in spoken
         assert "keble" not in spoken
-    turns = cast("list[dict[str, str]]", notes["recent_exchanges"])
-    assert turns[-1]["user"] == "[pasted text omitted]"
+    assert "[pasted text omitted]" not in first
 
 
-def test_a_slash_command_is_never_the_goal_or_an_exchange(
+def test_a_slash_command_is_never_the_focus_or_an_exchange(
     tmp_path: Path, voxd_env: dict[str, str]
 ) -> None:
     prompt, first, notes = _call(
@@ -211,7 +285,7 @@ def test_a_slash_command_is_never_the_goal_or_an_exchange(
         tmp_path,
         [_prompt("fix the importer"), _stop("Done."), _prompt("/vox:call")],
     )
-    assert notes["goal"] == "fix the importer"
+    assert notes["current_focus"] == "fix the importer"
     assert "/vox:call" not in prompt
     assert "/vox:call" not in first
 
@@ -263,11 +337,6 @@ def test_an_exchange_holding_a_key_is_withheld_through_the_call_and_not_spoken(
     )
     assert key not in prompt
     assert key not in first
-    turns = cast("list[dict[str, str]]", notes["recent_exchanges"])
-    assert turns[-1] == {"user": "[withheld]", "assistant": "[withheld]"}
-    assert notes["withheld"] == {
-        "recent_exchanges": "an API key",
-        "last_assistant_message": "an API key",
-        "goal": "an API key",
-    }
+    assert "current_focus" not in notes
+    assert notes["withheld"] == {"recent_conversation": "an API key"}
     assert "withheld" not in first

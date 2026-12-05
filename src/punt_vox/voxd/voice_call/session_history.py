@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Final, Protocol, Self, final
+from typing import Final, Protocol, Self, final
 
+from punt_vox.voxd.hook_exchanges import Exchange
 from punt_vox.voxd.voice_call.session_screen import WITHHELD, SessionScreen
-
-if TYPE_CHECKING:
-    from punt_vox.voxd.hook_exchanges import Exchange
 
 __all__ = ["NO_HISTORY", "ExchangeSource", "SessionHistory"]
 
@@ -81,14 +79,19 @@ class SessionHistory:
         if not self._session:
             return {"note": _NO_SESSION, "exchanges": [], "kept": 0}
         kept = self._sessions.exchanges(self._session)
+        screen = SessionScreen()
         if action == "search":
             query = arguments.get("query")
             if not isinstance(query, str) or not query.strip():
                 raise ValueError("query must be a non-empty string")
-            pool = self._matching(kept, query)
+            # Match only the cleaned text, so a query can neither find a withheld
+            # secret nor learn by its count that one exists.
+            pool = self._matching([self._clean(e, screen) for e in kept], query)
         else:
             pool = list(kept)
-        return self._page(pool, kept, limit, before, searched=action == "search")
+        return self._page(
+            pool, kept, limit, before, screen, searched=action == "search"
+        )
 
     @staticmethod
     def _limit(value: object) -> int:
@@ -107,7 +110,7 @@ class SessionHistory:
         return value
 
     @staticmethod
-    def _matching(kept: tuple[Exchange, ...], query: str) -> list[Exchange]:
+    def _matching(kept: list[Exchange], query: str) -> list[Exchange]:
         terms = query.casefold().split()
         return [
             e
@@ -121,15 +124,15 @@ class SessionHistory:
         kept: tuple[Exchange, ...],
         limit: int,
         before: int | None,
+        screen: SessionScreen,
         *,
         searched: bool,
     ) -> dict[str, object]:
         older = [e for e in reversed(pool) if before is None or e.sequence < before]
         page = older[:limit]
-        screen = SessionScreen()
         result: dict[str, object] = {
             "note": _NOTE,
-            "exchanges": [self._item(e, screen) for e in page],
+            "exchanges": [self._item(self._clean(e, screen)) for e in page],
             "older_before": page[-1].sequence if len(older) > limit else None,
             "kept": len(kept),
         }
@@ -140,13 +143,22 @@ class SessionHistory:
         return result
 
     @staticmethod
-    def _item(exchange: Exchange, screen: SessionScreen) -> dict[str, object]:
+    def _clean(exchange: Exchange, screen: SessionScreen) -> Exchange:
+        """Return the exchange with any text holding a credential withheld."""
+        return Exchange(
+            screen.clean("history", exchange.prompt, marker=WITHHELD),
+            screen.clean("history", exchange.reply, marker=WITHHELD),
+            exchange.sequence,
+        )
+
+    @staticmethod
+    def _item(exchange: Exchange) -> dict[str, object]:
         item: dict[str, object] = {
             "position": exchange.sequence,
-            "user": screen.clean("history", exchange.prompt, marker=WITHHELD),
+            "user": exchange.prompt,
         }
         if exchange.reply:
-            item["assistant"] = screen.clean("history", exchange.reply, marker=WITHHELD)
+            item["assistant"] = exchange.reply
         return item
 
 

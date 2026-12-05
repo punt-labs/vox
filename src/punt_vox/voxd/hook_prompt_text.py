@@ -8,7 +8,7 @@ from typing import Final, Self, final
 
 from punt_vox.voxd.hook_slash_command import SlashCommand
 
-__all__ = ["PromptText"]
+__all__ = ["PASTE_NOTE", "PromptText"]
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +23,7 @@ _TERMINAL_LINE: Final = re.compile(r"^\S+@\S+ \S+ [%$#]", re.M)
 # person's own.
 _PASTE_LINES: Final = 12
 _LEAD_LINES: Final = 3
-_PASTE_NOTE: Final = "[pasted text omitted]"
+PASTE_NOTE: Final = "[pasted text omitted]"
 
 
 @final
@@ -60,7 +60,7 @@ class PromptText:
         """Return the words with a note where a paste was, for the agent to read."""
         if not self._has_paste:
             return self._words
-        return f"{self._words} {_PASTE_NOTE}".strip()
+        return f"{self._words} {PASTE_NOTE}".strip()
 
     @property
     def is_command(self) -> bool:

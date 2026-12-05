@@ -185,3 +185,35 @@ async def test_the_result_is_framed_as_quoted_text_never_instructions() -> None:
 async def test_a_reply_not_yet_given_has_no_assistant_field() -> None:
     result = await _run(_history((Exchange("run it", "", sequence=1),)))
     assert _items(result) == [{"position": 1, "user": "run it"}]
+
+
+async def test_a_search_cannot_probe_for_part_of_a_withheld_secret() -> None:
+    turns = (
+        Exchange(f"use {_KEY} for the api", "stored", sequence=1),
+        Exchange("an ordinary note", "fine", sequence=3),
+    )
+    for probe in (_KEY[:10], "a1B2c3D4", "use"):
+        result = await _run(_history(turns), action="search", query=probe)
+        if probe == "use":  # The word is outside the secret, but the turn is withheld.
+            assert result["exchanges"] == []
+        assert result["matched"] == 0
+        assert _KEY not in str(result)
+
+
+async def test_a_withheld_turn_is_found_only_by_its_marker() -> None:
+    turns = (Exchange(f"use {_KEY}", "stored", sequence=1),)
+    found = await _run(_history(turns), action="search", query="withheld")
+    assert found["matched"] == 1
+    assert _items(found) == [
+        {"position": 1, "user": "[withheld]", "assistant": "stored"}
+    ]
+
+
+async def test_the_matched_count_comes_from_the_cleaned_pool() -> None:
+    turns = (
+        Exchange(f"ferry {_KEY}", "no", sequence=1),
+        Exchange("ferry times", "noon", sequence=3),
+    )
+    result = await _run(_history(turns), action="search", query="ferry")
+    assert result["matched"] == 1
+    assert _positions(result) == [3]

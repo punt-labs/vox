@@ -11,19 +11,22 @@ if TYPE_CHECKING:
     from punt_vox.voxd.hook_exchanges import Exchange
     from punt_vox.voxd.hook_snapshot import HookContextSnapshot
 
-__all__ = ["SessionBlock"]
+__all__ = ["SEED_BYTES", "SessionBlock"]
+
+# The seed the system prompt carries: UTF-8 bytes, its own budget added to the base
+# prompt. UNMEASURED: set from the live latency measurement.
+SEED_BYTES: Final = 8_000
 
 
 @final
 class SessionBlock:
-    """What the session was doing, taken from fields the hook snapshot holds.
+    """The opening of a session call: the conversation's latest turns, whole.
 
-    The block never carries the snapshot's last results, its gap report or its
-    ordering fields: redaction ran before storage, and the rest is bookkeeping
-    the agent has no use for. The open failure carries its message, clipped.
+    The newest exchanges that fit ``SEED_BYTES`` ride in the system prompt, newest
+    first, so the agent can answer the first minute without a lookup; the rest of
+    the conversation is behind the ``session_history`` tool. The block never
+    carries the snapshot's last results, its gap report or its ordering fields.
     """
-
-    LIMIT: Final = 5_000  # bytes, UTF-8; its own budget, added to the base prompt.
 
     __slots__ = ("_notes",)
     _notes: SessionNotes
@@ -33,7 +36,7 @@ class SessionBlock:
     ) -> Self:
         """Take the fields of ``snapshot`` and its ``exchanges``, then fit them."""
         self = super().__new__(cls)
-        self._notes = SessionNotes.from_snapshot(snapshot, exchanges).fitted(cls.LIMIT)
+        self._notes = SessionNotes.from_snapshot(snapshot, exchanges).fitted(SEED_BYTES)
         return self
 
     @classmethod
@@ -55,9 +58,9 @@ class SessionBlock:
         return cls(snapshot, exchanges) if any(notes) else None
 
     @property
-    def goal(self) -> str:
-        """Return the session's latest prompt, as the block carries it."""
-        return self._notes.goal
+    def focus(self) -> str:
+        """Return what the person last asked, as the block carries it."""
+        return self._notes.focus
 
     @property
     def reply(self) -> str:
@@ -75,5 +78,5 @@ class SessionBlock:
         return self._notes.failed_tool
 
     def render(self) -> str:
-        """Return the header and one JSON line, within ``LIMIT``."""
+        """Return the header and one JSON line, within ``SEED_BYTES``."""
         return self._notes.text
