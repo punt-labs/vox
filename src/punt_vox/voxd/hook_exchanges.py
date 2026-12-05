@@ -13,7 +13,6 @@ __all__ = [
     "AVERAGE_EXCHANGE_CHARS",
     "EXCHANGE_CHARS",
     "KEPT_EXCHANGES",
-    "MESSAGE_CHARS",
     "Exchange",
     "HookExchanges",
 ]
@@ -31,9 +30,6 @@ __all__ = [
 AVERAGE_EXCHANGE_CHARS: Final = 2 * 4_600
 KEPT_EXCHANGES: Final = 500
 EXCHANGE_CHARS: Final = KEPT_EXCHANGES * AVERAGE_EXCHANGE_CHARS
-# One message larger than four average exchanges is a runaway (a pasted log), and
-# is clipped; every other message is kept whole.
-MESSAGE_CHARS: Final = 4 * AVERAGE_EXCHANGE_CHARS
 _REPLIES_PER_PROMPT: Final = 4  # A turn can Stop more than once; keep the newest.
 _MAX_COMMANDS: Final = 4 * KEPT_EXCHANGES  # Only their sequences are kept.
 
@@ -50,10 +46,6 @@ class Exchange:
     # The prompt's sender sequence: a stable position that survives older
     # exchanges aging out. It is not part of what makes two exchanges equal.
     sequence: int = field(default=0, compare=False)
-    # A message cut at the store (a runaway) must not look whole to the agent.
-    # Like the sequence, the flags are not part of what makes two exchanges equal.
-    prompt_clipped: bool = field(default=False, compare=False)
-    reply_clipped: bool = field(default=False, compare=False)
 
 
 @final
@@ -65,9 +57,8 @@ class HookExchanges:
     belongs to the newest prompt or command before it.
     """
 
-    __slots__ = ("_budget", "_clipped", "_commands", "_dropped", "_prompts", "_replies")
+    __slots__ = ("_budget", "_commands", "_dropped", "_prompts", "_replies")
     _budget: int
-    _clipped: set[tuple[str, int]]  # ("prompt" or "reply", sequence) of a cut message.
     _commands: dict[int, None]
     _dropped: int  # Prompts aged out past the budget since the session began.
     _prompts: dict[int, str]
@@ -83,17 +74,14 @@ class HookExchanges:
             raise ValueError(f"exchange budget must not be negative, not {budget}")
         self = super().__new__(cls)
         self._budget = budget
-        self._clipped = set()
         self._commands = {}
         self._dropped = 0
         self._prompts = {}
         self._replies = {}
         return self
 
-    def prompt(self, sequence: int, text: str, *, clipped: bool = False) -> None:
+    def prompt(self, sequence: int, text: str) -> None:
         """Record a submitted prompt; the first one seen for a sequence stands."""
-        if sequence not in self._prompts and clipped:
-            self._clipped.add(("prompt", sequence))
         self._prompts.setdefault(sequence, text)
         self._trim()
 
@@ -115,16 +103,13 @@ class HookExchanges:
             s: t for s, t in self._replies.items() if not command < s < end
         }
 
-    def reply(self, sequence: int, text: str, *, clipped: bool = False) -> None:
+    def reply(self, sequence: int, text: str) -> None:
         """Record an assistant reply to be paired with the prompt before it."""
         starts = self._starts()
         at = bisect_left(starts, sequence) - 1
         if at >= 0 and starts[at] in self._commands:
             return  # A command's reply: the boundary is all that is kept.
         self._replies[sequence] = text
-        self._clipped.discard(("reply", sequence))
-        if clipped:
-            self._clipped.add(("reply", sequence))
         self._trim()
 
     def _starts(self) -> list[int]:
@@ -145,8 +130,6 @@ class HookExchanges:
                 self._prompts[s],
                 self._replies.get(answers.get(s, 0), ""),
                 s,
-                ("prompt", s) in self._clipped,
-                ("reply", answers.get(s, 0)) in self._clipped,
             )
             for s in order
             if s in self._prompts
@@ -183,12 +166,6 @@ class HookExchanges:
         room = _REPLIES_PER_PROMPT * (len(self._prompts) + 1)
         self._replies = self._newest(self._replies, room)
         self._commands = dict.fromkeys(self._newest(self._commands, _MAX_COMMANDS))
-        self._forget_flags()
-
-    def _forget_flags(self) -> None:
-        """Drop the clipped flags of the messages no longer kept."""
-        kept = {"prompt": self._prompts, "reply": self._replies}
-        self._clipped = {(k, s) for k, s in self._clipped if s in kept[k]}
 
     @staticmethod
     def _newest[T](kept: Mapping[int, T], room: int) -> dict[int, T]:

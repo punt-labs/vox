@@ -219,17 +219,6 @@ async def test_the_matched_count_comes_from_the_cleaned_pool() -> None:
     assert _positions(result) == [3]
 
 
-async def test_a_clipped_message_is_flagged_in_the_result() -> None:
-    turn = Exchange("p", "r", sequence=1, prompt_clipped=True, reply_clipped=True)
-    (item,) = _items(await _run(_history((turn,))))
-    assert item["clipped"] == ["user", "assistant"]
-
-
-async def test_a_whole_message_carries_no_clipped_flag() -> None:
-    (item,) = _items(await _run(_history((Exchange("p", "r", sequence=1),))))
-    assert "clipped" not in item
-
-
 async def test_history_says_when_earlier_turns_were_lost() -> None:
     sessions = FakeSessions(a=snapshot()).said("a", *_turns(2))
     sessions.lost("a", "the daemon restarted")

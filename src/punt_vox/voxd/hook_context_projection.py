@@ -68,12 +68,22 @@ class HookText:
     LIMIT = 1000
 
     @staticmethod
-    def clip(value: object, *, tail: bool = False, limit: int = LIMIT) -> str:
-        """Keep at most ``limit`` characters, the useful head or tail of a field."""
+    def clip(value: object, *, tail: bool = False) -> str:
+        """Keep at most the useful head or tail of a text field."""
+        text = HookText.whole(value)
+        if len(text) > HookText.LIMIT:
+            text = (
+                "..." + text[-HookText.LIMIT :]
+                if tail
+                else text[: HookText.LIMIT] + "..."
+            )
+        return text
+
+    @staticmethod
+    def whole(value: object) -> str:
+        """Return a text field uncut, with anything not valid UTF-8 replaced."""
         if not isinstance(value, str):
             return ""
-        if len(value) > limit:
-            value = "..." + value[-limit:] if tail else value[:limit] + "..."
         return value.encode("utf-8", errors="replace").decode("utf-8")
 
     @classmethod
