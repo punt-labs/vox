@@ -237,8 +237,11 @@ class SessionNotes:
         *,
         assume_all: bool = False,
     ) -> str:
-        """Render the notes with ``shown`` turns; ``assume_all`` leaves out the
-        markers of a cut history, to size the turns alone."""
+        """Render the notes with ``shown`` turns.
+
+        ``assume_all`` leaves out the markers of a cut history, to size the turns
+        alone.
+        """
         fields = self._fields(fit, shown)
         counted = len(self.history) if assume_all else shown
         body: dict[str, object] = {**fields}
