@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Final, NamedTuple, Self, cast
 
 from punt_vox.voxd.hook_exchanges import Exchange
 from punt_vox.voxd.hook_prompt_text import PromptText
+from punt_vox.voxd.voice_call.earlier_turns import EarlierTurns
 from punt_vox.voxd.voice_call.session_screen import WITHHELD, SessionScreen
 
 if TYPE_CHECKING:
@@ -28,6 +29,7 @@ _HEADER: Final = (
     "daemon still holds them."
 )
 _TOOL_CHARS: Final = 80
+_NEVER_TRIMMED: Final = frozenset({"withheld", "recent_conversation"})
 _FOCUS_FLOOR: Final = 150  # The focus is cut to this only when nothing else is left.
 
 
@@ -70,7 +72,7 @@ class SessionNotes:
     files: tuple[str, ...]
     decision: str  # Empty: no question is outstanding.
     withheld: dict[str, str]  # Each note that lost text, and the kind it matched.
-    history: tuple[Exchange, ...] = ()  # The turns before the newest, newest first.
+    history: EarlierTurns = field(default_factory=lambda: EarlierTurns((), None))
     text: str = ""  # Empty until fitted.
 
     @classmethod
@@ -103,7 +105,7 @@ class SessionNotes:
         snapshot: HookContextSnapshot,
         exchanges: tuple[Exchange, ...],
         screen: SessionScreen,
-    ) -> tuple[str, str, tuple[Exchange, ...]]:
+    ) -> tuple[str, str, EarlierTurns]:
         """Return the focus, the last reply and the earlier turns, newest first.
 
         The focus is the newest prompt and the reply is the newest reply, both
@@ -120,13 +122,10 @@ class SessionNotes:
             return (
                 screen.clean("current_focus", goal, marker=WITHHELD),
                 screen.clean("last_assistant_message", last, marker=WITHHELD),
-                (),
+                EarlierTurns((), None),
             )
         supplier = next((e for e in reversed(exchanges) if e.reply), None)
-        earlier = tuple(
-            SessionNotes._turn(e, screen, answered=e is not supplier)
-            for e in reversed(exchanges[:-1])
-        )
+        earlier = EarlierTurns(tuple(reversed(exchanges[:-1])), supplier)
         reply = "" if supplier is None else supplier.reply
         return (
             screen.clean("current_focus", exchanges[-1].prompt, marker=WITHHELD),
@@ -134,18 +133,9 @@ class SessionNotes:
             earlier,
         )
 
-    @staticmethod
-    def _turn(exchange: Exchange, screen: SessionScreen, *, answered: bool) -> Exchange:
-        reply = exchange.reply if answered else ""
-        return Exchange(
-            screen.clean("recent_conversation", exchange.prompt, marker=WITHHELD),
-            screen.clean("recent_conversation", reply, marker=WITHHELD),
-            exchange.sequence,
-        )
-
     def fitted(self, limit: int) -> Self:
         """Return the notes rendered within ``limit`` bytes, cut as little as needed."""
-        original = self._fields(_FITS[0], len(self.history))
+        original = self._fields(_FITS[0], 0)
         cut = self
         index = cut._first_fit(limit, original)
         if index is None:  # Only now is the focus cut, and the ladder runs again.
@@ -190,11 +180,30 @@ class SessionNotes:
         )
 
     def _most(self, fit: _Fit, limit: int, original: dict[str, object]) -> int:
-        """Return how many of the newest earlier exchanges fit with ``fit``'s notes."""
+        """Return how many of the newest earlier exchanges fit with ``fit``'s notes.
+
+        The turns are screened as they are tried, so the search grows the count
+        by doubling until one does not fit and only then bisects: it screens
+        about twice what the seed carries, never the whole session.
+        """
         total = len(self.history)
-        if self._size(fit, total, original) <= limit:
-            return total  # Showing all drops the cut markers: check it apart.
-        low, high = 0, total - 1
+        low = self._most_cut(fit, limit, original)
+        # Showing all drops the cut markers, so the rest may fit even when a
+        # smaller cut does not: try it when the unread text could fit in the room.
+        room = limit - self._size(fit, low, original)
+        room += self._marker_bytes(fit, low, original)
+        could_fit = low < total and self.history.unread_chars(low) <= room
+        if could_fit and self._size(fit, total, original) <= limit:
+            return total
+        return low
+
+    def _most_cut(self, fit: _Fit, limit: int, original: dict[str, object]) -> int:
+        """Return the largest count below the total whose cut rendering fits."""
+        total = len(self.history)
+        low, probe = 0, 1
+        while probe < total and self._size(fit, probe, original) <= limit:
+            low, probe = probe, probe * 2
+        high = min(probe, total) - 1
         while low < high:  # Among the cut renderings the size only grows with count.
             middle = (low + high + 1) // 2
             if self._size(fit, middle, original) <= limit:
@@ -203,19 +212,39 @@ class SessionNotes:
                 high = middle - 1
         return low
 
-    def _size(self, fit: _Fit, shown: int, original: dict[str, object]) -> int:
-        return len(self._line(fit, shown, original).encode())
+    def _marker_bytes(self, fit: _Fit, shown: int, original: dict[str, object]) -> int:
+        """Return what the cut markers add to the rendering of ``shown`` turns."""
+        return self._size(fit, shown, original) - self._size(
+            fit, shown, original, marked=False
+        )
 
-    def _line(self, fit: _Fit, shown: int, original: dict[str, object]) -> str:
+    def _size(
+        self, fit: _Fit, shown: int, original: dict[str, object], *, marked: bool = True
+    ) -> int:
+        return len(self._line(fit, shown, original, marked=marked).encode())
+
+    def _line(
+        self, fit: _Fit, shown: int, original: dict[str, object], *, marked: bool = True
+    ) -> str:
         fields = self._fields(fit, shown)
-        trimmed = [name for name in original if fields.get(name) != original[name]]
         body: dict[str, object] = {**fields}
-        if trimmed:
+        if marked and (trimmed := self._trimmed(fields, shown, original)):
             body["trimmed"] = trimmed
-        if left := len(self.history) - shown:
+        if marked and (left := len(self.history) - shown):
             body["older_exchanges_left_out"] = left
         line = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
         return f"{_HEADER}\n{line}"
+
+    def _trimmed(
+        self, fields: dict[str, object], shown: int, original: dict[str, object]
+    ) -> list[str]:
+        """Name the notes that carry less than the first fit's, in the notes' order."""
+        names = [n for n in original if n not in _NEVER_TRIMMED]
+        cut = [n for n in names if fields.get(n) != original[n]]
+        if shown < len(self.history):
+            before = sum(n in ("current_focus", "last_assistant_message") for n in cut)
+            cut.insert(before, "recent_conversation")
+        return cut
 
     def _fields(self, fit: _Fit, shown: int) -> dict[str, object]:
         failure: dict[str, str] = {}
@@ -233,18 +262,21 @@ class SessionNotes:
             "in_flight_tool": self.running,
             "active_files": list(self.files[-fit.files :]) if fit.files else [],
             "pending_decision": self._clip(self.decision, fit.decision),
-            "withheld": self._withheld_notes(),
+            "withheld": self._withheld_notes(shown),
         }
         return {name: value for name, value in fields.items() if value}
 
-    def _withheld_notes(self) -> dict[str, str]:
-        """Name the notes, other than the failure's, that lost text, with the kind."""
-        return {n: k for n, k in self.withheld.items() if n != "open_failure"}
+    def _withheld_notes(self, shown: int) -> dict[str, str]:
+        """Name the shown notes, other than the failure's, that lost text."""
+        notes = {n: k for n, k in self.withheld.items() if n != "open_failure"}
+        if kind := self.history.withheld_kind(shown):
+            notes["recent_conversation"] = kind
+        return notes
 
     def _turns(self, shown: int) -> list[dict[str, object]]:
         """Return the ``shown`` newest earlier exchanges, whole, newest first."""
         turns: list[dict[str, object]] = []
-        for exchange in self.history[:shown]:
+        for exchange in self.history.newest(shown):
             turn: dict[str, object] = {"user": exchange.prompt}
             if exchange.reply:
                 turn["assistant"] = exchange.reply

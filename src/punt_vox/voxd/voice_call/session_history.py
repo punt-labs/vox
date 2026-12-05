@@ -88,17 +88,20 @@ class SessionHistory:
         kept = self._kept()
         screen = SessionScreen()
         if action == "search":
-            query = arguments.get("query")
-            if not isinstance(query, str) or not query.strip():
-                raise ValueError("query must be a non-empty string")
-            # Match only the cleaned text, so a query can neither find a withheld
-            # secret nor learn by its count that one exists.
-            pool = self._matching([self._clean(e, screen) for e in kept], query)
+            page, more = self._search(
+                kept, self._query(arguments.get("query")), limit, before, screen
+            )
         else:
-            pool = list(kept)
-        return self._page(
-            pool, kept, limit, before, screen, searched=action == "search"
-        )
+            page, more = self._recent(kept, limit, before, screen)
+        result: dict[str, object] = {
+            "note": _NOTE,
+            "exchanges": [self._item(e) for e in page],
+            "older_before": page[-1].sequence if more else None,
+            "kept": len(kept),
+        }
+        if withheld := screen.withheld:
+            result["withheld"] = withheld
+        return result
 
     def _kept(self) -> tuple[Exchange, ...]:
         """Return the session's exchanges; a session that had notes must still exist."""
@@ -106,6 +109,12 @@ class SessionHistory:
         if self._held_at_start and not kept:
             raise ValueError(_GONE)
         return kept
+
+    @staticmethod
+    def _query(value: object) -> str:
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("query must be a non-empty string")
+        return value
 
     @staticmethod
     def _limit(value: object) -> int:
@@ -121,38 +130,44 @@ class SessionHistory:
             raise ValueError("before must be a position from an earlier result")
         return value
 
-    @staticmethod
-    def _matching(kept: list[Exchange], query: str) -> list[Exchange]:
-        terms = query.casefold().split()
-        return [
-            e
-            for e in kept
-            if all(t in f"{e.prompt} {e.reply}".casefold() for t in terms)
-        ]
-
-    def _page(
+    def _recent(
         self,
-        pool: list[Exchange],
         kept: tuple[Exchange, ...],
         limit: int,
         before: int | None,
         screen: SessionScreen,
-        *,
-        searched: bool,
-    ) -> dict[str, object]:
-        older = [e for e in reversed(pool) if before is None or e.sequence < before]
-        page = older[:limit]
-        result: dict[str, object] = {
-            "note": _NOTE,
-            "exchanges": [self._item(self._clean(e, screen)) for e in page],
-            "older_before": page[-1].sequence if len(older) > limit else None,
-            "kept": len(kept),
-        }
-        if searched:
-            result["matched"] = len(pool)
-        if withheld := screen.withheld:
-            result["withheld"] = withheld
-        return result
+    ) -> tuple[list[Exchange], bool]:
+        """Return the newest ``limit`` exchanges before the cursor, screened."""
+        older = [e for e in reversed(kept) if before is None or e.sequence < before]
+        return [self._clean(e, screen) for e in older[:limit]], len(older) > limit
+
+    def _search(
+        self,
+        kept: tuple[Exchange, ...],
+        query: str,
+        limit: int,
+        before: int | None,
+        screen: SessionScreen,
+    ) -> tuple[list[Exchange], bool]:
+        """Return the newest ``limit`` matches before the cursor, and if more follow.
+
+        Each exchange is screened and only its cleaned text is matched, so a query
+        can neither find a withheld secret nor learn by its count that one exists.
+        The walk stops at the one match past ``limit``, so older exchanges are not
+        screened.
+        """
+        terms = query.casefold().split()
+        found: list[Exchange] = []
+        for exchange in reversed(kept):
+            if before is not None and exchange.sequence >= before:
+                continue
+            cleaned = self._clean(exchange, screen)
+            text = f"{cleaned.prompt} {cleaned.reply}".casefold()
+            if all(t in text for t in terms):
+                if len(found) == limit:
+                    return found, True
+                found.append(cleaned)
+        return found, False
 
     @staticmethod
     def _clean(exchange: Exchange, screen: SessionScreen) -> Exchange:

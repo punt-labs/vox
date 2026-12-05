@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from typing import cast
 
 import pytest
@@ -389,3 +390,54 @@ def test_the_header_promises_history_only_while_the_daemon_holds_it() -> None:
     header = _block().render().splitlines()[0]
     assert "Anything older or not here is in session_history" not in header
     assert "session_history while the daemon still holds them" in header
+
+
+def _prose(chars: int, seed: int) -> str:
+    words = [
+        "harbor",
+        "ferry",
+        "timetable",
+        "route",
+        "berth",
+        "cargo",
+        "manifest",
+        "pilot",
+        "crew",
+        "dock",
+    ]
+    text = " ".join(words[(seed + n * 7) % len(words)] for n in range(chars // 4))
+    return text[:chars]
+
+
+def _long_session() -> tuple[Exchange, ...]:
+    return tuple(
+        Exchange(f"q{n} " + _prose(5_000, n), f"a{n} " + _prose(5_000, n + 3), n)
+        for n in range(1, 1_201)
+    )
+
+
+def test_a_session_of_1200_long_exchanges_builds_its_seed_quickly() -> None:
+    session = _long_session()
+    started = time.perf_counter()
+    block = _block(session)
+    text = block.render()
+    elapsed = time.perf_counter() - started
+    assert len(text.encode()) <= SEED_BYTES
+    assert elapsed < 0.5  # About 3 s when every exchange is screened.
+
+
+def test_the_seed_screens_only_the_exchanges_it_uses(screened: list[str]) -> None:
+    _block(_long_session()).render()
+    assert len(screened) < 60  # Not the 2,400 texts of the session.
+
+
+def test_a_withheld_turn_that_is_shown_is_named_in_the_withheld_note() -> None:
+    key = "sk-" + "a1B2c3D4e5F6g7H8i9J0k1L2"
+    turns = (
+        Exchange(f"use {key}", "stored", 1),
+        Exchange("second", "fine", 3),
+        Exchange("newest", "ok", 5),
+    )
+    block = _block(turns)
+    assert _conversation(block)[-1]["user"] == "[withheld]"
+    assert _body(block)["withheld"] == {"recent_conversation": "an API key"}

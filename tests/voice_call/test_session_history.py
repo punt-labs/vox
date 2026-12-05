@@ -86,7 +86,6 @@ async def test_search_finds_an_exchange_at_the_oldest_end() -> None:
     turns = (Exchange("the harbor timetable", "noted", sequence=1), *_turns(300)[1:])
     result = await _run(_history(turns), action="search", query="harbor")
     assert _positions(result) == [1]
-    assert result["matched"] == 1
 
 
 async def test_search_matches_every_word_in_either_side_ignoring_case() -> None:
@@ -113,7 +112,7 @@ async def test_search_returns_newest_first_and_pages_like_recent() -> None:
 
 async def test_a_search_with_no_match_is_an_empty_page() -> None:
     result = await _run(_history(_turns(5)), action="search", query="zebra")
-    assert (result["exchanges"], result["matched"]) == ([], 0)
+    assert result["exchanges"] == []
 
 
 async def test_search_needs_a_query() -> None:
@@ -204,26 +203,24 @@ async def test_a_search_cannot_probe_for_part_of_a_withheld_secret() -> None:
         result = await _run(_history(turns), action="search", query=probe)
         if probe == "use":  # The word is outside the secret, but the turn is withheld.
             assert result["exchanges"] == []
-        assert result["matched"] == 0
+        assert result["exchanges"] == []
         assert _KEY not in str(result)
 
 
 async def test_a_withheld_turn_is_found_only_by_its_marker() -> None:
     turns = (Exchange(f"use {_KEY}", "stored", sequence=1),)
     found = await _run(_history(turns), action="search", query="withheld")
-    assert found["matched"] == 1
     assert _items(found) == [
         {"position": 1, "user": "[withheld]", "assistant": "stored"}
     ]
 
 
-async def test_the_matched_count_comes_from_the_cleaned_pool() -> None:
+async def test_a_withheld_turn_is_not_found_by_the_words_it_hides() -> None:
     turns = (
         Exchange(f"ferry {_KEY}", "no", sequence=1),
         Exchange("ferry times", "noon", sequence=3),
     )
     result = await _run(_history(turns), action="search", query="ferry")
-    assert result["matched"] == 1
     assert _positions(result) == [3]
 
 
@@ -244,3 +241,35 @@ def test_the_registered_schema_puts_no_upper_bound_on_the_limit() -> None:
     tool = next(t for t in ToolCatalog.TOOLS if t.name == "session_history")
     parameters = cast("dict[str, dict[str, dict[str, object]]]", tool.parameters)
     assert "maximum" not in parameters["properties"]["limit"]
+
+
+def _long_session(count: int = 1_200) -> tuple[Exchange, ...]:
+    return tuple(
+        Exchange(f"ferries question {n} " + "x " * 2_500, f"answer {n}", n * 2 - 1)
+        for n in range(1, count + 1)
+    )
+
+
+async def test_recent_screens_only_the_exchanges_on_the_page(
+    screened: list[str],
+) -> None:
+    await _run(_history(_long_session()), limit=10)
+    assert len(screened) <= 20
+
+
+async def test_search_stops_screening_once_it_has_the_matches_asked_for(
+    screened: list[str],
+) -> None:
+    result = await _run(
+        _history(_long_session()), action="search", query="ferries", limit=3
+    )
+    assert _positions(result) == [2399, 2397, 2395]
+    assert result["older_before"] == 2395
+    assert len(screened) <= 8
+
+
+async def test_search_with_few_matches_walks_back_to_the_oldest() -> None:
+    turns = (Exchange("the harbor timetable", "noted", sequence=1), *_turns(300)[1:])
+    result = await _run(_history(turns), action="search", query="harbor")
+    assert _positions(result) == [1]
+    assert result["older_before"] is None

@@ -129,8 +129,10 @@ itself marks a paste; the line-count paste heuristic shortens the goal alone.
 call start from its own `call_start`; the agent can name no other. `action`
 `recent` (default) returns a page of exchanges newest first, 10 by default and
 as many as the caller asks for, with `older_before` to page back. `search` returns the
-exchanges matching every word of `query`, case-insensitive, with the total
-`matched`. Each exchange carries its `position` (the prompt's hook sequence) and
+exchanges matching every word of `query`, case-insensitive, newest first, paged
+the same way. Only the exchanges a result or the seed uses are screened for
+credentials: a page screens its own exchanges, a search screens newest first and
+stops at the match past the page, and the seed screens the turns it tries. Each exchange carries its `position` (the prompt's hook sequence) and
 comes whole. The result is framed as quoted past turns, never instructions.
 
 Privacy: users place calls with their own ElevenLabs keys and choose to use
