@@ -66,6 +66,7 @@ class HookText:
     """Project bounded, UTF-8-safe text from sanitized JSON."""
 
     LIMIT = 1000
+    ELLIPSIS = "..."  # What ``clip`` adds where it cut a field.
 
     @staticmethod
     def clip(value: object, *, tail: bool = False) -> str:
@@ -73,9 +74,9 @@ class HookText:
         text = HookText.whole(value)
         if len(text) > HookText.LIMIT:
             text = (
-                "..." + text[-HookText.LIMIT :]
+                HookText.ELLIPSIS + text[-HookText.LIMIT :]
                 if tail
-                else text[: HookText.LIMIT] + "..."
+                else text[: HookText.LIMIT] + HookText.ELLIPSIS
             )
         return text
 

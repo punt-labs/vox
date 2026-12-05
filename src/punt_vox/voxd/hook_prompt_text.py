@@ -6,13 +6,19 @@ import logging
 import re
 from typing import Final, Self, final
 
+from punt_vox.voxd.hook_context_projection import HookText
 from punt_vox.voxd.hook_slash_command import SlashCommand
 
 __all__ = ["PASTE_NOTE", "PromptText"]
 
 logger = logging.getLogger(__name__)
 
-_CLOSED_PASTE: Final = re.compile(r"<pasted_content\b[^>]*>.*?</pasted_content>", re.S)
+# A closed paste runs from the nearest opening tag before its closing tag, so a
+# typed mention of the tag earlier in the prompt is not swallowed with it.
+_CLOSED_PASTE: Final = re.compile(
+    r"<pasted_content\b[^>]*>(?:(?!<pasted_content\b).)*?</pasted_content>", re.S
+)
+_OPENING_TAG: Final = re.compile(r"<pasted_content\b[^>]*>")
 _OPEN_PASTE: Final = re.compile(r"<pasted_content\b[^>]*>.*", re.S)
 _STRAY_TAG: Final = re.compile(r"</?pasted_content\b[^>]*>?")
 _PASTE_MARK: Final = re.compile(r"\[Pasted text #\d+[^\]]*\]")
@@ -69,12 +75,27 @@ class PromptText:
         the person typed.
         """
         text = _PASTE_MARK.sub(PASTE_NOTE, _CLOSED_PASTE.sub(PASTE_NOTE, self._raw))
+        text = self._cut_paste_noted(text)
         return _NOTE_RUN.sub(PASTE_NOTE, text).strip()
 
     @property
     def is_command(self) -> bool:
         """Return whether the prompt is a slash command, not a task."""
         return SlashCommand.is_typed(self._raw)
+
+    @staticmethod
+    def _cut_paste_noted(text: str) -> str:
+        """Note a paste whose closing tag the hook cut off with the rest of the text.
+
+        The hook keeps the first characters of a prompt too large to send and
+        marks the cut with ``HookText.ELLIPSIS``. A big paste is how a prompt gets
+        that large, so an opening tag left in such a prompt starts a paste that
+        runs to the end. In a prompt that was not cut, an unclosed tag is typed.
+        """
+        if not text.endswith(HookText.ELLIPSIS):
+            return text
+        tags = list(_OPENING_TAG.finditer(text))
+        return f"{text[: tags[-1].start()]}{PASTE_NOTE}" if tags else text
 
     @staticmethod
     def _split(raw: str) -> tuple[str, bool]:

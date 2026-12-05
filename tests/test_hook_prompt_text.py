@@ -6,6 +6,7 @@ import logging
 
 import pytest
 
+from punt_vox.voxd.hook_context_projection import HookText
 from punt_vox.voxd.hook_prompt_text import PromptText
 
 _TERMINAL = "\n".join(f"jfreeman@keble vox % step {n}\nout {n}" for n in range(8))
@@ -141,6 +142,18 @@ _THIRTEEN = "\n".join("abcdefghijklm")
         (
             "stray </pasted_content> close and more",
             "stray </pasted_content> close and more",
+        ),
+        (
+            "why does <pasted_content> stay? <pasted_content>LOG</pasted_content> fix",
+            "why does <pasted_content> stay? [pasted text omitted] fix",
+        ),
+        (
+            "fix this <pasted_content>" + "x" * 1_000 + HookText.ELLIPSIS,
+            "fix this [pasted text omitted]",
+        ),
+        (
+            "fix this <pasted_content id=3>" + "x" * 1_000 + HookText.ELLIPSIS,
+            "fix this [pasted text omitted]",
         ),
         (
             "[Pasted text #1 +20 lines]\n[Pasted text #2 +5 lines]\nnow fix it",

@@ -2,8 +2,15 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+from punt_vox.hook_context_event import HookIdentity
+from punt_vox.hook_context_stage import HookContextStage
 from punt_vox.voxd.hook_context_store import HookContextStore
 from punt_vox.voxd.hook_exchanges import Exchange
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _event(
@@ -111,3 +118,18 @@ def test_a_late_command_does_not_lose_the_reply_it_leaves_behind() -> None:
     store.ingest(_event("s", "Stop", 4, last_assistant_message="Recap"))
     store.ingest(_event("s", "UserPromptSubmit", 3, prompt="/vox:recap"))
     assert store.exchanges("s") == (Exchange("fix it", "Done"),)
+
+
+def test_a_huge_paste_the_hook_cut_is_stored_as_the_note(tmp_path: Path) -> None:
+    payload = _event(
+        "s",
+        "UserPromptSubmit",
+        1,
+        prompt="fix this <pasted_content>" + "x" * 300_000 + "</pasted_content>",
+    )
+    staged = HookContextStage.prepare(
+        HookIdentity("s", "UserPromptSubmit"), payload, tmp_path
+    )
+    store = HookContextStore()
+    store.ingest({**staged, "relay_seq": 1})
+    assert store.exchanges("s") == (Exchange("fix this [pasted text omitted]", ""),)
