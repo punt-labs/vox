@@ -42,12 +42,17 @@ class SessionBlock:
     ) -> Self | None:
         """Return the block, or None when the session has nothing to continue.
 
-        A goal, an open question or an open failure is enough: a daemon that
-        restarted mid-session has lost the goal but still holds the rest.
+        A goal, an open question, an open failure or an exchange is enough: a
+        daemon that restarted mid-session has lost the goal but still holds the
+        rest.
         """
-        held = PromptText(snapshot["goal"]).words or snapshot["pending_decision"]
-        has_notes = held or snapshot["open_failure"]
-        return cls(snapshot, exchanges) if has_notes else None
+        notes = (
+            PromptText(snapshot["goal"]).words,
+            snapshot["pending_decision"],
+            snapshot["open_failure"],
+            exchanges,
+        )
+        return cls(snapshot, exchanges) if any(notes) else None
 
     @property
     def goal(self) -> str:

@@ -5005,7 +5005,7 @@
     "avg_params": 0.5,
     "max_complexity": 4.0,
     "avg_complexity": 2.5,
-    "module_size": 30.0,
+    "module_size": 32.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7578,7 +7578,7 @@
     "avg_params": 1.0,
     "max_complexity": 4.0,
     "avg_complexity": 1.83,
-    "module_size": 53.0,
+    "module_size": 56.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -8115,9 +8115,9 @@
   "src/punt_vox/voxd/voice_call/session_block.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 0.67,
-    "max_complexity": 4.0,
-    "avg_complexity": 1.5,
-    "module_size": 37.0,
+    "max_complexity": 2.0,
+    "avg_complexity": 1.17,
+    "module_size": 41.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

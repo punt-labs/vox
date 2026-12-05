@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import Final, final
 
 from punt_vox.config import ConfigStore
@@ -13,6 +14,7 @@ __all__ = ["ExchangeSetting"]
 logger = logging.getLogger(__name__)
 
 _FIELD: Final = "call_exchanges"
+_WHOLE: Final = re.compile(r"[0-9]{1,3}")  # ASCII only: int() accepts other digits.
 
 
 @final
@@ -33,7 +35,7 @@ class ExchangeSetting:
         if raw is None:
             return DEFAULT_EXCHANGES
         value = raw.strip()
-        if value.isdigit() and int(value) <= MAX_EXCHANGES:
+        if _WHOLE.fullmatch(value) and int(value) <= MAX_EXCHANGES:
             return int(value)
         logger.warning(
             "Ignoring %s %r: it must be a whole number from 0 to %d; using %d",

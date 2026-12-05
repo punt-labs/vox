@@ -97,7 +97,7 @@ class TestLogging:
     ) -> None:
         with caplog.at_level(logging.INFO):
             _context({"session_id": "abcdefghij"}, abcdefghij=snapshot(goal=None))
-        assert "Call opens fresh: session abcdefgh holds no goal" in caplog.text
+        assert "Call opens fresh: session abcdefgh holds nothing" in caplog.text
 
     def test_an_unknown_session_is_logged_as_fresh(
         self, caplog: pytest.LogCaptureFixture
@@ -140,3 +140,32 @@ class TestExchanges:
         context = _context({"session_id": "a"}, a=snapshot())
         assert context.block is not None
         assert "recent_exchanges" not in context.block.render().splitlines()[-1]
+
+
+class TestExchangesAlone:
+    def test_a_goalless_session_with_exchanges_is_a_session_call(self) -> None:
+        sessions = FakeSessions(a=snapshot(goal=None)).said("a", Exchange("q", "r"))
+        context = CallContext.for_request({"session_id": "a"}, sessions)
+        assert context.mode == "session"
+
+    def test_the_log_names_the_exchange_count(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        sessions = FakeSessions(a=snapshot()).said(
+            "a", Exchange("q", "r"), Exchange("q2", "r2")
+        )
+        with caplog.at_level(logging.INFO):
+            CallContext.for_request({"session_id": "abcdefghij"}, sessions)
+            CallContext.for_request({"session_id": "a"}, sessions)
+        assert "exchanges 2" in caplog.text
+
+    def test_a_goal_that_is_all_paste_is_logged_as_no_goal(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        paste = "<pasted_content id=1>jfreeman@keble vox % make</pasted_content>"
+        sessions = FakeSessions(a=snapshot(goal=paste))
+        with caplog.at_level(logging.INFO):
+            context = CallContext.for_request({"session_id": "a"}, sessions)
+        assert context.mode == "fresh:no-goal"
+        assert "goal no" in caplog.text
+        assert "goal yes" not in caplog.text

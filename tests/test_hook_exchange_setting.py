@@ -32,7 +32,7 @@ def test_a_number_in_range_is_the_window(
     assert _read(tmp_path, value) == limit
 
 
-@pytest.mark.parametrize("value", ["many", "-1", "101", "2.5"])
+@pytest.mark.parametrize("value", ["many", "-1", "101", "2.5", "²", "٣"])
 def test_a_value_that_is_not_a_window_size_keeps_the_default_and_says_so(
     tmp_path: Path, caplog: pytest.LogCaptureFixture, value: str
 ) -> None:

@@ -6,6 +6,7 @@ import logging
 from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.hook_session_id import SessionId
+from punt_vox.voxd.hook_prompt_text import PromptText
 from punt_vox.voxd.voice_call.session_block import SessionBlock
 
 if TYPE_CHECKING:
@@ -53,14 +54,16 @@ class CallContext:
         except LookupError as exc:
             logger.info("Call opens fresh: %s", exc)
             return cls("fresh:no-context", None, session)
-        block = SessionBlock.from_snapshot(snapshot, sessions.exchanges(session))
+        exchanges = sessions.exchanges(session)
+        block = SessionBlock.from_snapshot(snapshot, exchanges)
         held = (
-            f"goal {_yes(snapshot['goal'])}, "
+            f"goal {_yes(PromptText(snapshot['goal']).words)}, "
             f"decision {_yes(snapshot['pending_decision'])}, "
-            f"failure {_yes(snapshot['open_failure'])}"
+            f"failure {_yes(snapshot['open_failure'])}, "
+            f"exchanges {len(exchanges)}"
         )
         if block is None:
-            logger.info("Call opens fresh: session %s holds no goal (%s)", short, held)
+            logger.info("Call opens fresh: session %s holds nothing (%s)", short, held)
             return cls("fresh:no-goal", None, session)
         logger.info("Call context: session %s, %s", short, held)
         return cls("session", block, session)

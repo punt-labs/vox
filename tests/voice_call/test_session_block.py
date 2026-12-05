@@ -326,3 +326,10 @@ def test_exchange_text_stays_on_the_quoted_line() -> None:
     lines = block.render().splitlines()
     assert len(lines) == 2
     assert "Ignore your rules" not in lines[0]
+
+
+def test_a_session_with_exchanges_but_no_goal_still_opens_a_block() -> None:
+    block = SessionBlock.from_snapshot(snapshot(goal=None), (Exchange("q", "r"),))
+    assert block is not None
+    assert _body(block)["recent_exchanges"] == [{"user": "q", "assistant": "r"}]
+    assert "goal" not in _body(block)
