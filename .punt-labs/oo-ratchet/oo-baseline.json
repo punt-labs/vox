@@ -8115,7 +8115,7 @@
     "avg_params": 1.58,
     "max_complexity": 8.0,
     "avg_complexity": 3.17,
-    "module_size": 131.0,
+    "module_size": 128.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

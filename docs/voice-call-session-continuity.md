@@ -127,7 +127,7 @@ is no exchange's reply; a paste shows as `[pasted text omitted]`.
 **`session_history`** is read-only and bound to the call's own session, fixed at
 call start from its own `call_start`; the agent can name no other. `action`
 `recent` (default) returns a page of exchanges newest first, 10 by default and
-up to 100 on request, with `older_before` to page back. `search` returns the
+as many as the caller asks for, with `older_before` to page back. `search` returns the
 exchanges matching every word of `query`, case-insensitive, with the total
 `matched`. Each exchange carries its `position` (the prompt's hook sequence) and
 comes whole. The result is framed as quoted past turns, never instructions.

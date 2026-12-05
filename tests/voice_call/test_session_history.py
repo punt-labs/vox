@@ -68,9 +68,16 @@ async def test_the_agent_can_ask_for_more_than_ten() -> None:
     assert len(_positions(result)) == 40
 
 
-@pytest.mark.parametrize("limit", [0, -1, 101, True, "5"])
-async def test_a_limit_outside_one_to_a_hundred_is_refused(limit: object) -> None:
-    with pytest.raises(ValueError, match="limit must be a whole number from 1 to 100"):
+async def test_a_caller_asking_for_250_gets_250() -> None:
+    result = await _run(_history(_turns(300)), limit=250)
+    assert len(_positions(result)) == 250
+
+
+@pytest.mark.parametrize("limit", [0, -1, True, "5"])
+async def test_a_limit_that_is_not_a_positive_whole_number_is_refused(
+    limit: object,
+) -> None:
+    with pytest.raises(ValueError, match="limit must be a positive whole number"):
         await _run(_history(_turns(3)), limit=limit)
 
 

@@ -4245,7 +4245,7 @@ brief are later slices.
 4. **`session_history`.** A read-only client tool, provisioned like `read_docs`
    and `search_web`, bound to the call's own session (fixed from its own
    `call_start`; the agent can name no other). `recent` pages the exchanges newest
-   first (10 by default, up to 100, with `older_before` to page back) and `search`
+   first (10 by default, as many as asked for, with `older_before` to page back) and `search`
    returns the exchanges matching every word of a query, with their position.
    Exchanges come whole. Search matches only the cleaned text.
 5. **The store keeps every exchange, whole.** The hook store keeps each
