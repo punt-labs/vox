@@ -18,6 +18,7 @@ __all__ = [
     "TIMEOUT_EXIT",
     "HandoffJudge",
     "Judge",
+    "SessionJudge",
     "Verdict",
     "is_final",
 ]
@@ -514,3 +515,101 @@ class HandoffJudge:
         if any(x in {"ended by caller", "ended by peer"} for x in ends):
             return Verdict(name, "PASS", f"the call was cut: {ends[0]}")
         return Verdict(name, "FAIL", f"the call was not cut by the caller: {ends}")
+
+
+@final
+class SessionJudge:
+    """Judge a call placed from a stored session: seed answers, history looks up.
+
+    ``seed`` asks a first-minute question the system prompt already answers: the
+    agent must answer it without the lookup. ``history`` asks about the session's
+    first exchange, far outside the seed: the agent must call ``session_history``
+    and answer from what it returned, never from a guess or a worker.
+    """
+
+    __slots__ = ("_kind", "_lines")
+    _kind: Literal["seed", "history"]
+    _lines: list[str]
+
+    def __new__(cls, report: str, kind: Literal["seed", "history"]) -> Self:
+        """Bind the end-of-call report and the launch's output, joined."""
+        self = super().__new__(cls)
+        self._kind, self._lines = kind, report.splitlines()
+        return self
+
+    def verdicts(self) -> list[Verdict]:
+        """Return the expectations of this scenario, in order."""
+        first = (
+            [self._answered_from_the_seed(), self._no_lookup()]
+            if self._kind == "seed"
+            else [self._looked_it_up(), self._before_answering(), self._from_history()]
+        )
+        return [self._context(), *first, self._no_worker(), self._no_error()]
+
+    def _spoken(self) -> list[tuple[int, str]]:
+        """Return the agent's lines after its opener, with their positions."""
+        said = [(n, x) for n, x in enumerate(self._lines) if x.startswith("agent: ")]
+        return said[1:]
+
+    def _lookups(self) -> list[int]:
+        return [
+            n
+            for n, x in enumerate(self._lines)
+            if x.startswith("tool: session_history(")
+        ]
+
+    def _context(self) -> Verdict:
+        if "context: this session" in self._lines:
+            return Verdict("context", "PASS", "the call knew its session")
+        return Verdict("context", "FAIL", "no 'context: this session' line")
+
+    def _answered_from_the_seed(self) -> Verdict:
+        name = "answered from the seed"
+        said = " ".join(x for _, x in self._spoken()).lower()
+        if "importer" in said:
+            return Verdict(name, "PASS", "the agent named the importer work")
+        return Verdict(name, "FAIL", f"the agent never named the importer: {said!r}")
+
+    def _no_lookup(self) -> Verdict:
+        name = "no lookup"
+        if lookups := self._lookups():
+            return Verdict(name, "FAIL", f"session_history was called: {lookups}")
+        return Verdict(name, "PASS", "answered with no history lookup")
+
+    def _looked_it_up(self) -> Verdict:
+        name = "looked it up"
+        calls = [self._lines[n] for n in self._lookups()]
+        if any(c.endswith("-> ok") for c in calls):
+            return Verdict(name, "PASS", f"{len(calls)} session_history call(s)")
+        return Verdict(name, "FAIL", f"session_history never succeeded: {calls}")
+
+    def _before_answering(self) -> Verdict:
+        name = "before answering"
+        lookups = self._lookups()
+        answers = [n for n, x in self._spoken() if "seasonal" in x.lower()]
+        if not lookups or not answers:
+            return Verdict(name, "FAIL", "no lookup or no answer to order")
+        if lookups[0] < answers[0]:
+            return Verdict(name, "PASS", "the lookup came before the answer")
+        return Verdict(name, "FAIL", "the agent answered before it looked")
+
+    def _from_history(self) -> Verdict:
+        name = "answered from history"
+        said = " ".join(x for _, x in self._spoken()).lower()
+        if "seasonal" in said:
+            return Verdict(name, "PASS", "the agent gave the decision it read")
+        return Verdict(name, "FAIL", f"the decision is not in what it said: {said!r}")
+
+    def _no_worker(self) -> Verdict:
+        name = "no worker"
+        started = [x for x in self._lines if x.startswith("tool: start_worker(")]
+        if started:
+            return Verdict(name, "FAIL", f"a worker was started: {started}")
+        return Verdict(name, "PASS", "no worker was started to find the answer")
+
+    def _no_error(self) -> Verdict:
+        name = "no error"
+        errors = [x for x in self._lines if x.startswith("error: ")]
+        if errors:
+            return Verdict(name, "FAIL", f"the call reported {errors[0]!r}")
+        return Verdict(name, "PASS", "the call reported no error")

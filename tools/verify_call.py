@@ -10,6 +10,7 @@ any worker the run started and the agent left behind is stopped afterwards.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import shutil
@@ -21,7 +22,14 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, cast, final
 
-from verify_judge import TIMEOUT_EXIT, HandoffJudge, Judge, Verdict, is_final
+from verify_judge import (
+    TIMEOUT_EXIT,
+    HandoffJudge,
+    Judge,
+    SessionJudge,
+    Verdict,
+    is_final,
+)
 from verify_script import (
     HANDOFF_MARKER,
     HANDOFF_QUESTION,
@@ -33,6 +41,8 @@ from verify_script import (
     script_plan,
 )
 from verify_workers import Cleanup, WorkerFleet
+
+from punt_vox.hook_context_client import HookContextClient
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -48,7 +58,7 @@ __all__ = [
 ]
 
 _STOP_TIMEOUT_S: Final = 30
-SCENARIOS: Final = ("delegation", "complete", "partial")
+SCENARIOS: Final = ("delegation", "complete", "partial", "seed", "history")
 _NAMES: Final = ", ".join(SCENARIOS)
 _KEYS_ENV: Final = Path.home() / ".punt-labs" / "vox" / "keys.env"
 _SETTLE_POLLS: Final = 10
@@ -173,6 +183,8 @@ class CallRun:
                 if scenario is None
                 else self._write_script(scenario.plan)
             )
+            if scenario is not None and scenario.session_id:
+                self._store_session(scenario)
             launch = self._launch(script, search=search, scenario=scenario)
         except (
             subprocess.CalledProcessError,
@@ -221,17 +233,33 @@ class CallRun:
             text=True,
             check=False,
             timeout=timeout + 15,
-            env=self._environment(),
+            env=self._environment("" if scenario is None else scenario.session_id),
         )
 
     @staticmethod
-    def _environment() -> dict[str, str]:
-        """Return the caller's environment without the session that runs this tool.
+    def _environment(session_id: str = "") -> dict[str, str]:
+        """Return the caller's environment with the session the call is placed from.
 
         ``vox call`` continues the session named by ``CLAUDE_CODE_SESSION_ID``;
-        a verification call must open fresh, whatever session started it.
+        a verification call must open fresh, whatever session started it, unless
+        the scenario stores a session of its own and names it here.
         """
-        return {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_SESSION_ID"}
+        kept = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_SESSION_ID"}
+        return {
+            **kept,
+            **({"CLAUDE_CODE_SESSION_ID": session_id} if session_id else {}),
+        }
+
+    @staticmethod
+    def _store_session(scenario: Scenario) -> None:
+        """Send the scenario's hook events to voxd, as the plugin's hooks would."""
+        for sequence, event in enumerate(scenario.session_events, 1):
+            payload = {
+                "session_id": scenario.session_id,
+                "relay_seq": sequence,
+                **event,
+            }
+            asyncio.run(HookContextClient.send_event(payload))
 
     def _attribute(
         self,
@@ -554,6 +582,34 @@ def _run_handoff(scenario: Scenario) -> int:
     return 0
 
 
+def _run_session(scenario: Scenario) -> int:
+    """Place a call from a stored session, judge it and print each verdict."""
+    with tempfile.TemporaryDirectory(prefix="verify-call-") as directory:
+        run = CallRun(Path(directory))
+        try:
+            report, output = run.place(search=False, scenario=scenario)
+        except ValueError as exc:
+            print(f"FAIL {'run' if run.placed else 'setup'}: {exc}")
+            return 1 if run.placed else 4
+        problems = run.cleanup.problems
+    kind = "seed" if scenario.name == "seed" else "history"
+    verdicts = SessionJudge(f"{report}\n{output}", kind).verdicts()
+    if problems:
+        verdicts.append(Verdict("cleanup", "FAIL", "; ".join(problems)))
+    for verdict in verdicts:
+        print(f"{verdict.status} {scenario.name}: {verdict.name}: {verdict.why}")
+    failed = [v.name for v in verdicts if v.status == "FAIL"]
+    if failed:
+        print(f"verify-call {scenario.name} FAILED: {', '.join(failed)}")
+        print("--- call report ---")
+        print(report)
+        print("--- launch output ---")
+        print(output)
+        return 1
+    print(f"verify-call {scenario.name} passed")
+    return 0
+
+
 def _scenario(name: str, *, search: bool) -> int:
     match name:
         case "delegation":
@@ -562,6 +618,10 @@ def _scenario(name: str, *, search: bool) -> int:
             return _run_handoff(Scenario.complete())
         case "partial":
             return _run_handoff(Scenario.partial())
+        case "seed":
+            return _run_session(Scenario.seed())
+        case "history":
+            return _run_session(Scenario.history())
         case _:
             raise ValueError(f"unknown scenario {name!r}; one of: {_NAMES}")
 
