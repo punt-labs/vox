@@ -40,6 +40,11 @@ class SessionScreen:
         self._withheld.setdefault(note, kind)
         return marker
 
+    def adopt(self, other: SessionScreen) -> None:
+        """Take on what ``other`` withheld, keeping the kind already recorded."""
+        for note, kind in other.withheld.items():
+            self._withheld.setdefault(note, kind)
+
     @property
     def withheld(self) -> dict[str, str]:
         """Return each note that lost text, with the credential kind it matched."""

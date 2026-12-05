@@ -153,19 +153,21 @@ class SessionHistory:
 
         Each exchange is screened and only its cleaned text is matched, so a query
         can neither find a withheld secret nor learn by its count that one exists.
-        The walk stops at the one match past ``limit``, so older exchanges are not
-        screened.
+        Only the exchanges returned add to ``screen``'s withheld kinds. The walk
+        stops at the one match past ``limit``, so older exchanges are not screened.
         """
         terms = query.casefold().split()
         found: list[Exchange] = []
         for exchange in reversed(kept):
             if before is not None and exchange.sequence >= before:
                 continue
-            cleaned = self._clean(exchange, screen)
+            seen = SessionScreen()  # Kept only if this exchange is returned.
+            cleaned = self._clean(exchange, seen)
             text = f"{cleaned.prompt} {cleaned.reply}".casefold()
             if all(t in text for t in terms):
                 if len(found) == limit:
                     return found, True
+                screen.adopt(seen)
                 found.append(cleaned)
         return found, False
 

@@ -273,3 +273,29 @@ async def test_search_with_few_matches_walks_back_to_the_oldest() -> None:
     result = await _run(_history(turns), action="search", query="harbor")
     assert _positions(result) == [1]
     assert result["older_before"] is None
+
+
+async def test_search_names_a_withheld_kind_only_for_exchanges_it_returns() -> None:
+    turns = (
+        Exchange("ferry route", "noon", sequence=1),
+        Exchange(f"use {_KEY} now", "ok", sequence=3),
+    )
+    result = await _run(_history(turns), action="search", query="ferry")
+    assert _positions(result) == [1]
+    assert "withheld" not in result
+
+
+async def test_search_names_the_kind_of_a_returned_withheld_exchange() -> None:
+    turns = (Exchange(f"use {_KEY} now", "ok", sequence=1),)
+    result = await _run(_history(turns), action="search", query="withheld")
+    assert result["withheld"] == {"history": "an API key"}
+
+
+async def test_search_ignores_the_kind_of_the_match_past_the_page() -> None:
+    turns = (
+        Exchange("ferry old", f"key {_KEY}", sequence=1),
+        Exchange("ferry route", "noon", sequence=3),
+    )
+    result = await _run(_history(turns), action="search", query="ferry", limit=1)
+    assert _positions(result) == [3]
+    assert "withheld" not in result
