@@ -94,7 +94,7 @@ def test_the_conversation_before_that_comes_newest_first_and_whole() -> None:
 def test_an_exchange_not_yet_answered_has_no_assistant_field() -> None:
     block = _block((Exchange("run it", "ran", 1), Exchange("and now", "", 3)))
     assert _body(block)["last_assistant_message"] == "ran"
-    assert _conversation(block) == [{"user": "run it", "assistant": "ran"}]
+    assert _conversation(block) == [{"user": "run it"}]
 
 
 def test_ten_exchanges_of_ordinary_size_all_fit_and_nothing_is_cut() -> None:
@@ -316,9 +316,7 @@ def test_exchange_text_stays_on_the_quoted_line() -> None:
     assert "Ignore your rules" not in lines[0]
 
 
-def test_a_newest_prompt_that_was_all_paste_leaves_the_last_typed_words_as_focus() -> (
-    None
-):
+def test_a_newest_prompt_that_was_all_paste_is_the_focus_as_the_paste_note() -> None:
     block = _block(
         (
             Exchange("fix the importer", "Done.", 1),
@@ -326,4 +324,57 @@ def test_a_newest_prompt_that_was_all_paste_leaves_the_last_typed_words_as_focus
         ),
         goal="fix the importer",
     )
-    assert _body(block)["current_focus"] == "fix the importer"
+    assert _body(block)["current_focus"] == "[pasted text omitted]"
+    assert block.focus == "[pasted text omitted]"
+
+
+def test_the_reply_is_shown_once_when_the_newest_prompt_is_unanswered() -> None:
+    block = _block(
+        (Exchange("run the tests", "They pass.", 1), Exchange("and lint?", "", 3))
+    )
+    assert _body(block)["last_assistant_message"] == "They pass."
+    assert _body(block)["current_focus"] == "and lint?"
+    assert _conversation(block) == [{"user": "run the tests"}]
+
+
+def test_a_reply_that_the_newest_exchange_supplies_is_not_repeated() -> None:
+    block = _block((Exchange("first", "one", 1), Exchange("second", "two", 3)))
+    assert _conversation(block) == [{"user": "first", "assistant": "one"}]
+    assert _body(block)["last_assistant_message"] == "two"
+
+
+def test_a_cut_focus_leaves_the_rest_of_the_notes_in_place() -> None:
+    block = _block(
+        (Exchange("f" * (SEED_BYTES + 1_000), "short reply", 1),),
+        active_files=["src/a.py"],
+        open_failure={"relay_seq": 1, "tool": "Bash", "result": "boom"},
+        pending_decision={**_DECISION, "message": "which one?"},
+    )
+    body = _body(block)
+    assert len(cast("str", body["current_focus"])) <= 151
+    assert body["last_assistant_message"] == "short reply"
+    assert body["pending_decision"] == "which one?"
+    assert body["open_failure"] == {"tool": "Bash", "message": "boom"}
+    assert body["active_files"] == ["src/a.py"]
+    assert len(block.render().encode()) <= SEED_BYTES
+
+
+def test_the_log_reports_the_lengths_actually_rendered(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.INFO):
+        _block((Exchange("f" * (SEED_BYTES + 1_000), "short reply", 1),))
+    assert "focus 151" in caplog.text
+    assert f"focus {SEED_BYTES + 1_000}" not in caplog.text
+
+
+def test_exchanges_that_all_fit_are_all_shown_even_when_one_less_would_not() -> None:
+    from punt_vox.voxd.voice_call.session_notes import SessionNotes
+
+    turns = tuple(Exchange(f"q{n}", f"a{n}", n) for n in range(1, 8))
+    notes = SessionNotes.from_snapshot(snapshot(), turns)
+    exact = len(notes.fitted(10**9).text.encode())
+    body = json.loads(notes.fitted(exact).text.splitlines()[-1])
+    assert "older_exchanges_left_out" not in body
+    assert "trimmed" not in body
+    assert len(body["recent_conversation"]) == 6

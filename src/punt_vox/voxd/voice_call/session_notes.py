@@ -5,10 +5,10 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Final, NamedTuple, Self
+from typing import TYPE_CHECKING, Final, NamedTuple, Self, cast
 
 from punt_vox.voxd.hook_exchanges import MESSAGE_CHARS, Exchange
-from punt_vox.voxd.hook_prompt_text import PASTE_NOTE, PromptText
+from punt_vox.voxd.hook_prompt_text import PromptText
 from punt_vox.voxd.voice_call.session_screen import WITHHELD, SessionScreen
 
 if TYPE_CHECKING:
@@ -106,76 +106,96 @@ class SessionNotes:
     ) -> tuple[str, str, tuple[Exchange, ...]]:
         """Return the focus, the last reply and the earlier turns, newest first.
 
-        The focus and the reply come from the newest exchanges, whole; the
-        snapshot's clipped copies serve only when the store holds none. Text
-        that held a credential is dropped from the focus and the reply, and
-        marked in the earlier turns.
+        The focus is the newest prompt and the reply is the newest reply, both
+        whole; the snapshot's clipped copies serve only when the store holds no
+        exchange. Each is screened under its own name and shows ``[withheld]`` in
+        its field when it held a credential. A newest prompt that was all paste
+        is the focus as the paste note, never an older prompt. The reply is shown
+        once: the exchange that supplied it keeps its prompt in the earlier turns
+        but not the reply.
         """
-        turns = [SessionNotes._turn(e, screen) for e in exchanges]
-        newest = turns[-1] if turns else None
-        asked = "" if newest is None else newest.prompt
-        # A prompt that was all paste has no words to be the focus: the goal is
-        # the last words the person typed.
-        focus = (
-            asked
-            if asked not in ("", PASTE_NOTE)
-            else PromptText(snapshot["goal"]).words
+        if not exchanges:
+            goal = PromptText(snapshot["goal"]).words
+            last = snapshot["last_assistant_message"] or ""
+            return (
+                screen.clean("current_focus", goal, marker=WITHHELD),
+                screen.clean("last_assistant_message", last, marker=WITHHELD),
+                (),
+            )
+        supplier = next((e for e in reversed(exchanges) if e.reply), None)
+        earlier = tuple(
+            SessionNotes._turn(e, screen, answered=e is not supplier)
+            for e in reversed(exchanges[:-1])
         )
-        reply = SessionNotes._last_reply(turns, snapshot["last_assistant_message"])
+        reply = "" if supplier is None else supplier.reply
         return (
-            "" if focus == WITHHELD else screen.clean("current_focus", focus),
-            "" if reply == WITHHELD else screen.clean("last_assistant_message", reply),
-            tuple(reversed(turns[:-1])),
+            screen.clean("current_focus", exchanges[-1].prompt, marker=WITHHELD),
+            screen.clean("last_assistant_message", reply, marker=WITHHELD),
+            earlier,
         )
 
     @staticmethod
-    def _last_reply(turns: list[Exchange], fallback: str | None) -> str:
-        """Return the newest nonempty reply of ``turns``, else the ``fallback``."""
-        return next((t.reply for t in reversed(turns) if t.reply), fallback or "")
-
-    @staticmethod
-    def _turn(exchange: Exchange, screen: SessionScreen) -> Exchange:
+    def _turn(exchange: Exchange, screen: SessionScreen, *, answered: bool) -> Exchange:
+        reply = exchange.reply if answered else ""
         return Exchange(
             screen.clean("recent_conversation", exchange.prompt, marker=WITHHELD),
-            screen.clean("recent_conversation", exchange.reply, marker=WITHHELD),
+            screen.clean("recent_conversation", reply, marker=WITHHELD),
             exchange.sequence,
         )
 
     def fitted(self, limit: int) -> Self:
         """Return the notes rendered within ``limit`` bytes, cut as little as needed."""
         original = self._fields(_FITS[0], len(self.history))
-        index = next(
-            (n for n, fit in enumerate(_FITS) if self._size(fit, 0, original) <= limit),
-            len(_FITS) - 1,
-        )
         cut = self
-        if self._size(_FITS[index], 0, original) > limit:
+        index = cut._first_fit(limit, original)
+        if index is None:  # Only now is the focus cut, and the ladder runs again.
             cut = replace(self, focus=self._clip(self.focus, _FOCUS_FLOOR))
             logger.warning(
                 "Session block: the focus was cut to %d characters", _FOCUS_FLOOR
             )
-        shown = cut._most(_FITS[index], limit, original)
+            index = cut._first_fit(limit, original)
+        step = len(_FITS) - 1 if index is None else index
+        fit = _FITS[step]
+        shown = cut._most(fit, limit, original)
+        decision = self._clip(self.decision, fit.decision)
+        text = cut._line(fit, shown, original)
+        fitted = replace(cut, decision=decision, text=text)
+        fitted._log(step, shown)
+        return fitted
+
+    def _first_fit(self, limit: int, original: dict[str, object]) -> int | None:
+        """Return the first ladder step whose notes alone fit ``limit``, if any."""
+        return next(
+            (n for n, f in enumerate(_FITS) if self._size(f, 0, original) <= limit),
+            None,
+        )
+
+    def _log(self, step: int, shown: int) -> None:
+        """Log the fit chosen and the lengths of what the block really carries."""
+        fields = self._fields(_FITS[step], shown)
         logger.info(
             "Session block: fit %d of %d, %d of %d earlier exchanges (focus %d, "
             "reply %d, failure %d, decision %d, files %d)",
-            index + 1,
+            step + 1,
             len(_FITS),
             shown,
             len(self.history),
-            len(self.focus),
-            len(self.reply),
-            len(self.failure),
-            len(self.decision),
-            len(self.files),
+            len(str(fields.get("current_focus", ""))),
+            len(str(fields.get("last_assistant_message", ""))),
+            len(self.failure)
+            if "message" in cast("dict[str, str]", fields.get("open_failure", {}))
+            else 0,
+            len(str(fields.get("pending_decision", ""))),
+            len(cast("list[str]", fields.get("active_files", []))),
         )
-        decision = self._clip(self.decision, _FITS[index].decision)
-        text = cut._line(_FITS[index], shown, original)
-        return replace(cut, decision=decision, text=text)
 
     def _most(self, fit: _Fit, limit: int, original: dict[str, object]) -> int:
         """Return how many of the newest earlier exchanges fit with ``fit``'s notes."""
-        low, high = 0, len(self.history)
-        while low < high:  # The size only grows with the count, so bisect it.
+        total = len(self.history)
+        if self._size(fit, total, original) <= limit:
+            return total  # Showing all drops the cut markers: check it apart.
+        low, high = 0, total - 1
+        while low < high:  # Among the cut renderings the size only grows with count.
             middle = (low + high + 1) // 2
             if self._size(fit, middle, original) <= limit:
                 low = middle

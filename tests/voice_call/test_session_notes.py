@@ -65,16 +65,31 @@ def test_the_block_says_which_note_held_something_back_and_the_kind() -> None:
     assert _notes(block)["withheld"] == {"recent_conversation": _KIND}
 
 
-def test_the_newest_prompt_holding_a_credential_is_no_focus() -> None:
+def test_the_newest_prompt_holding_a_credential_is_a_withheld_focus() -> None:
     block = _block((Exchange(f"use {_KEY}", "ok", 1),))
-    assert "current_focus" not in _notes(block)
-    assert _notes(block)["withheld"] == {"recent_conversation": _KIND}
+    assert _notes(block)["current_focus"] == "[withheld]"
+    assert _notes(block)["withheld"] == {"current_focus": _KIND}
+    assert _KEY not in block.render()
+
+
+def test_a_withheld_focus_or_reply_is_never_spoken_by_the_opener() -> None:
+    block = _block((Exchange(f"use {_KEY}", f"here {_KEY}", 1),))
+    assert (block.focus, block.reply) == ("", "")
+    spoken = SessionGreeting(block).spoken()
+    assert "withheld" not in spoken
+    assert _KEY not in spoken
+
+
+def test_the_newest_reply_holding_a_credential_is_a_withheld_reply() -> None:
+    block = _block((Exchange("show me", f"the key is {_KEY}", 1),))
+    assert _notes(block)["last_assistant_message"] == "[withheld]"
+    assert _notes(block)["withheld"] == {"last_assistant_message": _KIND}
     assert _KEY not in block.render()
 
 
 def test_the_last_reply_is_screened_too() -> None:
     block = _block(last_assistant_message=f"here: {_KEY}")
-    assert "last_assistant_message" not in _notes(block)
+    assert _notes(block)["last_assistant_message"] == "[withheld]"
     assert _notes(block)["withheld"] == {"last_assistant_message": _KIND}
     assert _KEY not in block.render()
 
@@ -114,6 +129,7 @@ def test_a_goal_holding_a_credential_is_withheld_and_never_spoken() -> None:
     spoken = SessionGreeting(block).spoken()
     assert _KEY not in spoken
     assert "withheld" not in spoken
+    assert _notes(block)["current_focus"] == "[withheld]"
     assert _notes(block)["withheld"] == {"current_focus": _KIND}
 
 

@@ -269,7 +269,7 @@ def test_a_pasted_terminal_block_is_not_the_focus_or_the_opener(
         tmp_path,
         [_prompt("fix the importer"), _stop("Done."), _prompt(paste), _stop("I see.")],
     )
-    assert notes["current_focus"] == "fix the importer"
+    assert notes["current_focus"] == "[pasted text omitted]"
     assert "fix the importer" not in first
     for spoken in (prompt, first):
         assert "pasted_content" not in spoken
@@ -337,6 +337,10 @@ def test_an_exchange_holding_a_key_is_withheld_through_the_call_and_not_spoken(
     )
     assert key not in prompt
     assert key not in first
-    assert "current_focus" not in notes
-    assert notes["withheld"] == {"recent_conversation": "an API key"}
+    assert notes["current_focus"] == "[withheld]"
+    assert notes["last_assistant_message"] == "[withheld]"
+    assert notes["withheld"] == {
+        "current_focus": "an API key",
+        "last_assistant_message": "an API key",
+    }
     assert "withheld" not in first

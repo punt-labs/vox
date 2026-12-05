@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.voxd.hook_prompt_text import PromptText
 from punt_vox.voxd.voice_call.session_notes import SessionNotes
+from punt_vox.voxd.voice_call.session_screen import WITHHELD
 
 if TYPE_CHECKING:
     from punt_vox.voxd.hook_exchanges import Exchange
@@ -64,12 +65,12 @@ class SessionBlock:
     @property
     def focus(self) -> str:
         """Return what the person last asked, as the block carries it."""
-        return self._notes.focus
+        return self._unmarked(self._notes.focus)
 
     @property
     def reply(self) -> str:
         """Return the session's last reply as the block carries it; empty if none."""
-        return self._notes.reply
+        return self._unmarked(self._notes.reply)
 
     @property
     def decision(self) -> str:
@@ -80,6 +81,11 @@ class SessionBlock:
     def failed_tool(self) -> str:
         """Return the tool whose failure is still open; empty when none."""
         return self._notes.failed_tool
+
+    @staticmethod
+    def _unmarked(text: str) -> str:
+        """Return ``text``, or nothing for the withheld marker: it is never spoken."""
+        return "" if text == WITHHELD else text
 
     def render(self) -> str:
         """Return the header and one JSON line, within ``SEED_BYTES``."""
