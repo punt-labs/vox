@@ -26,6 +26,7 @@ class _CallStatus(TypedDict, total=False):
     transcript: list[object]
     tool_calls: list[object]
     handoff: dict[str, object]  # Present only on a briefed call.
+    context: Required[str]  # Present on the status of any call that started.
 
 
 @final
@@ -60,6 +61,11 @@ class CallStatusView:
         """Return the briefed call's handoff, or None when it had no brief."""
         wire = self._status.get("handoff")
         return None if wire is None else HandoffView(wire)
+
+    @property
+    def context(self) -> str:
+        """Return the context mode voxd gave the call."""
+        return self._status["context"]
 
     @property
     def state(self) -> str:

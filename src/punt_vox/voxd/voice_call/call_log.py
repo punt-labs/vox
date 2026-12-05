@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator
     from pathlib import Path
 
+    from punt_vox.voxd.voice_call.call_context import CallContext
     from punt_vox.voxd.voice_call.call_outcome import CallOutcome
     from punt_vox.voxd.voice_call.tool_reply import ToolReply
 
@@ -52,8 +53,8 @@ class CallLog:
 
     @staticmethod
     @contextmanager
-    def starting(msg: dict[str, object]) -> Generator[None]:
-        """Log the request's input mode and echo declaration, then its setup.
+    def starting(msg: dict[str, object], context: CallContext) -> Generator[None]:
+        """Log the request's input, echo declaration and context, then its setup.
 
         A setup that fails before the call's task exists logs one end line
         naming the exception type only: a setup failure's message may carry
@@ -61,7 +62,13 @@ class CallLog:
         """
         mode = ("mic", "script")["script" in msg]
         echo = MicInput.echo_label(msg.get("echo_control", "none"))
-        logger.info("Call starting: input %s, echo control %s", mode, echo)
+        logger.info(
+            "Call starting: input %s, echo control %s, context %s, session %s",
+            mode,
+            echo,
+            context.mode,
+            context.short_id,
+        )
         try:
             yield
         except Exception as exc:

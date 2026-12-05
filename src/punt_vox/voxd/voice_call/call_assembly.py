@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     )
     from punt_vox.voxd.voice_call.progress import ProgressEvents
     from punt_vox.voxd.voice_call.return_brief import ReturnBrief
+    from punt_vox.voxd.voice_call.session_history import SessionHistory
 
 __all__ = ["CallAssembly"]
 
@@ -88,11 +89,12 @@ class CallAssembly:
         trace: CallTrace,
         returning: ReturnBrief,
         briefed: tuple[CallBrief, UUID] | None,
+        history: SessionHistory,
     ) -> VoiceAgentCall:
         """Return the call that reads ``audio`` and writes ``trace``.
 
         ``briefed`` is the brief and the call's ID for a call started with one;
-        that call collects a handoff.
+        that call collects a handoff. ``history`` reads the call's own session.
         """
         handoff = None
         if briefed is not None:
@@ -108,6 +110,7 @@ class CallAssembly:
                 spoken_labels=returning.labels,
                 research=ResearchTools.from_environment(),
                 notes=notes,
+                history=history,
             ),
             audio,
             AgentSpeaker(self._playback),

@@ -9,9 +9,12 @@ from pathlib import Path
 
 import pytest
 
+from punt_vox.voxd.voice_call.call_context import CallContext
 from punt_vox.voxd.voice_call.call_log import CallLog
 from punt_vox.voxd.voice_call.call_outcome import CallEnd, CallOutcome
 from punt_vox.voxd.voice_call.tool_reply import ToolReply
+
+from .fakes import FakeSessions, snapshot
 
 _LOGGER = "punt_vox.voxd.voice_call.call_log"
 _TRACE = Path("/traces/call-abc.jsonl")
@@ -23,6 +26,11 @@ def records(caplog: pytest.LogCaptureFixture) -> pytest.LogCaptureFixture:
     return caplog
 
 
+_FRESH = CallContext.for_request({}, FakeSessions())
+
+_FRESH_TAIL = ", context fresh:no-session-id, session -"
+
+
 def _messages(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [r.message for r in caplog.records if r.name == _LOGGER]
 
@@ -31,26 +39,32 @@ class TestStarting:
     def test_a_script_request_logs_the_script_input(
         self, records: pytest.LogCaptureFixture
     ) -> None:
-        with CallLog.starting({"type": "call_start", "script": []}):
+        with CallLog.starting({"type": "call_start", "script": []}, _FRESH):
             pass
-        assert _messages(records) == ["Call starting: input script, echo control none"]
+        assert _messages(records) == [
+            "Call starting: input script, echo control none" + _FRESH_TAIL
+        ]
 
     @pytest.mark.parametrize("echo_control", ["headset", "aec"])
     def test_a_mic_request_logs_its_echo_declaration(
         self, records: pytest.LogCaptureFixture, echo_control: str
     ) -> None:
-        with CallLog.starting({"type": "call_start", "echo_control": echo_control}):
+        with CallLog.starting(
+            {"type": "call_start", "echo_control": echo_control}, _FRESH
+        ):
             pass
         assert _messages(records) == [
-            f"Call starting: input mic, echo control {echo_control}"
+            f"Call starting: input mic, echo control {echo_control}" + _FRESH_TAIL
         ]
 
     def test_a_mic_request_without_a_declaration_logs_none(
         self, records: pytest.LogCaptureFixture
     ) -> None:
-        with CallLog.starting({"type": "call_start"}):
+        with CallLog.starting({"type": "call_start"}, _FRESH):
             pass
-        assert _messages(records) == ["Call starting: input mic, echo control none"]
+        assert _messages(records) == [
+            "Call starting: input mic, echo control none" + _FRESH_TAIL
+        ]
 
 
 def test_live_logs_the_conversation_id(records: pytest.LogCaptureFixture) -> None:
@@ -180,11 +194,11 @@ class TestSetup:
     ) -> None:
         with (
             pytest.raises(OSError, match="/Users/x/traces"),
-            CallLog.starting({"type": "call_start", "script": []}),
+            CallLog.starting({"type": "call_start", "script": []}, _FRESH),
         ):
             raise FileExistsError("[Errno 17] File exists: '/Users/x/traces'")
         assert _messages(records) == [
-            "Call starting: input script, echo control none",
+            "Call starting: input script, echo control none" + _FRESH_TAIL,
             "Call not started: FileExistsError",
         ]
 
@@ -195,9 +209,11 @@ class TestRedaction:
     def test_an_unrecognized_echo_declaration_logs_other_on_one_line(
         self, records: pytest.LogCaptureFixture
     ) -> None:
-        with CallLog.starting({"type": "call_start", "echo_control": "x\ny"}):
+        with CallLog.starting({"type": "call_start", "echo_control": "x\ny"}, _FRESH):
             pass
-        assert _messages(records) == ["Call starting: input mic, echo control other"]
+        assert _messages(records) == [
+            "Call starting: input mic, echo control other" + _FRESH_TAIL
+        ]
 
     def test_a_tool_error_logs_no_absolute_path(
         self, records: pytest.LogCaptureFixture
@@ -235,3 +251,20 @@ class TestRedaction:
         (line,) = _messages(records)
         assert "/Users" not in line
         assert ", error [Errno 13] Permission denied: '<path>', trace " in line
+
+
+class TestStartingContext:
+    def test_a_session_call_logs_its_mode_and_the_first_eight_characters(
+        self, records: pytest.LogCaptureFixture
+    ) -> None:
+        context = CallContext.for_request(
+            {"session_id": "abcdefgh-1234"},
+            FakeSessions(**{"abcdefgh-1234": snapshot()}),
+        )
+        with CallLog.starting({"type": "call_start", "script": []}, context):
+            pass
+        expected = (
+            "Call starting: input script, echo control none, "
+            "context session, session abcdefgh"
+        )
+        assert _messages(records) == [expected]
