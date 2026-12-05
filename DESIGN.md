@@ -4257,7 +4257,8 @@ slices.
    rest. Every text bound for the model is screened for the named credential
    shapes: a matching turn keeps its slot as `[withheld]`, a matching goal,
    question or last reply is dropped, and the log and the block name the kind,
-   never the text.
+   never the text. The screen is best-effort: a list of named shapes, not a guarantee, and
+   it does not stop encoded or split secrets.
 3. **Two persona texts, selected by mode.** `SeedText.SESSION_ROLE` says the
    agent is the session ("I") and starts workers as something it does;
    `SeedText.ROLE` is unchanged. The tool rules are shared.

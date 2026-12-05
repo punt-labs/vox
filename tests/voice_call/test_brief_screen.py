@@ -23,3 +23,42 @@ def test_a_git_sha_is_no_named_shape_but_the_brief_still_refuses_it() -> None:
 @pytest.mark.parametrize("hidden", ["sk-\u200b" + _KEY[3:], "\uff53k-" + _KEY[3:]])
 def test_the_named_screen_reads_the_text_as_the_model_would(hidden: str) -> None:
     assert BriefScreen.named_kind(hidden) == "an API key"
+
+
+def _kind(text: str) -> str | None:
+    return BriefScreen.named_kind(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "kind"),
+    [
+        ("key sk_" + "a1B2c3D4e5F6g7H8i9J0k1L2", "an API key"),  # ElevenLabs
+        ("hf_" + "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3z", "an API key"),
+        ("sk_live_" + "4eC39HqLyjWDarjtT1zdp7dc", "an API key"),
+        ("rk_test_" + "4eC39HqLyjWD", "an API key"),
+        ("Authorization: Basic dXNlcjpwYXNzd29yZDEyMw==", "a basic-auth credential"),
+        ('{"password": "hunter2hunter2"}', "a credential assignment"),
+        ("{'api_key': 'abcdef123456'}", "a credential assignment"),
+        ('"token" : "abcdef123456"', "a credential assignment"),
+    ],
+)
+def test_each_added_shape_is_named(text: str, kind: str) -> None:
+    assert _kind(text) == kind
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "the token budget is large",
+        "Basic internationalization of the strings",
+        "Basic setup is done",
+        "sk_ is the prefix of the key",
+        "hf_ is the Hugging Face prefix",
+        "sk_live_ keys start with that",
+        "the secret is out",
+        "rotate the api_key soon",
+        "hf_short",
+    ],
+)
+def test_ordinary_text_passes_the_added_shapes(text: str) -> None:
+    assert _kind(text) is None

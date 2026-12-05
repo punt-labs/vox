@@ -113,7 +113,10 @@ exchange's prompt and reply, the goal, the last reply, the pending question and
 the failure's message) is screened for the named credential shapes, as the
 brief is. A matching turn keeps its slot as `[withheld]`; a matching goal,
 question or last reply is dropped, so the opener never speaks a marker. The log
-and the block's `withheld` field name the kind, never the text. The persona
+and the block's `withheld` field name the kind, never the text. The screen is
+best-effort: a list of named credential shapes (API keys, bearer and basic-auth
+tokens, JWTs, passwords in URLs, credential assignments), not a guarantee, and
+it does not stop encoded or split secrets. The persona
 says `recent_exchanges` are the recent turns of this same conversation.
 
 ### 5. The opening and the persona

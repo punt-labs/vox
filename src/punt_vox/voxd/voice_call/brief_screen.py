@@ -23,10 +23,18 @@ _SHAPES: Final = (
             r"|xox[abprs]-[A-Za-z0-9-]{10,}"
             r"|AKIA[0-9A-Z]{16}"
             r"|AIza[0-9A-Za-z_-]{30,}"
-            r"|lin_api_[A-Za-z0-9]{20,})"
+            r"|lin_api_[A-Za-z0-9]{20,}"
+            r"|\bsk_\w{20,}"  # ElevenLabs
+            r"|\bhf_[A-Za-z0-9]{30,}"  # Hugging Face
+            r"|\b[sr]k_(?:live|test)_[A-Za-z0-9]{10,})"  # Stripe
         ),
     ),
     ("a bearer token", re.compile(r"Bearer\s+[A-Za-z0-9._~+/-]{20,}=*")),
+    (
+        "a basic-auth credential",
+        # A capital or digit after the first letter tells base64 from a long word.
+        re.compile(r"\bBasic\s+(?=[A-Za-z0-9+/]+[A-Z0-9+/])[A-Za-z0-9+/]{16,}"),
+    ),
     (
         "a token",
         re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),
@@ -38,7 +46,7 @@ _SHAPES: Final = (
     (
         "a credential assignment",
         re.compile(
-            r"(?:password|passwd|secret|token|api[_-]?key)\s*[=:]\s*[\"']?\S{6,}",
+            r"(?:password|passwd|secret|token|api[_-]?key)[\"']?\s*[=:]\s*[\"']?\S{6,}",
             re.IGNORECASE,
         ),
     ),
