@@ -176,7 +176,7 @@ def test_a_snapshot_holding_a_failure_alone_has_a_block() -> None:
 
 def _heavy(**fields: object) -> SessionBlock:
     return _block(
-        (Exchange("g" * 6_000, "r" * 6_000, 1),),
+        (Exchange("g" * SEED_BYTES, "r" * SEED_BYTES, 1),),
         active_files=[f"src/very/long/path/{n}/{'f' * 600}.py" for n in range(8)],
         open_failure={"relay_seq": 1, "tool": "Bash", "result": "e" * 1_000},
         pending_decision=_DECISION,
@@ -195,7 +195,7 @@ def test_the_files_go_first_then_the_reply_and_the_trimmed_list_says_so() -> Non
 
 
 def test_the_pending_question_is_never_dropped_before_the_reply() -> None:
-    for chars in range(0, 9_000, 600):
+    for chars in range(0, SEED_BYTES + 1, SEED_BYTES // 10):
         block = _block(
             (Exchange("g" * 900, "r" * chars, 1),),
             active_files=["f" * 900],
@@ -210,7 +210,7 @@ def test_a_focus_that_alone_busts_the_budget_is_cut_with_a_warning(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     with caplog.at_level(logging.WARNING):
-        block = _block((Exchange("é" * 20_000, "", 1),))
+        block = _block((Exchange("é" * SEED_BYTES, "", 1),))
     assert len(block.render().encode()) <= SEED_BYTES
     assert "focus was cut" in caplog.text
 

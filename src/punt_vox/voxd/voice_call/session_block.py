@@ -14,8 +14,12 @@ if TYPE_CHECKING:
 __all__ = ["SEED_BYTES", "SessionBlock"]
 
 # The seed the system prompt carries: UTF-8 bytes, its own budget added to the base
-# prompt. UNMEASURED: set from the live latency measurement.
-SEED_BYTES: Final = 8_000
+# prompt. Measured on 2026-12-05 with live scripted calls to the provisioned agent
+# (deepseek-v41-flash): seeds of 0.7, 2.6, 6.9, 15.3 and 30.1 KB (two calls each)
+# all connected and answered from the seed, and the time from the caller's words
+# to the agent's reply text stayed between 585 and 716 ms with no trend. The
+# largest size measured, rounded down, is the limit; nothing above it was tried.
+SEED_BYTES: Final = 30_000
 
 
 @final
