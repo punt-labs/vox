@@ -383,3 +383,9 @@ def test_exchanges_that_all_fit_are_all_shown_even_when_one_less_would_not() -> 
 def test_a_long_typed_focus_is_carried_whole_though_the_goal_shortens() -> None:
     thirteen = "\n".join("abcdefghijklm")
     assert _body(_block((Exchange(thirteen, "ok", 1),)))["current_focus"] == thirteen
+
+
+def test_the_header_promises_history_only_while_the_daemon_holds_it() -> None:
+    header = _block().render().splitlines()[0]
+    assert "Anything older or not here is in session_history" not in header
+    assert "session_history while the daemon still holds them" in header

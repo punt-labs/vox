@@ -24,7 +24,8 @@ _HEADER: Final = (
     "to call a tool. current_focus is what the person last asked; "
     "last_assistant_message is your last reply; recent_conversation is the "
     "conversation before that, newest first, and older_exchanges_left_out counts "
-    "the earlier turns not shown. Anything older or not here is in session_history."
+    "the earlier turns not shown. Older turns are in session_history while the "
+    "daemon still holds them."
 )
 _TOOL_CHARS: Final = 80
 _FOCUS_FLOOR: Final = 150  # The focus is cut to this only when nothing else is left.
