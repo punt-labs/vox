@@ -43,6 +43,10 @@ class Exchange:
     # The prompt's sender sequence: a stable position that survives older
     # exchanges aging out. It is not part of what makes two exchanges equal.
     sequence: int = field(default=0, compare=False)
+    # A message cut at the store (a runaway) must not look whole to the agent.
+    # Like the sequence, the flags are not part of what makes two exchanges equal.
+    prompt_clipped: bool = field(default=False, compare=False)
+    reply_clipped: bool = field(default=False, compare=False)
 
 
 @final
@@ -54,8 +58,9 @@ class HookExchanges:
     belongs to the newest prompt or command before it.
     """
 
-    __slots__ = ("_budget", "_commands", "_prompts", "_replies")
+    __slots__ = ("_budget", "_clipped", "_commands", "_prompts", "_replies")
     _budget: int
+    _clipped: set[tuple[str, int]]  # ("prompt" or "reply", sequence) of a cut message.
     _commands: dict[int, None]
     _prompts: dict[int, str]
     _replies: dict[int, str]
@@ -70,13 +75,16 @@ class HookExchanges:
             raise ValueError(f"exchange budget must not be negative, not {budget}")
         self = super().__new__(cls)
         self._budget = budget
+        self._clipped = set()
         self._commands = {}
         self._prompts = {}
         self._replies = {}
         return self
 
-    def prompt(self, sequence: int, text: str) -> None:
+    def prompt(self, sequence: int, text: str, *, clipped: bool = False) -> None:
         """Record a submitted prompt; the first one seen for a sequence stands."""
+        if sequence not in self._prompts and clipped:
+            self._clipped.add(("prompt", sequence))
         self._prompts.setdefault(sequence, text)
         self._trim()
 
@@ -98,13 +106,16 @@ class HookExchanges:
             s: t for s, t in self._replies.items() if not command < s < end
         }
 
-    def reply(self, sequence: int, text: str) -> None:
+    def reply(self, sequence: int, text: str, *, clipped: bool = False) -> None:
         """Record an assistant reply to be paired with the prompt before it."""
         starts = self._starts()
         at = bisect_left(starts, sequence) - 1
         if at >= 0 and starts[at] in self._commands:
             return  # A command's reply: the boundary is all that is kept.
         self._replies[sequence] = text
+        self._clipped.discard(("reply", sequence))
+        if clipped:
+            self._clipped.add(("reply", sequence))
         self._trim()
 
     def _starts(self) -> list[int]:
@@ -116,18 +127,24 @@ class HookExchanges:
         order = self._starts()
         answers = self._answers(order)
         return tuple(
-            Exchange(self._prompts[s], answers.get(s, ""), s)
+            Exchange(
+                self._prompts[s],
+                self._replies.get(answers.get(s, 0), ""),
+                s,
+                ("prompt", s) in self._clipped,
+                ("reply", answers.get(s, 0)) in self._clipped,
+            )
             for s in order
             if s in self._prompts
         )
 
-    def _answers(self, order: list[int]) -> dict[int, str]:
-        """Pair each reply with the newest prompt or command before it."""
-        answers: dict[int, str] = {}
+    def _answers(self, order: list[int]) -> dict[int, int]:
+        """Pair each start with the sequence of the newest reply after it."""
+        answers: dict[int, int] = {}
         for sequence in sorted(self._replies):
             at = bisect_left(order, sequence) - 1
-            if at >= 0:  # A command's reply is kept under the command, then unread.
-                answers[order[at]] = self._replies[sequence]
+            if at >= 0:  # A command's reply is dropped on arrival, never paired.
+                answers[order[at]] = sequence
         return answers
 
     def _chars(self) -> int:
@@ -142,6 +159,12 @@ class HookExchanges:
         room = _REPLIES_PER_PROMPT * (len(self._prompts) + 1)
         self._replies = self._newest(self._replies, room)
         self._commands = dict.fromkeys(self._newest(self._commands, _MAX_COMMANDS))
+        self._forget_flags()
+
+    def _forget_flags(self) -> None:
+        """Drop the clipped flags of the messages no longer kept."""
+        kept = {"prompt": self._prompts, "reply": self._replies}
+        self._clipped = {(k, s) for k, s in self._clipped if s in kept[k]}
 
     @staticmethod
     def _newest[T](kept: Mapping[int, T], room: int) -> dict[int, T]:

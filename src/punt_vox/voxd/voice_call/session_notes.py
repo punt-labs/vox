@@ -70,6 +70,7 @@ class SessionNotes:
     files: tuple[str, ...]
     decision: str  # Empty: no question is outstanding.
     withheld: dict[str, str]  # Each note that lost text, and the kind it matched.
+    clipped: tuple[str, ...] = ()  # Top-level notes cut at the store, not whole.
     history: tuple[Exchange, ...] = ()  # The turns before the newest, newest first.
     text: str = ""  # Empty until fitted.
 
@@ -82,6 +83,7 @@ class SessionNotes:
         pending = snapshot["pending_decision"]
         screen = SessionScreen()
         focus, reply, history = cls._conversation(snapshot, exchanges, screen)
+        cut = cls._cut_notes(exchanges)
         return cls(
             focus=focus,
             reply=reply,
@@ -95,6 +97,7 @@ class SessionNotes:
                 "pending_decision", "" if pending is None else pending["message"]
             ),
             withheld=screen.withheld,
+            clipped=cut,
             history=history,
         )
 
@@ -135,12 +138,32 @@ class SessionNotes:
         )
 
     @staticmethod
+    def _cut_notes(exchanges: tuple[Exchange, ...]) -> tuple[str, ...]:
+        """Name the focus and the last reply when the store cut them."""
+        if not exchanges:
+            return ()
+        supplier = next((e for e in reversed(exchanges) if e.reply), None)
+        return tuple(
+            name
+            for name, cut in (
+                ("current_focus", exchanges[-1].prompt_clipped),
+                (
+                    "last_assistant_message",
+                    supplier is not None and supplier.reply_clipped,
+                ),
+            )
+            if cut
+        )
+
+    @staticmethod
     def _turn(exchange: Exchange, screen: SessionScreen, *, answered: bool) -> Exchange:
         reply = exchange.reply if answered else ""
         return Exchange(
             screen.clean("recent_conversation", exchange.prompt, marker=WITHHELD),
             screen.clean("recent_conversation", reply, marker=WITHHELD),
             exchange.sequence,
+            exchange.prompt_clipped,
+            exchange.reply_clipped and answered,
         )
 
     def fitted(self, limit: int) -> Self:
@@ -234,6 +257,7 @@ class SessionNotes:
             "active_files": list(self.files[-fit.files :]) if fit.files else [],
             "pending_decision": self._clip(self.decision, fit.decision),
             "withheld": self._withheld_notes(),
+            "clipped": list(self.clipped),
         }
         return {name: value for name, value in fields.items() if value}
 
@@ -241,15 +265,25 @@ class SessionNotes:
         """Name the notes, other than the failure's, that lost text, with the kind."""
         return {n: k for n, k in self.withheld.items() if n != "open_failure"}
 
-    def _turns(self, shown: int) -> list[dict[str, str]]:
+    def _turns(self, shown: int) -> list[dict[str, object]]:
         """Return the ``shown`` newest earlier exchanges, whole, newest first."""
-        turns: list[dict[str, str]] = []
+        turns: list[dict[str, object]] = []
         for exchange in self.history[:shown]:
-            turn = {"user": exchange.prompt}
+            turn: dict[str, object] = {"user": exchange.prompt}
             if exchange.reply:
                 turn["assistant"] = exchange.reply
+            if cut := self._cut_sides(exchange):
+                turn["clipped"] = cut
             turns.append(turn)
         return turns
+
+    @staticmethod
+    def _cut_sides(exchange: Exchange) -> list[str]:
+        sides = (
+            ("user", exchange.prompt_clipped),
+            ("assistant", exchange.reply_clipped),
+        )
+        return [side for side, cut in sides if cut]
 
     @staticmethod
     def _clip(text: str, chars: int) -> str:

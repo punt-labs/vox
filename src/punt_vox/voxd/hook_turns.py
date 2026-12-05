@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Self, final
 
 from punt_vox.voxd.hook_context_projection import HookText
@@ -9,6 +10,8 @@ from punt_vox.voxd.hook_exchanges import MESSAGE_CHARS, Exchange, HookExchanges
 from punt_vox.voxd.hook_prompt_text import PromptText
 
 __all__ = ["HookTurns"]
+
+logger = logging.getLogger(__name__)
 
 
 @final
@@ -38,8 +41,11 @@ class HookTurns:
             self._exchanges.command(sequence)
             return
         self._goal = self._newest(self._goal, sequence, HookText.clip(prompt.words))
+        spoken = prompt.spoken()
         self._exchanges.prompt(
-            sequence, HookText.clip(prompt.spoken(), limit=MESSAGE_CHARS)
+            sequence,
+            HookText.clip(spoken, limit=MESSAGE_CHARS),
+            clipped=self._clipped("prompt", spoken),
         )
 
     def stop(self, sequence: int, raw: object) -> None:
@@ -47,7 +53,20 @@ class HookTurns:
         text = HookText.clip(raw)
         self._assistant = self._newest(self._assistant, sequence, text)
         if text := HookText.clip(raw, limit=MESSAGE_CHARS):
-            self._exchanges.reply(sequence, text)
+            self._exchanges.reply(sequence, text, clipped=self._clipped("reply", raw))
+
+    @staticmethod
+    def _clipped(kind: str, raw: object) -> bool:
+        """Return whether ``raw`` is cut at the store, logging the clip once."""
+        if not isinstance(raw, str) or len(raw) <= MESSAGE_CHARS:
+            return False
+        logger.info(
+            "Hook exchange: a %s of %d characters was clipped to %d",
+            kind,
+            len(raw),
+            MESSAGE_CHARS,
+        )
+        return True
 
     def restore(
         self, result: tuple[int, str], goal: tuple[int, str], prompt_seq: int

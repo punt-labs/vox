@@ -149,6 +149,8 @@ class SessionHistory:
             screen.clean("history", exchange.prompt, marker=WITHHELD),
             screen.clean("history", exchange.reply, marker=WITHHELD),
             exchange.sequence,
+            exchange.prompt_clipped,
+            exchange.reply_clipped,
         )
 
     @staticmethod
@@ -159,6 +161,15 @@ class SessionHistory:
         }
         if exchange.reply:
             item["assistant"] = exchange.reply
+        if clipped := [
+            side
+            for side, cut in (
+                ("user", exchange.prompt_clipped),
+                ("assistant", exchange.reply_clipped),
+            )
+            if cut
+        ]:
+            item["clipped"] = clipped
         return item
 
 

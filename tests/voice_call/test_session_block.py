@@ -378,3 +378,21 @@ def test_exchanges_that_all_fit_are_all_shown_even_when_one_less_would_not() -> 
     assert "older_exchanges_left_out" not in body
     assert "trimmed" not in body
     assert len(body["recent_conversation"]) == 6
+
+
+def test_a_clipped_message_is_flagged_in_the_seed_where_it_appears() -> None:
+    block = _block(
+        (
+            Exchange("old", "reply", 1, prompt_clipped=True),
+            Exchange("focus", "answer", 3, reply_clipped=True),
+        )
+    )
+    body = _body(block)
+    assert body["clipped"] == ["last_assistant_message"]
+    assert _conversation(block) == [
+        {"user": "old", "assistant": "reply", "clipped": ["user"]}
+    ]
+
+
+def test_a_seed_with_nothing_clipped_has_no_clipped_field() -> None:
+    assert "clipped" not in _body(_block((Exchange("a", "b", 1),)))

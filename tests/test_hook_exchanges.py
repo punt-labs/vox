@@ -161,3 +161,28 @@ def test_a_commands_reply_arriving_before_the_command_is_discarded() -> None:
     window.prompt(7, "p3")
     window.reply(8, "r3")
     assert window.recent()[-1] == Exchange("p3", "r3")
+
+
+def test_an_exchange_remembers_which_of_its_messages_was_clipped() -> None:
+    window = _window()
+    window.prompt(1, "p" * 10, clipped=True)
+    window.reply(2, "r" * 10, clipped=False)
+    window.prompt(3, "q", clipped=False)
+    window.reply(4, "s" * 10, clipped=True)
+    first, second = window.recent()
+    assert (first.prompt_clipped, first.reply_clipped) == (True, False)
+    assert (second.prompt_clipped, second.reply_clipped) == (False, True)
+
+
+def test_the_clipped_bit_does_not_change_what_makes_two_exchanges_equal() -> None:
+    assert Exchange("p", "r", 1, True, True) == Exchange("p", "r", 1)
+
+
+def test_the_flag_of_an_aged_out_message_goes_with_it() -> None:
+    window = _window(30)
+    window.prompt(1, "p" * 20, clipped=True)
+    window.reply(2, "r" * 5)
+    window.prompt(3, "q" * 20)
+    window.reply(4, "s" * 5)
+    (kept,) = window.recent()
+    assert kept.prompt_clipped is False
