@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, ClassVar, Self, final
 
 from punt_vox.voxd.voice_call.handoff_tool import HandoffTool
 from punt_vox.voxd.voice_call.lookup.tools import ResearchTools
+from punt_vox.voxd.voice_call.session_history import NO_HISTORY, SessionHistory
 from punt_vox.voxd.voice_call.steering import SteeringTool
 from punt_vox.voxd.voice_call.tool_answer import ToolAnswer
 from punt_vox.voxd.voice_call.tool_catalog import ToolCatalog
@@ -36,13 +37,14 @@ class BossTools:
 
     # Tools whose arguments the call never keeps in its status or trace.
     _PRIVATE: ClassVar[frozenset[str]] = frozenset(
-        {"search_web", "read_docs", "note_handoff"}
+        {"search_web", "read_docs", "note_handoff", "session_history"}
     )
 
     __slots__ = (
         "_answer",
         "_clock",
         "_directory",
+        "_history",
         "_notes",
         "_projects",
         "_research",
@@ -54,6 +56,7 @@ class BossTools:
     _projects: ProjectAllowlist
     _answer: ToolAnswer
     _notes: HandoffTool
+    _history: SessionHistory
     _research: ResearchTools
 
     def __new__(
@@ -65,6 +68,7 @@ class BossTools:
         research: ResearchTools | None = None,  # None: no search or docs set up.
         clock: Callable[[], float] = time.time,
         notes: HandoffTool | None = None,  # None: an unbriefed call takes no notes.
+        history: SessionHistory = NO_HISTORY,
     ) -> Self:
         """Bind the worker surface, its allowlist and a fresh per-call result cache."""
         self = super().__new__(cls)
@@ -74,6 +78,7 @@ class BossTools:
         self._answer = ToolAnswer()
         self._research = research if research is not None else ResearchTools()
         self._notes = notes if notes is not None else HandoffTool(None)
+        self._history = history
         return self
 
     @classmethod
@@ -105,6 +110,7 @@ class BossTools:
             "search_web": self._research.search_web,
             "read_docs": self._research.read_docs,
             "note_handoff": self._notes.record,
+            "session_history": self._history.run,
         }
         operation = operations.get(name)
         if operation is None:

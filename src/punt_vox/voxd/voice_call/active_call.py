@@ -18,9 +18,10 @@ __all__ = ["ActiveCall"]
 class ActiveCall:
     """One call's identity, task and trace file."""
 
-    __slots__ = ("_call", "_call_id", "_task", "_trace_path")
+    __slots__ = ("_call", "_call_id", "_context", "_task", "_trace_path")
     _call: VoiceAgentCall
     _call_id: UUID
+    _context: str
     _task: asyncio.Task[None]
     _trace_path: Path
 
@@ -30,6 +31,7 @@ class ActiveCall:
         call: VoiceAgentCall,
         task: asyncio.Task[None],
         trace_path: Path,
+        context: str,
     ) -> Self:
         """Bind resources that belong to the same call."""
         self = super().__new__(cls)
@@ -37,6 +39,7 @@ class ActiveCall:
         self._call = call
         self._task = task
         self._trace_path = trace_path
+        self._context = context
         return self
 
     @property
@@ -62,6 +65,7 @@ class ActiveCall:
         return {
             **self._call.status(),
             "call_id": self._call_id.hex,
+            "context": self._context,
             "trace": str(self._trace_path),
         }
 

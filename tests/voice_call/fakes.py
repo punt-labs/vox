@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from punt_vox.voxd.pcm_loss import DeviceLoss
 from punt_vox.voxd.pcm_output import OutputDeviceLostError
@@ -12,6 +12,8 @@ from punt_vox.voxd.pcm_output import OutputDeviceLostError
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
+    from punt_vox.voxd.hook_exchanges import Exchange
+    from punt_vox.voxd.hook_snapshot import HookContextSnapshot
     from punt_vox.voxd.workers.steering_types import DecisionChoice, SteerReceipt
     from punt_vox.voxd.workers.types import WorkerPayload
 
@@ -150,3 +152,48 @@ class LatePlayback(FakePlayback):
             yield sink
         await asyncio.sleep(self.play_out_s)
         sink.note = DeviceLoss.UNCONFIRMED.message
+
+
+class FakeSessions:
+    """A hook store holding the snapshots a test gives it, by session ID."""
+
+    def __init__(self, **snapshots: HookContextSnapshot) -> None:
+        self._snapshots = snapshots
+        self._exchanges: dict[str, tuple[Exchange, ...]] = {}
+
+    def said(self, session: str, *turns: Exchange) -> FakeSessions:
+        """Give *session* these recent exchanges, oldest first."""
+        self._exchanges[session] = turns
+        return self
+
+    def exchanges(self, session: str) -> tuple[Exchange, ...]:
+        return self._exchanges.get(session, ())
+
+    def snapshot(self, session: str) -> HookContextSnapshot:
+        if session not in self._snapshots:
+            raise LookupError("no hook context for that session")
+        return self._snapshots[session]
+
+
+def snapshot(**fields: object) -> HookContextSnapshot:
+    """Return a hook snapshot with a goal, overridden by *fields*."""
+    base: dict[str, object] = {
+        "session_started": True,
+        "goal": "fix the flaky importer test",
+        "active_files": [],
+        "in_flight_tool": None,
+        "last_results": [],
+        "open_failure": None,
+        "last_assistant_message": None,
+        "gaps": {
+            "highest_seen": 0,
+            "missing_ranges": [],
+            "missing_count": 0,
+            "untracked_through": 0,
+        },
+        "pending_decision": None,
+        "prompt_epoch": 0,
+        "turn_seq": 0,
+        "last_event_at": 0.0,
+    }
+    return cast("HookContextSnapshot", {**base, **fields})

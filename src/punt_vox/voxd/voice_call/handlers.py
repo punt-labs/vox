@@ -21,9 +21,8 @@ if TYPE_CHECKING:
 
     from starlette.websockets import WebSocket
 
-    from punt_vox.voxd.playback import PlaybackQueue
     from punt_vox.voxd.types import MessageHandler
-    from punt_vox.voxd.voice_call.contracts import ProjectAllowlist, WorkerControl
+    from punt_vox.voxd.voice_call.call_services import CallServices
     from punt_vox.voxd.voice_call.progress import ProgressEvents
 
 __all__ = ["CallHandlers"]
@@ -58,18 +57,14 @@ class CallHandlers:
     @classmethod
     def compose(
         cls,
-        workers: WorkerControl,
-        projects: ProjectAllowlist,
-        playback: PlaybackQueue,
+        services: CallServices,
         *,
         progress: ProgressEvents,
         hold_music: Callable[[], AbstractContextManager[None]],
     ) -> Self:
         """Wire the production handlers: ElevenLabs from the env key, user paths."""
         launcher = CallLauncher(
-            workers,
-            projects,
-            playback,
+            services,
             AgentOperations(None),
             progress=progress,
             hold_music=hold_music,
