@@ -24,6 +24,7 @@ _TERMINAL_LINE: Final = re.compile(r"^\S+@\S+ \S+ [%$#]", re.M)
 _PASTE_LINES: Final = 12
 _LEAD_LINES: Final = 3
 PASTE_NOTE: Final = "[pasted text omitted]"
+_REPEATED_NOTE: Final = re.compile(rf"(?:{re.escape(PASTE_NOTE)}\s*){{2,}}")
 
 
 @final
@@ -56,11 +57,17 @@ class PromptText:
         """Return whether the prompt held pasted content."""
         return self._has_paste
 
-    def spoken(self) -> str:
-        """Return the words with a note where a paste was, for the agent to read."""
-        if not self._has_paste:
-            return self._words
-        return f"{self._words} {PASTE_NOTE}".strip()
+    def typed(self) -> str:
+        """Return the prompt whole, with a note where the hook marked a paste.
+
+        Only a paste the prompt marks itself (a tag or a ``[Pasted text]`` mark)
+        becomes the note: the line-count heuristic that shortens the goal never
+        applies here, so the agent can read everything the person typed.
+        """
+        text = self._raw
+        for shape in (_CLOSED_PASTE, _OPEN_PASTE, _STRAY_TAG, _PASTE_MARK):
+            text = shape.sub(PASTE_NOTE, text)
+        return _REPEATED_NOTE.sub(PASTE_NOTE, text).strip()
 
     @property
     def is_command(self) -> bool:

@@ -95,3 +95,10 @@ def test_a_restored_session_starts_with_no_exchanges() -> None:
     _turn(store, 1, "q", "r")
     store.restore("s", store.checkpoint("s"))
     assert store.exchanges("s") == ()
+
+
+def test_a_long_typed_prompt_reaches_the_store_whole() -> None:
+    store = HookContextStore()
+    thirteen = "\n".join("abcdefghijklm")
+    _turn(store, 1, thirteen, "ok")
+    assert store.exchanges("s") == (Exchange(thirteen, "ok"),)

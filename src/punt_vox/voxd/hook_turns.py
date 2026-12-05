@@ -38,7 +38,7 @@ class HookTurns:
             self._exchanges.command(sequence)
             return
         self._goal = self._newest(self._goal, sequence, HookText.clip(prompt.words))
-        self._exchanges.prompt(sequence, HookText.whole(prompt.spoken()))
+        self._exchanges.prompt(sequence, HookText.whole(prompt.typed()))
 
     def stop(self, sequence: int, raw: object) -> None:
         """Fold the assistant's reply that ended a turn."""

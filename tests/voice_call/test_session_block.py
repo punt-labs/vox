@@ -378,3 +378,8 @@ def test_exchanges_that_all_fit_are_all_shown_even_when_one_less_would_not() -> 
     assert "older_exchanges_left_out" not in body
     assert "trimmed" not in body
     assert len(body["recent_conversation"]) == 6
+
+
+def test_a_long_typed_focus_is_carried_whole_though_the_goal_shortens() -> None:
+    thirteen = "\n".join("abcdefghijklm")
+    assert _body(_block((Exchange(thirteen, "ok", 1),)))["current_focus"] == thirteen

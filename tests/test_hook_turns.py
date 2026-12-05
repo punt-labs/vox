@@ -57,3 +57,11 @@ def test_a_commands_reply_leaves_the_reply_to_the_prompt_before_it() -> None:
     turns.prompt(3, "/vox:recap")
     turns.stop(4, "Recap: ...")
     assert turns.exchanges() == (Exchange("fix the failing test", "Fixed the test"),)
+
+
+def test_a_long_typed_prompt_is_stored_whole_though_its_goal_shortens() -> None:
+    turns = HookTurns()
+    prompt = "\n".join("abcdefghijklm")
+    turns.prompt(1, prompt)
+    assert turns.exchanges() == (Exchange(prompt, ""),)
+    assert turns.goal == (1, "a\nb\nc")

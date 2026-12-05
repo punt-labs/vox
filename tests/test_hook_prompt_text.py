@@ -108,3 +108,35 @@ def test_a_tag_alone_removing_text_is_not_logged_as_the_heuristic(
     with caplog.at_level(logging.INFO):
         PromptText("why? <pasted_content id=1>x</pasted_content>")
     assert caplog.records == []
+
+
+_THIRTEEN = "\n".join("abcdefghijklm")
+
+
+@pytest.mark.parametrize(
+    ("raw", "typed"),
+    [
+        ("fix the importer", "fix the importer"),
+        (_THIRTEEN, _THIRTEEN),
+        (_TERMINAL, _TERMINAL),
+        ("a\n\n" + "\n".join("bcdefghijklmn"), "a\n\n" + "\n".join("bcdefghijklmn")),
+        (
+            "why? <pasted_content id=1>x\ny</pasted_content> thanks",
+            "why? [pasted text omitted] thanks",
+        ),
+        ("see [Pasted text #1 +42 lines] please", "see [pasted text omitted] please"),
+        ("[Pasted text #1 +42 lines]", "[pasted text omitted]"),
+        ("look <pasted_content id=2>unclosed\nmore", "look [pasted text omitted]"),
+        ("", ""),
+    ],
+)
+def test_the_typed_text_is_whole_and_only_a_marked_paste_becomes_the_note(
+    raw: str, typed: str
+) -> None:
+    assert PromptText(raw).typed() == typed
+
+
+def test_the_goal_words_may_still_shorten_what_the_typed_text_keeps() -> None:
+    prompt = PromptText(_THIRTEEN)
+    assert prompt.words == "a\nb\nc"
+    assert prompt.typed() == _THIRTEEN
