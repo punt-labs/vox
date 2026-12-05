@@ -239,7 +239,7 @@ def test_the_agent_finds_an_exchange_from_the_oldest_end_by_search(
     items = cast("list[dict[str, object]]", result["exchanges"])
     assert [i["position"] for i in items] == [1]
     assert str(items[0]["user"]).startswith("the zeppelin harbor question")
-    assert result["matched"] == 1
+    assert result["older_before"] is None
 
 
 def test_a_question_the_seed_answers_needs_no_lookup(
