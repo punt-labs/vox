@@ -47,3 +47,12 @@ def test_the_window_follows_the_limit_given() -> None:
     turns.prompt(1, "a")
     turns.prompt(3, "b")
     assert turns.exchanges() == (Exchange("b", ""),)
+
+
+def test_a_commands_reply_leaves_the_reply_to_the_prompt_before_it() -> None:
+    turns = HookTurns()
+    turns.prompt(1, "fix the failing test")
+    turns.stop(2, "Fixed the test")
+    turns.prompt(3, "/vox:recap")
+    turns.stop(4, "Recap: ...")
+    assert turns.exchanges() == (Exchange("fix the failing test", "Fixed the test"),)

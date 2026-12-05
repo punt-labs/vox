@@ -34,9 +34,11 @@ class HookTurns:
         """Fold a submitted prompt: a command is no goal and no exchange."""
         self._prompt_seq = max(self._prompt_seq, sequence)
         prompt = PromptText(raw)
-        if not prompt.is_command:
-            self._goal = self._newest(self._goal, sequence, HookText.clip(prompt.words))
-            self._exchanges.prompt(sequence, HookText.clip(prompt.spoken()))
+        if prompt.is_command:
+            self._exchanges.command(sequence)
+            return
+        self._goal = self._newest(self._goal, sequence, HookText.clip(prompt.words))
+        self._exchanges.prompt(sequence, HookText.clip(prompt.spoken()))
 
     def stop(self, sequence: int, raw: object) -> None:
         """Fold the assistant's reply that ended a turn."""

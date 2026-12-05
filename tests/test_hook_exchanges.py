@@ -89,3 +89,38 @@ def test_the_window_is_bounded_in_memory_whatever_arrives() -> None:
 def test_a_limit_out_of_range_is_refused(limit: int) -> None:
     with pytest.raises(ValueError, match="between 0 and 100"):
         HookExchanges(limit)
+
+
+def test_a_slash_commands_reply_does_not_replace_the_reply_before_it() -> None:
+    window = _window()
+    window.prompt(1, "fix the failing test")
+    window.reply(2, "Fixed the test")
+    window.command(3)
+    window.reply(4, "Recap: ...")
+    assert window.recent() == (Exchange("fix the failing test", "Fixed the test"),)
+
+
+def test_a_commands_reply_arriving_before_the_command_is_still_dropped() -> None:
+    window = _window()
+    window.prompt(1, "fix it")
+    window.reply(2, "Done")
+    window.reply(4, "Recap")
+    window.command(3)
+    assert window.recent() == (Exchange("fix it", "Done"),)
+
+
+def test_a_prompt_after_a_command_gets_its_own_reply() -> None:
+    window = _window()
+    window.prompt(1, "a")
+    window.command(2)
+    window.prompt(3, "b")
+    window.reply(4, "answer b")
+    assert window.recent() == (Exchange("a", ""), Exchange("b", "answer b"))
+
+
+def test_commands_are_bounded_in_memory() -> None:
+    window = _window(3)
+    for n in range(1, 2_000):
+        window.command(n)
+    window.prompt(5_000, "q")
+    assert len(window.recent()) == 1

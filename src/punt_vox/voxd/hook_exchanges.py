@@ -30,7 +30,8 @@ class HookExchanges:
     belongs to the newest prompt before it.
     """
 
-    __slots__ = ("_limit", "_prompts", "_replies")
+    __slots__ = ("_commands", "_limit", "_prompts", "_replies")
+    _commands: set[int]
     _limit: int
     _prompts: dict[int, str]
     _replies: dict[int, str]
@@ -45,6 +46,7 @@ class HookExchanges:
             raise ValueError(f"exchange limit must be between 0 and {MAX_EXCHANGES}")
         self = super().__new__(cls)
         self._limit = limit
+        self._commands = set()
         self._prompts = {}
         self._replies = {}
         return self
@@ -55,6 +57,12 @@ class HookExchanges:
             self._prompts.setdefault(sequence, text)
             self._trim()
 
+    def command(self, sequence: int) -> None:
+        """Record a slash command: it is no exchange, but its reply is not another's."""
+        if self._limit:
+            self._commands.add(sequence)
+            self._trim()
+
     def reply(self, sequence: int, text: str) -> None:
         """Record an assistant reply to be paired with the prompt before it."""
         if self._limit:
@@ -63,20 +71,35 @@ class HookExchanges:
 
     def recent(self) -> tuple[Exchange, ...]:
         """Return the retained exchanges, oldest first."""
-        order = sorted(self._prompts)
+        order = sorted(self._prompts.keys() | self._commands)
+        answers = self._answers(order)
+        return tuple(
+            Exchange(self._prompts[s], answers.get(s, ""))
+            for s in order
+            if s in self._prompts
+        )
+
+    def _answers(self, order: list[int]) -> dict[int, str]:
+        """Pair each reply with the newest prompt or command before it."""
         answers: dict[int, str] = {}
         for sequence in sorted(self._replies):
             at = bisect_left(order, sequence) - 1
-            if at >= 0:
+            if at >= 0:  # A command's reply is kept under the command, then unread.
                 answers[order[at]] = self._replies[sequence]
-        return tuple(Exchange(self._prompts[s], answers.get(s, "")) for s in order)
+        return answers
 
     def _trim(self) -> None:
         while len(self._prompts) > self._limit:
             del self._prompts[min(self._prompts)]
         if self._prompts:
-            oldest = min(self._prompts)
-            for sequence in [s for s in self._replies if s < oldest]:
-                del self._replies[sequence]
-        while len(self._replies) > self._limit * _REPLIES_PER_EXCHANGE:
+            self._forget_before(min(self._prompts))
+        room = self._limit * _REPLIES_PER_EXCHANGE
+        while len(self._replies) > room:
             del self._replies[min(self._replies)]
+        while len(self._commands) > room:
+            self._commands.remove(min(self._commands))
+
+    def _forget_before(self, oldest: int) -> None:
+        """Drop the replies and commands older than the oldest retained prompt."""
+        self._replies = {s: t for s, t in self._replies.items() if s >= oldest}
+        self._commands = {s for s in self._commands if s > oldest}
