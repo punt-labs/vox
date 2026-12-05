@@ -88,7 +88,7 @@ first sentence. A tool for mid-call lookups is out of scope for this change.
 | Field | Source | Notes |
 |---|---|---|
 | Recent exchanges | a rolling window of the last N prompt and reply pairs, in memory only, never in the snapshot or a checkpoint | N is `DEFAULT_EXCHANGES` (10), set by the `call_exchanges` key of the global vox config, 0 to 100; each prompt clipped to 300 characters and each reply to 500; a slash command is no exchange, and a paste shows as `[pasted text omitted]` |
-| Goal | the person's own words of the latest nonempty prompt | a pasted block, a `<pasted_content>` tag or a slash command is never the goal; an untagged prompt over 12 lines counts only its short lead paragraph |
+| Goal | the person's own words of the latest nonempty prompt | a pasted block, a `<pasted_content>` tag or a slash command is never the goal; an untagged prompt over 12 lines with a terminal prompt in it counts only its short lead paragraph, and one without (typed steps, a numbered spec) keeps its first 3 lines; a slash command's reply never replaces the reply before it |
 | Open decision | new: the question and options of an `AskUserQuestion` call, plus the existing permission and idle notices | sent with the last assistant message, which holds a plain-text question |
 | Open failure | existing | newest tool failure no later success cleared: tool name (80 characters) and its message (300) |
 | Running tool | existing | the tool name only |

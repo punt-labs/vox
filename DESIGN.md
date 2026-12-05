@@ -4245,8 +4245,10 @@ slices.
    chosen and the original sizes, and the opener is built from the fit used.
    A slash command typed into the session is never recorded as its goal, and
    a pasted block (a `<pasted_content>` tag, a `[Pasted text]` mark, or an
-   untagged prompt over 12 lines) is never the goal: the goal is the person's
-   own words outside the paste, or the previous goal stays.
+   untagged prompt over 12 lines with a terminal prompt in it) is never the goal:
+   the goal is the person's own words outside the paste, or the previous goal
+   stays. A long typed prompt without a terminal prompt keeps its first 3 lines
+   as the goal.
    **The last N exchanges.** The hook store keeps, per session and in memory
    only, the last N pairs of a prompt and the reply that followed it, outside
    the snapshot so a worker checkpoint never writes them. N is 10 by default
