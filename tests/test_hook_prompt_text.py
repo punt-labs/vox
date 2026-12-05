@@ -126,7 +126,30 @@ _THIRTEEN = "\n".join("abcdefghijklm")
         ),
         ("see [Pasted text #1 +42 lines] please", "see [pasted text omitted] please"),
         ("[Pasted text #1 +42 lines]", "[pasted text omitted]"),
-        ("look <pasted_content id=2>unclosed\nmore", "look [pasted text omitted]"),
+        (
+            "look <pasted_content id=2>unclosed\nmore",
+            "look <pasted_content id=2>unclosed\nmore",
+        ),
+        (
+            "why does the hook emit <pasted_content when I paste? also fix the tests",
+            "why does the hook emit <pasted_content when I paste? also fix the tests",
+        ),
+        (
+            "a literal <pasted_content> tag, then more",
+            "a literal <pasted_content> tag, then more",
+        ),
+        (
+            "stray </pasted_content> close and more",
+            "stray </pasted_content> close and more",
+        ),
+        (
+            "[Pasted text #1 +20 lines]\n[Pasted text #2 +5 lines]\nnow fix it",
+            "[pasted text omitted]\nnow fix it",
+        ),
+        (
+            "[Pasted text #1 +2 lines] [Pasted text #2 +5 lines] now fix it",
+            "[pasted text omitted] now fix it",
+        ),
         ("", ""),
     ],
 )
