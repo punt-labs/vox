@@ -6,6 +6,7 @@ import json
 from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.voxd.voice_call.call_clock import CallClock
+from punt_vox.voxd.voice_call.prompt_notes import PromptNotes
 from punt_vox.voxd.voice_call.seed_text import SeedText
 from punt_vox.voxd.voice_call.worker_brief import WorkerBrief
 
@@ -13,6 +14,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from punt_vox.voxd.voice_call.brief import CallBrief
+    from punt_vox.voxd.voice_call.session_block import SessionBlock
     from punt_vox.voxd.workers.types import WorkerPayload
 
 __all__ = ["CallSeed"]
@@ -22,11 +24,11 @@ __all__ = ["CallSeed"]
 class CallSeed:
     """Render the prompt, capped so it never crowds out the conversation."""
 
-    __slots__ = ("_brief", "_clock", "_projects", "_workers")
+    __slots__ = ("_clock", "_notes", "_projects", "_workers")
     _projects: tuple[str, ...]
     _workers: list[WorkerPayload]
     _clock: CallClock
-    _brief: CallBrief | None  # None: an unbriefed call, delegating as always.
+    _notes: PromptNotes
     LIMIT: Final = 10_000  # bytes, UTF-8: the role, clock, repositories and workers
     # The base budget plus the clarification and the largest brief the session
     # may send, so a legitimate brief is never refused for a busy worker list.
@@ -39,10 +41,11 @@ class CallSeed:
         *,
         now: datetime | None = None,  # None reads the host clock.
         brief: CallBrief | None = None,
+        session: SessionBlock | None = None,
     ) -> Self:
         """Bind the allowlisted repositories, the registry snapshot and the clock."""
         self = super().__new__(cls)
-        self._brief = brief
+        self._notes = PromptNotes(brief, session)
         self._clock = CallClock(now)
         self._projects = projects
         self._workers = sorted(workers, key=lambda w: w["created_at"], reverse=True)
@@ -56,24 +59,28 @@ class CallSeed:
     def prompt(self, labels: dict[str, str] | None = None) -> str:
         """Return the prompt, dropping the oldest workers until it fits LIMIT.
 
-        The brief and its clarification are added to that budget, never taken
-        from it, and are never trimmed.
+        The brief, its clarification and the session block are added to that
+        budget, never taken from it, and are never trimmed. The block has its
+        own budget on top of TOTAL_LIMIT, as is the session persona's excess.
 
         Raises:
             ValueError: When the prompt with the brief exceeds TOTAL_LIMIT.
         """
-        text = self._fitted(labels or {}, SeedText.notes(self._brief))
+        text = self._fitted(labels or {}, self._notes.text())
         size = len(text.encode())
-        if size > self.TOTAL_LIMIT:
+        limit = self._notes.cap(self.TOTAL_LIMIT)
+        if size > limit:
             raise ValueError(
-                f"the call prompt is {size} bytes with the brief; "
-                f"the limit is {self.TOTAL_LIMIT}"
+                f"the call prompt is {size} bytes with the brief and the session "
+                f"block; the limit is {limit}"
             )
         return text
 
     def _fitted(self, labels: dict[str, str], notes: str) -> str:
         """Render, dropping the oldest workers until the base fits LIMIT."""
-        budget = self.LIMIT + len(notes.encode())
+        # The session persona is longer than the fresh one; the base budget is
+        # for the workers, so the difference is not taken from them.
+        budget = self._notes.budget(self.LIMIT)
         briefs = [WorkerBrief.snapshot(worker) for worker in self._workers]
         if len(self._render([], labels, notes).encode()) > budget:
             labels = {}
@@ -88,7 +95,7 @@ class CallSeed:
     ) -> str:
         projects = json.dumps(list(self._projects), ensure_ascii=False)
         lines = [
-            SeedText.ROLE,
+            self._notes.role(),
             *([notes] if notes else []),
             self._clock.line(),
             f"Repositories a worker may use: {projects}",

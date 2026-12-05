@@ -25,6 +25,7 @@ from punt_vox.voxd.voice_agent import Conversation
 from punt_vox.voxd.voice_agent.fault import ConvAIError
 from punt_vox.voxd.voice_call.agent_operations import AgentOperations
 from punt_vox.voxd.voice_call.boss_tools import BossTools
+from punt_vox.voxd.voice_call.call_services import CallServices
 from punt_vox.voxd.voice_call.connector import CallConnector
 from punt_vox.voxd.voice_call.greeting import CallGreeting
 from punt_vox.voxd.voice_call.handlers import CallHandlers
@@ -38,7 +39,14 @@ from punt_vox.voxd.workers.records import WorkerRecords
 from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
 from punt_vox.voxd.workers.wiring import WorkerSubsystem
 
-from .fakes import FakePlayback, FakeWorkers, LatePlayback, UnconfirmedPlayback, payload
+from .fakes import (
+    FakePlayback,
+    FakeSessions,
+    FakeWorkers,
+    LatePlayback,
+    UnconfirmedPlayback,
+    payload,
+)
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -68,6 +76,9 @@ _GREETING = CallGreeting(("/repo",)).spoken()
 def _fake_microphone(monkeypatch: pytest.MonkeyPatch) -> None:
     """A mic-mode call_start opens the microphone before it dials: fake it."""
     fake_sounddevice(monkeypatch)
+
+
+_FRESH_TAIL = ", context fresh:no-session-id, session -"
 
 
 def _audio(pcm: bytes, event_id: int) -> str:
@@ -112,10 +123,14 @@ def _handlers(
     opener: Opener = _LOOPBACK,
 ) -> CallHandlers:
     """Build handlers over a launcher wired to the test's fakes."""
-    launcher = CallLauncher(
+    services = CallServices(
         workers,
         projects if projects is not None else cast("ProjectAllowlist", workers),
         cast("PlaybackQueue", playback),
+        FakeSessions(),
+    )
+    launcher = CallLauncher(
+        services,
         AgentOperations(connector),
         progress=ProgressEvents(),
         hold_music=nullcontext,
@@ -238,7 +253,7 @@ async def test_remote_hangup_ends_the_call(
     assert cast("dict[str, object]", status)["ended_by"] == "peer"
     messages = [r.message for r in caplog.records]
     started = [m for m in messages if m.startswith("Call starting:")]
-    assert started == ["Call starting: input script, echo control none"]
+    assert started == ["Call starting: input script, echo control none" + _FRESH_TAIL]
     assert "Call live: conversation conv_call" in messages
     (ended,) = [m for m in messages if m.startswith("Call ended:")]
     assert "Call ended: ended by peer, 0 tool calls" in ended
@@ -1221,7 +1236,10 @@ async def test_a_failed_provisioning_is_reported_to_the_caller(
     status = (await _rpc(handlers, {"type": "call_status"}))["result"]
     assert cast("dict[str, object]", status)["state"] == "failed"
     messages = [r.message for r in caplog.records]
-    assert f"Call starting: input mic, echo control {echo_control}" in messages
+    assert (
+        f"Call starting: input mic, echo control {echo_control}{_FRESH_TAIL}"
+        in messages
+    )
     (ended,) = [m for m in messages if m.startswith("Call ended:")]
     assert ended.startswith("Call ended: failed, 0 tool calls, duration ")
     assert ", error agent provisioning failed" in ended

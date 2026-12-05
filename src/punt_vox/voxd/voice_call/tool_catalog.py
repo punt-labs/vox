@@ -128,5 +128,37 @@ class ToolCatalog:
             ),
             response_timeout_secs=PROVIDER_DEADLINE_S,
         ),
+        ClientTool(
+            "session_history",
+            "Read back this call's own coding session, read-only: what the person "
+            "asked and what was answered. action recent (default) returns a page "
+            "of exchanges, newest first, 10 by default, with older_before to page "
+            "back; action search returns the exchanges matching every word of "
+            "query. Call it before answering anything about what we have done, "
+            "what is done or what is open, and for anything older than your notes.",
+            _schema(
+                {
+                    "action": {
+                        "type": "string",
+                        "enum": ["recent", "search"],
+                        "description": "recent (default) or search",
+                    },
+                    "query": {
+                        "type": "string",
+                        "description": "Words to find; required for search",
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Exchanges to return; 10 by default",
+                    },
+                    "before": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "older_before of the last result, to page back",
+                    },
+                },
+            ),
+        ),
         HandoffToolSpec.TOOL,
     )

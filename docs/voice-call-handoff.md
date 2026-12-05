@@ -51,6 +51,9 @@ Microphone input is out of scope.
   (`CallStatusView.report`). The `/call` command in the plugin runs
   `vox call` in the background and, when it exits, tells the session to report
   what the workers did (`plugin/commands/call.md`).
+- A call placed from a session also carries the session's context: `vox call`
+  sends `CLAUDE_CODE_SESSION_ID` and voxd renders that session's hook context
+  into the prompt (`SessionBlock`), so the brief needs only the questions.
 - ElevenLabs does not record the person's voice (`privacy.record_voice` is
   false). Trace files are private (`0600`) under `calls_dir()` and never hold
   prompts.
@@ -551,7 +554,8 @@ second `Judge` set so the existing checks are untouched:
 
 1. *Complete.* A brief with one question and two options, and a made-up topic
    that does not appear in the role text ("the harbor ferry timetable").
-   The scripted caller answers "the second one", hears the agent's one recap,
+   The scripted caller says "okay, go ahead", waits 15 s for the question,
+   answers "the second one", hears the agent's one recap,
    and says goodbye. The judge requires: the agent's opener or first reply names the topic (proof that the
    brief reached the agent); a `note_handoff` call; `handoff: complete`; the
    answer line with `choice` B; no `start_worker` call; `ended by agent`.

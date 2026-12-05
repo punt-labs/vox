@@ -66,18 +66,25 @@ class HookText:
     """Project bounded, UTF-8-safe text from sanitized JSON."""
 
     LIMIT = 1000
+    ELLIPSIS = "..."  # What ``clip`` adds where it cut a field.
 
     @staticmethod
     def clip(value: object, *, tail: bool = False) -> str:
         """Keep at most the useful head or tail of a text field."""
+        text = HookText.whole(value)
+        if len(text) > HookText.LIMIT:
+            text = (
+                HookText.ELLIPSIS + text[-HookText.LIMIT :]
+                if tail
+                else text[: HookText.LIMIT] + HookText.ELLIPSIS
+            )
+        return text
+
+    @staticmethod
+    def whole(value: object) -> str:
+        """Return a text field uncut, with anything not valid UTF-8 replaced."""
         if not isinstance(value, str):
             return ""
-        if len(value) > HookText.LIMIT:
-            value = (
-                "..." + value[-HookText.LIMIT :]
-                if tail
-                else value[: HookText.LIMIT] + "..."
-            )
         return value.encode("utf-8", errors="replace").decode("utf-8")
 
     @classmethod

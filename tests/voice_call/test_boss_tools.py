@@ -13,17 +13,19 @@ import pytest
 from test_workers import FakeWorkerProvider, TrivialProfile, _fake_policy
 
 from punt_vox.config import ConfigStore
+from punt_vox.voxd.hook_exchanges import Exchange
 from punt_vox.voxd.voice_call.boss_tools import BossTools
+from punt_vox.voxd.voice_call.session_history import SessionHistory
 from punt_vox.voxd.workers.actor import WorkerActor
 from punt_vox.voxd.workers.policy import WorkerRepoPolicy
 from punt_vox.voxd.workers.records import WorkerRecords
 from punt_vox.voxd.workers.registry import WorkerRegistry
 from punt_vox.voxd.workers.worktrees import WorkerWorktrees
 
-from .fakes import FakeWorkers, payload
+from .fakes import FakeSessions, FakeWorkers, payload, snapshot
 
 
-def test_catalog_names_the_boss_research_and_note_tools() -> None:
+def test_catalog_names_the_boss_research_note_and_history_tools() -> None:
     assert {tool.name for tool in BossTools.CATALOG} == {
         "start_worker",
         "steer_worker",
@@ -34,6 +36,7 @@ def test_catalog_names_the_boss_research_and_note_tools() -> None:
         "search_web",
         "read_docs",
         "note_handoff",
+        "session_history",
     }
 
 
@@ -511,3 +514,48 @@ async def test_the_open_failure_text_appears_once_in_a_status() -> None:
     assert json.loads(result)["activity"]["open_failure"]["result"] == (
         "no match for that text"
     )
+
+
+def test_session_history_is_read_only_and_says_when_to_call_it() -> None:
+    tool = next(t for t in BossTools.CATALOG if t.name == "session_history")
+    assert "read-only" in tool.description
+    assert "recent" in tool.description
+    assert "search" in tool.description
+    assert tool.parameters is not None
+    properties = cast("dict[str, object]", tool.parameters["properties"])
+    assert set(properties) == {"action", "query", "limit", "before"}
+    assert tool.parameters["required"] == []
+
+
+async def test_session_history_answers_from_the_calls_own_session() -> None:
+    sessions = FakeSessions(a=snapshot()).said("a", Exchange("hello", "hi", sequence=1))
+    tools = BossTools(
+        FakeWorkers(), FakeWorkers(), history=SessionHistory(sessions, "a")
+    )
+    reply, is_error = await tools.answer("session_history", {})
+    assert not is_error
+    assert json.loads(reply)["exchanges"] == [
+        {"position": 1, "user": "hello", "assistant": "hi"}
+    ]
+
+
+async def test_session_history_without_a_history_says_the_call_has_none() -> None:
+    reply, is_error = await BossTools(FakeWorkers(), FakeWorkers()).answer(
+        "session_history", {}
+    )
+    assert not is_error
+    assert json.loads(reply)["exchanges"] == []
+
+
+async def test_a_bad_session_history_request_is_refused_with_its_reason() -> None:
+    sessions = FakeSessions(a=snapshot())
+    tools = BossTools(
+        FakeWorkers(), FakeWorkers(), history=SessionHistory(sessions, "a")
+    )
+    reply, is_error = await tools.answer("session_history", {"action": "delete"})
+    assert is_error
+    assert "action must be recent or search" in reply
+
+
+def test_the_calls_status_never_keeps_what_the_agent_searched_for() -> None:
+    assert not BossTools.keeps_arguments("session_history")
