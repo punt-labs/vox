@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import pytest
-
 from punt_vox.voxd.hook_exchanges import Exchange, HookExchanges
 
 
-def _window(budget: int = 10_000) -> HookExchanges:
-    return HookExchanges(budget)
+def _window() -> HookExchanges:
+    return HookExchanges()
 
 
 def test_a_prompt_and_the_reply_that_follows_it_are_one_exchange() -> None:
@@ -26,20 +24,22 @@ def test_exchanges_are_oldest_first() -> None:
     assert [e.prompt for e in window.recent()] == ["qa", "qb", "qc"]
 
 
-def test_the_oldest_exchanges_age_out_past_the_memory_budget() -> None:
-    window = _window(40)  # Room for four exchanges of ten characters.
-    for n in range(1, 8):
-        window.prompt(n * 2 - 1, f"q{n}".ljust(5, "."))
-        window.reply(n * 2, f"r{n}".ljust(5, "."))
-    assert [e.prompt[:2] for e in window.recent()] == ["q4", "q5", "q6", "q7"]
+def test_every_exchange_of_a_long_session_is_kept_whole() -> None:
+    window = HookExchanges()
+    for n in range(1, 1_201):
+        window.prompt(n * 2 - 1, f"q{n} " + "p" * 5_000)
+        window.reply(n * 2, f"a{n} " + "r" * 5_000)
+    kept = window.recent()
+    assert [e.prompt.split()[0] for e in kept] == [f"q{n}" for n in range(1, 1_201)]
+    assert all(len(e.reply) > 5_000 for e in kept)
 
 
-def test_exchanges_are_kept_whole_until_the_budget_is_reached() -> None:
-    window = _window(100_000)
-    window.prompt(1, "p" * 9_000)
-    window.reply(2, "r" * 9_000)
-    (kept,) = window.recent()
-    assert (len(kept.prompt), len(kept.reply)) == (9_000, 9_000)
+def test_thousands_of_replies_to_one_prompt_leave_the_newest_as_its_reply() -> None:
+    window = HookExchanges()
+    window.prompt(1, "run it")
+    for n in range(2, 2_002):
+        window.reply(n, f"stop {n}")
+    assert window.recent() == (Exchange("run it", "stop 2001"),)
 
 
 def test_an_exchange_carries_the_sequence_of_its_prompt() -> None:
@@ -84,19 +84,6 @@ def test_a_repeated_prompt_sequence_changes_nothing() -> None:
     window.prompt(1, "first")
     window.prompt(1, "different")
     assert window.recent() == (Exchange("first", ""),)
-
-
-def test_the_store_is_bounded_in_memory_whatever_arrives() -> None:
-    window = _window(400)
-    for n in range(1, 3_000):
-        window.prompt(n, "q" * 10)
-        window.reply(n + 10_000, "r" * 10)
-    assert sum(len(e.prompt) + len(e.reply) for e in window.recent()) <= 400
-
-
-def test_a_negative_budget_is_refused() -> None:
-    with pytest.raises(ValueError, match="must not be negative"):
-        HookExchanges(-1)
 
 
 def test_a_slash_commands_reply_does_not_replace_the_reply_before_it() -> None:
@@ -161,13 +148,3 @@ def test_a_commands_reply_arriving_before_the_command_is_discarded() -> None:
     window.prompt(7, "p3")
     window.reply(8, "r3")
     assert window.recent()[-1] == Exchange("p3", "r3")
-
-
-def test_the_window_counts_the_prompts_it_aged_out() -> None:
-    window = _window(30)
-    assert window.dropped == 0
-    for n in (1, 3, 5):
-        window.prompt(n, "p" * 20)
-        window.reply(n + 1, "r" * 5)
-    assert window.dropped == 2
-    assert len(window.recent()) == 1

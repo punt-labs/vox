@@ -95,28 +95,3 @@ def test_a_restored_session_starts_with_no_exchanges() -> None:
     _turn(store, 1, "q", "r")
     store.restore("s", store.checkpoint("s"))
     assert store.exchanges("s") == ()
-
-
-def test_a_session_that_never_lost_a_turn_reports_nothing_lost() -> None:
-    store = HookContextStore()
-    _turn(store, 1, "q", "r")
-    assert store.earlier_lost("s") == ""
-    assert store.earlier_lost("never-seen") == ""
-
-
-def test_a_restored_session_reports_that_the_daemon_restarted() -> None:
-    store = HookContextStore()
-    _turn(store, 1, "q", "r")
-    checkpoint = store.checkpoint("s")
-    store.restore("s", checkpoint)
-    assert "restarted" in store.earlier_lost("s")
-
-
-def test_a_session_that_aged_turns_out_reports_the_trim() -> None:
-    from punt_vox.voxd.hook_session_context import SessionContext
-
-    context = SessionContext()
-    for n in range(1, 80):  # Each message is clipped to 36,800 characters.
-        context.ingest(n * 2 - 1, "UserPromptSubmit", {"prompt": "p" * 40_000})
-        context.ingest(n * 2, "Stop", {"last_assistant_message": "r" * 40_000})
-    assert "memory" in context.earlier_lost()

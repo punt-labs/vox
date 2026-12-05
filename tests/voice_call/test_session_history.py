@@ -219,19 +219,6 @@ async def test_the_matched_count_comes_from_the_cleaned_pool() -> None:
     assert _positions(result) == [3]
 
 
-async def test_history_says_when_earlier_turns_were_lost() -> None:
-    sessions = FakeSessions(a=snapshot()).said("a", *_turns(2))
-    sessions.lost("a", "the daemon restarted")
-    result = await _run(SessionHistory(sessions, "a"))
-    assert result["earlier_turns_lost"] is True
-    assert result["earlier_turns_lost_reason"] == "the daemon restarted"
-
-
-async def test_history_with_nothing_lost_has_no_lost_field() -> None:
-    result = await _run(_history(_turns(2)))
-    assert "earlier_turns_lost" not in result
-
-
 async def test_a_session_the_daemon_no_longer_holds_is_an_error_not_an_empty_page() -> (
     None
 ):

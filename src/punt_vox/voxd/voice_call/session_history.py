@@ -31,10 +31,6 @@ class ExchangeSource(Protocol):
         """Return the session's exchanges; none for a session never seen."""
         ...
 
-    def earlier_lost(self, session: str) -> str:
-        """Return why the session's oldest turns are gone; empty when none are."""
-        ...
-
 
 @final
 class _NoExchanges:
@@ -46,11 +42,6 @@ class _NoExchanges:
         """Return nothing: there is no store."""
         del session
         return ()
-
-    def earlier_lost(self, session: str) -> str:
-        """Return nothing: there is no store."""
-        del session
-        return ""
 
 
 @final
@@ -117,13 +108,6 @@ class SessionHistory:
             raise ValueError(_GONE)
         return kept
 
-    def _lost(self) -> dict[str, object]:
-        """Return the fields that say the oldest turns are gone, when they are."""
-        reason = self._sessions.earlier_lost(self._session)
-        if not reason:
-            return {}
-        return {"earlier_turns_lost": True, "earlier_turns_lost_reason": reason}
-
     @staticmethod
     def _limit(value: object) -> int:
         if isinstance(value, bool) or not isinstance(value, int):
@@ -169,7 +153,6 @@ class SessionHistory:
         }
         if searched:
             result["matched"] = len(pool)
-        result.update(self._lost())
         if withheld := screen.withheld:
             result["withheld"] = withheld
         return result

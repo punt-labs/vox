@@ -15,20 +15,18 @@ __all__ = ["HookTurns"]
 class HookTurns:
     """Fold prompts and replies, each ordered by sender sequence, not arrival."""
 
-    __slots__ = ("_assistant", "_exchanges", "_goal", "_prompt_seq", "_restored")
+    __slots__ = ("_assistant", "_exchanges", "_goal", "_prompt_seq")
     _assistant: tuple[int, str]
     _exchanges: HookExchanges
     _goal: tuple[int, str]
-    _restored: bool  # The durable fields came from a checkpoint; exchanges did not.
     _prompt_seq: int  # Newest prompt of any text; an empty one still ends a tool.
 
     def __new__(cls) -> Self:
-        """Start with no turns; the exchanges are bounded by memory, not by count."""
+        """Start with no turns."""
         self = super().__new__(cls)
         self._assistant = (0, "")
         self._exchanges = HookExchanges()
         self._goal = (0, "")
-        self._restored = False
         self._prompt_seq = 0
         return self
 
@@ -54,18 +52,6 @@ class HookTurns:
     ) -> None:
         """Restore the durable fields; the exchanges are never persisted."""
         self._assistant, self._goal, self._prompt_seq = result, goal, prompt_seq
-        self._restored = True
-
-    def earlier_lost(self) -> str:
-        """Return why the oldest turns are not held, or nothing when all are."""
-        if self._restored:
-            return "the daemon restarted, and turns before then are not held"
-        if self._exchanges.dropped:
-            return (
-                f"the {self._exchanges.dropped} oldest turns were dropped to "
-                "bound the daemon's memory"
-            )
-        return ""
 
     @property
     def goal(self) -> tuple[int, str]:
