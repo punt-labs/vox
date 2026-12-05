@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import pytest
 
 from punt_vox.voxd.hook_prompt_text import PromptText
@@ -23,7 +25,6 @@ _TERMINAL = "\n".join(f"jfreeman@keble vox % step {n}\nout {n}" for n in range(8
         ("[Pasted text #1 +42 lines]", ""),
         (_TERMINAL, ""),
         ("why does this fail?\n\n" + _TERMINAL, "why does this fail?"),
-        ("1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13", ""),
         ("", ""),
     ],
 )
@@ -62,3 +63,48 @@ def test_a_slash_command_is_a_command_and_has_no_goal_words() -> None:
 @pytest.mark.parametrize("raw", [None, 7, ["a"]])
 def test_a_prompt_that_is_not_text_has_no_words(raw: object) -> None:
     assert PromptText(raw).words == ""
+
+
+_STEPS = "\n".join(f"{n}. do step {n} of the migration" for n in range(1, 16))
+_LEAD = "Please migrate the importer.\nKeep the old API.\nNo new deps.\nTests first."
+
+
+def test_a_typed_numbered_spec_with_no_blank_line_keeps_its_first_lines() -> None:
+    spec = "\n".join(f"{n}. requirement {n}" for n in range(1, 15))
+    prompt = PromptText(spec)
+    assert prompt.words == "1. requirement 1\n2. requirement 2\n3. requirement 3"
+    assert not prompt.has_paste
+
+
+def test_a_four_line_lead_before_fifteen_typed_steps_is_not_lost() -> None:
+    prompt = PromptText(f"{_LEAD}\n\n{_STEPS}")
+    assert prompt.words.startswith("Please migrate the importer.")
+    assert prompt.words.count("\n") == 2
+    assert "step 5" not in prompt.words
+
+
+def test_a_terminal_session_pasted_without_tags_is_still_no_goal() -> None:
+    assert PromptText(_TERMINAL).words == ""
+    assert PromptText(_TERMINAL).has_paste
+
+
+def test_a_typed_lead_before_an_untagged_terminal_paste_is_the_goal() -> None:
+    assert PromptText("fix this\n\n" + _TERMINAL).words == "fix this"
+
+
+def test_the_heuristic_logs_line_counts_never_the_text(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.INFO):
+        PromptText(_STEPS)
+    (record,) = [r for r in caplog.records if r.name.endswith("hook_prompt_text")]
+    assert "kept 3 of 15 lines" in record.getMessage()
+    assert "migration" not in caplog.text
+
+
+def test_a_tag_alone_removing_text_is_not_logged_as_the_heuristic(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.INFO):
+        PromptText("why? <pasted_content id=1>x</pasted_content>")
+    assert caplog.records == []

@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Final, Self, final
 
 from punt_vox.voxd.hook_slash_command import SlashCommand
 
 __all__ = ["PromptText"]
+
+logger = logging.getLogger(__name__)
 
 _CLOSED_PASTE: Final = re.compile(r"<pasted_content\b[^>]*>.*?</pasted_content>", re.S)
 _OPEN_PASTE: Final = re.compile(r"<pasted_content\b[^>]*>.*", re.S)
@@ -71,15 +74,39 @@ class PromptText:
             text, count = shape.subn(" ", text)
             has_paste = has_paste or count > 0
         text = _SPACES.sub(" ", text).strip()
-        if sum(1 for line in text.splitlines() if line.strip()) > _PASTE_LINES:
-            return PromptText._lead(text), True
+        if len(PromptText._lines(text)) > _PASTE_LINES:
+            words, long_paste = PromptText._long(text)
+            return words, has_paste or long_paste
         return text, has_paste
+
+    @staticmethod
+    def _long(text: str) -> tuple[str, bool]:
+        """Split an untagged prompt of many lines into its words and a paste flag.
+
+        With a terminal prompt in it the prompt is taken for a pasted session and
+        only a short lead paragraph counts. Without one it is typed text, so a
+        lead that is too long falls back to its first lines rather than leaving
+        the previous goal in place.
+        """
+        lines = PromptText._lines(text)
+        is_terminal = _TERMINAL_LINE.search(text) is not None
+        lead = PromptText._lead(text)
+        words = lead or ("" if is_terminal else "\n".join(lines[:_LEAD_LINES]))
+        logger.info(
+            "Prompt text: the paste heuristic kept %d of %d lines",
+            len(PromptText._lines(words)),
+            len(lines),
+        )
+        return words, is_terminal or bool(lead)
+
+    @staticmethod
+    def _lines(text: str) -> list[str]:
+        return [line for line in text.splitlines() if line.strip()]
 
     @staticmethod
     def _lead(text: str) -> str:
         """Return the short paragraph before the first blank line, if it is words."""
         lead = text.split("\n\n", 1)[0] if "\n\n" in text else ""
-        lines = [line for line in lead.splitlines() if line.strip()]
-        if len(lines) > _LEAD_LINES or _TERMINAL_LINE.search(lead):
+        if len(PromptText._lines(lead)) > _LEAD_LINES or _TERMINAL_LINE.search(lead):
             return ""
         return lead.strip()

@@ -81,3 +81,18 @@ def test_a_long_untagged_terminal_paste_is_not_the_goal() -> None:
         _prompt(2, "\n".join(f"jfreeman@keble vox % cmd {n}" for n in range(20)))
     )
     assert store.snapshot("s")["goal"] == "fix the importer"
+
+
+def test_a_long_typed_prompt_replaces_the_previous_goal() -> None:
+    store = HookContextStore()
+    store.ingest(_prompt(1, "fix the importer"))
+    steps = "\n".join(f"{n}. do step {n} of the migration" for n in range(1, 16))
+    store.ingest(
+        _prompt(
+            2,
+            f"Migrate the importer.\nKeep the API.\nNo deps.\nTests first.\n\n{steps}",
+        )
+    )
+    goal = store.snapshot("s")["goal"]
+    assert goal is not None
+    assert goal.startswith("Migrate the importer.")
