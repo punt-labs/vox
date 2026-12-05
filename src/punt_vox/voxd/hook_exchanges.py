@@ -1,16 +1,35 @@
-"""A bounded window of a session's last exchanges, ordered by sender sequence."""
+"""A session's exchanges, ordered by sender sequence and bounded by memory."""
 
 from __future__ import annotations
 
 from bisect import bisect_left
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Final, Self, final
 
-__all__ = ["DEFAULT_EXCHANGES", "MAX_EXCHANGES", "Exchange", "HookExchanges"]
+__all__ = [
+    "AVERAGE_EXCHANGE_CHARS",
+    "EXCHANGE_CHARS",
+    "KEPT_EXCHANGES",
+    "MESSAGE_CHARS",
+    "Exchange",
+    "HookExchanges",
+]
 
-DEFAULT_EXCHANGES: Final = 10  # What a call is given when the setting is absent.
-MAX_EXCHANGES: Final = 100
-_REPLIES_PER_EXCHANGE: Final = 4  # A turn can Stop more than once; keep the newest.
+# The bounds below are memory bounds, not a choice about what a call may know.
+# One real session had over 100 prompts totalling about 460,000 characters, so
+# a prompt averages 4,600 characters; a reply is assumed to be the same size (it
+# was not measured), which makes an exchange about 9,200 characters. The store
+# keeps five times the largest session seen, so a long session is held whole.
+# At 64 retained sessions that is under 300 MB in the worst case, and a few MB
+# for the one or two sessions a person actually has open.
+AVERAGE_EXCHANGE_CHARS: Final = 2 * 4_600
+KEPT_EXCHANGES: Final = 500
+EXCHANGE_CHARS: Final = KEPT_EXCHANGES * AVERAGE_EXCHANGE_CHARS
+# One message larger than four average exchanges is a runaway (a pasted log), and
+# is clipped; every other message is kept whole.
+MESSAGE_CHARS: Final = 4 * AVERAGE_EXCHANGE_CHARS
+_REPLIES_PER_PROMPT: Final = 4  # A turn can Stop more than once; keep the newest.
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,62 +38,62 @@ class Exchange:
 
     prompt: str
     reply: str  # Empty while the session has not answered yet.
+    # The prompt's sender sequence: a stable position that survives older
+    # exchanges aging out. It is not part of what makes two exchanges equal.
+    sequence: int = field(default=0, compare=False)
 
 
 @final
 class HookExchanges:
-    """Keep the last ``limit`` exchanges of one session, in memory only.
+    """Keep one session's exchanges whole, oldest ones aging out past a budget.
 
     A prompt and a reply arrive as separate hook events, possibly out of order,
     so each is stored under its sender sequence and paired when read: a reply
-    belongs to the newest prompt before it.
+    belongs to the newest prompt or command before it.
     """
 
-    __slots__ = ("_commands", "_limit", "_prompts", "_replies")
-    _commands: set[int]
-    _limit: int
+    __slots__ = ("_budget", "_commands", "_prompts", "_replies")
+    _budget: int
+    _commands: dict[int, None]
     _prompts: dict[int, str]
     _replies: dict[int, str]
 
-    def __new__(cls, limit: int = DEFAULT_EXCHANGES) -> Self:
-        """Bound the window at ``limit`` exchanges.
+    def __new__(cls, budget: int = EXCHANGE_CHARS) -> Self:
+        """Hold at most ``budget`` characters of prompts and replies.
 
         Raises:
-            ValueError: When ``limit`` is outside 0 to ``MAX_EXCHANGES``.
+            ValueError: When ``budget`` is negative.
         """
-        if not 0 <= limit <= MAX_EXCHANGES:
-            raise ValueError(f"exchange limit must be between 0 and {MAX_EXCHANGES}")
+        if budget < 0:
+            raise ValueError(f"exchange budget must not be negative, not {budget}")
         self = super().__new__(cls)
-        self._limit = limit
-        self._commands = set()
+        self._budget = budget
+        self._commands = {}
         self._prompts = {}
         self._replies = {}
         return self
 
     def prompt(self, sequence: int, text: str) -> None:
         """Record a submitted prompt; the first one seen for a sequence stands."""
-        if self._limit:
-            self._prompts.setdefault(sequence, text)
-            self._trim()
+        self._prompts.setdefault(sequence, text)
+        self._trim()
 
     def command(self, sequence: int) -> None:
         """Record a slash command: it is no exchange, but its reply is not another's."""
-        if self._limit:
-            self._commands.add(sequence)
-            self._trim()
+        self._commands[sequence] = None
+        self._trim()
 
     def reply(self, sequence: int, text: str) -> None:
         """Record an assistant reply to be paired with the prompt before it."""
-        if self._limit:
-            self._replies[sequence] = text
-            self._trim()
+        self._replies[sequence] = text
+        self._trim()
 
     def recent(self) -> tuple[Exchange, ...]:
         """Return the retained exchanges, oldest first."""
         order = sorted(self._prompts.keys() | self._commands)
         answers = self._answers(order)
         return tuple(
-            Exchange(self._prompts[s], answers.get(s, ""))
+            Exchange(self._prompts[s], answers.get(s, ""), s)
             for s in order
             if s in self._prompts
         )
@@ -88,18 +107,25 @@ class HookExchanges:
                 answers[order[at]] = self._replies[sequence]
         return answers
 
+    def _chars(self) -> int:
+        return sum(map(len, self._prompts.values())) + sum(
+            map(len, self._replies.values())
+        )
+
     def _trim(self) -> None:
-        while len(self._prompts) > self._limit:
+        while self._prompts and self._chars() > self._budget:
             del self._prompts[min(self._prompts)]
-        if self._prompts:
-            self._forget_before(min(self._prompts))
-        room = self._limit * _REPLIES_PER_EXCHANGE
-        while len(self._replies) > room:
-            del self._replies[min(self._replies)]
-        while len(self._commands) > room:
-            self._commands.remove(min(self._commands))
+        self._forget_before(min(self._prompts, default=0))
+        room = _REPLIES_PER_PROMPT * (len(self._prompts) + 1)
+        self._replies = self._newest(self._replies, room)
+        self._commands = dict.fromkeys(self._newest(self._commands, room))
+
+    @staticmethod
+    def _newest[T](kept: Mapping[int, T], room: int) -> dict[int, T]:
+        """Return the ``room`` entries of ``kept`` with the highest sequences."""
+        return {s: kept[s] for s in sorted(kept)[-room:]}
 
     def _forget_before(self, oldest: int) -> None:
         """Drop the replies and commands older than the oldest retained prompt."""
         self._replies = {s: t for s, t in self._replies.items() if s >= oldest}
-        self._commands = {s for s in self._commands if s > oldest}
+        self._commands = {s: None for s in self._commands if s > oldest}

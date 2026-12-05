@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Self, final
 
 from punt_vox.voxd.hook_context_projection import HookText
-from punt_vox.voxd.hook_exchanges import DEFAULT_EXCHANGES, Exchange, HookExchanges
+from punt_vox.voxd.hook_exchanges import MESSAGE_CHARS, Exchange, HookExchanges
 from punt_vox.voxd.hook_prompt_text import PromptText
 
 __all__ = ["HookTurns"]
@@ -21,11 +21,11 @@ class HookTurns:
     _goal: tuple[int, str]
     _prompt_seq: int  # Newest prompt of any text; an empty one still ends a tool.
 
-    def __new__(cls, exchanges: int = DEFAULT_EXCHANGES) -> Self:
-        """Start with no turns; the window keeps the last ``exchanges`` pairs."""
+    def __new__(cls) -> Self:
+        """Start with no turns; the exchanges are bounded by memory, not by count."""
         self = super().__new__(cls)
         self._assistant = (0, "")
-        self._exchanges = HookExchanges(exchanges)
+        self._exchanges = HookExchanges()
         self._goal = (0, "")
         self._prompt_seq = 0
         return self
@@ -38,13 +38,15 @@ class HookTurns:
             self._exchanges.command(sequence)
             return
         self._goal = self._newest(self._goal, sequence, HookText.clip(prompt.words))
-        self._exchanges.prompt(sequence, HookText.clip(prompt.spoken()))
+        self._exchanges.prompt(
+            sequence, HookText.clip(prompt.spoken(), limit=MESSAGE_CHARS)
+        )
 
     def stop(self, sequence: int, raw: object) -> None:
         """Fold the assistant's reply that ended a turn."""
         text = HookText.clip(raw)
         self._assistant = self._newest(self._assistant, sequence, text)
-        if text:
+        if text := HookText.clip(raw, limit=MESSAGE_CHARS):
             self._exchanges.reply(sequence, text)
 
     def restore(

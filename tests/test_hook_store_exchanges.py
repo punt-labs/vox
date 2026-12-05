@@ -34,18 +34,18 @@ def test_the_store_pairs_each_prompt_with_the_reply_after_it() -> None:
     )
 
 
-def test_the_window_is_the_limit_the_store_was_given() -> None:
-    store = HookContextStore(exchanges=2)
-    for n in range(1, 6):
-        _turn(store, n, f"q{n}", f"r{n}")
-    assert [e.prompt for e in store.exchanges("s")] == ["q4", "q5"]
-
-
-def test_the_default_window_is_ten() -> None:
+def test_a_long_session_is_held_whole_with_no_count_limit() -> None:
     store = HookContextStore()
-    for n in range(1, 16):
+    for n in range(1, 301):
         _turn(store, n, f"q{n}", f"r{n}")
-    assert [e.prompt for e in store.exchanges("s")] == [f"q{n}" for n in range(6, 16)]
+    assert [e.prompt for e in store.exchanges("s")] == [f"q{n}" for n in range(1, 301)]
+
+
+def test_a_long_prompt_and_reply_are_kept_whole_not_clipped_to_a_snapshot_cap() -> None:
+    store = HookContextStore()
+    _turn(store, 1, "p" * 4_600, "r" * 4_600)
+    (kept,) = store.exchanges("s")
+    assert (len(kept.prompt), len(kept.reply)) == (4_600, 4_600)
 
 
 def test_sessions_keep_their_own_windows() -> None:

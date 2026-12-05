@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from punt_vox.voxd.hook_exchanges import Exchange
+from punt_vox.voxd.hook_exchanges import MESSAGE_CHARS, Exchange
 from punt_vox.voxd.hook_turns import HookTurns
 
 
@@ -42,11 +42,13 @@ def test_restore_sets_the_durable_fields_and_leaves_the_exchanges_alone() -> Non
     assert turns.exchanges() == (Exchange("q", ""),)
 
 
-def test_the_window_follows_the_limit_given() -> None:
-    turns = HookTurns(1)
-    turns.prompt(1, "a")
-    turns.prompt(3, "b")
-    assert turns.exchanges() == (Exchange("b", ""),)
+def test_a_runaway_message_is_clipped_and_an_ordinary_one_is_kept_whole() -> None:
+    turns = HookTurns()
+    turns.prompt(1, "p" * 5_000)
+    turns.stop(2, "r" * (MESSAGE_CHARS + 500))
+    (kept,) = turns.exchanges()
+    assert len(kept.prompt) == 5_000
+    assert len(kept.reply) == MESSAGE_CHARS + len("...")
 
 
 def test_a_commands_reply_leaves_the_reply_to_the_prompt_before_it() -> None:

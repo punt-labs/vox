@@ -47,7 +47,6 @@ DURABLE_KEYS: frozenset[str] = frozenset({"worker_repos"})
 # committed team defaults remain honored (tool-enable-disable.md § 2.13).
 PERSONAL_KEYS: frozenset[str] = frozenset(
     {
-        "call_exchanges",
         "model",
         "notify",
         "provider",

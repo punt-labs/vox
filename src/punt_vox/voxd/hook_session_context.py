@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.voxd.hook_context_projection import HOOK_TOOL_EVENTS
 from punt_vox.voxd.hook_decisions import HookDecisions
-from punt_vox.voxd.hook_exchanges import DEFAULT_EXCHANGES, Exchange
+from punt_vox.voxd.hook_exchanges import Exchange
 from punt_vox.voxd.hook_gaps import HookGaps
 from punt_vox.voxd.hook_input_history import HookInputHistory
 from punt_vox.voxd.hook_snapshot import CheckpointOrdering
@@ -38,11 +38,8 @@ class SessionContext:
     _tools: HookToolHistory
     _turns: HookTurns
 
-    def __new__(cls, exchanges: int = DEFAULT_EXCHANGES) -> Self:
-        """Create a new view for a session with at least one live event.
-
-        ``exchanges`` bounds the window of recent prompt and reply pairs.
-        """
+    def __new__(cls) -> Self:
+        """Create a new view for a session with at least one live event."""
         self = super().__new__(cls)
         self._decisions = HookDecisions()
         self._gaps = HookGaps()
@@ -50,7 +47,7 @@ class SessionContext:
         self._last_event_at = 0.0
         self._started = False
         self._tools = HookToolHistory()
-        self._turns = HookTurns(exchanges)
+        self._turns = HookTurns()
         return self
 
     def ingest(

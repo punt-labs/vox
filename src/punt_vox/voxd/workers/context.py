@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, final
 
 from punt_vox.voxd.hook_context_handlers import HookContextHandlers
 from punt_vox.voxd.hook_context_store import HookContextStore
-from punt_vox.voxd.hook_exchange_setting import ExchangeSetting
 from punt_vox.voxd.voice_call.call_services import CallServices
 from punt_vox.voxd.voice_call.handlers import CallHandlers
 from punt_vox.voxd.voice_call.progress import ProgressEvents
@@ -44,7 +43,7 @@ class WorkerContext:
         hold_music: Callable[[], AbstractContextManager[None]] = nullcontext,
     ) -> dict[str, MessageHandler]:
         """Wire ingestion, workers and calls with one store and one worker actor."""
-        store = HookContextStore(exchanges=ExchangeSetting.global_window())
+        store = HookContextStore()
         policy = WorkerSubsystem.policy()
         # The allowlist needs only the policy, so it stays live when the
         # worker actor fails to recover: an operator can still fix the policy.

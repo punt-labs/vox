@@ -1237,7 +1237,7 @@
     "avg_params": 1.25,
     "max_complexity": 9.0,
     "avg_complexity": 3.35,
-    "module_size": 262.0,
+    "module_size": 261.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4939,24 +4939,21 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/hook_context_projection.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.29,
+    "avg_params": 1.43,
     "max_complexity": 8.0,
     "avg_complexity": 3.71,
-    "module_size": 114.0,
-    "classes_per_module": 2.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 110.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/hook_context_store.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.42,
+    "avg_params": 1.33,
     "max_complexity": 4.0,
     "avg_complexity": 2.0,
-    "module_size": 76.0,
+    "module_size": 72.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5000,22 +4997,12 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
-  "src/punt_vox/voxd/hook_exchange_setting.py": {
-    "encapsulation_ratio": 1.0,
-    "avg_params": 0.5,
-    "max_complexity": 4.0,
-    "avg_complexity": 2.5,
-    "module_size": 32.0,
-    "init_violations": 0.0,
-    "public_attr_violations": 0.0,
-    "future_annotations": 1.0
-  },
   "src/punt_vox/voxd/hook_exchanges.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
     "max_complexity": 5.0,
-    "avg_complexity": 3.0,
-    "module_size": 68.0,
+    "avg_complexity": 2.2,
+    "module_size": 80.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5071,7 +5058,7 @@
   },
   "src/punt_vox/voxd/hook_session_context.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.25,
+    "avg_params": 1.17,
     "max_complexity": 7.0,
     "avg_complexity": 2.17,
     "module_size": 128.0,
@@ -5143,10 +5130,10 @@
   },
   "src/punt_vox/voxd/hook_turns.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.22,
+    "avg_params": 1.11,
     "max_complexity": 3.0,
     "avg_complexity": 1.44,
-    "module_size": 51.0,
+    "module_size": 53.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -8521,7 +8508,7 @@
     "avg_params": 2.0,
     "max_complexity": 3.0,
     "avg_complexity": 1.67,
-    "module_size": 64.0,
+    "module_size": 63.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
