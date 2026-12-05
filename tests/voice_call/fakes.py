@@ -12,6 +12,7 @@ from punt_vox.voxd.pcm_output import OutputDeviceLostError
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
+    from punt_vox.voxd.hook_exchanges import Exchange
     from punt_vox.voxd.hook_snapshot import HookContextSnapshot
     from punt_vox.voxd.workers.steering_types import DecisionChoice, SteerReceipt
     from punt_vox.voxd.workers.types import WorkerPayload
@@ -158,6 +159,15 @@ class FakeSessions:
 
     def __init__(self, **snapshots: HookContextSnapshot) -> None:
         self._snapshots = snapshots
+        self._exchanges: dict[str, tuple[Exchange, ...]] = {}
+
+    def said(self, session: str, *turns: Exchange) -> FakeSessions:
+        """Give *session* these recent exchanges, oldest first."""
+        self._exchanges[session] = turns
+        return self
+
+    def exchanges(self, session: str) -> tuple[Exchange, ...]:
+        return self._exchanges.get(session, ())
 
     def snapshot(self, session: str) -> HookContextSnapshot:
         if session not in self._snapshots:

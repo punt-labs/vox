@@ -20,6 +20,7 @@ _TERMINAL_LINE: Final = re.compile(r"^\S+@\S+ \S+ [%$#]", re.M)
 # person's own.
 _PASTE_LINES: Final = 12
 _LEAD_LINES: Final = 3
+_PASTE_NOTE: Final = "[pasted text omitted]"
 
 
 @final
@@ -51,6 +52,12 @@ class PromptText:
     def has_paste(self) -> bool:
         """Return whether the prompt held pasted content."""
         return self._has_paste
+
+    def spoken(self) -> str:
+        """Return the words with a note where a paste was, for the agent to read."""
+        if not self._has_paste:
+            return self._words
+        return f"{self._words} {_PASTE_NOTE}".strip()
 
     @property
     def is_command(self) -> bool:

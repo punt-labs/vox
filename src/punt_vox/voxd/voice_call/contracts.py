@@ -7,11 +7,17 @@ from typing import TYPE_CHECKING, Protocol
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
+    from punt_vox.voxd.hook_exchanges import Exchange
     from punt_vox.voxd.hook_snapshot import HookContextSnapshot
     from punt_vox.voxd.workers.steering_types import DecisionChoice, SteerReceipt
     from punt_vox.voxd.workers.types import WorkerPayload
 
-__all__ = ["CallInput", "ProjectAllowlist", "SessionSnapshots", "WorkerControl"]
+__all__ = [
+    "CallInput",
+    "ProjectAllowlist",
+    "SessionSnapshots",
+    "WorkerControl",
+]
 
 
 class WorkerControl(Protocol):
@@ -61,6 +67,10 @@ class SessionSnapshots(Protocol):
         Raises:
             LookupError: When the daemon holds no context for the session.
         """
+        ...
+
+    def exchanges(self, session: str) -> tuple[Exchange, ...]:
+        """Return the session's last prompt and reply pairs, oldest first."""
         ...
 
 

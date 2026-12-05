@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.voxd.hook_context_projection import HOOK_TOOL_EVENTS, HookText
+from punt_vox.voxd.hook_context_projection import HOOK_TOOL_EVENTS
 from punt_vox.voxd.hook_decisions import HookDecisions
+from punt_vox.voxd.hook_exchanges import DEFAULT_EXCHANGES, Exchange
 from punt_vox.voxd.hook_gaps import HookGaps
 from punt_vox.voxd.hook_input_history import HookInputHistory
-from punt_vox.voxd.hook_prompt_text import PromptText
 from punt_vox.voxd.hook_snapshot import CheckpointOrdering
 from punt_vox.voxd.hook_tool_history import HookToolHistory
+from punt_vox.voxd.hook_turns import HookTurns
 
 if TYPE_CHECKING:
     from punt_vox.voxd.hook_snapshot import HookContextSnapshot, WorkerHookCheckpoint
@@ -21,38 +22,35 @@ class SessionContext:
     """Bounded per-session view, ordered by sender sequence rather than arrival."""
 
     __slots__ = (
-        "_assistant",
         "_decisions",
         "_gaps",
-        "_goal",
         "_input",
         "_last_event_at",
-        "_prompt_seq",
         "_started",
         "_tools",
+        "_turns",
     )
     _decisions: HookDecisions
     _input: HookInputHistory
-    _assistant: tuple[int, str]
     _gaps: HookGaps
-    _goal: tuple[int, str]
     _last_event_at: float
-    _prompt_seq: int
     _started: bool
     _tools: HookToolHistory
+    _turns: HookTurns
 
-    def __new__(cls) -> Self:
-        """Create a new view for a session with at least one live event."""
+    def __new__(cls, exchanges: int = DEFAULT_EXCHANGES) -> Self:
+        """Create a new view for a session with at least one live event.
+
+        ``exchanges`` bounds the window of recent prompt and reply pairs.
+        """
         self = super().__new__(cls)
-        self._assistant = (0, "")
         self._decisions = HookDecisions()
         self._gaps = HookGaps()
-        self._goal = (0, "")
         self._input = HookInputHistory()
         self._last_event_at = 0.0
-        self._prompt_seq = 0
         self._started = False
         self._tools = HookToolHistory()
+        self._turns = HookTurns(exchanges)
         return self
 
     def ingest(
@@ -79,20 +77,13 @@ class SessionContext:
             case "SessionStart":
                 self._started = True
             case "UserPromptSubmit":
-                self._prompt(sequence, payload)
+                self._turns.prompt(sequence, payload.get("prompt"))
             case "Stop":
-                text = HookText.clip(payload.get("last_assistant_message"))
-                self._assistant = self._newest(self._assistant, sequence, text)
+                self._turns.stop(sequence, payload.get("last_assistant_message"))
             case _ if event in HOOK_TOOL_EVENTS:
                 self._tools.ingest(sequence, event, payload)
             case _:
                 pass
-
-    def _prompt(self, sequence: int, payload: dict[str, object]) -> None:
-        self._prompt_seq = max(self._prompt_seq, sequence)
-        prompt = PromptText(payload.get("prompt"))
-        if not prompt.is_command:
-            self._goal = self._newest(self._goal, sequence, HookText.clip(prompt.words))
 
     def _worker_event(
         self, sequence: int, event: str, payload: dict[str, object], *, at: float
@@ -103,14 +94,14 @@ class SessionContext:
             self._input.ingest(sequence, payload.get("prompt"))
         self._decisions.ingest(sequence, event, payload)
 
-    @staticmethod
-    def _newest(previous: tuple[int, str], sequence: int, text: str) -> tuple[int, str]:
-        return (sequence, text) if sequence > previous[0] and text else previous
-
     @property
     def decisions(self) -> HookDecisions:
         """Expose decision operations without exposing mutable snapshot fields."""
         return self._decisions
+
+    def exchanges(self) -> tuple[Exchange, ...]:
+        """Return the recent exchanges, oldest first; never persisted."""
+        return self._turns.exchanges()
 
     def last_input(self) -> tuple[int, str]:
         """Input acknowledgement is independent of Stop and turn completion."""
@@ -119,7 +110,7 @@ class SessionContext:
     @property
     def result_sequence(self) -> int:
         """Identify the last nonempty completed turn."""
-        return self._assistant[0]
+        return self._turns.assistant[0]
 
     def checkpoint(self) -> WorkerHookCheckpoint:
         """Retain the sequence identities needed when the live store restarts."""
@@ -127,8 +118,8 @@ class SessionContext:
             **self.snapshot(),
             "result_seq": self.result_sequence,
             "worker_seq": self._decisions.latest,
-            "goal_seq": self._goal[0],
-            "prompt_seq": self._prompt_seq,
+            "goal_seq": self._turns.goal[0],
+            "prompt_seq": self._turns.prompt_seq,
             "tool_history_checkpoint": self._tools.checkpoint(),
         }
 
@@ -136,12 +127,11 @@ class SessionContext:
         """Restore the most recent report and decision before admitting new hooks."""
         CheckpointOrdering.validate(checkpoint)
         self._started = checkpoint["session_started"]
-        self._assistant = (
-            checkpoint["result_seq"],
-            checkpoint["last_assistant_message"] or "",
+        self._turns.restore(
+            (checkpoint["result_seq"], checkpoint["last_assistant_message"] or ""),
+            (checkpoint["goal_seq"], checkpoint["goal"] or ""),
+            checkpoint["prompt_seq"],
         )
-        self._goal = (checkpoint["goal_seq"], checkpoint["goal"] or "")
-        self._prompt_seq = checkpoint["prompt_seq"]
         self._gaps.restore(checkpoint["gaps"])
         self._last_event_at = checkpoint["last_event_at"]
         self._tools.restore(checkpoint["tool_history_checkpoint"])
@@ -160,17 +150,17 @@ class SessionContext:
         files, results = self._tools.files_and_results()
         return {
             "session_started": self._started,
-            "goal": self._goal[1] or None,
+            "goal": self._turns.goal[1] or None,
             "active_files": files,
             "in_flight_tool": self._tools.in_flight(
-                max(self._decisions.prompt_epoch, self._prompt_seq)
+                max(self._decisions.prompt_epoch, self._turns.prompt_seq)
             ),
             "last_results": results,
             "open_failure": self._tools.open_failure(),
-            "last_assistant_message": self._assistant[1] or None,
+            "last_assistant_message": self._turns.assistant[1] or None,
             "gaps": self._gaps.report(),
             "pending_decision": self._decisions.pending(),
             "prompt_epoch": self._decisions.prompt_epoch,
-            "turn_seq": max(self._prompt_seq, self._tools.newest()),
+            "turn_seq": max(self._turns.prompt_seq, self._tools.newest()),
             "last_event_at": self._last_event_at,
         }

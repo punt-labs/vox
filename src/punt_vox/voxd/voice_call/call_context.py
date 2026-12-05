@@ -53,7 +53,7 @@ class CallContext:
         except LookupError as exc:
             logger.info("Call opens fresh: %s", exc)
             return cls("fresh:no-context", None, session)
-        block = SessionBlock.from_snapshot(snapshot)
+        block = SessionBlock.from_snapshot(snapshot, sessions.exchanges(session))
         held = (
             f"goal {_yes(snapshot['goal'])}, "
             f"decision {_yes(snapshot['pending_decision'])}, "

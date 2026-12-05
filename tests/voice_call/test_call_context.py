@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from punt_vox.voxd.hook_exchanges import Exchange
 from punt_vox.voxd.voice_call.call_context import CallContext
 
 from .fakes import FakeSessions, snapshot
@@ -117,9 +118,25 @@ class TestLookup:
             def snapshot(self, session: str) -> HookContextSnapshot:
                 raise ValueError("the store is broken")
 
+            def exchanges(self, session: str) -> tuple[Exchange, ...]:
+                return ()
+
         with pytest.raises(ValueError, match="the store is broken"):
             CallContext.for_request({"session_id": "abc"}, Broken())
 
     def test_the_longest_valid_session_id_is_accepted(self) -> None:
         key = "x" * 256
         assert _context({"session_id": key}, **{key: snapshot()}).mode == "session"
+
+
+class TestExchanges:
+    def test_the_sessions_exchanges_reach_its_block(self) -> None:
+        sessions = FakeSessions(a=snapshot()).said("a", Exchange("fix it", "Done."))
+        context = CallContext.for_request({"session_id": "a"}, sessions)
+        assert context.block is not None
+        assert "Done." in context.block.render()
+
+    def test_a_session_with_no_exchanges_has_a_block_without_them(self) -> None:
+        context = _context({"session_id": "a"}, a=snapshot())
+        assert context.block is not None
+        assert "recent_exchanges" not in context.block.render().splitlines()[-1]

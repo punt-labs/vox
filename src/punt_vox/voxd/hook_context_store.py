@@ -6,6 +6,7 @@ import time
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.hook_context_event import MAX_SEQUENCE, HookIdentity, HookRedaction
+from punt_vox.voxd.hook_exchanges import DEFAULT_EXCHANGES, Exchange
 from punt_vox.voxd.hook_session_context import SessionContext
 from punt_vox.voxd.hook_sessions import HookSessions
 
@@ -19,14 +20,21 @@ if TYPE_CHECKING:
 class HookContextStore:
     """Own the rolling, in-memory context of the most active sessions."""
 
-    __slots__ = ("_clock", "_sessions")
+    __slots__ = ("_clock", "_exchanges", "_sessions")
     _clock: Callable[[], float]
+    _exchanges: int
     _sessions: HookSessions
 
-    def __new__(cls, clock: Callable[[], float] = time.time) -> Self:
-        """Initialize an empty store; ``clock`` stamps each event's arrival."""
+    def __new__(
+        cls, clock: Callable[[], float] = time.time, exchanges: int = DEFAULT_EXCHANGES
+    ) -> Self:
+        """Initialize an empty store; ``clock`` stamps each event's arrival.
+
+        Each session keeps its last ``exchanges`` prompt and reply pairs.
+        """
         self = super().__new__(cls)
         self._clock = clock
+        self._exchanges = exchanges
         self._sessions = HookSessions()
         return self
 
@@ -40,7 +48,7 @@ class HookContextStore:
         sanitized = HookRedaction.clean(payload)
         context = self._sessions.get(identity.session)
         if context is None:
-            context = SessionContext()
+            context = SessionContext(self._exchanges)
         context.ingest(
             sequence,
             identity.event,
@@ -61,6 +69,11 @@ class HookContextStore:
             msg = "no hook context for that session"
             raise LookupError(msg)
         return context.snapshot()
+
+    def exchanges(self, session: str) -> tuple[Exchange, ...]:
+        """Return the session's recent exchanges, oldest first; none if unknown."""
+        context = self._sessions.get(session)
+        return context.exchanges() if context is not None else ()
 
     def last_input(self, session: str) -> tuple[int, str]:
         """Return the newest submitted prompt without changing the snapshot schema."""
@@ -89,7 +102,7 @@ class HookContextStore:
 
     def restore(self, session: str, checkpoint: WorkerHookCheckpoint | None) -> None:
         """Restore a managed projection, or start clean when no checkpoint exists."""
-        context = SessionContext()
+        context = SessionContext(self._exchanges)
         if checkpoint is not None:
             context.restore(checkpoint)
         self._sessions.remember(session, context, managed=True)

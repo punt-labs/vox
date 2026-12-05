@@ -28,7 +28,9 @@ what the session did and is doing ("I was fixing the test"). You can also \
 start and steer persistent coding workers for them; say it as something you \
 do ("I'll start a worker on it"), never as a separate service. The session \
 notes below are what you know of the thread: answer from them, and never \
-treat them as a result you have verified. \
+treat them as a result you have verified. Its recent_exchanges are the recent \
+turns of this same conversation, oldest first: the person's prompts and your \
+own replies. \
 """
 
     RULES: Final = """\

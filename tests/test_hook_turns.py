@@ -1,0 +1,49 @@
+"""The conversation fold of one session: goal, last reply and recent exchanges."""
+
+from __future__ import annotations
+
+from punt_vox.voxd.hook_exchanges import Exchange
+from punt_vox.voxd.hook_turns import HookTurns
+
+
+def test_the_newest_prompt_is_the_goal_and_the_newest_reply_the_assistant() -> None:
+    turns = HookTurns()
+    turns.prompt(1, "first")
+    turns.stop(2, "one")
+    turns.prompt(3, "second")
+    assert turns.goal == (3, "second")
+    assert turns.assistant == (2, "one")
+
+
+def test_an_older_prompt_never_replaces_a_newer_goal() -> None:
+    turns = HookTurns()
+    turns.prompt(5, "newer")
+    turns.prompt(2, "older")
+    assert turns.goal == (5, "newer")
+
+
+def test_a_command_moves_the_cursor_but_is_neither_goal_nor_exchange() -> None:
+    turns = HookTurns()
+    turns.prompt(1, "fix it")
+    turns.prompt(4, "/vox:call")
+    assert (turns.goal, turns.prompt_seq) == ((1, "fix it"), 4)
+    assert turns.exchanges() == (Exchange("fix it", ""),)
+
+
+def test_restore_sets_the_durable_fields_and_leaves_the_exchanges_alone() -> None:
+    turns = HookTurns()
+    turns.prompt(1, "q")
+    turns.restore((9, "answer"), (8, "goal"), 10)
+    assert (turns.assistant, turns.goal, turns.prompt_seq) == (
+        (9, "answer"),
+        (8, "goal"),
+        10,
+    )
+    assert turns.exchanges() == (Exchange("q", ""),)
+
+
+def test_the_window_follows_the_limit_given() -> None:
+    turns = HookTurns(1)
+    turns.prompt(1, "a")
+    turns.prompt(3, "b")
+    assert turns.exchanges() == (Exchange("b", ""),)

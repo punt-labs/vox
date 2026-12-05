@@ -39,6 +39,13 @@ class TestPersona:
         assert "You are Vox" not in text
         assert "I'll start a worker" in text
 
+    def test_the_session_persona_says_the_exchanges_are_the_same_conversation(
+        self,
+    ) -> None:
+        text = " ".join(SeedText.SESSION_ROLE.split())
+        assert "recent_exchanges" in text
+        assert "recent turns of this same conversation" in text
+
     def test_the_two_personas_share_the_rules_and_differ_in_identity(self) -> None:
         shared = SeedText.ROLE.split("Never claim a result", 1)[1]
         assert SeedText.SESSION_ROLE.endswith("Never claim a result" + shared)
