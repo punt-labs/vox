@@ -59,6 +59,20 @@ class HookGaps:
                 return True
         return False
 
+    def state(self) -> tuple[int, int]:
+        """Return what changes when a gap opens, closes or expires.
+
+        The count of missing sequences and the point history was dropped through:
+        a caller that kept the state from before an event can tell afterwards
+        whether the event moved any gap.
+        """
+        missing = sum(end - start + 1 for start, end in self._missing)
+        return missing, self._untracked_through
+
+    def has_missing_between(self, low: int, high: int) -> bool:
+        """Return whether a sequence strictly between the two is still missing."""
+        return any(start < high and end > low for start, end in self._missing)
+
     def report(self) -> HookGapReport:
         """Describe interior gaps only; trailing drops are not observable."""
         return {

@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import cast
 
+from punt_vox.hook_session_id import SessionId
+
 _CREDENTIAL_KEYS = (
     "token",
     "secret",
@@ -60,9 +62,7 @@ class HookIdentity:
             raise ValueError(msg)
         session = payload.get("session_id")
         event = payload.get("hook_event_name")
-        if not isinstance(session, str) or not session.strip() or len(session) > 256:
-            msg = "hook payload requires a valid session_id"
-            raise ValueError(msg)
+        session = SessionId.require(session, "hook payload")
         if not isinstance(event, str) or not event.strip() or len(event) > 64:
             msg = "hook payload requires a valid hook_event_name"
             raise ValueError(msg)

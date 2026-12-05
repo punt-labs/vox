@@ -48,8 +48,13 @@ git -C "$REPO_ROOT" checkout "${RELEASE_PREP_COMMIT}^" -- "$PLUGIN_JSON"
 # (it asks for a tree entry literally named "<dir>/"), so the guard as written
 # with a slash was permanently false and this restore never ran -- every release
 # put back plugin.json and silently left the dev commands deleted.
+#
+# The tree listing is captured and tested for content, not piped to `grep -q`: under
+# pipefail grep exits at the first match and can SIGPIPE git. A git failure still
+# reads as "no commands directory", as the pipeline did.
+commands_tree="$(git -C "$REPO_ROOT" ls-tree -d "${RELEASE_PREP_COMMIT}^" -- "$COMMANDS_DIR" || true)"
 restored=false
-if git -C "$REPO_ROOT" ls-tree -d "${RELEASE_PREP_COMMIT}^" -- "$COMMANDS_DIR" | grep -q .; then
+if [[ -n "$commands_tree" ]]; then
   git -C "$REPO_ROOT" checkout "${RELEASE_PREP_COMMIT}^" -- "$COMMANDS_DIR"
   restored=true
 fi

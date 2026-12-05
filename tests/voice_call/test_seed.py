@@ -230,6 +230,46 @@ def test_a_prompt_over_the_total_cap_is_refused_with_the_byte_counts(
 ) -> None:
     monkeypatch.setattr(CallSeed, "TOTAL_LIMIT", 100)
     with pytest.raises(
-        ValueError, match=r"prompt is \d+ bytes with the brief; the limit"
+        ValueError,
+        match=r"prompt is \d+ bytes with the brief and the session block; the limit",
     ):
         CallSeed(("/repo",), [], brief=_brief()).prompt()
+
+
+def test_the_over_limit_error_names_the_limit_applied_and_the_session_block(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from punt_vox.voxd.voice_call.prompt_notes import PromptNotes
+    from punt_vox.voxd.voice_call.session_block import SessionBlock
+
+    from .fakes import snapshot
+
+    block = SessionBlock.from_snapshot(snapshot())
+    assert block is not None
+    brief = CallBrief.from_wire({"topic": "t", "background": "b" * 1_800})
+    monkeypatch.setattr(CallSeed, "TOTAL_LIMIT", 5_000)
+    with pytest.raises(ValueError) as failure:
+        CallSeed(("/repo",), [], brief=brief, session=block).prompt()
+    notes = PromptNotes(brief, block)
+    applied = 5_000 + notes.session_bytes() + notes.persona_excess()
+    assert f"the limit is {applied}" in str(failure.value)
+    assert "session block" in str(failure.value)
+
+
+def test_a_session_call_with_the_largest_brief_is_not_refused_for_its_persona() -> None:
+    from punt_vox.voxd.voice_call.session_block import SessionBlock
+
+    from .fakes import snapshot
+
+    block = SessionBlock.from_snapshot(snapshot())
+    assert block is not None
+    options = [{"id": f"o{n}", "text": "o" * 120} for n in range(5)]
+    questions = [
+        {"id": f"q{n}", "ask": "a" * 240, "options": options} for n in range(2)
+    ]
+    brief = CallBrief.from_wire(
+        {"topic": "t" * 120, "background": "b" * 400, "questions": questions}
+    )
+    assert len(brief.render().encode()) <= CallBrief.RENDERED_BYTES
+    workers = [payload(f"w{i:03d}", "t" * 380, goal="g" * 380) for i in range(40)]
+    CallSeed(("/a",), workers, brief=brief, session=block).prompt()
