@@ -466,9 +466,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reply latency 585 to 716 ms with no trend). A new read-only `session_history`
   tool lets the agent page back through the whole session or search it, for the
   call's own session only. The agent answers from the seed when it holds the
-  answer and calls the tool for anything older. The hook store keeps each
-  session's exchanges whole, bounded by memory (500 average exchanges, derived
-  from a real session), with no cap on what a call may know. Every text bound for
+  answer and calls the tool for anything older. The hook store keeps every
+  exchange of each session, whole, with no cap on what a call may know. Every text bound for
   the model, and every history result, is screened for credentials: a match is
   withheld and the log names the kind, never the text. The screen is best-effort:
   a list of named shapes, not a guarantee, and it does not stop encoded or split

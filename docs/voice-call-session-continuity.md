@@ -119,20 +119,9 @@ prompts over about 2,000 tokens add latency and cost, and a 2 MB ceiling) was no
 read in the measuring session, so the model's own context window is not checked.
 The probe cost 11 calls of at most 50 seconds each.
 
-**The store keeps whole exchanges, bounded by memory, not by what a call may
-know.** Each session keeps every prompt and reply whole until a memory budget.
-One real session had over 100 prompts totalling about 460,000 characters, so a
-prompt averages 4,600 characters; a reply is assumed the same size (not
-measured), so an exchange is about 9,200 characters
-(`AVERAGE_EXCHANGE_CHARS`). The store keeps 500 exchanges' worth, five times that
-session (`EXCHANGE_CHARS`, 4,600,000 characters per session): CPython stores one
-byte per character up to U+00FF, two up to U+FFFF and four above, so at the 64
-sessions the store retains the worst case is 294 MB of Latin-1 text, 589 MB of
-text with a character above U+00FF in each string and 1.2 GB of emoji; it is a
-few MB for the one or two a person has open. One message over four average exchanges (`MESSAGE_CHARS`,
-36,800 characters) is a runaway, such as a pasted log, and is clipped: the only
-text ever clipped. Exchanges live in memory only, outside the snapshot, so a
-worker checkpoint never writes them. A slash command is no exchange and its reply
+**The store keeps every exchange, whole.** Each session keeps every prompt and
+reply as sent, with no cap on how many or how long. Exchanges live in memory only,
+outside the snapshot, so a worker checkpoint never writes them. A slash command is no exchange and its reply
 is no exchange's reply; a paste shows as `[pasted text omitted]`.
 
 **`session_history`** is read-only and bound to the call's own session, fixed at
@@ -147,9 +136,9 @@ Privacy: users place calls with their own ElevenLabs keys and choose to use
 calls, so the seed and every history result go to ElevenLabs. Redaction runs
 before storage. Every text bound for the model (each exchange, the focus, the
 last reply, the pending question and the failure's message) is screened for the
-named credential shapes, as the brief is. A matching turn keeps its slot as
-`[withheld]`; a matching focus, question or last reply is dropped, so the opener
-never speaks a marker. The log and the block's `withheld` field name the kind,
+named credential shapes, as the brief is. A matching text keeps its slot as
+`[withheld]`, the focus and last reply included; the opener never speaks the
+marker. The log and the block's `withheld` field name the kind,
 never the text. `session_history` search matches only the cleaned text, so a
 query can neither find a withheld secret nor learn by its count that one exists.
 The screen is best-effort: a list of named credential shapes (API keys, bearer
@@ -233,7 +222,7 @@ Built:
 4. `plugin/commands/call.md` places the call from a bare `/vox:call`, with no
    question, no required flag and no model step. It writes a brief only when
    the session has open questions, without a `background`.
-5. The hook store keeps each session's exchanges whole, bounded by memory.
+5. The hook store keeps every exchange of each session, whole.
 6. The seed carries the newest exchanges that fit the measured budget.
 7. The `session_history` tool reads the call's own session, whole and screened.
 

@@ -4248,18 +4248,9 @@ brief are later slices.
    first (10 by default, up to 100, with `older_before` to page back) and `search`
    returns the exchanges matching every word of a query, with their position.
    Exchanges come whole. Search matches only the cleaned text.
-5. **The store is bounded by memory, not by what a call may know.** The hook
-   store keeps each session's exchanges whole, in memory only and outside the
-   snapshot, so a worker checkpoint never writes them. The bound is
-   `EXCHANGE_CHARS`, 4,600,000 characters per session: one real session had over
-   100 prompts totalling about 460,000 characters (4,600 per prompt), a reply is
-   assumed the same size, so an exchange is about 9,200 characters, and the store
-   holds five times that session's 100 prompts (500 exchanges). CPython
-   stores one byte per character up to U+00FF, two up to U+FFFF and four above,
-   so at the 64 sessions the store retains the worst case is 294 MB of Latin-1
-   text, 589 MB of text with a character above U+00FF in each string and 1.2 GB
-   of emoji; it is a few MB for the one or two sessions a person has open. A message over four average
-   exchanges (`MESSAGE_CHARS`, 36,800) is a runaway and is the only text clipped.
+5. **The store keeps every exchange, whole.** The hook store keeps each
+   session's exchanges as sent, with no cap on their number or length, in memory
+   only and outside the snapshot, so a worker checkpoint never writes them.
    A slash command is no exchange and is never a goal; a pasted block (a
    `<pasted_content>` tag, a `[Pasted text]` mark, or an untagged prompt over 12
    lines with a terminal prompt in it) is never the goal, and a long typed prompt
@@ -4267,7 +4258,7 @@ brief are later slices.
 6. **Credential screen.** Every text bound for the model (each exchange, the
    focus, the last reply, the question, the failure's message and every history
    result) is screened for the named credential shapes: a matching turn keeps its
-   slot as `[withheld]`, a matching focus, question or last reply is dropped, and
+   slot as `[withheld]`, a matching focus or last reply keeps its field as `[withheld]`, and
    the log and the block name the kind, never the text. The screen is
    best-effort: a list of named shapes, not a guarantee, and it does not stop
    encoded or split secrets (PL-1891).
@@ -4295,5 +4286,5 @@ brief are later slices.
 | The session writes the context as a brief | It costs the session a model turn before the call starts. |
 | Only a "get context" tool, nothing in the prompt | A round trip before the first sentence, and the first minute sounds confused. |
 | The whole conversation in the system prompt | A voice agent's prompt stays ordinary and bounded; the rest is reached by a tool. |
-| A fixed count of exchanges (N, `call_exchanges`) | A count is a guess about what the call may know; the budget is measured and the store is bounded by memory. |
+| A fixed count of exchanges (N, `call_exchanges`) | A count is a guess about what the call may know; the budget is measured and the store keeps every exchange. |
 | Guessing the session from the working directory | Two sessions in one repository are ambiguous. |
