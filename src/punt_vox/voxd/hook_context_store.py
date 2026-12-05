@@ -6,6 +6,7 @@ import time
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.hook_context_event import MAX_SEQUENCE, HookIdentity, HookRedaction
+from punt_vox.voxd.hook_exchanges import Exchange
 from punt_vox.voxd.hook_session_context import SessionContext
 from punt_vox.voxd.hook_sessions import HookSessions
 
@@ -51,12 +52,21 @@ class HookContextStore:
         self._sessions.remember(identity.session, context, managed=worker_input)
 
     def snapshot(self, session: str) -> HookContextSnapshot:
-        """Return only curated context and its gap report, never raw events."""
+        """Return only curated context and its gap report, never raw events.
+
+        Raises:
+            LookupError: When the store holds no context for the session.
+        """
         context = self._sessions.get(session)
         if context is None:
             msg = "no hook context for that session"
-            raise ValueError(msg)
+            raise LookupError(msg)
         return context.snapshot()
+
+    def exchanges(self, session: str) -> tuple[Exchange, ...]:
+        """Return the session's recent exchanges, oldest first; none if unknown."""
+        context = self._sessions.get(session)
+        return context.exchanges() if context is not None else ()
 
     def last_input(self, session: str) -> tuple[int, str]:
         """Return the newest submitted prompt without changing the snapshot schema."""

@@ -4204,3 +4204,100 @@ call ends with a raw transcript.
 | Dynamic variables, `contextual_update` or a second agent for the brief | The per-call prompt override already exists and carries it; the others add platform surface this design did not verify. |
 | Post-call extraction of the handoff from the transcript | Needs a model voxd does not have, or the platform's asynchronous analysis, which was not verified. |
 | A path instead of content on the command line | voxd can run on another machine. |
+
+## DES-078: A Call Placed From a Session Continues That Session
+
+**Status:** built (2026-12-03 to 2026-12-05, PL-1779, mission
+`m-2026-12-03-001`). Extends DES-077. The full design is
+[`docs/voice-call-session-continuity.md`](docs/voice-call-session-continuity.md).
+`AskUserQuestion` capture, the gap-count fix and removing `background` from the
+brief are later slices.
+
+### Decisions
+
+1. **The mode is the session ID.** `vox call` sends `CLAUDE_CODE_SESSION_ID`
+   in `call_start`. A call with the variable unset, an ID voxd holds no context
+   for, or a snapshot with no goal, question, failure or exchange is a fresh
+   call: today's greeting and persona, unchanged. The mode is never guessed from
+   the working directory. voxd reports the mode in the start reply, the call
+   status and the log (`session`, `fresh:no-session-id`, `fresh:no-context`,
+   `fresh:no-goal`), and `vox call` prints one `context:` line for a session
+   call. The session reads it only after the call ends: with `context: none` and
+   no brief it tells the person, in one sentence, that the call had no session
+   context; it never stops or redials a call because of the line.
+2. **The conversation is not forced into the system prompt.** The prompt carries
+   a seed, and everything older is behind a tool.
+3. **The seed.** The system prompt holds, as quoted JSON and never instructions,
+   the person's current focus (the newest prompt, whole), the last assistant
+   reply (whole), any open question, open failure (its message clipped to 300
+   characters), running tool and active files, and the earlier exchanges newest
+   first, whole, the newest as many as fit `SEED_BYTES`. The first exchange that
+   does not fit and every older one are left out whole and counted in
+   `older_exchanges_left_out`; the `trimmed` list
+   names what was cut. The notes' own ladder (files, then the reply, the failure's
+   message, the question, last the focus) guards the budget.
+   **`SEED_BYTES` is 30,000, a measurement.** On 2026-12-05 live scripted calls to
+   the provisioned agent (LLM `deepseek-v41-flash`) used seeds of 711, 2,630,
+   6,878, 15,326 and 30,110 bytes, two calls each. All connected and answered from
+   the seed, and the time from the caller's words to the agent's reply text was
+   585 to 716 ms with no trend: no knee. The limit is the largest size measured,
+   rounded down; nothing above it was tried. The documentation was not read, so
+   the model's own context window is not checked.
+4. **`session_history`.** A read-only client tool, provisioned like `read_docs`
+   and `search_web`, bound to the call's own session (fixed from its own
+   `call_start`; the agent can name no other). `recent` pages the exchanges newest
+   first (10 by default, as many as asked for, with `older_before` to page back) and `search`
+   returns the exchanges matching every word of a query, with their position.
+   Exchanges come whole. Search matches only the cleaned text.
+5. **The store keeps every turn the hook delivers, whole.** The hook store keeps
+   each session's turns, a prompt as sent and the newest reply of that turn
+   (earlier replies of the same turn are not kept once no event can still arrive
+   between them), with no cap of its own on their number or length, in memory only
+   and outside the snapshot, so a worker checkpoint never writes them. The hook
+   sends at most 240 KiB per event (`_HOOK_PAYLOAD_BUDGET` in
+   `hook_context_stage.py`, which prepares events to fit the daemon's WebSocket
+   frame cap) and keeps 1,000 characters of a prompt or reply from a larger
+   event, followed by `...`. A slash command is no exchange and is never a goal.
+   A prompt is stored with `[pasted text omitted]` in place of any text it marks
+   as a paste: a closed `<pasted_content>` tag, a `[Pasted text]` mark, or an
+   unclosed tag in a prompt the hook cut. Only the goal
+   applies a heuristic: a pasted block (an untagged prompt over 12 lines with a
+   terminal prompt in it) is never the goal, and a long typed prompt without a
+   terminal prompt gives its first 3 lines as the goal.
+6. **Credential screen.** Every text bound for the model (each exchange, the
+   focus, the last reply, the question, the failure's message and every history
+   result) is screened for the named credential shapes. A match in the focus or
+   the last reply leaves the field as `[withheld]`. A match in an earlier turn
+   or a history result makes only the matching side `[withheld]` and keeps the
+   other side and the slot. A matching question is dropped, so `pending_decision`
+   is absent. A matching failure message is dropped, the tool name stays and the
+   failure carries `message_withheld` naming the kind. The log and the block's
+   `withheld` field name the kind, never the text. The screen is best-effort: a
+   list of named shapes, not a guarantee, and it does not stop encoded or split
+   secrets (PL-1891).
+7. **Two persona texts, selected by mode.** `SeedText.SESSION_ROLE` says the
+   agent is the session ("I"), starts workers as something it does, answers from
+   the seed at once when it holds the answer, calls `session_history` before
+   answering anything older or not in the seed, never calls the notes partial,
+   and starts a worker only for new work; `SeedText.ROLE` is unchanged.
+8. **The opener never reads the person's prompt back.** It says where the work
+   stands from the first sentence of the last reply, then any open question or
+   failure, then asks what to do; with no reply it is "Picking this back up. What
+   would you like to do?". There is no model step.
+9. **A bare `/vox:call` places the call.** It assumes a headset, asks nothing
+   and writes a brief only when the session has open questions.
+10. **Live proof.** `make verify-call` gains `seed` and `history` scenarios placed
+    from a stored session: the first-minute question is answered from the seed
+    with no lookup, and the older one only after a `session_history` call, ordered
+    by the trace.
+
+### Rejected alternatives
+
+| Alternative | Rejected because |
+|-------------|------------------|
+| The client builds the block | Clients stay thin and voxd may be remote; the store is in voxd. |
+| The session writes the context as a brief | It costs the session a model turn before the call starts. |
+| Only a "get context" tool, nothing in the prompt | A round trip before the first sentence, and the first minute sounds confused. |
+| The whole conversation in the system prompt | A voice agent's prompt stays ordinary and bounded; the rest is reached by a tool. |
+| A fixed count of exchanges (N, `call_exchanges`) | A count is a guess about what the call may know; the budget is measured and the store keeps every turn. |
+| Guessing the session from the working directory | Two sessions in one repository are ambiguous. |

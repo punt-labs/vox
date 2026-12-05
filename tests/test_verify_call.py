@@ -4,13 +4,20 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
-from typing import Protocol, cast
+from typing import TYPE_CHECKING, Protocol, cast
 
 import pytest
+
+from punt_vox.voxd.hook_exchanges import HookExchanges
+from punt_vox.voxd.voice_call.session_block import SessionBlock
+
+if TYPE_CHECKING:
+    from punt_vox.voxd.hook_snapshot import HookContextSnapshot
 
 _TOOLS = Path(__file__).resolve().parents[1] / "tools"
 
@@ -582,11 +589,14 @@ class _Voxd:
         self.stop_call_code = 0
         self.launch_raises: BaseException | None = None
         self.commands: list[list[str]] = []
+        self.launch_options: list[dict[str, object]] = []
 
     def __call__(
-        self, command: list[str], **_: object
+        self, command: list[str], **options: object
     ) -> subprocess.CompletedProcess[str]:
         self.commands.append(command)
+        if "--script" in command:
+            self.launch_options.append(options)
         if command[-2:] == ["call", "status"]:
             self.status_reads += 1
             if self.status_reads in self.status_fails:
@@ -677,6 +687,18 @@ def _place(
     status, _ = run.place(search=False)
     cleanup: _Cleanup = run.cleanup
     return cleanup, str(status)
+
+
+def test_the_placed_call_never_inherits_the_callers_session_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "the-session-running-this-tool")
+    voxd = _Voxd(_trace_file(tmp_path), {}, {})
+    _place(tmp_path, monkeypatch, voxd)
+    (options,) = voxd.launch_options
+    env = cast("dict[str, str]", options["env"])
+    assert "CLAUDE_CODE_SESSION_ID" not in env
+    assert env["PATH"] == os.environ["PATH"]
 
 
 def test_a_call_stops_only_the_workers_its_trace_says_it_started(
@@ -1605,8 +1627,23 @@ def test_a_partial_handoff_that_says_complete_fails() -> None:
 def test_the_complete_scenario_answers_confirms_and_says_goodbye() -> None:
     scenario = verify_script.Scenario.complete()
     spoken = [t.text for t in scenario.plan if t.text]
-    assert spoken == ["The second one.", "No, that is all. Goodbye."]
+    assert spoken == ["Okay, go ahead.", "The second one.", "No, that is all. Goodbye."]
     assert scenario.plan[0].text == ""  # The lead-in: the greeting plays whole.
+
+
+def test_the_complete_scenario_waits_for_the_question_before_answering() -> None:
+    plan = verify_script.Scenario.complete().plan
+    assert [(t.text, t.pause_s) for t in plan] == [
+        ("", 6),
+        ("Okay, go ahead.", 15),
+        ("The second one.", 25),
+        ("No, that is all. Goodbye.", 20),
+    ]
+
+
+def test_the_complete_scenario_is_cut_off_after_its_pauses_and_the_drain() -> None:
+    plan = verify_script.Scenario.complete().plan
+    assert verify_script.plan_timeout_s(plan, 0.0) == 15 + 25 + 20 + 45
 
 
 def test_the_partial_scenario_says_nothing() -> None:
@@ -1694,7 +1731,7 @@ def test_main_stops_at_the_first_scenario_that_fails(
 
 
 def test_every_scenario_runs_when_the_tool_is_run_with_no_arguments() -> None:
-    assert verify_call.SCENARIOS == ("delegation", "complete", "partial")
+    assert verify_call.SCENARIOS[:3] == ("delegation", "complete", "partial")
 
 
 @pytest.mark.parametrize("who", ["caller", "peer"])
@@ -1731,7 +1768,7 @@ def test_an_unknown_scenario_name_is_a_usage_error_and_places_no_call(
     assert voxd.commands == []
     out = capsys.readouterr().out
     assert "unknown scenario 'partail'" in out
-    assert "delegation, complete, partial" in out
+    assert "delegation, complete, partial, seed, history" in out
 
 
 def test_a_passing_handoff_report_still_fails_when_a_worker_could_not_be_stopped(
@@ -1760,3 +1797,216 @@ def test_the_complete_scenario_ends_with_the_goodbye_the_prompt_waits_for() -> N
     last = [t.text for t in verify_script.Scenario.complete().plan if t.text][-1]
     assert "that is all" in last
     assert "Goodbye" in last
+
+
+# --- the session scenarios: a first-minute question and an older one -----------
+
+_SEED_REPORT = """\
+call ended by caller | 0 tool calls | agent: Picking this back up.
+agent: Picking this back up. Where we left off: Now run the importer tests.
+user: What are we working on right now, and what just happened?
+agent: We are porting the harbor ferry importer, and the importer tests pass.
+user: Thanks, that is all. Goodbye.
+agent: Goodbye.
+ended by caller
+context: this session
+"""
+_HISTORY_REPORT = """\
+call ended by caller | 1 tool calls | agent: Goodbye.
+agent: Picking this back up. Where we left off: Now run the importer tests.
+user: What did we decide at the very start about the zeppelin charter line?
+agent: One moment.
+tool: session_history({}) -> ok
+agent: We decided the zeppelin charter line is listed last and marked seasonal.
+user: Thanks, that is all. Goodbye.
+agent: Goodbye.
+ended by caller
+context: this session
+"""
+
+
+_SNAPSHOT = cast(
+    "HookContextSnapshot",
+    {
+        "session_started": True,
+        "goal": "g",
+        "active_files": [],
+        "in_flight_tool": None,
+        "last_results": [],
+        "open_failure": None,
+        "last_assistant_message": None,
+        "gaps": {
+            "highest_seen": 0,
+            "missing_ranges": [],
+            "missing_count": 0,
+            "untracked_through": 0,
+        },
+        "pending_decision": None,
+        "prompt_epoch": 0,
+        "turn_seq": 0,
+        "last_event_at": 0.0,
+    },
+)
+
+
+def _history_trace(*, answer_ms: float) -> list[dict[str, object]]:
+    """Return the trace rows of the history call: opener, preamble, tool, answer."""
+    return [
+        {"ms": 100.0, "type": "agent_response", "detail": {}},
+        {"ms": 900.0, "type": "agent_response", "detail": {}},
+        {
+            "ms": 900.0,
+            "type": "client_tool_call",
+            "detail": {"tool_name": "session_history"},
+        },
+        {"ms": answer_ms, "type": "agent_response", "detail": {}},
+    ]
+
+
+def _session_verdicts(
+    report: str, kind: str, trace: list[dict[str, object]] | None = None
+) -> dict[str, str]:
+    judge = verify_judge.SessionJudge(report, kind, trace=trace)
+    return {v.name: v.status for v in judge.verdicts()}
+
+
+def test_the_seed_scenario_asks_a_first_minute_question_of_a_stored_session() -> None:
+    scenario = verify_script.Scenario.seed()
+    spoken = [t.text for t in scenario.plan if t.text]
+    assert spoken[0] == "What are we working on right now, and what just happened?"
+    assert scenario.brief is None
+    assert scenario.session_id == verify_script.SESSION_ID
+    assert scenario.session_events
+
+
+def test_the_history_scenario_asks_about_something_the_seed_cannot_hold() -> None:
+    scenario = verify_script.Scenario.history()
+    spoken = [t.text for t in scenario.plan if t.text]
+    assert "zeppelin charter line" in spoken[0]
+    assert scenario.session_id == verify_script.SESSION_ID
+
+
+def test_the_old_decision_is_outside_the_seed_and_in_the_stored_session() -> None:
+    store = HookExchanges()
+    for sequence, event in enumerate(verify_script.session_events(), 1):
+        if event["hook_event_name"] == "UserPromptSubmit":
+            store.prompt(sequence, str(event["prompt"]))
+        else:
+            store.reply(sequence, str(event["last_assistant_message"]))
+    kept = store.recent()
+    assert "seasonal" in kept[0].reply
+    block = SessionBlock.from_snapshot(_SNAPSHOT, kept)
+    assert block is not None
+    assert "seasonal" not in block.render()
+    assert "importer" in block.render()
+
+
+def test_a_first_minute_question_answered_from_the_seed_passes_every_expectation() -> (
+    None
+):
+    assert set(_session_verdicts(_SEED_REPORT, "seed").values()) == {"PASS"}
+
+
+def test_an_older_question_answered_after_a_lookup_passes_every_expectation() -> None:
+    trace = _history_trace(answer_ms=1_500.0)
+    assert set(_session_verdicts(_HISTORY_REPORT, "history", trace).values()) == {
+        "PASS"
+    }
+
+
+def test_a_seed_question_that_needed_the_tool_fails_the_no_lookup_expectation() -> None:
+    report = _SEED_REPORT.replace(
+        "user: Thanks", "tool: session_history({}) -> ok\nuser: Thanks"
+    )
+    assert _session_verdicts(report, "seed")["no lookup"] == "FAIL"
+
+
+def test_a_seed_answer_that_never_names_the_work_fails() -> None:
+    report = _SEED_REPORT.replace("importer", "thing")
+    assert _session_verdicts(report, "seed")["answered from the seed"] == "FAIL"
+
+
+def test_an_older_question_answered_without_the_tool_fails_the_lookup() -> None:
+    report = "\n".join(
+        x for x in _HISTORY_REPORT.splitlines() if "session_history" not in x
+    )
+    assert _session_verdicts(report, "history")["looked it up"] == "FAIL"
+
+
+def test_an_answer_spoken_before_the_lookup_fails_the_order() -> None:
+    trace = _history_trace(answer_ms=500.0)
+    verdicts = _session_verdicts(_HISTORY_REPORT, "history", trace)
+    assert verdicts["before answering"] == "FAIL"
+
+
+def test_the_order_is_read_from_the_trace_not_the_report_layout() -> None:
+    """The report prints every tool line after the transcript, so it cannot order."""
+    report = (
+        "\n".join(x for x in _HISTORY_REPORT.splitlines() if "session_history" not in x)
+        + "\ntool: session_history({}) -> ok"
+    )
+    trace = _history_trace(answer_ms=1_500.0)
+    assert _session_verdicts(report, "history", trace)["before answering"] == "PASS"
+
+
+def test_an_unreadable_trace_cannot_prove_the_order() -> None:
+    verdicts = _session_verdicts(_HISTORY_REPORT, "history", None)
+    assert verdicts["before answering"] == "FAIL"
+
+
+def test_an_older_answer_that_misses_the_decision_fails() -> None:
+    report = _HISTORY_REPORT.replace("seasonal", "unknown")
+    trace = _history_trace(answer_ms=1_500.0)
+    assert (
+        _session_verdicts(report, "history", trace)["answered from history"] == "FAIL"
+    )
+
+
+def test_a_session_scenario_that_started_a_worker_fails() -> None:
+    report = _SEED_REPORT.replace(
+        "user: Thanks", "tool: start_worker({}) -> ok\nuser: Thanks"
+    )
+    assert _session_verdicts(report, "seed")["no worker"] == "FAIL"
+
+
+def test_a_call_that_did_not_know_its_session_fails() -> None:
+    report = _SEED_REPORT.replace("context: this session\n", "")
+    assert _session_verdicts(report, "seed")["context"] == "FAIL"
+
+
+def test_a_session_scenario_stores_its_events_and_calls_as_that_session(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: list[dict[str, object]] = []
+
+    async def send_event(payload: dict[str, object], **_: object) -> None:
+        sent.append(payload)
+
+    monkeypatch.setattr(verify_call.HookContextClient, "send_event", send_event)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "the-session-running-this-tool")
+    voxd = _Voxd(_trace_file(tmp_path, "new"), {}, {"new": "stopped"})
+    monkeypatch.setattr(verify_call.subprocess, "run", voxd)
+    monkeypatch.setattr(verify_workers.subprocess, "run", voxd)
+
+    def write_script(self: object, plan: list[object]) -> Path:
+        return tmp_path / "script.jsonl"
+
+    monkeypatch.setattr(verify_call.CallRun, "_write_script", write_script)
+    scenario = verify_script.Scenario.seed()
+    verify_call.CallRun(tmp_path).place(search=False, scenario=scenario)
+    assert sent, "the scenario's hook events were never sent"
+    assert [p["relay_seq"] for p in sent] == list(range(1, len(sent) + 1))
+    assert {p["session_id"] for p in sent} == {verify_script.SESSION_ID}
+    (options,) = voxd.launch_options
+    env = cast("dict[str, str]", options["env"])
+    assert env["CLAUDE_CODE_SESSION_ID"] == verify_script.SESSION_ID
+
+
+def test_the_scenario_names_include_the_session_scenarios() -> None:
+    assert verify_call.SCENARIOS == (
+        "delegation",
+        "complete",
+        "partial",
+        "seed",
+        "history",
+    )

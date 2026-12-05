@@ -31,6 +31,7 @@ from punt_vox.voxd.voice_agent.events import AgentToolResponse, Metadata
 from punt_vox.voxd.voice_agent.fault import ConvAIError
 from punt_vox.voxd.voice_agent.session import Conversation
 from punt_vox.voxd.voice_call.agent_operations import AgentOperations
+from punt_vox.voxd.voice_call.call_services import CallServices
 from punt_vox.voxd.voice_call.call_trace import CallTrace
 from punt_vox.voxd.voice_call.handoff import Handoff
 from punt_vox.voxd.voice_call.inputs import ScriptInput
@@ -38,7 +39,7 @@ from punt_vox.voxd.voice_call.launcher import CallLauncher
 from punt_vox.voxd.voice_call.progress import ProgressEvents
 from punt_vox.voxd.voice_call.return_brief import ReturnBrief
 
-from .fakes import FakePlayback, FakeWorkers
+from .fakes import FakePlayback, FakeSessions, FakeWorkers, snapshot
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
@@ -134,18 +135,26 @@ class _HoldMusic:
         self.left += 1
 
 
+_FRESH_TAIL = ", context fresh:no-session-id, session -"
+
+
 def _launcher(
     trace_dir: Path,
     *,
     connector: _Connector | None = None,  # None: an account with no key.
     opener: _Opener | None = None,  # None: the real conversation opener.
     hold_music: Callable[[], AbstractContextManager[None]] = nullcontext,
+    sessions: FakeSessions | None = None,
 ) -> CallLauncher:
     workers = FakeWorkers()
-    return CallLauncher(
+    services = CallServices(
         workers,
         cast("ProjectAllowlist", workers),
         cast("PlaybackQueue", FakePlayback()),
+        sessions or FakeSessions(),
+    )
+    return CallLauncher(
+        services,
         AgentOperations(connector),
         progress=ProgressEvents(),
         hold_music=hold_music,
@@ -300,7 +309,10 @@ class TestTraceAndLog:
         while active.running:
             await asyncio.sleep(0.01)
         messages = [r.message for r in caplog.records if r.name == _LOG]
-        assert messages[0] == "Call starting: input script, echo control none"
+        assert (
+            messages[0]
+            == "Call starting: input script, echo control none" + _FRESH_TAIL
+        )
         assert messages[1] == "Call live: conversation conv_launch"
         assert messages[2].startswith(
             "Call ended: ended by peer, 0 tool calls, duration "
@@ -431,7 +443,7 @@ class TestSetupFailure:
                 uuid4(), {"type": "call_start", "script": _script(tmp_path)}
             )
         assert self._lines(caplog) == [
-            "Call starting: input script, echo control none",
+            "Call starting: input script, echo control none" + _FRESH_TAIL,
             "Call not started: ConvAIError",
         ]
 
@@ -453,7 +465,7 @@ class TestSetupFailure:
         lines = self._lines(caplog)
         assert sum(line.startswith("Call ended:") for line in lines) == 1
         assert lines[-2:] == [
-            "Call starting: input script, echo control none",
+            "Call starting: input script, echo control none" + _FRESH_TAIL,
             "Call not started: ValueError",
         ]
 
@@ -1072,3 +1084,89 @@ class _Silent(_HangUp):
     async def receive(self) -> object:
         await asyncio.sleep(30)
         raise EOFError
+
+
+class TestSessionCall:
+    async def test_a_session_id_with_context_opens_the_call_mid_thread(
+        self, tmp_path: Path
+    ) -> None:
+        opener = _Opener()
+        launcher = _launcher(
+            tmp_path,
+            connector=_Connector(),
+            opener=opener,
+            sessions=FakeSessions(abc=snapshot()),
+        )
+        active = await launcher.launch(
+            uuid4(),
+            {"type": "call_start", "script": _script(tmp_path), "session_id": "abc"},
+        )
+        await active.wait_connected(5)
+        await active.cancel()
+        (_, options) = opener.dials[0]
+        assert "fix the flaky importer test" in options.prompt
+        assert options.first_message is not None
+        assert "Hi, it's Vox" not in options.first_message
+
+    async def test_an_unknown_session_id_keeps_the_greeting(
+        self, tmp_path: Path
+    ) -> None:
+        opener = _Opener()
+        launcher = _launcher(tmp_path, connector=_Connector(), opener=opener)
+        active = await launcher.launch(
+            uuid4(),
+            {"type": "call_start", "script": _script(tmp_path), "session_id": "none"},
+        )
+        await active.wait_connected(5)
+        await active.cancel()
+        (_, options) = opener.dials[0]
+        assert options.first_message is not None
+        assert options.first_message.startswith("Hi, it's Vox")
+        assert "coding session" not in options.prompt.split("\n")[0]
+
+    async def test_a_session_id_that_is_not_a_string_is_refused_before_any_work(
+        self, tmp_path: Path
+    ) -> None:
+        connector = _Connector()
+        launcher = _launcher(tmp_path, connector=connector)
+        with pytest.raises(ValueError, match="requires a valid session_id"):
+            await launcher.launch(
+                uuid4(),
+                {"type": "call_start", "script": _script(tmp_path), "session_id": 7},
+            )
+        assert connector.connections == []
+        assert [p.name for p in tmp_path.iterdir()] == ["turn.pcm"]
+
+
+class TestContextMode:
+    async def _status(
+        self, tmp_path: Path, msg: dict[str, object], sessions: FakeSessions
+    ) -> dict[str, object]:
+        launcher = _launcher(
+            tmp_path, connector=_Connector(), opener=_Opener(), sessions=sessions
+        )
+        active = await launcher.launch(
+            uuid4(), {"type": "call_start", "script": _script(tmp_path), **msg}
+        )
+        status = active.status()
+        await active.wait_connected(5)
+        await active.cancel()
+        return status
+
+    async def test_the_start_status_names_a_session_call(self, tmp_path: Path) -> None:
+        status = await self._status(
+            tmp_path, {"session_id": "abc"}, FakeSessions(abc=snapshot())
+        )
+        assert status["context"] == "session"
+
+    @pytest.mark.parametrize(
+        ("msg", "mode"),
+        [
+            ({}, "fresh:no-session-id"),
+            ({"session_id": "gone"}, "fresh:no-context"),
+        ],
+    )
+    async def test_the_start_status_names_why_a_call_is_fresh(
+        self, tmp_path: Path, msg: dict[str, object], mode: str
+    ) -> None:
+        assert (await self._status(tmp_path, msg, FakeSessions()))["context"] == mode

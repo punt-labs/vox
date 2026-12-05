@@ -102,6 +102,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A pasted terminal block or `<pasted_content>` tag is no longer the goal a
+  session call opens on: the goal is the person's own words outside the paste,
+  and the opener never speaks a tag. (PL-1779)
+
+- `make verify-call`'s completed briefed call no longer answers before the
+  question is asked: the scripted caller acknowledges the opener, waits for the
+  question, then answers. (PL-1779)
+
 - The auto-vibe reminder no longer fires, and its cadence counter is no longer
   written to `vox.local.md`, while notifications or speech are off. Muting now
   silences the every-fifth-prompt "Vibe check" context as well as speech.
@@ -450,6 +458,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is evicted from the speech cache. (PL-1191)
 
 ### Added
+
+- A session call now holds the conversation, not just its last message. The
+  system prompt carries a seed: the person's current focus, the last reply, what
+  is open, and the newest exchanges whole, newest first, as many as fit 30,000
+  bytes. That limit was measured with live calls (seeds up to 30,110 bytes,
+  reply latency 585 to 716 ms with no trend). A new read-only `session_history`
+  tool lets the agent page back through the whole session or search it, for the
+  call's own session only. The agent answers from the seed when it holds the
+  answer and calls the tool for anything older. The hook store keeps every
+  turn the hook delivers, whole (the prompt and the turn's newest reply), with no
+  cap of its own on what a call may know; the hook sends at most 240 KiB per
+  event and keeps 1,000 characters of a larger one. Every text bound for
+  the model, and every history result, is screened for credentials: a match is
+  withheld and the log names the kind, never the text. The screen is best-effort:
+  a list of named shapes, not a guarantee, and it does not stop encoded or split
+  secrets. (PL-1779)
+
+- The session call opener says where the work stands from the last reply and
+  never reads the person's last prompt back. (PL-1909)
+
+- `make verify-call` gains `seed` and `history` scenarios placed from a stored
+  session: a first-minute question must be answered from the seed with no lookup,
+  and an older one only after a `session_history` call. (PL-1779)
+
+- A bare `/vox:call` places the call at once: it assumes a headset, asks
+  nothing, and writes a brief only when the session has open questions.
+  (PL-1779)
 
 - A coding session can brief a call and get the person's answers back.
   `vox call --brief FILE` (`-` reads standard input) sends the session's
