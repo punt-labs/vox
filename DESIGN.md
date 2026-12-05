@@ -4207,11 +4207,11 @@ call ends with a raw transcript.
 
 ## DES-078: A Call Placed From a Session Continues That Session
 
-**Status:** first slice built (2026-12-03, PL-1779, mission `m-2026-12-03-001`).
-Extends DES-077. The full design is
-[`docs/voice-call-session-continuity.md`](docs/voice-call-session-continuity.md);
-this slice is the session ID, the
-context block and the two call modes. The N-exchange window, `AskUserQuestion`
+**Status:** built in two slices (2026-12-03 and 2026-12-05, PL-1779, mission
+`m-2026-12-03-001`). Extends DES-077. The full design is
+[`docs/voice-call-session-continuity.md`](docs/voice-call-session-continuity.md).
+The first slice is the session ID, the context block and the two call modes;
+the second is the exchange window and the paste rule. `AskUserQuestion`
 capture, the gap-count fix and removing `background` from the brief are later
 slices.
 
@@ -4243,7 +4243,21 @@ slices.
    the person outlives the reply. A `trimmed` list in the block names what was
    cut, so the agent knows it works from partial notes; the log names the fit
    chosen and the original sizes, and the opener is built from the fit used.
-   A slash command typed into the session is never recorded as its goal.
+   A slash command typed into the session is never recorded as its goal, and
+   a pasted block (a `<pasted_content>` tag, a `[Pasted text]` mark, or an
+   untagged prompt over 12 lines) is never the goal: the goal is the person's
+   own words outside the paste, or the previous goal stays.
+   **The last N exchanges.** The hook store keeps, per session and in memory
+   only, the last N pairs of a prompt and the reply that followed it, outside
+   the snapshot so a worker checkpoint never writes them. N is 10 by default
+   and the `call_exchanges` key of the global vox config sets it, 0 to 100. The
+   block carries them oldest first as `recent_exchanges`, each prompt clipped
+   to 300 characters and each reply to 500, and the oldest exchanges are the
+   first cut when the block is over its 5,000 bytes, before the files and the
+   rest. Every text bound for the model is screened for the named credential
+   shapes: a matching turn keeps its slot as `[withheld]`, a matching goal,
+   question or last reply is dropped, and the log and the block name the kind,
+   never the text.
 3. **Two persona texts, selected by mode.** `SeedText.SESSION_ROLE` says the
    agent is the session ("I") and starts workers as something it does;
    `SeedText.ROLE` is unchanged. The tool rules are shared.

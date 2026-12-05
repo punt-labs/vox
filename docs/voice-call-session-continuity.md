@@ -3,8 +3,8 @@
 Design, recorded as DES-078. It extends
 [`voice-call-handoff.md`](voice-call-handoff.md) (the brief and the sealed
 handoff) and the hook context store in `voxd/hook_*`. Built: the session ID,
-the context block, the two call modes and the bare `/vox:call`. Not built: the
-exchange window, `AskUserQuestion` capture, the gap-count fix and the removal
+the context block, the two call modes, the bare `/vox:call` and the exchange
+window. Not built: `AskUserQuestion` capture, the gap-count fix and the removal
 of `background` (see "Changes required").
 
 ## The problem
@@ -87,8 +87,8 @@ first sentence. A tool for mid-call lookups is out of scope for this change.
 
 | Field | Source | Notes |
 |---|---|---|
-| Recent exchanges | new rolling window of the last N prompt and reply pairs | N is a named constant, default 10, set through a vox setting; prompt clipped to 600 characters, reply to 1,000 |
-| Goal | latest nonempty prompt | already stored |
+| Recent exchanges | a rolling window of the last N prompt and reply pairs, in memory only, never in the snapshot or a checkpoint | N is `DEFAULT_EXCHANGES` (10), set by the `call_exchanges` key of the global vox config, 0 to 100; each prompt clipped to 300 characters and each reply to 500; a slash command is no exchange, and a paste shows as `[pasted text omitted]` |
+| Goal | the person's own words of the latest nonempty prompt | a pasted block, a `<pasted_content>` tag or a slash command is never the goal; an untagged prompt over 12 lines counts only its short lead paragraph |
 | Open decision | new: the question and options of an `AskUserQuestion` call, plus the existing permission and idle notices | sent with the last assistant message, which holds a plain-text question |
 | Open failure | existing | newest tool failure no later success cleared: tool name (80 characters) and its message (300) |
 | Running tool | existing | the tool name only |
@@ -97,16 +97,24 @@ first sentence. A tool for mid-call lookups is out of scope for this change.
 Not sent: the recent tool results (`last_results`), the gap report, and the ordering
 fields (`session_started`, `prompt_epoch`, `turn_seq`, `last_event_at`). The
 store keeps them for the worker code. The block has its own budget added to the
-base, as the brief does, so a busy worker list never refuses it: 5,000 bytes
-without the window. The window adds up to about 16 KB. The window change
-measures whether the agent provider limits the prompt size, because the caps
-in `CallSeed` are voxd's own and the final window size depends on the answer.
+base, as the brief does, so a busy worker list never refuses it: 5,000 bytes,
+the window included. Over budget it drops the oldest exchanges first, one at a
+time, then the files, the reply, the failure's message, the pending decision
+and last the goal; a `trimmed` list in the block names what was cut. Whether
+the agent provider limits the prompt size is not measured: the caps in
+`CallSeed` are voxd's own.
 
 Privacy: users place calls with their own ElevenLabs keys and choose to use
 calls, so the block goes to ElevenLabs. Redaction runs before storage. The one
 piece of tool output in the block is the open failure's clipped message,
 because a tool name alone does not say what went wrong. The block is framed as
-quoted notes, never instructions.
+quoted notes, never instructions. Every text bound for the model (each
+exchange's prompt and reply, the goal, the last reply, the pending question and
+the failure's message) is screened for the named credential shapes, as the
+brief is. A matching turn keeps its slot as `[withheld]`; a matching goal,
+question or last reply is dropped, so the opener never speaks a marker. The log
+and the block's `withheld` field name the kind, never the text. The persona
+says `recent_exchanges` are the recent turns of this same conversation.
 
 ### 5. The opening and the persona
 
@@ -180,20 +188,24 @@ Built:
 4. `plugin/commands/call.md` places the call from a bare `/vox:call`, with no
    question, no required flag and no model step. It writes a brief only when
    the session has open questions, without a `background`.
+5. The hook store keeps each session's last N exchanges (N is `call_exchanges`,
+   default 10); the block carries them, trimmed and screened as above.
 
 Not built:
 
-1. The hook store keeps the last N exchanges (N configurable, default 10).
-2. The hook store keeps the `AskUserQuestion` question and options.
-3. `CallBrief` drops the `background` field.
-4. The gap over-count is reproduced by a failing test, then fixed.
+1. The hook store keeps the `AskUserQuestion` question and options.
+2. `CallBrief` drops the `background` field.
+3. The gap over-count is reproduced by a failing test, then fixed.
 
 ## Proof
 
 - Unit tests for each change, each written to fail first.
 - `call_e2e`: a scripted session call with a stored session context asserts the
   prompt sent to the fake agent holds the block and the opening is not the
-  greeting.
+  greeting. Further cases drive real hook events through voxd: the window
+  (oldest first, only the last ten, trimmed over budget), a paste and a slash
+  command never becoming the goal, a failure message clipped, withheld or kept,
+  and a key in an exchange withheld.
 - `live_call` (not written): the stored session has just discussed a specific
   thing. The scripted caller says, "What were we just doing, and what did you
   need from me?" It passes only if the agent answers from the block and was

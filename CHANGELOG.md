@@ -102,6 +102,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A pasted terminal block or `<pasted_content>` tag is no longer the goal a
+  session call opens on: the goal is the person's own words outside the paste,
+  and the opener never speaks a tag. (PL-1779)
+
 - `make verify-call`'s completed briefed call no longer answers before the
   question is asked: the scripted caller acknowledges the opener, waits for the
   question, then answers. (PL-1779)
@@ -454,6 +458,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is evicted from the speech cache. (PL-1191)
 
 ### Added
+
+- A session call is given the session's last 10 exchanges (a prompt and the
+  reply after it), oldest first, inside the existing session block. The oldest
+  are cut first when the block is over budget, and the block says what was cut.
+  The `call_exchanges` key of the global vox config sets the number, 0 to 100.
+  Each exchange, the goal, the last reply and the pending question are screened
+  for credentials before they reach the call's model: a match is withheld, and
+  the log names the kind, never the text. (PL-1779)
 
 - A voice call placed from a Claude Code session opens mid-thread. `vox call`
   sends the session ID; voxd renders the session's goal, last reply, open
