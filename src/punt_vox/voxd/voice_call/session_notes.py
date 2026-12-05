@@ -13,6 +13,8 @@ from punt_vox.voxd.voice_call.earlier_turns import EarlierTurns
 from punt_vox.voxd.voice_call.session_screen import WITHHELD, SessionScreen
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from punt_vox.voxd.hook_snapshot import HookContextSnapshot
 
 __all__ = ["SessionNotes"]
@@ -182,55 +184,67 @@ class SessionNotes:
     def _most(self, fit: _Fit, limit: int, original: dict[str, object]) -> int:
         """Return how many of the newest earlier exchanges fit with ``fit``'s notes.
 
-        The turns are screened as they are tried, so the search grows the count
-        by doubling until one does not fit and only then bisects: it screens
-        about twice what the seed carries, never the whole session.
+        The cut markers are not part of the size while the count is searched: the
+        rendering without them only grows with the count, so doubling then
+        bisecting finds the most turns that fit if all were shown, and screens
+        only about twice what the seed carries. If that is every turn, nothing is
+        cut. Otherwise the markers take room, and the count is searched again
+        below it.
         """
         total = len(self.history)
-        low = self._most_cut(fit, limit, original)
-        # Showing all drops the cut markers, so the rest may fit even when a
-        # smaller cut does not: try it when the unread text could fit in the room.
-        room = limit - self._size(fit, low, original)
-        room += self._marker_bytes(fit, low, original)
-        could_fit = low < total and self.history.unread_chars(low) <= room
-        if could_fit and self._size(fit, total, original) <= limit:
-            return total
-        return low
 
-    def _most_cut(self, fit: _Fit, limit: int, original: dict[str, object]) -> int:
-        """Return the largest count below the total whose cut rendering fits."""
-        total = len(self.history)
-        low, probe = 0, 1
-        while probe < total and self._size(fit, probe, original) <= limit:
+        def fits_whole(count: int) -> bool:
+            return self._size(fit, count, original, assume_all=True) <= limit
+
+        probe, low = 1, 0
+        while probe < total and fits_whole(probe):
             low, probe = probe, probe * 2
-        high = min(probe, total) - 1
-        while low < high:  # Among the cut renderings the size only grows with count.
+        top = min(probe, total)
+        if top == total and fits_whole(total):
+            return total
+        most = self._largest(fits_whole, low, top - 1)
+        return self._largest(
+            lambda count: self._size(fit, count, original) <= limit, 0, most
+        )
+
+    @staticmethod
+    def _largest(fits: Callable[[int], bool], low: int, high: int) -> int:
+        """Return the largest count from ``low`` to ``high`` that fits, by bisection."""
+        while low < high:
             middle = (low + high + 1) // 2
-            if self._size(fit, middle, original) <= limit:
+            if fits(middle):
                 low = middle
             else:
                 high = middle - 1
         return low
 
-    def _marker_bytes(self, fit: _Fit, shown: int, original: dict[str, object]) -> int:
-        """Return what the cut markers add to the rendering of ``shown`` turns."""
-        return self._size(fit, shown, original) - self._size(
-            fit, shown, original, marked=False
-        )
-
     def _size(
-        self, fit: _Fit, shown: int, original: dict[str, object], *, marked: bool = True
+        self,
+        fit: _Fit,
+        shown: int,
+        original: dict[str, object],
+        *,
+        assume_all: bool = False,
     ) -> int:
-        return len(self._line(fit, shown, original, marked=marked).encode())
+        line = self._line(fit, shown, original, assume_all=assume_all)
+        return len(line.encode())
 
     def _line(
-        self, fit: _Fit, shown: int, original: dict[str, object], *, marked: bool = True
+        self,
+        fit: _Fit,
+        shown: int,
+        original: dict[str, object],
+        *,
+        assume_all: bool = False,
     ) -> str:
+        """Render the notes with ``shown`` turns; ``assume_all`` leaves out the
+        markers of a cut history, to size the turns alone."""
         fields = self._fields(fit, shown)
+        counted = len(self.history) if assume_all else shown
         body: dict[str, object] = {**fields}
-        if marked and (trimmed := self._trimmed(fields, shown, original)):
+        if trimmed := self._trimmed(fields, counted, original):
             body["trimmed"] = trimmed
-        if marked and (left := len(self.history) - shown):
+        if left := len(self.history) - counted:
             body["older_exchanges_left_out"] = left
         line = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
         return f"{_HEADER}\n{line}"

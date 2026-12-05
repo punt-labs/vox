@@ -45,10 +45,6 @@ class EarlierTurns:
             self._screen_next()
         return tuple(self._screened[:count])
 
-    def unread_chars(self, count: int) -> int:
-        """Return the characters of the turns after the ``count`` newest, unscreened."""
-        return sum(len(e.prompt) + len(e.reply) for e in self._exchanges[count:])
-
     def withheld_kind(self, count: int) -> str:
         """Return the kind a withheld turn among the ``count`` newest held, or empty."""
         return next((kind for kind in self._kinds[:count] if kind), "")

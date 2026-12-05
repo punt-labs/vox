@@ -11,6 +11,7 @@ import pytest
 
 from punt_vox.voxd.hook_exchanges import Exchange
 from punt_vox.voxd.voice_call.session_block import SEED_BYTES, SessionBlock
+from punt_vox.voxd.voice_call.session_notes import SessionNotes
 
 from .fakes import snapshot
 
@@ -441,3 +442,29 @@ def test_a_withheld_turn_that_is_shown_is_named_in_the_withheld_note() -> None:
     block = _block(turns)
     assert _conversation(block)[-1]["user"] == "[withheld]"
     assert _body(block)["withheld"] == {"recent_conversation": "an API key"}
+
+
+def _fits_exactly(turns: tuple[Exchange, ...]) -> SessionNotes:
+    notes = SessionNotes.from_snapshot(snapshot(), turns)
+    return notes.fitted(len(notes.fitted(10**9).text.encode()))
+
+
+def test_a_turn_whose_reply_is_shown_apart_still_fits_when_its_prompt_does() -> None:
+    # B has no reply yet, so A's 2,500-character reply is the last reply and is
+    # not repeated in A's own turn: only A's short prompt is left to place.
+    turns = (Exchange("fix it", "r" * 2_500, 1), Exchange("go on", "", 3))
+    body = json.loads(_fits_exactly(turns).text.splitlines()[-1])
+    assert "older_exchanges_left_out" not in body
+    assert body["recent_conversation"] == [{"user": "fix it"}]
+
+
+def test_a_long_withheld_turn_costs_only_its_marker_when_it_fits() -> None:
+    key = "-----BEGIN PRIVATE KEY-----\n" + "A" * 50_000
+    turns = (
+        Exchange(key, "stored", 1),
+        Exchange("second", "fine", 3),
+        Exchange("newest", "ok", 5),
+    )
+    body = json.loads(_fits_exactly(turns).text.splitlines()[-1])
+    assert "older_exchanges_left_out" not in body
+    assert body["recent_conversation"][-1]["user"] == "[withheld]"
