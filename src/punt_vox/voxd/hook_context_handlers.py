@@ -69,7 +69,7 @@ class HookContextHandlers:
         reply = WireReply(websocket, str(msg.get("id", "")))
         try:
             snapshot = self._store.snapshot(parse_required_str(msg, "session_id"))
-        except ValueError as exc:
+        except (ValueError, LookupError) as exc:
             await reply.error(exc)
             return
         await reply.send({"type": "hook_context", "snapshot": snapshot})

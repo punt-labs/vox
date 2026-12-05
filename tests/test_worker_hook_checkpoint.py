@@ -132,7 +132,7 @@ def test_startup_skips_incomplete_hook_checkpoint(
 
     expected = "hook checkpoint unavailable (KeyError: missing 'prompt_epoch')"
     assert f"Worker {worker.id} {expected}" in caplog.text
-    with pytest.raises(ValueError, match="no hook context"):
+    with pytest.raises(LookupError, match="no hook context"):
         restarted.snapshot(worker.id)
 
 
@@ -154,7 +154,7 @@ def test_checkpoint_missing_tool_history_is_not_restored(tmp_path: Path) -> None
     restarted = HookContextStore()
     WorkerRecovery.restore(records.load(), restarted)
 
-    with pytest.raises(ValueError, match="no hook context"):
+    with pytest.raises(LookupError, match="no hook context"):
         restarted.snapshot(worker.id)
 
 
@@ -731,7 +731,7 @@ async def test_listing_unpins_exited_worker_without_losing_checkpoint(
                 "relay_seq": 1,
             }
         )
-    with pytest.raises(ValueError, match="no hook context"):
+    with pytest.raises(LookupError, match="no hook context"):
         store.snapshot(worker.id)
     with patch.object(FakeWorkerProvider, "progress", side_effect=_profile_progress):
         await hooks.ingest(
@@ -774,7 +774,7 @@ async def test_listing_unpins_exited_worker_without_losing_checkpoint(
                 "relay_seq": 1,
             }
         )
-    with pytest.raises(ValueError, match="no hook context"):
+    with pytest.raises(LookupError, match="no hook context"):
         store.snapshot(worker.id)
 
 
@@ -817,7 +817,7 @@ async def test_steer_exit_releases_pinned_worker_context(tmp_path: Path) -> None
                 "relay_seq": 1,
             }
         )
-    with pytest.raises(ValueError, match="no hook context"):
+    with pytest.raises(LookupError, match="no hook context"):
         store.snapshot(worker.id)
 
 
@@ -1076,7 +1076,7 @@ async def test_failed_trust_cleanup_still_releases_terminal_context(
                 "relay_seq": 1,
             }
         )
-    with pytest.raises(ValueError, match="no hook context"):
+    with pytest.raises(LookupError, match="no hook context"):
         store.snapshot(worker.id)
 
 
@@ -1216,7 +1216,7 @@ async def test_stopping_between_admission_and_delivery_discards_the_hook(
         },
         socket,
     )
-    with pytest.raises(ValueError, match="no hook context"):
+    with pytest.raises(LookupError, match="no hook context"):
         store.snapshot(record.id)
     assert WorkerRecords(tmp_path / "workers").load()[0].state == "stopped"
 

@@ -139,3 +139,19 @@ def test_only_a_briefed_call_with_no_handoff_block_is_recovered_by_call_id() -> 
     body = " ".join(_body().split())
     assert "A briefed call that exited successfully with no `handoff` block" in body
     assert "An unbriefed call has no handoff and none is requested" in body
+
+
+def test_the_session_never_stops_or_redials_a_call_because_of_the_context_line() -> (
+    None
+):
+    body = " ".join(_body().split())
+    assert "full brief" not in body
+    assert "place the call again" not in body.split("When the background command")[0]
+    assert "never stops or redials a call because of the `context:` line" in body
+
+
+def test_a_call_with_no_context_and_no_brief_is_explained_once_when_it_ends() -> None:
+    body = " ".join(_body().split())
+    assert "output says `context: none (...)` and no brief was sent" in body
+    assert "a plain-terminal call prints no `context:` line" in body
+    assert "in one sentence" in body

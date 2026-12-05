@@ -10,6 +10,7 @@ from punt_vox.voxd.voice_call.boss_tools import BossTools
 from punt_vox.voxd.voice_call.brief import CallBrief
 from punt_vox.voxd.voice_call.call_assembly import CallAssembly
 from punt_vox.voxd.voice_call.call_audio import CallAudio
+from punt_vox.voxd.voice_call.call_context import CallContext
 from punt_vox.voxd.voice_call.call_log import CallLog
 from punt_vox.voxd.voice_call.call_task import CallTask
 from punt_vox.voxd.voice_call.call_trace import CallTrace
@@ -21,14 +22,10 @@ if TYPE_CHECKING:
     from pathlib import Path
     from uuid import UUID
 
-    from punt_vox.voxd.playback import PlaybackQueue
     from punt_vox.voxd.voice_agent.contracts import SessionOptions
     from punt_vox.voxd.voice_call.agent_operations import AgentOperations
     from punt_vox.voxd.voice_call.call import Opener
-    from punt_vox.voxd.voice_call.contracts import (
-        ProjectAllowlist,
-        WorkerControl,
-    )
+    from punt_vox.voxd.voice_call.call_services import CallServices
     from punt_vox.voxd.voice_call.progress import ProgressEvents
 
 __all__ = ["CallLauncher"]
@@ -42,13 +39,11 @@ class CallLauncher:
         "_assembly",
         "_hold_music",
         "_operations",
-        "_projects",
         "_retiring",
+        "_services",
         "_trace_dir",
-        "_workers",
     )
-    _workers: WorkerControl
-    _projects: ProjectAllowlist
+    _services: CallServices
     _assembly: CallAssembly
     _operations: AgentOperations
     _hold_music: Callable[[], AbstractContextManager[None]]
@@ -57,9 +52,7 @@ class CallLauncher:
 
     def __new__(
         cls,
-        workers: WorkerControl,
-        projects: ProjectAllowlist,
-        playback: PlaybackQueue,
+        services: CallServices,
         operations: AgentOperations,
         *,
         progress: ProgressEvents,
@@ -69,11 +62,11 @@ class CallLauncher:
     ) -> Self:
         """Bind what every call this daemon starts has in common."""
         self = super().__new__(cls)
-        self._workers, self._projects, self._operations = workers, projects, operations
+        self._services, self._operations = services, operations
         self._assembly = CallAssembly(
-            workers,
-            projects,
-            playback,
+            services.workers,
+            services.projects,
+            services.playback,
             progress=progress,
             opener=opener,
             trace_dir=trace_dir,
@@ -86,15 +79,16 @@ class CallLauncher:
         """Start the call ``msg`` asks for and return its handle.
 
         Raises:
-            ValueError: When the script, echo declaration or brief is
+            ValueError: When the script, echo declaration, session ID or brief is
                 unusable, or the call ID was already used.
             OSError: When the trace directory cannot be prepared.
             ConvAIError: When the agent cannot be provisioned.
         """
         # A bad brief refuses the call before anything is opened or dialled.
         brief = CallBrief.from_wire(msg["brief"]) if "brief" in msg else None
+        context = CallContext.for_request(msg, self._services.sessions)
         audio = await CallAudio.from_message(msg)
-        with CallLog.starting(msg):  # A start line always gets an end line.
+        with CallLog.starting(msg, context):  # A start line always gets an end line.
             await self._operations.prepare()
             await asyncio.to_thread(self._assembly.prepare)
             trace = CallTrace.reserve(self._trace_dir, call_id)
@@ -103,9 +97,15 @@ class CallLauncher:
             except OSError:
                 trace.release()  # The ID was never used: a retry may reuse it.
                 raise
-            returning = ReturnBrief(self._trace_dir / "departure.json", brief=brief)
+            returning = ReturnBrief(
+                self._trace_dir / "departure.json", brief=brief, session=context.block
+            )
             call = self._assembly.call(
-                audio, trace, returning, None if brief is None else (brief, call_id)
+                audio,
+                trace,
+                returning,
+                None if brief is None else (brief, call_id),
+                context.history,
             )
 
         body = CallTask(
@@ -118,7 +118,7 @@ class CallLauncher:
         )
         task = asyncio.create_task(body.run())
         task.add_done_callback(body.finished)
-        return ActiveCall(call_id, call, task, trace.path)
+        return ActiveCall(call_id, call, task, trace.path, context.mode)
 
     def stored_handoff(self, call_id: UUID) -> dict[str, object]:
         """Return the handoff a call left in its private file, or raise why not."""
@@ -131,7 +131,10 @@ class CallLauncher:
     async def _dial(self, returning: ReturnBrief) -> tuple[str, SessionOptions]:
         url, tool_ids = await self._operations.connection(BossTools.CATALOG)
         self._retire_in_background()
-        repos, workers = self._projects.repos(), await self._workers.workers()
+        repos, workers = (
+            self._services.projects.repos(),
+            await self._services.workers.workers(),
+        )
         return url, await asyncio.to_thread(returning.options, workers, repos, tool_ids)
 
     def _retire_in_background(self) -> None:

@@ -40,7 +40,7 @@ async def test_hook_queued_during_launch_outlives_its_client_timeout(
     ) -> dict[str, object]:
         try:
             return dict(store.snapshot(worker_id))
-        except ValueError:
+        except LookupError:
             return {"session_started": False}
 
     monkeypatch.setattr(FakeWorkerProvider, "progress", progress)

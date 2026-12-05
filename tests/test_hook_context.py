@@ -36,7 +36,7 @@ def _event(event: str, sequence: int, **fields: object) -> dict[str, object]:
 def test_worker_sequence_excludes_unadmitted_context_and_is_monotonic() -> None:
     store = HookContextStore()
     assert store.worker_sequence("session-a") == 0
-    with pytest.raises(ValueError, match="no hook context"):
+    with pytest.raises(LookupError, match="no hook context"):
         store.snapshot("session-a")
     store.ingest(_event("PostToolUse", 10))
     assert store.worker_sequence("session-a") == 0
@@ -694,7 +694,7 @@ def test_context_store_evicts_least_recently_active_session() -> None:
     store.ingest(_event("SessionStart", 2, session_id="0"))
     store.ingest(_event("Notification", 1, session_id="64"))
     assert store.snapshot("0")["session_started"] is True
-    with pytest.raises(ValueError, match="no hook context"):
+    with pytest.raises(LookupError, match="no hook context"):
         store.snapshot("1")
 
 
