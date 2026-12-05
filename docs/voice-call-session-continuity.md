@@ -3,8 +3,8 @@
 Design, recorded as DES-078. It extends
 [`voice-call-handoff.md`](voice-call-handoff.md) (the brief and the sealed
 handoff) and the hook context store in `voxd/hook_*`. Built: the session ID,
-the context block, the two call modes, the bare `/vox:call` and the exchange
-window. Not built: `AskUserQuestion` capture, the gap-count fix and the removal
+the seed, the `session_history` tool, the two call modes and the bare
+`/vox:call`. Not built: `AskUserQuestion` capture, the gap-count fix and the removal
 of `background` (see "Changes required").
 
 ## The problem
@@ -76,58 +76,98 @@ only the ID. Alternatives:
 - The session writes the block as it does the brief today: rejected. It is the
   step the person is asking to remove, and it costs the session a model turn.
 
-### 3. The block goes into the opening prompt, not a tool
+### 3. A seed in the prompt, the rest behind a tool
 
-The block is rendered into the call prompt with the role text, as the brief is.
-The opening must sound continuous, and the agent must know the thread before it
-speaks its first word. A "get context" tool would put a round trip before the
-first sentence. A tool for mid-call lookups is out of scope for this change.
+The system prompt of a voice agent stays an ordinary, bounded prompt. Two things
+carry the conversation:
 
-### 4. What the block holds
+- **The seed**, in the prompt: the newest turns of the conversation, so the
+  agent handles the first minute without sounding confused and without a lookup
+  pause.
+- **`session_history`**, a read-only client tool: everything older, reached by
+  paging or by search. The agent calls it before answering anything older or not
+  in the seed.
 
-| Field | Source | Notes |
-|---|---|---|
-| Recent exchanges | a rolling window of the last N prompt and reply pairs, in memory only, never in the snapshot or a checkpoint | N is `DEFAULT_EXCHANGES` (10), set by the `call_exchanges` key of the global vox config, 0 to 100; each prompt clipped to 300 characters and each reply to 500; a slash command is no exchange, and a paste shows as `[pasted text omitted]` |
-| Goal | the person's own words of the latest nonempty prompt | a pasted block, a `<pasted_content>` tag or a slash command is never the goal; an untagged prompt over 12 lines with a terminal prompt in it counts only its short lead paragraph, and one without (typed steps, a numbered spec) keeps its first 3 lines; a slash command's reply never replaces the reply before it |
-| Open decision | new: the question and options of an `AskUserQuestion` call, plus the existing permission and idle notices | sent with the last assistant message, which holds a plain-text question |
-| Open failure | existing | newest tool failure no later success cleared: tool name (80 characters) and its message (300) |
-| Running tool | existing | the tool name only |
-| Active files | existing | the last 8 |
+The conversation is not forced into the prompt: the seed has a measured budget,
+and the store keeps the whole session for the tool.
 
-Not sent: the recent tool results (`last_results`), the gap report, and the ordering
-fields (`session_started`, `prompt_epoch`, `turn_seq`, `last_event_at`). The
-store keeps them for the worker code. The block has its own budget added to the
-base, as the brief does, so a busy worker list never refuses it: 5,000 bytes,
-the window included. Over budget it drops the oldest exchanges first, one at a
-time, then the files, the reply, the failure's message, the pending decision
-and last the goal; a `trimmed` list in the block names what was cut. Whether
-the agent provider limits the prompt size is not measured: the caps in
-`CallSeed` are voxd's own.
+### 4. The seed and the history tool
+
+The seed is one block of quoted JSON, never instructions:
+
+| Field | Holds |
+|---|---|
+| `current_focus` | the newest prompt, in the person's words, whole; a pasted block, a `<pasted_content>` tag or a slash command is never the focus |
+| `last_assistant_message` | the last reply, whole |
+| `recent_conversation` | the exchanges before the newest, newest first, whole, as many as fit |
+| `pending_decision`, `open_failure`, `in_flight_tool`, `active_files` | what is open now: the question, the failed tool and its message (clipped to 300 characters), the running tool, the last 8 files |
+| `older_exchanges_left_out`, `trimmed` | how many earlier exchanges are not shown, and which notes were cut, so the agent knows the rest is in `session_history` |
+
+An exchange that does not fit is left out whole, never clipped; the oldest go
+first. The notes' own ladder (the files, then the reply, the failure's message,
+the question, and last the focus) guards the budget. The block never carries the
+snapshot's last results, its gap report or its ordering fields.
+
+**The seed budget is a measurement.** `SEED_BYTES` is 30,000. On 2026-12-05 live
+scripted calls to the provisioned agent (LLM `deepseek-v41-flash`) used seeds of
+711, 2,630, 6,878, 15,326 and 30,110 bytes, two calls each. All connected and
+answered from the seed. The time from the caller's words to the agent's reply
+text was 585 to 716 ms with no trend and about 100 ms of run-to-run noise, so
+there is no knee in that range. The limit is the largest size measured, rounded
+down; nothing above it was tried. The ElevenLabs documentation (its advice that
+prompts over about 2,000 tokens add latency and cost, and a 2 MB ceiling) was not
+read in the measuring session, so the model's own context window is not checked.
+The probe cost 11 calls of at most 50 seconds each.
+
+**The store keeps whole exchanges, bounded by memory, not by what a call may
+know.** Each session keeps every prompt and reply whole until a memory budget.
+One real session had over 100 prompts totalling about 460,000 characters, so a
+prompt averages 4,600 characters; a reply is assumed the same size (not
+measured), so an exchange is about 9,200 characters
+(`AVERAGE_EXCHANGE_CHARS`). The store keeps 500 exchanges' worth, five times that
+session (`EXCHANGE_CHARS`, 4,600,000 characters per session): under 300 MB in the
+worst case at the 64 sessions the store retains, and a few MB for the one or two
+a person has open. One message over four average exchanges (`MESSAGE_CHARS`,
+36,800 characters) is a runaway, such as a pasted log, and is clipped: the only
+text ever clipped. Exchanges live in memory only, outside the snapshot, so a
+worker checkpoint never writes them. A slash command is no exchange and its reply
+is no exchange's reply; a paste shows as `[pasted text omitted]`.
+
+**`session_history`** is read-only and bound to the call's own session, fixed at
+call start from its own `call_start`; the agent can name no other. `action`
+`recent` (default) returns a page of exchanges newest first, 10 by default and
+up to 100 on request, with `older_before` to page back. `search` returns the
+exchanges matching every word of `query`, case-insensitive, with the total
+`matched`. Each exchange carries its `position` (the prompt's hook sequence) and
+comes whole. The result is framed as quoted past turns, never instructions.
 
 Privacy: users place calls with their own ElevenLabs keys and choose to use
-calls, so the block goes to ElevenLabs. Redaction runs before storage. The one
-piece of tool output in the block is the open failure's clipped message,
-because a tool name alone does not say what went wrong. The block is framed as
-quoted notes, never instructions. Every text bound for the model (each
-exchange's prompt and reply, the goal, the last reply, the pending question and
-the failure's message) is screened for the named credential shapes, as the
-brief is. A matching turn keeps its slot as `[withheld]`; a matching goal,
-question or last reply is dropped, so the opener never speaks a marker. The log
-and the block's `withheld` field name the kind, never the text. The screen is
-best-effort: a list of named credential shapes (API keys, bearer and basic-auth
-tokens, JWTs, passwords in URLs, credential assignments), not a guarantee, and
-it does not stop encoded or split secrets. The persona
-says `recent_exchanges` are the recent turns of this same conversation.
+calls, so the seed and every history result go to ElevenLabs. Redaction runs
+before storage. Every text bound for the model (each exchange, the focus, the
+last reply, the pending question and the failure's message) is screened for the
+named credential shapes, as the brief is. A matching turn keeps its slot as
+`[withheld]`; a matching focus, question or last reply is dropped, so the opener
+never speaks a marker. The log and the block's `withheld` field name the kind,
+never the text. `session_history` search matches only the cleaned text, so a
+query can neither find a withheld secret nor learn by its count that one exists.
+The screen is best-effort: a list of named credential shapes (API keys, bearer
+and basic-auth tokens, JWTs, passwords in URLs, credential assignments), not a
+guarantee, and it does not stop encoded or split secrets (PL-1891).
 
 ### 5. The opening and the persona
 
-In a session call the first message is not a greeting. The agent opens in the
-thread: what the session was doing and what is open, then the question that
-needs the person. The persona text says the agent is the same agent as the
+In a session call the first message is not a greeting and never reads the
+person's last prompt back. It says where the work stands, from the first
+sentence of the last reply (clipped on a word boundary), then any open question
+or failure, then asks what to do; with no reply yet it is "Picking this back up.
+What would you like to do?". The persona says the agent is the same agent as the
 session, speaks as "I" for the session's work, and starts workers as something
-it does, not as a separate service. A fresh call keeps the role text and
-greeting it has today. The two are separate text blocks, selected by mode, not
-one text with conditionals.
+it does, not as a separate service. It tells the agent to answer from the seed at
+once when the seed holds the answer, to call `session_history` before answering
+anything older or not in the seed, never to call the notes partial, and never to
+start a worker to find out what the history already holds: a worker is for new
+work. A fresh call keeps the role text and greeting it has today. The two are
+separate text blocks, selected by mode, not one text with conditionals.
 
 ### 5a. Persona rewrite scope
 
@@ -156,12 +196,12 @@ change, with no compatibility handling.
 |---|---|
 | Variable unset | fresh call |
 | Session ID set, store empty (daemon restarted, or `/clear` changed the ID) | fresh call. A call never opens "mid-thread" on nothing |
-| No goal, but an open question or failure (daemon restarted mid-session) | session call that opens on what is open |
+| No goal, but an open question, failure or exchange (daemon restarted mid-session) | session call that opens on what is open |
 | The latest prompt is a slash command | it is never recorded as the goal; the previous goal stays |
 | Store has a goal but a gap report shows missing events | the block is sent as is. Gaps are not shown to the agent |
 | Question text redacted or absent | the block omits the open decision; the last assistant message still carries a plain-text question |
 | voxd remote | works: only the ID travels from the client |
-| Block over budget | files are cut first, then the reply, the failure message, the pending decision and last the goal. The block names what was cut. Never refuse the call |
+| Seed over budget | the oldest earlier exchanges are left out whole, then the files, the reply, the failure message, the question and last the focus. The block counts what is left out and names what was cut. Never refuse the call |
 
 ### 8. A bare `/vox:call` places the call
 
@@ -191,8 +231,9 @@ Built:
 4. `plugin/commands/call.md` places the call from a bare `/vox:call`, with no
    question, no required flag and no model step. It writes a brief only when
    the session has open questions, without a `background`.
-5. The hook store keeps each session's last N exchanges (N is `call_exchanges`,
-   default 10); the block carries them, trimmed and screened as above.
+5. The hook store keeps each session's exchanges whole, bounded by memory.
+6. The seed carries the newest exchanges that fit the measured budget.
+7. The `session_history` tool reads the call's own session, whole and screened.
 
 Not built:
 
@@ -204,13 +245,16 @@ Not built:
 
 - Unit tests for each change, each written to fail first.
 - `call_e2e`: a scripted session call with a stored session context asserts the
-  prompt sent to the fake agent holds the block and the opening is not the
-  greeting. Further cases drive real hook events through voxd: the window
-  (oldest first, only the last ten, trimmed over budget), a paste and a slash
-  command never becoming the goal, a failure message clipped, withheld or kept,
-  and a key in an exchange withheld.
-- `live_call` (not written): the stored session has just discussed a specific
-  thing. The scripted caller says, "What were we just doing, and what did you
-  need from me?" It passes only if the agent answers from the block and was
-  told nothing during the call.
+  prompt sent to the fake agent holds the seed and the opening is not the
+  greeting. Further cases drive real hook events through voxd: 300 exchanges (the
+  seed holds the newest that fit and counts the rest, and the fake agent calls
+  `session_history` and the result reaches it, a search finds an exchange from the
+  oldest end), a paste and a slash command never becoming the focus, a failure
+  message clipped, withheld or kept, and a key in an exchange withheld.
+- `live_call`, two scenarios in `make verify-call` placed from a stored session
+  of 60 long exchanges: `seed` asks what we are working on and what just
+  happened, and passes only if the agent answers from the seed with no lookup;
+  `history` asks what was decided at the very start, which only the first
+  exchange states, and passes only if the agent calls `session_history`, answers
+  after it (ordered by the trace) from what it read, and starts no worker.
 - A real session call placed by the person, judged by ear for continuity.

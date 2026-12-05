@@ -4207,68 +4207,83 @@ call ends with a raw transcript.
 
 ## DES-078: A Call Placed From a Session Continues That Session
 
-**Status:** built in two slices (2026-12-03 and 2026-12-05, PL-1779, mission
+**Status:** built (2026-12-03 to 2026-12-05, PL-1779, mission
 `m-2026-12-03-001`). Extends DES-077. The full design is
 [`docs/voice-call-session-continuity.md`](docs/voice-call-session-continuity.md).
-The first slice is the session ID, the context block and the two call modes;
-the second is the exchange window and the paste rule. `AskUserQuestion`
-capture, the gap-count fix and removing `background` from the brief are later
-slices.
+`AskUserQuestion` capture, the gap-count fix and removing `background` from the
+brief are later slices.
 
 ### Decisions
 
 1. **The mode is the session ID.** `vox call` sends `CLAUDE_CODE_SESSION_ID`
    in `call_start`. A call with the variable unset, an ID voxd holds no context
-   for, or a snapshot with no goal, question or failure is a fresh call: today's
-   greeting and persona, unchanged. The mode is never guessed from the working
-   directory. voxd reports the mode in the start reply, the call status and the
-   log (`session`, `fresh:no-session-id`, `fresh:no-context`, `fresh:no-goal`),
-   and `vox call` prints one `context:` line. The session reads it only after
-   the call ends: with `context: none` and no brief it tells the person, in one
-   sentence, that the call had no session context; it never stops or redials a
-   call because of the line.
-2. **voxd builds the block.** It reads the session's snapshot from the hook
-   context store at call start and renders the goal, last assistant message,
-   open failure (its tool name clipped to 80 characters and its message to
-   300), running
-   tool, active files and pending decision. A goal is not required: a goal, an
-   open question or an open failure is enough, so a daemon restarted mid-session
-   still opens on what is open. The block never holds the snapshot's last
-   results, the gap report or the ordering fields. It is framed as quoted notes,
-   never instructions, and has its own 5,000-byte budget added to the base
-   prompt, so a busy worker list never refuses it. Over budget it cuts, in this
-   order: the files, the reply (to 400, 120, then 0 characters), the failure's
-   message, the pending decision (to 120, then 0 characters), and as a last
-   resort the goal (to 150 characters, with a warning). The question that needs
-   the person outlives the reply. A `trimmed` list in the block names what was
-   cut, so the agent knows it works from partial notes; the log names the fit
-   chosen and the original sizes, and the opener is built from the fit used.
-   A slash command typed into the session is never recorded as its goal, and
-   a pasted block (a `<pasted_content>` tag, a `[Pasted text]` mark, or an
-   untagged prompt over 12 lines with a terminal prompt in it) is never the goal:
-   the goal is the person's own words outside the paste, or the previous goal
-   stays. A long typed prompt without a terminal prompt keeps its first 3 lines
-   as the goal.
-   **The last N exchanges.** The hook store keeps, per session and in memory
-   only, the last N pairs of a prompt and the reply that followed it, outside
-   the snapshot so a worker checkpoint never writes them. N is 10 by default
-   and the `call_exchanges` key of the global vox config sets it, 0 to 100. The
-   block carries them oldest first as `recent_exchanges`, each prompt clipped
-   to 300 characters and each reply to 500, and the oldest exchanges are the
-   first cut when the block is over its 5,000 bytes, before the files and the
-   rest. Every text bound for the model is screened for the named credential
-   shapes: a matching turn keeps its slot as `[withheld]`, a matching goal,
-   question or last reply is dropped, and the log and the block name the kind,
-   never the text. The screen is best-effort: a list of named shapes, not a guarantee, and
-   it does not stop encoded or split secrets.
-3. **Two persona texts, selected by mode.** `SeedText.SESSION_ROLE` says the
-   agent is the session ("I") and starts workers as something it does;
-   `SeedText.ROLE` is unchanged. The tool rules are shared.
-4. **The opener is built from the block, with no model step.** A session call
-   opens with the thread, then the open question or "What would you like to
-   do?", not "Hi, it's Vox".
-5. **A bare `/vox:call` places the call.** It assumes a headset, asks nothing
+   for, or a snapshot with no goal, question, failure or exchange is a fresh
+   call: today's greeting and persona, unchanged. The mode is never guessed from
+   the working directory. voxd reports the mode in the start reply, the call
+   status and the log (`session`, `fresh:no-session-id`, `fresh:no-context`,
+   `fresh:no-goal`), and `vox call` prints one `context:` line for a session
+   call. The session reads it only after the call ends: with `context: none` and
+   no brief it tells the person, in one sentence, that the call had no session
+   context; it never stops or redials a call because of the line.
+2. **The conversation is not forced into the system prompt.** The prompt carries
+   a seed, and everything older is behind a tool.
+3. **The seed.** The system prompt holds, as quoted JSON and never instructions,
+   the person's current focus (the newest prompt, whole), the last assistant
+   reply (whole), any open question, open failure (its message clipped to 300
+   characters), running tool and active files, and the earlier exchanges newest
+   first, whole, as many as fit `SEED_BYTES`. An exchange that does not fit is
+   left out whole and counted in `older_exchanges_left_out`; the `trimmed` list
+   names what was cut. The notes' own ladder (files, then the reply, the failure's
+   message, the question, last the focus) guards the budget.
+   **`SEED_BYTES` is 30,000, a measurement.** On 2026-12-05 live scripted calls to
+   the provisioned agent (LLM `deepseek-v41-flash`) used seeds of 711, 2,630,
+   6,878, 15,326 and 30,110 bytes, two calls each. All connected and answered from
+   the seed, and the time from the caller's words to the agent's reply text was
+   585 to 716 ms with no trend: no knee. The limit is the largest size measured,
+   rounded down; nothing above it was tried. The documentation was not read, so
+   the model's own context window is not checked.
+4. **`session_history`.** A read-only client tool, provisioned like `read_docs`
+   and `search_web`, bound to the call's own session (fixed from its own
+   `call_start`; the agent can name no other). `recent` pages the exchanges newest
+   first (10 by default, up to 100, with `older_before` to page back) and `search`
+   returns the exchanges matching every word of a query, with their position.
+   Exchanges come whole. Search matches only the cleaned text.
+5. **The store is bounded by memory, not by what a call may know.** The hook
+   store keeps each session's exchanges whole, in memory only and outside the
+   snapshot, so a worker checkpoint never writes them. The bound is
+   `EXCHANGE_CHARS`, 4,600,000 characters per session: one real session had over
+   100 prompts totalling about 460,000 characters (4,600 per prompt), a reply is
+   assumed the same size, so an exchange is about 9,200 characters, and the store
+   holds five times that session's 100 prompts (500 exchanges). At the 64
+   sessions the store retains that is under 300 MB in the worst case and a few MB
+   for the one or two sessions a person has open. A message over four average
+   exchanges (`MESSAGE_CHARS`, 36,800) is a runaway and is the only text clipped.
+   A slash command is no exchange and is never a goal; a pasted block (a
+   `<pasted_content>` tag, a `[Pasted text]` mark, or an untagged prompt over 12
+   lines with a terminal prompt in it) is never the goal, and a long typed prompt
+   without a terminal prompt keeps its first 3 lines.
+6. **Credential screen.** Every text bound for the model (each exchange, the
+   focus, the last reply, the question, the failure's message and every history
+   result) is screened for the named credential shapes: a matching turn keeps its
+   slot as `[withheld]`, a matching focus, question or last reply is dropped, and
+   the log and the block name the kind, never the text. The screen is
+   best-effort: a list of named shapes, not a guarantee, and it does not stop
+   encoded or split secrets (PL-1891).
+7. **Two persona texts, selected by mode.** `SeedText.SESSION_ROLE` says the
+   agent is the session ("I"), starts workers as something it does, answers from
+   the seed at once when it holds the answer, calls `session_history` before
+   answering anything older or not in the seed, never calls the notes partial,
+   and starts a worker only for new work; `SeedText.ROLE` is unchanged.
+8. **The opener never reads the person's prompt back.** It says where the work
+   stands from the first sentence of the last reply, then any open question or
+   failure, then asks what to do; with no reply it is "Picking this back up. What
+   would you like to do?". There is no model step.
+9. **A bare `/vox:call` places the call.** It assumes a headset, asks nothing
    and writes a brief only when the session has open questions.
+10. **Live proof.** `make verify-call` gains `seed` and `history` scenarios placed
+    from a stored session: the first-minute question is answered from the seed
+    with no lookup, and the older one only after a `session_history` call, ordered
+    by the trace.
 
 ### Rejected alternatives
 
@@ -4276,5 +4291,7 @@ slices.
 |-------------|------------------|
 | The client builds the block | Clients stay thin and voxd may be remote; the store is in voxd. |
 | The session writes the context as a brief | It costs the session a model turn before the call starts. |
-| A "get context" tool | A round trip before the first sentence. |
+| Only a "get context" tool, nothing in the prompt | A round trip before the first sentence, and the first minute sounds confused. |
+| The whole conversation in the system prompt | A voice agent's prompt stays ordinary and bounded; the rest is reached by a tool. |
+| A fixed count of exchanges (N, `call_exchanges`) | A count is a guess about what the call may know; the budget is measured and the store is bounded by memory. |
 | Guessing the session from the working directory | Two sessions in one repository are ambiguous. |

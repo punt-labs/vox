@@ -459,28 +459,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- A session call is given the session's last 10 exchanges (a prompt and the
-  reply after it), oldest first, inside the existing session block. The oldest
-  are cut first when the block is over budget, and the block says what was cut.
-  The `call_exchanges` key of the global vox config sets the number, 0 to 100.
-  Each exchange, the goal, the last reply and the pending question are screened
-  for credentials before they reach the call's model: a match is withheld, and
-  the log names the kind, never the text. The screen is best-effort: a list of
-  named credential shapes, not a guarantee, and it does not stop encoded or
-  split secrets. (PL-1779)
+- A session call now holds the conversation, not just its last message. The
+  system prompt carries a seed: the person's current focus, the last reply, what
+  is open, and the newest exchanges whole, newest first, as many as fit 30,000
+  bytes. That limit was measured with live calls (seeds up to 30,110 bytes,
+  reply latency 585 to 716 ms with no trend). A new read-only `session_history`
+  tool lets the agent page back through the whole session or search it, for the
+  call's own session only. The agent answers from the seed when it holds the
+  answer and calls the tool for anything older. The hook store keeps each
+  session's exchanges whole, bounded by memory (500 average exchanges, derived
+  from a real session), with no cap on what a call may know. Every text bound for
+  the model, and every history result, is screened for credentials: a match is
+  withheld and the log names the kind, never the text. The screen is best-effort:
+  a list of named shapes, not a guarantee, and it does not stop encoded or split
+  secrets. (PL-1779)
 
-- A voice call placed from a Claude Code session opens mid-thread. `vox call`
-  sends the session ID; voxd renders the session's goal, last reply, open
-  failure, running tool, active files and pending decision into the call
-  prompt, the agent speaks as the session, and its first message is not the
-  "Hi, it's Vox" greeting. A call outside a session, or one voxd holds no
-  context for, is unchanged. (PL-1779)
+- The session call opener says where the work stands from the last reply and
+  never reads the person's last prompt back. (PL-1909)
 
-- `vox call` prints a `context:` line saying whether the call knows the
-  session's thread, or why not; the daemon log and call status carry the same
-  mode. A daemon restarted mid-session still opens a call on the session's open
-  failure or question. A slash command is never recorded as the session's goal.
-  (PL-1779)
+- `make verify-call` gains `seed` and `history` scenarios placed from a stored
+  session: a first-minute question must be answered from the seed with no lookup,
+  and an older one only after a `session_history` call. (PL-1779)
 
 - A bare `/vox:call` places the call at once: it assumes a headset, asks
   nothing, and writes a brief only when the session has open questions.
