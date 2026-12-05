@@ -150,7 +150,6 @@ class ToolCatalog:
                     "limit": {
                         "type": "integer",
                         "minimum": 1,
-                        "maximum": 100,
                         "description": "Exchanges to return; 10 by default",
                     },
                     "before": {

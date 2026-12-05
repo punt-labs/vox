@@ -9,6 +9,7 @@ import pytest
 
 from punt_vox.voxd.hook_exchanges import Exchange
 from punt_vox.voxd.voice_call.session_history import SessionHistory
+from punt_vox.voxd.voice_call.tool_catalog import ToolCatalog
 
 from .fakes import FakeSessions, snapshot
 
@@ -237,3 +238,9 @@ async def test_a_session_the_daemon_no_longer_holds_is_an_error_not_an_empty_pag
 async def test_a_session_that_never_had_exchanges_is_an_empty_page() -> None:
     result = await _run(SessionHistory(FakeSessions(a=snapshot()), "a"))
     assert result["exchanges"] == []
+
+
+def test_the_registered_schema_puts_no_upper_bound_on_the_limit() -> None:
+    tool = next(t for t in ToolCatalog.TOOLS if t.name == "session_history")
+    parameters = cast("dict[str, dict[str, dict[str, object]]]", tool.parameters)
+    assert "maximum" not in parameters["properties"]["limit"]
