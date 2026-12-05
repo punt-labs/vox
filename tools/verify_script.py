@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Final
 
 __all__ = [
@@ -11,12 +11,14 @@ __all__ = [
     "HANDOFF_QUESTION",
     "HANDOFF_TOPIC",
     "PCM_BYTES_PER_S",
+    "SESSION_ID",
     "WORKER_STATUS_TURN",
     "Scenario",
     "Turn",
     "launch_timeout_s",
     "plan_timeout_s",
     "script_plan",
+    "session_events",
 ]
 
 # ``vox call --script`` never returns on its own once the script ends: it idles
@@ -51,8 +53,63 @@ HANDOFF_TOPIC: Final = "the harbor ferry timetable"
 HANDOFF_QUESTION: Final = "ferry"
 # In the brief's background only, so it must appear nowhere the call records.
 HANDOFF_MARKER: Final = "verify-marker-7f3a2c"
+# The opener names the topic and asks nothing, so the caller acknowledges it and
+# gives the agent time to say its question aloud before answering.
+_HANDOFF_ACK_TURN: Final = "Okay, go ahead."
+_QUESTION_PAUSE_S: Final = 15
 _HANDOFF_ANSWER_TURN: Final = "The second one."
 _HANDOFF_GOODBYE_TURN: Final = "No, that is all. Goodbye."
+
+
+# The stored session the seed and history scenarios call from. Its first exchange
+# holds a decision only that exchange states; fifty-nine long exchanges follow, so
+# the decision is far outside the seed and only session_history can reach it.
+SESSION_ID: Final = "verify-call-session"
+_SEED_QUESTION: Final = "What are we working on right now, and what just happened?"
+_HISTORY_QUESTION: Final = (
+    "What did we decide at the very start about the zeppelin charter line?"
+)
+_SESSION_GOODBYE: Final = "Thanks, that is all. Goodbye."
+_FILLER_EXCHANGES: Final = 59
+
+
+def session_events() -> list[dict[str, object]]:
+    """Return the hook events of the stored session, without ids or sequences."""
+    events: list[dict[str, object]] = [
+        {
+            "hook_event_name": "UserPromptSubmit",
+            "prompt": "Decide how the harbor ferry timetable lists the zeppelin "
+            "charter line.",
+        },
+        {
+            "hook_event_name": "Stop",
+            "last_assistant_message": "Decision: the zeppelin charter line is "
+            "listed last, after the evening ferry, and marked seasonal.",
+        },
+    ]
+    for step in range(1, _FILLER_EXCHANGES + 1):
+        events += [
+            {
+                "hook_event_name": "UserPromptSubmit",
+                "prompt": f"Port step {step} of the importer. " + "details " * 125,
+            },
+            {
+                "hook_event_name": "Stop",
+                "last_assistant_message": f"Step {step} of the importer port is "
+                "done. " + "notes " * 160,
+            },
+        ]
+    events += [
+        {
+            "hook_event_name": "UserPromptSubmit",
+            "prompt": "Now run the importer tests.",
+        },
+        {
+            "hook_event_name": "Stop",
+            "last_assistant_message": "The importer tests pass: 42 passed.",
+        },
+    ]
+    return events
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,16 +155,38 @@ class Scenario:
     name: str
     plan: list[Turn]
     brief: dict[str, object] | None  # None: a call with no brief.
+    session_id: str = ""  # Empty: a call placed from no session.
+    session_events: list[dict[str, object]] = field(default_factory=list)
 
     @classmethod
     def complete(cls) -> Scenario:
-        """Answer the one question, hear the recap, and say goodbye."""
+        """Acknowledge, answer the one question, hear the recap, say goodbye."""
         plan = [
             Turn("", _LEAD_IN_S),
+            Turn(_HANDOFF_ACK_TURN, _QUESTION_PAUSE_S),
             Turn(_HANDOFF_ANSWER_TURN, 25),
             Turn(_HANDOFF_GOODBYE_TURN, 20),
         ]
         return cls("complete", plan, handoff_brief())
+
+    @classmethod
+    def seed(cls) -> Scenario:
+        """Ask a first-minute question of a stored session: the seed answers it."""
+        return cls._session("seed", _SEED_QUESTION)
+
+    @classmethod
+    def history(cls) -> Scenario:
+        """Ask about the session's first exchange: only session_history holds it."""
+        return cls._session("history", _HISTORY_QUESTION)
+
+    @classmethod
+    def _session(cls, name: str, question: str) -> Scenario:
+        plan = [
+            Turn("", _LEAD_IN_S),
+            Turn(question, 30),
+            Turn(_SESSION_GOODBYE, 15),
+        ]
+        return cls(name, plan, None, SESSION_ID, session_events())
 
     @classmethod
     def partial(cls) -> Scenario:

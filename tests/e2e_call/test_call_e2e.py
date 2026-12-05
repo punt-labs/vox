@@ -45,7 +45,7 @@ from .steps import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Callable, Generator
 
     from .steps import Step
 
@@ -347,18 +347,25 @@ def _call_then_teardown(env: dict[str, str], script: Path, *extra: str) -> CallR
 
 
 async def _run_call(
-    env: dict[str, str], script: Path, steps: tuple[Step, ...], *extra: str
+    env: dict[str, str],
+    script: Path,
+    steps: tuple[Step, ...],
+    *extra: str,
+    before: Callable[[], None] | None = None,  # None: nothing to prepare.
 ) -> tuple[FakeConvAIAgent, FakeConvAIRest, CallRun]:
     """Start both fakes, then voxd with their addresses, then place the call.
 
     After the call the daemon tears its agent and tools down through the
     fake, so every DELETE the real client sends (with its ``?force=true``)
-    is answered by an id the fake issued.
+    is answered by an id the fake issued. ``before`` runs once the daemon is
+    up and before the call is placed, to give the daemon state to call from.
     """
     async with FakeConvAIAgent(steps) as agent:
         with FakeConvAIRest(agent.signed_url) as rest:
             env = {**env, "VOX_CONVAI_BASE_URL": rest.base_url}
             with _daemon(env):
+                if before is not None:
+                    await asyncio.to_thread(before)
                 run = await asyncio.to_thread(_call_then_teardown, env, script, *extra)
             return agent, rest, run
 

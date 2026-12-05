@@ -10,6 +10,7 @@ import typer
 
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.commands.voice_call_brief_guard import BriefGuard
+from punt_vox.commands.voice_call_context import ContextNotice
 
 if TYPE_CHECKING:
     from punt_vox.commands.voice_call_control import CallControl
@@ -57,7 +58,8 @@ class CallStartup:
             typer.echo("Call unavailable", err=True)
             self._follower.finish(started)
             return
-        self._follow(call_id, started, BriefGuard(fields), notice)
+        notices = "\n".join(filter(None, (ContextNotice.of(fields, started), notice)))
+        self._follow(call_id, started, BriefGuard(fields), notices)
 
     def _follow(
         self, call_id: str, started: CallStatusView, guard: BriefGuard, notice: str

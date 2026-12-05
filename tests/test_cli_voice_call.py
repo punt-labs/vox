@@ -159,6 +159,32 @@ def test_bare_call_without_a_script_starts_a_mic_call() -> None:
     assert set(voxd.sent[0][1]) == {"call_id"}
 
 
+@pytest.mark.usefixtures("no_poll_delay")
+def test_a_call_placed_inside_a_session_sends_the_session_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "session-1234")
+    voxd = _Voxd({**_ENDED, "context": "session"})
+    with _voxd(voxd):
+        result = runner.invoke(CallCli.build_app(), ["--headset"])
+    assert result.exit_code == 0, result.output
+    assert voxd.sent[0][1]["session_id"] == "session-1234"
+
+
+@pytest.mark.usefixtures("no_poll_delay")
+@pytest.mark.parametrize("value", [None, "", "   "])
+def test_a_call_outside_a_session_sends_no_session_id(
+    monkeypatch: pytest.MonkeyPatch, value: str | None
+) -> None:
+    if value is not None:
+        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", value)
+    voxd = _Voxd(_ENDED)
+    with _voxd(voxd):
+        result = runner.invoke(CallCli.build_app(), ["--headset"])
+    assert result.exit_code == 0, result.output
+    assert "session_id" not in voxd.sent[0][1]
+
+
 @pytest.mark.parametrize(("flag", "mode"), [("--headset", "headset"), ("--aec", "aec")])
 def test_bare_call_forwards_echo_declaration(flag: str, mode: str) -> None:
     voxd = _Voxd(_ENDED)
@@ -615,3 +641,35 @@ def test_call_teardown_wait_covers_two_registrations_of_the_whole_catalog() -> N
     assert result.exit_code == 0, result.output
     assert rpc.await_args is not None
     assert rpc.await_args.kwargs["timeout"] >= worst_case_s + 60.0
+
+
+@pytest.mark.usefixtures("no_poll_delay")
+@pytest.mark.parametrize(
+    ("mode", "line"),
+    [
+        ("session", "context: this session"),
+        (
+            "fresh:no-context",
+            "context: none (voxd holds no hook context for this session)",
+        ),
+        ("fresh:no-goal", "context: none (the session has nothing to continue yet)"),
+    ],
+)
+def test_a_session_call_says_what_context_voxd_gave_it(
+    monkeypatch: pytest.MonkeyPatch, mode: str, line: str
+) -> None:
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "session-1234")
+    voxd = _Voxd({**_ENDED, "context": mode})
+    with _voxd(voxd):
+        result = runner.invoke(CallCli.build_app(), ["--headset"])
+    assert result.exit_code == 0, result.output
+    assert line in result.output.splitlines()
+
+
+@pytest.mark.usefixtures("no_poll_delay")
+def test_a_plain_terminal_call_prints_no_context_line() -> None:
+    voxd = _Voxd({**_ENDED, "context": "fresh:no-session-id"})
+    with _voxd(voxd):
+        result = runner.invoke(CallCli.build_app(), ["--headset"])
+    assert result.exit_code == 0, result.output
+    assert "context:" not in result.output
