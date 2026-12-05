@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from bisect import bisect_left
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -30,6 +31,7 @@ EXCHANGE_CHARS: Final = KEPT_EXCHANGES * AVERAGE_EXCHANGE_CHARS
 # is clipped; every other message is kept whole.
 MESSAGE_CHARS: Final = 4 * AVERAGE_EXCHANGE_CHARS
 _REPLIES_PER_PROMPT: Final = 4  # A turn can Stop more than once; keep the newest.
+_MAX_COMMANDS: Final = 4 * KEPT_EXCHANGES  # Only their sequences are kept.
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,18 +81,39 @@ class HookExchanges:
         self._trim()
 
     def command(self, sequence: int) -> None:
-        """Record a slash command: it is no exchange, but its reply is not another's."""
+        """Record a slash command: it is no exchange, and nobody reads its reply.
+
+        The command is only a boundary, so a reply that follows it belongs to no
+        exchange. Replies already stored after it are dropped here; later ones are
+        dropped on arrival, so command replies never crowd out the real ones.
+        """
         self._commands[sequence] = None
+        self._drop_replies_after(sequence)
         self._trim()
+
+    def _drop_replies_after(self, command: int) -> None:
+        """Drop the stored replies between ``command`` and the next turn's start."""
+        end = min((s for s in self._starts() if s > command), default=math.inf)
+        self._replies = {
+            s: t for s, t in self._replies.items() if not command < s < end
+        }
 
     def reply(self, sequence: int, text: str) -> None:
         """Record an assistant reply to be paired with the prompt before it."""
+        starts = self._starts()
+        at = bisect_left(starts, sequence) - 1
+        if at >= 0 and starts[at] in self._commands:
+            return  # A command's reply: the boundary is all that is kept.
         self._replies[sequence] = text
         self._trim()
 
+    def _starts(self) -> list[int]:
+        """Return the sequences that begin a turn, prompts and commands, sorted."""
+        return sorted(self._prompts.keys() | self._commands)
+
     def recent(self) -> tuple[Exchange, ...]:
         """Return the retained exchanges, oldest first."""
-        order = sorted(self._prompts.keys() | self._commands)
+        order = self._starts()
         answers = self._answers(order)
         return tuple(
             Exchange(self._prompts[s], answers.get(s, ""), s)
@@ -118,7 +141,7 @@ class HookExchanges:
         self._forget_before(min(self._prompts, default=0))
         room = _REPLIES_PER_PROMPT * (len(self._prompts) + 1)
         self._replies = self._newest(self._replies, room)
-        self._commands = dict.fromkeys(self._newest(self._commands, room))
+        self._commands = dict.fromkeys(self._newest(self._commands, _MAX_COMMANDS))
 
     @staticmethod
     def _newest[T](kept: Mapping[int, T], room: int) -> dict[int, T]:

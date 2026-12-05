@@ -126,9 +126,38 @@ def test_a_prompt_after_a_command_gets_its_own_reply() -> None:
     assert window.recent() == (Exchange("a", ""), Exchange("b", "answer b"))
 
 
-def test_commands_are_bounded_in_memory() -> None:
-    window = _window(10_000)
-    for n in range(1, 2_000):
+def _two_real_exchanges() -> HookExchanges:
+    window = _window()
+    window.prompt(1, "p1")
+    window.reply(2, "r1")
+    window.prompt(3, "p2")
+    window.reply(4, "r2")
+    return window
+
+
+def test_thirteen_slash_commands_do_not_evict_the_real_replies() -> None:
+    window = _two_real_exchanges()
+    for n in range(5, 31, 2):
         window.command(n)
-    window.prompt(5_000, "q")
-    assert len(window.recent()) == 1
+        window.reply(n + 1, "reply to a command")
+    assert window.recent() == (Exchange("p1", "r1"), Exchange("p2", "r2"))
+
+
+def test_thousands_of_commands_and_their_replies_leave_the_real_ones_intact() -> None:
+    window = _two_real_exchanges()
+    for n in range(5, 6_005, 2):
+        window.command(n)
+        window.reply(n + 1, "reply to a command")
+    window.prompt(7_000, "p3")
+    window.reply(7_001, "r3")
+    assert [e.reply for e in window.recent()] == ["r1", "r2", "r3"]
+
+
+def test_a_commands_reply_arriving_before_the_command_is_discarded() -> None:
+    window = _two_real_exchanges()
+    window.reply(6, "reply to a command")
+    window.command(5)
+    assert window.recent() == (Exchange("p1", "r1"), Exchange("p2", "r2"))
+    window.prompt(7, "p3")
+    window.reply(8, "r3")
+    assert window.recent()[-1] == Exchange("p3", "r3")
