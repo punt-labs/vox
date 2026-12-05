@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Self, final
 
 from punt_vox.voxd.hook_context_projection import HookText
@@ -46,6 +47,10 @@ class HookTurns:
         self._assistant = self._newest(self._assistant, sequence, text)
         if whole := HookText.whole(raw):
             self._exchanges.reply(sequence, whole)
+
+    def settle(self, has_gap: Callable[[int, int], bool]) -> None:
+        """Drop the replies that can never be read; see ``HookExchanges.settle``."""
+        self._exchanges.settle(has_gap)
 
     def restore(
         self, result: tuple[int, str], goal: tuple[int, str], prompt_seq: int

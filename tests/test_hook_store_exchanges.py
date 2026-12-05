@@ -102,3 +102,12 @@ def test_a_long_typed_prompt_reaches_the_store_whole() -> None:
     thirteen = "\n".join("abcdefghijklm")
     _turn(store, 1, thirteen, "ok")
     assert store.exchanges("s") == (Exchange(thirteen, "ok"),)
+
+
+def test_a_late_command_does_not_lose_the_reply_it_leaves_behind() -> None:
+    store = HookContextStore()
+    store.ingest(_event("s", "UserPromptSubmit", 1, prompt="fix it"))
+    store.ingest(_event("s", "Stop", 2, last_assistant_message="Done"))
+    store.ingest(_event("s", "Stop", 4, last_assistant_message="Recap"))
+    store.ingest(_event("s", "UserPromptSubmit", 3, prompt="/vox:recap"))
+    assert store.exchanges("s") == (Exchange("fix it", "Done"),)

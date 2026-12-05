@@ -59,6 +59,10 @@ class HookGaps:
                 return True
         return False
 
+    def has_missing_between(self, low: int, high: int) -> bool:
+        """Return whether a sequence strictly between the two is still missing."""
+        return any(start < high and end > low for start, end in self._missing)
+
     def report(self) -> HookGapReport:
         """Describe interior gaps only; trailing drops are not observable."""
         return {

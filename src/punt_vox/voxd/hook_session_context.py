@@ -75,8 +75,10 @@ class SessionContext:
                 self._started = True
             case "UserPromptSubmit":
                 self._turns.prompt(sequence, payload.get("prompt"))
+                self._turns.settle(self._gaps.has_missing_between)
             case "Stop":
                 self._turns.stop(sequence, payload.get("last_assistant_message"))
+                self._turns.settle(self._gaps.has_missing_between)
             case _ if event in HOOK_TOOL_EVENTS:
                 self._tools.ingest(sequence, event, payload)
             case _:

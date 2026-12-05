@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import math
 from bisect import bisect_left
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import Self, final
 
 __all__ = ["Exchange", "HookExchanges"]
@@ -71,6 +73,23 @@ class HookExchanges:
         if at >= 0 and starts[at] in self._commands:
             return  # A command's reply: the boundary is all that is kept.
         self._replies[sequence] = text
+
+    def settle(self, has_gap: Callable[[int, int], bool]) -> None:
+        """Drop the replies that can never be read.
+
+        Only the newest reply of a turn is read, so an older one is dropped when
+        a newer reply of the same turn follows it. A prompt or command still in
+        flight could start a turn between the two and claim the newer reply, which
+        would leave the older one as its own turn's answer; ``has_gap(low, high)``
+        says whether a sequence strictly between them has yet to arrive, and then
+        the older reply stays until the gap closes.
+        """
+        starts = self._starts()
+        ordered = sorted(self._replies)
+        for older, newer in pairwise(ordered):
+            same_turn = bisect_left(starts, older) == bisect_left(starts, newer)
+            if same_turn and not has_gap(older, newer):
+                del self._replies[older]
 
     def _starts(self) -> list[int]:
         """Return the sequences that begin a turn, prompts and commands, sorted."""

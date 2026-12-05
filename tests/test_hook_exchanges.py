@@ -34,12 +34,51 @@ def test_every_exchange_of_a_long_session_is_kept_whole() -> None:
     assert all(len(e.reply) > 5_000 for e in kept)
 
 
-def test_thousands_of_replies_to_one_prompt_leave_the_newest_as_its_reply() -> None:
+def _no_gap(low: int, high: int) -> bool:
+    return False
+
+
+def test_only_the_newest_reply_of_a_turn_is_retained() -> None:
     window = HookExchanges()
     window.prompt(1, "run it")
     for n in range(2, 2_002):
         window.reply(n, f"stop {n}")
-    assert window.recent() == (Exchange("run it", "stop 2001"),)
+    window.settle(_no_gap)
+    window.prompt(1_000, "late")  # Cannot happen with no gap; shows what was kept.
+    assert window.recent() == (Exchange("run it", ""), Exchange("late", "stop 2001"))
+
+
+def test_an_older_reply_stays_while_a_sequence_after_it_is_missing() -> None:
+    window = HookExchanges()
+    window.prompt(1, "run it")
+    window.reply(2, "done")
+    window.reply(4, "recap")
+    window.settle(lambda low, high: low < 3 < high)
+    window.command(3)  # The late command claims the newer reply.
+    assert window.recent() == (Exchange("run it", "done"),)
+
+
+def test_the_older_reply_goes_once_the_gap_has_closed() -> None:
+    window = HookExchanges()
+    window.prompt(1, "run it")
+    window.reply(2, "done")
+    window.reply(4, "recap")
+    window.settle(_no_gap)
+    window.prompt(3, "late")
+    assert window.recent() == (Exchange("run it", ""), Exchange("late", "recap"))
+
+
+def test_only_the_newest_of_the_replies_before_any_prompt_is_retained() -> None:
+    window = HookExchanges()
+    window.reply(2, "older orphan")
+    window.reply(3, "newer orphan")
+    window.settle(_no_gap)
+    window.prompt(1, "late prompt")
+    window.prompt(2, "later prompt")
+    assert window.recent() == (
+        Exchange("late prompt", ""),
+        Exchange("later prompt", "newer orphan"),
+    )
 
 
 def test_an_exchange_carries_the_sequence_of_its_prompt() -> None:
