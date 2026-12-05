@@ -48,3 +48,36 @@ def test_a_slash_command_still_ends_the_turn_of_the_tool_before_it() -> None:
     before = store.snapshot("s")["turn_seq"]
     store.ingest(_prompt(5, "/vox:call"))
     assert store.snapshot("s")["turn_seq"] > before
+
+
+_PASTE = (
+    "<pasted_content id=1>jfreeman@keble vox % make check\nFAILED x</pasted_content>"
+)
+
+
+def test_a_prompt_that_is_all_paste_leaves_the_previous_goal_in_place() -> None:
+    store = HookContextStore()
+    store.ingest(_prompt(1, "fix the importer"))
+    store.ingest(_prompt(2, _PASTE))
+    assert store.snapshot("s")["goal"] == "fix the importer"
+
+
+def test_a_paste_alone_leaves_no_goal() -> None:
+    store = HookContextStore()
+    store.ingest(_prompt(1, _PASTE))
+    assert store.snapshot("s")["goal"] is None
+
+
+def test_the_goal_is_the_words_outside_the_paste() -> None:
+    store = HookContextStore()
+    store.ingest(_prompt(1, f"why does this fail? {_PASTE}"))
+    assert store.snapshot("s")["goal"] == "why does this fail?"
+
+
+def test_a_long_untagged_terminal_paste_is_not_the_goal() -> None:
+    store = HookContextStore()
+    store.ingest(_prompt(1, "fix the importer"))
+    store.ingest(
+        _prompt(2, "\n".join(f"jfreeman@keble vox % cmd {n}" for n in range(20)))
+    )
+    assert store.snapshot("s")["goal"] == "fix the importer"

@@ -7,6 +7,7 @@ import logging
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Final, NamedTuple, Self, final
 
+from punt_vox.voxd.hook_prompt_text import PromptText
 from punt_vox.voxd.voice_call.brief_screen import BriefScreen
 
 if TYPE_CHECKING:
@@ -71,7 +72,7 @@ class _Notes:
         pending = snapshot["pending_decision"]
         message, withheld = cls._screened("" if failure is None else failure["result"])
         return cls(
-            goal=snapshot["goal"] or "",
+            goal=PromptText(snapshot["goal"]).words,
             reply=snapshot["last_assistant_message"] or "",
             failed_tool="" if failure is None else failure["tool"][:_TOOL_CHARS],
             failure=message,
@@ -182,7 +183,7 @@ class SessionBlock:
         A goal, an open question or an open failure is enough: a daemon that
         restarted mid-session has lost the goal but still holds the rest.
         """
-        held = snapshot["goal"] or snapshot["pending_decision"]
+        held = PromptText(snapshot["goal"]).words or snapshot["pending_decision"]
         return cls(snapshot) if held or snapshot["open_failure"] else None
 
     @property

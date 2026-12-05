@@ -216,3 +216,24 @@ def test_a_snapshot_holding_a_failure_alone_has_a_block() -> None:
     )
     assert block is not None
     assert "goal" not in _body(block)
+
+
+def test_a_pasted_content_tag_in_the_goal_is_never_carried_or_spoken() -> None:
+    paste = "<pasted_content id=1>jfreeman@keble vox % make</pasted_content>"
+    block = _block(
+        goal=paste, open_failure={"relay_seq": 1, "tool": "Bash", "result": "x"}
+    )
+    assert "pasted_content" not in block.render()
+    assert "keble" not in block.render()
+    assert "goal" not in _body(block)
+
+
+def test_a_goal_that_is_all_paste_and_nothing_else_open_is_no_session() -> None:
+    goal = "<pasted_content id=1>jfreeman@keble vox % make</pasted_content>"
+    assert SessionBlock.from_snapshot(snapshot(goal=goal)) is None
+
+
+def test_the_words_outside_a_pasted_tag_are_the_goal() -> None:
+    block = _block(goal="why? <pasted_content id=1>noise</pasted_content>")
+    assert _body(block)["goal"] == "why?"
+    assert block.goal == "why?"
