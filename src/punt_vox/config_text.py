@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import errno
 import os
-import stat
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.atomic_file import AtomicFile
@@ -72,15 +70,6 @@ class ConfigText:
 
     def replace(self, text: str) -> None:
         """Land all or none of the text, respecting existing permissions or umask."""
-        if self._path.exists():
-            os.close(os.open(self._path, os.O_WRONLY | os.O_CLOEXEC))
-            AtomicFile(self._path).replace(text)
-            return
-        # A new file lands with the current umask, so the caller controls privacy.
-        umask = os.umask(0)
-        os.umask(umask)
-        AtomicFile(self._path).replace(text, mode=0o666 & ~umask)
-text, respecting existing permissions or umask."""
         if self._path.exists():
             os.close(os.open(self._path, os.O_WRONLY | os.O_CLOEXEC))
             AtomicFile(self._path).replace(text)
