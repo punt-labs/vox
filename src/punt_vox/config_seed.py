@@ -114,14 +114,32 @@ class InheritedConfig:
 
     def _missing_keys(self, local: Path, inherited: dict[str, str]) -> dict[str, str]:
         """Return the inherited fields *local* lacks; none if it is not editable."""
-        own = Frontmatter(local).closed_fields()
+        own, cause = self._read_copy(local)
         if own is None:
             logger.warning(
-                "Not merging inherited settings into %s: not a closed frontmatter file",
+                "Not merging inherited settings into %s: %s",
                 self._files[1],  # the source, not the staging copy
+                cause,
             )
             return {}
         return {k: inherited[k] for k in inherited.keys() - own.keys()}
+
+    @staticmethod
+    def _read_copy(local: Path) -> tuple[dict[str, str] | None, str]:
+        """Return the copy's fields, or None with the cause it cannot be edited."""
+        try:
+            own = Frontmatter(local).closed_fields()
+        except (OSError, UnicodeDecodeError) as exc:
+            return None, InheritedConfig._cause(exc)
+        return own, "not a closed frontmatter file"
+
+    @staticmethod
+    def _cause(exc: OSError | UnicodeDecodeError) -> str:
+        """Name why a read failed, never quoting the file's text."""
+        # A decode error's message quotes the offending bytes; its reason does not.
+        if isinstance(exc, UnicodeDecodeError):
+            return exc.reason
+        return exc.strerror or type(exc).__name__
 
     @staticmethod
     def _move_into(staging: Path, own: Path) -> None:

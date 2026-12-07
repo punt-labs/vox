@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -687,7 +688,8 @@ def test_an_undecodable_worktree_local_file_is_not_editable(
     _, work = trees
     local = _config_dir(work) / "vox.local.md"
     local.write_bytes(b"---\nnotify: \xff\xfe\n---\n")
-    assert Frontmatter(local).closed_fields() is None
+    with pytest.raises(UnicodeDecodeError):
+        Frontmatter(local).closed_fields()
     assert Frontmatter(_config_dir(work) / "absent.md").closed_fields() == {}
 
 
@@ -734,3 +736,89 @@ def test_the_main_read_does_not_wait_behind_a_writers_lock(
     with ConfigLock(local).sibling().held():
         assert _within(2, lambda: _store(work).read())
     assert time.monotonic() - started < 2
+
+
+# -- descriptor hygiene, honest causes, write-side FIFO ------------------------
+
+
+def _open_fds() -> int:
+    return len(list(Path("/dev/fd").iterdir()))
+
+
+def test_reading_a_directory_as_config_text_leaks_no_descriptors(
+    tmp_path: Path,
+) -> None:
+    from punt_vox.config_text import ConfigText
+
+    before = _open_fds()
+    for _ in range(50):
+        with pytest.raises(OSError):
+            ConfigText(tmp_path).read()
+    assert _open_fds() <= before + 1
+
+
+def test_reading_a_directory_as_git_metadata_leaks_no_descriptors(
+    tmp_path: Path,
+) -> None:
+    from punt_vox.git_checkout import GitCheckout, GitLayoutError
+
+    before = _open_fds()
+    for _ in range(50):
+        with pytest.raises(GitLayoutError):
+            GitCheckout._read_small(tmp_path, "not a file")  # pyright: ignore[reportPrivateUsage]
+    assert _open_fds() <= before + 1
+
+
+def _seed_from_worktree(
+    trees: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, raw: bytes
+) -> str:
+    main, work = trees
+    _write(main, "vox.local.md", _fields(notify="n"))
+    (_config_dir(work) / "vox.local.md").write_bytes(raw)
+    inner = work / "packages" / "inner"
+    shutil.rmtree(inner, ignore_errors=True)
+    (inner / ".git").mkdir(parents=True)
+    monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+    return str(writable_config_dir(inner))
+
+
+def test_seeding_names_the_real_reason_a_copy_is_not_merged(
+    trees: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def reason(raw: bytes) -> str:
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger="punt_vox.config_seed"):
+            _seed_from_worktree(trees, monkeypatch, raw)
+        found = [
+            r.getMessage() for r in caplog.records if "Not merging" in r.getMessage()
+        ]
+        assert len(found) == 1
+        return found[0]
+
+    undecodable = reason(b"---\nnotify: \xff\xfe\n---\n")
+    unfenced = reason(b"just prose\n")
+    assert undecodable != unfenced
+    assert "not a closed frontmatter file" in unfenced
+    assert "not a closed frontmatter file" not in undecodable
+    assert "xff" not in undecodable.lower()
+
+
+def test_a_fifo_swapped_in_before_a_config_write_fails_instead_of_blocking(
+    tmp_path: Path,
+) -> None:
+    from punt_vox.config_text import ConfigText
+
+    fifo = tmp_path / "vox.md"
+    os.mkfifo(fifo)
+    outcome: list[BaseException] = []
+
+    def write() -> None:
+        try:
+            ConfigText(fifo).replace("---\n---\n")
+        except OSError as exc:
+            outcome.append(exc)
+
+    assert _within(10, write)
+    assert outcome

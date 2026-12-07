@@ -60,15 +60,15 @@ class Frontmatter:
     def closed_fields(self) -> dict[str, str] | None:
         """Return the fields of a file an edit can land in; None for any other.
 
-        An absent file has no fields (``{}``).  A file that cannot be read or
-        decoded, or that has no closed frontmatter -- prose, or an opening
-        fence never closed -- is not one an edit may rewrite, so it answers
-        ``None``.
+        An absent file has no fields (``{}``).  A file with no closed
+        frontmatter -- prose, or an opening fence never closed -- answers
+        ``None``: no edit may rewrite it.
+
+        Raises:
+            OSError: If the file exists but cannot be read.
+            UnicodeDecodeError: If the file is not UTF-8.
         """
-        try:
-            return self._editable_fields(self._file.block())
-        except (OSError, UnicodeDecodeError):
-            return None
+        return self._editable_fields(self._file.block())
 
     @staticmethod
     def _editable_fields(block: FrontmatterBlock | None) -> dict[str, str] | None:
