@@ -205,9 +205,20 @@ def handle_stop(
     both enabled and this is not a re-entrant stop; the vibe the agent set
     during the session already colors the synthesized speech via config tags.
     """
+    # Evidence line: shows in vox.log whether Claude Code ever sends agent_id
+    # on a Stop event (the hook docs list Stop as main-agent only).
+    logger.info("Stop hook: payload %s", payload.agent_label)
+
     # Not enabled
     if config.notify == "n":
         logger.info("Stop hook: skip (notify=n)")
+        return None
+
+    # A subagent Stop is fully silent, chime and summary both: the parent
+    # session speaks (or chimes) when it finishes, so a subagent doing either
+    # would double up.
+    if payload.is_subagent:
+        logger.info("Stop hook: skip (subagent stop, %s)", payload.agent_label)
         return None
 
     # Already continuing from a previous Stop hook — prevent infinite loop

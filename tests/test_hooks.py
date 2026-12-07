@@ -7,8 +7,9 @@ import logging
 import os
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
+
+import pytest
 
 from punt_vox.client_errors import VoxdConnectionError
 from punt_vox.config import ConfigStore, VoxConfig
@@ -41,9 +42,6 @@ from punt_vox.quips import (
     SUBAGENT_STOP_PHRASES,
 )
 from punt_vox.vibe_nudge import DEFAULT_THRESHOLD, VIBE_NUDGE_REMINDER
-
-if TYPE_CHECKING:
-    import pytest
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -127,6 +125,110 @@ class TestHandleStop:
     def test_continuous_mode_blocks(self) -> None:
         config = _make_config(notify="c")
         result = handle_stop(_stop(), config, _CONFIG_DIR)
+        assert result is not None
+        assert result["decision"] == "block"
+
+    def test_subagent_stop_does_not_block(self) -> None:
+        # Claude Code sends agent_id only inside a subagent. A subagent has no
+        # user-facing summary to speak, so its stop must never be blocked.
+        payload = StopPayload.parse(
+            {
+                "session_id": "s",
+                "hook_event_name": "Stop",
+                "agent_id": "sub-1",
+                "agent_type": "worker",
+                "stop_hook_active": False,
+            }
+        )
+        assert handle_stop(payload, _make_config(), _CONFIG_DIR) is None
+
+    @patch("punt_vox.hooks._chime_via_voxd")
+    def test_subagent_stop_is_silent_in_chime_mode(self, mock_chime: MagicMock) -> None:
+        # The parent speaks and chimes; a subagent Stop is fully silent.
+        payload = StopPayload.parse({"agent_id": "sub-1", "agent_type": "worker"})
+        result = handle_stop(payload, _make_config(speak="n"), _CONFIG_DIR)
+        assert result is None
+        mock_chime.assert_not_called()
+
+    def test_subagent_skip_log_names_agent(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        payload = StopPayload.parse({"agent_id": "sub-1", "agent_type": "worker"})
+        with caplog.at_level(logging.INFO, logger="punt_vox.hooks"):
+            handle_stop(payload, _make_config(), _CONFIG_DIR)
+        skips = [r.getMessage() for r in caplog.records if "subagent" in r.getMessage()]
+        assert any("sub-1" in m and "worker" in m for m in skips)
+
+    @pytest.mark.parametrize(
+        ("data", "expected"),
+        [
+            (
+                {"agent_id": "sub-1", "agent_type": "worker"},
+                "Stop hook: payload agent_id=sub-1 agent_type=worker",
+            ),
+            ({}, "Stop hook: payload agent_id=none agent_type=none"),
+        ],
+    )
+    def test_stop_logs_payload_agent_fields(
+        self,
+        data: dict[str, object],
+        expected: str,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        with caplog.at_level(logging.INFO, logger="punt_vox.hooks"):
+            handle_stop(StopPayload.parse(data), _make_config(), _CONFIG_DIR)
+        assert expected in [r.getMessage() for r in caplog.records]
+
+    def test_stop_logs_payload_line_even_when_notify_off(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level(logging.INFO, logger="punt_vox.hooks"):
+            handle_stop(StopPayload.parse({}), _make_config(notify="n"), _CONFIG_DIR)
+        assert any(
+            r.getMessage().startswith("Stop hook: payload agent_id=")
+            for r in caplog.records
+        )
+
+    def test_hostile_agent_fields_log_one_escaped_line_each(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        payload = StopPayload.parse(
+            {"agent_id": "a\nforged line\x1b[31m", "agent_type": "t\r\nx"}
+        )
+        with caplog.at_level(logging.INFO, logger="punt_vox.hooks"):
+            result = handle_stop(payload, _make_config(), _CONFIG_DIR)
+        assert result is None  # the full id still decides is_subagent
+        stop_lines = [
+            r.getMessage() for r in caplog.records if "agent_id=" in r.getMessage()
+        ]
+        assert len(stop_lines) == 2  # evidence line and skip line
+        for line in stop_lines:
+            assert "\n" not in line
+            assert "\r" not in line
+            assert "\x1b" not in line
+
+    def test_long_agent_id_is_truncated_in_log(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        payload = StopPayload.parse({"agent_id": "x" * 200})
+        with caplog.at_level(logging.INFO, logger="punt_vox.hooks"):
+            handle_stop(payload, _make_config(), _CONFIG_DIR)
+        lines = [
+            r.getMessage() for r in caplog.records if "agent_id=" in r.getMessage()
+        ]
+        assert lines
+        for line in lines:
+            assert "x" * 64 in line
+            assert "x" * 65 not in line
+            assert "truncated" in line
+
+    def test_main_thread_stop_with_agent_type_still_blocks(self) -> None:
+        # agent_type alone also appears on the main thread of a --agent
+        # session; only agent_id marks a subagent.
+        payload = StopPayload.parse(
+            {"session_id": "s", "agent_type": "worker", "stop_hook_active": False}
+        )
+        result = handle_stop(payload, _make_config(), _CONFIG_DIR)
         assert result is not None
         assert result["decision"] == "block"
 

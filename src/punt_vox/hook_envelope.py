@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +41,13 @@ class HookEnvelope:
         if isinstance(raw, str) and raw:
             return Path(raw)
         return None
+
+    @staticmethod
+    def warn_wrong_type(key: str, value: object) -> None:
+        """Log a hook field of the wrong type: key and type only, never the value."""
+        logger.warning(
+            "hook payload field %s has unexpected type %s", key, type(value).__name__
+        )
 
 
 __all__ = ["HookEnvelope"]
