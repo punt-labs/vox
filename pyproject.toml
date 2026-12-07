@@ -686,3 +686,27 @@ exclude_lines = [
 ]
 show_missing = true
 precision = 2
+
+# The goal is clean architecture and sound OO practice: zero gaps on every check.
+[tool.oo-ratchet.goal.layers]
+mode = "enforce"
+allow = 0
+
+[tool.oo-ratchet.goal.design]
+mode = "enforce"
+allow = 0
+
+[tool.oo-ratchet.goal.oo]
+mode = "enforce"
+allow = 0
+
+[tool.oo-ratchet.goal.coupling]
+mode = "enforce"
+allow = 0
+
+[tool.oo-ratchet.goal.suppressions]
+mode = "enforce"
+allow = 0
+
+[tool.oo-ratchet.goal.design-advisory]
+allow = 0
