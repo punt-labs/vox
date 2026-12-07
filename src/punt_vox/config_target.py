@@ -7,10 +7,11 @@ from pathlib import Path
 from typing import Self, final
 
 from punt_vox.config_seed import InheritedConfig
+from punt_vox.config_values import ConfigValues
 
 __all__ = ["CONFIG_PATHS", "DEFAULT_CONFIG_DIR", "RepoConfigTarget"]
 
-DEFAULT_CONFIG_DIR = Path(".punt-labs") / "vox"
+DEFAULT_CONFIG_DIR = ConfigValues.CONFIG_DIR
 CONFIG_PATHS = (DEFAULT_CONFIG_DIR / "vox.md", DEFAULT_CONFIG_DIR / "vox.local.md")
 _LOCK_DIR = Path(".punt-labs/local/vox")
 

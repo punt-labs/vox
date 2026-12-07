@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import errno
 import os
+import stat
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.atomic_file import AtomicFile
@@ -62,16 +64,37 @@ class ConfigText:
     def read(self) -> str | None:
         """Read UTF-8 text, returning None only for an absent file."""
         try:
-            return self._path.read_text(encoding="utf-8", newline="")
+            fd = os.open(self._path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
         except FileNotFoundError:
             return None
+        try:
+            return self._read_regular(fd)
         except UnicodeDecodeError as exc:
             raise ConfigEncodingError(self._path, exc) from exc
+
+    def _read_regular(self, fd: int) -> str:
+        """Read the open descriptor *fd*, refusing anything but a regular file.
+
+        Opened without blocking and checked on the raw descriptor, so a pipe
+        put in the file's place is refused rather than waited on, and a
+        directory never reaches ``fdopen``.  *fd* is closed on every path.
+        """
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise OSError(errno.EINVAL, "not a regular file", str(self._path))
+            handle = os.fdopen(fd, encoding="utf-8", newline="")
+        except BaseException:
+            os.close(fd)
+            raise
+        with handle:
+            return handle.read()
 
     def replace(self, text: str) -> None:
         """Land all or none of the text, respecting existing permissions or umask."""
         if self._path.exists():
-            os.close(os.open(self._path, os.O_WRONLY | os.O_CLOEXEC))
+            # O_NONBLOCK: a pipe swapped in fails with ENXIO instead of blocking.
+            flags = os.O_WRONLY | os.O_NONBLOCK | os.O_CLOEXEC
+            os.close(os.open(self._path, flags))
             AtomicFile(self._path).replace(text)
             return
         # A new file lands with the current umask, so the caller controls privacy.

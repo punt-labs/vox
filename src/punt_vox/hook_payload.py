@@ -14,13 +14,58 @@ class StopPayload:
 
     stop_hook_active: bool
     cwd: Path | None = None  # PY-TS-14: absent for pre-field / malformed payloads
+    # Claude Code sends agent_id only inside a subagent; agent_type alone also
+    # appears on the main thread of a --agent session, so it is not the marker.
+    # Empty string means absent or blank; a malformed non-string id is kept as
+    # "<typename>" so it still marks a subagent without logging its value.
+    agent_id: str = ""
+    agent_type: str = ""
 
     @classmethod
     def parse(cls, data: dict[str, object]) -> StopPayload:
         """Return a StopPayload extracted from raw hook data."""
-        raw = data.get("stop_hook_active", False)
-        active = raw is True or raw == 1
-        return cls(stop_hook_active=active, cwd=HookEnvelope.cwd_of(data))
+        agent_type = data.get("agent_type")
+        return cls(
+            stop_hook_active=cls._active(data.get("stop_hook_active", False)),
+            cwd=HookEnvelope.cwd_of(data),
+            agent_id=cls._agent_id(data.get("agent_id")),
+            agent_type=agent_type if isinstance(agent_type, str) else "",
+        )
+
+    @property
+    def is_subagent(self) -> bool:
+        """Return True when the payload came from inside a subagent."""
+        return bool(self.agent_id)
+
+    @property
+    def agent_label(self) -> str:
+        """Return the agent fields as one log fragment, escaped and bounded."""
+        return (
+            f"agent_id={HookEnvelope.loggable(self.agent_id)} "
+            f"agent_type={HookEnvelope.loggable(self.agent_type)}"
+        )
+
+    @staticmethod
+    def _active(raw: object) -> bool:
+        """Return True for ``True`` or ``1``; warn when the type is not bool/int."""
+        if not isinstance(raw, int):
+            HookEnvelope.warn_wrong_type("stop_hook_active", raw)
+        return raw is True or raw == 1
+
+    @staticmethod
+    def _agent_id(raw: object) -> str:
+        """Return the id of a subagent, or "" for the main thread.
+
+        None and a blank string mean main thread.  Any other non-string is
+        malformed but present, so it still marks a subagent: guessing main
+        thread would speak a summary on behalf of a subagent.
+        """
+        if isinstance(raw, str):
+            return raw.strip()
+        if raw is None:
+            return ""
+        HookEnvelope.warn_wrong_type("agent_id", raw)
+        return f"<{type(raw).__name__}>"
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,14 +79,20 @@ class NotificationPayload:
     @classmethod
     def parse(cls, data: dict[str, object]) -> NotificationPayload:
         """Return a NotificationPayload extracted from raw hook data."""
-        notification_type = data.get("notification_type", "unknown")
-        if not isinstance(notification_type, str):
-            notification_type = "unknown"
-        message = data.get("message", "Needs your attention")
-        if not isinstance(message, str):
-            message = "Needs your attention"
-        cwd = HookEnvelope.cwd_of(data)
-        return cls(notification_type=notification_type, message=message, cwd=cwd)
+        return cls(
+            notification_type=cls._text(data, "notification_type", "unknown"),
+            message=cls._text(data, "message", "Needs your attention"),
+            cwd=HookEnvelope.cwd_of(data),
+        )
+
+    @staticmethod
+    def _text(data: dict[str, object], key: str, default: str) -> str:
+        """Return ``data[key]`` when it is a string, else *default*."""
+        value = data.get(key, default)
+        if isinstance(value, str):
+            return value
+        HookEnvelope.warn_wrong_type(key, value)
+        return default
 
 
 HookPayload = StopPayload | NotificationPayload

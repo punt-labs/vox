@@ -10,7 +10,9 @@ import tempfile
 from pathlib import Path
 from typing import Self, final
 
+from punt_vox.frontmatter import Frontmatter
 from punt_vox.local_state_ignore import LocalStateIgnore
+from punt_vox.main_checkout_config import MainCheckoutConfig
 from punt_vox.seed_notices import SeedNotices
 
 __all__ = ["InheritedConfig"]
@@ -94,7 +96,50 @@ class InheritedConfig:
             for file in self._files:
                 with contextlib.suppress(FileNotFoundError):
                     shutil.copy2(file, staging / file.name)
+            self._carry_main_checkout(staging / "vox.local.md")
             self._move_into(staging, own)
+
+    def _carry_main_checkout(self, local: Path) -> None:
+        """Add the values a worktree inherits from its main checkout to *local*.
+
+        The copy reads the same files the source does, but a worktree's
+        inherited layer is not among them; without it the new config would
+        silently revert those values.  Only keys the copy lacks are added,
+        and a copy that is not a closed frontmatter file is left as it is.
+        """
+        inherited = MainCheckoutConfig(self._files[0].parent).personal()
+        missing = self._missing_keys(local, inherited) if inherited else {}
+        if missing:
+            Frontmatter(local).write_private_fields(missing)
+
+    def _missing_keys(self, local: Path, inherited: dict[str, str]) -> dict[str, str]:
+        """Return the inherited fields *local* lacks; none if it is not editable."""
+        own, cause = self._read_copy(local)
+        if own is None:
+            logger.warning(
+                "Not merging inherited settings into %s: %s",
+                self._files[1],  # the source, not the staging copy
+                cause,
+            )
+            return {}
+        return {k: inherited[k] for k in inherited.keys() - own.keys()}
+
+    @staticmethod
+    def _read_copy(local: Path) -> tuple[dict[str, str] | None, str]:
+        """Return the copy's fields, or None with the cause it cannot be edited."""
+        try:
+            own = Frontmatter(local).closed_fields()
+        except (OSError, UnicodeDecodeError) as exc:
+            return None, InheritedConfig._cause(exc)
+        return own, "not a closed frontmatter file"
+
+    @staticmethod
+    def _cause(exc: OSError | UnicodeDecodeError) -> str:
+        """Name why a read failed, never quoting the file's text."""
+        # A decode error's message quotes the offending bytes; its reason does not.
+        if isinstance(exc, UnicodeDecodeError):
+            return exc.reason
+        return exc.strerror or type(exc).__name__
 
     @staticmethod
     def _move_into(staging: Path, own: Path) -> None:

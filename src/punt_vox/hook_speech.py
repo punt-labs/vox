@@ -61,3 +61,10 @@ class HookSpeech:
             self._client().synthesize(text, spec)
         except (VoxdConnectionError, VoxdProtocolError):
             self._logger.warning("voxd not running, skipping speech")
+
+    def chime(self, signal: str) -> None:
+        """Play the chime *signal* via voxd, surviving a missing daemon."""
+        try:
+            self._client().chime(signal)
+        except (VoxdConnectionError, VoxdProtocolError):
+            self._logger.warning("voxd not running, skipping chime")

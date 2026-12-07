@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import logging
 import os
 import re
 import shutil
@@ -17,6 +18,7 @@ from pydub import AudioSegment
 
 from punt_vox.core import TTSClient
 from punt_vox.dirs import find_config_dir
+from punt_vox.hook_log_context import HookLogContext
 from punt_vox.providers.elevenlabs import ElevenLabsProvider
 from punt_vox.providers.espeak import EspeakProvider, EspeakVoiceConfig
 from punt_vox.providers.openai import OpenAIProvider
@@ -27,6 +29,15 @@ from punt_vox.voxd.workers.contracts import HarnessProfile
 
 if TYPE_CHECKING:
     from starlette.websockets import WebSocket
+
+
+@pytest.fixture(autouse=True)
+def isolate_hook_log_context() -> Iterator[None]:
+    """Keep a hook test's log prefix from reaching the next test."""
+    factory = logging.getLogRecordFactory()
+    yield
+    logging.setLogRecordFactory(factory)
+    HookLogContext.clear()
 
 
 @pytest.fixture

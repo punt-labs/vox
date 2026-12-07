@@ -227,7 +227,11 @@ class EnablementCli:
         store = ConfigStore(writable_config_dir())
         first_init = store.read_field("notify") is None
         updates: dict[str, str] = {"notify": value}
-        if value == "c" or (first_init and value == "y"):
+        # Speech defaults on for a first "normal" only when no layer sets speak,
+        # so an inherited or tracked speak "n" is never overridden.
+        if value == "c" or (
+            first_init and value == "y" and store.read_field("speak") is None
+        ):
             updates["speak"] = "y"
         store.write_fields(updates)
         self._formatter.emit(updates, f"Notify: {mode}.")

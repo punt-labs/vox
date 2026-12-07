@@ -2,8 +2,21 @@
 
 from __future__ import annotations
 
+import logging
+import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import ClassVar
+
+logger = logging.getLogger(__name__)
+
+# Non-empty and free of NUL, the one byte no path can hold.
+_PATH_TEXT = re.compile(r"[^\x00]+")
+_LOG_FIELD_LIMIT = 64
+_TRUNCATED = "...[truncated]"
+# unicode_escape turns one astral character into ten (\\UXXXXXXXX), so this is
+# the longest loggable() can return; inheriting readers must accept that much.
+_LOGGABLE_MAX_LENGTH = _LOG_FIELD_LIMIT * 10 + len(_TRUNCATED)
 
 
 @dataclass(frozen=True, slots=True)
@@ -16,6 +29,8 @@ class HookEnvelope:
     hooks use, so they parse straight into an envelope to obtain the
     cwd that resolves the session's repo config.
     """
+
+    LOGGABLE_MAX_LENGTH: ClassVar[int] = _LOGGABLE_MAX_LENGTH
 
     cwd: Path | None  # PY-TS-14: absent for pre-field / malformed payloads
 
@@ -35,9 +50,30 @@ class HookEnvelope:
         treats that as unconfigured rather than guessing.
         """
         raw = data.get("cwd")
-        if isinstance(raw, str) and raw:
+        # A NUL byte cannot be a path: treat it as no cwd rather than crash.
+        if isinstance(raw, str) and _PATH_TEXT.fullmatch(raw):
             return Path(raw)
         return None
+
+    @staticmethod
+    def loggable(text: str) -> str:
+        """Return *text* safe for one log line: capped, escaped, never empty.
+
+        Hook input is untrusted: a newline or control character would forge
+        extra log lines, and an unbounded value would bloat the log.
+        """
+        if not text:
+            return "none"
+        shown = text[:_LOG_FIELD_LIMIT]
+        escaped = shown.encode("unicode_escape").decode("ascii")
+        return escaped + _TRUNCATED if len(text) > _LOG_FIELD_LIMIT else escaped
+
+    @staticmethod
+    def warn_wrong_type(key: str, value: object) -> None:
+        """Log a hook field of the wrong type: key and type only, never the value."""
+        logger.warning(
+            "hook payload field %s has unexpected type %s", key, type(value).__name__
+        )
 
 
 __all__ = ["HookEnvelope"]

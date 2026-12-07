@@ -52,7 +52,9 @@ def test_client_role_and_private_record(role: logging_config.Role) -> None:
     logging.getLogger("punt_vox.test").info("on-disk marker")
     path = paths.log_dir() / "vox.log"
     assert path == Path.home() / ".punt-labs/vox/logs/vox.log"
-    assert f"client.{role}.punt_vox.test: on-disk marker" in path.read_text()
+    # A hook marks its lines with the repo and session, unknown before a payload.
+    marked = "[repo=unknown session=unknown] " if role == "hook" else ""
+    assert f"client.{role}.punt_vox.test: {marked}on-disk marker" in path.read_text()
     assert path.stat().st_mode & 0o777 == 0o600
     for directory in (path.parent, path.parent.parent):
         assert directory.stat().st_mode & 0o777 == 0o700
