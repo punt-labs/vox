@@ -15,9 +15,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
+from punt_vox.config_values import ConfigValues
 from punt_vox.dirs import DEFAULT_CONFIG_DIR, find_config_dir
 from punt_vox.enablement_state import EnablementState
 from punt_vox.frontmatter import Frontmatter
+from punt_vox.main_checkout_config import MainCheckoutConfig
 from punt_vox.paths import config_dir as _global_config_dir
 
 if TYPE_CHECKING:
@@ -45,15 +47,7 @@ DURABLE_KEYS: frozenset[str] = frozenset({"worker_repos"})
 # Per-user preferences: writes always land in gitignored ``vox.local.md`` so
 # personal toggles never dirty a repository; reads fall back to ``vox.md`` so
 # committed team defaults remain honored (tool-enable-disable.md § 2.13).
-PERSONAL_KEYS: frozenset[str] = frozenset(
-    {
-        "model",
-        "notify",
-        "provider",
-        "speak",
-        "voice",
-    }
-)
+PERSONAL_KEYS: frozenset[str] = ConfigValues.PERSONAL_KEYS
 
 # Strictly local session state: never read from or written to ``vox.md``, so
 # git operations cannot resurrect a stale mood or debug log level.
@@ -104,13 +98,9 @@ class VoxConfig:
         *source* names the file a present-but-invalid ``vibe_mode`` came from,
         so the warning points at the offending config rather than a bare value.
         """
+        # ConfigStore.read has already dropped invalid values, layer by layer.
         notify = fields.get("notify", "n")
-        if notify not in ("y", "c", "n"):
-            notify = "n"
-
         speak = fields.get("speak", "y")
-        if speak not in ("y", "n"):
-            speak = "y"
 
         # Warn before defaulting because auto can enable unwanted nudges.
         vibe_mode = fields.get("vibe_mode", "auto")
@@ -168,11 +158,19 @@ class SpeakMode:
 class ConfigStore:
     """Owns a config directory and provides read/write access to vox config."""
 
-    __slots__ = ("_dir", "_durable", "_durable_only", "_ephemeral", "_repo_name")
+    __slots__ = (
+        "_dir",
+        "_durable",
+        "_durable_only",
+        "_ephemeral",
+        "_main",
+        "_repo_name",
+    )
 
     _dir: Path
     _durable: Frontmatter
     _ephemeral: Frontmatter
+    _main: MainCheckoutConfig
     _repo_name: str | None
     _durable_only: bool
 
@@ -184,6 +182,7 @@ class ConfigStore:
         self._dir = config_dir or DEFAULT_CONFIG_DIR
         self._durable = Frontmatter(self._dir / DURABLE_FILENAME)
         self._ephemeral = Frontmatter(self._dir / EPHEMERAL_FILENAME)
+        self._main = MainCheckoutConfig(self._dir)
         self._repo_name = cls._repo_name_for(self._dir)
         self._durable_only = durable_only
         return self
@@ -217,26 +216,33 @@ class ConfigStore:
         return self._dir
 
     def read(self) -> VoxConfig:
-        """Read all config fields, layering ``vox.local.md`` over ``vox.md``.
+        """Read all config fields in three layers, later over earlier.
 
-        Team policy (``DURABLE_KEYS``) and team defaults (``PERSONAL_KEYS``)
-        load from ``vox.md``. Personal overrides (``PERSONAL_KEYS``) and
-        strictly local session state (``EPHEMERAL_KEYS``) overlay from
-        ``vox.local.md``. Filtering both sides keeps ``EPHEMERAL_KEYS``
-        drift-proof so stale session state in ``vox.md`` is never resurrected.
+        1. ``vox.md``: team policy (``DURABLE_KEYS``) and team defaults
+           (``PERSONAL_KEYS``).
+        2. The main checkout's ``vox.local.md``, only in a linked worktree and
+           only for ``PERSONAL_KEYS``: a worktree's tracked files come from its
+           commit, so this is how it follows the user's personal choices.
+        3. This tree's own ``vox.local.md``: personal overrides and strictly
+           local session state (``EPHEMERAL_KEYS``, never read from the main
+           checkout).
+
+        Each layer's values are judged by the same rule: an invalid ``notify``
+        or ``speak`` is coerced (to ``"n"`` and ``"y"``), with one WARNING
+        naming the file and key, and the coerced value is what that layer
+        supplies.  It does not fall through: a muting typo stays muted, in a
+        worktree's main-checkout file too, quietly on purpose.  A main-checkout
+        file that cannot be read is ignored with a WARNING, never raised.
+
+        Filtering each side keeps ``EPHEMERAL_KEYS`` drift-proof so stale
+        session state in ``vox.md`` is never resurrected.
 
         When the repository is effectively enabled and neither file sets
         ``notify``, ``notify`` defaults to ``"y"`` without writing durable
         config.
         """
-        fields: dict[str, str] = {}
-
-        durable = self._durable.read_fields(strict=self._durable_only)
-        fields.update({k: v for k, v in durable.items() if k in _DURABLE_READ_KEYS})
-
-        local = self._ephemeral.read_fields(strict=self._durable_only)
         local_keys = PERSONAL_KEYS if self._durable_only else _LOCAL_WRITE_KEYS
-        fields.update({k: v for k, v in local.items() if k in local_keys})
+        fields = self._merged(local_keys, strict=self._durable_only)
 
         if (
             not self._durable_only
@@ -268,16 +274,38 @@ class ConfigStore:
         """Read a single config field from the appropriate layer.
 
         ``EPHEMERAL_KEYS`` read only ``vox.local.md``; ``PERSONAL_KEYS`` read
-        ``vox.local.md`` falling back to ``vox.md``; ``DURABLE_KEYS`` read
-        ``vox.md``.
+        ``vox.local.md``, then the main checkout's ``vox.local.md`` when this is
+        a linked worktree, then ``vox.md``; ``DURABLE_KEYS`` read ``vox.md``.
         """
-        if field in EPHEMERAL_KEYS:
-            return self._ephemeral.read_field(field, strict=strict)
-        if field in PERSONAL_KEYS:
-            local = self._ephemeral.read_field(field, strict=strict)
-            if local is not None:
-                return local
-        return self._durable.read_field(field, strict=strict)
+        return self._merged(_LOCAL_WRITE_KEYS, strict=strict, field=field).get(field)
+
+    def _merged(
+        self,
+        local_keys: frozenset[str],
+        *,
+        strict: bool,
+        # None reads every layer; a name reads only the layers that can hold it.
+        field: str | None = None,
+    ) -> dict[str, str]:
+        """Return the valid fields of the three layers, later over earlier.
+
+        The one precedence rule for ``read`` and ``read_field``: tracked
+        ``vox.md``, then the main checkout's ``vox.local.md`` (personal keys
+        only), then this tree's own ``vox.local.md``.  Each layer drops its
+        own invalid values, so the next layer applies.
+        """
+        merged: dict[str, str] = {}
+        if field is None or field in _DURABLE_READ_KEYS:
+            tracked = self._durable.read_fields(strict=strict)
+            merged.update(
+                ConfigValues.valid(tracked, _DURABLE_READ_KEYS, self._durable.path)
+            )
+        if field is None or field in PERSONAL_KEYS:
+            merged.update(self._main.personal())
+        if field is None or field in local_keys:
+            own = self._ephemeral.read_fields(strict=strict)
+            merged.update(ConfigValues.valid(own, local_keys, self._ephemeral.path))
+        return merged
 
     @classmethod
     def global_dir(cls) -> Path:
@@ -312,9 +340,10 @@ class ConfigStore:
         """Overlay locked local fields onto durable personal defaults for *check*."""
 
         def _check(held: dict[str, str]) -> None:
-            durable = self._durable.read_fields()
-            defaults = {k: v for k, v in durable.items() if k in PERSONAL_KEYS}
-            check(defaults | held)
+            defaults = ConfigValues.valid(
+                self._durable.read_fields(), PERSONAL_KEYS, self._durable.path
+            )
+            check(defaults | self._main.personal() | held)
 
         return _check
 

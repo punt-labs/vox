@@ -57,6 +57,18 @@ class Frontmatter:
         block = self._read_strictly() if strict else self._file.readable_block()
         return {} if block is None else block.fields()
 
+    def closed_fields(self) -> dict[str, str] | None:
+        """Return the fields of a file an edit can land in; None for any other.
+
+        An absent or unreadable file has no fields (``{}``).  A file with no
+        closed frontmatter -- prose, or an opening fence never closed -- is
+        not one an edit may rewrite, so it answers ``None``.
+        """
+        block = self._file.readable_block()
+        if block is None:
+            return {}
+        return block.fields() if block.fenced else None
+
     def _read_strictly(self) -> FrontmatterBlock | None:
         """Wait for any cooperating writer before accepting a snapshot."""
         lock = ConfigLock(self.path).sibling()

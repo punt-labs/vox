@@ -1,0 +1,589 @@
+"""A linked worktree follows the main checkout's personal settings."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from punt_vox.__main__ import app
+from punt_vox.config import PERSONAL_KEYS, ConfigStore
+from punt_vox.dirs import find_config_dir, writable_config_dir
+
+_TRACKED = '---\nnotify: "y"\nspeak: "y"\n---\n'
+
+
+def _config_dir(root: Path) -> Path:
+    return root / ".punt-labs" / "vox"
+
+
+def _write(root: Path, name: str, body: str) -> None:
+    config = _config_dir(root)
+    config.mkdir(parents=True, exist_ok=True)
+    (config / name).write_text(body)
+
+
+def _fields(**values: str) -> str:
+    return "---\n" + "".join(f'{k}: "{v}"\n' for k, v in values.items()) + "---\n"
+
+
+@pytest.fixture
+def trees(tmp_path: Path) -> tuple[Path, Path]:
+    """Return a main checkout and a linked worktree, both with tracked vox.md."""
+    main = tmp_path / "vox"
+    (main / ".git").mkdir(parents=True)
+    gitdir = main / ".git" / "worktrees" / "agent-1"
+    gitdir.mkdir(parents=True)
+    (gitdir / "commondir").write_text("../..\n")
+    work = tmp_path / "agent-1"
+    work.mkdir()
+    (work / ".git").write_text(f"gitdir: {gitdir}\n")
+    _write(main, "vox.md", _TRACKED)
+    _write(work, "vox.md", _TRACKED)
+    return main, work
+
+
+def _store(root: Path) -> ConfigStore:
+    return ConfigStore(_config_dir(root))
+
+
+def test_worktree_follows_the_main_checkouts_local_value(
+    trees: tuple[Path, Path],
+) -> None:
+    main, work = trees
+    _write(main, "vox.local.md", _fields(notify="n"))
+    assert _store(work).read().notify == "n"
+    assert _store(work).read_field("notify") == "n"
+
+
+def test_worktree_keeps_its_own_local_value(trees: tuple[Path, Path]) -> None:
+    main, work = trees
+    _write(main, "vox.local.md", _fields(notify="n"))
+    _write(work, "vox.local.md", _fields(notify="y"))
+    assert _store(work).read().notify == "y"
+    assert _store(work).read_field("notify") == "y"
+
+
+def test_worktree_reads_the_tracked_value_when_main_has_no_local_file(
+    trees: tuple[Path, Path],
+) -> None:
+    _, work = trees
+    assert _store(work).read().notify == "y"
+    assert _store(work).read_field("notify") == "y"
+
+
+def test_an_ephemeral_key_is_not_read_from_the_main_checkout(
+    trees: tuple[Path, Path],
+) -> None:
+    main, work = trees
+    _write(main, "vox.local.md", _fields(vibe_mode="off", log_level="debug"))
+    assert _store(work).read().vibe_mode == "auto"
+    assert _store(work).read().log_level == "info"
+    assert _store(work).read_field("vibe_mode") is None
+
+
+@pytest.mark.parametrize("key", sorted(PERSONAL_KEYS))
+def test_a_worktree_setter_writes_only_its_own_local_file(
+    key: str, trees: tuple[Path, Path]
+) -> None:
+    main, work = trees
+    _write(main, "vox.local.md", _fields(notify="n"))
+    before = {
+        "tracked": (_config_dir(work) / "vox.md").read_bytes(),
+        "main_tracked": (_config_dir(main) / "vox.md").read_bytes(),
+        "main_local": (_config_dir(main) / "vox.local.md").read_bytes(),
+    }
+    values = {
+        "model": "m1",
+        "notify": "c",
+        "provider": "polly",
+        "speak": "n",
+        "voice": "joanna",
+    }
+    _store(work).write_field(key, values[key])
+    assert (_config_dir(work) / "vox.md").read_bytes() == before["tracked"]
+    assert (_config_dir(main) / "vox.md").read_bytes() == before["main_tracked"]
+    assert (_config_dir(main) / "vox.local.md").read_bytes() == before["main_local"]
+    assert f'{key}: "{values[key]}"' in (_config_dir(work) / "vox.local.md").read_text()
+
+
+def test_a_bare_layout_has_no_main_checkout_so_the_tracked_value_wins(
+    tmp_path: Path,
+) -> None:
+    common = tmp_path / "proj" / ".bare"
+    gitdir = common / "worktrees" / "main"
+    gitdir.mkdir(parents=True)
+    (gitdir / "commondir").write_text("../..\n")
+    work = tmp_path / "proj" / "main"
+    work.mkdir()
+    (work / ".git").write_text(f"gitdir: {gitdir}\n")
+    _write(work, "vox.md", _TRACKED)
+    _write(tmp_path / "proj", "vox.local.md", _fields(notify="n"))
+    assert _store(work).read().notify == "y"
+
+
+def test_a_malformed_layout_falls_through_with_one_fixed_warning(
+    trees: tuple[Path, Path], caplog: pytest.LogCaptureFixture
+) -> None:
+    main, work = trees
+    _write(main, "vox.local.md", _fields(notify="n"))
+    (work / ".git").write_text("gitdir: /nowhere/at/all\n")
+    with caplog.at_level(logging.WARNING, logger="punt_vox"):
+        assert _store(work).read().notify == "y"
+    warned = [
+        r.getMessage() for r in caplog.records if "main checkout" in r.getMessage()
+    ]
+    expected = (
+        f"main checkout lookup failed for {work} (gitdir missing); "
+        "reading this tree only"
+    )
+    assert warned == [expected]
+
+
+def test_a_missing_main_local_file_is_silent(
+    trees: tuple[Path, Path], caplog: pytest.LogCaptureFixture
+) -> None:
+    _, work = trees
+    with caplog.at_level(logging.WARNING, logger="punt_vox"):
+        _store(work).read()
+    assert caplog.records == []
+
+
+def test_the_main_checkout_itself_reads_as_before(trees: tuple[Path, Path]) -> None:
+    main, _ = trees
+    _write(main, "vox.local.md", _fields(notify="n"))
+    assert _store(main).read().notify == "n"
+
+
+@pytest.mark.subprocess
+def test_the_cli_in_a_real_worktree_follows_the_main_checkout(tmp_path: Path) -> None:
+    """Drive `vox status` and `vox hook stop` in a worktree of a real git repo."""
+
+    def vox(cwd: Path, *args: str, stdin: str = "") -> str:
+        done = subprocess.run(
+            [sys.executable, "-m", "punt_vox", *args],
+            cwd=cwd,
+            input=stdin,
+            text=True,
+            capture_output=True,
+            env={**os.environ, "HOME": str(tmp_path / "home")},
+            timeout=120,
+            check=True,
+        )
+        return done.stdout
+
+    def git(cwd: Path, *args: str) -> None:
+        subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+
+    # /tmp has no vox config above it, so only the throwaway repo's counts.
+    with tempfile.TemporaryDirectory(dir="/tmp") as scratch:
+        base = Path(scratch)
+        (tmp_path / "home").mkdir()
+        main = base / "myrepo"
+        main.mkdir()
+        git(main, "init", "-q", ".")
+        vox(main, "enable", "--scope", "project")
+        git(main, "add", "-A")
+        git(main, "-c", "user.email=a@b", "-c", "user.name=n", "commit", "-qm", "x")
+        work = base / "agent-xyz"
+        git(main, "worktree", "add", "-q", str(work), "-b", "feat")
+        assert "Notify:    y" in vox(work, "status")
+        _write(main, "vox.local.md", _fields(notify="n"))
+        assert "Notify:    n" in vox(work, "status")
+        stop = json.dumps({"cwd": str(work), "stop_hook_active": False})
+        assert vox(work, "hook", "stop", stdin=stop) == ""
+
+
+# -- review round: invalid values, strict reads, hostile layouts --------------
+
+
+def _main_local(trees: tuple[Path, Path]) -> Path:
+    return _config_dir(trees[0]) / "vox.local.md"
+
+
+@pytest.mark.parametrize(
+    ("key", "bad"), [("notify", "[unterminated"), ("speak", "maybe")]
+)
+def test_an_invalid_main_value_is_coerced_with_a_warning_naming_the_main_file(
+    key: str,
+    bad: str,
+    trees: tuple[Path, Path],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _, work = trees
+    _main_local(trees).parent.mkdir(parents=True, exist_ok=True)
+    _main_local(trees).write_text(f"---\n{key}: {bad}\n---\n")
+    with caplog.at_level(logging.WARNING, logger="punt_vox"):
+        config = _store(work).read()
+    # Coerced like HEAD coerces a tree's own invalid value: it wins over the
+    # valid tracked "y", quietly on purpose, as a muting typo should stay muted.
+    assert getattr(config, key) == ("n" if key == "notify" else "y")
+    text = "\n".join(r.getMessage() for r in caplog.records)
+    assert str(_main_local(trees)) in text
+    assert key in text
+    assert bad not in text
+
+
+@pytest.mark.parametrize(("key", "bad"), [("notify", "maybe"), ("speak", "perhaps")])
+def test_a_trees_own_invalid_value_warns_when_coerced(
+    key: str,
+    bad: str,
+    trees: tuple[Path, Path],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    main, _ = trees
+    _write(main, "vox.local.md", f'---\n{key}: "{bad}"\n---\n')
+    with caplog.at_level(logging.WARNING, logger="punt_vox"):
+        _store(main).read()
+    text = "\n".join(r.getMessage() for r in caplog.records)
+    assert key in text
+    assert bad not in text
+
+
+def _break(path: Path, kind: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if kind == "unreadable":
+        path.write_text(_fields(notify="n"))
+        path.chmod(0)
+    elif kind == "unclosed":
+        path.write_text('---\nnotify: "n"\n')
+    else:
+        path.write_bytes(b"---\nnotify: \xff\xfe\n---\n")
+
+
+@pytest.mark.parametrize("kind", ["unreadable", "unclosed", "binary"])
+def test_a_broken_main_file_never_raises_and_is_named_in_a_warning(
+    kind: str, trees: tuple[Path, Path], caplog: pytest.LogCaptureFixture
+) -> None:
+    broken = _config_dir(trees[0]) / "vox.local.md"
+    _, work = trees
+    try:
+        _break(broken, kind)
+        with caplog.at_level(logging.WARNING, logger="punt_vox"):
+            panel = ConfigStore(_config_dir(work), durable_only=True).read()
+            hook = _store(work).read()
+            field = ConfigStore(_config_dir(work)).read_field("notify", strict=True)
+    finally:
+        broken.chmod(0o600)
+    assert (panel.notify, hook.notify, field) == ("y", "y", "y")  # the tracked value
+    text = "\n".join(r.getMessage() for r in caplog.records)
+    assert str(broken) in text
+    assert "ignoring it" in text
+    assert "using defaults" not in text
+
+
+def test_a_symlinked_git_directory_does_not_read_another_checkout(
+    tmp_path: Path,
+) -> None:
+    other = tmp_path / "elsewhere" / "proj"
+    (other / ".git").mkdir(parents=True)
+    _write(other, "vox.local.md", _fields(notify="n"))
+    clone = tmp_path / "clone"
+    clone.mkdir()
+    (clone / ".git").symlink_to(other / ".git")
+    _write(clone, "vox.md", _TRACKED)
+    assert _store(clone).read().notify == "y"
+
+
+def test_the_layout_warning_is_logged_once_and_names_the_repo(
+    trees: tuple[Path, Path], caplog: pytest.LogCaptureFixture
+) -> None:
+    _, work = trees
+    (work / ".git").write_text("gitdir: /nowhere/at/all\n")
+    with caplog.at_level(logging.WARNING, logger="punt_vox"):
+        store = _store(work)
+        store.read()
+        store.read()
+        store.read_field("notify")
+        store.read_field("voice")
+    warned = [
+        r.getMessage() for r in caplog.records if "main checkout" in r.getMessage()
+    ]
+    assert len(warned) == 1
+    assert str(work) in warned[0]
+
+
+@pytest.mark.parametrize("via_symlink", [False, True])
+def test_a_fifo_at_the_main_local_path_cannot_hang_a_read(
+    via_symlink: bool, trees: tuple[Path, Path], tmp_path: Path
+) -> None:
+    _, work = trees
+    target = tmp_path / "pipe"
+    os.mkfifo(target)
+    local = _main_local(trees)
+    local.parent.mkdir(parents=True, exist_ok=True)
+    if via_symlink:
+        local.symlink_to(target)
+    else:
+        os.mkfifo(local)
+    seen: list[str] = []
+    reader = threading.Thread(
+        target=lambda: seen.append(_store(work).read().notify), daemon=True
+    )
+    reader.start()
+    reader.join(timeout=10)
+    assert not reader.is_alive()
+    assert seen == ["y"]
+
+
+def test_a_nested_repo_seeded_inside_a_worktree_keeps_the_inherited_values(
+    trees: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    main, work = trees
+    _write(main, "vox.local.md", _fields(notify="n", provider="polly"))
+    inner = work / "packages" / "inner"
+    (inner / ".git").mkdir(parents=True)
+    monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+    own = writable_config_dir(inner)
+    assert own is not None
+    ConfigStore(own).write_field("voice", "brian")
+    config = ConfigStore(own).read()
+    assert (config.notify, config.provider, config.voice) == ("n", "polly", "brian")
+
+
+class TestNotifyInAWorktree:
+    @staticmethod
+    def _run(work: Path, monkeypatch: pytest.MonkeyPatch, mode: str) -> None:
+        monkeypatch.chdir(work)
+        monkeypatch.setattr(
+            "punt_vox.cli_enablement.writable_config_dir", writable_config_dir
+        )
+        monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+        result = CliRunner().invoke(app, ["notify", mode])
+        assert result.exit_code == 0, result.output
+
+    def test_a_related_default_does_not_override_an_inherited_speak(
+        self, trees: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        main, work = trees
+        _write(work, "vox.md", '---\nvoice: "x"\n---\n')  # no notify, no speak
+        _write(main, "vox.local.md", _fields(speak="n"))
+        self._run(work, monkeypatch, "normal")
+        assert _store(work).read().speak == "n"
+        assert "speak" not in (_config_dir(work) / "vox.local.md").read_text()
+
+    def test_a_main_set_notify_means_this_is_not_a_first_init(
+        self, trees: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        main, work = trees
+        _write(work, "vox.md", '---\nvoice: "x"\n---\n')
+        _write(main, "vox.local.md", _fields(notify="n"))
+        self._run(work, monkeypatch, "normal")
+        assert "speak" not in (_config_dir(work) / "vox.local.md").read_text()
+
+    def test_continuous_still_turns_speech_on(
+        self, trees: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        main, work = trees
+        _write(main, "vox.local.md", _fields(speak="n"))
+        self._run(work, monkeypatch, "continuous")
+        assert _store(work).read().speak == "y"
+
+
+# -- round 7: one reader, one rule --------------------------------------------
+
+
+def _write_main_local(trees: tuple[Path, Path], text: str) -> None:
+    _write(trees[0], "vox.local.md", text)
+
+
+def test_a_main_file_over_4kb_reads_the_same_in_main_and_in_the_worktree(
+    trees: tuple[Path, Path],
+) -> None:
+    main, work = trees
+    _write_main_local(trees, f'---\njunk: "{"x" * 5000}"\nnotify: "n"\n---\n')
+    assert _store(main).read().notify == "n"
+    assert _store(work).read().notify == "n"
+    assert ConfigStore(_config_dir(work), durable_only=True).read().notify == "n"
+
+
+def test_a_multibyte_character_at_the_old_4096_byte_boundary_is_read(
+    trees: tuple[Path, Path], caplog: pytest.LogCaptureFixture
+) -> None:
+    _, work = trees
+    prefix = '---\njunk: "'
+    pad = "a" * (4095 - len(prefix.encode()))
+    _write_main_local(trees, f'{prefix}{pad}\u00e9"\nnotify: "n"\n---\n')
+    with caplog.at_level(logging.WARNING, logger="punt_vox"):
+        assert _store(work).read().notify == "n"
+        assert ConfigStore(_config_dir(work), durable_only=True).read().notify == "n"
+    assert caplog.records == []
+
+
+@pytest.mark.parametrize(
+    ("own", "main", "tracked", "expected"),
+    [
+        ("C", "c", "y", "n"),  # an invalid own value is coerced and wins
+        (None, "Z", "y", "n"),  # an invalid main value is coerced and wins
+        (None, "c", "Q", "c"),  # main valid beats an invalid tracked value
+        (None, "c", "y", "c"),
+        ("n", "c", "y", "n"),
+    ],
+)
+def test_one_rule_for_an_invalid_value_in_every_layer_in_read_and_read_field(
+    own: str | None,
+    main: str,
+    tracked: str,
+    expected: str,
+    trees: tuple[Path, Path],
+) -> None:
+    _, work = trees
+    _write(trees[0], "vox.local.md", _fields(notify=main))
+    _write(work, "vox.md", _fields(notify=tracked))
+    if own is not None:
+        _write(work, "vox.local.md", _fields(notify=own))
+    assert _store(work).read_field("notify") == expected
+    assert _store(work).read().notify == expected
+
+
+def test_an_invalid_value_warns_naming_the_file_that_holds_it(
+    trees: tuple[Path, Path], caplog: pytest.LogCaptureFixture
+) -> None:
+    _, work = trees
+    _write(work, "vox.md", _fields(speak="maybe"))  # tracked, no local file
+    with caplog.at_level(logging.WARNING, logger="punt_vox"):
+        _store(work).read()
+    text = "\n".join(r.getMessage() for r in caplog.records)
+    assert str(_config_dir(work) / "vox.md") in text
+    assert "vox.local.md" not in text
+    assert "maybe" not in text
+
+
+def test_the_main_files_warning_is_logged_once_across_many_reads(
+    trees: tuple[Path, Path], caplog: pytest.LogCaptureFixture
+) -> None:
+    _, work = trees
+    _write_main_local(trees, _fields(notify="Z"))
+    store = _store(work)
+    with caplog.at_level(logging.WARNING, logger="punt_vox"):
+        store.read()
+        store.read_field("voice")
+        store.read_field("model")
+        store.read_field("notify")
+    warned = [r for r in caplog.records if "notify" in r.getMessage()]
+    assert len(warned) == 1
+
+
+def test_seeding_never_rewrites_a_source_that_is_not_closed_frontmatter(
+    trees: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    main, work = trees
+    _write(main, "vox.local.md", _fields(notify="n"))
+    inner = work / "packages" / "inner"
+    (inner / ".git").mkdir(parents=True)
+    source = '---\nspeak: "n"\n'
+    _write(work, "vox.local.md", source)
+    monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+    with caplog.at_level(logging.WARNING, logger="punt_vox"):
+        own = writable_config_dir(inner)
+    assert own is not None
+    assert (own / "vox.local.md").read_text() == source
+    warned = [r.getMessage() for r in caplog.records if "inherited" in r.getMessage()]
+    assert len(warned) == 1
+    assert str(_config_dir(work) / "vox.local.md") in warned[0]
+    assert ".vox-seed-" not in warned[0]
+
+
+def test_seeding_keeps_prose_and_existing_keys_when_it_merges(
+    trees: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    main, work = trees
+    _write(main, "vox.local.md", _fields(notify="n", provider="polly"))
+    inner = work / "packages" / "inner"
+    (inner / ".git").mkdir(parents=True)
+    _write(work, "vox.local.md", '---\nprovider: "say"\n---\nmy notes\n')
+    monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+    own = writable_config_dir(inner)
+    assert own is not None
+    text = (own / "vox.local.md").read_text()
+    assert "my notes" in text
+    assert 'provider: "say"' in text
+    assert 'notify: "n"' in text
+
+
+def test_a_config_below_the_repository_root_inherits_too(
+    trees: tuple[Path, Path],
+) -> None:
+    main, work = trees
+    for root in (main, work):
+        _write(root / "packages" / "app", "vox.md", _TRACKED)
+    _write(main / "packages" / "app", "vox.local.md", _fields(notify="n"))
+    assert _store(work / "packages" / "app").read().notify == "n"
+    assert _store(work / "packages" / "app").read_field("notify") == "n"
+
+
+# -- round 8: coerce, never fall through --------------------------------------
+
+
+@pytest.mark.parametrize("bad", ["bogus", "off", "Y", "C", "yes"])
+@pytest.mark.parametrize("tracked", [None, "y"])
+def test_an_invalid_own_notify_reads_n_in_an_ordinary_checkout(
+    bad: str, tracked: str | None, tmp_path: Path
+) -> None:
+    repo = tmp_path / "plain"
+    (repo / ".git").mkdir(parents=True)
+    if tracked is not None:
+        _write(repo, "vox.md", _fields(notify=tracked))
+    _write(repo, "vox.local.md", f"---\nnotify: {bad}\n---\n")
+    assert _store(repo).read().notify == "n"
+    assert ConfigStore(_config_dir(repo), durable_only=True).read().notify == "n"
+    assert _store(repo).read_field("notify") == "n"
+
+
+def test_an_invalid_own_speak_reads_what_head_read(tmp_path: Path) -> None:
+    repo = tmp_path / "plain"
+    (repo / ".git").mkdir(parents=True)
+    _write(repo, "vox.local.md", "---\nspeak: maybe\n---\n")
+    assert _store(repo).read().speak == "y"
+
+
+def test_the_warning_is_logged_once_across_fresh_stores_until_the_file_changes(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    repo = tmp_path / "plain"
+    (repo / ".git").mkdir(parents=True)
+    _write(repo, "vox.local.md", "---\nnotify: bogus\n---\n")
+    local = _config_dir(repo) / "vox.local.md"
+    with caplog.at_level(logging.WARNING, logger="punt_vox"):
+        for _ in range(4):
+            _store(repo).read()
+        assert len([r for r in caplog.records if "notify" in r.getMessage()]) == 1
+        stat = local.stat()
+        os.utime(local, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10_000_000))
+        _store(repo).read()
+    assert len([r for r in caplog.records if "notify" in r.getMessage()]) == 2
+
+
+def test_the_write_check_sees_the_same_tracked_values_as_a_read(
+    tmp_path: Path,
+) -> None:
+    repo = tmp_path / "plain"
+    (repo / ".git").mkdir(parents=True)
+    _write(repo, "vox.md", _fields(notify="bogus"))
+    seen: list[dict[str, str]] = []
+    _store(repo).write_field("voice", "x", check=seen.append)
+    assert seen[0]["notify"] == "n"
+
+
+def test_a_nested_repo_reads_an_invalid_source_value_as_the_source_does(
+    trees: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    main, work = trees
+    _write(main, "vox.local.md", _fields(notify="n"))
+    _write(work, "vox.local.md", "---\nnotify: off\n---\n")
+    inner = work / "packages" / "inner"
+    (inner / ".git").mkdir(parents=True)
+    monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+    own = writable_config_dir(inner)
+    assert own is not None
+    assert ConfigStore(own).read().notify == _store(work).read().notify == "n"

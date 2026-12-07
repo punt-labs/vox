@@ -10,7 +10,9 @@ import tempfile
 from pathlib import Path
 from typing import Self, final
 
+from punt_vox.frontmatter import Frontmatter
 from punt_vox.local_state_ignore import LocalStateIgnore
+from punt_vox.main_checkout_config import MainCheckoutConfig
 from punt_vox.seed_notices import SeedNotices
 
 __all__ = ["InheritedConfig"]
@@ -94,7 +96,32 @@ class InheritedConfig:
             for file in self._files:
                 with contextlib.suppress(FileNotFoundError):
                     shutil.copy2(file, staging / file.name)
+            self._carry_main_checkout(staging / "vox.local.md")
             self._move_into(staging, own)
+
+    def _carry_main_checkout(self, local: Path) -> None:
+        """Add the values a worktree inherits from its main checkout to *local*.
+
+        The copy reads the same files the source does, but a worktree's
+        inherited layer is not among them; without it the new config would
+        silently revert those values.  Only keys the copy lacks are added,
+        and a copy that is not a closed frontmatter file is left as it is.
+        """
+        inherited = MainCheckoutConfig(self._files[0].parent).personal()
+        missing = self._missing_keys(local, inherited) if inherited else {}
+        if missing:
+            Frontmatter(local).write_fields(missing)
+
+    def _missing_keys(self, local: Path, inherited: dict[str, str]) -> dict[str, str]:
+        """Return the inherited fields *local* lacks; none if it is not editable."""
+        own = Frontmatter(local).closed_fields()
+        if own is None:
+            logger.warning(
+                "Not merging inherited settings into %s: not a closed frontmatter file",
+                self._files[1],  # the source, not the staging copy
+            )
+            return {}
+        return {k: inherited[k] for k in inherited.keys() - own.keys()}
 
     @staticmethod
     def _move_into(staging: Path, own: Path) -> None:

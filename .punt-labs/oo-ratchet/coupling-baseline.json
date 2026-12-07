@@ -672,11 +672,11 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/config.py": {
-    "efferent_coupling": 4.0,
+    "efferent_coupling": 6.0,
     "public_names": 9.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.311,
-    "avg_lcom": 0.311
+    "max_lcom": 0.455,
+    "avg_lcom": 0.455
   },
   "src/punt_vox/config_file.py": {
     "efferent_coupling": 3.0,
@@ -693,14 +693,14 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/config_seed.py": {
-    "efferent_coupling": 2.0,
+    "efferent_coupling": 4.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
   "src/punt_vox/config_target.py": {
-    "efferent_coupling": 1.0,
+    "efferent_coupling": 2.0,
     "public_names": 3.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -764,7 +764,7 @@
   },
   "src/punt_vox/dirs.py": {
     "efferent_coupling": 2.0,
-    "public_names": 5.0,
+    "public_names": 7.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0

@@ -45,6 +45,34 @@ class GitCheckout:
             raise GitLayoutError("repository name empty")
         return name
 
+    def main_checkout(self) -> Path | None:
+        """Return the main checkout when this is a linked worktree of it.
+
+        ``None`` for an ordinary checkout (its ``.git`` is a directory, even a
+        symlinked one), for a submodule, and for a bare layout
+        (``<proj>/.bare``, ``<name>.git``), which has no working tree.
+
+        Raises:
+            GitLayoutError: the metadata is unreadable, dangling or not git's.
+        """
+        dot_git = self._root / ".git"
+        if dot_git.is_dir():
+            return None
+        gitdir, common = self._worktree_dirs(dot_git)
+        # Without a commondir file the gitdir is its own common dir: a submodule.
+        is_worktree = common != gitdir and common.name == ".git"
+        return common.parent if is_worktree else None
+
+    def _worktree_dirs(self, dot_git: Path) -> tuple[Path, Path]:
+        """Return the ``(gitdir, common dir)`` a ``.git`` file names."""
+        try:
+            gitdir = self._linked_gitdir(dot_git)
+            return gitdir, self._follow_commondir(gitdir)
+        except GitLayoutError:
+            raise
+        except (OSError, ValueError) as exc:
+            raise GitLayoutError("gitdir unreadable") from exc
+
     @staticmethod
     def _name_of(common: Path) -> str:
         """Return the repo name a git common directory carries."""
