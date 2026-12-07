@@ -18,6 +18,7 @@ from unittest.mock import patch
 import pytest
 
 from punt_vox.config_file import ConfigFile
+from punt_vox.config_text import ConfigText
 from punt_vox.frontmatter import Frontmatter
 from punt_vox.frontmatter_block import FrontmatterBlock
 from punt_vox.sibling_lock import SiblingLock
@@ -32,7 +33,7 @@ def _concurrent_writer(
     release: Event,
     attempted: Event | None = None,
 ) -> None:
-    original = Path.read_text
+    original = ConfigText.read
     original_flock = fcntl.flock
 
     def observed_flock(fd: int, operation: int) -> None:
@@ -40,17 +41,15 @@ def _concurrent_writer(
             attempted.set()
         original_flock(fd, operation)
 
-    def paused_read(
-        self: Path, *, encoding: str | None = None, newline: str | None = None
-    ) -> str:
-        text = original(self, encoding=encoding, newline=newline)
-        if self == path:
+    def paused_read(self: ConfigText) -> str | None:
+        text = original(self)
+        if self.path == path:
             read.set()
             assert release.wait(30), "writer was not released"
         return text
 
     with (
-        patch.object(Path, "read_text", paused_read),
+        patch.object(ConfigText, "read", paused_read),
         patch("punt_vox.sibling_lock.fcntl.flock", observed_flock),
     ):
         Frontmatter(path).write_field(key, value)
@@ -121,8 +120,8 @@ def test_concurrent_writers_preserve_both_fields(
                     process.join()
 
 
-def _boom(self: Path, *_args: object, **_kwargs: object) -> str:
-    """Stand-in for ``Path.read_text`` that fails as a permission fault would."""
+def _boom(self: object, *_args: object, **_kwargs: object) -> str:
+    """Stand-in for a config read or write that fails as a permission fault would."""
     raise PermissionError("permission denied")
 
 
@@ -150,7 +149,7 @@ class TestRead:
         """An existing-but-unreadable file degrades to defaults, not a crash."""
         path = tmp_path / "vox.md"
         path.write_text('---\nvoice: "charlie"\n---\n')
-        monkeypatch.setattr(Path, "read_text", _boom)
+        monkeypatch.setattr(ConfigText, "read", _boom)
         with caplog.at_level(logging.WARNING, logger="punt_vox.config_file"):
             assert Frontmatter(path).read_fields() == {}
         messages = [r.getMessage() for r in caplog.records]
@@ -164,7 +163,7 @@ class TestRead:
     ) -> None:
         path = tmp_path / "vox.md"
         path.write_text('---\nvoice: "charlie"\n---\n')
-        monkeypatch.setattr(Path, "read_text", _boom)
+        monkeypatch.setattr(ConfigText, "read", _boom)
         with caplog.at_level(logging.WARNING, logger="punt_vox.config_file"):
             assert Frontmatter(path).read_field("voice") is None
         assert any(str(path) in r.getMessage() for r in caplog.records)
@@ -193,14 +192,14 @@ class TestRead:
         config = Frontmatter(path)
         config.write_field("voice", "fin")
         lock = tmp_path / ".punt-labs" / "local" / "vox" / "vox.md.lock"
-        read_text = Path.read_text
+        read = ConfigText.read
 
-        def read_during_lock(file: Path, **kwargs: str) -> str:
+        def read_during_lock(text: ConfigText) -> str | None:
             with lock.open("rb") as descriptor, pytest.raises(BlockingIOError):
                 fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return read_text(file, **kwargs)
+            return read(text)
 
-        monkeypatch.setattr(Path, "read_text", read_during_lock)
+        monkeypatch.setattr(ConfigText, "read", read_during_lock)
         assert config.read_fields(strict=True) == {"voice": "fin"}
 
     @pytest.mark.parametrize("racing_writer", [False, True], ids=["absent", "appears"])
@@ -591,7 +590,7 @@ class TestWrite:
         """
         path = tmp_path / "vox.md"
         path.write_text('---\nvoice: "charlie"\nnotify: "y"\n---\n')
-        monkeypatch.setattr(Path, "read_text", _boom)
+        monkeypatch.setattr(ConfigText, "read", _boom)
         with pytest.raises(PermissionError):
             Frontmatter(path).write_field("voice", "fin")
 

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -587,3 +588,149 @@ def test_a_nested_repo_reads_an_invalid_source_value_as_the_source_does(
     own = writable_config_dir(inner)
     assert own is not None
     assert ConfigStore(own).read().notify == _store(work).read().notify == "n"
+
+
+# -- Qodo round: hostile files, relative dirs, locks ---------------------------
+
+
+def _fifo_that_looks_like_a_file(path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Put a real FIFO at *path* and make is_file() say yes, as a lost race would."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    os.mkfifo(path)
+    real = Path.is_file
+
+    def is_file(self: Path) -> bool:
+        return True if self == path else real(self)
+
+    monkeypatch.setattr(Path, "is_file", is_file)
+
+
+def _within(seconds: float, call: object) -> bool:
+    done = threading.Event()
+
+    def run() -> None:
+        try:
+            call()  # type: ignore[operator]
+        finally:
+            done.set()
+
+    threading.Thread(target=run, daemon=True).start()
+    return done.wait(seconds)
+
+
+def test_a_fifo_swapped_in_after_the_regular_file_check_cannot_hang_the_main_read(
+    trees: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, work = trees
+    _fifo_that_looks_like_a_file(_main_local(trees), monkeypatch)
+    assert _within(10, lambda: _store(work).read())
+
+
+def test_a_fifo_swapped_in_for_a_gitdir_file_cannot_hang_the_git_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from punt_vox.git_checkout import GitCheckout, GitLayoutError
+
+    (tmp_path / "w").mkdir()
+    _fifo_that_looks_like_a_file(tmp_path / "w" / ".git", monkeypatch)
+    outcome: list[str] = []
+
+    def probe() -> None:
+        try:
+            GitCheckout(tmp_path / "w").repo_name()
+        except GitLayoutError as exc:
+            outcome.append(str(exc))
+
+    assert _within(10, probe)
+    assert outcome
+
+
+def test_a_relative_config_dir_below_the_worktree_root_still_inherits(
+    trees: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    main, work = trees
+    for root in (main, work):
+        _write(root / "sub", "vox.md", _TRACKED)
+    _write(main / "sub", "vox.local.md", _fields(notify="n"))
+    monkeypatch.chdir(work / "sub")
+    assert ConfigStore(Path(".punt-labs") / "vox").read().notify == "n"
+
+
+def test_an_enabled_repo_with_no_settings_files_still_reads_its_config_in_hooks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from punt_vox import hooks
+
+    repo = tmp_path / "enabled"
+    (repo / ".git").mkdir(parents=True)
+    marker = repo / ".punt-labs" / "vox" / "enabled"
+    marker.parent.mkdir(parents=True)
+    marker.write_text("")
+    monkeypatch.setattr(
+        hooks, "_read_hook_input", lambda: {"cwd": str(repo), "session_id": "s"}
+    )
+
+    def no_config(_cwd: Path | None = None) -> None:
+        return None
+
+    monkeypatch.setattr(hooks, "find_config_dir", no_config)
+    resolved = hooks._resolve_continuous_config()  # pyright: ignore[reportPrivateUsage]
+    assert resolved is not None
+    assert resolved[1] == repo / ".punt-labs" / "vox"
+
+
+def test_an_undecodable_worktree_local_file_is_not_editable(
+    trees: tuple[Path, Path],
+) -> None:
+    from punt_vox.frontmatter import Frontmatter
+
+    _, work = trees
+    local = _config_dir(work) / "vox.local.md"
+    local.write_bytes(b"---\nnotify: \xff\xfe\n---\n")
+    assert Frontmatter(local).closed_fields() is None
+    assert Frontmatter(_config_dir(work) / "absent.md").closed_fields() == {}
+
+
+def test_seeding_a_nested_repo_from_an_undecodable_local_file_keeps_its_bytes(
+    trees: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    main, work = trees
+    _write(main, "vox.local.md", _fields(notify="n"))
+    raw = b"---\nnotify: \xff\xfe\n---\n"
+    (_config_dir(work) / "vox.local.md").write_bytes(raw)
+    inner = work / "packages" / "inner"
+    (inner / ".git").mkdir(parents=True)
+    monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+    own = writable_config_dir(inner)
+    assert own is not None
+    assert (own / "vox.local.md").read_bytes() == raw
+
+
+def test_seeding_leaves_no_lock_file_behind(
+    trees: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    main, work = trees
+    _write(main, "vox.local.md", _fields(notify="n"))
+    inner = work / "packages" / "inner"
+    (inner / ".git").mkdir(parents=True)
+    monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+    own = writable_config_dir(inner)
+    assert own is not None
+    from punt_vox.paths import run_dir
+
+    assert not list(inner.rglob("*.lock"))
+    assert not list((run_dir() / "config-locks").glob("*"))
+
+
+def test_the_main_read_does_not_wait_behind_a_writers_lock(
+    trees: tuple[Path, Path],
+) -> None:
+    from punt_vox.config_lock import ConfigLock
+
+    main, work = trees
+    _write(main, "vox.local.md", _fields(notify="n"))
+    local = _config_dir(main) / "vox.local.md"
+    started = time.monotonic()
+    with ConfigLock(local).sibling().held():
+        assert _within(2, lambda: _store(work).read())
+    assert time.monotonic() - started < 2

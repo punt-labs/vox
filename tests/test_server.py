@@ -22,6 +22,7 @@ from punt_vox.atomic_file import AtomicFile
 from punt_vox.client import RecordResult, SynthesizeResult
 from punt_vox.client_errors import VoxdConnectionError
 from punt_vox.config import ConfigStore
+from punt_vox.config_text import ConfigText
 from punt_vox.dirs import (
     find_config_dir as real_find_config_dir,
     writable_config_dir as real_writable_config_dir,
@@ -358,14 +359,14 @@ class TestWriteConfigFields:
         vox_md.write_text("---\n---\n")
         read_count = 0
         write_count = 0
-        orig_read = Path.read_text
+        orig_read = ConfigText.read
         orig_replace = AtomicFile.replace
 
-        def counting_read(self: Path, *args: Any, **kwargs: Any) -> str:
+        def counting_read(self: ConfigText) -> str | None:
             nonlocal read_count
-            if self == local_md:
+            if self.path == local_md:
                 read_count += 1
-            return orig_read(self, *args, **kwargs)
+            return orig_read(self)
 
         def counting_replace(self: AtomicFile, text: str) -> None:
             nonlocal write_count
@@ -373,7 +374,7 @@ class TestWriteConfigFields:
                 write_count += 1
             orig_replace(self, text)
 
-        monkeypatch.setattr(Path, "read_text", counting_read)
+        monkeypatch.setattr(ConfigText, "read", counting_read)
         monkeypatch.setattr(AtomicFile, "replace", counting_replace)
         # All ephemeral keys -> single file write to vox.local.md
         ConfigStore(_patch_config).write_fields({"vibe": "a", "vibe_tags": "[b]"})

@@ -435,7 +435,8 @@ def _resolve_continuous_config() -> tuple[VoxConfig, Path] | None:
     Shared by the continuous-mode commands that carry only a cwd.
     """
     cwd = HookEnvelope.parse(_read_hook_input()).cwd
-    config_dir = find_config_dir(cwd)
+    # An enabled repo with no settings files of its own still reads its config.
+    config_dir = find_config_dir(cwd) or ConfigStore.enabled_dir(cwd)
     if config_dir is None:
         # DEBUG, not INFO: hooks are globally installed, so this fires on every
         # event in every non-vox repo -- noise at the default level, visible only

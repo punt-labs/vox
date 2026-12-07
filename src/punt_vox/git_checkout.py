@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import stat
 from typing import TYPE_CHECKING, Self, final
 
 if TYPE_CHECKING:
@@ -132,8 +134,16 @@ class GitCheckout:
 
     @staticmethod
     def _read_small(path: Path, cause: str) -> str:
-        """Read at most ``_READ_LIMIT`` bytes of a regular file, never a FIFO."""
-        if not path.is_file():
-            raise GitLayoutError(cause)
-        with path.open("rb") as handle:
+        """Read at most ``_READ_LIMIT`` bytes of a regular file, never a FIFO.
+
+        The file is opened without blocking and its descriptor checked, so a
+        pipe put in its place is refused rather than waited on.
+        """
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+        except FileNotFoundError as exc:
+            raise GitLayoutError(cause) from exc
+        with os.fdopen(fd, "rb") as handle:
+            if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                raise GitLayoutError(cause)
             return handle.read(_READ_LIMIT).decode("utf-8")
