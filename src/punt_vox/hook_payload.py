@@ -7,9 +7,6 @@ from pathlib import Path
 
 from punt_vox.hook_envelope import HookEnvelope
 
-_LOG_FIELD_LIMIT = 64
-_TRUNCATED = "...[truncated]"
-
 
 @dataclass(frozen=True, slots=True)
 class StopPayload:
@@ -44,22 +41,9 @@ class StopPayload:
     def agent_label(self) -> str:
         """Return the agent fields as one log fragment, escaped and bounded."""
         return (
-            f"agent_id={self._loggable(self.agent_id)} "
-            f"agent_type={self._loggable(self.agent_type)}"
+            f"agent_id={HookEnvelope.loggable(self.agent_id)} "
+            f"agent_type={HookEnvelope.loggable(self.agent_type)}"
         )
-
-    @staticmethod
-    def _loggable(text: str) -> str:
-        """Return *text* safe for one log line: capped, escaped, never empty.
-
-        Hook input is untrusted: a newline or control character would forge
-        extra log lines, and an unbounded value would bloat the log.
-        """
-        if not text:
-            return "none"
-        shown = text[:_LOG_FIELD_LIMIT]
-        escaped = shown.encode("unicode_escape").decode("ascii")
-        return escaped + _TRUNCATED if len(text) > _LOG_FIELD_LIMIT else escaped
 
     @staticmethod
     def _active(raw: object) -> bool:

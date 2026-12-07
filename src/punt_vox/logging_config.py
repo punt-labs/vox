@@ -10,16 +10,27 @@ from typing import TYPE_CHECKING
 from punt_observe.logging import AtomicAppendLog, configure_logging
 
 from punt_vox.config import ConfigStore
+from punt_vox.hook_log_context import HookLogContext
 from punt_vox.logging_role import ClientRoleFilter, Role as Role
 from punt_vox.paths import log_dir
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from punt_observe.logging.append_log import SinkHealth
 
 _SUPPRESSED = (
     "boto3", "botocore", "urllib3", "s3transfer", "httpx", "httpx2",
     "websockets", "mcp", "mcp.server", "mcp.server.lowlevel", "asyncio", "httpcore",
 )  # fmt: skip
+
+
+def _no_setup() -> None:
+    """Do nothing; most roles need no setup beyond the shared sinks."""
+
+
+# A hook's records name its repo and session; no other role does.
+_ROLE_SETUP: dict[str, Callable[[], None]] = {"hook": HookLogContext.install}
 
 
 def configure_daemon_logging() -> None:
@@ -35,6 +46,7 @@ def configure_daemon_logging() -> None:
 
 def configure_client_logging(*, role: Role, verbose: bool = False) -> None:
     """Configure a client with its role and effective file verbosity."""
+    _ROLE_SETUP.get(role, _no_setup)()
     with suppress(OSError):
         configure_logging(
             "vox", role, level=_resolve_level(verbose=verbose), quiet=_SUPPRESSED

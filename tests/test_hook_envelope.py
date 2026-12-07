@@ -25,3 +25,7 @@ class TestHookEnvelope:
 
     def test_parse_absent_cwd_is_none(self) -> None:
         assert HookEnvelope.parse({}).cwd is None
+
+
+def test_cwd_with_a_nul_byte_is_none() -> None:
+    assert HookEnvelope.cwd_of({"cwd": "a\x00b"}) is None

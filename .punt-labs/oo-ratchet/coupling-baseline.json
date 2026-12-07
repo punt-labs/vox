@@ -763,7 +763,7 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/dirs.py": {
-    "efferent_coupling": 1.0,
+    "efferent_coupling": 2.0,
     "public_names": 5.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -1022,7 +1022,7 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/logging_config.py": {
-    "efferent_coupling": 3.0,
+    "efferent_coupling": 4.0,
     "public_names": 6.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,

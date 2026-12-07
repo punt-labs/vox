@@ -13,6 +13,7 @@ from punt_vox.config_target import (
     DEFAULT_CONFIG_DIR as DEFAULT_CONFIG_DIR,
     RepoConfigTarget,
 )
+from punt_vox.git_checkout import GitCheckout
 
 _XDG_MUSIC_SETTING = re.compile(r'^XDG_MUSIC_DIR="([^"]*)"', re.MULTILINE)
 
@@ -26,6 +27,21 @@ def _ancestors(start: Path | None) -> tuple[Path, ...]:
 def find_repo_root(start: Path | None = None) -> Path | None:
     """Walk up from *start* (default: cwd) to find a git repo root."""
     return next((p for p in _ancestors(start) if (p / ".git").exists()), None)
+
+
+def find_repo_name(start: Path) -> str | None:
+    """Return the repository's name for *start*, the same from any worktree.
+
+    The name comes from the git common directory, so a linked worktree named
+    after its branch still reports the repository it belongs to, not its own
+    folder.  ``None`` when *start* is not inside a git repo; there is no
+    default start, so a caller without a directory cannot get the process's own.
+
+    Raises:
+        GitLayoutError: the repo's git metadata is unreadable or dangling.
+    """
+    root = find_repo_root(start)
+    return None if root is None else GitCheckout(root).repo_name()
 
 
 def find_config_dir(start: Path | None = None) -> Path | None:

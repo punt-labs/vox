@@ -32,12 +32,12 @@ from pathlib import Path
 import typer
 
 from punt_vox import usage
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.client_sync import VoxClientSync
 from punt_vox.config import ConfigStore, VoxConfig
-from punt_vox.dirs import find_config_dir, find_repo_root
+from punt_vox.dirs import find_config_dir, find_repo_name
 from punt_vox.hook_cli import LOG_DIR_COMMAND, HookCli
 from punt_vox.hook_envelope import HookEnvelope
+from punt_vox.hook_log_context import HookLogContext
 from punt_vox.hook_payload import (
     NotificationPayload,
     StopPayload,
@@ -86,8 +86,17 @@ def _read_hook_input() -> dict[str, object]:
         )
         return {}
     if not isinstance(data, dict):
+        # Type name only: an untrusted payload must not leak into the log.
+        logger.warning(
+            "hook: stdin JSON is %s, not an object; treated as empty",
+            type(data).__name__,
+        )
         return {}
-    return dict(data)  # pyright: ignore[reportUnknownArgumentType]
+    payload: dict[str, object] = dict(data)  # pyright: ignore[reportUnknownArgumentType]
+    # The one place every hook payload passes through: from here on each log
+    # record of this process names the repo and session.
+    HookLogContext.bind(payload)
+    return payload
 
 
 def _read_hook_bytes(fd: int) -> bytes:
@@ -112,6 +121,7 @@ def _hook_callback(ctx: typer.Context) -> None:  # pyright: ignore[reportUnusedF
         from punt_vox.logging_config import configure_client_logging
 
         configure_client_logging(role="hook")
+        ctx.call_on_close(HookLogContext.clear)
 
 
 usage.register(
@@ -128,13 +138,18 @@ def _emit(output: dict[str, object]) -> None:
 
 
 def _repo_name_from_cwd(cwd: Path | None) -> str | None:
-    """Derive repo name from the session's cwd via its git root."""
+    """Return the repository's name for the session's cwd, from any worktree.
+
+    The same resolver names the repo in the log and in the spoken phrase.  A
+    cwd with no repo, or one whose git metadata cannot be read, gives no name.
+    """
     if cwd is None:
         return None
-    repo_root = find_repo_root(cwd)
-    if repo_root is None:
+    try:
+        return find_repo_name(cwd)
+    except (OSError, ValueError) as exc:
+        logger.debug("repo name unavailable: %s", type(exc).__name__)
         return None
-    return repo_root.name or None
 
 
 def _with_repo_name(config: VoxConfig, cwd: Path | None) -> VoxConfig:
@@ -153,7 +168,9 @@ def _make_client() -> VoxClientSync:
     return VoxClientSync()
 
 
-_speak_via_voxd = HookSpeech(_make_client, logger).speak
+# Late-bound so a replaced ``_make_client`` is honoured by speech and chimes.
+_voxd_speech = HookSpeech(lambda: _make_client(), logger)
+_speak_via_voxd = _voxd_speech.speak
 
 
 def _chime_via_voxd(signal: str, *, wait: bool = True) -> None:
@@ -162,17 +179,12 @@ def _chime_via_voxd(signal: str, *, wait: bool = True) -> None:
     When *wait* is False, spawns a detached subprocess to avoid blocking
     the hook.  Used by sync hooks (Stop) that must return quickly.
 
-    Catches ``VoxdConnectionError`` and ``VoxdProtocolError`` so a
-    missing or misbehaving daemon never crashes a hook.
+    A missing or misbehaving daemon never crashes a hook.
     """
-    if not wait:
+    if wait:
+        _voxd_speech.chime(signal)
+    else:
         _spawn_chime(signal)
-        return
-    try:
-        client = _make_client()
-        client.chime(signal)
-    except (VoxdConnectionError, VoxdProtocolError):
-        logger.warning("voxd not running, skipping chime")
 
 
 def _spawn_chime(signal: str) -> None:
