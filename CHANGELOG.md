@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A subagent's `Stop` event no longer asks for a spoken summary when it
+  carries an `agent_id`. Each `Stop` logs its `agent_id` and `agent_type` so a
+  real session can confirm Claude Code sends the field.
+- Every hook log line starts with `[repo=<name> session=<id>]`, including the
+  detached chime and context-relay processes. The spoken repository name is the
+  repository's, not the worktree folder's.
+- A linked worktree reads `notify`, `speak`, `voice`, `model` and `provider`
+  from its own `vox.local.md`, then the main checkout's, then the tracked
+  `vox.md`, so a subagent worktree follows the main checkout's silent setting.
+  The tracked `vox.md` no longer carries personal values.
+- `vox notify normal` on a first init writes `speak: "y"` only when no layer
+  sets `speak`.
+
 ### Removed
 
 - The spoken confirmation of voice-call worker actions: the read-back, the
