@@ -60,14 +60,39 @@ class Frontmatter:
     def closed_fields(self) -> dict[str, str] | None:
         """Return the fields of a file an edit can land in; None for any other.
 
-        An absent or unreadable file has no fields (``{}``).  A file with no
-        closed frontmatter -- prose, or an opening fence never closed -- is
-        not one an edit may rewrite, so it answers ``None``.
+        An absent file has no fields (``{}``).  A file that cannot be read or
+        decoded, or that has no closed frontmatter -- prose, or an opening
+        fence never closed -- is not one an edit may rewrite, so it answers
+        ``None``.
         """
-        block = self._file.readable_block()
+        try:
+            block = self._file.block()
+        except (OSError, UnicodeDecodeError):
+            return None
         if block is None:
             return {}
         return block.fields() if block.fenced else None
+
+    def read_snapshot(self) -> dict[str, str]:
+        """Return the fields of the last committed file without waiting on a writer.
+
+        Writes replace the file whole, so this reads either the old contents or
+        the new ones.  It raises for the same refusals as ``read_fields`` with
+        *strict* set, except that it never takes the lock.
+        """
+        block = self._file.fenced_block()
+        return {} if block is None else block.fields()
+
+    def write_private_fields(self, updates: dict[str, str]) -> None:
+        """Write fields to a file no other writer can reach, without its lock.
+
+        For a staged copy in a private directory: taking the config's shared
+        lock would only leave a lock file behind that nothing reuses.  The
+        write still lands whole or not at all.
+        """
+        for value in updates.values():
+            FrontmatterBlock.validate_value(value)
+        self._write_fields(self._file.edit(lambda _held: updates, None))
 
     def _read_strictly(self) -> FrontmatterBlock | None:
         """Wait for any cooperating writer before accepting a snapshot."""

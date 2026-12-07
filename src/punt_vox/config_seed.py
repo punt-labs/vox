@@ -110,7 +110,7 @@ class InheritedConfig:
         inherited = MainCheckoutConfig(self._files[0].parent).personal()
         missing = self._missing_keys(local, inherited) if inherited else {}
         if missing:
-            Frontmatter(local).write_fields(missing)
+            Frontmatter(local).write_private_fields(missing)
 
     def _missing_keys(self, local: Path, inherited: dict[str, str]) -> dict[str, str]:
         """Return the inherited fields *local* lacks; none if it is not editable."""

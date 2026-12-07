@@ -51,10 +51,10 @@ class MainCheckoutConfig:
         applies.
         """
         local = self._local
-        if local is None or not local.path.is_file():
+        if local is None:
             return {}
         try:
-            fields = local.read_fields(strict=True)
+            fields = local.read_snapshot()
         except (OSError, UnicodeDecodeError) as exc:
             ConfigValues.warn_once(
                 local.path,
@@ -69,6 +69,8 @@ class MainCheckoutConfig:
     @staticmethod
     def _resolve(config_dir: Path) -> Path | None:
         """Return the main checkout's local file for a linked worktree."""
+        # A relative config dir has no ancestors above its first component.
+        config_dir = config_dir.absolute()
         root = MainCheckoutConfig._repo_root(config_dir)
         main = None if root is None else MainCheckoutConfig._main_of(root)
         if root is None or main is None:
