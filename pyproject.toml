@@ -588,6 +588,7 @@ adapters = [
     "punt_vox.voxd.system_routes",
     "punt_vox.voxd.ws_session",
     "punt_vox.voxd.server",
+    "punt_vox.voxd.*_handler*",
 ]
 application = [
     "punt_vox.audible_notify",
@@ -617,7 +618,6 @@ application = [
     "punt_vox.service",
     "punt_vox.voxd",
     "punt_vox.voxd.background_tasks",
-    "punt_vox.voxd.*_handler*",
     "punt_vox.voxd.chimes",
     "punt_vox.voxd.chunked_fetch",
     "punt_vox.voxd.direct_play",
