@@ -98,7 +98,7 @@ DESIGN_BASE ?= origin/main
 .PHONY: design-shadow
 
 design-shadow: ## Report advisory design changes; never part of check
-	uv run oo-ratchet design src/punt_vox --shadow-check "$(DESIGN_BASE)"
+	uv run oo-ratchet design diff src/punt_vox --base-ref "$(DESIGN_BASE)"
 
 check: lint type docs build-api-docs test check-oo check-coupling check-suppressions ## Run all quality gates
 
@@ -110,26 +110,26 @@ handoff-runtime-npm-cache:
 	npx --yes --package=$(MARKDOWNLINT_CLI) -- node --version
 
 check-oo: ## OO ratchet — must improve over baseline, never regress
-	uv run oo-ratchet oo src/punt_vox/ --check $(OO_BASE)
+	uv run oo-ratchet oo check src/punt_vox/ $(OO_BASE)
 
 update-oo: ## Update OO baseline after improvements (stage .punt-labs/oo-ratchet/oo-baseline.json and .punt-labs/oo-ratchet/oo-audit.jsonl)
-	uv run oo-ratchet oo src/punt_vox/ --update $(OO_BASE)
+	uv run oo-ratchet oo update src/punt_vox/ $(OO_BASE)
 
 check-coupling: ## Coupling ratchet — merge-base scoped, must not regress
-	uv run oo-ratchet coupling src/punt_vox/ --check $(COUPLING_BASE)
+	uv run oo-ratchet coupling check src/punt_vox/ $(COUPLING_BASE)
 
 update-coupling: ## Update coupling baseline (stage .punt-labs/oo-ratchet/coupling-baseline.json and .punt-labs/oo-ratchet/coupling-audit.jsonl)
-	uv run oo-ratchet coupling src/punt_vox/ --update $(COUPLING_BASE)
+	uv run oo-ratchet coupling update src/punt_vox/ $(COUPLING_BASE)
 
 check-suppressions: ## Suppression ratchet — base-commit scoped, count must not increase
-	uv run oo-ratchet suppressions src/punt_vox/ --check $(SUPPRESSION_BASE)
+	uv run oo-ratchet suppressions check src/punt_vox/ $(SUPPRESSION_BASE)
 
 update-suppressions: ## Update suppression baseline
-	uv run oo-ratchet suppressions src/punt_vox/ --update
+	uv run oo-ratchet suppressions update src/punt_vox/
 
 report: ## Full diagnostics (OO score + all checks, no fail-fast)
-	-uv run oo-ratchet oo src/punt_vox/ --threshold
-	-uv run oo-ratchet design src/punt_vox/
+	-uv run oo-ratchet oo show src/punt_vox/ --per-file
+	-uv run oo-ratchet design list src/punt_vox/
 	-uv run mypy src/ tests/
 	-uv run ruff format --check src/ tests/
 	-uv run ruff check --preview --select PLR6301,PLR0913,UP035,UP040,UP007,N,I,SIM,PLC1901,S101 src/ tests/

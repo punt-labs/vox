@@ -23,7 +23,7 @@ def test_full_report_includes_non_gating_design_scan() -> None:
         .split("\nreport:", 1)[1]
         .split("\nformat:", 1)[0]
     )
-    assert "\t-uv run oo-ratchet design src/punt_vox/\n" in report
+    assert "\t-uv run oo-ratchet design list src/punt_vox/\n" in report
 
 
 @pytest.mark.parametrize(
@@ -119,7 +119,7 @@ def test_shadow_publishes_success_empty_and_error_reports(
     )
     assert result.returncode == 0, result.stderr
     assert argv_log.read_text().strip() == (
-        "run oo-ratchet design src/punt_vox --shadow-check origin/other-base"
+        "run oo-ratchet design diff src/punt_vox --base-ref origin/other-base"
     )
     report = summary.read_text()
     assert report.startswith(f"Earlier step\n### {STEP}")
