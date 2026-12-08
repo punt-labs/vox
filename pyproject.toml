@@ -611,6 +611,10 @@ adapters = [
     "punt_vox.service.installer",
     "punt_vox.service.lifecycle_system",
     "punt_vox.voxd.health",
+    "punt_vox.service.lifecycle",
+    "punt_vox.service.lifecycle_start",
+    "punt_vox.service.lifecycle_status",
+    "punt_vox.service.lifecycle_stop",
 ]
 application = [
     "punt_vox.cascade",
@@ -624,10 +628,6 @@ application = [
     "punt_vox.enablement",
     "punt_vox.synthesis_batch",
     "punt_vox.vibe_command",
-    "punt_vox.service.lifecycle",
-    "punt_vox.service.lifecycle_start",
-    "punt_vox.service.lifecycle_status",
-    "punt_vox.service.lifecycle_stop",
     "punt_vox.service",
     "punt_vox.voxd",
     "punt_vox.voxd.background_tasks",
