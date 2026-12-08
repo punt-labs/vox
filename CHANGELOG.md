@@ -23,12 +23,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Upgrade the quality-gate dev dependency to `punt-oo-ratchet==0.9.1`, which requires openai 3.62 or newer. The
-  gates now exit 2 when they cannot read all of their input (an unparseable
-  or unreadable module, an unlistable directory) instead of scoring what they
-  could read. A scoped `--rebaseline` that would drop rows for other files is
-  refused, `--rebaseline` requires `--reason` once a baseline exists, and a
-  baseline is written atomically with its audit line.
+- Upgrade the quality-gate dev dependency to `punt-oo-ratchet==0.11.1`, which
+  requires openai 3.62 or newer. Its commands are a noun-verb tree: `oo
+  check|update|show|rebaseline`, `coupling check|update`, `suppressions
+  check|update` and `design diff|list`. The Makefile targets (`check-oo`,
+  `update-oo`, `check-coupling`, `check-suppressions`, `design-shadow`,
+  `report`) keep their names and call the new spellings. The gates exit 2
+  when they cannot read all of their input (an unparseable or unreadable
+  module, an unlistable directory) instead of scoring what they could read,
+  `oo rebaseline` requires `--reason`, and a baseline is written atomically
+  with its audit line. 0.11.0 refused vox's `oo-audit.jsonl` over a
+  hand-written entry from August and failed the OO check on any change to
+  `src/`; 0.11.1 drops that entry's value, as 0.10 did, so vox pins 0.11.1 and
+  no baseline or audit file was edited.
 
 - `vox call teardown` waits for the whole tool catalog, which now holds
   `note_handoff`, instead of a count written into the code. (PL-1779)
