@@ -105,8 +105,12 @@ function demo(pr):
     # for another question.
 
 # Terms, all read from GitHub (Qodo's login is qodo-code-review[bot]).
-# The rules are model-checked in punt-kit standards/pr-review-model.tex,
-# which still models Bugbot; this loop drops its Bugbot conjuncts.
+# The review-state rules (review markers, Qodo rounds, findings, answered(f),
+# escalation) and the part of merge_gate built from them are model-checked in
+# punt-kit standards/pr-review-model.tex. The model has no devin_in,
+# copilot_in or copilot_trial and none of the demo terms (demo_exempt,
+# coverage, rows_green, gaps, audible, demo_ok), so the conjuncts of this
+# loop's pending and merge_gate that use those terms are not modelled.
 #   round(pr)    = 1 + the number of "/agentic_review" comments the leader
 #                  has posted on the PR
 #   trigger(N)   = PR open for N = 1; the leader's (N-1)th
@@ -209,8 +213,8 @@ function demo(pr):
 #                  the base branch keeps commits merged in from it out of
 #                  every range
 #   demo_exempt(f) = f is under docs/, tests/, or .github/, is a ratchet
-#                  file (.oo-*, .suppression-*), is one of the
-#                  files .pr_agent.toml, .gitignore, .cursor/BUGBOT.md,
+#                  file (under .punt-labs/oo-ratchet/), is one of the
+#                  files .pr_agent.toml and .gitignore,
 #                  or is a documentation file wherever it sits (*.md,
 #                  *.tex, *.bib, or a *.pdf built from one: README.md,
 #                  DESIGN.md, CHANGELOG.md, the PR/FAQs prfaq*.tex with
