@@ -600,6 +600,12 @@ adapters = [
     "punt_vox.nudge_hook",
     "punt_vox.resolve",
     "punt_vox.session_spec",
+    "punt_vox.voxd.conversation_mode.device_table",
+    "punt_vox.voxd.conversation_mode.probe_backend",
+    "punt_vox.voxd.conversation_mode.counted_output",
+    "punt_vox.voxd.conversation_mode.counted_stream",
+    "punt_vox.voxd.conversation_mode.device_pair",
+    "punt_vox.voxd.conversation_mode.output_device",
 ]
 application = [
     "punt_vox.cascade",
