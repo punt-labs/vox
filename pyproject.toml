@@ -351,7 +351,6 @@ entry = [
     "punt_vox.voxd.music_player.composition",
     "punt_vox.hook_context_relay",
     "punt_vox.hook_cli",
-    "punt_vox.option_file",
     "punt_vox.speech_stdin",
 ]
 adapters = [
@@ -649,6 +648,7 @@ adapters = [
     "punt_vox.voxd.programs.select_handler",
     "punt_vox.voxd.programs.stop_handler",
     "punt_vox.voxd.programs.transport_handler",
+    "punt_vox.option_file",
 ]
 application = [
     "punt_vox.cascade",
