@@ -589,6 +589,12 @@ adapters = [
     "punt_vox.voxd.ws_session",
     "punt_vox.voxd.server",
     "punt_vox.voxd.*_handler*",
+    "punt_vox.service.attributed_health",
+    "punt_vox.service.health_request",
+    "punt_vox.service.not_asked",
+    "punt_vox.service.published_health",
+    "punt_vox.service.published_port",
+    "punt_vox.service.service_cgroup",
 ]
 application = [
     "punt_vox.audible_notify",
@@ -820,6 +826,7 @@ domain = [
     "punt_vox.voxd.pcm_report",
     "punt_vox.voxd.pcm_watch",
     "punt_vox.voxd.workers",
+    "punt_vox.service.listen_address",
 ]
 
 [tool.pytest.ini_options]
