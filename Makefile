@@ -110,19 +110,19 @@ handoff-runtime-npm-cache:
 	npx --yes --package=$(MARKDOWNLINT_CLI) -- node --version
 
 check-oo: ## OO ratchet — must improve over baseline, never regress
-	uv run oo-ratchet oo check src/punt_vox/ $(if $(findstring --,$(OO_BASE)),$(OO_BASE),$(if $(OO_BASE),--base-ref $(OO_BASE),))
+	uv run oo-ratchet oo check src/punt_vox/ $(OO_BASE)
 
 update-oo: ## Update OO baseline after improvements (stage .punt-labs/oo-ratchet/oo-baseline.json and .punt-labs/oo-ratchet/oo-audit.jsonl)
-	uv run oo-ratchet oo update src/punt_vox/ $(if $(findstring --,$(OO_BASE)),$(OO_BASE),$(if $(OO_BASE),--base-ref $(OO_BASE),))
+	uv run oo-ratchet oo update src/punt_vox/ $(OO_BASE)
 
 check-coupling: ## Coupling ratchet — merge-base scoped, must not regress
-	uv run oo-ratchet coupling check src/punt_vox/ $(if $(findstring --,$(COUPLING_BASE)),$(COUPLING_BASE),$(if $(COUPLING_BASE),--base-ref $(COUPLING_BASE),))
+	uv run oo-ratchet coupling check src/punt_vox/ $(COUPLING_BASE)
 
 update-coupling: ## Update coupling baseline (stage .punt-labs/oo-ratchet/coupling-baseline.json and .punt-labs/oo-ratchet/coupling-audit.jsonl)
-	uv run oo-ratchet coupling update src/punt_vox/ $(if $(findstring --,$(COUPLING_BASE)),$(COUPLING_BASE),$(if $(COUPLING_BASE),--base-ref $(COUPLING_BASE),))
+	uv run oo-ratchet coupling update src/punt_vox/ $(COUPLING_BASE)
 
 check-suppressions: ## Suppression ratchet — base-commit scoped, count must not increase
-	uv run oo-ratchet suppressions check src/punt_vox/ $(if $(findstring --,$(SUPPRESSION_BASE)),$(SUPPRESSION_BASE),$(if $(SUPPRESSION_BASE),--base-ref $(SUPPRESSION_BASE),))
+	uv run oo-ratchet suppressions check src/punt_vox/ $(SUPPRESSION_BASE)
 
 update-suppressions: ## Update suppression baseline
 	uv run oo-ratchet suppressions update src/punt_vox/
