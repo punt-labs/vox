@@ -15,7 +15,7 @@ from punt_vox.voice_roster import RosterError, VoiceRoster
 from punt_vox.voice_target import VoiceTarget
 
 if TYPE_CHECKING:
-    from punt_vox.config import VoxConfig
+    from punt_vox.commands.voice_settings import VoiceSettings
 
 
 @final
@@ -81,7 +81,7 @@ class VoiceCommand:
         return active
 
     @classmethod
-    def _list(cls, ctx: Ctx, provider: str | None, cfg: VoxConfig) -> CommandResult:
+    def _list(cls, ctx: Ctx, provider: str | None, cfg: VoiceSettings) -> CommandResult:
         """Return the voice roster, or an empty listing when no provider is set.
 
         Listing needs no synthesis, so an unset provider (no ``--provider``
