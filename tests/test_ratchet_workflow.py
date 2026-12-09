@@ -154,16 +154,16 @@ def test_pull_request_step_compares_every_gate_with_the_merge_base() -> None:
 def test_main_step_runs_every_gate_against_the_previous_commit() -> None:
     step = workflow_step(MAIN_STEP)
     assert "if: github.event_name == 'push'" in step
-    for gate, base_variable in (
-        ("check-oo", "OO_BASE"),
-        ("check-coupling", "COUPLING_BASE"),
-        ("check-suppressions", "SUPPRESSION_BASE"),
-        ("check-layers", "LAYERS_BASE"),
+    # `check-oo` also waives the must-improve rule after a merge; the other
+    # baseline gates take the same three options and nothing else.
+    for gate, base_variable, extra in (
+        ("check-oo", "OO_BASE", " --allow-no-improvement"),
+        ("check-coupling", "COUPLING_BASE", ""),
+        ("check-suppressions", "SUPPRESSION_BASE", ""),
+        ("check-layers", "LAYERS_BASE", ""),
     ):
-        (line,) = make_lines(step, gate)
-        assert line.startswith(f'make {gate} {base_variable}="--base-ref HEAD~1 ')
-        assert "--require-base" in line
-        assert "--tripwire" in line
+        options = f"--base-ref HEAD~1 --require-base{extra} --tripwire"
+        assert make_lines(step, gate) == [f'make {gate} {base_variable}="{options}"']
     assert "--allow-config-change" not in step
     assert make_lines(step, "check-design") == [
         'make check-design DESIGN_BASE="--base-ref HEAD~1"'
