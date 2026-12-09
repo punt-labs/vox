@@ -1,0 +1,44 @@
+mission_id: m-2026-12-09-004
+status: closed
+type: implement
+created_at: "2026-12-09T00:44:40Z"
+updated_at: "2026-12-09T10:02:33Z"
+closed_at: "2026-12-09T10:02:33Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-09T00:44:40Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-1985
+write_set:
+    - src/punt_vox/**
+    - tests/**
+    - .punt-labs/oo-ratchet/oo-baseline.json
+    - .punt-labs/oo-ratchet/oo-audit.jsonl
+    - .punt-labs/oo-ratchet/coupling-baseline.json
+    - .punt-labs/oo-ratchet/coupling-audit.jsonl
+    - .punt-labs/oo-ratchet/suppression-baseline.json
+    - .punt-labs/oo-ratchet/suppression-audit.jsonl
+    - CHANGELOG.md
+success_criteria:
+    - 'First commit: a subprocess-tier test (tests/test_client_import_weight.py, marker subprocess) that imports each client entry point in a fresh interpreter (punt_vox.client, punt_vox.client_sync, punt_vox.hook_cli, punt_vox.__main__, punt_vox.server) and asserts sys.modules holds no boto3, elevenlabs, openai, no punt_vox.providers module and no punt_vox.voxd module. The failing output on the unfixed code is pasted in the result.'
+    - 'The test then passes: the shared contracts the client side imports from the daemon side today (providers.credentials / credential requirements, voxd.hook_context_projection, voxd.workers.types, the voxd.programs.mpv probe doctor_mpv uses) live where both the daemon and the clients import them without the client importing voxd or providers. Passing output pasted.'
+    - 'The daemon still imports the same names from their new home; no re-export shim, no compatibility alias, no old-path stub (forward integration: delete the old path).'
+    - Every commit passes the commit hook. A scoped oo-ratchet update per commit improves at least one metric on a touched file; no blanket rebaseline; check-coupling and check-suppressions hold. make check-layers is not required here.
+    - make lint type pass on changed files; the affected test modules pass under nice pytest -n 2; the installed vox binary still runs `vox status` and `vox hook stop` against the working tree after make install (pasted).
+    - CHANGELOG.md has one entry stating the client entry points no longer load the daemon or provider SDKs, with the measured module counts before and after.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: c2055a83eb56de76889f2ba9890ddd8b
+          round: 1
+          created_at: "2026-12-09T09:46:16Z"
+          author: claude
+          recommendation: continue
+context: 'Why: vox clients (the vox CLI, the hook command every harness plugin runs on every event, the MCP server, the python client library) must stay light. Measured on main c51edc1e: punt_vox.client loads 34 vox modules and is already light; punt_vox.hook_cli loads 72 including punt_vox.voxd; punt_vox.__main__ loads 225 including punt_vox.providers and punt_vox.voxd.workers; punt_vox.server loads 105 plus mcp and typer. Only 5 non-daemon modules import the daemon side directly: keys and desktop_install (-> providers.credentials), hook_context_stage (-> voxd.hook_context_projection), worker_client (-> voxd.workers.types), doctor_mpv (-> voxd.programs.mpv). Another ~25 reach it only through those. Invariants: the client side never imports punt_vox.voxd or punt_vox.providers or a provider SDK at import time; the daemon owns audio, providers, cache and playback (voxd is the audio host); no business logic moves into a client. Design: you decide what moves where and into which module names; the codebase already has a shared set (types*.py, types_programs/, paths, dirs, config, normalize) that both sides use, follow its conventions and the python-*.md OO rules (a Protocol or frozen dataclass for a contract, no module-level mutable state, no primitive-obsessed signatures). Do not create a re-export. Process: work on the current branch in this worktree; never push, never branch, never open a PR; one commit per logical step, first commit within 30 minutes, each commit passes the commit hook; nice every build and test run; never read or edit .punt-labs/vox/vox.md or vox.local.md; do not run ProB; no migration or compat code. Out of scope: splitting punt-vox into separate distributions; the layers baseline, Makefile and CI wiring (a separate mission in this branch). Submit the result to this mission when done.'

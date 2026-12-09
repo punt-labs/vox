@@ -1,0 +1,23 @@
+results:
+    - mission: m-2026-08-29-023
+      round: 1
+      created_at: "2026-12-09T18:31:26Z"
+      author: claude
+      verdict: escalate
+      confidence: 1
+      files_changed: []
+      evidence:
+        - name: 'delegation d-2026-08-29-091 record: verdict open, no worker finish recorded'
+          status: pass
+        - name: 'git branch -a --list ''*vox-bst7*'' on 2026-12-09: no spike branch exists locally or on origin'
+          status: pass
+        - name: 'git log --all --grep vox-bst7: spike merged as PR 481 (both DES-069 kill criteria PASS), no commit carries this mission''s barge-in test'
+          status: pass
+      open_questions:
+        - Barge-in state-integrity test from this contract was never run or recorded; superseded by the shipped voice-call work.
+      prose: |
+        Submitted by the leader, not the worker. The worker spawned for this
+        mission (rmh, delegation d-2026-08-29-091) never submitted a result or
+        recorded a finish, and no branch or commit from its work exists. The
+        contract is retired as failed during the 2026-12-09 ethos cleanup so it
+        stops showing as open. No work product is claimed.

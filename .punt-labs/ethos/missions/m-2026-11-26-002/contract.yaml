@@ -1,0 +1,39 @@
+mission_id: m-2026-11-26-002
+status: closed
+type: design
+created_at: "2026-11-26T09:14:53Z"
+updated_at: "2026-12-09T18:36:03Z"
+closed_at: "2026-12-09T18:36:03Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: bwk
+    pinned_at: "2026-11-26T09:14:53Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs:
+    ticket: PL-1683
+write_set:
+    - docs/voxd-agent-provisioning.md
+    - docs/voxd-agent-provisioning.tex
+success_criteria:
+    - docs/voxd-agent-provisioning.md states the problem, the invariants, and one concrete design for where the voice agent's full configuration is defined (tools, MCP servers, built-in tools, turn-taking, first message, role prompt), so that a vox call gets all of it and a dashboard edit is never required
+    - The design says how extra tools and MCP servers are named in vox configuration with no secret in the repository or in logs, and how it handles the strict per-call tool list
+    - The design covers teardown, re-provisioning and cleanup of stale ElevenLabs resources, including a lost registration file (PL-1300), and states what each failure leaves behind
+    - 'The design writes the real-call experiment that answers the three open questions: exact commands, run under timeout, the expected result written first, and the transcript fields to read'
+    - The design has a security section on prompt injection from web and documentation text into start_worker and steer_worker, what the agent must not be able to do, and where worker approvals stay with the person; marked for djb review
+    - The design contains no migration, compatibility or shim element, and no implementation code
+    - If the provisioning lifecycle meets the stateful-subsystem trigger in CLAUDE.md, docs/voxd-agent-provisioning.tex is a Z model that fuzz -t type-checks; if not, the design says why it does not qualify
+    - Every fork the operator must decide is listed as a concrete decision with a recommendation first
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: d5cfcb98e6734940facac1c6360e8c58
+          round: 1
+          created_at: "2026-11-26T10:09:16Z"
+          author: claude
+          recommendation: continue
+context: 'Linear PL-1683 (read it with the Linear tools). A vox call should be able to search the web, read library and repository documentation, wait in silence, greet the caller and hold a general conversation, while still starting and steering workers. A dashboard conversation with the same ElevenLabs agent plus web search (the built-in Exa tool), a public MCP server (DeepWiki) and Skip turn was much better than a vox call. Goal: voxd defines the agent''s whole configuration, not dashboard edits. Verified so far, by ElevenLabs simulation tests on a scratch branch only: an attached MCP server and the Exa tool each get called and answer; the MCP call took 9.5 seconds, the Exa call 0.35 seconds and returned 10 long results; the saved turn settings are the ElevenLabs defaults (7 second turn timeout) which is almost certainly the repeated ''are you there?''. Unverified, needs one real vox call: whether voxd''s strict per-call tool list drops the extra tool and the MCP server; whether Skip turn and the turn settings apply when voxd sends its own prompt; whether turn_timeout accepts a very large value or -1. Known hazards: a dashboard-only edit is lost when teardown recreates the agent; stale ElevenLabs tools and agents accumulate when a registration file is lost (PL-1300); web and documentation text is untrusted input to an agent that can start and steer coding workers. Do not read or write the contents of vox.md or vox.local.md. Do not run a vox call yourself; write the experiment for the leader and the operator to run.'

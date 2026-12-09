@@ -1,0 +1,62 @@
+results:
+    - mission: m-2026-11-28-002
+      round: 1
+      created_at: "2026-11-28T04:21:44Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.8
+      files_changed:
+        - path: docs/voice-call-handoff.md
+          added: 609
+          removed: 0
+        - path: docs/voice-call.tex
+          added: 184
+          removed: 2
+      evidence:
+        - name: fuzz -t docs/voice-call.tex exits 0 (baseline before the change also exited 0)
+          status: pass
+        - name: 'brute-force enumeration of the lifted state machine: 912 reachable states, no deadlock, every operation enabled, only SettleCallB refused while collecting, complete implies endedBy byAgent, failed never complete (script in scratchpad, not committed; it found and fixed one wrong invariant)'
+          status: pass
+        - name: 'markdownlint-cli2 docs/voice-call-handoff.md: 0 issues'
+          status: pass
+        - name: nothing run against ElevenLabs or a live session; platform retention, dynamic variables, post-call analysis, heredoc grant and background-exit wake-up are listed as open items to verify
+          status: skip
+      open_questions:
+        - 'Jim: send the brief without waiting for a yes (recommended) or ask before every briefed call?'
+        - 'Jim: a call the person stops after answering everything is partial (recommended) or complete?'
+        - 'Jim: briefed calls tell the agent not to start workers unless asked (recommended) or leave worker behavior unchanged?'
+      prose: |
+        Design for PL-1779. docs/voice-call-handoff.md holds the design, the
+        fit table against the ADRs, the PL-1724 ladder and the call model, the
+        test plan by property and tier, and the files an implementation would
+        touch (derived from callers). docs/voice-call.tex gains a Session handoff
+        section with properties H1 to H8; the existing schemas are unchanged.
+    - mission: m-2026-11-28-002
+      round: 2
+      created_at: "2026-11-28T04:28:56Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.8
+      files_changed:
+        - path: docs/voice-call-handoff.md
+          added: 866
+          removed: 0
+        - path: docs/voice-call.tex
+          added: 247
+          removed: 2
+      evidence:
+        - name: fuzz -t docs/voice-call.tex exits 0
+          status: pass
+        - name: 'exhaustive check of the lifted model: 2690 reachable states, no deadlock, invariants hold, no seal while live (script and output in the doc appendix)'
+          status: pass
+        - name: 'markdownlint-cli2 docs/voice-call-handoff.md: 0 issues'
+          status: pass
+        - name: probcli docs/voice-call.tex -init fails (several unrelated state schemas); not run to completion
+          status: skip
+      open_questions:
+        - 'Jim decision 4: taint every briefed call and hold decision and instruction notes for a spoken yes (recommended) or rely on prompt wording'
+        - Jim decisions 1 to 3 unchanged
+      prose: |
+        Round 2: seal moved after the final state; examples fixed; briefed call
+        tainted and acting notes gated (djb review marked); privacy restated;
+        pending notes, handoff retention and the exhaustive check added.

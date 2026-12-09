@@ -1,0 +1,47 @@
+mission_id: m-2026-11-28-004
+status: closed
+type: implement
+created_at: "2026-11-28T19:58:15Z"
+updated_at: "2026-11-28T20:51:46Z"
+closed_at: "2026-11-28T20:51:46Z"
+leader: claude
+worker: mdm
+evaluator:
+    handle: rmh
+    pinned_at: "2026-11-28T19:58:15Z"
+    hash: 5b496cf24ebb9b95b94676bb1d6671dcc6f8eb7d56747e0648efc9f7ae36a953
+inputs:
+    ticket: PL-1779
+write_set:
+    - src/punt_vox/commands/
+    - src/punt_vox/call.py
+    - plugin/commands/call.md
+    - tools/
+    - tests/
+    - README.md
+    - CHANGELOG.md
+    - .oo-baseline.json
+    - .oo-audit.jsonl
+    - .oo-coupling-baseline.json
+    - .oo-coupling-audit.jsonl
+    - .suppression-baseline.json
+    - .suppression-audit.jsonl
+success_criteria:
+    - 'vox call --headset --brief FILE (and - for stdin) sends the brief content in call_start; vox call prints call: ID first; vox call handoff --call-id ID prints the sealed handoff (waits up to 30 s while the call runs); a briefed call is followed until sealed with a 10 s bound and prints the unsealed recovery line past it; --no-brief is the brake; the daemon refusals print plainly and exit non-zero'
+    - CallControl._TEARDOWN_S is computed from len(BossTools.CATALOG); status shows the handoff field and report lines
+    - plugin/commands/call.md briefs the call through a file written with the file tool (never a shell heredoc), states the notice and the privacy rule, reads the handoff afterwards, runs the handoff verb when it reads unsealed, and handles partial
+    - tools/verify_call.py verify_judge.py verify_script.py carry a complete and a partial scenario; tests/e2e_call gains a fake_agent step sending note_handoff and e2e tests for complete and partial handoffs through a real voxd
+    - Every behavior has a test that failed before its implementation (record both outputs); nice -n 19 make check exits 0, with a known load-sensitive flake re-run alone and reported; ratchets held, at least one OO metric genuinely improved; no migration, compat or shim code; no change to src/punt_vox/voxd/
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries:
+        - id: 1efd67187955d9e39d8d27fe69d3ad88
+          round: 1
+          created_at: "2026-11-28T20:51:27Z"
+          author: rmh
+          recommendation: continue
+context: 'PROBLEM. Implement the CLIENT SIDE of the clarification call as designed in docs/voice-call-handoff.md (merged, DES-077; read its CLI, plugin, verify and test-plan sections first). The daemon side is done on this branch (src/punt_vox/voxd/voice_call/, call_start brief object, call_handoff route answering {type: call_result, result: handoff wire}); do not edit it. Tests lead: write each failing test first and run it. One logical step per commit, each passing the commit hook, first commit within 30 minutes; never more than 30 minutes uncommitted. Run every build and test under nice -n 19 and run ONE job at a time (the machine is shared and Jim terminated parallel jobs). Run make check at handoff. Never push, branch or open a PR. Never read or edit vox.md or vox.local.md. Do not place a live call. OO rules in .claude/rules/python-*.md apply. TIME BOX 150 minutes.'

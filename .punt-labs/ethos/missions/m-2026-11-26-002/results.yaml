@@ -1,0 +1,52 @@
+results:
+    - mission: m-2026-11-26-002
+      round: 1
+      created_at: "2026-11-26T09:35:54Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.7
+      files_changed:
+        - path: docs/voxd-agent-provisioning.md
+          added: 826
+          removed: 0
+        - path: docs/voxd-agent-provisioning.tex
+          added: 244
+          removed: 0
+      evidence:
+        - name: fuzz -t docs/voxd-agent-provisioning.tex exits 0
+          status: pass
+        - name: make docs (markdownlint-cli2) 0 issues
+          status: pass
+        - name: commits 9d8e918e (Z model) and 2ff2620a (design)
+          status: pass
+      open_questions:
+        - Field names not confirmed by the ElevenLabs skills are recollection; the real-call experiment step 0 captures the API JSON.
+        - Sixteen operator decisions D1 to D16 are listed in section 11 of the design, each with a recommendation first.
+        - Section 7 is marked for djb review.
+      prose: |
+        Design only; no implementation code, no vox call, no ElevenLabs write. Linear was not readable by this worker; the contract and coordinator messages supplied the ticket context.
+    - mission: m-2026-11-26-002
+      round: 2
+      created_at: "2026-11-26T10:09:46Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.7
+      files_changed:
+        - path: docs/voxd-agent-provisioning.md
+          added: 1060
+          removed: 0
+        - path: docs/voxd-agent-provisioning.tex
+          added: 348
+          removed: 0
+      evidence:
+        - name: fuzz -t docs/voxd-agent-provisioning.tex exits 0
+          status: pass
+        - name: make docs (markdownlint-cli2) 0 issues
+          status: pass
+        - name: commit bbf89194 (round 2); every djb and bwk finding is answered in section 11 of the design
+          status: pass
+      open_questions:
+        - 'Operator rulings needed before implementation: D3 (research runs in voxd), D9 (confirmation strictness), D10 (guardrails without API support).'
+        - Phase A of the experiment (API only) settles turn_timeout range, timezone, privacy, guardrails and listing; field names not yet captured are recollection.
+      prose: |
+        Round 2. Research becomes voxd-executed client tools; per-request confirmation gate before the result cache; infrastructure as code with an API-only experiment; Z model extended and type-checked. No implementation code, no vox call, no ElevenLabs write.

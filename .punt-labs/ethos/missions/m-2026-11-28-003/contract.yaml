@@ -1,0 +1,44 @@
+mission_id: m-2026-11-28-003
+status: closed
+type: implement
+created_at: "2026-11-28T15:52:09Z"
+updated_at: "2026-11-28T19:57:33Z"
+closed_at: "2026-11-28T19:57:33Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: bwk
+    pinned_at: "2026-11-28T15:52:09Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs:
+    ticket: PL-1779
+write_set:
+    - src/punt_vox/voxd/voice_call/
+    - tests/voice_call/
+    - tests/voice_agent/test_agent_settings.py
+    - tests/test_worker_hook_checkpoint.py
+    - .oo-baseline.json
+    - .oo-audit.jsonl
+    - .oo-coupling-baseline.json
+    - .oo-coupling-audit.jsonl
+    - .suppression-baseline.json
+    - .suppression-audit.jsonl
+success_criteria:
+    - Every unit-tier test named in docs/voice-call-handoff.md for H1 to H12 exists and passes, and each new behavior has a test that failed before its implementation (record both outputs in the result)
+    - nice -n 19 make check exits 0 on the final commit with the OO, coupling and suppression ratchets held and at least one OO metric genuinely improved on touched files
+    - A briefed call started through the handlers renders the brief into the prompt outside the worker budget, is tainted from its start, records notes through note_handoff, seals complete or partial after the final state, writes the private handoff file, and answers call_handoff by call id; an unbriefed call is unchanged
+    - The brief text and the notes never appear in the trace file, the log, or a status field other than the transcript and the handoff, shown by the marker test
+    - No migration, compat or shim element; no change outside the write set
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: 166b858281bca472c9206cddb99dedf0
+          round: 1
+          created_at: "2026-11-28T16:46:41Z"
+          author: bwk
+          recommendation: continue
+context: 'PROBLEM. Implement the DAEMON SIDE of the clarification call, exactly as designed in docs/voice-call-handoff.md (merged, DES-077) and modeled in docs/voice-call.tex (H1 to H9). Read both first; the design is authoritative and every decision in it is settled (briefing by file content sent in call_start as brief; one agent and one catalog; note_handoff durable tool; complete|partial sealed handoff; every briefed call tainted; answer, decision and instruction notes held for a spoken yes with the daemon''s exact read-back; open notes not held; seal after the final state in the launcher task body finally and in _finished; durable private call-<id>.handoff.json rewritten after each note; 14-day prune at call start; call_handoff route requires a call id). Operator rulings assumed as written in DES-077. SCOPE: voxd only. New modules under src/punt_vox/voxd/voice_call/ (brief.py, handoff.py, handoff_file.py, handoff_tool.py and what the design''s file list names) and the changes to boss_tools, request_guard, readback, tool_fields, provenance, seed, opening, greeting, return_brief, launcher, call, handlers, call_log. The CLI flag --brief, the vox call handoff verb, the plugin command, verify-call scenarios, the e2e tier and the docs are a LATER mission: do not touch src/punt_vox/commands/, plugin/, tools/, tests/e2e_call/ or docs. The wire is call_start with a brief object and the call_handoff route; test the daemon through its handlers and the fakes in tests/voice_call/, as the existing tests do. TESTS LEAD: for each behavior, write the failing test first and run it to see it fail, then implement. The design''s test plan names H1 to H12 and the tier of each; the unit-tier ones are yours. Cover: brief validation limits and refusal before dialing; prompt render outside the 10,000-byte worker budget, never truncated; the taint at briefed start; note_handoff durable once, replay never re-enters pending; the gate holds answer/decision/instruction and reads back the daemon''s exact words; open not held; decline of a held note only; notes survive the cut (pending at hang-up makes partial, reported unconfirmed); seal after play-out and for a task cancelled before it ran; failed never complete; Ctrl-C before agent end is partial and after is complete; unbriefed call behaves exactly as today and note_handoff is refused there; the brief and notes never reach the trace or logs (marker test per the design); handoff file private 0600 atomic, pruned after 14 days; call_handoff requires a call id. QUALITY BAR: the OO rules in .claude/rules/python-*.md (classes with __new__, private state, @final leaves, no hasattr, no Any without a reason, comments explain why and never cite phases, tickets or reviews); every touched file leaves the OO ratchet better (genuine improvement, not a blanket rebaseline; scoped --rebaseline-files with a one-line reason only for growth that carries the feature); no migration, compat or shim code; CallControl._TEARDOWN_S is in commands/ and is the later mission''s. COMMIT DISCIPLINE: one logical step per commit, each passing the commit hook; first commit within 30 minutes (the smallest change a user would notice, with its test: brief parsing and validation); never more than 30 minutes uncommitted. Run every build, check and test under nice -n 19 (another job may run). Run make check at handoff: exit 0 required; a known load-sensitive flake (PL-1773) is re-run alone and reported, not ignored. Never push, branch or open a PR. Never read or edit vox.md or vox.local.md. Do not run a live vox call. TIME BOX 150 minutes.'

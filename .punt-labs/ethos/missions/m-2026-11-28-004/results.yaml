@@ -1,0 +1,134 @@
+results:
+    - mission: m-2026-11-28-004
+      round: 1
+      created_at: "2026-11-28T20:39:06Z"
+      author: mdm
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: src/punt_vox/commands/call.py
+          added: 2
+          removed: 0
+        - path: src/punt_vox/commands/voice_call.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/commands/voice_call_brief.py
+          added: 76
+          removed: 0
+        - path: src/punt_vox/commands/voice_call_cli.py
+          added: 26
+          removed: 2
+        - path: src/punt_vox/commands/voice_call_control.py
+          added: 24
+          removed: 24
+        - path: src/punt_vox/commands/voice_call_follow.py
+          added: 2
+          removed: 1
+        - path: src/punt_vox/commands/voice_call_handoff.py
+          added: 98
+          removed: 0
+        - path: src/punt_vox/commands/voice_call_handoff_cli.py
+          added: 78
+          removed: 0
+        - path: src/punt_vox/commands/voice_call_options.py
+          added: 38
+          removed: 8
+        - path: src/punt_vox/commands/voice_call_seal.py
+          added: 79
+          removed: 0
+        - path: src/punt_vox/commands/voice_call_startup.py
+          added: 10
+          removed: 2
+        - path: src/punt_vox/commands/voice_call_status.py
+          added: 20
+          removed: 35
+        - path: src/punt_vox/commands/voice_call_teardown.py
+          added: 32
+          removed: 0
+        - path: src/punt_vox/commands/voice_call_turns.py
+          added: 67
+          removed: 0
+        - path: plugin/commands/call.md
+          added: 86
+          removed: 17
+        - path: tools/verify_call.py
+          added: 133
+          removed: 30
+        - path: tools/verify_judge.py
+          added: 148
+          removed: 1
+        - path: tools/verify_script.py
+          added: 63
+          removed: 2
+        - path: tests/commands/test_voice_call_handoff.py
+          added: 112
+          removed: 0
+        - path: tests/e2e_call/conftest.py
+          added: 18
+          removed: 0
+        - path: tests/e2e_call/steps.py
+          added: 22
+          removed: 0
+        - path: tests/e2e_call/test_call_e2e.py
+          added: 10
+          removed: 12
+        - path: tests/e2e_call/test_handoff_e2e.py
+          added: 252
+          removed: 0
+        - path: tests/test_call_command.py
+          added: 55
+          removed: 0
+        - path: tests/test_cli_voice_call.py
+          added: 11
+          removed: 0
+        - path: tests/test_cli_voice_call_brief.py
+          added: 168
+          removed: 0
+        - path: tests/test_cli_voice_call_handoff.py
+          added: 184
+          removed: 0
+        - path: tests/test_verify_call.py
+          added: 195
+          removed: 1
+        - path: README.md
+          added: 24
+          removed: 1
+        - path: CHANGELOG.md
+          added: 19
+          removed: 0
+        - path: .oo-baseline.json
+          added: 97
+          removed: 19
+        - path: .oo-audit.jsonl
+          added: 13
+          removed: 0
+        - path: .oo-coupling-baseline.json
+          added: 51
+          removed: 9
+        - path: .oo-coupling-audit.jsonl
+          added: 7
+          removed: 0
+      evidence:
+        - name: 'nice -n 19 make check: exit 0; 11019 passed, 1 skipped; lint, mypy, pyright, docs, check-oo, check-coupling, check-suppressions all pass'
+          status: pass
+        - name: 'nice -n 19 make test-call-e2e style run (pytest tests/e2e_call -m call_e2e): 19 passed, incl. 5 new briefed-call tests through a real voxd'
+          status: pass
+        - name: 'load flake: tests/music_player/test_track_count_cache.py::test_a_late_orphaned_write_never_clobbers_a_newer_refresh failed once in a loaded full run; passes alone and in the second full run'
+          status: pass
+        - name: no live call placed; make verify-call not run (spends credits)
+          status: pass
+      open_questions:
+        - 'Commit a336fd8b swept in three working-tree files by a stray git add -u: .claude/settings.json, .punt-labs/vox/vox.md, .punt-labs/ethos/missions.jsonl. They are outside this mission''s write set and must be split out of that commit before any push.'
+        - 'CallControl._TEARDOWN_S no longer exists: importing ToolCatalog from the client loads opentelemetry and broke tests/test_usage.py::test_inactive_hook_keeps_telemetry_unimported (hook commands must load no telemetry). The budget is now TeardownBudget.seconds() in voice_call_teardown.py, which imports the catalog lazily and computes 2*(1+len(ToolCatalog.TOOLS))*2*10+60 = 460 s.'
+        - '--no-brief is a real flag on vox call: it conflicts with --brief (usage error, exit 2) and otherwise places an unbriefed call. The design only names it for /call.'
+        - 'The five new tests in tests/e2e_call/test_handoff_e2e.py have no recorded failing run: the CLI half of their behavior was proven failing by unit tests first; the e2e files were written after the code.'
+      prose: |
+        Failing-then-passing, in commit order.
+        1. Teardown budget: test_call_teardown_wait_covers_two_registrations_of_the_whole_catalog failed with "assert 420.0 >= (400.0 + 60.0)"; passes after TeardownBudget (460 s).
+        2. Handoff block: tests/commands/test_voice_call_handoff.py failed at collection with ModuleNotFoundError: No module named 'punt_vox.commands.voice_call_handoff'; 11 tests pass after HandoffView and the status report line.
+        3. --brief: tests/test_cli_voice_call_brief.py first test failed "assert 2 == 0" (no such option --brief); 14 tests pass. Covers file and stdin (-), content not path, call: ID first and matching the call_id sent, the "brief: N bytes, M questions sent to the call agent" line, --no-brief, malformed brief exit 2 before voxd is called, daemon refusal printed plainly with exit 1, flags before a subcommand refused.
+        4. Follow until sealed and the verb: tests/test_cli_voice_call_handoff.py, 11 of 15 failed (the verb did not exist, no seal wait); all 15 pass. Covers the 10 s bound (about 100 status reads, then "handoff: unsealed (recover it with vox call handoff --call-id ID)"), no extra polling for an unbriefed or already sealed call, the verb with --json, the 30 s wait ending in "handoff: collecting (the call has not ended)", the required --call-id (exit 2), daemon refusals and an old daemon (exit 1).
+        5. plugin/commands/call.md: 6 of 8 tests in tests/test_call_command.py failed (no --brief, no file-tool rule, no notice, no privacy rule, no --no-brief, no handoff reading); 8 pass. The tool grant is still exactly Bash(vox call:*).
+        6. tools: with tools/ stashed, the new tests in tests/test_verify_call.py fail (HandoffJudge, Scenario, plan_timeout_s, main(scenarios) absent); with the change, tests/test_verify_call.py passes (existing delegation tests untouched). make verify-call runs delegation, complete and partial when given no arguments.
+        Ratchets (from make check): check-oo and check-coupling pass. Genuine improvements: voice_call_status.py module_size 93 to 80, avg_complexity 2.82 to 2.60, avg_params 0.27 to 0.10, max_lcom and avg_lcom 0.378 to 0.267 (CallTurns and HandoffView extracted); voice_call_control.py max_complexity 5 to 3, avg_complexity 2.00 to 1.67. Scoped rebaselines (oo-ratchet --rebaseline-files with a reason each): voice_call_control.py (OO and coupling), voice_call_status.py (coupling, two imports for the extracted CallTurns and HandoffView), voice_call_options.py, voice_call_cli.py, voice_call_startup.py, voice_call_follow.py, call.py. oo-ratchet coupling --update also refuses src/punt_vox/voxd/voice_call/call_task.py max_lcom and avg_lcom; that is the daemon file, outside this mission, and make check-coupling passes.
+        Not done: no change to src/punt_vox/voxd/; no live call; make verify-call not run.

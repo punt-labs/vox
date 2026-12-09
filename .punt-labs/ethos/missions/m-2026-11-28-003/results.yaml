@@ -1,0 +1,313 @@
+results:
+    - mission: m-2026-11-28-003
+      round: 1
+      created_at: "2026-11-28T16:34:56Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.8
+      files_changed:
+        - path: .oo-audit.jsonl
+          added: 25
+          removed: 0
+        - path: .oo-baseline.json
+          added: 247
+          removed: 52
+        - path: .oo-coupling-audit.jsonl
+          added: 12
+          removed: 0
+        - path: .oo-coupling-baseline.json
+          added: 123
+          removed: 18
+        - path: src/punt_vox/voxd/voice_call/active_call.py
+          added: 14
+          removed: 1
+        - path: src/punt_vox/voxd/voice_call/boss_tools.py
+          added: 22
+          removed: 126
+        - path: src/punt_vox/voxd/voice_call/brief.py
+          added: 240
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/brief_screen.py
+          added: 52
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/call.py
+          added: 30
+          removed: 38
+        - path: src/punt_vox/voxd/voice_call/call_assembly.py
+          added: 118
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/call_id.py
+          added: 14
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/call_log.py
+          added: 2
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/call_task.py
+          added: 116
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/confirmation_gate.py
+          added: 18
+          removed: 3
+        - path: src/punt_vox/voxd/voice_call/greeting.py
+          added: 12
+          removed: 4
+        - path: src/punt_vox/voxd/voice_call/handlers.py
+          added: 9
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/handoff.py
+          added: 149
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/handoff_file.py
+          added: 93
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/handoff_note.py
+          added: 91
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/handoff_report.py
+          added: 94
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/handoff_tool.py
+          added: 128
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/launcher.py
+          added: 42
+          removed: 98
+        - path: src/punt_vox/voxd/voice_call/note_ledger.py
+          added: 39
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/note_rules.py
+          added: 104
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/opening.py
+          added: 16
+          removed: 6
+        - path: src/punt_vox/voxd/voice_call/pending_notes.py
+          added: 58
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/provenance.py
+          added: 5
+          removed: 3
+        - path: src/punt_vox/voxd/voice_call/readback.py
+          added: 10
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/request_guard.py
+          added: 34
+          removed: 8
+        - path: src/punt_vox/voxd/voice_call/return_brief.py
+          added: 9
+          removed: 4
+        - path: src/punt_vox/voxd/voice_call/seed.py
+          added: 43
+          removed: 90
+        - path: src/punt_vox/voxd/voice_call/seed_text.py
+          added: 115
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/tool_call_runner.py
+          added: 72
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/tool_catalog.py
+          added: 132
+          removed: 0
+        - path: tests/voice_call/test_boss_tools.py
+          added: 2
+          removed: 1
+        - path: tests/voice_call/test_brief.py
+          added: 219
+          removed: 0
+        - path: tests/voice_call/test_call.py
+          added: 1
+          removed: 0
+        - path: tests/voice_call/test_call_events.py
+          added: 23
+          removed: 14
+        - path: tests/voice_call/test_call_log.py
+          added: 9
+          removed: 0
+        - path: tests/voice_call/test_greeting.py
+          added: 17
+          removed: 0
+        - path: tests/voice_call/test_handoff.py
+          added: 338
+          removed: 0
+        - path: tests/voice_call/test_handoff_call.py
+          added: 445
+          removed: 0
+        - path: tests/voice_call/test_handoff_file.py
+          added: 92
+          removed: 0
+        - path: tests/voice_call/test_launcher.py
+          added: 66
+          removed: 3
+        - path: tests/voice_call/test_note_handoff.py
+          added: 287
+          removed: 0
+        - path: tests/voice_call/test_opening.py
+          added: 19
+          removed: 0
+        - path: tests/voice_call/test_return_brief.py
+          added: 14
+          removed: 0
+        - path: tests/voice_call/test_seed.py
+          added: 81
+          removed: 1
+      evidence:
+        - name: 'make check (nice -n 19): exit 0, 10942 passed, 1 skipped, OO, coupling and suppression ratchets pass'
+          status: pass
+        - name: new unit tests for H1 to H12 were each seen failing before their implementation
+          status: pass
+      open_questions:
+        - 'ToolFields.validate has no note_handoff case: HandoffTool.check validates notes inside RequestGuard'
+    - mission: m-2026-11-28-003
+      round: 2
+      created_at: "2026-11-28T16:57:23Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: .oo-audit.jsonl
+          added: 27
+          removed: 0
+        - path: .oo-baseline.json
+          added: 247
+          removed: 52
+        - path: .oo-coupling-audit.jsonl
+          added: 14
+          removed: 0
+        - path: .oo-coupling-baseline.json
+          added: 123
+          removed: 18
+        - path: src/punt_vox/voxd/voice_call/active_call.py
+          added: 14
+          removed: 1
+        - path: src/punt_vox/voxd/voice_call/boss_tools.py
+          added: 22
+          removed: 126
+        - path: src/punt_vox/voxd/voice_call/brief.py
+          added: 241
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/brief_screen.py
+          added: 52
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/call.py
+          added: 36
+          removed: 38
+        - path: src/punt_vox/voxd/voice_call/call_assembly.py
+          added: 118
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/call_id.py
+          added: 14
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/call_log.py
+          added: 2
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/call_task.py
+          added: 133
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/confirmation_gate.py
+          added: 18
+          removed: 3
+        - path: src/punt_vox/voxd/voice_call/greeting.py
+          added: 12
+          removed: 4
+        - path: src/punt_vox/voxd/voice_call/handlers.py
+          added: 9
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/handoff.py
+          added: 149
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/handoff_file.py
+          added: 102
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/handoff_note.py
+          added: 91
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/handoff_report.py
+          added: 94
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/handoff_tool.py
+          added: 128
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/launcher.py
+          added: 42
+          removed: 98
+        - path: src/punt_vox/voxd/voice_call/note_ledger.py
+          added: 39
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/note_rules.py
+          added: 104
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/opening.py
+          added: 16
+          removed: 6
+        - path: src/punt_vox/voxd/voice_call/pending_notes.py
+          added: 58
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/provenance.py
+          added: 5
+          removed: 3
+        - path: src/punt_vox/voxd/voice_call/readback.py
+          added: 10
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/request_guard.py
+          added: 34
+          removed: 8
+        - path: src/punt_vox/voxd/voice_call/return_brief.py
+          added: 9
+          removed: 4
+        - path: src/punt_vox/voxd/voice_call/seed.py
+          added: 43
+          removed: 90
+        - path: src/punt_vox/voxd/voice_call/seed_text.py
+          added: 115
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/tool_call_runner.py
+          added: 72
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/tool_catalog.py
+          added: 132
+          removed: 0
+        - path: tests/voice_call/test_boss_tools.py
+          added: 2
+          removed: 1
+        - path: tests/voice_call/test_brief.py
+          added: 225
+          removed: 0
+        - path: tests/voice_call/test_call.py
+          added: 1
+          removed: 0
+        - path: tests/voice_call/test_call_events.py
+          added: 23
+          removed: 14
+        - path: tests/voice_call/test_call_log.py
+          added: 9
+          removed: 0
+        - path: tests/voice_call/test_greeting.py
+          added: 17
+          removed: 0
+        - path: tests/voice_call/test_handoff.py
+          added: 338
+          removed: 0
+        - path: tests/voice_call/test_handoff_call.py
+          added: 473
+          removed: 0
+        - path: tests/voice_call/test_handoff_file.py
+          added: 117
+          removed: 0
+        - path: tests/voice_call/test_launcher.py
+          added: 204
+          removed: 4
+        - path: tests/voice_call/test_note_handoff.py
+          added: 308
+          removed: 0
+        - path: tests/voice_call/test_opening.py
+          added: 19
+          removed: 0
+        - path: tests/voice_call/test_return_brief.py
+          added: 14
+          removed: 0
+        - path: tests/voice_call/test_seed.py
+          added: 81
+          removed: 1
+      evidence:
+        - name: make check (nice -n 19) exit 0; ratchets pass
+          status: pass

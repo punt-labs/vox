@@ -1,0 +1,48 @@
+mission_id: m-2026-12-02-001
+status: closed
+type: implement
+created_at: "2026-12-02T20:14:49Z"
+updated_at: "2026-12-03T02:00:25Z"
+closed_at: "2026-12-03T02:00:25Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: bwk
+    pinned_at: "2026-12-02T20:14:49Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs:
+    ticket: PL-1779
+write_set:
+    - src/punt_vox/voxd/voice_call/
+    - src/punt_vox/assets/
+    - tests/voice_call/
+    - tests/e2e_call/
+    - tests/test_verify_call.py
+    - tools/verify_call.py
+    - tools/verify_judge.py
+    - tools/verify_script.py
+    - docs/voice-call-handoff.md
+    - plugin/commands/call.md
+    - DESIGN.md
+    - README.md
+    - CHANGELOG.md
+    - .oo-baseline.json
+    - .oo-audit.jsonl
+    - .oo-coupling-baseline.json
+    - .oo-coupling-audit.jsonl
+    - .suppression-baseline.json
+    - .suppression-audit.jsonl
+success_criteria:
+    - 'The call agent''s start_worker, steer_worker and stop_worker run when the agent calls them, with no spoken read-back, no wait for a spoken yes and no held state, in a briefed call and in an unbriefed one. Every refusal that exists for another reason stays: ToolFields validation, the project allowlist, the worker policy, remain_silent, and the request cache that replays a repeated request.'
+    - 'The confirmation machinery is deleted, not disabled: the gate that holds a tainted call''s worker request, the read-back that speaks it, the word matching and spelling that check it, and every test, fake-agent step, verify-call scenario turn, prompt line and doc sentence that exists only for them. Callers are rewired in the same change; no flag, no shim, no compatibility path (PL-PP-1).'
+    - 'The taint record stays only if something still reads it. The handoff wire format and the handoff file are unchanged: a briefed call still seals complete or partial with its notes, and the handoff still says the call was briefed. If the taint record then has no reader, delete it too and say so in the result.'
+    - Every behavior has a test that failed before the change (record both outputs). nice -n 19 make check exits 0; run the call_e2e tier with make test-call-e2e and the credential-free tiers with nice -n 19 uv run python tools/run_coverage.py --workers 4 (make check leaves the subprocess and call_e2e tiers out); a known load-sensitive flake is re-run alone and reported. Ratchets held with at least one OO metric genuinely improved (deleting modules counts); a scoped rebaseline names the file and why.
+    - README.md, DESIGN.md, docs/voice-call-handoff.md, plugin/commands/call.md and src/punt_vox/voxd/voice_call/seed_text.py say nothing about confirming worker actions by voice; the prompt tells the agent that worker actions take effect when it calls them.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'PROBLEM. Jim ruled on 2026-12-02: the call agent acts on his word, like speech-to-text wired to his terminal; there are no confirmation layers, and the limits are the permissions the worker runs with. Notes already follow this (recorded when sent, commit 29aa6b3d). Worker actions still do not: while a call is tainted (every briefed call), start_worker, steer_worker and stop_worker are held until the person says yes to a spoken read-back (src/punt_vox/voxd/voice_call/request_guard.py, confirmation_gate.py, readback.py, readback_spelling.py, spoken_words.py, wired through tool_answer.py, boss_tools.py and the call task). Remove that. DESIGN. The target state is decided; the design of the deletion is yours: find every caller and fixture of the machinery before editing, name the write-set additions in your first report if the list above misses a file, and keep the change one rollback-coherent unit. Read docs/voice-call-handoff.md (the confirmation sections) and DESIGN.md first. Tests lead: write each failing test first and run it. One logical step per commit, each passing the commit hook, first commit within 30 minutes; never more than 30 minutes uncommitted. Run every build and test under nice -n 19 and ONE job at a time (the machine is shared and Jim terminated parallel jobs). Run make check at handoff. Never push, branch or open a PR; you are on branch feat/call-worker-actions-immediate. Never read or edit vox.md or vox.local.md. Do not place a live call. OO rules in .claude/rules/python-*.md apply, and no migration, compat or shim code. TIME BOX 150 minutes.'

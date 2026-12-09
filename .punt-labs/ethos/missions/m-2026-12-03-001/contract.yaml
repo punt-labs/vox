@@ -1,0 +1,53 @@
+mission_id: m-2026-12-03-001
+status: closed
+type: implement
+created_at: "2026-12-03T08:12:50Z"
+updated_at: "2026-12-05T21:32:50Z"
+closed_at: "2026-12-05T21:32:50Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: bwk
+    pinned_at: "2026-12-03T08:12:50Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs:
+    ticket: PL-1779
+write_set:
+    - src/punt_vox/voxd/voice_call/
+    - src/punt_vox/voxd/hook_context_handlers.py
+    - src/punt_vox/voxd/hook_context_store.py
+    - src/punt_vox/voxd/hook_session_context.py
+    - src/punt_vox/voxd/hook_snapshot.py
+    - src/punt_vox/commands/
+    - src/punt_vox/client.py
+    - src/punt_vox/client_sync.py
+    - src/punt_vox/hook_context_client.py
+    - src/punt_vox/assets/
+    - tests/
+    - tools/verify_call.py
+    - tools/verify_script.py
+    - docs/voice-call-handoff.md
+    - plugin/commands/call.md
+    - README.md
+    - DESIGN.md
+    - CHANGELOG.md
+    - .oo-baseline.json
+    - .oo-audit.jsonl
+    - .oo-coupling-baseline.json
+    - .oo-coupling-audit.jsonl
+    - .suppression-baseline.json
+    - .suppression-audit.jsonl
+success_criteria:
+    - 'A call placed with CLAUDE_CODE_SESSION_ID set sends that ID in call_start. voxd looks the session up in its hook context store and renders a context block into the call prompt from fields the snapshot already holds: goal, last assistant message, open failure, in-flight tool name, active files, and pending decision. The block never contains tool output text (last_results), the gap report, or the ordering fields. The block has its own size budget added to the base prompt, so a busy worker list never refuses it.'
+    - 'A session call whose snapshot has a goal opens mid-thread: its first message is not the "Hi, it''s Vox" greeting, and its persona text speaks as the session ("I") and starts workers as something it does. A call with the variable unset, or a snapshot with no goal, keeps today''s greeting and persona exactly. The two persona texts are separate text blocks selected by mode, not one text with conditionals. The mode is never guessed from the working directory.'
+    - 'A bare /vox:call places the call: plugin/commands/call.md no longer stops to ask for --headset, --aec or --script, assumes a headset, and writes a brief only when the session has open questions. Do not remove the background field from CallBrief in this mission.'
+    - Every behavior has a test that failed before the change (record both outputs). Include a call_e2e case where a scripted session call with a stored session context sends a prompt holding the block and a non-greeting opening. nice -n 19 make check exits 0; run make test-call-e2e and nice -n 19 uv run python tools/run_coverage.py --workers 4. Ratchets held with at least one OO metric genuinely improved; a scoped rebaseline names the file and why.
+    - 'Out of scope and left unchanged: the N-exchange window, AskUserQuestion capture, the gap-count fix, removing background from the brief, the handoff wire format, and any other call tool behavior.'
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'PROBLEM. A call placed from a Claude Code session has an agent that knows nothing about the session. voxd already keeps a per-session hook summary (vox call context --session ID prints it) that no call code reads. DESIGN. Read the design first with: git show design/session-call-continuity:docs/voice-call-session-continuity.md. It is decided except where it says the first code step measures something. This mission is the first slice only: session ID to voxd to a context block in the opening prompt, with the two call modes. You decide the classes and files; find every caller and fixture of anything you change and name write-set additions in your first report. The call must start fast: no model step and no network wait before the call begins. Redaction already runs before storage; do not add consent prompts or confirmation steps. Tests lead: write each failing test first and run it. One logical step per commit, each passing the commit hook, first commit within 30 minutes; never more than 30 minutes uncommitted. Run every build and test under nice -n 19 and ONE job at a time. Run make check at handoff. Never push, branch or open a PR; you are on branch feat/session-call-opens-from-hooks. Never read or edit vox.md or vox.local.md. Do not place a live call. OO rules in .claude/rules/python-*.md apply, and no migration, compat or shim code. TIME BOX 150 minutes.'
