@@ -1,0 +1,41 @@
+mission_id: m-2026-11-28-002
+status: closed
+type: design
+created_at: "2026-11-28T04:11:50Z"
+updated_at: "2026-11-28T04:30:23Z"
+closed_at: "2026-11-28T04:30:23Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: bwk
+    pinned_at: "2026-11-28T04:11:50Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs:
+    ticket: PL-1779
+write_set:
+    - docs/voice-call-handoff.md
+    - docs/voice-call.tex
+success_criteria:
+    - docs/voice-call-handoff.md states the briefing path, the agent's clarification role, the handoff shape and producer, how the session resumes, and the privacy rule, each with the alternative considered and why it lost
+    - docs/voice-call.tex is extended so the handoff states and transitions are modeled, fuzz -t exits 0, and the existing voice-call properties still hold
+    - The design contradicts no existing ADR, the PL-1724 ladder, or the call lifecycle model; every conflict found is resolved in the document or escalated with a recommendation
+    - A test plan names each modeled property and the tier (call_e2e, live_call, unit) that proves it, including a partial handoff when the call ends early
+    - No migration, compat or shim element appears; the document lists the files an implementation mission would touch, derived from callers
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: 1d9082be3f3568466900e6bca05f1475
+          round: 1
+          created_at: "2026-11-28T04:24:41Z"
+          author: bwk
+          recommendation: continue
+        - id: 7c4155fefde2c8160e797f82bf472391
+          round: 2
+          created_at: "2026-11-28T04:30:05Z"
+          author: bwk
+          recommendation: continue
+context: 'PROBLEM. Jim (operator) wants this use case: inside a Claude Code session he launches /vox:call. The call agent already knows the situation the session was discussing. He talks it through and clarifies by voice. The call ends. The agent''s clarifications and decisions return to the Claude session, which resumes the work. This replaces the multiple-choice question interaction the text mode has. Most call tools do this. Today: vox call takes only --headset/--aec/--script; the agent is built from the allowed repos and the worker list (CallOpening in src/punt_vox/voxd/voice_call/opening.py); the call ends with a raw transcript printed to the background command output; plugin/commands/call.md tells the session to report what workers did. No briefing goes in, no clarification role exists, no structured handoff comes out. Microphone input is out of scope (Jim has tested it many times). FIT: this must add to the existing picture and contradict nothing. Read before designing: docs/voice-call.tex (call lifecycle model; rule call=live implies endedBy in {nobody, byAgent}), docs/pcm-stream.tex, DESIGN.md ADRs on the call and workers, plugin/commands/call.md, PL-1724 epic (the worker ladder: hooks, tmux, luxd-pty, Hub; each rung degrades to the one below), voxd/voice_call/ and voxd/workers/. DESIGN QUESTIONS you decide: how the briefing enters a call and who writes it (the Claude session writes it; it must be a distilled brief, not a raw transcript); how it reaches the ElevenLabs agent (verify what the platform supports for per-call prompt or dynamic variables before assuming); the agent''s clarification role and how it coexists with the worker-delegation role in one call; the shape of the handoff (decisions, answers to the session''s open questions with the options it offered, instructions, unresolved items) and who produces it (agent tool vs post-call extraction from the transcript, with the tradeoff); how the handoff reaches the session and how the session resumes (the existing background-command exit path may already suffice); how it extends the call lifecycle model without breaking it (Z update to docs/voice-call.tex, fuzz -t exit 0); how verify-call proves it live; privacy (briefing content leaves the machine to ElevenLabs: what may go in, how the user consents); behavior when the call fails or hangs up early (a partial handoff must say it is partial). CONSTRAINTS: thin clients, daemon owns the call; no migration, compat or shim code; no new dependency without a reason; the Claude Code plugin surface must not reach outside plugin/; never read or edit vox.md or vox.local.md; plain-English docs; every design finding is designed-for or escalated to Jim with a recommendation first. OUTPUT: docs/voice-call-handoff.md (the design), the Z update in docs/voice-call.tex, a test plan naming each modeled property by name and the tier that proves it, and a list of the files an implementation mission would touch, derived from callers. Do not write production code. Do not create branches, push, or touch PRs. Do not run a vox call. TIME BOX: 60 minutes; first commit within 30 minutes.'

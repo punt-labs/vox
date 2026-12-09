@@ -1,0 +1,134 @@
+results:
+    - mission: m-2026-12-09-004
+      round: 1
+      created_at: "2026-12-09T01:07:18Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: tests/test_client_import_weight.py
+          added: 60
+          removed: 0
+        - path: src/punt_vox/types_programs/mpv_version.py
+          added: 9
+          removed: 0
+        - path: src/punt_vox/types_worker_deadlines.py
+          added: 57
+          removed: 0
+        - path: src/punt_vox/hook_context_projection.py
+          added: 0
+          removed: 0
+        - path: src/punt_vox/provider_credentials.py
+          added: 2
+          removed: 2
+        - path: src/punt_vox/provider_credential_requirements.py
+          added: 2
+          removed: 2
+        - path: src/punt_vox/voxd/workers/types.py
+          added: 2
+          removed: 52
+        - path: src/punt_vox/voxd/workers/claude.py
+          added: 4
+          removed: 3
+        - path: CHANGELOG.md
+          added: 12
+          removed: 0
+      evidence:
+        - name: 'FAILING before the fix: nice uv run pytest -m subprocess tests/test_client_import_weight.py -n 2 -> 3 failed, 12 passed. hook_cli loaded punt_vox.voxd; __main__ loaded punt_vox.providers (credential_requirements, credentials) and punt_vox.voxd (hook_context_projection, workers, workers.model, workers.types)'
+          status: pass
+        - name: 'PASSING after the fix: tests/test_client_import_weight.py 15 passed (5 entry points x SDKs, providers, voxd)'
+          status: pass
+        - name: 'Module counts, fresh interpreter, vox modules loaded, c51edc1e vs HEAD: client 34/34, client_sync 34/34, hook_cli 72/71, __main__ 225/221, server 105/105'
+          status: pass
+        - name: make lint exit 0; make type exit 0 (0 errors, 24 existing sounddevice warnings)
+          status: pass
+        - name: 'nice pytest -n 2 on affected modules: test_provider_credentials, test_provider_registry, test_voxd_boot_ssl, test_voxd_config, test_voxd_provider_status_handler, test_keys, test_desktop_install, test_hooks, test_voxd_api_key_env, test_service_keys_env, test_worker_steering, test_worker_git_deadlines, test_worker_contract_imports, test_hook_context_projection, test_hook_failures, test_hook_prompt_text, test_doctor_mpv, tests/programs: all pass'
+          status: pass
+        - name: 'make install then vox status: Daemon running, Provider ElevenLabs, exit 0; echo Stop payload | vox hook stop: block decision JSON, exit 0'
+          status: pass
+        - name: Commit hook passed on all 6 commits; oo update and coupling update run per commit; suppressions check PASS (count unchanged). Full make check and the whole suite were not run, per contract
+          status: pass
+      open_questions:
+        - 'Edits outside the write set, forced by the moves: pyproject.toml (layer table entry punt_vox.voxd.hook_context_projection renamed to punt_vox.hook_context_projection), .pr_agent.toml and DESIGN.md (path pointers to the moved credential modules). docs/provider-authority.md still names the old providers/credentials.py paths (historical design doc, left alone).'
+        - Coupling baseline entries for voxd/hook_prompt_text.py and voxd/hook_turns.py were already stale at HEAD (scores equal before and after my import-line edit), so the commit hook failed check-coupling. I ran a scoped, audited oo-ratchet coupling rebaseline for those two files with --source PL-1985. voxd/workers/claude.py was also stale (HEAD scores 0.571 against baseline 0.429 and the rebaseline was refused); I made ClaudeProfile.environment a classmethod, which lowered its LCOM to 0.4, and the normal update recorded it.
+        - Hook-store consumers (voxd/hook_*.py) now import hook_context_projection from punt_vox, not punt_vox.voxd. The whole module moved, including ToolUpdate and the typed dicts, since it is stdlib-only.
+        - 'punt_vox.server and punt_vox.__main__ still load 105 and 221 vox modules; the criterion was no voxd, providers or SDKs, not a count. Not measured: whether the MCP server loads the same set when run via the installed vox mcp. The test covers import of punt_vox.server only.'
+      prose: |
+        Commits, oldest first:
+        59ebfad5 test: client entry points must not load the daemon or provider SDKs
+        ad2fe14c MPV_MIN_VERSION to types_programs/mpv_version.py
+        eebf3e0c WorkerDeadlines to types_worker_deadlines.py
+        e82d0655 hook_context_projection out of voxd
+        f8060a9d provider_credentials and provider_credential_requirements out of providers (tests/test_credentials.py renamed to test_provider_credentials.py)
+        494b2dee CHANGELOG entry
+        No re-exports or old-path stubs; every caller was changed.
+    - mission: m-2026-12-09-004
+      round: 2
+      created_at: "2026-12-09T09:50:13Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: tests/test_client_import_weight.py
+          added: 202
+          removed: 0
+        - path: tests/voice_call/test_catalog_tool_names.py
+          added: 16
+          removed: 0
+        - path: src/punt_vox/types_voice_call_catalog.py
+          added: 31
+          removed: 0
+        - path: src/punt_vox/types_worker_deadlines.py
+          added: 57
+          removed: 0
+        - path: src/punt_vox/types_programs/mpv_version.py
+          added: 9
+          removed: 0
+        - path: src/punt_vox/commands/voice_call_teardown.py
+          added: 4
+          removed: 8
+        - path: src/punt_vox/hook_context_projection.py
+          added: 0
+          removed: 0
+        - path: src/punt_vox/provider_credentials.py
+          added: 2
+          removed: 2
+        - path: src/punt_vox/provider_credential_requirements.py
+          added: 2
+          removed: 2
+        - path: src/punt_vox/voxd/workers/types.py
+          added: 2
+          removed: 52
+        - path: src/punt_vox/doctor_mpv.py
+          added: 4
+          removed: 4
+        - path: tests/test_ratchet_workflow.py
+          added: 12
+          removed: 3
+        - path: tests/test_install_script.py
+          added: 2
+          removed: 2
+        - path: CHANGELOG.md
+          added: 22
+          removed: 0
+      evidence:
+        - name: 'Import-weight test FAILING on c51edc1e (before the fix): 3 failed, 12 passed. hook_cli loaded punt_vox.voxd; __main__ loaded punt_vox.providers (credential_requirements, credentials) and punt_vox.voxd (hook_context_projection, workers, workers.model, workers.types)'
+          status: pass
+        - name: 'Import-weight test PASSING now at fbbfc1c5: 12 passed (5 entry-point imports, 6 runtime probes, 1 provider proposal with an ElevenLabs key set)'
+          status: pass
+        - name: 'Hook probe failing output when the enabled repo is not written (hook returns early): AssertionError: probe failed ... assert json.loads(output)["decision"] == "block", output ... json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0). Both hook probes (voice and chime mode) failed; restored, 3 passed for -k hook'
+          status: pass
+        - name: make lint exit 0; make type exit 0
+          status: pass
+        - name: 'LAYERS_BASE=--allow-config-change make check-layers: PASS: 706 modules scanned, 0 unassigned, 116 baselined layer violations, none new/stale (120 on main)'
+          status: pass
+        - name: 'make check-design exit 0; make check-goal: layers 116/116, design 75/75, design-advisory 162/162, oo 5/5, coupling 127/127, suppressions 170/170, all met'
+          status: pass
+        - name: 'nice pytest -n 2 (subprocess marker included): tests/test_client_import_weight.py (12), tests/voice_call/test_catalog_tool_names.py, tests/test_ratchet_workflow.py, tests/test_hooks.py, tests/test_hook_log_context.py all passed'
+          status: pass
+        - name: 'Suppression baseline: key moved to provider_credential_requirements.py, total 170 unchanged'
+          status: pass
+      prose: |
+        Commits after 54860a96 by rmh: 4e8ec7b1 (teardown names in types_voice_call_catalog, layers 117 to 116), cd6173e6 (import-weight test hardening), 263656b4 (suppression baseline key), 64331db5 (stale references in comments, install.sh, docs), b16eec9e (CHANGELOG), 8a02bde1 (ElevenLabs-key proposal guard and the boto3 exception), 36465375 (hook stop, MCP status and traceback probes), fbbfc1c5 (CHANGELOG narrowed to proven paths and the full boto3 exception). Earlier round 1 and 2 commits: 57c97fd6, fd5ee5a7, d1f494ba, d81faf95, 62127766, ba8922d3, 54860a96.
+        The credentials question is ruled: AwsRequirement.satisfied stays lazy; the probe guards the ElevenLabs-key path; the CHANGELOG states the exception (TTS_PROVIDER naming polly, or no ElevenLabs or OpenAI key).
+        files_changed lists only paths inside the write set. Also changed outside it, with the coordinator's agreement: pyproject.toml (layer table and allowances), .pr_agent.toml, DESIGN.md, install.sh and docs/provider-authority.md (path references), and the mechanical import-path edits in many src/punt_vox/voxd files. The two CI commits (9fb94b64, 31e8495f) are the coordinator's.

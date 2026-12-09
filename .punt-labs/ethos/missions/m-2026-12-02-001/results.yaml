@@ -1,0 +1,151 @@
+results:
+    - mission: m-2026-12-02-001
+      round: 1
+      created_at: "2026-12-03T00:00:36Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: .oo-audit.jsonl
+          added: 3
+          removed: 0
+        - path: .oo-baseline.json
+          added: 32
+          removed: 123
+        - path: .oo-coupling-audit.jsonl
+          added: 5
+          removed: 0
+        - path: .oo-coupling-baseline.json
+          added: 18
+          removed: 67
+        - path: CHANGELOG.md
+          added: 7
+          removed: 0
+        - path: DESIGN.md
+          added: 9
+          removed: 8
+        - path: README.md
+          added: 2
+          removed: 1
+        - path: docs/voice-call-handoff.md
+          added: 53
+          removed: 158
+        - path: src/punt_vox/voxd/voice_call/agent_speech.py
+          added: 0
+          removed: 48
+        - path: src/punt_vox/voxd/voice_call/boss_tools.py
+          added: 2
+          removed: 28
+        - path: src/punt_vox/voxd/voice_call/call.py
+          added: 3
+          removed: 17
+        - path: src/punt_vox/voxd/voice_call/call_assembly.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/voxd/voice_call/confirmation_gate.py
+          added: 0
+          removed: 203
+        - path: src/punt_vox/voxd/voice_call/handoff_tool.py
+          added: 6
+          removed: 20
+        - path: src/punt_vox/voxd/voice_call/note_supersession.py
+          added: 36
+          removed: 0
+        - path: src/punt_vox/voxd/voice_call/progress.py
+          added: 3
+          removed: 11
+        - path: src/punt_vox/voxd/voice_call/provenance.py
+          added: 0
+          removed: 63
+        - path: src/punt_vox/voxd/voice_call/readback.py
+          added: 0
+          removed: 80
+        - path: src/punt_vox/voxd/voice_call/readback_spelling.py
+          added: 0
+          removed: 214
+        - path: src/punt_vox/voxd/voice_call/request_guard.py
+          added: 0
+          removed: 87
+        - path: src/punt_vox/voxd/voice_call/seed_text.py
+          added: 2
+          removed: 3
+        - path: src/punt_vox/voxd/voice_call/spoken_answer.py
+          added: 0
+          removed: 70
+        - path: src/punt_vox/voxd/voice_call/spoken_words.py
+          added: 0
+          removed: 55
+        - path: src/punt_vox/voxd/voice_call/tool_answer.py
+          added: 0
+          removed: 7
+        - path: tests/e2e_call/steps.py
+          added: 2
+          removed: 2
+        - path: tests/test_verify_call.py
+          added: 8
+          removed: 18
+        - path: tests/voice_call/test_agent_speech.py
+          added: 0
+          removed: 38
+        - path: tests/voice_call/test_boss_tools.py
+          added: 0
+          removed: 4
+        - path: tests/voice_call/test_boss_tools_gate.py
+          added: 0
+          removed: 244
+        - path: tests/voice_call/test_call_events.py
+          added: 8
+          removed: 86
+        - path: tests/voice_call/test_confirmation_gate.py
+          added: 0
+          removed: 408
+        - path: tests/voice_call/test_handoff_call.py
+          added: 4
+          removed: 19
+        - path: tests/voice_call/test_note_handoff.py
+          added: 3
+          removed: 40
+        - path: tests/voice_call/test_note_immediate.py
+          added: 0
+          removed: 1
+        - path: tests/voice_call/test_note_supersession.py
+          added: 41
+          removed: 0
+        - path: tests/voice_call/test_progress.py
+          added: 0
+          removed: 18
+        - path: tests/voice_call/test_readback_spelling.py
+          added: 0
+          removed: 193
+        - path: tests/voice_call/test_research.py
+          added: 4
+          removed: 19
+        - path: tests/voice_call/test_seed.py
+          added: 0
+          removed: 6
+        - path: tests/voice_call/test_spoken_words.py
+          added: 0
+          removed: 44
+        - path: tests/voice_call/test_tool_trace.py
+          added: 0
+          removed: 5
+        - path: tests/voice_call/test_worker_actions_immediate.py
+          added: 112
+          removed: 0
+        - path: tools/verify_script.py
+          added: 2
+          removed: 8
+      evidence:
+        - name: new tests test_worker_actions_immediate.py failed 7 of 14 before the change (briefed start/steer/stop held, lookup held a later stop, prompt text)
+          status: pass
+        - name: nice -n 19 make check exit 0 (lint, type, docs, 11k-test default tier, check-oo, check-coupling, check-suppressions)
+          status: pass
+        - name: 'nice -n 19 make test-call-e2e: 20 passed'
+          status: pass
+        - name: 'nice -n 19 uv run python tools/run_coverage.py --workers 4: 11853 passed, 53 skipped, exit 0'
+          status: pass
+        - name: fuzz -t docs/voice-call.tex exit 0; exhaustive model script prints 2690 states, all checks True
+          status: pass
+      open_questions:
+        - docs/voice-call.tex and docs/voxd-agent-provisioning.md are outside the write set; both carried the gate and were edited (commits 7fce8505, 508ab4e3).
+        - No live verify-call run was placed (no live calls allowed); the scripted yes turns were removed and pauses merged, unproven against a real agent.
