@@ -661,6 +661,8 @@ application = [
     "punt_vox.doctor_mpv",
     "punt_vox.doctor_output",
     "punt_vox.enablement",
+    "punt_vox.provider_credential_requirements",
+    "punt_vox.provider_credentials",
     "punt_vox.synthesis_batch",
     "punt_vox.vibe_command",
     "punt_vox.service",
@@ -912,7 +914,7 @@ precision = 2
 # a change raises one, which a reviewer must read.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
-allow = 120
+allow = 117
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
@@ -924,7 +926,7 @@ allow = 5
 
 [tool.oo-ratchet.goal.coupling]
 mode = "enforce"
-allow = 128
+allow = 127
 
 [tool.oo-ratchet.goal.suppressions]
 mode = "enforce"

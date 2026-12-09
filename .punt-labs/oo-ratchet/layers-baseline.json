@@ -60,10 +60,6 @@
     "punt_vox.enablement_state",
     "punt_vox.guide_stamp"
   ],
-  "punt_vox.doctor_mpv": [
-    "punt_vox.voxd.programs.mpv",
-    "punt_vox.voxd.programs.mpv.mpv_supervisor"
-  ],
   "punt_vox.enablement": [
     "punt_vox.claude_md",
     "punt_vox.deposited_files",
@@ -72,6 +68,9 @@
     "punt_vox.gitignore_entry",
     "punt_vox.personal_target_guard",
     "punt_vox.settings_registration"
+  ],
+  "punt_vox.hook_context_projection": [
+    "json"
   ],
   "punt_vox.hook_envelope": [
     "pathlib"
@@ -146,9 +145,6 @@
     "punt_vox.providers.say",
     "punt_vox.voxd.api_key_env"
   ],
-  "punt_vox.voxd.hook_context_projection": [
-    "json"
-  ],
   "punt_vox.voxd.hook_context_store": [
     "punt_vox.voxd.hook_session_context",
     "punt_vox.voxd.hook_sessions",
@@ -205,7 +201,6 @@
     "punt_vox.voxd.programs.selection_playback"
   ],
   "punt_vox.voxd.programs.playlist_music": [
-    "punt_vox.providers.credentials",
     "punt_vox.providers.elevenlabs_music",
     "punt_vox.voxd.programs.edge_trim",
     "punt_vox.voxd.programs.music_producer"
