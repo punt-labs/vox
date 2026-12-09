@@ -61,9 +61,9 @@ Edits get advisory Ruff and shellcheck feedback. Each commit must pass the
 commit hook: the existing `.githooks/pre-commit` gates (staged Ruff, mypy,
 pyright and changed-module tests), chained to the Ethos commit-stage checks
 in `.punt-labs/ethos/checks/vox-python.yaml` (staged Ruff check/format-check
-and shellcheck, plus the OO, coupling and suppression ratchets when their
-file scopes match). Full `make check` runs at handoff or before opening a PR,
-not before every commit.
+and shellcheck, plus the OO, coupling, suppression and layers ratchets when
+their file scopes match). Full `make check` runs at handoff or before opening
+a PR, not before every commit; it also runs the design gate and the goal check.
 
 For snapshot-enabled Ethos, `make handoff-runtime` installs the version pinned
 by this checkout on Linux x86-64 or Apple Silicon with macOS 15 or newer.

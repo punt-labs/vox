@@ -64,6 +64,13 @@ checks:
     target: check-suppressions
     on_fail: block
     timeout: 120s
+  - name: layers-commit
+    stage: commit
+    files: ["**/*.py", .punt-labs/oo-ratchet/layers-baseline.json]
+    adapter: make
+    target: check-layers
+    on_fail: block
+    timeout: 120s
   - name: full-gate
     stage: handoff
     files: all

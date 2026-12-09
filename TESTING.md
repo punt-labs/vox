@@ -312,17 +312,25 @@ in-process code stay here.
 
 ### OO, coupling, and suppression ratchets
 
-`make design-shadow` reports advisory design changes against `origin/main`
-(`DESIGN_BASE` overrides it). It is not part of `make check`. PR CI publishes
-the verdict to its job summary, even after another gate fails, without gating.
 The layer map in `pyproject.toml` separates entry wiring, concrete adapters,
-application orchestration and domain models; findings remain advisory.
+application orchestration and domain models. `make check-layers` fails on a
+forbidden import that is not in `.punt-labs/oo-ratchet/layers-baseline.json`
+and on a baseline entry that no longer violates, so the debt only shrinks.
+`make check-design` compares against `origin/main` (`DESIGN_BASE` overrides it)
+and fails when a change adds a gate-capable finding; `DESIGN_VERB=diff` only
+reports. `make check-goal` fails when a check's gap count is over its `allow`
+in `[tool.oo-ratchet.goal.*]`; with `GOAL_BASE` it also warns when a change
+raised an allowance.
 
-The dev dependency `punt-oo-ratchet==0.11.1` supplies all three gates through
-`oo-ratchet {oo,coupling,suppressions}`. Their implementation tests live in
+The dev dependency `punt-oo-ratchet==0.11.1` supplies all six gates through
+`oo-ratchet {oo,coupling,suppressions,layers,design,goal}`. Their implementation
+tests live in
 [`python-oo-ratchet`](https://github.com/punt-labs/python-oo-ratchet), not in
-this repository. Run `make check-oo check-coupling check-suppressions` to
-check vox against its existing committed baselines and audit logs.
+this repository. Run
+`make check-oo check-coupling check-suppressions check-layers check-design check-goal`
+to check vox against its committed baselines, audit logs and goal tables.
+`tests/test_ratchet_workflow.py` locks the make targets, the CI steps and the
+goal tables.
 
 ### `subprocess` -- real local process tests
 

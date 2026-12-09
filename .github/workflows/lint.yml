@@ -62,20 +62,9 @@ jobs:
           make check-oo OO_BASE="${OO_ARGS}"
           make check-coupling COUPLING_BASE="--base-ref ${BASE} --require-base"
           make check-suppressions SUPPRESSION_BASE="--base-ref ${BASE} --require-base"
-      # Advisory only: show the verdict (or input error) in the PR summary,
-      # even after a gate fails, without letting a reporting failure gate CI.
-      - name: Design ratchet (shadow, report only)
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        continue-on-error: true
-        env:
-          DESIGN_BASE: origin/${{ github.base_ref }}
-        run: |
-          {
-            echo '### Design ratchet (shadow, report only)'
-            echo '```text'
-            make design-shadow 2>&1 || true
-            echo '```'
-          } | tee -a "${GITHUB_STEP_SUMMARY}"
+          make check-layers LAYERS_BASE="--base-ref ${BASE} --require-base"
+          make check-design DESIGN_BASE="--base-ref ${BASE}"
+          make check-goal GOAL_BASE="--base-ref ${BASE}"
       # OO ratchet on main after a merge: HEAD~1 is the squash's merge-base, so
       # the ratchet re-runs on merged reality — the tripwire that catches a red
       # main from a bad squash or a direct push (S1 push:[main] + §5 runbook).
@@ -88,6 +77,9 @@ jobs:
       - name: OO ratchet (main — post-merge tripwire)
         if: github.event_name == 'push'
         run: |
-          make check-oo OO_BASE="--base-ref HEAD~1 --require-base --allow-no-improvement"
-          make check-coupling COUPLING_BASE="--base-ref HEAD~1 --require-base"
-          make check-suppressions SUPPRESSION_BASE="--base-ref HEAD~1 --require-base"
+          make check-oo OO_BASE="--base-ref HEAD~1 --require-base --allow-no-improvement --tripwire"
+          make check-coupling COUPLING_BASE="--base-ref HEAD~1 --require-base --tripwire"
+          make check-suppressions SUPPRESSION_BASE="--base-ref HEAD~1 --require-base --tripwire"
+          make check-layers LAYERS_BASE="--base-ref HEAD~1 --require-base --tripwire"
+          make check-design DESIGN_BASE="--base-ref HEAD~1"
+          make check-goal GOAL_BASE="--base-ref HEAD~1"
