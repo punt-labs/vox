@@ -105,13 +105,16 @@ def test_automatic_files_name_no_model_checking() -> None:
         assert token not in hooks, f"a hook in {SETTINGS_FILE} mentions {token}"
 
 
-def test_scripts_tools_and_tests_never_run_probcli() -> None:
+def test_scripts_tools_and_tests_never_run_model_checking() -> None:
     for directory in CALLED_DIRECTORIES:
         for path in files_under(directory):
             if path.suffix not in CALLED_SUFFIXES or path.resolve() == THIS_FILE:
                 continue
             text = path.read_text(errors="replace").lower()
-            assert "probcli" not in text, f"{path.relative_to(ROOT)} mentions probcli"
+            for token in MODEL_CHECK_TOKENS:
+                assert token not in text, (
+                    f"{path.relative_to(ROOT)} mentions {token}"
+                )
 
 
 def test_model_checking_stays_available_on_demand() -> None:
