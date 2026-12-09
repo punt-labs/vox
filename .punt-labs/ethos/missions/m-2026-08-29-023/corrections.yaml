@@ -1,3 +1,17 @@
-entries: []
+entries:
+    - correction:
+        author: claude
+        claim: no branch or commit from its work exists; the worker's work was not produced; no work product is claimed
+        corrected: 'The mission''s deliverable exists on main, merged in PR 481 (commit 624a8c15): run_barge_in.py, barge_in.py, barge_in_verdict.py with their tests, three barge-in traces dated 2026-08-29 (22:54, 22:59 and 23:08 UTC, after the mission was created at 22:11 UTC), three verdict files, and the REPORT.md criterion-2 adjudication. What is true of the worker is only that it never submitted a result artifact. The leader checked branch names and commit messages, did not list the spike directory, and wrote a false statement. The failed status records the missing result, not missing work.'
+        evidence:
+            - name: git ls-tree -r origin/main spikes/vox-bst7-el-convai lists run_barge_in.py, barge_in_verdict.py, three trace_barge_in files and three verdict_barge_in files
+              status: pass
+            - name: git log origin/main -- spikes/vox-bst7-el-convai shows one commit, 624a8c15 (PR 481)
+              status: pass
+        kind: fabrication
+        mission: m-2026-08-29-023
+        round: 1
+      created_at: "2026-12-09T18:40:02Z"
+      id: 364ba08efd34aa6a71f1be53b2a46bb5
 mission: m-2026-08-29-023
 version: 1
