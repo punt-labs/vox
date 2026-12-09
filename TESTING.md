@@ -316,7 +316,9 @@ The layer map in `pyproject.toml` separates entry wiring, concrete adapters,
 application orchestration and domain models. `make check-layers` fails on a
 forbidden import that is not in `.punt-labs/oo-ratchet/layers-baseline.json`
 and on a baseline entry that no longer violates, so the debt only shrinks.
-`make check-design` compares against `origin/main` (`DESIGN_BASE` overrides it)
+`make check-design` compares against the merge-base of `origin/main` and `HEAD`
+(the fork point, not the tip of main, so upstream fixes made after the branch
+forked are not attributed to it; `DESIGN_BASE` overrides it)
 and fails when a change adds a gate-capable finding; `DESIGN_VERB=diff` only
 reports. `DESIGN_BASE` and the other `*_BASE` variables hold whole option
 strings, for example `DESIGN_BASE="--base-ref origin/other"`. `make check-goal`

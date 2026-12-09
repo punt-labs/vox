@@ -94,11 +94,16 @@ OO_BASE ?=
 COUPLING_BASE ?=
 SUPPRESSION_BASE ?=
 LAYERS_BASE ?=
-DESIGN_BASE ?= --base-ref origin/main
+# Local default is the fork point with origin/main, not the tip of main: a design
+# finding that main fixed after the branch forked must not be attributed to the
+# branch. This matches PR CI, which passes the merge-base explicitly.
+MAIN_MERGE_BASE = $(shell git merge-base origin/main HEAD 2>/dev/null)
+MAIN_BASE_FLAG = $(if $(MAIN_MERGE_BASE),--base-ref $(MAIN_MERGE_BASE),$(error cannot resolve merge-base with origin/main; fetch origin or pass DESIGN_BASE/GOAL_BASE explicitly))
+DESIGN_BASE ?= $(MAIN_BASE_FLAG)
 # A plain assignment: an environment variable cannot weaken the gate to `diff`;
 # only a command-line `make check-design DESIGN_VERB=diff` can.
 DESIGN_VERB = check
-GOAL_BASE ?=
+GOAL_BASE ?= $(MAIN_BASE_FLAG)
 
 check: lint type docs build-api-docs test check-oo check-coupling check-suppressions check-layers check-design check-goal ## Run all quality gates
 
