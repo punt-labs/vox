@@ -38,6 +38,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   also runs `check-layers`, and the ratchet commit checks now also run when
   `pyproject.toml` changes.
 
+- The `vox` CLI, the hook command and the MCP server no longer load the daemon
+  (`punt_vox.voxd`), the provider package (`punt_vox.providers`) or a provider
+  SDK (`boto3`, `elevenlabs`, `openai`) when they start. The contracts both
+  sides use moved out of those packages: `provider_credentials` and
+  `provider_credential_requirements`, `hook_context_projection`,
+  `types_worker_deadlines` and `types_programs.mpv_version`. Vox modules loaded
+  by importing the entry point in a fresh interpreter, before and after:
+  `punt_vox.hook_cli` 72 to 71, `punt_vox.__main__` 225 to 221,
+  `punt_vox.server` 105 and `punt_vox.client` 34 unchanged. The subprocess
+  test `tests/test_client_import_weight.py` fails if any entry point loads
+  them again. (PL-1985)
+
 - Upgrade the quality-gate dev dependency to `punt-oo-ratchet==0.11.1`, which
   requires openai 3.62 or newer. Its commands are a noun-verb tree: `oo
   check|update|show|rebaseline`, `coupling check|update`, `suppressions
