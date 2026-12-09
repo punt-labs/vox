@@ -54,6 +54,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   points, and the real `vox --help`, `vox version`, `vox hook stop`, MCP server
   and teardown-budget paths, against loading the daemon, the provider package,
   `boto3`, `botocore`, `elevenlabs`, `openai`, `pydub` or `sounddevice`.
+  One exception: `vox desktop install` without `--provider`, with no ElevenLabs
+  or OpenAI key set, checks AWS credentials through `boto3` and loads it.
 
 - Upgrade the quality-gate dev dependency to `punt-oo-ratchet==0.11.1`, which
   requires openai 3.62 or newer. Its commands are a noun-verb tree: `oo

@@ -66,7 +66,9 @@ assert TeardownBudget.seconds() > 0
 }
 
 
-def _loaded_modules(body: str, home: Path) -> frozenset[str]:
+def _loaded_modules(
+    body: str, home: Path, extra_env: dict[str, str] | None = None
+) -> frozenset[str]:
     """Run *body* in a fresh interpreter; return every module it loaded."""
     result = subprocess.run(
         [sys.executable, "-I", "-c", _PROBE.format(body=body, src=str(SRC))],
@@ -75,7 +77,12 @@ def _loaded_modules(body: str, home: Path) -> frozenset[str]:
         check=False,
         timeout=60,
         cwd=home,
-        env={"HOME": str(home), "PATH": "/usr/bin:/bin", "PYTHONPATH": str(SRC)},
+        env={
+            "HOME": str(home),
+            "PATH": "/usr/bin:/bin",
+            "PYTHONPATH": str(SRC),
+            **(extra_env or {}),
+        },
     )
     assert result.returncode == 0, f"probe failed:\n{body}\n{result.stderr}"
     return frozenset(result.stdout.split())
@@ -104,3 +111,24 @@ def test_client_path_loads_no_daemon_or_sdk(name: str, tmp_path: Path) -> None:
     loaded = _loaded_modules(RUNTIME_PROBES[name], tmp_path)
     leaked = _leaks(loaded)
     assert not leaked, f"running {name!r} loaded: {leaked[:8]}"
+
+
+def test_provider_credential_proposal_with_an_elevenlabs_key_set(
+    tmp_path: Path,
+) -> None:
+    """Proposing a provider with an ElevenLabs key set loads no provider SDK.
+
+    With no ElevenLabs or OpenAI key, ``preferred()`` checks AWS credentials
+    through boto3, which loads it, by design; this test covers the path that
+    must stay light, where a key answers before the AWS check runs.
+    """
+    loaded = _loaded_modules(
+        """
+from punt_vox.provider_credentials import ProviderCredentials
+assert ProviderCredentials().preferred() == "elevenlabs"
+""",
+        tmp_path,
+        {"ELEVENLABS_API_KEY": "dummy"},
+    )
+    leaked = _leaks(loaded)
+    assert not leaked, f"proposing a provider loaded: {leaked[:8]}"
