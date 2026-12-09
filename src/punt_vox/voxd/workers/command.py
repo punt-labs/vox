@@ -9,8 +9,8 @@ from pathlib import Path
 from typing import Self, final
 
 from punt_vox.process_env import ProcessEnv
+from punt_vox.types_worker_deadlines import WorkerDeadlines
 from punt_vox.voxd.workers.startup_probes import StartupProbes
-from punt_vox.voxd.workers.types import WorkerDeadlines
 
 __all__ = ["WorkerCommand"]
 
