@@ -23,12 +23,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The layers, design and goal checks gate every change, as the oo-ratchet guide
+  sets out. `make check-layers` fails on a forbidden import missing from the new
+  `.punt-labs/oo-ratchet/layers-baseline.json`, which records the 120 that exist
+  today and may only shrink. `make check-design` replaces the report-only
+  `make design-shadow` and fails when a change adds a gate-capable design
+  finding. `make check-goal` fails when an enforced check is over its `allow`
+  (design-advisory only reports), and warns when a change raised one. All three run in `make check`, in the PR job against
+  the merge base and after a merge on `main`, where the oo, coupling,
+  suppressions and layers checks now also pass `--tripwire`. The goal
+  allowances were 0 for every check and could never be met; each is now the
+  measured count (layers 120, design 75, design-advisory 162, oo 5, coupling
+  128, suppressions 170) and is lowered as gaps are removed. The commit hook
+  also runs `check-layers`, and the ratchet commit checks now also run when
+  `pyproject.toml` changes.
+
 - Upgrade the quality-gate dev dependency to `punt-oo-ratchet==0.11.1`, which
   requires openai 3.62 or newer. Its commands are a noun-verb tree: `oo
   check|update|show|rebaseline`, `coupling check|update`, `suppressions
   check|update` and `design diff|list`. The Makefile targets (`check-oo`,
-  `update-oo`, `check-coupling`, `check-suppressions`, `design-shadow`,
-  `report`) keep their names and call the new spellings. The gates exit 2
+  `update-oo`, `check-coupling`, `check-suppressions`, `report`) keep their names and call the new spellings. The gates exit 2
   when they cannot read all of their input (an unparseable or unreadable
   module, an unlistable directory) instead of scoring what they could read,
   `oo rebaseline` requires `--reason`, and a baseline is written atomically

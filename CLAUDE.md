@@ -141,7 +141,7 @@ See `docs/architecture.tex` for the full system description.
 Workflow:
 
 1. Write code that improves OO quality on the files you touch.
-2. The commit hook runs the existing `.githooks/pre-commit` gates plus the Ethos commit-stage checks: staged Ruff check/format-check and shellcheck, and the OO/coupling/suppression ratchets when their file scopes match. If a check fails, fix it.
+2. The commit hook runs the existing `.githooks/pre-commit` gates plus the Ethos commit-stage checks: staged Ruff check/format-check and shellcheck, and the OO/coupling/suppression/layers ratchets when their file scopes match. If a check fails, fix it.
 3. After all checks pass, run `make update-oo` to write the new baseline.
 4. Stage `.punt-labs/oo-ratchet/oo-baseline.json` and `.punt-labs/oo-ratchet/oo-audit.jsonl` with your commit — they are committed files.
 5. Run full `make check` at handoff or before opening a PR, not before every commit. Edit-stage Ruff and shellcheck feedback is advisory (DES-085).
@@ -156,6 +156,9 @@ Bootstrap (first time only): run `make update-oo` to create the initial baseline
   coverage, terminal/XML/HTML/JSON reports (see `TESTING.md` coverage policy).
 - `make check-coupling` — coupling/cohesion analysis; in the `make check` chain and enforced in CI (merge-base scoped via `COUPLING_BASE`, fail-closed).
 - `make check-suppressions` — lint/type suppression (`# noqa`, `# type: ignore`) count ratchet; in the `make check` chain and enforced in CI.
+- `make check-layers` — layers ratchet: the forbidden imports recorded in `.punt-labs/oo-ratchet/layers-baseline.json` may only shrink; in the `make check` chain and enforced in CI (merge-base scoped via `LAYERS_BASE`). After removing a forbidden import, `make update-layers` drops it from the baseline; stage `layers-baseline.json` and `layers-audit.jsonl` with the code.
+- `make check-design` — design gate: a change may not add a gate-capable finding (`DESIGN_VERB=diff` only reports); in the `make check` chain and enforced in CI. `DESIGN_BASE` and every other `*_BASE` variable takes whole options, for example `DESIGN_BASE="--base-ref origin/other"`.
+- `make check-goal` — goal targets in `[tool.oo-ratchet.goal.*]`: each enforced check at or under its `allow` (design-advisory only reports); lower an `allow` by hand in the commit that removes gaps, and lower its ceiling in `tests/test_ratchet_workflow.py` with it. An audited exception (`rebaseline`, `relax`) that adds a gap raises the matching `allow` and ceiling in the same commit, which is a visible edit to a test. `GOAL_BASE="--base-ref REF"` makes the tool print a warning when a change raised an allowance; the tool does not turn it into a failure.
 
 ## Development Loop
 
@@ -197,7 +200,7 @@ Counts are collected test cases as of this revision: 9,163 default / 9,559
 collected across all markers. `slow` is cross-cutting, not a separate
 numbered layer.
 
-Ratchet gates (`make check-oo check-coupling check-suppressions`) and static
+Ratchet gates (`make check-oo check-coupling check-suppressions check-layers check-design check-goal`) and static
 shell checks (`make lint`) also run in CI, but are not pytest tiers.
 
 Tests mirror source: one `test_*.py` per module plus `conftest.py` for shared fixtures. See [TESTING.md](TESTING.md) for the full testing philosophy and architecture.

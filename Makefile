@@ -1,4 +1,4 @@
-.PHONY: help test test-e2e test-call-e2e verify-call lint type docs check check-oo update-oo check-coupling update-coupling check-suppressions update-suppressions check-comments check-docstrings build-api-docs report format build install clean depot metrics coverage coverage-compare prfaq clean-tex zspec zspec-test
+.PHONY: help test test-e2e test-call-e2e verify-call lint type docs check check-oo update-oo check-coupling update-coupling check-suppressions update-suppressions check-layers update-layers check-design check-goal check-comments check-docstrings build-api-docs report format build install clean depot metrics coverage coverage-compare prfaq clean-tex zspec zspec-test
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -93,14 +93,14 @@ docs: ## Lint markdown files (matches CI docs job)
 OO_BASE ?=
 COUPLING_BASE ?=
 SUPPRESSION_BASE ?=
-DESIGN_BASE ?= origin/main
+LAYERS_BASE ?=
+DESIGN_BASE ?= --base-ref origin/main
+# A plain assignment: an environment variable cannot weaken the gate to `diff`;
+# only a command-line `make check-design DESIGN_VERB=diff` can.
+DESIGN_VERB = check
+GOAL_BASE ?=
 
-.PHONY: design-shadow
-
-design-shadow: ## Report advisory design changes; never part of check
-	uv run oo-ratchet design diff src/punt_vox --base-ref "$(DESIGN_BASE)"
-
-check: lint type docs build-api-docs test check-oo check-coupling check-suppressions ## Run all quality gates
+check: lint type docs build-api-docs test check-oo check-coupling check-suppressions check-layers check-design check-goal ## Run all quality gates
 
 .PHONY: handoff-runtime handoff-runtime-npm-cache
 handoff-runtime: ## Install the pinned offline runtime for Ethos handoff checks
@@ -126,6 +126,18 @@ check-suppressions: ## Suppression ratchet — base-commit scoped, count must no
 
 update-suppressions: ## Update suppression baseline
 	uv run oo-ratchet suppressions update src/punt_vox/
+
+check-layers: ## Layers ratchet — forbidden imports may only shrink (merge-base scoped via LAYERS_BASE)
+	uv run oo-ratchet layers check src/punt_vox/ $(LAYERS_BASE)
+
+update-layers: ## Update the layers baseline after removing a forbidden import (stage .punt-labs/oo-ratchet/layers-baseline.json and .punt-labs/oo-ratchet/layers-audit.jsonl)
+	uv run oo-ratchet layers update src/punt_vox/
+
+check-design: ## Design gate — a change may not add a gate-capable finding (DESIGN_VERB=diff only reports)
+	uv run oo-ratchet design $(DESIGN_VERB) src/punt_vox/ $(DESIGN_BASE)
+
+check-goal: ## Goal targets — each check at or under its allowance; warns when a change loosened one
+	uv run oo-ratchet goal show src/punt_vox/ $(GOAL_BASE)
 
 report: ## Full diagnostics (OO score + all checks, no fail-fast)
 	-uv run oo-ratchet oo show src/punt_vox/ --per-file

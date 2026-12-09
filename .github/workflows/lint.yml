@@ -14,8 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      # fetch-depth: 0 is load-bearing for the ratchets: the OO, coupling, and
-      # suppression checks all resolve a merge-base and read the base-commit
+      # fetch-depth: 0 is load-bearing for the ratchets: the OO, coupling,
+      # suppression, layers, design and goal checks all resolve a merge-base and read the base-commit
       # baseline blob; a shallow clone has neither the base commit nor HEAD~1.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,7 +38,7 @@ jobs:
       # a regression is still rejected and baseline completeness/lock-in still
       # enforced. This is safe even though github.head_ref is attacker-controlled
       # on fork PRs: the flag removes only the must-improve nicety, and
-      # check-coupling / check-suppressions (regression-only gates) run
+      # check-coupling / check-suppressions / check-layers (regression-only gates) run
       # unconditionally below, so a fork PR named release/* gains nothing
       # exploitable. head_ref reaches the shell via the HEAD_REF env var and is
       # matched with `case`, never interpolated into the command, to avoid
@@ -62,20 +62,9 @@ jobs:
           make check-oo OO_BASE="${OO_ARGS}"
           make check-coupling COUPLING_BASE="--base-ref ${BASE} --require-base"
           make check-suppressions SUPPRESSION_BASE="--base-ref ${BASE} --require-base"
-      # Advisory only: show the verdict (or input error) in the PR summary,
-      # even after a gate fails, without letting a reporting failure gate CI.
-      - name: Design ratchet (shadow, report only)
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        continue-on-error: true
-        env:
-          DESIGN_BASE: origin/${{ github.base_ref }}
-        run: |
-          {
-            echo '### Design ratchet (shadow, report only)'
-            echo '```text'
-            make design-shadow 2>&1 || true
-            echo '```'
-          } | tee -a "${GITHUB_STEP_SUMMARY}"
+          make check-layers LAYERS_BASE="--base-ref ${BASE} --require-base"
+          make check-design DESIGN_BASE="--base-ref ${BASE}"
+          make check-goal GOAL_BASE="--base-ref ${BASE}"
       # OO ratchet on main after a merge: HEAD~1 is the squash's merge-base, so
       # the ratchet re-runs on merged reality — the tripwire that catches a red
       # main from a bad squash or a direct push (S1 push:[main] + §5 runbook).
@@ -83,11 +72,14 @@ jobs:
       # so re-requiring it here would turn main red after every metric-neutral
       # squash — most visibly a release commit that changes only __version__.
       # --allow-no-improvement waives only the must-improve gate; regressions,
-      # baseline lock-in, and completeness stay enforced. check-coupling and
-      # check-suppressions are regression-only by construction.
+      # baseline lock-in, and completeness stay enforced. check-coupling,
+      # check-suppressions and check-layers are regression-only by construction.
       - name: OO ratchet (main — post-merge tripwire)
         if: github.event_name == 'push'
         run: |
-          make check-oo OO_BASE="--base-ref HEAD~1 --require-base --allow-no-improvement"
-          make check-coupling COUPLING_BASE="--base-ref HEAD~1 --require-base"
-          make check-suppressions SUPPRESSION_BASE="--base-ref HEAD~1 --require-base"
+          make check-oo OO_BASE="--base-ref HEAD~1 --require-base --allow-no-improvement --tripwire"
+          make check-coupling COUPLING_BASE="--base-ref HEAD~1 --require-base --tripwire"
+          make check-suppressions SUPPRESSION_BASE="--base-ref HEAD~1 --require-base --tripwire"
+          make check-layers LAYERS_BASE="--base-ref HEAD~1 --require-base --tripwire"
+          make check-design DESIGN_BASE="--base-ref HEAD~1"
+          make check-goal GOAL_BASE="--base-ref HEAD~1"

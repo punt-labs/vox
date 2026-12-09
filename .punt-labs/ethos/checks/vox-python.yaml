@@ -45,23 +45,30 @@ checks:
     timeout: 120s
   - name: oo-commit
     stage: commit
-    files: ["**/*.py", .punt-labs/oo-ratchet/oo-baseline.json]
+    files: ["**/*.py", pyproject.toml, .punt-labs/oo-ratchet/oo-baseline.json]
     adapter: make
     target: check-oo
     on_fail: block
     timeout: 120s
   - name: coupling-commit
     stage: commit
-    files: ["**/*.py", .punt-labs/oo-ratchet/coupling-baseline.json]
+    files: ["**/*.py", pyproject.toml, .punt-labs/oo-ratchet/coupling-baseline.json]
     adapter: make
     target: check-coupling
     on_fail: block
     timeout: 120s
   - name: suppressions-commit
     stage: commit
-    files: ["**/*.py", .punt-labs/oo-ratchet/suppression-baseline.json]
+    files: ["**/*.py", pyproject.toml, .punt-labs/oo-ratchet/suppression-baseline.json]
     adapter: make
     target: check-suppressions
+    on_fail: block
+    timeout: 120s
+  - name: layers-commit
+    stage: commit
+    files: ["**/*.py", pyproject.toml, .punt-labs/oo-ratchet/layers-baseline.json]
+    adapter: make
+    target: check-layers
     on_fail: block
     timeout: 120s
   - name: full-gate
