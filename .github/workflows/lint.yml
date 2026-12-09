@@ -38,7 +38,7 @@ jobs:
       # a regression is still rejected and baseline completeness/lock-in still
       # enforced. This is safe even though github.head_ref is attacker-controlled
       # on fork PRs: the flag removes only the must-improve nicety, and
-      # check-coupling / check-suppressions (regression-only gates) run
+      # check-coupling / check-suppressions / check-layers (regression-only gates) run
       # unconditionally below, so a fork PR named release/* gains nothing
       # exploitable. head_ref reaches the shell via the HEAD_REF env var and is
       # matched with `case`, never interpolated into the command, to avoid
@@ -72,8 +72,8 @@ jobs:
       # so re-requiring it here would turn main red after every metric-neutral
       # squash — most visibly a release commit that changes only __version__.
       # --allow-no-improvement waives only the must-improve gate; regressions,
-      # baseline lock-in, and completeness stay enforced. check-coupling and
-      # check-suppressions are regression-only by construction.
+      # baseline lock-in, and completeness stay enforced. check-coupling,
+      # check-suppressions and check-layers are regression-only by construction.
       - name: OO ratchet (main — post-merge tripwire)
         if: github.event_name == 'push'
         run: |

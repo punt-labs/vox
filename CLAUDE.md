@@ -158,7 +158,7 @@ Bootstrap (first time only): run `make update-oo` to create the initial baseline
 - `make check-suppressions` — lint/type suppression (`# noqa`, `# type: ignore`) count ratchet; in the `make check` chain and enforced in CI.
 - `make check-layers` — layers ratchet: the forbidden imports recorded in `.punt-labs/oo-ratchet/layers-baseline.json` may only shrink; in the `make check` chain and enforced in CI (merge-base scoped via `LAYERS_BASE`). After removing a forbidden import, `make update-layers` drops it from the baseline; stage `layers-baseline.json` and `layers-audit.jsonl` with the code.
 - `make check-design` — design gate: a change may not add a gate-capable finding (`DESIGN_VERB=diff` only reports); in the `make check` chain and enforced in CI.
-- `make check-goal` — goal targets in `[tool.oo-ratchet.goal.*]`: each check at or under its `allow`, which only goes down (lower it in the commit that removes gaps); `GOAL_BASE` makes it warn when a change raised one.
+- `make check-goal` — goal targets in `[tool.oo-ratchet.goal.*]`: each enforced check at or under its `allow` (design-advisory only reports); lower an `allow` by hand in the commit that removes gaps; `GOAL_BASE` makes it print a warning when a change raised one, which the tool does not turn into a failure.
 
 ## Development Loop
 

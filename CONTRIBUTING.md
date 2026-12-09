@@ -55,7 +55,7 @@ Default test tier:
 make test
 ```
 
-OO, coupling, and suppression ratchets:
+OO, coupling, suppression, layers and design ratchets, and the goal check:
 
 ```bash
 make check-oo
@@ -67,6 +67,18 @@ make check-coupling
 
 ```bash
 make check-suppressions
+```
+
+```bash
+make check-layers
+```
+
+```bash
+make check-design
+```
+
+```bash
+make check-goal
 ```
 
 CI measures all credential-free tiers, including slow, subprocess, and installed

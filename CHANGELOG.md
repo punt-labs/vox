@@ -28,14 +28,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `.punt-labs/oo-ratchet/layers-baseline.json`, which records the 120 that exist
   today and may only shrink. `make check-design` replaces the report-only
   `make design-shadow` and fails when a change adds a gate-capable design
-  finding. `make check-goal` fails when a check is over its `allow`, and warns
-  when a change raised one. All three run in `make check`, in the PR job against
+  finding. `make check-goal` fails when an enforced check is over its `allow`
+  (design-advisory only reports), and warns when a change raised one. All three run in `make check`, in the PR job against
   the merge base and after a merge on `main`, where the oo, coupling,
   suppressions and layers checks now also pass `--tripwire`. The goal
   allowances were 0 for every check and could never be met; each is now the
   measured count (layers 120, design 75, design-advisory 162, oo 5, coupling
-  128, suppressions 170) and only goes down. The commit hook also runs
-  `check-layers`.
+  128, suppressions 170) and is lowered as gaps are removed. The commit hook
+  also runs `check-layers`, and the ratchet commit checks now also run when
+  `pyproject.toml` changes.
 
 - Upgrade the quality-gate dev dependency to `punt-oo-ratchet==0.11.1`, which
   requires openai 3.62 or newer. Its commands are a noun-verb tree: `oo

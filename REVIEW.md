@@ -39,7 +39,8 @@ against the product.
 ## Out of scope
 
 - Anything CI enforces: ruff format and lint, mypy and pyright strict,
-  shellcheck, markdownlint, and the OO, coupling and suppression ratchets.
+  shellcheck, markdownlint, and the OO, coupling, suppression, layers and
+  design ratchets and the goal check.
 - Lines the pull request did not change.
 - Hypothetical environments: exotic environment variables, control bytes in
   paths, tests run as root, platforms other than macOS and Ubuntu 24.04.

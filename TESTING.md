@@ -318,9 +318,11 @@ forbidden import that is not in `.punt-labs/oo-ratchet/layers-baseline.json`
 and on a baseline entry that no longer violates, so the debt only shrinks.
 `make check-design` compares against `origin/main` (`DESIGN_BASE` overrides it)
 and fails when a change adds a gate-capable finding; `DESIGN_VERB=diff` only
-reports. `make check-goal` fails when a check's gap count is over its `allow`
-in `[tool.oo-ratchet.goal.*]`; with `GOAL_BASE` it also warns when a change
-raised an allowance.
+reports. `DESIGN_BASE` and the other `*_BASE` variables hold whole option
+strings, for example `DESIGN_BASE="--base-ref origin/other"`. `make check-goal`
+fails when an enforced check's gap count is over its `allow` in
+`[tool.oo-ratchet.goal.*]` (design-advisory only reports); with `GOAL_BASE` it
+also prints a warning when a change raised an allowance, which does not fail.
 
 The dev dependency `punt-oo-ratchet==0.11.1` supplies all six gates through
 `oo-ratchet {oo,coupling,suppressions,layers,design,goal}`. Their implementation
