@@ -112,9 +112,7 @@ def test_scripts_tools_and_tests_never_run_model_checking() -> None:
                 continue
             text = path.read_text(errors="replace").lower()
             for token in MODEL_CHECK_TOKENS:
-                assert token not in text, (
-                    f"{path.relative_to(ROOT)} mentions {token}"
-                )
+                assert token not in text, f"{path.relative_to(ROOT)} mentions {token}"
 
 
 def test_model_checking_stays_available_on_demand() -> None:
