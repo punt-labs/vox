@@ -7,7 +7,7 @@ caller's environment and loaded at daemon startup before any provider is
 instantiated. Both sides read it through :func:`parse_keys_env`.
 
 The set of variable names ``vox daemon install`` snapshots into ``keys.env``
-comes from :data:`punt_vox.providers.credentials.PROVIDER_KEY_NAMES`, which
+comes from :data:`punt_vox.provider_credentials.PROVIDER_KEY_NAMES`, which
 in turn is derived from the same :class:`ProviderCredentials` dispatch that
 answers the readiness gate. One source of truth, so the write side cannot
 save a variable the gate does not read (or omit one it does).
@@ -15,7 +15,7 @@ save a variable the gate does not read (or omit one it does).
 
 from __future__ import annotations
 
-from punt_vox.providers.credentials import (
+from punt_vox.provider_credentials import (
     PROVIDER_KEY_NAMES,
     SEARCH_KEY_NAME,
     ProviderCredentials,

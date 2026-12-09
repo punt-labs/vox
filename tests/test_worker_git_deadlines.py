@@ -18,13 +18,13 @@ from test_workers import FakeWorkerProvider, _registry
 
 from punt_vox.config import ConfigStore
 from punt_vox.daemon_control import DaemonControl
+from punt_vox.types_worker_deadlines import WorkerDeadlines
 from punt_vox.voxd.workers.actor import WorkerActor
 from punt_vox.voxd.workers.contracts import HarnessProfile, WorkerLaunch
 from punt_vox.voxd.workers.git_failure import DiscardError
 from punt_vox.voxd.workers.model import WorkerRecord
 from punt_vox.voxd.workers.policy import WorkerRepoPolicy
 from punt_vox.voxd.workers.registry import WorkerRegistry
-from punt_vox.voxd.workers.types import WorkerDeadlines
 from punt_vox.voxd.workers.worktrees import WorkerWorktrees
 from punt_vox.worker_client import WorkerClient
 

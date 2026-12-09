@@ -62,9 +62,14 @@ jobs:
           make check-oo OO_BASE="${OO_ARGS}"
           make check-coupling COUPLING_BASE="--base-ref ${BASE} --require-base"
           make check-suppressions SUPPRESSION_BASE="--base-ref ${BASE} --require-base"
-          make check-layers LAYERS_BASE="--base-ref ${BASE} --require-base"
+          make check-layers LAYERS_BASE="--base-ref ${BASE} --require-base --allow-config-change"
           make check-design DESIGN_BASE="--base-ref ${BASE}"
           make check-goal GOAL_BASE="--base-ref ${BASE}"
+      # --allow-config-change on the two check-layers lines is TEMPORARY, for the one
+      # change that renamed the baselined edge hook_context_projection -> json when
+      # the module moved out of voxd: the merge-base check counts a rename as
+      # growth. The flag also admits new IO edges, so the next change removes it
+      # from both lines and from tests/test_ratchet_workflow.py.
       # OO ratchet on main after a merge: HEAD~1 is the squash's merge-base, so
       # the ratchet re-runs on merged reality — the tripwire that catches a red
       # main from a bad squash or a direct push (S1 push:[main] + §5 runbook).
@@ -80,6 +85,6 @@ jobs:
           make check-oo OO_BASE="--base-ref HEAD~1 --require-base --allow-no-improvement --tripwire"
           make check-coupling COUPLING_BASE="--base-ref HEAD~1 --require-base --tripwire"
           make check-suppressions SUPPRESSION_BASE="--base-ref HEAD~1 --require-base --tripwire"
-          make check-layers LAYERS_BASE="--base-ref HEAD~1 --require-base --tripwire"
+          make check-layers LAYERS_BASE="--base-ref HEAD~1 --require-base --tripwire --allow-config-change"
           make check-design DESIGN_BASE="--base-ref HEAD~1"
           make check-goal GOAL_BASE="--base-ref HEAD~1"

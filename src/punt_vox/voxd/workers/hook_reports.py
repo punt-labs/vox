@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import OrderedDict
 from typing import TYPE_CHECKING, Self, cast, final
 
-from punt_vox.voxd.hook_context_projection import HookText
+from punt_vox.hook_context_projection import HookText
 from punt_vox.voxd.hook_gaps import HookGaps
 from punt_vox.voxd.voice_call.progress_types import WorkerProgress
 

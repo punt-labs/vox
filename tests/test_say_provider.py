@@ -478,4 +478,4 @@ class TestSayProviderInferLanguage:
 # which is deleted (design §3.3): the daemon never invents a provider,
 # state names it. Preference (the ``vox enable`` proposal) is answered
 # by :meth:`ProviderCredentials.preferred`, covered by
-# tests/test_credentials.py.
+# tests/test_provider_credentials.py.

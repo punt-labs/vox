@@ -14,12 +14,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Final, final
 from uuid import UUID
 
+from punt_vox.types_worker_deadlines import WorkerDeadlines
 from punt_vox.voxd.workers.git_failure import (
     DiscardError,
     GitFailure,
     WorktreeInUseError,
 )
-from punt_vox.voxd.workers.types import WorkerDeadlines
 
 if TYPE_CHECKING:
     from punt_vox.voxd.workers.model import WorkerRecord

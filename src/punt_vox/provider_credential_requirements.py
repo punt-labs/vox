@@ -1,8 +1,8 @@
 """Per-provider "is this credential present here" checks.
 
-The three concrete :class:`~punt_vox.providers.credentials.CredentialRequirement`
+The three concrete :class:`~punt_vox.provider_credentials.CredentialRequirement`
 implementations live here so the interface and its facade (in
-:mod:`~punt_vox.providers.credentials`) stay under the PY-OO-2 module-class
+:mod:`~punt_vox.provider_credentials`) stay under the PY-OO-2 module-class
 limit. Each requirement answers cheaply, never raises, and returns a
 prefix-free message when unmet -- the message crosses the wire, and an
 absolute path in the message would defeat what :class:`SafeFault` exists

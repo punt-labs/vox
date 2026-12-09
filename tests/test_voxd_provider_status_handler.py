@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Self, cast, final
 
-from punt_vox.providers.credentials import ProviderCredentials
+from punt_vox.provider_credentials import ProviderCredentials
 from punt_vox.providers.live_check import LiveCheck
 from punt_vox.types import HealthCheck
 from punt_vox.voxd.provider_status_handler import ProviderStatusHandler

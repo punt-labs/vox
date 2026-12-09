@@ -1,6 +1,6 @@
 """Ordered unresolved tool failures."""
 
-from punt_vox.voxd.hook_context_projection import ToolUpdate
+from punt_vox.hook_context_projection import ToolUpdate
 from punt_vox.voxd.hook_failures import HookFailures
 
 

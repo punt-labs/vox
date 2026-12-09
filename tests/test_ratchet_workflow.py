@@ -30,13 +30,17 @@ GOAL_CHECKS = ("layers", "design", "oo", "coupling", "suppressions")
 # a test. Lower an allow in pyproject.toml and lower its ceiling here with it;
 # raise one only for an audited exception, in the same commit as the exception.
 ALLOWANCE_CEILING = {
-    "layers": 120,
+    "layers": 116,
     "design": 75,
     "design-advisory": 162,
     "oo": 5,
-    "coupling": 128,
+    "coupling": 127,
     "suppressions": 170,
 }
+# Temporary: the one change that renamed a baselined edge needs this flag on the
+# CI layers lines. It also admits new IO edges, so the next change removes it,
+# and this constant with it.
+LAYERS_CONFIG_CHANGE = " --allow-config-change"
 # Anything that would let a failing gate leave its step green.
 NEUTRALISERS = ("||", "true", "continue-on-error", "DESIGN_VERB")
 
@@ -135,11 +139,14 @@ def test_pull_request_step_compares_every_gate_with_the_merge_base() -> None:
     for gate, base_variable in (
         ("check-coupling", "COUPLING_BASE"),
         ("check-suppressions", "SUPPRESSION_BASE"),
-        ("check-layers", "LAYERS_BASE"),
     ):
         assert make_lines(step, gate) == [
             f'make {gate} {base_variable}="--base-ref ${{BASE}} --require-base"'
         ]
+    layers_base = f"--base-ref ${{BASE}} --require-base{LAYERS_CONFIG_CHANGE}"
+    assert make_lines(step, "check-layers") == [
+        f'make check-layers LAYERS_BASE="{layers_base}"'
+    ]
     assert make_lines(step, "check-design") == [
         'make check-design DESIGN_BASE="--base-ref ${BASE}"'
     ]
@@ -164,6 +171,8 @@ def test_main_step_runs_every_gate_against_the_previous_commit() -> None:
         assert line.startswith(f'make {gate} {base_variable}="--base-ref HEAD~1 ')
         assert "--require-base" in line
         assert "--tripwire" in line
+    (layers_line,) = make_lines(step, "check-layers")
+    assert layers_line.endswith(f'{LAYERS_CONFIG_CHANGE}"')
     assert make_lines(step, "check-design") == [
         'make check-design DESIGN_BASE="--base-ref HEAD~1"'
     ]

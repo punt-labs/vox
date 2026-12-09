@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from importlib import import_module
 from typing import final
+
+from punt_vox.types_voice_call_catalog import CatalogToolNames
 
 __all__ = ["TeardownBudget"]
 
@@ -23,10 +24,5 @@ class TeardownBudget:
 
     @staticmethod
     def seconds() -> float:
-        """Return the budget for the catalog voxd registers.
-
-        The catalog module is imported here, not at the top, because loading it
-        pulls in telemetry, which the hook commands must not load.
-        """
-        catalog = import_module("punt_vox.voxd.voice_call.tool_catalog")
-        return 2 * (1 + len(catalog.ToolCatalog.TOOLS)) * 2 * 10.0 + 60.0
+        """Return the budget for the catalog voxd registers."""
+        return 2 * (1 + len(CatalogToolNames.ALL)) * 2 * 10.0 + 60.0

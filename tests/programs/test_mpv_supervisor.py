@@ -15,8 +15,9 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.types_programs.mpv_version import MPV_MIN_VERSION
 from punt_vox.types_programs.playback_fault import PlaybackFaultKind
-from punt_vox.voxd.programs.mpv import MPV_MIN_VERSION, mpv_supervisor as sup_mod
+from punt_vox.voxd.programs.mpv import mpv_supervisor as sup_mod
 from punt_vox.voxd.programs.mpv.mpv_supervisor import MpvState, MpvSupervisor
 from punt_vox.voxd.programs.mpv.orphan_reaper import (
     OrphanReaper,

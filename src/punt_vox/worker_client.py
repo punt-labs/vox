@@ -6,7 +6,7 @@ from typing import cast, final
 
 from punt_vox.client_errors import VoxdProtocolError
 from punt_vox.daemon_control import DaemonControl
-from punt_vox.voxd.workers.types import WorkerDeadlines
+from punt_vox.types_worker_deadlines import WorkerDeadlines
 
 
 @final

@@ -6,7 +6,7 @@ import os
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Final, Self, final
 
-from punt_vox.providers.credentials import ProviderCredentials
+from punt_vox.provider_credentials import ProviderCredentials
 
 if TYPE_CHECKING:
     from collections.abc import Generator

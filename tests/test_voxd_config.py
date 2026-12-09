@@ -408,6 +408,6 @@ class TestSearchKey:
         assert "EXA_API_KEY" in HEADER_CARRIED_KEY_NAMES
 
     def test_the_search_key_never_selects_a_tts_provider(self) -> None:
-        from punt_vox.providers.credentials import ProviderCredentials
+        from punt_vox.provider_credentials import ProviderCredentials
 
         assert "EXA_API_KEY" not in ProviderCredentials().header_carried_env_vars()

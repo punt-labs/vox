@@ -31,7 +31,7 @@
       "pyright_ignore": 11,
       "per_file_ignores": 5
     },
-    "src/punt_vox/providers/credential_requirements.py": {
+    "src/punt_vox/provider_credential_requirements.py": {
       "noqa": 2
     },
     "src/punt_vox/providers/elevenlabs.py": {
@@ -224,5 +224,5 @@
       "per_file_ignores": 2
     }
   },
-  "updated_at": "2026-12-08T09:52:16Z"
+  "updated_at": "2026-12-09T09:13:06Z"
 }

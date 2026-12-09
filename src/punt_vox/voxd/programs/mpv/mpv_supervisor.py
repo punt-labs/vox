@@ -14,9 +14,9 @@ attempts that never reached ``ready`` -- a cold start that never connects and a
 crash loop that never reconnects both terminate, while a crash that recovers does
 not accumulate toward the cap (I4).
 
-The minimum mpv version is pinned here: the IPC command names and the
-``end-file`` reason values are the contract this design rests on, and ``doctor``
-imports :data:`MPV_MIN_VERSION` to gate an installed mpv against it. The spawn
+The IPC command names and the ``end-file`` reason values are the contract this
+design rests on; the pinned minimum mpv version that carries them is
+:data:`punt_vox.types_programs.mpv_version.MPV_MIN_VERSION`. The spawn
 argv and socket-connect mechanics live in :class:`MpvLauncher`; this module is
 the lifecycle machine that decides *when* to launch.
 """
@@ -44,13 +44,9 @@ if TYPE_CHECKING:
     from punt_vox.voxd.programs.mpv.mpv_client import MpvClient
     from punt_vox.voxd.programs.sleeper import Sleeper
 
-__all__ = ["MPV_MIN_VERSION", "MpvState", "MpvSupervisor"]
+__all__ = ["MpvState", "MpvSupervisor"]
 
 logger = logging.getLogger(__name__)
-
-MPV_MIN_VERSION: tuple[int, int, int] = (0, 35, 0)
-"""The lowest mpv whose JSON-IPC command set and ``end-file`` reasons this
-player relies on. ``doctor`` imports this and fails a too-old mpv."""
 
 _SPAWN_BACKOFF_SECONDS = 2.0
 _MAX_RESTARTS = 3

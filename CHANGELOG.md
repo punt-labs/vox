@@ -38,6 +38,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   also runs `check-layers`, and the ratchet commit checks now also run when
   `pyproject.toml` changes.
 
+- The hook command (`punt_vox.hook_cli`) and the `vox` CLI (`punt_vox.__main__`)
+  no longer load the daemon (`punt_vox.voxd`) or the provider package
+  (`punt_vox.providers`) when they start. The contracts both sides use moved out
+  of those packages: `provider_credentials` and
+  `provider_credential_requirements`, `hook_context_projection`,
+  `types_worker_deadlines`, `types_programs.mpv_version` and
+  `types_voice_call_catalog`. `vox call teardown` priced its wait by importing
+  the daemon's tool catalog at run time, which loaded 39 daemon modules; it now
+  reads the tool names from `types_voice_call_catalog`. Vox modules loaded by
+  importing each entry point in a fresh interpreter, before and after:
+  `punt_vox.hook_cli` 72 to 71 and `punt_vox.__main__` 225 to 221;
+  `punt_vox.server` (105) and `punt_vox.client` (34) already loaded neither.
+  The subprocess test `tests/test_client_import_weight.py` fails if any of the
+  five entry points, or any of these run paths, loads the daemon, the provider
+  package, `boto3`, `botocore`, `elevenlabs`, `openai`, `pydub` or
+  `sounddevice`: `vox --help`, `vox version`, the Stop hook in voice mode and in
+  chime mode, the MCP `status` tool called in process, the teardown budget, and
+  the provider proposal with an ElevenLabs key set. One exception, by design:
+  `vox desktop install` without `--provider` checks AWS credentials through
+  `boto3` and loads it when `TTS_PROVIDER` names polly or when no ElevenLabs or
+  OpenAI key is set.
+
 - Upgrade the quality-gate dev dependency to `punt-oo-ratchet==0.11.1`, which
   requires openai 3.62 or newer. Its commands are a noun-verb tree: `oo
   check|update|show|rebaseline`, `coupling check|update`, `suppressions

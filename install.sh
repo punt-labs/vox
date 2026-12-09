@@ -144,14 +144,14 @@ fi
 #
 # Presence alone is not enough: the IPC contract (the command set, the
 # `end-file` reasons, the per-file `pause` load option) holds only at or above
-# MPV_MIN_VERSION, and `vox doctor` (doctor.py `_check_mpv_version`) fails an
+# MPV_MIN_VERSION, and `vox doctor` (`MpvCheck` in doctor_mpv.py) fails an
 # older mpv. An older distro (e.g. Ubuntu/Debian LTS) can ship mpv < 0.35, so
 # checking `command -v mpv` alone would report install success on a box that
 # then FAILS `vox doctor` with "too old" and cannot play program audio. Gate
 # the version here at the same hard tier as presence.
 #
 # CANONICAL MINIMUM: the single source of truth is MPV_MIN_VERSION in
-# src/punt_vox/voxd/programs/mpv/mpv_supervisor.py. This gate runs BEFORE the
+# src/punt_vox/types_programs/mpv_version.py. This gate runs BEFORE the
 # punt-vox package is installed (Step 4), so it cannot import that tuple; the
 # value is mirrored here by hand -- bump both together.
 MPV_MIN_VERSION="0.35.0"

@@ -29,7 +29,7 @@ Do not grade agent process rules from CLAUDE.md, AGENTS.md, WORKFLOW.md, or WORK
 """
 smart_router_extra_instructions = """
 High risk: src/punt_vox/voxd/ (audio daemon), src/punt_vox/service/ (launchd/systemd install, keys.env),
-provider auth and API-key handling (src/punt_vox/providers/credentials.py, credential_requirements.py, api_key_resolver.py, keys.py),
+provider auth and API-key handling (src/punt_vox/provider_credentials.py, provider_credential_requirements.py, api_key_resolver.py, keys.py),
 plugin/hooks/*.sh, and install.sh.
 Low risk: docs-only diffs (*.md, docs/) and test-only diffs (tests/).
 """

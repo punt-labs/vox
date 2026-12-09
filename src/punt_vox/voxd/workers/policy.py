@@ -8,8 +8,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.config import ConfigStore
+from punt_vox.types_worker_deadlines import WorkerDeadlines
 from punt_vox.voxd.workers.allowlist import RepoAllowlist
-from punt_vox.voxd.workers.types import WorkerDeadlines
 from punt_vox.voxd.workers.worktrees import WorkerWorktrees
 
 if TYPE_CHECKING:

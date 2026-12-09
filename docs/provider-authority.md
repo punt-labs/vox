@@ -300,7 +300,7 @@ The knowledge is currently in four partial copies:
 and `keys.py:20–32` (the flat union of variable names). None of them covers
 all five providers and they cannot be kept in step by hand.
 
-Consolidate into one class in a new module, `providers/credentials.py`.
+Consolidate into one class in a new module, `provider_credentials.py`.
 The per-provider requirement is *behaviour*, not a row in a table — an API key
 for two providers, an AWS credential chain for one, an executable on `PATH`
 for two — so it dispatches on the provider rather than branching on its name
@@ -529,7 +529,7 @@ inconsistency: it runs at install time, when voxd may not exist yet, and it
 reads *the daemon's own credential file* rather than its own environment. It
 is already asking the right question of the right source
 (`desktop_install.py:101–106` says so explicitly). It re-points at
-`providers/credentials.py` for the key-variable map (§3.4) and otherwise
+`provider_credentials.py` for the key-variable map (§3.4) and otherwise
 stands.
 
 A repo that still reaches synthesis with no provider — a hand-edited file, a
@@ -795,15 +795,15 @@ Inert on its own: nothing refuses that did not refuse before.
 
 | File | Change | Why |
 |------|--------|-----|
-| `src/punt_vox/providers/credentials.py` | **new** — `CredentialRequirement` protocol, its five implementations, and `ProviderCredentials` with `require` / `report` / `report_all` / `preferred`. | One home for "can this provider run here", replacing four partial copies. |
+| `src/punt_vox/provider_credentials.py`, `src/punt_vox/provider_credential_requirements.py` | **new** — `CredentialRequirement` protocol and `ProviderCredentials` in the first, the requirement implementations in the second; with `require` / `report` / `report_all` / `preferred`. | One home for "can this provider run here", replacing four partial copies. |
 | `src/punt_vox/providers/__init__.py` | `get(name: str, *, model)` — drop `None`, the `ConfigStore` read, and the auto-detect branch; call `ProviderCredentials.require` before the factory; **delete** `auto_detect`, `_resolve_choice`, `_has_aws_credentials`, `_last_logged`. | The substitution, the daemon's config read, and the duplicate probe all live here. |
 | `src/punt_vox/types_errors.py` | add `ProviderUnavailableError`, `ProviderAuthError`. | The daemon-owned failures (F2, F3). |
 | `src/punt_vox/voxd/speech_handlers.py` | require `provider` on the wire; add `_SpeechRequest.reject`; catch the typed provider errors and `VoiceNotFoundError` before the broad guard. | Removes the synthesize-path guess and stops laundering diagnosable errors. |
 | `src/punt_vox/voxd/system_handlers.py` | require `provider` on the `voices` op; delete the `auto_detect_provider` import. | Removes the roster-path guess. |
-| `src/punt_vox/voxd/synthesis.py` | delete `_PROVIDER_API_KEY_VAR`; take the key-variable map from `providers/credentials.py`. | De-duplicates the credential table. |
+| `src/punt_vox/voxd/synthesis.py` | delete `_PROVIDER_API_KEY_VAR`; take the key-variable map from `provider_credentials.py`. | De-duplicates the credential table. |
 | `src/punt_vox/providers/openai.py`, `providers/elevenlabs.py` | delete `os.environ.get("TTS_MODEL")` at `openai.py:62`, `elevenlabs.py:78`, `elevenlabs.py:138`; raise `ProviderAuthError` on a credential rejection. | The model substitution (§3.9) and F3's typed error. |
-| `src/punt_vox/keys.py` | derive `PROVIDER_KEY_NAMES` from `providers/credentials.py`; **remove** `TTS_MODEL` (`:30`). | Deletes the fourth copy of the map; the model is state, not a credential. |
-| `src/punt_vox/desktop_install.py` | use `providers/credentials.py` for the key-variable map; keep the `keys.env` read (§3.8). | Deletes the third copy. |
+| `src/punt_vox/keys.py` | derive `PROVIDER_KEY_NAMES` from `provider_credentials.py`; **remove** `TTS_MODEL` (`:30`). | Deletes the fourth copy of the map; the model is state, not a credential. |
+| `src/punt_vox/desktop_install.py` | use `provider_credentials.py` for the key-variable map; keep the `keys.env` read (§3.8). | Deletes the third copy. |
 | `src/punt_vox/resolve.py`, `tests/test_resolve.py` | Done separately: removed the unused `resolve_voice_and_language` and `_validate_and_infer` functions and their tests. The expressive-tag helpers remain, with their tests moved to `tests/test_resolve.py`. | No production callers. This cleanup does not change default voice policy (PL-782). |
 
 ### PR 3 — observability: the client can see all of it
@@ -1016,7 +1016,7 @@ stands and the design now carries it.** I recommended a sibling bead. The
 operator overruled: shipping a P1 that closes the provider substitution while
 knowingly leaving the identical substitution one field over contradicts the
 org rule that there is no such thing as an existing issue, and my own words —
-that it is a small addition once `providers/credentials.py` exists — were the
+that it is a small addition once `provider_credentials.py` exists — were the
 deciding fact.
 
 The ruling is right and I withdraw the recommendation. My split reasoning

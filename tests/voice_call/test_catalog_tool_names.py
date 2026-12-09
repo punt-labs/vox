@@ -1,0 +1,16 @@
+"""The client-side tool names stay in step with the daemon's tool catalog."""
+
+from __future__ import annotations
+
+from punt_vox.commands.voice_call_teardown import TeardownBudget
+from punt_vox.types_voice_call_catalog import CatalogToolNames
+from punt_vox.voxd.voice_call.tool_catalog import ToolCatalog
+
+
+def test_names_match_the_daemon_catalog() -> None:
+    assert tuple(tool.name for tool in ToolCatalog.TOOLS) == CatalogToolNames.ALL
+
+
+def test_teardown_budget_prices_every_catalog_tool() -> None:
+    expected = 2 * (1 + len(ToolCatalog.TOOLS)) * 2 * 10.0 + 60.0
+    assert TeardownBudget.seconds() == expected

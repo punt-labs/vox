@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Self, final
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from punt_vox.voxd.hook_context_projection import ToolUpdate
+    from punt_vox.hook_context_projection import ToolUpdate
 
 __all__ = ["ToolFlight"]
 

@@ -6,7 +6,7 @@ import logging
 
 import pytest
 
-from punt_vox.voxd.hook_context_projection import HookText
+from punt_vox.hook_context_projection import HookText
 from punt_vox.voxd.hook_prompt_text import PromptText
 
 _TERMINAL = "\n".join(f"jfreeman@keble vox % step {n}\nout {n}" for n in range(8))

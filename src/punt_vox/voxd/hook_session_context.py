@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final, Self, final
 
-from punt_vox.voxd.hook_context_projection import HOOK_TOOL_EVENTS
+from punt_vox.hook_context_projection import HOOK_TOOL_EVENTS
 from punt_vox.voxd.hook_decisions import HookDecisions
 from punt_vox.voxd.hook_exchanges import Exchange
 from punt_vox.voxd.hook_gaps import HookGaps
