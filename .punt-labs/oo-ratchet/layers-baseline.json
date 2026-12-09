@@ -39,9 +39,6 @@
     "punt_vox.cli_io",
     "punt_vox.output_formatter"
   ],
-  "punt_vox.commands.voice_call_teardown": [
-    "punt_vox.voxd.voice_call.tool_catalog"
-  ],
   "punt_vox.commands.worker": [
     "punt_vox.worker_client"
   ],
