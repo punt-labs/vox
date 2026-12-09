@@ -151,3 +151,40 @@ def test_a_host_link_inside_its_directory_is_written_through_and_kept(
 
     assert (repo / host).is_symlink()
     assert real.read_text(encoding="utf-8") == "# agents\n"
+
+
+@pytest.mark.parametrize(("scope", "host"), _HOSTS)
+@pytest.mark.parametrize("target", ["docs", "."])
+@pytest.mark.parametrize("action", ["enable", "disable"])
+def test_a_host_link_to_a_directory_is_refused_before_any_change(
+    tmp_path: Path, scope: EnablementScope, host: str, target: str, action: str
+) -> None:
+    repo = _repo(tmp_path)
+    (repo / "docs").mkdir()
+    (repo / "docs" / "keep.md").write_text("# keep\n", encoding="utf-8")
+    (repo / host).symlink_to(target)
+    before = _snapshot(tmp_path)
+
+    message = _refusal(getattr(RepoEnablement.for_repo(repo, scope=scope), action))
+
+    assert _snapshot(tmp_path) == before
+    assert "not a regular file" in message
+    assert repr(str((repo / target).resolve())) in message
+
+
+@pytest.mark.parametrize(("scope", "host"), _HOSTS)
+def test_a_dangling_chain_climbing_through_a_directory_link_is_refused(
+    tmp_path: Path, scope: EnablementScope, host: str
+) -> None:
+    repo = _repo(tmp_path)
+    (repo / "e").mkdir()
+    (repo / "d").symlink_to(Path("e") / "missing" / "..")
+    (repo / host).symlink_to(Path("d") / "new.md")
+    if scope == "local":
+        _ignore(repo, "e/new.md")
+    before = _snapshot(tmp_path)
+
+    message = _refusal(RepoEnablement.for_repo(repo, scope=scope).enable)
+
+    assert _snapshot(tmp_path) == before
+    assert "dangling link whose chain contains '..'" in message

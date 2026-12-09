@@ -94,3 +94,51 @@ def test_host_is_the_path_as_written(tmp_path: Path) -> None:
     host = tmp_path / "CLAUDE.md"
     host.symlink_to("AGENTS.md")
     assert HostLink(host).host == host
+
+
+@pytest.mark.parametrize("target", ["docs", "."])
+def test_a_link_to_a_directory_is_refused(tmp_path: Path, target: str) -> None:
+    (tmp_path / "docs").mkdir()
+    host = tmp_path / "CLAUDE.md"
+    host.symlink_to(target)
+
+    refusal = HostLink(host).refusal()
+
+    assert refusal == (
+        f"CLAUDE.md resolves to {str((tmp_path / target).resolve())!r}, "
+        "which is not a regular file; refusing to write through it"
+    )
+
+
+def test_a_host_that_is_a_directory_is_refused(tmp_path: Path) -> None:
+    host = tmp_path / "CLAUDE.md"
+    host.mkdir()
+    assert "not a regular file" in HostLink(host).refusal()
+
+
+@pytest.mark.parametrize(
+    "link_text", [Path("e") / "missing" / "..", Path("e") / "missing" / ".." / "."]
+)
+def test_a_dangling_chain_climbing_inside_a_directory_link_is_refused(
+    tmp_path: Path, link_text: Path
+) -> None:
+    (tmp_path / "e").mkdir()
+    (tmp_path / "d").symlink_to(link_text)
+    host = tmp_path / "CLAUDE.md"
+    host.symlink_to(Path("d") / "new.md")
+
+    assert HostLink(host).refusal() == (
+        "CLAUDE.md is a dangling link whose chain contains '..'; "
+        "refusing to write through it"
+    )
+
+
+def test_a_dangling_chain_through_a_plain_directory_link_is_accepted(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "e").mkdir()
+    (tmp_path / "d").symlink_to("e")
+    host = tmp_path / "CLAUDE.md"
+    host.symlink_to(Path("d") / "new.md")
+
+    assert HostLink(host).write_target() == (tmp_path / "e" / "new.md").resolve()

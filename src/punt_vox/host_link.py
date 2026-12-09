@@ -11,10 +11,9 @@ cannot make vox rewrite a file outside it -- ``CLAUDE.md -> ../victim.txt`` or
 from __future__ import annotations
 
 import errno
-from typing import TYPE_CHECKING, ClassVar, Self, final
-
-if TYPE_CHECKING:
-    from pathlib import Path
+from collections import deque
+from pathlib import Path
+from typing import ClassVar, Self, final
 
 __all__ = ["HostLink"]
 
@@ -50,10 +49,11 @@ class HostLink:
 
         Raises:
             ValueError: The host is a link whose target leaves its directory,
-                a loop, or a dangling chain whose destination cannot be known.
+                a loop, or a dangling chain whose destination cannot be known;
+                or the file it names exists and is not a regular file.
         """
         if not self._host.is_symlink():
-            return self._host
+            return self._regular(self._host)
         target = self._resolved()
         if not target.is_relative_to(self._host.parent.resolve()):
             msg = (
@@ -61,7 +61,7 @@ class HostLink:
                 "refusing to write through it"
             )
             raise ValueError(msg)
-        return target
+        return self._regular(target)
 
     def refusal(self) -> str:
         """Return why :meth:`write_target` refuses the host, or "" when it accepts."""
@@ -75,6 +75,24 @@ class HostLink:
     def _name(self) -> str:
         """Return the host's file name, control characters escaped."""
         return repr(self._host.name)[1:-1]
+
+    def _regular(self, target: Path) -> Path:
+        """Return *target* unless it exists and is not a regular file.
+
+        A directory (``CLAUDE.md -> docs``, ``CLAUDE.md -> .``) would fail only at
+        the final rename, after other files had changed and with the temp file
+        placed beside the directory -- outside the checkout for ``-> .``.
+
+        Raises:
+            ValueError: *target* exists and is not a regular file.
+        """
+        if target.exists() and not target.is_file():
+            msg = (
+                f"{self._name} resolves to {str(target)!r}, which is not a "
+                "regular file; refusing to write through it"
+            )
+            raise ValueError(msg)
+        return target
 
     def _resolved(self) -> Path:
         """Return the file the host link ends at, refusing a loop on the way.
@@ -90,23 +108,35 @@ class HostLink:
             ValueError: The link loops, cannot be resolved, or dangles past a
                 missing directory.
         """
-        loop = f"{self._name} is a symlink loop; refusing to write through it"
         try:
             return self._host.resolve(strict=True)
         except FileNotFoundError:
-            target = self._host.resolve()
+            return self._dangling(self._host.resolve())
         except RuntimeError as exc:
-            raise ValueError(loop) from exc
+            raise ValueError(self._loop) from exc
         except OSError as exc:
             if exc.errno == errno.ELOOP:
-                raise ValueError(loop) from exc
+                raise ValueError(self._loop) from exc
             msg = (
                 f"{self._name} links to a path that cannot be resolved "
                 f"({exc.strerror}); refusing to write through it"
             )
             raise ValueError(msg) from exc
+
+    @property
+    def _loop(self) -> str:
+        """Return the refusal for a link chain that never ends at a file."""
+        return f"{self._name} is a symlink loop; refusing to write through it"
+
+    def _dangling(self, target: Path) -> Path:
+        """Return the not-yet-existing *target* a dangling link names, or refuse it.
+
+        Raises:
+            ValueError: *target* is itself a link, already exists past a missing
+                directory, or the chain reaching it climbs with ``..``.
+        """
         if target.is_symlink():
-            raise ValueError(loop)
+            raise ValueError(self._loop)
         if target.exists():
             msg = (
                 f"{self._name} links through a missing directory onto "
@@ -122,13 +152,30 @@ class HostLink:
         return target
 
     def _climbs(self) -> bool:
-        """Return whether any link in the host's chain has a ``..`` component."""
-        path = self._host
-        for _ in range(self._MAX_HOPS):
-            if not path.is_symlink():
-                return False
-            text = path.readlink()
-            if ".." in text.parts:
+        """Return whether the host's chain meets a ``..`` component anywhere.
+
+        The walk expands every link it passes through, the host's own and any
+        directory link inside a target (``CLAUDE.md -> d/new.md`` with
+        ``d -> e/missing/..``), one component at a time, as the kernel would.
+        A chain longer than the kernel follows counts as climbing, since its
+        destination cannot be known either.
+        """
+        path = self._host.parent.resolve()
+        pending = deque([self._host.name])
+        hops = 0
+        while pending:
+            part = pending.popleft()
+            if part == "..":
                 return True
-            path = path.parent / text
+            candidate = path / part
+            if not candidate.is_symlink():
+                path = candidate
+                continue
+            hops += 1
+            if hops > self._MAX_HOPS:
+                return True
+            text = candidate.readlink()
+            if text.is_absolute():
+                path = Path(text.anchor)
+            pending.extendleft(reversed(text.parts[len(text.anchor) > 0 :]))
         return False
