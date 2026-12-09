@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TypedDict, final
 
-from punt_vox.voxd.hook_context_projection import HookToolResult
+from punt_vox.hook_context_projection import HookToolResult
 from punt_vox.voxd.hook_decision_types import PendingDecision
 from punt_vox.voxd.hook_gaps import HookGapReport
 from punt_vox.voxd.hook_tool_history import ToolHistoryCheckpoint

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Self, TypedDict, final
 
-from punt_vox.voxd.hook_context_projection import (
+from punt_vox.hook_context_projection import (
     HookToolResult,
     HookToolUpdate,
     ToolUpdate,

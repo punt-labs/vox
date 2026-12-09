@@ -799,7 +799,7 @@ domain = [
     "punt_vox.voxd.programs.switch_signal",
     "punt_vox.voxd.programs.track_end",
     "punt_vox.hook_context_event",
-    "punt_vox.voxd.hook_context_projection",
+    "punt_vox.hook_context_projection",
     "punt_vox.voxd.hook_context_store",
     "punt_vox.voxd.hook_failures",
     "punt_vox.voxd.hook_gaps",

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Self, final
 
-from punt_vox.voxd.hook_context_projection import HookText
+from punt_vox.hook_context_projection import HookText
 from punt_vox.voxd.hook_exchanges import Exchange, HookExchanges
 from punt_vox.voxd.hook_prompt_text import PromptText
 

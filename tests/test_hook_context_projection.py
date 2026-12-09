@@ -1,6 +1,6 @@
 """Bounded hook context projections."""
 
-from punt_vox.voxd.hook_context_projection import HookText, ToolUpdate
+from punt_vox.hook_context_projection import HookText, ToolUpdate
 
 
 def test_shell_result_keeps_tail_without_exposing_tool_input() -> None:

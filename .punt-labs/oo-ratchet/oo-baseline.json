@@ -1713,6 +1713,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/punt_vox/hook_context_projection.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.25,
+    "max_complexity": 8.0,
+    "avg_complexity": 3.38,
+    "module_size": 119.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/punt_vox/hook_context_relay.py": {
     "method_ratio": 0.833,
     "encapsulation_ratio": 1.0,
@@ -1727,14 +1737,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/hook_context_stage.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 1.75,
     "max_complexity": 5.0,
     "avg_complexity": 3.5,
     "module_size": 80.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4969,16 +4976,6 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
-  "src/punt_vox/voxd/hook_context_projection.py": {
-    "encapsulation_ratio": 1.0,
-    "avg_params": 1.25,
-    "max_complexity": 8.0,
-    "avg_complexity": 3.38,
-    "module_size": 119.0,
-    "init_violations": 0.0,
-    "public_attr_violations": 0.0,
-    "future_annotations": 1.0
-  },
   "src/punt_vox/voxd/hook_context_store.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 1.33,
@@ -5016,14 +5013,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/hook_decisions.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 0.88,
     "max_complexity": 7.0,
     "avg_complexity": 2.38,
     "module_size": 58.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5039,14 +5033,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/hook_failures.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.83,
+    "avg_params": 0.6,
     "max_complexity": 5.0,
-    "avg_complexity": 2.5,
-    "module_size": 47.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "avg_complexity": 2.6,
+    "module_size": 44.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5062,14 +5053,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/hook_input_history.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 0.75,
     "max_complexity": 3.0,
     "avg_complexity": 1.75,
     "module_size": 23.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5115,40 +5103,31 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/hook_snapshot.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
     "max_complexity": 4.0,
     "avg_complexity": 4.0,
     "module_size": 42.0,
-    "classes_per_module": 2.0,
-    "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/hook_tool_flight.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
     "max_complexity": 8.0,
     "avg_complexity": 4.5,
     "module_size": 26.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/hook_tool_history.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 0.62,
     "max_complexity": 5.0,
     "avg_complexity": 2.0,
     "module_size": 56.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -8453,14 +8432,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/workers/claude.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 1.3,
     "max_complexity": 5.0,
     "avg_complexity": 2.0,
-    "module_size": 67.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 68.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -8613,14 +8589,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/workers/hook_reports.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 2.67,
     "max_complexity": 5.0,
     "avg_complexity": 3.67,
     "module_size": 61.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

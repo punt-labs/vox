@@ -6,8 +6,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Self, final
 
+from punt_vox.hook_context_projection import HookText
 from punt_vox.process_env import ProcessEnv
-from punt_vox.voxd.hook_context_projection import HookText
 from punt_vox.voxd.hook_context_store import HookContextStore
 from punt_vox.voxd.workers.contracts import WorkerInput
 from punt_vox.voxd.workers.steering_types import DecisionChoice
@@ -41,12 +41,13 @@ class ClaudeProfile:
         """Use interactive Claude, never a separate permission profile."""
         return ["claude", "--session-id", worker_id, "--", task]
 
-    def environment(self, parent: Mapping[str, str]) -> dict[str, str]:
+    @classmethod
+    def environment(cls, parent: Mapping[str, str]) -> dict[str, str]:
         """Admit base process variables and explicitly named Claude credentials."""
         environment = {
             k: v
             for k, v in parent.items()
-            if ProcessEnv.admits(k) or k in self.ENV_NAMES
+            if ProcessEnv.admits(k) or k in cls.ENV_NAMES
         }
         if directory := environment.get("CLAUDE_CONFIG_DIR"):
             environment["CLAUDE_CONFIG_DIR"] = str(Path(directory).resolve())

@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, cast
 
 from punt_vox.atomic_file import AtomicFile
 from punt_vox.hook_context_event import HookRedaction
-from punt_vox.voxd.hook_context_projection import (
+from punt_vox.hook_context_projection import (
     HOOK_TOOL_EVENTS,
     HookText,
     HookToolSubject,

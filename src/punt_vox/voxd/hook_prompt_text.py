@@ -6,7 +6,7 @@ import logging
 import re
 from typing import Final, Self, final
 
-from punt_vox.voxd.hook_context_projection import HookText
+from punt_vox.hook_context_projection import HookText
 from punt_vox.voxd.hook_slash_command import SlashCommand
 
 __all__ = ["PASTE_NOTE", "PromptText"]
