@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fcntl
 import os
+import re
 import stat
 from pathlib import Path
 
@@ -243,26 +244,73 @@ def test_crlf_host_is_matched_and_pruned(tmp_path: Path) -> None:
 
 
 def test_symlink_host_is_updated_and_link_preserved(tmp_path: Path) -> None:
-    # Dotfile managers make CLAUDE.md a symlink into their store. The writer must
-    # follow the link and rewrite the real file, never clobbering the link.
-    store = tmp_path / "store"
-    store.mkdir()
-    real = store / "CLAUDE.md"
+    # CLAUDE.md -> docs/AGENTS.md: the writer follows a link that stays in the
+    # host's directory and rewrites the real file, never clobbering the link.
+    real = tmp_path / "docs" / "AGENTS.md"
+    real.parent.mkdir()
     real.write_text("# rules\n\nkeep me\n", encoding="utf-8")
-    link = tmp_path / ".claude" / "CLAUDE.md"
-    link.parent.mkdir(parents=True)
-    link.symlink_to(real)
+    link = tmp_path / "CLAUDE.md"
+    link.symlink_to(Path("docs") / "AGENTS.md")
 
     writer = ClaudeMdImport(link, _REPO)
     assert writer.register() is True
 
     assert link.is_symlink()
-    assert link.readlink() == real
+    assert link.readlink() == Path("docs") / "AGENTS.md"
     real_text = real.read_text(encoding="utf-8")
     assert "keep me" in real_text
     assert real_text.endswith(f"{_REPO}\n")
     assert list(link.parent.glob(".*.tmp")) == []
     assert list(real.parent.glob(".*.tmp")) == []
+
+
+def _store_link(tmp_path: Path) -> tuple[Path, Path]:
+    """Link ``.claude/CLAUDE.md`` to a file in a sibling store; return both."""
+    real = tmp_path / "store" / "CLAUDE.md"
+    real.parent.mkdir()
+    real.write_text("# rules\n\nkeep me\n", encoding="utf-8")
+    link = tmp_path / ".claude" / "CLAUDE.md"
+    link.parent.mkdir()
+    link.symlink_to(real)
+    return link, real
+
+
+@pytest.mark.parametrize("operation", ["register", "prune"])
+def test_symlink_host_outside_its_directory_is_refused(
+    tmp_path: Path, operation: str
+) -> None:
+    link, real = _store_link(tmp_path)
+    if operation == "prune":
+        real.write_text(f"keep me\n{_REPO}\n", encoding="utf-8")
+    before = real.read_bytes()
+    writer = ClaudeMdImport(link, _REPO)
+
+    with pytest.raises(ValueError, match="links outside its directory"):
+        getattr(writer, operation)()
+
+    assert real.read_bytes() == before
+    assert link.is_symlink()
+    assert not writer.lock_path.exists()
+
+
+def test_ensure_contained_refuses_an_escaping_link(tmp_path: Path) -> None:
+    link, real = _store_link(tmp_path)
+    writer = ClaudeMdImport(link, _REPO)
+    with pytest.raises(ValueError, match=re.escape(repr(str(real)))):
+        writer.ensure_contained()
+
+
+def test_lock_is_named_from_the_host_path_as_written(tmp_path: Path) -> None:
+    (tmp_path / "AGENTS.md").write_text("# agents\n", encoding="utf-8")
+    link = tmp_path / "CLAUDE.md"
+    link.symlink_to("AGENTS.md")
+    writer = ClaudeMdImport(link, _REPO)
+
+    writer.register()
+
+    assert writer.lock_path == tmp_path / ".CLAUDE.md.punt-import.lock"
+    assert writer.lock_path.exists()
+    assert not (tmp_path / ".AGENTS.md.punt-import.lock").exists()
 
 
 def test_new_host_gets_0644(tmp_path: Path) -> None:

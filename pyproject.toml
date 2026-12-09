@@ -382,6 +382,7 @@ adapters = [
     "punt_vox.file_identity",
     "punt_vox.frontmatter",
     "punt_vox.guide_stamp",
+    "punt_vox.host_link",
     "punt_vox.keys",
     "punt_vox.logging_config",
     "punt_vox.lux_common",

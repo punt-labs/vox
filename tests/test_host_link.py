@@ -1,0 +1,96 @@
+"""Tests for host-link containment (``HostLink``)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from punt_vox.host_link import HostLink
+
+
+def test_a_regular_file_is_its_own_write_target(tmp_path: Path) -> None:
+    host = tmp_path / "CLAUDE.md"
+    host.write_text("x\n", encoding="utf-8")
+    assert HostLink(host).write_target() == host
+
+
+def test_an_absent_host_is_its_own_write_target(tmp_path: Path) -> None:
+    host = tmp_path / "CLAUDE.md"
+    assert HostLink(host).write_target() == host
+
+
+@pytest.mark.parametrize("target", ["AGENTS.md", "docs/AGENTS.md"])
+def test_a_link_into_its_own_directory_writes_the_target(
+    tmp_path: Path, target: str
+) -> None:
+    real = tmp_path / target
+    real.parent.mkdir(parents=True, exist_ok=True)
+    real.write_text("x\n", encoding="utf-8")
+    host = tmp_path / "CLAUDE.md"
+    host.symlink_to(target)
+    assert HostLink(host).write_target() == real.resolve()
+
+
+def test_a_dangling_link_into_its_own_directory_writes_the_new_file(
+    tmp_path: Path,
+) -> None:
+    host = tmp_path / "CLAUDE.md"
+    host.symlink_to("AGENTS.md")
+    assert HostLink(host).write_target() == (tmp_path / "AGENTS.md").resolve()
+
+
+def test_a_link_to_the_parent_directory_is_refused(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    victim = tmp_path / "victim.txt"
+    victim.write_text("x\n", encoding="utf-8")
+    host = repo / "CLAUDE.md"
+    host.symlink_to(Path("..") / "victim.txt")
+
+    refusal = HostLink(host).refusal()
+
+    assert refusal == (
+        f"CLAUDE.md links outside its directory to {str(victim.resolve())!r}; "
+        "refusing to write through it"
+    )
+
+
+def test_a_dangling_link_that_climbs_is_refused(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    host = repo / "CLAUDE.md"
+    host.symlink_to(Path("missing") / ".." / "AGENTS.md")
+    assert "refusing to write through it" in HostLink(host).refusal()
+
+
+def test_a_link_loop_is_refused(tmp_path: Path) -> None:
+    host = tmp_path / "CLAUDE.md"
+    other = tmp_path / "AGENTS.md"
+    host.symlink_to(other.name)
+    other.symlink_to(host.name)
+    assert "symlink loop" in HostLink(host).refusal()
+
+
+def test_refusal_escapes_control_characters(tmp_path: Path) -> None:
+    outside = tmp_path / "out\x07side"
+    outside.mkdir()
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    host = repo / "CLAUDE.md"
+    host.symlink_to(outside / "victim.txt")
+
+    refusal = HostLink(host).refusal()
+
+    assert "\x07" not in refusal
+    assert "out\\x07side" in refusal
+
+
+def test_an_accepted_host_has_no_refusal(tmp_path: Path) -> None:
+    assert HostLink(tmp_path / "CLAUDE.md").refusal() == ""
+
+
+def test_host_is_the_path_as_written(tmp_path: Path) -> None:
+    host = tmp_path / "CLAUDE.md"
+    host.symlink_to("AGENTS.md")
+    assert HostLink(host).host == host
