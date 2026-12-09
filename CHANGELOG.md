@@ -50,12 +50,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   importing each entry point in a fresh interpreter, before and after:
   `punt_vox.hook_cli` 72 to 71 and `punt_vox.__main__` 225 to 221;
   `punt_vox.server` (105) and `punt_vox.client` (34) already loaded neither.
-  The subprocess test `tests/test_client_import_weight.py` guards all five entry
-  points, and the real `vox --help`, `vox version`, `vox hook stop`, MCP server
-  and teardown-budget paths, against loading the daemon, the provider package,
-  `boto3`, `botocore`, `elevenlabs`, `openai`, `pydub` or `sounddevice`.
-  One exception: `vox desktop install` without `--provider`, with no ElevenLabs
-  or OpenAI key set, checks AWS credentials through `boto3` and loads it.
+  The subprocess test `tests/test_client_import_weight.py` fails if any of the
+  five entry points, or any of these run paths, loads the daemon, the provider
+  package, `boto3`, `botocore`, `elevenlabs`, `openai`, `pydub` or
+  `sounddevice`: `vox --help`, `vox version`, the Stop hook in voice mode and in
+  chime mode, the MCP `status` tool called in process, the teardown budget, and
+  the provider proposal with an ElevenLabs key set. One exception, by design:
+  `vox desktop install` without `--provider` checks AWS credentials through
+  `boto3` and loads it when `TTS_PROVIDER` names polly or when no ElevenLabs or
+  OpenAI key is set.
 
 - Upgrade the quality-gate dev dependency to `punt-oo-ratchet==0.11.1`, which
   requires openai 3.62 or newer. Its commands are a noun-verb tree: `oo
