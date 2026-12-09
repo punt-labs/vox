@@ -232,7 +232,7 @@ Vox has five TTS providers, each with different SDKs, authentication, voice mode
 - One operation schema per transition, with preconditions, postconditions, and framing.
 - `fuzz -t` exits 0. For higher-stakes invariants, model-check with `/z-spec:test` (probcli) to explore the reachable state space, not just type-check.
 
-**ProB runs on demand, never automatically.** It is a one-off by hand (`make zspec-test` or `/z-spec:test`), and only when the model changed. It takes too long for `make check`, CI or a git hook, and `tests/test_model_check_on_demand.py` fails if any of them runs it.
+**ProB runs on demand, never automatically.** It is a one-off by hand (`make zspec-test` or `/z-spec:test`), and only when the model changed. It takes too long for `make check`, CI or a git hook, and `tests/test_model_check_on_demand.py` fails if any of them can reach it: it dry-runs every make target the workflows, git hooks, commit checks and plugin hooks name, scans those files and the Claude Code settings hooks for the z-spec and ProB tools, and scans `scripts/`, `tools/` and `tests/` for `probcli`.
 
 **How it plugs into the workflow:**
 
