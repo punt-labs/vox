@@ -23,16 +23,31 @@ push and pop is lost or must be redone.
 
 ## Enabling vox in a repo
 
-Vox is per-repo: it chimes and narrates only where a human ran `enable` and
-committed the `.punt-labs/vox/enabled` marker.
+Vox is per-repo and off by default: hooks do nothing and `mic` MCP tools (other
+than `mic:enablement` and `mic:status`) stay dormant until enabled.
 
-- `mic:enablement action="enable"` (or `/vox enable`) — turn vox on for this repo:
-  deposit the guide, write the marker, add the `@`-import, register settings.
-  Idempotent; re-running upgrades the deposited guide.
-- `mic:enablement action="disable"` (or `/vox disable`) — turn it off: remove the
-  import, marker, and settings. The `.punt-labs/vox/` subtree is left dormant.
-- CLI equivalent: `vox enable` / `vox disable` (`vox disable --purge` also
-  removes the subtree). Neither surface runs git — commit the marker via a PR.
+- `mic:enablement action="enable" scope="local"` (or `/vox enable`, default) —
+  turn vox on for you in this checkout: deposit `.punt-labs/local/vox/CLAUDE.md`
+  (when absent), write `.punt-labs/local/vox/enabled`, add the `@`-import to
+  `CLAUDE.local.md`, and register grants in `.claude/settings.local.json`.
+  All personal paths are gitignored.
+- `mic:enablement action="enable" scope="project"` (or `/vox enable project`) —
+  turn vox on for the whole repository in `.punt-labs/vox/`, `CLAUDE.md`, and
+  `.claude/settings.json`. Commit the marker via a PR.
+- Refresh the deposited guide explicitly with `refresh=true` (`vox enable --refresh`);
+  plain `enable` leaves an existing guide untouched.
+- `mic:enablement action="disable"` (or `/vox disable`) — turn vox off for the
+  chosen scope (default `local`). In a project-enabled repo, local disable
+  writes `.punt-labs/local/vox/disabled` (the shared guide still loads in
+  Claude Code, while hooks and MCP tools stay off).
+- `vox disable --scope project --opt-out` commits `.punt-labs/vox/opt-out`,
+  which refuses `enable` in either scope until cleared with
+  `vox enable --scope project --clear-opt-out`.
+- Personal preferences (`notify`, `speak`, `voice`, `provider`, `model`) write
+  to gitignored `.punt-labs/vox/vox.local.md`, never tracked `vox.md`.
+- CLI equivalent: `vox enable [--scope local|project] [--refresh]` /
+  `vox disable [--scope local|project] [--purge] [--opt-out]`. Neither surface
+  runs git.
 
 ## Speaking
 
@@ -79,10 +94,13 @@ id, never a path. One `mic:rec` tool takes a `subcommand`:
 One `mic:music` tool takes a `subcommand`. **You author the prompts** — vox is
 a pipe to ElevenLabs, it does not decide what a genre sounds like. On
 `subcommand="on"` (and on every style/vibe change) write a `base_prompt` plus
-exactly 12 genre-accurate `variations`, one per pool slot, and pass a human
-`title` — a short album name coherent with the music, which becomes the album's
-`name` and rides the ID3 `TALB`/`TIT2` frames (absent, voxd falls back to a
-`{vibe}-{style}-{date}` slug).
+exactly 12 genre-accurate `variations`, one per pool slot. Pass `title` only
+when the user named one, on a fresh start and on a re-pool alike; it becomes
+the album's `name` and rides the ID3 `TALB`/`TIT2` frames. Otherwise omit it,
+and voxd names the album itself (a `{vibe}-{style}-{date}` slug). Never invent
+or default a title: voxd treats a title as a request to resume the saved album
+of that name, even a full one written from different prompts, so an invented
+title replays stale music.
 
 - `mic:music subcommand="on"` — start or re-pool the background program from your
   `base_prompt` + 12 `variations`, with an optional `title`.
@@ -105,6 +123,8 @@ exactly 12 genre-accurate `variations`, one per pool slot, and pass a human
 
 Guidance:
 
+- Write the prompts by following the `music-create` skill and its genre
+  templates, when the plugin is installed. Without it, two rules still hold:
 - Vary *within* the genre (form, tempo, mode, lead instrument, mood) — never
   drift to genre-alien instruments.
 - **Never name an artist, band, composer, or copyrighted work.** ElevenLabs
@@ -165,4 +185,4 @@ When a Stop hook blocks with a `♪` phrase, write 1–2 sentences summarizing
 what you just completed, then call `mic:unmute` with `ephemeral=true` (or, with
 no plugin, `vox say`). Mood tags are already resolved in config — do not pass
 `vibe_tags`. Emit no other output; the audio panel confirms.
-<!-- vox-guide-source-sha256: 495ad787c322c44da5ea8a99034dc16be8c4a9fab5c49847c70db4fbc82e24fb -->
+<!-- vox-guide-source-sha256: c6495e7f29fdd8e1e1e8ab0decf235bec65c0b02deee1fd884cddf55a5ff1cc4 -->
