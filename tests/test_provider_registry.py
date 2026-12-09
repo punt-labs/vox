@@ -16,9 +16,9 @@ from typing import Any, cast
 
 import pytest
 
+from punt_vox.provider_credential_requirements import ApiKeyRequirement
+from punt_vox.provider_credentials import ProviderCredentials
 from punt_vox.providers import ProviderRegistry
-from punt_vox.providers.credential_requirements import ApiKeyRequirement
-from punt_vox.providers.credentials import ProviderCredentials
 from punt_vox.types import TTSProvider
 from punt_vox.types_provider_errors import (
     ProviderUnavailableError,

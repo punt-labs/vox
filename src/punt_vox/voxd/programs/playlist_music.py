@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 from typing import final
 
-from punt_vox.providers.credentials import ProviderCredentials
+from punt_vox.provider_credentials import ProviderCredentials
 from punt_vox.providers.elevenlabs_music import ElevenLabsMusicProvider
 from punt_vox.voxd.programs.edge_trim import EdgeTrim, EdgeTrimmedMusic
 from punt_vox.voxd.programs.music_producer import LengthPolicy, MusicProducer

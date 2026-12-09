@@ -24,7 +24,7 @@ warnings.filterwarnings(
 )
 
 if TYPE_CHECKING:
-    from punt_vox.providers.credentials import ProviderCredentials
+    from punt_vox.provider_credentials import ProviderCredentials
     from punt_vox.types import TTSProvider
 
 __all__ = [
@@ -80,7 +80,7 @@ class ProviderRegistry:
         # Deferred import to keep credentials -> types_provider_errors ->
         # types_errors dependency chain out of this module's header, which
         # is a load-bearing entry point re-exported from ``punt_vox`` top-level.
-        from punt_vox.providers.credentials import ProviderCredentials
+        from punt_vox.provider_credentials import ProviderCredentials
 
         self = super().__new__(cls)
         self._factories = {}

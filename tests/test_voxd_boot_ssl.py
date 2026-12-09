@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.providers.credentials import ProviderCredentials
+from punt_vox.provider_credentials import ProviderCredentials
 from punt_vox.providers.elevenlabs_music import ElevenLabsMusicProvider
 from punt_vox.voxd.daemon import VoxDaemon
 from punt_vox.voxd.programs.music_producer import LengthPolicy, MusicProducer

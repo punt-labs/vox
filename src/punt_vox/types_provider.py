@@ -4,7 +4,7 @@ The daemon-authoritative readiness view -- what ``mic:status`` reports and
 what ``vox doctor`` prints -- crosses the WebSocket as JSON and lands
 here as :class:`ProviderReadiness`, a frozen value object with typed
 field access.  Kept in a dedicated types module (rather than beside the
-daemon-side :class:`~punt_vox.providers.credentials.ProviderCredentials`)
+daemon-side :class:`~punt_vox.provider_credentials.ProviderCredentials`)
 because the wire shape has to be importable without any provider SDK on
 the path -- the MCP server, the CLI, and the hooks decode a
 ``provider_status`` frame long before a provider factory is reached, and
@@ -16,8 +16,8 @@ client reads it back through :meth:`ProviderReadiness.from_wire` -- the
 same class travels the wire in both directions.  Status and behaviour
 cannot drift because ``report()`` (the daemon proposal) and
 ``require()`` (the daemon gate) share one
-:class:`~punt_vox.providers.credential_requirements.CredentialRequirement`
-map (see :mod:`~punt_vox.providers.credentials`), and the wire
+:class:`~punt_vox.provider_credential_requirements.CredentialRequirement`
+map (see :mod:`~punt_vox.provider_credentials`), and the wire
 representation is a straight serialisation of that verdict.
 """
 
@@ -78,7 +78,7 @@ PROVIDER_STATUS_REASONS: frozenset[str] = frozenset(
 class ProviderReadiness:
     """One provider's readiness verdict, on the wire and inside the daemon.
 
-    Built by :meth:`punt_vox.providers.credentials.ProviderCredentials.report`
+    Built by :meth:`punt_vox.provider_credentials.ProviderCredentials.report`
     on the daemon side and rebuilt from JSON by :meth:`from_wire` on the
     client side.  Importable without any provider SDK on the path, so
     the MCP server, the CLI, and the hooks can carry it around without
@@ -92,7 +92,7 @@ class ProviderReadiness:
     ``unknown_provider`` (nothing to explain in the first case, nothing
     a client can say better than the daemon's ``Available: ...`` list
     in the second), populated for ``no_credentials`` (the exact
-    :class:`~punt_vox.providers.credential_requirements.CredentialRequirement.unmet_message`
+    :class:`~punt_vox.provider_credential_requirements.CredentialRequirement.unmet_message`
     text), ``check_failed`` (the provider's failed live check) and
     ``voxd_unavailable`` (the transport failure message).
     """

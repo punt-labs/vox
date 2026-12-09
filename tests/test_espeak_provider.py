@@ -545,4 +545,4 @@ class TestEspeakProviderInferLanguage:
 # The old ``TestAutoDetectEspeakFallback`` covered ``auto_detect_provider``,
 # which is deleted (design §3.3): the daemon never invents a provider.
 # The espeak leg of the preference walk is now covered generically by
-# tests/test_credentials.py (:class:`BinaryRequirement`).
+# tests/test_provider_credentials.py (:class:`BinaryRequirement`).

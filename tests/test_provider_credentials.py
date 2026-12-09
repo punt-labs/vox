@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.providers.credentials`.
+"""Tests for :mod:`punt_vox.provider_credentials`.
 
 These cover the readiness object -- the "can this provider run here" answer
 that replaces four partial copies scattered across the daemon, the credential
@@ -18,12 +18,12 @@ from unittest.mock import patch
 
 import pytest
 
-from punt_vox.providers.credential_requirements import (
+from punt_vox.provider_credential_requirements import (
     ApiKeyRequirement,
     AwsRequirement,
     BinaryRequirement,
 )
-from punt_vox.providers.credentials import (
+from punt_vox.provider_credentials import (
     PROVIDER_KEY_NAMES,
     ProviderCredentials,
 )
@@ -119,14 +119,16 @@ class TestAwsRequirement:
             patch("boto3.Session", side_effect=_CorruptConfigError("bad yaml")),
             caplog.at_level(
                 logging.WARNING,
-                logger="punt_vox.providers.credential_requirements",
+                logger="punt_vox.provider_credential_requirements",
             ),
         ):
             result = AwsRequirement().satisfied()
 
         assert result is False
         warnings = [
-            r for r in caplog.records if r.name.startswith("punt_vox.providers")
+            r
+            for r in caplog.records
+            if r.name == "punt_vox.provider_credential_requirements"
         ]
         assert len(warnings) == 1
         message = warnings[0].getMessage()
@@ -393,7 +395,7 @@ class TestRequireAndReportShareOneMap:
     ``require`` (the daemon gate that raises for the F2 refusal) and
     ``report`` (the readiness verdict for status/doctor) are one function
     called two ways -- they walk the same
-    :class:`~punt_vox.providers.credentials.CredentialRequirement` dispatch
+    :class:`~punt_vox.provider_credentials.CredentialRequirement` dispatch
     -- so a provider that ``require`` rejects must ``report`` as
     not-ready, and every provider ``report`` calls ready must be one
     ``require`` lets through.  Two-way property, asserted per provider

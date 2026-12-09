@@ -17,7 +17,7 @@ over conditionals"). Adding a provider is one entry in the dispatch
 map plus one requirement instance; nothing forks.
 
 The concrete requirement types live in
-:mod:`punt_vox.providers.credential_requirements` to keep this module
+:mod:`punt_vox.provider_credential_requirements` to keep this module
 under the PY-OO-2 class-per-module limit; the Protocol they satisfy is
 declared here alongside the facade that consumes them.
 """
@@ -27,7 +27,7 @@ from __future__ import annotations
 import os
 from typing import Protocol, Self, final, runtime_checkable
 
-from punt_vox.providers.credential_requirements import (
+from punt_vox.provider_credential_requirements import (
     ApiKeyRequirement,
     AwsRequirement,
     BinaryRequirement,

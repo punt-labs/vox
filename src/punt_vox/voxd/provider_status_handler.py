@@ -13,7 +13,7 @@ Design §3.6.  Two request shapes fold through one handler:
   rejected key reports ``check_failed`` instead of ``ready``.
 
 Both shapes read the same
-:class:`~punt_vox.providers.credentials.ProviderCredentials` the daemon
+:class:`~punt_vox.provider_credentials.ProviderCredentials` the daemon
 gate calls, so status and behaviour cannot drift (§3.4): ``require`` and
 ``report`` are one function called two ways.
 
@@ -30,7 +30,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.providers.credentials import ProviderCredentials
+from punt_vox.provider_credentials import ProviderCredentials
 from punt_vox.providers.live_check import LiveCheck
 from punt_vox.voxd._parse import parse_optional_str
 from punt_vox.voxd.wire_reply import WireReply
@@ -117,7 +117,7 @@ class ProviderStatusHandler:
         and every other exception is caught by the router's broad
         boundary guard as usual.  ``ProviderCredentials.report`` /
         :meth:`ProviderCredentials.preferred` do not raise --
-        :class:`~punt_vox.providers.credential_requirements.CredentialRequirement.satisfied`
+        :class:`~punt_vox.provider_credential_requirements.CredentialRequirement.satisfied`
         is contractually side-effect-free and swallow-its-own -- so
         the handler needs no try/except of its own.
         """
