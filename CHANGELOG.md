@@ -38,17 +38,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   also runs `check-layers`, and the ratchet commit checks now also run when
   `pyproject.toml` changes.
 
-- The `vox` CLI, the hook command and the MCP server no longer load the daemon
-  (`punt_vox.voxd`), the provider package (`punt_vox.providers`) or a provider
-  SDK (`boto3`, `elevenlabs`, `openai`) when they start. The contracts both
-  sides use moved out of those packages: `provider_credentials` and
+- The hook command (`punt_vox.hook_cli`) and the `vox` CLI (`punt_vox.__main__`)
+  no longer load the daemon (`punt_vox.voxd`) or the provider package
+  (`punt_vox.providers`) when they start. The contracts both sides use moved out
+  of those packages: `provider_credentials` and
   `provider_credential_requirements`, `hook_context_projection`,
-  `types_worker_deadlines` and `types_programs.mpv_version`. Vox modules loaded
-  by importing the entry point in a fresh interpreter, before and after:
-  `punt_vox.hook_cli` 72 to 71, `punt_vox.__main__` 225 to 221,
-  `punt_vox.server` 105 and `punt_vox.client` 34 unchanged. The subprocess
-  test `tests/test_client_import_weight.py` fails if any entry point loads
-  them again. (PL-1985)
+  `types_worker_deadlines`, `types_programs.mpv_version` and
+  `types_voice_call_catalog`. `vox call teardown` priced its wait by importing
+  the daemon's tool catalog at run time, which loaded 39 daemon modules; it now
+  reads the tool names from `types_voice_call_catalog`. Vox modules loaded by
+  importing each entry point in a fresh interpreter, before and after:
+  `punt_vox.hook_cli` 72 to 71 and `punt_vox.__main__` 225 to 221;
+  `punt_vox.server` (105) and `punt_vox.client` (34) already loaded neither.
+  The subprocess test `tests/test_client_import_weight.py` guards all five entry
+  points, and the real `vox --help`, `vox version`, `vox hook stop`, MCP server
+  and teardown-budget paths, against loading the daemon, the provider package,
+  `boto3`, `botocore`, `elevenlabs`, `openai`, `pydub` or `sounddevice`.
 
 - Upgrade the quality-gate dev dependency to `punt-oo-ratchet==0.11.1`, which
   requires openai 3.62 or newer. Its commands are a noun-verb tree: `oo
