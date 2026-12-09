@@ -13,8 +13,8 @@ the design (``docs/mpv-program-player.md``) and the model
 * :class:`MpvProgramPlayer` is the loop-facing player built on the current
   connection.
 
-:data:`MPV_MIN_VERSION` is the pinned minimum mpv version the IPC contract rests
-on; ``doctor`` imports it to gate an installed mpv.
+The pinned minimum mpv version the IPC contract rests on is
+:data:`punt_vox.types_programs.mpv_version.MPV_MIN_VERSION`.
 """
 
 from __future__ import annotations
@@ -25,13 +25,11 @@ from punt_vox.voxd.programs.mpv.mpv_program_player import (
     MpvProgramPlayer,
 )
 from punt_vox.voxd.programs.mpv.mpv_supervisor import (
-    MPV_MIN_VERSION,
     MpvState,
     MpvSupervisor,
 )
 
 __all__ = [
-    "MPV_MIN_VERSION",
     "MpvClient",
     "MpvPlayHandle",
     "MpvProgramPlayer",

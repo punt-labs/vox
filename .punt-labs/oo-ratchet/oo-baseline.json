@@ -1518,14 +1518,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/doctor_mpv.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 0.25,
     "max_complexity": 5.0,
     "avg_complexity": 3.0,
     "module_size": 58.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4214,6 +4211,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/punt_vox/types_programs/mpv_version.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.0,
+    "max_complexity": 0.0,
+    "avg_complexity": 0.0,
+    "module_size": 5.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/punt_vox/types_programs/playback_fault.py": {
     "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
@@ -6304,14 +6311,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/programs/mpv/__init__.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 0.0,
     "max_complexity": 0.0,
     "avg_complexity": 0.0,
-    "module_size": 19.0,
-    "classes_per_module": 0.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 17.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6369,14 +6373,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/programs/mpv/mpv_supervisor.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 0.23,
     "max_complexity": 5.0,
     "avg_complexity": 1.82,
-    "module_size": 204.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 201.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
