@@ -38,8 +38,8 @@ ALLOWANCE_CEILING = {
     "suppressions": 170,
 }
 # Temporary: the one change that renamed a baselined edge needs this flag on the
-# CI layers lines. It also admits new IO edges, so PL-1989 removes it, and this
-# constant with it, in the next change.
+# CI layers lines. It also admits new IO edges, so the next change removes it,
+# and this constant with it.
 LAYERS_CONFIG_CHANGE = " --allow-config-change"
 # Anything that would let a failing gate leave its step green.
 NEUTRALISERS = ("||", "true", "continue-on-error", "DESIGN_VERB")

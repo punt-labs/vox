@@ -69,7 +69,7 @@ jobs:
       # change that renamed the baselined edge hook_context_projection -> json when
       # the module moved out of voxd: the merge-base check counts a rename as
       # growth. The flag also admits new IO edges, so the next change removes it
-      # from both lines and from tests/test_ratchet_workflow.py (PL-1989).
+      # from both lines and from tests/test_ratchet_workflow.py.
       # OO ratchet on main after a merge: HEAD~1 is the squash's merge-base, so
       # the ratchet re-runs on merged reality — the tripwire that catches a red
       # main from a bad squash or a direct push (S1 push:[main] + §5 runbook).
