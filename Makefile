@@ -220,7 +220,9 @@ prfaq: ## Compile .tex to .pdf and clean artifacts
 clean-tex: ## Remove LaTeX intermediate files
 	@rm -f $(LATEX_ARTIFACTS)
 
-# Z specification targets
+# Z specification targets. On demand only: ProB model checking is slow, so it is
+# a one-off run by hand (make zspec-test) and never part of make check, CI or a
+# hook. tests/test_model_check_on_demand.py holds that line.
 PROBCLI ?= $(HOME)/Applications/ProB/probcli
 ZSPEC = docs/vox-notify.tex
 
