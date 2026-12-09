@@ -29,9 +29,9 @@ from punt_vox.types_programs.mpv_version import MPV_MIN_VERSION
 __all__ = ["MPV_HINTS", "MPV_MIN_STR", "MpvCheck"]
 
 
-# The authoritative minimum mpv version lives with the mpv program player
-# (``MPV_MIN_VERSION`` in ``punt_vox.types_programs.mpv_version``); this module imports
-# that single source of truth and derives the display string from it.
+# The authoritative minimum mpv version is ``MPV_MIN_VERSION`` in
+# ``punt_vox.types_programs.mpv_version``, shared with the daemon's mpv player;
+# this module derives the display string from that single source of truth.
 MPV_MIN_STR: str = ".".join(str(part) for part in MPV_MIN_VERSION)
 
 # Per-platform install / upgrade hints. ``default`` covers any host not named.

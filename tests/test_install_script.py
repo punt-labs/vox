@@ -47,7 +47,7 @@ _STUBS: dict[str, str] = {
     ),
     "git": '#!/bin/sh\nprintf "git %s\\n" "$*" >> "$VOX_TEST_LOG"\nexit 0\n',
     # `mpv --version` must echo a parseable version line so install.sh's version
-    # gate (mirroring doctor.py `_check_mpv_version`) can read it. The reported
+    # gate (mirroring `MpvCheck` in doctor_mpv.py) can read it. The reported
     # version comes from MPV_FAKE_VERSION (set by the sandbox); an empty value
     # simulates a build whose `--version` carries no version token (unreadable).
     "mpv": (
@@ -299,7 +299,7 @@ class TestNoUserScopeGuide:
 class TestMpvVersionGate:
     """The mpv gate enforces MPV_MIN_VERSION, not mere presence.
 
-    ``vox doctor`` (doctor.py ``_check_mpv_version``) fails an mpv older than
+    ``vox doctor`` (``MpvCheck`` in doctor_mpv.py) fails an mpv older than
     the pinned ``MPV_MIN_VERSION`` (0.35.0). The installer must fail at the
     same tier so a box that passes install also passes doctor -- otherwise a
     distro shipping an older mpv installs "successfully" then cannot play
