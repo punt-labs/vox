@@ -310,7 +310,7 @@ in-process code stay here.
 | Z-spec partition tests | `test_server_partition.py` |
 | Lux music-player / audio-programs subsystems (mocked Lux client) | `tests/music_player/`, `tests/programs/` -- in-memory/mocked |
 
-### OO, coupling, and suppression ratchets
+### Ratchet gates: OO, coupling, suppressions, layers, design and goal
 
 The layer map in `pyproject.toml` separates entry wiring, concrete adapters,
 application orchestration and domain models. `make check-layers` fails on a
@@ -321,8 +321,10 @@ and fails when a change adds a gate-capable finding; `DESIGN_VERB=diff` only
 reports. `DESIGN_BASE` and the other `*_BASE` variables hold whole option
 strings, for example `DESIGN_BASE="--base-ref origin/other"`. `make check-goal`
 fails when an enforced check's gap count is over its `allow` in
-`[tool.oo-ratchet.goal.*]` (design-advisory only reports); with `GOAL_BASE` it
-also prints a warning when a change raised an allowance, which does not fail.
+`[tool.oo-ratchet.goal.*]` (design-advisory only reports); with
+`GOAL_BASE="--base-ref REF"` it also prints a warning when a change raised an
+allowance, which does not fail. `tests/test_ratchet_workflow.py` pins a ceiling
+for each allowance, so raising one is a visible edit to a test.
 
 The dev dependency `punt-oo-ratchet==0.11.1` supplies all six gates through
 `oo-ratchet {oo,coupling,suppressions,layers,design,goal}`. Their implementation

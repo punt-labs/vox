@@ -98,7 +98,7 @@ DESIGN_BASE ?= --base-ref origin/main
 # A plain assignment: an environment variable cannot weaken the gate to `diff`;
 # only a command-line `make check-design DESIGN_VERB=diff` can.
 DESIGN_VERB = check
-GOAL_BASE ?= --base-ref origin/main
+GOAL_BASE ?=
 
 check: lint type docs build-api-docs test check-oo check-coupling check-suppressions check-layers check-design check-goal ## Run all quality gates
 

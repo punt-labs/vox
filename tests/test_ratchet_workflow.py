@@ -25,6 +25,18 @@ GATES = {
     "check-goal": "uv run oo-ratchet goal show",
 }
 GOAL_CHECKS = ("layers", "design", "oo", "coupling", "suppressions")
+# The most gaps each check may be allowed. `goal show --base-ref` only warns
+# when an allow rises, so this ceiling is what makes a raise a visible edit to
+# a test. Lower an allow in pyproject.toml and lower its ceiling here with it;
+# raise one only for an audited exception, in the same commit as the exception.
+ALLOWANCE_CEILING = {
+    "layers": 120,
+    "design": 75,
+    "design-advisory": 162,
+    "oo": 5,
+    "coupling": 128,
+    "suppressions": 170,
+}
 # Anything that would let a failing gate leave its step green.
 NEUTRALISERS = ("||", "true", "continue-on-error", "DESIGN_VERB")
 
@@ -163,7 +175,7 @@ def test_main_step_runs_every_gate_against_the_previous_commit() -> None:
     assert "--allow-ci-write" not in step
 
 
-def test_goal_targets_name_every_check_with_an_allowance() -> None:
+def test_goal_allowances_stay_at_or_under_their_ceiling() -> None:
     goal = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["oo-ratchet"][
         "goal"
     ]
@@ -174,7 +186,7 @@ def test_goal_targets_name_every_check_with_an_allowance() -> None:
         allow = goal[name]["allow"]
         assert isinstance(allow, int)
         assert not isinstance(allow, bool)
-        assert allow >= 0
+        assert 0 <= allow <= ALLOWANCE_CEILING[name]
     # The tool refuses `enforce` on this table: it reports and never fails.
     assert "mode" not in goal["design-advisory"]
 
