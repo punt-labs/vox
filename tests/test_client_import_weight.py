@@ -5,6 +5,7 @@ from __future__ import annotations
 import subprocess
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -25,6 +26,14 @@ FORBIDDEN_SDKS = ("boto3", "botocore", "elevenlabs", "openai", "pydub", "soundde
 # vox packages that only the daemon side may load.
 FORBIDDEN_VOX_PACKAGES = ("punt_vox.providers", "punt_vox.voxd")
 
+
+class Probe(NamedTuple):
+    """Code to run in a fresh interpreter, and the module it must have loaded."""
+
+    module: str
+    body: str
+
+
 # Runs *body* in a fresh interpreter, checks the interpreter imported this
 # repo's punt_vox and not an installed copy, then prints every loaded module.
 _PROBE = """
@@ -35,34 +44,93 @@ assert punt_vox.__file__.startswith({src!r}), punt_vox.__file__
 print("\\n".join(sorted(sys.modules)))
 """
 
+# Shared by the CLI probes: a failed command shows its original traceback.
+_CLI = """
+import traceback
+from typer.testing import CliRunner
+from punt_vox.__main__ import app
+
+
+def run(args, stdin=None):
+    result = CliRunner().invoke(app, args, input=stdin)
+    if result.exit_code != 0:
+        detail = (
+            "".join(traceback.format_exception(*result.exc_info))
+            if result.exc_info
+            else result.output
+        )
+        raise AssertionError(detail)
+    return result
+"""
+
+# An enabled vox repo at the working directory, written through the config API.
+_ENABLED_REPO = """
+import json, os
+from pathlib import Path
+from punt_vox.config import ConfigStore
+
+repo = Path(os.getcwd())
+(repo / ".git").mkdir()
+ConfigStore(repo / ".punt-labs" / "vox").write_fields(
+    {{"notify": "y", "speak": "{speak}"}}
+)
+payload = json.dumps(
+    {{"hook_event_name": "Stop", "session_id": "probe", "cwd": str(repo)}}
+)
+"""
+
 RUNTIME_PROBES = {
-    "vox --help": """
-from typer.testing import CliRunner
-from punt_vox.__main__ import app
-result = CliRunner().invoke(app, ["--help"])
-assert result.exit_code == 0, result.output
+    "vox --help": Probe("punt_vox.__main__", _CLI + 'run(["--help"])\n'),
+    "vox version": Probe("punt_vox.__main__", _CLI + 'run(["version"])\n'),
+    "vox hook stop in voice mode": Probe(
+        "punt_vox.hooks",
+        _CLI
+        + _ENABLED_REPO.format(speak="y")
+        + """
+output = run(["hook", "stop"], payload).output
+assert json.loads(output)["decision"] == "block", output
 """,
-    "vox version": """
-from typer.testing import CliRunner
-from punt_vox.__main__ import app
-result = CliRunner().invoke(app, ["version"])
-assert result.exit_code == 0, result.output
+    ),
+    "vox hook stop in chime mode": Probe(
+        "punt_vox.hooks",
+        _CLI
+        + _ENABLED_REPO.format(speak="n")
+        + """
+from unittest.mock import patch
+
+with patch("punt_vox.hooks.subprocess.Popen") as spawn:
+    output = run(["hook", "stop"], payload).output
+assert spawn.call_count == 1, spawn.call_args_list
+assert spawn.call_args.args[0][-2:] == ["_chime", "done"], spawn.call_args
+assert output.strip() == "", output
 """,
-    "vox hook stop with no daemon": """
-from typer.testing import CliRunner
-from punt_vox.__main__ import app
-payload = '{"hook_event_name": "Stop", "session_id": "probe"}'
-result = CliRunner().invoke(app, ["hook", "stop"], input=payload)
-assert result.exit_code == 0, (result.exit_code, result.output, result.exception)
-""",
-    "mcp server object": """
+    ),
+    "mcp status tool in process": Probe(
+        "punt_vox.server",
+        """
+import asyncio
+from fastmcp import Client
 from punt_vox.server import mcp
-assert mcp.name
+
+
+async def call_status():
+    async with Client(mcp) as client:
+        names = {tool.name for tool in await client.list_tools()}
+        assert "status" in names, names
+        result = await client.call_tool("status", {})
+        assert not result.is_error, result
+
+
+asyncio.run(call_status())
 """,
-    "teardown budget": """
+    ),
+    "teardown budget": Probe(
+        "punt_vox.commands.voice_call_teardown",
+        """
 from punt_vox.commands.voice_call_teardown import TeardownBudget
 assert TeardownBudget.seconds() > 0
 """,
+    ),
 }
 
 
@@ -77,12 +145,7 @@ def _loaded_modules(
         check=False,
         timeout=60,
         cwd=home,
-        env={
-            "HOME": str(home),
-            "PATH": "/usr/bin:/bin",
-            "PYTHONPATH": str(SRC),
-            **(extra_env or {}),
-        },
+        env={"HOME": str(home), "PATH": "/usr/bin:/bin", **(extra_env or {})},
     )
     assert result.returncode == 0, f"probe failed:\n{body}\n{result.stderr}"
     return frozenset(result.stdout.split())
@@ -102,13 +165,16 @@ def test_entry_point_import_loads_no_daemon_or_sdk(module: str, tmp_path: Path) 
     loaded = _loaded_modules(
         f"import importlib; importlib.import_module({module!r})", tmp_path
     )
+    assert module in loaded, f"{module} is not among the loaded modules"
     leaked = _leaks(loaded)
     assert not leaked, f"importing {module} loaded: {leaked[:8]}"
 
 
 @pytest.mark.parametrize("name", RUNTIME_PROBES)
 def test_client_path_loads_no_daemon_or_sdk(name: str, tmp_path: Path) -> None:
-    loaded = _loaded_modules(RUNTIME_PROBES[name], tmp_path)
+    probe = RUNTIME_PROBES[name]
+    loaded = _loaded_modules(probe.body, tmp_path)
+    assert probe.module in loaded, f"{name!r} never loaded {probe.module}"
     leaked = _leaks(loaded)
     assert not leaked, f"running {name!r} loaded: {leaked[:8]}"
 
@@ -118,9 +184,10 @@ def test_provider_credential_proposal_with_an_elevenlabs_key_set(
 ) -> None:
     """Proposing a provider with an ElevenLabs key set loads no provider SDK.
 
-    With no ElevenLabs or OpenAI key, ``preferred()`` checks AWS credentials
-    through boto3, which loads it, by design; this test covers the path that
-    must stay light, where a key answers before the AWS check runs.
+    With no ElevenLabs or OpenAI key, or with ``TTS_PROVIDER`` naming polly,
+    ``preferred()`` checks AWS credentials through boto3, which loads it, by
+    design; this test covers the path that must stay light, where a key answers
+    before the AWS check runs.
     """
     loaded = _loaded_modules(
         """
@@ -130,5 +197,6 @@ assert ProviderCredentials().preferred() == "elevenlabs"
         tmp_path,
         {"ELEVENLABS_API_KEY": "dummy"},
     )
+    assert "punt_vox.provider_credentials" in loaded
     leaked = _leaks(loaded)
     assert not leaked, f"proposing a provider loaded: {leaked[:8]}"
