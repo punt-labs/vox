@@ -1,0 +1,38 @@
+mission_id: m-2026-12-09-006
+status: closed
+type: implement
+created_at: "2026-12-09T21:11:28Z"
+updated_at: "2026-12-10T01:26:28Z"
+closed_at: "2026-12-10T01:26:28Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: djb
+    pinned_at: "2026-12-09T21:11:28Z"
+    hash: 19095bb477fb03f170676196565c083685e3346baca4f3aabae4314b6bec37c0
+inputs:
+    ticket: PL-1967
+write_set:
+    - src/punt_vox/
+    - tests/
+    - .punt-labs/oo-ratchet/
+    - pyproject.toml
+success_criteria:
+    - A test with a real temp git repo and CLAUDE.md -> ../victim.txt fails on current main (victim rewritten) and passes after the fix (victim unchanged, error names the resolved target with control characters escaped)
+    - vox disable on such a link refuses before changing any file, including .claude/settings*.json, proven by a test
+    - A link into the host's own directory or a subdirectory still works, keeps the link, and the lock is named from the host path as written, proven by a test
+    - Same containment holds for CLAUDE.local.md in local scope, proven by a test
+    - Each commit passes the commit hook; full make check passes at handoff including check-layers, check-design and check-goal; the failing and passing test output is in the result
+budget:
+    rounds: 3
+    reflection_after_each: true
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: bd61042117fe4c7919a81d87f6822683
+          round: 1
+          created_at: "2026-12-09T21:32:21Z"
+          author: claude
+          recommendation: continue
+context: 'PL-1967, replacing m-2026-12-09-005 (escalated only to add pyproject.toml for the layers entry of the new punt_vox.host_link module). vox enable and vox disable rewrite the real file behind a CLAUDE.md or CLAUDE.local.md that is a symlink to a file outside its own directory. punt-kit standards/tool-enable-disable.md TED-15 ''Link-contained'': follow a host link only when its target lies in the host file''s own directory or below it; refuse any other link BEFORE changing any file (settings included), with an error naming the resolved target with control characters escaped; name the sibling lock from the host path as written. Reference: punt-kit src/punt_kit/claude_md.py ClaudeMdImport.write_target and link_refusal. The worker''s tests and fix from the previous mission are in the working tree, uncommitted. Follow .claude/rules/python-*.md; make check-oo must improve, never regress. No migration or compatibility code.'

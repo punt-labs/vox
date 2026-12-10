@@ -1,0 +1,105 @@
+results:
+    - mission: m-2026-12-10-002
+      round: 1
+      created_at: "2026-12-10T01:36:35Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: src/punt_vox/permission_rules.py
+          added: 19
+          removed: 17
+        - path: src/punt_vox/settings_registration.py
+          added: 2
+          removed: 9
+        - path: tests/test_enablement_ask_set.py
+          added: 98
+          removed: 0
+        - path: tests/test_settings_registration.py
+          added: 17
+          removed: 12
+        - path: tests/test_cli_enablement.py
+          added: 4
+          removed: 2
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 2
+          removed: 8
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 2
+          removed: 0
+      evidence:
+        - name: '819540fd failing before: test_enablement_ask_set.py 2 failed (ask set, project and local), 4 passed'
+          status: pass
+        - name: '819540fd passing after: 90 passed across the five enablement and settings test files'
+          status: pass
+        - name: '6777c9b8 failing before: 2 ownership tests failed on the old settings_registration.py; passing after: 90 passed'
+          status: pass
+        - name: 'grep for vox cache:, vox daemon:, mic__enablement over src, plugin, tests, docs, README: VOX_RULES is the only writer'
+          status: pass
+        - name: 'nice make check at 6777c9b8: exit 0, 12037 passed, 1 skipped; check-oo, check-coupling, check-suppressions, check-layers, check-design, check-goal pass'
+          status: pass
+      open_questions:
+        - A repo enabled by an older vox keeps its stale Bash(vox daemon:*), Bash(vox cache:*) and Bash(vox -*) ask rules after a plain vox enable, because enable only adds and disable removes only exact owned values. Running vox disable and then vox enable does not remove them either. The user removes them by hand. This follows the no-migration rule; say so if Jim wants otherwise.
+      prose: |
+        Two commits on fix/enable-safety, not pushed.
+
+        819540fd fix(enable): VOX_RULES in permission_rules.py is the one
+        definition of vox's permission rules; SettingsRegistration registers it
+        for both scopes (.claude/settings.json for project,
+        .claude/settings.local.json for local). Its ask tier is now exactly:
+        Bash(vox install:*), Bash(vox uninstall:*), Bash(vox enable:*),
+        Bash(vox disable:*), Bash(vox mcp:*), Bash(vox desktop:*),
+        mcp__plugin_vox_mic__enablement. Bash(vox daemon:*) and Bash(vox cache:*)
+        are gone. The allow tier is unchanged.
+
+        New tests/test_enablement_ask_set.py drives RepoEnablement on a real git
+        repo in both scopes:
+        - test_enable_writes_exactly_the_ask_set[project|local] asserts the
+          written ask list equals the seven values, sorted.
+        - test_enable_allows_each_surface_broadly[project|local] pins the allow set.
+        - test_disable_removes_the_ask_and_allow_sets_and_nothing_else[project|local]
+          seeds unrelated model, allow, ask and deny values, runs enable then
+          disable, and asserts the file equals the seed exactly.
+        Existing tests that pinned daemon as an ask verb were updated
+        (test_settings_registration.py, test_cli_enablement.py).
+
+        Failing before:
+          FAILED test_enable_writes_exactly_the_ask_set[project-settings.json]
+          FAILED test_enable_writes_exactly_the_ask_set[local-settings.local.json]
+            At index 0 diff: 'Bash(vox cache:*)' != 'Bash(vox desktop:*)'
+            Left contains one more item: 'Bash(vox uninstall:*)'
+          2 failed, 4 passed
+        Passing after: test_enablement_ask_set.py, test_settings_registration.py,
+        test_cli_enablement.py, test_enablement.py, test_enable_disable_standard.py:
+        90 passed.
+
+        6777c9b8 refactor(enable): SettingsRegistration also stripped
+        Bash(vox -*), a rule an older vox wrote, on every enable and disable.
+        That is migration code, which the contract and CLAUDE.md forbid. It is
+        removed; register and deregister now touch only exact owned values
+        (PERM-14). The two legacy tests became ownership tests: an unowned vox
+        rule (Bash(vox -*), Bash(vox daemon:*)) survives both verbs.
+          Failing before (old settings_registration.py):
+            test_register_leaves_a_vox_rule_it_does_not_own: register() True, not False
+            test_deregister_leaves_a_vox_rule_it_does_not_own:
+              At index 1 diff: 'Bash(vox daemon:*)' != 'Bash(vox -*)'
+          Passing after: 90 passed.
+        settings_registration.py module_size 93 -> 89.
+
+        No other writer: grep for "vox cache:", "vox daemon:" and
+        "mic__enablement" over src/, plugin/, tests/, docs/, README.md and
+        .punt-labs/vox/ finds only permission_rules.py and tests. The other hits
+        are plugin/commands/vox.md frontmatter (allowed-tools:
+        mcp__plugin_vox_mic__enablement) and its test fixture copy. That is a
+        command's tool list, not a settings rule. plugin/hooks/session-start.sh
+        writes no permission rules.
+
+        Gate at handoff (nice make check, exit 0):
+          ruff, shellcheck: pass; mypy: no issues in 1390 files; pyright: 0 errors
+          pytest: 12037 passed, 1 skipped
+          check-oo: PASS (settings_registration.py module_size 93 -> 89)
+          check-coupling: PASS, no regressions
+          check-suppressions: PASS, 170 unchanged
+          check-layers: PASS, none new or stale
+          check-design: neutral, tier0 and tier1 added 0
+          check-goal: every goal met
