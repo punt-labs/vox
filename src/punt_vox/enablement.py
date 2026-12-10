@@ -309,6 +309,7 @@ class RepoEnablement:
         refusal leaves the repository exactly as it was.
         """
         self._import.ensure_contained(self._deposits, "enable")
+        self._import.refuse_into(self._settings.path, "enable")
         deposit = self._vendored.plan(refresh=refresh)
         self._import.refuse_unregistrable()
         self._settings.refuse_unregistrable()

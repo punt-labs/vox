@@ -56,7 +56,10 @@ class HostLink:
         if not self._host.is_symlink():
             return self._regular(self._host)
         target = self._resolved()
-        if not target.is_relative_to(self._host.parent.resolve()):
+        directory = self._host.parent.resolve()
+        if not target.is_relative_to(directory) and not self._within(
+            target, directory
+        ):
             msg = (
                 f"{self._name} links outside its directory to {str(target)!r}; "
                 "refusing to write through it"
@@ -84,6 +87,31 @@ class HostLink:
             )
             raise ValueError(msg) from exc
 
+    def refuse_at(self, path: Path, action: str) -> None:
+        """Raise ``ValueError`` if the write target is the file at *path*.
+
+        Another writer owns *path* and reparses it after this one, so a host
+        link that names it would leave that file corrupted. The comparison is
+        by identity where both exist, and by folded spelling otherwise.
+
+        Raises:
+            ValueError: :meth:`write_target` refuses the host, or it names *path*.
+        """
+        target = self.write_target()
+        if target.exists() and path.exists():
+            same = target.samefile(path)
+        else:
+            same = self._folded(target) == self._folded(
+                path.parent.resolve() / path.name
+            )
+        if same:
+            msg = (
+                f"{self._name} links to {str(path)!r}, another file vox writes; "
+                f"refusing to write through it; replace the link with a regular "
+                f"file, then run {action} again"
+            )
+            raise ValueError(msg)
+
     def _refuse_inside(self, directories: tuple[Path, ...]) -> None:
         """Raise ``ValueError`` if the write target is unsafe or in *directories*."""
         target = self.write_target()
@@ -106,6 +134,16 @@ class HostLink:
         """
         if cls._folded(target).is_relative_to(cls._folded(directory.resolve())):
             return True
+        return cls._within(target, directory)
+
+    @staticmethod
+    def _within(target: Path, directory: Path) -> bool:
+        """Return whether an existing parent of *target* is *directory* itself.
+
+        Compared by file identity alone, so a spelling that differs only in case
+        on a case-insensitive disk is recognised, while a distinct checkout that
+        merely shares a folded name is not.
+        """
         return directory.is_dir() and any(
             parent.is_dir() and parent.samefile(directory) for parent in target.parents
         )
@@ -190,8 +228,8 @@ class HostLink:
             raise ValueError(msg)
         if self._climbs():
             msg = (
-                f"{self._name} is a dangling link whose chain contains '..'; "
-                "refusing to write through it"
+                f"{self._name} is a dangling link whose chain contains '..' or "
+                "a trailing slash; refusing to write through it"
             )
             raise ValueError(msg)
         return target
@@ -203,7 +241,8 @@ class HostLink:
         directory link inside a target (``CLAUDE.md -> d/new.md`` with
         ``d -> e/missing/..``), one component at a time, as the kernel would.
         A chain longer than the kernel follows counts as climbing, since its
-        destination cannot be known either.
+        destination cannot be known either, and so does a link ending in a
+        slash, which demands a directory no regular file can be.
         """
         path = self._host.parent.resolve()
         pending = deque([self._host.name])
@@ -220,6 +259,10 @@ class HostLink:
             if hops > self._MAX_HOPS:
                 return True
             text = candidate.readlink()
+            if str(text).endswith("/"):
+                # A trailing slash requires the terminal entry to be a directory,
+                # which ``Path`` drops; no regular file can satisfy the link.
+                return True
             if text.is_absolute():
                 path = Path(text.anchor)
             pending.extendleft(reversed(text.parts[len(text.anchor) > 0 :]))

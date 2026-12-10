@@ -96,6 +96,17 @@ class ClaudeMdImport:
         """
         self._link.refuse_inside(deposits, action)
 
+    def refuse_into(self, path: Path, action: str) -> None:
+        """Raise ``ValueError`` when the host's write would land on *path*.
+
+        A host linked to another file vox rewrites, such as settings JSON, would
+        have the import line spliced into it, breaking that file's parse.
+
+        Raises:
+            ValueError: The host's write target is *path*.
+        """
+        self._link.refuse_at(path, action)
+
     def refuse_unregistrable(self) -> None:
         """Raise ``ValueError`` when :meth:`register` would refuse; write nothing.
 
