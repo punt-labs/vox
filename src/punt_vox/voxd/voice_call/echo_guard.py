@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import time
 from collections import deque
@@ -14,6 +15,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 __all__ = ["EchoGuard", "SpokenWords"]
+
+logger = logging.getLogger(__name__)
 
 _WORD: Final = re.compile(r"[\w']+")
 _MIN_PREFIX_WORDS: Final = 3  # Fewer words could be a real "yes, do that".
@@ -129,6 +132,7 @@ class EchoGuard:
         if self._repeats < _REPEATS_BEFORE_NOTICE or self._noticed:
             return False
         self._noticed = True
+        logger.info("Call echo loop: the agent heard itself three times")
         return True
 
     def is_echo(self, transcript: str) -> bool:

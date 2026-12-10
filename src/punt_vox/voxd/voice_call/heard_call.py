@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.voxd.voice_agent.events import AgentResponse
@@ -17,8 +16,6 @@ if TYPE_CHECKING:
     from punt_vox.voxd.voice_call.transcript import Turn
 
 __all__ = ["HeardCall"]
-
-logger = logging.getLogger(__name__)
 
 
 @final
