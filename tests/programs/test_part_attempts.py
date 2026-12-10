@@ -136,6 +136,19 @@ class TestUnmadePart:
         )
         assert await attempts.make(request.spec_for(1)) == "429 Too Many Requests"
 
+    async def test_a_halted_creation_sends_no_further_request(
+        self, tmp_path: Path
+    ) -> None:
+        request = album_request(tmp_path)
+        producer = ScriptedProducer(always_transient(1))
+        attempts = PartAttempts(producer, FakeSleeper(), request.store, SafeText.scrub)
+        reason = await attempts.make(request.spec_for(1), lambda: "invalid api key")
+        assert (reason, producer.calls[1], request.store.manifest().parts) == (
+            "invalid api key",
+            1,
+            (),
+        )
+
     async def test_a_settled_part_reports_nothing(self, tmp_path: Path) -> None:
         request = album_request(tmp_path)
         attempts = PartAttempts(

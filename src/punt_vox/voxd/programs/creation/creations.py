@@ -110,12 +110,7 @@ class Creations:
         # just as tracks are held, never for an album with nothing to make.
         self._admit(parts_at_once)
         ledger = self._ledgers.get(locator) or AlbumLedger()
-        # A track whose write failed is written again, so audio already paid for
-        # plays once storage recovers; it is never made a second time.
-        self._repair(ledger, request)
-        # A track a stopped daemon made but never recorded is recorded now,
-        # not made, and paid for, a second time.
-        self._write(ledger, request, request.unrecorded_audio(ledger.taken()))
+        self._restore(ledger, request)
         indices = request.missing(ledger.taken())
         if not indices:
             self._file(locator, ledger)
@@ -222,6 +217,20 @@ class Creations:
         """Keep ``ledger`` while it holds something worth keeping."""
         if not ledger.is_empty:
             self._ledgers[locator] = ledger
+
+    def _restore(self, ledger: AlbumLedger, request: AlbumRequest) -> None:
+        """Record the tracks already made but not recorded; tell the display."""
+        # A track whose write failed is written again, so audio already paid for
+        # plays once storage recovers; it is never made a second time.
+        repaired = self._repair(ledger, request)
+        # A track a stopped daemon made but never recorded is recorded now,
+        # not made, and paid for, a second time.
+        recovered = self._write(
+            ledger, request, request.unrecorded_audio(ledger.taken())
+        )
+        if repaired or recovered:
+            # No creation task ends for these tracks, so a display is told here.
+            self._changes.emit()
 
     def _repair(self, ledger: AlbumLedger, request: AlbumRequest) -> bool:
         """Write again each track the ledger lost; one that lands leaves the ledger.

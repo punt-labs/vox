@@ -33,6 +33,7 @@ from .creation_fakes import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     import pytest
@@ -297,6 +298,25 @@ class TestRestart:
             True,
         )
 
+    async def test_recording_a_recovered_track_signals_a_change(
+        self, tmp_path: Path
+    ) -> None:
+        first = _creations(ScriptedProducer(lambda _track, _call: None))
+        _start(first, _LOCATOR, faulty_record_request(tmp_path, 3))
+        await first.join()
+        (manifest,) = tmp_path.glob("*/manifest.json")
+        second = _creations(ScriptedProducer(lambda _track, _call: None))
+        changes = ChangeSignal()
+        listener = _CountingListener()
+        changes.subscribe(listener)
+        second.attach_change_signal(changes)
+        reopened = FilesystemProgramStore(tmp_path).open(manifest.parent.name)
+        request = replace(album_request(tmp_path / "scratch"), store=reopened)
+        _start(second, _LOCATOR, request)
+        # No track has been made yet: the one change is the recovered record.
+        assert listener.count == 1
+        await second.join()
+
     async def test_audio_that_cannot_be_recorded_is_not_made_again(
         self, tmp_path: Path
     ) -> None:
@@ -318,10 +338,12 @@ class TestUnhandledError:
         request = album_request(tmp_path)
         real = PartAttempts.make
 
-        async def make(self: PartAttempts, spec: PartSpec) -> str | None:
+        async def make(
+            self: PartAttempts, spec: PartSpec, halted: Callable[[], str | None]
+        ) -> str | None:
             if spec.index == 4:
                 raise RuntimeError("boom")
-            return await real(self, spec)
+            return await real(self, spec, halted)
 
         with patch.object(PartAttempts, "make", make):
             _start(creations, _LOCATOR, request)

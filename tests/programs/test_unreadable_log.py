@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import logging
-
-import pytest
+from typing import TYPE_CHECKING
 
 from punt_vox.voxd.programs.unreadable_log import UnreadableLog
+
+if TYPE_CHECKING:
+    import pytest
 
 
 def test_a_new_fault_is_logged_once(caplog: pytest.LogCaptureFixture) -> None:

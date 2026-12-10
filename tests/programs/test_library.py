@@ -30,6 +30,7 @@ from punt_vox.voxd.programs.producer import PartSpec
 from punt_vox.voxd.programs.producer_errors import (
     ProducerBadInputError,
     ProducerTransientError,
+    ProducerUnavailableError,
 )
 from punt_vox.voxd.programs.service import ProgramService
 
@@ -68,6 +69,17 @@ class _TransientProducer:
     async def produce(self, spec: PartSpec, target: Path) -> Part:
         del spec, target
         raise ProducerTransientError("429 rate limited")
+
+
+@final
+class _UnavailableProducer:
+    """A Producer that always fails provider-wide (401/402/403)."""
+
+    __slots__ = ()
+
+    async def produce(self, spec: PartSpec, target: Path) -> Part:
+        del spec, target
+        raise ProducerUnavailableError("invalid api key")
 
 
 @final
@@ -164,6 +176,14 @@ class TestMusicNew:
     ) -> None:
         fx = _fx(tmp_path, _TransientProducer())
         with pytest.raises(ValueError, match="rate limited"):
+            await fx.library.new("later", name=None)
+        assert fx.service.catalog_albums() == ()
+
+    async def test_provider_wide_refusal_is_reported_and_discarded(
+        self, tmp_path: Path
+    ) -> None:
+        fx = _fx(tmp_path, _UnavailableProducer())
+        with pytest.raises(ValueError, match="invalid api key"):
             await fx.library.new("later", name=None)
         assert fx.service.catalog_albums() == ()
 

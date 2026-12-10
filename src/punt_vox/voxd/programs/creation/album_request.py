@@ -56,16 +56,16 @@ class AlbumRequest:
         return tuple(
             self._ready_entry(i)
             for i in self.missing(reserved)
-            if self._is_regular_file(self.store.write_target(i))
+            if self._has_regular_audio(i)
         )
 
-    @staticmethod
-    def _is_regular_file(path: Path) -> bool:
-        """Return whether ``path`` is a regular file, never a symlink to one.
+    def _has_regular_audio(self, index: int) -> bool:
+        """Return whether track ``index`` is a regular file, never a symlink to one.
 
         Playback rejects a symlinked track, so recovery must not record it ready.
         """
-        return path.is_file() and not path.is_symlink()
+        target = self.store.write_target(index)
+        return target.is_file() and not target.is_symlink()
 
     def _ready_entry(self, index: int) -> PartEntry:
         """Return the ready manifest entry for track ``index`` with its prompt."""

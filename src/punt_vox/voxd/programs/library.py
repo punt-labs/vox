@@ -198,7 +198,11 @@ class MusicLibrary:
         except FileExistsError as exc:
             msg = f"album directory {draft.locator!r} already exists"
             raise ValueError(msg) from exc
-        except (ProducerBadInputError, ProducerTransientError) as exc:
+        except (
+            ProducerBadInputError,
+            ProducerTransientError,
+            ProducerUnavailableError,
+        ) as exc:
             self._discard(draft.locator)
             raise ValueError(str(exc)) from exc
         except OSError:
@@ -231,6 +235,4 @@ class MusicLibrary:
         album = self._catalog.by_id(album_id)
         if album is None:
             raise ValueError(f"no album named {album_id.value!r}")
-        return album
- {album_id.value!r}")
         return album

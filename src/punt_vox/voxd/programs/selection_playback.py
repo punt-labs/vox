@@ -71,13 +71,7 @@ class SelectionPlayback:
         """
         pool = self._selection.playable_pool()
         index = self._index(pool)
-        if index is None:
-            # A loaded track missing from a live pool (its manifest edited or
-            # removed) is still playing until mpv reports its end: keep the
-            # place it last had rather than reporting nothing plays.
-            return self._last_place if self._playing is not None else None
-        self._last_place = (index + 1, len(pool))
-        return self._last_place
+        return None if index is None else (index + 1, len(pool))
 
     # None is the documented "no current fault" contract.
     @property

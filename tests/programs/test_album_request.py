@@ -50,6 +50,20 @@ class TestMissing:
         assert _request(tmp_path, *range(1, 13)).missing(set()) == ()
 
 
+class TestUnrecordedAudio:
+    def test_a_regular_file_is_recovered(self, tmp_path: Path) -> None:
+        request = _request(tmp_path)
+        request.store.write_target(3).write_bytes(b"audio")
+        assert [e.index for e in request.unrecorded_audio(set())] == [3]
+
+    def test_a_symlink_is_not_recovered(self, tmp_path: Path) -> None:
+        request = _request(tmp_path)
+        real = tmp_path / "elsewhere.mp3"
+        real.write_bytes(b"audio")
+        request.store.write_target(3).symlink_to(real)
+        assert request.unrecorded_audio(set()) == ()
+
+
 class TestSpecFor:
     def test_track_i_is_made_from_the_ith_variation(self, tmp_path: Path) -> None:
         spec = _request(tmp_path).spec_for(3)

@@ -211,6 +211,14 @@ class TestPlace:
         place = source.place()
         assert (place, _CountingShelf.reads) == ((1, 2), 1)
 
+    def test_a_loaded_track_gone_from_the_pool_has_no_place(self) -> None:
+        # Part N of M must keep N <= M: a track the pool no longer holds has
+        # no position, and asking must not fail.
+        shelf = GrowingShelf("album-a", [Part("001.mp3", 1)])
+        source = SelectionPlayback(Selection((shelf,)), AvoidRepeatPolicy())
+        shelf.parts.clear()
+        assert source.place() is None
+
     def test_nothing_playing_has_no_place(self) -> None:
         source = SelectionPlayback(Selection(()), RotatePolicy())
         assert source.place() is None
