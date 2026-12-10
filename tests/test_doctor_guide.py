@@ -5,7 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from punt_vox.doctor_guide import GuideCheck
+from punt_vox.doctor_result import CheckResult
 from punt_vox.guide_stamp import GuideStamp
 
 
@@ -214,3 +217,91 @@ class TestGuideCheck:
             results = GuideCheck().run()
         assert len(results) == 1
         assert "enablement: off" in results[0].message
+
+
+class TestImportLineCheck:
+    """An enabled repo loads the guide only through its ``@``-import line, so
+    doctor must say when the marker and guide exist but the line does not.
+    """
+
+    _SHARED_LINE = "@.punt-labs/vox/CLAUDE.md"
+    _LOCAL_LINE = "@.punt-labs/local/vox/CLAUDE.md"
+
+    def _enable(self, repo: Path, scope: str, *, guide: bool = True) -> Path:
+        """Write the marker (and a current guide) for *scope*; return the guide path."""
+        (repo / ".git").mkdir()
+        vox_dir = repo / ".punt-labs" / ("vox" if scope == "project" else "local/vox")
+        vox_dir.mkdir(parents=True)
+        (vox_dir / "enabled").write_text("", encoding="utf-8")
+        deposited = vox_dir / "CLAUDE.md"
+        if guide:
+            deposited.write_text(self._stamp(repo).stamped(), encoding="utf-8")
+        return deposited
+
+    def _stamp(self, repo: Path) -> GuideStamp:
+        asset = repo / "packaged.md"
+        asset.write_text("packaged body\n", encoding="utf-8")
+        return GuideStamp(asset)
+
+    def _run(self, repo: Path) -> list[CheckResult]:
+        with (
+            patch("punt_vox.doctor_guide.find_repo_root", return_value=repo),
+            patch.object(
+                GuideStamp, "for_packaged_asset", return_value=self._stamp(repo)
+            ),
+        ):
+            return GuideCheck().run()
+
+    @pytest.mark.parametrize(
+        ("scope", "host", "line"),
+        [
+            ("project", "CLAUDE.md", _SHARED_LINE),
+            ("local", "CLAUDE.local.md", _LOCAL_LINE),
+        ],
+    )
+    def test_missing_import_line_warns_and_names_the_repair(
+        self, tmp_path: Path, scope: str, host: str, line: str
+    ) -> None:
+        self._enable(tmp_path, scope)
+        results = self._run(tmp_path)
+        row = results[-1]
+        assert row.symbol == "⚠"
+        assert f"{host} lacks {line}" in row.message
+        assert "vox enable --refresh" in row.message
+
+    @pytest.mark.parametrize(
+        ("scope", "host", "line"),
+        [
+            ("project", "CLAUDE.md", _SHARED_LINE),
+            ("local", "CLAUDE.local.md", _LOCAL_LINE),
+        ],
+    )
+    def test_present_import_line_passes(
+        self, tmp_path: Path, scope: str, host: str, line: str
+    ) -> None:
+        self._enable(tmp_path, scope)
+        (tmp_path / host).write_text(f"# Notes\n\n{line}\n", encoding="utf-8")
+        results = self._run(tmp_path)
+        assert all(r.passed for r in results)
+        assert "import line: present" in results[-1].message
+
+    def test_import_line_inside_code_fence_does_not_count(self, tmp_path: Path) -> None:
+        self._enable(tmp_path, "project")
+        (tmp_path / "CLAUDE.md").write_text(
+            f"```\n{self._SHARED_LINE}\n```\n", encoding="utf-8"
+        )
+        assert self._run(tmp_path)[-1].symbol == "⚠"
+
+    def test_missing_guide_warns_and_names_the_repair(self, tmp_path: Path) -> None:
+        self._enable(tmp_path, "project", guide=False)
+        (tmp_path / "CLAUDE.md").write_text(f"{self._SHARED_LINE}\n", encoding="utf-8")
+        messages = [r.message for r in self._run(tmp_path)]
+        assert any(
+            "deposited guide: missing" in m and "vox enable --refresh" in m
+            for m in messages
+        )
+
+    def test_disabled_repo_reports_no_import_row(self, tmp_path: Path) -> None:
+        (tmp_path / ".git").mkdir()
+        (tmp_path / ".punt-labs" / "vox").mkdir(parents=True)
+        assert not any("import line" in r.message for r in self._run(tmp_path))

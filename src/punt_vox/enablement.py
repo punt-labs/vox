@@ -194,6 +194,15 @@ class RepoEnablement:
         return self._import.import_line
 
     @property
+    def import_path(self) -> Path:
+        """Return the host file this scope registers its import line in."""
+        return self._import.path
+
+    def is_import_registered(self) -> bool:
+        """Return whether the host file carries this scope's import line."""
+        return self._import.is_registered()
+
+    @property
     def effective_state(self) -> EffectiveEnablement:
         """Return the repository's current effective enablement state."""
         return EnablementState.resolve(self._repo_root)

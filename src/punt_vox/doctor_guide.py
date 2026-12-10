@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.dirs import find_repo_root
 from punt_vox.doctor_result import CheckResult
+from punt_vox.enablement import RepoEnablement
 from punt_vox.enablement_state import EffectiveEnablement, EnablementState
 from punt_vox.guide_stamp import GuideStamp, GuideStampVerdict
 
@@ -28,7 +29,10 @@ _REMEDIATION = (
 
 @final
 class GuideCheck:
-    """Verdict for the deposited guide: up to date, unstamped, or out of date.
+    """Verdict for the deposited guide and the import line that loads it.
+
+    The guide is up to date, unstamped, out of date, or missing; in an enabled
+    repo the host ``CLAUDE.md`` must also carry the ``@``-import line.
 
     Stateless past the imports, like :class:`~punt_vox.doctor_mpv.MpvCheck`:
     the repo root and the packaged asset are located afresh on every run.
@@ -47,16 +51,23 @@ class GuideCheck:
             return []
         state = EnablementState.resolve(root)
         results: list[CheckResult] = [self._enablement_result(state)]
+        results.extend(self._guide_results(root, state))
+        if state.on:
+            results.append(self._import_result(root, state.status))
+        return results
+
+    def _guide_results(
+        self, root: Path, state: EffectiveEnablement
+    ) -> list[CheckResult]:
+        """Return the guide row: freshness, a missing guide, or nothing if N/A."""
         deposited = self._deposit_path(root, state.status)
         if deposited is None:
-            return results
+            return [self._missing_guide()] if state.on else []
         try:
             verdict = GuideStamp.for_packaged_asset().verify(deposited)
         except OSError as exc:
-            results.append(self._unreadable_asset(exc))
-            return results
-        results.append(self._result(verdict))
-        return results
+            return [self._unreadable_asset(exc)]
+        return [self._result(verdict)]
 
     @staticmethod
     def _enablement_result(state: EffectiveEnablement) -> CheckResult:
@@ -74,14 +85,13 @@ class GuideCheck:
     @staticmethod
     def _deposit_path(root: Path, status: str) -> Path | None:
         """Return the active scope's deposited guide, or ``None`` if absent."""
-        candidates = (
-            (root / ".punt-labs" / "local" / "vox" / "CLAUDE.md",)
-            if status == "enabled_local"
-            else (
-                root / ".punt-labs" / "vox" / "CLAUDE.md",
-                root / ".punt-labs" / "local" / "vox" / "CLAUDE.md",
-            )
-        )
+        shared = root / ".punt-labs" / "vox" / "CLAUDE.md"
+        local = root / ".punt-labs" / "local" / "vox" / "CLAUDE.md"
+        # An enabled scope loads only its own guide; otherwise report either.
+        candidates = {
+            "enabled_local": (local,),
+            "enabled_project": (shared,),
+        }.get(status, (shared, local))
         for deposited in candidates:
             try:
                 if deposited.is_file():
@@ -89,6 +99,32 @@ class GuideCheck:
             except OSError:
                 continue
         return None
+
+    @staticmethod
+    def _missing_guide() -> CheckResult:
+        """Return the warn row for an enabled repo whose guide file is absent."""
+        return CheckResult.warn(f"deposited guide: missing{_REMEDIATION}")
+
+    @staticmethod
+    def _import_result(root: Path, status: str) -> CheckResult:
+        """Check the active scope's host file for its ``@``-import line.
+
+        Enablement registers the line in ``CLAUDE.md`` (shared) or
+        ``CLAUDE.local.md`` (local); without it the guide never loads.
+        """
+        enablement = RepoEnablement.for_repo(
+            root, scope="local" if status == "enabled_local" else "project"
+        )
+        host, line = enablement.import_path.name, enablement.import_line
+        try:
+            is_present = enablement.is_import_registered()
+        except (OSError, ValueError):
+            # UnicodeDecodeError is a ValueError: a host that cannot be read
+            # cannot be shown to carry the line.
+            return CheckResult.warn(f"import line: {host} unreadable{_REMEDIATION}")
+        if is_present:
+            return CheckResult.ok(f"import line: present in {host}")
+        return CheckResult.warn(f"import line: {host} lacks {line}{_REMEDIATION}")
 
     @staticmethod
     def _unreadable_asset(exc: OSError) -> CheckResult:
