@@ -35,9 +35,12 @@ usage() {
   printf '  --no-plugin   Install the vox CLI without the Claude Code plugin\n'
   printf '                (equivalent to VOX_NO_PLUGIN=1).\n'
   printf 'Environment:\n'
-  printf '  VOX_NO_SYSTEM_DEPS=1   Never run a system package manager or sudo; a\n'
-  printf '                         missing mpv is reported, not installed. This is\n'
-  printf '                         also the behaviour on Linux without sudo.\n'
+  printf '  VOX_NO_SYSTEM_DEPS=1   Skip system package installs (mpv via apt, dnf,\n'
+  printf '                         pacman or brew) and the sudo cleanup of root-owned\n'
+  printf '                         __pycache__; a missing mpv is reported, not\n'
+  printf '                         installed. Linux without sudo does the same.\n'
+  printf '                         It covers packages only: '"'"'vox daemon install'"'"' still runs\n'
+  printf '                         and may prompt for sudo.\n'
 }
 
 # Skip resolution is a single boolean, OR-combined from the flag, the env var,
@@ -347,15 +350,23 @@ else
   info "Installing vox daemon..."
 fi
 _vox_path="$(command -v "$BINARY")"
+# The command ran, so its own error and `vox daemon status` -- not the
+# package-install policy -- say what happened. Output is kept to quote it.
 _daemon_failed=0
-_daemon_why=""
-if "$_vox_path" daemon install; then
+_daemon_err=""
+_daemon_state=""
+if _daemon_out="$("$_vox_path" daemon install 2>&1)"; then
+  [ -z "$_daemon_out" ] || printf '%s\n' "$_daemon_out"
   ok "vox daemon installed"
 else
+  [ -z "$_daemon_out" ] || printf '%s\n' "$_daemon_out"
   _daemon_failed=1
-  _daemon_why="$(_system_deps_skip_reason)"
-  [ -n "$_daemon_why" ] || _daemon_why="see the error above"
-  warn "vox daemon NOT installed ($_daemon_why); run '$_vox_path daemon install' manually"
+  _daemon_err="$(printf '%s\n' "$_daemon_out" | awk 'NF { last = $0 } END { print last }')"
+  [ -n "$_daemon_err" ] || _daemon_err="no error output"
+  _daemon_state="$("$_vox_path" daemon status 2>&1 | awk 'NF { print; exit }')" || true
+  [ -n "$_daemon_state" ] || _daemon_state="unknown"
+  warn "vox daemon install failed: $_daemon_err"
+  warn "daemon state ('vox daemon status'): $_daemon_state"
 fi
 
 # --- Steps 6-8: Claude Code plugin ---
@@ -436,10 +447,19 @@ if [ "$_mpv_skipped" -eq 1 ]; then
 fi
 
 if [ "$_daemon_failed" -eq 1 ]; then
-  printf '%b%b%s is installed but NOT ready: the vox daemon is not installed (%s).%b\n\n' "$YELLOW" "$BOLD" "$BINARY" "$_daemon_why" "$NC"
-  printf 'Nothing can speak until the daemon runs. Install it, then retry:\n'
-  printf '  %s daemon install\n' "$_vox_path"
-  printf '  vox say "Build finished"\n\n'
+  printf '%b%b%s is installed but NOT ready: '"'"'vox daemon install'"'"' failed.%b\n\n' "$YELLOW" "$BOLD" "$BINARY" "$NC"
+  printf 'Its error: %s\n' "$_daemon_err"
+  printf 'Daemon state: %s\n\n' "$_daemon_state"
+  printf 'Nothing can speak until the daemon runs.\n'
+  if [ "$(id -u)" = "0" ]; then
+    # The daemon installer refuses UID 0 (the service lives in a home directory).
+    printf 'You are root, and the daemon installer refuses root. As your normal user\n'
+    printf '(not root, not sudo), re-run this installer or run:\n'
+    printf '  vox daemon install\n\n'
+  else
+    printf 'Fix the error above, then run:\n'
+    printf '  %s daemon install\n\n' "$_vox_path"
+  fi
 elif [ "$SKIP_PLUGIN" = "0" ]; then
   printf '%b%b%s is ready!%b\n\n' "$GREEN" "$BOLD" "$PLUGIN_NAME" "$NC"
   printf 'Restart Claude Code, then:\n'
