@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from functools import cached_property
 from typing import TYPE_CHECKING, Self, final
 
@@ -11,9 +12,6 @@ if TYPE_CHECKING:
     from punt_vox.rooted_git import RootedGit
 
 __all__ = ["TrackedPaths"]
-
-# A repository-relative path that names the root itself.
-_ROOT = "."
 
 
 @final
@@ -39,28 +37,38 @@ class TrackedPaths:
         self._git = git
         return self
 
-    def tracks(self, path: str) -> bool:
-        """Return whether the index holds the file at *path* under any spelling.
+    def matches(self, path: str) -> tuple[str, ...]:
+        """Return the index entries that name the file at *path*, as git spells them.
+
+        An empty tuple means untracked.  Each entry is a path ``git ls-files``
+        prints, so a refusal can name what the repository actually tracks.
 
         Raises:
             GitError: Git could not read the repository, so there is no answer.
         """
-        return FoldedName(path) in self._folded_index
+        return self._by_name.get(FoldedName(path), ())
 
-    def holds(self, path: str) -> bool:
-        """Return whether the index holds *path* or anything below it.
+    def held(self, path: str) -> tuple[str, ...]:
+        """Return the index entries at *path* or below it, as git spells them.
 
         Raises:
             GitError: Git could not read the repository, so there is no answer.
         """
-        if path == _ROOT:
-            # Index paths carry no ``./`` prefix: the root holds them all.
-            return bool(self._folded_index)
         directory = FoldedName(path)
-        return any(directory.contains(entry) for entry in self._folded_index)
+        return tuple(
+            entry for entry in self._entries if directory.contains(FoldedName(entry))
+        )
 
     @cached_property
-    def _folded_index(self) -> frozenset[FoldedName]:
-        """Every index path, folded."""
+    def _entries(self) -> tuple[str, ...]:
+        """Every index path, as git spells it, in index order."""
         listing = self._git.output("ls-files", "-z")
-        return frozenset(FoldedName(path) for path in listing.split("\0") if path)
+        return tuple(path for path in listing.split("\0") if path)
+
+    @cached_property
+    def _by_name(self) -> dict[FoldedName, tuple[str, ...]]:
+        """The index entries grouped by their folded name."""
+        groups: defaultdict[FoldedName, list[str]] = defaultdict(list)
+        for entry in self._entries:
+            groups[FoldedName(entry)].append(entry)
+        return {name: tuple(spellings) for name, spellings in groups.items()}

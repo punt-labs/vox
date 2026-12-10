@@ -7,6 +7,9 @@ from typing import Self, final
 
 __all__ = ["FoldedName"]
 
+# A relative path that names the root itself.
+_ROOT = "."
+
 
 @final
 class FoldedName:
@@ -38,8 +41,14 @@ class FoldedName:
         return self._text
 
     def contains(self, other: FoldedName) -> bool:
-        """Return whether *other* is this relative path or lies below it."""
-        return other._text == self._text or other._text.startswith(f"{self._text}/")
+        """Return whether *other* is this relative path or lies below it.
+
+        ``.`` is the root, which holds every relative path: git prints index
+        paths with no ``./`` prefix.
+        """
+        return self._text in {_ROOT, other._text} or other._text.startswith(
+            f"{self._text}/"
+        )
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, FoldedName):

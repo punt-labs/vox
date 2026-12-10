@@ -89,8 +89,8 @@ class PersonalTargetGuard:
 
     def _fault(self, rel: Path) -> str:
         """Return why *rel* is unsafe for personal state, or ``""`` when it is safe."""
-        if self._index.tracks(self._own(rel)):
-            return "is tracked in git"
+        if spellings := self._index.matches(self._own(rel)):
+            return f"is tracked in git as {self._listed(spellings)}"
         if not self._is_rel_ignored(rel):
             # The repo's shared rules do not cover it; add the personal-state
             # baseline locally.
@@ -248,7 +248,7 @@ class PersonalTargetGuard:
         located = self._located(target)
         if not located.is_relative_to(self._git.root):
             return False
-        return self._index.tracks(self._own(located.relative_to(self._git.root)))
+        return bool(self._index.matches(self._own(located.relative_to(self._git.root))))
 
     def verify_dir_untracked(self, target_dir: Path) -> None:
         """Raise ``ValueError`` if *target_dir* holds anything git or a user owns.
@@ -265,13 +265,21 @@ class PersonalTargetGuard:
             msg = f"refusing to purge directory outside repo: {target_dir}"
             raise ValueError(msg)
         rel = located.relative_to(self._git.root)
-        if self._index.holds(self._own(rel)):
+        if held := self._index.held(self._own(rel)):
+            noun = "file" if len(held) == 1 else "files"
             msg = (
                 f"refusing personal-scope purge of {target_dir}: "
-                f"contains git-tracked file(s)"
+                f"contains git-tracked {noun} {self._listed(held)}"
             )
             raise ValueError(msg)
         self._refuse_nested_repository(located, target_dir)
+
+    @staticmethod
+    def _listed(entries: tuple[str, ...]) -> str:
+        """Name the first two index *entries*, as ``git ls-files`` prints them."""
+        named = ", ".join(repr(entry) for entry in entries[:2])
+        rest = len(entries) - 2
+        return f"{named} and {rest} more" if rest > 0 else named
 
     def _refuse_nested_repository(self, located: Path, target_dir: Path) -> None:
         """Raise ``ValueError`` if a ``.git`` entry lies anywhere below *located*.

@@ -42,6 +42,7 @@ def test_the_text_is_the_folded_spelling() -> None:
         ("docs", "DOCS", True),
         ("doc", "docs/notes.md", False),
         ("docs/notes", "docs/notes.md", False),
+        (".", "docs/notes.md", True),
     ],
 )
 def test_a_directory_contains_itself_and_what_lies_below_it(

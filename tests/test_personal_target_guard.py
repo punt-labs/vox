@@ -639,3 +639,22 @@ def test_verify_refuses_a_tracked_name_holding_a_carriage_return(
     with pytest.raises(ValueError, match="is tracked in git"):
         PersonalTargetGuard(repo).verify(tracked)
     assert tracked.read_text(encoding="utf-8") == "keep me\n"
+
+
+@pytest.mark.subprocess
+def test_a_refusal_names_the_spelling_the_index_tracks(tmp_path: Path) -> None:
+    """The named path is one ``git ls-files`` prints."""
+    repo = init_repo(tmp_path / "repo")
+    blob = git(repo, "hash-object", "-w", "--stdin").strip()
+    tracked = ".punt-labs/local/VOX/enabled"
+    git(repo, "update-index", "--add", "--cacheinfo", f"100644,{blob},{tracked}")
+    vox = repo / ".punt-labs" / "local" / "vox"
+    vox.mkdir(parents=True)
+    (vox / "enabled").write_text("", encoding="utf-8")
+    guard = PersonalTargetGuard(repo)
+
+    with pytest.raises(ValueError, match=f"is tracked in git as '{tracked}'"):
+        guard.verify(vox / "enabled")
+    with pytest.raises(ValueError, match=f"contains git-tracked file '{tracked}'"):
+        guard.verify_dir_untracked(vox)
+    assert git(repo, "ls-files", "--", tracked).strip() == tracked
