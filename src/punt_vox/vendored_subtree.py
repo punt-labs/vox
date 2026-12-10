@@ -99,14 +99,16 @@ class VendoredSubtree:
         refresh replaces each differing file, naming it (PLD-9 bootstrap).
 
         Raises:
-            ValueError: The subtree or inventory is reached through a symlink,
-                the inventory names something other than a file in the subtree
-                or names vox's own state, a path to prune is a symlink, or a
-                path vox ships is occupied but the inventory does not list
-                it -- a collision, since vox cannot prove the file is its own.
+            ValueError: The subtree, inventory or guide is reached through a
+                symlink, the inventory or guide exists and is not a regular
+                file (a directory, a FIFO), the inventory names something
+                other than a file in the subtree or names vox's own state, a
+                path to prune is a symlink, or a path vox ships is occupied
+                but the inventory does not list it -- a collision, since vox
+                cannot prove the file is its own.
             OSError: The inventory or the packaged guide cannot be read.
         """
-        self._inventory.refuse_symlinks()
+        self._refuse_unwritable()
         shipped = VendoredInventory.shipped()
         bootstrap = not self._inventory.is_present()
         previous = shipped if bootstrap else self._previous()
@@ -144,6 +146,26 @@ class VendoredSubtree:
                 f"collision: {path} exists but {self._inventory.path} does not "
                 "list it, so vox cannot tell it is its own; move it aside and "
                 "run enable again"
+            )
+            raise ValueError(msg)
+
+    def _refuse_unwritable(self) -> None:
+        """Raise ``ValueError`` unless the inventory and guide can be written."""
+        for owned in (self._inventory, self._guide_file):
+            owned.refuse_symlinks()
+            self._refuse_irregular(owned.path)
+
+    @staticmethod
+    def _refuse_irregular(path: Path) -> None:
+        """Raise ``ValueError`` when *path* exists and is not a regular file.
+
+        A directory there reads as absent, so enable would bootstrap and fail
+        only at the final write, after other files had changed; a FIFO would
+        block the write's open forever.
+        """
+        if path.exists() and not path.is_file():
+            msg = (
+                f"{str(path)!r} exists and is not a regular file; refusing to write it"
             )
             raise ValueError(msg)
 

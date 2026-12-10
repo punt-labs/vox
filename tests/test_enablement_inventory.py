@@ -11,9 +11,13 @@ does not list is a collision that refuses before any file changes.
 
 from __future__ import annotations
 
+import os
+import stat
+import threading
 from typing import TYPE_CHECKING
 
 import pytest
+from _git_sandbox import init_repo
 from _vox_repos import init_repo_with_baseline
 
 from punt_vox.deposited_files import DepositedGuide
@@ -283,3 +287,113 @@ def test_purge_removes_the_inventory(
     enablement.purge()
 
     assert not (repo / subtree / _MANIFEST).exists()
+
+
+def _tree(root: Path) -> dict[str, object]:
+    """Return every path under *root* (outside ``.git``): file bytes or its kind."""
+    entries: dict[str, object] = {}
+    for path in sorted(root.rglob("*")):
+        relative = path.relative_to(root)
+        if ".git" in relative.parts:
+            continue
+        if path.is_symlink():
+            entries[str(relative)] = ("link", str(path.readlink()))
+        elif stat.S_ISFIFO(path.stat().st_mode):
+            entries[str(relative)] = "fifo"
+        elif path.is_dir():
+            entries[str(relative)] = "dir"
+        else:
+            entries[str(relative)] = path.read_bytes()
+    return entries
+
+
+def _fresh(tmp_path: Path, subtree: str) -> tuple[Path, Path]:
+    """Return a fresh repo with no gitignore baseline, and its subtree path."""
+    repo = init_repo(tmp_path / "repo")
+    directory = repo / subtree
+    directory.mkdir(parents=True)
+    return repo, directory
+
+
+@pytest.mark.parametrize(("scope", "subtree"), _SUBTREES)
+@pytest.mark.parametrize("refresh", [False, True])
+@pytest.mark.parametrize("name", [_MANIFEST, "CLAUDE.md"])
+def test_a_directory_at_a_vendored_path_is_refused_before_any_write(
+    tmp_path: Path, scope: EnablementScope, subtree: str, refresh: bool, name: str
+) -> None:
+    repo, directory = _fresh(tmp_path, subtree)
+    (directory / name).mkdir()
+    (directory / name / "x").write_text("x", encoding="utf-8")
+    before = _tree(tmp_path)
+
+    with pytest.raises(ValueError, match="not a regular file") as raised:
+        RepoEnablement.for_repo(repo, scope=scope).enable(refresh=refresh)
+
+    assert str(directory / name) in str(raised.value)
+    assert _tree(tmp_path) == before
+
+
+@pytest.mark.parametrize(("scope", "subtree"), _SUBTREES)
+def test_a_fifo_at_the_inventory_is_refused_without_blocking(
+    tmp_path: Path, scope: EnablementScope, subtree: str
+) -> None:
+    repo, directory = _fresh(tmp_path, subtree)
+    os.mkfifo(directory / _MANIFEST)
+    before = _tree(tmp_path)
+    outcome: list[BaseException | None] = []
+
+    def run() -> None:
+        try:
+            RepoEnablement.for_repo(repo, scope=scope).enable(refresh=True)
+        except (OSError, ValueError) as exc:
+            outcome.append(exc)
+        else:
+            outcome.append(None)
+
+    # A daemon thread: if the open blocks, the test fails instead of hanging.
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    worker.join(timeout=20)
+
+    assert not worker.is_alive(), "enable blocked opening the FIFO"
+    assert isinstance(outcome[0], ValueError)
+    assert "not a regular file" in str(outcome[0])
+    assert _tree(tmp_path) == before
+
+
+@pytest.mark.parametrize(("scope", "subtree"), _SUBTREES)
+@pytest.mark.parametrize("entry", ["gitignore.lock", "vox.md.lock", "X.LOCK"])
+def test_an_inventory_listing_a_lock_file_is_refused(
+    tmp_path: Path, scope: EnablementScope, subtree: str, entry: str
+) -> None:
+    repo = _repo(tmp_path)
+    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement.enable()
+    directory = repo / subtree
+    (directory / entry).write_bytes(b"")
+    (directory / _MANIFEST).write_text(f"{_SHIPPED}{entry}\n", encoding="utf-8")
+    before = _tree(tmp_path)
+
+    with pytest.raises(ValueError, match="lock file") as raised:
+        enablement.enable(refresh=True)
+
+    assert repr(entry) in str(raised.value)
+    assert _tree(tmp_path) == before
+
+
+@pytest.mark.parametrize(("scope", "subtree"), _SUBTREES)
+def test_an_inventory_listing_an_overlong_name_is_refused(
+    tmp_path: Path, scope: EnablementScope, subtree: str
+) -> None:
+    repo = _repo(tmp_path)
+    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement.enable()
+    inventory = repo / subtree / _MANIFEST
+    inventory.write_text(f"{_SHIPPED}{'a' * 256}\n", encoding="utf-8")
+    before = _tree(tmp_path)
+
+    with pytest.raises(ValueError, match="longer than 255 bytes") as raised:
+        enablement.enable(refresh=True)
+
+    assert repr(str(inventory)) in str(raised.value)
+    assert _tree(tmp_path) == before

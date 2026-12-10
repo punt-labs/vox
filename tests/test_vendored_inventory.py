@@ -87,3 +87,27 @@ def test_dropped_from_keeps_a_shipped_name_in_another_normal_form() -> None:
 def test_contains_ignores_case_and_normal_form() -> None:
     assert "claude.md" in VendoredInventory.shipped()
     assert "Cafe\u0301.md" in VendoredInventory(("caf\u00e9.md",))
+
+
+@pytest.mark.parametrize("entry", ["gitignore.lock", "vox.md.lock", "CLAUDE.md.LOCK"])
+def test_parse_refuses_a_lock_file(entry: str) -> None:
+    with pytest.raises(ValueError, match="lock file") as raised:
+        VendoredInventory.parse(f"{entry}\n", "inv")
+    assert repr(entry) in str(raised.value)
+
+
+def test_dropped_from_never_names_a_lock_file() -> None:
+    previous = VendoredInventory(("gitignore.lock", "old.md"))
+    assert previous.dropped_from(VendoredInventory.shipped()) == ("old.md",)
+
+
+def test_parse_refuses_a_name_longer_than_255_bytes() -> None:
+    # 128 two-byte characters: 128 characters, 256 bytes.
+    entry = "é" * 128
+    with pytest.raises(ValueError, match="'inv' lists a name longer than 255 bytes"):
+        VendoredInventory.parse(f"{entry}\n", "inv")
+
+
+def test_parse_accepts_a_name_of_255_bytes() -> None:
+    entry = "a" * 255
+    assert VendoredInventory.parse(f"{entry}\n", "inv").names == (entry,)

@@ -31,6 +31,11 @@ class VendoredInventory:
     _NEVER_VENDORED: ClassVar[frozenset[str]] = frozenset(
         {"vox.md", "vox.local.md", "enabled", "opt-out", "disabled", "call", "local"}
     )
+    # Every lock vox takes beside a file it writes ends in ``.lock``
+    # (``gitignore.lock``, ``.vox.md.lock``); none is ever vendored.
+    _LOCK_SUFFIX: ClassVar[str] = ".lock"
+    # The longest file name APFS, ext4 and most other filesystems accept.
+    _MAX_NAME_BYTES: ClassVar[int] = 255
 
     @classmethod
     def shipped(cls) -> Self:
@@ -44,8 +49,9 @@ class VendoredInventory:
         Raises:
             ValueError: A line names anything but a plain file name, such as a
                 path with a separator or ``..`` that would reach outside the
-                subtree, or a name that is, in any case or normal form, one of
-                vox's configuration files, markers or data directories.
+                subtree, a name longer than 255 bytes, a lock file, or a name
+                that is, in any case or normal form, one of vox's
+                configuration files, markers or data directories.
         """
         names = {line for line in text.splitlines() if line}
         for name in sorted(names):
@@ -68,23 +74,41 @@ class VendoredInventory:
         normal form -- on macOS that is the current file.
         """
         keep = current._keys() | self._protected() | {self._key(self.FILE_NAME)}
-        return tuple(name for name in self.names if self._key(name) not in keep)
+        return tuple(
+            name
+            for name in self.names
+            if self._key(name) not in keep and not self._is_lock(name)
+        )
 
     @classmethod
     def _refuse_entry(cls, name: str, source: str) -> None:
         """Raise ``ValueError`` unless *name* is a file the inventory may own."""
-        if name in {".", ".."} or "/" in name or "\\" in name:
-            msg = (
-                f"{source!r} lists {name!r}, which is not a file name in "
-                "the vox subtree; refusing to use it"
-            )
+        reason = next((why for broken, why in cls._faults(name) if broken), "")
+        if reason:
+            msg = f"{source!r} lists {reason}; refusing to use it"
             raise ValueError(msg)
-        if cls._key(name) in cls._protected():
-            msg = (
-                f"{source!r} lists {name!r}, which is vox's own state, never a "
-                "vendored file; refusing to use it"
-            )
-            raise ValueError(msg)
+
+    @classmethod
+    def _faults(cls, name: str) -> tuple[tuple[bool, str], ...]:
+        """Return each way *name* may fail to be ownable, and how to say so."""
+        return (
+            (
+                name in {".", ".."} or bool({"/", "\\"}.intersection(name)),
+                f"{name!r}, which is not a file name in the vox subtree",
+            ),
+            (
+                len(name.encode("utf-8")) > cls._MAX_NAME_BYTES,
+                f"a name longer than {cls._MAX_NAME_BYTES} bytes ({name[:40]!r}...)",
+            ),
+            (
+                cls._is_lock(name),
+                f"{name!r}, a lock file vox takes while writing, not vendored",
+            ),
+            (
+                cls._key(name) in cls._protected(),
+                f"{name!r}, which is vox's own state, never a vendored file",
+            ),
+        )
 
     def _keys(self) -> frozenset[str]:
         """Return the comparison key of every listed name."""
@@ -94,6 +118,11 @@ class VendoredInventory:
     def _protected(cls) -> frozenset[str]:
         """Return the comparison keys of the names vox never vendors."""
         return frozenset(map(cls._key, cls._NEVER_VENDORED))
+
+    @classmethod
+    def _is_lock(cls, name: str) -> bool:
+        """Return whether *name* is, in any case or normal form, a lock file."""
+        return cls._key(name).endswith(cls._LOCK_SUFFIX)
 
     @staticmethod
     def _key(name: str) -> str:
