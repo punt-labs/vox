@@ -7,7 +7,7 @@ import os
 import secrets
 import stat
 from pathlib import Path
-from typing import ClassVar, Self, final
+from typing import Self, final
 
 __all__ = ["ToolOwnedFile"]
 
@@ -30,10 +30,6 @@ class ToolOwnedFile:
     untrusted repo trying to redirect vox's write onto a file it should not
     touch. Every write refuses such a path rather than following it.
     """
-
-    # The ignore rule for a temp file a killed process leaves behind; it
-    # matches exactly the names _replace gives them: ``.<name>.<16 hex>.tmp``.
-    TEMP_GLOB: ClassVar[str] = f".*.{'[0-9a-f]' * (2 * _TEMP_TOKEN_BYTES)}.tmp"
 
     __slots__ = ("_base", "_path")
 

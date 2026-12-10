@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.ignore_text import IgnoreText
 from punt_vox.regular_text_file import RegularTextFile
 from punt_vox.sibling_lock import SiblingLock
-from punt_vox.tool_owned_file import ToolOwnedFile
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -22,9 +21,6 @@ _LOCAL_IGNORES = (
     "CLAUDE.local.md",
     ".claude/settings.local.json",
     _LOCK_RULE,
-    # A temp file a killed write left in the shared deposit; the local one
-    # is under the ignored .punt-labs/local/ already.
-    f".punt-labs/vox/{ToolOwnedFile.TEMP_GLOB}",
 )
 
 

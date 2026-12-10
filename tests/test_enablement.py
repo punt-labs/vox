@@ -24,7 +24,6 @@ from punt_vox.hook_payload import StopPayload
 from punt_vox.hooks import handle_stop
 from punt_vox.provider_proposal import ProviderProposal
 from punt_vox.settings_registration import SettingsRegistration
-from punt_vox.tool_owned_file import ToolOwnedFile
 from punt_vox.types_provider import ProviderReadiness, ProviderStatusPayload
 
 if TYPE_CHECKING:
@@ -137,7 +136,6 @@ def test_enable_keeps_user_gitignore_and_adds_no_duplicate(tmp_path: Path) -> No
         "CLAUDE.local.md",
         ".claude/settings.local.json",
         ".*.punt-import.lock",
-        f".punt-labs/vox/{ToolOwnedFile.TEMP_GLOB}",
     ]
 
 

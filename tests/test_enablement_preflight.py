@@ -9,17 +9,15 @@ tree, runs the action, and requires the refusal with the tree unchanged.
 from __future__ import annotations
 
 import re
-import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from _git_sandbox import clean_git_env, git
+from _git_sandbox import git
 from _tree_snapshot import tree
 from _vox_repos import init_repo_with_baseline
 
 from punt_vox.enablement import RepoEnablement
-from punt_vox.tool_owned_file import ToolOwnedFile
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -194,49 +192,3 @@ def test_an_unwritable_gitignore_is_refused_before_any_write(
         RepoEnablement.for_repo(repo, scope="project").enable()
 
     assert tree(tmp_path) == before
-
-
-def test_a_temp_file_left_in_the_project_deposit_is_ignored(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    repo = _repo(tmp_path)
-    RepoEnablement.for_repo(repo, scope="project").enable()
-    marker = repo / ".punt-labs" / "vox" / "opt-out"
-
-    # A process killed between the temp write and the rename leaves the temp:
-    # no rename, and no cleanup.
-    def killed(_self: Path, _target: Path) -> Path:
-        raise SystemExit(137)
-
-    def kept(_self: Path, *, missing_ok: bool = False) -> None:
-        del missing_ok
-
-    with monkeypatch.context() as patched:
-        patched.setattr(Path, "replace", killed)
-        patched.setattr(Path, "unlink", kept)
-        with pytest.raises(SystemExit):
-            ToolOwnedFile(marker, repo).write("x\n")
-
-    (left,) = marker.parent.glob(".opt-out.*.tmp")
-    ignored = subprocess.run(
-        ["git", "check-ignore", "--quiet", str(left)],
-        cwd=repo,
-        env=clean_git_env(),
-        check=False,
-    )
-    assert ignored.returncode == 0
-
-
-def test_the_temp_rule_does_not_hide_a_shipped_file(tmp_path: Path) -> None:
-    repo = _repo(tmp_path)
-    RepoEnablement.for_repo(repo, scope="project").enable()
-    for name in ("CLAUDE.md", "enabled", ".vendored-manifest", ".notes.tmp"):
-        path = repo / ".punt-labs" / "vox" / name
-        path.touch()
-        ignored = subprocess.run(
-            ["git", "check-ignore", "--quiet", str(path)],
-            cwd=repo,
-            env=clean_git_env(),
-            check=False,
-        )
-        assert ignored.returncode == 1, name
