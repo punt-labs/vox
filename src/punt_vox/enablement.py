@@ -189,27 +189,14 @@ class RepoEnablement:
         return self._settings.rules
 
     @property
-    def import_line(self) -> str:
-        """Return the canonical ``@``-import line for this scope."""
-        return self._import.import_line
-
-    @property
-    def import_path(self) -> Path:
-        """Return the host file this scope registers its import line in."""
-        return self._import.path
-
-    def is_import_registered(self) -> bool:
-        """Return whether the host file carries this scope's import line."""
-        return self._import.is_registered()
+    def import_writer(self) -> ClaudeMdImport:
+        """Return the host-file import this scope registers (path, line, state)."""
+        return self._import
 
     @property
     def effective_state(self) -> EffectiveEnablement:
         """Return the repository's current effective enablement state."""
         return EnablementState.resolve(self._repo_root)
-
-    def is_enabled(self) -> bool:
-        """Return whether vox is effectively on in this repository."""
-        return EnablementState.resolve(self._repo_root).on
 
     @property
     def _deposits(self) -> tuple[Path, ...]:

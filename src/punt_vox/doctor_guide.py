@@ -115,9 +115,10 @@ class GuideCheck:
         enablement = RepoEnablement.for_repo(
             root, scope="local" if status == "enabled_local" else "project"
         )
-        host, line = enablement.import_path.name, enablement.import_line
+        writer = enablement.import_writer
+        host, line = writer.path.name, writer.import_line
         try:
-            is_present = enablement.is_import_registered()
+            is_present = writer.is_registered()
         except (OSError, ValueError):
             # UnicodeDecodeError is a ValueError: a host that cannot be read
             # cannot be shown to carry the line.
