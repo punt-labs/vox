@@ -392,3 +392,21 @@ def test_a_hard_link_to_the_inventory_under_another_name_is_pruned(
 
     assert not retired.exists()
     assert inventory.read_text(encoding="utf-8") == _SHIPPED
+
+
+def test_a_guide_stored_under_another_case_survives_a_refresh(tmp_path: Path) -> None:
+    """One file the disk opens under both spellings is the guide, not a retiree."""
+    subtree, directory = _subtree(tmp_path)
+    subtree.plan(refresh=False).apply()
+    guide = directory / "CLAUDE.md"
+    stored = directory / "claude.md"
+    folds = _is_case_insensitive(directory)
+    guide.rename(stored)
+    (directory / _MANIFEST).write_text(f"{_SHIPPED}claude.md\n", encoding="utf-8")
+
+    subtree.plan(refresh=True).apply()
+
+    assert guide.read_bytes() == _packaged(tmp_path)
+    assert (directory / _MANIFEST).read_text(encoding="utf-8") == _SHIPPED
+    # Where case is kept, claude.md was a separate retired file and is gone.
+    assert stored.exists() is folds

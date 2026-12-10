@@ -249,15 +249,18 @@ class VendoredSubtree:
 
         Equal folded names and one inode are not enough: on a disk that keeps
         case, ``claude.md`` hard-linked to ``CLAUDE.md`` is a second entry, a
-        retired name to remove.  The name is an alias only when the directory
-        holds no entry spelled that way, so opening it reached *shipped*.
+        retired name to remove.  The two are one file only when the directory
+        does not list both spellings as entries of their own; a disk that
+        ignores case lists one, under whichever spelling it was stored.
         """
-        return (
+        if not (
             path.exists()
             and VendoredInventory.same_name(path.name, shipped.name)
-            and path.name not in {entry.name for entry in path.parent.iterdir()}
             and path.samefile(shipped)
-        )
+        ):
+            return False
+        listed = {entry.name for entry in path.parent.iterdir()}
+        return not {path.name, shipped.name} <= listed
 
     @staticmethod
     def _left_alone(dropped: tuple[ToolOwnedFile, ...]) -> tuple[str, ...]:
