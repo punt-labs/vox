@@ -10,15 +10,16 @@ must hold no tracked file and no other repository.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.gitignore_entry import VoxGitignore
 from punt_vox.rooted_git import RootedGit
 from punt_vox.seed_notices import SeedNotices
+from punt_vox.vendored_inventory import VendoredInventory
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
-    from pathlib import Path
 
 __all__ = ["PersonalTargetGuard"]
 
@@ -58,10 +59,14 @@ class PersonalTargetGuard:
                 so.  When git cannot read the repository the error is a
                 :class:`~punt_vox.rooted_git.GitError` carrying git's message.
         """
+        # Containment and tracking are refused for every target before any
+        # ignore rule is seeded, so a refusal leaves the exclude file as it was.
         for target in targets:
-            self._verify_one(target)
+            self._verify_one(target, seed=False)
+        for target in targets:
+            self._verify_one(target, seed=True)
 
-    def _verify_one(self, target: Path) -> None:
+    def _verify_one(self, target: Path, *, seed: bool) -> None:
         """Validate one path and its resolved target."""
         root = self._git.root
         resolved = target.resolve()
@@ -82,15 +87,21 @@ class PersonalTargetGuard:
             if path.is_relative_to(root)
         )
         for rel in candidates:
-            if fault := self._fault(rel):
+            if fault := self._fault(rel, seed=seed):
                 msg = f"refusing personal-scope operation on {target}: {rel} {fault}"
                 raise ValueError(msg)
 
-    def _fault(self, rel: Path) -> str:
-        """Return why *rel* is unsafe for personal state, or ``""`` when it is safe."""
+    def _fault(self, rel: Path, *, seed: bool) -> str:
+        """Return why *rel* is unsafe for personal state, or ``""`` when it is safe.
+
+        Without *seed* an uncovered path is not a fault yet: the baseline that
+        a later pass adds may cover it.
+        """
         if self._tracks(rel):
             return "is tracked in git"
         if not self._is_rel_ignored(rel):
+            if not seed:
+                return ""
             # The repo's shared rules do not cover it; add the personal-state
             # baseline locally.
             self._add_local_exclude_rules(VoxGitignore.for_exclude)
@@ -141,8 +152,33 @@ class PersonalTargetGuard:
         SeedNotices.report(notice)
 
     def _tracks(self, rel: Path) -> bool:
-        """Return whether repo-relative *rel* is in the git index."""
-        return self._git.says(*_LS_FILES, "--error-unmatch", "--", self._own(rel))
+        """Return whether repo-relative *rel* is in the git index.
+
+        The index matches the spelling it was given, but a case-insensitive disk
+        opens an indexed file under any spelling. So a name that exists only as
+        a spelling the directory does not list is also tracked when the index
+        holds the same name in another case.
+        """
+        if self._git.says(*_LS_FILES, "--error-unmatch", "--", self._own(rel)):
+            return True
+        return self._tracked_alias(rel)
+
+    def _tracked_alias(self, rel: Path) -> bool:
+        """Return whether the disk's file at *rel* is an indexed file spelled otherwise."""
+        path = self._git.root / rel
+        if not path.exists() or rel.name in {
+            entry.name for entry in path.parent.iterdir()
+        }:
+            return False
+        listed = self._git.output(
+            "ls-files", "-z", "--", self._own(rel.parent)
+        ).split("\0")
+        return any(
+            Path(entry).parent == rel.parent
+            and VendoredInventory.same_name(Path(entry).name, rel.name)
+            for entry in listed
+            if entry
+        )
 
     def _own(self, rel: Path) -> str:
         """Return *rel* for a git question, refusing a path in a nested repository.
