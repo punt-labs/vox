@@ -764,3 +764,31 @@ def test_a_link_to_an_ignored_file_spelled_in_another_case_is_accepted(
     host.symlink_to(tmp_path / "REPO" / "docs" / "AGENTS.md")
 
     PersonalTargetGuard(repo).verify(host)
+
+
+@pytest.mark.subprocess
+@pytest.mark.skipif(not Path("/proc/self/cwd").exists(), reason="needs /proc")
+def test_a_link_resolving_to_another_spelling_of_the_repo_is_accepted_here_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What a case-folding disk does, made runnable: the repo under another name."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _init_repo_with_baseline(repo)
+    (repo / "docs").mkdir()
+    (repo / "docs" / "AGENTS.md").write_text("x\n", encoding="utf-8")
+    exclude = repo / ".git" / "info" / "exclude"
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    exclude.write_text("/docs/AGENTS.md\n", encoding="utf-8")
+    host = repo / "CLAUDE.local.md"
+    host.symlink_to("docs/AGENTS.md")
+    monkeypatch.chdir(repo)
+    alias = Path("/proc/self/cwd") / "docs" / "AGENTS.md"
+    real_resolve = Path.resolve
+
+    def resolve(self: Path, strict: bool = False) -> Path:
+        return alias if self == host else real_resolve(self, strict=strict)
+
+    monkeypatch.setattr(Path, "resolve", resolve)
+
+    PersonalTargetGuard(repo).verify(host)

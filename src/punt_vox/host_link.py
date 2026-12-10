@@ -18,8 +18,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
 from punt_vox.folded_name import FoldedName
+from punt_vox.host_rule import NO_RULE, HostRule
 from punt_vox.path_containment import Containment
 from punt_vox.pinned_directory import PinnedDirectory
+from punt_vox.sibling_lock import SiblingLock
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -31,9 +33,11 @@ __all__ = ["HostLink"]
 class HostLink:
     """The file a write to one host path replaces, checked for containment."""
 
-    __slots__ = ("_host",)
+    __slots__ = ("_host", "_lock", "_rule")
 
     _host: Path
+    _lock: SiblingLock
+    _rule: HostRule
 
     # A chain longer than the kernel follows is a loop; strict resolution
     # already refused any real loop before a chain is walked.
@@ -42,10 +46,16 @@ class HostLink:
     # it; where the system has none, a readable directory is all that opens.
     _SEARCH_ONLY: ClassVar[int] = getattr(os, "O_PATH", os.O_RDONLY)
 
-    def __new__(cls, host: Path) -> Self:
-        """Bind the host path as written, never its resolved target."""
+    def __new__(cls, host: Path, rule: HostRule = NO_RULE) -> Self:
+        """Bind the host path as written, never its resolved target.
+
+        *rule* is applied to the target :meth:`pinned_target` decides; the
+        default accepts any target the containment test allows.
+        """
         self = super().__new__(cls)
         self._host = host
+        self._lock = SiblingLock(host)
+        self._rule = rule
         return self
 
     @property
@@ -75,22 +85,83 @@ class HostLink:
             raise ValueError(msg)
         return self._regular(target)
 
+    @property
+    def lock_path(self) -> Path:
+        """Return the sibling lock every write of the host file takes."""
+        return self._lock.path
+
     @contextlib.contextmanager
-    def pinned_target(self) -> Generator[tuple[PinnedDirectory, str]]:
+    def held(self, *, create: bool) -> Generator[tuple[PinnedDirectory, str]]:
+        """Hold the host's lock and yield the target's directory and name.
+
+        The host's directory is opened once and the lock is taken through that
+        descriptor. The target is then decided under the lock and reached from
+        the same descriptor, so nothing swapped in while the lock was awaited,
+        or after the decision, is written through.
+        """
+        self.write_target()  # a link that already leaves: no lock file
+        base = self._host.parent.resolve()
+        with (
+            PinnedDirectory.opened(base, create=create) as root,
+            self._lock.held(dir_fd=root.fd),
+            self.pinned_target(root, create=create) as target,
+        ):
+            yield target
+
+    @contextlib.contextmanager
+    def pinned_target(
+        self, root: PinnedDirectory, *, create: bool
+    ) -> Generator[tuple[PinnedDirectory, str]]:
         """Yield the directory holding the write target, and the target's name.
 
-        The target is decided here, from the host as it is now, and its
-        directory is opened without following a link, so a component swapped
-        for a link after the decision is refused, never written through. Call
-        it under the lock that serializes writers of the host.
+        *root* is the host's own directory, opened once by the caller, which
+        also holds the lock. The target is decided here, from the host as it is
+        now, and the rule is applied to it. Its directory is then reached from
+        *root* alone, one component at a time and never by resolving the path
+        again, and must be the very directory the decision named: a component
+        swapped for a link or another directory after the decision is refused,
+        never written through.
 
         Raises:
-            ValueError: :meth:`write_target` refuses the host, or a directory
-                on the way to the target is a link.
+            ValueError: :meth:`write_target` or the rule refuses the target, or a
+                directory on the way to it is a link or is not the one decided.
+            FileNotFoundError: A directory on the way is absent and *create* is
+                false.
         """
         target = self.write_target()
-        with PinnedDirectory.walked(target.parent.resolve()) as directory:
-            yield directory, target.name
+        self._refuse_destination(target)
+        relative = Containment(self._host.parent).relative(target)
+        decided = self._identity(target.parent)
+        with root.below(relative.parent.parts, create=create) as directory:
+            if decided is not None and directory.identity != decided:
+                msg = (
+                    f"{self._name} changed while vox held its lock: the "
+                    "directory it links into is not the one that was checked; "
+                    "refusing to write through it"
+                )
+                raise ValueError(msg)
+            yield directory, relative.name
+
+    @staticmethod
+    def _identity(directory: Path) -> tuple[int, int] | None:
+        """Return *directory*'s device and inode; ``None`` while it is absent.
+
+        A directory a dangling link will create has no identity to compare.
+        """
+        try:
+            st = directory.stat()
+        except FileNotFoundError:
+            return None
+        return (st.st_dev, st.st_ino)
+
+    def _refuse_destination(self, target: Path) -> None:
+        """Raise ``ValueError`` if the rule does not accept *target*."""
+        rule = self._rule
+        self._refuse_inside(target, rule.directories)
+        asked = rule.asked_files() if rule.asked_files is not None else ()
+        self._refuse_files(target, (*rule.files, *asked))
+        if rule.verify is not None:
+            rule.verify(target)
 
     def refuse_inside(
         self,
@@ -111,8 +182,9 @@ class HostLink:
                 names lies inside one of *directories* or is one of *files*.
         """
         try:
-            self._refuse_inside(directories)
-            self._refuse_files(files)
+            target = self.write_target()
+            self._refuse_inside(target, directories)
+            self._refuse_files(target, files)
         except ValueError as exc:
             if not self._host.is_symlink():
                 raise
@@ -121,9 +193,8 @@ class HostLink:
             )
             raise ValueError(msg) from exc
 
-    def _refuse_inside(self, directories: tuple[Path, ...]) -> None:
-        """Raise ``ValueError`` if the write target is unsafe or in *directories*."""
-        target = self.write_target()
+    def _refuse_inside(self, target: Path, directories: tuple[Path, ...]) -> None:
+        """Raise ``ValueError`` if *target* is in one of *directories*."""
         for directory in directories:
             if self._lies_in(target, directory):
                 msg = (
@@ -132,9 +203,8 @@ class HostLink:
                 )
                 raise ValueError(msg)
 
-    def _refuse_files(self, files: tuple[Path, ...]) -> None:
-        """Raise ``ValueError`` if the write target is one of *files*."""
-        target = self.write_target()
+    def _refuse_files(self, target: Path, files: tuple[Path, ...]) -> None:
+        """Raise ``ValueError`` if *target* is one of *files*."""
         for file in files:
             if self._is_same(target, file):
                 msg = (

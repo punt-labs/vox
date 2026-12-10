@@ -47,7 +47,7 @@ class PinnedDirectory:
     # refused by the regular-file check.
     _READ_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
     _TEMP_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
-    _NEW_FILE_MODE = 0o644
+    _NEW_FILE_MODE = 0o666
 
     def __new__(cls, fd: int, path: Path) -> Self:
         """Create a pinned directory."""
@@ -58,12 +58,14 @@ class PinnedDirectory:
 
     @classmethod
     @contextlib.contextmanager
-    def opened(cls, path: Path) -> Generator[Self]:
-        """Create *path* if absent, open it without following a symlink, and yield it.
+    def opened(cls, path: Path, *, create: bool = True) -> Generator[Self]:
+        """Open *path* without following a symlink, creating it first if *create*.
 
-        Raise ``ValueError`` when *path* is a symlink.
+        Raise ``ValueError`` when *path* is a symlink, and ``FileNotFoundError``
+        when it is absent and *create* is false.
         """
-        path.mkdir(parents=True, exist_ok=True)
+        if create:
+            path.mkdir(parents=True, exist_ok=True)
         try:
             fd = os.open(path, cls._DIR_FLAGS)
         except OSError as exc:
@@ -76,46 +78,81 @@ class PinnedDirectory:
 
     @classmethod
     @contextlib.contextmanager
-    def walked(cls, path: Path) -> Generator[Self]:
-        """Open *path* one component at a time, none followed, creating absent ones.
+    def walked(
+        cls, base: Path, parts: tuple[str, ...] = (), *, create: bool = True
+    ) -> Generator[Self]:
+        """Open *base*, then each of *parts* below it, none followed.
 
-        Every component below the filesystem root is opened with ``O_NOFOLLOW``
-        through its parent's descriptor, so a directory swapped for a symlink
-        after the caller decided on *path* is refused rather than entered. The
-        caller passes a resolved path: a link already on it is refused, not
-        expanded.
+        *base* is a resolved directory the caller trusts (the repository root):
+        it is opened by path, once, and every component below it through its
+        parent's descriptor with ``O_NOFOLLOW``. A component swapped for a
+        symlink after the caller decided on it is refused rather than entered.
+        Absent components are created, as ``mkdir -p`` would, when *create*.
 
         Raises:
-            ValueError: If *path* is relative, or a component is a symlink.
+            ValueError: If *base* is relative, or a component is a symlink.
+            FileNotFoundError: If a component is absent and *create* is false.
         """
-        if not path.is_absolute():
-            msg = f"{path}: a walked directory must be an absolute path"
+        if not base.is_absolute():
+            msg = f"{base}: a walked directory must be an absolute path"
             raise ValueError(msg)
-        fd = os.open(path.anchor, cls._DIR_FLAGS)
+        with (
+            cls.opened(base, create=create) as root,
+            root.below(parts, create=create) as directory,
+        ):
+            yield directory
+
+    @contextlib.contextmanager
+    def below(self, parts: tuple[str, ...], *, create: bool = True) -> Generator[Self]:
+        """Yield the directory *parts* below this one, each opened without a link.
+
+        Raises:
+            ValueError: If a component is a symlink.
+            FileNotFoundError: If a component is absent and *create* is false.
+        """
+        fd = os.dup(self._fd)
+        path = self._path
         try:
-            for part in path.parts[1:]:
-                child = cls._descend(fd, part, path)
+            for part in parts:
+                path = path / part
+                child = self._descend(fd, part, path, create=create)
                 os.close(fd)
                 fd = child
-            yield cls(fd, path)
+            yield type(self)(fd, path)
         finally:
             os.close(fd)
 
     @classmethod
-    def _descend(cls, parent: int, name: str, path: Path) -> int:
+    def _descend(cls, parent: int, name: str, path: Path, *, create: bool) -> int:
         """Return a descriptor for directory *name* in *parent*, left open.
 
-        An absent directory is created first, as ``mkdir -p`` would.
+        An absent directory is created first when *create*. A directory made
+        by a racing writer between the failed open and the ``mkdir`` is opened
+        the same way, never followed.
         """
         try:
-            try:
-                return os.open(name, cls._DIR_FLAGS, dir_fd=parent)
-            except FileNotFoundError:
-                os.mkdir(name, 0o777, dir_fd=parent)
-                return os.open(name, cls._DIR_FLAGS, dir_fd=parent)
+            return cls._open_or_make(parent, name, create=create)
         except OSError as exc:
             cls._refuse_symlink(path, exc)
             raise
+
+    @classmethod
+    def _open_or_make(cls, parent: int, name: str, *, create: bool) -> int:
+        """Open directory *name* in *parent*, making it first when *create*."""
+        try:
+            return os.open(name, cls._DIR_FLAGS, dir_fd=parent)
+        except FileNotFoundError:
+            if not create:
+                raise
+        with contextlib.suppress(FileExistsError):
+            os.mkdir(name, 0o777, dir_fd=parent)
+        return os.open(name, cls._DIR_FLAGS, dir_fd=parent)
+
+    @property
+    def identity(self) -> tuple[int, int]:
+        """Return the directory's device and inode, which a rename does not change."""
+        st = os.fstat(self._fd)
+        return (st.st_dev, st.st_ino)
 
     @property
     def fd(self) -> int:
@@ -149,7 +186,7 @@ class PinnedDirectory:
 
         The temp file is created inside the pinned directory and renamed over
         *name* relative to the same descriptor, so both land in it. A new file
-        gets :data:`_NEW_FILE_MODE`.
+        gets :data:`_NEW_FILE_MODE` as the umask leaves it.
 
         Raises:
             ValueError: If an existing member is a symlink or is not a regular file.
@@ -175,7 +212,10 @@ class PinnedDirectory:
         try:
             st = os.stat(name, dir_fd=self._fd, follow_symlinks=False)
         except FileNotFoundError:
-            return self._NEW_FILE_MODE
+            # Reading the umask means setting it; it is put straight back.
+            umask = os.umask(0)
+            os.umask(umask)
+            return self._NEW_FILE_MODE & ~umask
         self._require_regular(name, st.st_mode)
         return stat.S_IMODE(st.st_mode)
 

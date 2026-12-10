@@ -60,7 +60,7 @@ class Containment:
         if target.is_relative_to(resolved):
             return resolved
         identity = cls._identity(resolved)
-        for ancestor in target.parents:
+        for ancestor in (target, *target.parents):
             if identity is not None and cls._identity(ancestor) == identity:
                 return ancestor
         msg = f"{target} is not inside {directory}"

@@ -3,21 +3,12 @@
 from __future__ import annotations
 
 import contextlib
-import os
-import secrets
-import stat
 from pathlib import Path
 from typing import Self, final
 
-__all__ = ["ToolOwnedFile"]
+from punt_vox.pinned_directory import PinnedDirectory
 
-# The temp is created as a new file of its own, never through a link, and
-# private: a handle another user opened on it would stay writable after the
-# rename makes it the real file.
-_TEMP_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
-_TEMP_MODE = 0o600
-_NEW_FILE_MODE = 0o666
-_TEMP_TOKEN_BYTES = 8
+__all__ = ["ToolOwnedFile"]
 
 
 @final
@@ -64,55 +55,24 @@ class ToolOwnedFile:
         file was written and ``False`` when bytes were already identical.
 
         The whole path from the trusted *base* to the leaf is checked for
-        symlinks **before** any directory is created. The text then goes to a
-        temp file beside the leaf, which is renamed over it. A rename replaces
+        symlinks first, for a clear message. The write itself then reaches the
+        leaf's directory by descending from *base* one directory descriptor at
+        a time without following a link, so a directory swapped for a link after
+        the check is refused rather than written through. The text goes to a
+        temp file in that directory, renamed over the leaf: a rename replaces
         the name, never the file it named, so a hard link to the old file keeps
-        its bytes, and a symlink planted at the leaf after the check is itself
-        replaced rather than followed.
+        its bytes, and a symlink planted at the leaf is itself replaced rather
+        than followed.
         """
         self.refuse_symlinks()
-        encoded = text.encode("utf-8")
-        if self.is_present():
-            try:
-                if self._path.read_bytes() == encoded:
+        parts = self._path.relative_to(self._base).parts
+        with PinnedDirectory.walked(self._base, parts[:-1]) as directory:
+            # A missing file reads as "", so presence is asked first.
+            with contextlib.suppress(FileNotFoundError, UnicodeDecodeError):
+                if self.is_present() and directory.read_text(self._path.name) == text:
                     return False
-            except OSError:
-                pass
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        self._replace(encoded)
+            directory.replace_text(self._path.name, text)
         return True
-
-    def _replace(self, encoded: bytes) -> None:
-        """Rename a temp file holding *encoded* over the leaf; leave no temp behind.
-
-        The temp is 0o600 while it is written. Only after the bytes are on disk
-        does it take its final mode -- the mode of the file it replaces, or
-        for a new file the mode the umask gives -- and then the rename.
-        """
-        temp = self._path.with_name(
-            f".{self._path.name}.{secrets.token_hex(_TEMP_TOKEN_BYTES)}.tmp"
-        )
-        fd = os.open(temp, _TEMP_FLAGS, _TEMP_MODE)
-        try:
-            with os.fdopen(fd, "wb") as handle:
-                handle.write(encoded)
-                handle.flush()
-                os.fsync(handle.fileno())
-                os.fchmod(handle.fileno(), self._final_mode())
-            temp.replace(self._path)
-        except BaseException:
-            with contextlib.suppress(OSError):
-                temp.unlink(missing_ok=True)
-            raise
-
-    def _final_mode(self) -> int:
-        """Return the mode the written file ends with: its own, or the umask's."""
-        if self.is_present():
-            return stat.S_IMODE(self._path.stat().st_mode)
-        # Reading the umask means setting it; it is put straight back.
-        umask = os.umask(0)
-        os.umask(umask)
-        return _NEW_FILE_MODE & ~umask
 
     def remove(self) -> None:
         """Delete the path; an already-absent path is a clean no-op.

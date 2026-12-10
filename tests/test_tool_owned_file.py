@@ -207,7 +207,8 @@ def test_the_temp_file_is_private_while_it_is_written(
     fdopen = os.fdopen
 
     def spy(fd: int, mode: str) -> IO[bytes]:
-        modes.append(os.fstat(fd).st_mode & 0o777)
+        if "w" in mode:
+            modes.append(os.fstat(fd).st_mode & 0o777)
         return fdopen(fd, mode)
 
     monkeypatch.setattr(os, "fdopen", spy)
@@ -215,3 +216,11 @@ def test_the_temp_file_is_private_while_it_is_written(
 
     assert modes == [0o600]
     assert path.stat().st_mode & 0o777 == 0o664
+
+
+def test_an_empty_text_creates_a_missing_file(tmp_path: Path) -> None:
+    """A missing file reads as empty text, which is not a match."""
+    path = tmp_path / "vox" / "enabled"
+
+    assert ToolOwnedFile(path, tmp_path).write("") is True
+    assert path.read_text(encoding="utf-8") == ""

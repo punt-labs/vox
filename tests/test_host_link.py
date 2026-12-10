@@ -283,3 +283,29 @@ def test_a_link_to_the_repo_spelled_in_another_case_is_contained(
     host.symlink_to(tmp_path / "REPO" / "AGENTS.md")
 
     assert HostLink(host).write_target().samefile(repo / "AGENTS.md")
+
+
+@pytest.mark.skipif(not Path("/proc/self/cwd").exists(), reason="needs /proc")
+def test_a_link_resolving_to_another_spelling_of_the_repo_is_contained(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What a case-folding disk does, made runnable here.
+
+    Resolving the link yields the repo under a name that is not its path, as
+    ``REPO`` would be on such a disk; ``/proc/self/cwd`` is that other name.
+    """
+    repo = tmp_path / "repo"
+    (repo / "docs").mkdir(parents=True)
+    (repo / "docs" / "AGENTS.md").write_text("x\n", encoding="utf-8")
+    host = repo / "CLAUDE.md"
+    host.symlink_to("docs/AGENTS.md")
+    monkeypatch.chdir(repo)
+    alias = Path("/proc/self/cwd") / "docs" / "AGENTS.md"
+    real_resolve = Path.resolve
+
+    def resolve(self: Path, strict: bool = False) -> Path:
+        return alias if self == host else real_resolve(self, strict=strict)
+
+    monkeypatch.setattr(Path, "resolve", resolve)
+
+    assert HostLink(host).write_target() == alias

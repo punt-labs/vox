@@ -33,8 +33,9 @@ import re
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
 from punt_vox.host_link import HostLink
+from punt_vox.host_rule import NO_RULE, HostRule
 from punt_vox.markdown_doc import MarkdownDoc
-from punt_vox.sibling_lock import SiblingLock
+from punt_vox.pinned_directory import PinnedDirectory
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -53,21 +54,25 @@ class ClaudeMdImport:
     lock so parallel invocations never lose an update.
     """
 
-    __slots__ = ("_import_line", "_link", "_lock")
+    __slots__ = ("_import_line", "_link")
 
     _import_line: str
     _link: HostLink
-    _lock: SiblingLock
 
     _IMPORT_LINE: ClassVar[re.Pattern[str]] = re.compile(r"@(?:[^\r\n]*\S)?")
 
-    def __new__(cls, host_path: Path, import_line: str) -> Self:
-        """Create a claude md import."""
+    def __new__(
+        cls, host_path: Path, import_line: str, rule: HostRule = NO_RULE
+    ) -> Self:
+        """Create a claude md import.
+
+        *rule* is applied to the destination decided under the lock; the
+        default accepts any destination the host's link containment allows.
+        """
         cls._validate(import_line)
         self = super().__new__(cls)
         self._import_line = import_line
-        self._link = HostLink(host_path)
-        self._lock = SiblingLock(host_path)
+        self._link = HostLink(host_path, rule)
         return self
 
     @property
@@ -78,7 +83,7 @@ class ClaudeMdImport:
     @property
     def lock_path(self) -> Path:
         """Return the sibling lock every write of the host file takes."""
-        return self._lock.path
+        return self._link.lock_path
 
     @property
     def import_line(self) -> str:
@@ -131,8 +136,7 @@ class ClaudeMdImport:
         instead of inserting an inert line when the file ends inside a fence
         that never closes (TED-14).
         """
-        self._link.write_target()  # a link that already leaves: no lock file
-        with self._lock.held(), self._link.pinned_target() as (directory, name):
+        with self._link.held(create=True) as (directory, name):
             doc = MarkdownDoc(directory.read_text(name), str(self._link.host))
             if doc.contains(self._import_line):
                 return False
@@ -143,18 +147,29 @@ class ClaudeMdImport:
         """Remove every top-level occurrence. Return ``True`` if the file changed.
 
         Collapses an accidental duplicate to zero (``RemoveImport`` 2->0) and
-        leaves any inert copy inside a code block untouched.
+        leaves any inert copy inside a code block untouched. Creates no
+        directory: a target whose directory is absent has no line to remove.
         """
-        self._link.write_target()  # a link that already leaves: no lock file
-        with self._lock.held(), self._link.pinned_target() as (directory, name):
-            text = directory.read_text(name)
-            new_text = MarkdownDoc(text, str(self._link.host)).without(
-                self._import_line
-            )
-            if new_text == text:
-                return False
-            directory.replace_text(name, new_text)
-            return True
+        try:
+            with self._link.held(create=False) as (directory, name):
+                return self._without_import(
+                    directory, name, self._import_line, str(self._link.host)
+                )
+        except FileNotFoundError:
+            # The host's directory, or the one its link names, is not there.
+            return False
+
+    @staticmethod
+    def _without_import(
+        directory: PinnedDirectory, name: str, import_line: str, source: str
+    ) -> bool:
+        """Rewrite *name* in *directory* without the import; say whether it changed."""
+        text = directory.read_text(name)
+        new_text = MarkdownDoc(text, source).without(import_line)
+        if new_text == text:
+            return False
+        directory.replace_text(name, new_text)
+        return True
 
     def _document(self) -> MarkdownDoc:
         """Return the host as it is on disk, named by its path in a refusal."""

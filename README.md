@@ -125,6 +125,8 @@ Pick a voice with /vox:voice.
 
 `/vox enable` defaults to personal scope (`--scope local`, gitignored `CLAUDE.local.md` and `.claude/settings.local.json`, automatically adding local ignore rules to `.git/info/exclude` if the repo does not ignore them yet). Pass `/vox enable project` (or `vox enable --scope project`) to enable vox for the whole repository in `CLAUDE.md` and `.claude/settings.json`; see [Permissions](#permissions).
 
+Enable and disable refuse a symlink at `.claude`, `.punt-labs`, the settings file or `.gitignore`, even one that stays inside the repository, and change nothing. They write through those paths, and a link there can be swapped to point outside the repo between the check and the write. This includes a dotfile manager (stow, chezmoi) that links `.claude` into the repo from elsewhere: enable vox from the real directory, or make `.claude` a real directory and link only the files in it that vox does not write. `CLAUDE.md` and `CLAUDE.local.md` may be links, as long as they point within their own directory or below it.
+
 ### Get a Recap
 
 ```text

@@ -413,9 +413,15 @@ def test_a_vox_path_linked_out_of_the_repo_is_refused_before_any_write(
         repo, outside, _SETTINGS[scope] if linked == "settings" else linked
     )
     before = tree(tmp_path)
+    enablement = RepoEnablement.for_repo(repo, scope=scope)
 
-    with pytest.raises(ValueError):
-        getattr(RepoEnablement.for_repo(repo, scope=scope), action)()
+    if (scope, action, linked) == ("local", "disable", ".claude"):
+        # Personal disable rewrites settings only when the file is there: with
+        # nothing behind the link there is nothing to write through it.
+        getattr(enablement, action)()
+    else:
+        with pytest.raises(ValueError):
+            getattr(enablement, action)()
 
     assert tree(tmp_path) == before
     assert not (outside / "local" / "vox" / "gitignore.lock").exists()
@@ -435,5 +441,47 @@ def test_project_enable_refuses_a_linked_gitignore_before_any_write(
 
     with pytest.raises(ValueError):
         RepoEnablement.for_repo(repo, scope="project").enable()
+
+    assert tree(tmp_path) == before
+
+
+def test_local_enable_over_a_project_enable_ignores_a_linked_claude_directory(
+    tmp_path: Path,
+) -> None:
+    """Removing ``disabled`` writes nothing under ``.claude``: a link there is moot."""
+    repo = _repo(tmp_path)
+    RepoEnablement.for_repo(repo, scope="project").enable()
+    RepoEnablement.for_repo(repo, scope="local").disable()
+    disabled = repo / ".punt-labs" / "local" / "vox" / "disabled"
+    assert disabled.exists()
+    outside = tmp_path / "outside"
+    shutil.move(repo / ".claude", outside)
+    (repo / ".claude").symlink_to(outside, target_is_directory=True)
+
+    RepoEnablement.for_repo(repo, scope="local").enable()
+
+    assert not disabled.exists()
+
+
+@pytest.mark.parametrize("scope", _SCOPES)
+@pytest.mark.parametrize("beside", ["host", "settings"])
+def test_a_linked_lock_file_is_refused_before_any_write(
+    tmp_path: Path, scope: EnablementScope, beside: str
+) -> None:
+    """A lock that is a link would abort enable half way, after files changed."""
+    repo = _repo(tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "lock").write_text("", encoding="utf-8")
+    if beside == "host":
+        link = repo / f".{_HOSTS[scope]}.punt-import.lock"
+    else:
+        (repo / ".claude").mkdir()
+        link = repo / ".claude" / f".{Path(_SETTINGS[scope]).name}.punt-import.lock"
+    link.symlink_to(outside / "lock")
+    before = tree(tmp_path)
+
+    with pytest.raises(ValueError):
+        RepoEnablement.for_repo(repo, scope=scope).enable()
 
     assert tree(tmp_path) == before

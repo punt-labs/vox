@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import os
+import stat
 import time
 from typing import TYPE_CHECKING, Self, final
 
@@ -44,7 +45,11 @@ class SiblingLock:
     _ACQUIRE_INTERVAL_S = 0.1
 
     def __new__(
-        cls, host_path: Path, *, lock_path: Path | None = None, mode: int = 0o600
+        cls,
+        host_path: Path,
+        *,
+        lock_path: Path | None = None,
+        mode: int = 0o600,
     ) -> Self:
         """Create a sibling lock."""
         self = super().__new__(cls)
@@ -60,26 +65,13 @@ class SiblingLock:
         """Return the lock file path (a host sibling unless explicitly supplied)."""
         return self._path
 
-    def refuse_links_below(self, base: Path) -> None:
-        """Raise ``ValueError`` if a directory from *base* to the lock is a symlink.
-
-        :meth:`held` creates the lock's directories before it opens the lock
-        with ``O_NOFOLLOW``, which guards only the lock itself.  A link on the
-        way would have the directories, and the lock, made wherever it leads.
-        """
-        ancestor = base
-        for part in self._path.parent.relative_to(base).parts:
-            ancestor = ancestor / part
-            if ancestor.is_symlink():
-                msg = (
-                    f"refusing to take the lock {self._path}: {ancestor} is a "
-                    "symlink that would put it outside the repository"
-                )
-                raise ValueError(msg)
-
     # Never followed, never truncated, private by default: a root process taking the
     # lock in a user's directory must not write through a planted symlink.
-    _OPEN_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC
+    # O_NONBLOCK so a FIFO planted at the name cannot hang the open; the type
+    # check in :meth:`_open` then refuses it.
+    _OPEN_FLAGS = (
+        os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
+    )
 
     @contextlib.contextmanager
     def held(self, *, dir_fd: int | None = None) -> Generator[None]:
@@ -109,6 +101,21 @@ class SiblingLock:
             os.close(lock)
 
     def _open(self, dir_fd: int | None) -> int:
+        """Open the lock file, refusing anything that is not a regular file.
+
+        Raises:
+            ValueError: Something other than a regular file is at the lock path.
+            OSError: The lock cannot be opened.
+        """
+        lock = self._open_any(dir_fd)
+        if not stat.S_ISREG(os.fstat(lock).st_mode):
+            os.close(lock)
+            msg = f"{self._path} is not a regular file; refusing to lock on it"
+            raise ValueError(msg)
+        return lock
+
+    def _open_any(self, dir_fd: int | None) -> int:
+        """Open the lock file, read-only when it cannot be opened for writing."""
         path = self._path if dir_fd is None else self._path.name
         try:
             return os.open(path, self._OPEN_FLAGS, self._mode, dir_fd=dir_fd)

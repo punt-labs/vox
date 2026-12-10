@@ -291,7 +291,7 @@ def test_symlink_host_outside_its_directory_is_refused(
 
     assert real.read_bytes() == before
     assert link.is_symlink()
-    assert not writer.lock_path.exists()
+    assert not (link.parent / f".{link.name}.punt-import.lock").exists()
 
 
 def test_ensure_contained_refuses_an_escaping_link(tmp_path: Path) -> None:
@@ -330,14 +330,16 @@ def test_lock_is_named_from_the_host_path_as_written(tmp_path: Path) -> None:
 
     writer.register()
 
-    assert writer.lock_path == tmp_path / ".CLAUDE.md.punt-import.lock"
-    assert writer.lock_path.exists()
+    assert (tmp_path / ".CLAUDE.md.punt-import.lock").exists()
     assert not (tmp_path / ".AGENTS.md.punt-import.lock").exists()
 
 
-def test_new_host_gets_0644(tmp_path: Path) -> None:
-    writer = _writer(tmp_path)
-    assert writer.register() is True
+def test_new_host_takes_the_umasked_mode(tmp_path: Path) -> None:
+    before = os.umask(0o022)
+    try:
+        assert _writer(tmp_path).register() is True
+    finally:
+        os.umask(before)
     assert stat.S_IMODE(_host(tmp_path).stat().st_mode) == 0o644
 
 
@@ -509,6 +511,7 @@ def test_a_target_swapped_for_an_escaping_link_under_the_lock_is_not_written(
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root reads every directory")
+@pytest.mark.skipif(not hasattr(os, "O_PATH"), reason="needs O_PATH")
 @pytest.mark.parametrize("operation", ["register", "prune"])
 def test_a_host_in_a_directory_the_user_cannot_read_is_written(
     tmp_path: Path, operation: str

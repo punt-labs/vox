@@ -46,8 +46,14 @@ class TestRead:
         opened: list[int] = []
         real_open = os.open
 
-        def recording(target: Path, flags: int, mode: int = 0o777) -> int:
-            opened.append(real_open(target, flags, mode))
+        def recording(
+            target: Path | str,
+            flags: int,
+            mode: int = 0o777,
+            *,
+            dir_fd: int | None = None,
+        ) -> int:
+            opened.append(real_open(target, flags, mode, dir_fd=dir_fd))
             return opened[-1]
 
         monkeypatch.setattr("punt_vox.regular_text_file.os.open", recording)
@@ -210,7 +216,9 @@ class TestReplace:
     ) -> None:
         """Only the file this call created is cleaned up after it."""
 
-        def another_writer_then_fail(_file: RegularTextFile, _text: str) -> None:
+        def another_writer_then_fail(
+            _file: RegularTextFile, _directory: object, _text: str
+        ) -> None:
             # The other writer renames its own file over the path, as an
             # atomic writer does, so the two files exist at once.
             theirs = path.with_name("theirs.tmp")

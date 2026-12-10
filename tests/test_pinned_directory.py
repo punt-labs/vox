@@ -34,9 +34,13 @@ def test_replace_text_round_trips_and_leaves_no_temp(tmp_path: Path) -> None:
     assert [p.name for p in tmp_path.iterdir()] == ["settings.json"]
 
 
-def test_replace_text_gives_a_new_file_0644(tmp_path: Path) -> None:
-    with PinnedDirectory.opened(tmp_path) as directory:
-        directory.replace_text("settings.json", "{}")
+def test_replace_text_gives_a_new_file_the_umasked_mode(tmp_path: Path) -> None:
+    before = os.umask(0o022)
+    try:
+        with PinnedDirectory.opened(tmp_path) as directory:
+            directory.replace_text("settings.json", "{}")
+    finally:
+        os.umask(before)
     assert stat.S_IMODE((tmp_path / "settings.json").stat().st_mode) == 0o644
 
 
@@ -102,11 +106,27 @@ def test_replace_text_removes_the_temp_when_the_rename_fails(
     assert list(tmp_path.iterdir()) == []
 
 
+def _open_descriptors() -> int:
+    """Count this process's open descriptors (``/proc`` on Linux, ``/dev/fd`` else)."""
+    root = Path("/proc/self/fd")
+    if not root.exists():
+        root = Path("/dev/fd")
+    return len(list(root.iterdir()))
+
+
 def test_walked_creates_missing_directories(tmp_path: Path) -> None:
-    target = tmp_path / "a" / "b"
-    with PinnedDirectory.walked(target) as directory:
+    with PinnedDirectory.walked(tmp_path, ("a", "b")) as directory:
         directory.replace_text("x.md", "hi\n")
-    assert (target / "x.md").read_text(encoding="utf-8") == "hi\n"
+    assert (tmp_path / "a" / "b" / "x.md").read_text(encoding="utf-8") == "hi\n"
+
+
+def test_walked_without_create_refuses_an_absent_directory(tmp_path: Path) -> None:
+    with (
+        pytest.raises(FileNotFoundError),
+        PinnedDirectory.walked(tmp_path, ("a", "b"), create=False),
+    ):
+        pass
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_walked_refuses_a_symlinked_component(tmp_path: Path) -> None:
@@ -115,12 +135,12 @@ def test_walked_refuses_a_symlinked_component(tmp_path: Path) -> None:
     (tmp_path / "link").symlink_to(real)
     with (
         pytest.raises(ValueError, match="symlinked"),
-        PinnedDirectory.walked(tmp_path / "link" / "sub"),
+        PinnedDirectory.walked(tmp_path, ("link", "sub")),
     ):
         pass
 
 
-def test_walked_refuses_a_relative_path() -> None:
+def test_walked_refuses_a_relative_base() -> None:
     with (
         pytest.raises(ValueError, match="absolute"),
         PinnedDirectory.walked(Path("relative")),
@@ -130,10 +150,91 @@ def test_walked_refuses_a_relative_path() -> None:
 
 def test_walked_leaves_no_descriptor_open_after_a_refusal(tmp_path: Path) -> None:
     (tmp_path / "link").symlink_to(tmp_path)
-    before = len(list(Path("/proc/self/fd").iterdir()))
+    before = _open_descriptors()
     with (
         pytest.raises(ValueError, match="symlinked"),
-        PinnedDirectory.walked(tmp_path / "link"),
+        PinnedDirectory.walked(tmp_path, ("link",)),
     ):
         pass
-    assert len(list(Path("/proc/self/fd").iterdir())) == before
+    assert _open_descriptors() == before
+
+
+def test_walked_opens_no_directory_above_its_base_for_reading(tmp_path: Path) -> None:
+    """A base under an ancestor the user can search but not list is still opened."""
+    if os.geteuid() == 0:
+        pytest.skip("root reads every directory")
+    ancestor = tmp_path / "ancestor"
+    (ancestor / "repo").mkdir(parents=True)
+    ancestor.chmod(0o300)
+    try:
+        with PinnedDirectory.walked(ancestor / "repo", ("sub",)) as directory:
+            directory.replace_text("x.md", "hi\n")
+    finally:
+        ancestor.chmod(0o700)
+    assert (ancestor / "repo" / "sub" / "x.md").read_text(encoding="utf-8") == "hi\n"
+
+
+def test_below_reaches_a_directory_the_user_cannot_read(tmp_path: Path) -> None:
+    if os.geteuid() == 0 or not hasattr(os, "O_PATH"):
+        pytest.skip("needs a non-root user and O_PATH to open an unreadable directory")
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub").chmod(0o300)
+    try:
+        with PinnedDirectory.walked(tmp_path, ("sub",)) as directory:
+            directory.replace_text("x.md", "hi\n")
+    finally:
+        (tmp_path / "sub").chmod(0o700)
+
+
+def test_a_directory_made_by_a_racing_writer_is_opened_not_followed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The creator that loses the ``mkdir`` race finds a link where it expected none."""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    base = tmp_path / "repo"
+    base.mkdir()
+    real_mkdir = os.mkdir
+
+    def racing_mkdir(
+        name: str, mode: int = 0o777, *, dir_fd: int | None = None
+    ) -> None:
+        (base / name).symlink_to(outside)  # the racer wins with a link
+        real_mkdir(name, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr("punt_vox.pinned_directory.os.mkdir", racing_mkdir)
+    with (
+        pytest.raises(ValueError, match="symlinked"),
+        PinnedDirectory.walked(base, ("d",)),
+    ):
+        pass
+    assert list(outside.iterdir()) == []
+
+
+def test_a_directory_made_by_a_racing_writer_is_entered_when_it_is_real(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base = tmp_path / "repo"
+    base.mkdir()
+    real_mkdir = os.mkdir
+
+    def racing_mkdir(
+        name: str, mode: int = 0o777, *, dir_fd: int | None = None
+    ) -> None:
+        real_mkdir(base / name)
+        real_mkdir(name, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr("punt_vox.pinned_directory.os.mkdir", racing_mkdir)
+    with PinnedDirectory.walked(base, ("d",)) as directory:
+        directory.replace_text("x.md", "hi\n")
+    assert (base / "d" / "x.md").exists()
+
+
+def test_a_new_file_takes_the_umask_not_a_fixed_mode(tmp_path: Path) -> None:
+    before = os.umask(0o077)
+    try:
+        with PinnedDirectory.opened(tmp_path) as directory:
+            directory.replace_text("private.json", "{}")
+    finally:
+        os.umask(before)
+    assert stat.S_IMODE((tmp_path / "private.json").stat().st_mode) == 0o600

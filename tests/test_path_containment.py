@@ -72,3 +72,16 @@ def test_a_directory_the_user_cannot_read_still_holds_its_members(
         assert Containment(repo).holds(repo / "sub" / "AGENTS.md")
     finally:
         (repo / "sub").chmod(0o700)
+
+
+@pytest.mark.skipif(not Path("/proc/self/cwd").exists(), reason="needs /proc")
+def test_an_alias_of_the_directory_itself_is_held_as_the_dot_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    monkeypatch.chdir(repo)
+    alias = Path("/proc/self/cwd")
+
+    assert Containment(repo).holds(alias)
+    assert Containment(repo).relative(alias) == Path()
