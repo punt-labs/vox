@@ -124,3 +124,13 @@ def test_a_bracketed_directory_is_not_mistaken_for_a_tracked_neighbour(
     assert _RULE in (bracketed / ".gitignore").read_text().splitlines()
     ignored = git(repo, "status", "--short", "--ignored", "-uall")
     assert "packages/app1" not in ignored
+
+
+def test_a_tracked_case_variant_of_the_state_is_refused_naming_it(repo: Path) -> None:
+    """Only the exact spelling is the repository's choice; a variant is in doubt."""
+    blob = git(repo, "hash-object", "-w", "--stdin").strip()
+    variant = ".punt-labs/vox/VOX.local.md"
+    git(repo, "update-index", "--add", "--cacheinfo", f"100644,{blob},{variant}")
+    with pytest.raises(ValueError, match=f"tracked in git as '{variant}'"):
+        LocalStateIgnore(repo, _own(repo)).ensure()
+    assert not (repo / ".gitignore").exists()

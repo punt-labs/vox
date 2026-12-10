@@ -14,6 +14,7 @@ from punt_vox.frontmatter import Frontmatter
 from punt_vox.local_state_ignore import LocalStateIgnore
 from punt_vox.main_checkout_config import MainCheckoutConfig
 from punt_vox.seed_notices import SeedNotices
+from punt_vox.tracked_paths import TrackedSpellingError
 
 __all__ = ["InheritedConfig"]
 
@@ -73,18 +74,36 @@ class InheritedConfig:
           ``.gitignore`` lock (``TimeoutError``, the caller should retry), or
           a ``.gitignore`` or directory that cannot be created, read or
           replaced.  Nothing is copied.
+        * Seeding aborts when git tracks ``vox.local.md`` only under another
+          spelling (``VOX.local.md``).  That entry may be a different file or
+          this one, so the setting would land either in a new file no rule
+          ignores or in a tracked one.  Nothing is copied or written.
 
         Raises:
             OSError: The ignore step or a copy failed as described above.
+            TrackedSpellingError: The local state is tracked only
+                under another spelling; the message names it.
+        """
+        self._ignore_local_state(checkout, own)
+        if self._files:
+            self._copy_inherited(own)
+
+    @staticmethod
+    def _ignore_local_state(checkout: Path, own: Path) -> None:
+        """Ensure vox's ignore rules, reporting a rule that could not be made.
+
+        Raises:
+            OSError: As for :meth:`seed`.
+            TrackedSpellingError: As for :meth:`seed`; a refusal, never a notice.
         """
         try:
             LocalStateIgnore(checkout, own).ensure()
+        except TrackedSpellingError:
+            raise
         except ValueError as exc:
             notice = f"vox.local.md left trackable: {exc}"
             logger.warning("%s", notice)
             SeedNotices.report(notice)
-        if self._files:
-            self._copy_inherited(own)
 
     def _copy_inherited(self, own: Path) -> None:
         """Stage the inherited files that exist and move them into *own*."""

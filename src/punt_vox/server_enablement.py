@@ -23,7 +23,7 @@ from punt_vox.enablement_state import (
 from punt_vox.seed_notices import SeedNotices
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
 __all__ = ["EnablementTool"]
 
@@ -79,8 +79,8 @@ class EnablementTool:
             enablement = self._source(scope)
         except ValueError as exc:
             return self._error(str(exc))
-        try:
-            with SeedNotices.collected() as notices:
+        with SeedNotices.collected() as notices:
+            try:
                 state = self._apply(
                     enablement,
                     action,
@@ -88,8 +88,10 @@ class EnablementTool:
                     opt_out=opt_out,
                     clear_opt_out=clear_opt_out,
                 )
-        except (OSError, ValueError) as exc:
-            return self._error(str(exc))
+            except (OSError, ValueError) as exc:
+                # A step that ran before the failure may have changed a file
+                # and said so; the caller needs both.
+                return self._error(str(exc), notices)
         reply: dict[str, object] = {
             "action": action,
             "scope": scope,
@@ -167,6 +169,12 @@ class EnablementTool:
         return str(state.deciding_file) if state.deciding_file is not None else None
 
     @staticmethod
-    def _error(message: str) -> str:
-        """Return a JSON error object -- the tool never raises across its boundary."""
-        return json.dumps({"error": message})
+    def _error(message: str, notices: Sequence[str] = ()) -> str:
+        """Return a JSON error object -- the tool never raises across its boundary.
+
+        Any *notices* collected before the failure ride along as ``warning``.
+        """
+        reply = {"error": message}
+        if notices:
+            reply["warning"] = "; ".join(notices)
+        return json.dumps(reply)

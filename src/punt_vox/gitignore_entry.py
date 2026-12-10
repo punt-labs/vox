@@ -25,6 +25,45 @@ _LOCAL_IGNORES = (
 
 
 @final
+class _Edit:
+    """One change :meth:`VoxGitignore.ensure` made, and how to take it back."""
+
+    __slots__ = ("_after", "_before", "_existed", "_file")
+
+    _file: RegularTextFile
+    _existed: bool
+    _before: str
+    _after: str
+
+    def __new__(
+        cls, file: RegularTextFile, before: str, after: str, *, existed: bool
+    ) -> Self:
+        """Record *file*'s text *before* and *after* the change."""
+        self = super().__new__(cls)
+        self._file = file
+        self._existed = existed
+        self._before = before
+        self._after = after
+        return self
+
+    def undo(self) -> None:
+        """Put back the text before, while the file still holds the text after.
+
+        A file another writer has edited since holds rules that are not ours
+        to take back, so it is left alone.
+        """
+        if self._file.read() == self._after:
+            self._put_back()
+
+    def _put_back(self) -> None:
+        """Make the file hold the text before again, or remove the one we made."""
+        if self._existed:
+            self._file.replace(self._before)
+        else:
+            self._file.path.unlink()
+
+
+@final
 class VoxGitignore:
     """Keep vox's local state and locks out of a host repo's changes.
 
@@ -33,11 +72,13 @@ class VoxGitignore:
     be committed; both take the same rules under the same discipline.
     """
 
-    __slots__ = ("_file", "_lock", "_rules")
+    __slots__ = ("_edit", "_file", "_lock", "_rules")
 
     _file: RegularTextFile
     _lock: SiblingLock
     _rules: tuple[str, ...]
+    # None until ensure changes the file: there is nothing to take back.
+    _edit: _Edit | None
 
     def __new__(cls, repo: Path) -> Self:
         """Create a writer for *repo*'s ``.gitignore``."""
@@ -48,6 +89,7 @@ class VoxGitignore:
             host, lock_path=repo / ".punt-labs" / "local" / "vox" / "gitignore.lock"
         )
         self._rules = _LOCAL_IGNORES
+        self._edit = None
         return self
 
     @classmethod
@@ -61,6 +103,7 @@ class VoxGitignore:
         self._file = RegularTextFile(exclude)
         self._lock = SiblingLock(exclude)
         self._rules = _LOCAL_IGNORES
+        self._edit = None
         return self
 
     @classmethod
@@ -73,6 +116,22 @@ class VoxGitignore:
         self = cls.for_exclude(exclude)
         self._rules = (_LOCK_RULE,)
         return self
+
+    def refuse_unwritable(self) -> None:
+        """Raise ``ValueError`` when :meth:`ensure` would refuse; create nothing.
+
+        Enable runs this before it takes the lock, whose directory and file
+        would otherwise be the first things a refused host left behind.
+
+        Raises:
+            ValueError: The host is a symlink, is not a regular file, or is
+                not UTF-8 text, or a directory on the way to the lock is a
+                symlink.
+        """
+        # The host's own directory is the base: the repository for a
+        # ``.gitignore``, and ``info/`` for an exclude whose lock is its sibling.
+        self._lock.refuse_links_below(self._file.path.parent)
+        self._file.read()
 
     def ensure(self) -> bool:
         """Append missing rules. Return ``True`` if the file changed.
@@ -87,13 +146,29 @@ class VoxGitignore:
             ValueError: If the host is a symlink, at any point in the
                 operation.  Git does not read a symlinked ``.gitignore``, and
                 writing through a link would edit a file outside the repo.
+                Likewise when a directory on the way to the lock is a symlink:
+                taking the lock would create it wherever the link leads.
             UnicodeDecodeError: If the host is not UTF-8 text.  The error's
                 reason names the file, which the codec's own message omits.
         """
+        self.refuse_unwritable()
         with self._lock.held():
+            existed = self._file.path.exists(follow_symlinks=False)
             text = self._file.read()
             merged = IgnoreText(text).with_rules(self._rules)
             if merged == text:
                 return False
             self._file.replace(merged)
+            self._edit = _Edit(self._file, text, merged, existed=existed)
             return True
+
+    def withdraw(self) -> None:
+        """Undo the last :meth:`ensure`, unless the file changed after it.
+
+        A caller that refuses after adding rules uses this so the refusal
+        leaves the host as it found it.
+        """
+        if self._edit is not None:
+            with self._lock.held():
+                self._edit.undo()
+        self._edit = None

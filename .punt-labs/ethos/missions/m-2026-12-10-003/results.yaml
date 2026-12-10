@@ -1,0 +1,368 @@
+results:
+    - mission: m-2026-12-10-003
+      round: 1
+      created_at: "2026-12-10T01:58:46Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: src/punt_vox/vendored_inventory.py
+          added: 68
+          removed: 0
+        - path: src/punt_vox/vendored_subtree.py
+          added: 162
+          removed: 0
+        - path: src/punt_vox/vendored_ports.py
+          added: 35
+          removed: 0
+        - path: src/punt_vox/enablement.py
+          added: 18
+          removed: 12
+        - path: src/punt_vox/deposited_files.py
+          added: 26
+          removed: 2
+        - path: src/punt_vox/tool_owned_file.py
+          added: 9
+          removed: 2
+        - path: pyproject.toml
+          added: 3
+          removed: 0
+        - path: tests/test_enablement_inventory.py
+          added: 233
+          removed: 0
+        - path: tests/test_vendored_inventory.py
+          added: 47
+          removed: 0
+        - path: tests/test_cli_enablement.py
+          added: 20
+          removed: 0
+        - path: tests/test_server_enablement.py
+          added: 26
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 39
+          removed: 15
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 3
+          removed: 0
+      evidence:
+        - name: 'Failing before 4d9e39db: test_enablement_inventory.py 24 failed, 4 passed; test_vendored_inventory.py ModuleNotFoundError'
+          status: pass
+        - name: 'Passing after 4d9e39db: the two new files 41 passed; enablement-related selection all passed'
+          status: pass
+        - name: '5bf44a87: CLI and mic:enablement entry-point tests for the warning and the collision pass'
+          status: pass
+        - name: 'nice make check at 5bf44a87: exit 0, 12081 passed, 1 skipped; check-oo, check-coupling, check-suppressions, check-layers, check-design, check-goal pass'
+          status: pass
+      open_questions:
+        - 'The inventory lists the guide and itself, as the contract asks. punt-kit''s .vendored-manifest lists only CLAUDE.md. vox reads either: the inventory file is never treated as a collision, so a punt-kit-style inventory is not refused.'
+        - Collision applies to plain enable as well as --refresh. A guide that exists, under an inventory that does not list it, refuses plain enable, even though plain enable would not rewrite the guide. This is the strict reading of the contract's collision rule. A refresh whose inventory omits the guide is refused by the same check.
+        - The bootstrap warning fires only on --refresh. Plain enable never overwrites an existing guide (TED-9, TED-17), so with no inventory it writes the inventory and leaves a differing guide in place, without a warning.
+      prose: |
+        Two commits on fix/enable-safety, not pushed.
+
+        4d9e39db feat(enable): vox enable deposits .vendored-manifest in
+        .punt-labs/vox/ (project) and .punt-labs/local/vox/ (local). It lists
+        ".vendored-manifest" and "CLAUDE.md", one per line, sorted.
+
+        Design:
+        - VendoredInventory (vendored_inventory.py, domain layer) is a frozen,
+          final value object holding a sorted tuple of file names. parse refuses
+          any entry with "/", "\", "." or "..", so a tampered inventory cannot
+          name a path outside the subtree. dropped_from returns names the
+          previous inventory lists and the current one does not, and never
+          returns vox.md, vox.local.md, enabled, opt-out, disabled, call or local.
+        - VendoredSubtree.plan(refresh) (vendored_subtree.py, adapters layer)
+          reads the previous inventory and returns a VendoredDeposit without
+          writing anything. It refuses a symlink anywhere from the repo root to
+          the inventory, and it refuses a collision: a shipped path (other than
+          the inventory itself) that is occupied but not listed by an existing
+          inventory. The error names both the occupied path and the inventory.
+        - VendoredDeposit.apply writes the guide (as before: plain enable only
+          when absent, refresh always, identical bytes skipped), writes the
+          inventory on bootstrap or refresh, and on refresh removes the dropped
+          files that are regular files or links (never a directory).
+        - Bootstrap (no inventory): the shipped inventory stands in as the
+          previous set. On refresh each differing guide is replaced and named in
+          a warning, logged and reported through SeedNotices, so mic:enablement
+          returns it as "warning" and the CLI prints it on stderr.
+        - RepoEnablement plans before any write. In project scope the plan runs
+          before the gitignore, guide, import, settings and marker writes. In
+          local scope it runs before the personal-target guard, which now also
+          verifies the inventory and every pruned path. A refusal therefore
+          leaves every file unchanged, settings included (proven by snapshot).
+        - RepoEnablement depends on the VendoredFiles and VendoredPlan protocols
+          (vendored_ports.py, application layer). Importing the adapter directly
+          would have added an application -> adapters layer violation.
+          DepositedGuide.subtree() builds the adapter.
+        - Purge removes the inventory with the subtree (existing rmtree), proven
+          in both scopes.
+
+        Failing before (new tests, on the parent commit):
+          test_enablement_inventory.py: 24 failed, 4 passed
+            test_enable_deposits_the_inventory_listing_the_guide_and_itself[project|local]:
+              FileNotFoundError .punt-labs/[local/]vox/.vendored-manifest
+            test_enable_twice_rewrites_nothing[x2]: FileNotFoundError (no inventory)
+            test_refresh_never_lists_or_touches_configuration[x2]:
+              inventory kept '+ vox.local.md', '+ vox.md'
+            test_refresh_prunes_a_path_only_the_previous_inventory_listed[x2]:
+              retired.md still exists
+            test_bootstrap_refresh_warns_by_name_for_a_differing_guide[x2]: FileNotFoundError
+            test_an_occupied_path_the_inventory_does_not_list_is_a_collision[x4]:
+              DID NOT RAISE ValueError
+            test_an_inventory_naming_a_path_outside_the_subtree_is_refused[x8]:
+              DID NOT RAISE ValueError
+          test_vendored_inventory.py: ModuleNotFoundError: punt_vox.vendored_inventory
+        Passing after: the two files, 41 passed.
+
+        Criteria:
+        - Inventory listing CLAUDE.md and itself in both scopes:
+          test_enable_deposits_the_inventory_listing_the_guide_and_itself.
+        - Refresh leaves vox.md and vox.local.md byte-identical and never lists
+          them, even when a tampered inventory claims them:
+          test_refresh_never_lists_or_touches_configuration. It prunes what only
+          the previous inventory listed:
+          test_refresh_prunes_a_path_only_the_previous_inventory_listed. Plain
+          enable prunes nothing: test_plain_enable_prunes_nothing.
+        - Bootstrap warning names the differing guide:
+          test_bootstrap_refresh_warns_by_name_for_a_differing_guide; none for an
+          identical guide: test_bootstrap_with_an_identical_guide_warns_nothing.
+        - Collision errors naming both paths and writes nothing (snapshot of the
+          whole tmp tree): test_an_occupied_path_the_inventory_does_not_list_is_a_collision.
+        - Enable twice is byte-identical, inventory mtime unchanged (TED-12):
+          test_enable_twice_rewrites_nothing.
+
+        5bf44a87 test(enable): the same warning and collision at the real entry
+        points. `vox enable --scope project --refresh` (CliRunner) prints the
+        warning through the CLI's stderr log handler. mic:enablement returns it
+        as "warning", and a collision as "error" with no marker written.
+
+        OO: deposited_files.py max_complexity 4 -> 3 (IMPROVED). Coupling:
+        DepositedGuide LCOM regressed in a first draft that stored the base twice.
+        It is now 0, because ToolOwnedFile.sibling derives each sibling file. No
+        regressions.
+
+        Gate at handoff (nice make check at 5bf44a87, exit 0):
+          ruff, shellcheck: pass; mypy: no issues in 1395 files; pyright: 0 errors
+          pytest: 12081 passed, 1 skipped
+          check-oo: PASS, at least one metric improved, no regressions
+          check-coupling: PASS, no regressions
+          check-suppressions: PASS, 170 unchanged
+          check-layers: PASS, 710 modules, none new or stale
+          check-design: good-deed, tier0 and tier1 added 0
+          check-goal: every goal met
+    - mission: m-2026-12-10-003
+      round: 2
+      created_at: "2026-12-10T02:08:17Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: src/punt_vox/vendored_inventory.py
+          added: 51
+          removed: 16
+        - path: src/punt_vox/vendored_subtree.py
+          added: 20
+          removed: 17
+        - path: tests/test_enablement_inventory.py
+          added: 63
+          removed: 11
+        - path: tests/test_vendored_inventory.py
+          added: 44
+          removed: 2
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 6
+          removed: 6
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 1
+          removed: 0
+      evidence:
+        - name: 'Demo on this case-insensitive Mac before 894ad703: inventory listing VOX.md, enable --refresh, vox.md deleted (vox.md after: False)'
+          status: pass
+        - name: 'Same demo after 894ad703: refused naming the inventory and ''VOX.md''; vox.md after: True'
+          status: pass
+        - name: 'Failing before 894ad703: 25 failed (case, normal form, protected-name refusal, prune symlink); passing after: 87 passed across the four enablement test files'
+          status: pass
+        - name: 'nice make check at 894ad703: exit 0, 12105 passed, 1 skipped; check-oo, check-coupling, check-suppressions, check-layers, check-design, check-goal pass'
+          status: pass
+      prose: |
+        Commit 894ad703 fix(enable) fixes the security finding against round 1:
+        pruning compared names exact-case, so on a case-insensitive disk an
+        inventory listing VOX.md, Vox.Local.md or CALL deleted vox.md,
+        vox.local.md or call/. Not pushed.
+
+        The three requirements:
+        (1) Prune only names the inventory may own. parse refuses '.', '..', '/'
+            and '\'. dropped_from never returns the inventory itself (in any
+            spelling), a protected name, or a name equal under the key to a
+            current one.
+        (2) Every comparison uses one key, VendoredInventory._key: NFC, casefold,
+            NFC. This covers __contains__ (and with it the collision check),
+            dropped_from, and a new parse refusal. parse refuses an inventory
+            listing a name whose key is protected (vox.md, vox.local.md, enabled,
+            opt-out, disabled, call, local), naming the inventory and the entry:
+            "'<inventory>' lists 'VOX.md', which is vox's own state, never a
+            vendored file; refusing to use it".
+        (3) VendoredSubtree._prunable calls ToolOwnedFile.refuse_symlinks on
+            every prune candidate. A symlink at the prune path, or on the way to
+            it, refuses the refresh before any write. A directory is left alone.
+
+        Demonstration on this Mac (case-insensitive APFS), project scope:
+        vox.md present, then the inventory set to
+        ".vendored-manifest\nCLAUDE.md\nVOX.md\n", then enable --refresh.
+          before: "enable --refresh: no error" / "vox.md after: False"
+          after:  "enable --refresh refused: '.../.vendored-manifest' lists
+                   'VOX.md', which is vox's own state, never a vendored file;
+                   refusing to use it" / "vox.md after: True"
+
+        Tests (run on this Mac):
+        - test_an_inventory_claiming_vox_state_is_refused_in_any_case
+          [vox.md, VOX.md, Vox.Local.md, CALL, 'diſabled' (long s casefolds
+          to s) x project, local]: the refusal names the entry; vox.md,
+          vox.local.md and call/log.md are byte-identical; a snapshot of the
+          whole tree is unchanged.
+        - test_refresh_refuses_a_symlink_at_a_prune_path[project|local]: the
+          error names the link, and the link and vox.md remain.
+        - test_an_inventory_naming_a_path_outside_the_subtree_is_refused (from
+          round 1): '../victim.txt', 'sub/file.md', '..', '.' are refused,
+          nothing written.
+        - Unit: protected names in any case refused by parse; dropped_from keeps
+          'claude.md', '.VENDORED-MANIFEST' and a decomposed 'café.md'
+          against a composed one; dropped_from never returns protected names even
+          from an inventory built past parse; __contains__ ignores case and
+          normal form.
+
+        Failing before (25 failed):
+          test_an_inventory_claiming_vox_state_is_refused_in_any_case[x10]: DID NOT RAISE
+          test_refresh_refuses_a_symlink_at_a_prune_path[x2]: DID NOT RAISE
+          test_parse_refuses_a_name_that_folds_to_protected_state[x8]: DID NOT RAISE
+          test_dropped_from_never_names_configuration_or_markers:
+            ('CALL', 'Vox.Local.md', 'VOX.md') == ()
+          test_dropped_from_keeps_a_shipped_name_under_another_case: ('claude.md',)
+          test_dropped_from_never_names_the_inventory_under_another_case:
+            ('.VENDORED-MANIFEST',)
+          test_dropped_from_keeps_a_shipped_name_in_another_normal_form: ('café.md',)
+          test_contains_ignores_case_and_normal_form: 'claude.md' not in shipped
+        Passing after: test_enablement_inventory.py, test_vendored_inventory.py,
+        test_server_enablement.py, test_cli_enablement.py: 87 passed.
+
+        Gate at handoff (nice make check at 894ad703, exit 0):
+          ruff, shellcheck: pass; mypy: no issues in 1395 files; pyright: 0 errors
+          pytest: 12105 passed, 1 skipped
+          check-oo: PASS, at least one metric improved, no regressions
+          check-coupling: PASS, no regressions
+          check-suppressions: PASS, 170 unchanged
+          check-layers: PASS, 710 modules, none new or stale
+          check-design: good-deed, tier0 and tier1 added 0
+          check-goal: every goal met
+    - mission: m-2026-12-10-003
+      round: 3
+      created_at: "2026-12-10T02:34:46Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: src/punt_vox/vendored_inventory.py
+          added: 43
+          removed: 14
+        - path: src/punt_vox/vendored_subtree.py
+          added: 28
+          removed: 6
+        - path: tests/test_enablement_inventory.py
+          added: 114
+          removed: 0
+        - path: tests/test_vendored_inventory.py
+          added: 24
+          removed: 0
+        - path: tests/test_service_daemon_process.py
+          added: 22
+          removed: 7
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 7
+          removed: 7
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 3
+          removed: 0
+      evidence:
+        - name: 'Failing before 281cf01e: 23 failed (directory and FIFO at vendored paths, lock names, overlong name)'
+          status: pass
+        - name: 'Passing after 281cf01e: the enablement test files, 154 passed'
+          status: pass
+        - name: '8a72caec: identity read race measured on this Mac, 5 of 200 misses without the ready handshake, 0 of 200 with it'
+          status: pass
+        - name: 'nice make check at 8a72caec: exit 0, 12131 passed, 1 skipped; check-oo, check-coupling, check-suppressions, check-layers, check-design, check-goal pass'
+          status: pass
+      prose: |
+        Round 3 fixes djb's four round-2 findings in 281cf01e. A second commit,
+        8a72caec, fixes a race in a test that failed the first handoff gate
+        run. Not pushed.
+
+        1. MEDIUM, a directory at .vendored-manifest. VendoredSubtree.plan now
+           calls _refuse_unwritable first. For the inventory and the guide, that
+           runs refuse_symlinks and then _refuse_irregular, which raises
+           ValueError "'<path>' exists and is not a regular file; refusing to
+           write it" when the path exists and is not a regular file. This
+           happens before any write. I applied the same check to CLAUDE.md,
+           where a directory failed the same way: IsADirectoryError after the
+           .gitignore write.
+           Test: test_a_directory_at_a_vendored_path_is_refused_before_any_write
+           covers [.vendored-manifest | CLAUDE.md] x [refresh False | True] x
+           [project | local]. It uses a fresh repo (init_repo, no gitignore
+           baseline) and compares a whole-tree snapshot (file bytes, directory
+           and FIFO markers, link targets) before and after.
+        2. LOW, a FIFO at the inventory. The same check refuses it without
+           opening it. Test: test_a_fifo_at_the_inventory_is_refused_without_blocking
+           [project|local] runs enable in a daemon thread joined with a
+           20-second timeout, then asserts the thread finished, raised a
+           ValueError, and left the tree unchanged.
+        3. LOW, lock files. VendoredInventory._is_lock is true for any name
+           ending in ".lock" after the case and normalization key. parse refuses
+           such a name, naming the entry ("..., a lock file vox takes while
+           writing, not vendored; refusing to use it"), and dropped_from never
+           returns one. Tests: test_an_inventory_listing_a_lock_file_is_refused
+           [gitignore.lock, vox.md.lock, X.LOCK x project, local], unchanged
+           tree; unit tests for parse and dropped_from.
+        4. LOW, overlong names. parse refuses a name over 255 UTF-8 bytes as a
+           ValueError naming the inventory ("'<inventory>' lists a name longer
+           than 255 bytes ('aaa...'...); refusing to use it"). Tests: the
+           integration test in both scopes, a unit test with 128 two-byte
+           characters (256 bytes), and a 255-byte name that is accepted.
+
+        The entry checks became a table, VendoredInventory._faults, which cut
+        _refuse_entry's complexity from 7 to 4 and kept the OO ratchet from
+        regressing.
+
+        Failing before 281cf01e (23 failed, on this Mac):
+          test_a_directory_at_a_vendored_path_is_refused_before_any_write[x8]:
+            IsADirectoryError
+          test_a_fifo_at_the_inventory_is_refused_without_blocking[x2]:
+            AssertionError: enable blocked opening the FIFO
+          test_an_inventory_listing_a_lock_file_is_refused[x6]: DID NOT RAISE
+          test_an_inventory_listing_an_overlong_name_is_refused[x2]:
+            OSError [Errno 63] File name too long
+          test_parse_refuses_a_lock_file[x3]: DID NOT RAISE
+          test_dropped_from_never_names_a_lock_file: ('gitignore.lock', 'old.md')
+          test_parse_refuses_a_name_longer_than_255_bytes: DID NOT RAISE
+        Passing after: the enablement test files, 154 passed.
+
+        8a72caec test(service): the first nice make check after 281cf01e
+        failed one test outside this mission's code:
+          FAILED tests/test_service_daemon_process.py::
+            test_identity_reads_a_command_line_wider_than_the_terminal
+            ProcessIdentity(command='(python3.13)')
+        The test read the child's ps line right after Popen. While the child is
+        still in exec, macOS ps shows only the bare interpreter. Measured on
+        this Mac by repeating the same read: 1 of 60 missed, then 5 of 200. Both
+        real-process tests now wait for the child to print "ready" before
+        reading, and reap it with communicate(). With the handshake, 0 of 200
+        missed. The file passes with -W error::ResourceWarning (31 passed).
+
+        Gate at handoff (nice make check at 8a72caec, exit 0):
+          ruff, shellcheck: pass; mypy: no issues in 1395 files; pyright: 0 errors
+          pytest: 12131 passed, 1 skipped
+          check-oo: PASS, at least one metric improved, no regressions
+          check-coupling: PASS, no regressions
+          check-suppressions: PASS, 170 unchanged
+          check-layers: PASS, 710 modules, none new or stale
+          check-design: good-deed, tier0 and tier1 added 0
+          check-goal: every goal met

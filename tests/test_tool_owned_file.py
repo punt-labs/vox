@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
+from typing import IO, TYPE_CHECKING
 
 import pytest
 
 from punt_vox.tool_owned_file import ToolOwnedFile
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
 
 
 def test_write_creates_parent_and_file(tmp_path: Path) -> None:
@@ -118,3 +123,95 @@ def test_remove_deletes_symlink_without_following(tmp_path: Path) -> None:
 
 def test_remove_absent_is_a_clean_no_op(tmp_path: Path) -> None:
     ToolOwnedFile(tmp_path / "never-created", tmp_path).remove()
+
+
+def test_write_replaces_a_hard_linked_file_without_changing_the_other_name(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "vox" / "CLAUDE.md"
+    path.parent.mkdir()
+    path.write_text("old\n", encoding="utf-8")
+    other = tmp_path / "other.txt"
+    other.hardlink_to(path)
+
+    assert ToolOwnedFile(path, tmp_path).write("new\n") is True
+
+    assert path.read_text(encoding="utf-8") == "new\n"
+    assert other.read_text(encoding="utf-8") == "old\n"
+
+
+def test_write_leaves_no_temp_file(tmp_path: Path) -> None:
+    path = tmp_path / "vox" / "CLAUDE.md"
+    ToolOwnedFile(path, tmp_path).write("new\n")
+    assert [entry.name for entry in path.parent.iterdir()] == ["CLAUDE.md"]
+
+
+@pytest.fixture
+def umask() -> Iterator[Callable[[int], int]]:
+    """Return a setter for the process umask, restored after the test."""
+    original = os.umask(0o022)
+    os.umask(original)
+    yield os.umask
+    os.umask(original)
+
+
+@pytest.mark.parametrize(("mask", "mode"), [(0o022, 0o644), (0o077, 0o600)])
+def test_a_new_file_gets_the_mode_the_umask_gives(
+    tmp_path: Path, umask: Callable[[int], int], mask: int, mode: int
+) -> None:
+    path = tmp_path / "vox" / "CLAUDE.md"
+    umask(mask)
+    ToolOwnedFile(path, tmp_path).write("new\n")
+    assert path.stat().st_mode & 0o777 == mode
+
+
+def test_a_rewrite_keeps_the_existing_mode(tmp_path: Path) -> None:
+    path = tmp_path / "vox" / "CLAUDE.md"
+    path.parent.mkdir()
+    path.write_text("old\n", encoding="utf-8")
+    path.chmod(0o600)
+    ToolOwnedFile(path, tmp_path).write("new\n")
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
+def test_refuse_unwritable_refuses_a_directory(tmp_path: Path) -> None:
+    path = tmp_path / "vox" / "enabled"
+    path.mkdir(parents=True)
+    with pytest.raises(ValueError, match="is not a regular file"):
+        ToolOwnedFile(path, tmp_path).refuse_unwritable()
+
+
+def test_refuse_unwritable_accepts_an_absent_or_regular_file(tmp_path: Path) -> None:
+    path = tmp_path / "vox" / "enabled"
+    ToolOwnedFile(path, tmp_path).refuse_unwritable()
+    path.parent.mkdir()
+    path.write_text("on\n", encoding="utf-8")
+    ToolOwnedFile(path, tmp_path).refuse_unwritable()
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_the_temp_file_is_private_while_it_is_written(
+    tmp_path: Path,
+    umask: Callable[[int], int],
+    monkeypatch: pytest.MonkeyPatch,
+    existing: bool,
+) -> None:
+    """A group member cannot open the temp for writing before it is renamed."""
+    path = tmp_path / "vox" / "CLAUDE.md"
+    if existing:
+        path.parent.mkdir()
+        path.write_text("old\n", encoding="utf-8")
+        path.chmod(0o664)
+    umask(0o002)
+    modes: list[int] = []
+    fdopen = os.fdopen
+
+    def spy(fd: int, mode: str) -> IO[bytes]:
+        modes.append(os.fstat(fd).st_mode & 0o777)
+        return fdopen(fd, mode)
+
+    monkeypatch.setattr(os, "fdopen", spy)
+    ToolOwnedFile(path, tmp_path).write("new\n")
+
+    assert modes == [0o600]
+    assert path.stat().st_mode & 0o777 == 0o664

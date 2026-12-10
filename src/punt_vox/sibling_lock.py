@@ -60,6 +60,23 @@ class SiblingLock:
         """Return the lock file path (a host sibling unless explicitly supplied)."""
         return self._path
 
+    def refuse_links_below(self, base: Path) -> None:
+        """Raise ``ValueError`` if a directory from *base* to the lock is a symlink.
+
+        :meth:`held` creates the lock's directories before it opens the lock
+        with ``O_NOFOLLOW``, which guards only the lock itself.  A link on the
+        way would have the directories, and the lock, made wherever it leads.
+        """
+        ancestor = base
+        for part in self._path.parent.relative_to(base).parts:
+            ancestor = ancestor / part
+            if ancestor.is_symlink():
+                msg = (
+                    f"refusing to take the lock {self._path}: {ancestor} is a "
+                    "symlink that would put it outside the repository"
+                )
+                raise ValueError(msg)
+
     # Never followed, never truncated, private by default: a root process taking the
     # lock in a user's directory must not write through a planted symlink.
     _OPEN_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC

@@ -13,6 +13,7 @@ from punt_vox.__main__ import app
 from punt_vox.enablement import RepoEnablement
 from punt_vox.enablement_state import EffectiveEnablement, EnablementScope
 from punt_vox.server_enablement import EnablementTool
+from punt_vox.settings_registration import SettingsRegistration
 
 _IMPORT = "@.punt-labs/vox/CLAUDE.md"
 
@@ -76,6 +77,67 @@ def test_no_warning_for_a_file_whose_writer_takes_no_lock(tmp_path: Path) -> Non
 def test_a_clean_enable_carries_no_warning(tmp_path: Path) -> None:
     reply = json.loads(_tool(tmp_path).dispatch("enable", scope="project"))
     assert "warning" not in reply
+
+
+def test_a_bootstrap_replacement_reaches_the_reply(tmp_path: Path) -> None:
+    tool = _tool(tmp_path)
+    tool.dispatch("enable", scope="project")
+    subtree = tmp_path / ".punt-labs" / "vox"
+    (subtree / ".vendored-manifest").unlink()
+    (subtree / "CLAUDE.md").write_text("# an older guide\n", encoding="utf-8")
+
+    reply = json.loads(tool.dispatch("enable", scope="project", refresh=True))
+
+    assert reply["warning"] == (
+        f"replacing {subtree / 'CLAUDE.md'}, which differs from the shipped copy"
+    )
+
+
+def test_a_refresh_removal_reaches_the_reply(tmp_path: Path) -> None:
+    tool = _tool(tmp_path)
+    tool.dispatch("enable", scope="project")
+    subtree = tmp_path / ".punt-labs" / "vox"
+    (subtree / "old.md").write_text("retired\n", encoding="utf-8")
+    (subtree / ".vendored-manifest").write_text(
+        ".vendored-manifest\nCLAUDE.md\nold.md\n", encoding="utf-8"
+    )
+
+    reply = json.loads(tool.dispatch("enable", scope="project", refresh=True))
+
+    assert reply["warning"] == f"removed {subtree / 'old.md'}, no longer shipped"
+
+
+def test_a_later_failure_keeps_the_collected_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tool = _tool(tmp_path)
+    tool.dispatch("enable", scope="project")
+    subtree = tmp_path / ".punt-labs" / "vox"
+    (subtree / "old.md").write_text("retired\n", encoding="utf-8")
+    (subtree / ".vendored-manifest").write_text(
+        ".vendored-manifest\nCLAUDE.md\nold.md\n", encoding="utf-8"
+    )
+
+    def refuse(_self: SettingsRegistration) -> bool:
+        raise OSError(30, "Read-only file system", "settings.json")
+
+    monkeypatch.setattr(SettingsRegistration, "register", refuse)
+    reply = json.loads(tool.dispatch("enable", scope="project", refresh=True))
+
+    assert "Read-only file system" in reply["error"]
+    assert reply["warning"] == f"removed {subtree / 'old.md'}, no longer shipped"
+
+
+def test_a_collision_is_the_replys_error(tmp_path: Path) -> None:
+    subtree = tmp_path / ".punt-labs" / "vox"
+    subtree.mkdir(parents=True)
+    (subtree / ".vendored-manifest").write_text(".vendored-manifest\n", "utf-8")
+    (subtree / "CLAUDE.md").write_text("# someone else's\n", encoding="utf-8")
+
+    reply = json.loads(_tool(tmp_path).dispatch("enable", scope="project"))
+
+    assert reply["error"].startswith(f"collision: {subtree / 'CLAUDE.md'} exists")
+    assert not _marker(tmp_path).exists()
 
 
 def test_disable_action_removes_marker_and_import(tmp_path: Path) -> None:

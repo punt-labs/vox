@@ -236,10 +236,13 @@ def test_unsafe_verbs_ask_but_read_only_flags_do_not(tmp_path: Path) -> None:
         "uninstall",
         "enable",
         "disable",
-        "daemon",
+        "mcp",
         "desktop",
     ):
         assert f"Bash(vox {verb}:*)" in ask
+    assert "mcp__plugin_vox_mic__enablement" in ask
+    assert "Bash(vox daemon:*)" not in ask
+    assert "Bash(vox cache:*)" not in ask
     assert "Bash(vox music:*)" not in ask
     assert "Bash(vox rec:*)" not in ask
     assert "Bash(vox register-guidance:*)" not in ask
@@ -422,15 +425,17 @@ def test_refuses_the_real_home_even_when_home_is_overridden(
 
 
 # ---------------------------------------------------------------------------
-# legacy rules -- an older vox granted ``Bash(vox -*)``; both verbs retire it
+# ownership -- only an exact owned value is ever added or removed
 # ---------------------------------------------------------------------------
 
 
-def _seed_legacy(tmp_path: Path) -> Path:
+def _seed_unowned(tmp_path: Path) -> Path:
     path = tmp_path / ".claude" / "settings.json"
     path.parent.mkdir()
-    ask = ["Bash(ls:*)", "Bash(vox -*)", *VOX_RULES["ask"]]
-    path.write_text(json.dumps({"permissions": {"ask": ask}}), encoding="utf-8")
+    ask = ["Bash(ls:*)", "Bash(vox -*)", "Bash(vox daemon:*)", *VOX_RULES["ask"]]
+    allow = sorted(VOX_RULES["allow"])
+    permissions = {"allow": allow, "ask": ask}
+    path.write_text(json.dumps({"permissions": permissions}), encoding="utf-8")
     return path
 
 
@@ -438,14 +443,14 @@ def _ask(path: Path) -> list[str]:
     return list(json.loads(path.read_text(encoding="utf-8"))["permissions"]["ask"])
 
 
-def test_register_strips_the_legacy_flag_rule(tmp_path: Path) -> None:
-    path = _seed_legacy(tmp_path)
-    assert _default_reg(tmp_path).register() is True
-    assert _ask(path) == ["Bash(ls:*)", *VOX_RULES["ask"]]
+def test_register_leaves_a_vox_rule_it_does_not_own(tmp_path: Path) -> None:
+    path = _seed_unowned(tmp_path)
+    before = _ask(path)
     assert _default_reg(tmp_path).register() is False
+    assert _ask(path) == before
 
 
-def test_deregister_strips_the_legacy_flag_rule(tmp_path: Path) -> None:
-    path = _seed_legacy(tmp_path)
+def test_deregister_leaves_a_vox_rule_it_does_not_own(tmp_path: Path) -> None:
+    path = _seed_unowned(tmp_path)
     assert _default_reg(tmp_path).deregister() is True
-    assert _ask(path) == ["Bash(ls:*)"]
+    assert _ask(path) == ["Bash(ls:*)", "Bash(vox -*)", "Bash(vox daemon:*)"]

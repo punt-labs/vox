@@ -1,0 +1,136 @@
+results:
+    - mission: m-2026-12-09-006
+      round: 1
+      created_at: "2026-12-09T21:28:10Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.95
+      files_changed:
+        - path: src/punt_vox/host_link.py
+          added: 134
+          removed: 0
+        - path: src/punt_vox/claude_md.py
+          added: 21
+          removed: 7
+        - path: src/punt_vox/enablement.py
+          added: 5
+          removed: 0
+        - path: pyproject.toml
+          added: 1
+          removed: 0
+        - path: tests/test_enablement_link_containment.py
+          added: 153
+          removed: 0
+        - path: tests/test_host_link.py
+          added: 96
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 14
+          removed: 10
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 1
+          removed: 0
+        - path: tests/test_claude_md.py
+          added: 57
+          removed: 9
+      evidence:
+        - name: 'Before the fix, tests/test_enablement_link_containment.py: 5 failed, 4 passed. enable[project-CLAUDE.md] victim gained ''@.punt-labs/vox/CLAUDE.md''; disable[project-CLAUDE.md] victim emptied to ''''; enable/disable[local-CLAUDE.local.md] refused only by the git guard with an unescaped target; control-character target ''evil\x1b[2Jname'' victim rewritten'
+          status: pass
+        - name: 'After the fix, tests/test_enablement_link_containment.py: 9 passed in 1.18s'
+          status: pass
+        - name: Commit 6b1d447d65615332aebca4216fb93ba2b52d4c5c passed the commit hook (ruff, mypy, pyright, changed-module tests, OO/coupling/suppression/layers ratchets)
+          status: pass
+        - name: 'nice make check exit 0: lint, mypy, pyright, 12015 passed / 1 skipped, check-oo PASS, check-coupling PASS (lcom improved in claude_md.py and enablement.py), check-suppressions PASS (170), check-layers PASS (707 modules, 0 unassigned), check-design neutral (no tier0/tier1 added), check-goal met on all six checks'
+          status: pass
+      open_questions:
+        - make update-oo dropped method_ratio, classes_per_module and class_to_func_ratio keys from the claude_md.py and enablement.py baseline entries; the ratchet tool did this, not a hand edit. The evaluator may want to confirm that is the tool's intended behavior.
+      prose: |
+        Each success criterion maps to a test:
+        - escaping link refused, victim unchanged, target repr-escaped:
+          test_enable_refuses_a_host_link_outside_its_directory[project],
+          test_refusal_escapes_control_characters_in_the_target,
+          test_host_link.py::test_a_link_to_the_parent_directory_is_refused
+        - disable refuses before any file changes, settings included (whole
+          repo snapshot compared): test_disable_refuses_a_host_link_outside_its_directory_before_any_change
+        - inside link (AGENTS.md, docs/AGENTS.md) works, link kept, lock named
+          from host path: test_a_host_link_inside_its_directory_is_written_through_and_kept,
+          test_claude_md.py::test_lock_is_named_from_the_host_path_as_written
+        - CLAUDE.local.md local scope: the [local-CLAUDE.local.md] parametrizations
+        test_claude_md.py::test_symlink_host_is_updated_and_link_preserved
+        asserted the forbidden behavior (a link into a sibling store
+        directory); it now covers CLAUDE.md -> docs/AGENTS.md, and the store
+        case is asserted refused for register and prune.
+    - mission: m-2026-12-09-006
+      round: 2
+      created_at: "2026-12-10T01:24:50Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.95
+      files_changed:
+        - path: src/punt_vox/host_link.py
+          added: 67
+          removed: 20
+        - path: tests/test_host_link.py
+          added: 48
+          removed: 0
+        - path: tests/test_enablement_link_containment.py
+          added: 37
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 4
+          removed: 4
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 1
+          removed: 0
+      evidence:
+        - name: 'Failing before 56b3a77a: test_host_link.py + test_enablement_link_containment.py, 15 failed, 21 passed'
+          status: pass
+        - name: 'Passing after 56b3a77a: 36 passed; with test_claude_md.py, test_enablement.py, test_enable_disable_standard.py, 129 passed'
+          status: pass
+        - name: 'nice make check at 56b3a77a: exit 0, 12031 passed, 1 skipped; check-oo, check-coupling, check-suppressions, check-layers, check-design, check-goal all PASS'
+          status: pass
+      prose: |
+        Round 2 fixes djb findings 2 and 4 in commit 56b3a77a. PL-2100's scope
+        (link swapped between check and write; refusal ordering for .punt-labs
+        and .claude links) is untouched.
+
+        Finding 2, host link to a directory: HostLink.write_target now passes
+        every target through _regular, which refuses a target that exists and
+        is not a regular file, naming it with control characters escaped. This
+        covers CLAUDE.md -> docs, CLAUDE.md -> ., and a host that is itself a
+        directory. The refusal comes before any file changes, enable and
+        disable, project and local scope.
+
+        Finding 4, dangling chain with '..' inside a directory link: _climbs
+        now walks the chain one component at a time from the host's resolved
+        parent, expanding every link it meets (the host's own and any directory
+        link inside a target), as the kernel does. Any '..' component, or more
+        than _MAX_HOPS links, counts as climbing. CLAUDE.md -> d/new.md with
+        d -> e/missing/.. is refused; with d -> e it is accepted.
+
+        Failing output before the fix (from the commit message):
+          test_a_link_to_a_directory_is_refused[docs|.]: refusal ''
+          test_a_host_that_is_a_directory_is_refused: refusal ''
+          test_a_dangling_chain_climbing_inside_a_directory_link_is_refused[x2]: refusal ''
+          test_a_host_link_to_a_directory_is_refused_before_any_change, project:
+            IsADirectoryError renaming '.repo.wz_u7oet.tmp' (outside the repo)
+            onto 'repo'; lock and settings files created on disable
+          same, local: refused late by the git guard ('docs is not gitignored')
+          test_a_dangling_chain_climbing_through_a_directory_link_is_refused
+            [project|local]: settings.json, guide and locks written
+        Passing after: 36 passed; with test_claude_md.py, test_enablement.py and
+        test_enable_disable_standard.py, 129 passed.
+
+        Gate at handoff (nice make check, exit 0):
+          ruff, shellcheck, logging-sources: pass
+          mypy: Success, no issues found in 1389 source files
+          pyright: 0 errors
+          pytest: 12031 passed, 1 skipped, 8 warnings in 256.12s
+          check-oo: PASS, all touched files at target, no regressions
+            (host_link.py max_complexity 8 -> 6, avg_complexity 2.86 -> 2.70)
+          check-coupling: PASS, no regressions (claude_md.py and enablement.py lcom improved)
+          check-suppressions: PASS, 170 unchanged
+          check-layers: PASS, 707 modules, none new or stale
+          check-design: neutral, tier0 and tier1 added 0
+          check-goal: every goal met (layers 116/116, design 75/75, oo 5/5,
+            coupling 127/127, suppressions 170/170)

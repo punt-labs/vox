@@ -11,26 +11,28 @@ from types import MappingProxyType
 __all__ = ["VOX_RULES"]
 
 # Broad allow per surface with exact ask carve-outs (permissions.md § 6): ask
-# beats allow, so the verbs that install software, change enablement, manage
-# the daemon or clear the cache keep prompting while new safe commands, MCP
-# tools and skills work without a rule update. A global option before the verb
-# runs under the broad allow: the ask tier is a safety net, not a security
-# boundary. The music and rec remove verbs stay allowed.
+# beats allow, so the verbs that install software, change enablement or start
+# an MCP server keep prompting while new safe commands, MCP tools and skills
+# work without a rule update. The MCP enablement tool changes enablement just
+# as the CLI verbs do, so it prompts too. The daemon, the cache and the music
+# and rec remove verbs run unprompted. A global option before the verb runs
+# under the broad allow: the ask tier is a safety net, not a security boundary.
 VOX_RULES: MappingProxyType[str, tuple[str, ...]] = MappingProxyType(
     {
         "allow": ("Bash(vox:*)", "mcp__plugin_vox_mic__*", "Skill(vox:*)"),
-        "ask": tuple(
-            f"Bash(vox {verb}:*)"
-            for verb in (
-                "install",
-                "uninstall",
-                "enable",
-                "disable",
-                "daemon",
-                "desktop",
-                "cache",
-                "mcp",
-            )
+        "ask": (
+            *(
+                f"Bash(vox {verb}:*)"
+                for verb in (
+                    "install",
+                    "uninstall",
+                    "enable",
+                    "disable",
+                    "mcp",
+                    "desktop",
+                )
+            ),
+            "mcp__plugin_vox_mic__enablement",
         ),
     }
 )

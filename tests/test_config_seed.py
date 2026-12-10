@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from _git_sandbox import break_head, git_failure, init_repo, stale_gitfile
+from _git_sandbox import break_head, git, git_failure, init_repo, stale_gitfile
 
 from punt_vox.config_seed import InheritedConfig
 from punt_vox.seed_notices import SeedNotices
@@ -314,3 +314,25 @@ class TestSeedSignals:
             InheritedConfig(inherited).seed(repo, _own(repo))
         assert not _own(repo).exists()
         assert not host.exists()
+
+
+class TestStateTrackedUnderAnotherSpelling:
+    """A tracked ``VOX.local.md`` may be the file vox would write, or another one."""
+
+    _TRACKED = ".punt-labs/vox/VOX.local.md"
+
+    def test_the_refusal_stops_the_seed_and_names_the_tracked_spelling(
+        self, inherited: Path, repo: Path
+    ) -> None:
+        blob = git(repo, "hash-object", "-w", "--stdin").strip()
+        git(
+            repo,
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            f"100644,{blob},{self._TRACKED}",
+        )
+        with pytest.raises(ValueError, match=f"tracked in git as '{self._TRACKED}'"):
+            InheritedConfig(inherited).seed(repo, _own(repo))
+        assert not (_own(repo) / "vox.local.md").exists()
+        assert not (repo / ".gitignore").exists()

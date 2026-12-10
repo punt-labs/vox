@@ -145,8 +145,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `vox enable` and `vox disable` no longer write through a `CLAUDE.md` or
+  `CLAUDE.local.md` that is a symlink leaving its directory. A link to a file
+  outside the repo, a link to a directory, and a dangling chain that climbs
+  with `..` are refused, naming the link, and nothing is changed. A link that
+  stays inside its directory, such as `CLAUDE.md -> AGENTS.md`, still works.
+  (PL-1967)
+
+- The permission rules `vox enable` registers ask before exactly the install,
+  enablement and MCP-server commands: `vox install`, `uninstall`, `enable`,
+  `disable`, `mcp` and `desktop`, and the MCP `enablement` tool, which the
+  broad `mcp__plugin_vox_mic__*` allow rule had covered without asking.
+  `vox cache` and `vox daemon` no longer ask. `vox disable` removes the same
+  rules. A settings file written by an earlier vox keeps its old
+  `Bash(vox daemon:*)`, `Bash(vox cache:*)` and `Bash(vox -*)` ask rules;
+  delete them by hand. (PL-2040, PL-2085)
+
+- A test now proves that `vox disable --purge --scope local` refuses, and
+  deletes nothing, when `.punt-labs` is a symlink to committed files. (PL-1860)
+
 - The lock file resolves `av` 18.1.1. PyPI yanked 18.1.0, which the roundtrip
   test group used through faster-whisper, for memory corruption. (PL-1974)
+
 - A subagent's `Stop` event no longer asks for a spoken summary when it
   carries an `agent_id`. Each `Stop` logs its `agent_id` and `agent_type` so a
   real session can confirm Claude Code sends the field.
@@ -516,6 +536,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is evicted from the speech cache. (PL-1191)
 
 ### Added
+
+- `vox enable` writes an inventory, `.vendored-manifest`, beside the guide it
+  deposits (`.punt-labs/vox/` for project scope, `.punt-labs/local/vox/` for
+  local scope). It lists the files vox shipped there. `vox enable --refresh`
+  replaces only those files and removes one a newer vox no longer ships; it
+  never touches `vox.md`, `vox.local.md` or a lock file. The first enable that
+  writes the inventory adopts a guide already there and warns when it differs
+  from the shipped copy, naming it, because `--refresh` will replace it. An
+  inventory that names a protected file, under any case or Unicode form, or
+  that is a directory or a pipe, is refused before anything is written.
+  (PL-2039)
 
 - A session call now holds the conversation, not just its last message. The
   system prompt carries a seed: the person's current focus, the last reply, what

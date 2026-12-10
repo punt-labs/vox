@@ -1,0 +1,32 @@
+mission_id: m-2026-12-09-005
+status: escalated
+type: implement
+created_at: "2026-12-09T20:58:07Z"
+updated_at: "2026-12-09T21:11:20Z"
+closed_at: "2026-12-09T21:11:20Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: djb
+    pinned_at: "2026-12-09T20:58:07Z"
+    hash: 19095bb477fb03f170676196565c083685e3346baca4f3aabae4314b6bec37c0
+inputs:
+    ticket: PL-1967
+write_set:
+    - src/punt_vox/
+    - tests/
+    - .punt-labs/oo-ratchet/
+success_criteria:
+    - A test with a real temp git repo and CLAUDE.md -> ../victim.txt fails on current main (victim rewritten) and passes after the fix (victim unchanged, error names the resolved target with control characters escaped)
+    - vox disable on such a link refuses before changing any file, including .claude/settings*.json, proven by a test
+    - A link into the host's own directory or a subdirectory (CLAUDE.md -> docs/AGENTS.md) still works, keeps the link, and the lock is named from the host path as written, proven by a test
+    - Same containment holds for CLAUDE.local.md in local scope, proven by a test
+    - Each commit passes the commit hook; full make check passes at handoff; the failing and passing test output is in the result
+budget:
+    rounds: 3
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'PL-1967. vox enable and vox disable rewrite the real file behind a CLAUDE.md or CLAUDE.local.md that is a symlink to a file outside its own directory (e.g. CLAUDE.md -> ../victim.txt or ~/.bashrc). vox''s ClaudeMdImport (src/punt_vox/claude_md.py) writes through AtomicFile, which follows the link. punt-kit standards/tool-enable-disable.md TED-15 ''Link-contained'' requires: follow a host link only when its target lies in the host file''s own directory or below it (CLAUDE.md -> AGENTS.md, CLAUDE.md -> docs/AGENTS.md); refuse any other link BEFORE changing any file (settings included), with an error naming the resolved target with control characters escaped; name the sibling lock (.CLAUDE.md.punt-import.lock) from the host path as written, never from the resolved target. Reference implementation: punt-kit src/punt_kit/claude_md.py ClaudeMdImport.write_target and link_refusal (../punt-kit relative to the vox repo). This is a bug fix: write the failing test first, record its failing output, then fix. Follow the OO rules in .claude/rules/python-*.md; make check-oo must improve, never regress. No migration or compatibility code.'

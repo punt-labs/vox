@@ -16,7 +16,10 @@ byte-preserving, mode-preserving read/write, and a
 :class:`~punt_vox.markdown_doc.MarkdownDoc` for the top-level match
 (terminator-insensitive, code-block-aware with balanced-pair fences and the
 unterminated-opener guard), and a :class:`~punt_vox.sibling_lock.SiblingLock` to
-serialize the read-modify-write against parallel invocations.
+serialize the read-modify-write against parallel invocations. A
+:class:`~punt_vox.host_link.HostLink` decides what a write replaces: a host that
+is a link is followed only into its own directory or below it (TED-15), and the
+lock is named from the host path as written, never from the link's target.
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ import re
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
 from punt_vox.atomic_file import AtomicFile
+from punt_vox.host_link import HostLink
 from punt_vox.markdown_doc import MarkdownDoc
 from punt_vox.sibling_lock import SiblingLock
 
@@ -45,12 +49,12 @@ class ClaudeMdImport:
     lock so parallel invocations never lose an update.
     """
 
-    __slots__ = ("_file", "_import_line", "_lock", "_path")
+    __slots__ = ("_file", "_import_line", "_link", "_lock")
 
     _file: AtomicFile
     _import_line: str
+    _link: HostLink
     _lock: SiblingLock
-    _path: Path
 
     _IMPORT_LINE: ClassVar[re.Pattern[str]] = re.compile(r"@(?:[^\r\n]*\S)?")
 
@@ -60,14 +64,14 @@ class ClaudeMdImport:
         self = super().__new__(cls)
         self._file = AtomicFile(host_path)
         self._import_line = import_line
+        self._link = HostLink(host_path)
         self._lock = SiblingLock(host_path)
-        self._path = host_path
         return self
 
     @property
     def path(self) -> Path:
         """Return the host file path."""
-        return self._path
+        return self._link.host
 
     @property
     def lock_path(self) -> Path:
@@ -79,13 +83,42 @@ class ClaudeMdImport:
         """Return the canonical ``@``-import line this instance owns."""
         return self._import_line
 
+    def ensure_contained(
+        self,
+        deposits: tuple[Path, ...],
+        action: str,
+        *,
+        files: tuple[Path, ...] = (),
+    ) -> None:
+        """Raise ``ValueError`` when a write to the host would land where it must not.
+
+        That is outside the host's directory (TED-15), or inside one of
+        *deposits*, the directories vox deposits its own files in: a host
+        linked to the deposited guide would get the import line written into
+        vox's copy, which a refresh then replaces. Callers that change other
+        files before the import line run this first, so a refused link leaves
+        every file as it was; the refusal names *action* as the command to run
+        again once the link is replaced.
+        """
+        self._link.refuse_inside(deposits, action, files=files)
+
+    def refuse_unregistrable(self) -> None:
+        """Raise ``ValueError`` when :meth:`register` would refuse; write nothing.
+
+        Enable runs this before it changes any file, so a host ending inside an
+        unclosed fence is refused with every file as it was.
+        """
+        document = self._document()
+        if not document.contains(self._import_line):
+            document.with_inserted(self._import_line)
+
     def is_registered(self) -> bool:
         """Return whether the import line is present at top level.
 
         A pure read -- no lock needed, since every write lands atomically and a
         read therefore never observes a torn file.
         """
-        return MarkdownDoc(self._file.read()).contains(self._import_line)
+        return self._document().contains(self._import_line)
 
     def register(self) -> bool:
         """Insert the import line in sorted position if absent. Return whether changed.
@@ -96,11 +129,12 @@ class ClaudeMdImport:
         instead of inserting an inert line when the file ends inside a fence
         that never closes (TED-14).
         """
+        target = AtomicFile(self._link.write_target())
         with self._lock.held():
-            doc = MarkdownDoc(self._file.read())
+            doc = self._document()
             if doc.contains(self._import_line):
                 return False
-            self._file.replace(doc.with_inserted(self._import_line))
+            target.replace(doc.with_inserted(self._import_line))
             return True
 
     def prune(self) -> bool:
@@ -109,13 +143,20 @@ class ClaudeMdImport:
         Collapses an accidental duplicate to zero (``RemoveImport`` 2->0) and
         leaves any inert copy inside a code block untouched.
         """
+        target = AtomicFile(self._link.write_target())
         with self._lock.held():
             text = self._file.read()
-            new_text = MarkdownDoc(text).without(self._import_line)
+            new_text = MarkdownDoc(text, str(self._link.host)).without(
+                self._import_line
+            )
             if new_text == text:
                 return False
-            self._file.replace(new_text)
+            target.replace(new_text)
             return True
+
+    def _document(self) -> MarkdownDoc:
+        """Return the host as it is on disk, named by its path in a refusal."""
+        return MarkdownDoc(self._file.read(), str(self._link.host))
 
     @classmethod
     def _validate(cls, import_line: str) -> None:
