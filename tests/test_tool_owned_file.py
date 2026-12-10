@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import IO, TYPE_CHECKING
 
 import pytest
 
@@ -187,3 +187,31 @@ def test_refuse_unwritable_accepts_an_absent_or_regular_file(tmp_path: Path) -> 
     path.parent.mkdir()
     path.write_text("on\n", encoding="utf-8")
     ToolOwnedFile(path, tmp_path).refuse_unwritable()
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_the_temp_file_is_private_while_it_is_written(
+    tmp_path: Path,
+    umask: Callable[[int], int],
+    monkeypatch: pytest.MonkeyPatch,
+    existing: bool,
+) -> None:
+    """A group member cannot open the temp for writing before it is renamed."""
+    path = tmp_path / "vox" / "CLAUDE.md"
+    if existing:
+        path.parent.mkdir()
+        path.write_text("old\n", encoding="utf-8")
+        path.chmod(0o664)
+    umask(0o002)
+    modes: list[int] = []
+    fdopen = os.fdopen
+
+    def spy(fd: int, mode: str) -> IO[bytes]:
+        modes.append(os.fstat(fd).st_mode & 0o777)
+        return fdopen(fd, mode)
+
+    monkeypatch.setattr(os, "fdopen", spy)
+    ToolOwnedFile(path, tmp_path).write("new\n")
+
+    assert modes == [0o600]
+    assert path.stat().st_mode & 0o777 == 0o664
