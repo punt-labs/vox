@@ -363,7 +363,9 @@ else
   _daemon_failed=1
   _daemon_err="$(printf '%s\n' "$_daemon_out" | awk 'NF { last = $0 } END { print last }')"
   [ -n "$_daemon_err" ] || _daemon_err="no error output"
-  _daemon_state="$("$_vox_path" daemon status 2>&1 | awk 'NF { print; exit }')" || true
+  # The install targets this machine, so ask about this machine's daemon: a
+  # caller's VOXD_HOST/PORT/TOKEN/BIND would show a healthy remote one instead.
+  _daemon_state="$( (unset VOXD_HOST VOXD_PORT VOXD_TOKEN VOXD_BIND; "$_vox_path" daemon status 2>&1) | awk 'NF { print; exit }')" || true
   [ -n "$_daemon_state" ] || _daemon_state="unknown"
   warn "vox daemon install failed: $_daemon_err"
   warn "daemon state ('vox daemon status'): $_daemon_state"

@@ -125,6 +125,7 @@ class InstallSandbox:
         mpv_version: str = "0.38.0",
         system_path: bool = True,
         no_system_deps: str | None = None,
+        extra_env: dict[str, str] | None = None,
     ) -> InstallRun:
         """Run ``install.sh`` with ``args`` under the sandbox, return the result.
 
@@ -137,7 +138,8 @@ class InstallSandbox:
         dirs, and ``XDG_DATA_HOME`` points at an empty temp tree so the
         root-owned-``__pycache__`` cleanup (which would ``sudo``) never fires.
         ``system_path=False`` restricts command discovery to the sandbox alone.
-        ``no_system_deps`` sets ``VOX_NO_SYSTEM_DEPS`` to the given value.
+        ``no_system_deps`` sets ``VOX_NO_SYSTEM_DEPS`` to the given value;
+        ``extra_env`` adds further variables to the script's environment.
         """
         if self._log.exists():
             self._log.unlink()
@@ -157,6 +159,7 @@ class InstallSandbox:
             env["VOX_NO_PLUGIN"] = no_plugin_env
         if no_system_deps is not None:
             env["VOX_NO_SYSTEM_DEPS"] = no_system_deps
+        env.update(extra_env or {})
         proc = subprocess.run(
             ["sh", str(_INSTALL_SH), *args],
             cwd=self._work,
@@ -461,7 +464,11 @@ class TestSystemDepsSkipped:
             '  "daemon install")\n'
             '    echo "vox daemon install failed: health check timed out" >&2\n'
             "    exit 1 ;;\n"
-            '  "daemon status") echo "voxd registered but not serving" ;;\n'
+            '  "daemon status")\n'
+            '    printf "status-env host=%s port=%s token=%s bind=%s\\n" '
+            '"${VOXD_HOST-unset}" "${VOXD_PORT-unset}" "${VOXD_TOKEN-unset}" '
+            '"${VOXD_BIND-unset}" >> "$VOX_TEST_LOG"\n'
+            '    echo "voxd registered but not serving" ;;\n'
             "esac\nexit 0\n"
         )
 
@@ -487,6 +494,22 @@ class TestSystemDepsSkipped:
         assert "is not installed" not in daemon_part
         assert "CLI is ready" not in result.stdout
         assert "is ready!" not in result.stdout
+
+    def test_status_check_ignores_a_remote_daemon_in_the_environment(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        # A healthy remote daemon must not be shown for a failed local install.
+        self._bare_path(tmp_path)
+        self._stub(tmp_path, "vox", self._failing_daemon_vox())
+        remote = {
+            "VOXD_HOST": "remote.example",
+            "VOXD_PORT": "9999",
+            "VOXD_TOKEN": "secret",
+            "VOXD_BIND": "192.0.2.1",
+        }
+        result = sandbox.run(system_path=False, extra_env=remote)
+        assert result.ran("vox daemon status")
+        assert result.ran("status-env host=unset port=unset token=unset bind=unset")
 
     def test_root_is_not_told_to_rerun_daemon_install_unchanged(
         self, sandbox: InstallSandbox, tmp_path: Path
