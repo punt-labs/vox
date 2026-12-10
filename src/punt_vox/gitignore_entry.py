@@ -117,6 +117,11 @@ class VoxGitignore:
         self._rules = (_LOCK_RULE,)
         return self
 
+    @property
+    def lock_path(self) -> Path:
+        """Return the lock :meth:`ensure` takes."""
+        return self._lock.path
+
     def refuse_unwritable(self) -> None:
         """Raise ``ValueError`` when :meth:`ensure` would refuse; create nothing.
 

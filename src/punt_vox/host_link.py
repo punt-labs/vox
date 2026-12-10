@@ -10,13 +10,18 @@ cannot make vox rewrite a file outside it -- ``CLAUDE.md -> ../victim.txt`` or
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import os
 from collections import deque
 from pathlib import Path
-from typing import ClassVar, Self, final
+from typing import TYPE_CHECKING, ClassVar, Self, final
 
 from punt_vox.folded_name import FoldedName
+from punt_vox.pinned_directory import PinnedDirectory
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
 
 __all__ = ["HostLink"]
 
@@ -65,6 +70,23 @@ class HostLink:
             )
             raise ValueError(msg)
         return self._regular(target)
+
+    @contextlib.contextmanager
+    def pinned_target(self) -> Generator[tuple[PinnedDirectory, str]]:
+        """Yield the directory holding the write target, and the target's name.
+
+        The target is decided here, from the host as it is now, and its
+        directory is opened without following a link, so a component swapped
+        for a link after the decision is refused, never written through. Call
+        it under the lock that serializes writers of the host.
+
+        Raises:
+            ValueError: :meth:`write_target` refuses the host, or a directory
+                on the way to the target is a link.
+        """
+        target = self.write_target()
+        with PinnedDirectory.walked(target.parent.resolve()) as directory:
+            yield directory, target.name
 
     def refuse_inside(
         self,

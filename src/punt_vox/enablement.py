@@ -31,6 +31,7 @@ from punt_vox.enablement_state import (
     EnablementState,
 )
 from punt_vox.gitignore_entry import VoxGitignore
+from punt_vox.linked_paths import LinkFreePaths
 from punt_vox.personal_target_guard import PersonalTargetGuard
 from punt_vox.settings_registration import SettingsRegistration
 
@@ -219,6 +220,24 @@ class RepoEnablement:
             return shared
         return (*shared, self._guard.exclude_file())
 
+    def _refuse_linked_paths(self, *, writes_gitignore: bool) -> None:
+        """Raise ``ValueError`` when any path the call writes lies behind a link.
+
+        Run first by enable and disable, before a file or a lock file is
+        created: every directory and file below the repository root that the
+        call will write, or take a lock beside, is walked once, so a link at
+        ``.punt-labs``, ``.claude`` or the settings file is refused with the
+        repository as it was. The host (``CLAUDE.md``) may be a link; the
+        containment rules of :class:`~punt_vox.host_link.HostLink` decide it.
+        """
+        # The markers refuse a link at their own leaf, with a message of their
+        # own, so only the directory that holds them is walked here.
+        paths = [self._marker.path.parent, self._settings.path]
+        if writes_gitignore:
+            paths.append(self._repo_root / ".gitignore")
+            paths.append(self._gitignore.lock_path)
+        LinkFreePaths(self._repo_root, *paths).refuse_links()
+
     @staticmethod
     def _refuse_unwritable(*markers: VoxMarker) -> None:
         """Raise ``ValueError`` unless each of *markers* can be written or removed.
@@ -269,6 +288,7 @@ class RepoEnablement:
             )
             raise ValueError(msg)
 
+        self._refuse_linked_paths(writes_gitignore=self._scope == "project")
         if self._scope == "local":
             self._enable_local(refresh=refresh)
         else:
@@ -333,6 +353,7 @@ class RepoEnablement:
             msg = "--opt-out requires --scope project"
             raise ValueError(msg)
 
+        self._refuse_linked_paths(writes_gitignore=False)
         # A host link that leaves its directory is refused before any file
         # changes, settings included (TED-15).
         self._import.ensure_contained(

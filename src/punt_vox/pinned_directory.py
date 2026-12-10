@@ -66,6 +66,49 @@ class PinnedDirectory:
         finally:
             os.close(fd)
 
+    @classmethod
+    @contextlib.contextmanager
+    def walked(cls, path: Path) -> Generator[Self]:
+        """Open *path* one component at a time, none followed, creating absent ones.
+
+        Every component below the filesystem root is opened with ``O_NOFOLLOW``
+        through its parent's descriptor, so a directory swapped for a symlink
+        after the caller decided on *path* is refused rather than entered. The
+        caller passes a resolved path: a link already on it is refused, not
+        expanded.
+
+        Raises:
+            ValueError: If *path* is relative, or a component is a symlink.
+        """
+        if not path.is_absolute():
+            msg = f"{path}: a walked directory must be an absolute path"
+            raise ValueError(msg)
+        fd = os.open(path.anchor, cls._DIR_FLAGS)
+        try:
+            for part in path.parts[1:]:
+                child = cls._descend(fd, part, path)
+                os.close(fd)
+                fd = child
+            yield cls(fd, path)
+        finally:
+            os.close(fd)
+
+    @classmethod
+    def _descend(cls, parent: int, name: str, path: Path) -> int:
+        """Return a descriptor for directory *name* in *parent*, left open.
+
+        An absent directory is created first, as ``mkdir -p`` would.
+        """
+        try:
+            try:
+                return os.open(name, cls._DIR_FLAGS, dir_fd=parent)
+            except FileNotFoundError:
+                os.mkdir(name, 0o777, dir_fd=parent)
+                return os.open(name, cls._DIR_FLAGS, dir_fd=parent)
+        except OSError as exc:
+            cls._refuse_symlink(path, exc)
+            raise
+
     @property
     def fd(self) -> int:
         """Return the directory's file descriptor, valid inside :meth:`opened`."""

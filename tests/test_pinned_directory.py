@@ -100,3 +100,40 @@ def test_replace_text_removes_the_temp_when_the_rename_fails(
     ):
         directory.replace_text("settings.json", "{}")
     assert list(tmp_path.iterdir()) == []
+
+
+def test_walked_creates_missing_directories(tmp_path: Path) -> None:
+    target = tmp_path / "a" / "b"
+    with PinnedDirectory.walked(target) as directory:
+        directory.replace_text("x.md", "hi\n")
+    assert (target / "x.md").read_text(encoding="utf-8") == "hi\n"
+
+
+def test_walked_refuses_a_symlinked_component(tmp_path: Path) -> None:
+    real = tmp_path / "real"
+    (real / "sub").mkdir(parents=True)
+    (tmp_path / "link").symlink_to(real)
+    with (
+        pytest.raises(ValueError, match="symlinked"),
+        PinnedDirectory.walked(tmp_path / "link" / "sub"),
+    ):
+        pass
+
+
+def test_walked_refuses_a_relative_path() -> None:
+    with (
+        pytest.raises(ValueError, match="absolute"),
+        PinnedDirectory.walked(Path("relative")),
+    ):
+        pass
+
+
+def test_walked_leaves_no_descriptor_open_after_a_refusal(tmp_path: Path) -> None:
+    (tmp_path / "link").symlink_to(tmp_path)
+    before = len(list(Path("/proc/self/fd").iterdir()))
+    with (
+        pytest.raises(ValueError, match="symlinked"),
+        PinnedDirectory.walked(tmp_path / "link"),
+    ):
+        pass
+    assert len(list(Path("/proc/self/fd").iterdir())) == before

@@ -374,3 +374,66 @@ def test_project_enable_takes_no_lock_through_a_linked_local_directory(
 
     assert list(outside.iterdir()) == []
     assert tree(repo) == before
+
+
+def _link_into_outside(repo: Path, outside: Path, linked: str) -> None:
+    """Make *linked* in *repo* a symlink that leads into *outside*."""
+    link = repo / linked
+    link.parent.mkdir(parents=True, exist_ok=True)
+    if linked.endswith(("settings.json", "settings.local.json")):
+        (outside / link.name).write_text("{}\n", encoding="utf-8")
+        link.symlink_to(outside / link.name)
+    else:
+        link.symlink_to(outside, target_is_directory=True)
+
+
+_SETTINGS: dict[str, str] = {
+    "project": ".claude/settings.json",
+    "local": ".claude/settings.local.json",
+}
+
+
+@pytest.mark.parametrize("scope", _SCOPES)
+@pytest.mark.parametrize("action", ["enable", "disable"])
+@pytest.mark.parametrize("linked", [".punt-labs", ".claude", "settings"])
+def test_a_vox_path_linked_out_of_the_repo_is_refused_before_any_write(
+    tmp_path: Path, scope: EnablementScope, action: str, linked: str
+) -> None:
+    """Every path enable or disable writes is checked before the first write.
+
+    A refusal leaves the repository byte-identical and takes no lock: the
+    outside directory gains no ``local/vox/gitignore.lock`` and no other file.
+    """
+    repo = _repo(tmp_path)
+    # The baseline's own write left its lock there; it is untracked scratch.
+    shutil.rmtree(repo / ".punt-labs")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    _link_into_outside(
+        repo, outside, _SETTINGS[scope] if linked == "settings" else linked
+    )
+    before = tree(tmp_path)
+
+    with pytest.raises(ValueError):
+        getattr(RepoEnablement.for_repo(repo, scope=scope), action)()
+
+    assert tree(tmp_path) == before
+    assert not (outside / "local" / "vox" / "gitignore.lock").exists()
+
+
+def test_project_enable_refuses_a_linked_gitignore_before_any_write(
+    tmp_path: Path,
+) -> None:
+    repo = _repo(tmp_path)
+    shutil.rmtree(repo / ".punt-labs")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "ignore").write_text("keep\n", encoding="utf-8")
+    (repo / ".gitignore").unlink()
+    (repo / ".gitignore").symlink_to(outside / "ignore")
+    before = tree(tmp_path)
+
+    with pytest.raises(ValueError):
+        RepoEnablement.for_repo(repo, scope="project").enable()
+
+    assert tree(tmp_path) == before

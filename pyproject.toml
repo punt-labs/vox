@@ -665,6 +665,7 @@ application = [
     "punt_vox.doctor_mpv",
     "punt_vox.doctor_output",
     "punt_vox.enablement",
+    "punt_vox.linked_paths",
     "punt_vox.provider_credential_requirements",
     "punt_vox.provider_credentials",
     "punt_vox.synthesis_batch",

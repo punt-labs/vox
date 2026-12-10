@@ -11,8 +11,8 @@ this module never merges, marks, or manages a section inside the user's file
 preserved verbatim.
 
 :class:`ClaudeMdImport` implements the full § 2.4 write contract. It composes an
-:class:`~punt_vox.atomic_file.AtomicFile` for the atomic, symlink-resolving,
-byte-preserving, mode-preserving read/write, and a
+:class:`~punt_vox.pinned_directory.PinnedDirectory` for the byte-preserving,
+atomic, mode-preserving read and write, and a
 :class:`~punt_vox.markdown_doc.MarkdownDoc` for the top-level match
 (terminator-insensitive, code-block-aware with balanced-pair fences and the
 unterminated-opener guard), and a :class:`~punt_vox.sibling_lock.SiblingLock` to
@@ -20,6 +20,11 @@ serialize the read-modify-write against parallel invocations. A
 :class:`~punt_vox.host_link.HostLink` decides what a write replaces: a host that
 is a link is followed only into its own directory or below it (TED-15), and the
 lock is named from the host path as written, never from the link's target.
+
+That decision is made again after the lock is taken, and the read and the write
+go through the target's directory opened without following a link
+(:class:`~punt_vox.pinned_directory.PinnedDirectory`): a target swapped for a
+link while the lock was awaited is refused, never written through.
 """
 
 from __future__ import annotations
@@ -27,7 +32,6 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
-from punt_vox.atomic_file import AtomicFile
 from punt_vox.host_link import HostLink
 from punt_vox.markdown_doc import MarkdownDoc
 from punt_vox.sibling_lock import SiblingLock
@@ -49,9 +53,8 @@ class ClaudeMdImport:
     lock so parallel invocations never lose an update.
     """
 
-    __slots__ = ("_file", "_import_line", "_link", "_lock")
+    __slots__ = ("_import_line", "_link", "_lock")
 
-    _file: AtomicFile
     _import_line: str
     _link: HostLink
     _lock: SiblingLock
@@ -62,7 +65,6 @@ class ClaudeMdImport:
         """Create a claude md import."""
         cls._validate(import_line)
         self = super().__new__(cls)
-        self._file = AtomicFile(host_path)
         self._import_line = import_line
         self._link = HostLink(host_path)
         self._lock = SiblingLock(host_path)
@@ -129,12 +131,12 @@ class ClaudeMdImport:
         instead of inserting an inert line when the file ends inside a fence
         that never closes (TED-14).
         """
-        target = AtomicFile(self._link.write_target())
-        with self._lock.held():
-            doc = self._document()
+        self._link.write_target()  # a link that already leaves: no lock file
+        with self._lock.held(), self._link.pinned_target() as (directory, name):
+            doc = MarkdownDoc(directory.read_text(name), str(self._link.host))
             if doc.contains(self._import_line):
                 return False
-            target.replace(doc.with_inserted(self._import_line))
+            directory.replace_text(name, doc.with_inserted(self._import_line))
             return True
 
     def prune(self) -> bool:
@@ -143,20 +145,22 @@ class ClaudeMdImport:
         Collapses an accidental duplicate to zero (``RemoveImport`` 2->0) and
         leaves any inert copy inside a code block untouched.
         """
-        target = AtomicFile(self._link.write_target())
-        with self._lock.held():
-            text = self._file.read()
+        self._link.write_target()  # a link that already leaves: no lock file
+        with self._lock.held(), self._link.pinned_target() as (directory, name):
+            text = directory.read_text(name)
             new_text = MarkdownDoc(text, str(self._link.host)).without(
                 self._import_line
             )
             if new_text == text:
                 return False
-            target.replace(new_text)
+            directory.replace_text(name, new_text)
             return True
 
     def _document(self) -> MarkdownDoc:
         """Return the host as it is on disk, named by its path in a refusal."""
-        return MarkdownDoc(self._file.read(), str(self._link.host))
+        host = self._link.host
+        text = host.read_text(encoding="utf-8", newline="") if host.is_file() else ""
+        return MarkdownDoc(text, str(host))
 
     @classmethod
     def _validate(cls, import_line: str) -> None:
