@@ -214,3 +214,24 @@ def test_an_absolute_link_spelling_its_directory_in_another_case(
         (tmp_path / "REPO" / "AGENTS.md").write_text("other\n", encoding="utf-8")
         with pytest.raises(ValueError, match="links outside its directory"):
             HostLink(host).write_target()
+
+
+@pytest.mark.parametrize("text", ["AGENTS.md/.", "AGENTS.md/./", "."])
+def test_a_dangling_link_ending_in_a_dot_needs_a_directory(
+    tmp_path: Path, text: str
+) -> None:
+    """A last component of ``.`` names a directory, as a trailing ``/`` does."""
+    host = tmp_path / "CLAUDE.md"
+    host.symlink_to(text)
+
+    with pytest.raises(ValueError, match="refusing"):
+        HostLink(host).write_target()
+    assert not (tmp_path / "AGENTS.md").exists()
+
+
+def test_a_dangling_link_ending_in_dot_dot_is_refused(tmp_path: Path) -> None:
+    host = tmp_path / "CLAUDE.md"
+    host.symlink_to("AGENTS.md/..")
+
+    with pytest.raises(ValueError, match="refusing"):
+        HostLink(host).write_target()

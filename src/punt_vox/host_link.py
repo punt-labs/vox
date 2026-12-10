@@ -240,24 +240,28 @@ class HostLink:
             raise ValueError(msg)
         if self._needs_directory():
             msg = (
-                f"{self._name} links to {str(target)!r} with a trailing '/', so "
-                "it must be a directory; refusing to write a file there"
+                f"{self._name} links to {str(target)!r} through a name ending "
+                "in '/' or '.', so it must be a directory; refusing to write a "
+                "file there"
             )
             raise ValueError(msg)
         return target
 
     def _needs_directory(self) -> bool:
-        """Return whether a link in the host's chain names its target with ``/``.
+        """Return whether a link in the host's chain can only name a directory.
 
-        ``Path`` drops a trailing slash, so the link text is read as a string.
-        The kernel opens ``AGENTS.md/`` only as a directory: a regular file
-        written there would leave the host as dangling as before.  A chain
-        longer than the kernel follows counts, since its end cannot be known.
+        ``Path`` drops a trailing slash and a trailing ``.``, so the link text
+        is read as a string.  The kernel opens ``AGENTS.md/`` and
+        ``AGENTS.md/.`` only as a directory: a regular file written there
+        would leave the host as dangling as before.  A chain longer than the
+        kernel follows counts, since its end cannot be known.
         """
         link = self._host
         for _ in range(self._MAX_HOPS):
             text = self._link_text(link)
-            if text.endswith("/"):
+            # A last component that is empty (a trailing "/"), "." or ".."
+            # names a directory, whatever comes before it.
+            if text.rpartition("/")[2] in {"", ".", ".."}:
                 return True
             link = link.parent / text
             if not link.is_symlink():
