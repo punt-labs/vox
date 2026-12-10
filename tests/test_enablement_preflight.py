@@ -9,6 +9,7 @@ tree, runs the action, and requires the refusal with the tree unchanged.
 from __future__ import annotations
 
 import re
+import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -351,3 +352,25 @@ def test_local_disable_keeps_a_tracked_case_variant_whatever_git_says_of_case(
         RepoEnablement.for_repo(repo, scope="local").disable()
 
     assert tree(tmp_path) == before
+
+
+@pytest.mark.parametrize("linked", [".punt-labs/local", ".punt-labs/local/vox"])
+def test_project_enable_takes_no_lock_through_a_linked_local_directory(
+    tmp_path: Path, linked: str
+) -> None:
+    """The gitignore lock lives under the local zone; a link there leads out."""
+    repo = _repo(tmp_path)
+    # The baseline's own write left its lock there; it is untracked scratch.
+    shutil.rmtree(repo / ".punt-labs")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link = repo / linked
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(outside, target_is_directory=True)
+    before = tree(repo)
+
+    with pytest.raises(ValueError, match=r"gitignore\.lock"):
+        RepoEnablement.for_repo(repo, scope="project").enable()
+
+    assert list(outside.iterdir()) == []
+    assert tree(repo) == before

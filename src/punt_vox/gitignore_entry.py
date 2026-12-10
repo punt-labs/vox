@@ -82,8 +82,10 @@ class VoxGitignore:
 
         Raises:
             ValueError: The host is a symlink, is not a regular file, or is
-                not UTF-8 text.
+                not UTF-8 text, or a directory on the way to the lock is a
+                symlink.
         """
+        self._refuse_linked_lock()
         self._file.read()
 
     def ensure(self) -> bool:
@@ -99,9 +101,12 @@ class VoxGitignore:
             ValueError: If the host is a symlink, at any point in the
                 operation.  Git does not read a symlinked ``.gitignore``, and
                 writing through a link would edit a file outside the repo.
+                Likewise when a directory on the way to the lock is a symlink:
+                taking the lock would create it wherever the link leads.
             UnicodeDecodeError: If the host is not UTF-8 text.  The error's
                 reason names the file, which the codec's own message omits.
         """
+        self._refuse_linked_lock()
         with self._lock.held():
             text = self._file.read()
             merged = IgnoreText(text).with_rules(self._rules)
@@ -109,3 +114,11 @@ class VoxGitignore:
                 return False
             self._file.replace(merged)
             return True
+
+    def _refuse_linked_lock(self) -> None:
+        """Raise ``ValueError`` if a link would move the lock out of the repo.
+
+        The host's own directory is the base: the repository for a
+        ``.gitignore``, and ``info/`` for an exclude whose lock is its sibling.
+        """
+        self._lock.refuse_links_below(self._file.path.parent)
