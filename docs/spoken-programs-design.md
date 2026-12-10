@@ -107,7 +107,7 @@ reason the other kinds cannot use it. What this design removes is in section
 | The files of one program, and the read-only view playback holds | New | `ProgramLedger` (it records, withdraws and reads parts), `FinishedParts` (`voxd/programs/program_ledger.py`) |
 | The stored request of each part | New | `PartRequestFile` (`voxd/programs/part_request_file.py`) |
 | One provider request in flight, shielded, its file deleted if abandoned | New | `InflightGeneration` (`voxd/programs/creation/inflight_generation.py`), built from the code of `Filler._protected_produce` and `_abandon_inflight` |
-| The two generation error classes | Reused | `ProducerBadInputError`, `ProducerTransientError` |
+| The generation error classes | Reused, one New | `ProducerBadInputError`, `ProducerTransientError`; new `ProducerTimeoutError`, a subclass of `ProducerTransientError` (`generation_fault.py`) |
 | Sorting an engine failure into permanent or transient | Changed | `GenerationFault` (`voxd/programs/creation/generation_fault.py`), built from `MusicProducer._classify` |
 | The daemon settings | New | `DaemonSettings` (`voxd/daemon_settings.py`): `parts_at_once` and `resume_delay_s` |
 | Playback of a program: in order, shuffle, repeat, saved place | New | `ProgramPlayback`, `PlaybackState`, `NextPick` (`voxd/programs/playback/`) |
@@ -311,7 +311,7 @@ Each record has one owner and one file.
 |--------|-------|------|-----------------|
 | A finished part: title, file, duration, credits, and the request that made it | creation: `CreationRunner` when a part is finished, and `Creations.remake` when it withdraws one | `manifest.json` | `ProgramLedger.record_part`, `ProgramLedger.withdraw_part` |
 | Request of a part | creation: `CreationCommands` when a creation starts | `NNN.json` | `ProgramLedger.save_request` |
-| The program's identity (kind, tags, profile) until its first part finishes, and its creations: state, parts finished, failed with their reasons, parts being made, failed attempts of every unfinished part, characters of abandoned requests, cost | creation: `CreationCommands`, `Creations` and `CreationRunner` | `creations.json` | `CreationFile` |
+| The program's identity (kind, tags, profile) until its first part finishes, and its creations: state, parts finished, failed with their reasons, parts being made, failed attempts of every unfinished part, the credits each finished part cost, requests in flight, characters of abandoned requests, cost | creation: `CreationCommands`, `Creations` and `CreationRunner` | `creations.json` | `CreationFile` |
 | Place | playback: `PlaybackHeartbeat`, and `ProgramPlayback` on a cursor move | `listening.json` | `ListeningFile` |
 | Finished segments and their receipts | creation: `SegmentStore` | `NNN.segments/<creation>/` | `SegmentStore` |
 | Parts at once, pause after speech | the daemon | `settings.json` | `DaemonSettings` |
@@ -329,11 +329,14 @@ Rules that follow:
   part starts.
 - **The place belongs to playback.** Creation never writes
   `listening.json`.
-- **A part's cost is stored once, in the manifest.** A running creation's
-  cost is the sum of its finished parts' `credits` plus the receipts kept
+- **A creation records the cost of each part it finishes.** When a part
+  finishes, its credits are written into the creation's `spent` map in
+  `creations.json`, beside the same figure in the part's manifest entry. A
+  running creation's cost is the sum of its `spent` plus the receipts kept
   with the finished segments of its parts being made and of its parts that
-  failed. The total is written into `creations.json` once, when the creation
-  ends.
+  failed. It is never recomputed from the manifest, so a flag that withdraws
+  or replaces an entry cannot change what a creation spent. The total is
+  written into `creations.json` once, when the creation ends.
 - **Playback reads the finished parts; it keeps no copy.** It reads them
   through `FinishedParts`, which reads the manifest at each call and exposes
   nothing of the part requests or of `creations.json`.
@@ -380,11 +383,11 @@ New and split modules, each with one responsibility. Paths are under
 | `voxd/programs/part_request_file.py` | `PartRequestFile` | Reads and writes the `NNN.json` files of one program. |
 | `voxd/programs/creation/creation.py` | `Creation`, `CreationState`, `PartState` | One creation and its transitions: `part_starts`, `attempt_failed`, `part_finished`, `part_failed`, `restart`, `end`. It keeps each unfinished part's failed attempts. It names a program and part indices and nothing about a kind. |
 | `voxd/programs/creation/creation_record.py` | `CreationRecord`, `CreationFile` | The creations of one program; `running()`. Its `creations.json`. |
-| `voxd/programs/creation/creations.py` | `Creations` | The running creations, each its own task; `start`, `remake(program, index)` (withdraws the part's entry, then starts its creation), `is_creating(program)`, `restore()`. |
+| `voxd/programs/creation/creations.py` | `Creations` | The running creations, each its own task; `start`, `remake(program, index)` (records the replacement creation as running, then withdraws the part's entry), `is_creating(program)`, `restore()`. |
 | `voxd/programs/creation/creation_runner.py` | `CreationRunner` | Runs one creation: starts its queued parts in ascending index order with at most `parts_at_once` making, asks the program's `PartSource` for each `PartTask`, runs it, applies the attempt rule, writes the ledger and the record. |
 | `voxd/programs/creation/ports.py` | `PartTask`, `PartSource` | `PartTask` is `index`, `target` and `run()`. `PartSource.part_for(index)` builds one. |
 | `voxd/programs/creation/inflight_generation.py` | `InflightGeneration` | One shielded provider request in flight and the deletion of an abandoned request's file. |
-| `voxd/programs/creation/generation_fault.py` | `GenerationFault` | Sorts a provider error into `ProducerBadInputError` or `ProducerTransientError`. |
+| `voxd/programs/creation/generation_fault.py` | `GenerationFault` | Sorts a provider error into `ProducerBadInputError`, `ProducerTransientError` or its subclass `ProducerTimeoutError`, which this module defines. |
 | `voxd/programs/creation/creation_commands.py` | `CreationCommands` | The `program_create` daemon command: checks each part request with `Format.accepts`, creates the program when none is named, writes the requests, and starts the creation. |
 | `voxd/programs/program_commands.py` | `ProgramCommands` | The `program_list`, `program_show`, `program_get` and `program_remove` daemon commands over `Catalog`, `AlbumContents`, `ListeningFile` and `Creations`. |
 | `voxd/programs/playback_commands.py` | `PlaybackCommands` | The `program_play`, `program_pause`, `program_resume`, `program_stop`, `program_next`, `program_prev`, `program_shuffle` and `program_repeat` daemon commands over `PlaybackStarter` and `ControlChannel.request`; each but `program_play` is refused unless a program of its kind is playing. |
@@ -395,7 +398,7 @@ New and split modules, each with one responsibility. Paths are under
 | `voxd/programs/playback/program_playback.py` | `ProgramPlayback` | The operations of section 7.2; implements `PlaybackSource`. |
 | `voxd/programs/playback/switch_playback.py` | `SwitchPlayback` | The control signal that builds a `ProgramPlayback` from the program's `FinishedParts`, the listening record and the shuffle and repeat flags, and makes it the active one. |
 | `voxd/programs/playback/control_signals.py` | `SetShuffle`, `SetRepeat`, `PartUnplayable`, `FlagPart` | The control signals for `shuffle`, `repeat`, `AudioLost` and `flag`. |
-| `voxd/programs/flag_command.py` | `FlagCommand` | The `program_flag` daemon command: reads the index of the part playing and posts `FlagPart(index)` through `ControlChannel.request`. The writer applies that signal as one step: playback's `Skip(index)`, then `Creations.remake` (section 8.6). |
+| `voxd/programs/flag_command.py` | `FlagCommand` | The `program_flag` daemon command: reads the program playing and the index of its part and posts `FlagPart(program, index)` through `ControlChannel.request`. The writer applies that signal as one step: playback's `Skip(program, index)`, then `Creations.remake` (section 8.6). |
 | `voxd/programs/playback/active_playback.py` | `ActivePlayback` | The program playing: its id, kind, `FinishedParts` and directory; resolves a part's path; `backing_locators`. |
 | `voxd/programs/playback/playback_starter.py` | `PlaybackStarter` | Resolves the program. For the program playing it resumes; otherwise it posts `SwitchPlayback`. |
 | `voxd/programs/playback/listening.py` | `ListeningRecord`, `ListeningFile` | The place value (`moved_to(part)`, `with_offset`, `offset_for(duration)`, `finished_share`) and its `listening.json`. |
@@ -522,8 +525,9 @@ Rules:
   the catalog only once a part finishes. Until then it is found by its id,
   which `create` returned, and by `creations.json`, which is what recovery
   after a restart reads (section 8.5).
-- `PartStore.withdraw` removes one entry, so that a flagged part is not among
-  the finished parts. The audio file stays on disk until its remake replaces
+- `PartStore.withdraw` removes one entry, after the remake that replaces it is
+  recorded as running, so that a flagged part is not among the finished
+  parts. The audio file stays on disk until its remake replaces
   it.
 
 ### 6.3 Part requests
@@ -580,8 +584,10 @@ same request (section 6.2).
  "creations": [
   {"id": "c-7b20e4-01", "state": "running", "parts": [1, 2, 3, 4, 5, 6],
    "finished": [1, 2], "failed": {},
+   "spent": {"1": 912, "2": 874},
    "making": [3, 4],
    "attempts": {"3": {"failed": 1, "last_error": "429 Too Many Requests"}},
+   "dispatched": {"4": 2000},
    "characters": 26400, "abandoned_characters": 0,
    "started": "2027-05-03T16:20:12+00:00"}
 ]}
@@ -601,16 +607,21 @@ reads it.
 
 Cost fields:
 
-- A running creation stores no credits figure. Its cost so far is derived
-  (section 5.4), so there is one copy of each part's cost, in the manifest,
-  and the receipts of the kept segments of its parts making or failed.
+- `spent` maps each part the creation finished to its credits, written when
+  the part finishes. A running creation stores no total: its cost so far is
+  the sum of `spent` and the receipts of the kept segments of its parts making
+  or failed (section 5.4). A remake's creation records its own part.
 - A creation that has ended carries `ended` and `credits`, the total,
   written once.
+- `dispatched` maps a part to the characters of the one request now in
+  flight for it: written when the request is sent, cleared when it completes
+  with a receipt or is refused before it was sent.
 - `abandoned_characters` is the size of the requests that timed out or were
   in flight when the daemon stopped. The provider may still charge for such a
   request, and its receipt never arrives, so the credits for it are not
-  known. The characters sent are recorded so the spend is visible and not
-  silently missing.
+  known. A timeout moves its request's characters from `dispatched` to here;
+  so does a restart, for each request still in `dispatched`. The characters
+  sent are recorded so the spend is visible and not silently missing.
 
 ### 6.5 `listening.json`
 
@@ -756,11 +767,11 @@ a kind and is refused when no program of that kind is playing.
 | `Pause` | `<kind> pause` | `phase = on` | `user_paused := true`. |
 | `Next` | `<kind> next`, `StepForward` | `phase = on` and there is a next part | `cursor :=` the next part; offsets 0. Pause and voices are unchanged. |
 | `NextRefused` | `<kind> next`, `StepForward` | there is no next part | Nothing changes. The reply says there is no next part. |
-| `Prev` | `<kind> prev`, `StepBack` | `phase = on` | Shuffle off: a finished part precedes the cursor, `cursor :=` the last finished part before it; none does, the cursor's part starts again. Shuffle on: the last part in `history` before the cursor's that is still finished, `cursor :=` that part; none, the cursor's part starts again. A part that was flagged or whose remake is running is not finished, so it is not chosen. Offsets 0. |
+| `Prev` | `<kind> prev`, `StepBack` | `phase = on` | Shuffle off: a candidate precedes the cursor, `cursor :=` the last candidate before it; none does, the cursor's part starts again. Shuffle on: the last part in `history` before the cursor's that is still a candidate, `cursor :=` that part; none, the cursor's part starts again. A candidate is a finished part not in `unplayable` (section 7.1), so a part that was flagged, whose remake is running, or whose audio was lost is not chosen. Offsets 0. |
 | `SetShuffle(on)` | `<kind> shuffle on\|off`, `SetShuffle` | `phase = on` | `shuffle := on`; `heard := {cursor}`. |
 | `SetRepeat(on)` | `<kind> repeat on\|off`, `SetRepeat` | `phase = on` | `repeat := on`. |
-| `Skip(i)` | `<kind> flag`, `FlagPart(i)`, where `i` is the index of the part playing when the command was given | `phase = on` and `cursor = i` | The next part is picked as `NextPick` does, from the finished parts without `i`. There is one: `cursor :=` it, offsets 0. There is none: `phase := off`, `at_end := true`, and the place is kept. The flagged part is not marked finished. This is the one definition of flag's skip. It differs from `Next`, which is refused when there is no next part and changes nothing; a flag always acts, and ends playback when nothing else can play. |
-| `SkipRefused(i)` | `FlagPart(i)` | `phase = off`, or `cursor ≠ i` | Nothing changes and no part is withdrawn or remade. The reply says the part flagged is no longer playing; the caller sends the command again. |
+| `Skip(p, i)` | `<kind> flag`, `FlagPart(p, i)`, where `p` is the program and `i` the index of its part playing when the command was given | `phase = on`, the program playing is `p`, and `cursor = i` | The next part is picked as `NextPick` does, from the finished parts without `i`, less `unplayable`. There is one: `cursor :=` it, offsets 0. There is none: `phase := off`, `at_end := true`, and the place is kept. The flagged part is not marked finished. This is the one definition of flag's skip. It differs from `Next`, which is refused when there is no next part and changes nothing; a flag always acts, and ends playback when nothing else can play. |
+| `SkipRefused(p, i)` | `FlagPart(p, i)` | `phase = off`, or the program playing is not `p`, or `cursor ≠ i` | Nothing changes and no part is withdrawn or remade. The reply says the part flagged is no longer playing; the caller sends the command again. A queued switch to another program of the same kind therefore cannot make the signal act on that program's part at the same index. |
 
 `Play` and `Resume` do not clear `linger`: a command given during the pause
 after agent speech waits the pause out, and sound starts when it ends
@@ -792,14 +803,15 @@ Rules worth stating in words:
   the program's `FinishedParts` and the listening record and builds the
   `PlaybackState` there. `PlaybackStarter` only resolves the program and
   posts the signal.
-- **Flag is one step in the writer.** `FlagPart(i)` is one control signal. The
-  writer applies one signal at a time, so when it runs `Skip(i)` and then asks
-  `Creations.remake` to withdraw part `i` and start its remake, no other
-  signal runs between the two. Part `i` is still finished when `Skip(i)` moves
-  the cursor, so S1 holds after the skip; it is withdrawn at once after, while
-  the cursor is on another part or playback is off. `Skip(i)` reads nothing of
-  creation and writes nothing of the manifest (S7); the withdrawal is
-  creation's operation, called by the signal.
+- **Flag is one step in the writer.** `FlagPart(p, i)` is one control signal.
+  The writer applies one signal at a time, so when it runs `Skip(p, i)` and
+  then asks `Creations.remake` to start the remake of part `i` of program `p`
+  and withdraw its entry, no other signal runs between the two. Part `i` is
+  still finished when `Skip(p, i)` moves the cursor, so S1 holds after the
+  skip; it is withdrawn at once after, while the cursor is on another part or
+  playback is off. `Skip(p, i)` reads nothing of creation and writes nothing
+  of the manifest (S7); the remake is creation's operation, called by the
+  signal.
 - **A part finished while another plays** is there at the next pick:
   `PartEnds` and `Next` read the finished parts at the moment they move the
   cursor. Parts are made several at once, so a later part can be finished
@@ -809,13 +821,17 @@ Rules worth stating in words:
 - **A crash of mpv** does not move the cursor. `ProgramLoop` replays the
   cursor's part from the saved offset, paused when a hold is on.
 - **An `eof` that arrives under a hold** does not advance (the existing
-  `is_paused` guard in `ProgramLoop._finish`).
+  `is_paused` guard in `ProgramLoop._finish`). A faulted end is not an `eof`:
+  `_finish` tests for it before the guard, so a decode error during a pause
+  or a speech hold still posts `PartUnplayable` and the part does not load
+  again.
 
 `ProgramLoop` changes in two places. `_play` builds
 `PartLoad(part, paused=suspension.is_paused, start_ms=source.start_offset_ms(part))`
 and `MpvProgramPlayer.play(load)` adds the per-file `start` option to
-`loadfile` beside the existing `pause` option. `_finish` on a faulted end and
-`_skip_unplayable` post `PartUnplayable(part)` in place of the `Rotate` they
+`loadfile` beside the existing `pause` option. `_finish` tests for a faulted
+end first, before its `is_paused` guard, so that a faulted end under a hold
+is handled; it and `_skip_unplayable` post `PartUnplayable(part)` in place of the `Rotate` they
 post now (section 7.6). They still go through `_advance_after`, so the test
 `source.playing == target and source.advances_on_end` stays in front of the
 signal. `_step` already idles mpv and waits on `channel.changed` when
@@ -840,7 +856,7 @@ program of the command's kind is playing.
 | `prev` | `Prev` | refused |
 | `shuffle on\|off` | `SetShuffle` | refused |
 | `repeat on\|off` | `SetRepeat` | refused |
-| `flag` | `Skip(i)` of the part playing, then its remake starts (section 8.6); `SkipRefused` when the cursor has moved off the part meanwhile | refused |
+| `flag` | `Skip(p, i)` of the part playing, then its remake starts (section 8.6); `SkipRefused` when the program or the cursor has changed meanwhile | refused |
 | `vox status` | the kind, program, part, position, state, shuffle and repeat | `off` |
 
 None of the rows touches a creation, and a creation of any kind may run
@@ -1005,11 +1021,11 @@ part:      queued ──▶ making ──▶ finished   written to the catalog
 |-----------|--------------|--------|
 | `Start` | every part request is accepted by the program's kind | The creation is `running` with every part `queued`, written to `creations.json`, and its task starts. |
 | `PartStarts(i)` | `running`; `i` is the lowest-indexed queued part; fewer than `parts_at_once` parts are making | `i` is `making`, and its failed attempts are the count saved in `creations.json` for it, 0 when none. |
-| `PartFinished(i)` | `i` is making and its audio is complete | The audio is renamed onto `NNN.mp3`; then the part's entry, with its title, duration, credits and the request from `NNN.json`, is added to the manifest, written from the manifest as read at that moment under the program's lock; then `i` is `finished` in `creations.json`. |
-| `AttemptFailed(i, reason)` | `i` is making, an attempt at it failed for any reason, and its failed attempts are fewer than 2 | The count of failed attempts of `i` rises by one and is written to `creations.json`; `last_error := reason`. When a request may have been accepted (a timeout), its characters are added to `abandoned_characters`. The part is tried again after a wait. Nothing is written to the manifest. |
-| `PartFailed(i, reason)` | `i` is making, and an attempt at it failed with 2 failed attempts before it | `i` is `failed` with the reason. The manifest is not written. |
+| `PartFinished(i)` | `i` is making and its audio is complete | The audio is renamed onto `NNN.mp3`; then the part's entry, with its title, duration, credits and the request from `NNN.json`, is added to the manifest, written from the manifest as read at that moment under the program's lock; then `i` is `finished` in `creations.json` and its credits are recorded in `spent`. |
+| `AttemptFailed(i, reason)` | `i` is making, an attempt at it failed for any reason, and its failed attempts are fewer than 2 | The count of failed attempts of `i` rises by one and is written to `creations.json`; `last_error := reason`. A request is recorded in `dispatched` when sent; when it times out (it may have been accepted), its characters move to `abandoned_characters`. The part is tried again after a wait. Nothing is written to the manifest. |
+| `PartFailed(i, reason)` | `i` is making, and an attempt at it failed with 2 failed attempts before it | `i` is `failed` with the reason. When that last attempt timed out, its request's characters move to `abandoned_characters`, as for `AttemptFailed`. The manifest is not written. |
 | `End` | `running`; no part is queued or making | `ended`. The total is written. `<kind> show` lists the finished and failed parts. |
-| `Restart` | the daemon starts and finds the creation `running` | Its task starts again, keeping its finished and failed parts and the saved failed attempts of every part. A part whose entry is already in the manifest is `finished`, whatever `creations.json` says. Each other part that was making is queued again with its saved count, and its characters are added to `abandoned_characters`, less those of its segments that were kept. |
+| `Restart` | the daemon starts and finds the creation `running` | Its task starts again, keeping its finished and failed parts and the saved failed attempts of every part. A part whose entry is already in the manifest is `finished`, whatever `creations.json` says. Each other part that was making is queued again with its saved count. Each request still in `dispatched` moves its characters to `abandoned_characters`; text not yet sent, and text of segments that were kept, adds nothing. A part found finished in the manifest has its `spent` read from the entry's credits, the one time the manifest is read for cost. |
 
 Invariants:
 
@@ -1066,10 +1082,12 @@ and knows neither:
    entry to the manifest, then the record, then let the part source discard
    what it kept for a retry. A crash between the manifest write and the record
    is repaired by the restore rule of section 8.5.
-3. On `ProducerBadInputError` or `ProducerTransientError`, count the attempt
-   and write the count to the record; below three, wait and try the same part
-   again, the wait doubling from 2 seconds to a cap of 60 seconds; at three,
-   fail the part.
+3. On `ProducerBadInputError`, `ProducerTransientError` or
+   `ProducerTimeoutError`, count the attempt and write the count to the
+   record; below three, wait and try the same part again, the wait doubling
+   from 2 seconds to a cap of 60 seconds; at three, fail the part. A
+   `ProducerTimeoutError` also moves its request's characters to
+   `abandoned_characters` (section 8.4).
 4. When no part is queued or making, `End`.
 
 `parts_at_once` is read from `DaemonSettings` when a part starts. It bounds
@@ -1166,14 +1184,19 @@ confirmation and no credit guard: `<kind> create` starts the creation.
   attempt brings its receipt with it, so a retry or a restart does not lose
   what was already paid.
 - **A creation's total is derived, then written once.** While it runs, its
-  cost is the sum of its finished parts' `credits` plus the receipts of the
-  kept segments of its parts making and of its parts that failed: a chapter
+  cost is the sum of the `spent` it recorded for the parts it finished plus
+  the receipts of the kept segments of its parts making and of its parts that
+  failed: a chapter
   whose last segment exhausted its attempts still counts the segments that
   were paid for. When it ends, that total is written to `creations.json`.
 - **A request that never returns a receipt** is counted in characters. A
   request that timed out, or that was in flight at a shutdown, may still be
   charged; its characters go to `abandoned_characters`, and `<kind> show`
-  reports them as spend of unknown size.
+  reports them as spend of unknown size. They are accounted per dispatched
+  request, not by the state of the part: a request is recorded in `dispatched`
+  when it is sent and cleared when it completes, so a restart during a retry
+  wait, or before a segment was sent, adds nothing, and the last timeout of a
+  part that then fails is counted.
 - **Playback does not affect spending.** `stop` and `pause` do not stop a
   creation.
 - **Playing is free.** Playing a finished part makes no request.
@@ -1185,10 +1208,14 @@ confirmation and no credit guard: `<kind> create` starts the creation.
   `NNN.segments/<creation>/`. `creations.json` still says `running`.
 - On start `Creations.restore()` reads every program directory's
   `creations.json`, not the manifest, so a new program with no finished part
-  is recovered, and starts again every creation that is `running`. Each skips
+  is recovered, its title is reserved again in the name registry
+  (`NameReservations`) so that no later `create` takes it, and starts again
+  every creation that is `running`. Each skips
   the parts it already finished. A part whose entry is already in the manifest
   counts as finished whatever the record says, so a track published just
-  before a crash is not made or paid for again. A part that was making resumes
+  before a crash is not made or paid for again. The exception is a creation
+  that is a remake: restore withdraws that part's entry if it is still there,
+  then makes the part again. A part that was making resumes
   with the failed attempts saved for it, not a fresh three. Nothing has to be
   playing and nobody has to ask.
 - **A crash between the manifest entry and the record.** The entry is in the
@@ -1206,18 +1233,23 @@ confirmation and no credit guard: `<kind> create` starts the creation.
 ### 8.6 Flag and remake
 
 `<kind> flag` marks the part playing defective. `FlagCommand` reads the index
-`i` of the part playing and posts one signal, `FlagPart(i)`, with
-`ControlChannel.request`. The writer applies it as one step (section 7.2),
+`i` of the part playing in program `p` and posts one signal,
+`FlagPart(p, i)`, with `ControlChannel.request`. The writer applies it as one step (section 7.2),
 each part through the model that owns it:
 
-1. Playback's `Skip(i)` moves the cursor off part `i`, or ends playback when
-   no other part can play. It acts only while the cursor is still on `i`; when
-   a part end or another command moved the cursor first, nothing is withdrawn
-   or remade and the caller is told to send `flag` again.
-2. `Creations.remake(program, i)` reads the part's request from its manifest
-   entry, withdraws the entry from the manifest with `ProgramLedger.withdraw_part`,
-   and starts a creation of that one part from that request. From this moment
-   the part is not among the finished parts, so playback never sees it again.
+1. Playback's `Skip(p, i)` moves the cursor off part `i`, or ends playback
+   when no other part can play. It acts only while the program playing is `p`
+   and the cursor is still on `i`; when a part end, a switch or another
+   command changed either first, nothing is withdrawn or remade and the
+   caller is told to send `flag` again.
+2. `Creations.remake(p, i)` reads the part's request from its manifest entry,
+   first writes the replacement creation to `creations.json` as `running`,
+   and only then withdraws the entry from the manifest with
+   `ProgramLedger.withdraw_part`. From this moment the part is not among the
+   finished parts, so playback never sees it again. A crash between the two
+   writes leaves the entry in place and a running remake, for which
+   restore completes the withdrawal and then resumes the remake (section 8.5); a crash after both leaves the old audio file with no
+   entry and a running remake, which is expected and is resumed the same way.
 3. `FlagCommand` replies once the remake has started.
 
 The remake is a creation like any other, of one part, under the same
@@ -1331,8 +1363,12 @@ Rules for every command:
   takes precedence over the variable, and both override a saved default and
   local discovery. `get` writes on the caller's machine.
 - The transport is unchanged. A remote selection uses the daemon's existing
-  WebSocket connection and connection token, which carry the same trust for
-  every command; this design adds no transport and no trust of its own.
+  WebSocket connection, which carries the same trust for every command; this
+  design adds no transport and no trust of its own. The credential for an
+  explicit target (`--remote` or `VOX_REMOTE`) is read only from that
+  target's own configured credential and is never replaced by the local
+  `serve.token`; a target with no credential of its own fails the command
+  (CLI-15). `vox status` follows the same rule.
 - "Exit 0 means" in each table is the success contract CLI-18 requires.
 - A program is named by id or title; the daemon resolves it.
 - A part request names voices by ElevenLabs voice id. The `mic` tools and the
@@ -1391,8 +1427,10 @@ slash      ::= "/vox:" kind verb-name [operands]
 ```
 
 This map lists the program commands only. Every other command (`enable`,
-`disable`, `say`, `doctor`, `status` and the rest) is unchanged, and so are
-the global flags it already takes. `vox status` reports what is playing. The
+`disable`, `say`, `doctor` and the rest) is unchanged, and so are
+the global flags it already takes. `vox status` reports what is playing, and
+also takes `--remote` and `VOX_REMOTE` with the selection rules of section
+10.1, so that it asks the same daemon the program commands do (CLI-16). The
 commands of today's `vox music` group that are not in this map are removed
 (section 11); no alias is kept for them (CLI-3).
 
