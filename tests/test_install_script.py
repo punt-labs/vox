@@ -124,6 +124,8 @@ class InstallSandbox:
         no_plugin_env: str | None = None,
         mpv_version: str = "0.38.0",
         system_path: bool = True,
+        no_system_deps: str | None = None,
+        extra_env: dict[str, str] | None = None,
     ) -> InstallRun:
         """Run ``install.sh`` with ``args`` under the sandbox, return the result.
 
@@ -136,6 +138,8 @@ class InstallSandbox:
         dirs, and ``XDG_DATA_HOME`` points at an empty temp tree so the
         root-owned-``__pycache__`` cleanup (which would ``sudo``) never fires.
         ``system_path=False`` restricts command discovery to the sandbox alone.
+        ``no_system_deps`` sets ``VOX_NO_SYSTEM_DEPS`` to the given value;
+        ``extra_env`` adds further variables to the script's environment.
         """
         if self._log.exists():
             self._log.unlink()
@@ -153,6 +157,9 @@ class InstallSandbox:
         }
         if no_plugin_env is not None:
             env["VOX_NO_PLUGIN"] = no_plugin_env
+        if no_system_deps is not None:
+            env["VOX_NO_SYSTEM_DEPS"] = no_system_deps
+        env.update(extra_env or {})
         proc = subprocess.run(
             ["sh", str(_INSTALL_SH), *args],
             cwd=self._work,
@@ -339,6 +346,232 @@ class TestMpvVersionGate:
         assert not result.ran("uv tool install")
 
 
+class TestSystemDepsSkipped:
+    """System package installs are skipped, not fatal, where they cannot run.
+
+    Without ``sudo`` (or with ``VOX_NO_SYSTEM_DEPS=1``) the installer must not
+    shell out to a package manager. It names what it skipped, repeats it before
+    the final banner, and still installs the CLI, exiting 0.
+    """
+
+    @staticmethod
+    def _stub(root: Path, name: str, body: str) -> None:
+        path = root / "bin" / name
+        path.write_text(f"#!/bin/sh\n{body}", encoding="utf-8")
+        path.chmod(0o755)
+
+    def _bare_path(self, root: Path, uid: str = "1000") -> None:
+        """Leave only base tools in the sandbox: no mpv, no sudo.
+
+        ``uname`` and ``id`` are stubs so the result does not depend on the
+        host OS or the user running the tests.
+        """
+        commands = root / "bin"
+        (commands / "mpv").unlink()
+        for name in ("sh", "awk", "grep", "mkdir"):
+            executable = shutil.which(name)
+            assert executable is not None
+            (commands / name).symlink_to(executable)
+        self._stub(root, "uname", "echo Linux\n")
+        self._stub(root, "id", f"echo {uid}\n")
+        # A root-owned __pycache__ is reported for any `-user root` probe, so
+        # the cleanup step runs; every other call finds nothing.
+        self._stub(
+            root,
+            "find",
+            'case "$*" in\n  *"-user root"*) echo "$1/x" ;;\nesac\nexit 0\n',
+        )
+
+    def test_missing_sudo_skips_mpv_and_exits_zero(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        self._bare_path(tmp_path)
+        result = sandbox.run(system_path=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "skipped mpv" in result.stdout
+        assert "sudo not found" in result.stdout
+        assert result.ran("uv tool install")
+        assert result.ran("vox daemon install")
+
+    def test_skipped_mpv_is_repeated_after_the_install_steps(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        self._bare_path(tmp_path)
+        result = sandbox.run(system_path=False)
+        text = "mpv was NOT installed; program audio will not work"
+        assert "until you install mpv >= 0.35.0" in result.stdout
+        assert result.stdout.index(text) > result.stdout.index("Verifying installation")
+        assert result.stdout.index(text) < result.stdout.index("is ready!")
+
+    def test_env_opt_out_skips_mpv_without_calling_sudo(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        self._bare_path(tmp_path)
+        self._stub(tmp_path, "sudo", 'printf "sudo %s\\n" "$*" >> "$VOX_TEST_LOG"\n')
+        result = sandbox.run(system_path=False, no_system_deps="1")
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "skipped mpv" in result.stdout
+        assert "VOX_NO_SYSTEM_DEPS=1" in result.stdout
+        assert not result.ran("sudo ")
+        assert result.ran("uv tool install")
+
+    def test_env_opt_out_skips_the_pycache_cleanup_sudo(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        self._bare_path(tmp_path)
+        self._stub(tmp_path, "sudo", 'printf "sudo %s\\n" "$*" >> "$VOX_TEST_LOG"\n')
+        (tmp_path / "xdg" / "uv" / "tools" / "punt-vox").mkdir(parents=True)
+        result = sandbox.run(system_path=False, no_system_deps="1")
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "skipped root-owned __pycache__ cleanup" in result.stdout
+        assert not result.ran("sudo ")
+
+    @pytest.mark.parametrize("directory", ["plain", "with space"])
+    def test_root_without_sudo_installs_mpv_directly(
+        self, tmp_path: Path, directory: str
+    ) -> None:
+        # A checkout or pytest base temp with a space must not break the stub.
+        root = tmp_path / directory
+        sandbox = InstallSandbox(root)
+        self._bare_path(root, uid="0")
+        # The apt-get stub can only use builtins and symlinked tools, so the
+        # mpv it "installs" is a pre-written executable that it copies in.
+        pending = root / "pending"
+        pending.mkdir()
+        (pending / "mpv").write_text(_STUBS["mpv"], encoding="utf-8")
+        (pending / "mpv").chmod(0o755)
+        cp = shutil.which("cp")
+        assert cp is not None
+        (root / "bin" / "cp").symlink_to(cp)
+        self._stub(
+            root,
+            "apt-get",
+            'printf "apt-get %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
+            f"cp '{pending}/mpv' '{root}/bin/mpv'\n",
+        )
+        result = sandbox.run(system_path=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.ran("apt-get install -y mpv")
+        assert "skipped mpv" not in result.stdout
+        assert "mpv installed" in result.stdout
+
+    @staticmethod
+    def _failing_daemon_vox() -> str:
+        """A ``vox`` whose daemon install fails after registering the unit."""
+        return (
+            'printf "vox %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
+            'case "$*" in\n'
+            '  "daemon install")\n'
+            '    echo "vox daemon install failed: health check timed out" >&2\n'
+            "    exit 1 ;;\n"
+            '  "daemon status")\n'
+            '    printf "status-env host=%s port=%s token=%s bind=%s\\n" '
+            '"${VOXD_HOST-unset}" "${VOXD_PORT-unset}" "${VOXD_TOKEN-unset}" '
+            '"${VOXD_BIND-unset}" >> "$VOX_TEST_LOG"\n'
+            '    echo "voxd registered but not serving" ;;\n'
+            "esac\nexit 0\n"
+        )
+
+    @pytest.mark.parametrize("no_system_deps", [None, "1"])
+    def test_failed_daemon_install_reports_its_own_error_and_state(
+        self,
+        sandbox: InstallSandbox,
+        tmp_path: Path,
+        no_system_deps: str | None,
+    ) -> None:
+        self._bare_path(tmp_path)
+        self._stub(tmp_path, "vox", self._failing_daemon_vox())
+        result = sandbox.run(system_path=False, no_system_deps=no_system_deps)
+        assert result.returncode == 0, result.stdout + result.stderr
+        daemon_part = result.stdout[result.stdout.index("Installing vox daemon") :]
+        # The command's own error and its real registration state are shown;
+        # the package-install policy is not blamed for a command that ran.
+        assert "health check timed out" in daemon_part
+        assert "voxd registered but not serving" in daemon_part
+        assert "VOX_NO_SYSTEM_DEPS" not in daemon_part
+        assert "sudo not found" not in daemon_part
+        assert "NOT ready" in daemon_part
+        assert "is not installed" not in daemon_part
+        assert "CLI is ready" not in result.stdout
+        assert "is ready!" not in result.stdout
+
+    def test_status_check_ignores_a_remote_daemon_in_the_environment(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        # A healthy remote daemon must not be shown for a failed local install.
+        self._bare_path(tmp_path)
+        self._stub(tmp_path, "vox", self._failing_daemon_vox())
+        remote = {
+            "VOXD_HOST": "remote.example",
+            "VOXD_PORT": "9999",
+            "VOXD_TOKEN": "secret",
+            "VOXD_BIND": "192.0.2.1",
+        }
+        result = sandbox.run(system_path=False, extra_env=remote)
+        assert result.ran("vox daemon status")
+        assert result.ran("status-env host=unset port=unset token=unset bind=unset")
+
+    def test_logging_advisory_on_stderr_does_not_replace_daemon_state(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        # A stderr warning from `daemon status` must not be taken as the state,
+        # even when the status command exits nonzero after printing its reading.
+        self._bare_path(tmp_path)
+        vox = (
+            'printf "vox %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
+            'case "$*" in\n'
+            '  "daemon install")\n'
+            '    echo "vox daemon install failed: health check timed out" >&2\n'
+            "    exit 1 ;;\n"
+            '  "daemon status")\n'
+            '    echo "warning: could not open private log" >&2\n'
+            '    echo "voxd registered but not serving"\n'
+            "    exit 1 ;;\n"
+            "esac\nexit 0\n"
+        )
+        self._stub(tmp_path, "vox", vox)
+        result = sandbox.run(system_path=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "Daemon state: voxd registered but not serving" in result.stdout
+        assert "Daemon state: warning: could not open private log" not in result.stdout
+
+    def test_root_is_not_told_to_rerun_daemon_install_unchanged(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        # The daemon installer refuses UID 0, so the same command fails again.
+        self._bare_path(tmp_path, uid="0")
+        self._stub(tmp_path, "vox", self._failing_daemon_vox())
+        result = sandbox.run(system_path=False, no_system_deps="1")
+        banner = result.stdout[result.stdout.index("NOT ready") :]
+        assert "normal user" in banner
+        assert f"{tmp_path}/bin/vox daemon install" not in banner
+
+    def test_non_root_is_told_to_rerun_daemon_install(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        self._bare_path(tmp_path)
+        self._stub(tmp_path, "vox", self._failing_daemon_vox())
+        result = sandbox.run(system_path=False)
+        banner = result.stdout[result.stdout.index("NOT ready") :]
+        assert f"{tmp_path}/bin/vox daemon install" in banner
+
+    def test_daemon_install_still_runs_with_the_opt_out(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        # VOX_NO_SYSTEM_DEPS covers system packages only, not the daemon.
+        self._bare_path(tmp_path)
+        result = sandbox.run(system_path=False, no_system_deps="1")
+        assert result.ran("vox daemon install")
+
+    def test_opt_out_leaves_an_installed_mpv_version_gate_intact(
+        self, sandbox: InstallSandbox
+    ) -> None:
+        result = sandbox.run(mpv_version="0.30.0", no_system_deps="1")
+        assert result.returncode == 1
+        assert "too old" in result.stdout
+        assert "skipped mpv" not in result.stdout
+
+
 class TestArgumentErrors:
     """Unknown flags are a usage error; --help is informational."""
 
@@ -354,3 +587,8 @@ class TestArgumentErrors:
         result = sandbox.run("--help")
         assert result.returncode == 0
         assert "Usage:" in result.stdout
+        assert "VOX_NO_SYSTEM_DEPS=1" in result.stdout
+        # The scope is system package installs only; the daemon install runs.
+        assert "'vox daemon install' still runs" in result.stdout
+        assert "may prompt for sudo" in result.stdout
+        assert "never run" not in result.stdout.lower()
