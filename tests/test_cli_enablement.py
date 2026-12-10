@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -110,6 +111,36 @@ def test_refresh_reports_a_removed_file_on_stderr(
 
     assert result.exit_code == 0
     assert ".punt-labs/vox/old.md, no longer shipped" in result.output
+
+
+def test_enable_json_carries_the_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _point_repo_at(monkeypatch, tmp_path)
+    runner = CliRunner()
+    runner.invoke(app, ["enable", "--scope", "project"])
+    subtree = tmp_path / ".punt-labs" / "vox"
+    (subtree / "old.md").write_text("retired\n", encoding="utf-8")
+    (subtree / ".vendored-manifest").write_text(
+        ".vendored-manifest\nCLAUDE.md\nold.md\n", encoding="utf-8"
+    )
+
+    result = runner.invoke(app, ["enable", "--scope", "project", "--refresh", "--json"])
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["warning"] == f"removed {subtree / 'old.md'}, no longer shipped"
+
+
+def test_a_clean_enable_json_has_no_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _point_repo_at(monkeypatch, tmp_path)
+
+    result = CliRunner().invoke(app, ["enable", "--scope", "project", "--json"])
+
+    assert result.exit_code == 0
+    assert "warning" not in json.loads(result.stdout)
 
 
 def test_disable_removes_marker_leaves_dir(

@@ -13,6 +13,7 @@ from punt_vox.__main__ import app
 from punt_vox.enablement import RepoEnablement
 from punt_vox.enablement_state import EffectiveEnablement, EnablementScope
 from punt_vox.server_enablement import EnablementTool
+from punt_vox.settings_registration import SettingsRegistration
 
 _IMPORT = "@.punt-labs/vox/CLAUDE.md"
 
@@ -103,6 +104,27 @@ def test_a_refresh_removal_reaches_the_reply(tmp_path: Path) -> None:
 
     reply = json.loads(tool.dispatch("enable", scope="project", refresh=True))
 
+    assert reply["warning"] == f"removed {subtree / 'old.md'}, no longer shipped"
+
+
+def test_a_later_failure_keeps_the_collected_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tool = _tool(tmp_path)
+    tool.dispatch("enable", scope="project")
+    subtree = tmp_path / ".punt-labs" / "vox"
+    (subtree / "old.md").write_text("retired\n", encoding="utf-8")
+    (subtree / ".vendored-manifest").write_text(
+        ".vendored-manifest\nCLAUDE.md\nold.md\n", encoding="utf-8"
+    )
+
+    def refuse(_self: SettingsRegistration) -> bool:
+        raise OSError(30, "Read-only file system", "settings.json")
+
+    monkeypatch.setattr(SettingsRegistration, "register", refuse)
+    reply = json.loads(tool.dispatch("enable", scope="project", refresh=True))
+
+    assert "Read-only file system" in reply["error"]
     assert reply["warning"] == f"removed {subtree / 'old.md'}, no longer shipped"
 
 

@@ -18,6 +18,7 @@ from punt_vox.config import ConfigStore
 from punt_vox.dirs import writable_config_dir
 from punt_vox.enablement import RepoEnablement
 from punt_vox.enablement_state import EffectiveEnablement, EnablementScope
+from punt_vox.seed_notices import SeedNotices
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -128,10 +129,11 @@ class EnablementCli:
         """
         self._flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
         parsed_scope = self._parse_scope(scope)
-        enablement, state = self._transition(
-            parsed_scope,
-            lambda e: e.enable(refresh=refresh, clear_opt_out=clear_opt_out),
-        )
+        with SeedNotices.collected() as notices:
+            enablement, state = self._transition(
+                parsed_scope,
+                lambda e: e.enable(refresh=refresh, clear_opt_out=clear_opt_out),
+            )
         rules = enablement.permission_rules
         settings_rel = enablement.settings_path.relative_to(enablement.root)
         payload: dict[str, object] = {
@@ -146,6 +148,10 @@ class EnablementCli:
             "allowed": list(rules.get("allow", ())),
             "ask": list(rules.get("ask", ())),
         }
+        if notices:
+            # The text form already carries each notice on stderr through the
+            # log handler; the JSON form needs it in the payload, as MCP has.
+            payload["warning"] = "; ".join(notices)
         text = (
             f"vox enabled ({parsed_scope}) in {enablement.root}\n"
             f"allowed in {settings_rel}: {', '.join(rules.get('allow', ()))}\n"
