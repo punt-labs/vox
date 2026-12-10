@@ -23,13 +23,13 @@ def test_opened_refuses_a_symlinked_directory(tmp_path: Path) -> None:
     real.mkdir()
     link = tmp_path / "link"
     link.symlink_to(real)
-    with pytest.raises(ValueError, match="symlinked"), PinnedDirectory.opened(link):
+    with pytest.raises(ValueError, match="is a symlink"), PinnedDirectory.opened(link):
         pass
 
 
 def test_replace_text_round_trips_and_leaves_no_temp(tmp_path: Path) -> None:
     with PinnedDirectory.opened(tmp_path) as directory:
-        directory.replace_text("settings.json", "{}\n")
+        directory.replace_text("settings.json", "{}\n", new_file_mode=0o644)
         assert directory.read_text("settings.json") == "{}\n"
     assert [p.name for p in tmp_path.iterdir()] == ["settings.json"]
 
@@ -40,7 +40,7 @@ def test_replace_text_gives_a_new_file_mode_0644_under_umask_022(
     before = os.umask(0o022)
     try:
         with PinnedDirectory.opened(tmp_path) as directory:
-            directory.replace_text("settings.json", "{}")
+            directory.replace_text("settings.json", "{}", new_file_mode=0o644)
     finally:
         os.umask(before)
     assert stat.S_IMODE((tmp_path / "settings.json").stat().st_mode) == 0o644
@@ -51,7 +51,7 @@ def test_replace_text_keeps_an_existing_mode(tmp_path: Path) -> None:
     target.write_text("{}", encoding="utf-8")
     target.chmod(0o600)
     with PinnedDirectory.opened(tmp_path) as directory:
-        directory.replace_text("settings.json", '{"a": 1}')
+        directory.replace_text("settings.json", '{"a": 1}', new_file_mode=0o644)
     assert stat.S_IMODE(target.stat().st_mode) == 0o600
     assert target.read_text(encoding="utf-8") == '{"a": 1}'
 
@@ -64,7 +64,7 @@ def test_read_text_refuses_a_symlinked_member(tmp_path: Path) -> None:
     (pinned / "settings.json").symlink_to(victim)
     with (
         PinnedDirectory.opened(pinned) as directory,
-        pytest.raises(ValueError, match="symlinked"),
+        pytest.raises(ValueError, match="is a symlink"),
     ):
         directory.read_text("settings.json")
 
@@ -79,7 +79,7 @@ def test_replace_text_refuses_a_symlinked_member(tmp_path: Path) -> None:
         PinnedDirectory.opened(pinned) as directory,
         pytest.raises(ValueError, match="symlinked"),
     ):
-        directory.replace_text("settings.json", "pwned")
+        directory.replace_text("settings.json", "pwned", new_file_mode=0o644)
     assert victim.read_text(encoding="utf-8") == "{}"
     assert sorted(p.name for p in pinned.iterdir()) == ["settings.json"]
 
@@ -104,7 +104,7 @@ def test_replace_text_removes_the_temp_when_the_rename_fails(
         PinnedDirectory.opened(tmp_path) as directory,
         pytest.raises(OSError, match="rename failed"),
     ):
-        directory.replace_text("settings.json", "{}")
+        directory.replace_text("settings.json", "{}", new_file_mode=0o644)
     assert list(tmp_path.iterdir()) == []
 
 
@@ -118,7 +118,7 @@ def _open_descriptors() -> int:
 
 def test_walked_creates_missing_directories(tmp_path: Path) -> None:
     with PinnedDirectory.walked(tmp_path, ("a", "b")) as directory:
-        directory.replace_text("x.md", "hi\n")
+        directory.replace_text("x.md", "hi\n", new_file_mode=0o644)
     assert (tmp_path / "a" / "b" / "x.md").read_text(encoding="utf-8") == "hi\n"
 
 
@@ -136,7 +136,7 @@ def test_walked_refuses_a_symlinked_component(tmp_path: Path) -> None:
     (real / "sub").mkdir(parents=True)
     (tmp_path / "link").symlink_to(real)
     with (
-        pytest.raises(ValueError, match="symlinked"),
+        pytest.raises(ValueError, match="is a symlink"),
         PinnedDirectory.walked(tmp_path, ("link", "sub")),
     ):
         pass
@@ -154,7 +154,7 @@ def test_walked_leaves_no_descriptor_open_after_a_refusal(tmp_path: Path) -> Non
     (tmp_path / "link").symlink_to(tmp_path)
     before = _open_descriptors()
     with (
-        pytest.raises(ValueError, match="symlinked"),
+        pytest.raises(ValueError, match="is a symlink"),
         PinnedDirectory.walked(tmp_path, ("link",)),
     ):
         pass
@@ -170,7 +170,7 @@ def test_walked_opens_no_directory_above_its_base_for_reading(tmp_path: Path) ->
     ancestor.chmod(0o300)
     try:
         with PinnedDirectory.walked(ancestor / "repo", ("sub",)) as directory:
-            directory.replace_text("x.md", "hi\n")
+            directory.replace_text("x.md", "hi\n", new_file_mode=0o644)
     finally:
         ancestor.chmod(0o700)
     assert (ancestor / "repo" / "sub" / "x.md").read_text(encoding="utf-8") == "hi\n"
@@ -183,7 +183,7 @@ def test_below_reaches_a_directory_the_user_cannot_read(tmp_path: Path) -> None:
     (tmp_path / "sub").chmod(0o300)
     try:
         with PinnedDirectory.walked(tmp_path, ("sub",)) as directory:
-            directory.replace_text("x.md", "hi\n")
+            directory.replace_text("x.md", "hi\n", new_file_mode=0o644)
     finally:
         (tmp_path / "sub").chmod(0o700)
 
@@ -206,7 +206,7 @@ def test_a_directory_made_by_a_racing_writer_is_opened_not_followed(
 
     monkeypatch.setattr("punt_vox.pinned_directory.os.mkdir", racing_mkdir)
     with (
-        pytest.raises(ValueError, match="symlinked"),
+        pytest.raises(ValueError, match="is a symlink"),
         PinnedDirectory.walked(base, ("d",)),
     ):
         pass
@@ -228,7 +228,7 @@ def test_a_directory_made_by_a_racing_writer_is_entered_when_it_is_real(
 
     monkeypatch.setattr("punt_vox.pinned_directory.os.mkdir", racing_mkdir)
     with PinnedDirectory.walked(base, ("d",)) as directory:
-        directory.replace_text("x.md", "hi\n")
+        directory.replace_text("x.md", "hi\n", new_file_mode=0o644)
     assert (base / "d" / "x.md").exists()
 
 
@@ -238,7 +238,7 @@ def test_a_new_file_is_0644_whatever_the_umask(tmp_path: Path, mask: int) -> Non
     before = os.umask(mask)
     try:
         with PinnedDirectory.opened(tmp_path) as directory:
-            directory.replace_text("new.json", "{}")
+            directory.replace_text("new.json", "{}", new_file_mode=0o644)
     finally:
         os.umask(before)
     assert stat.S_IMODE((tmp_path / "new.json").stat().st_mode) == 0o644

@@ -6,6 +6,7 @@ import contextlib
 from pathlib import Path
 from typing import Self, final
 
+from punt_vox.new_file_mode import NewFileMode
 from punt_vox.pinned_directory import PinnedDirectory
 
 __all__ = ["ToolOwnedFile"]
@@ -75,7 +76,9 @@ class ToolOwnedFile:
             ):
                 if self.is_present() and directory.read_text(self._path.name) == text:
                     return False
-            directory.replace_text(self._path.name, text)
+            directory.replace_text(
+                self._path.name, text, new_file_mode=NewFileMode.for_path(self._path)
+            )
         return True
 
     def remove(self) -> None:

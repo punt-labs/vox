@@ -111,7 +111,7 @@ def test_a_new_file_never_reads_the_umask(
 
     monkeypatch.setattr(os, "umask", counting)
     with PinnedDirectory.opened(tmp_path) as directory:
-        directory.replace_text("new.txt", "x\n")
+        directory.replace_text("new.txt", "x\n", new_file_mode=0o644)
 
     assert calls == []
 
@@ -131,7 +131,7 @@ def test_a_new_file_takes_the_umask_a_racing_thread_set(tmp_path: Path) -> None:
     try:
         with PinnedDirectory.opened(tmp_path) as directory:
             for index in range(200):
-                directory.replace_text(f"ours{index}", "x\n")
+                directory.replace_text(f"ours{index}", "x\n", new_file_mode=0o644)
     finally:
         stop.set()
         thread.join()

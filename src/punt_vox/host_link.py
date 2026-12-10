@@ -17,11 +17,11 @@ from collections import deque
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
-from punt_vox.folded_name import FoldedName
 from punt_vox.host_rule import NO_RULE, HostRule
 from punt_vox.path_containment import Containment
 from punt_vox.pinned_directory import PinnedDirectory
 from punt_vox.sibling_lock import SiblingLock
+from punt_vox.vox_owned import VoxOwned
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -143,6 +143,9 @@ class HostLink:
                     "refusing to write through it"
                 )
                 raise ValueError(msg)
+            # The path checks above may have read a directory swapped in for
+            # this one while they ran; this asks the descriptor itself.
+            VoxOwned.of(self._host, self._rule).refuse_pinned(directory, relative.name)
             yield directory, relative.name
 
     @staticmethod
@@ -160,12 +163,9 @@ class HostLink:
 
     def _refuse_destination(self, target: Path) -> None:
         """Raise ``ValueError`` if the rule does not accept *target*."""
-        rule = self._rule
-        self._refuse_inside(target, rule.directories)
-        asked = rule.asked_files() if rule.asked_files is not None else ()
-        self._refuse_files(target, (*rule.files, *asked))
-        if rule.verify is not None:
-            rule.verify(target)
+        VoxOwned.of(self._host, self._rule).refuse_path(target)
+        if self._rule.verify is not None:
+            self._rule.verify(target)
 
     def refuse_inside(
         self,
@@ -186,9 +186,7 @@ class HostLink:
                 names lies inside one of *directories* or is one of *files*.
         """
         try:
-            target = self.write_target()
-            self._refuse_inside(target, directories)
-            self._refuse_files(target, files)
+            VoxOwned(self._host, directories, files).refuse_path(self.write_target())
         except ValueError as exc:
             if not self._host.is_symlink():
                 raise
@@ -196,50 +194,6 @@ class HostLink:
                 f"{exc}; replace the link with a regular file, then run {action} again"
             )
             raise ValueError(msg) from exc
-
-    def _refuse_inside(self, target: Path, directories: tuple[Path, ...]) -> None:
-        """Raise ``ValueError`` if *target* is in one of *directories*."""
-        for directory in directories:
-            if self._lies_in(target, directory):
-                msg = (
-                    f"{self._host.name!r} links into vox's own directory "
-                    f"{str(directory)!r}; refusing to write through it"
-                )
-                raise ValueError(msg)
-
-    def _refuse_files(self, target: Path, files: tuple[Path, ...]) -> None:
-        """Raise ``ValueError`` if *target* is one of *files*."""
-        for file in files:
-            if self._is_same(target, file):
-                msg = (
-                    f"{self._host.name!r} links to {str(file)!r}, a file vox "
-                    "writes; refusing to write through it"
-                )
-                raise ValueError(msg)
-
-    @classmethod
-    def _is_same(cls, target: Path, file: Path) -> bool:
-        """Return whether *target* is *file* under any spelling or by identity."""
-        if cls._folded(target) == cls._folded(file.resolve()):
-            return True
-        return target.exists() and file.exists() and target.samefile(file)
-
-    @classmethod
-    def _lies_in(cls, target: Path, directory: Path) -> bool:
-        """Return whether *target* is inside *directory* under any spelling.
-
-        A disk that ignores case and normal form opens ``.punt-labs/VOX`` as
-        ``.punt-labs/vox``, and resolving a link keeps the link's spelling, so
-        the path is compared folded, and then by file identity.
-        """
-        if cls._folded(target).is_relative_to(cls._folded(directory.resolve())):
-            return True
-        return Containment(directory).holds(target)
-
-    @staticmethod
-    def _folded(path: Path) -> Path:
-        """Return *path* in one case and normal form, as such a disk compares it."""
-        return Path(FoldedName(str(path)).text)
 
     @property
     def _name(self) -> str:

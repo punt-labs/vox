@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING, ClassVar, Self, final
 from punt_vox.host_link import HostLink
 from punt_vox.host_rule import NO_RULE, HostRule
 from punt_vox.markdown_doc import MarkdownDoc
+from punt_vox.new_file_mode import NewFileMode
 from punt_vox.pinned_directory import PinnedDirectory
 
 if TYPE_CHECKING:
@@ -140,7 +141,11 @@ class ClaudeMdImport:
             doc = MarkdownDoc(directory.read_text(name), str(self._link.host))
             if doc.contains(self._import_line):
                 return False
-            directory.replace_text(name, doc.with_inserted(self._import_line))
+            directory.replace_text(
+                name,
+                doc.with_inserted(self._import_line),
+                new_file_mode=NewFileMode.for_path(self._link.host),
+            )
             return True
 
     def prune(self) -> bool:
@@ -153,7 +158,7 @@ class ClaudeMdImport:
         try:
             with self._link.held(create=False) as (directory, name):
                 return self._without_import(
-                    directory, name, self._import_line, str(self._link.host)
+                    directory, name, self._import_line, self._link.host
                 )
         except FileNotFoundError:
             # The host's directory, or the one its link names, is not there.
@@ -161,14 +166,14 @@ class ClaudeMdImport:
 
     @staticmethod
     def _without_import(
-        directory: PinnedDirectory, name: str, import_line: str, source: str
+        directory: PinnedDirectory, name: str, import_line: str, host: Path
     ) -> bool:
         """Rewrite *name* in *directory* without the import; say whether it changed."""
         text = directory.read_text(name)
-        new_text = MarkdownDoc(text, source).without(import_line)
+        new_text = MarkdownDoc(text, str(host)).without(import_line)
         if new_text == text:
             return False
-        directory.replace_text(name, new_text)
+        directory.replace_text(name, new_text, new_file_mode=NewFileMode.for_path(host))
         return True
 
     def _document(self) -> MarkdownDoc:
