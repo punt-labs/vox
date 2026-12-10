@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from punt_vox.host_link import HostLink
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 
 def test_a_regular_file_is_its_own_write_target(tmp_path: Path) -> None:
@@ -235,3 +240,46 @@ def test_a_dangling_link_ending_in_dot_dot_is_refused(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="refusing"):
         HostLink(host).write_target()
+
+
+def _case_insensitive(directory: Path) -> bool:
+    """Return whether *directory* sits on a disk that ignores case."""
+    (directory / "Probe").mkdir()
+    return (directory / "pROBE").exists()
+
+
+@pytest.fixture
+def unreadable(tmp_path: Path) -> Iterator[Path]:
+    """Yield a directory the user can search and write but not read (mode 0o300)."""
+    directory = tmp_path / "sub"
+    directory.mkdir()
+    directory.chmod(0o300)
+    try:
+        yield directory
+    finally:
+        directory.chmod(0o700)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads every directory")
+@pytest.mark.parametrize("target", ["AGENTS.md", "docs/AGENTS.md"])
+def test_a_dangling_link_in_a_directory_the_user_cannot_read_is_followed(
+    unreadable: Path, target: str
+) -> None:
+    host = unreadable / "CLAUDE.md"
+    host.symlink_to(target)
+
+    assert HostLink(host).write_target() == unreadable.resolve() / target
+
+
+def test_a_link_to_the_repo_spelled_in_another_case_is_contained(
+    tmp_path: Path,
+) -> None:
+    if not _case_insensitive(tmp_path):
+        pytest.skip("this disk keeps case, so REPO is another directory than repo")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "AGENTS.md").write_text("x\n", encoding="utf-8")
+    host = repo / "CLAUDE.md"
+    host.symlink_to(tmp_path / "REPO" / "AGENTS.md")
+
+    assert HostLink(host).write_target().samefile(repo / "AGENTS.md")

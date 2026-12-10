@@ -742,3 +742,25 @@ def test_git_failing_after_the_rules_are_added_leaves_info_exclude_alone(
 
     written = exclude.read_text(encoding="utf-8") if exclude.exists() else None
     assert written == existing
+
+
+@pytest.mark.subprocess
+def test_a_link_to_an_ignored_file_spelled_in_another_case_is_accepted(
+    tmp_path: Path,
+) -> None:
+    """The target is in the repository however a case-folding disk spells it."""
+    (tmp_path / "Probe").mkdir()
+    if not (tmp_path / "pROBE").exists():
+        pytest.skip("this disk keeps case, so REPO is another directory than repo")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _init_repo_with_baseline(repo)
+    (repo / "docs").mkdir()
+    (repo / "docs" / "AGENTS.md").write_text("x\n", encoding="utf-8")
+    exclude = repo / ".git" / "info" / "exclude"
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    exclude.write_text("/docs/AGENTS.md\n", encoding="utf-8")
+    host = repo / "CLAUDE.local.md"
+    host.symlink_to(tmp_path / "REPO" / "docs" / "AGENTS.md")
+
+    PersonalTargetGuard(repo).verify(host)

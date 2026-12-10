@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
 from punt_vox.folded_name import FoldedName
+from punt_vox.path_containment import Containment
 from punt_vox.pinned_directory import PinnedDirectory
 
 if TYPE_CHECKING:
@@ -37,6 +38,9 @@ class HostLink:
     # A chain longer than the kernel follows is a loop; strict resolution
     # already refused any real loop before a chain is walked.
     _MAX_HOPS: ClassVar[int] = 40
+    # ``O_PATH`` opens a directory for lookups by name without the right to read
+    # it; where the system has none, a readable directory is all that opens.
+    _SEARCH_ONLY: ClassVar[int] = getattr(os, "O_PATH", os.O_RDONLY)
 
     def __new__(cls, host: Path) -> Self:
         """Bind the host path as written, never its resolved target."""
@@ -63,7 +67,7 @@ class HostLink:
         if not self._host.is_symlink():
             return self._regular(self._host)
         target = self._resolved()
-        if not self._contains(self._host.parent, target):
+        if not Containment(self._host.parent).holds(target):
             msg = (
                 f"{self._name} links outside its directory to {str(target)!r}; "
                 "refusing to write through it"
@@ -146,35 +150,17 @@ class HostLink:
             return True
         return target.exists() and file.exists() and target.samefile(file)
 
-    @staticmethod
-    def _contains(directory: Path, target: Path) -> bool:
-        """Return whether *target* is in *directory* as the disk finds it.
-
-        Resolving keeps the spelling a link was written with, so a disk that
-        ignores case may hold ``/Repo/AGENTS.md`` inside ``/repo``. The test
-        is by file identity, never by folding names: on a disk that keeps case
-        ``/REPO`` beside ``/repo`` is another directory.
-        """
-        if target.is_relative_to(directory.resolve()):
-            return True
-        return any(
-            parent.is_dir() and parent.samefile(directory) for parent in target.parents
-        )
-
     @classmethod
     def _lies_in(cls, target: Path, directory: Path) -> bool:
         """Return whether *target* is inside *directory* under any spelling.
 
         A disk that ignores case and normal form opens ``.punt-labs/VOX`` as
         ``.punt-labs/vox``, and resolving a link keeps the link's spelling, so
-        the path is compared folded, and every existing parent of *target* is
-        compared with *directory* by file identity.
+        the path is compared folded, and then by file identity.
         """
         if cls._folded(target).is_relative_to(cls._folded(directory.resolve())):
             return True
-        return directory.is_dir() and any(
-            parent.is_dir() and parent.samefile(directory) for parent in target.parents
-        )
+        return Containment(directory).holds(target)
 
     @staticmethod
     def _folded(path: Path) -> Path:
@@ -295,9 +281,11 @@ class HostLink:
         """Return *link*'s text exactly as stored, a trailing ``/`` included.
 
         ``Path.readlink`` normalizes the text and drops the slash, so the raw
-        call reads the entry by name inside its directory, opened once.
+        call reads the entry by name inside its directory, opened once for
+        search only: a directory the user may enter but not list holds a link
+        that is just as valid.
         """
-        directory = os.open(link.parent, os.O_RDONLY | os.O_DIRECTORY)
+        directory = os.open(link.parent, HostLink._SEARCH_ONLY | os.O_DIRECTORY)
         try:
             return os.readlink(link.name, dir_fd=directory)
         finally:

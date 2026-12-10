@@ -506,3 +506,21 @@ def test_a_target_swapped_for_an_escaping_link_under_the_lock_is_not_written(
     assert victim.read_text(encoding="utf-8") == victim_text
     assert agents.is_symlink()
     assert list(repo.glob(".*.tmp")) == []
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads every directory")
+@pytest.mark.parametrize("operation", ["register", "prune"])
+def test_a_host_in_a_directory_the_user_cannot_read_is_written(
+    tmp_path: Path, operation: str
+) -> None:
+    directory = tmp_path / "sub"
+    directory.mkdir()
+    host = directory / "CLAUDE.md"
+    host.write_text(f"# rules\n{_REPO}\n" if operation == "prune" else "# rules\n")
+    directory.chmod(0o300)
+    try:
+        assert getattr(ClaudeMdImport(host, _REPO), operation)() is True
+    finally:
+        directory.chmod(0o700)
+    expected = "# rules\n" if operation == "prune" else f"# rules\n{_REPO}\n"
+    assert host.read_text(encoding="utf-8") == expected

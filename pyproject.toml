@@ -391,6 +391,7 @@ adapters = [
     "punt_vox.output_formatter",
     "punt_vox.panel",
     "punt_vox.panel.*",
+    "punt_vox.path_containment",
     "punt_vox.paths",
     "punt_vox.pinned_directory",
     "punt_vox.playback",

@@ -13,6 +13,7 @@ import logging
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.gitignore_entry import VoxGitignore
+from punt_vox.path_containment import Containment
 from punt_vox.rooted_git import RootedGit
 from punt_vox.seed_notices import SeedNotices
 from punt_vox.tracked_paths import TrackedPaths, TrackedSpellingError
@@ -104,7 +105,8 @@ class PersonalTargetGuard:
         """Return *target*'s repo-relative paths, refusing one no rule can fix."""
         root = self._git.root
         resolved = target.resolve()
-        if not resolved.is_relative_to(root):
+        contained = Containment(root)
+        if not contained.holds(resolved):
             msg = (
                 f"refusing personal-scope write to {target}: "
                 f"resolves outside repository ({resolved})"
@@ -116,9 +118,9 @@ class PersonalTargetGuard:
         # CLAUDE.md) is caught on the resolved path.  The dict keeps the order
         # and drops the second path when the two are the same.
         candidates = dict.fromkeys(
-            path.relative_to(root)
+            contained.relative(path)
             for path in (root / target, resolved)
-            if path.is_relative_to(root)
+            if contained.holds(path)
         )
         for rel in candidates:
             if spellings := self._index.matches(self._own(rel)):

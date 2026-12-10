@@ -34,7 +34,15 @@ class PinnedDirectory:
     _fd: int
     _path: Path
 
-    _DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    # ``O_PATH`` holds a directory for lookups by name without the right to read
+    # it, so a directory the user may enter and write but not list still opens;
+    # where the system has none, a readable directory is all that opens.
+    _DIR_FLAGS = (
+        getattr(os, "O_PATH", os.O_RDONLY)
+        | os.O_DIRECTORY
+        | os.O_NOFOLLOW
+        | os.O_CLOEXEC
+    )
     # O_NONBLOCK so a FIFO planted at the name cannot hang the open; it is then
     # refused by the regular-file check.
     _READ_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
