@@ -176,8 +176,10 @@ Otherwise tell the user the album is being made, then check the `list`
 subcommand for that `album_id` until it shows a finished track and call
 `play <album_id>`. Stop checking when the row's `making` is false. If tracks
 are `not made` (an outage, a rejected key or an empty plan), report the reason
-and say `music on` again retries them. Retry with the exact same prompts and
-title as the first call: a changed variation mints a new album and pays again.
+and say `music on` again retries them. Retry with the exact same prompts, and
+pass as `title` the `album` handle the first reply returned (it can differ from
+the requested title when that was taken): only that handle resumes the album.
+A changed variation mints a new album and pays again.
 Failed tracks are never made again.
 
 `new` is not a control action. It starts no playback; it writes one track

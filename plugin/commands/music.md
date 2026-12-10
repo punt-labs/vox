@@ -12,8 +12,9 @@ separate steps:
 - **`on` makes an album.** It starts a creation of up to 12 tracks for the
   `(vibe, style)` album and returns at once. It plays nothing. Tracks are made
   three at a time by default (the `parts_at_once` setting, 3 to 5); each finished track is in the album the moment it is made.
-  A track that fails three attempts is recorded as failed and is never made
-  again.
+  A track the provider refuses (a rejected prompt) is recorded as failed and is
+  never made again. A track that fails three transient attempts (an outage) is
+  left unmade, and a later `on` for the album makes it.
 - **`play` plays an album.** Once `list` shows the album with a finished
   track, call `play <album_id>`. Playback reads the album at every pick, so a
   track finished after `play` started joins the rotation without another
@@ -103,9 +104,10 @@ Parse `$ARGUMENTS`:
    `play <album_id>`. Each row carries `making` and the count of tracks `not
    made`; stop checking when `making` is false. When tracks are not made (an
    outage, a rejected key or an empty plan), report the reason. To retry, run
-   `on` again with the exact same prompts and title as the original call (a
-   changed variation mints a new album and pays again). When
-   `list` shows every track failed or not recorded and none finished, report
+   `on` again with the exact same prompts, and pass as `title` the `album`
+   handle the first reply returned (it can differ from the requested title when
+   that was taken, and only that handle resumes the album; a changed variation
+   mints a new album and pays again). When `list` shows every track failed or not recorded and none finished, report
    what it shows.
 
 ### `stop`
