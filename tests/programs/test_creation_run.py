@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from punt_vox.voxd.programs.creation.album_ledger import AlbumLedger
 from punt_vox.voxd.programs.creation.creation_run import CreationRun
 from punt_vox.voxd.programs.creation.part_attempts import PartAttempts
+from punt_vox.voxd.wire_text import SafeText
 
 from .conftest import FakeSleeper
 from .creation_fakes import (
@@ -30,7 +31,7 @@ def _run(
     producer: Producer, request: AlbumRequest, ledger: AlbumLedger
 ) -> tuple[CreationRun, tuple[PartSpec, ...]]:
     ledger.hold(_ALL)
-    attempts = PartAttempts(producer, FakeSleeper(), request.store)
+    attempts = PartAttempts(producer, FakeSleeper(), request.store, SafeText.scrub)
     specs = tuple(request.spec_for(i) for i in _ALL)
     return CreationRun("album", attempts, ledger, 3), specs
 

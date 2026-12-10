@@ -11,6 +11,7 @@ from punt_vox.voxd.programs.creation import Creations
 from punt_vox.voxd.programs.filesystem_store import FilesystemPartStore
 from punt_vox.voxd.programs.part import PartStatus
 from punt_vox.voxd.programs.producer import ProducerBadInputError
+from punt_vox.voxd.wire_text import SafeText
 
 from .conftest import FakeSleeper
 from .creation_fakes import (
@@ -34,7 +35,9 @@ _LOCATOR = "techno-ambient-a3f1c9"
 
 def _creations(producer: Producer, parts_at_once: int = 3) -> Creations:
     settings = DaemonSettings(parts_at_once=parts_at_once)
-    return Creations(producer, FakeSleeper(), lambda: settings)
+    return Creations(
+        producer, FakeSleeper(), lambda: settings.parts_at_once, SafeText.scrub
+    )
 
 
 def _start(

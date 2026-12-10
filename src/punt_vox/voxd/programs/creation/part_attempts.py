@@ -16,9 +16,10 @@ from punt_vox.voxd.programs.producer import (
     ProducerTransientError,
 )
 from punt_vox.voxd.programs.store_errors import AlbumNotFoundError
-from punt_vox.voxd.wire_text import SafeText
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from punt_vox.voxd.programs.producer import PartSpec, Producer
     from punt_vox.voxd.programs.sleeper import Sleeper
     from punt_vox.voxd.programs.store import PartStore
@@ -51,17 +52,29 @@ class PartAttempts:
     becomes playable.
     """
 
-    __slots__ = ("_producer", "_sleeper", "_store")
+    __slots__ = ("_producer", "_scrub", "_sleeper", "_store")
     _producer: Producer
     _sleeper: Sleeper
     _store: PartStore
+    _scrub: Callable[[str], str]
 
-    def __new__(cls, producer: Producer, sleeper: Sleeper, store: PartStore) -> Self:
-        """Create the attempts for parts of the album behind ``store``."""
+    def __new__(
+        cls,
+        producer: Producer,
+        sleeper: Sleeper,
+        store: PartStore,
+        scrub: Callable[[str], str],
+    ) -> Self:
+        """Create the attempts for parts of the album behind ``store``.
+
+        ``scrub`` removes host paths from a failure's text before it is
+        recorded where clients can read it.
+        """
         self = super().__new__(cls)
         self._producer = producer
         self._sleeper = sleeper
         self._store = store
+        self._scrub = scrub
         return self
 
     async def make(self, spec: PartSpec) -> None:
@@ -95,15 +108,15 @@ class PartAttempts:
         try:
             await self._producer.produce(spec, target)
         except ProducerTransientError as exc:
-            return self._reason(exc, "transient")
+            return self._reason(self._scrub, exc, "transient")
         except ProducerBadInputError as exc:
-            self._failed(spec, self._reason(exc, "permanent"))
+            self._failed(spec, self._reason(self._scrub, exc, "permanent"))
         except Exception as exc:
             # Each part runs as its own task, so this is the task's top: an
             # unexpected error is a bug, logged with its trace and recorded as the
             # part's failure rather than lost with the task.
             logger.exception("music: unexpected error making part %d", spec.index)
-            self._failed(spec, self._reason(exc, "unexpected"))
+            self._failed(spec, self._reason(self._scrub, exc, "unexpected"))
         else:
             self._finished(spec, target.name)
         return None
@@ -144,11 +157,11 @@ class PartAttempts:
                 raise UnrecordedTrackError(UnrecordedTrack.of(entry, exc)) from exc
 
     @staticmethod
-    def _reason(exc: Exception, fallback: str) -> str:
+    def _reason(scrub: Callable[[str], str], exc: Exception, fallback: str) -> str:
         """Return the failure text, path-sanitized, as clients may read it.
 
-        A provider message can embed an absolute path, so it crosses
-        :class:`SafeText` before it is written where any client can read it. An
-        empty message falls back so the recorded reason is never blank.
+        A provider message can embed an absolute path, so it crosses ``scrub``
+        before it is written where any client can read it. An empty message
+        falls back so the recorded reason is never blank.
         """
-        return SafeText.of(str(exc)).text or fallback
+        return scrub(str(exc)) or fallback

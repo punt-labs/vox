@@ -39,6 +39,7 @@ from punt_vox.voxd.programs.selection import Selection
 from punt_vox.voxd.programs.selection_playback import SelectionPlayback
 from punt_vox.voxd.programs.service import ProgramService
 from punt_vox.voxd.programs.store_errors import AlbumNotFoundError
+from punt_vox.voxd.wire_text import SafeText
 
 _EPOCH = datetime(2026, 7, 8, 2, 0, 0, tzinfo=UTC)
 _FINGERPRINT = PromptFingerprint("deadbeef")
@@ -369,7 +370,9 @@ def make_service(root: Path, creations: Creations | None = None) -> ProgramServi
 def make_creations(producer: Producer) -> Creations:
     """Build a Creations registry at the default three parts at once."""
     settings = DaemonSettings()
-    return Creations(producer, FakeSleeper(), lambda: settings)
+    return Creations(
+        producer, FakeSleeper(), lambda: settings.parts_at_once, SafeText.scrub
+    )
 
 
 def seed_album(

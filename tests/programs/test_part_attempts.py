@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from punt_vox.voxd.programs.creation import ATTEMPTS, PartAttempts
 from punt_vox.voxd.programs.part import PartStatus
 from punt_vox.voxd.programs.producer import ProducerTransientError
+from punt_vox.voxd.wire_text import SafeText
 
 from .conftest import FakeSleeper
 from .creation_fakes import (
@@ -32,7 +33,9 @@ async def _make(
     tmp_path: Path, producer: ScriptedProducer, sleeper: FakeSleeper | None = None
 ) -> AlbumRequest:
     request = album_request(tmp_path)
-    attempts = PartAttempts(producer, sleeper or FakeSleeper(), request.store)
+    attempts = PartAttempts(
+        producer, sleeper or FakeSleeper(), request.store, SafeText.scrub
+    )
     await attempts.make(request.spec_for(1))
     return request
 

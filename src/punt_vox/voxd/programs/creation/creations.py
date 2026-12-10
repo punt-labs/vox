@@ -13,7 +13,6 @@ from punt_vox.voxd.programs.creation.part_attempts import PartAttempts
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.voxd.daemon_settings import DaemonSettings
     from punt_vox.voxd.programs.creation.album_request import AlbumRequest
     from punt_vox.voxd.programs.creation.unrecorded_track import UnrecordedTrack
     from punt_vox.voxd.programs.producer import Producer
@@ -36,10 +35,18 @@ class Creations:
     manifest the moment it is made, so playback sees it at its next pick.
     """
 
-    __slots__ = ("_ledgers", "_producer", "_settings", "_sleeper", "_tasks")
+    __slots__ = (
+        "_ledgers",
+        "_parts_at_once",
+        "_producer",
+        "_scrub",
+        "_sleeper",
+        "_tasks",
+    )
     _producer: Producer
     _sleeper: Sleeper
-    _settings: Callable[[], DaemonSettings]
+    _parts_at_once: Callable[[], int]
+    _scrub: Callable[[str], str]
     _tasks: set[asyncio.Task[None]]
     # Album locator -> the tracks held by its creations and those unrecorded.
     _ledgers: dict[str, AlbumLedger]
@@ -48,13 +55,20 @@ class Creations:
         cls,
         producer: Producer,
         sleeper: Sleeper,
-        settings: Callable[[], DaemonSettings],
+        parts_at_once: Callable[[], int],
+        scrub: Callable[[str], str],
     ) -> Self:
-        """Create the registry; ``settings`` is read by :meth:`parts_at_once`."""
+        """Create the registry.
+
+        ``parts_at_once`` supplies the tracks made at a time, read by
+        :meth:`parts_at_once`; ``scrub`` removes host paths from the failure
+        reasons the creations record.
+        """
         self = super().__new__(cls)
         self._producer = producer
         self._sleeper = sleeper
-        self._settings = settings
+        self._parts_at_once = parts_at_once
+        self._scrub = scrub
         self._tasks = set()
         self._ledgers = {}
         return self
@@ -69,7 +83,7 @@ class Creations:
             ValueError: If the settings file holds an invalid value.
             OSError: If the settings file cannot be read.
         """
-        return self._settings().parts_at_once
+        return self._parts_at_once()
 
     def start(
         self, locator: str, request: AlbumRequest, parts_at_once: int
@@ -90,7 +104,9 @@ class Creations:
         specs = tuple(request.spec_for(i) for i in indices)
         ledger.hold(indices)
         self._ledgers[locator] = ledger
-        attempts = PartAttempts(self._producer, self._sleeper, request.store)
+        attempts = PartAttempts(
+            self._producer, self._sleeper, request.store, self._scrub
+        )
         run = CreationRun(locator, attempts, ledger, parts_at_once)
         task = asyncio.create_task(run.run(specs))
         self._tasks.add(task)

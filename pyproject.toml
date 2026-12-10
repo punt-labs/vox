@@ -653,6 +653,8 @@ adapters = [
     "punt_vox.voxd.programs.stop_handler",
     "punt_vox.voxd.programs.transport_handler",
     "punt_vox.option_file",
+    "punt_vox.voxd.programs.handler_set",
+    "punt_vox.voxd.daemon_settings",
 ]
 application = [
     "punt_vox.cascade",
@@ -695,6 +697,11 @@ application = [
     "punt_vox.voxd.programs.playlist_music",
     "punt_vox.voxd.programs.selection_playback",
     "punt_vox.voxd.programs.service",
+    "punt_vox.voxd.programs.album_creator",
+    "punt_vox.voxd.programs.creation",
+    "punt_vox.voxd.programs.creation.creations",
+    "punt_vox.voxd.programs.creation.creation_run",
+    "punt_vox.voxd.programs.creation.part_attempts",
 ]
 domain = [
     "punt_vox._audio",
@@ -860,6 +867,14 @@ domain = [
     "punt_vox.voxd.workers",
     "punt_vox.service.listen_address",
     "punt_vox.voxd.workers.model",
+    "punt_vox.voxd.programs.creation.album_ledger",
+    "punt_vox.voxd.programs.creation.album_request",
+    "punt_vox.voxd.programs.creation.creation_start",
+    "punt_vox.voxd.programs.creation.unrecorded_track",
+    "punt_vox.voxd.programs.idle_playback",
+    "punt_vox.voxd.programs.nothing_to_play",
+    "punt_vox.voxd.programs.part_entry",
+    "punt_vox.voxd.programs.selection_shelf",
 ]
 
 [tool.pytest.ini_options]

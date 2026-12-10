@@ -148,7 +148,7 @@ class TestVibeCommand:
         gateway = FakeProgramGateway(status=stopped)
 
         command = VibeCommand(
-            SessionConfig(), gateway, tmp_path, MusicPreference("flamenco")
+            SessionConfig(), gateway, lambda: tmp_path, MusicPreference("flamenco")
         )
         result = json.loads(command.apply("relaxing", None, "manual"))
 

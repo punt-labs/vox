@@ -9,7 +9,6 @@ from punt_vox.types_programs.control import CommandOutcome
 
 if TYPE_CHECKING:
     from punt_vox.voxd.programs.album_tags import AlbumTags
-    from punt_vox.voxd.programs.manifest import AlbumManifest
 
 __all__ = ["CreationStart"]
 
@@ -38,21 +37,19 @@ class CreationStart:
 
     @classmethod
     def nothing_to_make(
-        cls, manifest: AlbumManifest, *, held: bool, lost: int = 0
+        cls, tags: AlbumTags, *, ready: int, failed: int, held: bool, lost: int = 0
     ) -> Self:
-        """Return an empty start for the album ``manifest`` describes, and why.
+        """Return an empty start for the album ``tags`` name, and why.
 
-        A track already in the manifest -- finished or failed -- is never made
-        again, so an album whose every track is recorded has nothing left; an
-        album whose missing tracks another creation holds (``held``) is already
-        underway; and ``lost`` tracks were made or failed but their outcome
-        could not be written, so they are not made again either.
+        A track already in the manifest -- ``ready`` or ``failed`` -- is never
+        made again, so an album whose every track is recorded has nothing left;
+        an album whose missing tracks another creation holds (``held``) is
+        already underway; and ``lost`` tracks were made or failed but their
+        outcome could not be written, so they are not made again either.
         """
-        album = manifest.tags.name or manifest.tags.slug()
+        album = tags.name or tags.slug()
         if held:
             return cls(album, (), f"the rest of {album} is already being made")
-        ready = len(manifest.ready_parts())
-        failed = len(manifest.parts) - ready
         unrecorded = (
             f", and {lost} whose outcome was not recorded (see music list)"
             if lost

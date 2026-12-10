@@ -96,7 +96,15 @@ class AlbumCreator:
             return CreationStart.started(album.manifest.tags, indices)
         held = album.locator in self._creations.locators()
         lost = len(self._creations.unrecorded(album.locator))
-        return CreationStart.nothing_to_make(store.manifest(), held=held, lost=lost)
+        manifest = store.manifest()
+        ready = len(manifest.ready_parts())
+        return CreationStart.nothing_to_make(
+            manifest.tags,
+            ready=ready,
+            failed=len(manifest.parts) - ready,
+            held=held,
+            lost=lost,
+        )
 
     def locators(self) -> frozenset[str]:
         """Return the albums a creation is writing into right now."""

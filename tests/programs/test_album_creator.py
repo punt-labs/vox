@@ -12,6 +12,7 @@ from punt_vox.voxd.programs.album_tags import TagQuery
 from punt_vox.voxd.programs.catalog import Catalog
 from punt_vox.voxd.programs.creation import Creations
 from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.voxd.wire_text import SafeText
 
 from .conftest import FakeSleeper, QuietProducer, make_creations
 from .creation_fakes import GatedProducer
@@ -19,7 +20,6 @@ from .creation_fakes import GatedProducer
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.voxd.daemon_settings import DaemonSettings
     from punt_vox.voxd.programs.catalog import Album
     from punt_vox.voxd.programs.manifest import AlbumManifest, ManifestDraft
     from punt_vox.voxd.programs.part import Part
@@ -37,13 +37,13 @@ def _creator(tmp_path: Path) -> tuple[AlbumCreator, Catalog, Creations]:
 
 
 def _creator_with_bad_settings(tmp_path: Path) -> tuple[AlbumCreator, Catalog]:
-    def bad_settings() -> DaemonSettings:
+    def bad_settings() -> int:
         msg = "parts_at_once must be 3 to 5, got 9"
         raise ValueError(msg)
 
     store = FilesystemProgramStore(tmp_path)
     catalog = Catalog(store.scan())
-    creations = Creations(QuietProducer(), FakeSleeper(), bad_settings)
+    creations = Creations(QuietProducer(), FakeSleeper(), bad_settings, SafeText.scrub)
     return AlbumCreator(catalog, store, creations), catalog
 
 

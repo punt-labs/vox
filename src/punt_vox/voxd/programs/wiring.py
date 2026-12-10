@@ -21,6 +21,7 @@ from punt_vox.voxd.programs.library import MusicLibrary
 from punt_vox.voxd.programs.playlist_music import PlaylistMusic
 from punt_vox.voxd.programs.service import ProgramService
 from punt_vox.voxd.programs.sleeper import RealSleeper
+from punt_vox.voxd.wire_text import SafeText
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -53,7 +54,9 @@ class ProgramSubsystem:
         store = FilesystemProgramStore(root)
         self._output_health = OutputHealth(root)
         sleeper = RealSleeper()
-        creations = Creations(producer, sleeper, settings)
+        creations = Creations(
+            producer, sleeper, lambda: settings().parts_at_once, SafeText.scrub
+        )
         self._service = ProgramService(creations, store, root, sleeper, mpv_socket)
         # The library shares the service's one catalog and store, so an authored
         # album is instantly listable/playable and a removed one vanishes.
