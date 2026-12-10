@@ -208,6 +208,11 @@ class RepoEnablement:
         punt_labs = self._repo_root / ".punt-labs"
         return (punt_labs / "vox", punt_labs / "local" / "vox")
 
+    @property
+    def _written_files(self) -> tuple[Path, ...]:
+        """Return the files outside the deposits that enable or disable rewrite."""
+        return (self._settings.path, self._repo_root / ".gitignore")
+
     @staticmethod
     def _refuse_unwritable(*markers: VoxMarker) -> None:
         """Raise ``ValueError`` unless each of *markers* can be written or removed.
@@ -308,7 +313,9 @@ class RepoEnablement:
         settings file are all checked here, before any file changes, so a
         refusal leaves the repository exactly as it was.
         """
-        self._import.ensure_contained(self._deposits, "enable")
+        self._import.ensure_contained(
+            self._deposits, "enable", files=self._written_files
+        )
         deposit = self._vendored.plan(refresh=refresh)
         self._import.refuse_unregistrable()
         self._settings.refuse_unregistrable()
@@ -322,7 +329,9 @@ class RepoEnablement:
 
         # A host link that leaves its directory is refused before any file
         # changes, settings included (TED-15).
-        self._import.ensure_contained(self._deposits, "disable")
+        self._import.ensure_contained(
+            self._deposits, "disable", files=self._written_files
+        )
         if self._scope == "local":
             # Local disable writes ``disabled`` only over a project enable.
             writing = (

@@ -83,7 +83,13 @@ class ClaudeMdImport:
         """Return the canonical ``@``-import line this instance owns."""
         return self._import_line
 
-    def ensure_contained(self, deposits: tuple[Path, ...], action: str) -> None:
+    def ensure_contained(
+        self,
+        deposits: tuple[Path, ...],
+        action: str,
+        *,
+        files: tuple[Path, ...] = (),
+    ) -> None:
         """Raise ``ValueError`` when a write to the host would land where it must not.
 
         That is outside the host's directory (TED-15), or inside one of
@@ -94,7 +100,7 @@ class ClaudeMdImport:
         every file as it was; the refusal names *action* as the command to run
         again once the link is replaced.
         """
-        self._link.refuse_inside(deposits, action)
+        self._link.refuse_inside(deposits, action, files=files)
 
     def refuse_unregistrable(self) -> None:
         """Raise ``ValueError`` when :meth:`register` would refuse; write nothing.

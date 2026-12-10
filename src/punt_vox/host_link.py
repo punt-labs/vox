@@ -64,18 +64,27 @@ class HostLink:
             raise ValueError(msg)
         return self._regular(target)
 
-    def refuse_inside(self, directories: tuple[Path, ...], action: str) -> None:
-        """Raise ``ValueError`` if the write target is unsafe or in *directories*.
+    def refuse_inside(
+        self,
+        directories: tuple[Path, ...],
+        action: str,
+        *,
+        files: tuple[Path, ...] = (),
+    ) -> None:
+        """Raise ``ValueError`` if the write target is unsafe or vox's own.
 
+        Vox's own is anything inside *directories*, or one of *files*: the
+        Markdown import written there would corrupt a file vox writes itself.
         When the host is a link, the refusal ends with the way out: replace
         the link with a regular file and run *action* again.
 
         Raises:
             ValueError: :meth:`write_target` refuses the host, or the file it
-                names lies inside one of *directories*.
+                names lies inside one of *directories* or is one of *files*.
         """
         try:
             self._refuse_inside(directories)
+            self._refuse_files(files)
         except ValueError as exc:
             if not self._host.is_symlink():
                 raise
@@ -94,6 +103,24 @@ class HostLink:
                     f"{str(directory)!r}; refusing to write through it"
                 )
                 raise ValueError(msg)
+
+    def _refuse_files(self, files: tuple[Path, ...]) -> None:
+        """Raise ``ValueError`` if the write target is one of *files*."""
+        target = self.write_target()
+        for file in files:
+            if self._is_same(target, file):
+                msg = (
+                    f"{self._host.name!r} links to {str(file)!r}, a file vox "
+                    "writes; refusing to write through it"
+                )
+                raise ValueError(msg)
+
+    @classmethod
+    def _is_same(cls, target: Path, file: Path) -> bool:
+        """Return whether *target* is *file* under any spelling or by identity."""
+        if cls._folded(target) == cls._folded(file.resolve()):
+            return True
+        return target.exists() and file.exists() and target.samefile(file)
 
     @classmethod
     def _lies_in(cls, target: Path, directory: Path) -> bool:

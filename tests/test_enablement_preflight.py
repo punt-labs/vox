@@ -230,3 +230,44 @@ def test_a_local_refresh_never_removes_a_tracked_file_under_another_case(
         enablement.enable(refresh=True)
         assert not (directory / "notes.MD").exists()
     assert tracked.read_text(encoding="utf-8") == "committed notes\n"
+
+
+_WRITTEN: tuple[tuple[EnablementScope, str], ...] = (
+    ("project", ".claude/settings.json"),
+    ("project", ".claude/Settings.JSON"),
+    ("project", ".gitignore"),
+    ("local", ".claude/settings.local.json"),
+    ("local", ".claude/SETTINGS.local.json"),
+)
+
+
+@pytest.mark.parametrize(("scope", "target"), _WRITTEN)
+@pytest.mark.parametrize("action", ["enable", "disable"])
+def test_a_host_linked_to_a_file_vox_writes_is_refused(
+    tmp_path: Path, scope: EnablementScope, target: str, action: str
+) -> None:
+    repo = _repo(tmp_path)
+    settings = (
+        repo
+        / ".claude"
+        / ("settings.json" if scope == "project" else "settings.local.json")
+    )
+    settings.parent.mkdir()
+    settings.write_text('{"permissions": {"allow": []}}\n', encoding="utf-8")
+    original = settings.read_bytes()
+    host = repo / _HOSTS[scope]
+    # Another spelling is refused on any disk: on one that ignores case it
+    # opens the settings file itself.
+    host.symlink_to(target)
+    before = tree(tmp_path)
+    enablement = RepoEnablement.for_repo(repo, scope=scope)
+
+    with pytest.raises(ValueError, match="a file vox writes") as raised:
+        if action == "enable":
+            enablement.enable()
+        else:
+            enablement.disable()
+
+    assert repr(host.name) in str(raised.value)
+    assert settings.read_bytes() == original
+    assert tree(tmp_path) == before
