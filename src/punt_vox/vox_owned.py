@@ -60,18 +60,21 @@ class VoxOwned:
             if self._is_same(target, file):
                 raise self._file_refusal(file)
 
-    def refuse_pinned(self, directory: PinnedDirectory, name: str) -> None:
+    def refuse_pinned(
+        self, directory: PinnedDirectory, name: str, *, root: tuple[int, int]
+    ) -> None:
         """Raise ``ValueError`` if entry *name* of *directory* is owned, by identity.
 
         The entry is looked up through the directory's descriptor, and the
-        directory is climbed to the root through its own ``..``; neither goes
-        through a path a swap could have changed. What vox owns is named by
-        path, which is the one lookup left.
+        directory is climbed through its own ``..`` up to *root*, the identity
+        of the pinned repository root; neither goes through a path a swap could
+        have changed. What vox owns is named by path, which is the one lookup
+        left. Raises ``ValueError`` if *root* cannot be reached by the climb.
         """
         owned = (*self._directories, *self._files)
         if not owned:
             return  # nothing to match, so no ancestor is opened for it
-        holder = directory.claimed_by(name, owned)
+        holder = directory.claimed_by(name, owned, root=root)
         if holder is None:
             return
         if holder in self._directories:

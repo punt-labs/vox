@@ -106,14 +106,21 @@ def test_a_directory_inside_a_vox_directory_is_refused(tmp_path: Path) -> None:
 
 def test_a_directory_below_an_owned_one_is_claimed_by_it(tmp_path: Path) -> None:
     (tmp_path / "a" / "b").mkdir(parents=True)
-    with PinnedDirectory.opened(tmp_path / "a" / "b", create=False) as below:
-        assert below.claimed_by("x.md", (tmp_path / "a",)) == tmp_path / "a"
+    with (
+        PinnedDirectory.opened(tmp_path / "a", create=False) as top,
+        PinnedDirectory.opened(tmp_path / "a" / "b", create=False) as below,
+    ):
+        assert below.claimed_by(
+            "x.md", (tmp_path / "a",), root=top.identity
+        ) == tmp_path / "a"
 
 
 def test_a_directory_is_claimed_by_itself(tmp_path: Path) -> None:
     (tmp_path / "a").mkdir()
     with PinnedDirectory.opened(tmp_path / "a", create=False) as same:
-        assert same.claimed_by("x.md", (tmp_path / "a",)) == tmp_path / "a"
+        assert same.claimed_by(
+            "x.md", (tmp_path / "a",), root=same.identity
+        ) == tmp_path / "a"
 
 
 def test_a_sibling_and_a_child_do_not_claim_a_directory(tmp_path: Path) -> None:
@@ -121,7 +128,7 @@ def test_a_sibling_and_a_child_do_not_claim_a_directory(tmp_path: Path) -> None:
     (tmp_path / "b").mkdir()
     owned = (tmp_path / "b", tmp_path / "a" / "child", tmp_path / "absent")
     with PinnedDirectory.opened(tmp_path / "a", create=False) as parent:
-        assert parent.claimed_by("x.md", owned) is None
+        assert parent.claimed_by("x.md", owned, root=parent.identity) is None
 
 
 def test_a_member_is_claimed_by_the_entry_not_by_what_a_link_names(
@@ -131,6 +138,9 @@ def test_a_member_is_claimed_by_the_entry_not_by_what_a_link_names(
     (tmp_path / "link.txt").symlink_to("real.txt")
     owned = (tmp_path / "real.txt",)
     with PinnedDirectory.opened(tmp_path, create=False) as directory:
-        assert directory.claimed_by("real.txt", owned) == tmp_path / "real.txt"
-        assert directory.claimed_by("link.txt", owned) is None
-        assert directory.claimed_by("absent.txt", owned) is None
+        root = directory.identity
+        assert (
+            directory.claimed_by("real.txt", owned, root=root) == tmp_path / "real.txt"
+        )
+        assert directory.claimed_by("link.txt", owned, root=root) is None
+        assert directory.claimed_by("absent.txt", owned, root=root) is None

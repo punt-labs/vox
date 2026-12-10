@@ -142,7 +142,9 @@ class HostLink:
                 raise ValueError(msg)
             # The path checks above may have read a directory swapped in for
             # this one while they ran; this asks the descriptor itself.
-            VoxOwned.of(self._host, self._rule).refuse_pinned(directory, relative.name)
+            VoxOwned.of(self._host, self._rule).refuse_pinned(
+                directory, relative.name, root=root.identity
+            )
             yield directory, relative.name
 
     @staticmethod

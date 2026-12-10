@@ -276,10 +276,34 @@ def test_discard_directory_refuses_a_symlink_and_leaves_its_target(
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root searches every directory")
-def test_a_climb_through_an_ancestor_it_cannot_search_ends_there(
+def test_a_climb_that_cannot_reach_the_pinned_root_refuses(
     tmp_path: Path,
 ) -> None:
-    """An ancestor closed to the user is not a claim, and not a failed write."""
+    """An ancestor the user cannot search, before the pinned root, is a refusal.
+
+    The directory is not below the pinned root here, so the climb must pass
+    ``outer``; ``outer`` cannot be searched, so its ancestry is unverified.
+    """
+    outer = tmp_path / "outer"
+    (outer / "repo").mkdir(parents=True)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    other = os.stat(elsewhere)
+    with PinnedDirectory.opened(outer / "repo", create=False) as directory:
+        outer.chmod(0o600)
+        try:
+            with pytest.raises(ValueError, match="cannot be verified"):
+                directory.claimed_by(
+                    "x.md", (elsewhere,), root=(other.st_dev, other.st_ino)
+                )
+        finally:
+            outer.chmod(0o700)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root searches every directory")
+def test_a_climb_stops_at_the_pinned_root_without_opening_its_parent(
+    tmp_path: Path,
+) -> None:
     outer = tmp_path / "outer"
     (outer / "repo").mkdir(parents=True)
     elsewhere = tmp_path / "elsewhere"
@@ -287,7 +311,9 @@ def test_a_climb_through_an_ancestor_it_cannot_search_ends_there(
     with PinnedDirectory.opened(outer / "repo", create=False) as directory:
         outer.chmod(0o600)
         try:
-            assert directory.claimed_by("x.md", (elsewhere,)) is None
+            assert directory.claimed_by(
+                "x.md", (elsewhere,), root=directory.identity
+            ) is None
         finally:
             outer.chmod(0o700)
 
@@ -298,9 +324,12 @@ def test_an_ancestor_reached_before_the_climb_ends_is_still_claimed(
 ) -> None:
     mid = tmp_path / "outer" / "mid"
     (mid / "repo").mkdir(parents=True)
-    with PinnedDirectory.opened(mid / "repo", create=False) as directory:
+    with (
+        PinnedDirectory.opened(mid, create=False) as pinned,
+        PinnedDirectory.opened(mid / "repo", create=False) as directory,
+    ):
         mid.chmod(0o600)
         try:
-            assert directory.claimed_by("x.md", (mid,)) == mid
+            assert directory.claimed_by("x.md", (mid,), root=pinned.identity) == mid
         finally:
             mid.chmod(0o700)

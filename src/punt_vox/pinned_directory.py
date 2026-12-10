@@ -163,17 +163,27 @@ class PinnedDirectory:
             return None
         return (st.st_dev, st.st_ino)
 
-    def claimed_by(self, name: str, owned: tuple[Path, ...]) -> Path | None:
+    def claimed_by(
+        self, name: str, owned: tuple[Path, ...], *, root: tuple[int, int]
+    ) -> Path | None:
         """Return the first of *owned* that member *name* is, or this directory lies in.
 
         Each is compared by device and inode. The member is looked up here by
         the descriptor, without following a link, and the directory is climbed
-        to the root through its own ``..``: no path a swap could have changed
-        is read, apart from the *owned* paths themselves. ``None`` when none
-        of them is claimed.
+        through its own ``..`` up to *root*, the identity of the pinned
+        repository root the write is reached from. No path a swap could have
+        changed is read, apart from the *owned* paths themselves. ``None`` when
+        none of them is claimed.
+
+        Raises:
+            ValueError: If the climb cannot reach *root*, because a directory on
+                the way cannot be searched or the filesystem root comes first.
         """
         kind = type(self)
-        lineage = {kind._member_identity(self._fd, name), *kind._ancestors(self._fd)}
+        lineage = {
+            kind._member_identity(self._fd, name),
+            *kind._ancestors(self._fd, root),
+        }
         lineage.discard(None)
         return next((path for path in owned if kind.identity_at(path) in lineage), None)
 
@@ -187,17 +197,30 @@ class PinnedDirectory:
         return (st.st_dev, st.st_ino)
 
     @classmethod
-    def _ancestors(cls, start: int) -> Generator[tuple[int, int]]:
-        """Yield directory *start*'s identity, then each parent's up to the root."""
+    def _ancestors(
+        cls, start: int, root: tuple[int, int]
+    ) -> Generator[tuple[int, int]]:
+        """Yield directory *start*'s identity, then each parent's up to *root*.
+
+        Raises:
+            ValueError: If *root* is not reached: the filesystem root comes
+                first, or a directory on the way cannot be searched.
+        """
         fd = os.dup(start)
         previous = None
         try:
             while True:
                 st = os.fstat(fd)
                 here = (st.st_dev, st.st_ino)
-                if here == previous:  # the root is its own parent
-                    return
                 yield here
+                if here == root:  # verified: the climb stops at the pinned root
+                    return
+                if here == previous:  # the filesystem root is its own parent
+                    msg = (
+                        "the write's directory is not below the pinned root; "
+                        "refusing to write"
+                    )
+                    raise ValueError(msg)
                 previous = here
                 parent = cls._parent(fd)
                 os.close(fd)
@@ -209,14 +232,18 @@ class PinnedDirectory:
     def _parent(cls, fd: int) -> int:
         """Return a descriptor for the parent of directory *fd*, left open.
 
-        A parent the user may not search cannot be entered, so the climb ends
-        at *fd*: the descriptor returned is a copy of it, which the caller
-        reads as the root. That is not a claim, and not a failed write.
+        Raises:
+            ValueError: If the parent cannot be entered, so the ancestry cannot
+                be verified up to the pinned root.
         """
         try:
             return os.open("..", cls._DIR_FLAGS, dir_fd=fd)
-        except PermissionError:
-            return os.dup(fd)
+        except PermissionError as exc:
+            msg = (
+                "a directory above the write cannot be searched, so its ancestry "
+                "cannot be verified; refusing to write"
+            )
+            raise ValueError(msg) from exc
 
     @property
     def fd(self) -> int:
@@ -359,6 +386,12 @@ class PinnedDirectory:
             # Say which it is: ENOTDIR is also what a plain file in the way gives.
             what = (
                 "a symlink; refusing to follow it"
+                if path.is_symlink()
+                else ("not a directory")
+            )
+            msg = f"{path} is {what}"
+            raise ValueError(msg) from exc
+link; refusing to follow it"
                 if path.is_symlink()
                 else ("not a directory")
             )
