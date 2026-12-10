@@ -11,6 +11,7 @@ cannot make vox rewrite a file outside it -- ``CLAUDE.md -> ../victim.txt`` or
 from __future__ import annotations
 
 import errno
+import os
 from collections import deque
 from pathlib import Path
 from typing import ClassVar, Self, final
@@ -205,7 +206,8 @@ class HostLink:
 
         Raises:
             ValueError: *target* is itself a link, already exists past a missing
-                directory, or the chain reaching it climbs with ``..``.
+                directory, the chain reaching it climbs with ``..``, or a link
+                in it names a directory (``AGENTS.md/``).
         """
         if target.is_symlink():
             raise ValueError(self._loop)
@@ -221,7 +223,44 @@ class HostLink:
                 "refusing to write through it"
             )
             raise ValueError(msg)
+        if self._needs_directory():
+            msg = (
+                f"{self._name} links to {str(target)!r} with a trailing '/', so "
+                "it must be a directory; refusing to write a file there"
+            )
+            raise ValueError(msg)
         return target
+
+    def _needs_directory(self) -> bool:
+        """Return whether a link in the host's chain names its target with ``/``.
+
+        ``Path`` drops a trailing slash, so the link text is read as a string.
+        The kernel opens ``AGENTS.md/`` only as a directory: a regular file
+        written there would leave the host as dangling as before.  A chain
+        longer than the kernel follows counts, since its end cannot be known.
+        """
+        link = self._host
+        for _ in range(self._MAX_HOPS):
+            text = self._link_text(link)
+            if text.endswith("/"):
+                return True
+            link = link.parent / text
+            if not link.is_symlink():
+                return False
+        return True
+
+    @staticmethod
+    def _link_text(link: Path) -> str:
+        """Return *link*'s text exactly as stored, a trailing ``/`` included.
+
+        ``Path.readlink`` normalizes the text and drops the slash, so the raw
+        call reads the entry by name inside its directory, opened once.
+        """
+        directory = os.open(link.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            return os.readlink(link.name, dir_fd=directory)
+        finally:
+            os.close(directory)
 
     def _climbs(self) -> bool:
         """Return whether the host's chain meets a ``..`` component anywhere.

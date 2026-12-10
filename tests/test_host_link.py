@@ -183,3 +183,13 @@ def test_a_host_that_is_a_directory_gets_no_link_advice(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match=r"not a regular file") as raised:
         HostLink(host).refuse_inside((), "disable")
     assert "replace the link" not in str(raised.value)
+
+
+def test_a_dangling_link_that_needs_a_directory_is_refused(tmp_path: Path) -> None:
+    """``AGENTS.md/`` names a directory: a file written there would not open."""
+    host = tmp_path / "CLAUDE.md"
+    host.symlink_to("AGENTS.md/")
+
+    with pytest.raises(ValueError, match="must be a directory"):
+        HostLink(host).write_target()
+    assert not (tmp_path / "AGENTS.md").exists()
