@@ -223,8 +223,12 @@ class Creations:
         if not ledger.is_empty:
             self._ledgers[locator] = ledger
 
-    def _repair(self, ledger: AlbumLedger, request: AlbumRequest) -> None:
-        """Write again each track the ledger lost; one that lands leaves the ledger."""
+    def _repair(self, ledger: AlbumLedger, request: AlbumRequest) -> bool:
+        """Write again each track the ledger lost; one that lands leaves the ledger.
+
+        Returns whether any track was recorded.
+        """
+        recorded = False
         for track in ledger.unrecorded():
             try:
                 request.store.record(track.entry)
@@ -234,17 +238,26 @@ class Creations:
                 )
             else:
                 ledger.recovered(track.index)
+                recorded = True
+        return recorded
 
     def _write(
         self, ledger: AlbumLedger, request: AlbumRequest, entries: tuple[PartEntry, ...]
-    ) -> None:
-        """Record ``entries``; one that cannot be written joins the ledger's lost."""
+    ) -> bool:
+        """Record ``entries``; one that cannot be written joins the ledger's lost.
+
+        Returns whether any entry was recorded.
+        """
+        recorded = False
         for entry in entries:
             try:
                 request.store.record(entry)
             except STORE_FAULTS as exc:
                 logger.exception("music: could not record track %d", entry.index)
                 ledger.lose(UnrecordedTrack.of(entry, self._scrub(str(exc))))
+            else:
+                recorded = True
+        return recorded
 
     def shutdown(self) -> None:
         """Cancel every creation's task: the daemon is stopping."""
