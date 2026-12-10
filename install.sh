@@ -156,6 +156,18 @@ fi
 # value is mirrored here by hand -- bump both together.
 MPV_MIN_VERSION="0.35.0"
 
+# Print why system package installs (apt/dnf/pacman via sudo, brew) must not
+# run here, or nothing when they may. VOX_NO_SYSTEM_DEPS=1 is the explicit
+# opt-out for locked-down hosts; a Linux host without sudo cannot install
+# packages at all, and a failing `sudo` there would abort a CLI-only install.
+_system_deps_skip_reason() {
+  if [ "${VOX_NO_SYSTEM_DEPS:-}" = "1" ]; then
+    printf 'VOX_NO_SYSTEM_DEPS=1'
+  elif [ "$(uname -s)" != "Darwin" ] && ! command -v sudo >/dev/null 2>&1; then
+    printf 'sudo not found'
+  fi
+}
+
 # Runs inside an `if` condition, so `set -e` is suspended: a failed package
 # manager returns non-zero to the caller instead of aborting the script.
 _install_mpv() {
@@ -216,8 +228,12 @@ _mpv_upgrade_hint() {
 }
 
 info "Checking mpv (program audio player)..."
+_mpv_skipped=0
 if command -v mpv >/dev/null 2>&1; then
   ok "mpv found"
+elif [ -n "$(_system_deps_skip_reason)" ]; then
+  warn "skipped mpv install ($(_system_deps_skip_reason)); install mpv >= $MPV_MIN_VERSION yourself -- program audio needs it, and 'vox doctor' reports it until then"
+  _mpv_skipped=1
 else
   info "Installing mpv..."
   if _install_mpv && command -v mpv >/dev/null 2>&1; then
@@ -228,9 +244,13 @@ else
 fi
 
 # Version gate -- runs for both an already-present and a just-installed mpv, so
-# neither path can pass the installer while failing `vox doctor`.
-_mpv_detected="$(_mpv_detected_version)"
-if [ -z "$_mpv_detected" ]; then
+# neither path can pass the installer while failing `vox doctor`. A skipped
+# install has no mpv to gate; the warning above names the requirement.
+_mpv_detected=""
+[ "$_mpv_skipped" -eq 1 ] || _mpv_detected="$(_mpv_detected_version)"
+if [ "$_mpv_skipped" -eq 1 ]; then
+  :
+elif [ -z "$_mpv_detected" ]; then
   fail "mpv is present but 'mpv --version' is unreadable. Verify it reports a version >= $MPV_MIN_VERSION, then re-run. mpv is required for program audio."
 elif [ "$(_mpv_version_key "$_mpv_detected")" -lt "$(_mpv_version_key "$MPV_MIN_VERSION")" ]; then
   fail "mpv $_mpv_detected is too old — program audio needs >= $MPV_MIN_VERSION. Upgrade it ($(_mpv_upgrade_hint)), then re-run. mpv is required for program audio."

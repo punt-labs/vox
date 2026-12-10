@@ -124,6 +124,7 @@ class InstallSandbox:
         no_plugin_env: str | None = None,
         mpv_version: str = "0.38.0",
         system_path: bool = True,
+        no_system_deps: str | None = None,
     ) -> InstallRun:
         """Run ``install.sh`` with ``args`` under the sandbox, return the result.
 
@@ -136,6 +137,7 @@ class InstallSandbox:
         dirs, and ``XDG_DATA_HOME`` points at an empty temp tree so the
         root-owned-``__pycache__`` cleanup (which would ``sudo``) never fires.
         ``system_path=False`` restricts command discovery to the sandbox alone.
+        ``no_system_deps`` sets ``VOX_NO_SYSTEM_DEPS`` to the given value.
         """
         if self._log.exists():
             self._log.unlink()
@@ -153,6 +155,8 @@ class InstallSandbox:
         }
         if no_plugin_env is not None:
             env["VOX_NO_PLUGIN"] = no_plugin_env
+        if no_system_deps is not None:
+            env["VOX_NO_SYSTEM_DEPS"] = no_system_deps
         proc = subprocess.run(
             ["sh", str(_INSTALL_SH), *args],
             cwd=self._work,
@@ -337,6 +341,61 @@ class TestMpvVersionGate:
         assert result.returncode == 1
         assert "unreadable" in result.stdout
         assert not result.ran("uv tool install")
+
+
+class TestSystemDepsSkipped:
+    """System package installs are skipped, not fatal, where they cannot run.
+
+    Without ``sudo`` (or with ``VOX_NO_SYSTEM_DEPS=1``) the installer must not
+    shell out to a package manager. It names what it skipped and still
+    installs the CLI and daemon, exiting 0.
+    """
+
+    @staticmethod
+    def _bare_path(root: Path) -> None:
+        """Leave only the base tools in the sandbox: no mpv, no sudo."""
+        commands = root / "bin"
+        (commands / "mpv").unlink()
+        for name in ("sh", "uname", "awk", "grep", "find", "mkdir"):
+            executable = shutil.which(name)
+            assert executable is not None
+            (commands / name).symlink_to(executable)
+
+    def test_missing_sudo_skips_mpv_and_exits_zero(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        self._bare_path(tmp_path)
+        result = sandbox.run(system_path=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "skipped mpv" in result.stdout
+        assert "sudo not found" in result.stdout
+        assert result.ran("uv tool install")
+        assert result.ran("vox daemon install")
+
+    def test_env_opt_out_skips_mpv_without_calling_sudo(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        self._bare_path(tmp_path)
+        sudo = tmp_path / "bin" / "sudo"
+        sudo.write_text(
+            '#!/bin/sh\nprintf "sudo %s\\n" "$*" >> "$VOX_TEST_LOG"\nexit 0\n',
+            encoding="utf-8",
+        )
+        sudo.chmod(0o755)
+        result = sandbox.run(system_path=False, no_system_deps="1")
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "skipped mpv" in result.stdout
+        assert "VOX_NO_SYSTEM_DEPS=1" in result.stdout
+        assert not result.ran("sudo ")
+        assert result.ran("uv tool install")
+
+    def test_opt_out_leaves_an_installed_mpv_version_gate_intact(
+        self, sandbox: InstallSandbox
+    ) -> None:
+        result = sandbox.run(mpv_version="0.30.0", no_system_deps="1")
+        assert result.returncode == 1
+        assert "too old" in result.stdout
+        assert "skipped mpv" not in result.stdout
 
 
 class TestArgumentErrors:
