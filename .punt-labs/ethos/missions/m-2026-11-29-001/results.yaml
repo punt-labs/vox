@@ -1,0 +1,65 @@
+results:
+    - mission: m-2026-11-29-001
+      round: 1
+      created_at: "2026-11-29T17:01:48Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.8
+      files_changed:
+        - path: docs/spoken-programs-design.md
+          added: 1116
+          removed: 0
+      evidence:
+        - name: 'markdownlint-cli2@0.24.0 on docs/spoken-programs-design.md: 0 issues'
+          status: pass
+        - name: 'grep of the document for banned words and migration or compat terms: no match'
+          status: pass
+        - name: 'git diff --numstat origin/main..HEAD: one file, 1116 added, 0 removed; commits 7d675a1, e715026, 23b74e3, 7ba14f3'
+          status: pass
+        - name: Reused class and module names taken from src/punt_vox/voxd/programs, types_programs, voxd/music_player, providers and the client modules as read in the worktree
+          status: pass
+      open_questions:
+        - Fourteen design forks are listed in section 13 with one recommendation each; 13.1 (new SequentialProgram source) and 13.2 (episode is one part) shape everything else and need a ruling first.
+        - Linear issue bodies were not readable from this session; the files-per-issue table is built from the issue titles in the task message and the PR/FAQ.
+        - The SDK accessor for response headers (request-id, character-cost) and the hook payload field that names a sub-agent's type were not verified against the installed SDK or Claude Code; the spike proved the HTTP headers only.
+        - The parallel Z model was not available in this worktree; sections 7.1 to 7.4 name states, transitions and invariants (Q1 to Q9, Y1 to Y6) for reconciliation.
+      prose: |
+        One design covers both formats. Ordered play is a third PlaybackSource,
+        SequentialProgram, driven by the existing ControlChannel, ProgramLoop,
+        Filler, stores and mpv player. Audiobook and podcast differ in cast size,
+        producer, provider, theme tune and authoring instructions only. The design
+        is a document; nothing in it has been executed.
+    - mission: m-2026-11-29-001
+      round: 2
+      created_at: "2026-11-29T17:22:09Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.8
+      files_changed:
+        - path: docs/spoken-programs-design.md
+          added: 1438
+          removed: 0
+      evidence:
+        - name: 'make docs in the worktree (markdownlint-cli2@0.24.0, 65 files): 0 issues'
+          status: pass
+        - name: 'make lint in the worktree: ruff check, ruff format --check (1541 files), shellcheck, plugin-surface and logging-sources all pass'
+          status: pass
+        - name: 'grep of the document for banned words and migration or compat terms: one match, the script name check-plugin-surface.sh'
+          status: pass
+        - name: 'Code claims re-read before the change: synthesis.py _run_direct_play (156-169), playback_signal.py isinstance tests (67, 94), fill_recorder.py transient (86-94), loop.py faulted and containment paths, server_music_catalog.py, fill_reconciler.py, last_played.py, control_channel.py post and _apply_one, plugin.json and check-plugin-surface.sh'
+          status: pass
+        - name: 'make check not run: the handoff gate fails in this worktree on six tests tracked as PL-1848, outside this mission''s write set'
+          status: fail
+      open_questions:
+        - Twenty forks are listed in section 13, each with one recommendation; 13.1 (end of script), 13.3 (jump while a part is being voiced) and 13.7 (new SequentialProgram source) need Jim's ruling before the model and the first issue are final.
+        - 13.3 recommends letting an in-flight request land after a jump; the model's present text abandons it. The provider call cannot be cancelled and holds the single-flight lock either way.
+        - Row R, the generation refactor, needs a new Linear issue.
+        - 'Still unverified: the SDK accessor for the request-id and character-cost headers, the hook payload field naming a sub-agent''s type, whether Claude Code loads plugin/agents/ without a manifest entry, and both character limits (10,000 and 2,000).'
+      prose: |
+        Round 2 answers every evaluator item in the design document. Part status has
+        one owner (SequentialProgram in the control writer while the album is
+        active, SpokenLibrary otherwise) and the fill task reads a frozen window and
+        only posts outcomes. Yield wraps all three speech paths. A faulted part is
+        reported to the source, which never skips it. The lifecycle uses the model's
+        state and operation names. One SpeechProducer serves both formats. The
+        design is a document; nothing in it has been executed.

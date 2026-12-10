@@ -1,0 +1,36 @@
+mission_id: m-2026-11-29-001
+status: closed
+type: design
+created_at: "2026-11-29T16:44:02Z"
+updated_at: "2026-11-29T19:39:57Z"
+closed_at: "2026-11-29T19:39:57Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: bwk
+    pinned_at: "2026-11-29T16:44:02Z"
+    hash: b106f88d6d76d24f00c3960e9b2b7a7dbc94e7ef98c1036ccd20074c9e9bf944
+inputs:
+    ticket: PL-1847
+write_set:
+    - docs/spoken-programs-design.md
+success_criteria:
+    - docs/spoken-programs-design.md is one technical design covering both audiobooks and podcasts, written as a correct-now document with no history or meta-commentary
+    - A section named Shared and Format-Specific lists every component as shared by music, audiobook and podcast, or specific to one format; each format-specific component carries a one-sentence reason the other format cannot use it
+    - The design covers on-disk data layout (parts, script, voices or cast, saved position, series and episodes), daemon RPCs, mic tool and CLI commands, generation (queue, retry, cost, one request per chapter versus stitched multi-speaker requests), and the lifecycle (ordered play, end after last part, yield to agent speech, resume, daemon restart)
+    - The design honours every ruling in DES-076 and contains no migration, backwards-compatibility, shim or version-bridge element
+    - Every existing component the design reuses is named by class or module after reading the code, and every new or split module is named with its responsibility; the document ends with a table mapping each delivery issue of the Linear project (PL-840, PL-1739 to PL-1749) to the files it creates or changes
+    - A section named Open Decisions lists each real design fork with options and one recommendation; no fork is silently decided
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: 6d953e2609daf16076dc56c7bde37aa4
+          round: 1
+          created_at: "2026-11-29T17:19:57Z"
+          author: claude
+          recommendation: continue
+context: 'Problem: vox has one built Program format (playlist, music). Podcast and audiobook are named in the Format type but not built. Jim Freeman''s direction of 2026-11-29: design both formats at the same time so they do not reinvent the same machinery. Goal: one design in which audiobook and podcast are two thin formats over one shared spoken-program mechanism, which itself reuses the existing Program model, mpv program player and stores wherever they fit. Inputs to read: DESIGN.md DES-076 (Jim''s eight rulings, binding), DES-041, DES-047, DES-051; prfaq-audio-programs.tex; docs/audio-programs.tex (Z model of the Program lifecycle); docs/mpv-program-player.md; spikes/vox-audiobook-api/README.md (which ElevenLabs endpoints work for this account); the Linear issues PL-840 and PL-1739 to PL-1749 in project ''vox: podcasts and audiobooks''. Constraints: voxd is the audio host and owns playback, generation, cache and all files on disk; clients (MCP server, CLI, hooks) are thin and carry no business logic. A spoken program yields to agent speech (DES-076). Audiobook is built before podcast, so the shared mechanism must be complete enough for audiobook alone and must not need rework when podcast arrives. No migration or compat code: where the design supersedes something, it deletes it. Python OO rules in .claude/rules/python-*.md apply to every proposed type: real classes with behaviour, no primitive-obsessed signatures, no god modules. You decide the decomposition: which modules to create, split or extract. This mission produces a design document only, no production code. A parallel mission (worker jms) is writing the Z model of the same lifecycle in docs/; state the lifecycle states, transitions and invariants precisely enough to be reconciled with it. Time box: 180 minutes, first commit within 30 minutes, one commit per logical step.'

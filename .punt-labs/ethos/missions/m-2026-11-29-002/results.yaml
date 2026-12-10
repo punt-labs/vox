@@ -1,0 +1,144 @@
+results:
+    - mission: m-2026-11-29-002
+      round: 1
+      created_at: "2026-11-29T17:01:39Z"
+      author: jms
+      verdict: pass
+      confidence: 0.85
+      files_changed:
+        - path: docs/spoken-programs.tex
+          added: 1390
+          removed: 0
+        - path: docs/audio-programs.tex
+          added: 64
+          removed: 45
+      evidence:
+        - name: 'fuzz -t docs/spoken-programs.tex: exit 0, no error lines; output is the 985-line type listing (26 operation schemas, Init, SpokenProgram)'
+          status: pass
+        - name: 'fuzz -t docs/audio-programs.tex: exit 0, no error lines; output is the 715-line type listing'
+          status: pass
+        - name: 'probcli docs/spoken-programs.tex -model_check -p DEFAULT_SETSIZE 1 -p MAX_OPERATIONS 5000 -p TIME_OUT 10000 -nodead: 143251 states, 2700443 transitions, ALL OPERATIONS COVERED, No counter example found, ALL states visited'
+          status: pass
+        - name: 'Commits on design/spoken-programs-model: 24af332 (spoken model), 944b444 (audio-programs poolSize), 6138972 (checking section)'
+          status: pass
+      open_questions:
+        - 'F1 Next at the last part: refuse (recommended) or finish the program?'
+        - 'F2 Part lands while the agent is talking: stay silent until the delay ends (recommended)?'
+        - 'F3 Saved part removed: make it impossible, only unvoiced parts after the cursor can be dropped (recommended)?'
+        - 'F4 Listener reaches a failed part: stop there as lsBlocked with the reason, no silent skip (recommended)?'
+        - 'F5 Retry cap on a spoken part: mark it failed and voice the next (recommended), unlike the playlist cap-and-hold?'
+        - 'F6 After a daemon restart: come back off at the saved place, never auto-play (recommended)?'
+        - 'F7 Audio file missing at restart: treat the part as not voiced and voice it again (recommended)?'
+        - 'F8 Part added to a finished program: no auto-play, place moves to the new part; Play on a finished program restarts at part 1 (recommended)?'
+        - 'F9 End of the last scripted chapter while the agent is still writing: finished, no more-to-come flag (recommended)?'
+        - 'F10 Redo the part the listener is in: refused while on unless it failed; allowed when off, place goes to its start (recommended)?'
+        - 'F11 Rewrite a part that is being voiced: refused until it lands, then redo (recommended)?'
+        - 'F12 Play or Resume during the delay: the command ends the delay; during actual speech it stays silent (recommended)?'
+        - F13 Same delay after a voice call ends as after agent speech (recommended)?
+        - F14 Voicing continues while paused or yielded, bounded by the look-ahead of two parts (recommended)?
+        - 'F15 Podcast part with one failed request: keep finished requests across retries, discard on permanent failure, stop and restart (recommended)?'
+        - 'F16 Spoken program and music at once: no in the first version, one source on the channel (recommended)?'
+        - 'F17 After agent speech: resume at the exact position, decide any rewind by ear (recommended)?'
+        - 'F18 Jump to a part not yet voiced: allowed, the program waits while it is voiced (recommended)?'
+        - 'Not done: the Linear issues PL-840, PL-1739, PL-1741, PL-1749 were not read (no Linear tool in this agent); the model works from the contract''s one-line summaries of them and DES-076.'
+      prose: |
+        docs/spoken-programs.tex is a new, standalone Z specification. One state
+        schema, SpokenProgram, carries every invariant. 26 operation schemas, one
+        per transition, each with preconditions, postconditions and a full frame.
+        The listener-visible state (listening, seven values) is a derived
+        component fixed by the predicate from orthogonal switches (phase,
+        userPaused, talkers, linger) and the status of the current part.
+
+        Audiobook and podcast differ by one parameter, segments (speech requests
+        per part: 1 for audiobook, more than 1 for podcast), and one operation
+        that parameter enables, GenSegmentOk.
+
+        Consistency with docs/audio-programs.tex: the spoken file repeats the
+        REASON, Format, PartStatus and ZBOOL declarations so it type-checks and
+        loads in ProB alone. In audio-programs.tex the placeholder poolSize of 6
+        is removed: poolSize is a partial function defined for playlist alone,
+        Program gains "format in dom poolSize", and RestartFromDisk and
+        SwitchProgram gain the matching precondition. That strengthens the
+        playlist model and weakens nothing. The prose that said the six modes
+        were format-general is corrected (intro, Free Types, findings 1 and 9).
+        The two files cannot be concatenated into one fuzz run, because the four
+        shared declarations appear in both.
+
+        Limits. maxParts, maxPos, maxRetry and maxSegs are model-checker bounds,
+        not product limits. ProB checked the state invariants only; the two-state
+        properties in the Key Properties section rest on reading the frames. The
+        audio-programs.tex change was type-checked, not model-checked.
+    - mission: m-2026-11-29-002
+      round: 2
+      created_at: "2026-11-29T17:50:06Z"
+      author: jms
+      verdict: pass
+      confidence: 0.8
+      files_changed:
+        - path: docs/spoken-programs.tex
+          added: 1901
+          removed: 0
+        - path: docs/audio-programs.tex
+          added: 66
+          removed: 45
+      evidence:
+        - name: 'fuzz -t docs/spoken-programs.tex: exit 0, no error lines; 1420-line type listing (SequentialProgram, Init, 35 operation schemas)'
+          status: pass
+        - name: 'fuzz -t docs/audio-programs.tex: exit 0, no error lines; 715-line type listing'
+          status: pass
+        - name: 'probcli docs/spoken-programs.tex -model_check -p DEFAULT_SETSIZE 1 -p MAX_INITIALISATIONS 20 -p MAX_OPERATIONS 5000 -p TIME_OUT 10000 -nodead -ltlformula ''G (...)'': ALL OPERATIONS COVERED; States analysed 68885; Transitions fired 1233255; No counter example found. ALL states visited.'
+          status: pass
+        - name: 'Same run, enabledness formula over e(Op) terms: LTL Formula TRUE, 68884 product states. Covers command totality and exclusivity, Resume in every on state, EndWaitElapses and AddPart in the end wait, NextFinishes, each generation outcome, GenStart, Revise or ReviseRefused for a one-part work, and the lost-audio operations.'
+          status: pass
+        - name: 'The first run of that formula returned FALSE with a 4-step trace (playlist, Play, LastPartEnds): an album in the end wait cannot take AddPart. Fixed by AlbumEnds; recorded as an open finding.'
+          status: pass
+        - name: 'All three formats explored: probcli -goal runs reach ''format = audiobook & phase = phDone & nparts = 2'', ''format = podcast & phase = phDone & nparts = 2'' and ''format = playlist & listening = lsYielded'', each from its own INITIALISATION'
+          status: pass
+        - name: 'probcli docs/audio-programs.tex -model_check -p DEFAULT_SETSIZE 2 -p MAX_OPERATIONS 5000 -p TIME_OUT 5000 -nodead: 446 states, 8735 transitions, no counter example, but model_check_incomplete at state 1; not a sound check. Accepted by the leader as a stated limit and recorded in the checking section.'
+          status: fail
+        - name: 'Commits on design/spoken-programs-model: 24af332, 944b444, 6138972, 7b8bf8f, 50e3c19'
+          status: pass
+      open_questions:
+        - 'Open for Jim, finding 1: end of script. Recommended: bounded wait; a part added inside it plays without a command; after it the program is done.'
+        - 'Open, finding 2: cursor move while a part is being voiced. Recommended: let it land and keep the audio; a jump can wait for one request.'
+        - 'Open, finding 3: after a daemon restart. Recommended: comes back off at the saved place.'
+        - 'Open, finding 4: lost audio. Recommended: voice again once; a second loss fails the part.'
+        - 'Open, finding 5: voicing while paused or yielded. Recommended: yes, inside the window.'
+        - 'Open, finding 6: play or resume during the delay ends it; the same delay follows a call.'
+        - 'Open, finding 7: play does not retry failed parts; only revise does.'
+        - 'Open, finding 8: exact word or rewind after agent speech. Recommended: exact; decide by ear.'
+        - 'Open, finding 9, MODEL DIFFERS FROM DESIGN: a music album silenced by a call reports lsYielded in the model; the design''s listening table gives playing.'
+        - 'Open, finding 10, DESIGN GAP: an album that reaches an already-failed track, or loses its last track, is blocked in the model; the design says only that a lost track is skipped.'
+        - 'Open, finding 11, MODEL DIFFERS FROM DESIGN: a restart during the end wait comes back done in the model; the design says a program that was on comes back off.'
+        - 'Open, finding 12: the end wait runs while paused or held; a part in flight when it runs out is pending again (the design''s EndWaitElapses omits this, and its invariant S4 requires it).'
+        - 'Open, finding 13, DESIGN GAP found by the model checker: a music album has no use for the end wait; the model finishes it at once with AlbumEnds.'
+        - 'Leader ruling A not followed literally: a playlist does enter lsYielded, during a voice call only, because the design keeps the call hold for every source.'
+        - 'Not machine-checked: Revise refusals for works of more than one part; two-state properties; the script operation AddPart has no refusal schema.'
+        - Linear issues PL-840, PL-1739, PL-1741, PL-1749 were not read (no Linear tool).
+      prose: |
+        Round 2 covers the evaluator's eleven items, the reconciliation rulings A
+        to G, the bounded end-of-script wait, and the ruling that a cursor move
+        does not abandon a part in flight.
+
+        The state schema is SequentialProgram (the design's SequentialState). It
+        serves audiobook, podcast and a music album played in order. Two
+        per-format functions, yields and scripted, are the only place a format
+        matters; audiobook and podcast have the same values, so they share every
+        transition. segsDone and GenSegmentOk are gone; attempts is per part and
+        the part fails on the error that would bring attempts to maxRetry
+        (product value 5, checker value 2). ReviseScript, RedoPart and DropTail
+        are replaced by Revise and ReviseRefused; no operation removes a part;
+        nparts is at least 1. atEnd, LastPartEnds and EndWaitElapses model the
+        bounded wait. Next, Prev and PlayPart frame status, so a part in flight
+        lands; the look-ahead window is a precondition of GenStart only. Lost
+        audio is three operations. The heartbeat has no number.
+
+        Kept from the first half of round 2: Resume in every on state, NextFinishes,
+        the refusal schemas, SpeechStarts writing the place, and the enabledness
+        check, which is extended to Revise, the end wait and lost audio.
+
+        Where the model does not follow the design, each case is an open finding
+        (9, 10, 11, 12, 13) and is listed in open_questions.
+
+        23 findings: 12 open, 1 settled by DES-076 ruling 6 (plus the second half
+        of finding 6), 10 settled by reconciliation with the design.

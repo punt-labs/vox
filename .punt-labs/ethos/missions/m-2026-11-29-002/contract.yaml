@@ -1,0 +1,36 @@
+mission_id: m-2026-11-29-002
+status: closed
+type: design
+created_at: "2026-11-29T16:44:24Z"
+updated_at: "2026-11-29T19:39:57Z"
+closed_at: "2026-11-29T19:39:57Z"
+leader: claude
+worker: jms
+evaluator:
+    handle: jra
+    pinned_at: "2026-11-29T16:44:24Z"
+    hash: e73d0dbb0889122c8930f6055db81deaa117ec0c6dce5085495ea44de8431780
+inputs:
+    ticket: PL-1847
+write_set:
+    - docs/spoken-programs.tex
+    - docs/audio-programs.tex
+success_criteria:
+    - 'A Z specification in docs/ models the lifecycle that audiobook and podcast programs share: play parts in order, stop after the last part, pause, resume at a saved position, yield while the agent speaks and resume afterwards, and restore after a daemon restart'
+    - The model is one state schema with its invariants in the predicate, and one operation schema per transition with preconditions, postconditions and framing; audiobook and podcast differ only by parameters or small extensions, each justified in the prose
+    - 'The model is consistent with the existing Program model in docs/audio-programs.tex: it either extends that file or imports its vocabulary, replaces the placeholder poolSize of 6 for podcast and audiobook, and does not contradict a proven invariant of the playlist format'
+    - fuzz -t exits 0 on every changed or new .tex file, and the exact command and output are recorded in the result
+    - A findings section lists every case the formalization surfaced that the informal rulings do not settle (for example skip at the last part, agent speech arriving while a part is still being generated, resume when the saved part was removed), each stated as a question with a recommended answer
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: 419b53b8000f33d460da9a51664b4f64
+          round: 1
+          created_at: "2026-11-29T17:19:55Z"
+          author: claude
+          recommendation: continue
+context: 'Problem: vox has one built Program format (playlist, music), modelled in docs/audio-programs.tex. Podcast and audiobook are named in the Format free type but only as placeholders. Jim Freeman''s direction of 2026-11-29: design both formats at the same time so they do not reinvent the same machinery. Goal: one formal model of the finite, ordered, resumable spoken program that both formats instantiate. Inputs to read: docs/audio-programs.tex; DESIGN.md DES-076 (Jim''s eight rulings, binding: a spoken program yields to agent speech; audiobook before podcast; formats differ only in form), DES-041, DES-051; prfaq-audio-programs.tex; docs/vox-notify.tex as house style; Linear issues PL-840 (play in order and stop after the last part), PL-1739 (resume where it stopped across sessions and daemon restarts), PL-1741 (pause a spoken show when the agent speaks and resume after a set delay), PL-1749 (add a part, redo one part, rewrite what is not yet voiced). Constraints: keep the specification flat, bound integer ranges and prefix free types so ProB can load it. You decide whether to extend docs/audio-programs.tex or add docs/spoken-programs.tex. A parallel mission (worker rmh) is writing the prose design in docs/spoken-programs-design.md on another branch; name states and operations plainly so the two can be reconciled. No production code. Time box: 180 minutes, first commit within 30 minutes, one commit per logical step.'
