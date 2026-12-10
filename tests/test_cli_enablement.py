@@ -48,6 +48,26 @@ def test_enable_reports_ask_rules_apart_from_allowed(
     assert "Bash(vox daemon:*)" not in prompts
 
 
+def test_enable_shows_the_bootstrap_warning_for_a_differing_guide(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _point_repo_at(monkeypatch, tmp_path)
+    runner = CliRunner()
+    runner.invoke(app, ["enable", "--scope", "project"])
+    subtree = tmp_path / ".punt-labs" / "vox"
+    (subtree / ".vendored-manifest").unlink()
+    (subtree / "CLAUDE.md").write_text("# an older guide\n", encoding="utf-8")
+
+    result = runner.invoke(app, ["enable", "--scope", "project", "--refresh"])
+
+    # The CLI's log handler writes the warning to stderr, home shortened to ~.
+    assert result.exit_code == 0
+    assert "[WARNING]" in result.output
+    assert (
+        ".punt-labs/vox/CLAUDE.md, which differs from the shipped copy" in result.output
+    )
+
+
 def test_disable_removes_marker_leaves_dir(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -78,6 +78,32 @@ def test_a_clean_enable_carries_no_warning(tmp_path: Path) -> None:
     assert "warning" not in reply
 
 
+def test_a_bootstrap_replacement_reaches_the_reply(tmp_path: Path) -> None:
+    tool = _tool(tmp_path)
+    tool.dispatch("enable", scope="project")
+    subtree = tmp_path / ".punt-labs" / "vox"
+    (subtree / ".vendored-manifest").unlink()
+    (subtree / "CLAUDE.md").write_text("# an older guide\n", encoding="utf-8")
+
+    reply = json.loads(tool.dispatch("enable", scope="project", refresh=True))
+
+    assert reply["warning"] == (
+        f"replacing {subtree / 'CLAUDE.md'}, which differs from the shipped copy"
+    )
+
+
+def test_a_collision_is_the_replys_error(tmp_path: Path) -> None:
+    subtree = tmp_path / ".punt-labs" / "vox"
+    subtree.mkdir(parents=True)
+    (subtree / ".vendored-manifest").write_text(".vendored-manifest\n", "utf-8")
+    (subtree / "CLAUDE.md").write_text("# someone else's\n", encoding="utf-8")
+
+    reply = json.loads(_tool(tmp_path).dispatch("enable", scope="project"))
+
+    assert reply["error"].startswith(f"collision: {subtree / 'CLAUDE.md'} exists")
+    assert not _marker(tmp_path).exists()
+
+
 def test_disable_action_removes_marker_and_import(tmp_path: Path) -> None:
     tool = _tool(tmp_path)
     tool.dispatch("enable", scope="project")
