@@ -28,6 +28,24 @@ from punt_vox.service.termination import Termination
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+
+# The child announces itself only once it runs the script, so ``ps`` already
+# reports its command line; read before then, macOS ``ps`` shows the bare
+# interpreter name (``(python3.13)``) for a process still in ``exec``.
+_VOXD_SCRIPT = "import time\nprint('ready', flush=True)\ntime.sleep(30)\n"
+
+
+def _running_voxd(script: Path, *, argv_path: str, cwd: Path) -> subprocess.Popen[str]:
+    """Start ``python <argv_path>`` from *cwd* and return it once it runs *script*."""
+    script.write_text(_VOXD_SCRIPT, encoding="utf-8")
+    proc = subprocess.Popen(
+        [sys.executable, argv_path], cwd=cwd, stdout=subprocess.PIPE, text=True
+    )
+    assert proc.stdout is not None
+    assert proc.stdout.readline() == "ready\n"
+    return proc
+
+
 _VOXD = ProcessIdentity(started="Tue Nov  4 15:53:01 2026", command="/bin/voxd")
 _REUSED = ProcessIdentity(started="Tue Nov  4 16:00:00 2026", command="/bin/voxd")
 _OTHER = ProcessIdentity(started="Tue Nov  4 15:53:01 2026", command="nginx")
@@ -160,9 +178,7 @@ def test_handle_terminates_a_real_process(
     the link.
     """
     monkeypatch.setenv("COLUMNS", columns)
-    voxd = tmp_path / "voxd"
-    voxd.write_text("import time; time.sleep(30)\n")
-    proc = subprocess.Popen([sys.executable, "./voxd"], cwd=tmp_path)
+    proc = _running_voxd(tmp_path / "voxd", argv_path="./voxd", cwd=tmp_path)
     try:
         handle = DaemonProcess.on_this_host(ProcessManager().identity).open(proc.pid)
         assert handle is not None
@@ -170,7 +186,7 @@ def test_handle_terminates_a_real_process(
         assert handle.exited() is True
     finally:
         proc.kill()
-        proc.wait()
+        proc.communicate()
 
 
 def test_identity_reads_a_command_line_wider_than_the_terminal(
@@ -186,8 +202,7 @@ def test_identity_reads_a_command_line_wider_than_the_terminal(
     monkeypatch.setenv("COLUMNS", "80")
     voxd = tmp_path / ("deep" * 25) / "voxd"
     voxd.parent.mkdir()
-    voxd.write_text("import time; time.sleep(30)\n")
-    proc = subprocess.Popen([sys.executable, str(voxd)])
+    proc = _running_voxd(voxd, argv_path=str(voxd), cwd=tmp_path)
     try:
         seen = ProcessManager().identity(proc.pid)
         assert seen is not None
@@ -196,7 +211,7 @@ def test_identity_reads_a_command_line_wider_than_the_terminal(
         assert ProcessManager().open_voxd(proc.pid) is not None
     finally:
         proc.kill()
-        proc.wait()
+        proc.communicate()
 
 
 def test_port_file_lives_in_the_user_run_dir() -> None:
