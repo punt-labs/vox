@@ -713,3 +713,32 @@ class TestARefusalLeavesInfoExcludeAlone:
         writer.withdraw()
 
         assert exclude.read_text(encoding="utf-8").endswith("theirs\n")
+
+
+@pytest.mark.subprocess
+@pytest.mark.parametrize("existing", [None, "*.log\n"], ids=["absent", "present"])
+def test_git_failing_after_the_rules_are_added_leaves_info_exclude_alone(
+    tmp_path: Path, existing: str | None
+) -> None:
+    """Git that cannot answer the recheck refuses with the rules taken back."""
+    repo = init_repo(tmp_path / "repo")
+    exclude = repo / ".git" / "info" / "exclude"
+    if existing is not None:
+        exclude.parent.mkdir()
+        exclude.write_text(existing, encoding="utf-8")
+    says = RootedGit.says
+
+    def fails_once_ruled(git: RootedGit, *args: str) -> bool:
+        if exclude.exists() and "CLAUDE.local.md" in exclude.read_text("utf-8"):
+            msg = "git timed out"
+            raise GitError(msg)
+        return says(git, *args)
+
+    with (
+        patch.object(RootedGit, "says", fails_once_ruled),
+        pytest.raises(GitError, match="git timed out"),
+    ):
+        PersonalTargetGuard(repo).verify(repo / "CLAUDE.local.md")
+
+    written = exclude.read_text(encoding="utf-8") if exclude.exists() else None
+    assert written == existing

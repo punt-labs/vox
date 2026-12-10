@@ -79,12 +79,18 @@ class PersonalTargetGuard:
         if not (exposed := self._exposed(targets)):
             return
         writer = self._add_local_exclude_rules(VoxGitignore.for_exclude)
-        if still := self._exposed(exposed):
+        try:
+            if still := self._exposed(exposed):
+                msg = (
+                    f"refusing personal-scope operation on {still[0]}: "
+                    "it is not gitignored"
+                )
+                raise ValueError(msg)
+        except BaseException:
+            # Whatever ends the run here -- a target that stays exposed, or a
+            # git that cannot answer -- the run refuses, so its rules go too.
             writer.withdraw()
-            msg = (
-                f"refusing personal-scope operation on {still[0]}: it is not gitignored"
-            )
-            raise ValueError(msg)
+            raise
 
     def _exposed(self, targets: tuple[Path, ...]) -> tuple[Path, ...]:
         """Return the targets no ignore rule covers, refusing one none can fix."""
