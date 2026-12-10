@@ -1,55 +1,197 @@
+# === Punt Labs canonical .gitignore ===
+# Source of truth: .bin/gitignore-canonical.template
+# Rollout:         .bin/gitignore-canonical-rollout.sh
+# Repo-specific additions belong BELOW the "# === Repo-specific ===" marker.
+# Everything above it is managed by the rollout script.
+
+# --- Secrets & local overrides ---
+.env
+.env.*
+.env*.local
+!.env.example
+.envrc.local
+.direnv
+.biff.local
+.claude/settings.local.json
+.claude/settings.local.*
+.claude/mcp.local.json
+.mcp.local.json
+# Personal tool enablement imports from here (ethos, and quarry's next release).
+CLAUDE.local.md
+*.local
+*.local.*
+.*.local
+.*.local.*
+
+# --- Punt Labs tool state ---
+# Each tool's own documentation decides what is shared.
+#
+# Committed: everything under .punt-labs/<tool>/ and .punt-labs/ethos.yaml.
+# For ethos that is identities, teams, roles, talents, check sets and the
+# mission records (contracts, results, corrections, delegation records,
+# missions.jsonl). For the other tools it is the on/off marker, the guide and
+# shared config.
+#
+# Never committed: .punt-labs/local/, the per-machine area. Ethos trace and
+# locks, quarry session captures and lux's display setting live there.
+#
+# Ethos writes private files only to .punt-labs/local/ and uses no ignore
+# rules inside .punt-labs/ethos/ (its docs/storage-layout.md and AGENTS.md),
+# so this file has none there, and the rollout removes any repo rule that
+# would hide a file ethos commits.
+.punt-labs/local/
+.punt-labs/**/*.local.*
+.punt-labs/vox/ephemeral/
+.punt-labs/vox/vox.local.md
+# Old locations, ignored until no machine has files there. Quarry 3.x wrote
+# captures to .punt-labs/quarry/captures/ (4.0.0 moved them to local/); lux
+# replaced .punt-labs/lux.md with local/lux/display.local.md.
+.punt-labs/quarry/captures/
+.punt-labs/lux.md
+
+# --- Claude Code runtime state ---
+.claude/*
+!.claude/settings.json
+!.claude/commands/
+!.claude/hooks/
+!.claude/agents/
+!.claude/rules/
+!.claude/skills/
+.claude/scheduled_tasks*
+.claude/worktrees/
+.claude/projects/
+.claude/beadle.poll.*
+*/**/.claude/
+
+# --- Lock files (except uv.lock) ---
+.*.lock
+*.punt-import.lock
+.CLAUDE.md.lock
+.CLAUDE.md.punt-import.lock
+
+# --- Scratch / temp ---
+# .tmp/ is the repo-local TMPDIR (set via .envrc). We keep the directory but
+# ignore its contents. Do NOT add a bare `*.tmp` pattern here — it would match
+# the `.tmp` directory itself, preventing git from descending, and then the
+# `!.tmp/.gitkeep` negation could not re-include the tracked marker.
+.tmp/*
+!.tmp/.gitkeep
+CLAUDE.md.tmp
+
+# --- Worktrees ---
+.worktrees/
+
+# --- OS junk ---
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+
+# --- Editors / IDEs ---
+.idea/
+.vscode/
+.cursor/
+.codex/
+.accio/
+.claude-flow/
+*.swp
+*.swo
+*~
+
+# --- Python ---
 __pycache__/
 *.py[cod]
 *$py.class
-*.egg-info/
+.venv/
+venv/
 dist/
 build/
-.eggs/
 *.egg
+*.egg-info/
+.eggs/
 .mypy_cache/
 .pyright/
-.ruff_cache/
 .pytest_cache/
+.pytest-work/
+.ruff_cache/
 .coverage
 .coverage.*
+htmlcov/
+uv.toml
+
+# --- Node / web ---
+node_modules/
+.astro/
+.vercel/
+
+# --- Go ---
+coverage.out
+*.test
+
+# --- Swift / Xcode ---
+# (Do NOT ignore *.xcodeproj / *.xcworkspace — those directories are tracked;
+# only ignore user-specific state INSIDE them.)
+xcuserdata/
+DerivedData/
+CoverageDerived/
+*.xccheckout
+*.xcresult
+*.xcscmblueprint
+*.hmap
+*.dSYM
+*.dSYM.zip
+*.ipa
+.swiftpm/
+Package.pin
+Package.resolved
+Carthage/Build/
+Carthage/Checkout
+Pods/
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/**/*.png
+fastlane/test_output
+iOSInjectionProject/
+playground.xcworkspace
+timeline.xctimeline
+
+# --- LaTeX build artifacts ---
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.run.xml
+*.synctex.gz
+*.toc
+
+# === Repo-specific ===
 coverage.xml
 coverage.json
-htmlcov/
 *.mp3
 !src/punt_vox/assets/chime_*.mp3
 !src/punt_vox/assets/samples/*.mp4
 *.wav
 *.ogg
-.venv/
-.env
 lancedb/
 .mcp.json
-.claude/*
-!.claude/settings.json
-!.claude/rules/
-*/**/.claude/
 Lux.ini
 research/
-.biff.local
 .entire/
-.vscode/
 
 # Per-repo vox ephemeral state (session config, audio)
-.punt-labs/vox/vox.local.md
-.punt-labs/vox/ephemeral/
 
 # vox call lock/control mailbox (CallLock, CallControl): runtime
 # process state (pid, transfer session ids), never committed.
 .punt-labs/vox/call/
 
 # LaTeX auxiliary files (prfaq.pdf is tracked, build artifacts are not)
-*.aux
-*.bbl
-*.bcf
-*.blg
-*.log
-*.out
-*.run.xml
 
 # Scratch/temp directory (TMPDIR set via .envrc)
 .tmp/
@@ -86,10 +228,7 @@ tools/docs/*.fuzz.json
 tools/docs/*.toc
 
 # Local uv overrides (depot find-links, etc.)
-uv.toml
-.envrc.local
 MagicMock/
-.idea/
 **/.cursor/*
 .punt-labs/quarry/
 
@@ -100,17 +239,6 @@ MagicMock/
 #   2. verbatim per-session activity logs (sessions/**/audit.jsonl) and locks —
 #      these are runtime logs (like quarry captures) that must not enter the
 #      public repo and would churn the tree on every action.
-.punt-labs/ethos/.github/
-.punt-labs/ethos/.envrc
-.punt-labs/ethos/.biff
-.punt-labs/ethos/.gitignore
-.punt-labs/ethos/.markdownlint-cli2.jsonc
-.punt-labs/ethos/.markdownlint.jsonc
-.punt-labs/ethos/.claude/
-.punt-labs/ethos/CHANGELOG.md
-.punt-labs/ethos/README.md
-.punt-labs/ethos/ethos.yaml
-.punt-labs/ethos/missions/.create.lock
 
 # Local-path counterpart: ethos writes per-session activity logs and locks
 # under .punt-labs/local/ethos/sessions/ — same runtime churn as above, ignored.
@@ -140,21 +268,17 @@ MagicMock/
 
 # Per-mission runtime lock in the durable tree. .create.lock (above) covers the
 # registry-wide lock; this covers the one ethos takes on an individual mission.
-.punt-labs/ethos/missions/*/.lock
 
 # Per-mission verbatim activity logs written into the durable tree. Same class
 # as sessions/**/audit.jsonl above — runtime churn, not a durable record.
-.punt-labs/ethos/missions/**/log-*.jsonl
 
 # Local-path root (vox-6r6o): ethos writes per-session runtime state under
 # .punt-labs/local/ (currently just ethos/, but the whole subtree is machine-
 # local churn — no vox source lives here). Specific sessions/ patterns above
 # stay for clarity; this blanket ignore keeps future ethos-local artifacts out.
-.punt-labs/local/
 
 # Ethos's flock on a vendored identity file, taken while it rewrites one.
 # Same convention as SiblingLock below, but written by ethos, not by vox.
-.punt-labs/ethos/identities/*.lock
 
 # SiblingLock (src/punt_vox/sibling_lock.py) guards a read-modify-write of a
 # host file by flocking a sibling named .<host>.punt-import.lock. It releases
@@ -162,7 +286,6 @@ MagicMock/
 # behind next to every host it has ever guarded -- CLAUDE.md, .claude/
 # settings.json, and any future host. Unanchored so it matches at any depth,
 # including worktrees under .claude/worktrees/ and pytest temp roots.
-*.punt-import.lock
 
 # Biff private configuration (not Ethos-owned)
 .punt-labs/biff/config.local.yaml
@@ -172,10 +295,10 @@ MagicMock/
 spikes/vox-bst7-el-convai/agent.json
 
 # Leftover local state from the retired beads tracker
-.beads/
 
 # Punt Labs tool-enable-disable baseline (TED-20)
-.punt-labs/**/*.local.*
-CLAUDE.local.md
-.claude/settings.local.json
 .*.punt-import.lock
+
+# vox has never tracked its ethos-generated agent files; the template re-includes
+# .claude/agents/, so keep them ignored here until that is decided.
+.claude/agents/
