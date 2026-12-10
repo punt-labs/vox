@@ -215,18 +215,26 @@ class PinnedDirectory:
                 yield here
                 if here == root:  # verified: the climb stops at the pinned root
                     return
-                if here == previous:  # the filesystem root is its own parent
-                    msg = (
-                        "the write's directory is not below the pinned root; "
-                        "refusing to write"
-                    )
-                    raise ValueError(msg)
+                cls._refuse_stalled(here, previous)
                 previous = here
                 parent = cls._parent(fd)
                 os.close(fd)
                 fd = parent
         finally:
             os.close(fd)
+
+    @staticmethod
+    def _refuse_stalled(
+        here: tuple[int, int], previous: tuple[int, int] | None
+    ) -> None:
+        """Raise ``ValueError`` when the climb stood still: the filesystem root."""
+        # The filesystem root is its own parent, so reaching it without
+        # meeting the pinned root means the write is not below that root.
+        if here == previous:
+            msg = (
+                "the write's directory is not below the pinned root; refusing to write"
+            )
+            raise ValueError(msg)
 
     @classmethod
     def _parent(cls, fd: int) -> int:
@@ -386,12 +394,6 @@ class PinnedDirectory:
             # Say which it is: ENOTDIR is also what a plain file in the way gives.
             what = (
                 "a symlink; refusing to follow it"
-                if path.is_symlink()
-                else ("not a directory")
-            )
-            msg = f"{path} is {what}"
-            raise ValueError(msg) from exc
-link; refusing to follow it"
                 if path.is_symlink()
                 else ("not a directory")
             )

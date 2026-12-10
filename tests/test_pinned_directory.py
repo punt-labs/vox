@@ -288,7 +288,7 @@ def test_a_climb_that_cannot_reach_the_pinned_root_refuses(
     (outer / "repo").mkdir(parents=True)
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
-    other = os.stat(elsewhere)
+    other = elsewhere.stat()
     with PinnedDirectory.opened(outer / "repo", create=False) as directory:
         outer.chmod(0o600)
         try:
@@ -311,9 +311,10 @@ def test_a_climb_stops_at_the_pinned_root_without_opening_its_parent(
     with PinnedDirectory.opened(outer / "repo", create=False) as directory:
         outer.chmod(0o600)
         try:
-            assert directory.claimed_by(
-                "x.md", (elsewhere,), root=directory.identity
-            ) is None
+            assert (
+                directory.claimed_by("x.md", (elsewhere,), root=directory.identity)
+                is None
+            )
         finally:
             outer.chmod(0o700)
 

@@ -110,17 +110,19 @@ def test_a_directory_below_an_owned_one_is_claimed_by_it(tmp_path: Path) -> None
         PinnedDirectory.opened(tmp_path / "a", create=False) as top,
         PinnedDirectory.opened(tmp_path / "a" / "b", create=False) as below,
     ):
-        assert below.claimed_by(
-            "x.md", (tmp_path / "a",), root=top.identity
-        ) == tmp_path / "a"
+        assert (
+            below.claimed_by("x.md", (tmp_path / "a",), root=top.identity)
+            == tmp_path / "a"
+        )
 
 
 def test_a_directory_is_claimed_by_itself(tmp_path: Path) -> None:
     (tmp_path / "a").mkdir()
     with PinnedDirectory.opened(tmp_path / "a", create=False) as same:
-        assert same.claimed_by(
-            "x.md", (tmp_path / "a",), root=same.identity
-        ) == tmp_path / "a"
+        assert (
+            same.claimed_by("x.md", (tmp_path / "a",), root=same.identity)
+            == tmp_path / "a"
+        )
 
 
 def test_a_sibling_and_a_child_do_not_claim_a_directory(tmp_path: Path) -> None:

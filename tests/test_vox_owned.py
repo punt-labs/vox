@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import pytest
@@ -48,14 +47,12 @@ def test_a_hard_link_to_an_owned_file_is_refused_by_identity(tmp_path: Path) -> 
 
 def test_a_directory_below_an_owned_one_is_refused_by_identity(tmp_path: Path) -> None:
     (tmp_path / "vox" / "inner").mkdir(parents=True)
-    top = os.stat(tmp_path)
+    top = tmp_path.stat()
     with (
         PinnedDirectory.opened(tmp_path / "vox" / "inner", create=False) as directory,
         pytest.raises(ValueError, match="vox's own directory"),
     ):
-        _owned(tmp_path).refuse_pinned(
-            directory, "x.md", root=(top.st_dev, top.st_ino)
-        )
+        _owned(tmp_path).refuse_pinned(directory, "x.md", root=(top.st_dev, top.st_ino))
 
 
 def test_an_unowned_directory_and_entry_are_accepted_by_identity(
