@@ -1,0 +1,148 @@
+results:
+    - mission: m-2026-11-29-003
+      round: 1
+      created_at: "2026-11-29T17:21:42Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: src/punt_vox/enablement_state.py
+          added: 76
+          removed: 204
+        - path: src/punt_vox/rooted_git.py
+          added: 65
+          removed: 0
+        - path: tests/test_config_seed.py
+          added: 44
+          removed: 0
+        - path: tests/test_enable_disable_standard.py
+          added: 20
+          removed: 1
+        - path: tests/test_hook_context_admission.py
+          added: 49
+          removed: 0
+        - path: tests/test_rooted_git.py
+          added: 81
+          removed: 0
+        - path: tests/test_worker_review.py
+          added: 5
+          removed: 5
+      evidence:
+        - name: 'Before, main 572eea6, pytest tests/test_config_seed.py tests/test_worker_review.py with --basetemp inside the vox checkout: 6 failed, 14 passed (the six named tests)'
+          status: pass
+        - name: 'Before, new location-independent reproductions on unfixed product code with --basetemp outside any repository: 2 failed (seed skips .gitignore for a root git rejects; guard verify() writes the enclosing repo''s info/exclude)'
+          status: pass
+        - name: 'Before, real nested repository tests on unfixed product code: passed (seed and hook admission judge a real nested repo by its own rules)'
+          status: pass
+        - name: 'After, commit a8a108c, same two files with --basetemp inside the vox checkout: 20 passed'
+          status: pass
+        - name: 'After, commit a8a108c, same two files with --basetemp outside any repository: 20 passed'
+          status: pass
+        - name: 'After, the real-git tests (-m subprocess) in the five touched test files, in-repo basetemp: 26 passed'
+          status: pass
+        - name: 'make check in the worktree: exit 0; 10974 passed; check-oo PASS (six metrics improved, none regressed); check-coupling PASS (LCOM improved, efferent_coupling relaxed 0 to 2 with justification); suppressions unchanged at 170'
+          status: pass
+      open_questions:
+        - 'Three paths outside the write set were changed and need the leader''s acceptance: pyproject.toml (the ruff S603 per-file exemption moved from enablement_state.py to rooted_git.py, following the subprocess call), the OO baseline pair, and the coupling baseline pair (efferent_coupling relaxed).'
+        - The no-repository branch of HookContextAdmission (walk up for a marker when no ancestor has .git) has no test that is independent of where pytest runs; I left it unchanged.
+      prose: |
+        Cause. Two different faults produced the six failures.
+
+        1. Product defect (three test_config_seed.py tests). PersonalTargetGuard
+           ran `git -C <root>`. The fixtures' root has an empty `.git` directory,
+           which git does not accept, so git walked upward and answered for the
+           vox checkout, which ignores `.tmp/`. The guard reported the local state
+           as already ignored and InheritedConfig.seed skipped the .gitignore rule.
+           The same climb let verify() append rules to the enclosing repository's
+           info/exclude. Fix: git calls go through RootedGit, which sets
+           GIT_CEILING_DIRECTORIES to the root's parent, so git fails at the root
+           instead of answering for another repository.
+
+        2. Fixture fault (three test_worker_review.py parameters). The test
+           patched find_repo_root to None, which sends HookContextAdmission up the
+           tree looking for a marker; it found vox's own enabled marker. A real
+           nested repository is admitted by its own marker only (new tests prove
+           it), so the product code is unchanged and the test now makes the
+           worktree its own repository root on disk with nothing patched.
+
+        No test was deleted, skipped or weakened. Commits: f7e754c, a8a108c.
+    - mission: m-2026-11-29-003
+      round: 2
+      created_at: "2026-11-29T17:47:58Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: src/punt_vox/config_seed.py
+          added: 25
+          removed: 17
+        - path: src/punt_vox/config_target.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/enablement_state.py
+          added: 84
+          removed: 207
+        - path: src/punt_vox/rooted_git.py
+          added: 95
+          removed: 0
+        - path: tests/test_config_seed.py
+          added: 70
+          removed: 0
+        - path: tests/test_dirs.py
+          added: 18
+          removed: 0
+        - path: tests/test_enable_disable_standard.py
+          added: 136
+          removed: 1
+        - path: tests/test_hook_context_admission.py
+          added: 101
+          removed: 0
+        - path: tests/test_rooted_git.py
+          added: 132
+          removed: 0
+        - path: tests/test_worker_review.py
+          added: 5
+          removed: 5
+      evidence:
+        - name: 'Round 1 follow-up, commit 3413581: test_verify_never_writes_an_enclosing_repositorys_info_exclude failed on the 572eea6 guard (2 failed: five vox rules written to the outer info/exclude) and passes on the fixed guard (2 passed)'
+          status: pass
+        - name: 'Finding 1, commit 32f4e13: test_nested_config_ignored_by_the_top_gitignore_gains_no_gitignore failed before (assert not True: packages/app/.gitignore was written) and passes after; seed now asks the checkout top'
+          status: pass
+        - name: 'Finding 2, commit aa6e463: six default-tier tests drive the no-repository marker walk with find_repo_root pinned to None and the deciding marker inside tmp_path; 10 passed in the file with both temp roots'
+          status: pass
+        - name: 'Finding 3, commit 685f0da: four tests failed before (GIT_DIR=outer/.git made RootedGit answer for outer and verify() wrote outer''s info/exclude) and pass after; the dropped list is checked against git rev-parse --local-env-vars'
+          status: pass
+        - name: 'Finding 3, commit hook: every commit after 685f0da ran the hook''s changed-module tests in this linked worktree and passed'
+          status: pass
+        - name: 'Finding 4, commit 773a8e3: test_is_ignored_follows_a_symlink_on_the_way_to_the_repository failed before (assert False) and passes after'
+          status: pass
+        - name: 'Item 5, commit 2d89d3a: the three exclude-write behaviours are kept and pinned; on the 572eea6 guard 3 failed, 1 passed; on the current guard 4 passed'
+          status: pass
+        - name: 'Six originally failing tests, head 2d89d3a: tests/test_config_seed.py tests/test_worker_review.py give 20 passed with --basetemp inside the vox checkout and 20 passed outside any repository'
+          status: pass
+        - name: 'Real-git tests (-m subprocess) in the six touched test files, head 2d89d3a: 42 passed with each temp root'
+          status: pass
+        - name: 'make check at head 2d89d3a: exit 0; 10981 passed; check-oo PASS; check-coupling PASS; suppressions unchanged at 170'
+          status: pass
+      open_questions:
+        - 'Item 6: the audit lines cannot name the commit that carries them. oo-ratchet writes git rev-parse --short HEAD when it runs, which is the parent of the commit being prepared, and has no flag to set it; 572eea6 is the branch point. I did not hand-edit the audit files.'
+        - 'A stash entry of mine is left on the shared stack: c37281364e2ef0b90d8b69f6c20cbf7e5721aedb, message rmh-pl1848-item3. Its content is applied and committed in 685f0da. Dropping a stash needs Jim''s consent, so I left it.'
+        - rooted_git.py's own OO baseline entry was re-recorded with oo-ratchet oo --rebaseline-files and a reason, because the file is new on this branch and grew when the variable list was added. The gate reports it as NEW against the merge base.
+        - The fix is proven by tests only. I did not run make install, vox daemon restart or make test-e2e.
+      prose: |
+        Round 2 addresses the evaluator's four findings and the two leader items.
+
+        1. Regression. InheritedConfig.seed took the config's base directory as
+           the guard root; below the checkout top git now failed there. seed now
+           takes the checkout top, which answers the ignore question, and writes a
+           missing rule beside the config. A root git rejects is still not answered
+           for by an enclosing repository (the round 1 tests still pass).
+        2. Lost coverage restored with tests that do not depend on location.
+        3. RootedGit drops git's repository-local variables from the child
+           environment.
+        4. is_ignored resolves the target's directory, as the root is resolved.
+        5. The exclude-write behaviour changes are kept and pinned: 0644 for a new
+           file, mode preserved for an existing one, CRLF kept byte for byte. Each
+           old behaviour was a fault of the hand-rolled writer.
+
+        Commits: f7e754c a8a108c 3413581 32f4e13 aa6e463 685f0da 773a8e3 2d89d3a.

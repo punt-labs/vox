@@ -1,0 +1,35 @@
+mission_id: m-2026-11-29-003
+status: closed
+type: implement
+created_at: "2026-11-29T17:07:18Z"
+updated_at: "2026-11-29T19:39:58Z"
+closed_at: "2026-11-29T19:39:58Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-11-29T17:07:18Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs:
+    ticket: PL-1848
+write_set:
+    - tests/
+    - src/punt_vox/
+success_criteria:
+    - 'A test first reproduces the fault on unfixed code: the six named tests fail with --basetemp inside the vox checkout; the failing output is recorded in the result'
+    - After the fix, tests/test_config_seed.py and tests/test_worker_review.py pass with --basetemp inside the vox checkout and with --basetemp outside any git repository; both outputs are recorded
+    - The fix decides by test whether InheritedConfig.seed and HookContextRelay misbehave for a real repository nested inside another repository's ignored directory; if they do, the product code is fixed, and if only the fixtures are at fault, the fixtures are made independent of any enclosing repository
+    - No test is deleted, skipped or weakened, and make check passes in the worktree
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: 1d73e8807267e62dbac9381f4e971784
+          round: 1
+          created_at: "2026-11-29T17:26:37Z"
+          author: claude
+          recommendation: continue
+context: 'Bug PL-1848. Six tests pass or fail by where pytest puts its temp directories. With the temp root inside the vox checkout (the handoff gate uses <vox checkout>/.tmp/pytest-of-<user>) they fail: tests/test_config_seed.py TestSeed test_ignores_local_state_before_copying, test_gitignores_the_copied_local_state, test_symlinked_gitignore_is_left_alone_with_a_warning; tests/test_worker_review.py test_invalid_managed_record_cannot_admit_hooks for three parameters. Reproduce: uv run pytest tests/test_config_seed.py tests/test_worker_review.py -q --basetemp=<vox checkout>/.tmp/pytest-probe gives 6 failed; the same with --basetemp=~/.cache/vox-probe gives 20 passed. Believed cause: the fake repository each test builds sits inside the real repository, so git and the repo-root lookup answer for the enclosing checkout. Find the real cause by execution; do not assume. No migration or compat code. Time box: 60 minutes, first commit within 30 minutes.'
