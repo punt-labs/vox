@@ -63,14 +63,6 @@ class HostLink:
             raise ValueError(msg)
         return self._regular(target)
 
-    def refusal(self) -> str:
-        """Return why :meth:`write_target` refuses the host, or "" when it accepts."""
-        try:
-            self.write_target()
-        except ValueError as exc:
-            return str(exc)
-        return ""
-
     @property
     def _name(self) -> str:
         """Return the host's file name, control characters escaped."""

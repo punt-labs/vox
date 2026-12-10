@@ -82,16 +82,6 @@ class VendoredSubtree:
         self._inventory = guide_file.sibling(VendoredInventory.FILE_NAME)
         return self
 
-    @property
-    def guide_path(self) -> Path:
-        """Return the deposited guide path."""
-        return self._guide.path
-
-    @property
-    def inventory_path(self) -> Path:
-        """Return the inventory path."""
-        return self._inventory.path
-
     def plan(self, *, refresh: bool) -> VendoredDeposit:
         """Return the deposit ``enable`` would make, writing nothing.
 

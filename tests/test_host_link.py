@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -48,12 +49,12 @@ def test_a_link_to_the_parent_directory_is_refused(tmp_path: Path) -> None:
     host = repo / "CLAUDE.md"
     host.symlink_to(Path("..") / "victim.txt")
 
-    refusal = HostLink(host).refusal()
-
-    assert refusal == (
+    expected = (
         f"CLAUDE.md links outside its directory to {str(victim.resolve())!r}; "
         "refusing to write through it"
     )
+    with pytest.raises(ValueError, match=re.escape(expected)):
+        HostLink(host).write_target()
 
 
 def test_a_dangling_link_that_climbs_is_refused(tmp_path: Path) -> None:
@@ -61,7 +62,8 @@ def test_a_dangling_link_that_climbs_is_refused(tmp_path: Path) -> None:
     repo.mkdir()
     host = repo / "CLAUDE.md"
     host.symlink_to(Path("missing") / ".." / "AGENTS.md")
-    assert "refusing to write through it" in HostLink(host).refusal()
+    with pytest.raises(ValueError, match="refusing to write through it"):
+        HostLink(host).write_target()
 
 
 def test_a_link_loop_is_refused(tmp_path: Path) -> None:
@@ -69,7 +71,8 @@ def test_a_link_loop_is_refused(tmp_path: Path) -> None:
     other = tmp_path / "AGENTS.md"
     host.symlink_to(other.name)
     other.symlink_to(host.name)
-    assert "symlink loop" in HostLink(host).refusal()
+    with pytest.raises(ValueError, match="symlink loop"):
+        HostLink(host).write_target()
 
 
 def test_refusal_escapes_control_characters(tmp_path: Path) -> None:
@@ -80,14 +83,11 @@ def test_refusal_escapes_control_characters(tmp_path: Path) -> None:
     host = repo / "CLAUDE.md"
     host.symlink_to(outside / "victim.txt")
 
-    refusal = HostLink(host).refusal()
+    with pytest.raises(ValueError) as raised:
+        HostLink(host).write_target()
 
-    assert "\x07" not in refusal
-    assert "out\\x07side" in refusal
-
-
-def test_an_accepted_host_has_no_refusal(tmp_path: Path) -> None:
-    assert HostLink(tmp_path / "CLAUDE.md").refusal() == ""
+    assert "\x07" not in str(raised.value)
+    assert "out\\x07side" in str(raised.value)
 
 
 def test_host_is_the_path_as_written(tmp_path: Path) -> None:
@@ -102,18 +102,19 @@ def test_a_link_to_a_directory_is_refused(tmp_path: Path, target: str) -> None:
     host = tmp_path / "CLAUDE.md"
     host.symlink_to(target)
 
-    refusal = HostLink(host).refusal()
-
-    assert refusal == (
+    expected = (
         f"CLAUDE.md resolves to {str((tmp_path / target).resolve())!r}, "
         "which is not a regular file; refusing to write through it"
     )
+    with pytest.raises(ValueError, match=re.escape(expected)):
+        HostLink(host).write_target()
 
 
 def test_a_host_that_is_a_directory_is_refused(tmp_path: Path) -> None:
     host = tmp_path / "CLAUDE.md"
     host.mkdir()
-    assert "not a regular file" in HostLink(host).refusal()
+    with pytest.raises(ValueError, match="not a regular file"):
+        HostLink(host).write_target()
 
 
 @pytest.mark.parametrize(
@@ -127,10 +128,12 @@ def test_a_dangling_chain_climbing_inside_a_directory_link_is_refused(
     host = tmp_path / "CLAUDE.md"
     host.symlink_to(Path("d") / "new.md")
 
-    assert HostLink(host).refusal() == (
+    expected = (
         "CLAUDE.md is a dangling link whose chain contains '..'; "
         "refusing to write through it"
     )
+    with pytest.raises(ValueError, match=re.escape(expected)):
+        HostLink(host).write_target()
 
 
 def test_a_dangling_chain_through_a_plain_directory_link_is_accepted(
