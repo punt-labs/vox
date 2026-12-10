@@ -33,10 +33,11 @@ class VoxGitignore:
     be committed; both take the same rules under the same discipline.
     """
 
-    __slots__ = ("_file", "_lock", "_rules")
+    __slots__ = ("_file", "_lock", "_root", "_rules")
 
     _file: RegularTextFile
     _lock: SiblingLock
+    _root: Path | None
     _rules: tuple[str, ...]
 
     def __new__(cls, repo: Path) -> Self:
@@ -47,6 +48,7 @@ class VoxGitignore:
         self._lock = SiblingLock(
             host, lock_path=repo / ".punt-labs" / "local" / "vox" / "gitignore.lock"
         )
+        self._root = repo
         self._rules = _LOCAL_IGNORES
         return self
 
@@ -60,6 +62,7 @@ class VoxGitignore:
         self = super().__new__(cls)
         self._file = RegularTextFile(exclude)
         self._lock = SiblingLock(exclude)
+        self._root = None
         self._rules = _LOCAL_IGNORES
         return self
 
@@ -85,6 +88,18 @@ class VoxGitignore:
                 not UTF-8 text.
         """
         self._file.read()
+        if self._root is None:
+            return
+        lock_dir = self._lock.path.parent
+        for directory in (lock_dir, *lock_dir.parents):
+            if directory == self._root:
+                break
+            if directory.is_symlink():
+                msg = (
+                    f"{str(directory)!r} is a symlink; refusing to create the "
+                    "vox lock through it"
+                )
+                raise ValueError(msg)
 
     def ensure(self) -> bool:
         """Append missing rules. Return ``True`` if the file changed.
