@@ -123,7 +123,7 @@ def test_refresh_never_lists_or_touches_configuration(
 
 @pytest.mark.parametrize(("scope", "subtree"), _SUBTREES)
 @pytest.mark.parametrize(
-    "entry", ["vox.md", "VOX.md", "Vox.Local.md", "CALL", "di\u017fabled"]
+    "entry", ["vox.md", "VOX.md", "Vox.Local.md", "CALL", "Call", "di\u017fabled"]
 )
 def test_an_inventory_claiming_vox_state_is_refused_in_any_case(
     tmp_path: Path, scope: EnablementScope, subtree: str, entry: str
