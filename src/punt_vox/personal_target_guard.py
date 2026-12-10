@@ -10,7 +10,6 @@ must hold no tracked file and no other repository.
 from __future__ import annotations
 
 import logging
-import os
 import unicodedata
 from typing import TYPE_CHECKING, Self, final
 
@@ -30,6 +29,10 @@ logger = logging.getLogger(__name__)
 # patterns: ``app[1]`` would match a tracked ``app1``.  The option makes git
 # match each path character for character.
 _LS_FILES = ("--literal-pathspecs", "ls-files")
+
+# Where the disk ignores case, git records it here; one file then answers to
+# every spelling that differs only in case or normal form.
+_IGNORECASE = ("config", "--type=bool", "--get", "core.ignorecase")
 
 
 @final
@@ -74,16 +77,13 @@ class PersonalTargetGuard:
             )
             raise ValueError(msg)
 
-        # Check the logical path under the repo, the resolved target, and each
-        # spelling the disk holds it under, so a symlink from an ignored name to
-        # a tracked file (CLAUDE.local.md -> CLAUDE.md) is caught on the
-        # resolved path, and so is notes.MD on a disk that opens it as the
-        # tracked notes.md.  Git matches index paths by their exact spelling.
-        # The dict keeps the order and drops repeats.
-        logical = root / target
+        # Check both the logical path under the repo and the resolved target so a
+        # symlink from an ignored name to a tracked file (e.g. CLAUDE.local.md ->
+        # CLAUDE.md) is caught on the resolved path.  The dict keeps the order
+        # and drops the second path when the two are the same.
         candidates = dict.fromkeys(
             path.relative_to(root)
-            for path in (logical, resolved, *self._spellings(logical))
+            for path in (root / target, resolved)
             if path.is_relative_to(root)
         )
         for rel in candidates:
@@ -92,31 +92,8 @@ class PersonalTargetGuard:
                 raise ValueError(msg)
 
     @staticmethod
-    def _spellings(path: Path) -> tuple[Path, ...]:
-        """Return the other names in *path*'s directory that open the same file.
-
-        A disk that ignores case and normal form opens ``notes.MD`` as the
-        entry ``notes.md``; the entry's own spelling is the one git tracks.
-        Only a name equal under that folding counts, so a hard link under an
-        unrelated name is not taken for the path.
-        """
-        try:
-            found = path.lstat()
-            entries = tuple(path.parent.iterdir())
-        except OSError:
-            return ()
-        key = PersonalTargetGuard._folded(path.name)
-        return tuple(
-            entry
-            for entry in entries
-            if entry.name != path.name
-            and PersonalTargetGuard._folded(entry.name) == key
-            and os.path.samestat(entry.lstat(), found)
-        )
-
-    @staticmethod
     def _folded(name: str) -> str:
-        """Return *name* in the one case and normal form such a disk compares."""
+        """Return *name* in one case and normal form, as a folding disk compares it."""
         return unicodedata.normalize(
             "NFC", unicodedata.normalize("NFC", name).casefold()
         )
@@ -176,8 +153,38 @@ class PersonalTargetGuard:
         SeedNotices.report(notice)
 
     def _tracks(self, rel: Path) -> bool:
-        """Return whether repo-relative *rel* is in the git index."""
-        return self._git.says(*_LS_FILES, "--error-unmatch", "--", self._own(rel))
+        """Return whether repo-relative *rel* is in the git index.
+
+        Git matches index paths by their exact spelling.  Where the disk
+        ignores case, ``notes.MD`` and ``.Punt-Labs/x`` open the tracked
+        ``notes.md`` and ``.punt-labs/x``, so every component is compared
+        folded.  Git's own ``icase`` pathspec folds ASCII only; the disk folds
+        every letter and the normal form too.
+        """
+        own = self._own(rel)
+        if self._ignores_case():
+            return self._folded(own) in self._folded_index()
+        return self._git.says(*_LS_FILES, "--error-unmatch", "--", own)
+
+    def _holds_tracked(self, rel: Path) -> bool:
+        """Return whether the index holds *rel* or anything below it."""
+        own = self._own(rel)
+        if self._ignores_case():
+            key = self._folded(own)
+            return any(
+                entry == key or entry.startswith(f"{key}/")
+                for entry in self._folded_index()
+            )
+        return bool(self._git.output(*_LS_FILES, "--", own).strip())
+
+    def _ignores_case(self) -> bool:
+        """Return whether git says this repository's disk ignores case."""
+        return self._git.reply(*_IGNORECASE).strip() == "true"
+
+    def _folded_index(self) -> frozenset[str]:
+        """Return every index path, folded as :meth:`_folded` folds a name."""
+        listing = self._git.output("ls-files", "-z")
+        return frozenset(self._folded(path) for path in listing.split("\0") if path)
 
     def _own(self, rel: Path) -> str:
         """Return *rel* for a git question, refusing a path in a nested repository.
@@ -296,7 +303,7 @@ class PersonalTargetGuard:
             msg = f"refusing to purge directory outside repo: {target_dir}"
             raise ValueError(msg)
         rel = located.relative_to(self._git.root)
-        if self._git.output(*_LS_FILES, "--", self._own(rel)).strip():
+        if self._holds_tracked(rel):
             msg = (
                 f"refusing personal-scope purge of {target_dir}: "
                 f"contains git-tracked file(s)"

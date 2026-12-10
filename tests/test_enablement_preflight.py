@@ -223,7 +223,7 @@ def test_a_local_refresh_never_removes_a_tracked_file_under_another_case(
     enablement = RepoEnablement.for_repo(repo, scope="local")
 
     if folds:
-        with pytest.raises(ValueError, match=r"notes\.md is tracked in git"):
+        with pytest.raises(ValueError, match=r"(?i)notes\.md is tracked in git"):
             enablement.enable(refresh=True)
         assert tree(tmp_path) == before
     else:
@@ -270,4 +270,47 @@ def test_a_host_linked_to_a_file_vox_writes_is_refused(
 
     assert repr(host.name) in str(raised.value)
     assert settings.read_bytes() == original
+    assert tree(tmp_path) == before
+
+
+def _index_as(repo: Path, file: Path, spelled: str) -> None:
+    """Commit *file*'s bytes to the index under the path *spelled*."""
+    blob = git(repo, "hash-object", "-w", str(file)).strip()
+    git(repo, "update-index", "--add", "--cacheinfo", f"100644,{blob},{spelled}")
+    git(repo, "commit", "--quiet", "-m", f"track {spelled}")
+
+
+def test_local_disable_keeps_a_marker_tracked_under_a_parent_of_another_case(
+    tmp_path: Path,
+) -> None:
+    repo = _repo(tmp_path)
+    RepoEnablement.for_repo(repo, scope="local").enable()
+    marker = repo / ".punt-labs" / "local" / "vox" / "enabled"
+    if not _is_case_insensitive(marker.parent):
+        pytest.skip("a parent of another case is a different directory here")
+    _index_as(repo, marker, ".punt-labs/LOCAL/vox/enabled")
+    before = tree(tmp_path)
+
+    with pytest.raises(ValueError, match="is tracked in git"):
+        RepoEnablement.for_repo(repo, scope="local").disable()
+
+    assert tree(tmp_path) == before
+
+
+def test_local_disable_keeps_a_marker_renamed_by_case_and_not_staged(
+    tmp_path: Path,
+) -> None:
+    repo = _repo(tmp_path)
+    RepoEnablement.for_repo(repo, scope="local").enable()
+    marker = repo / ".punt-labs" / "local" / "vox" / "enabled"
+    if not _is_case_insensitive(marker.parent):
+        pytest.skip("a name of another case is a different file here")
+    _index_as(repo, marker, ".punt-labs/local/vox/Enabled")
+    # The index says Enabled while the disk entry is spelled enabled: a
+    # case-only rename that is not staged.
+    before = tree(tmp_path)
+
+    with pytest.raises(ValueError, match="is tracked in git"):
+        RepoEnablement.for_repo(repo, scope="local").disable()
+
     assert tree(tmp_path) == before
