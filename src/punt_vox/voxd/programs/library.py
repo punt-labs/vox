@@ -29,6 +29,7 @@ from punt_vox.voxd.programs.producer import PartSpec
 from punt_vox.voxd.programs.producer_errors import (
     ProducerBadInputError,
     ProducerTransientError,
+    ProducerUnavailableError,
 )
 
 if TYPE_CHECKING:
@@ -230,4 +231,6 @@ class MusicLibrary:
         album = self._catalog.by_id(album_id)
         if album is None:
             raise ValueError(f"no album named {album_id.value!r}")
+        return album
+ {album_id.value!r}")
         return album
