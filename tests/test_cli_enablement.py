@@ -68,6 +68,32 @@ def test_enable_shows_the_bootstrap_warning_for_a_differing_guide(
     )
 
 
+def test_plain_enable_warns_before_a_later_refresh_replaces_a_hand_written_guide(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first inventory-aware write names the differing guide (PLD-9)."""
+    _point_repo_at(monkeypatch, tmp_path)
+    runner = CliRunner()
+    guide = tmp_path / ".punt-labs" / "vox" / "CLAUDE.md"
+    guide.parent.mkdir(parents=True)
+    guide.write_text("# written by hand\n", encoding="utf-8")
+
+    plain = runner.invoke(app, ["enable", "--scope", "project"])
+
+    assert plain.exit_code == 0
+    assert "[WARNING]" in plain.output
+    assert (
+        ".punt-labs/vox/CLAUDE.md differs from the shipped copy; "
+        "`vox enable --refresh` will replace it"
+    ) in plain.output
+    assert guide.read_text(encoding="utf-8") == "# written by hand\n"
+
+    refresh = runner.invoke(app, ["enable", "--scope", "project", "--refresh"])
+
+    assert refresh.exit_code == 0
+    assert guide.read_text(encoding="utf-8") != "# written by hand\n"
+
+
 def test_disable_removes_marker_leaves_dir(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -118,3 +118,30 @@ def test_remove_deletes_symlink_without_following(tmp_path: Path) -> None:
 
 def test_remove_absent_is_a_clean_no_op(tmp_path: Path) -> None:
     ToolOwnedFile(tmp_path / "never-created", tmp_path).remove()
+
+
+def test_write_replaces_a_hard_linked_file_without_changing_the_other_name(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "vox" / "CLAUDE.md"
+    path.parent.mkdir()
+    path.write_text("old\n", encoding="utf-8")
+    other = tmp_path / "other.txt"
+    other.hardlink_to(path)
+
+    assert ToolOwnedFile(path, tmp_path).write("new\n") is True
+
+    assert path.read_text(encoding="utf-8") == "new\n"
+    assert other.read_text(encoding="utf-8") == "old\n"
+
+
+def test_write_leaves_no_temp_file(tmp_path: Path) -> None:
+    path = tmp_path / "vox" / "CLAUDE.md"
+    ToolOwnedFile(path, tmp_path).write("new\n")
+    assert [entry.name for entry in path.parent.iterdir()] == ["CLAUDE.md"]
+
+
+def test_a_new_file_gets_mode_0644(tmp_path: Path) -> None:
+    path = tmp_path / "vox" / "CLAUDE.md"
+    ToolOwnedFile(path, tmp_path).write("new\n")
+    assert path.stat().st_mode & 0o777 == 0o644

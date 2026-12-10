@@ -18,10 +18,12 @@ class VendoredInventory:
     replace and prune exactly those files (PLD-9, TED-11). It always lists
     itself. Configuration, local data and markers are never vendored.
 
-    Names are compared as the filesystem may: macOS treats ``VOX.md`` and
-    ``vox.md`` as one file, and a composed and a decomposed accent as one
-    name. Every comparison therefore uses :meth:`_key` -- NFC, casefolded,
-    NFC again -- so no spelling of vox's own state can be pruned.
+    Ownership is by exact name: on a case-sensitive disk ``claude.md`` and
+    ``CLAUDE.md`` are two files, and listing one never claims the other. The
+    refusal of vox's own state is wider, since macOS treats ``VOX.md`` and
+    ``vox.md`` as one file and a composed and a decomposed accent as one
+    name: those checks use :meth:`_key` -- NFC, casefolded, NFC again -- so no
+    spelling of vox's own state can be listed or pruned.
     """
 
     names: tuple[str, ...]
@@ -63,21 +65,25 @@ class VendoredInventory:
         return "".join(f"{name}\n" for name in self.names)
 
     def __contains__(self, name: object) -> bool:
-        """Return whether *name* is listed, in any case or normal form."""
-        return isinstance(name, str) and self._key(name) in self._keys()
+        """Return whether exactly *name* is listed."""
+        return name in self.names
+
+    def with_name(self, name: str) -> Self:
+        """Return this inventory with *name* listed as well."""
+        return type(self)(tuple(sorted({*self.names, name})))
 
     def dropped_from(self, current: VendoredInventory) -> tuple[str, ...]:
-        """Return the names this lists and *current* does not, safe to prune.
+        """Return the names this lists and *current* does not, to prune.
 
-        Never returns the inventory itself or vox's own state, whatever its
-        spelling, nor a name that only differs from a current one in case or
-        normal form -- on macOS that is the current file.
+        Never returns the inventory itself, vox's own state or a lock, whatever
+        the spelling. A name differing from a current one only in case or
+        normal form is returned: on a case-sensitive disk it is another file.
+        Where it is the same file, the caller must keep it.
         """
-        keep = current._keys() | self._protected() | {self._key(self.FILE_NAME)}
         return tuple(
             name
             for name in self.names
-            if self._key(name) not in keep and not self._is_lock(name)
+            if name not in current and not self._never_pruned(name)
         )
 
     @classmethod
@@ -110,14 +116,16 @@ class VendoredInventory:
             ),
         )
 
-    def _keys(self) -> frozenset[str]:
-        """Return the comparison key of every listed name."""
-        return frozenset(map(self._key, self.names))
-
     @classmethod
     def _protected(cls) -> frozenset[str]:
         """Return the comparison keys of the names vox never vendors."""
         return frozenset(map(cls._key, cls._NEVER_VENDORED))
+
+    @classmethod
+    def _never_pruned(cls, name: str) -> bool:
+        """Return whether *name*, in any spelling, is the inventory, state or a lock."""
+        key = cls._key(name)
+        return key in cls._protected() | {cls._key(cls.FILE_NAME)} or cls._is_lock(name)
 
     @classmethod
     def _is_lock(cls, name: str) -> bool:

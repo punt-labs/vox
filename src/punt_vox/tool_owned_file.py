@@ -2,19 +2,14 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
+import tempfile
 from pathlib import Path
 from typing import Self, final
 
 __all__ = ["ToolOwnedFile"]
 
-# ``O_NOFOLLOW`` makes the open fail (``ELOOP``) when the final path component is
-# a symlink, closing the window between the ``is_symlink`` check and the open. An
-# untrusted repo could plant ``.punt-labs/vox/enabled`` or the deposited
-# ``CLAUDE.md`` guide as a symlink to a sensitive path (``~/.ssh/id_rsa``,
-# credentials); without this the write would clobber the *link target*.
-# ``O_TRUNC`` reproduces ``write_text``'s wholesale-overwrite semantics.
-_WRITE_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW
 _NEW_FILE_MODE = 0o644
 
 
@@ -57,14 +52,16 @@ class ToolOwnedFile:
     def write(self, text: str) -> bool:
         """Write *text* wholesale, making the parent dir, refusing a symlink.
 
-        Skips the write (no truncate, no mtime change) when the existing regular
+        Skips the write (no new file, no mtime change) when the existing regular
         file already holds the exact bytes (TED-12). Returns ``True`` if the
         file was written and ``False`` when bytes were already identical.
 
-        The whole path from the trusted *base* to the leaf is checked for symlinks
-        **before** any directory is created, then the open itself carries
-        ``O_NOFOLLOW`` so a symlink planted at the leaf in the race between the
-        check and the open still fails loud instead of overwriting its target.
+        The whole path from the trusted *base* to the leaf is checked for
+        symlinks **before** any directory is created. The text then goes to a
+        temp file beside the leaf, which is renamed over it. A rename replaces
+        the name, never the file it named, so a hard link to the old file keeps
+        its bytes, and a symlink planted at the leaf after the check is itself
+        replaced rather than followed.
         """
         self.refuse_symlinks()
         encoded = text.encode("utf-8")
@@ -75,10 +72,24 @@ class ToolOwnedFile:
             except OSError:
                 pass
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(self._path, _WRITE_FLAGS, _NEW_FILE_MODE)
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(encoded)
+        self._replace(encoded)
         return True
+
+    def _replace(self, encoded: bytes) -> None:
+        """Rename a temp file holding *encoded* over the leaf; leave no temp behind."""
+        fd, name = tempfile.mkstemp(
+            dir=self._path.parent, prefix=f".{self._path.name}.", suffix=".tmp"
+        )
+        temp = Path(name)
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(encoded)
+            temp.chmod(_NEW_FILE_MODE)
+            temp.replace(self._path)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                temp.unlink(missing_ok=True)
+            raise
 
     def remove(self) -> None:
         """Delete the path; an already-absent path is a clean no-op.

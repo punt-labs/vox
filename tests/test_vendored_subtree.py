@@ -1,0 +1,225 @@
+"""Tests for :class:`punt_vox.vendored_subtree.VendoredSubtree` and its deposit.
+
+Each test plans and applies a deposit in a real directory: ``plan`` writes
+nothing, and ``apply`` writes the guide, removes what is no longer shipped, and
+writes the inventory last, listing every file it wrote.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from punt_vox.deposited_files import DepositedGuide
+from punt_vox.seed_notices import SeedNotices
+from punt_vox.vendored_subtree import VendoredSubtree
+
+_MANIFEST = ".vendored-manifest"
+_SHIPPED = ".vendored-manifest\nCLAUDE.md\n"
+
+
+def _subtree(tmp_path: Path) -> tuple[VendoredSubtree, Path]:
+    """Return the subtree of ``<tmp_path>/vox`` and that directory."""
+    directory = tmp_path / "vox"
+    directory.mkdir()
+    return DepositedGuide(directory / "CLAUDE.md", tmp_path).subtree(), directory
+
+
+def _packaged(tmp_path: Path) -> bytes:
+    """Return the bytes a deposit writes as the guide."""
+    probe = tmp_path / "probe"
+    guide = DepositedGuide(probe / "CLAUDE.md", probe)
+    guide.deposit()
+    return guide.path.read_bytes()
+
+
+def _files(directory: Path) -> dict[str, bytes]:
+    """Return every regular file in *directory* and its bytes."""
+    return {
+        path.name: path.read_bytes()
+        for path in sorted(directory.iterdir())
+        if path.is_file()
+    }
+
+
+def _is_case_insensitive(directory: Path) -> bool:
+    """Return whether *directory* is on a filesystem that ignores case."""
+    probe = directory / "Case-Probe"
+    probe.write_bytes(b"")
+    try:
+        return (directory / "case-probe").exists()
+    finally:
+        probe.unlink()
+
+
+def test_plan_writes_nothing(tmp_path: Path) -> None:
+    subtree, directory = _subtree(tmp_path)
+
+    subtree.plan(refresh=True)
+
+    assert list(directory.iterdir()) == []
+
+
+def test_a_fresh_deposit_writes_the_guide_and_the_shipped_inventory(
+    tmp_path: Path,
+) -> None:
+    subtree, directory = _subtree(tmp_path)
+
+    subtree.plan(refresh=False).apply()
+
+    assert _files(directory) == {
+        _MANIFEST: _SHIPPED.encode(),
+        "CLAUDE.md": _packaged(tmp_path),
+    }
+
+
+def test_paths_names_the_guide_the_inventory_and_each_prune(tmp_path: Path) -> None:
+    subtree, directory = _subtree(tmp_path)
+    subtree.plan(refresh=False).apply()
+    (directory / "old.md").write_text("retired\n", encoding="utf-8")
+    (directory / _MANIFEST).write_text(f"{_SHIPPED}old.md\n", encoding="utf-8")
+
+    paths = subtree.plan(refresh=True).paths
+
+    assert set(paths) == {
+        directory / "CLAUDE.md",
+        directory / _MANIFEST,
+        directory / "old.md",
+    }
+
+
+def test_plain_bootstrap_keeps_a_differing_guide_and_says_refresh_replaces_it(
+    tmp_path: Path,
+) -> None:
+    subtree, directory = _subtree(tmp_path)
+    guide = directory / "CLAUDE.md"
+    guide.write_text("# written by hand\n", encoding="utf-8")
+
+    with SeedNotices.collected() as notices:
+        subtree.plan(refresh=False).apply()
+
+    assert notices == [
+        f"{guide} differs from the shipped copy; `vox enable --refresh` will replace it"
+    ]
+    assert guide.read_text(encoding="utf-8") == "# written by hand\n"
+    assert (directory / _MANIFEST).read_text(encoding="utf-8") == _SHIPPED
+
+
+def test_refresh_bootstrap_replaces_a_differing_guide_naming_it(
+    tmp_path: Path,
+) -> None:
+    subtree, directory = _subtree(tmp_path)
+    guide = directory / "CLAUDE.md"
+    guide.write_text("# written by hand\n", encoding="utf-8")
+
+    with SeedNotices.collected() as notices:
+        subtree.plan(refresh=True).apply()
+
+    assert notices == [f"replacing {guide}, which differs from the shipped copy"]
+    assert guide.read_bytes() == _packaged(tmp_path)
+
+
+def test_a_failed_prune_keeps_the_retired_name_listed_for_the_next_refresh(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    subtree, directory = _subtree(tmp_path)
+    subtree.plan(refresh=False).apply()
+    retired = directory / "old.md"
+    retired.write_text("retired\n", encoding="utf-8")
+    listed = f"{_SHIPPED}old.md\n"
+    (directory / _MANIFEST).write_text(listed, encoding="utf-8")
+    unlink = Path.unlink
+
+    def refuse_retired(path: Path, *, missing_ok: bool = False) -> None:
+        if path == retired:
+            raise PermissionError(1, "Operation not permitted", str(path))
+        unlink(path, missing_ok=missing_ok)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "unlink", refuse_retired)
+        with pytest.raises(PermissionError):
+            subtree.plan(refresh=True).apply()
+
+    assert (directory / _MANIFEST).read_text(encoding="utf-8") == listed
+    subtree.plan(refresh=True).apply()
+    assert not retired.exists()
+    assert (directory / _MANIFEST).read_text(encoding="utf-8") == _SHIPPED
+
+
+@pytest.mark.parametrize("listed", ["", "old.md\n"])
+def test_a_restored_guide_is_listed_in_the_inventory_written_with_it(
+    tmp_path: Path, listed: str
+) -> None:
+    subtree, directory = _subtree(tmp_path)
+    (directory / _MANIFEST).write_text(f"{_MANIFEST}\n{listed}", encoding="utf-8")
+
+    subtree.plan(refresh=False).apply()
+
+    assert (directory / "CLAUDE.md").read_bytes() == _packaged(tmp_path)
+    assert (directory / _MANIFEST).read_text(encoding="utf-8") == (
+        f"{_SHIPPED}{listed}"
+    )
+    subtree.plan(refresh=False).apply()
+
+
+def test_plain_enable_leaves_an_inventory_it_has_nothing_to_add_to(
+    tmp_path: Path,
+) -> None:
+    subtree, directory = _subtree(tmp_path)
+    subtree.plan(refresh=False).apply()
+    # Unsorted, as a hand edit might leave it: plain enable must not rewrite it.
+    unsorted = "old.md\nCLAUDE.md\n.vendored-manifest\n"
+    (directory / _MANIFEST).write_text(unsorted, encoding="utf-8")
+
+    subtree.plan(refresh=False).apply()
+
+    assert (directory / _MANIFEST).read_text(encoding="utf-8") == unsorted
+
+
+@pytest.mark.parametrize("name", [_MANIFEST, "CLAUDE.md"])
+def test_a_refresh_never_writes_through_a_hard_link(tmp_path: Path, name: str) -> None:
+    subtree, directory = _subtree(tmp_path)
+    subtree.plan(refresh=False).apply()
+    (directory / "old.md").write_text("retired\n", encoding="utf-8")
+    (directory / _MANIFEST).write_text(f"{_SHIPPED}old.md\n", encoding="utf-8")
+    (directory / "CLAUDE.md").write_text("# drifted\n", encoding="utf-8")
+    other = tmp_path / "other.txt"
+    other.hardlink_to(directory / name)
+    before = other.read_bytes()
+
+    subtree.plan(refresh=True).apply()
+
+    assert other.read_bytes() == before
+    assert (directory / _MANIFEST).read_text(encoding="utf-8") == _SHIPPED
+    assert (directory / "CLAUDE.md").read_bytes() == _packaged(tmp_path)
+
+
+@pytest.mark.parametrize("refresh", [False, True])
+def test_an_inventory_listing_another_case_does_not_own_the_guide(
+    tmp_path: Path, refresh: bool
+) -> None:
+    subtree, directory = _subtree(tmp_path)
+    subtree.plan(refresh=False).apply()
+    (directory / _MANIFEST).write_text(f"{_MANIFEST}\nclaude.md\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="collision"):
+        subtree.plan(refresh=refresh)
+
+
+def test_a_dropped_case_alias_of_the_guide_is_never_removed(tmp_path: Path) -> None:
+    subtree, directory = _subtree(tmp_path)
+    subtree.plan(refresh=False).apply()
+    guide = directory / "CLAUDE.md"
+    alias = directory / "claude.md"
+    folds = _is_case_insensitive(directory)
+    if not folds:
+        alias.write_text("a separate retired file\n", encoding="utf-8")
+    (directory / _MANIFEST).write_text(f"{_SHIPPED}claude.md\n", encoding="utf-8")
+
+    subtree.plan(refresh=True).apply()
+
+    assert guide.read_bytes() == _packaged(tmp_path)
+    # On a case-insensitive disk the alias is the guide itself and is kept; on
+    # a case-sensitive one it is a separate retired file and is removed.
+    assert alias.exists() is folds

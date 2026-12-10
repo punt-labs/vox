@@ -29,14 +29,20 @@ logger = logging.getLogger(__name__)
 @final
 @dataclass(frozen=True, slots=True)
 class VendoredDeposit:
-    """One planned deposit: the guide, the inventory, and what to prune."""
+    """One planned deposit: the guide, what to prune, and the inventory to write.
+
+    ``listing`` is the inventory the deposit leaves; ``relist`` says whether it
+    must be written, so a plain ``enable`` with nothing to add leaves the file
+    untouched. ``notices`` are the warnings to give before anything changes.
+    """
 
     guide: DepositedGuide
     inventory: ToolOwnedFile
+    listing: VendoredInventory
+    relist: bool
     prune: tuple[ToolOwnedFile, ...]
-    replaced: tuple[Path, ...]
+    notices: tuple[str, ...]
     refresh: bool
-    bootstrap: bool
 
     @property
     def paths(self) -> tuple[Path, ...]:
@@ -48,20 +54,21 @@ class VendoredDeposit:
         )
 
     def apply(self) -> None:
-        """Write the guide and inventory, then remove what is no longer shipped.
+        """Write the guide, remove what is no longer shipped, then the inventory.
 
-        Rewriting identical bytes is skipped (TED-12), so a second ``enable``
-        changes nothing.
+        The inventory is written last, so a removal that fails leaves the old
+        one, still listing the file, and the next refresh removes it. Rewriting
+        identical bytes is skipped (TED-12), so a second ``enable`` changes
+        nothing.
         """
-        for path in self.replaced:
-            notice = f"replacing {path}, which differs from the shipped copy"
+        for notice in self.notices:
             logger.warning("%s", notice)
             SeedNotices.report(notice)
         self.guide.deposit(refresh=self.refresh)
-        if self.refresh or self.bootstrap:
-            self.inventory.write(VendoredInventory.shipped().text())
         for owned in self.prune:
             owned.remove()
+        if self.relist:
+            self.inventory.write(self.listing.text())
 
 
 @final
@@ -85,8 +92,10 @@ class VendoredSubtree:
     def plan(self, *, refresh: bool) -> VendoredDeposit:
         """Return the deposit ``enable`` would make, writing nothing.
 
-        With no previous inventory the shipped one stands in for it, and a
-        refresh replaces each differing file, naming it (PLD-9 bootstrap).
+        With no previous inventory the shipped one stands in for it, and each
+        differing file is named: a refresh replaces it, and a plain ``enable``
+        keeps it and says a refresh will (PLD-9 bootstrap). Every file the
+        deposit writes is listed in the inventory it writes.
 
         Raises:
             ValueError: The subtree, inventory or guide is reached through a
@@ -103,19 +112,48 @@ class VendoredSubtree:
         bootstrap = not self._inventory.is_present()
         previous = shipped if bootstrap else self._previous()
         self._refuse_collision(previous, shipped)
-        replaced = (
-            (self._guide.path,)
-            if bootstrap and refresh and self._guide.differs()
-            else ()
-        )
-        prune = self._prunable(previous.dropped_from(shipped)) if refresh else ()
+        listing = self._listing(previous, shipped, refresh=refresh)
         return VendoredDeposit(
             guide=self._guide,
             inventory=self._inventory,
-            prune=prune,
-            replaced=replaced,
+            listing=listing,
+            relist=bootstrap or refresh or listing != previous,
+            prune=self._prunable(previous, shipped) if refresh else (),
+            notices=self._notices(refresh=refresh) if bootstrap else (),
             refresh=refresh,
-            bootstrap=bootstrap,
+        )
+
+    def _listing(
+        self,
+        previous: VendoredInventory,
+        shipped: VendoredInventory,
+        *,
+        refresh: bool,
+    ) -> VendoredInventory:
+        """Return the inventory to leave: the shipped one on a refresh.
+
+        A plain ``enable`` keeps what the previous inventory listed, a retired
+        name included so the next refresh still removes it, and adds the guide
+        when it writes one the previous inventory did not list.
+        """
+        if refresh:
+            return shipped
+        if self._guide.is_present():
+            return previous
+        return previous.with_name(VendoredInventory.GUIDE_NAME)
+
+    def _notices(self, *, refresh: bool) -> tuple[str, ...]:
+        """Return the warning naming a differing guide on the first deposit."""
+        if not self._guide.differs():
+            return ()
+        path = self._guide.path
+        if refresh:
+            return (f"replacing {path}, which differs from the shipped copy",)
+        return (
+            (
+                f"{path} differs from the shipped copy; "
+                "`vox enable --refresh` will replace it"
+            ),
         )
 
     def _previous(self) -> VendoredInventory:
@@ -159,19 +197,37 @@ class VendoredSubtree:
             )
             raise ValueError(msg)
 
-    def _prunable(self, names: tuple[str, ...]) -> tuple[ToolOwnedFile, ...]:
-        """Return the regular files among *names*; refuse a symlink at any of them.
+    def _prunable(
+        self, previous: VendoredInventory, shipped: VendoredInventory
+    ) -> tuple[ToolOwnedFile, ...]:
+        """Return the regular files *previous* lists and *shipped* does not.
 
         A link at a prune path is never vox's own deposit, and on a
         case-insensitive disk it may stand for a file vox must keep, so the
         refresh stops rather than remove it. A directory is not a vendored
-        file and is left alone.
+        file and is left alone. A name that is the same file as one vox ships
+        -- ``claude.md`` on a disk that ignores case -- is kept.
 
         Raises:
             ValueError: A name is a symlink, or one sits between the repo
                 root and it.
         """
-        owned = tuple(map(self._guide_file.sibling, names))
+        owned = tuple(map(self._guide_file.sibling, previous.dropped_from(shipped)))
         for candidate in owned:
             candidate.refuse_symlinks()
-        return tuple(candidate for candidate in owned if candidate.path.is_file())
+        kept = self._existing(shipped)
+        return tuple(
+            candidate
+            for candidate in owned
+            if self._is_separate_file(candidate.path, kept)
+        )
+
+    def _existing(self, inventory: VendoredInventory) -> tuple[Path, ...]:
+        """Return the paths of the regular files *inventory* lists here."""
+        paths = (self._guide_file.sibling(name).path for name in inventory.names)
+        return tuple(path for path in paths if path.is_file())
+
+    @staticmethod
+    def _is_separate_file(path: Path, kept: tuple[Path, ...]) -> bool:
+        """Return whether *path* is a regular file and none of *kept*."""
+        return path.is_file() and not any(path.samefile(other) for other in kept)

@@ -68,9 +68,9 @@ def test_parse_refuses_a_name_that_folds_to_protected_state(entry: str) -> None:
     assert repr(entry) in str(raised.value)
 
 
-def test_dropped_from_keeps_a_shipped_name_under_another_case() -> None:
+def test_dropped_from_compares_current_names_exactly() -> None:
     previous = VendoredInventory.parse("claude.md\n.vendored-manifest\n", "p")
-    assert previous.dropped_from(VendoredInventory.shipped()) == ()
+    assert previous.dropped_from(VendoredInventory.shipped()) == ("claude.md",)
 
 
 def test_dropped_from_never_names_the_inventory_under_another_case() -> None:
@@ -78,15 +78,20 @@ def test_dropped_from_never_names_the_inventory_under_another_case() -> None:
     assert previous.dropped_from(VendoredInventory.shipped()) == ()
 
 
-def test_dropped_from_keeps_a_shipped_name_in_another_normal_form() -> None:
+def test_dropped_from_compares_normal_forms_exactly() -> None:
     composed = VendoredInventory(("caf\u00e9.md",))
     decomposed = VendoredInventory.parse("cafe\u0301.md\n", "p")
-    assert decomposed.dropped_from(composed) == ()
+    assert decomposed.dropped_from(composed) == ("cafe\u0301.md",)
 
 
-def test_contains_ignores_case_and_normal_form() -> None:
-    assert "claude.md" in VendoredInventory.shipped()
-    assert "Cafe\u0301.md" in VendoredInventory(("caf\u00e9.md",))
+def test_contains_is_exact() -> None:
+    assert "claude.md" not in VendoredInventory.shipped()
+    assert "cafe\u0301.md" not in VendoredInventory(("caf\u00e9.md",))
+
+
+def test_with_name_adds_a_name_in_sorted_order() -> None:
+    listed = VendoredInventory((".vendored-manifest", "old.md")).with_name("CLAUDE.md")
+    assert listed.names == (".vendored-manifest", "CLAUDE.md", "old.md")
 
 
 @pytest.mark.parametrize("entry", ["gitignore.lock", "vox.md.lock", "CLAUDE.md.LOCK"])
