@@ -90,7 +90,8 @@ class CreationRun:
             UnrecordedTrackError: If the track's outcome could not be written.
         """
         try:
-            self._leave(spec.index, await self._attempts.make(spec))
+            reason = await self._attempts.make(spec, self._halt_reason)
+            self._leave(spec.index, reason)
         except UnrecordedTrackError:
             raise
         except ProducerUnavailableError as exc:
@@ -98,6 +99,10 @@ class CreationRun:
         except Exception as exc:
             logger.exception("music: track %d of %s failed", spec.index, self._locator)
             self._attempts.give_up(spec, exc)
+
+    def _halt_reason(self) -> str | None:
+        """Return why the run stopped, or ``None`` while the provider still answers."""
+        return self._halt
 
     def _stop(self, index: int, exc: ProducerUnavailableError) -> None:
         """Stop the run: the provider cannot make any track, and says why."""

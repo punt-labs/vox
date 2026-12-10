@@ -38,6 +38,11 @@ STORE_FAULTS: Final = (OSError, ValueError, AlbumNotFoundError)
 _FIRST_WAIT_SECONDS: Final = 2.0
 
 
+def _not_halted() -> str | None:
+    """Return ``None``: the creation has not been stopped by a sibling."""
+    return None
+
+
 @final
 class PartAttempts:
     """Make one part of a creation and record what became of it.
@@ -80,11 +85,19 @@ class PartAttempts:
         self._scrub = scrub
         return self
 
-    async def make(self, spec: PartSpec) -> str | None:
+    async def make(
+        self, spec: PartSpec, halted: Callable[[], str | None] = _not_halted
+    ) -> str | None:
         """Make the part ``spec`` describes and record it finished or failed.
 
+        ``halted`` is consulted immediately before each retry is sent: once it
+        returns a reason, the creation has been stopped by a provider-wide
+        refusal, so the part is left unmade with that reason and no further
+        request is sent.
+
         Returns ``None`` when the part is settled. Returns the last transient
-        reason when every attempt failed and the part was left unmade.
+        reason when every attempt failed, or the halt reason when a retry was
+        blocked, and the part was left unmade.
 
         Raises:
             ProducerUnavailableError: If the provider cannot make any part.
@@ -112,6 +125,13 @@ class PartAttempts:
                 return retry_reason
             await self._sleeper.sleep(wait)
             wait *= 2
+            if (stopped := halted()) is not None:
+                logger.warning(
+                    "music: part %d left unmade, creation stopped: %s",
+                    spec.index,
+                    stopped,
+                )
+                return stopped
         return None
 
     # None is the "settled" contract: no further attempt is wanted.
