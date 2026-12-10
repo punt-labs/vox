@@ -9,6 +9,7 @@ import pytest
 
 from punt_vox.gitignore_entry import VoxGitignore
 from punt_vox.ignore_text import IgnoreText
+from punt_vox.tool_owned_file import ToolOwnedFile
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -19,6 +20,7 @@ _LOCK_RULES = (
     "CLAUDE.local.md",
     ".claude/settings.local.json",
     ".*.punt-import.lock",
+    f".punt-labs/vox/{ToolOwnedFile.TEMP_GLOB}",
 )
 _RULES = (_ENTRY, *_LOCK_RULES)
 
@@ -80,6 +82,7 @@ def test_ensure_appends_only_missing_rules(tmp_path: Path) -> None:
     assert entries.ensure() is False
     appended = (
         "\r\n.punt-labs/local/\r\nCLAUDE.local.md\r\n.claude/settings.local.json\r\n"
+        f".punt-labs/vox/{ToolOwnedFile.TEMP_GLOB}\r\n"
     )
     assert _host(tmp_path).read_bytes() == (original + appended).encode()
 
