@@ -134,6 +134,14 @@ class RootedGit:
             raise self._failure(args, done.stderr)
         return done.stdout
 
+    def git_path(self, name: str) -> Path:
+        """Return where git keeps *name* inside its directory, such as ``info/exclude``.
+
+        Raises:
+            GitError: As for :meth:`output`.
+        """
+        return self._root / self.output("rev-parse", "--git-path", name).strip()
+
     def _run(self, args: tuple[str, ...]) -> subprocess.CompletedProcess[str]:
         """Run ``git *args`` in the root and return the finished process."""
         git = shutil.which("git")

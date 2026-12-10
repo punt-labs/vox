@@ -210,8 +210,14 @@ class RepoEnablement:
 
     @property
     def _written_files(self) -> tuple[Path, ...]:
-        """Return the files outside the deposits that enable or disable rewrite."""
-        return (self._settings.path, self._repo_root / ".gitignore")
+        """Return the files outside the deposits that enable or disable rewrite.
+
+        Personal scope also adds ignore rules to git's own exclude file.
+        """
+        shared = (self._settings.path, self._repo_root / ".gitignore")
+        if self._guard is None:
+            return shared
+        return (*shared, self._guard.exclude_file())
 
     @staticmethod
     def _refuse_unwritable(*markers: VoxMarker) -> None:

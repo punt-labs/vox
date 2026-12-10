@@ -273,6 +273,33 @@ def test_a_host_linked_to_a_file_vox_writes_is_refused(
     assert tree(tmp_path) == before
 
 
+@pytest.mark.parametrize("target", [".git/info/exclude", ".git/INFO/Exclude"])
+@pytest.mark.parametrize("action", ["enable", "disable"])
+def test_a_local_host_linked_to_gits_exclude_file_is_refused(
+    tmp_path: Path, target: str, action: str
+) -> None:
+    """Local enable and disable add ignore rules to git's own exclude file."""
+    repo = _repo(tmp_path)
+    exclude = repo / ".git" / "info" / "exclude"
+    exclude.parent.mkdir(exist_ok=True)
+    exclude.write_text("# personal rules\n", encoding="utf-8")
+    original = exclude.read_bytes()
+    host = repo / _HOSTS["local"]
+    host.symlink_to(target)
+    before = tree(tmp_path)
+    enablement = RepoEnablement.for_repo(repo, scope="local")
+
+    with pytest.raises(ValueError, match="a file vox writes") as raised:
+        if action == "enable":
+            enablement.enable()
+        else:
+            enablement.disable()
+
+    assert repr(host.name) in str(raised.value)
+    assert exclude.read_bytes() == original
+    assert tree(tmp_path) == before
+
+
 def _index_as(repo: Path, file: Path, spelled: str) -> None:
     """Commit *file*'s bytes to the index under the path *spelled*."""
     blob = git(repo, "hash-object", "-w", str(file)).strip()

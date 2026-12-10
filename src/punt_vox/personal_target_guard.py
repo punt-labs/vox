@@ -25,6 +25,9 @@ __all__ = ["PersonalTargetGuard"]
 
 logger = logging.getLogger(__name__)
 
+# Personal ignore rules go in git's own exclude file, never in .gitignore.
+_EXCLUDE = "info/exclude"
+
 
 @final
 class PersonalTargetGuard:
@@ -177,6 +180,14 @@ class PersonalTargetGuard:
         """
         return self._git.says("check-ignore", "-q", "--no-index", "--", self._own(rel))
 
+    def exclude_file(self) -> Path:
+        """Return git's ``info/exclude``, the file personal ignore rules go in.
+
+        Raises:
+            GitError: Git could not read the repository, so there is no answer.
+        """
+        return self._git.git_path(_EXCLUDE)
+
     def _add_local_exclude_rules(self, writer: Callable[[Path], VoxGitignore]) -> None:
         """Add the rules *writer* carries that ``<git-dir>/info/exclude`` lacks.
 
@@ -190,8 +201,7 @@ class PersonalTargetGuard:
                 message names the file and the reason.
             TimeoutError: Another process holds the file's lock; retry.
         """
-        raw = self._git.output("rev-parse", "--git-path", "info/exclude").strip()
-        exclude = self._git.root / raw
+        exclude = self._git.git_path(_EXCLUDE)
         try:
             writer(exclude).ensure()
         except TimeoutError:
