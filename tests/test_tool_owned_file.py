@@ -155,8 +155,8 @@ def umask() -> Iterator[Callable[[int], int]]:
     os.umask(original)
 
 
-@pytest.mark.parametrize(("mask", "mode"), [(0o022, 0o644), (0o077, 0o600)])
-def test_a_new_file_gets_the_mode_the_umask_gives(
+@pytest.mark.parametrize(("mask", "mode"), [(0o022, 0o644), (0o077, 0o644)])
+def test_a_new_file_gets_mode_0644_whatever_the_umask(
     tmp_path: Path, umask: Callable[[int], int], mask: int, mode: int
 ) -> None:
     path = tmp_path / "vox" / "CLAUDE.md"
@@ -227,12 +227,12 @@ def test_an_empty_text_creates_a_missing_file(tmp_path: Path) -> None:
     assert path.read_text(encoding="utf-8") == ""
 
 
-def test_a_new_file_takes_the_umask_mode(
+def test_a_new_file_is_0644_under_umask_002(
     tmp_path: Path, umask: Callable[[int], int]
 ) -> None:
-    umask(0o027)
+    umask(0o002)
     path = tmp_path / "vox" / "CLAUDE.md"
 
     ToolOwnedFile(path, tmp_path).write("new\n")
 
-    assert path.stat().st_mode & 0o777 == 0o640
+    assert path.stat().st_mode & 0o777 == 0o644

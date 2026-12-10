@@ -10,7 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from _git_sandbox import commit_all
+from _git_sandbox import commit_all, git
 from _vox_repos import init_repo_with_baseline
 
 from punt_vox.enablement import RepoEnablement
@@ -80,3 +80,24 @@ def test_a_host_link_swapped_to_a_file_vox_writes_under_the_lock_is_refused(
         "@.punt-labs/local/vox/CLAUDE.md"
         not in guide.read_text(encoding="utf-8").splitlines()
     )
+
+
+@pytest.mark.subprocess
+def test_a_file_staged_while_the_lock_is_awaited_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The tracked-file check under the lock reads the index afresh."""
+    repo = _repo(tmp_path)
+    real_acquire = SiblingLock._acquire
+    done: list[bool] = []
+
+    def stage_then_acquire(self: SiblingLock, lock: int) -> None:
+        real_acquire(self, lock)
+        if self.path.name == f".{_HOST}.punt-import.lock" and not done:
+            done.append(True)
+            git(repo, "add", "-f", "ignored.md")
+
+    monkeypatch.setattr(SiblingLock, "_acquire", stage_then_acquire)
+
+    with pytest.raises(ValueError, match="tracked"):
+        RepoEnablement.for_repo(repo, scope="local").enable()

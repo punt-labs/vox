@@ -101,10 +101,10 @@ def test_for_exclude_adds_the_rules_to_that_file_under_its_sibling_lock(
     exclude = tmp_path / ".git" / "info" / "exclude"
     exclude.parent.mkdir(parents=True)
     exclude.write_text("*.log\n")
-    assert VoxGitignore.for_exclude(exclude).ensure() is True
+    assert VoxGitignore.for_exclude(exclude, tmp_path).ensure() is True
     assert exclude.read_text().splitlines() == ["*.log", *_RULES]
     assert (exclude.parent / ".exclude.punt-import.lock").is_file()
-    assert VoxGitignore.for_exclude(exclude).ensure() is False
+    assert VoxGitignore.for_exclude(exclude, tmp_path).ensure() is False
     assert not _host(tmp_path).exists()
 
 

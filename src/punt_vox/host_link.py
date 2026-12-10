@@ -129,9 +129,12 @@ class HostLink:
                 false.
         """
         target = self.write_target()
+        # Identity first, then the rule: the directory the rule is applied to is
+        # then never one that was swapped in between the check and the capture,
+        # for the descent below must arrive at the directory captured here.
+        decided = self._identity(target.parent)
         self._refuse_destination(target)
         relative = Containment(self._host.parent).relative(target)
-        decided = self._identity(target.parent)
         with root.below(relative.parent.parts, create=create) as directory:
             if decided is not None and directory.identity != decided:
                 msg = (

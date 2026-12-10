@@ -48,7 +48,7 @@ class PinnedDirectory:
     # refused by the regular-file check.
     _READ_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
     _TEMP_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
-    _NEW_FILE_MODE = 0o666
+    _NEW_FILE_MODE = 0o644
 
     def __new__(cls, fd: int, path: Path) -> Self:
         """Create a pinned directory."""
@@ -186,51 +186,39 @@ class PinnedDirectory:
         """Atomically replace member *name* with *text*, keeping its mode.
 
         The temp file is created inside the pinned directory and renamed over
-        *name* relative to the same descriptor, so both land in it. A new file
-        is created with the mode the umask leaves of :data:`_NEW_FILE_MODE`, by
-        the kernel: the umask is never read, because reading it means setting
-        it, and a file another thread made in that moment would be world
-        writable. An existing member keeps its own mode.
+        *name* relative to the same descriptor, so both land in it. The temp is
+        private (0600) while it is written. It then takes the member's own mode,
+        or :data:`_NEW_FILE_MODE` for a new file whatever the umask: the umask
+        is never read, because reading it means setting it, and a file another
+        thread made in that moment would be world writable.
 
         Raises:
             ValueError: If an existing member is a symlink or is not a regular file.
             OSError: If the replacement cannot be written or installed.
         """
-        create_mode, kept_mode = self._modes(name)
+        mode = self._existing_mode(name)
         temp = f".{name}.{secrets.token_hex(8)}.tmp"
-        fd = os.open(temp, self._TEMP_FLAGS, create_mode, dir_fd=self._fd)
+        fd = os.open(temp, self._TEMP_FLAGS, 0o600, dir_fd=self._fd)
         try:
             with os.fdopen(fd, "wb") as handle:
                 handle.write(text.encode("utf-8"))
                 handle.flush()
                 os.fsync(handle.fileno())
-                self._keep_mode(handle.fileno(), kept_mode)
+                os.fchmod(handle.fileno(), mode)
             os.replace(temp, name, src_dir_fd=self._fd, dst_dir_fd=self._fd)
         except BaseException:
             with contextlib.suppress(OSError):
                 os.unlink(temp, dir_fd=self._fd)
             raise
 
-    def _modes(self, name: str) -> tuple[int, int | None]:
-        """Return the mode to create the temp with, and the mode to give it after.
-
-        A new file is created with :data:`_NEW_FILE_MODE` and keeps whatever the
-        umask leaves of it. An existing regular member's temp is private while it
-        is written and then takes the member's mode. The second is ``None`` when
-        there is no mode to give: that absence is the new-file case.
-        """
+    def _existing_mode(self, name: str) -> int:
+        """Return regular member *name*'s permission bits, else the new-file mode."""
         try:
             st = os.stat(name, dir_fd=self._fd, follow_symlinks=False)
         except FileNotFoundError:
-            return (self._NEW_FILE_MODE, None)
+            return self._NEW_FILE_MODE
         self._require_regular(name, st.st_mode)
-        return (0o600, stat.S_IMODE(st.st_mode))
-
-    @staticmethod
-    def _keep_mode(fd: int, mode: int | None) -> None:
-        """Give *fd* the permission bits *mode*, unless there are none to give."""
-        if mode is not None:
-            os.fchmod(fd, mode)
+        return stat.S_IMODE(st.st_mode)
 
     def unlink(self, name: str) -> None:
         """Remove member *name* of this directory; an absent one is a no-op.

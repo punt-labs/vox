@@ -142,6 +142,7 @@ def test_a_new_file_takes_the_umask_a_racing_thread_set(tmp_path: Path) -> None:
         for path in tmp_path.iterdir()
         if path.name.startswith("theirs")
     }
+    assert modes, "the racing thread made no file, so the test proved nothing"
     assert modes <= {0o600}
 
 
@@ -152,7 +153,7 @@ def test_withdrawing_after_the_info_directory_became_a_link_makes_nothing_there(
     (repo / ".git" / "info").mkdir(parents=True)
     outside = tmp_path / "outside"
     outside.mkdir()
-    writer = VoxGitignore.for_exclude(repo / ".git" / "info" / "exclude")
+    writer = VoxGitignore.for_exclude(repo / ".git" / "info" / "exclude", repo)
     assert writer.ensure() is True
     (repo / ".git" / "info").rename(repo / ".git" / "info.moved")
     (repo / ".git" / "info").symlink_to(outside, target_is_directory=True)
@@ -171,3 +172,61 @@ def test_a_named_pipe_lock_with_no_reader_is_a_refusal_not_a_traceback(
 
     with pytest.raises(ValueError, match="not a regular file"), lock.held():
         pass
+
+
+def test_withdrawing_after_the_git_directory_became_a_link_makes_nothing_there(
+    tmp_path: Path,
+) -> None:
+    repo = tmp_path / "repo"
+    (repo / ".git" / "info").mkdir(parents=True)
+    outside = tmp_path / "outside"
+    (outside / "info").mkdir(parents=True)
+    writer = VoxGitignore.for_exclude(repo / ".git" / "info" / "exclude", repo)
+    assert writer.ensure() is True
+    (repo / ".git").rename(repo / ".git.moved")
+    (repo / ".git").symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(ValueError, match="symlink"):
+        writer.withdraw()
+
+    assert list((outside / "info").iterdir()) == []
+
+
+def test_a_file_that_cannot_be_read_is_still_replaced(tmp_path: Path) -> None:
+    if os.geteuid() == 0:
+        pytest.skip("root reads every file")
+    path = tmp_path / "vox" / "enabled"
+    path.parent.mkdir()
+    path.write_text("old\n", encoding="utf-8")
+    path.chmod(0o200)
+
+    assert ToolOwnedFile(path, tmp_path).write("new\n") is True
+
+    path.chmod(0o600)
+    assert path.read_text(encoding="utf-8") == "new\n"
+
+
+def test_an_entry_that_vanishes_does_not_stop_the_purge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vox = tmp_path / ".punt-labs" / "vox"
+    vox.mkdir(parents=True)
+    for name in ("a", "b", "c", "enabled"):
+        (vox / name).write_text("x", encoding="utf-8")
+    real = PinnedDirectory.discard
+    calls: list[str] = []
+
+    def vanish_first(self: PinnedDirectory, name: str) -> None:
+        calls.append(name)
+        if len(calls) == 1:
+            raise FileNotFoundError(name)
+        real(self, name)
+
+    monkeypatch.setattr(PinnedDirectory, "discard", vanish_first)
+
+    ToolOwnedFile(vox / "enabled", tmp_path).purge_directory("enabled")
+
+    # The first entry "vanished" (the patch removed nothing); every other one,
+    # but the one kept by name, went.
+    assert len(calls) == 3
+    assert sorted(p.name for p in vox.iterdir()) == sorted(["enabled", calls[0]])

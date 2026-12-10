@@ -224,11 +224,11 @@ class TestExcludeWrite:
         outside = tmp_path / "not-yet-there.txt"
         for_exclude = VoxGitignore.for_exclude
 
-        def plant_then_open(path: Path) -> VoxGitignore:
+        def plant_then_open(path: Path, repo: Path) -> VoxGitignore:
             path.parent.mkdir(exist_ok=True)
             path.unlink(missing_ok=True)
             path.symlink_to(outside)
-            return for_exclude(path)
+            return for_exclude(path, repo)
 
         with (
             patch.object(VoxGitignore, "for_exclude", plant_then_open),
@@ -704,7 +704,7 @@ class TestARefusalLeavesInfoExcludeAlone:
 
     def test_rules_another_writer_added_since_are_kept(self, repo: Path) -> None:
         exclude = repo / ".git" / "info" / "exclude"
-        writer = VoxGitignore.for_exclude(exclude)
+        writer = VoxGitignore.for_exclude(exclude, repo)
         assert writer.ensure() is True
         exclude.write_text(
             exclude.read_text(encoding="utf-8") + "theirs\n", encoding="utf-8"

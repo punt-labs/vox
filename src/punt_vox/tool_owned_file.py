@@ -68,7 +68,11 @@ class ToolOwnedFile:
         parts = self._path.relative_to(self._base).parts
         with PinnedDirectory.walked(self._base, parts[:-1]) as directory:
             # A missing file reads as "", so presence is asked first.
-            with contextlib.suppress(FileNotFoundError, UnicodeDecodeError):
+            # An unreadable file, or one that is not text, cannot be compared:
+            # it is replaced, which needs no permission to read it.
+            with contextlib.suppress(
+                FileNotFoundError, PermissionError, UnicodeDecodeError
+            ):
                 if self.is_present() and directory.read_text(self._path.name) == text:
                     return False
             directory.replace_text(self._path.name, text)
@@ -118,7 +122,9 @@ class ToolOwnedFile:
             with parent.below((parts[-1],), create=False) as directory:
                 for name in directory.names():
                     if name != keeping:
-                        directory.discard(name)
+                        # One entry gone since the listing is not the end of it.
+                        with contextlib.suppress(FileNotFoundError):
+                            directory.discard(name)
 
     def refuse_symlinks(self) -> None:
         """Raise ``ValueError`` if any component from *base* to the leaf is a symlink.

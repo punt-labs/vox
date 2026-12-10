@@ -85,7 +85,7 @@ class VoxGitignore:
         """Create a writer for *repo*'s ``.gitignore``."""
         self = super().__new__(cls)
         host = repo / ".gitignore"
-        self._file = RegularTextFile(host)
+        self._file = RegularTextFile(host, repo)
         lock = SiblingLock(
             host, lock_path=repo / ".punt-labs" / "local" / "vox" / "gitignore.lock"
         )
@@ -95,28 +95,32 @@ class VoxGitignore:
         return self
 
     @classmethod
-    def for_exclude(cls, exclude: Path) -> Self:
+    def for_exclude(cls, exclude: Path, repo: Path) -> Self:
         """Create a writer for *exclude*, a repository's ``info/exclude``.
 
         The lock is the file's own sibling, the name every punt tool takes
-        before it rewrites the file.
+        before it rewrites the file. When *exclude* lies inside *repo*, the file
+        and its lock are reached from *repo* one directory at a time, ``.git``
+        and ``info`` included, so neither can be swapped for a link after the
+        path was chosen. A git directory elsewhere (a linked worktree) is
+        rooted above ``info``.
         """
         self = super().__new__(cls)
-        self._file = RegularTextFile(exclude)
-        # Rooted above ``info`` so that ``info`` is opened without following a link.
-        self._site = LockSite(exclude.parent.parent, SiblingLock(exclude))
+        root = repo if exclude.is_relative_to(repo) else exclude.parent.parent
+        self._file = RegularTextFile(exclude, root)
+        self._site = LockSite(root, SiblingLock(exclude))
         self._rules = _LOCAL_IGNORES
         self._edit = None
         return self
 
     @classmethod
-    def locks_for_exclude(cls, exclude: Path) -> Self:
+    def locks_for_exclude(cls, exclude: Path, repo: Path) -> Self:
         """Create a writer that adds only the lock rule to *exclude*.
 
         A repository that already ignores the personal files needs no more;
         the rest of the baseline would hide files it never meant to.
         """
-        self = cls.for_exclude(exclude)
+        self = cls.for_exclude(exclude, repo)
         self._rules = (_LOCK_RULE,)
         return self
 

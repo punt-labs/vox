@@ -64,8 +64,12 @@ class PersonalTargetGuard:
             self._snapshot = TrackedPaths(self._git)
         return self._snapshot
 
-    def verify(self, *targets: Path) -> None:
+    def verify(self, *targets: Path, afresh: bool = False) -> None:
         """Raise ``ValueError`` unless every target is safe for personal state.
+
+        With *afresh* the index is read again, not taken as it was first read:
+        for a check made under a lock, after a wait during which another process
+        may have staged a file the earlier check saw untracked.
 
         Every target is checked for what no rule can fix before any rule is
         added, and rules added for a target that stays exposed are taken back,
@@ -77,6 +81,7 @@ class PersonalTargetGuard:
                 so.  When git cannot read the repository the error is a
                 :class:`~punt_vox.rooted_git.GitError` carrying git's message.
         """
+        self._snapshot = None if afresh else self._snapshot
         if not (exposed := self._exposed(targets)):
             return
         writer = self._add_local_exclude_rules(VoxGitignore.for_exclude)
@@ -223,7 +228,7 @@ class PersonalTargetGuard:
         return self._git.git_path(_EXCLUDE)
 
     def _add_local_exclude_rules(
-        self, writer: Callable[[Path], VoxGitignore]
+        self, writer: Callable[[Path, Path], VoxGitignore]
     ) -> VoxGitignore:
         """Add the rules *writer* carries that ``<git-dir>/info/exclude`` lacks.
 
@@ -240,7 +245,7 @@ class PersonalTargetGuard:
             TimeoutError: Another process holds the file's lock; retry.
         """
         exclude = self._git.git_path(_EXCLUDE)
-        rules = writer(exclude)
+        rules = writer(exclude, self._git.root)
         try:
             rules.ensure()
         except TimeoutError:

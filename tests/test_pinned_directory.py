@@ -34,7 +34,9 @@ def test_replace_text_round_trips_and_leaves_no_temp(tmp_path: Path) -> None:
     assert [p.name for p in tmp_path.iterdir()] == ["settings.json"]
 
 
-def test_replace_text_gives_a_new_file_the_umasked_mode(tmp_path: Path) -> None:
+def test_replace_text_gives_a_new_file_mode_0644_under_umask_022(
+    tmp_path: Path,
+) -> None:
     before = os.umask(0o022)
     try:
         with PinnedDirectory.opened(tmp_path) as directory:
@@ -230,14 +232,16 @@ def test_a_directory_made_by_a_racing_writer_is_entered_when_it_is_real(
     assert (base / "d" / "x.md").exists()
 
 
-def test_a_new_file_takes_the_umask_not_a_fixed_mode(tmp_path: Path) -> None:
-    before = os.umask(0o077)
+@pytest.mark.parametrize("mask", [0o002, 0o077])
+def test_a_new_file_is_0644_whatever_the_umask(tmp_path: Path, mask: int) -> None:
+    """The mode is fixed, and set without reading the umask."""
+    before = os.umask(mask)
     try:
         with PinnedDirectory.opened(tmp_path) as directory:
-            directory.replace_text("private.json", "{}")
+            directory.replace_text("new.json", "{}")
     finally:
         os.umask(before)
-    assert stat.S_IMODE((tmp_path / "private.json").stat().st_mode) == 0o600
+    assert stat.S_IMODE((tmp_path / "new.json").stat().st_mode) == 0o644
 
 
 def test_names_and_discard_leak_no_descriptor(tmp_path: Path) -> None:

@@ -162,3 +162,34 @@ def test_a_host_below_an_ancestor_the_user_cannot_read_is_written(
     finally:
         ancestor.chmod(0o700)
     assert host.read_text(encoding="utf-8") == f"{_REPO}\n"
+
+
+@pytest.mark.parametrize("operation", ["register", "prune"])
+def test_a_directory_swapped_between_the_rule_check_and_the_capture_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, operation: str
+) -> None:
+    """The identity is taken from the descriptor the check ran against.
+
+    Taking it after the check would take the swapped-in directory as the
+    decided one, and the write would land in it.
+    """
+    repo = tmp_path / "repo"
+    (repo / "docs").mkdir(parents=True)
+    tail = f"{_REPO}\n" if operation == "prune" else ""
+    (repo / "docs" / "agent.md").write_text(f"# a\n{tail}", encoding="utf-8")
+    host = repo / "CLAUDE.md"
+    host.symlink_to("docs/agent.md")
+    real_refuse = HostLink._refuse_destination
+
+    def check_then_swap(self: HostLink, target: Path) -> None:
+        real_refuse(self, target)
+        (repo / "docs").rename(repo / "docs.orig")
+        (repo / "docs").mkdir()
+        (repo / "docs" / "agent.md").write_text(f"# b\n{tail}", encoding="utf-8")
+
+    monkeypatch.setattr(HostLink, "_refuse_destination", check_then_swap)
+
+    with pytest.raises(ValueError, match="changed while vox held its lock"):
+        getattr(ClaudeMdImport(host, _REPO), operation)()
+
+    assert (repo / "docs" / "agent.md").read_text(encoding="utf-8") == f"# b\n{tail}"

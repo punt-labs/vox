@@ -38,14 +38,23 @@ class RegularTextFile:
     so a directory swapped for a link after a check is never written through.
     """
 
-    __slots__ = ("_path",)
+    __slots__ = ("_path", "_root")
 
     _path: Path
+    # The trusted directory the file's own is reached from, one name at a time.
+    _root: Path
 
-    def __new__(cls, path: Path) -> Self:
-        """Bind the file's own *path*."""
+    def __new__(cls, path: Path, root: Path | None = None) -> Self:
+        """Bind the file's own *path*, and the *root* its directory is reached from.
+
+        Every directory from *root* down to the file's is opened without
+        following a link, so one swapped for a link after *root* was chosen is
+        refused. The default root is the directory above the file's, which
+        leaves only the file's own directory pinned and resolves the rest.
+        """
         self = super().__new__(cls)
         self._path = path
+        self._root = path.parent.parent if root is None else root
         return self
 
     @property
@@ -57,13 +66,13 @@ class RegularTextFile:
     def _directory(self, *, create: bool) -> Generator[PinnedDirectory]:
         """Yield the file's directory, opened once and never through a link.
 
-        The directories above it are resolved, as the OS does for any path; the
-        directory itself is opened without following a link, so one planted
-        there is refused.
+        The root is resolved, as the OS does for any path; every directory below
+        it, down to the file's own, is opened without following a link, so one
+        planted there is refused.
         """
-        parent = self._path.parent
-        with PinnedDirectory.opened(
-            parent.parent.resolve() / parent.name, create=create
+        parts = self._path.parent.relative_to(self._root).parts
+        with PinnedDirectory.walked(
+            self._root.resolve(), parts, create=create
         ) as directory:
             yield directory
 

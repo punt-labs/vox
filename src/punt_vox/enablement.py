@@ -18,6 +18,7 @@ refuses when ``.punt-labs/vox/opt-out`` is present unless cleared with
 
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
@@ -153,7 +154,7 @@ class RepoEnablement:
                 HostRule(
                     deposits,
                     (settings.path, repo_root / ".gitignore"),
-                    guard.verify,
+                    partial(guard.verify, afresh=True),
                     lambda: (guard.exclude_file(),),
                 ),
             ),
