@@ -273,3 +273,34 @@ def test_discard_directory_refuses_a_symlink_and_leaves_its_target(
         directory.discard_directory("link")
 
     assert (outside / "keep").exists()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root searches every directory")
+def test_a_climb_through_an_ancestor_it_cannot_search_ends_there(
+    tmp_path: Path,
+) -> None:
+    """An ancestor closed to the user is not a claim, and not a failed write."""
+    outer = tmp_path / "outer"
+    (outer / "repo").mkdir(parents=True)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    with PinnedDirectory.opened(outer / "repo", create=False) as directory:
+        outer.chmod(0o600)
+        try:
+            assert directory.claimed_by("x.md", (elsewhere,)) is None
+        finally:
+            outer.chmod(0o700)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root searches every directory")
+def test_an_ancestor_reached_before_the_climb_ends_is_still_claimed(
+    tmp_path: Path,
+) -> None:
+    mid = tmp_path / "outer" / "mid"
+    (mid / "repo").mkdir(parents=True)
+    with PinnedDirectory.opened(mid / "repo", create=False) as directory:
+        mid.chmod(0o600)
+        try:
+            assert directory.claimed_by("x.md", (mid,)) == mid
+        finally:
+            mid.chmod(0o700)

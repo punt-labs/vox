@@ -1231,3 +1231,4 @@
 {"ts":"2026-12-10T17:57:49Z","commit":"b96307d2","source":null,"files_scored":717,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/host_link.py":{"max_lcom":[0.404,0.386],"avg_lcom":[0.404,0.386]}}}
 {"ts":"2026-12-10T18:04:49Z","commit":"b96307d2","source":null,"files_scored":718,"files_improved":0,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{},"backfilled":["src/punt_vox/vox_owned.py"]}
 {"ts":"2026-12-10T18:05:00Z","commit":"b96307d2","source":null,"files_scored":718,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/host_link.py":{"max_lcom":[0.386,0.343],"avg_lcom":[0.386,0.343]}}}
+{"ts":"2026-12-10T18:14:06Z","commit":"a679a797","source":null,"files_scored":718,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/vox_owned.py":{"efferent_coupling":[3.0,4.0]}}}

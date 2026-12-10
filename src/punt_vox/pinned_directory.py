@@ -199,11 +199,24 @@ class PinnedDirectory:
                     return
                 yield here
                 previous = here
-                parent = os.open("..", cls._DIR_FLAGS, dir_fd=fd)
+                parent = cls._parent(fd)
                 os.close(fd)
                 fd = parent
         finally:
             os.close(fd)
+
+    @classmethod
+    def _parent(cls, fd: int) -> int:
+        """Return a descriptor for the parent of directory *fd*, left open.
+
+        A parent the user may not search cannot be entered, so the climb ends
+        at *fd*: the descriptor returned is a copy of it, which the caller
+        reads as the root. That is not a claim, and not a failed write.
+        """
+        try:
+            return os.open("..", cls._DIR_FLAGS, dir_fd=fd)
+        except PermissionError:
+            return os.dup(fd)
 
     @property
     def fd(self) -> int:

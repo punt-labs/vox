@@ -68,7 +68,10 @@ class VoxOwned:
         through a path a swap could have changed. What vox owns is named by
         path, which is the one lookup left.
         """
-        holder = directory.claimed_by(name, (*self._directories, *self._files))
+        owned = (*self._directories, *self._files)
+        if not owned:
+            return  # nothing to match, so no ancestor is opened for it
+        holder = directory.claimed_by(name, owned)
         if holder is None:
             return
         if holder in self._directories:

@@ -42,9 +42,6 @@ class HostLink:
     # A chain longer than the kernel follows is a loop; strict resolution
     # already refused any real loop before a chain is walked.
     _MAX_HOPS: ClassVar[int] = 40
-    # ``O_PATH`` opens a directory for lookups by name without the right to read
-    # it; where the system has none, a readable directory is all that opens.
-    _SEARCH_ONLY: ClassVar[int] = getattr(os, "O_PATH", os.O_RDONLY)
 
     def __new__(cls, host: Path, rule: HostRule = NO_RULE) -> Self:
         """Bind the host path as written, never its resolved target.
@@ -309,15 +306,14 @@ class HostLink:
         """Return *link*'s text exactly as stored, a trailing ``/`` included.
 
         ``Path.readlink`` normalizes the text and drops the slash, so the raw
-        call reads the entry by name inside its directory, opened once for
-        search only: a directory the user may enter but not list holds a link
-        that is just as valid.
+        call is used. It needs only the right to search the link's directory,
+        never to open or list it, so a directory the user may enter but not
+        list holds a link that is just as valid, on a system with no
+        ``O_PATH`` too.
         """
-        directory = os.open(link.parent, HostLink._SEARCH_ONLY | os.O_DIRECTORY)
-        try:
-            return os.readlink(link.name, dir_fd=directory)
-        finally:
-            os.close(directory)
+        # ``Path.readlink`` is the call that drops the slash; ``dir_fd=None`` is
+        # the same lookup by path, spelled so it is not mistaken for that one.
+        return os.readlink(link, dir_fd=None)
 
     def _climbs(self) -> bool:
         """Return whether the host's chain meets a ``..`` component anywhere.
