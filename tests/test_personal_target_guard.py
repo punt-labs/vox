@@ -31,7 +31,7 @@ from punt_vox.gitignore_entry import VoxGitignore
 from punt_vox.ignore_text import IgnoreText
 from punt_vox.personal_target_guard import PersonalTargetGuard
 from punt_vox.regular_text_file import RegularTextFile
-from punt_vox.rooted_git import GitError
+from punt_vox.rooted_git import GitError, RootedGit
 from punt_vox.sibling_lock import SiblingLock
 
 _git = git
@@ -573,3 +573,29 @@ class TestIsIgnoredWithASymlinkedLeaf:
         leaf = repo / ".punt-labs" / "vox" / "vox.local.md"
         leaf.symlink_to(tmp_path / "outside.md")
         assert PersonalTargetGuard(repo).is_ignored(leaf)
+
+
+@pytest.mark.subprocess
+def test_the_index_is_listed_once_for_every_question_a_guard_answers(
+    tmp_path: Path,
+) -> None:
+    repo = _repo_with_tracked_local_state(tmp_path / "repo")
+    git(repo, "config", "core.ignorecase", "true")
+    vox = repo / ".punt-labs" / "local" / "vox"
+    guard = PersonalTargetGuard(repo)
+    listings: list[tuple[str, ...]] = []
+    real_run = RootedGit._run
+
+    def counting(self: RootedGit, args: tuple[str, ...]) -> object:
+        if "ls-files" in args:
+            listings.append(args)
+        return real_run(self, args)
+
+    with patch.object(RootedGit, "_run", counting):
+        assert guard.is_tracked(vox / "notes.md")
+        assert not guard.is_tracked(vox / "enabled")
+        assert not guard.is_tracked(vox / "other.md")
+        with pytest.raises(ValueError, match="contains git-tracked file"):
+            guard.verify_dir_untracked(vox)
+
+    assert len(listings) == 1

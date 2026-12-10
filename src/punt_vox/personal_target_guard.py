@@ -10,12 +10,12 @@ must hold no tracked file and no other repository.
 from __future__ import annotations
 
 import logging
-import unicodedata
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.gitignore_entry import VoxGitignore
 from punt_vox.rooted_git import RootedGit
 from punt_vox.seed_notices import SeedNotices
+from punt_vox.tracked_paths import TrackedPaths
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -24,15 +24,6 @@ if TYPE_CHECKING:
 __all__ = ["PersonalTargetGuard"]
 
 logger = logging.getLogger(__name__)
-
-# ``ls-files`` reads its arguments as pathspecs, where ``[1]`` and ``*`` are
-# patterns: ``app[1]`` would match a tracked ``app1``.  The option makes git
-# match each path character for character.
-_LS_FILES = ("--literal-pathspecs", "ls-files")
-
-# Where the disk ignores case, git records it here; one file then answers to
-# every spelling that differs only in case or normal form.
-_IGNORECASE = ("config", "--type=bool", "--get", "core.ignorecase")
 
 
 @final
@@ -45,13 +36,15 @@ class PersonalTargetGuard:
     write or removal happens (TED-8).
     """
 
-    __slots__ = ("_git",)
+    __slots__ = ("_git", "_index")
     _git: RootedGit
+    _index: TrackedPaths
 
     def __new__(cls, repo_root: Path) -> Self:
         """Bind *repo_root* for git ignore and tracking checks."""
         self = super().__new__(cls)
         self._git = RootedGit(repo_root)
+        self._index = TrackedPaths(self._git)
         return self
 
     def verify(self, *targets: Path) -> None:
@@ -91,16 +84,9 @@ class PersonalTargetGuard:
                 msg = f"refusing personal-scope operation on {target}: {rel} {fault}"
                 raise ValueError(msg)
 
-    @staticmethod
-    def _folded(name: str) -> str:
-        """Return *name* in one case and normal form, as a folding disk compares it."""
-        return unicodedata.normalize(
-            "NFC", unicodedata.normalize("NFC", name).casefold()
-        )
-
     def _fault(self, rel: Path) -> str:
         """Return why *rel* is unsafe for personal state, or ``""`` when it is safe."""
-        if self._tracks(rel):
+        if self._index.tracks(self._own(rel)):
             return "is tracked in git"
         if not self._is_rel_ignored(rel):
             # The repo's shared rules do not cover it; add the personal-state
@@ -152,41 +138,6 @@ class PersonalTargetGuard:
         logger.warning("%s", notice)
         SeedNotices.report(notice)
 
-    def _tracks(self, rel: Path) -> bool:
-        """Return whether repo-relative *rel* is in the git index.
-
-        Git matches index paths by their exact spelling.  Where the disk
-        ignores case, ``notes.MD`` and ``.Punt-Labs/x`` open the tracked
-        ``notes.md`` and ``.punt-labs/x``, so every component is compared
-        folded.  Git's own ``icase`` pathspec folds ASCII only; the disk folds
-        every letter and the normal form too.
-        """
-        own = self._own(rel)
-        if self._ignores_case():
-            return self._folded(own) in self._folded_index()
-        return self._git.says(*_LS_FILES, "--error-unmatch", "--", own)
-
-    def _holds_tracked(self, rel: Path) -> bool:
-        """Return whether the index holds *rel* or anything below it."""
-        own = self._own(rel)
-        if self._ignores_case():
-            index = self._folded_index()
-            if not rel.parts:
-                # Index paths carry no ``./`` prefix: the root holds them all.
-                return bool(index)
-            key = self._folded(own)
-            return any(entry == key or entry.startswith(f"{key}/") for entry in index)
-        return bool(self._git.output(*_LS_FILES, "--", own).strip())
-
-    def _ignores_case(self) -> bool:
-        """Return whether git says this repository's disk ignores case."""
-        return self._git.reply(*_IGNORECASE).strip() == "true"
-
-    def _folded_index(self) -> frozenset[str]:
-        """Return every index path, folded as :meth:`_folded` folds a name."""
-        listing = self._git.output("ls-files", "-z")
-        return frozenset(self._folded(path) for path in listing.split("\0") if path)
-
     def _own(self, rel: Path) -> str:
         """Return *rel* for a git question, refusing a path in a nested repository.
 
@@ -219,7 +170,7 @@ class PersonalTargetGuard:
         a tracked ``app1/x`` is taken for that tracked file and reported as
         not ignored whatever the rules say.  ``check-ignore`` rejects
         ``--literal-pathspecs``; whether a path is tracked is a separate
-        question, asked of ``ls-files`` with that option.
+        question, answered by :class:`~punt_vox.tracked_paths.TrackedPaths`.
 
         Rules alone would also vouch for a path inside a submodule, which the
         indexed form refuses; :meth:`_own` refuses it first.
@@ -287,7 +238,7 @@ class PersonalTargetGuard:
         located = self._located(target)
         if not located.is_relative_to(self._git.root):
             return False
-        return self._tracks(located.relative_to(self._git.root))
+        return self._index.tracks(self._own(located.relative_to(self._git.root)))
 
     def verify_dir_untracked(self, target_dir: Path) -> None:
         """Raise ``ValueError`` if *target_dir* holds anything git or a user owns.
@@ -304,7 +255,7 @@ class PersonalTargetGuard:
             msg = f"refusing to purge directory outside repo: {target_dir}"
             raise ValueError(msg)
         rel = located.relative_to(self._git.root)
-        if self._holds_tracked(rel):
+        if self._index.holds(self._own(rel)):
             msg = (
                 f"refusing personal-scope purge of {target_dir}: "
                 f"contains git-tracked file(s)"

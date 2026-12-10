@@ -541,6 +541,7 @@ adapters = [
     "punt_vox.repo_config",
     "punt_vox.repo_spellings",
     "punt_vox.rooted_git",
+    "punt_vox.tracked_paths",
     "punt_vox.worker_client",
     "punt_vox.voxd.workers.actor",
     "punt_vox.voxd.workers.allowlist",
