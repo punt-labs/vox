@@ -48,6 +48,8 @@ curl -fsSL https://raw.githubusercontent.com/punt-labs/vox/b737c24/install.sh | 
 
 `VOX_NO_PLUGIN` skips the plugin only when set to exactly `1`; any other value is ignored. The installer also skips the plugin when `claude` or `git` is not installed.
 
+Set `VOX_NO_SYSTEM_DEPS=1` to stop the installer from running `sudo` or a system package manager (it installs mpv that way). A missing mpv is then reported, not installed. The installer does the same on Linux when `sudo` is not available and you are not root.
+
 <details>
 <summary>Manual install (if you already have uv)</summary>
 

@@ -71,6 +71,10 @@ def test_playback_capture_uploads_voxd_log_on_failure() -> None:
     # voxd logs under HOME/.punt-labs/vox/logs, a hidden directory.
     assert "/.punt-labs/vox/logs/" in str(config["path"])
     assert config["include-hidden-files"] is True
+    assert config["if-no-files-found"] == "warn"
+    # The child stdout/stderr files running() writes next to the daemon's HOME.
+    for root in ("playback", "playback-polly"):
+        assert f"runner.temp }}}}/{root}/**/audio/*.log" in str(config["path"])
 
 
 def test_playback_pytest_runs_put_basetemp_where_the_upload_looks() -> None:

@@ -34,6 +34,10 @@ usage() {
   printf 'Usage: install.sh [--no-plugin]\n'
   printf '  --no-plugin   Install the vox CLI without the Claude Code plugin\n'
   printf '                (equivalent to VOX_NO_PLUGIN=1).\n'
+  printf 'Environment:\n'
+  printf '  VOX_NO_SYSTEM_DEPS=1   Never run a system package manager or sudo; a\n'
+  printf '                         missing mpv is reported, not installed. This is\n'
+  printf '                         also the behaviour on Linux without sudo.\n'
 }
 
 # Skip resolution is a single boolean, OR-combined from the flag, the env var,
@@ -158,13 +162,24 @@ MPV_MIN_VERSION="0.35.0"
 
 # Print why system package installs (apt/dnf/pacman via sudo, brew) must not
 # run here, or nothing when they may. VOX_NO_SYSTEM_DEPS=1 is the explicit
-# opt-out for locked-down hosts; a Linux host without sudo cannot install
-# packages at all, and a failing `sudo` there would abort a CLI-only install.
+# opt-out for locked-down hosts; a non-root Linux user without sudo cannot
+# install packages at all, and a failing `sudo` there would abort a CLI-only
+# install. Root without sudo (a container) installs directly via _as_root.
 _system_deps_skip_reason() {
   if [ "${VOX_NO_SYSTEM_DEPS:-}" = "1" ]; then
     printf 'VOX_NO_SYSTEM_DEPS=1'
-  elif [ "$(uname -s)" != "Darwin" ] && ! command -v sudo >/dev/null 2>&1; then
+  elif [ "$(uname -s)" != "Darwin" ] && [ "$(id -u)" != "0" ] \
+    && ! command -v sudo >/dev/null 2>&1; then
     printf 'sudo not found'
+  fi
+}
+
+# Run a privileged command: directly as root, through sudo otherwise.
+_as_root() {
+  if [ "$(id -u)" = "0" ]; then
+    "$@"
+  else
+    sudo "$@"
   fi
 }
 
@@ -178,11 +193,11 @@ _install_mpv() {
       ;;
     *)
       if command -v apt-get >/dev/null 2>&1; then
-        sudo apt-get install -y mpv
+        _as_root apt-get install -y mpv
       elif command -v dnf >/dev/null 2>&1; then
-        sudo dnf install -y mpv
+        _as_root dnf install -y mpv
       elif command -v pacman >/dev/null 2>&1; then
-        sudo pacman -S --noconfirm mpv
+        _as_root pacman -S --noconfirm mpv
       else
         return 1
       fi
@@ -266,8 +281,14 @@ info "Installing $PACKAGE..."
 # flows (pre-sudo-scoping refactor). Without this, uv tool install fails
 # with Permission denied on Linux upgrades from those older versions.
 _uv_tools="${XDG_DATA_HOME:-$HOME/.local/share}/uv/tools/$PACKAGE"
+# Needs privileges, so it follows the system-deps skip rule: with
+# VOX_NO_SYSTEM_DEPS=1 (or no sudo) it never calls sudo.
 if [ -d "$_uv_tools" ] && [ -n "$(find "$_uv_tools" -name __pycache__ -user root -print -quit 2>/dev/null)" ]; then
-  sudo find "$_uv_tools" -name __pycache__ -user root -exec rm -rf {} + 2>/dev/null || true
+  if [ -n "$(_system_deps_skip_reason)" ]; then
+    warn "skipped root-owned __pycache__ cleanup ($(_system_deps_skip_reason)); if the install below fails with Permission denied, remove $_uv_tools yourself"
+  else
+    _as_root find "$_uv_tools" -name __pycache__ -user root -exec rm -rf {} + 2>/dev/null || true
+  fi
 fi
 
 # shellcheck disable=SC2086
@@ -326,10 +347,15 @@ else
   info "Installing vox daemon..."
 fi
 _vox_path="$(command -v "$BINARY")"
+_daemon_failed=0
+_daemon_why=""
 if "$_vox_path" daemon install; then
   ok "vox daemon installed"
 else
-  warn "Could not install vox daemon (run '$_vox_path daemon install' manually)"
+  _daemon_failed=1
+  _daemon_why="$(_system_deps_skip_reason)"
+  [ -n "$_daemon_why" ] || _daemon_why="see the error above"
+  warn "vox daemon NOT installed ($_daemon_why); run '$_vox_path daemon install' manually"
 fi
 
 # --- Steps 6-8: Claude Code plugin ---
@@ -404,7 +430,17 @@ printf '\n'
 # CLI-only block -- and neither prints "Restart Claude Code" when no plugin was
 # installed.
 
-if [ "$SKIP_PLUGIN" = "0" ]; then
+# What the run could not do is repeated here, after the long output above.
+if [ "$_mpv_skipped" -eq 1 ]; then
+  warn "mpv was NOT installed; program audio will not work until you install mpv >= $MPV_MIN_VERSION"
+fi
+
+if [ "$_daemon_failed" -eq 1 ]; then
+  printf '%b%b%s is installed but NOT ready: the vox daemon is not installed (%s).%b\n\n' "$YELLOW" "$BOLD" "$BINARY" "$_daemon_why" "$NC"
+  printf 'Nothing can speak until the daemon runs. Install it, then retry:\n'
+  printf '  %s daemon install\n' "$_vox_path"
+  printf '  vox say "Build finished"\n\n'
+elif [ "$SKIP_PLUGIN" = "0" ]; then
   printf '%b%b%s is ready!%b\n\n' "$GREEN" "$BOLD" "$PLUGIN_NAME" "$NC"
   printf 'Restart Claude Code, then:\n'
   printf '  /vox enable   # turn vox on for this repo\n'

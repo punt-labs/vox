@@ -347,19 +347,37 @@ class TestSystemDepsSkipped:
     """System package installs are skipped, not fatal, where they cannot run.
 
     Without ``sudo`` (or with ``VOX_NO_SYSTEM_DEPS=1``) the installer must not
-    shell out to a package manager. It names what it skipped and still
-    installs the CLI and daemon, exiting 0.
+    shell out to a package manager. It names what it skipped, repeats it before
+    the final banner, and still installs the CLI, exiting 0.
     """
 
     @staticmethod
-    def _bare_path(root: Path) -> None:
-        """Leave only the base tools in the sandbox: no mpv, no sudo."""
+    def _stub(root: Path, name: str, body: str) -> None:
+        path = root / "bin" / name
+        path.write_text(f"#!/bin/sh\n{body}", encoding="utf-8")
+        path.chmod(0o755)
+
+    def _bare_path(self, root: Path, uid: str = "1000") -> None:
+        """Leave only base tools in the sandbox: no mpv, no sudo.
+
+        ``uname`` and ``id`` are stubs so the result does not depend on the
+        host OS or the user running the tests.
+        """
         commands = root / "bin"
         (commands / "mpv").unlink()
-        for name in ("sh", "uname", "awk", "grep", "find", "mkdir"):
+        for name in ("sh", "awk", "grep", "mkdir"):
             executable = shutil.which(name)
             assert executable is not None
             (commands / name).symlink_to(executable)
+        self._stub(root, "uname", "echo Linux\n")
+        self._stub(root, "id", f"echo {uid}\n")
+        # A root-owned __pycache__ is reported for any `-user root` probe, so
+        # the cleanup step runs; every other call finds nothing.
+        self._stub(
+            root,
+            "find",
+            'case "$*" in\n  *"-user root"*) echo "$1/x" ;;\nesac\nexit 0\n',
+        )
 
     def test_missing_sudo_skips_mpv_and_exits_zero(
         self, sandbox: InstallSandbox, tmp_path: Path
@@ -372,22 +390,80 @@ class TestSystemDepsSkipped:
         assert result.ran("uv tool install")
         assert result.ran("vox daemon install")
 
+    def test_skipped_mpv_is_repeated_after_the_install_steps(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        self._bare_path(tmp_path)
+        result = sandbox.run(system_path=False)
+        text = "mpv was NOT installed; program audio will not work"
+        assert "until you install mpv >= 0.35.0" in result.stdout
+        assert result.stdout.index(text) > result.stdout.index("Verifying installation")
+        assert result.stdout.index(text) < result.stdout.index("is ready!")
+
     def test_env_opt_out_skips_mpv_without_calling_sudo(
         self, sandbox: InstallSandbox, tmp_path: Path
     ) -> None:
         self._bare_path(tmp_path)
-        sudo = tmp_path / "bin" / "sudo"
-        sudo.write_text(
-            '#!/bin/sh\nprintf "sudo %s\\n" "$*" >> "$VOX_TEST_LOG"\nexit 0\n',
-            encoding="utf-8",
-        )
-        sudo.chmod(0o755)
+        self._stub(tmp_path, "sudo", 'printf "sudo %s\\n" "$*" >> "$VOX_TEST_LOG"\n')
         result = sandbox.run(system_path=False, no_system_deps="1")
         assert result.returncode == 0, result.stdout + result.stderr
         assert "skipped mpv" in result.stdout
         assert "VOX_NO_SYSTEM_DEPS=1" in result.stdout
         assert not result.ran("sudo ")
         assert result.ran("uv tool install")
+
+    def test_env_opt_out_skips_the_pycache_cleanup_sudo(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        self._bare_path(tmp_path)
+        self._stub(tmp_path, "sudo", 'printf "sudo %s\\n" "$*" >> "$VOX_TEST_LOG"\n')
+        (tmp_path / "xdg" / "uv" / "tools" / "punt-vox").mkdir(parents=True)
+        result = sandbox.run(system_path=False, no_system_deps="1")
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "skipped root-owned __pycache__ cleanup" in result.stdout
+        assert not result.ran("sudo ")
+
+    def test_root_without_sudo_installs_mpv_directly(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        self._bare_path(tmp_path, uid="0")
+        # The apt-get stub can only use builtins and symlinked tools, so the
+        # mpv it "installs" is a pre-written executable that it copies in.
+        pending = tmp_path / "pending"
+        pending.mkdir()
+        (pending / "mpv").write_text(_STUBS["mpv"], encoding="utf-8")
+        (pending / "mpv").chmod(0o755)
+        cp = shutil.which("cp")
+        assert cp is not None
+        (tmp_path / "bin" / "cp").symlink_to(cp)
+        self._stub(
+            tmp_path,
+            "apt-get",
+            'printf "apt-get %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
+            f"cp {pending}/mpv {tmp_path}/bin/mpv\n",
+        )
+        result = sandbox.run(system_path=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.ran("apt-get install -y mpv")
+        assert "skipped mpv" not in result.stdout
+        assert "mpv installed" in result.stdout
+
+    def test_failed_daemon_install_is_not_reported_ready(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        self._bare_path(tmp_path)
+        self._stub(
+            tmp_path,
+            "vox",
+            'printf "vox %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
+            'case "$*" in "daemon install") exit 1 ;; esac\nexit 0\n',
+        )
+        result = sandbox.run(system_path=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "vox daemon NOT installed (sudo not found)" in result.stdout
+        assert "NOT ready: the vox daemon is not installed" in result.stdout
+        assert "CLI is ready" not in result.stdout
+        assert "is ready!" not in result.stdout
 
     def test_opt_out_leaves_an_installed_mpv_version_gate_intact(
         self, sandbox: InstallSandbox
@@ -413,3 +489,4 @@ class TestArgumentErrors:
         result = sandbox.run("--help")
         assert result.returncode == 0
         assert "Usage:" in result.stdout
+        assert "VOX_NO_SYSTEM_DEPS=1" in result.stdout
