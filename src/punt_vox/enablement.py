@@ -202,6 +202,12 @@ class RepoEnablement:
         """Return whether vox is effectively on in this repository."""
         return EnablementState.resolve(self._repo_root).on
 
+    @property
+    def _deposits(self) -> tuple[Path, ...]:
+        """Return the directories vox deposits its own files in, both scopes."""
+        punt_labs = self._repo_root / ".punt-labs"
+        return (punt_labs / "vox", punt_labs / "local" / "vox")
+
     def _verify_personal_targets(self, deposit: VendoredPlan) -> None:
         """Verify all personal-scope targets are gitignored and untracked (TED-8)."""
         if self._guard is None:
@@ -261,7 +267,7 @@ class RepoEnablement:
                 self._guard.verify(self._local_disabled.path)
             self._local_disabled.remove()
             return
-        self._import.ensure_contained()
+        self._import.ensure_contained(self._deposits)
         deposit = self._vendored.plan(refresh=refresh)
         self._verify_personal_targets(deposit)
         self._local_disabled.remove()
@@ -272,7 +278,7 @@ class RepoEnablement:
 
     def _enable_project(self, *, refresh: bool) -> None:
         """Execute shared-scope enable (TED-7, TED-9, TED-11)."""
-        self._import.ensure_contained()
+        self._import.ensure_contained(self._deposits)
         deposit = self._vendored.plan(refresh=refresh)
         self._gitignore.ensure()
         deposit.apply()
@@ -288,7 +294,7 @@ class RepoEnablement:
 
         # A host link that leaves its directory is refused before any file
         # changes, settings included (TED-15).
-        self._import.ensure_contained()
+        self._import.ensure_contained(self._deposits)
         if self._scope == "local":
             self._disable_local()
         else:

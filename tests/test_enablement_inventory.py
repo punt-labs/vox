@@ -397,3 +397,28 @@ def test_an_inventory_listing_an_overlong_name_is_refused(
 
     assert repr(str(inventory)) in str(raised.value)
     assert _tree(tmp_path) == before
+
+
+_HOSTS: dict[str, str] = {"project": "CLAUDE.md", "local": "CLAUDE.local.md"}
+
+
+@pytest.mark.parametrize("scope", ["project", "local"])
+@pytest.mark.parametrize("subtree", [".punt-labs/vox", ".punt-labs/local/vox"])
+@pytest.mark.parametrize("action", ["enable", "disable"])
+def test_a_host_linked_into_a_vox_subtree_is_refused_before_any_write(
+    tmp_path: Path, scope: EnablementScope, subtree: str, action: str
+) -> None:
+    repo = init_repo(tmp_path / "repo")
+    host = repo / _HOSTS[scope]
+    host.symlink_to(f"{subtree}/CLAUDE.md")
+    before = _tree(tmp_path)
+    enablement = RepoEnablement.for_repo(repo, scope=scope)
+
+    with pytest.raises(ValueError, match="links into vox's own directory") as raised:
+        if action == "enable":
+            enablement.enable()
+        else:
+            enablement.disable()
+
+    assert repr(host.name) in str(raised.value)
+    assert _tree(tmp_path) == before

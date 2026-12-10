@@ -297,7 +297,28 @@ def test_ensure_contained_refuses_an_escaping_link(tmp_path: Path) -> None:
     link, real = _store_link(tmp_path)
     writer = ClaudeMdImport(link, _REPO)
     with pytest.raises(ValueError, match=re.escape(repr(str(real)))):
-        writer.ensure_contained()
+        writer.ensure_contained(())
+
+
+def test_ensure_contained_refuses_a_link_into_a_deposit(tmp_path: Path) -> None:
+    deposit = tmp_path / ".punt-labs" / "vox"
+    deposit.mkdir(parents=True)
+    (deposit / "CLAUDE.md").write_text("# guide\n", encoding="utf-8")
+    link = tmp_path / "CLAUDE.md"
+    link.symlink_to(".punt-labs/vox/CLAUDE.md")
+    writer = ClaudeMdImport(link, _REPO)
+    with pytest.raises(
+        ValueError, match=r"'CLAUDE\.md' links into vox's own directory"
+    ):
+        writer.ensure_contained((deposit,))
+
+
+def test_ensure_contained_accepts_a_link_beside_a_deposit(tmp_path: Path) -> None:
+    deposit = tmp_path / ".punt-labs" / "vox"
+    (tmp_path / "AGENTS.md").write_text("# agents\n", encoding="utf-8")
+    link = tmp_path / "CLAUDE.md"
+    link.symlink_to("AGENTS.md")
+    ClaudeMdImport(link, _REPO).ensure_contained((deposit,))
 
 
 def test_lock_is_named_from_the_host_path_as_written(tmp_path: Path) -> None:

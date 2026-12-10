@@ -145,3 +145,26 @@ def test_a_dangling_chain_through_a_plain_directory_link_is_accepted(
     host.symlink_to(Path("d") / "new.md")
 
     assert HostLink(host).write_target() == (tmp_path / "e" / "new.md").resolve()
+
+
+def test_refuse_inside_refuses_a_link_into_a_named_directory(tmp_path: Path) -> None:
+    deposit = tmp_path / "vox"
+    host = tmp_path / "CLAUDE.md"
+    host.symlink_to("vox/CLAUDE.md")
+    expected = f"'CLAUDE.md' links into vox's own directory {str(deposit)!r}"
+    with pytest.raises(ValueError, match=re.escape(expected)):
+        HostLink(host).refuse_inside((deposit,))
+
+
+def test_refuse_inside_accepts_a_plain_host(tmp_path: Path) -> None:
+    HostLink(tmp_path / "CLAUDE.md").refuse_inside((tmp_path / "vox",))
+
+
+def test_refuse_inside_still_refuses_an_escaping_link(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (tmp_path / "victim.txt").write_text("x\n", encoding="utf-8")
+    host = repo / "CLAUDE.md"
+    host.symlink_to(Path("..") / "victim.txt")
+    with pytest.raises(ValueError, match="links outside its directory"):
+        HostLink(host).refuse_inside(())

@@ -63,6 +63,22 @@ class HostLink:
             raise ValueError(msg)
         return self._regular(target)
 
+    def refuse_inside(self, directories: tuple[Path, ...]) -> None:
+        """Raise ``ValueError`` if the write target is unsafe or in *directories*.
+
+        Raises:
+            ValueError: :meth:`write_target` refuses the host, or the file it
+                names lies inside one of *directories*.
+        """
+        target = self.write_target()
+        for directory in directories:
+            if target.is_relative_to(directory.resolve()):
+                msg = (
+                    f"{self._host.name!r} links into vox's own directory "
+                    f"{str(directory)!r}; refusing to write through it"
+                )
+                raise ValueError(msg)
+
     @property
     def _name(self) -> str:
         """Return the host's file name, control characters escaped."""

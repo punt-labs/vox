@@ -83,13 +83,17 @@ class ClaudeMdImport:
         """Return the canonical ``@``-import line this instance owns."""
         return self._import_line
 
-    def ensure_contained(self) -> None:
-        """Raise ``ValueError`` when a write would follow the host out of its directory.
+    def ensure_contained(self, deposits: tuple[Path, ...]) -> None:
+        """Raise ``ValueError`` when a write to the host would land where it must not.
 
-        Callers that change other files before the import line run this first,
-        so a refused link leaves every file as it was (TED-15).
+        That is outside the host's directory (TED-15), or inside one of
+        *deposits*, the directories vox deposits its own files in: a host
+        linked to the deposited guide would get the import line written into
+        vox's copy, which a refresh then replaces. Callers that change other
+        files before the import line run this first, so a refused link leaves
+        every file as it was.
         """
-        self._link.write_target()
+        self._link.refuse_inside(deposits)
 
     def is_registered(self) -> bool:
         """Return whether the import line is present at top level.
