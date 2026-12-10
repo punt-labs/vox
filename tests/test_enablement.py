@@ -116,6 +116,7 @@ def test_enable_keeps_runtime_locks_out_of_git_status(tmp_path: Path) -> None:
     assert paths == {
         ".claude/settings.json",
         ".gitignore",
+        ".punt-labs/vox/.vendored-manifest",
         ".punt-labs/vox/CLAUDE.md",
         ".punt-labs/vox/enabled",
         "CLAUDE.md",
