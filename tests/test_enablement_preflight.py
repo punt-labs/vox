@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from _git_sandbox import git
 from _tree_snapshot import tree
 from _vox_repos import init_repo_with_baseline
 
@@ -119,5 +120,22 @@ def test_an_unwritable_marker_is_refused_before_any_write(
             enablement.enable()
         else:
             enablement.disable()
+
+    assert tree(tmp_path) == before
+
+
+@pytest.mark.parametrize("plant", [_plant_link, _plant_directory])
+def test_an_unwritable_gitignore_is_refused_before_any_write(
+    tmp_path: Path, plant: Callable[[Path, Path], None]
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "--quiet", "--template=")
+    gitignore = repo / ".gitignore"
+    plant(gitignore, tmp_path)
+    before = tree(tmp_path)
+
+    with pytest.raises(ValueError, match=re.escape(str(gitignore))):
+        RepoEnablement.for_repo(repo, scope="project").enable()
 
     assert tree(tmp_path) == before

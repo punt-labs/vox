@@ -74,6 +74,18 @@ class VoxGitignore:
         self._rules = (_LOCK_RULE,)
         return self
 
+    def refuse_unwritable(self) -> None:
+        """Raise ``ValueError`` when :meth:`ensure` would refuse; create nothing.
+
+        Enable runs this before it takes the lock, whose directory and file
+        would otherwise be the first things a refused host left behind.
+
+        Raises:
+            ValueError: The host is a symlink, is not a regular file, or is
+                not UTF-8 text.
+        """
+        self._file.read()
+
     def ensure(self) -> bool:
         """Append missing rules. Return ``True`` if the file changed.
 

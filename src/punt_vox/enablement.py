@@ -291,6 +291,7 @@ class RepoEnablement:
     def _enable_project(self, *, refresh: bool) -> None:
         """Execute shared-scope enable (TED-7, TED-9, TED-11)."""
         deposit = self._plan(refresh=refresh)
+        self._gitignore.refuse_unwritable()
         self._gitignore.ensure()
         deposit.apply()
         self._import.register()
