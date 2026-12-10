@@ -49,6 +49,8 @@ class LocalStateIgnore:
         the repository's choice.
 
         Raises:
+            TrackedSpellingError: Git tracks the file only under
+                another spelling, so no rule can be chosen for it.
             ValueError: Git could not answer, the ``.gitignore`` cannot be
                 edited, or the file is still not ignored once the rules are
                 there.  The message names the file or repository and the

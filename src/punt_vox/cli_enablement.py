@@ -230,6 +230,22 @@ class EnablementCli:
             raise typer.BadParameter("mode must be normal or continuous")
         value = self._NOTIFY_VALUES[mode]
 
+        try:
+            updates = self._write_notify(value)
+        except (OSError, ValueError) as exc:
+            typer.echo(f"vox: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        self._formatter.emit(updates, f"Notify: {mode}.")
+
+    @staticmethod
+    def _write_notify(value: str) -> dict[str, str]:
+        """Write the notify level *value* and return every field written.
+
+        Raises:
+            OSError: The settings directory could not be prepared or written.
+            ValueError: Git refused the write, for example because the local
+                state is tracked under another spelling.
+        """
         store = ConfigStore(writable_config_dir())
         first_init = store.read_field("notify") is None
         updates: dict[str, str] = {"notify": value}
@@ -240,7 +256,7 @@ class EnablementCli:
         ):
             updates["speak"] = "y"
         store.write_fields(updates)
-        self._formatter.emit(updates, f"Notify: {mode}.")
+        return updates
 
     @staticmethod
     def _transition(

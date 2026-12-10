@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.gitignore_entry import VoxGitignore
 from punt_vox.rooted_git import RootedGit
 from punt_vox.seed_notices import SeedNotices
-from punt_vox.tracked_paths import TrackedPaths
+from punt_vox.tracked_paths import TrackedPaths, TrackedSpellingError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -247,8 +247,8 @@ class PersonalTargetGuard:
         refuses rather than guess.
 
         Raises:
-            ValueError: Git tracks *target* only under another spelling; the
-                message names that spelling.
+            TrackedSpellingError: Git tracks *target* only under
+                another spelling; the message names that spelling.
             GitError: Git could not read the repository, so there is no answer.
         """
         located = self._located(target)
@@ -258,7 +258,7 @@ class PersonalTargetGuard:
         spellings = self._index.matches(own)
         if spellings and own not in spellings:
             msg = f"{target} is tracked in git as {self._listed(spellings)}"
-            raise ValueError(msg)
+            raise TrackedSpellingError(msg)
         return bool(spellings)
 
     def verify_dir_untracked(self, target_dir: Path) -> None:

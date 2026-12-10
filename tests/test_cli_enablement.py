@@ -6,9 +6,11 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from _git_sandbox import git, init_repo
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
+from punt_vox.dirs import find_config_dir, writable_config_dir
 
 if TYPE_CHECKING:
     import pytest
@@ -250,3 +252,30 @@ def test_enable_with_write_failure_exits_cleanly(
     assert "Traceback" not in result.output
     # The typer.Exit is what surfaced, not the raw OSError.
     assert not isinstance(result.exception, PermissionError)
+
+
+def test_notify_refuses_a_state_file_tracked_under_another_spelling(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The write stops, names what git tracks, and leaves no vox.local.md."""
+    repo = init_repo(tmp_path / "repo")
+    own = repo / ".punt-labs" / "vox"
+    own.mkdir(parents=True)
+    (own / "vox.md").write_text('---\nvoice: "x"\n---\n', encoding="utf-8")
+    tracked = ".punt-labs/vox/VOX.local.md"
+    blob = git(repo, "hash-object", "-w", "--stdin").strip()
+    git(repo, "update-index", "--add", "--cacheinfo", f"100644,{blob},{tracked}")
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(
+        "punt_vox.cli_enablement.writable_config_dir", writable_config_dir
+    )
+    monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+
+    result = CliRunner().invoke(app, ["notify", "continuous"])
+
+    assert result.exit_code == 1, result.output
+    assert f"vox: {own / 'vox.local.md'} is tracked in git as '{tracked}'" in (
+        result.output
+    )
+    assert "Traceback" not in result.output
+    assert not (own / "vox.local.md").exists()

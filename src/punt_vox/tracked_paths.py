@@ -11,7 +11,17 @@ from punt_vox.folded_name import FoldedName
 if TYPE_CHECKING:
     from punt_vox.rooted_git import RootedGit
 
-__all__ = ["TrackedPaths"]
+__all__ = ["TrackedPaths", "TrackedSpellingError"]
+
+
+class TrackedSpellingError(ValueError):
+    """Git tracks a path only under another case or normal form.
+
+    On a disk that keeps case apart the tracked entry is a different file; on
+    one that folds it is this file.  Nothing in the repository says which, so
+    a caller that would write the path stops rather than guess.  The message
+    names the spelling the index holds, which ``git ls-files`` prints.
+    """
 
 
 @final
