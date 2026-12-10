@@ -214,22 +214,18 @@ def test_a_local_refresh_never_removes_a_tracked_file_under_another_case(
     tracked.write_text("committed notes\n", encoding="utf-8")
     git(repo, "add", "--force", str(tracked))
     git(repo, "commit", "--quiet", "-m", "track notes")
-    folds = _is_case_insensitive(directory)
-    if not folds:
+    if not _is_case_insensitive(directory):
+        # Here notes.MD is a separate file; it is kept as well, because a
+        # case variant of a tracked name is taken for the tracked file.
         (directory / "notes.MD").write_text("a separate retired file\n", "utf-8")
     inventory = directory / ".vendored-manifest"
     inventory.write_text(".vendored-manifest\nCLAUDE.md\nnotes.MD\n", "utf-8")
     before = tree(tmp_path)
-    enablement = RepoEnablement.for_repo(repo, scope="local")
 
-    if folds:
-        with pytest.raises(ValueError, match=r"(?i)notes\.md is tracked in git"):
-            enablement.enable(refresh=True)
-        assert tree(tmp_path) == before
-    else:
-        enablement.enable(refresh=True)
-        assert not (directory / "notes.MD").exists()
-    assert tracked.read_text(encoding="utf-8") == "committed notes\n"
+    with pytest.raises(ValueError, match=r"(?i)notes\.md is tracked in git"):
+        RepoEnablement.for_repo(repo, scope="local").enable(refresh=True)
+
+    assert tree(tmp_path) == before
 
 
 _WRITTEN: tuple[tuple[EnablementScope, str], ...] = (
