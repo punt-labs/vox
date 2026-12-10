@@ -286,7 +286,7 @@ def test_play_lookup_failure_reply_carries_a_warning(
     result = json.loads(_tool(program=program).dispatch("play", album_id="a3f1c9"))
 
     assert result["applied"] is True
-    assert result["warning"] == "genre lookup failed; re-pool hint suppressed"
+    assert result["warning"] == "genre lookup failed; vibe hint suppressed"
     assert "genre lookup failed" in caplog.text
     assert "catalog down" in caplog.text
 

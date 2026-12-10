@@ -51,7 +51,7 @@ def _lines(log: Path) -> list[str]:
 
 
 class TestMusicPreference:
-    """The style register the music tools keep current for the re-pool hint."""
+    """The style register the music tools keep current for the vibe hint."""
 
     def test_defaults_to_no_style(self) -> None:
         assert MusicPreference().style is None

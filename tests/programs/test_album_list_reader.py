@@ -12,7 +12,8 @@ import pytest
 from punt_vox.voxd.programs.album_list_reader import AlbumListReader
 from punt_vox.voxd.programs.catalog import Album
 
-from .conftest import make_service, seed_album
+from .conftest import make_creations, make_service, seed_album
+from .creation_fakes import ScriptedProducer, faulty_record_request
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -111,3 +112,39 @@ async def test_failed_worker_submission_releases_slot(
             await reader.read(service)
     rows = await asyncio.wait_for(reader.read(service), timeout=5)
     assert [row["id"] for row in rows] == ["a3f1c9"]
+
+
+async def test_an_unreadable_manifest_is_a_row_with_an_error(tmp_path: Path) -> None:
+    root = tmp_path / "programs"
+    locator = seed_album(root, 1)
+    service = make_service(root)
+    (root / locator / "manifest.json").write_text("{not json")
+    (row,) = await AlbumListReader().read(service)
+    assert (row["id"], row["error"] is not None, str(root) in str(row["error"])) == (
+        "a3f1c9",
+        True,
+        False,
+    )
+
+
+async def test_a_readable_album_has_no_error(tmp_path: Path) -> None:
+    root = tmp_path / "programs"
+    seed_album(root, 1)
+    (row,) = await AlbumListReader().read(make_service(root))
+    assert row["error"] is None
+
+
+async def test_an_unreadable_manifest_still_lists_its_unrecorded_tracks(
+    tmp_path: Path,
+) -> None:
+    creations = make_creations(ScriptedProducer(lambda _track, _call: None))
+    request = faulty_record_request(tmp_path, 3)
+    service = make_service(tmp_path, creations)
+    (manifest,) = tmp_path.glob("*/manifest.json")
+    creations.start(manifest.parent.name, request, creations.parts_at_once())
+    await creations.join()
+    manifest.write_text("{not json")
+    (row,) = await AlbumListReader().read(service)
+    assert [line.split(":")[0] for line in row["unrecorded"]] == [
+        "track 3 was made but not recorded"
+    ]

@@ -82,7 +82,5 @@ class StatusProjection:
         ``N`` is the playing track's 1-based position in the selection and ``M``
         is the selection's size, so ``N <= M`` always holds.
         """
-        position = source.position
-        if position is None:
-            return None
-        return NowPlaying(index=position, of=len(source.selection))
+        place = source.place()
+        return None if place is None else NowPlaying(index=place[0], of=place[1])

@@ -190,3 +190,27 @@ class TestDeterministicStep:
         source.step_forward()
         source.step_back()
         assert source.playing is None
+
+
+class _CountingShelf:
+    """A shelf that counts how often playback reads it."""
+
+    locator = "album"
+    fault: str | None = None
+    reads = 0
+
+    def ready_parts(self) -> tuple[Part, ...]:
+        type(self).reads += 1
+        return (Part("001.mp3", 1), Part("002.mp3", 2))
+
+
+class TestPlace:
+    def test_one_status_read_is_one_read_of_each_shelf(self) -> None:
+        source = SelectionPlayback(Selection((_CountingShelf(),)), RotatePolicy())
+        _CountingShelf.reads = 0
+        place = source.place()
+        assert (place, _CountingShelf.reads) == ((1, 2), 1)
+
+    def test_nothing_playing_has_no_place(self) -> None:
+        source = SelectionPlayback(Selection(()), RotatePolicy())
+        assert source.place() is None

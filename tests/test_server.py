@@ -791,7 +791,7 @@ class TestVibeTool:
 
 
 class TestVibeToolMusicHint:
-    """The vibe tool enriches its reply with a re-pool hint only while playing."""
+    """The vibe tool enriches its reply with a vibe hint only while playing."""
 
     @pytest.fixture(autouse=True)
     def _isolated(self, _patch_config: Path) -> Path:
@@ -1791,7 +1791,7 @@ class TestMusicPlayTool:
     ) -> None:
         """A catalog fault after an applied select still reports success.
 
-        Naming the genre for the re-pool hint is a best-effort follow-up to a
+        Naming the genre for the vibe hint is a best-effort follow-up to a
         replay that has already applied; a daemon fault resolving it must not
         turn that success into a reported error. A failed lookup leaves the genre
         unknown, so the stored style is cleared (a different album may be
@@ -1809,7 +1809,7 @@ class TestMusicPlayTool:
 
         assert "error" not in result
         assert result["applied"] is True
-        assert result["warning"] == "genre lookup failed; re-pool hint suppressed"
+        assert result["warning"] == "genre lookup failed; vibe hint suppressed"
         assert srv._music_pref.style is None
 
     def test_vibe_after_a_failed_genre_lookup_emits_no_hint(

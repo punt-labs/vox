@@ -4,12 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import replace
 from typing import TYPE_CHECKING
+from unittest.mock import patch
 
 from punt_vox.voxd.daemon_settings import DaemonSettings
 from punt_vox.voxd.programs.change_signal import ChangeSignal
 from punt_vox.voxd.programs.creation import Creations
-from punt_vox.voxd.programs.filesystem_store import FilesystemPartStore
+from punt_vox.voxd.programs.creation.creation_run import CreationRun
+from punt_vox.voxd.programs.filesystem_store import (
+    FilesystemPartStore,
+    FilesystemProgramStore,
+)
 from punt_vox.voxd.programs.part import PartStatus
 from punt_vox.voxd.programs.producer import ProducerBadInputError
 from punt_vox.voxd.wire_text import SafeText
@@ -21,6 +27,7 @@ from .creation_fakes import (
     album_request,
     always_transient,
     faulty_record_request,
+    refused,
 )
 
 if TYPE_CHECKING:
@@ -160,7 +167,7 @@ class TestCatalogWrites:
     async def test_a_failed_track_leaves_the_others_playable(
         self, tmp_path: Path
     ) -> None:
-        creations = _creations(ScriptedProducer(always_transient(4)))
+        creations = _creations(ScriptedProducer(refused(4)))
         request = album_request(tmp_path)
         _start(creations, _LOCATOR, request)
         await creations.join()
@@ -169,6 +176,26 @@ class TestCatalogWrites:
             PartStatus.FAILED,
             11,
         )
+
+    async def test_an_outage_fails_nothing_and_a_later_start_makes_the_rest(
+        self, tmp_path: Path
+    ) -> None:
+        creations = _creations(ScriptedProducer(always_transient(4)))
+        request = album_request(tmp_path)
+        _start(creations, _LOCATOR, request)
+        await creations.join()
+        recovered = _creations(ScriptedProducer(lambda _track, _call: None))
+        assert _start(recovered, _LOCATOR, request) == (4,)
+
+    async def test_a_shutdown_mid_produce_records_nothing(self, tmp_path: Path) -> None:
+        producer = GatedProducer()
+        creations = _creations(producer)
+        request = album_request(tmp_path)
+        _start(creations, _LOCATOR, request)
+        await _settle()
+        creations.shutdown()
+        await creations.join()
+        assert request.store.manifest().parts == ()
 
 
 class TestUnrecordedTracks:
@@ -230,6 +257,59 @@ class TestUnrecordedTracks:
         _start(creations, _LOCATOR, request)
         await creations.join()
         assert _start(creations, _LOCATOR, request) == ()
+
+
+class TestRestart:
+    """A track made before the daemon stopped is not paid for again."""
+
+    async def test_a_made_but_unrecorded_track_is_recorded_after_a_restart(
+        self, tmp_path: Path
+    ) -> None:
+        first = _creations(ScriptedProducer(lambda _track, _call: None))
+        _start(first, _LOCATOR, faulty_record_request(tmp_path, 3))
+        await first.join()
+        (manifest,) = tmp_path.glob("*/manifest.json")
+        producer = ScriptedProducer(lambda _track, _call: None)
+        second = _creations(producer)  # a new daemon: no memory of the first
+        reopened = FilesystemProgramStore(tmp_path).open(manifest.parent.name)
+        request = replace(album_request(tmp_path / "scratch"), store=reopened)
+        _start(second, _LOCATOR, request)
+        await second.join()
+        assert (
+            3 in producer.calls,
+            3 in [p.index for p in reopened.ready_parts()],
+        ) == (
+            False,
+            True,
+        )
+
+    async def test_audio_that_cannot_be_recorded_is_not_made_again(
+        self, tmp_path: Path
+    ) -> None:
+        creations = _creations(ScriptedProducer(lambda _track, _call: None))
+        request = faulty_record_request(tmp_path, 3)
+        request.store.write_target(3).write_bytes(b"audio")
+        _start(creations, _LOCATOR, request)
+        await creations.join()
+        assert [t.index for t in creations.unrecorded(_LOCATOR)] == [3]
+
+
+class TestUnhandledError:
+    """A creation that dies on a bug leaves each unmade track visibly failed."""
+
+    async def test_every_unmade_track_is_recorded_failed(self, tmp_path: Path) -> None:
+        creations = _creations(ScriptedProducer(lambda _track, _call: None))
+        request = album_request(tmp_path)
+        with patch.object(
+            CreationRun, "run", side_effect=RuntimeError("boom"), autospec=True
+        ):
+            _start(creations, _LOCATOR, request)
+            await creations.join()
+        reasons = {e.reason for e in request.store.manifest().parts}
+        assert (len(request.store.manifest().parts), reasons) == (
+            12,
+            {"RuntimeError: boom"},
+        )
 
 
 class TestLedgerLifetime:

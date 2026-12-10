@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 import pytest
@@ -64,18 +65,16 @@ class TestFinishedPart:
 
 
 class TestFailedPart:
-    async def test_three_transient_failures_fail_the_part(self, tmp_path: Path) -> None:
+    async def test_three_transient_failures_leave_the_part_unmade(
+        self, tmp_path: Path
+    ) -> None:
         request = await _make(tmp_path, ScriptedProducer(always_transient(1)))
-        entry = _entry(request, 1)
-        assert (entry.status, entry.reason) == (
-            PartStatus.FAILED,
-            "429 Too Many Requests",
-        )
+        assert request.store.manifest().parts == ()
 
     async def test_exactly_three_requests_are_sent(self, tmp_path: Path) -> None:
         producer = ScriptedProducer(always_transient(1))
         await _make(tmp_path, producer)
-        assert producer.calls[1] == ATTEMPTS
+        assert (producer.calls[1], ATTEMPTS) == (3, 3)
 
     async def test_waits_double_between_attempts(self, tmp_path: Path) -> None:
         sleeper = FakeSleeper()
@@ -96,12 +95,27 @@ class TestFailedPart:
         request = await _make(tmp_path, ScriptedProducer(script))
         assert _entry(request, 1).status is PartStatus.FAILED
 
+    async def test_an_unexpected_failure_names_its_type(self, tmp_path: Path) -> None:
+        def script(_index: int, _call: int) -> Exception | None:
+            return KeyError("voice")
+
+        request = await _make(tmp_path, ScriptedProducer(script))
+        assert _entry(request, 1).reason == "KeyError: 'voice'"
+
+    async def test_a_failed_attempt_is_logged_as_a_warning(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.INFO)
+        await _make(tmp_path, ScriptedProducer(always_transient(1)))
+        attempts = [r for r in caplog.records if "attempt" in r.getMessage()]
+        assert {r.levelno for r in attempts} == {logging.WARNING}
+
     async def test_failed_part_keeps_its_prompt(self, tmp_path: Path) -> None:
-        request = await _make(tmp_path, ScriptedProducer(always_transient(1)))
+        request = await _make(tmp_path, ScriptedProducer(refused(1)))
         assert _entry(request, 1).prompt == request.spec_for(1).prompt
 
     async def test_failed_part_is_never_playable(self, tmp_path: Path) -> None:
-        request = await _make(tmp_path, ScriptedProducer(always_transient(1)))
+        request = await _make(tmp_path, ScriptedProducer(refused(1)))
         assert request.store.ready_parts() == ()
 
 

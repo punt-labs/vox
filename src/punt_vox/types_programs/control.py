@@ -193,11 +193,14 @@ class ProgramSummary:
     last_failure: str | None = None  # the reason of the highest-index failure
     # Tracks made or failed whose manifest write failed: one line each.
     unrecorded: tuple[str, ...] = ()
+    error: str | None = None  # why the album's manifest could not be read
 
     def display_line(self) -> str:
         """Return a human-readable one-line summary of the album."""
         parts = max(self.total, self.ready)  # total counts ready+failed, or 0 unset
         handle = self.name or f"{self.style}--{self.vibe}"
+        if self.error is not None:
+            return f"{handle} [{self.id}] — unreadable: {self.error} [{self.format}]"
         counts = f"{self.ready}/{parts} part(s)"
         if self.failed:
             counts += f", {self.failed} failed (last: {self.last_failure or '-'})"

@@ -91,35 +91,43 @@ id, never a path. One `mic:rec` tool takes a `subcommand`:
 
 ## Music
 
-One `mic:music` tool takes a `subcommand`. **You author the prompts** — vox is
-a pipe to ElevenLabs, it does not decide what a genre sounds like. On
-`subcommand="on"` (and on every style/vibe change) write a `base_prompt` plus
-exactly 12 genre-accurate `variations`, one per pool slot. Pass `title` only
-when the user named one, on a fresh start and on a re-pool alike; it becomes
-the album's `name` and rides the ID3 `TALB`/`TIT2` frames. Otherwise omit it,
-and voxd names the album itself (a `{vibe}-{style}-{date}` slug). Never invent
-or default a title: voxd treats a title as a request to resume the saved album
-of that name, even a full one written from different prompts, so an invented
-title replays stale music.
+One `mic:music` tool takes a `subcommand`. Making music and playing it are
+separate steps: `on` makes an album and plays nothing; `play` plays an album
+that has finished tracks.
 
-- `mic:music subcommand="on"` — start or re-pool the background program from your
-  `base_prompt` + 12 `variations`, with an optional `title`.
-- `mic:music subcommand="stop"` — stop the program.
-- `mic:music subcommand="play"` — replay a saved album (by id/name/tags) from
-  disk; no generation, no credits. With no argument, replays the last-played
-  album, or errors and lists the catalog when nothing has played yet.
-- `mic:music subcommand="next"` — optional manual skip (playback auto-advances).
-- `mic:music subcommand="prev"` — step to the previous part of the now-playing album.
-- `mic:music subcommand="pause"` — suspend the current album in place.
+**You author the prompts** — vox is a pipe to ElevenLabs, it does not decide
+what a genre sounds like. On `subcommand="on"` (and on every style/vibe
+change) write a `base_prompt` plus exactly 12 genre-accurate `variations`, one
+per track. Pass `title` only when the user named one, on a fresh start and on
+a vibe change alike; it becomes the album's `name` and rides the ID3
+`TALB`/`TIT2` frames. Otherwise omit it, and voxd names the album itself (a
+`{vibe}-{style}-{date}` slug). Never invent or default a title: voxd treats a
+title as a request to resume the saved album of that name, even a full one
+written from different prompts, so an invented title replays stale music.
+
+- `mic:music subcommand="on"` — start a creation of the album's missing tracks
+  from your `base_prompt` + 12 `variations`, with an optional `title`, and
+  return at once. It plays nothing. The reply's `started` lists the tracks
+  being made; when nothing is left to make it is refused with "no tracks to
+  make" and the reason. A failed track is never made again.
+- `mic:music subcommand="play"` — play a saved album (by id/name/tags) from
+  disk; no generation, no credits. Once `list` shows a finished track in the
+  album `on` made, call `play <album_id>`; tracks finished later join the
+  rotation by themselves. With no argument, replays the last-played album, or
+  errors and lists the catalog when nothing has played yet.
+- `mic:music subcommand="stop"` — stop playback; a creation carries on.
+- `mic:music subcommand="next"` — step to the next finished track (playback also
+  advances on its own).
+- `mic:music subcommand="prev"` — step to the previous track of the playing album.
+- `mic:music subcommand="pause"` — suspend the playing album in place.
 - `mic:music subcommand="resume"` — resume the suspended album in place.
-- `mic:music subcommand="list"` — list saved albums.
-- `mic:music subcommand="status"` — current music state: the daemon's
-  authoritative `program` block, a coarse `music_mode`, and a human `message`
-  summary. The `message` is a headline line, plus an indented `error:` line when
-  generation failed and one line per permanently failed part. The panel shows
-  only the first line; the whole `message` reaches you in the tool result, so
-  report the failure lines when they are there. A daemon fault returns an
-  `{"error": ...}` envelope instead.
+- `mic:music subcommand="list"` — list saved albums with finished and total
+  tracks, and failed tracks with the last failure reason.
+- `mic:music subcommand="status"` — what is playing: the daemon's `program`
+  block, a coarse `music_mode`, and a `message`: a headline line, then one
+  indented line for each album being made, each album with failed or unrecorded
+  tracks (with the last failure reason), and each album whose manifest cannot be
+  read. A daemon fault returns an `{"error": ...}` envelope instead.
 
 Guidance:
 
@@ -130,17 +138,19 @@ Guidance:
 - **Never name an artist, band, composer, or copyrighted work.** ElevenLabs
   rejects those (`bad_prompt`) — describe the music itself instead.
 - Music needs an ElevenLabs paid plan (~2,000 credits per ~3-minute track).
-- Control actions are silent on success: `on`, `stop`, `play`, `next`, `prev`,
+- Control actions are silent on success: `stop`, `play`, `next`, `prev`,
   `pause`, and `resume` are fire-and-forget — the ♪ audio panel is the whole
-  response, so add no text after the call. `list`, `new`, `get`, and `remove`
-  return data for you to report. An `{"error": ...}` reply is always yours to
-  report, whichever the subcommand — a bare `play` with nothing played yet
-  returns one, listing the saved albums to pick from.
+  response, so add no text after the call. `on` is not silent: it plays
+  nothing, so tell the user the album is being made, then play it once a
+  track is finished. `list`, `new`, `get`, and `remove` return data for you to
+  report. An `{"error": ...}` reply or a "no tracks to make" refusal is always
+  yours to report, whichever the subcommand — a bare `play` with nothing
+  played yet returns one, listing the saved albums to pick from.
 
 Catalog verbs (address a saved album by the id `list` prints):
 
 - `mic:music subcommand="new"` — generate ONE track from a finished, verbatim
-  prompt into a fresh single-track catalog album. It does not disturb the running program.
+  prompt into a fresh single-track catalog album. It does not touch playback.
 - `mic:music subcommand="get"` — export a saved album by id into a destination
   directory you name (`dest`); returns the written path/locator.
 - `mic:music subcommand="remove"` — delete a saved album by id (refused while it is playing).
@@ -185,4 +195,4 @@ When a Stop hook blocks with a `♪` phrase, write 1–2 sentences summarizing
 what you just completed, then call `mic:unmute` with `ephemeral=true` (or, with
 no plugin, `vox say`). Mood tags are already resolved in config — do not pass
 `vibe_tags`. Emit no other output; the audio panel confirms.
-<!-- vox-guide-source-sha256: c6495e7f29fdd8e1e1e8ab0decf235bec65c0b02deee1fd884cddf55a5ff1cc4 -->
+<!-- vox-guide-source-sha256: dc4414cdedc94ced9a0548db1e139bd73d704b85eb95520f9051e41e89c6370c -->

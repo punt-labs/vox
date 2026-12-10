@@ -2,7 +2,8 @@
 
 CLI and MCP clients share this view. It reports playback only: what plays,
 where in the program, and whether the player faulted. Tracks being made and
-tracks that failed are the catalog's record, read with ``music list``.
+tracks that failed ride along as one-line ``creation`` notes the daemon
+builds from the catalog.
 """
 
 from __future__ import annotations
@@ -38,6 +39,9 @@ class ProgramStatus:
     # True while the active source is suspended in place (transport pause); the
     # cursor is held and never auto-advances. Idle is never paused.
     paused: bool = False
+    # Creation news from the catalog: albums being made, tracks failed or not
+    # recorded, albums that cannot be read. One line each; empty when all is well.
+    creation: tuple[str, ...] = ()
 
     @classmethod
     def idle(cls) -> Self:
@@ -87,9 +91,12 @@ class ProgramStatus:
         tool's ``status`` verb and ``vox music status`` -- prints this, so a
         caller who reads one is never told a different story by the other.
         """
-        if self.name is None:
-            return "Nothing playing."
-        return f"{self.name.value} [{self.format.label}] — {self._transport}"
+        headline = (
+            "Nothing playing."
+            if self.name is None
+            else f"{self.name.value} [{self.format.label}] — {self._transport}"
+        )
+        return "\n".join([headline, *(f"  {note}" for note in self.creation)])
 
     @property
     def _transport(self) -> str:
@@ -116,6 +123,7 @@ class ProgramStatus:
             if self.playback_error is None
             else self.playback_error.to_dict(),
             "paused": self.paused,
+            "creation": list(self.creation),
         }
         if self.name is not None:
             record["name"] = self.name.value
@@ -138,6 +146,7 @@ class ProgramStatus:
             now_playing=None if now is None else NowPlaying.from_wire(now),
             playback_error=None if fault is None else PlaybackFault.from_wire(fault),
             paused=obj.opt_bool("paused") or False,
+            creation=obj.opt_strings("creation"),
         )
 
     @staticmethod

@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 # The reply's note when the genre lookup failed: the style register is cleared,
 # so the next vibe change carries no vibe hint. The wire text is the one
 # clients already match on.
-_GENRE_UNKNOWN = {"warning": "genre lookup failed; re-pool hint suppressed"}
+_GENRE_UNKNOWN = {"warning": "genre lookup failed; vibe hint suppressed"}
 
 
 @final

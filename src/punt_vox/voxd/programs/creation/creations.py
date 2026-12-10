@@ -4,18 +4,20 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, Self, final
+from functools import partial
+from typing import TYPE_CHECKING, Self, cast, final
 
 from punt_vox.voxd.programs.change_signal import ChangeSignal
 from punt_vox.voxd.programs.creation.album_ledger import AlbumLedger
 from punt_vox.voxd.programs.creation.creation_run import CreationRun
-from punt_vox.voxd.programs.creation.part_attempts import PartAttempts
+from punt_vox.voxd.programs.creation.part_attempts import STORE_FAULTS, PartAttempts
+from punt_vox.voxd.programs.creation.unrecorded_track import UnrecordedTrack
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.voxd.programs.creation.album_request import AlbumRequest
-    from punt_vox.voxd.programs.creation.unrecorded_track import UnrecordedTrack
+    from punt_vox.voxd.programs.part_entry import PartEntry
     from punt_vox.voxd.programs.producer import Producer
     from punt_vox.voxd.programs.sleeper import Sleeper
 
@@ -104,8 +106,12 @@ class Creations:
         # A ledger is kept only while it holds something: one is filed here
         # just as tracks are held, never for an album with nothing to make.
         ledger = self._ledgers.get(locator) or AlbumLedger()
+        # A track a stopped daemon made but never recorded is recorded now,
+        # not made, and paid for, a second time.
+        self._write(ledger, request, request.unrecorded_audio(ledger.taken()))
         indices = request.missing(ledger.taken())
         if not indices:
+            self._file(locator, ledger)
             return indices
         # Build every spec before holding an index: a read that fails here
         # must leave nothing held with no task to release it.
@@ -118,7 +124,7 @@ class Creations:
         run = CreationRun(locator, attempts, ledger, parts_at_once)
         task = asyncio.create_task(run.run(specs, self._changes.emit))
         self._tasks.add(task)
-        task.add_done_callback(self._on_done)
+        task.add_done_callback(partial(self._on_done, locator, request, indices))
         logger.info(
             "music: creating %d tracks for %s, %d at a time",
             len(indices),
@@ -157,20 +163,64 @@ class Creations:
         """Wait until every creation started so far has ended."""
         await asyncio.gather(*self._tasks, return_exceptions=True)
 
-    def _on_done(self, task: asyncio.Task[None]) -> None:
-        """Forget a finished creation, logging any error that escaped it.
+    def _on_done(
+        self,
+        locator: str,
+        request: AlbumRequest,
+        indices: tuple[int, ...],
+        task: asyncio.Task[None],
+    ) -> None:
+        """Forget a finished creation; record the tracks a bug left unmade as failed.
 
         A track's own failures, and a store write that failed for one track,
         are handled inside the run; what reaches here is a bug, which would
-        otherwise vanish with the task.
+        otherwise vanish with the task and leave the album looking untouched.
         """
         self._tasks.discard(task)
-        self._ledgers = {k: v for k, v in self._ledgers.items() if not v.is_empty}
-        if task.cancelled():
-            return
-        exc = task.exception()
+        exc = None if task.cancelled() else task.exception()
         if exc is not None:
-            logger.error("music: a creation stopped on an error", exc_info=exc)
+            self._abandon(locator, request, indices, exc)
+        self._ledgers = {k: v for k, v in self._ledgers.items() if not v.is_empty}
+
+    def _abandon(
+        self,
+        locator: str,
+        request: AlbumRequest,
+        indices: tuple[int, ...],
+        exc: BaseException,
+    ) -> None:
+        """Record every track still unmade as failed with the error's text."""
+        logger.error("music: a creation stopped on an error", exc_info=exc)
+        ledger = self._ledgers.get(locator) or AlbumLedger()
+        for index in indices:  # this task's own; a sibling creation keeps its
+            ledger.release(index)
+        reason = self._scrub(self._cause(exc))
+        self._write(ledger, request, request.abandoned(reason, ledger.taken()))
+        self._file(locator, ledger)
+
+    def _file(self, locator: str, ledger: AlbumLedger) -> None:
+        """Keep ``ledger`` while it holds something worth keeping."""
+        if not ledger.is_empty:
+            self._ledgers[locator] = ledger
+
+    def _write(
+        self, ledger: AlbumLedger, request: AlbumRequest, entries: tuple[PartEntry, ...]
+    ) -> None:
+        """Record ``entries``; one that cannot be written joins the ledger's lost."""
+        for entry in entries:
+            try:
+                request.store.record(entry)
+            except STORE_FAULTS as exc:
+                logger.exception("music: could not record track %d", entry.index)
+                ledger.lose(UnrecordedTrack.of(entry, self._scrub(str(exc))))
+
+    @staticmethod
+    def _cause(exc: BaseException) -> str:
+        """Return ``Type: message`` for the first error inside any group."""
+        inner = cast("tuple[BaseException, ...]", getattr(exc, "exceptions", ()))
+        if inner:
+            return Creations._cause(inner[0])
+        return f"{type(exc).__name__}: {exc}"
 
     def shutdown(self) -> None:
         """Cancel every creation's task: the daemon is stopping."""

@@ -23,6 +23,8 @@ class AlbumListRow(TypedDict):
     failed: int
     last_failure: str | None  # None when no track failed
     unrecorded: list[str]  # tracks whose manifest write failed, one line each
+    error: str | None  # why the manifest could not be read; None when it was
+    making: bool  # whether a creation is writing into the album now
     created: str
 
 

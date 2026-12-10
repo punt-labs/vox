@@ -74,7 +74,14 @@ class AlbumListReader:
         try:
             return cls._row(album)
         except (LookupError, OSError, ValueError) as error:
-            return f"{type(error).__name__}: {error}"
+            return f"{type(error).__name__}: {cls._cause(error)}"
+
+    @staticmethod
+    def _cause(error: LookupError | OSError | ValueError) -> str:
+        """Return why a read failed, without the file path an ``OSError`` carries."""
+        if isinstance(error, OSError) and error.strerror:
+            return f"[Errno {error.errno}] {error.strerror}"
+        return str(error)
 
     @staticmethod
     def _row(album: Album) -> AlbumListRow:
@@ -94,6 +101,8 @@ class AlbumListReader:
             failed=len(failures),
             last_failure=failures[-1].reason if failures else None,
             unrecorded=[],
+            error=None,
+            making=False,
             created=manifest.created.isoformat(),
         )
 
@@ -112,13 +121,38 @@ class AlbumListReader:
                 continue
             if isinstance(row, str):
                 logger.error(
-                    "skipping unreadable album %s at %s: %s",
+                    "unreadable album %s at %s: %s",
                     album.id.value,
                     album.locator,
                     row,
                 )
-            else:
-                lost = service.unrecorded(album.locator)
-                row["unrecorded"] = [track.describe() for track in lost]
-                rows.append(row)
+                row = AlbumListReader._unreadable(album, row)
+            lost = service.unrecorded(album.locator)
+            row["unrecorded"] = [track.describe() for track in lost]
+            row["making"] = service.is_making(album.locator)
+            rows.append(row)
         return rows
+
+    @staticmethod
+    def _unreadable(album: Album, error: str) -> AlbumListRow:
+        """Return the row of an album whose manifest could not be read.
+
+        The tags and id come from the catalog's snapshot, taken when the album
+        was scanned; the counts are unknown, so they are zero.
+        """
+        manifest = album.manifest
+        return AlbumListRow(
+            id=manifest.id.value,
+            format=manifest.format.label,
+            style=manifest.tags.style,
+            vibe=manifest.tags.vibe,
+            name=manifest.tags.name,
+            ready=0,
+            total=0,
+            failed=0,
+            last_failure=None,
+            unrecorded=[],
+            error=error,
+            making=False,
+            created=manifest.created.isoformat(),
+        )

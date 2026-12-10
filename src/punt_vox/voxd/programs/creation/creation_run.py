@@ -6,7 +6,6 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.voxd.programs.creation.part_attempts import STORE_FAULTS
 from punt_vox.voxd.programs.creation.unrecorded_track import UnrecordedTrackError
 
 if TYPE_CHECKING:
@@ -75,7 +74,9 @@ class CreationRun:
         The release wraps the gate too: a track still waiting for its turn when
         the daemon stops must not leave its index held, or the album would stay
         "being made" with nothing making it. A track whose outcome could not be
-        written is this track's loss alone -- the sibling tracks carry on.
+        written is this track's loss alone -- the sibling tracks carry on. Any
+        other error is a bug: it ends the creation, and ``Creations`` records
+        each track still unmade as failed with the error's text.
         """
         try:
             async with self._gate:
@@ -83,10 +84,6 @@ class CreationRun:
         except UnrecordedTrackError as exc:
             logger.error("music: %s of %s", exc.track.describe(), self._locator)
             self._ledger.lose(exc.track)
-        except STORE_FAULTS:
-            logger.exception(
-                "music: could not record track %d of %s", spec.index, self._locator
-            )
         finally:
             self._ledger.release(spec.index)
             on_track_ended()

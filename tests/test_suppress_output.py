@@ -182,9 +182,9 @@ class TestVibeMusicHint:
 
     def test_music_play_warning_reaches_the_panel_and_the_agent(self) -> None:
         # A replay whose genre lookup failed still applied, but its reply warns
-        # that no re-pool hint will follow. The stop directive would swallow that,
+        # that no vibe hint will follow. The stop directive would swallow that,
         # so the panel shows it and the agent gets the full RESULT instead.
-        warning = "genre lookup failed; re-pool hint suppressed"
+        warning = "genre lookup failed; vibe hint suppressed"
         result = {"message": "♪ spinning flamenco", "applied": True, "warning": warning}
         out = _run_hook("music", result, subcommand="play")
         assert out["updatedMCPToolOutput"] == f"♪ spinning flamenco ({warning})"

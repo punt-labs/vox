@@ -62,6 +62,17 @@ class SelectionPlayback:
         index = self._index(self._selection.playable_pool())
         return None if index is None else index + 1
 
+    # None is the documented "nothing plays" contract.
+    def place(self) -> tuple[int, int] | None:
+        """Return ``(position, size)`` of the playing track from one read of the pool.
+
+        A status call asks for both; reading the shelves once keeps manifest
+        reads on the daemon's event loop to one per album per call.
+        """
+        pool = self._selection.playable_pool()
+        index = self._index(pool)
+        return None if index is None else (index + 1, len(pool))
+
     # None is the documented "no current fault" contract.
     @property
     def read_fault(self) -> str | None:

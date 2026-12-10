@@ -51,7 +51,7 @@ class TransportVerbs:
         return self
 
     def advance(self) -> str:
-        """Step the replay cursor forward, or skip the generating Program."""
+        """Step the cursor to the next finished track."""
         return self._run(self._gateway_factory().advance, self._marquee.skip())
 
     def prev(self) -> str:

@@ -214,6 +214,10 @@ class ProgramService:
         )
         return spanned | self._creator.locators()
 
+    def is_making(self, locator: str) -> bool:
+        """Return whether a creation is writing into the album now."""
+        return locator in self._creator.locators()
+
     def unrecorded(self, locator: str) -> tuple[UnrecordedTrack, ...]:
         """Return the album's tracks whose outcome could not be written."""
         return self._creator.unrecorded(locator)

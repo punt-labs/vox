@@ -1,4 +1,4 @@
-"""Make one part: up to three attempts, then write the outcome to the catalog."""
+"""Make one part: up to three attempts, then write a settled outcome to the catalog."""
 
 from __future__ import annotations
 
@@ -29,13 +29,12 @@ __all__ = ["ATTEMPTS", "STORE_FAULTS", "PartAttempts"]
 logger = logging.getLogger(__name__)
 
 ATTEMPTS: Final = 3
-"""Requests sent for one part before it is recorded failed."""
+"""Requests sent for one part before this creation gives up on it."""
 
 STORE_FAULTS: Final = (OSError, ValueError, AlbumNotFoundError)
 """What a manifest write raises: disk, a torn manifest, or an album gone."""
 
 _FIRST_WAIT_SECONDS: Final = 2.0
-_MAX_WAIT_SECONDS: Final = 60.0
 
 
 @final
@@ -43,10 +42,11 @@ class PartAttempts:
     """Make one part of a creation and record what became of it.
 
     Every failed attempt counts, whatever its cause. A transient failure waits
-    and tries the same part again, the wait doubling from 2 seconds to a cap of
-    60; the third failed attempt fails the part with the reason of the last. A
-    permanent failure (a refused prompt, a missing key) fails the part at once,
-    because the same request would fail the same way. A finished part is
+    and tries the same part again, the wait doubling from 2 seconds. After the
+    third, the part is left unmade -- no manifest entry -- so a later creation
+    makes it again: an outage is not a verdict on the prompt. A permanent
+    failure (a refused prompt, a rejected key, an unpaid plan) fails the part at
+    once, because the same request would fail the same way. A finished part is
     written to the manifest the moment its audio is on disk, with the prompt it
     was made from; a failed part is written as failed with its reason and never
     becomes playable.
@@ -84,7 +84,7 @@ class PartAttempts:
             retry_reason = await self._attempt(spec)
             if retry_reason is None:
                 return
-            logger.info(
+            logger.warning(
                 "music: part %d attempt %d of %d failed: %s",
                 spec.index,
                 attempt,
@@ -92,10 +92,15 @@ class PartAttempts:
                 retry_reason,
             )
             if attempt == ATTEMPTS:
-                self._failed(spec, retry_reason)
+                logger.warning(
+                    "music: part %d left unmade after %d attempts: %s",
+                    spec.index,
+                    ATTEMPTS,
+                    retry_reason,
+                )
                 return
             await self._sleeper.sleep(wait)
-            wait = min(wait * 2, _MAX_WAIT_SECONDS)
+            wait *= 2
 
     # None is the "settled" contract: no further attempt is wanted.
     async def _attempt(self, spec: PartSpec) -> str | None:
@@ -116,7 +121,7 @@ class PartAttempts:
             # unexpected error is a bug, logged with its trace and recorded as the
             # part's failure rather than lost with the task.
             logger.exception("music: unexpected error making part %d", spec.index)
-            self._failed(spec, self._reason(self._scrub, exc, "unexpected"))
+            self._failed(spec, self._scrub(f"{type(exc).__name__}: {exc}"))
         else:
             self._finished(spec, target.name)
         return None

@@ -9,7 +9,11 @@ cross the wire here.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, Self, final
+
+from punt_vox.voxd.programs.album_list_reader import AlbumListReader
+from punt_vox.voxd.programs.creation_notes import CreationNotes
 
 if TYPE_CHECKING:
     from starlette.websockets import WebSocket
@@ -23,21 +27,25 @@ __all__ = ["StatusHandler"]
 class StatusHandler:
     """Handle ``program_status``: reply with the daemon's authoritative status."""
 
-    __slots__ = ("_service",)
+    __slots__ = ("_reader", "_service")
+    _reader: AlbumListReader
     _service: ProgramService
 
     def __new__(cls, service: ProgramService) -> Self:
         """Create a status handler."""
         self = super().__new__(cls)
+        self._reader = AlbumListReader()
         self._service = service
         return self
 
     async def __call__(self, msg: dict[str, object], websocket: WebSocket) -> None:
         """Reply with the current Program status, read fresh."""
+        notes = CreationNotes.of(await self._reader.read(self._service))
+        status = replace(self._service.status(), creation=notes)
         await websocket.send_json(
             {
                 "type": "program_status",
                 "id": str(msg.get("id", "")),
-                "status": self._service.status().to_dict(),
+                "status": status.to_dict(),
             }
         )

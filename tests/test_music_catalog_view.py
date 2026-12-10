@@ -90,6 +90,7 @@ class TestSavedAlbumsToWire:
                 "failed": 1,
                 "last_failure": "bad_prompt",
                 "unrecorded": ["track 4 was made but not recorded: disk full"],
+                "error": None,
             }
         ]
 
@@ -106,6 +107,20 @@ class TestFailedTracksInTheListing:
         listing = SavedAlbums([_failed_summary()]).announced()
         assert listing.splitlines()[2] == (
             "    track 4 was made but not recorded: disk full"
+        )
+
+    def test_an_unreadable_album_is_listed_with_its_error(self) -> None:
+        album = ProgramSummary(
+            id="a",
+            style="klezmer",
+            vibe="bright",
+            format="music",
+            ready=0,
+            error="ValueError: manifest is not valid JSON",
+        )
+        assert SavedAlbums([album]).announced().splitlines()[1] == (
+            "  klezmer--bright [a] — unreadable: ValueError: manifest is not valid JSON"
+            " [music]"
         )
 
     def test_a_line_without_failures_says_nothing_of_them(self) -> None:

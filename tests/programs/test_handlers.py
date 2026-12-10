@@ -83,6 +83,36 @@ async def _reply(handler: MessageHandler, msg: dict[str, object]) -> dict[str, o
 
 
 class TestStatusHandler:
+    async def test_status_reports_failed_tracks(self, tmp_path: Path) -> None:
+        refuse = ScriptedProducer(lambda _t, _c: ProducerBadInputError("bad_prompt"))
+        creations = make_creations(refuse)
+        service = make_service(tmp_path / "programs", creations)
+        msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
+        await _reply(OnHandler(service), msg)
+        await creations.join()
+        reply = await _reply(StatusHandler(service), {"id": "s"})
+        status = reply["status"]
+        assert isinstance(status, dict)
+        assert status["creation"] == ["mix: 12 track(s) failed (last: bad_prompt)"]
+
+    async def test_status_reports_a_creation_under_way(self, tmp_path: Path) -> None:
+        creations = make_creations(GatedProducer())
+        service = make_service(tmp_path / "programs", creations)
+        msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
+        await _reply(OnHandler(service), msg)
+        reply = await _reply(StatusHandler(service), {"id": "s"})
+        creations.shutdown()
+        await creations.join()
+        status = reply["status"]
+        assert isinstance(status, dict)
+        assert status["creation"] == ["making: mix"]
+
+    async def test_idle_status_reports_no_creation(self, tmp_path: Path) -> None:
+        reply = await _reply(StatusHandler(_service(tmp_path)), {"id": "1"})
+        status = reply["status"]
+        assert isinstance(status, dict)
+        assert status["creation"] == []
+
     async def test_idle_status(self, tmp_path: Path) -> None:
         reply = await _reply(StatusHandler(_service(tmp_path)), {"id": "1"})
         assert reply["type"] == "program_status"
@@ -449,8 +479,8 @@ class TestListHandler:
     ) -> None:
         # A list row reads Parts live from disk, so an album deleted after startup
         # raises when its row is built. The query isolates per album -- the broken
-        # one is skipped (ERROR-logged) and the healthy album is still returned,
-        # rather than the whole list tearing the socket down.
+        # one is listed with its error (ERROR-logged) and the healthy album is
+        # still returned, rather than the whole list tearing the socket down.
         root = tmp_path / "programs"
         seed_album(root, 1, 2, style="trance", vibe="calm", album_id="a3f1c9")
         gone = seed_album(root, 1, style="lofi", vibe="focus", album_id="7b2e04")
@@ -466,10 +496,11 @@ class TestListHandler:
             reply = await _reply(ListHandler(service), {"id": "5"})
         programs = reply["programs"]
         assert isinstance(programs, list)
-        assert {p["id"] for p in programs} == {"a3f1c9"}  # the healthy album remains
+        errors = {p["id"]: p["error"] for p in programs}
+        assert (errors["a3f1c9"], errors["7b2e04"] is not None) == (None, True)
         error_type = "AlbumNotFoundError" if missing else "ValueError"
         assert any(
-            "skipping unreadable album 7b2e04" in (message := record.getMessage())
+            "unreadable album 7b2e04" in (message := record.getMessage())
             and error_type in message
             for record in caplog.records
         )

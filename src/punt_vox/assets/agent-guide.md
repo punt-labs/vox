@@ -124,9 +124,10 @@ written from different prompts, so an invented title replays stale music.
 - `mic:music subcommand="list"` — list saved albums with finished and total
   tracks, and failed tracks with the last failure reason.
 - `mic:music subcommand="status"` — what is playing: the daemon's `program`
-  block, a coarse `music_mode`, and a one-line `message`. Status reports
-  playback only; failed tracks show in `list`. A daemon fault returns an
-  `{"error": ...}` envelope instead.
+  block, a coarse `music_mode`, and a `message`: a headline line, then one
+  indented line for each album being made, each album with failed or unrecorded
+  tracks (with the last failure reason), and each album whose manifest cannot be
+  read. A daemon fault returns an `{"error": ...}` envelope instead.
 
 Guidance:
 
