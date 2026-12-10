@@ -157,7 +157,9 @@ def _patch_config(  # pyright: ignore[reportUnusedFunction]
     Returns tmp_path as the config directory. Callers write
     ``vox.md`` or ``vox.local.md`` inside tmp_path.
     """
-    monkeypatch.setattr("punt_vox.dirs.find_config_dir", lambda _start=None: tmp_path)
+    monkeypatch.setattr(
+        "punt_vox.dirs.find_config_dir", MagicMock(return_value=tmp_path)
+    )
     return tmp_path
 
 

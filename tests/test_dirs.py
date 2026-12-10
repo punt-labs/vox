@@ -166,12 +166,12 @@ class TestResolveConfigDir:
         assert resolve_config_dir(child) == config.resolve()
 
     def test_falls_back_to_the_global_dir_not_a_cwd_relative_one(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, outside_repo: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        home = tmp_path / "home"
+        home = outside_repo / "home"
         home.mkdir()
         monkeypatch.setenv("HOME", str(home))
-        elsewhere = tmp_path / "elsewhere"
+        elsewhere = outside_repo / "elsewhere"
         elsewhere.mkdir()
 
         assert resolve_config_dir(elsewhere) == ConfigStore.global_dir()

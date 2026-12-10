@@ -523,13 +523,13 @@ def test_explicit_voice_override_wins_even_when_provider_also_overridden() -> No
 
 
 def test_for_repo_outside_any_repo_reads_the_global_config(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    outside_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """With no repo config above the cwd, ``~/.punt-labs/vox/vox.md`` applies."""
-    home = tmp_path / "home"
+    home = outside_repo / "home"
     (home / ".punt-labs" / "vox").mkdir(parents=True)
     (home / ".punt-labs" / "vox" / "vox.md").write_text("---\nprovider: polly\n---\n")
-    cwd = tmp_path / "elsewhere"
+    cwd = outside_repo / "elsewhere"
     cwd.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.chdir(cwd)

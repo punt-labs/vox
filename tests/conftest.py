@@ -185,6 +185,23 @@ def hermetic_config(  # pyright: ignore[reportUnusedFunction]
 
 
 @pytest.fixture
+def outside_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Return a tmp dir the config walk cannot climb out of.
+
+    pytest's ``tmp_path`` sits under this checkout's ``.tmp`` (and a TMPDIR may
+    too), so the real walk from there finds the checkout's own config. Limiting
+    the walk to the start directory makes "no config above" true wherever the
+    tests run.
+    """
+
+    def _only_start(start: Path | None) -> tuple[Path, ...]:
+        return ((start or Path.cwd()).resolve(),)
+
+    monkeypatch.setattr("punt_vox.dirs._ancestors", _only_start)
+    return tmp_path
+
+
+@pytest.fixture
 def conflicting_provider_environment(
     hermetic_config: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

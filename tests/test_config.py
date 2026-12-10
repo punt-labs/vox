@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -133,7 +134,9 @@ class TestReadConfig:
         sits directly under ``$HOME`` and so carries no repo name.
         """
         monkeypatch.chdir(tmp_path)
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", lambda _start=None: None)
+        monkeypatch.setattr(
+            "punt_vox.dirs.find_config_dir", MagicMock(return_value=None)
+        )
         cfg = ConfigStore(None).read()
         assert cfg.repo_name is None
 
