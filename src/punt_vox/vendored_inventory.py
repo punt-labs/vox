@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-import unicodedata
 from dataclasses import dataclass
 from typing import ClassVar, Self, final
+
+from punt_vox.folded_name import FoldedName
 
 __all__ = ["VendoredInventory"]
 
@@ -144,6 +145,4 @@ class VendoredInventory:
     @staticmethod
     def _key(name: str) -> str:
         """Return *name* as a case- and normalization-insensitive filesystem would."""
-        return unicodedata.normalize(
-            "NFC", unicodedata.normalize("NFC", name).casefold()
-        )
+        return FoldedName(name).text

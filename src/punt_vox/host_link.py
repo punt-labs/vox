@@ -11,10 +11,11 @@ cannot make vox rewrite a file outside it -- ``CLAUDE.md -> ../victim.txt`` or
 from __future__ import annotations
 
 import errno
-import unicodedata
 from collections import deque
 from pathlib import Path
 from typing import ClassVar, Self, final
+
+from punt_vox.folded_name import FoldedName
 
 __all__ = ["HostLink"]
 
@@ -140,8 +141,7 @@ class HostLink:
     @staticmethod
     def _folded(path: Path) -> Path:
         """Return *path* in one case and normal form, as such a disk compares it."""
-        composed = unicodedata.normalize("NFC", str(path))
-        return Path(unicodedata.normalize("NFC", composed.casefold()))
+        return Path(FoldedName(str(path)).text)
 
     @property
     def _name(self) -> str:

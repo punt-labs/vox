@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-import unicodedata
 from functools import cached_property
 from typing import TYPE_CHECKING, Self, final
+
+from punt_vox.folded_name import FoldedName
 
 if TYPE_CHECKING:
     from punt_vox.rooted_git import RootedGit
@@ -44,7 +45,7 @@ class TrackedPaths:
         Raises:
             GitError: Git could not read the repository, so there is no answer.
         """
-        return self._folded(path) in self._folded_index
+        return FoldedName(path) in self._folded_index
 
     def holds(self, path: str) -> bool:
         """Return whether the index holds *path* or anything below it.
@@ -55,20 +56,11 @@ class TrackedPaths:
         if path == _ROOT:
             # Index paths carry no ``./`` prefix: the root holds them all.
             return bool(self._folded_index)
-        key = self._folded(path)
-        return any(
-            entry == key or entry.startswith(f"{key}/") for entry in self._folded_index
-        )
+        directory = FoldedName(path)
+        return any(directory.contains(entry) for entry in self._folded_index)
 
     @cached_property
-    def _folded_index(self) -> frozenset[str]:
-        """Every index path, folded as :meth:`_folded` folds a name."""
+    def _folded_index(self) -> frozenset[FoldedName]:
+        """Every index path, folded."""
         listing = self._git.output("ls-files", "-z")
-        return frozenset(self._folded(path) for path in listing.split("\0") if path)
-
-    @staticmethod
-    def _folded(name: str) -> str:
-        """Return *name* in one case and normal form, as a folding disk compares it."""
-        return unicodedata.normalize(
-            "NFC", unicodedata.normalize("NFC", name).casefold()
-        )
+        return frozenset(FoldedName(path) for path in listing.split("\0") if path)
