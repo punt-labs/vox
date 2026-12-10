@@ -42,6 +42,48 @@ def test_dropped_from_names_what_this_lists_and_the_other_does_not() -> None:
 
 
 def test_dropped_from_never_names_configuration_or_markers() -> None:
-    names = "vox.md\nvox.local.md\nenabled\nopt-out\ndisabled\ncall\nlocal\n"
-    previous = VendoredInventory.parse(names, "p")
+    # Built directly, past parse's refusal, to prove the second line of defence.
+    names = ("CALL", "Vox.Local.md", "VOX.md", "disabled", "enabled", "local")
+    previous = VendoredInventory(names)
     assert previous.dropped_from(VendoredInventory.shipped()) == ()
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "VOX.md",
+        "Vox.Local.md",
+        "CALL",
+        "Enabled",
+        "OPT-OUT",
+        "LOCAL",
+        "vox.md",
+        # U+017F LATIN SMALL LETTER LONG S casefolds to "s".
+        "di\u017fabled",
+    ],
+)
+def test_parse_refuses_a_name_that_folds_to_protected_state(entry: str) -> None:
+    with pytest.raises(ValueError, match="which is vox's own state") as raised:
+        VendoredInventory.parse(f"CLAUDE.md\n{entry}\n", "inv")
+    assert repr(entry) in str(raised.value)
+
+
+def test_dropped_from_keeps_a_shipped_name_under_another_case() -> None:
+    previous = VendoredInventory.parse("claude.md\n.vendored-manifest\n", "p")
+    assert previous.dropped_from(VendoredInventory.shipped()) == ()
+
+
+def test_dropped_from_never_names_the_inventory_under_another_case() -> None:
+    previous = VendoredInventory.parse(".VENDORED-MANIFEST\nCLAUDE.md\n", "p")
+    assert previous.dropped_from(VendoredInventory.shipped()) == ()
+
+
+def test_dropped_from_keeps_a_shipped_name_in_another_normal_form() -> None:
+    composed = VendoredInventory(("caf\u00e9.md",))
+    decomposed = VendoredInventory.parse("cafe\u0301.md\n", "p")
+    assert decomposed.dropped_from(composed) == ()
+
+
+def test_contains_ignores_case_and_normal_form() -> None:
+    assert "claude.md" in VendoredInventory.shipped()
+    assert "Cafe\u0301.md" in VendoredInventory(("caf\u00e9.md",))

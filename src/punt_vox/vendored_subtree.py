@@ -100,8 +100,9 @@ class VendoredSubtree:
 
         Raises:
             ValueError: The subtree or inventory is reached through a symlink,
-                the inventory names something other than a file in the subtree,
-                or a path vox ships is occupied but the inventory does not list
+                the inventory names something other than a file in the subtree
+                or names vox's own state, a path to prune is a symlink, or a
+                path vox ships is occupied but the inventory does not list
                 it -- a collision, since vox cannot prove the file is its own.
             OSError: The inventory or the packaged guide cannot be read.
         """
@@ -115,17 +116,7 @@ class VendoredSubtree:
             if bootstrap and refresh and self._guide.differs()
             else ()
         )
-        prune = (
-            tuple(
-                owned
-                for owned in map(
-                    self._guide_file.sibling, previous.dropped_from(shipped)
-                )
-                if self._is_file(owned.path)
-            )
-            if refresh
-            else ()
-        )
+        prune = self._prunable(previous.dropped_from(shipped)) if refresh else ()
         return VendoredDeposit(
             guide=self._guide,
             inventory=self._inventory,
@@ -156,7 +147,19 @@ class VendoredSubtree:
             )
             raise ValueError(msg)
 
-    @staticmethod
-    def _is_file(path: Path) -> bool:
-        """Return whether *path* is a file or a link to remove; a directory is not."""
-        return path.is_symlink() or path.is_file()
+    def _prunable(self, names: tuple[str, ...]) -> tuple[ToolOwnedFile, ...]:
+        """Return the regular files among *names*; refuse a symlink at any of them.
+
+        A link at a prune path is never vox's own deposit, and on a
+        case-insensitive disk it may stand for a file vox must keep, so the
+        refresh stops rather than remove it. A directory is not a vendored
+        file and is left alone.
+
+        Raises:
+            ValueError: A name is a symlink, or one sits between the repo
+                root and it.
+        """
+        owned = tuple(map(self._guide_file.sibling, names))
+        for candidate in owned:
+            candidate.refuse_symlinks()
+        return tuple(candidate for candidate in owned if candidate.path.is_file())

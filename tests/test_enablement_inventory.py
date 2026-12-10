@@ -88,6 +88,23 @@ def test_enable_twice_rewrites_nothing(
     assert inventory.stat().st_mtime_ns == stamp
 
 
+def _with_configuration(directory: Path) -> dict[str, bytes]:
+    """Write vox's configuration and a ``call/`` record into *directory*."""
+    config = {
+        name: f"# {name}\nprovider: say\n".encode()
+        for name in ("vox.md", "vox.local.md")
+    }
+    for name, data in config.items():
+        (directory / name).write_bytes(data)
+    (directory / "call").mkdir(exist_ok=True)
+    (directory / "call" / "log.md").write_bytes(b"# call\n")
+    return {**config, "call/log.md": b"# call\n"}
+
+
+def _contents(directory: Path, names: dict[str, bytes]) -> dict[str, bytes]:
+    return {name: (directory / name).read_bytes() for name in names}
+
+
 @pytest.mark.parametrize(("scope", "subtree"), _SUBTREES)
 def test_refresh_never_lists_or_touches_configuration(
     tmp_path: Path, scope: EnablementScope, subtree: str
@@ -96,21 +113,56 @@ def test_refresh_never_lists_or_touches_configuration(
     enablement = RepoEnablement.for_repo(repo, scope=scope)
     enablement.enable()
     directory = repo / subtree
-    config = {
-        name: f"# {name}\nprovider: say\n".encode()
-        for name in ("vox.md", "vox.local.md")
-    }
-    for name, data in config.items():
-        (directory / name).write_bytes(data)
-    # A tampered inventory claims the configuration; refresh still keeps it.
-    (directory / _MANIFEST).write_text(
-        f"{_SHIPPED}vox.local.md\nvox.md\n", encoding="utf-8"
-    )
+    config = _with_configuration(directory)
 
     enablement.enable(refresh=True)
 
-    assert {name: (directory / name).read_bytes() for name in config} == config
+    assert _contents(directory, config) == config
     assert (directory / _MANIFEST).read_text(encoding="utf-8") == _SHIPPED
+
+
+@pytest.mark.parametrize(("scope", "subtree"), _SUBTREES)
+@pytest.mark.parametrize(
+    "entry", ["vox.md", "VOX.md", "Vox.Local.md", "CALL", "di\u017fabled"]
+)
+def test_an_inventory_claiming_vox_state_is_refused_in_any_case(
+    tmp_path: Path, scope: EnablementScope, subtree: str, entry: str
+) -> None:
+    repo = _repo(tmp_path)
+    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement.enable()
+    directory = repo / subtree
+    config = _with_configuration(directory)
+    (directory / _MANIFEST).write_text(f"{_SHIPPED}{entry}\n", encoding="utf-8")
+    before = _snapshot(tmp_path)
+
+    with pytest.raises(ValueError, match="which is vox's own state") as raised:
+        enablement.enable(refresh=True)
+
+    assert repr(entry) in str(raised.value)
+    assert _contents(directory, config) == config
+    assert _snapshot(tmp_path) == before
+
+
+@pytest.mark.parametrize(("scope", "subtree"), _SUBTREES)
+def test_refresh_refuses_a_symlink_at_a_prune_path(
+    tmp_path: Path, scope: EnablementScope, subtree: str
+) -> None:
+    repo = _repo(tmp_path)
+    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement.enable()
+    directory = repo / subtree
+    (directory / "retired.md").symlink_to("vox.md")
+    (directory / "vox.md").write_bytes(b"# vox.md\n")
+    (directory / _MANIFEST).write_text(f"{_SHIPPED}retired.md\n", encoding="utf-8")
+    before = _snapshot(tmp_path)
+
+    with pytest.raises(ValueError, match="symlink") as raised:
+        enablement.enable(refresh=True)
+
+    assert str(directory / "retired.md") in str(raised.value)
+    assert (directory / "retired.md").is_symlink()
+    assert _snapshot(tmp_path) == before
 
 
 @pytest.mark.parametrize(("scope", "subtree"), _SUBTREES)
