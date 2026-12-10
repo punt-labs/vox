@@ -1,8 +1,9 @@
 """Tests for TrackCountCache: the one place left that reads a track count from disk.
 
 :meth:`_refresh` is the blocking call this cache exists to isolate -- callers are
-required to run it via ``asyncio.to_thread`` (proved in ``test_player.py``, where
-the caller lives); this module tests its own behavior in isolation: an
+required to run it via :meth:`serialized_refresh`, which owns the worker thread
+(proved in ``test_player.py``, where the caller lives); this module tests its own
+behavior in isolation: an
 unrefreshed album reads as zero, a refresh picks up the live count, a deleted
 album drops out of the refreshed set, and a genuine fault propagates rather than
 freezing that album's count silently.
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import threading
 import time
 from typing import TYPE_CHECKING
@@ -342,53 +344,83 @@ class TestSerializedRefreshTimeout:
 
         assert cache.get(album.id) == 3
 
-    async def test_a_late_orphaned_write_never_clobbers_a_newer_refresh(
+    async def test_a_refresh_is_skipped_while_the_abandoned_read_is_still_running(
         self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # Sequence: the first refresh (generation 1) gets stuck and times out
-        # from serialized_refresh's point of view, but its worker thread keeps
-        # running in the background. A second, faster refresh (generation 2)
-        # then lands normally. Only afterward is the orphaned first refresh
-        # released to finish its write -- which must be a no-op.
         monkeypatch.setattr(track_count_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
         release = threading.Event()
-        done_writing = threading.Event()
-        real_refresh = TrackCountCache._refresh
+        reads: list[int] = []
 
         def _blocking_refresh(
             self: TrackCountCache, albums: tuple[Album, ...], generation: int
         ) -> None:
-            # ``generation`` here is the value the caller captured at ITS OWN
-            # dispatch time and handed in as a parameter -- the second call
-            # bumping ``self._generation`` to 2 while this one is still
-            # blocked below has no effect on it.
+            reads.append(generation)
+            release.wait(timeout=2.0)
+
+        monkeypatch.setattr(TrackCountCache, "_refresh", _blocking_refresh)
+        album = album_of("aa11bb", tracks=0, on_disk=1)
+        cache = TrackCountCache()
+
+        try:
+            await asyncio.wait_for(cache.serialized_refresh((album,)), timeout=1.0)
+            await asyncio.wait_for(cache.serialized_refresh((album,)), timeout=1.0)
+        finally:
+            release.set()
+
+        assert reads == [1]  # the second call never reached the disk
+
+    async def test_refreshing_resumes_once_the_abandoned_read_returns(
+        self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(track_count_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
+        release = threading.Event()
+        real_refresh = TrackCountCache._refresh
+
+        def _first_read_blocks(
+            self: TrackCountCache, albums: tuple[Album, ...], generation: int
+        ) -> None:
             if generation == 1:
                 release.wait(timeout=2.0)
             real_refresh(self, albums, generation)
-            if generation == 1:
-                done_writing.set()
 
-        monkeypatch.setattr(TrackCountCache, "_refresh", _blocking_refresh)
-        stale = album_of("aa11bb", name="Stale", tracks=0, on_disk=1)
-        fresh = album_of("cc22dd", name="Fresh", tracks=0, on_disk=9)
+        monkeypatch.setattr(TrackCountCache, "_refresh", _first_read_blocks)
+        album = album_of("aa11bb", tracks=0, on_disk=4)
         cache = TrackCountCache()
-
-        # Generation 1: times out from the caller's side; the worker thread is
-        # still blocked on `release`.
-        await asyncio.wait_for(cache.serialized_refresh((stale,)), timeout=1.0)
-        assert cache.get(stale.id) == 0  # not yet written -- still blocked
-
-        # Generation 2: the async lock was freed by the timeout, so this lands
-        # normally while the orphan from generation 1 is still parked.
-        await cache.serialized_refresh((fresh,))
-        assert cache.get(fresh.id) == 9
-
-        # Now let the orphaned generation-1 write finally happen.
+        await asyncio.wait_for(cache.serialized_refresh((album,)), timeout=1.0)
         release.set()
-        await asyncio.to_thread(done_writing.wait, 2.0)
+        while cache._worker.is_stuck():  # wait for the orphan to return
+            await asyncio.sleep(0.01)
 
-        assert cache.get(fresh.id) == 9  # unchanged by the late orphaned write
-        assert cache.get(stale.id) == 0  # the orphan's write was a no-op
+        grown = album_of("aa11bb", tracks=0, on_disk=9)
+        await cache.serialized_refresh((grown,))
+
+        assert cache.get(album.id) == 9
+
+    async def test_stuck_reads_never_exhaust_the_shared_executor(
+        self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(track_count_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.01)
+        release = threading.Event()
+
+        def _never_returns(
+            self: TrackCountCache, albums: tuple[Album, ...], generation: int
+        ) -> None:
+            release.wait(timeout=30.0)
+
+        monkeypatch.setattr(TrackCountCache, "_refresh", _never_returns)
+        album = album_of("aa11bb", tracks=0, on_disk=1)
+        cache = TrackCountCache()
+        # More timeouts than the shared executor has threads.
+        timeouts = (os.cpu_count() or 1) + 8
+
+        try:
+            for _ in range(timeouts):
+                await cache.serialized_refresh((album,))
+            result = await asyncio.wait_for(asyncio.to_thread(int, "7"), timeout=2.0)
+        finally:
+            release.set()
+
+        assert result == 7
 
     async def test_a_genuine_disk_timeout_propagates_rather_than_being_swallowed(
         self, album_of: AlbumFactory

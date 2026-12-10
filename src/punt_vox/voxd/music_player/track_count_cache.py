@@ -1,7 +1,9 @@
 """Refresh cached track counts without blocking playback or the Lux listener.
 
-Manifest reads run in a worker thread, serialized behind a lock with a bounded
-wait. A timeout releases the lock but cannot stop that thread. Each dispatch
+Manifest reads run on a thread the cache owns (a ReadWorker), serialized behind
+a lock with a bounded wait. A timeout releases the lock but cannot stop that
+thread, so while it is still running no further read is scheduled: a hung disk
+costs that one thread, never a slot of the loop's shared executor. Each dispatch
 captures a generation number before leaving the event loop; CountStore rejects
 late results older than the last committed generation. A late landing notifies
 the originating loop so committed counts become visible without another event.
@@ -11,10 +13,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from functools import partial
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.voxd.music_player.count_reader import CountReader
 from punt_vox.voxd.music_player.count_store import CountStore
+from punt_vox.voxd.music_player.read_worker import ReadWorker
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -87,6 +91,7 @@ class TrackCountCache:
         "_loop",
         "_on_late_landing",
         "_store",
+        "_worker",
     )
     # The counts and the rule for replacing them. Held rather than inherited
     # so this class keeps one job -- deciding when to read disk -- and the
@@ -112,6 +117,10 @@ class TrackCountCache:
     # parameter; :meth:`_refresh` itself never reads or writes this
     # attribute.
     _generation: int
+    # Runs every manifest read on a thread this cache owns, so one that never
+    # returns strands that thread and nothing else, and says whether it is
+    # still stuck.
+    _worker: ReadWorker
 
     def __new__(cls, on_late_landing: Callable[[], None] = _NOBODY) -> Self:
         """Build the cache; *on_late_landing* is how it asks for a repaint.
@@ -128,6 +137,7 @@ class TrackCountCache:
         self._generation = 0
         self._on_late_landing = on_late_landing
         self._loop = None
+        self._worker = ReadWorker("track-count-cache")
         return self
 
     def _announce_landing(self) -> None:
@@ -208,26 +218,38 @@ class TrackCountCache:
         our timeout; not cancelled means the task ran to completion and raised
         that ``TimeoutError`` itself, which is re-raised unchanged.
         """
+        if self._worker.is_stuck():
+            logger.warning(
+                "music: a previous track-count read is still stuck; "
+                "skipping the refresh for %d albums",
+                len(albums),
+            )
+            return
         self._generation += 1
         generation = self._generation
         self._loop = asyncio.get_running_loop()
         task = asyncio.ensure_future(self._locked_refresh(albums, generation))
+        await self._wait_bounded(task, len(albums))
+
+    async def _wait_bounded(self, task: asyncio.Future[None], album_count: int) -> None:
+        """Wait for *task* up to the deadline, then abandon it and its thread."""
         try:
             await asyncio.wait_for(task, timeout=_REFRESH_TIMEOUT_SECONDS)
         except TimeoutError:
             if not task.cancelled():
                 raise  # a genuine fault from the read itself, not our deadline
+            self._worker.abandon()
             logger.warning(
                 "music: track-count refresh for %d albums exceeded %.1fs; "
                 "abandoning the wait (its counts repaint if and when they land)",
-                len(albums),
+                album_count,
                 _REFRESH_TIMEOUT_SECONDS,
             )
 
     async def _locked_refresh(self, albums: tuple[Album, ...], generation: int) -> None:
         """Hold :attr:`_lock` across the dispatch, so overlapping callers queue."""
         async with self._lock:
-            await asyncio.to_thread(self._refresh, albums, generation)
+            await self._worker.run(partial(self._refresh, albums, generation))
 
     def _refresh(self, albums: tuple[Album, ...], generation: int) -> None:
         """Re-read every album's live count from disk; the one blocking call here.
