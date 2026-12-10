@@ -46,6 +46,10 @@ class ToolOwnedFile:
         """Return the managed path."""
         return self._path
 
+    def sibling(self, name: str) -> ToolOwnedFile:
+        """Return the tool-owned file *name* beside this one, under the same base."""
+        return ToolOwnedFile(self._path.parent / name, self._base)
+
     def is_present(self) -> bool:
         """Return whether the path is a regular file (a symlink counts as absent)."""
         return self._path.is_file() and not self._path.is_symlink()
@@ -62,7 +66,7 @@ class ToolOwnedFile:
         ``O_NOFOLLOW`` so a symlink planted at the leaf in the race between the
         check and the open still fails loud instead of overwriting its target.
         """
-        self._reject_symlinked_path()
+        self.refuse_symlinks()
         encoded = text.encode("utf-8")
         if self.is_present():
             try:
@@ -84,8 +88,11 @@ class ToolOwnedFile:
         """
         self._path.unlink(missing_ok=True)
 
-    def _reject_symlinked_path(self) -> None:
+    def refuse_symlinks(self) -> None:
         """Raise ``ValueError`` if any component from *base* to the leaf is a symlink.
+
+        :meth:`write` calls this first; a caller that reads the path, or removes
+        its siblings, calls it too, so neither follows a planted link.
 
         ``O_NOFOLLOW`` guards only the final component, and it fires only at open
         time -- after ``mkdir`` has already run. An untrusted repo that plants an

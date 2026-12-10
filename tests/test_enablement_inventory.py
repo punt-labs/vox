@@ -1,0 +1,233 @@
+"""Enable persists the vendored inventory and replaces only what it lists.
+
+After ``vox enable`` the scope's subtree holds ``.vendored-manifest``, the list
+of files vox ships there -- the guide and the inventory itself. A refresh
+rewrites what the inventory lists and removes what the previous one listed and
+the current one does not. Configuration, local data and markers are never
+listed, overwritten or pruned. With no previous inventory, a differing file is
+replaced with a warning naming it; once an inventory exists, an occupied path it
+does not list is a collision that refuses before any file changes.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import pytest
+from _vox_repos import init_repo_with_baseline
+
+from punt_vox.deposited_files import DepositedGuide
+from punt_vox.enablement import RepoEnablement
+from punt_vox.seed_notices import SeedNotices
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from punt_vox.enablement_state import EnablementScope
+
+_SUBTREES: tuple[tuple[EnablementScope, str], ...] = (
+    ("project", ".punt-labs/vox"),
+    ("local", ".punt-labs/local/vox"),
+)
+_MANIFEST = ".vendored-manifest"
+_SHIPPED = ".vendored-manifest\nCLAUDE.md\n"
+
+
+def _repo(tmp_path: Path) -> Path:
+    """Return a git repository one level below *tmp_path*."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    return init_repo_with_baseline(repo)
+
+
+def _snapshot(root: Path) -> dict[str, bytes]:
+    """Return every regular file under *root* (outside ``.git``) and its bytes."""
+    return {
+        str(path.relative_to(root)): path.read_bytes()
+        for path in sorted(root.rglob("*"))
+        if ".git" not in path.relative_to(root).parts
+        and path.is_file()
+        and not path.is_symlink()
+    }
+
+
+def _packaged_guide(tmp_path: Path) -> bytes:
+    """Return the bytes ``enable`` deposits as the guide."""
+    probe = tmp_path / "probe"
+    guide = DepositedGuide(probe / "CLAUDE.md", probe)
+    guide.deposit()
+    return guide.path.read_bytes()
+
+
+@pytest.mark.parametrize(("scope", "subtree"), _SUBTREES)
+def test_enable_deposits_the_inventory_listing_the_guide_and_itself(
+    tmp_path: Path, scope: EnablementScope, subtree: str
+) -> None:
+    repo = _repo(tmp_path)
+
+    RepoEnablement.for_repo(repo, scope=scope).enable()
+
+    inventory = repo / subtree / _MANIFEST
+    assert inventory.read_text(encoding="utf-8") == _SHIPPED
+
+
+@pytest.mark.parametrize(("scope", "subtree"), _SUBTREES)
+def test_enable_twice_rewrites_nothing(
+    tmp_path: Path, scope: EnablementScope, subtree: str
+) -> None:
+    repo = _repo(tmp_path)
+    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement.enable()
+    inventory = repo / subtree / _MANIFEST
+    before = _snapshot(repo)
+    stamp = inventory.stat().st_mtime_ns
+
+    enablement.enable(refresh=True)
+
+    assert _snapshot(repo) == before
+    assert inventory.stat().st_mtime_ns == stamp
+
+
+@pytest.mark.parametrize(("scope", "subtree"), _SUBTREES)
+def test_refresh_never_lists_or_touches_configuration(
+    tmp_path: Path, scope: EnablementScope, subtree: str
+) -> None:
+    repo = _repo(tmp_path)
+    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement.enable()
+    directory = repo / subtree
+    config = {
+        name: f"# {name}\nprovider: say\n".encode()
+        for name in ("vox.md", "vox.local.md")
+    }
+    for name, data in config.items():
+        (directory / name).write_bytes(data)
+    # A tampered inventory claims the configuration; refresh still keeps it.
+    (directory / _MANIFEST).write_text(
+        f"{_SHIPPED}vox.local.md\nvox.md\n", encoding="utf-8"
+    )
+
+    enablement.enable(refresh=True)
+
+    assert {name: (directory / name).read_bytes() for name in config} == config
+    assert (directory / _MANIFEST).read_text(encoding="utf-8") == _SHIPPED
+
+
+@pytest.mark.parametrize(("scope", "subtree"), _SUBTREES)
+def test_refresh_prunes_a_path_only_the_previous_inventory_listed(
+    tmp_path: Path, scope: EnablementScope, subtree: str
+) -> None:
+    repo = _repo(tmp_path)
+    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement.enable()
+    directory = repo / subtree
+    (directory / "retired.md").write_text("# retired\n", encoding="utf-8")
+    (directory / _MANIFEST).write_text(f"{_SHIPPED}retired.md\n", encoding="utf-8")
+
+    enablement.enable(refresh=True)
+
+    assert not (directory / "retired.md").exists()
+    assert (directory / _MANIFEST).read_text(encoding="utf-8") == _SHIPPED
+
+
+@pytest.mark.parametrize(("scope", "subtree"), _SUBTREES)
+def test_plain_enable_prunes_nothing(
+    tmp_path: Path, scope: EnablementScope, subtree: str
+) -> None:
+    repo = _repo(tmp_path)
+    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement.enable()
+    directory = repo / subtree
+    (directory / "retired.md").write_text("# retired\n", encoding="utf-8")
+    (directory / _MANIFEST).write_text(f"{_SHIPPED}retired.md\n", encoding="utf-8")
+    before = _snapshot(repo)
+
+    enablement.enable()
+
+    assert _snapshot(repo) == before
+
+
+@pytest.mark.parametrize(("scope", "subtree"), _SUBTREES)
+def test_bootstrap_refresh_warns_by_name_for_a_differing_guide(
+    tmp_path: Path, scope: EnablementScope, subtree: str
+) -> None:
+    repo = _repo(tmp_path)
+    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement.enable()
+    guide = repo / subtree / "CLAUDE.md"
+    (repo / subtree / _MANIFEST).unlink()
+    guide.write_text("# an older guide\n", encoding="utf-8")
+
+    with SeedNotices.collected() as notices:
+        enablement.enable(refresh=True)
+
+    assert notices == [f"replacing {guide}, which differs from the shipped copy"]
+    assert guide.read_bytes() == _packaged_guide(tmp_path)
+    assert (repo / subtree / _MANIFEST).read_text(encoding="utf-8") == _SHIPPED
+
+
+@pytest.mark.parametrize(("scope", "subtree"), _SUBTREES)
+def test_bootstrap_with_an_identical_guide_warns_nothing(
+    tmp_path: Path, scope: EnablementScope, subtree: str
+) -> None:
+    repo = _repo(tmp_path)
+    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement.enable()
+    (repo / subtree / _MANIFEST).unlink()
+
+    with SeedNotices.collected() as notices:
+        enablement.enable(refresh=True)
+
+    assert notices == []
+    assert (repo / subtree / _MANIFEST).read_text(encoding="utf-8") == _SHIPPED
+
+
+@pytest.mark.parametrize(("scope", "subtree"), _SUBTREES)
+@pytest.mark.parametrize("refresh", [False, True])
+def test_an_occupied_path_the_inventory_does_not_list_is_a_collision(
+    tmp_path: Path, scope: EnablementScope, subtree: str, refresh: bool
+) -> None:
+    repo = _repo(tmp_path)
+    directory = repo / subtree
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / _MANIFEST).write_text(f"{_MANIFEST}\n", encoding="utf-8")
+    (directory / "CLAUDE.md").write_text("# someone else's\n", encoding="utf-8")
+    before = _snapshot(tmp_path)
+
+    with pytest.raises(ValueError, match="collision") as raised:
+        RepoEnablement.for_repo(repo, scope=scope).enable(refresh=refresh)
+
+    assert _snapshot(tmp_path) == before
+    assert str(directory / "CLAUDE.md") in str(raised.value)
+    assert str(directory / _MANIFEST) in str(raised.value)
+
+
+@pytest.mark.parametrize(("scope", "subtree"), _SUBTREES)
+@pytest.mark.parametrize("entry", ["../victim.txt", "sub/file.md", "..", "."])
+def test_an_inventory_naming_a_path_outside_the_subtree_is_refused(
+    tmp_path: Path, scope: EnablementScope, subtree: str, entry: str
+) -> None:
+    repo = _repo(tmp_path)
+    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement.enable()
+    (repo / "victim.txt").write_text("# victim\n", encoding="utf-8")
+    (repo / subtree / _MANIFEST).write_text(f"{_SHIPPED}{entry}\n", encoding="utf-8")
+    before = _snapshot(tmp_path)
+
+    with pytest.raises(ValueError, match="not a file name in"):
+        enablement.enable(refresh=True)
+
+    assert _snapshot(tmp_path) == before
+
+
+@pytest.mark.parametrize(("scope", "subtree"), _SUBTREES)
+def test_purge_removes_the_inventory(
+    tmp_path: Path, scope: EnablementScope, subtree: str
+) -> None:
+    repo = _repo(tmp_path)
+    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement.enable()
+
+    enablement.purge()
+
+    assert not (repo / subtree / _MANIFEST).exists()

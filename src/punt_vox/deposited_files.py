@@ -14,6 +14,7 @@ from typing import Self, final
 
 from punt_vox.guide_stamp import GuideStamp, GuideStampVerdict
 from punt_vox.tool_owned_file import ToolOwnedFile
+from punt_vox.vendored_subtree import VendoredSubtree
 
 __all__ = ["DepositedGuide", "VoxMarker"]
 
@@ -105,6 +106,10 @@ class DepositedGuide:
         self._file = ToolOwnedFile(path, base)
         return self
 
+    def subtree(self) -> VendoredSubtree:
+        """Return the vendored subtree this guide is deposited in."""
+        return VendoredSubtree(self, self._file)
+
     @property
     def path(self) -> Path:
         """Return the deposited guide path."""
@@ -126,15 +131,34 @@ class DepositedGuide:
         """
         if not refresh and self.is_present():
             return False
+        return self._file.write(self._packaged())
+
+    def differs(self) -> bool:
+        """Return whether a guide is present whose bytes are not the packaged copy.
+
+        Raises:
+            OSError: If the packaged asset cannot be read.
+        """
+        return (
+            self.is_present()
+            and self._file.path.read_bytes() != self._packaged().encode("utf-8")
+        )
+
+    @staticmethod
+    def _packaged() -> str:
+        """Return the stamped guide text this vox version deposits.
+
+        Raises:
+            OSError: If the packaged asset cannot be read.
+        """
         try:
-            text = GuideStamp.for_packaged_asset().stamped()
+            return GuideStamp.for_packaged_asset().stamped()
         except (OSError, UnicodeDecodeError) as exc:
             msg = (
                 f"vox package is missing its agent guide asset ({exc}); "
                 "reinstall punt-vox"
             )
             raise OSError(msg) from exc
-        return self._file.write(text)
 
     def verify(self) -> GuideStampVerdict:
         """Compare this deposit's embedded stamp to the packaged asset."""

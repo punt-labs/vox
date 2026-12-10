@@ -37,6 +37,8 @@ from punt_vox.settings_registration import SettingsRegistration
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from punt_vox.vendored_ports import VendoredFiles, VendoredPlan
+
 __all__ = ["RepoEnablement"]
 
 _SHARED_IMPORT_LINE = "@.punt-labs/vox/CLAUDE.md"
@@ -50,7 +52,6 @@ class RepoEnablement:
     __slots__ = (
         "_gitignore",
         "_guard",
-        "_guide",
         "_import",
         "_local_disabled",
         "_marker",
@@ -59,6 +60,7 @@ class RepoEnablement:
         "_scope",
         "_settings",
         "_shared_marker",
+        "_vendored",
     )
 
     _repo_root: Path
@@ -68,7 +70,7 @@ class RepoEnablement:
     _shared_marker: VoxMarker
     _opt_out: VoxMarker
     _local_disabled: VoxMarker
-    _guide: DepositedGuide
+    _vendored: VendoredFiles
     _settings: SettingsRegistration
     _gitignore: VoxGitignore
     _guard: PersonalTargetGuard | None
@@ -83,7 +85,7 @@ class RepoEnablement:
         shared_marker: VoxMarker,
         opt_out: VoxMarker,
         local_disabled: VoxMarker,
-        guide: DepositedGuide,
+        vendored: VendoredFiles,
         settings: SettingsRegistration,
         gitignore: VoxGitignore,
         guard: PersonalTargetGuard | None = None,
@@ -97,7 +99,7 @@ class RepoEnablement:
         self._shared_marker = shared_marker
         self._opt_out = opt_out
         self._local_disabled = local_disabled
-        self._guide = guide
+        self._vendored = vendored
         self._settings = settings
         self._gitignore = gitignore
         self._guard = guard
@@ -129,7 +131,7 @@ class RepoEnablement:
                 shared_marker=shared_marker,
                 opt_out=opt_out,
                 local_disabled=local_disabled,
-                guide=DepositedGuide(shared_dir / "CLAUDE.md", repo_root),
+                vendored=DepositedGuide(shared_dir / "CLAUDE.md", repo_root).subtree(),
                 settings=SettingsRegistration(repo_root / ".claude" / "settings.json"),
                 gitignore=gitignore,
                 guard=None,
@@ -145,7 +147,7 @@ class RepoEnablement:
             shared_marker=shared_marker,
             opt_out=opt_out,
             local_disabled=local_disabled,
-            guide=DepositedGuide(local_dir / "CLAUDE.md", repo_root),
+            vendored=DepositedGuide(local_dir / "CLAUDE.md", repo_root).subtree(),
             settings=SettingsRegistration(
                 repo_root / ".claude" / "settings.local.json"
             ),
@@ -200,13 +202,13 @@ class RepoEnablement:
         """Return whether vox is effectively on in this repository."""
         return EnablementState.resolve(self._repo_root).on
 
-    def _verify_personal_targets(self) -> None:
+    def _verify_personal_targets(self, deposit: VendoredPlan) -> None:
         """Verify all personal-scope targets are gitignored and untracked (TED-8)."""
         if self._guard is None:
             return
         self._guard.verify(
             self._marker.path,
-            self._guide.path,
+            *deposit.paths,
             self._local_disabled.path,
             self._import.path,
             self._settings.path,
@@ -223,7 +225,9 @@ class RepoEnablement:
 
         Refuses if ``.punt-labs/vox/opt-out`` exists unless ``scope == "project"``
         and ``clear_opt_out=True`` (TED-23). Plain ``enable`` deposits the guide
-        only when absent; ``refresh=True`` updates the guide in place (TED-11).
+        only when absent; ``refresh=True`` updates the guide in place and prunes
+        what the previous inventory listed and this version no longer ships
+        (TED-11, PLD-9).
         """
         if clear_opt_out and self._scope != "project":
             msg = "--clear-opt-out requires --scope project"
@@ -258,9 +262,10 @@ class RepoEnablement:
             self._local_disabled.remove()
             return
         self._import.ensure_contained()
-        self._verify_personal_targets()
+        deposit = self._vendored.plan(refresh=refresh)
+        self._verify_personal_targets(deposit)
         self._local_disabled.remove()
-        self._guide.deposit(refresh=refresh)
+        deposit.apply()
         self._import.register()
         self._settings.register()
         self._marker.write()
@@ -268,8 +273,9 @@ class RepoEnablement:
     def _enable_project(self, *, refresh: bool) -> None:
         """Execute shared-scope enable (TED-7, TED-9, TED-11)."""
         self._import.ensure_contained()
+        deposit = self._vendored.plan(refresh=refresh)
         self._gitignore.ensure()
-        self._guide.deposit(refresh=refresh)
+        deposit.apply()
         self._import.register()
         self._settings.register()
         self._marker.write()
