@@ -798,7 +798,13 @@ class VoxClient:
             applied = obj.opt_bool("applied") is not False
             message = obj.opt_str("message") or ("" if applied else "command rejected")
             started = VoxClient._started(obj) if "started" in resp else None
-            return CommandOutcome(applied=applied, message=message, started=started)
+            return CommandOutcome(
+                applied=applied,
+                message=message,
+                started=started,
+                album=obj.opt_str("album"),
+                album_id=obj.opt_str("album_id"),
+            )
 
     @staticmethod
     def _started(obj: JsonObject) -> tuple[int, ...]:

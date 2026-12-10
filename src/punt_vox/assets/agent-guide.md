@@ -98,8 +98,8 @@ that has finished tracks.
 **You author the prompts** — vox is a pipe to ElevenLabs, it does not decide
 what a genre sounds like. On `subcommand="on"` (and on every style/vibe
 change) write a `base_prompt` plus exactly 12 genre-accurate `variations`, one
-per track. Pass `title` only when the user named one, on a fresh start and on
-a vibe change alike; it becomes the album's `name` and rides the ID3
+per track. Pass `title` only when the user named one for this album, never reused on a
+vibe change; it becomes the album's `name` and rides the ID3
 `TALB`/`TIT2` frames. Otherwise omit it, and voxd names the album itself (a
 `{vibe}-{style}-{date}` slug). Never invent or default a title: voxd treats a
 title as a request to resume the saved album of that name, even a full one
@@ -108,11 +108,14 @@ written from different prompts, so an invented title replays stale music.
 - `mic:music subcommand="on"` — start a creation of the album's missing tracks
   from your `base_prompt` + 12 `variations`, with an optional `title`, and
   return at once. It plays nothing. The reply's `started` lists the tracks
-  being made; when nothing is left to make it is refused with "no tracks to
-  make" and the reason. A failed track is never made again.
+  being made, and `album`/`album_id` name the album they go into (the title may
+  have been auto-suffixed); when nothing is left to make it is refused with "no
+  tracks to make" and the reason. A failed track is never made again, but a
+  track an outage left unmade is: `list` rows carry `making` and the `unmade`
+  count, so poll until `making` is false, then run `on` again to retry.
 - `mic:music subcommand="play"` — play a saved album (by id/name/tags) from
   disk; no generation, no credits. Once `list` shows a finished track in the
-  album `on` made, call `play <album_id>`; tracks finished later join the
+  album `on` named, call `play <album_id>`; tracks finished later join the
   rotation by themselves. With no argument, replays the last-played album, or
   errors and lists the catalog when nothing has played yet.
 - `mic:music subcommand="stop"` — stop playback; a creation carries on.

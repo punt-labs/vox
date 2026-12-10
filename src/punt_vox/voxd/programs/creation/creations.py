@@ -40,6 +40,7 @@ class Creations:
 
     __slots__ = (
         "_changes",
+        "_gate",
         "_ledgers",
         "_parts_at_once",
         "_producer",
@@ -53,6 +54,7 @@ class Creations:
     _scrub: Callable[[str], str]
     _changes: ChangeSignal  # fired as each track ends; unwired until attached
     _tasks: set[asyncio.Task[None]]
+    _gate: asyncio.Semaphore  # provider requests in flight, across all creations
     # Album locator -> the tracks held by its creations and those unrecorded.
     _ledgers: dict[str, AlbumLedger]
 
@@ -76,6 +78,7 @@ class Creations:
         self._scrub = scrub
         self._changes = ChangeSignal()
         self._tasks = set()
+        self._gate = asyncio.Semaphore(1)  # resized by _admit before any use
         self._ledgers = {}
         return self
 
@@ -105,6 +108,7 @@ class Creations:
         """
         # A ledger is kept only while it holds something: one is filed here
         # just as tracks are held, never for an album with nothing to make.
+        self._admit(parts_at_once)
         ledger = self._ledgers.get(locator) or AlbumLedger()
         # A track a stopped daemon made but never recorded is recorded now,
         # not made, and paid for, a second time.
@@ -121,7 +125,7 @@ class Creations:
         attempts = PartAttempts(
             self._producer, self._sleeper, request.store, self._scrub
         )
-        run = CreationRun(locator, attempts, ledger, parts_at_once)
+        run = CreationRun(locator, attempts, ledger, self._gate)
         task = asyncio.create_task(run.run(specs, self._changes.emit))
         self._tasks.add(task)
         task.add_done_callback(partial(self._on_done, locator, indices))
@@ -132,6 +136,17 @@ class Creations:
             parts_at_once,
         )
         return indices
+
+    def _admit(self, parts_at_once: int) -> None:
+        """Size the request limit all creations share, while none is running.
+
+        One limit for the daemon, not one per creation, keeps parallel
+        creations from multiplying the provider request rate; it is rebuilt
+        only when idle so a changed setting applies without cutting in on a
+        run that holds permits.
+        """
+        if not self._tasks:
+            self._gate = asyncio.Semaphore(parts_at_once)
 
     def locators(self) -> frozenset[str]:
         """Return the albums a creation is writing into right now."""

@@ -41,14 +41,14 @@ class CreationRun:
         locator: str,
         attempts: PartAttempts,
         ledger: AlbumLedger,
-        parts_at_once: int,
+        gate: asyncio.Semaphore,
     ) -> Self:
         """Create the run for the album at ``locator``."""
         self = super().__new__(cls)
         self._locator = locator
         self._attempts = attempts
         self._ledger = ledger
-        self._gate = asyncio.Semaphore(parts_at_once)
+        self._gate = gate
         return self
 
     async def run(

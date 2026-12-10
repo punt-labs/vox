@@ -93,6 +93,18 @@ class TestPartsAtOnce:
         await creations.join()
         assert producer.max_in_flight == 3
 
+    async def test_parallel_creations_share_one_request_limit(
+        self, tmp_path: Path
+    ) -> None:
+        producer = GatedProducer()
+        creations = _creations(producer)
+        _start(creations, "album-a", album_request(tmp_path / "a"))
+        _start(creations, "album-b", album_request(tmp_path / "b"))
+        await _settle()
+        producer.release_all()
+        await creations.join()
+        assert producer.max_in_flight == 3
+
     async def test_the_setting_raises_the_limit(self, tmp_path: Path) -> None:
         producer = GatedProducer()
         creations = _creations(producer, parts_at_once=5)
@@ -446,9 +458,10 @@ class TestIndependence:
         _start(creations, "first", album_request(tmp_path / "a"))
         _start(creations, "second", album_request(tmp_path / "b"))
         await _settle()
-        in_flight = producer.in_flight
+        running = (producer.in_flight, creations.locators())
         creations.shutdown()
-        assert in_flight == 6
+        # Both are under way, and together they make three tracks at a time.
+        assert running == (3, frozenset({"first", "second"}))
 
     async def test_locators_name_albums_being_made(self, tmp_path: Path) -> None:
         producer = GatedProducer()

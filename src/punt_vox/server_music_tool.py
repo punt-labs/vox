@@ -152,11 +152,14 @@ class MusicTool:
 
         Returns:
             JSON string: ``{"message", "applied", "started"}`` for ``on`` --
-            ``started`` lists the tracks being made, and an empty one comes
-            with ``applied`` false and a "no tracks to make" message saying
-            why; ``{"message", "applied"}`` for the playback verbs (``play``
+            ``started`` lists the tracks being made, ``album`` and
+            ``album_id`` name the album they go into (the id is what ``play``
+            takes), and an empty ``started`` comes with ``applied`` false and
+            a "no tracks to make" message saying why;
+            ``{"message", "applied"}`` for the playback verbs (``play``
             adds a ``warning`` when its genre lookup failed and no vibe hint
-            will follow); ``{"message", "programs"}`` for ``list``;
+            will follow); ``{"message", "programs"}`` for ``list``, each album carrying
+            ``making`` and the ``unmade`` track count;
             ``{"message", "program", "music_mode"}`` for ``status``;
             ``{"album_id"}``/``{"album_id", "path"}``/``{"removed"}`` for the
             catalog verbs; and an ``{"error": ...}`` envelope on a daemon fault
@@ -244,7 +247,8 @@ class MusicTool:
         :class:`MusicStateView` fields the ``status`` tool reports, plus the
         one-line summary :class:`ProgramStatus` renders for every surface --
         the album, the format and the position, or why playback stopped.
-        Status reports playback only; failed tracks show in ``list``. A daemon
+        Status leads with playback, then lists creation notes: albums being
+        made and albums with failed, unmade or unrecorded tracks. A daemon
         fault returns the ``{"error": ...}`` envelope instead, carrying no
         ``message``.
         """

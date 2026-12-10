@@ -190,12 +190,13 @@ class TestCreationsAreIndependent:
     async def test_a_new_mood_cancels_nothing(self, tmp_path: Path) -> None:
         # A mood change is a new creation: the first keeps making its tracks.
         producer = GatedProducer()
-        async with _running(tmp_path, producer) as (service, _):
+        async with _running(tmp_path, producer) as (service, creations):
             service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
             await _settle()
             service.create(style="techno", vibe="dark", name=None, prompts=_TWO)
             await _settle()
-            assert producer.in_flight == 6  # three per creation, both running
+            # Both are running; together they make three tracks at a time.
+            assert (producer.in_flight, len(creations.locators())) == (3, 2)
 
     async def test_both_albums_finish(self, tmp_path: Path) -> None:
         async with _running(tmp_path) as (service, creations):

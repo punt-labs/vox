@@ -154,6 +154,10 @@ class CommandOutcome:
     message: str
     # None: not a creation command; () is a creation that started nothing.
     started: tuple[int, ...] | None = None
+    # The album a creation made or resumed, as ``play`` addresses it; None for
+    # any other command.
+    album: str | None = None
+    album_id: str | None = None
 
     @classmethod
     def ok(cls, message: str) -> Self:
@@ -174,6 +178,9 @@ class CommandOutcome:
         record: dict[str, object] = {"applied": self.applied, "message": self.message}
         if self.started is not None:
             record["started"] = list(self.started)
+        if self.album is not None and self.album_id is not None:
+            record["album"] = self.album
+            record["album_id"] = self.album_id
         return record
 
 

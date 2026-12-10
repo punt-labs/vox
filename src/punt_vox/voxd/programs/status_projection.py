@@ -64,16 +64,20 @@ class StatusProjection:
         error, and both outrank a selection that stopped for want of tracks.
         Every one is surfaced through ``playback_error``, never a log-only signal.
         """
-        live = self._supervisor.fault or self._health.fault
-        if live is not None:
-            return live
-        if (unreadable := source.read_fault) is not None:
+        if (process := self._supervisor.fault) is not None:
+            return process
+        # A stopped selection plays no track, so a last track error is stale.
+        if (stopped := source.stopped_reason) is not None:
             return PlaybackFault.process_level(
-                unreadable, PlaybackFaultKind.ALBUM_UNREADABLE
+                stopped, PlaybackFaultKind.NOTHING_TO_PLAY
             )
-        if (stopped := source.stopped_reason) is None:
+        if (track := self._health.fault) is not None:
+            return track
+        if (unreadable := source.read_fault) is None:
             return None
-        return PlaybackFault.process_level(stopped, PlaybackFaultKind.NOTHING_TO_PLAY)
+        return PlaybackFault.process_level(
+            unreadable, PlaybackFaultKind.ALBUM_UNREADABLE
+        )
 
     @staticmethod
     def _now_playing(source: SelectionPlayback) -> NowPlaying | None:

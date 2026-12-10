@@ -158,8 +158,9 @@ music(subcommand="on", style="<style>",
 
 Pass `style` as the user named it (or as the `music_hint` reply named it), so
 the daemon keys the album by the same name next time. Add
-`title="<the user's title>"` only when the user named one, on a fresh
-`/music on` and on a vibe change alike.
+`title="<the user's title>"` only when the user named one for this album. On
+a vibe change leave `title` out: the previous album's title would resume that
+album, and the new mood would never start.
 
 For a single track instead of a pool (`/music new`), write one finished prompt
 by the same rules, base and one variation joined into one string, and call
@@ -169,10 +170,13 @@ when the user named one.
 `on` starts a creation and plays nothing, so the user hears nothing yet. Read
 its reply: `started` lists the tracks being made, and an empty `started` comes
 with "no tracks to make" and the reason, which you report, as you report an
-`{"error": ...}` reply. Otherwise tell the user the album is being made, then
-check the `list` subcommand until the album shows a finished track and call
-`play <album_id>` with its id. When `list` shows every track failed or not
-recorded and none finished, stop checking and report what it shows.
+`{"error": ...}` reply. The reply also names the album: `album` is its handle
+(auto-suffixed when the title was taken) and `album_id` is the id to play.
+Otherwise tell the user the album is being made, then check the `list`
+subcommand for that `album_id` until it shows a finished track and call
+`play <album_id>`. Stop checking when the row's `making` is false. If tracks
+are `not made` (an outage or a stopped daemon), report it and say `music on`
+again retries them; failed tracks are never made again.
 
 `new` is not a control action. It starts no playback; it writes one track
 into a fresh catalog album and returns `{"album_id": ...}`; report the

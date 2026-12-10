@@ -37,7 +37,7 @@ def _run(
     ledger.hold(_ALL)
     attempts = PartAttempts(producer, FakeSleeper(), request.store, SafeText.scrub)
     specs = tuple(request.spec_for(i) for i in _ALL)
-    return CreationRun("album", attempts, ledger, 3), specs
+    return CreationRun("album", attempts, ledger, asyncio.Semaphore(3)), specs
 
 
 async def test_a_finished_run_holds_nothing(tmp_path: Path) -> None:

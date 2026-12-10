@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from punt_vox.voxd.programs.album_tags import AlbumTags
-from punt_vox.voxd.programs.creation import CreationStart
+from punt_vox.voxd.programs.creation import AlbumTally, CreationStart
 from punt_vox.voxd.programs.manifest import AlbumManifest
 from punt_vox.voxd.programs.part import PartStatus
 from punt_vox.voxd.programs.part_entry import PartEntry
@@ -16,18 +16,13 @@ def _nothing_to_make(
 ) -> CreationStart:
     """Return the empty start an album's manifest yields."""
     ready = len(manifest.ready_parts())
-    return CreationStart.nothing_to_make(
-        manifest.tags,
-        ready=ready,
-        failed=len(manifest.parts) - ready,
-        held=held,
-        lost=lost,
-    )
+    tally = AlbumTally(ready, len(manifest.parts) - ready, lost, held)
+    return CreationStart.nothing_to_make(manifest.tags, tally, album_id="a3f1c9")
 
 
 def test_a_start_reports_its_indices() -> None:
     tags = AlbumTags(style="techno", vibe="calm", name="mix")
-    outcome = CreationStart.started(tags, (1, 2)).outcome()
+    outcome = CreationStart.started(tags, (1, 2), album_id="a3f1c9").outcome()
     assert (outcome.applied, outcome.started) == (True, (1, 2))
 
 
@@ -61,3 +56,20 @@ def test_a_held_album_says_it_is_already_being_made() -> None:
 def test_an_empty_start_is_refused_with_no_indices() -> None:
     outcome = _nothing_to_make(make_manifest(), held=False).outcome()
     assert (outcome.applied, outcome.started) == (False, ())
+
+
+def test_a_start_names_the_album_it_made_for_play() -> None:
+    tags = AlbumTags(style="techno", vibe="calm", name="mix-2")
+    outcome = CreationStart.started(tags, (1,), album_id="a3f1c9").outcome()
+    assert (outcome.album, outcome.album_id) == ("mix-2", "a3f1c9")
+
+
+def test_a_refused_start_still_names_the_album() -> None:
+    start = _nothing_to_make(make_manifest(1, name="mix"), held=True)
+    assert start.outcome().album_id == "a3f1c9"
+
+
+def test_the_outcome_wire_form_carries_the_album() -> None:
+    tags = AlbumTags(style="techno", vibe="calm", name="mix")
+    wire = CreationStart.started(tags, (1,), album_id="a3f1c9").outcome().to_dict()
+    assert (wire["album"], wire["album_id"]) == ("mix", "a3f1c9")

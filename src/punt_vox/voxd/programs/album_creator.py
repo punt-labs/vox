@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.voxd.programs.album_binder import AlbumBinder
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint, TagQuery
-from punt_vox.voxd.programs.creation import AlbumRequest, CreationStart
+from punt_vox.voxd.programs.creation import AlbumRequest, AlbumTally, CreationStart
 
 if TYPE_CHECKING:
     from punt_vox.types_programs.prompts import PromptSet
@@ -93,17 +93,17 @@ class AlbumCreator:
         request = AlbumRequest(store=store, tags=album.manifest.tags, prompts=prompts)
         indices = self._creations.start(album.locator, request, parts_at_once)
         if indices:
-            return CreationStart.started(album.manifest.tags, indices)
+            return CreationStart.started(
+                album.manifest.tags, indices, album_id=album.id.value
+            )
         held = album.locator in self._creations.locators()
         lost = len(self._creations.unrecorded(album.locator))
         manifest = store.manifest()
         ready = len(manifest.ready_parts())
         return CreationStart.nothing_to_make(
             manifest.tags,
-            ready=ready,
-            failed=len(manifest.parts) - ready,
-            held=held,
-            lost=lost,
+            AlbumTally(ready, len(manifest.parts) - ready, lost, held),
+            album_id=album.id.value,
         )
 
     def locators(self) -> frozenset[str]:

@@ -130,3 +130,28 @@ class TestPlayingSelection:
     def test_has_no_fault(self, tmp_path: Path) -> None:
         shelf = GrowingShelf("album-a", [Part("001.mp3", 1)])
         assert _status(tmp_path, shelf, empty=False).playback_error is None
+
+
+class TestStaleTrackError:
+    """A last per-track error describes a track that no longer plays."""
+
+    def test_an_emptied_selection_reports_nothing_to_play(self, tmp_path: Path) -> None:
+        shelf = GrowingShelf("album-a", [Part("001.mp3", 1)])
+        selection = Selection((shelf,))
+        source = SelectionPlayback(selection, AvoidRepeatPolicy())
+        health = PlaybackHealth()
+        health.record(
+            Part("001.mp3", 1), "decode failed", PlaybackFaultKind.TRACK_ERROR
+        )
+        shelf.parts.clear()
+        source.rotate()
+        projection = StatusProjection(
+            ControlChannel(source),
+            MpvSupervisor(tmp_path / "mpv.sock", FakeSleeper()),
+            health,
+        )
+        fault = projection.of(
+            ActiveSelection(tmp_path, selection, "radio")
+        ).playback_error
+        assert fault is not None
+        assert fault.kind is PlaybackFaultKind.NOTHING_TO_PLAY

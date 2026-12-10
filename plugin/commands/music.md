@@ -11,7 +11,7 @@ separate steps:
 
 - **`on` makes an album.** It starts a creation of up to 12 tracks for the
   `(vibe, style)` album and returns at once. It plays nothing. Tracks are made
-  three at a time; each finished track is in the album the moment it is made.
+  three at a time by default (the `parts_at_once` setting, 3 to 5); each finished track is in the album the moment it is made.
   A track that fails three attempts is recorded as failed and is never made
   again.
 - **`play` plays an album.** Once `list` shows the album with a finished
@@ -96,11 +96,15 @@ Parse `$ARGUMENTS`:
 2. Read the reply. `started` lists the tracks being made. When it is empty,
    the reply is refused with "no tracks to make" and the reason: report it.
 3. Tell the user the album is being made and plays once a track is finished.
-4. Call `music` with `subcommand="list"` until the album shows at least one
-   finished track (each track takes a minute or more), then call
-   `play <album_id>` with that album's id. When `list` shows every track
-   failed or not recorded and none finished, stop checking and report what it
-   shows.
+   The reply names it: `album` (the handle, auto-suffixed when the title was
+   taken) and `album_id`. Play that one, not another album of the same style.
+4. Call `music` with `subcommand="list"` until that `album_id` shows at least
+   one finished track (each track takes a minute or more), then call
+   `play <album_id>`. Each row carries `making` and the count of tracks `not
+   made`; stop checking when `making` is false. When tracks are not made (an
+   outage or a stopped daemon), report it: `on` again retries them. When
+   `list` shows every track failed or not recorded and none finished, report
+   what it shows.
 
 ### `stop`
 
@@ -136,8 +140,9 @@ track is refused, saying so.
 ### `list`
 
 Call `music` with `subcommand="list"` and display the albums. Each line shows
-finished and total tracks, and, when some failed, the failed tracks and the
-reason of the last failure. Failed tracks are not made again. A track whose
+finished and total tracks, whether the album is being made, the tracks not
+made yet (`music on` retries them), and, when some failed, the failed tracks
+and the reason of the last failure. Failed tracks are not made again. A track whose
 outcome could not be written to the album (a full disk, for one) is listed
 under its album with the error; it is not made again either. Report those
 lines to the user.
@@ -147,7 +152,8 @@ lines to the user.
 Call `music` with `subcommand="status"` and report what is playing. It returns
 the daemon's `program` block, the coarse `music_mode` label, and a one-line
 `message`: the album, the format and the position. Status reports playback
-only; failed tracks show in `list`. When playback stopped because the playing
+first, then one line per album being made or holding failed, unmade or
+unrecorded tracks (the same notes `list` details). When playback stopped because the playing
 album's tracks are gone, the line says so. A daemon fault returns an
 `{"error": ...}` envelope instead.
 
