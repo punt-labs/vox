@@ -59,7 +59,7 @@ def _state(repo: Path) -> dict[str, bytes | str]:
 
 
 def test_the_fixture_tracks_the_files_under_the_link_target(linked_repo: Path) -> None:
-    tracked = set(git(linked_repo, "ls-files").splitlines())
+    tracked = set(git(linked_repo, "ls-tree", "-r", "--name-only", "HEAD").splitlines())
     assert tracked == {".punt-labs", *_TRACKED}
 
 
