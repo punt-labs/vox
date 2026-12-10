@@ -16,6 +16,7 @@ from .creation_fakes import (
     ScriptedProducer,
     album_request,
     faulty_record_request,
+    unavailable,
 )
 
 if TYPE_CHECKING:
@@ -73,3 +74,35 @@ async def test_a_cancelled_run_releases_waiting_tracks(tmp_path: Path) -> None:
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
     assert ledger.is_busy is False
+
+
+async def test_an_unavailable_provider_stops_the_creation_after_one_round(
+    tmp_path: Path,
+) -> None:
+    producer = ScriptedProducer(unavailable)
+    ledger = AlbumLedger()
+    run, specs = _run(producer, album_request(tmp_path), ledger)
+    await run.run(specs, _ignore_end)
+    assert sum(producer.calls.values()) <= 3
+
+
+async def test_an_unavailable_provider_leaves_every_track_unmade_with_the_reason(
+    tmp_path: Path,
+) -> None:
+    request = album_request(tmp_path)
+    ledger = AlbumLedger()
+    run, specs = _run(ScriptedProducer(unavailable), request, ledger)
+    await run.run(specs, _ignore_end)
+    assert (set(ledger.unmade()), set(ledger.unmade().values())) == (
+        set(_ALL),
+        {"401 unauthorized"},
+    )
+
+
+async def test_an_unavailable_provider_records_no_track_failed(
+    tmp_path: Path,
+) -> None:
+    request = album_request(tmp_path)
+    run, specs = _run(ScriptedProducer(unavailable), request, AlbumLedger())
+    await run.run(specs, _ignore_end)
+    assert request.store.manifest().parts == ()

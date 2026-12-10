@@ -21,10 +21,11 @@ from punt_vox.types_provider_errors import ProviderAuthError, ProviderUnavailabl
 from punt_vox.voxd.programs import Part
 from punt_vox.voxd.programs.music_producer import LengthPolicy, MusicProducer
 from punt_vox.voxd.programs.part_tags import PartTags
-from punt_vox.voxd.programs.producer import (
-    PartSpec,
+from punt_vox.voxd.programs.producer import PartSpec
+from punt_vox.voxd.programs.producer_errors import (
     ProducerBadInputError,
     ProducerTransientError,
+    ProducerUnavailableError,
 )
 
 
@@ -111,8 +112,8 @@ class TestMusicProducer:
         assert id3["TCON"].text == ["trance"]  # genre
         assert id3["TRCK"].text == ["1/12"]  # track/total
 
-    @pytest.mark.parametrize("status", [400, 401, 403, 404, 422])
-    async def test_permanent_status_is_bad_input(
+    @pytest.mark.parametrize("status", [400, 404, 422])
+    async def test_a_refused_prompt_is_bad_input(
         self, tmp_path: Path, status: int
     ) -> None:
         producer = _producer(ProviderStatusError("elevenlabs", status, "nope"))
@@ -127,11 +128,19 @@ class TestMusicProducer:
         with pytest.raises(ProducerTransientError):
             await producer.produce(_spec(), tmp_path / "1.mp3")
 
-    async def test_payment_required_is_transient_and_names_the_plan(
+    @pytest.mark.parametrize("status", [401, 403])
+    async def test_a_rejected_key_stops_every_track(
+        self, tmp_path: Path, status: int
+    ) -> None:
+        producer = _producer(ProviderStatusError("elevenlabs", status, "nope"))
+        with pytest.raises(ProducerUnavailableError):
+            await producer.produce(_spec(), tmp_path / "1.mp3")
+
+    async def test_payment_required_stops_every_track_and_names_the_plan(
         self, tmp_path: Path
     ) -> None:
         producer = _producer(ProviderStatusError("elevenlabs", 402, "quota"))
-        with pytest.raises(ProducerTransientError, match="plan or credits"):
+        with pytest.raises(ProducerUnavailableError, match="plan or credits"):
             await producer.produce(_spec(), tmp_path / "1.mp3")
 
     async def test_a_part_whose_tags_cannot_be_written_leaves_no_audio(
@@ -166,15 +175,15 @@ class TestMusicProducer:
         ],
         ids=["rejected-key", "missing-key", "ca-bundle", "config"],
     )
-    async def test_configuration_failure_is_bad_input(
+    async def test_configuration_failure_stops_every_track(
         self, tmp_path: Path, error: Exception
     ) -> None:
-        """A rejected key or a host misconfiguration fails every retry the same."""
+        """A rejected key or a host misconfiguration fails every track the same."""
         producer = _producer(error)
-        with pytest.raises(ProducerBadInputError):
+        with pytest.raises(ProducerUnavailableError):
             await producer.produce(_spec(), tmp_path / "1.mp3")
 
-    async def test_real_provider_without_a_key_is_bad_input(
+    async def test_real_provider_without_a_key_stops_every_track(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """No key at boot fails every part the same way: music stops filling
@@ -182,7 +191,7 @@ class TestMusicProducer:
         monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
         producer = MusicProducer(ElevenLabsMusicProvider(), LengthPolicy())
 
-        with pytest.raises(ProducerBadInputError, match="ELEVENLABS_API_KEY"):
+        with pytest.raises(ProducerUnavailableError, match="ELEVENLABS_API_KEY"):
             await producer.produce(_spec(), tmp_path / "1.mp3")
 
     async def test_provider_transport_error_is_transient(self, tmp_path: Path) -> None:

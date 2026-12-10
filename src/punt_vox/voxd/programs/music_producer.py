@@ -18,10 +18,11 @@ from punt_vox.providers.provider_faults import (
 )
 from punt_vox.providers.provider_status import ProviderStatusError
 from punt_vox.voxd.programs.part import Part
-from punt_vox.voxd.programs.producer import (
-    PartSpec,
+from punt_vox.voxd.programs.producer import PartSpec
+from punt_vox.voxd.programs.producer_errors import (
     ProducerBadInputError,
     ProducerTransientError,
+    ProducerUnavailableError,
 )
 
 if TYPE_CHECKING:
@@ -31,8 +32,10 @@ if TYPE_CHECKING:
 
 __all__ = ["LengthPolicy", "MusicProducer"]
 
-# HTTP 402: the account has no credits left, which a top-up fixes.
+# The answers that say no track can be made, whatever the prompt: a rejected key
+# or forbidden account (401, 403) and an empty plan (402), which a top-up fixes.
 _PAYMENT_REQUIRED: Final = 402
+_ACCOUNT_STATUS: Final = frozenset({401, 402, 403})
 _PLAYLIST_MIN_MS: Final = 90_000
 _PLAYLIST_MAX_MS: Final = 210_000
 
@@ -150,31 +153,37 @@ class MusicProducer:
     @classmethod
     def _classify(
         cls, exc: Exception
-    ) -> ProducerBadInputError | ProducerTransientError:
+    ) -> ProducerBadInputError | ProducerTransientError | ProducerUnavailableError:
         """Route a generation failure to the Producer error the attempts expect."""
-        if cls._is_out_of_credits(exc):
-            return ProducerTransientError(f"plan or credits exhausted: {exc}")
+        if cls._is_account_wide(exc):
+            return ProducerUnavailableError(cls._account_reason(exc))
         if cls._is_permanent(exc):
             return ProducerBadInputError(str(exc))
         return ProducerTransientError(str(exc))
 
     @staticmethod
-    def _is_out_of_credits(exc: Exception) -> bool:
-        """Return whether the provider refused for want of credits (HTTP 402)."""
-        return (
+    def _account_reason(exc: Exception) -> str:
+        """Return why the provider cannot make any track, as ``music list`` shows."""
+        if (
             isinstance(exc, ProviderStatusError)
             and exc.status_code == _PAYMENT_REQUIRED
-        )
+        ):
+            return f"plan or credits exhausted: {exc}"
+        return str(exc)
+
+    @staticmethod
+    def _is_account_wide(exc: Exception) -> bool:
+        """Return whether every track would meet ``exc``: key, host or plan."""
+        if isinstance(exc, ProviderStatusError):
+            return exc.status_code in _ACCOUNT_STATUS
+        return isinstance(exc, PERMANENT_ERRORS)
 
     @staticmethod
     def _is_permanent(exc: Exception) -> bool:
         """Return whether retrying ``exc`` with the same input cannot succeed.
 
-        An answered failure knows whether it is permanent (bad prompt, ToS,
-        auth). A rejected or missing key or a host misconfiguration is permanent
-        too: it fails the same way on every retry. Rate limits, 5xx, and network
-        faults are not.
+        An answered failure knows whether it is permanent (bad prompt, ToS).
+        Rate limits, 5xx, and network faults are not. Account-wide failures are
+        routed before this, by :meth:`_is_account_wide`.
         """
-        if isinstance(exc, ProviderStatusError):
-            return exc.is_permanent
-        return isinstance(exc, PERMANENT_ERRORS)
+        return isinstance(exc, ProviderStatusError) and exc.is_permanent

@@ -2,11 +2,13 @@
 
 ``Producer`` is the boundary between a creation's attempts at a track and the
 format-specific generation call (ElevenLabs music, later dialogue and
-narration). It raises one of two error types so the attempts decide cleanly: a
-permanent error (bad prompt / ToS / missing key) becomes
-``ProducerBadInputError`` and fails the track at once; a transient one (429 /
-quota / 5xx / timeout) becomes ``ProducerTransientError`` and is tried again,
-up to the attempt limit.
+narration). It raises one of three error types (``producer_errors``) so the
+attempts decide cleanly: a refused prompt (bad prompt / ToS) becomes
+``ProducerBadInputError`` and fails the track at once; a transient one
+(429 / 5xx / timeout) becomes ``ProducerTransientError`` and is tried again,
+up to the attempt limit; and a provider-wide one (rejected or missing key, host
+misconfiguration, an empty plan) becomes ``ProducerUnavailableError``, which
+fails no track -- every track would meet it -- and stops the creation.
 """
 
 from __future__ import annotations
@@ -18,15 +20,7 @@ from typing import Protocol, final
 from punt_vox.voxd.programs.part import Part
 from punt_vox.voxd.programs.part_tags import PartTags
 
-__all__ = ["PartSpec", "Producer", "ProducerBadInputError", "ProducerTransientError"]
-
-
-class ProducerBadInputError(Exception):
-    """A permanent generation error -- retrying will not help."""
-
-
-class ProducerTransientError(Exception):
-    """A transient generation error -- a later retry may succeed."""
+__all__ = ["PartSpec", "Producer"]
 
 
 @final
@@ -51,7 +45,8 @@ class Producer(Protocol):
         """Generate the Part's audio into ``target`` and return the ready Part.
 
         Raises:
-            ProducerBadInputError: a permanent error (bad_prompt / ToS / missing key).
+            ProducerBadInputError: a refused prompt (bad_prompt / ToS).
+            ProducerUnavailableError: no track can be made (key / host / plan).
             ProducerTransientError: a transient error (429 / quota / 5xx / timeout).
         """
         ...

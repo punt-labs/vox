@@ -201,7 +201,8 @@ class ProgramSummary:
     # Tracks made or failed whose manifest write failed: one line each.
     unrecorded: tuple[str, ...] = ()
     error: str | None = None  # why the album's manifest could not be read
-    unmade: int = 0  # tracks an outage or restart left unmade; music on retries
+    making: bool = False  # whether a creation is making the album's tracks now
+    unmade: int = 0  # tracks an outage left unmade; music on retries
     last_unmade: str | None = None  # the latest known reason for the above
 
     def display_line(self) -> str:
@@ -214,16 +215,19 @@ class ProgramSummary:
         return f"{handle} [{self.id}] — {counts} [{self.format}]"
 
     def _shortfalls(self) -> str:
-        """Return the failed and unmade tracks as a line suffix, or nothing."""
-        failed = (
-            f", {self.failed} failed (last: {self.last_failure or '-'})"
-            if self.failed
-            else ""
-        )
+        """Return what the album lacks -- being made, failed, unmade -- or nothing."""
+        return self._making() + self._failures() + self._unmade()
+
+    def _making(self) -> str:
+        return ", being made" if self.making else ""
+
+    def _failures(self) -> str:
+        if not self.failed:
+            return ""
+        return f", {self.failed} failed (last: {self.last_failure or '-'})"
+
+    def _unmade(self) -> str:
+        if not self.unmade:
+            return ""
         why = f" ({self.last_unmade})" if self.last_unmade else ""
-        unmade = (
-            f", {self.unmade} not made{why}; run music on to retry"
-            if self.unmade
-            else ""
-        )
-        return failed + unmade
+        return f", {self.unmade} not made{why}; run music on to retry"

@@ -102,7 +102,9 @@ Parse `$ARGUMENTS`:
    one finished track (each track takes a minute or more), then call
    `play <album_id>`. Each row carries `making` and the count of tracks `not
    made`; stop checking when `making` is false. When tracks are not made (an
-   outage or a stopped daemon), report it: `on` again retries them. When
+   outage, a rejected key or an empty plan), report the reason. To retry, run
+   `on` again with the exact same prompts and title as the original call (a
+   changed variation mints a new album and pays again). When
    `list` shows every track failed or not recorded and none finished, report
    what it shows.
 
@@ -141,7 +143,7 @@ track is refused, saying so.
 
 Call `music` with `subcommand="list"` and display the albums. Each line shows
 finished and total tracks, whether the album is being made, the tracks not
-made yet (`music on` retries them), and, when some failed, the failed tracks
+made yet (`music on` with the same prompts retries them), and, when some failed, the failed tracks
 and the reason of the last failure. Failed tracks are not made again. A track whose
 outcome could not be written to the album (a full disk, for one) is listed
 under its album with the error; it is not made again either. Report those

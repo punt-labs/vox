@@ -11,9 +11,10 @@ from punt_vox.voxd.programs.creation.unrecorded_track import (
 )
 from punt_vox.voxd.programs.part import PartStatus
 from punt_vox.voxd.programs.part_entry import PartEntry
-from punt_vox.voxd.programs.producer import (
+from punt_vox.voxd.programs.producer_errors import (
     ProducerBadInputError,
     ProducerTransientError,
+    ProducerUnavailableError,
 )
 from punt_vox.voxd.programs.store_errors import AlbumNotFoundError
 
@@ -45,8 +46,10 @@ class PartAttempts:
     and tries the same part again, the wait doubling from 2 seconds. After the
     third, the part is left unmade -- no manifest entry -- so a later creation
     makes it again: an outage is not a verdict on the prompt. A permanent
-    failure (a refused prompt, a rejected key, an unpaid plan) fails the part at
-    once, because the same request would fail the same way. A finished part is
+    failure (a refused prompt) fails the part at once, because the same request
+    would fail the same way. A failure no part can escape (a rejected key, an
+    unpaid plan) fails no part: it ends the attempts and goes up to the creation,
+    which stops. A finished part is
     written to the manifest the moment its audio is on disk, with the prompt it
     was made from; a failed part is written as failed with its reason and never
     becomes playable.
@@ -82,6 +85,10 @@ class PartAttempts:
 
         Returns ``None`` when the part is settled. Returns the last transient
         reason when every attempt failed and the part was left unmade.
+
+        Raises:
+            ProducerUnavailableError: If the provider cannot make any part.
+            UnrecordedTrackError: If the part's outcome could not be written.
         """
         wait = _FIRST_WAIT_SECONDS
         for attempt in range(1, ATTEMPTS + 1):
@@ -121,6 +128,9 @@ class PartAttempts:
             return self._reason(self._scrub, exc, "transient")
         except ProducerBadInputError as exc:
             self._failed(spec, self._reason(self._scrub, exc, "permanent"))
+        except ProducerUnavailableError as exc:
+            reason = self._reason(self._scrub, exc, "provider unavailable")
+            raise ProducerUnavailableError(reason) from exc
         except Exception as exc:
             # Each part runs as its own task, so this is the task's top: an
             # unexpected error is a bug, logged with its trace and recorded as the

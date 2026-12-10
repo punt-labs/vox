@@ -112,7 +112,10 @@ written from different prompts, so an invented title replays stale music.
   have been auto-suffixed); when nothing is left to make it is refused with "no
   tracks to make" and the reason. A failed track is never made again, but a
   track an outage left unmade is: `list` rows carry `making` and the `unmade`
-  count, so poll until `making` is false, then run `on` again to retry.
+  count, so poll until `making` is false, then run `on` again to retry. Retry with the exact same
+  `base_prompt`, `variations` and `title` as the original call: a changed
+  variation is a new album and is paid for again. A rejected key or an empty
+  plan stops a creation at its first answer and leaves every track unmade.
 - `mic:music subcommand="play"` — play a saved album (by id/name/tags) from
   disk; no generation, no credits. Once `list` shows a finished track in the
   album `on` named, call `play <album_id>`; tracks finished later join the
@@ -126,7 +129,8 @@ written from different prompts, so an invented title replays stale music.
 - `mic:music subcommand="resume"` — resume the suspended album in place.
 - `mic:music subcommand="list"` — list saved albums with finished and total
   tracks, failed tracks with the last failure reason, and tracks an outage or
-  a stopped daemon left unmade (run `music on` again to make them).
+  an outage, a rejected key or an empty plan left unmade (run `music on` again,
+  with the same prompts, to make them).
 - `mic:music subcommand="status"` — what is playing: the daemon's `program`
   block, a coarse `music_mode`, and a `message`: a headline line, then one
   indented line for each album being made, each album with failed, unmade or
@@ -199,4 +203,4 @@ When a Stop hook blocks with a `♪` phrase, write 1–2 sentences summarizing
 what you just completed, then call `mic:unmute` with `ephemeral=true` (or, with
 no plugin, `vox say`). Mood tags are already resolved in config — do not pass
 `vibe_tags`. Emit no other output; the audio panel confirms.
-<!-- vox-guide-source-sha256: 170495d5d4b1f7ea4661254e7464edcc0edc42edcb5775e93d3c94266bb52dca -->
+<!-- vox-guide-source-sha256: 9f1812e07bd6dcede54508ec9511a5a85a6e634bd17df5804960d72cf561fb4f -->

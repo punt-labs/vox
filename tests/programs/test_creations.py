@@ -18,7 +18,7 @@ from punt_vox.voxd.programs.filesystem_store import (
     FilesystemProgramStore,
 )
 from punt_vox.voxd.programs.part import PartStatus
-from punt_vox.voxd.programs.producer import ProducerBadInputError
+from punt_vox.voxd.programs.producer_errors import ProducerBadInputError
 from punt_vox.voxd.wire_text import SafeText
 
 from .conftest import FakeSleeper
@@ -29,6 +29,7 @@ from .creation_fakes import (
     always_transient,
     faulty_record_request,
     refused,
+    unavailable,
 )
 
 if TYPE_CHECKING:
@@ -348,6 +349,17 @@ class TestUnhandledError:
             frozenset(),
         )
 
+    async def test_a_creation_that_dies_counts_its_tracks_unmade(
+        self, tmp_path: Path
+    ) -> None:
+        creations = _creations(ScriptedProducer(lambda _track, _call: None))
+        with patch.object(
+            CreationRun, "run", side_effect=RuntimeError("boom"), autospec=True
+        ):
+            _start(creations, _LOCATOR, album_request(tmp_path))
+            await creations.join()
+        assert sorted(creations.unmade(_LOCATOR)) == list(range(1, 13))
+
 
 class TestUnmade:
     """Tracks left after an outage are counted, with the last reason."""
@@ -368,6 +380,74 @@ class TestUnmade:
         _start(creations, _LOCATOR, request)
         assert creations.unmade(_LOCATOR) == {}
         await creations.join()
+
+
+class TestUnavailableProvider:
+    """A rejected key stops the creation at the first answer, not after 36."""
+
+    async def test_few_requests_are_sent_and_every_track_is_left_unmade(
+        self, tmp_path: Path
+    ) -> None:
+        producer = ScriptedProducer(unavailable)
+        creations = _creations(producer)
+        request = album_request(tmp_path)
+        _start(creations, _LOCATOR, request)
+        await creations.join()
+        assert (
+            sum(producer.calls.values()) <= 3,
+            len(creations.unmade(_LOCATOR)),
+            request.store.manifest().parts,
+        ) == (True, 12, ())
+
+    async def test_a_later_start_makes_them_once_the_provider_answers(
+        self, tmp_path: Path
+    ) -> None:
+        answering = False
+
+        def script(track: int, call: int) -> Exception | None:
+            return None if answering else unavailable(track, call)
+
+        creations = _creations(ScriptedProducer(script))
+        request = album_request(tmp_path)
+        _start(creations, _LOCATOR, request)
+        await creations.join()
+        answering = True
+        _start(creations, _LOCATOR, request)
+        await creations.join()
+        assert len(request.store.ready_parts()) == 12
+
+
+class TestRepairOfUnrecordedTracks:
+    """A track whose write failed is recorded on a later start, not made again."""
+
+    async def test_a_later_start_records_it_once_storage_recovers(
+        self, tmp_path: Path
+    ) -> None:
+        producer = ScriptedProducer(lambda _track, _call: None)
+        creations = _creations(producer)
+        # The write and its one retry fail; the next write succeeds.
+        request = faulty_record_request(tmp_path, 3, times=2)
+        _start(creations, _LOCATOR, request)
+        await creations.join()
+        _start(creations, _LOCATOR, request)
+        await creations.join()
+        assert (
+            3 in [part.index for part in request.store.ready_parts()],
+            creations.unrecorded(_LOCATOR),
+            producer.calls[3],
+        ) == (True, (), 1)
+
+    async def test_while_storage_is_down_it_stays_remembered_and_unmade_again(
+        self, tmp_path: Path
+    ) -> None:
+        producer = ScriptedProducer(lambda _track, _call: None)
+        creations = _creations(producer)
+        request = faulty_record_request(tmp_path, 3)
+        _start(creations, _LOCATOR, request)
+        await creations.join()
+        _start(creations, _LOCATOR, request)
+        await creations.join()
+        assert (len(creations.unrecorded(_LOCATOR)), producer.calls[3]) == (1, 1)
 
 
 class TestLedgerLifetime:

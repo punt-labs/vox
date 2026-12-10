@@ -338,6 +338,31 @@ def test_list_routes_to_program_catalog() -> None:
     assert "a3f1c9" in result["message"]
 
 
+def test_list_reports_an_album_being_made_and_its_unmade_tracks() -> None:
+    catalog = (
+        ProgramSummary(
+            id="a3f1c9",
+            style="trance",
+            vibe="calm",
+            format="music",
+            ready=5,
+            total=5,
+            making=True,
+            unmade=2,
+            last_unmade="429 Too Many Requests",
+        ),
+    )
+    result = json.loads(
+        _tool(program=FakeProgramGateway(catalog=catalog)).dispatch("list")
+    )
+    (album,) = result["programs"]
+    assert (album["making"], album["unmade"], album["last_unmade"]) == (
+        True,
+        2,
+        "429 Too Many Requests",
+    )
+
+
 def test_status_routes_to_program_status() -> None:
     program = FakeProgramGateway()
     result = json.loads(_tool(program=program).dispatch("status"))

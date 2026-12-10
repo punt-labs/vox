@@ -175,8 +175,10 @@ with "no tracks to make" and the reason, which you report, as you report an
 Otherwise tell the user the album is being made, then check the `list`
 subcommand for that `album_id` until it shows a finished track and call
 `play <album_id>`. Stop checking when the row's `making` is false. If tracks
-are `not made` (an outage or a stopped daemon), report it and say `music on`
-again retries them; failed tracks are never made again.
+are `not made` (an outage, a rejected key or an empty plan), report the reason
+and say `music on` again retries them. Retry with the exact same prompts and
+title as the first call: a changed variation mints a new album and pays again.
+Failed tracks are never made again.
 
 `new` is not a control action. It starts no playback; it writes one track
 into a fresh catalog album and returns `{"album_id": ...}`; report the

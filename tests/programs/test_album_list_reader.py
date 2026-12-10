@@ -14,7 +14,14 @@ from punt_vox.voxd.programs.album_list_reader import AlbumListReader
 from punt_vox.voxd.programs.catalog import Album
 
 from .conftest import make_creations, make_service, seed_album
-from .creation_fakes import ScriptedProducer, always_transient, faulty_record_request
+from .creation_fakes import (
+    GatedProducer,
+    ScriptedProducer,
+    album_request,
+    always_transient,
+    faulty_record_request,
+    unavailable,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -174,3 +181,45 @@ async def test_an_unreadable_album_is_logged_once_not_on_every_list(
         await reader.read(service)
         await reader.read(service)
     assert len([r for r in caplog.records if "unreadable album" in r.getMessage()]) == 1
+
+
+async def test_a_one_track_album_not_made_by_on_has_no_unmade_count(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "programs"
+    seed_album(root, 1)
+    (row,) = await AlbumListReader().read(make_service(root))
+    assert (row["unmade"], row["last_unmade"], row["making"]) == (0, None, False)
+
+
+async def test_an_album_that_never_gets_a_first_track_counts_all_unmade(
+    tmp_path: Path,
+) -> None:
+    creations = make_creations(ScriptedProducer(unavailable))
+    request = album_request(tmp_path)
+    service = make_service(tmp_path, creations)
+    (manifest,) = tmp_path.glob("*/manifest.json")
+    creations.start(manifest.parent.name, request, creations.parts_at_once())
+    await creations.join()
+    (row,) = await AlbumListReader().read(service)
+    assert (row["total"], row["unmade"], row["last_unmade"], row["making"]) == (
+        0,
+        12,
+        "401 unauthorized",
+        False,
+    )
+
+
+async def test_an_unreadable_manifest_still_reports_the_album_is_being_made(
+    tmp_path: Path,
+) -> None:
+    creations = make_creations(GatedProducer())
+    request = album_request(tmp_path)
+    service = make_service(tmp_path, creations)
+    (manifest,) = tmp_path.glob("*/manifest.json")
+    creations.start(manifest.parent.name, request, creations.parts_at_once())
+    manifest.write_text("{not json")
+    (row,) = await AlbumListReader().read(service)
+    creations.shutdown()
+    await creations.join()
+    assert (row["error"] is not None, row["making"]) == (True, True)

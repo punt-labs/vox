@@ -831,6 +831,7 @@ class VoxClient:
             last_failure=obj.opt_str("last_failure"),
             unrecorded=obj.opt_strings("unrecorded"),
             error=obj.opt_str("error"),
+            making=obj.opt_bool("making") is True,
             unmade=obj.opt_int("unmade") or 0,
             last_unmade=obj.opt_str("last_unmade"),
         )

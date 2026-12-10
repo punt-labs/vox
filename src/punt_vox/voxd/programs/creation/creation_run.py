@@ -7,6 +7,7 @@ import logging
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.voxd.programs.creation.unrecorded_track import UnrecordedTrackError
+from punt_vox.voxd.programs.producer_errors import ProducerUnavailableError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -27,11 +28,15 @@ class CreationRun:
     ``ledger`` holds the album's indices; each track's index is released when
     that track ends, however it ends -- made, failed, unrecordable, or
     cancelled while still waiting for its turn. A track whose outcome could not
-    be written is remembered in the ledger.
+    be written is remembered in the ledger. When the provider says it can make no
+    track (a rejected key, an empty plan) the run stops sending requests: the
+    tracks not yet made are left unmade with that reason.
     """
 
-    __slots__ = ("_attempts", "_gate", "_ledger", "_locator")
+    __slots__ = ("_attempts", "_gate", "_halt", "_ledger", "_locator")
     _locator: str
+    # None: the provider has not refused the whole run; else why it stopped.
+    _halt: str | None
     _attempts: PartAttempts
     _ledger: AlbumLedger
     _gate: asyncio.Semaphore
@@ -49,6 +54,7 @@ class CreationRun:
         self._attempts = attempts
         self._ledger = ledger
         self._gate = gate
+        self._halt = None
         return self
 
     async def run(
@@ -72,15 +78,32 @@ class CreationRun:
         Raises:
             UnrecordedTrackError: If the track's outcome could not be written.
         """
+        if self._halt is None:
+            await self._attempt(spec)
+        else:
+            self._leave(spec.index, self._halt)
+
+    async def _attempt(self, spec: PartSpec) -> None:
+        """Send the requests for ``spec``; stop the run if the provider refuses all.
+
+        Raises:
+            UnrecordedTrackError: If the track's outcome could not be written.
+        """
         try:
-            unmade = await self._attempts.make(spec)
+            self._leave(spec.index, await self._attempts.make(spec))
         except UnrecordedTrackError:
             raise
+        except ProducerUnavailableError as exc:
+            self._stop(spec.index, exc)
         except Exception as exc:
             logger.exception("music: track %d of %s failed", spec.index, self._locator)
             self._attempts.give_up(spec, exc)
-            return
-        self._leave(spec.index, unmade)
+
+    def _stop(self, index: int, exc: ProducerUnavailableError) -> None:
+        """Stop the run: the provider cannot make any track, and says why."""
+        logger.error("music: %s stopped, no track can be made: %s", self._locator, exc)
+        self._halt = str(exc)
+        self._leave(index, self._halt)
 
     def _leave(self, index: int, reason: str | None) -> None:
         """Remember why an outage left track ``index`` unmade; ``None`` means it was."""

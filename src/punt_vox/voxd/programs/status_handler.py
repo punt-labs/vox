@@ -40,10 +40,10 @@ class StatusHandler:
 
     async def __call__(self, msg: dict[str, object], websocket: WebSocket) -> None:
         """Reply with the current Program status, read fresh."""
-        status = replace(
-            self._service.status(),
-            creation=await CreationNotes.read(self._reader, self._service),
-        )
+        # The notes are awaited first: the playback snapshot is taken after the
+        # wait, never before it, so it is as fresh as the reply it travels in.
+        notes = await CreationNotes.read(self._reader, self._service)
+        status = replace(self._service.status(), creation=notes)
         await websocket.send_json(
             {
                 "type": "program_status",

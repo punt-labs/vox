@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Self, cast, final
 
 import pytest
 
+from punt_vox.voxd.programs import creation_notes
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.album_list_reader import AlbumListReader
 from punt_vox.voxd.programs.catalog import Album
@@ -25,7 +26,7 @@ from punt_vox.voxd.programs.command_handler import ProgramCommandHandler
 from punt_vox.voxd.programs.filesystem_store import FilesystemPartStore
 from punt_vox.voxd.programs.list_handler import ListHandler
 from punt_vox.voxd.programs.on_handler import OnHandler
-from punt_vox.voxd.programs.producer import ProducerBadInputError
+from punt_vox.voxd.programs.producer_errors import ProducerBadInputError
 from punt_vox.voxd.programs.select_handler import SelectHandler
 from punt_vox.voxd.programs.status_handler import StatusHandler
 from punt_vox.voxd.programs.stop_handler import StopHandler
@@ -142,6 +143,32 @@ class TestStatusHandler:
         assert (status["creation"], status["mode"], "scan blew up" in caplog.text) == (
             [],
             "off",
+            True,
+        )
+
+    async def test_status_does_not_wait_on_a_slow_catalog_scan(
+        self,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        async def slow(_self: AlbumListReader, _service: ProgramService) -> object:
+            await asyncio.sleep(60)
+            return []
+
+        monkeypatch.setattr(AlbumListReader, "read", slow)
+        monkeypatch.setattr(creation_notes, "NOTES_WAIT_SECONDS", 0.05)
+        with caplog.at_level(logging.WARNING):
+            reply = await asyncio.wait_for(
+                _reply(
+                    StatusHandler(_service(tmp_path), AlbumListReader()), {"id": "1"}
+                ),
+                timeout=5,
+            )
+        status = reply["status"]
+        assert isinstance(status, dict)
+        assert (status["creation"], "still reading the catalog" in caplog.text) == (
+            [],
             True,
         )
 

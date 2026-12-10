@@ -802,6 +802,7 @@ domain = [
     "punt_vox.voxd.programs.player",
     "punt_vox.voxd.programs.player_directory",
     "punt_vox.voxd.programs.producer",
+    "punt_vox.voxd.programs.producer_errors",
     "punt_vox.voxd.programs.program",
     "punt_vox.voxd.programs.retry_machine",
     "punt_vox.voxd.programs.rotate_policy",

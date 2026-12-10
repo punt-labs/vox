@@ -10,7 +10,10 @@ import pytest
 from punt_vox.voxd.programs.creation import ATTEMPTS, PartAttempts
 from punt_vox.voxd.programs.creation.unrecorded_track import UnrecordedTrackError
 from punt_vox.voxd.programs.part import PartStatus
-from punt_vox.voxd.programs.producer import ProducerTransientError
+from punt_vox.voxd.programs.producer_errors import (
+    ProducerTransientError,
+    ProducerUnavailableError,
+)
 from punt_vox.voxd.wire_text import SafeText
 
 from .conftest import FakeSleeper
@@ -20,6 +23,7 @@ from .creation_fakes import (
     album_request,
     always_transient,
     refused,
+    unavailable,
 )
 
 if TYPE_CHECKING:
@@ -141,6 +145,18 @@ class TestUnmadePart:
             SafeText.scrub,
         )
         assert await attempts.make(request.spec_for(1)) is None
+
+
+class TestUnavailableProvider:
+    """A rejected key or an empty plan fails every track: no retry, no verdict."""
+
+    async def test_it_is_raised_after_one_request(self, tmp_path: Path) -> None:
+        request = album_request(tmp_path)
+        producer = ScriptedProducer(unavailable)
+        attempts = PartAttempts(producer, FakeSleeper(), request.store, SafeText.scrub)
+        with pytest.raises(ProducerUnavailableError, match="401"):
+            await attempts.make(request.spec_for(1))
+        assert (producer.calls[1], request.store.manifest().parts) == (1, ())
 
 
 class TestUnrecordedPart:

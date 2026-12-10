@@ -66,6 +66,15 @@ class AlbumLedger:
         """
         self._unmade[index] = reason
 
+    def abandon(self, indices: Iterable[int], reason: str) -> None:
+        """Release the held ``indices`` and leave them unmade, for ``reason``.
+
+        Only an index still held is touched: one that ended is recorded or lost.
+        """
+        still_held = self._held.intersection(indices)
+        self._held -= still_held
+        self._unmade.update(dict.fromkeys(still_held, reason))
+
     def unmade(self) -> dict[int, str]:
         """Return the tracks an outage left unmade, with the last reason each."""
         return dict(self._unmade)
@@ -77,6 +86,10 @@ class AlbumLedger:
     def lose(self, track: UnrecordedTrack) -> None:
         """Remember ``track``, whose outcome could not be written."""
         self._unrecorded[track.index] = track
+
+    def recovered(self, index: int) -> None:
+        """Forget the lost track ``index``: its outcome is in the manifest now."""
+        self._unrecorded.pop(index, None)
 
     def unrecorded(self) -> tuple[UnrecordedTrack, ...]:
         """Return the tracks whose outcome could not be written, by index."""

@@ -26,8 +26,8 @@ from punt_vox.voxd.programs.library import MusicLibrary
 from punt_vox.voxd.programs.manifest import ManifestDraft
 from punt_vox.voxd.programs.part import Part, PartStatus
 from punt_vox.voxd.programs.part_entry import PartEntry
-from punt_vox.voxd.programs.producer import (
-    PartSpec,
+from punt_vox.voxd.programs.producer import PartSpec
+from punt_vox.voxd.programs.producer_errors import (
     ProducerBadInputError,
     ProducerTransientError,
 )

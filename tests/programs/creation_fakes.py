@@ -11,9 +11,10 @@ from punt_vox.voxd.programs.album_tags import AlbumTags
 from punt_vox.voxd.programs.creation import AlbumRequest
 from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.voxd.programs.part import Part
-from punt_vox.voxd.programs.producer import (
+from punt_vox.voxd.programs.producer_errors import (
     ProducerBadInputError,
     ProducerTransientError,
+    ProducerUnavailableError,
 )
 
 from .conftest import seed_album
@@ -183,6 +184,11 @@ def always_transient(index: int) -> Callable[[int, int], Exception | None]:
         )
 
     return script
+
+
+def unavailable(_track: int, _call: int) -> Exception | None:
+    """Fail every request the way a rejected key does: nothing can be made."""
+    return ProducerUnavailableError("401 unauthorized")
 
 
 def refused(index: int) -> Callable[[int, int], Exception | None]:

@@ -22,9 +22,7 @@ class UnrecordedTrack:
     credits to make it again.
     """
 
-    index: int
-    made: bool
-    reason: str  # the failure reason of a failed track; "" for a made one
+    entry: PartEntry  # what the manifest should hold, kept to write it again
     error: str  # why the manifest write failed
 
     @classmethod
@@ -34,7 +32,22 @@ class UnrecordedTrack:
         ``error`` is shown to clients by ``music list``, so the caller passes it
         with host paths already removed.
         """
-        return cls(entry.index, entry.is_ready, entry.reason or "", error)
+        return cls(entry, error)
+
+    @property
+    def index(self) -> int:
+        """Return the track's 1-based index."""
+        return self.entry.index
+
+    @property
+    def made(self) -> bool:
+        """Return whether the track was made (else it failed)."""
+        return self.entry.is_ready
+
+    @property
+    def reason(self) -> str:
+        """Return the failure reason of a failed track; empty for a made one."""
+        return self.entry.reason or ""
 
     def describe(self) -> str:
         """Return the one line ``music list`` shows for this track."""

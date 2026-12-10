@@ -8,8 +8,11 @@ the same albums with the same fields.
 
 from __future__ import annotations
 
+from punt_vox.client import VoxClient
 from punt_vox.music_catalog_view import SavedAlbums
 from punt_vox.types_programs.control import ProgramSummary
+from punt_vox.types_programs.wire import JsonObject
+from punt_vox.voxd.programs.types import AlbumListRow
 
 
 def _summary(album_id: str, name: str | None = None) -> ProgramSummary:
@@ -91,6 +94,7 @@ class TestSavedAlbumsToWire:
                 "last_failure": "bad_prompt",
                 "unrecorded": ["track 4 was made but not recorded: disk full"],
                 "error": None,
+                "making": False,
                 "unmade": 0,
                 "last_unmade": None,
             }
@@ -159,3 +163,56 @@ def _failed_summary() -> ProgramSummary:
         last_failure="bad_prompt",
         unrecorded=("track 4 was made but not recorded: disk full",),
     )
+
+
+class TestCreationFieldsReachTheListPayload:
+    """``making`` and ``unmade`` survive daemon row -> client -> list payload."""
+
+    @staticmethod
+    def _row() -> AlbumListRow:
+        return {
+            "id": "a3f1c9",
+            "style": "klezmer",
+            "vibe": "bright",
+            "name": "mix",
+            "format": "music",
+            "ready": 3,
+            "total": 3,
+            "failed": 0,
+            "last_failure": None,
+            "unrecorded": [],
+            "error": None,
+            "making": True,
+            "unmade": 2,
+            "last_unmade": "429 Too Many Requests",
+            "created": "2026-01-01T00:00:00Z",
+        }
+
+    def test_the_client_keeps_what_the_daemon_sent(self) -> None:
+        summary = VoxClient._summary(  # pyright: ignore[reportPrivateUsage]
+            JsonObject.coerce(dict(self._row()), "program_list.programs")
+        )
+        assert (summary.making, summary.unmade, summary.last_unmade) == (
+            True,
+            2,
+            "429 Too Many Requests",
+        )
+
+    def test_the_list_payload_carries_them(self) -> None:
+        summary = VoxClient._summary(  # pyright: ignore[reportPrivateUsage]
+            JsonObject.coerce(dict(self._row()), "program_list.programs")
+        )
+        (record,) = SavedAlbums.marked([summary]).to_wire()
+        assert (record["making"], record["unmade"]) == (True, 2)
+
+    def test_the_announced_line_says_the_album_is_being_made(self) -> None:
+        summary = ProgramSummary(
+            id="a3f1c9",
+            style="klezmer",
+            vibe="bright",
+            format="music",
+            ready=3,
+            total=3,
+            making=True,
+        )
+        assert "being made" in SavedAlbums.marked([summary]).announced()

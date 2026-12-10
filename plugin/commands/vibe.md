@@ -102,8 +102,8 @@ you set the vibe:
 4. Call `music(subcommand="list")` until the album the reply named
    (`album_id`) shows a finished track, then
    `music(subcommand="play", album_id="<that id>")`. Stop checking when its
-   row's `making` is false; report any `not made` tracks (`music on` retries
-   them) and what `list` shows when none finished.
+   row's `making` is false; report any `not made` tracks (`music on` with the
+   same prompts retries them) and what `list` shows when none finished.
 
 No `music_hint` (music off) → do nothing music-wise. No text output after the
 vibe change itself — the panel confirms with the vibe shift.

@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, Final, final
 
 if TYPE_CHECKING:
     from punt_vox.voxd.programs.album_list_reader import AlbumListReader
     from punt_vox.voxd.programs.service import ProgramService
     from punt_vox.voxd.programs.types import AlbumListRow
 
-__all__ = ["CreationNotes"]
+__all__ = ["NOTES_WAIT_SECONDS", "CreationNotes"]
 
 logger = logging.getLogger(__name__)
+
+NOTES_WAIT_SECONDS: Final = 1.0
+"""Longest a status call waits for the catalog scan behind its creation notes."""
 
 
 @final
@@ -27,11 +31,20 @@ class CreationNotes:
     ) -> tuple[str, ...]:
         """Return the notes for the catalog, or none when it cannot be read.
 
-        The notes are extra: a fault reading them must not take playback status
-        away from a client, so it is logged and the status goes out without them.
+        The notes are extra: a fault reading them, or a scan that takes longer
+        than ``NOTES_WAIT_SECONDS``, must not take playback status away from a
+        client, so it is logged and the status goes out without them.
         """
         try:
-            return cls.of(await reader.read(service))
+            async with asyncio.timeout(NOTES_WAIT_SECONDS):
+                return cls.of(await reader.read(service))
+        except TimeoutError:
+            logger.warning(
+                "music status: still reading the catalog after %.1fs;"
+                " creation notes skipped",
+                NOTES_WAIT_SECONDS,
+            )
+            return ()
         except Exception:
             logger.exception("music status: creation notes unavailable")
             return ()

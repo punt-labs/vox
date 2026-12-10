@@ -129,22 +129,27 @@ class AlbumListReader:
                 row = cls._unreadable(album, row)
             else:
                 seen.clear(album.locator)
-                cls._count_unmade(service, album, row)
-            lost = service.unrecorded(album.locator)
-            row["unrecorded"] = [track.describe() for track in lost]
+            cls._overlay_creation(service, album, row)
             rows.append(row)
         return rows
 
     @staticmethod
-    def _count_unmade(service: ProgramService, album: Album, row: AlbumListRow) -> None:
-        """Fill the creation fields from the daemon's memory of the album."""
-        held = service.held(album.locator)
-        lost = len(service.unrecorded(album.locator))
-        pool = album.manifest.format.pool_size
-        row["making"] = held > 0
-        row["unmade"] = max(0, pool - row["total"] - held - lost)
-        why = service.unmade(album.locator)
-        row["last_unmade"] = why[max(why)] if why and row["unmade"] else None
+    def _overlay_creation(
+        service: ProgramService, album: Album, row: AlbumListRow
+    ) -> None:
+        """Fill the creation fields from the daemon's live memory of the album.
+
+        Read in one go on the loop, where the creations run, so the counts agree
+        with each other. ``unmade`` counts only what a creation of this daemon
+        left unmade: an album made any other way (``music new``) has none, and a
+        track that finishes is never counted unmade.
+        """
+        locator = album.locator
+        why = service.unmade(locator)
+        row["making"] = service.held(locator) > 0
+        row["unmade"] = len(why)
+        row["last_unmade"] = why[max(why)] if why else None
+        row["unrecorded"] = [track.describe() for track in service.unrecorded(locator)]
 
     @staticmethod
     def _unreadable(album: Album, error: str) -> AlbumListRow:
