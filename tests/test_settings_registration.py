@@ -236,10 +236,13 @@ def test_unsafe_verbs_ask_but_read_only_flags_do_not(tmp_path: Path) -> None:
         "uninstall",
         "enable",
         "disable",
-        "daemon",
+        "mcp",
         "desktop",
     ):
         assert f"Bash(vox {verb}:*)" in ask
+    assert "mcp__plugin_vox_mic__enablement" in ask
+    assert "Bash(vox daemon:*)" not in ask
+    assert "Bash(vox cache:*)" not in ask
     assert "Bash(vox music:*)" not in ask
     assert "Bash(vox rec:*)" not in ask
     assert "Bash(vox register-guidance:*)" not in ask

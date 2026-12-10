@@ -42,8 +42,10 @@ def test_enable_reports_ask_rules_apart_from_allowed(
     allowed = next(line for line in lines if line.startswith("allowed in"))
     prompts = next(line for line in lines if line.startswith("still prompts:"))
     assert "Bash(vox:*)" in allowed
-    assert "Bash(vox daemon:*)" not in allowed
-    assert "Bash(vox daemon:*)" in prompts
+    assert "Bash(vox enable:*)" not in allowed
+    assert "Bash(vox enable:*)" in prompts
+    assert "mcp__plugin_vox_mic__enablement" in prompts
+    assert "Bash(vox daemon:*)" not in prompts
 
 
 def test_disable_removes_marker_leaves_dir(
