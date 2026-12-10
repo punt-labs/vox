@@ -152,8 +152,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stays inside its directory, such as `CLAUDE.md -> AGENTS.md`, still works.
   (PL-1967)
 
-- The permission rules `vox enable` registers ask before exactly the commands
-  that change what vox can do: `vox install`, `uninstall`, `enable`,
+- The permission rules `vox enable` registers ask before exactly the install,
+  enablement and MCP-server commands: `vox install`, `uninstall`, `enable`,
   `disable`, `mcp` and `desktop`, and the MCP `enablement` tool, which the
   broad `mcp__plugin_vox_mic__*` allow rule had covered without asking.
   `vox cache` and `vox daemon` no longer ask. `vox disable` removes the same
@@ -536,9 +536,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   deposits (`.punt-labs/vox/` for project scope, `.punt-labs/local/vox/` for
   local scope). It lists the files vox shipped there. `vox enable --refresh`
   replaces only those files and removes one a newer vox no longer ships; it
-  never touches `vox.md`, `vox.local.md`, a lock file, or a file it did not
-  write. An inventory that names one of those, under any case or Unicode form,
-  or that is a directory or a pipe, is refused before anything is written.
+  never touches `vox.md`, `vox.local.md` or a lock file. The first enable that
+  writes the inventory adopts a guide already there and warns when it differs
+  from the shipped copy, naming it, because `--refresh` will replace it. An
+  inventory that names a protected file, under any case or Unicode form, or
+  that is a directory or a pipe, is refused before anything is written.
   (PL-2039)
 
 - A session call now holds the conversation, not just its last message. The
