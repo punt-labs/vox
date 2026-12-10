@@ -1491,10 +1491,20 @@
   },
   "src/punt_vox/doctor_guide.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.0,
+    "avg_params": 1.56,
     "max_complexity": 5.0,
-    "avg_complexity": 3.0,
-    "module_size": 99.0,
+    "avg_complexity": 3.67,
+    "module_size": 114.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/doctor_import_line.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.58,
+    "max_complexity": 7.0,
+    "avg_complexity": 2.17,
+    "module_size": 77.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2002,7 +2012,7 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
     "max_complexity": 9.0,
-    "avg_complexity": 3.5,
+    "avg_complexity": 3.62,
     "module_size": 77.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,

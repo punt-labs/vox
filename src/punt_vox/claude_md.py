@@ -109,16 +109,16 @@ class ClaudeMdImport:
         unclosed fence is refused with every file as it was.
         """
         document = self._document()
-        if not document.contains(self._import_line):
+        if document.occurrences(self._import_line) == 0:
             document.with_inserted(self._import_line)
 
-    def is_registered(self) -> bool:
-        """Return whether the import line is present at top level.
+    def occurrences(self) -> int:
+        """Return how many top-level copies of the import line the host carries.
 
         A pure read -- no lock needed, since every write lands atomically and a
         read therefore never observes a torn file.
         """
-        return self._document().contains(self._import_line)
+        return self._document().occurrences(self._import_line)
 
     def register(self) -> bool:
         """Insert the import line in sorted position if absent. Return whether changed.
@@ -132,7 +132,7 @@ class ClaudeMdImport:
         target = AtomicFile(self._link.write_target())
         with self._lock.held():
             doc = self._document()
-            if doc.contains(self._import_line):
+            if doc.occurrences(self._import_line) > 0:
                 return False
             target.replace(doc.with_inserted(self._import_line))
             return True

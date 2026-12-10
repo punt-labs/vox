@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
+from punt_vox.atomic_file import AtomicFile
 from punt_vox.doctor_guide import GuideCheck
 from punt_vox.doctor_result import CheckResult
 from punt_vox.guide_stamp import GuideStamp
@@ -229,7 +230,7 @@ class TestImportLineCheck:
 
     def _enable(self, repo: Path, scope: str, *, guide: bool = True) -> Path:
         """Write the marker (and a current guide) for *scope*; return the guide path."""
-        (repo / ".git").mkdir()
+        (repo / ".git").mkdir(exist_ok=True)
         vox_dir = repo / ".punt-labs" / ("vox" if scope == "project" else "local/vox")
         vox_dir.mkdir(parents=True)
         (vox_dir / "enabled").write_text("", encoding="utf-8")
@@ -253,21 +254,30 @@ class TestImportLineCheck:
             return GuideCheck().run()
 
     @pytest.mark.parametrize(
-        ("scope", "host", "line"),
+        ("scope", "host", "line", "command"),
         [
-            ("project", "CLAUDE.md", _SHARED_LINE),
-            ("local", "CLAUDE.local.md", _LOCAL_LINE),
+            (
+                "project",
+                "CLAUDE.md",
+                _SHARED_LINE,
+                "run 'vox enable --scope project --refresh' to refresh",
+            ),
+            (
+                "local",
+                "CLAUDE.local.md",
+                _LOCAL_LINE,
+                "run 'vox enable --refresh' to refresh",
+            ),
         ],
     )
-    def test_missing_import_line_warns_and_names_the_repair(
-        self, tmp_path: Path, scope: str, host: str, line: str
+    def test_missing_import_line_warns_and_names_the_scoped_repair(
+        self, tmp_path: Path, scope: str, host: str, line: str, command: str
     ) -> None:
         self._enable(tmp_path, scope)
-        results = self._run(tmp_path)
-        row = results[-1]
+        row = self._run(tmp_path)[-1]
         assert row.symbol == "⚠"
         assert f"{host} lacks {line}" in row.message
-        assert "vox enable --refresh" in row.message
+        assert command in row.message
 
     @pytest.mark.parametrize(
         ("scope", "host", "line"),
@@ -292,16 +302,137 @@ class TestImportLineCheck:
         )
         assert self._run(tmp_path)[-1].symbol == "⚠"
 
-    def test_missing_guide_warns_and_names_the_repair(self, tmp_path: Path) -> None:
+    def test_missing_guide_warns_and_names_the_scoped_repair(
+        self, tmp_path: Path
+    ) -> None:
         self._enable(tmp_path, "project", guide=False)
         (tmp_path / "CLAUDE.md").write_text(f"{self._SHARED_LINE}\n", encoding="utf-8")
+        row = self._run(tmp_path)[1]
+        assert row.symbol == "⚠"
+        assert "deposited guide: missing" in row.message
+        assert "run 'vox enable --scope project --refresh' to refresh" in row.message
+
+    def test_project_scope_ignores_a_guide_in_the_local_directory(
+        self, tmp_path: Path
+    ) -> None:
+        # The shared guide is what loads under the shared marker; a current
+        # personal guide beside it must not read as a healthy deposit.
+        self._enable(tmp_path, "project", guide=False)
+        local = tmp_path / ".punt-labs" / "local" / "vox"
+        local.mkdir(parents=True)
+        (local / "CLAUDE.md").write_text(self._stamp(tmp_path).stamped(), "utf-8")
+        (tmp_path / "CLAUDE.md").write_text(f"{self._SHARED_LINE}\n", encoding="utf-8")
         messages = [r.message for r in self._run(tmp_path)]
-        assert any(
-            "deposited guide: missing" in m and "vox enable --refresh" in m
-            for m in messages
-        )
+        assert any("deposited guide: missing" in m for m in messages)
+        assert not any("up to date" in m for m in messages)
 
     def test_disabled_repo_reports_no_import_row(self, tmp_path: Path) -> None:
         (tmp_path / ".git").mkdir()
         (tmp_path / ".punt-labs" / "vox").mkdir(parents=True)
         assert not any("import line" in r.message for r in self._run(tmp_path))
+
+    def test_personal_disable_over_project_enable_still_checks_shared_files(
+        self, tmp_path: Path
+    ) -> None:
+        # The shared guide keeps loading under a personal ``disabled`` marker.
+        self._enable(tmp_path, "project", guide=False)
+        local = tmp_path / ".punt-labs" / "local" / "vox"
+        local.mkdir(parents=True)
+        (local / "disabled").write_text("", encoding="utf-8")
+        messages = [r.message for r in self._run(tmp_path)]
+        assert any("deposited guide: missing" in m for m in messages)
+        assert any("import line: CLAUDE.md lacks" in m for m in messages)
+
+    def test_both_scopes_enabled_report_each_host(self, tmp_path: Path) -> None:
+        self._enable(tmp_path, "project")
+        self._enable(tmp_path, "local")
+        (tmp_path / "CLAUDE.md").write_text(f"{self._SHARED_LINE}\n", encoding="utf-8")
+        messages = [r.message for r in self._run(tmp_path)]
+        assert any(
+            m.startswith("import line (project): present in CLAUDE.md")
+            for m in messages
+        )
+        assert any(
+            m.startswith("import line (local): CLAUDE.local.md lacks") for m in messages
+        )
+        assert sum(m.startswith("deposited guide (") for m in messages) == 2
+
+    def test_duplicate_import_line_warns_and_names_the_duplicate(
+        self, tmp_path: Path
+    ) -> None:
+        self._enable(tmp_path, "project")
+        (tmp_path / "CLAUDE.md").write_text(
+            f"{self._SHARED_LINE}\n\n{self._SHARED_LINE}\n", encoding="utf-8"
+        )
+        row = self._run(tmp_path)[-1]
+        assert row.symbol == "⚠"
+        assert f"carries {self._SHARED_LINE} 2 times" in row.message
+        assert "remove all but one copy" in row.message
+        assert "--refresh" not in row.message
+
+    def test_unreadable_host_names_the_cause_not_a_refresh(
+        self, tmp_path: Path
+    ) -> None:
+        self._enable(tmp_path, "project")
+
+        def deny(*_args: object, **_kwargs: object) -> str:
+            raise PermissionError(13, "Permission denied")
+
+        with patch.object(AtomicFile, "read", deny):
+            row = self._run(tmp_path)[-1]
+        assert row.symbol == "⚠"
+        assert "PermissionError: permission denied" in row.message
+        assert "fix the file's permissions or encoding" in row.message
+        assert "--refresh" not in row.message
+
+    def test_host_that_is_a_directory_is_not_advised_a_refresh(
+        self, tmp_path: Path
+    ) -> None:
+        self._enable(tmp_path, "project")
+        (tmp_path / "CLAUDE.md").mkdir()
+        row = self._run(tmp_path)[-1]
+        assert "CLAUDE.md is not a regular file" in row.message
+        assert "--refresh" not in row.message
+
+    def test_non_utf8_host_names_the_encoding_not_a_refresh(
+        self, tmp_path: Path
+    ) -> None:
+        self._enable(tmp_path, "project")
+        (tmp_path / "CLAUDE.md").write_bytes(b"\xff\xfe not utf-8 \x80")
+        row = self._run(tmp_path)[-1]
+        assert "UnicodeDecodeError" in row.message
+        assert "fix the file's permissions or encoding" in row.message
+        assert "--refresh" not in row.message
+
+    def test_dangling_symlink_host_is_not_advised_a_refresh(
+        self, tmp_path: Path
+    ) -> None:
+        self._enable(tmp_path, "project")
+        (tmp_path / "CLAUDE.md").symlink_to(tmp_path / "nowhere.md")
+        row = self._run(tmp_path)[-1]
+        assert "CLAUDE.md is a dangling symlink" in row.message
+        assert "--refresh" not in row.message
+
+    def test_host_ending_in_an_unclosed_fence_reports_the_refusal(
+        self, tmp_path: Path
+    ) -> None:
+        self._enable(tmp_path, "project")
+        (tmp_path / "CLAUDE.md").write_text("```\nnever closed\n", encoding="utf-8")
+        row = self._run(tmp_path)[-1]
+        assert row.symbol == "⚠"
+        assert "fence" in row.message
+        assert "--refresh" not in row.message
+
+    def test_unreachable_guide_is_unreadable_not_missing(self, tmp_path: Path) -> None:
+        guide = self._enable(tmp_path, "project")
+        (tmp_path / "CLAUDE.md").write_text(f"{self._SHARED_LINE}\n", encoding="utf-8")
+        real = Path.is_file
+
+        def deny(path: Path) -> bool:
+            if path == guide:
+                raise PermissionError(13, "Permission denied")
+            return real(path)
+
+        with patch.object(Path, "is_file", deny):
+            row = self._run(tmp_path)[1]
+        assert row.message == "deposited guide: unreadable (permission denied)"
