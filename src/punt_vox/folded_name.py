@@ -13,7 +13,7 @@ _ROOT = "."
 
 @final
 class FoldedName:
-    """One spelling for every way a folding disk may name the same file.
+    r"""One spelling for every way a folding disk may name the same file.
 
     macOS opens ``VOX.md`` as ``vox.md`` and a composed accent as the
     decomposed one.  Casefolding the composed form, then composing again,
@@ -21,7 +21,7 @@ class FoldedName:
     disk exactly when their folded names are equal.  Every check in vox that
     asks "is this the same file under another spelling" compares these.
 
-    >>> FoldedName("Café/NOTES.md") == FoldedName("cafe\\u0301/notes.MD")
+    >>> FoldedName("Café/NOTES.md") == FoldedName("cafe\u0301/notes.MD")
     True
     """
 
