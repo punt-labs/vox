@@ -70,9 +70,7 @@ def apply_vibe(
     """
     if not expressive_tags:
         return strip_expressive_tags(text)
-    tags = override_tags or _config.ConfigStore(
-        config_dir or _config.DEFAULT_CONFIG_DIR
-    ).read_field("vibe_tags")
+    tags = override_tags or _config.ConfigStore(config_dir).read_field("vibe_tags")
     if tags and not _LEADING_TAG_RE.match(text):
         return f"{tags} {text}"
     return text

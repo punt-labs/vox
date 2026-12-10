@@ -595,7 +595,9 @@ def test_freshly_enabled_repo_defaults_notify_yes_without_config_file(
     repo = _init_repo_with_baseline(tmp_path)
     RepoEnablement.for_repo(repo, scope="local").enable()
     _point_repo(monkeypatch, repo)
-    monkeypatch.setattr("punt_vox.config.DEFAULT_CONFIG_DIR", Path(".punt-labs/vox"))
+    # No config file anywhere: the walk finds none, so the store falls back to
+    # the global dir and reads this repo's enablement from the working directory.
+    monkeypatch.setattr("punt_vox.dirs.find_config_dir", lambda _start=None: None)
     monkeypatch.chdir(repo)
 
     cfg = ConfigStore(None).read()

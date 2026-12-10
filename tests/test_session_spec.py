@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import final
 
 import pytest
 
+from punt_vox.dirs import find_config_dir
 from punt_vox.session_spec import SessionSpec
 from punt_vox.session_state import SessionState
 from punt_vox.types_synthesis import SynthesisSpec
@@ -518,3 +520,22 @@ def test_explicit_voice_override_wins_even_when_provider_also_overridden() -> No
 
     assert spec.provider == "espeak"
     assert spec.voice == "en-us"
+
+
+def test_for_repo_outside_any_repo_reads_the_global_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With no repo config above the cwd, ``~/.punt-labs/vox/vox.md`` applies."""
+    home = tmp_path / "home"
+    (home / ".punt-labs" / "vox").mkdir(parents=True)
+    (home / ".punt-labs" / "vox" / "vox.md").write_text("---\nprovider: polly\n---\n")
+    cwd = tmp_path / "elsewhere"
+    cwd.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.chdir(cwd)
+    # The autouse hermetic_config fixture redirects the walk; restore the real one.
+    monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+
+    spec = SessionSpec.for_repo().fill()
+
+    assert spec.provider == "polly"

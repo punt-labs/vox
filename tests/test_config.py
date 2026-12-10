@@ -125,18 +125,15 @@ class TestReadConfig:
     def test_repo_name_none_when_config_dir_none(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
-        """repo_name is None for the shallow default (relative) config dir.
+        """repo_name is None when no repo config exists and the global dir is used.
 
-        The autouse ``hermetic_config`` fixture points ``DEFAULT_CONFIG_DIR`` at
-        a deep tmp dir, so pin the *production* default (the relative
-        ``.punt-labs/vox``) here and ``chdir`` somewhere with no real config to
-        keep the read hermetic while still exercising the None path.
+        The autouse ``hermetic_config`` fixture redirects the config walk to a
+        deep tmp dir, so restore "no config found" here; ``ConfigStore(None)``
+        then falls back to ``~/.punt-labs/vox`` (``HOME`` is hermetic), which
+        sits directly under ``$HOME`` and so carries no repo name.
         """
-        import punt_vox.config as config_mod
-
         monkeypatch.chdir(tmp_path)
-        relative_default = Path(".punt-labs") / "vox"
-        monkeypatch.setattr(config_mod, "DEFAULT_CONFIG_DIR", relative_default)
+        monkeypatch.setattr("punt_vox.dirs.find_config_dir", lambda _start=None: None)
         cfg = ConfigStore(None).read()
         assert cfg.repo_name is None
 

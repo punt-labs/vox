@@ -14,6 +14,7 @@ from punt_vox.config_target import (
     RepoConfigTarget,
 )
 from punt_vox.git_checkout import GitCheckout
+from punt_vox.paths import config_dir as _global_config_dir
 
 _XDG_MUSIC_SETTING = re.compile(r'^XDG_MUSIC_DIR="([^"]*)"', re.MULTILINE)
 
@@ -55,21 +56,35 @@ def find_config_dir(start: Path | None = None) -> Path | None:
     return next((path.parent for path in paths if path.exists()), None)
 
 
-def writable_config_dir(start: Path | None = None) -> Path | None:
+def resolve_config_dir(start: Path | None = None) -> Path:
+    """Return the config directory a read from *start* uses.
+
+    The nearest ``.punt-labs/vox/`` above *start*, else the per-user global
+    ``~/.punt-labs/vox``.  Never a path relative to the working directory: a
+    read from outside any repo must see the same settings from every cwd.
+    """
+    return find_config_dir(start) or _global_config_dir()
+
+
+def writable_config_dir(start: Path | None = None) -> Path:
     """Return the config directory a setting write from *start* lands in.
 
     Inside a git repo, reuse an existing config path, including a symlinked
     config, and protect first writes of local state. If there isn't a config,
     write to the repo root's
     ``.punt-labs/vox/``, seeding it from any config inherited from above the
-    repo. Outside a git repo, use :func:`find_config_dir` as-is.
+    repo. Outside a git repo, write where :func:`find_config_dir` finds a
+    config, else to the working directory's own ``.punt-labs/vox/``: a write
+    never lands in the global directory, which only reads fall back to.
 
     Raises:
         PermissionError: A new repository config resolves outside the checkout.
     """
     found = find_config_dir(start)
     root = find_repo_root(start)
-    return found if root is None else RepoConfigTarget(root).prepare(found)
+    if root is None:
+        return found or DEFAULT_CONFIG_DIR
+    return RepoConfigTarget(root).prepare(found)
 
 
 def _read_xdg_music_dir() -> Path | None:

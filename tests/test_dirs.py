@@ -17,6 +17,7 @@ from punt_vox.dirs import (
     default_output_dir,
     find_config_dir,
     find_repo_root,
+    resolve_config_dir,
     writable_config_dir,
 )
 from punt_vox.nudge_hook import NudgeHook
@@ -148,6 +149,33 @@ class TestFindConfigDir:
         isolated.mkdir()
         result = find_config_dir(isolated)
         assert result is None
+
+
+class TestResolveConfigDir:
+    @pytest.fixture(autouse=True)
+    def _real_find_config_dir(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+
+    def test_prefers_the_nearest_repo_config(self, tmp_path: Path) -> None:
+        config = tmp_path / ".punt-labs" / "vox"
+        config.mkdir(parents=True)
+        (config / "vox.md").write_text("---\nprovider: polly\n---\n")
+        child = tmp_path / "a"
+        child.mkdir()
+
+        assert resolve_config_dir(child) == config.resolve()
+
+    def test_falls_back_to_the_global_dir_not_a_cwd_relative_one(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        home = tmp_path / "home"
+        home.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+
+        assert resolve_config_dir(elsewhere) == ConfigStore.global_dir()
+        assert ConfigStore.global_dir() == home / ".punt-labs" / "vox"
 
 
 # ---------------------------------------------------------------------------
@@ -427,7 +455,7 @@ class TestWritableConfigDir:
             patch("punt_vox.dirs.find_config_dir", return_value=None),
             patch("punt_vox.dirs.find_repo_root", return_value=None),
         ):
-            assert writable_config_dir(tmp_path) is None
+            assert writable_config_dir(tmp_path) == DEFAULT_CONFIG_DIR
 
 
 # ---------------------------------------------------------------------------

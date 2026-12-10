@@ -152,14 +152,12 @@ def _unreachable_client() -> _UnreachableClient:
 def _patch_config(  # pyright: ignore[reportUnusedFunction]
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> Path:
-    """Return a writable config directory and patch config module default.
+    """Return a writable config directory that ``ConfigStore()`` resolves to.
 
     Returns tmp_path as the config directory. Callers write
     ``vox.md`` or ``vox.local.md`` inside tmp_path.
     """
-    import punt_vox.config as cfg
-
-    monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("punt_vox.dirs.find_config_dir", lambda _start=None: tmp_path)
     return tmp_path
 
 

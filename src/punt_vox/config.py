@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
 from punt_vox.config_values import ConfigValues
-from punt_vox.dirs import DEFAULT_CONFIG_DIR, find_config_dir
+from punt_vox.dirs import DEFAULT_CONFIG_DIR, find_config_dir, resolve_config_dir
 from punt_vox.enablement_state import EnablementState
 from punt_vox.frontmatter import Frontmatter
 from punt_vox.main_checkout_config import MainCheckoutConfig
@@ -179,7 +179,7 @@ class ConfigStore:
     ) -> Self:
         """Create a config store."""
         self = super().__new__(cls)
-        self._dir = config_dir or DEFAULT_CONFIG_DIR
+        self._dir = config_dir or resolve_config_dir()
         self._durable = Frontmatter(self._dir / DURABLE_FILENAME)
         self._ephemeral = Frontmatter(self._dir / EPHEMERAL_FILENAME)
         self._main = MainCheckoutConfig(self._dir)
@@ -265,7 +265,7 @@ class ConfigStore:
                 state = EnablementState.resolve_cwd()
                 return state is not None and state.on
             return False
-        if self._dir == DEFAULT_CONFIG_DIR:
+        if self._dir == _global_config_dir():
             state = EnablementState.resolve_cwd()
             return state is not None and state.on
         return False
