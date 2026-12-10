@@ -245,12 +245,19 @@ class VendoredSubtree:
 
     @staticmethod
     def _is_alias(path: Path, shipped: Path) -> bool:
-        """Return whether *path* is *shipped* under a spelling the disk equates."""
-        return (
+        """Return whether *path* is *shipped* under a spelling the disk equates.
+
+        A name the directory lists exactly is its own entry, even when it shares
+        an inode with *shipped*: that is a hard link, which is dropped. Only a
+        spelling the listing does not hold is an alias of *shipped*.
+        """
+        if not (
             path.exists()
             and VendoredInventory.same_name(path.name, shipped.name)
             and path.samefile(shipped)
-        )
+        ):
+            return False
+        return path.name not in {entry.name for entry in path.parent.iterdir()}
 
     @staticmethod
     def _left_alone(dropped: tuple[ToolOwnedFile, ...]) -> tuple[str, ...]:
