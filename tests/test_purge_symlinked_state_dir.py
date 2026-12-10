@@ -67,7 +67,10 @@ def test_local_purge_through_a_linked_state_dir_is_refused(linked_repo: Path) ->
     result = CliRunner().invoke(app, ["disable", "--purge", "--scope", "local"])
 
     assert result.exit_code != 0
-    assert "contains git-tracked file(s)" in result.output
+    # The entries are named as git ls-files prints them, in index order, so
+    # the user can find them; the resolved target is where the index has them.
+    named = "'shared/local/vox/deep/plan.md', 'shared/local/vox/notes.md'"
+    assert f"contains git-tracked files {named}" in result.output
     assert str(linked_repo / ".punt-labs" / "local" / "vox") in result.output
 
 
