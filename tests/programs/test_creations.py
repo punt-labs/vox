@@ -7,6 +7,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from punt_vox.voxd.daemon_settings import DaemonSettings
+from punt_vox.voxd.programs.change_signal import ChangeSignal
 from punt_vox.voxd.programs.creation import Creations
 from punt_vox.voxd.programs.filesystem_store import FilesystemPartStore
 from punt_vox.voxd.programs.part import PartStatus
@@ -50,6 +51,28 @@ async def _settle() -> None:
     """Let every ready task run until each blocks again."""
     for _ in range(20):
         await asyncio.sleep(0)
+
+
+class _CountingListener:
+    """A change listener that counts its notifications."""
+
+    def __init__(self) -> None:
+        self.count = 0
+
+    def notify_changed(self) -> None:
+        self.count += 1
+
+
+class TestChangeSignal:
+    async def test_every_ended_track_signals_a_change(self, tmp_path: Path) -> None:
+        creations = _creations(ScriptedProducer(lambda _i, _c: None))
+        changes = ChangeSignal()
+        listener = _CountingListener()
+        changes.subscribe(listener)
+        creations.attach_change_signal(changes)
+        indices = _start(creations, _LOCATOR, album_request(tmp_path))
+        await creations.join()
+        assert listener.count == len(indices)
 
 
 class TestPartsAtOnce:

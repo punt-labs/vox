@@ -6,6 +6,7 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.voxd.programs.change_signal import ChangeSignal
 from punt_vox.voxd.programs.creation.album_ledger import AlbumLedger
 from punt_vox.voxd.programs.creation.creation_run import CreationRun
 from punt_vox.voxd.programs.creation.part_attempts import PartAttempts
@@ -36,6 +37,7 @@ class Creations:
     """
 
     __slots__ = (
+        "_changes",
         "_ledgers",
         "_parts_at_once",
         "_producer",
@@ -47,6 +49,7 @@ class Creations:
     _sleeper: Sleeper
     _parts_at_once: Callable[[], int]
     _scrub: Callable[[str], str]
+    _changes: ChangeSignal  # fired as each track ends; unwired until attached
     _tasks: set[asyncio.Task[None]]
     # Album locator -> the tracks held by its creations and those unrecorded.
     _ledgers: dict[str, AlbumLedger]
@@ -69,9 +72,14 @@ class Creations:
         self._sleeper = sleeper
         self._parts_at_once = parts_at_once
         self._scrub = scrub
+        self._changes = ChangeSignal()
         self._tasks = set()
         self._ledgers = {}
         return self
+
+    def attach_change_signal(self, changes: ChangeSignal) -> None:
+        """Wire the signal fired as each track ends, so a display redraws its count."""
+        self._changes = changes
 
     def parts_at_once(self) -> int:
         """Return how many tracks a creation makes at a time, from the settings.
@@ -108,7 +116,7 @@ class Creations:
             self._producer, self._sleeper, request.store, self._scrub
         )
         run = CreationRun(locator, attempts, ledger, parts_at_once)
-        task = asyncio.create_task(run.run(specs))
+        task = asyncio.create_task(run.run(specs, self._changes.emit))
         self._tasks.add(task)
         task.add_done_callback(self._on_done)
         logger.info(

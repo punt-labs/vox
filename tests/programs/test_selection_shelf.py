@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Self, final
 import pytest
 
 from punt_vox.voxd.programs.catalog import Album
+from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.voxd.programs.part import Part
 from punt_vox.voxd.programs.selection_shelf import AlbumShelf, FixedShelf
 from punt_vox.voxd.programs.store_errors import AlbumNotFoundError
@@ -17,9 +18,12 @@ from .conftest import (
     InMemoryProgramStore,
     locator_of,
     make_manifest,
+    seed_album,
 )
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from punt_vox.voxd.programs.manifest import ManifestDraft
     from punt_vox.voxd.programs.store import PartStore
 
@@ -131,6 +135,19 @@ class TestReadFault:
         shelf.ready_parts()
         assert shelf.fault is not None
         assert "/home/jim" not in shelf.fault
+
+    def test_a_manifest_that_is_a_directory_names_no_host_path(
+        self, tmp_path: Path
+    ) -> None:
+        locator = seed_album(tmp_path, 1)
+        (album,) = FilesystemProgramStore(tmp_path).scan()
+        shelf = AlbumShelf(album)
+        path = tmp_path / locator / "manifest.json"
+        path.unlink()
+        path.mkdir()
+        shelf.ready_parts()
+        assert shelf.fault is not None
+        assert str(tmp_path) not in shelf.fault
 
     def test_a_good_read_clears_the_fault(self) -> None:
         store = FlakyProgramStore(make_manifest(1))

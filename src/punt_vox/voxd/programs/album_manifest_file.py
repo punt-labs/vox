@@ -50,7 +50,7 @@ class AlbumManifestFile:
         """Reject nonregular manifest entries without opening them."""
         mode = self._path.stat(follow_symlinks=False).st_mode
         if not stat.S_ISREG(mode):
-            msg = f"manifest is not a regular file: {self._path}"
+            msg = f"manifest is not a regular file: {self._path.name}"
             raise OSError(msg)
 
     def read_text(self) -> str:

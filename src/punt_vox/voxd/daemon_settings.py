@@ -49,10 +49,14 @@ class DaemonSettings:
     def load(cls, path: Path) -> Self:
         """Read the settings at ``path``; an absent file gives the defaults.
 
+        A path that exists but cannot be read -- a directory, a file without
+        permission -- is refused, not read as the defaults.
+
         Raises:
             ValueError: If the file is not a JSON object or a value is invalid.
+            OSError: If the path exists but cannot be read.
         """
-        if not path.is_file():
+        if not path.exists():
             return cls()
         try:
             record = JsonObject.parse(path.read_text(encoding="utf-8"), "settings")

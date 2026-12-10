@@ -98,8 +98,9 @@ Parse `$ARGUMENTS`:
 3. Tell the user the album is being made and plays once a track is finished.
 4. Call `music` with `subcommand="list"` until the album shows at least one
    finished track (each track takes a minute or more), then call
-   `play <album_id>` with that album's id. When the album shows every track
-   failed, stop checking and report the failure reason `list` gives.
+   `play <album_id>` with that album's id. When `list` shows every track
+   failed or not recorded and none finished, stop checking and report what it
+   shows.
 
 ### `stop`
 

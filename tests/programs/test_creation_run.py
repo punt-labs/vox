@@ -27,6 +27,10 @@ if TYPE_CHECKING:
 _ALL = range(1, 13)
 
 
+def _ignore_end() -> None:
+    """Ignore a track's end."""
+
+
 def _run(
     producer: Producer, request: AlbumRequest, ledger: AlbumLedger
 ) -> tuple[CreationRun, tuple[PartSpec, ...]]:
@@ -41,14 +45,14 @@ async def test_a_finished_run_holds_nothing(tmp_path: Path) -> None:
     run, specs = _run(
         ScriptedProducer(lambda _t, _c: None), album_request(tmp_path), ledger
     )
-    await run.run(specs)
+    await run.run(specs, _ignore_end)
     assert ledger.is_busy is False
 
 
 async def test_an_unrecordable_track_does_not_stop_the_others(tmp_path: Path) -> None:
     request = faulty_record_request(tmp_path, 3)
     run, specs = _run(ScriptedProducer(lambda _t, _c: None), request, AlbumLedger())
-    await run.run(specs)
+    await run.run(specs, _ignore_end)
     assert len(request.store.ready_parts()) == 11
 
 
@@ -56,14 +60,14 @@ async def test_an_unrecordable_track_is_kept_in_the_ledger(tmp_path: Path) -> No
     ledger = AlbumLedger()
     request = faulty_record_request(tmp_path, 3)
     run, specs = _run(ScriptedProducer(lambda _t, _c: None), request, ledger)
-    await run.run(specs)
+    await run.run(specs, _ignore_end)
     assert [track.index for track in ledger.unrecorded()] == [3]
 
 
 async def test_a_cancelled_run_releases_waiting_tracks(tmp_path: Path) -> None:
     ledger = AlbumLedger()
     run, specs = _run(GatedProducer(), album_request(tmp_path), ledger)
-    task = asyncio.create_task(run.run(specs))
+    task = asyncio.create_task(run.run(specs, _ignore_end))
     for _ in range(10):
         await asyncio.sleep(0)
     task.cancel()

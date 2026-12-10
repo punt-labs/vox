@@ -1225,3 +1225,6 @@
 {"ts":"2026-12-10T15:29:02Z","commit":"c803a4bc","source":null,"files_scored":715,"files_improved":0,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{}}
 {"ts":"2026-12-10T15:29:22Z","commit":"c803a4bc","source":null,"files_scored":715,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-10T15:29:35Z","commit":"c803a4bc","source":null,"files_scored":715,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-10T15:47:10Z","commit":"1e61698c","source":null,"files_scored":715,"files_improved":0,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{}}
+{"ts":"2026-12-10T15:47:21Z","commit":"1e61698c","source":"PL-1855","files_scored":1,"files_improved":0,"files_regressed":0,"verdict":"rebaseline-files","reason":"PL-1855: a track's end redraws the Lux album table, so the registry holds the change signal the service attaches; the attach method shares no state with the other methods","deltas":{},"improved":{}}
+{"ts":"2026-12-10T15:47:26Z","commit":"1e61698c","source":null,"files_scored":715,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}

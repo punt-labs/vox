@@ -10,6 +10,8 @@ from punt_vox.voxd.programs.creation.part_attempts import STORE_FAULTS
 from punt_vox.voxd.programs.creation.unrecorded_track import UnrecordedTrackError
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from punt_vox.voxd.programs.creation.album_ledger import AlbumLedger
     from punt_vox.voxd.programs.creation.part_attempts import PartAttempts
     from punt_vox.voxd.programs.producer import PartSpec
@@ -50,16 +52,24 @@ class CreationRun:
         self._gate = asyncio.Semaphore(parts_at_once)
         return self
 
-    async def run(self, specs: tuple[PartSpec, ...]) -> None:
-        """Make every spec; return once each track has ended."""
+    async def run(
+        self, specs: tuple[PartSpec, ...], on_track_ended: Callable[[], None]
+    ) -> None:
+        """Make every spec; return once each track has ended.
+
+        ``on_track_ended`` is called as each track ends, however it ends, so
+        a display can show the new count without waiting for a later event.
+        """
         # The semaphore admits waiters in arrival order, so tracks start in
         # ascending index order even though they may finish in any order.
         async with asyncio.TaskGroup() as group:
             for spec in specs:
-                group.create_task(self._make_one(spec))
+                group.create_task(self._make_one(spec, on_track_ended))
         logger.info("music: creation for %s ended", self._locator)
 
-    async def _make_one(self, spec: PartSpec) -> None:
+    async def _make_one(
+        self, spec: PartSpec, on_track_ended: Callable[[], None]
+    ) -> None:
         """Make one track, then release its index whatever became of it.
 
         The release wraps the gate too: a track still waiting for its turn when
@@ -79,3 +89,4 @@ class CreationRun:
             )
         finally:
             self._ledger.release(spec.index)
+            on_track_ended()

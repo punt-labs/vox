@@ -42,6 +42,14 @@ class TestPartsAtOnce:
         with pytest.raises(ValueError, match="parts_at_once"):
             DaemonSettings.load(path)
 
+    def test_a_settings_path_that_is_a_directory_is_refused(
+        self, tmp_path: Path
+    ) -> None:
+        path = tmp_path / "settings.json"
+        path.mkdir()
+        with pytest.raises(OSError, match=r"settings\.json"):
+            DaemonSettings.load(path)
+
     def test_rejects_a_malformed_file(self, tmp_path: Path) -> None:
         path = tmp_path / "settings.json"
         path.write_text("{not json", encoding="utf-8")
