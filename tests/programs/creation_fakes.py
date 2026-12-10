@@ -61,13 +61,21 @@ def album_request(root: Path, prompts: PromptSet | None = None) -> AlbumRequest:
 class FaultyRecordStore:
     """A part store whose ``record`` raises for the chosen track indices."""
 
-    __slots__ = ("_faulty", "_inner")
+    __slots__ = ("_faulty", "_inner", "_message")
+    _message: str
     _inner: PartStore
     _faulty: dict[int, int]
 
-    def __new__(cls, inner: PartStore, *faulty: int, times: int = 1_000) -> Self:
+    def __new__(
+        cls,
+        inner: PartStore,
+        *faulty: int,
+        times: int = 1_000,
+        message: str = "No space left on device",
+    ) -> Self:
         """Fail ``record`` for each ``faulty`` index its first ``times`` calls."""
         self = super().__new__(cls)
+        self._message = message
         self._inner = inner
         self._faulty = dict.fromkeys(faulty, times)
         return self
@@ -84,7 +92,7 @@ class FaultyRecordStore:
     def record(self, entry: PartEntry) -> None:
         if self._faulty.get(entry.index, 0) > 0:
             self._faulty[entry.index] -= 1
-            raise OSError(28, "No space left on device")
+            raise OSError(28, self._message)
         self._inner.record(entry)
 
     def manifest(self) -> AlbumManifest:

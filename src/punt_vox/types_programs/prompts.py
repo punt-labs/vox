@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Self, cast
+from typing import ClassVar, Self, cast
 
 __all__ = ["POOL_SIZE", "PromptSet"]
 
@@ -30,6 +30,11 @@ class PromptSet:
     holds ``POOL_SIZE`` entries for an agent set (track ``i`` uses variation
     ``i``).
     """
+
+    MAX_CHARS: ClassVar[int] = 4000
+    """The longest base or variation text. Each composed prompt is kept in its
+    album's manifest, which the reader refuses past 1 MiB, so one oversized
+    prompt would make the whole album unreadable."""
 
     base: str
     variations: tuple[str, ...]
@@ -119,7 +124,25 @@ class PromptSet:
         if any(not v for v in cleaned):
             msg = "every variation must be a non-empty string"
             raise ValueError(msg)
+        cls._require_short_all(clean_base, cleaned)
         return cls(base=clean_base, variations=cleaned)
+
+    @classmethod
+    def _require_short_all(cls, base: str, variations: tuple[str, ...]) -> None:
+        """Raise ``ValueError`` naming the first prompt that is too long."""
+        labelled = [("base_prompt", base)]
+        labelled += [(f"variation {n}", v) for n, v in enumerate(variations, start=1)]
+        for label, text in labelled:
+            cls._require_short(label, text)
+
+    @classmethod
+    def _require_short(cls, label: str, text: str) -> None:
+        """Raise ``ValueError`` when ``text`` is longer than a prompt may be."""
+        if len(text) > cls.MAX_CHARS:
+            msg = (
+                f"{label} is too long: {len(text)} characters, at most {cls.MAX_CHARS}"
+            )
+            raise ValueError(msg)
 
     @classmethod
     def single(cls, prompt: str) -> Self:
@@ -136,6 +159,7 @@ class PromptSet:
         if not clean:
             msg = "prompt must be a non-empty string"
             raise ValueError(msg)
+        cls._require_short("prompt", clean)
         return cls(base=clean, variations=())
 
     def prompt_for(self, index: int) -> str:

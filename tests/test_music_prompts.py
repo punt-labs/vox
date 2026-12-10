@@ -6,6 +6,8 @@ import pytest
 
 from punt_vox.types_programs.prompts import POOL_SIZE, PromptSet
 
+MAX_PROMPT_CHARS = PromptSet.MAX_CHARS
+
 
 def _variations(n: int = POOL_SIZE) -> list[str]:
     """Return ``n`` distinct variation strings."""
@@ -38,6 +40,28 @@ class TestFromAgent:
         variations[3] = "   "
         with pytest.raises(ValueError, match="non-empty string"):
             PromptSet.from_agent("base", variations)
+
+
+class TestPromptLength:
+    """Every prompt is stored in the manifest, so each one is bounded."""
+
+    def test_long_base_rejected(self) -> None:
+        with pytest.raises(ValueError, match="base_prompt is too long"):
+            PromptSet.from_agent("x" * (MAX_PROMPT_CHARS + 1), _variations())
+
+    def test_long_variation_rejected(self) -> None:
+        variations = _variations()
+        variations[5] = "x" * (MAX_PROMPT_CHARS + 1)
+        with pytest.raises(ValueError, match="variation 6 is too long"):
+            PromptSet.from_agent("base", variations)
+
+    def test_long_single_prompt_rejected(self) -> None:
+        with pytest.raises(ValueError, match="prompt is too long"):
+            PromptSet.single("x" * (MAX_PROMPT_CHARS + 1))
+
+    def test_prompts_at_the_limit_accepted(self) -> None:
+        ps = PromptSet.from_agent("x" * MAX_PROMPT_CHARS, _variations())
+        assert len(ps.base) == MAX_PROMPT_CHARS
 
 
 class TestSingle:

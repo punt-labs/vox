@@ -99,7 +99,9 @@ you set the vibe:
    only its missing tracks are made; a reply of "no tracks to make" means
    none are missing.
 4. Call `music(subcommand="list")` until the new album shows a finished
-   track, then `music(subcommand="play", album_id="<its id>")`.
+   track, then `music(subcommand="play", album_id="<its id>")`. When the album
+   shows every track failed, stop checking and report the failure reason
+   `list` gives.
 
 No `music_hint` (music off) → do nothing music-wise. No text output after the
 vibe change itself — the panel confirms with the vibe shift.

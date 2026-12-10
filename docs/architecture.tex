@@ -764,22 +764,18 @@ tools: four speech/state tools (\tool{unmute}, \tool{record},
 \tool{status} & \texttt{()} --- Returns full session state:
   provider, voice, notify, speak, vibe\_mode, vibe, vibe\_tags,
   vibe\_signals, music\_mode. \\
-\tool{music} & \texttt{(mode, style?, name?, base\_prompt?, variations?)}
-  --- Start (\texttt{"on"}) or stop (\texttt{"off"}) background music.
-  When on, \texttt{voxd} binds (or mints) a named, persisted album and
-  starts a creation that makes its twelve instrumental tracks, three at
-  a time by default, and returns at once; it plays nothing and is refused without
-  prompts.  Playback plays an album's finished tracks only,
-  auto-advancing as each ends and shuffle-rotating at zero credits.
-  Music is daemon-owned and ownership-free --- any session drives it
-  (DES-041). \\
-\tool{music\_play} & \texttt{(name)} --- Play the finished tracks of a
-  saved album by name.  No generation, no credits. \\
-\tool{music\_list} & \texttt{()} --- List saved albums with name, size,
-  and date. \\
-\tool{music\_next} & \texttt{()} --- Advance to the next track now: rotate
-  the full pool (zero credits) or generate one if the pool is not yet
-  full. \\
+\tool{music} & \texttt{(subcommand, style?, name?, base\_prompt?,
+  variations?, album\_id?)} --- One tool, one subcommand per action.
+  \texttt{"on"} binds (or mints) a named, persisted album and starts a
+  creation that makes its twelve instrumental tracks, three at a time by
+  default, and returns at once; it plays nothing and is refused without
+  prompts.  \texttt{"play"} plays an album's finished tracks only,
+  auto-advancing as each ends and shuffle-rotating at zero credits;
+  \texttt{"next"}, \texttt{"prev"}, \texttt{"pause"}, \texttt{"resume"}
+  and \texttt{"stop"} move the playback only and make nothing;
+  \texttt{"list"} shows the saved albums with their finished and failed
+  tracks; \texttt{"status"} reports the playback.  Music is daemon-owned
+  and ownership-free --- any session drives it (DES-041). \\
 \bottomrule
 \end{longtable}
 \end{center}

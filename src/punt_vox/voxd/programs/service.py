@@ -253,7 +253,10 @@ class ProgramService:
         """
         selection = self._catalog.select(query)
         if not selection:
-            raise ValueError(NothingToPlay.for_query(self._catalog.by_tags(query)))
+            raise ValueError(
+                selection.read_fault()
+                or NothingToPlay.for_query(self._catalog.by_tags(query))
+            )
         self._start_replay(selection, _RADIO_LABEL)
 
     # None is the bare ``play``: replay the album played last.
@@ -280,7 +283,10 @@ class ProgramService:
         selection = Selection.live([album])
         if not selection:
             being_made = album.locator in self._creator.locators()
-            raise ValueError(NothingToPlay.for_album(album_id, being_made=being_made))
+            raise ValueError(
+                selection.read_fault()
+                or NothingToPlay.for_album(album_id, being_made=being_made)
+            )
         self._last_played.remember(album_id)
         self._start_replay(selection, album.locator)
 

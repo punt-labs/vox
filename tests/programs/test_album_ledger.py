@@ -13,7 +13,7 @@ from punt_vox.voxd.programs.part_entry import PartEntry
 
 def _lost(index: int) -> UnrecordedTrack:
     entry = PartEntry(index, f"{index:03d}.mp3", PartStatus.READY)
-    return UnrecordedTrack.of(entry, OSError(28, "No space left on device"))
+    return UnrecordedTrack.of(entry, "[Errno 28] No space left on device")
 
 
 def test_a_new_ledger_is_idle() -> None:

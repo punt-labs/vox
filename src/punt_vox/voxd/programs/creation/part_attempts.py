@@ -154,7 +154,8 @@ class PartAttempts:
             try:
                 self._store.record(entry)
             except STORE_FAULTS as exc:
-                raise UnrecordedTrackError(UnrecordedTrack.of(entry, exc)) from exc
+                track = UnrecordedTrack.of(entry, self._scrub(str(exc)))
+                raise UnrecordedTrackError(track) from exc
 
     @staticmethod
     def _reason(scrub: Callable[[str], str], exc: Exception, fallback: str) -> str:

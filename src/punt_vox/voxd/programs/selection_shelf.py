@@ -82,12 +82,23 @@ class AlbumShelf:
             logger.warning("skipping missing album %s: %s", self._album.id.value, exc)
             self._last = ()
         except (OSError, ValueError) as exc:
-            fault = f"could not read album {self._album.id.value}: {exc}"
+            fault = f"could not read album {self._album.id.value}: {self._cause(exc)}"
             # With nothing read before, there is nothing to keep playing.
             self._note(fault if self._last else f"{fault}; no parts read yet")
             return self._last
         self._note(None)
         return self._last
+
+    @staticmethod
+    def _cause(exc: OSError | ValueError) -> str:
+        """Return why a read failed, without the file path an ``OSError`` carries.
+
+        The fault reaches clients in ``music status``, which must not show where
+        the daemon keeps its files.
+        """
+        if isinstance(exc, OSError) and exc.strerror:
+            return f"[Errno {exc.errno}] {exc.strerror}"
+        return str(exc)
 
     # None records a clean read.
     def _note(self, fault: str | None) -> None:

@@ -123,6 +123,15 @@ class TestReadFault:
             shelf.fault == "could not read album a3f1c9: [Errno 5] Input/output error"
         )
 
+    def test_a_read_fault_names_no_host_path(self) -> None:
+        store = FlakyProgramStore(make_manifest(1))
+        (album,) = store.scan()
+        shelf = AlbumShelf(album)
+        store.failure = OSError(13, "Permission denied", "/home/jim/music/m.json")
+        shelf.ready_parts()
+        assert shelf.fault is not None
+        assert "/home/jim" not in shelf.fault
+
     def test_a_good_read_clears_the_fault(self) -> None:
         store = FlakyProgramStore(make_manifest(1))
         (album,) = store.scan()

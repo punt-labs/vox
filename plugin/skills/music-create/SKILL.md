@@ -171,7 +171,8 @@ its reply: `started` lists the tracks being made, and an empty `started` comes
 with "no tracks to make" and the reason, which you report, as you report an
 `{"error": ...}` reply. Otherwise tell the user the album is being made, then
 check the `list` subcommand until the album shows a finished track and call
-`play <album_id>` with its id.
+`play <album_id>` with its id. If every track shows failed, stop checking and
+report the failure reason `list` gives.
 
 `new` is not a control action. It starts no playback; it writes one track
 into a fresh catalog album and returns `{"album_id": ...}`; report the

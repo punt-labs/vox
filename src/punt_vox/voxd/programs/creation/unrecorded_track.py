@@ -28,9 +28,13 @@ class UnrecordedTrack:
     error: str  # why the manifest write failed
 
     @classmethod
-    def of(cls, entry: PartEntry, error: Exception) -> Self:
-        """Return the unrecorded track ``entry`` describes, with the write error."""
-        return cls(entry.index, entry.is_ready, entry.reason or "", str(error))
+    def of(cls, entry: PartEntry, error: str) -> Self:
+        """Return the unrecorded track ``entry`` describes, with the write error.
+
+        ``error`` is shown to clients by ``music list``, so the caller passes it
+        with host paths already removed.
+        """
+        return cls(entry.index, entry.is_ready, entry.reason or "", error)
 
     def describe(self) -> str:
         """Return the one line ``music list`` shows for this track."""

@@ -4,13 +4,17 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from punt_vox.voxd.programs.creation import ATTEMPTS, PartAttempts
+from punt_vox.voxd.programs.creation.unrecorded_track import UnrecordedTrackError
 from punt_vox.voxd.programs.part import PartStatus
 from punt_vox.voxd.programs.producer import ProducerTransientError
 from punt_vox.voxd.wire_text import SafeText
 
 from .conftest import FakeSleeper
 from .creation_fakes import (
+    FaultyRecordStore,
     ScriptedProducer,
     album_request,
     always_transient,
@@ -99,3 +103,20 @@ class TestFailedPart:
     async def test_failed_part_is_never_playable(self, tmp_path: Path) -> None:
         request = await _make(tmp_path, ScriptedProducer(always_transient(1)))
         assert request.store.ready_parts() == ()
+
+
+class TestUnrecordedPart:
+    async def test_the_write_error_shown_to_clients_names_no_host_path(
+        self, tmp_path: Path
+    ) -> None:
+        request = album_request(tmp_path)
+        store = FaultyRecordStore(request.store, 1, message="/home/jim/music/m.json")
+        attempts = PartAttempts(
+            ScriptedProducer(lambda _i, _c: None),
+            FakeSleeper(),
+            store,
+            SafeText.scrub,
+        )
+        with pytest.raises(UnrecordedTrackError) as caught:
+            await attempts.make(request.spec_for(1))
+        assert "/home/jim" not in caught.value.track.describe()

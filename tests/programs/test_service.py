@@ -405,6 +405,19 @@ class TestReplay:
             with pytest.raises(ValueError, match="no finished tracks yet; its tracks"):
                 service.replay_album(album.id)
 
+    def test_an_album_that_cannot_be_read_is_not_called_empty(
+        self, tmp_path: Path
+    ) -> None:
+        # Its tracks exist; the manifest read failed, so repairing it would play.
+        root = tmp_path / "programs"
+        locator = seed_album(root, 1, 2, album_id="a3")
+        service = _service(tmp_path)
+        path = root / locator / "manifest.json"
+        path.unlink()
+        path.mkdir()
+        with pytest.raises(ValueError, match="could not read album a3"):
+            service.replay_album(AlbumId("a3"))
+
     def test_tag_play_tells_matching_albums_with_no_tracks_apart(
         self, tmp_path: Path
     ) -> None:
