@@ -238,17 +238,28 @@ class PersonalTargetGuard:
         return self._is_rel_ignored(located.relative_to(root))
 
     def is_tracked(self, target: Path) -> bool:
-        """Return whether *target* inside the repo is in the git index.
+        """Return whether git tracks *target* under exactly its own spelling.
 
-        A target outside the repository is not tracked by it.
+        A target outside the repository is not tracked by it.  An index entry
+        that names it only under another case or normal form is neither
+        answer: on a disk that keeps case apart it is a different file, on one
+        that does not it is this one, and the guard cannot tell which, so it
+        refuses rather than guess.
 
         Raises:
+            ValueError: Git tracks *target* only under another spelling; the
+                message names that spelling.
             GitError: Git could not read the repository, so there is no answer.
         """
         located = self._located(target)
         if not located.is_relative_to(self._git.root):
             return False
-        return bool(self._index.matches(self._own(located.relative_to(self._git.root))))
+        own = self._own(located.relative_to(self._git.root))
+        spellings = self._index.matches(own)
+        if spellings and own not in spellings:
+            msg = f"{target} is tracked in git as {self._listed(spellings)}"
+            raise ValueError(msg)
+        return bool(spellings)
 
     def verify_dir_untracked(self, target_dir: Path) -> None:
         """Raise ``ValueError`` if *target_dir* holds anything git or a user owns.
