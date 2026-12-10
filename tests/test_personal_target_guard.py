@@ -31,7 +31,7 @@ from punt_vox.gitignore_entry import VoxGitignore
 from punt_vox.ignore_text import IgnoreText
 from punt_vox.personal_target_guard import PersonalTargetGuard
 from punt_vox.regular_text_file import RegularTextFile
-from punt_vox.rooted_git import GitError
+from punt_vox.rooted_git import GitError, RootedGit
 from punt_vox.sibling_lock import SiblingLock
 
 _git = git
@@ -570,3 +570,175 @@ class TestIsIgnoredWithASymlinkedLeaf:
         leaf = repo / ".punt-labs" / "vox" / "vox.local.md"
         leaf.symlink_to(tmp_path / "outside.md")
         assert PersonalTargetGuard(repo).is_ignored(leaf)
+
+
+@pytest.mark.subprocess
+def test_the_index_is_listed_once_for_every_question_a_guard_answers(
+    tmp_path: Path,
+) -> None:
+    repo = _repo_with_tracked_local_state(tmp_path / "repo")
+    vox = repo / ".punt-labs" / "local" / "vox"
+    guard = PersonalTargetGuard(repo)
+    listings: list[tuple[str, ...]] = []
+    real_run = RootedGit._run
+
+    def counting(self: RootedGit, args: tuple[str, ...]) -> object:
+        if "ls-files" in args:
+            listings.append(args)
+        return real_run(self, args)
+
+    with patch.object(RootedGit, "_run", counting):
+        assert guard.is_tracked(vox / "notes.md")
+        assert not guard.is_tracked(vox / "enabled")
+        assert not guard.is_tracked(vox / "other.md")
+        with pytest.raises(ValueError, match="contains git-tracked file"):
+            guard.verify_dir_untracked(vox)
+
+    assert len(listings) == 1
+
+
+@pytest.mark.subprocess
+@pytest.mark.parametrize("ignorecase", [False, True])
+def test_an_index_name_that_is_not_utf8_does_not_stop_the_guard(
+    tmp_path: Path, ignorecase: bool
+) -> None:
+    """A tracked name vox never touches cannot fail a question about vox's own."""
+    repo = _repo_with_tracked_local_state(tmp_path / "repo")
+    git(repo, "config", "core.ignorecase", str(ignorecase).lower())
+    blob = git(repo, "hash-object", "-w", "--stdin")
+    # Python passes a lone surrogate to git as the raw byte it escapes.
+    foreign = os.fsdecode(b"other/\xff.md")
+    git(
+        repo, "update-index", "--add", "--cacheinfo", f"100644,{blob.strip()},{foreign}"
+    )
+    vox = repo / ".punt-labs" / "local" / "vox"
+    guard = PersonalTargetGuard(repo)
+
+    assert guard.is_tracked(vox / "notes.md")
+    assert not guard.is_tracked(vox / "enabled")
+    with pytest.raises(ValueError, match="contains git-tracked file"):
+        guard.verify_dir_untracked(vox)
+
+
+@pytest.mark.subprocess
+def test_verify_refuses_a_tracked_name_holding_a_carriage_return(
+    tmp_path: Path,
+) -> None:
+    repo = init_repo(tmp_path / "repo")
+    tracked = repo / "a\rb"
+    try:
+        tracked.write_text("keep me\n", encoding="utf-8")
+    except OSError as exc:
+        pytest.skip(f"this filesystem rejects a carriage return in a name: {exc}")
+    commit_all(repo)
+    git(repo, "config", "core.excludesFile", "/dev/null")
+    exclude = repo / ".git" / "info" / "exclude"
+    exclude.parent.mkdir(exist_ok=True)
+    exclude.write_text("a*\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="is tracked in git"):
+        PersonalTargetGuard(repo).verify(tracked)
+    assert tracked.read_text(encoding="utf-8") == "keep me\n"
+
+
+@pytest.mark.subprocess
+def test_a_refusal_names_the_spelling_the_index_tracks(tmp_path: Path) -> None:
+    """The named path is one ``git ls-files`` prints."""
+    repo = init_repo(tmp_path / "repo")
+    blob = git(repo, "hash-object", "-w", "--stdin").strip()
+    tracked = ".punt-labs/local/VOX/enabled"
+    git(repo, "update-index", "--add", "--cacheinfo", f"100644,{blob},{tracked}")
+    vox = repo / ".punt-labs" / "local" / "vox"
+    vox.mkdir(parents=True)
+    (vox / "enabled").write_text("", encoding="utf-8")
+    guard = PersonalTargetGuard(repo)
+
+    with pytest.raises(ValueError, match=f"is tracked in git as '{tracked}'"):
+        guard.verify(vox / "enabled")
+    with pytest.raises(ValueError, match=f"contains git-tracked file '{tracked}'"):
+        guard.verify_dir_untracked(vox)
+    assert git(repo, "ls-files", "--", tracked).strip() == tracked
+
+
+@pytest.mark.subprocess
+class TestARefusalLeavesInfoExcludeAlone:
+    """A verify that refuses any target has changed no ignore rule."""
+
+    @pytest.fixture
+    def repo(self, tmp_path: Path) -> Path:
+        """Return a repo whose ``.gitignore`` re-includes the settings file."""
+        repo = init_repo(tmp_path / "repo")
+        (repo / ".gitignore").write_text(
+            "!.claude/settings.local.json\n", encoding="utf-8"
+        )
+        return repo
+
+    @pytest.mark.parametrize("existing", [None, "*.log\n"], ids=["absent", "present"])
+    def test_a_later_target_no_rule_can_hide(
+        self, repo: Path, existing: str | None
+    ) -> None:
+        exclude = repo / ".git" / "info" / "exclude"
+        if existing is not None:
+            exclude.parent.mkdir()
+            exclude.write_text(existing, encoding="utf-8")
+
+        with pytest.raises(ValueError, match="is not gitignored"):
+            PersonalTargetGuard(repo).verify(
+                repo / "CLAUDE.local.md", repo / ".claude" / "settings.local.json"
+            )
+
+        written = exclude.read_text(encoding="utf-8") if exclude.exists() else None
+        assert written == existing
+
+    def test_a_later_tracked_target(self, tmp_path: Path) -> None:
+        repo = init_repo(tmp_path / "tracked")
+        (repo / "CLAUDE.local.md").write_text("shared\n", encoding="utf-8")
+        commit_all(repo)
+
+        with pytest.raises(ValueError, match="is tracked in git"):
+            PersonalTargetGuard(repo).verify(
+                repo / ".claude" / "settings.local.json", repo / "CLAUDE.local.md"
+            )
+
+        assert not (repo / ".git" / "info" / "exclude").exists()
+
+    def test_rules_another_writer_added_since_are_kept(self, repo: Path) -> None:
+        exclude = repo / ".git" / "info" / "exclude"
+        writer = VoxGitignore.for_exclude(exclude)
+        assert writer.ensure() is True
+        exclude.write_text(
+            exclude.read_text(encoding="utf-8") + "theirs\n", encoding="utf-8"
+        )
+
+        writer.withdraw()
+
+        assert exclude.read_text(encoding="utf-8").endswith("theirs\n")
+
+
+@pytest.mark.subprocess
+@pytest.mark.parametrize("existing", [None, "*.log\n"], ids=["absent", "present"])
+def test_git_failing_after_the_rules_are_added_leaves_info_exclude_alone(
+    tmp_path: Path, existing: str | None
+) -> None:
+    """Git that cannot answer the recheck refuses with the rules taken back."""
+    repo = init_repo(tmp_path / "repo")
+    exclude = repo / ".git" / "info" / "exclude"
+    if existing is not None:
+        exclude.parent.mkdir()
+        exclude.write_text(existing, encoding="utf-8")
+    says = RootedGit.says
+
+    def fails_once_ruled(git: RootedGit, *args: str) -> bool:
+        if exclude.exists() and "CLAUDE.local.md" in exclude.read_text("utf-8"):
+            msg = "git timed out"
+            raise GitError(msg)
+        return says(git, *args)
+
+    with (
+        patch.object(RootedGit, "says", fails_once_ruled),
+        pytest.raises(GitError, match="git timed out"),
+    ):
+        PersonalTargetGuard(repo).verify(repo / "CLAUDE.local.md")
+
+    written = exclude.read_text(encoding="utf-8") if exclude.exists() else None
+    assert written == existing

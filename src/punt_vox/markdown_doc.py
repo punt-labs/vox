@@ -24,18 +24,20 @@ class MarkdownDoc:
     into a fence that never closes (TED-14).
     """
 
-    __slots__ = ("_blocks", "_lines")
+    __slots__ = ("_blocks", "_lines", "_name")
 
     _blocks: CodeBlockMap
     _lines: tuple[str, ...]
+    _name: str
 
     _TOOL_IMPORT: ClassVar[re.Pattern[str]] = re.compile(
         r"@\.punt-labs/(?:local/)?[a-z0-9-]+/CLAUDE\.md"
     )
 
-    def __new__(cls, text: str) -> Self:
-        """Create a markdown doc."""
+    def __new__(cls, text: str, name: str) -> Self:
+        """Create the document *text*, named *name* in a refusal."""
         self = super().__new__(cls)
+        self._name = name
         self._lines = tuple(text.splitlines(keepends=True))
         self._blocks = CodeBlockMap(self._lines)
         return self
@@ -81,7 +83,7 @@ class MarkdownDoc:
             ValueError: If the document ends inside an unterminated fence.
         """
         if self._blocks.open_at_eof:
-            msg = "CLAUDE.md ends inside an unclosed code fence; close it first"
+            msg = f"{self._name} ends inside an unclosed code fence; close it first"
             raise ValueError(msg)
         eol = self._eol()
         tool_indices = [
@@ -116,7 +118,7 @@ class MarkdownDoc:
             ValueError: If the document ends inside an unterminated fence.
         """
         if self._blocks.open_at_eof:
-            msg = "CLAUDE.md ends inside an unclosed code fence; close it first"
+            msg = f"{self._name} ends inside an unclosed code fence; close it first"
             raise ValueError(msg)
         text = "".join(self._lines)
         eol = self._eol()

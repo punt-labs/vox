@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import errno
 import os
+import select
 import signal
 import subprocess
 import sys
+import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -26,7 +29,87 @@ from punt_vox.service.signal_escalation import SignalEscalation
 from punt_vox.service.termination import Termination
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator, Iterator
+
+
+# The child announces itself only once it runs the script, so ``ps`` already
+# reports its command line; read before then, macOS ``ps`` shows the bare
+# interpreter name (``(python3.13)``) for a process still in ``exec``.
+_VOXD_SCRIPT = "import time\nprint('ready', flush=True)\ntime.sleep(30)\n"
+
+
+@contextmanager
+def _running_voxd(
+    script: Path,
+    *,
+    argv_path: str,
+    cwd: Path,
+    source: str = _VOXD_SCRIPT,
+    deadline: float = 20.0,
+) -> Generator[subprocess.Popen[str]]:
+    """Run ``python <argv_path>`` from *cwd*, yielding it once it prints ready.
+
+    The wait for ready is bounded by *deadline* seconds, and the child is
+    killed and reaped on every way out, including when it exits first.
+
+    Raises:
+        RuntimeError: The child exited, or did not print ready in time.
+    """
+    script.write_text(source, encoding="utf-8")
+    proc = subprocess.Popen(
+        [sys.executable, argv_path], cwd=cwd, stdout=subprocess.PIPE, text=True
+    )
+    try:
+        _await_ready(proc, deadline)
+        yield proc
+    finally:
+        proc.kill()
+        proc.communicate()
+
+
+def _await_ready(proc: subprocess.Popen[str], deadline: float) -> None:
+    """Return once *proc* prints ready; raise if it exits or *deadline* passes."""
+    assert proc.stdout is not None
+    readable, _, _ = select.select([proc.stdout], [], [], deadline)
+    if not readable:
+        msg = f"child {proc.pid} did not print ready within {deadline}s"
+        raise RuntimeError(msg)
+    line = proc.stdout.readline()
+    if line != "ready\n":
+        status = proc.wait()
+        msg = f"child {proc.pid} exited with status {status} before it printed ready"
+        raise RuntimeError(msg)
+
+
+def test_a_child_that_exits_before_ready_fails_at_once(tmp_path: Path) -> None:
+    script = tmp_path / "voxd"
+    started = time.monotonic()
+    with (
+        pytest.raises(RuntimeError, match="exited with status 3 before"),
+        _running_voxd(
+            script, argv_path=str(script), cwd=tmp_path, source="raise SystemExit(3)\n"
+        ),
+    ):
+        pass
+    assert time.monotonic() - started < 10
+
+
+def test_a_child_that_never_prints_ready_fails_at_the_deadline(tmp_path: Path) -> None:
+    script = tmp_path / "voxd"
+    started = time.monotonic()
+    with (
+        pytest.raises(RuntimeError, match=r"did not print ready within 0\.5s"),
+        _running_voxd(
+            script,
+            argv_path=str(script),
+            cwd=tmp_path,
+            source="import time\ntime.sleep(30)\n",
+            deadline=0.5,
+        ),
+    ):
+        pass
+    assert time.monotonic() - started < 10
+
 
 _VOXD = ProcessIdentity(started="Tue Nov  4 15:53:01 2026", command="/bin/voxd")
 _REUSED = ProcessIdentity(started="Tue Nov  4 16:00:00 2026", command="/bin/voxd")
@@ -160,17 +243,11 @@ def test_handle_terminates_a_real_process(
     the link.
     """
     monkeypatch.setenv("COLUMNS", columns)
-    voxd = tmp_path / "voxd"
-    voxd.write_text("import time; time.sleep(30)\n")
-    proc = subprocess.Popen([sys.executable, "./voxd"], cwd=tmp_path)
-    try:
+    with _running_voxd(tmp_path / "voxd", argv_path="./voxd", cwd=tmp_path) as proc:
         handle = DaemonProcess.on_this_host(ProcessManager().identity).open(proc.pid)
         assert handle is not None
         assert handle.terminate(7.0) is Termination.EXITED
         assert handle.exited() is True
-    finally:
-        proc.kill()
-        proc.wait()
 
 
 def test_identity_reads_a_command_line_wider_than_the_terminal(
@@ -186,17 +263,12 @@ def test_identity_reads_a_command_line_wider_than_the_terminal(
     monkeypatch.setenv("COLUMNS", "80")
     voxd = tmp_path / ("deep" * 25) / "voxd"
     voxd.parent.mkdir()
-    voxd.write_text("import time; time.sleep(30)\n")
-    proc = subprocess.Popen([sys.executable, str(voxd)])
-    try:
+    with _running_voxd(voxd, argv_path=str(voxd), cwd=tmp_path) as proc:
         seen = ProcessManager().identity(proc.pid)
         assert seen is not None
         assert seen.command.endswith(f" {voxd}")
         assert seen.is_voxd()
         assert ProcessManager().open_voxd(proc.pid) is not None
-    finally:
-        proc.kill()
-        proc.wait()
 
 
 def test_port_file_lives_in_the_user_run_dir() -> None:

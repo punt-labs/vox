@@ -242,7 +242,7 @@ class TestRun:
 
         def hang(
             argv: list[str], *, timeout: float, **_options: object
-        ) -> subprocess.CompletedProcess[str]:
+        ) -> subprocess.CompletedProcess[bytes]:
             waits.append(timeout)
             raise subprocess.TimeoutExpired(argv, timeout)
 
@@ -262,9 +262,10 @@ class TestRun:
 
         def record(
             argv: list[str], *, env: dict[str, str], **_options: object
-        ) -> subprocess.CompletedProcess[str]:
+        ) -> subprocess.CompletedProcess[bytes]:
             seen.append(env)
-            return subprocess.CompletedProcess(argv, 0, "", "")
+            # Git's streams arrive as bytes, as subprocess.run captures them.
+            return subprocess.CompletedProcess(argv, 0, b"", b"")
 
         with patch("punt_vox.rooted_git.subprocess.run", record):
             RootedGit(root).output("status")

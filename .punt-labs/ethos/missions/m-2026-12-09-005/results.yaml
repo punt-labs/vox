@@ -1,0 +1,31 @@
+results:
+    - mission: m-2026-12-09-005
+      round: 1
+      created_at: "2026-12-09T21:11:11Z"
+      author: rmh
+      verdict: escalate
+      confidence: 1
+      files_changed: []
+      evidence:
+        - name: 'tests/test_enablement_link_containment.py on unfixed code: 5 failed, 4 passed (project enable rewrote ../victim.txt, project disable emptied it, local refusal unescaped and from the git guard, control-char target rewritten)'
+          status: fail
+        - name: 'same file with the fix in the working tree: 9 passed'
+          status: pass
+        - name: 'tests/test_host_link.py + test_enablement_link_containment.py + test_claude_md.py: 72 passed'
+          status: pass
+        - name: 'nice make check: lint, mypy, pyright, 12015 passed / 1 skipped, check-oo PASS, check-coupling PASS, check-suppressions PASS (170)'
+          status: pass
+        - name: 'nice make check: check-layers FAIL, unassigned module punt_vox.host_link (needs pyproject.toml, outside write set)'
+          status: fail
+      open_questions:
+        - 'Request write_set expansion: pyproject.toml must list punt_vox.host_link under [tool.oo-ratchet.layers] adapters, beside punt_vox.claude_md; the commit hook and make check refuse the commit without it. Approved by the leader; replacement mission to carry the fix.'
+      prose: |
+        Stopped at the write-set boundary. The fix is complete and uncommitted
+        in the working tree (staged): new src/punt_vox/host_link.py (HostLink,
+        ported from punt-kit's ClaudeMdImport.write_target and link_refusal),
+        ClaudeMdImport writing through HostLink with an ensure_contained()
+        check, RepoEnablement calling ensure_contained() before any write in
+        enable and disable, tests in tests/test_host_link.py,
+        tests/test_enablement_link_containment.py and tests/test_claude_md.py,
+        and the updated OO baseline and audit. The one remaining gate failure
+        is the layers contract, which needs a one-line pyproject.toml entry.

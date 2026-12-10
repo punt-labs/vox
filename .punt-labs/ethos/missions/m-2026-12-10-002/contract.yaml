@@ -1,0 +1,33 @@
+mission_id: m-2026-12-10-002
+status: closed
+type: implement
+created_at: "2026-12-10T01:26:35Z"
+updated_at: "2026-12-10T01:39:12Z"
+closed_at: "2026-12-10T01:39:12Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: djb
+    pinned_at: "2026-12-10T01:26:35Z"
+    hash: 19095bb477fb03f170676196565c083685e3346baca4f3aabae4314b6bec37c0
+inputs:
+    ticket: PL-2085
+write_set:
+    - src/punt_vox/
+    - tests/
+    - .punt-labs/oo-ratchet/
+    - pyproject.toml
+    - plugin/
+success_criteria:
+    - A test asserts the exact ask set written by vox enable in both scopes equals the seven values above; it fails on current code and passes after
+    - A test proves vox disable removes all seven ask values and the allow values, and leaves unrelated settings values untouched
+    - No other code path writes an ask rule for vox cache or vox daemon, proven by a test or a grep recorded in the result
+    - Each commit passes the commit hook; full make check passes at handoff; failing and passing output in the result
+budget:
+    rounds: 3
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
+context: 'PL-2040 and PL-2085, one change because both set the same ask list. vox enable --scope project grants mcp__plugin_vox_mic__* and writes ask rules, but (PL-2040) it has no exact ask rule for mcp__plugin_vox_mic__enablement, so an agent can enable or disable vox over MCP with no prompt while the CLI prompts; and (PL-2085) it writes ask rules for Bash(vox cache:*) and Bash(vox daemon:*), which Jim ruled on 2026-12-09 must run unprompted. Jim''s ruling: a tool''s ask set is install, uninstall, enable, disable and mcp, plus edge cases; vox keeps desktop. Target ask set, exactly: Bash(vox install:*), Bash(vox uninstall:*), Bash(vox enable:*), Bash(vox disable:*), Bash(vox mcp:*), Bash(vox desktop:*), mcp__plugin_vox_mic__enablement. Standard: punt-kit standards/permissions.md PERM-14 (enable grants every surface with exact ask carve-outs; disable removes exactly the set enable computes, by exact value match) and tool-enable-disable.md. beadle and z-spec already carve out their MCP enablement tools. Check both scopes (project writes .claude/settings.json, local writes .claude/settings.local.json) and any other code path that writes permission rules (for example plugin/hooks/session-start.sh or skill rules), so the ask set has one definition. Bug fix: failing test first, record failing and passing output. Follow .claude/rules/python-*.md; make check-oo must improve. No migration or compatibility code: a repo enabled by the old version is fixed by running vox enable again.'

@@ -133,16 +133,23 @@ class RootedGit:
             raise self._failure(args, done.stderr)
         return done.stdout
 
+    def git_path(self, name: str) -> Path:
+        """Return where git keeps *name* inside its directory, such as ``info/exclude``.
+
+        Raises:
+            GitError: As for :meth:`output`.
+        """
+        return self._root / self.output("rev-parse", "--git-path", name).strip()
+
     def _run(self, args: tuple[str, ...]) -> subprocess.CompletedProcess[str]:
         """Run ``git *args`` in the root and return the finished process."""
         git = shutil.which("git")
         if git is None:
             raise self._failure(args, "git executable not found on PATH")
         try:
-            return subprocess.run(
+            done = subprocess.run(
                 [git, "-C", str(self._root), *args],
                 capture_output=True,
-                text=True,
                 check=False,
                 env=self._environment(),
                 timeout=_ANSWER_WITHIN_SECONDS,
@@ -150,6 +157,16 @@ class RootedGit:
         except subprocess.TimeoutExpired as exc:
             reason = f"no answer within {_ANSWER_WITHIN_SECONDS} s"
             raise self._failure(args, reason) from exc
+        # Git prints paths as the raw bytes the index holds.  os.fsdecode keeps
+        # every byte: a name that is not valid in the filesystem encoding stays
+        # a distinct string, and a carriage return is never turned into a
+        # newline as text mode would, so no tracked name is misread.
+        return subprocess.CompletedProcess(
+            done.args,
+            done.returncode,
+            os.fsdecode(done.stdout),
+            os.fsdecode(done.stderr),
+        )
 
     def _failure(self, args: tuple[str, ...], reason: str) -> GitError:
         """Build the error for a question git could not answer."""

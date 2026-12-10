@@ -1,0 +1,43 @@
+mission_id: m-2026-12-10-003
+status: closed
+type: implement
+created_at: "2026-12-10T01:39:33Z"
+updated_at: "2026-12-10T02:36:48Z"
+closed_at: "2026-12-10T02:36:48Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: djb
+    pinned_at: "2026-12-10T01:39:33Z"
+    hash: 19095bb477fb03f170676196565c083685e3346baca4f3aabae4314b6bec37c0
+inputs:
+    ticket: PL-2039
+write_set:
+    - src/punt_vox/
+    - tests/
+    - .punt-labs/oo-ratchet/
+    - pyproject.toml
+success_criteria:
+    - A test proves vox enable deposits .punt-labs/vox/.vendored-manifest listing CLAUDE.md and itself, in both scopes; it fails on current code
+    - A test proves enable --refresh leaves vox.md and vox.local.md byte-identical and never lists them, and prunes a vendored path that the previous inventory listed and the current one does not
+    - Tests prove the bootstrap warning names a differing existing guide, and that a collision (occupied path absent from an existing inventory) errors naming both paths and writes nothing
+    - 'Running enable twice produces byte-identical output (TED-12: no rewrite of identical bytes)'
+    - Each commit passes the commit hook; full make check passes at handoff; failing and passing output in the result
+budget:
+    rounds: 3
+    reflection_after_each: true
+current_round: 3
+round_decisions:
+    version: 1
+    entries:
+        - id: 85e2abc1f2ceead9e0936e21ef38eb64
+          round: 1
+          created_at: "2026-12-10T01:59:09Z"
+          author: claude
+          recommendation: continue
+        - id: 41a6fdea1a8a250dd95322a206493065
+          round: 2
+          created_at: "2026-12-10T02:12:16Z"
+          author: claude
+          recommendation: continue
+context: 'PL-2039. After vox enable, .punt-labs/vox/ holds CLAUDE.md (the vendored guide), enabled (the marker) and vox.md (configuration), but no persisted vendored inventory. punt-kit standards/punt-labs-dir.md PLD-9 ''Replacement requires verifiable ownership'' and tool-enable-disable.md TED-11: ship and persist the inventory in the subtree, the inventory listing itself; enable --refresh writes the current set and removes previous-minus-current; output is identical for the same tool version and configuration. Configuration (vox.md, vox.local.md), local data (call/, .punt-labs/local/) and the marker are outside the replacement set and must never be listed, overwritten or pruned. Bootstrap: when no previous inventory exists, treat the new inventory''s paths as the previous set and overwrite them, warning by name for each differing existing file. Once a previous inventory exists, an occupied new path absent from it is a collision: error, name both paths, deposit nothing. A refresh whose existing inventory does not list the shipped guide is refused. Reference implementation: punt-kit src/punt_kit/enablement.py, _INVENTORY = ''.vendored-manifest'' (lines about 170-275: _inventory_refusal, the deposit and refresh paths); use the same file name so every Punt Labs tool''s subtree reads alike. Both scopes: project (.punt-labs/vox/) and local (.punt-labs/local/vox/). vox disable --purge removes the inventory with the rest of the scope''s vendored files. Test first, record failing and passing output. Follow .claude/rules/python-*.md (an Inventory value object, not list[str] passed around); make check-oo must improve. No migration or compatibility code beyond the bootstrap rule the standard itself defines.'

@@ -35,10 +35,6 @@ if TYPE_CHECKING:
 
 __all__ = ["SettingsRegistration"]
 
-# Strip the broad flag rule on both enable and disable: it prompts even for
-# read-only invocations such as ``vox --version``.
-_LEGACY_RULES: dict[str, tuple[str, ...]] = {"ask": ("Bash(vox -*)",)}
-
 
 @final
 class SettingsRegistration:
@@ -90,6 +86,23 @@ class SettingsRegistration:
         """
         return self._rewrite(self._with_entries)
 
+    def refuse_unregistrable(self) -> None:
+        """Raise ``ValueError`` when :meth:`register` would refuse; write nothing.
+
+        Enable runs this before it changes any file. It reads the settings
+        file and each owned tier as :meth:`register` would, and never creates
+        the ``.claude/`` directory or a lock; an absent directory has nothing
+        to refuse.
+        """
+        self._refuse_home_repo()
+        directory = self._path.parent
+        if not (directory.exists() or directory.is_symlink()):
+            return
+        with PinnedDirectory.opened(directory) as pinned:
+            document = self._load(pinned)
+        for tier in self._rules:
+            document.rules(tier)
+
     def deregister(self) -> bool:
         """Remove every owned rule from its tier. Return whether changed.
 
@@ -134,12 +147,9 @@ class SettingsRegistration:
         ):
             document = self._load(directory)
             changed = False
-            for tier in dict.fromkeys((*self._rules, *_LEGACY_RULES)):
+            for tier, owned in self._rules.items():
                 current = document.rules(tier)
-                updated = self._without_entries(
-                    edit(current, self._rules.get(tier, ())),
-                    _LEGACY_RULES.get(tier, ()),
-                )
+                updated = edit(current, owned)
                 if updated != current:
                     document.set_rules(tier, updated)
                     changed = True

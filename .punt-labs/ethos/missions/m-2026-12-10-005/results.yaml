@@ -1,0 +1,67 @@
+results:
+    - mission: m-2026-12-10-005
+      round: 1
+      created_at: "2026-12-10T02:46:06Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: tests/test_purge_symlinked_state_dir.py
+          added: 82
+          removed: 0
+      evidence:
+        - name: 'Current guard: tests/test_purge_symlinked_state_dir.py, 3 passed'
+          status: pass
+        - name: 'Guard broken to judge the unresolved path: 2 failed; the purge deleted both committed files under shared/local/vox'
+          status: pass
+        - name: Source restored from a copy; git status and git diff on src/ empty; commit 68230177 touches only the test file
+          status: pass
+        - name: 'nice make check at 68230177: exit 0, 12134 passed, 1 skipped; check-oo, coupling, suppressions, layers, design, goal pass'
+          status: pass
+      prose: |
+        Commit 68230177 test(enable), not pushed. It adds a test only; the guard
+        holds, so there is no source change and no escalation.
+
+        Setup: a real repository (init_repo, GIT_* variables removed) with tracked,
+        committed files at shared/keep.md, shared/local/vox/notes.md and
+        shared/local/vox/deep/plan.md. .punt-labs is a committed symlink to shared.
+        The test changes the working directory into the repository and runs the
+        real CLI app through CliRunner: `disable --purge --scope local`. The repo
+        is found from the working directory, with nothing patched.
+
+        Tests:
+        - test_the_fixture_tracks_the_files_under_the_link_target: git ls-files
+          is exactly the link plus the three files, so the scenario is real.
+        - test_local_purge_through_a_linked_state_dir_is_refused: exit code non-zero,
+          output has "contains git-tracked file(s)" and the
+          <repo>/.punt-labs/local/vox path.
+        - test_a_refused_purge_leaves_the_link_and_tracked_files_identical: the
+          link is still a symlink to "shared", and the bytes of every tracked file
+          are unchanged. A deleted file reads as "missing" so a failure names it.
+
+        The MCP enablement tool (server_enablement.EnablementTool.dispatch) takes
+        only enable and disable, with refresh, opt_out and clear_opt_out; it has no
+        purge, so no MCP path reaches this guard and there is no MCP test.
+
+        Proof the test watches the guard: in verify_dir_untracked
+        (personal_target_guard.py line 259) I replaced
+        `located = self._located(target_dir)` with `located = target_dir`, so the
+        guard judged the unresolved path. Output:
+          FAILED test_local_purge_through_a_linked_state_dir_is_refused
+            assert 0 != 0  (<Result okay>.exit_code)
+          FAILED test_a_refused_purge_leaves_the_link_and_tracked_files_identical
+            {'shared/local/vox/notes.md': 'missing'} != {...: b'committed notes under the purge target\n'}
+            {'shared/local/vox/deep/plan.md': 'missing'} != {...: b'a committed file one level down\n'}
+        So without resolution the purge exits 0 and deletes committed work
+        through the link. I restored the file from a copy taken before the edit;
+        `git status --short src/` printed nothing.
+
+        The tests are in the default tier (no subprocess marker), so make test and
+        make check run them.
+
+        Gate at handoff (nice make check at 68230177, exit 0):
+          ruff, shellcheck pass; mypy no issues in 1396 files; pyright 0 errors
+          pytest: 12134 passed, 1 skipped
+          check-oo PASS; check-coupling PASS; check-suppressions PASS (170);
+          check-layers PASS; check-design good-deed, 0 added; check-goal met
+        No OO ratchet file changed: the commit touches no source.

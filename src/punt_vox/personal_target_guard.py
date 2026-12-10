@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.gitignore_entry import VoxGitignore
 from punt_vox.rooted_git import RootedGit
 from punt_vox.seed_notices import SeedNotices
+from punt_vox.tracked_paths import TrackedPaths, TrackedSpellingError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -24,10 +25,8 @@ __all__ = ["PersonalTargetGuard"]
 
 logger = logging.getLogger(__name__)
 
-# ``ls-files`` reads its arguments as pathspecs, where ``[1]`` and ``*`` are
-# patterns: ``app[1]`` would match a tracked ``app1``.  The option makes git
-# match each path character for character.
-_LS_FILES = ("--literal-pathspecs", "ls-files")
+# Personal ignore rules go in git's own exclude file, never in .gitignore.
+_EXCLUDE = "info/exclude"
 
 
 @final
@@ -40,17 +39,36 @@ class PersonalTargetGuard:
     write or removal happens (TED-8).
     """
 
-    __slots__ = ("_git",)
+    __slots__ = ("_git", "_snapshot")
     _git: RootedGit
+    # None until the first question about tracked paths: listing the index is
+    # a git run that a guard asked only about ignore rules never needs.
+    _snapshot: TrackedPaths | None
 
     def __new__(cls, repo_root: Path) -> Self:
         """Bind *repo_root* for git ignore and tracking checks."""
         self = super().__new__(cls)
         self._git = RootedGit(repo_root)
+        self._snapshot = None
         return self
+
+    @property
+    def _index(self) -> TrackedPaths:
+        """Return the repository's index, read on the first question and kept.
+
+        Raises:
+            GitError: Git could not read the repository, so there is no answer.
+        """
+        if self._snapshot is None:
+            self._snapshot = TrackedPaths(self._git)
+        return self._snapshot
 
     def verify(self, *targets: Path) -> None:
         """Raise ``ValueError`` unless every target is safe for personal state.
+
+        Every target is checked for what no rule can fix before any rule is
+        added, and rules added for a target that stays exposed are taken back,
+        so a refusal leaves ``info/exclude`` as it was.
 
         Raises:
             ValueError: If a target resolves outside the repository, is
@@ -58,11 +76,32 @@ class PersonalTargetGuard:
                 so.  When git cannot read the repository the error is a
                 :class:`~punt_vox.rooted_git.GitError` carrying git's message.
         """
-        for target in targets:
-            self._verify_one(target)
+        if not (exposed := self._exposed(targets)):
+            return
+        writer = self._add_local_exclude_rules(VoxGitignore.for_exclude)
+        try:
+            if still := self._exposed(exposed):
+                msg = (
+                    f"refusing personal-scope operation on {still[0]}: "
+                    "it is not gitignored"
+                )
+                raise ValueError(msg)
+        except BaseException:
+            # Whatever ends the run here -- a target that stays exposed, or a
+            # git that cannot answer -- the run refuses, so its rules go too.
+            writer.withdraw()
+            raise
 
-    def _verify_one(self, target: Path) -> None:
-        """Validate one path and its resolved target."""
+    def _exposed(self, targets: tuple[Path, ...]) -> tuple[Path, ...]:
+        """Return the targets no ignore rule covers, refusing one none can fix."""
+        return tuple(
+            target
+            for target in targets
+            if not all(map(self._is_rel_ignored, self._candidates(target)))
+        )
+
+    def _candidates(self, target: Path) -> tuple[Path, ...]:
+        """Return *target*'s repo-relative paths, refusing one no rule can fix."""
         root = self._git.root
         resolved = target.resolve()
         if not resolved.is_relative_to(root):
@@ -82,19 +121,13 @@ class PersonalTargetGuard:
             if path.is_relative_to(root)
         )
         for rel in candidates:
-            if fault := self._fault(rel):
-                msg = f"refusing personal-scope operation on {target}: {rel} {fault}"
+            if spellings := self._index.matches(self._own(rel)):
+                msg = (
+                    f"refusing personal-scope operation on {target}: {rel} "
+                    f"is tracked in git as {self._listed(spellings)}"
+                )
                 raise ValueError(msg)
-
-    def _fault(self, rel: Path) -> str:
-        """Return why *rel* is unsafe for personal state, or ``""`` when it is safe."""
-        if self._tracks(rel):
-            return "is tracked in git"
-        if not self._is_rel_ignored(rel):
-            # The repo's shared rules do not cover it; add the personal-state
-            # baseline locally.
-            self._add_local_exclude_rules(VoxGitignore.for_exclude)
-        return "" if self._is_rel_ignored(rel) else "is not gitignored"
+        return tuple(candidates)
 
     def cover_locks(self, *locks: Path) -> None:
         """Ignore each sibling lock a writer takes beside a verified target.
@@ -140,10 +173,6 @@ class PersonalTargetGuard:
         logger.warning("%s", notice)
         SeedNotices.report(notice)
 
-    def _tracks(self, rel: Path) -> bool:
-        """Return whether repo-relative *rel* is in the git index."""
-        return self._git.says(*_LS_FILES, "--error-unmatch", "--", self._own(rel))
-
     def _own(self, rel: Path) -> str:
         """Return *rel* for a git question, refusing a path in a nested repository.
 
@@ -176,15 +205,27 @@ class PersonalTargetGuard:
         a tracked ``app1/x`` is taken for that tracked file and reported as
         not ignored whatever the rules say.  ``check-ignore`` rejects
         ``--literal-pathspecs``; whether a path is tracked is a separate
-        question, asked of ``ls-files`` with that option.
+        question, answered by :class:`~punt_vox.tracked_paths.TrackedPaths`.
 
         Rules alone would also vouch for a path inside a submodule, which the
         indexed form refuses; :meth:`_own` refuses it first.
         """
         return self._git.says("check-ignore", "-q", "--no-index", "--", self._own(rel))
 
-    def _add_local_exclude_rules(self, writer: Callable[[Path], VoxGitignore]) -> None:
+    def exclude_file(self) -> Path:
+        """Return git's ``info/exclude``, the file personal ignore rules go in.
+
+        Raises:
+            GitError: Git could not read the repository, so there is no answer.
+        """
+        return self._git.git_path(_EXCLUDE)
+
+    def _add_local_exclude_rules(
+        self, writer: Callable[[Path], VoxGitignore]
+    ) -> VoxGitignore:
         """Add the rules *writer* carries that ``<git-dir>/info/exclude`` lacks.
+
+        Return the writer, which can take the rules back.
 
         The write takes the file's sibling lock, as the ``.gitignore`` write
         does, so a rule another writer adds meanwhile is not lost, and the
@@ -196,10 +237,10 @@ class PersonalTargetGuard:
                 message names the file and the reason.
             TimeoutError: Another process holds the file's lock; retry.
         """
-        raw = self._git.output("rev-parse", "--git-path", "info/exclude").strip()
-        exclude = self._git.root / raw
+        exclude = self._git.git_path(_EXCLUDE)
+        rules = writer(exclude)
         try:
-            writer(exclude).ensure()
+            rules.ensure()
         except TimeoutError:
             raise
         except UnicodeDecodeError as exc:
@@ -208,6 +249,7 @@ class PersonalTargetGuard:
         except (OSError, ValueError) as exc:
             msg = f"cannot add ignore rules to {exclude}: {exc}"
             raise ValueError(msg) from exc
+        return rules
 
     @staticmethod
     def _located(path: Path) -> Path:
@@ -234,17 +276,28 @@ class PersonalTargetGuard:
         return self._is_rel_ignored(located.relative_to(root))
 
     def is_tracked(self, target: Path) -> bool:
-        """Return whether *target* inside the repo is in the git index.
+        """Return whether git tracks *target* under exactly its own spelling.
 
-        A target outside the repository is not tracked by it.
+        A target outside the repository is not tracked by it.  An index entry
+        that names it only under another case or normal form is neither
+        answer: on a disk that keeps case apart it is a different file, on one
+        that does not it is this one, and the guard cannot tell which, so it
+        refuses rather than guess.
 
         Raises:
+            TrackedSpellingError: Git tracks *target* only under
+                another spelling; the message names that spelling.
             GitError: Git could not read the repository, so there is no answer.
         """
         located = self._located(target)
         if not located.is_relative_to(self._git.root):
             return False
-        return self._tracks(located.relative_to(self._git.root))
+        own = self._own(located.relative_to(self._git.root))
+        spellings = self._index.matches(own)
+        if spellings and own not in spellings:
+            msg = f"{target} is tracked in git as {self._listed(spellings)}"
+            raise TrackedSpellingError(msg)
+        return bool(spellings)
 
     def verify_dir_untracked(self, target_dir: Path) -> None:
         """Raise ``ValueError`` if *target_dir* holds anything git or a user owns.
@@ -261,13 +314,21 @@ class PersonalTargetGuard:
             msg = f"refusing to purge directory outside repo: {target_dir}"
             raise ValueError(msg)
         rel = located.relative_to(self._git.root)
-        if self._git.output(*_LS_FILES, "--", self._own(rel)).strip():
+        if held := self._index.held(self._own(rel)):
+            noun = "file" if len(held) == 1 else "files"
             msg = (
                 f"refusing personal-scope purge of {target_dir}: "
-                f"contains git-tracked file(s)"
+                f"contains git-tracked {noun} {self._listed(held)}"
             )
             raise ValueError(msg)
         self._refuse_nested_repository(located, target_dir)
+
+    @staticmethod
+    def _listed(entries: tuple[str, ...]) -> str:
+        """Name the first two index *entries*, as ``git ls-files`` prints them."""
+        named = ", ".join(repr(entry) for entry in entries[:2])
+        rest = len(entries) - 2
+        return f"{named} and {rest} more" if rest > 0 else named
 
     def _refuse_nested_repository(self, located: Path, target_dir: Path) -> None:
         """Raise ``ValueError`` if a ``.git`` entry lies anywhere below *located*.

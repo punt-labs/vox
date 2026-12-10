@@ -37,6 +37,8 @@ from punt_vox.settings_registration import SettingsRegistration
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from punt_vox.vendored_ports import VendoredFiles, VendoredPlan
+
 __all__ = ["RepoEnablement"]
 
 _SHARED_IMPORT_LINE = "@.punt-labs/vox/CLAUDE.md"
@@ -50,7 +52,6 @@ class RepoEnablement:
     __slots__ = (
         "_gitignore",
         "_guard",
-        "_guide",
         "_import",
         "_local_disabled",
         "_marker",
@@ -59,6 +60,7 @@ class RepoEnablement:
         "_scope",
         "_settings",
         "_shared_marker",
+        "_vendored",
     )
 
     _repo_root: Path
@@ -68,7 +70,7 @@ class RepoEnablement:
     _shared_marker: VoxMarker
     _opt_out: VoxMarker
     _local_disabled: VoxMarker
-    _guide: DepositedGuide
+    _vendored: VendoredFiles
     _settings: SettingsRegistration
     _gitignore: VoxGitignore
     _guard: PersonalTargetGuard | None
@@ -83,7 +85,7 @@ class RepoEnablement:
         shared_marker: VoxMarker,
         opt_out: VoxMarker,
         local_disabled: VoxMarker,
-        guide: DepositedGuide,
+        vendored: VendoredFiles,
         settings: SettingsRegistration,
         gitignore: VoxGitignore,
         guard: PersonalTargetGuard | None = None,
@@ -97,7 +99,7 @@ class RepoEnablement:
         self._shared_marker = shared_marker
         self._opt_out = opt_out
         self._local_disabled = local_disabled
-        self._guide = guide
+        self._vendored = vendored
         self._settings = settings
         self._gitignore = gitignore
         self._guard = guard
@@ -129,7 +131,7 @@ class RepoEnablement:
                 shared_marker=shared_marker,
                 opt_out=opt_out,
                 local_disabled=local_disabled,
-                guide=DepositedGuide(shared_dir / "CLAUDE.md", repo_root),
+                vendored=DepositedGuide(shared_dir / "CLAUDE.md", repo_root).subtree(),
                 settings=SettingsRegistration(repo_root / ".claude" / "settings.json"),
                 gitignore=gitignore,
                 guard=None,
@@ -145,7 +147,7 @@ class RepoEnablement:
             shared_marker=shared_marker,
             opt_out=opt_out,
             local_disabled=local_disabled,
-            guide=DepositedGuide(local_dir / "CLAUDE.md", repo_root),
+            vendored=DepositedGuide(local_dir / "CLAUDE.md", repo_root).subtree(),
             settings=SettingsRegistration(
                 repo_root / ".claude" / "settings.local.json"
             ),
@@ -200,13 +202,42 @@ class RepoEnablement:
         """Return whether vox is effectively on in this repository."""
         return EnablementState.resolve(self._repo_root).on
 
-    def _verify_personal_targets(self) -> None:
+    @property
+    def _deposits(self) -> tuple[Path, ...]:
+        """Return the directories vox deposits its own files in, both scopes."""
+        punt_labs = self._repo_root / ".punt-labs"
+        return (punt_labs / "vox", punt_labs / "local" / "vox")
+
+    @property
+    def _written_files(self) -> tuple[Path, ...]:
+        """Return the files outside the deposits that enable or disable rewrite.
+
+        Personal scope also adds ignore rules to git's own exclude file.
+        """
+        shared = (self._settings.path, self._repo_root / ".gitignore")
+        if self._guard is None:
+            return shared
+        return (*shared, self._guard.exclude_file())
+
+    @staticmethod
+    def _refuse_unwritable(*markers: VoxMarker) -> None:
+        """Raise ``ValueError`` unless each of *markers* can be written or removed.
+
+        Callers name exactly the markers the call will write or remove, and
+        check them before any file changes, so a committed link or directory at
+        one of them is refused with the tree as it was, and one at a marker the
+        call leaves alone does not stop it.
+        """
+        for marker in markers:
+            marker.refuse_unwritable()
+
+    def _verify_personal_targets(self, deposit: VendoredPlan) -> None:
         """Verify all personal-scope targets are gitignored and untracked (TED-8)."""
         if self._guard is None:
             return
         self._guard.verify(
             self._marker.path,
-            self._guide.path,
+            *deposit.paths,
             self._local_disabled.path,
             self._import.path,
             self._settings.path,
@@ -223,7 +254,9 @@ class RepoEnablement:
 
         Refuses if ``.punt-labs/vox/opt-out`` exists unless ``scope == "project"``
         and ``clear_opt_out=True`` (TED-23). Plain ``enable`` deposits the guide
-        only when absent; ``refresh=True`` updates the guide in place (TED-11).
+        only when absent; ``refresh=True`` updates the guide in place and prunes
+        what the previous inventory listed and this version no longer ships
+        (TED-11, PLD-9).
         """
         if clear_opt_out and self._scope != "project":
             msg = "--clear-opt-out requires --scope project"
@@ -239,6 +272,8 @@ class RepoEnablement:
         if self._scope == "local":
             self._enable_local(refresh=refresh)
         else:
+            clearing = (self._opt_out,) if clear_opt_out else ()
+            self._refuse_unwritable(self._marker, *clearing)
             self._enable_project(refresh=refresh)
             if clear_opt_out:
                 self._opt_out.remove()
@@ -253,24 +288,44 @@ class RepoEnablement:
                     "run 'vox enable --scope project --refresh' to refresh it"
                 )
                 raise ValueError(msg)
+            self._refuse_unwritable(self._local_disabled)
             if self._guard is not None:
                 self._guard.verify(self._local_disabled.path)
             self._local_disabled.remove()
             return
-        self._verify_personal_targets()
+        self._refuse_unwritable(self._marker, self._local_disabled)
+        deposit = self._plan(refresh=refresh)
+        self._verify_personal_targets(deposit)
         self._local_disabled.remove()
-        self._guide.deposit(refresh=refresh)
+        deposit.apply()
         self._import.register()
         self._settings.register()
         self._marker.write()
 
     def _enable_project(self, *, refresh: bool) -> None:
         """Execute shared-scope enable (TED-7, TED-9, TED-11)."""
+        deposit = self._plan(refresh=refresh)
+        self._gitignore.refuse_unwritable()
         self._gitignore.ensure()
-        self._guide.deposit(refresh=refresh)
+        deposit.apply()
         self._import.register()
         self._settings.register()
         self._marker.write()
+
+    def _plan(self, *, refresh: bool) -> VendoredPlan:
+        """Return the deposit, once every check that can refuse enable has run.
+
+        The host link, the vendored files, the host's import edit and the
+        settings file are all checked here, before any file changes, so a
+        refusal leaves the repository exactly as it was.
+        """
+        self._import.ensure_contained(
+            self._deposits, "enable", files=self._written_files
+        )
+        deposit = self._vendored.plan(refresh=refresh)
+        self._import.refuse_unregistrable()
+        self._settings.refuse_unregistrable()
+        return deposit
 
     def disable(self, *, opt_out: bool = False) -> EffectiveEnablement:
         """Turn vox off for the configured scope (TED-10, TED-23)."""
@@ -278,9 +333,21 @@ class RepoEnablement:
             msg = "--opt-out requires --scope project"
             raise ValueError(msg)
 
+        # A host link that leaves its directory is refused before any file
+        # changes, settings included (TED-15).
+        self._import.ensure_contained(
+            self._deposits, "disable", files=self._written_files
+        )
         if self._scope == "local":
+            # Local disable writes ``disabled`` only over a project enable.
+            writing = (
+                (self._local_disabled,) if self._shared_marker.is_present() else ()
+            )
+            self._refuse_unwritable(self._marker, *writing)
             self._disable_local()
         else:
+            opting_out = (self._opt_out,) if opt_out else ()
+            self._refuse_unwritable(self._marker, *opting_out)
             self._disable_project(opt_out=opt_out)
         return EnablementState.resolve(self._repo_root)
 

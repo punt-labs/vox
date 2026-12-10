@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
-from typing import TYPE_CHECKING
 
+import pytest
+from _git_sandbox import git, init_repo
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
-
-if TYPE_CHECKING:
-    import pytest
+from punt_vox.dirs import find_config_dir, writable_config_dir
 
 _IMPORT = "@.punt-labs/vox/CLAUDE.md"
 
@@ -42,8 +42,104 @@ def test_enable_reports_ask_rules_apart_from_allowed(
     allowed = next(line for line in lines if line.startswith("allowed in"))
     prompts = next(line for line in lines if line.startswith("still prompts:"))
     assert "Bash(vox:*)" in allowed
-    assert "Bash(vox daemon:*)" not in allowed
-    assert "Bash(vox daemon:*)" in prompts
+    assert "Bash(vox enable:*)" not in allowed
+    assert "Bash(vox enable:*)" in prompts
+    assert "mcp__plugin_vox_mic__enablement" in prompts
+    assert "Bash(vox daemon:*)" not in prompts
+
+
+def test_enable_shows_the_bootstrap_warning_for_a_differing_guide(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _point_repo_at(monkeypatch, tmp_path)
+    runner = CliRunner()
+    runner.invoke(app, ["enable", "--scope", "project"])
+    subtree = tmp_path / ".punt-labs" / "vox"
+    (subtree / ".vendored-manifest").unlink()
+    (subtree / "CLAUDE.md").write_text("# an older guide\n", encoding="utf-8")
+
+    result = runner.invoke(app, ["enable", "--scope", "project", "--refresh"])
+
+    # The CLI's log handler writes the warning to stderr, home shortened to ~.
+    assert result.exit_code == 0
+    assert "[WARNING]" in result.output
+    assert (
+        ".punt-labs/vox/CLAUDE.md, which differs from the shipped copy" in result.output
+    )
+
+
+def test_plain_enable_warns_before_a_later_refresh_replaces_a_hand_written_guide(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first inventory-aware write names the differing guide (PLD-9)."""
+    _point_repo_at(monkeypatch, tmp_path)
+    runner = CliRunner()
+    guide = tmp_path / ".punt-labs" / "vox" / "CLAUDE.md"
+    guide.parent.mkdir(parents=True)
+    guide.write_text("# written by hand\n", encoding="utf-8")
+
+    plain = runner.invoke(app, ["enable", "--scope", "project"])
+
+    assert plain.exit_code == 0
+    assert "[WARNING]" in plain.output
+    assert (
+        ".punt-labs/vox/CLAUDE.md differs from the shipped copy; "
+        "`vox enable --refresh` will replace it"
+    ) in plain.output
+    assert guide.read_text(encoding="utf-8") == "# written by hand\n"
+
+    refresh = runner.invoke(app, ["enable", "--scope", "project", "--refresh"])
+
+    assert refresh.exit_code == 0
+    assert guide.read_text(encoding="utf-8") != "# written by hand\n"
+
+
+def test_refresh_reports_a_removed_file_on_stderr(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _point_repo_at(monkeypatch, tmp_path)
+    runner = CliRunner()
+    runner.invoke(app, ["enable", "--scope", "project"])
+    subtree = tmp_path / ".punt-labs" / "vox"
+    (subtree / "old.md").write_text("retired\n", encoding="utf-8")
+    (subtree / ".vendored-manifest").write_text(
+        ".vendored-manifest\nCLAUDE.md\nold.md\n", encoding="utf-8"
+    )
+
+    result = runner.invoke(app, ["enable", "--scope", "project", "--refresh"])
+
+    assert result.exit_code == 0
+    assert ".punt-labs/vox/old.md, no longer shipped" in result.output
+
+
+def test_enable_json_carries_the_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _point_repo_at(monkeypatch, tmp_path)
+    runner = CliRunner()
+    runner.invoke(app, ["enable", "--scope", "project"])
+    subtree = tmp_path / ".punt-labs" / "vox"
+    (subtree / "old.md").write_text("retired\n", encoding="utf-8")
+    (subtree / ".vendored-manifest").write_text(
+        ".vendored-manifest\nCLAUDE.md\nold.md\n", encoding="utf-8"
+    )
+
+    result = runner.invoke(app, ["enable", "--scope", "project", "--refresh", "--json"])
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["warning"] == f"removed {subtree / 'old.md'}, no longer shipped"
+
+
+def test_a_clean_enable_json_has_no_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _point_repo_at(monkeypatch, tmp_path)
+
+    result = CliRunner().invoke(app, ["enable", "--scope", "project", "--json"])
+
+    assert result.exit_code == 0
+    assert "warning" not in json.loads(result.stdout)
 
 
 def test_disable_removes_marker_leaves_dir(
@@ -153,3 +249,51 @@ def test_enable_with_write_failure_exits_cleanly(
     assert "Traceback" not in result.output
     # The typer.Exit is what surfaced, not the raw OSError.
     assert not isinstance(result.exception, PermissionError)
+
+
+@pytest.fixture
+def repo_tracking_a_state_variant(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    """A checkout whose index holds ``VOX.local.md`` and not ``vox.local.md``."""
+    repo = init_repo(tmp_path / "repo")
+    own = repo / ".punt-labs" / "vox"
+    own.mkdir(parents=True)
+    (own / "vox.md").write_text('---\nvoice: "x"\n---\n', encoding="utf-8")
+    blob = git(repo, "hash-object", "-w", "--stdin").strip()
+    git(repo, "update-index", "--add", "--cacheinfo", f"100644,{blob},{_VARIANT}")
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(
+        "punt_vox.cli_enablement.writable_config_dir", writable_config_dir
+    )
+    monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+    return own
+
+
+_VARIANT = ".punt-labs/vox/VOX.local.md"
+
+
+def test_notify_refuses_a_state_file_tracked_under_another_spelling(
+    repo_tracking_a_state_variant: Path,
+) -> None:
+    """The write stops, names what git tracks, and leaves no vox.local.md."""
+    own = repo_tracking_a_state_variant
+    result = CliRunner().invoke(app, ["notify", "continuous"])
+
+    assert result.exit_code == 1, result.output
+    refusal = f"{own / 'vox.local.md'} is tracked in git as '{_VARIANT}'"
+    assert f"Error: {refusal}" in result.output
+    assert "Traceback" not in result.output
+    assert not (own / "vox.local.md").exists()
+
+
+def test_notify_json_reports_the_refusal_as_an_error_object(
+    repo_tracking_a_state_variant: Path,
+) -> None:
+    own = repo_tracking_a_state_variant
+    result = CliRunner().invoke(app, ["notify", "continuous", "--json"])
+
+    assert result.exit_code == 1
+    refusal = f"{own / 'vox.local.md'} is tracked in git as '{_VARIANT}'"
+    assert json.loads(result.stdout) == {"error": refusal}
+    assert not (own / "vox.local.md").exists()

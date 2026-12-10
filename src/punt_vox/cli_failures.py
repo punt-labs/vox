@@ -10,6 +10,7 @@ from typer._click.exceptions import UsageError
 
 from punt_vox.config_text import ConfigEncodingError
 from punt_vox.output_formatter import OutputFormatter
+from punt_vox.tracked_paths import TrackedSpellingError
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -17,7 +18,7 @@ if TYPE_CHECKING:
 
 @final
 class CliFailures:
-    """Map parser and config encoding errors to their CLI representation."""
+    """Map parser, config encoding and refused-write errors to CLI output."""
 
     @staticmethod
     @contextmanager
@@ -31,7 +32,16 @@ class CliFailures:
                 raise
             formatter.error(exc.format_message(), "")
             raise typer.Exit(exc.exit_code) from exc
-        except ConfigEncodingError as exc:
-            message = f"{exc.path} is not valid UTF-8"
+        except (ConfigEncodingError, TrackedSpellingError) as exc:
+            message = CliFailures._refusal(exc)
             formatter.error(message, f"Error: {message}")
             raise typer.Exit(code=1) from exc
+
+    @staticmethod
+    def _refusal(exc: ConfigEncodingError | TrackedSpellingError) -> str:
+        """Name why a settings edit was refused, before it touched a file."""
+        # A decode error's own text quotes the offending bytes; name the file.
+        if isinstance(exc, ConfigEncodingError):
+            return f"{exc.path} is not valid UTF-8"
+        # The refusal already names the spelling git tracks.
+        return str(exc)
