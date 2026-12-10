@@ -43,7 +43,7 @@ async def test_the_line_is_live_while_the_attached_call_runs() -> None:
 async def test_the_line_is_idle_once_the_attached_call_ends() -> None:
     task = asyncio.create_task(asyncio.sleep(0))
     line = CallLine()
-    line.attach(_active(cast("asyncio.Task[None]", task)))
+    line.attach(_active(task))
     await task
     assert not line.live
 
