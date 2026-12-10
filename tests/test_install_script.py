@@ -112,6 +112,11 @@ class InstallSandbox:
         self._write_stubs()
         return self
 
+    @property
+    def work(self) -> Path:
+        """The directory ``install.sh`` runs in (also its ``HOME``)."""
+        return self._work
+
     def _write_stubs(self) -> None:
         for name, body in _STUBS.items():
             path = self._bin / name
@@ -337,6 +342,25 @@ class TestMpvVersionGate:
         assert result.returncode == 1
         assert "unreadable" in result.stdout
         assert not result.ran("uv tool install")
+
+
+class TestNoLegacyConfigMigration:
+    """The installer carries no migration code: a legacy ``.vox/`` is left alone."""
+
+    def test_legacy_config_is_neither_moved_nor_mentioned(
+        self, sandbox: InstallSandbox
+    ) -> None:
+        legacy = sandbox.work / ".vox" / "config.md"
+        legacy.parent.mkdir()
+        legacy.write_text("notify: y\n", encoding="utf-8")
+        result = sandbox.run()
+        assert result.returncode == 0, result.stderr
+        assert legacy.read_text(encoding="utf-8") == "notify: y\n"
+        assert not (sandbox.work / ".punt-labs" / "vox" / "config.md").exists()
+        assert ".vox" not in result.stdout + result.stderr
+
+    def test_installer_text_has_no_migration_block(self) -> None:
+        assert "_migrate_legacy_config" not in _INSTALL_SH.read_text(encoding="utf-8")
 
 
 class TestArgumentErrors:

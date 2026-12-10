@@ -41,7 +41,6 @@ CLAUDE.local.md
 # would hide a file ethos commits.
 .punt-labs/local/
 .punt-labs/**/*.local.*
-.punt-labs/vox/ephemeral/
 .punt-labs/vox/vox.local.md
 # Old locations, ignored until no machine has files there. Quarry 3.x wrote
 # captures to .punt-labs/quarry/captures/ (4.0.0 moved them to local/); lux
