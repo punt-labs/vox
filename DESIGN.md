@@ -4408,6 +4408,17 @@ spoken formats (`docs/spoken-programs-design.md`) was under review.
   the album being made is not stopped.
 - **DES-076 ruling 8, in part.** "Narration is one speech request per chapter"
   holds for a chapter one narrator reads.
+- **DES-076 ruling 10.** "A listening session gates the spoken formats" is
+  withdrawn: no listening session gates the build.
+- **DES-051, in part.** One `mic:music` tool that takes `subcommand=...` is
+  replaced by one tool per kind and verb, `<kind>_<verb>` (`music_create`,
+  `book_play`, and so on), with a matching slash command. `mic:rec` is
+  unchanged.
+- **The credit-budgeting deferral and the credit guard.** The concept's
+  "length and credit budgeting deferred" (carried in DES-076) and DES-045's
+  rejection of a credit guard for music re-pooling are settled for every kind
+  by ruling 8: no estimate, no confirmation, no guard. Each part still reports
+  the credits it used.
 
 ### Rejected alternatives
 
