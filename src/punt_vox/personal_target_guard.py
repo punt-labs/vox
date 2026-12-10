@@ -170,11 +170,12 @@ class PersonalTargetGuard:
         """Return whether the index holds *rel* or anything below it."""
         own = self._own(rel)
         if self._ignores_case():
+            index = self._folded_index()
+            if not rel.parts:
+                # Index paths carry no ``./`` prefix: the root holds them all.
+                return bool(index)
             key = self._folded(own)
-            return any(
-                entry == key or entry.startswith(f"{key}/")
-                for entry in self._folded_index()
-            )
+            return any(entry == key or entry.startswith(f"{key}/") for entry in index)
         return bool(self._git.output(*_LS_FILES, "--", own).strip())
 
     def _ignores_case(self) -> bool:
