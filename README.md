@@ -48,6 +48,8 @@ curl -fsSL https://raw.githubusercontent.com/punt-labs/vox/b737c24/install.sh | 
 
 `VOX_NO_PLUGIN` skips the plugin only when set to exactly `1`; any other value is ignored. The installer also skips the plugin when `claude` or `git` is not installed.
 
+Set `VOX_NO_SYSTEM_DEPS=1` to stop the installer from installing system packages (it installs mpv that way) and from running `sudo` for the root-owned `__pycache__` cleanup. A missing mpv is then reported, not installed. The installer does the same on Linux when `sudo` is not available and you are not root. The variable covers system packages only: `vox daemon install` still runs and may prompt for `sudo`. It applies to the installer revision that contains it; the pinned `install.sh` URLs above fetch an earlier revision, which ignores it.
+
 <details>
 <summary>Manual install (if you already have uv)</summary>
 
