@@ -157,7 +157,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `disable`, `mcp` and `desktop`, and the MCP `enablement` tool, which the
   broad `mcp__plugin_vox_mic__*` allow rule had covered without asking.
   `vox cache` and `vox daemon` no longer ask. `vox disable` removes the same
-  rules. (PL-2040, PL-2085)
+  rules. A settings file written by an earlier vox keeps its old
+  `Bash(vox daemon:*)`, `Bash(vox cache:*)` and `Bash(vox -*)` ask rules;
+  delete them by hand. (PL-2040, PL-2085)
 
 - A test now proves that `vox disable --purge --scope local` refuses, and
   deletes nothing, when `.punt-labs` is a symlink to committed files. (PL-1860)
