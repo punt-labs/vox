@@ -119,6 +119,30 @@ class TestFailedPart:
         assert request.store.ready_parts() == ()
 
 
+class TestUnmadePart:
+    async def test_exhausted_retries_report_why_the_part_was_left(
+        self, tmp_path: Path
+    ) -> None:
+        request = album_request(tmp_path)
+        attempts = PartAttempts(
+            ScriptedProducer(always_transient(1)),
+            FakeSleeper(),
+            request.store,
+            SafeText.scrub,
+        )
+        assert await attempts.make(request.spec_for(1)) == "429 Too Many Requests"
+
+    async def test_a_settled_part_reports_nothing(self, tmp_path: Path) -> None:
+        request = album_request(tmp_path)
+        attempts = PartAttempts(
+            ScriptedProducer(lambda _i, _c: None),
+            FakeSleeper(),
+            request.store,
+            SafeText.scrub,
+        )
+        assert await attempts.make(request.spec_for(1)) is None
+
+
 class TestUnrecordedPart:
     async def test_the_write_error_shown_to_clients_names_no_host_path(
         self, tmp_path: Path

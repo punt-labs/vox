@@ -8,6 +8,7 @@ from threading import Event
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.voxd.programs.types import AlbumListRow, ListRead
+from punt_vox.voxd.programs.unreadable_log import UnreadableLog
 
 if TYPE_CHECKING:
     from punt_vox.voxd.programs.catalog import Album
@@ -22,13 +23,15 @@ logger = logging.getLogger(__name__)
 class AlbumListReader:
     """Give catalog listings one worker and stop cancelled scans between albums."""
 
-    __slots__ = ("_slot",)
+    __slots__ = ("_slot", "_unreadable_log")
     _slot: asyncio.Lock
+    _unreadable_log: UnreadableLog
 
     def __new__(cls) -> Self:
         """Create a reader shared by requests to one daemon."""
         self = super().__new__(cls)
         self._slot = asyncio.Lock()
+        self._unreadable_log = UnreadableLog()
         return self
 
     async def read(self, service: ProgramService) -> list[AlbumListRow]:
@@ -49,7 +52,7 @@ class AlbumListReader:
             stopped.set()
             work.add_done_callback(self._report_abandoned_failure)
             raise
-        return self._current_rows(service, reads)
+        return self._current_rows(service, reads, self._unreadable_log)
 
     def _release_slot(self, _: asyncio.Future[list[ListRead]]) -> None:
         self._slot.release()
@@ -103,12 +106,14 @@ class AlbumListReader:
             unrecorded=[],
             error=None,
             making=False,
+            unmade=0,
+            last_unmade=None,
             created=manifest.created.isoformat(),
         )
 
-    @staticmethod
+    @classmethod
     def _current_rows(
-        service: ProgramService, reads: list[ListRead]
+        cls, service: ProgramService, reads: list[ListRead], seen: UnreadableLog
     ) -> list[AlbumListRow]:
         """Skip removed or replaced albums and report faults for current entries.
 
@@ -120,18 +125,26 @@ class AlbumListReader:
             if service.catalog.by_id(album.id) is not album:
                 continue
             if isinstance(row, str):
-                logger.error(
-                    "unreadable album %s at %s: %s",
-                    album.id.value,
-                    album.locator,
-                    row,
-                )
-                row = AlbumListReader._unreadable(album, row)
+                seen.report(album.id.value, album.locator, row)
+                row = cls._unreadable(album, row)
+            else:
+                seen.clear(album.locator)
+                cls._count_unmade(service, album, row)
             lost = service.unrecorded(album.locator)
             row["unrecorded"] = [track.describe() for track in lost]
-            row["making"] = service.is_making(album.locator)
             rows.append(row)
         return rows
+
+    @staticmethod
+    def _count_unmade(service: ProgramService, album: Album, row: AlbumListRow) -> None:
+        """Fill the creation fields from the daemon's memory of the album."""
+        held = service.held(album.locator)
+        lost = len(service.unrecorded(album.locator))
+        pool = album.manifest.format.pool_size
+        row["making"] = held > 0
+        row["unmade"] = max(0, pool - row["total"] - held - lost)
+        why = service.unmade(album.locator)
+        row["last_unmade"] = why[max(why)] if why and row["unmade"] else None
 
     @staticmethod
     def _unreadable(album: Album, error: str) -> AlbumListRow:
@@ -154,5 +167,7 @@ class AlbumListReader:
             unrecorded=[],
             error=error,
             making=False,
+            unmade=0,
+            last_unmade=None,
             created=manifest.created.isoformat(),
         )

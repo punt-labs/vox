@@ -54,28 +54,17 @@ class AlbumRequest:
         creation holds is skipped: its file may be half written.
         """
         return tuple(
-            self._entry(i, PartStatus.READY)
+            self._ready_entry(i)
             for i in self.missing(reserved)
             if self.store.write_target(i).is_file()
         )
 
-    def abandoned(
-        self, reason: str, reserved: AbstractSet[int]
-    ) -> tuple[PartEntry, ...]:
-        """Return a failed entry carrying ``reason`` for each track still unmade."""
-        return tuple(
-            self._entry(i, PartStatus.FAILED, reason) for i in self.missing(reserved)
-        )
-
-    def _entry(
-        self, index: int, status: PartStatus, reason: str | None = None
-    ) -> PartEntry:
-        """Return the manifest entry for track ``index`` with its prompt."""
+    def _ready_entry(self, index: int) -> PartEntry:
+        """Return the ready manifest entry for track ``index`` with its prompt."""
         return PartEntry(
             index,
             self.store.write_target(index).name,
-            status,
-            reason=reason,
+            PartStatus.READY,
             prompt=self.prompts.prompt_for(index - 1),
         )
 

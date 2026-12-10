@@ -80,6 +80,8 @@ class SavedAlbums:
                 "last_failure": album.last_failure,
                 "unrecorded": list(album.unrecorded),
                 "error": album.error,
+                "unmade": album.unmade,
+                "last_unmade": album.last_unmade,
             }
             for album in self._summaries
         ]

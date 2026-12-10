@@ -12,6 +12,7 @@ from punt_vox.voxd.daemon_settings import DaemonSettings
 from punt_vox.voxd.programs.change_signal import ChangeSignal
 from punt_vox.voxd.programs.creation import Creations
 from punt_vox.voxd.programs.creation.creation_run import CreationRun
+from punt_vox.voxd.programs.creation.part_attempts import PartAttempts
 from punt_vox.voxd.programs.filesystem_store import (
     FilesystemPartStore,
     FilesystemProgramStore,
@@ -36,7 +37,7 @@ if TYPE_CHECKING:
     import pytest
 
     from punt_vox.voxd.programs.creation import AlbumRequest
-    from punt_vox.voxd.programs.producer import Producer
+    from punt_vox.voxd.programs.producer import PartSpec, Producer
 
 _LOCATOR = "techno-ambient-a3f1c9"
 
@@ -295,9 +296,34 @@ class TestRestart:
 
 
 class TestUnhandledError:
-    """A creation that dies on a bug leaves each unmade track visibly failed."""
+    """A bug fails only the track that raised it; the rest stay unmade."""
 
-    async def test_every_unmade_track_is_recorded_failed(self, tmp_path: Path) -> None:
+    async def test_only_the_raising_track_is_recorded_failed(
+        self, tmp_path: Path
+    ) -> None:
+        creations = _creations(ScriptedProducer(lambda _track, _call: None))
+        request = album_request(tmp_path)
+        real = PartAttempts.make
+
+        async def make(self: PartAttempts, spec: PartSpec) -> str | None:
+            if spec.index == 4:
+                raise RuntimeError("boom")
+            return await real(self, spec)
+
+        with patch.object(PartAttempts, "make", make):
+            _start(creations, _LOCATOR, request)
+            await creations.join()
+        failed = {
+            e.index: e.reason for e in request.store.manifest().parts if not e.is_ready
+        }
+        assert (failed, len(request.store.ready_parts())) == (
+            {4: "RuntimeError: boom"},
+            11,
+        )
+
+    async def test_a_creation_that_dies_leaves_tracks_unmade_not_failed(
+        self, tmp_path: Path
+    ) -> None:
         creations = _creations(ScriptedProducer(lambda _track, _call: None))
         request = album_request(tmp_path)
         with patch.object(
@@ -305,11 +331,31 @@ class TestUnhandledError:
         ):
             _start(creations, _LOCATOR, request)
             await creations.join()
-        reasons = {e.reason for e in request.store.manifest().parts}
-        assert (len(request.store.manifest().parts), reasons) == (
-            12,
-            {"RuntimeError: boom"},
+        assert (request.store.manifest().parts, creations.locators()) == (
+            (),
+            frozenset(),
         )
+
+
+class TestUnmade:
+    """Tracks left after an outage are counted, with the last reason."""
+
+    async def test_an_outage_leaves_the_track_counted_with_its_reason(
+        self, tmp_path: Path
+    ) -> None:
+        creations = _creations(ScriptedProducer(always_transient(4)))
+        _start(creations, _LOCATOR, album_request(tmp_path))
+        await creations.join()
+        assert creations.unmade(_LOCATOR) == {4: "429 Too Many Requests"}
+
+    async def test_a_later_start_clears_the_count(self, tmp_path: Path) -> None:
+        creations = _creations(ScriptedProducer(always_transient(4)))
+        request = album_request(tmp_path)
+        _start(creations, _LOCATOR, request)
+        await creations.join()
+        _start(creations, _LOCATOR, request)
+        assert creations.unmade(_LOCATOR) == {}
+        await creations.join()
 
 
 class TestLedgerLifetime:

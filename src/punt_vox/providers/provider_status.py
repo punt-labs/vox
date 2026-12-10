@@ -7,9 +7,10 @@ from typing import Final, Self
 __all__ = ["ProviderStatusError"]
 
 # The answers no retry of the same request can change: a bad request, a rejected
-# key, an unpaid plan (402), a forbidden, missing or gone resource, a conflict, a
-# body too large or one the server cannot process.
-_PERMANENT_STATUS: Final = frozenset({400, 401, 402, 403, 404, 409, 410, 413, 422})
+# key, a forbidden, missing or gone resource, a body too large or one the server
+# cannot process. 402 is not here: an exhausted plan clears when the account is
+# topped up, so a retry later can succeed.
+_PERMANENT_STATUS: Final = frozenset({400, 401, 403, 404, 410, 413, 422})
 
 
 class ProviderStatusError(Exception):

@@ -122,11 +122,12 @@ written from different prompts, so an invented title replays stale music.
 - `mic:music subcommand="pause"` — suspend the playing album in place.
 - `mic:music subcommand="resume"` — resume the suspended album in place.
 - `mic:music subcommand="list"` — list saved albums with finished and total
-  tracks, and failed tracks with the last failure reason.
+  tracks, failed tracks with the last failure reason, and tracks an outage or
+  a stopped daemon left unmade (run `music on` again to make them).
 - `mic:music subcommand="status"` — what is playing: the daemon's `program`
   block, a coarse `music_mode`, and a `message`: a headline line, then one
-  indented line for each album being made, each album with failed or unrecorded
-  tracks (with the last failure reason), and each album whose manifest cannot be
+  indented line for each album being made, each album with failed, unmade or
+  unrecorded tracks (with the last reason), and each album whose manifest cannot be
   read. A daemon fault returns an `{"error": ...}` envelope instead.
 
 Guidance:
@@ -195,4 +196,4 @@ When a Stop hook blocks with a `♪` phrase, write 1–2 sentences summarizing
 what you just completed, then call `mic:unmute` with `ephemeral=true` (or, with
 no plugin, `vox say`). Mood tags are already resolved in config — do not pass
 `vibe_tags`. Emit no other output; the audio panel confirms.
-<!-- vox-guide-source-sha256: dc4414cdedc94ced9a0548db1e139bd73d704b85eb95520f9051e41e89c6370c -->
+<!-- vox-guide-source-sha256: a33f1144c4a8d6f9a50ada888378aab0d1f6657605a380c697ed0661288a95db -->

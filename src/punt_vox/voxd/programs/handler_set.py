@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
+from punt_vox.voxd.programs.album_list_reader import AlbumListReader
 from punt_vox.voxd.programs.library_handlers import (
     MusicManifestHandler,
     MusicNewHandler,
@@ -41,13 +42,14 @@ class ProgramHandlerSet:
         """Return every handler keyed by the wire type it answers."""
         service = self.service
         library = self.library
+        reader = AlbumListReader()  # one scan at a time, whoever asks
         return {
             "program_on": OnHandler(service),
             "program_stop": StopHandler(service),
             **TransportHandler.handlers(service),
             "program_select": SelectHandler(service),
-            "program_list": ListHandler(service),
-            "program_status": StatusHandler(service),
+            "program_list": ListHandler(service, reader),
+            "program_status": StatusHandler(service, reader),
             "music_new": MusicNewHandler(library),
             "music_manifest": MusicManifestHandler(library),
             "music_remove": MusicRemoveHandler(

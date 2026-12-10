@@ -127,6 +127,25 @@ class TestMusicProducer:
         with pytest.raises(ProducerTransientError):
             await producer.produce(_spec(), tmp_path / "1.mp3")
 
+    async def test_payment_required_is_transient_and_names_the_plan(
+        self, tmp_path: Path
+    ) -> None:
+        producer = _producer(ProviderStatusError("elevenlabs", 402, "quota"))
+        with pytest.raises(ProducerTransientError, match="plan or credits"):
+            await producer.produce(_spec(), tmp_path / "1.mp3")
+
+    async def test_a_part_whose_tags_cannot_be_written_leaves_no_audio(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def refuse(_self: PartTags, _path: Path) -> None:
+            raise OSError(28, "No space left on device")
+
+        monkeypatch.setattr(PartTags, "write_to", refuse)
+        target = tmp_path / "001.mp3"
+        with pytest.raises(OSError, match="No space"):
+            await _producer().produce(_spec(), target)
+        assert not target.exists()
+
     async def test_unknown_status_is_transient(self, tmp_path: Path) -> None:
         producer = _producer(ProviderStatusError("elevenlabs", None, None))
         with pytest.raises(ProducerTransientError):

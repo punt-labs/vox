@@ -646,6 +646,7 @@ adapters = [
     "punt_vox.voxd.programs.album_export_reader",
     "punt_vox.voxd.programs.album_list_reader",
     "punt_vox.voxd.programs.creation_notes",
+    "punt_vox.voxd.programs.unreadable_log",
     "punt_vox.voxd.programs.list_handler",
     "punt_vox.voxd.programs.status_handler",
     "punt_vox.voxd.programs.types",

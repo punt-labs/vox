@@ -12,12 +12,12 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.voxd.programs.album_list_reader import AlbumListReader
 from punt_vox.voxd.programs.creation_notes import CreationNotes
 
 if TYPE_CHECKING:
     from starlette.websockets import WebSocket
 
+    from punt_vox.voxd.programs.album_list_reader import AlbumListReader
     from punt_vox.voxd.programs.service import ProgramService
 
 __all__ = ["StatusHandler"]
@@ -31,17 +31,19 @@ class StatusHandler:
     _reader: AlbumListReader
     _service: ProgramService
 
-    def __new__(cls, service: ProgramService) -> Self:
-        """Create a status handler."""
+    def __new__(cls, service: ProgramService, reader: AlbumListReader) -> Self:
+        """Create a status handler that lists albums through the shared ``reader``."""
         self = super().__new__(cls)
-        self._reader = AlbumListReader()
+        self._reader = reader
         self._service = service
         return self
 
     async def __call__(self, msg: dict[str, object], websocket: WebSocket) -> None:
         """Reply with the current Program status, read fresh."""
-        notes = CreationNotes.of(await self._reader.read(self._service))
-        status = replace(self._service.status(), creation=notes)
+        status = replace(
+            self._service.status(),
+            creation=await CreationNotes.read(self._reader, self._service),
+        )
         await websocket.send_json(
             {
                 "type": "program_status",

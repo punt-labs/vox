@@ -91,6 +91,8 @@ class TestSavedAlbumsToWire:
                 "last_failure": "bad_prompt",
                 "unrecorded": ["track 4 was made but not recorded: disk full"],
                 "error": None,
+                "unmade": 0,
+                "last_unmade": None,
             }
         ]
 
@@ -121,6 +123,22 @@ class TestFailedTracksInTheListing:
         assert SavedAlbums([album]).announced().splitlines()[1] == (
             "  klezmer--bright [a] — unreadable: ValueError: manifest is not valid JSON"
             " [music]"
+        )
+
+    def test_unmade_tracks_are_listed_with_how_to_retry(self) -> None:
+        album = ProgramSummary(
+            id="a",
+            style="klezmer",
+            vibe="bright",
+            format="music",
+            ready=11,
+            total=11,
+            unmade=1,
+            last_unmade="429 Too Many Requests",
+        )
+        assert SavedAlbums([album]).announced().splitlines()[1] == (
+            "  klezmer--bright [a] — 11/11 part(s), 1 not made"
+            " (429 Too Many Requests); run music on to retry [music]"
         )
 
     def test_a_line_without_failures_says_nothing_of_them(self) -> None:

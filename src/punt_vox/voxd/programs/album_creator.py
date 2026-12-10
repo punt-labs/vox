@@ -110,6 +110,14 @@ class AlbumCreator:
         """Return the albums a creation is writing into right now."""
         return self._creations.locators()
 
+    def held(self, locator: str) -> int:
+        """Return how many of the album's tracks creations are making now."""
+        return self._creations.held(locator)
+
+    def unmade(self, locator: str) -> dict[int, str]:
+        """Return the tracks an outage left unmade, with the last reason each."""
+        return self._creations.unmade(locator)
+
     def unrecorded(self, locator: str) -> tuple[UnrecordedTrack, ...]:
         """Return the album's tracks whose outcome could not be written."""
         return self._creations.unrecorded(locator)

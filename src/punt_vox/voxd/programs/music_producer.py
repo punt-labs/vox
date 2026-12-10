@@ -31,6 +31,8 @@ if TYPE_CHECKING:
 
 __all__ = ["LengthPolicy", "MusicProducer"]
 
+# HTTP 402: the account has no credits left, which a top-up fixes.
+_PAYMENT_REQUIRED: Final = 402
 _PLAYLIST_MIN_MS: Final = 90_000
 _PLAYLIST_MAX_MS: Final = 210_000
 
@@ -120,22 +122,49 @@ class MusicProducer:
                 timeout.
             OSError: If the audio metadata cannot be written.
         """
-        duration_ms = self._length.sample()
         try:
-            await self._provider.generate_track(spec.prompt, duration_ms, target)
+            await self._generate(self._provider, spec, target, self._length.sample())
         except _GENERATION_ERRORS as exc:
             raise self._classify(exc) from exc
-        spec.tags.write_to(target)
         return Part(target.name, spec.index)
+
+    @staticmethod
+    async def _generate(
+        provider: MusicProvider, spec: PartSpec, target: Path, duration_ms: int
+    ) -> None:
+        """Make the track under a temporary name, tag it, then give it its own.
+
+        Tags are written before the file takes its final name, so an audio file
+        named NNN.mp3 is always whole: a daemon that dies mid-write leaves only
+        the temporary file, which nothing treats as a track.
+        """
+        partial = target.with_name(f".{target.name}.part")
+        try:
+            await provider.generate_track(spec.prompt, duration_ms, partial)
+            spec.tags.write_to(partial)
+            partial.replace(target)
+        except BaseException:
+            partial.unlink(missing_ok=True)
+            raise
 
     @classmethod
     def _classify(
         cls, exc: Exception
     ) -> ProducerBadInputError | ProducerTransientError:
         """Route a generation failure to the Producer error the attempts expect."""
+        if cls._is_out_of_credits(exc):
+            return ProducerTransientError(f"plan or credits exhausted: {exc}")
         if cls._is_permanent(exc):
             return ProducerBadInputError(str(exc))
         return ProducerTransientError(str(exc))
+
+    @staticmethod
+    def _is_out_of_credits(exc: Exception) -> bool:
+        """Return whether the provider refused for want of credits (HTTP 402)."""
+        return (
+            isinstance(exc, ProviderStatusError)
+            and exc.status_code == _PAYMENT_REQUIRED
+        )
 
     @staticmethod
     def _is_permanent(exc: Exception) -> bool:

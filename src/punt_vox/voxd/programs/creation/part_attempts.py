@@ -77,13 +77,17 @@ class PartAttempts:
         self._scrub = scrub
         return self
 
-    async def make(self, spec: PartSpec) -> None:
-        """Make the part ``spec`` describes and record it finished or failed."""
+    async def make(self, spec: PartSpec) -> str | None:
+        """Make the part ``spec`` describes and record it finished or failed.
+
+        Returns ``None`` when the part is settled. Returns the last transient
+        reason when every attempt failed and the part was left unmade.
+        """
         wait = _FIRST_WAIT_SECONDS
         for attempt in range(1, ATTEMPTS + 1):
             retry_reason = await self._attempt(spec)
             if retry_reason is None:
-                return
+                return None
             logger.warning(
                 "music: part %d attempt %d of %d failed: %s",
                 spec.index,
@@ -98,9 +102,10 @@ class PartAttempts:
                     ATTEMPTS,
                     retry_reason,
                 )
-                return
+                return retry_reason
             await self._sleeper.sleep(wait)
             wait *= 2
+        return None
 
     # None is the "settled" contract: no further attempt is wanted.
     async def _attempt(self, spec: PartSpec) -> str | None:
@@ -125,6 +130,14 @@ class PartAttempts:
         else:
             self._finished(spec, target.name)
         return None
+
+    def give_up(self, spec: PartSpec, exc: Exception) -> None:
+        """Record ``spec`` failed with ``exc``'s type and message: a bug raised it.
+
+        Raises:
+            UnrecordedTrackError: If the failure cannot be written either.
+        """
+        self._failed(spec, self._scrub(f"{type(exc).__name__}: {exc}"))
 
     def _finished(self, spec: PartSpec, file: str) -> None:
         """Write the finished part, with its prompt, to the manifest."""

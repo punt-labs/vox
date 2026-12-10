@@ -21,14 +21,16 @@ class AlbumLedger:
     the first is underway, and the second already spent its credits.
     """
 
-    __slots__ = ("_held", "_unrecorded")
+    __slots__ = ("_held", "_unmade", "_unrecorded")
     _held: set[int]
+    _unmade: dict[int, str]  # index -> why an outage left the track unmade
     _unrecorded: dict[int, UnrecordedTrack]
 
     def __new__(cls) -> Self:
         """Create an empty ledger."""
         self = super().__new__(cls)
         self._held = set()
+        self._unmade = {}
         self._unrecorded = {}
         return self
 
@@ -40,15 +42,33 @@ class AlbumLedger:
     @property
     def is_empty(self) -> bool:
         """Return whether the ledger holds nothing worth keeping."""
-        return not self._held and not self._unrecorded
+        return not any((self._held, self._unrecorded, self._unmade))
 
     def taken(self) -> frozenset[int]:
         """Return the indices a new creation must leave alone."""
         return frozenset(self._held | self._unrecorded.keys())
 
+    def held_count(self) -> int:
+        """Return how many tracks running creations hold."""
+        return len(self._held)
+
     def hold(self, indices: Iterable[int]) -> None:
         """Hold ``indices`` for a creation that is about to make them."""
-        self._held.update(indices)
+        held = tuple(indices)
+        for index in held:
+            self._unmade.pop(index, None)
+        self._held.update(held)
+
+    def leave_unmade(self, index: int, reason: str) -> None:
+        """Remember that an outage left ``index`` unmade, for ``reason``.
+
+        Not a hold: a later creation makes the track again.
+        """
+        self._unmade[index] = reason
+
+    def unmade(self) -> dict[int, str]:
+        """Return the tracks an outage left unmade, with the last reason each."""
+        return dict(self._unmade)
 
     def release(self, index: int) -> None:
         """Release ``index``: its track ended, however it ended."""

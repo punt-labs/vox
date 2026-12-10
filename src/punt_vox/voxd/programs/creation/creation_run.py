@@ -66,6 +66,27 @@ class CreationRun:
                 group.create_task(self._make_one(spec, on_track_ended))
         logger.info("music: creation for %s ended", self._locator)
 
+    async def _settle(self, spec: PartSpec) -> None:
+        """Make one track; a bug that raises fails this track alone.
+
+        Raises:
+            UnrecordedTrackError: If the track's outcome could not be written.
+        """
+        try:
+            unmade = await self._attempts.make(spec)
+        except UnrecordedTrackError:
+            raise
+        except Exception as exc:
+            logger.exception("music: track %d of %s failed", spec.index, self._locator)
+            self._attempts.give_up(spec, exc)
+            return
+        self._leave(spec.index, unmade)
+
+    def _leave(self, index: int, reason: str | None) -> None:
+        """Remember why an outage left track ``index`` unmade; ``None`` means it was."""
+        if reason is not None:
+            self._ledger.leave_unmade(index, reason)
+
     async def _make_one(
         self, spec: PartSpec, on_track_ended: Callable[[], None]
     ) -> None:
@@ -74,13 +95,14 @@ class CreationRun:
         The release wraps the gate too: a track still waiting for its turn when
         the daemon stops must not leave its index held, or the album would stay
         "being made" with nothing making it. A track whose outcome could not be
-        written is this track's loss alone -- the sibling tracks carry on. Any
-        other error is a bug: it ends the creation, and ``Creations`` records
-        each track still unmade as failed with the error's text.
+        written is this track's loss alone -- the sibling tracks carry on. A
+        track that raises is a bug: it alone is recorded failed with the
+        error's text. A track left unmade by an outage is remembered with the
+        reason, so a later creation makes it again.
         """
         try:
             async with self._gate:
-                await self._attempts.make(spec)
+                await self._settle(spec)
         except UnrecordedTrackError as exc:
             logger.error("music: %s of %s", exc.track.describe(), self._locator)
             self._ledger.lose(exc.track)

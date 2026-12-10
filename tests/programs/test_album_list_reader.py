@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import threading
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
@@ -13,7 +14,7 @@ from punt_vox.voxd.programs.album_list_reader import AlbumListReader
 from punt_vox.voxd.programs.catalog import Album
 
 from .conftest import make_creations, make_service, seed_album
-from .creation_fakes import ScriptedProducer, faulty_record_request
+from .creation_fakes import ScriptedProducer, always_transient, faulty_record_request
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -148,3 +149,28 @@ async def test_an_unreadable_manifest_still_lists_its_unrecorded_tracks(
     assert [line.split(":")[0] for line in row["unrecorded"]] == [
         "track 3 was made but not recorded"
     ]
+
+
+async def test_an_outage_is_counted_as_unmade_in_the_row(tmp_path: Path) -> None:
+    creations = make_creations(ScriptedProducer(always_transient(4)))
+    request = faulty_record_request(tmp_path)
+    service = make_service(tmp_path, creations)
+    (manifest,) = tmp_path.glob("*/manifest.json")
+    creations.start(manifest.parent.name, request, creations.parts_at_once())
+    await creations.join()
+    (row,) = await AlbumListReader().read(service)
+    assert (row["unmade"], row["last_unmade"]) == (1, "429 Too Many Requests")
+
+
+async def test_an_unreadable_album_is_logged_once_not_on_every_list(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    root = tmp_path / "programs"
+    locator = seed_album(root, 1)
+    service = make_service(root)
+    (root / locator / "manifest.json").write_text("{not json")
+    reader = AlbumListReader()
+    with caplog.at_level(logging.ERROR):
+        await reader.read(service)
+        await reader.read(service)
+    assert len([r for r in caplog.records if "unreadable album" in r.getMessage()]) == 1
