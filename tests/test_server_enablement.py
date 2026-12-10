@@ -92,6 +92,20 @@ def test_a_bootstrap_replacement_reaches_the_reply(tmp_path: Path) -> None:
     )
 
 
+def test_a_refresh_removal_reaches_the_reply(tmp_path: Path) -> None:
+    tool = _tool(tmp_path)
+    tool.dispatch("enable", scope="project")
+    subtree = tmp_path / ".punt-labs" / "vox"
+    (subtree / "old.md").write_text("retired\n", encoding="utf-8")
+    (subtree / ".vendored-manifest").write_text(
+        ".vendored-manifest\nCLAUDE.md\nold.md\n", encoding="utf-8"
+    )
+
+    reply = json.loads(tool.dispatch("enable", scope="project", refresh=True))
+
+    assert reply["warning"] == f"removed {subtree / 'old.md'}, no longer shipped"
+
+
 def test_a_collision_is_the_replys_error(tmp_path: Path) -> None:
     subtree = tmp_path / ".punt-labs" / "vox"
     subtree.mkdir(parents=True)

@@ -31,18 +31,20 @@ logger = logging.getLogger(__name__)
 class VendoredDeposit:
     """One planned deposit: the guide, what to prune, and the inventory to write.
 
-    ``listing`` is the inventory the deposit leaves; ``relist`` says whether it
-    must be written, so a plain ``enable`` with nothing to add leaves the file
-    untouched. ``notices`` are the warnings to give before anything changes.
+    ``previous`` is the inventory on disk (the shipped one when there is
+    none, ``bootstrap``); ``listing`` is the one the deposit leaves. A plain
+    ``enable`` with nothing to add leaves the file untouched. ``notices`` are
+    the warnings to give before anything changes.
     """
 
     guide: DepositedGuide
     inventory: ToolOwnedFile
+    previous: VendoredInventory
     listing: VendoredInventory
-    relist: bool
     prune: tuple[ToolOwnedFile, ...]
     notices: tuple[str, ...]
     refresh: bool
+    bootstrap: bool
 
     @property
     def paths(self) -> tuple[Path, ...]:
@@ -56,19 +58,33 @@ class VendoredDeposit:
     def apply(self) -> None:
         """Write the guide, remove what is no longer shipped, then the inventory.
 
-        The inventory is written last, so a removal that fails leaves the old
-        one, still listing the file, and the next refresh removes it. Rewriting
+        The inventory on disk always covers every file vox has written: before
+        the guide is written it lists the old names and the new ones, and only
+        after every removal does it shrink to the final listing. A failure at
+        any step therefore leaves an inventory the next ``enable`` accepts, and
+        a removal that failed is still listed for the next refresh. Rewriting
         identical bytes is skipped (TED-12), so a second ``enable`` changes
         nothing.
         """
         for notice in self.notices:
-            logger.warning("%s", notice)
-            SeedNotices.report(notice)
+            self._report(notice)
+        self._publish(self.listing.union(self.previous))
         self.guide.deposit(refresh=self.refresh)
         for owned in self.prune:
             owned.remove()
-        if self.relist:
-            self.inventory.write(self.listing.text())
+            self._report(f"removed {owned.path}, no longer shipped")
+        self._publish(self.listing)
+
+    def _publish(self, listing: VendoredInventory) -> None:
+        """Write *listing* unless a plain ``enable`` has nothing to change."""
+        if self.bootstrap or self.refresh or listing != self.previous:
+            self.inventory.write(listing.text())
+
+    @staticmethod
+    def _report(notice: str) -> None:
+        """Give *notice* to the log and to the caller's reply."""
+        logger.warning("%s", notice)
+        SeedNotices.report(notice)
 
 
 @final
@@ -112,15 +128,17 @@ class VendoredSubtree:
         bootstrap = not self._inventory.is_present()
         previous = shipped if bootstrap else self._previous()
         self._refuse_collision(previous, shipped)
-        listing = self._listing(previous, shipped, refresh=refresh)
+        dropped = self._dropped(previous, shipped) if refresh else ()
+        notices = self._notices(refresh=refresh) if bootstrap else ()
         return VendoredDeposit(
             guide=self._guide,
             inventory=self._inventory,
-            listing=listing,
-            relist=bootstrap or refresh or listing != previous,
-            prune=self._prunable(previous, shipped) if refresh else (),
-            notices=self._notices(refresh=refresh) if bootstrap else (),
+            previous=previous,
+            listing=self._listing(previous, shipped, refresh=refresh),
+            prune=tuple(owned for owned in dropped if owned.path.is_file()),
+            notices=notices + self._left_alone(dropped),
             refresh=refresh,
+            bootstrap=bootstrap,
         )
 
     def _listing(
@@ -134,13 +152,15 @@ class VendoredSubtree:
 
         A plain ``enable`` keeps what the previous inventory listed, a retired
         name included so the next refresh still removes it, and adds the guide
-        when it writes one the previous inventory did not list.
+        when it writes one the previous inventory did not list. The inventory
+        always lists itself.
         """
         if refresh:
             return shipped
+        listing = previous.with_name(VendoredInventory.FILE_NAME)
         if self._guide.is_present():
-            return previous
-        return previous.with_name(VendoredInventory.GUIDE_NAME)
+            return listing
+        return listing.with_name(VendoredInventory.GUIDE_NAME)
 
     def _notices(self, *, refresh: bool) -> tuple[str, ...]:
         """Return the warning naming a differing guide on the first deposit."""
@@ -157,9 +177,18 @@ class VendoredSubtree:
         )
 
     def _previous(self) -> VendoredInventory:
-        """Return the inventory a previous ``enable`` left."""
+        """Return the inventory a previous ``enable`` left.
+
+        Raises:
+            ValueError: The inventory is not UTF-8, or lists a name it may not.
+        """
         path = self._inventory.path
-        return VendoredInventory.parse(path.read_text(encoding="utf-8"), str(path))
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError as exc:
+            msg = f"{path} is not valid UTF-8; move it aside and run enable again"
+            raise ValueError(msg) from exc
+        return VendoredInventory.parse(text, str(path))
 
     def _refuse_collision(
         self, previous: VendoredInventory, shipped: VendoredInventory
@@ -197,16 +226,18 @@ class VendoredSubtree:
             )
             raise ValueError(msg)
 
-    def _prunable(
+    def _dropped(
         self, previous: VendoredInventory, shipped: VendoredInventory
     ) -> tuple[ToolOwnedFile, ...]:
-        """Return the regular files *previous* lists and *shipped* does not.
+        """Return what *previous* lists and *shipped* does not, that is not shipped.
 
-        A link at a prune path is never vox's own deposit, and on a
+        A link at such a path is never vox's own deposit, and on a
         case-insensitive disk it may stand for a file vox must keep, so the
-        refresh stops rather than remove it. A directory is not a vendored
-        file and is left alone. A name that is the same file as one vox ships
-        -- ``claude.md`` on a disk that ignores case -- is kept.
+        refresh stops rather than remove it. A name that is the same file as a
+        shipped one under the same name as the disk sees it -- ``claude.md``
+        beside ``CLAUDE.md`` on a disk that ignores case -- is the shipped file
+        and is kept. A hard link under a different name is a separate retired
+        name and is dropped.
 
         Raises:
             ValueError: A name is a symlink, or one sits between the repo
@@ -219,7 +250,7 @@ class VendoredSubtree:
         return tuple(
             candidate
             for candidate in owned
-            if self._is_separate_file(candidate.path, kept)
+            if not any(self._is_alias(candidate.path, other) for other in kept)
         )
 
     def _existing(self, inventory: VendoredInventory) -> tuple[Path, ...]:
@@ -228,6 +259,19 @@ class VendoredSubtree:
         return tuple(path for path in paths if path.is_file())
 
     @staticmethod
-    def _is_separate_file(path: Path, kept: tuple[Path, ...]) -> bool:
-        """Return whether *path* is a regular file and none of *kept*."""
-        return path.is_file() and not any(path.samefile(other) for other in kept)
+    def _is_alias(path: Path, shipped: Path) -> bool:
+        """Return whether *path* is *shipped* under a spelling the disk equates."""
+        return (
+            path.exists()
+            and VendoredInventory.same_name(path.name, shipped.name)
+            and path.samefile(shipped)
+        )
+
+    @staticmethod
+    def _left_alone(dropped: tuple[ToolOwnedFile, ...]) -> tuple[str, ...]:
+        """Return a notice for each dropped name that is a directory."""
+        return tuple(
+            f"{owned.path} is a directory; left alone and dropped from the inventory"
+            for owned in dropped
+            if owned.path.is_dir()
+        )

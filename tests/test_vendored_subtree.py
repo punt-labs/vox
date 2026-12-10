@@ -240,3 +240,102 @@ def test_a_refresh_keeps_the_guide_and_inventory_modes(tmp_path: Path) -> None:
     assert guide.read_bytes() == _packaged(tmp_path)
     assert guide.stat().st_mode & 0o777 == 0o600
     assert inventory.stat().st_mode & 0o777 == 0o600
+
+
+def test_a_hard_link_to_the_guide_under_another_name_is_pruned(
+    tmp_path: Path,
+) -> None:
+    subtree, directory = _subtree(tmp_path)
+    subtree.plan(refresh=False).apply()
+    guide = directory / "CLAUDE.md"
+    retired = directory / "old.md"
+    retired.hardlink_to(guide)
+    (directory / _MANIFEST).write_text(f"{_SHIPPED}old.md\n", encoding="utf-8")
+
+    subtree.plan(refresh=True).apply()
+
+    assert not retired.exists()
+    assert guide.read_bytes() == _packaged(tmp_path)
+
+
+@pytest.mark.parametrize("refresh", [False, True])
+def test_the_inventory_always_lists_itself(tmp_path: Path, refresh: bool) -> None:
+    subtree, directory = _subtree(tmp_path)
+    subtree.plan(refresh=False).apply()
+    (directory / _MANIFEST).write_text("CLAUDE.md\n", encoding="utf-8")
+
+    subtree.plan(refresh=refresh).apply()
+
+    assert (directory / _MANIFEST).read_text(encoding="utf-8") == _SHIPPED
+
+
+def test_an_inventory_that_is_not_utf8_is_refused_naming_it(tmp_path: Path) -> None:
+    subtree, directory = _subtree(tmp_path)
+    inventory = directory / _MANIFEST
+    inventory.write_bytes(b"CLAUDE.md\n\xff\xfe\n")
+
+    with pytest.raises(ValueError, match="is not valid UTF-8") as raised:
+        subtree.plan(refresh=True)
+
+    assert str(inventory) in str(raised.value)
+    assert "move it aside and run enable again" in str(raised.value)
+
+
+def test_a_refresh_reports_each_file_it_removes(tmp_path: Path) -> None:
+    subtree, directory = _subtree(tmp_path)
+    subtree.plan(refresh=False).apply()
+    retired = directory / "old.md"
+    retired.write_text("retired\n", encoding="utf-8")
+    (directory / _MANIFEST).write_text(f"{_SHIPPED}old.md\n", encoding="utf-8")
+
+    with SeedNotices.collected() as notices:
+        subtree.plan(refresh=True).apply()
+
+    assert notices == [f"removed {retired}, no longer shipped"]
+
+
+def test_a_listed_directory_is_left_alone_and_reported(tmp_path: Path) -> None:
+    subtree, directory = _subtree(tmp_path)
+    subtree.plan(refresh=False).apply()
+    listed = directory / "notes"
+    listed.mkdir()
+    (listed / "keep.md").write_text("kept\n", encoding="utf-8")
+    (directory / _MANIFEST).write_text(f"{_SHIPPED}notes\n", encoding="utf-8")
+
+    with SeedNotices.collected() as notices:
+        subtree.plan(refresh=True).apply()
+
+    assert notices == [
+        f"{listed} is a directory; left alone and dropped from the inventory"
+    ]
+    assert (listed / "keep.md").read_text(encoding="utf-8") == "kept\n"
+    assert (directory / _MANIFEST).read_text(encoding="utf-8") == _SHIPPED
+
+
+def test_a_failure_after_the_guide_write_leaves_a_retry_that_succeeds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    subtree, directory = _subtree(tmp_path)
+    guide = directory / "CLAUDE.md"
+    retired = directory / "old.md"
+    retired.write_text("retired\n", encoding="utf-8")
+    # An inventory that does not list the guide, and no guide on disk: this
+    # refresh writes the guide before it prunes.
+    (directory / _MANIFEST).write_text(f"{_MANIFEST}\nold.md\n", encoding="utf-8")
+    unlink = Path.unlink
+
+    def refuse_retired(path: Path, *, missing_ok: bool = False) -> None:
+        if path == retired:
+            raise PermissionError(1, "Operation not permitted", str(path))
+        unlink(path, missing_ok=missing_ok)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "unlink", refuse_retired)
+        with pytest.raises(PermissionError):
+            subtree.plan(refresh=True).apply()
+
+    assert guide.is_file()
+    subtree.plan(refresh=True).apply()
+    assert not retired.exists()
+    assert guide.read_bytes() == _packaged(tmp_path)
+    assert (directory / _MANIFEST).read_text(encoding="utf-8") == _SHIPPED

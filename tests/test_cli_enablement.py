@@ -94,6 +94,24 @@ def test_plain_enable_warns_before_a_later_refresh_replaces_a_hand_written_guide
     assert guide.read_text(encoding="utf-8") != "# written by hand\n"
 
 
+def test_refresh_reports_a_removed_file_on_stderr(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _point_repo_at(monkeypatch, tmp_path)
+    runner = CliRunner()
+    runner.invoke(app, ["enable", "--scope", "project"])
+    subtree = tmp_path / ".punt-labs" / "vox"
+    (subtree / "old.md").write_text("retired\n", encoding="utf-8")
+    (subtree / ".vendored-manifest").write_text(
+        ".vendored-manifest\nCLAUDE.md\nold.md\n", encoding="utf-8"
+    )
+
+    result = runner.invoke(app, ["enable", "--scope", "project", "--refresh"])
+
+    assert result.exit_code == 0
+    assert ".punt-labs/vox/old.md, no longer shipped" in result.output
+
+
 def test_disable_removes_marker_leaves_dir(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
