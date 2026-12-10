@@ -35,10 +35,6 @@ if TYPE_CHECKING:
 
 __all__ = ["SettingsRegistration"]
 
-# Strip the broad flag rule on both enable and disable: it prompts even for
-# read-only invocations such as ``vox --version``.
-_LEGACY_RULES: dict[str, tuple[str, ...]] = {"ask": ("Bash(vox -*)",)}
-
 
 @final
 class SettingsRegistration:
@@ -134,12 +130,9 @@ class SettingsRegistration:
         ):
             document = self._load(directory)
             changed = False
-            for tier in dict.fromkeys((*self._rules, *_LEGACY_RULES)):
+            for tier, owned in self._rules.items():
                 current = document.rules(tier)
-                updated = self._without_entries(
-                    edit(current, self._rules.get(tier, ())),
-                    _LEGACY_RULES.get(tier, ()),
-                )
+                updated = edit(current, owned)
                 if updated != current:
                     document.set_rules(tier, updated)
                     changed = True
