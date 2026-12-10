@@ -526,7 +526,7 @@ def unmute(
             "voice": seg_spec.voice,
             "provider": seg_spec.provider,
             "cached": result.cached,
-            **result.dedup_fields(),
+            **result.outcome_fields(),
         }
         if result.warning is not None:
             entry["warning"] = result.warning

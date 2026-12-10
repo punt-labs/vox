@@ -374,6 +374,23 @@ class TestSayCommand:
         assert call_kwargs[0][0] == "hello"
 
     @patch(f"{_CLI}.VoxClientSync")
+    def test_say_reports_that_a_dropped_text_was_not_spoken(
+        self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
+    ) -> None:
+        from punt_vox.client import SynthesizeResult
+
+        monkeypatch.chdir(tmp_path)
+        mock_client_cls.return_value.synthesize.return_value = SynthesizeResult(
+            request_id="abc123", dropped="voice_call"
+        )
+
+        result = CliRunner().invoke(app, ["say", "hello"])
+
+        assert result.exit_code == 0, result.output
+        assert "not spoken: a voice call is live" in result.output
+        assert "hello" not in result.output
+
+    @patch(f"{_CLI}.VoxClientSync")
     def test_say_custom_voice(
         self,
         mock_client_cls: MagicMock,

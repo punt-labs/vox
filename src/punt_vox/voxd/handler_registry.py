@@ -72,7 +72,7 @@ class HandlerRegistry:
                 synthesis=self._synthesis, playback=self._playback, call_line=line
             ),
             **RecordingHandlers.build(
-                self._synthesis, self._playback, self._programs.library
+                self._synthesis, self._playback, self._programs.library, line
             ),
             "cache_status": CacheHandler.status(cache_status),
             "cache_clear": CacheHandler.clear(cache_clear),

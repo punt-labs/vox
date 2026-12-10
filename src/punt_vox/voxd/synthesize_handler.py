@@ -8,6 +8,7 @@ from contextlib import ExitStack
 from typing import TYPE_CHECKING, Self
 
 from punt_vox.voxd._parse import parse_optional_int
+from punt_vox.voxd.call_line import CallDroppedError, CallLine
 from punt_vox.voxd.dedup import OnceDedup
 from punt_vox.voxd.playback import PlaybackItem, PlaybackQueue
 from punt_vox.voxd.speech_reply import SpeechReply
@@ -21,7 +22,7 @@ from punt_vox.voxd.types import MessageHandler
 if TYPE_CHECKING:
     from starlette.websockets import WebSocket
 
-    from punt_vox.voxd.call_line import CallLine
+    from punt_vox.voxd.call_line import Admission
 
 __all__ = ["SynthesizeHandler"]
 
@@ -81,13 +82,16 @@ class SynthesizeHandler(MessageHandler):
             await SpeechReply(websocket, str(msg.get("id", ""))).error(exc)
             return
 
-        if self._call_line.declines("speech", f"id={req.request_id!r}"):
-            await req.reply({"type": "done"})
+        admission = self._call_line.admit()
+        if admission.declined("speech", f"id={req.request_id!r}"):
+            await req.reply(self._call_line.declined_reply())
             return
 
-        await self._dispatch(req, once)
+        await self._dispatch(req, once, admission)
 
-    async def _dispatch(self, req: SpeechRequest, once: int) -> None:
+    async def _dispatch(
+        self, req: SpeechRequest, once: int, admission: Admission
+    ) -> None:
         """Play a local provider directly, else synthesize to a file and enqueue."""
         with ExitStack() as reservation:
             if once > 0:
@@ -98,11 +102,13 @@ class SynthesizeHandler(MessageHandler):
                 reservation.callback(self._once_dedup.rollback_for(req.text))
 
             logger.info("Synthesize: id=%r chars=%d", req.request_id, len(req.text))
-            if await self._play_local(req, reservation):
+            if await self._play_local(req, reservation, admission):
                 return
-            await self._synthesize_and_enqueue(req, reservation)
+            await self._synthesize_and_enqueue(req, reservation, admission)
 
-    async def _play_local(self, req: SpeechRequest, reservation: ExitStack) -> bool:
+    async def _play_local(
+        self, req: SpeechRequest, reservation: ExitStack, admission: Admission
+    ) -> bool:
         """Play a local provider (espeak/say) straight to the device.
 
         Return True when the request was fully handled (a terminal reply was
@@ -112,20 +118,33 @@ class SynthesizeHandler(MessageHandler):
         if req.spec.provider not in _LOCAL_PROVIDERS:
             return False
         result = await self._synthesis.try_direct_play(
-            req.text, req.spec, record_result=self._playback.record_result
+            req.text,
+            req.spec,
+            admission=admission,
+            record_result=self._playback.record_result,
         )
         if result is None:
             return False
+        await self._answer_direct_play(req, reservation, result)
+        return True
+
+    @staticmethod
+    async def _answer_direct_play(
+        req: SpeechRequest, reservation: ExitStack, result: int | Exception
+    ) -> None:
+        """Send the terminal reply for a direct play that ran or was dropped."""
         if result == 0:
             reservation.pop_all()
             await req.reply({"type": "done"})
+            return
+        reservation.close()
+        if isinstance(result, CallDroppedError):
+            await req.reply(CallLine.declined_reply())
         else:
-            reservation.close()
             await req.fail(result)
-        return True
 
     async def _synthesize_and_enqueue(
-        self, req: SpeechRequest, reservation: ExitStack
+        self, req: SpeechRequest, reservation: ExitStack, admission: Admission
     ) -> None:
         """Synthesize to a file, enqueue it, and drive the playing/done replies."""
         outcome = await req.synthesize(self._synthesis, on_failure=reservation.close)
@@ -137,6 +156,7 @@ class SynthesizeHandler(MessageHandler):
             path=outcome.path,
             request_id=req.request_id,
             notify=asyncio.Event(),
+            admission=admission,
             discard=outcome.discard,
             on_failure=reservation.pop_all().close,
         )

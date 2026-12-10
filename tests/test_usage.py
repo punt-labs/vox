@@ -32,6 +32,7 @@ from punt_vox.__main__ import app
 from punt_vox.providers.local_play import EspeakDirectPlayer, SayDirectPlayer
 from punt_vox.types import AudioProviderId
 from punt_vox.types_synthesis import SynthesisSpec
+from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.synthesis import SynthesisPipeline
 
 if TYPE_CHECKING:
@@ -224,7 +225,10 @@ async def test_direct_speech_signal(
     operation = AsyncMock(return_value=exit_code, side_effect=error if failed else None)
     with patch.object(SynthesisPipeline, "_run_direct_play", operation):
         result = await pipeline.try_direct_play(
-            text, SynthesisSpec(provider=provider), record_result=MagicMock()
+            text,
+            SynthesisSpec(provider=provider),
+            admission=CallLine().admit(),
+            record_result=MagicMock(),
         )
     assert result is error if failed else result == exit_code
     [span] = _spans(captured, "vox.daemon.synthesize")
@@ -273,6 +277,7 @@ async def test_direct_subprocess_error_signal(
         result = await pipeline.try_direct_play(
             "private speech",
             SynthesisSpec(provider=provider),
+            admission=CallLine().admit(),
             record_result=record_result,
         )
     assert result == (1 if error else 5)

@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
     from starlette.websockets import WebSocket
 
+    from punt_vox.voxd.call_line import CallLine
     from punt_vox.voxd.playback import PlaybackQueue
     from punt_vox.voxd.playback_result import PlaybackResult
     from punt_vox.voxd.record_store import RecordStore
@@ -38,14 +39,18 @@ logger = logging.getLogger(__name__)
 class PlayHandler(MessageHandler):
     """Handle 'play' messages: play a store recording on the daemon host."""
 
-    __slots__ = ("_playback", "_store")
+    __slots__ = ("_call_line", "_playback", "_store")
 
+    _call_line: CallLine
     _playback: PlaybackQueue
     _store: RecordStore
 
-    def __new__(cls, *, playback: PlaybackQueue, store: RecordStore) -> Self:
-        """Create a play handler."""
+    def __new__(
+        cls, *, playback: PlaybackQueue, store: RecordStore, call_line: CallLine
+    ) -> Self:
+        """Create a play handler that yields to a live call on ``call_line``."""
         self = super().__new__(cls)
+        self._call_line = call_line
         self._playback = playback
         self._store = store
         return self
@@ -69,6 +74,10 @@ class PlayHandler(MessageHandler):
 
     async def _play(self, reply: WireReply, path: Path, ref: str) -> None:
         """Enqueue *path* on the daemon, ack when queued, await the host outcome."""
+        admission = self._call_line.admit()
+        if admission.declined("recording", ref):
+            await reply.send(self._call_line.declined_reply())
+            return
         logger.info("Play: id=%r ref=%r", reply.request_id, ref)
         loop = asyncio.get_running_loop()
         outcome: asyncio.Future[PlaybackResult] = loop.create_future()
@@ -77,6 +86,7 @@ class PlayHandler(MessageHandler):
                 path=path,
                 request_id=f"play:{ref}",
                 notify=asyncio.Event(),
+                admission=admission,
                 outcome=outcome,
             )
         )

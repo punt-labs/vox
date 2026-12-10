@@ -9,11 +9,16 @@ playback path.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from punt_vox import VoxError
+from punt_vox.client_results import SynthesizeResult
 from punt_vox.client_sync import VoxClientSync
 from punt_vox.types_synthesis import SynthesisSpec
 
@@ -25,6 +30,7 @@ from .steps import (
     WaitForLogLine,
 )
 from .test_call_e2e import (
+    _AGENT_ENDS_STEPS,
     _AGENT_PCM,
     _PLAYBACK_STARTED,
     _daemon_log,
@@ -35,8 +41,6 @@ from .test_call_e2e import (
 )
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from .steps import Step
 
 pytestmark = pytest.mark.call_e2e
@@ -111,3 +115,131 @@ def test_a_chime_and_speech_requested_mid_call_are_dropped_and_logged(
     assert "played chime" not in daemon_log
     assert "Synthesize: id=" not in daemon_log
     assert daemon_log.count(_PLAYBACK_STARTED) == 1
+
+
+_SPEECH_SPEC = SynthesisSpec(provider="espeak")
+_DIRECT_PLAY = "espeak direct-play:"
+_ADMITTED = "Synthesize: id="
+_DROPPED_DIRECT_PLAY = "Dropped speech direct play"
+_SLOW_S = 3.0
+
+
+def _fake_espeak(env: dict[str, str], seconds: float) -> None:
+    """Put an ``espeak-ng`` on the daemon's PATH that plays for ``seconds``.
+
+    The daemon plays local speech by running this binary under the playback
+    mutex, so a slow one holds the output the way a long sentence does. The
+    time is read at each run, so a test changes it between requests.
+    """
+    bin_dir = Path(env["PATH"])
+    script = bin_dir / "espeak-ng"
+    script.write_text(
+        f"#!{sys.executable}\n"
+        "import sys\n"
+        "import time\n"
+        "from pathlib import Path\n"
+        "if '--voices' in sys.argv:\n"
+        "    print('Pty Language       Age/Gender VoiceName          File')\n"
+        "    print(' 5  en             --/M      English            gmw/en')\n"
+        "    raise SystemExit(0)\n"
+        "time.sleep(float((Path(__file__).parent / 'espeak-seconds').read_text()))\n"
+    )
+    script.chmod(0o755)
+    (bin_dir / "espeak-seconds").write_text(str(seconds))
+
+
+def _count_in_log(env: dict[str, str], text: str, *, at_least: int) -> None:
+    """Wait until the daemon's log carries ``text`` at least ``at_least`` times."""
+    deadline = time.monotonic() + _PLAYBACK_WAIT_S
+    while _daemon_log(env).count(text) < at_least:
+        assert time.monotonic() < deadline, f"{text!r} x{at_least} never logged"
+        time.sleep(0.05)
+
+
+def _last_playback_ts(vox: VoxClientSync) -> float:
+    """Return when the daemon last played anything, from its health snapshot."""
+    last = vox.health().last_playback
+    return 0.0 if last is None else cast("float", last["ts"])
+
+
+def test_speech_admitted_before_a_call_does_not_play_when_the_call_frees_the_output(
+    tmp_path: Path, voxd_env: dict[str, str]
+) -> None:
+    """A sentence waiting on the output when a call starts is dropped, not played.
+
+    One sentence holds the output; a second is admitted behind it. The call
+    starts while they wait. The second reaches the output after the call
+    began, so it must not play, neither over the call nor after hang-up.
+    """
+    _fake_espeak(voxd_env, _SLOW_S)
+    answers: dict[str, SynthesizeResult | VoxError] = {}
+
+    def speak(name: str) -> None:
+        try:
+            answers[name] = VoxClientSync().synthesize(
+                name, _SPEECH_SPEC, timeout=_PLAYBACK_WAIT_S
+            )
+        except VoxError as exc:
+            answers[name] = exc
+
+    threads = [threading.Thread(target=speak, args=(name,)) for name in ("a", "b")]
+
+    def before() -> None:
+        threads[0].start()
+        _count_in_log(voxd_env, _DIRECT_PLAY, at_least=1)
+        threads[1].start()
+        _count_in_log(voxd_env, _ADMITTED, at_least=2)
+
+    log = _log_path(voxd_env)
+    steps = (
+        SendUserTranscript("please add a greeting"),
+        SendAgentResponse("Starting a worker on that now.", 1),
+        SendAudio(_AGENT_PCM, 1),
+        WaitForLogLine(log, _PLAYBACK_STARTED),
+        WaitForLogLine(log, _DROPPED_DIRECT_PLAY),
+        HangUp(),
+    )
+    asyncio.run(_run_call(voxd_env, _script(tmp_path), steps, before=before))
+    for thread in threads:
+        thread.join(timeout=_PLAYBACK_WAIT_S)
+
+    daemon_log = _daemon_log(voxd_env)
+    assert daemon_log.count(_DIRECT_PLAY) == 1
+    assert _DROPPED_DIRECT_PLAY in daemon_log
+    first, second = answers["a"], answers["b"]
+    assert isinstance(first, SynthesizeResult)
+    assert first.dropped is None
+    assert isinstance(second, SynthesizeResult)
+    assert second.dropped == "voice_call"
+
+
+def test_a_chime_and_speech_requested_after_the_call_ended_are_played(
+    tmp_path: Path, voxd_env: dict[str, str]
+) -> None:
+    """Once the call has ended the line is idle: a chime and speech play again.
+
+    The evidence is the daemon's own record of what it played: its last
+    playback result moves on for the chime and again for the speech.
+    """
+    _fake_espeak(voxd_env, 0.0)
+    seen: dict[str, float] = {}
+
+    def ask_after_the_call() -> None:
+        vox = VoxClientSync()
+        seen["start"] = _last_playback_ts(vox)
+        vox.chime("done")
+        seen["chime"] = _last_playback_ts(vox)
+        vox.synthesize("build finished", _SPEECH_SPEC, timeout=_REPLY_WAIT_S)
+        seen["speech"] = _last_playback_ts(vox)
+
+    asyncio.run(
+        _run_call(
+            voxd_env, _script(tmp_path), _AGENT_ENDS_STEPS, after=ask_after_the_call
+        )
+    )
+
+    daemon_log = _daemon_log(voxd_env)
+    assert seen["start"] < seen["chime"] < seen["speech"]
+    assert "played chime: done" in daemon_log
+    assert _DIRECT_PLAY in daemon_log
+    assert "Dropped" not in daemon_log

@@ -12,7 +12,7 @@ import time
 from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 from punt_vox.voxd.audio_context import AudioContext, AudioFile
 from punt_vox.voxd.conversation_mode.counted_output import CountedOutput
@@ -21,6 +21,9 @@ from punt_vox.voxd.pcm_output import OutputStreamFactory
 from punt_vox.voxd.pcm_stream import PcmStreamSink
 from punt_vox.voxd.playback_result import PlaybackResult
 from punt_vox.voxd.voice_agent.call_overrides import CallOverrides
+
+if TYPE_CHECKING:
+    from punt_vox.voxd.call_line import Admission
 
 logger = logging.getLogger(__name__)
 
@@ -32,12 +35,15 @@ logger = logging.getLogger(__name__)
 _PLAYBACK_TIMEOUT_DEFAULT_S = 120.0
 _PLAYBACK_TIMEOUT_PADDING_S = 10.0
 _PLAYBACK_INTERRUPTED = "playback interrupted (daemon shutting down)"
+_PLAYBACK_DROPPED = "playback dropped (a voice call took the output first)"
 
 
 @dataclass(frozen=True, slots=True)
 class PlaybackItem:
     """A queued file and the resources to release when playback settles.
 
+    ``admission`` is asked again once the item holds the output, so audio
+    admitted before a call never plays over or after it.
     ``outcome`` lets ``play`` await the host-side result. Fire-and-forget
     callers (say/chime) leave it unset. ``on_failure`` runs before waiters
     are notified, even if the enqueueing client has disconnected.
@@ -46,6 +52,7 @@ class PlaybackItem:
     path: Path
     request_id: str
     notify: asyncio.Event
+    admission: Admission
     outcome: asyncio.Future[PlaybackResult] | None = None
     discard: Callable[[], None] | None = None
     on_failure: Callable[[], None] | None = None
@@ -344,8 +351,11 @@ class PlaybackQueue:
         result: PlaybackResult | str = _PLAYBACK_INTERRUPTED
         try:
             async with self._mutex:
-                await self.play_audio(item.path)
-                result = self._last_result or "no playback result recorded"
+                if item.admission.declined("playback", item.path.name):
+                    result = _PLAYBACK_DROPPED
+                else:
+                    await self.play_audio(item.path)
+                    result = self._last_result or "no playback result recorded"
             logger.debug("Playback done: %s", item.path.name)
         except Exception:
             logger.exception("Playback consumer error for %s", item.path.name)

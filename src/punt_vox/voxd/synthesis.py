@@ -7,17 +7,21 @@ import logging
 import time
 from collections.abc import Callable
 from contextlib import ExitStack, nullcontext
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 from punt_vox import usage
 from punt_vox.providers import get_provider
 from punt_vox.types import SynthesisSpec, TTSProvider
 from punt_vox.voxd.api_key_env import ApiKeyEnv
+from punt_vox.voxd.call_line import CallDroppedError
 from punt_vox.voxd.direct_play import DirectPlayInvocation, DirectPlayResult
 from punt_vox.voxd.speech_preparation import SYNTHESIS_REJECTIONS, SpeechPreparation
 from punt_vox.voxd.synthesis_cache import SynthesisCache
 from punt_vox.voxd.synthesis_result import SynthesisOutcome
 from punt_vox.voxd.temp_synthesis import TempFileSynthesis
+
+if TYPE_CHECKING:
+    from punt_vox.voxd.call_line import Admission
 
 __all__ = [
     "_LOCAL_PROVIDERS",
@@ -106,6 +110,7 @@ class SynthesisPipeline:
         text: str,
         spec: SynthesisSpec,
         *,
+        admission: Admission,
         record_result: Callable[..., object],
     ) -> int | Exception | None:
         """Attempt direct-to-device playback via the provider.
@@ -113,6 +118,8 @@ class SynthesisPipeline:
         Returns one of:
           * an ``int`` exit code (0 on success) when ``play_directly`` ran,
           * ``None`` when the provider opts out of direct play, or
+          * a :class:`CallDroppedError` when a call overtook the request while it
+            waited for the output, so nothing played, or
           * an ``Exception`` instance when provider construction or playback
             raised. The caller is responsible for translating the exception
             into a websocket error response.
@@ -136,9 +143,11 @@ class SynthesisPipeline:
                     _factory,
                     request,
                 )
-                rc = usage.direct_result(await self._run_direct_play(invocation))
+                rc = usage.direct_result(
+                    await self._run_direct_play(invocation, admission)
+                )
         except Exception as exc:
-            if not isinstance(exc, SYNTHESIS_REJECTIONS):
+            if not isinstance(exc, (*SYNTHESIS_REJECTIONS, CallDroppedError)):
                 logger.exception("Direct-play raised")
             return exc
 
@@ -153,7 +162,9 @@ class SynthesisPipeline:
         ).publish(record_result)
         return rc
 
-    async def _run_direct_play(self, invocation: DirectPlayInvocation) -> int | None:
+    async def _run_direct_play(
+        self, invocation: DirectPlayInvocation, admission: Admission
+    ) -> int | None:
         """Run ``play_directly`` under the playback mutex.
 
         The ``_env_lock`` is added only when an API key must be injected into the
@@ -166,4 +177,6 @@ class SynthesisPipeline:
         if invocation.key_env.injects:
             env_guard = self._env_lock
         async with env_guard, self._playback_mutex:
+            if admission.declined("speech", "direct play"):
+                raise CallDroppedError
             return await asyncio.to_thread(invocation.run)

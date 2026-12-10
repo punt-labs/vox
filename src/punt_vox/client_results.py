@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any, ClassVar, Self
 
 from punt_vox.client_errors import VoxdProtocolError
 
@@ -146,6 +146,9 @@ class SynthesizeResult:
     short-circuit leaves it False since no synthesis path ran.
 
     ``warning`` carries an advisory from the daemon when one was sent.
+
+    ``dropped`` names what kept the daemon from speaking the text (a live voice
+    call); nothing was played, so it is not a success to report as one.
     """
 
     request_id: str
@@ -154,6 +157,7 @@ class SynthesizeResult:
     ttl_seconds_remaining: float | None = None
     cached: bool = False
     warning: str | None = None
+    dropped: str | None = None  # None: the daemon spoke it, or deduped it.
 
     @classmethod
     def from_terminal(cls, request_id: str, terminal: dict[str, Any]) -> Self:
@@ -165,6 +169,9 @@ class SynthesizeResult:
         """
         warning = terminal.get("warning")
         notice = warning if isinstance(warning, str) else None
+        dropped = terminal.get("dropped")
+        if isinstance(dropped, str):
+            return cls(request_id, warning=notice, dropped=dropped)
         if not terminal.get("deduped"):
             return cls(
                 request_id, cached=bool(terminal.get("cached", False)), warning=notice
@@ -176,6 +183,22 @@ class SynthesizeResult:
             ttl_seconds_remaining=cls._seconds(terminal, "ttl_seconds_remaining"),
             warning=notice,
         )
+
+    NOT_SPOKEN: ClassVar[str] = "not spoken: a voice call is live"
+
+    def shown(self, text: str) -> str:
+        """Return ``text``, or the notice that it was not spoken."""
+        return text if self.dropped is None else self.NOT_SPOKEN
+
+    def drop_fields(self) -> dict[str, object]:
+        """Return the annotations that say the text was not spoken, or none."""
+        if self.dropped is None:
+            return {}
+        return {"spoken": False, "dropped": self.dropped, "message": self.NOT_SPOKEN}
+
+    def outcome_fields(self) -> dict[str, object]:
+        """Return the annotations for what became of the text: deduped or dropped."""
+        return {**self.dedup_fields(), **self.drop_fields()}
 
     def dedup_fields(self) -> dict[str, object]:
         """Return the dedup annotations shared by CLI and MCP responses."""

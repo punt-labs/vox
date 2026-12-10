@@ -122,6 +122,7 @@ def _handlers(
     projects: ProjectAllowlist | None = None,  # None: ``workers`` is the allowlist.
     connector: AgentConnector | None = None,  # None: ElevenLabs from the env key.
     opener: Opener = _LOOPBACK,
+    line: CallLine | None = None,  # None: a line nothing else listens to.
 ) -> CallHandlers:
     """Build handlers over a launcher wired to the test's fakes."""
     services = CallServices(
@@ -138,7 +139,7 @@ def _handlers(
         trace_dir=trace_dir,
         opener=opener,
     )
-    return CallHandlers(launcher, CallLine())
+    return CallHandlers(launcher, line if line is not None else CallLine())
 
 
 async def _rpc(handlers: CallHandlers, msg: dict[str, object]) -> dict[str, object]:

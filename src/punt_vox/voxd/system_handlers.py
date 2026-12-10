@@ -70,8 +70,9 @@ class ChimeHandler(MessageHandler):
             await reply.error(f"unknown chime: {signal}")
             return
 
-        if self._call_line.declines("chime", signal):
-            await reply.send({"type": "done"})
+        admission = self._call_line.admit()
+        if admission.declined("chime", signal):
+            await reply.send(self._call_line.declined_reply())
             return
 
         if not self._chime_dedup.should_play(signal):
@@ -82,7 +83,12 @@ class ChimeHandler(MessageHandler):
         logger.info("played chime: %s", signal)
         done_event = asyncio.Event()
         await self._playback.enqueue(
-            PlaybackItem(path=path, request_id=f"chime:{signal}", notify=done_event)
+            PlaybackItem(
+                path=path,
+                request_id=f"chime:{signal}",
+                notify=done_event,
+                admission=admission,
+            )
         )
         await reply.send({"type": "playing"})
         await done_event.wait()
