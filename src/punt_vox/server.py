@@ -458,8 +458,7 @@ def unmute(
              {"text": "Hi."}]
         rate: Speech rate as percentage. Defaults to 90.
         pause_ms: Pause between segments in milliseconds. Defaults to 500.
-        ephemeral: Write to .punt-labs/vox/ephemeral/ and clean up previous files.
-            Defaults to true (unmute is for playback, not saving).
+        ephemeral: Accepted and ignored; voxd manages its own playback files.
         stability: ElevenLabs voice stability (0.0-1.0).
         similarity: ElevenLabs voice similarity boost (0.0-1.0).
         style: ElevenLabs voice style/expressiveness (0.0-1.0).

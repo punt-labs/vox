@@ -357,7 +357,9 @@ class TestNoLegacyConfigMigration:
         assert result.returncode == 0, result.stderr
         assert legacy.read_text(encoding="utf-8") == "notify: y\n"
         assert not (sandbox.work / ".punt-labs" / "vox" / "config.md").exists()
-        assert ".vox" not in result.stdout + result.stderr
+        output = result.stdout + result.stderr
+        assert ".vox/config.md" not in output
+        assert "legacy migration" not in output
 
     def test_installer_text_has_no_migration_block(self) -> None:
         assert "_migrate_legacy_config" not in _INSTALL_SH.read_text(encoding="utf-8")

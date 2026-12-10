@@ -7,6 +7,7 @@ first on ``PATH`` and runs the script up to its download step.
 
 from __future__ import annotations
 
+import os
 import platform
 import subprocess
 from pathlib import Path
@@ -31,10 +32,17 @@ exec "$real" "$@"
 # Reaching curl proves the directory-creation step passed.
 _CURL = '#!/bin/sh\necho reached-curl >> "$VOX_TEST_LOG"\nexit 1\n'
 
-_SUPPORTED = (platform.system(), platform.machine()) in {
-    ("Linux", "x86_64"),
-    ("Darwin", "arm64"),
-}
+
+def _supported() -> bool:
+    if (platform.system(), platform.machine()) == ("Linux", "x86_64"):
+        return True
+    if (platform.system(), platform.machine()) == ("Darwin", "arm64"):
+        # The installer refuses macOS older than 15 (its Darwin/arm64 branch).
+        return int(platform.mac_ver()[0].split(".")[0] or 0) >= 15
+    return False
+
+
+_SUPPORTED = _supported()
 
 
 def _stub(path: Path, body: str) -> None:
@@ -42,6 +50,7 @@ def _stub(path: Path, body: str) -> None:
     path.chmod(0o755)
 
 
+# The script itself refuses other platforms, so there is nothing to run there.
 @pytest.mark.skipif(not _SUPPORTED, reason="no handoff runtime for this platform")
 def test_store_chmod_is_accepted_by_bsd_chmod(tmp_path: Path) -> None:
     bin_dir = tmp_path / "bin"
@@ -52,7 +61,7 @@ def test_store_chmod_is_accepted_by_bsd_chmod(tmp_path: Path) -> None:
     _stub(bin_dir / "chmod", _BSD_CHMOD)
     _stub(bin_dir / "curl", _CURL)
     env = {
-        "PATH": f"{bin_dir}:/usr/local/bin:/usr/bin:/bin",
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
         "HOME": str(home),
         "VOX_TEST_LOG": str(log),
     }
@@ -65,4 +74,5 @@ def test_store_chmod_is_accepted_by_bsd_chmod(tmp_path: Path) -> None:
         check=False,
     )
     assert "chmod:" not in proc.stderr, proc.stderr
-    assert log.read_text(encoding="utf-8") == "reached-curl\n", proc.stderr
+    assert log.exists(), proc.stderr
+    assert log.read_text(encoding="utf-8") == "reached-curl\n"
