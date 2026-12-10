@@ -1,0 +1,44 @@
+"""Tests for the unreadable-album log: once per fault, and again when it changes."""
+
+from __future__ import annotations
+
+import logging
+
+import pytest
+
+from punt_vox.voxd.programs.unreadable_log import UnreadableLog
+
+
+def test_a_new_fault_is_logged_once(caplog: pytest.LogCaptureFixture) -> None:
+    log = UnreadableLog()
+    with caplog.at_level(logging.ERROR, logger="punt_vox.voxd.programs.unreadable_log"):
+        log.report("a1", "album-a1", "bad json")
+        log.report("a1", "album-a1", "bad json")
+    assert len(caplog.records) == 1
+    assert "album-a1" in caplog.records[0].getMessage()
+
+
+def test_a_changed_error_is_logged_again(caplog: pytest.LogCaptureFixture) -> None:
+    log = UnreadableLog()
+    with caplog.at_level(logging.ERROR, logger="punt_vox.voxd.programs.unreadable_log"):
+        log.report("a1", "album-a1", "bad json")
+        log.report("a1", "album-a1", "missing key")
+    assert [r.getMessage().endswith("missing key") for r in caplog.records] == [
+        False,
+        True,
+    ]
+
+
+def test_clear_makes_the_same_fault_news_again(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    log = UnreadableLog()
+    with caplog.at_level(logging.ERROR, logger="punt_vox.voxd.programs.unreadable_log"):
+        log.report("a1", "album-a1", "bad json")
+        log.clear("album-a1")
+        log.report("a1", "album-a1", "bad json")
+    assert len(caplog.records) == 2
+
+
+def test_clear_of_an_unknown_album_is_harmless() -> None:
+    UnreadableLog().clear("never-seen")
