@@ -658,3 +658,58 @@ def test_a_refusal_names_the_spelling_the_index_tracks(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match=f"contains git-tracked file '{tracked}'"):
         guard.verify_dir_untracked(vox)
     assert git(repo, "ls-files", "--", tracked).strip() == tracked
+
+
+@pytest.mark.subprocess
+class TestARefusalLeavesInfoExcludeAlone:
+    """A verify that refuses any target has changed no ignore rule."""
+
+    @pytest.fixture
+    def repo(self, tmp_path: Path) -> Path:
+        """Return a repo whose ``.gitignore`` re-includes the settings file."""
+        repo = init_repo(tmp_path / "repo")
+        (repo / ".gitignore").write_text(
+            "!.claude/settings.local.json\n", encoding="utf-8"
+        )
+        return repo
+
+    @pytest.mark.parametrize("existing", [None, "*.log\n"], ids=["absent", "present"])
+    def test_a_later_target_no_rule_can_hide(
+        self, repo: Path, existing: str | None
+    ) -> None:
+        exclude = repo / ".git" / "info" / "exclude"
+        if existing is not None:
+            exclude.parent.mkdir()
+            exclude.write_text(existing, encoding="utf-8")
+
+        with pytest.raises(ValueError, match="is not gitignored"):
+            PersonalTargetGuard(repo).verify(
+                repo / "CLAUDE.local.md", repo / ".claude" / "settings.local.json"
+            )
+
+        written = exclude.read_text(encoding="utf-8") if exclude.exists() else None
+        assert written == existing
+
+    def test_a_later_tracked_target(self, tmp_path: Path) -> None:
+        repo = init_repo(tmp_path / "tracked")
+        (repo / "CLAUDE.local.md").write_text("shared\n", encoding="utf-8")
+        commit_all(repo)
+
+        with pytest.raises(ValueError, match="is tracked in git"):
+            PersonalTargetGuard(repo).verify(
+                repo / ".claude" / "settings.local.json", repo / "CLAUDE.local.md"
+            )
+
+        assert not (repo / ".git" / "info" / "exclude").exists()
+
+    def test_rules_another_writer_added_since_are_kept(self, repo: Path) -> None:
+        exclude = repo / ".git" / "info" / "exclude"
+        writer = VoxGitignore.for_exclude(exclude)
+        assert writer.ensure() is True
+        exclude.write_text(
+            exclude.read_text(encoding="utf-8") + "theirs\n", encoding="utf-8"
+        )
+
+        writer.withdraw()
+
+        assert exclude.read_text(encoding="utf-8").endswith("theirs\n")

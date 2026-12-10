@@ -66,17 +66,36 @@ class PersonalTargetGuard:
     def verify(self, *targets: Path) -> None:
         """Raise ``ValueError`` unless every target is safe for personal state.
 
+        Every target is checked for what no rule can fix before any rule is
+        added, and rules added for a target that stays exposed are taken back,
+        so a refusal leaves ``info/exclude`` as it was.
+
         Raises:
             ValueError: If a target resolves outside the repository, is
                 tracked in the git index, or is not ignored and cannot be made
                 so.  When git cannot read the repository the error is a
                 :class:`~punt_vox.rooted_git.GitError` carrying git's message.
         """
-        for target in targets:
-            self._verify_one(target)
+        if not (exposed := self._exposed(targets)):
+            return
+        writer = self._add_local_exclude_rules(VoxGitignore.for_exclude)
+        if still := self._exposed(exposed):
+            writer.withdraw()
+            msg = (
+                f"refusing personal-scope operation on {still[0]}: it is not gitignored"
+            )
+            raise ValueError(msg)
 
-    def _verify_one(self, target: Path) -> None:
-        """Validate one path and its resolved target."""
+    def _exposed(self, targets: tuple[Path, ...]) -> tuple[Path, ...]:
+        """Return the targets no ignore rule covers, refusing one none can fix."""
+        return tuple(
+            target
+            for target in targets
+            if not all(map(self._is_rel_ignored, self._candidates(target)))
+        )
+
+    def _candidates(self, target: Path) -> tuple[Path, ...]:
+        """Return *target*'s repo-relative paths, refusing one no rule can fix."""
         root = self._git.root
         resolved = target.resolve()
         if not resolved.is_relative_to(root):
@@ -96,19 +115,13 @@ class PersonalTargetGuard:
             if path.is_relative_to(root)
         )
         for rel in candidates:
-            if fault := self._fault(rel):
-                msg = f"refusing personal-scope operation on {target}: {rel} {fault}"
+            if spellings := self._index.matches(self._own(rel)):
+                msg = (
+                    f"refusing personal-scope operation on {target}: {rel} "
+                    f"is tracked in git as {self._listed(spellings)}"
+                )
                 raise ValueError(msg)
-
-    def _fault(self, rel: Path) -> str:
-        """Return why *rel* is unsafe for personal state, or ``""`` when it is safe."""
-        if spellings := self._index.matches(self._own(rel)):
-            return f"is tracked in git as {self._listed(spellings)}"
-        if not self._is_rel_ignored(rel):
-            # The repo's shared rules do not cover it; add the personal-state
-            # baseline locally.
-            self._add_local_exclude_rules(VoxGitignore.for_exclude)
-        return "" if self._is_rel_ignored(rel) else "is not gitignored"
+        return tuple(candidates)
 
     def cover_locks(self, *locks: Path) -> None:
         """Ignore each sibling lock a writer takes beside a verified target.
@@ -201,8 +214,12 @@ class PersonalTargetGuard:
         """
         return self._git.git_path(_EXCLUDE)
 
-    def _add_local_exclude_rules(self, writer: Callable[[Path], VoxGitignore]) -> None:
+    def _add_local_exclude_rules(
+        self, writer: Callable[[Path], VoxGitignore]
+    ) -> VoxGitignore:
         """Add the rules *writer* carries that ``<git-dir>/info/exclude`` lacks.
+
+        Return the writer, which can take the rules back.
 
         The write takes the file's sibling lock, as the ``.gitignore`` write
         does, so a rule another writer adds meanwhile is not lost, and the
@@ -215,8 +232,9 @@ class PersonalTargetGuard:
             TimeoutError: Another process holds the file's lock; retry.
         """
         exclude = self._git.git_path(_EXCLUDE)
+        rules = writer(exclude)
         try:
-            writer(exclude).ensure()
+            rules.ensure()
         except TimeoutError:
             raise
         except UnicodeDecodeError as exc:
@@ -225,6 +243,7 @@ class PersonalTargetGuard:
         except (OSError, ValueError) as exc:
             msg = f"cannot add ignore rules to {exclude}: {exc}"
             raise ValueError(msg) from exc
+        return rules
 
     @staticmethod
     def _located(path: Path) -> Path:
