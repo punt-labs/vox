@@ -4,16 +4,13 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING
 
+import pytest
 from _git_sandbox import git, init_repo
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
 from punt_vox.dirs import find_config_dir, writable_config_dir
-
-if TYPE_CHECKING:
-    import pytest
 
 _IMPORT = "@.punt-labs/vox/CLAUDE.md"
 
@@ -254,28 +251,49 @@ def test_enable_with_write_failure_exits_cleanly(
     assert not isinstance(result.exception, PermissionError)
 
 
-def test_notify_refuses_a_state_file_tracked_under_another_spelling(
+@pytest.fixture
+def repo_tracking_a_state_variant(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The write stops, names what git tracks, and leaves no vox.local.md."""
+) -> Path:
+    """A checkout whose index holds ``VOX.local.md`` and not ``vox.local.md``."""
     repo = init_repo(tmp_path / "repo")
     own = repo / ".punt-labs" / "vox"
     own.mkdir(parents=True)
     (own / "vox.md").write_text('---\nvoice: "x"\n---\n', encoding="utf-8")
-    tracked = ".punt-labs/vox/VOX.local.md"
     blob = git(repo, "hash-object", "-w", "--stdin").strip()
-    git(repo, "update-index", "--add", "--cacheinfo", f"100644,{blob},{tracked}")
+    git(repo, "update-index", "--add", "--cacheinfo", f"100644,{blob},{_VARIANT}")
     monkeypatch.chdir(repo)
     monkeypatch.setattr(
         "punt_vox.cli_enablement.writable_config_dir", writable_config_dir
     )
     monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+    return own
 
+
+_VARIANT = ".punt-labs/vox/VOX.local.md"
+
+
+def test_notify_refuses_a_state_file_tracked_under_another_spelling(
+    repo_tracking_a_state_variant: Path,
+) -> None:
+    """The write stops, names what git tracks, and leaves no vox.local.md."""
+    own = repo_tracking_a_state_variant
     result = CliRunner().invoke(app, ["notify", "continuous"])
 
     assert result.exit_code == 1, result.output
-    assert f"vox: {own / 'vox.local.md'} is tracked in git as '{tracked}'" in (
-        result.output
-    )
+    refusal = f"{own / 'vox.local.md'} is tracked in git as '{_VARIANT}'"
+    assert f"Error: {refusal}" in result.output
     assert "Traceback" not in result.output
+    assert not (own / "vox.local.md").exists()
+
+
+def test_notify_json_reports_the_refusal_as_an_error_object(
+    repo_tracking_a_state_variant: Path,
+) -> None:
+    own = repo_tracking_a_state_variant
+    result = CliRunner().invoke(app, ["notify", "continuous", "--json"])
+
+    assert result.exit_code == 1
+    refusal = f"{own / 'vox.local.md'} is tracked in git as '{_VARIANT}'"
+    assert json.loads(result.stdout) == {"error": refusal}
     assert not (own / "vox.local.md").exists()
