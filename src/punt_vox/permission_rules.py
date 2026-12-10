@@ -14,9 +14,12 @@ __all__ = ["VOX_RULES"]
 # beats allow, so the verbs that install software, change enablement or start
 # an MCP server keep prompting while new safe commands, MCP tools and skills
 # work without a rule update. The MCP enablement tool changes enablement just
-# as the CLI verbs do, so it prompts too. The daemon, the cache and the music
-# and rec remove verbs run unprompted. A global option before the verb runs
-# under the broad allow: the ask tier is a safety net, not a security boundary.
+# as the CLI verbs do, so it prompts too. The daemon's mutating verbs (install,
+# uninstall, start, stop, restart) prompt as well, since they change the service
+# and rotate stored provider keys; ``vox daemon status`` is read-only and runs
+# unprompted, as do the cache and the music and rec remove verbs. A global option
+# before the verb runs under the broad allow: the ask tier is a safety net, not a
+# security boundary.
 VOX_RULES: MappingProxyType[str, tuple[str, ...]] = MappingProxyType(
     {
         "allow": ("Bash(vox:*)", "mcp__plugin_vox_mic__*", "Skill(vox:*)"),
@@ -30,6 +33,11 @@ VOX_RULES: MappingProxyType[str, tuple[str, ...]] = MappingProxyType(
                     "disable",
                     "mcp",
                     "desktop",
+                    "daemon install",
+                    "daemon uninstall",
+                    "daemon start",
+                    "daemon stop",
+                    "daemon restart",
                 )
             ),
             "mcp__plugin_vox_mic__enablement",

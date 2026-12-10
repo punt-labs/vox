@@ -1,9 +1,10 @@
 """Enable writes exactly vox's ask set in either scope, and disable removes it.
 
 A tool's ask set is install, uninstall, enable, disable and mcp, plus vox's
-desktop, plus the MCP enablement tool, which changes enablement just as the
-``vox enable`` and ``vox disable`` CLI verbs do. Everything else -- the daemon
-and the cache included -- runs unprompted under the broad allow.
+desktop, plus the daemon's mutating verbs (install, uninstall, start, stop and
+restart), plus the MCP enablement tool, which changes enablement just as the
+``vox enable`` and ``vox disable`` CLI verbs do. Everything else -- the daemon's
+status and the cache included -- runs unprompted under the broad allow.
 """
 
 from __future__ import annotations
@@ -29,6 +30,11 @@ _ASK = sorted(
         "Bash(vox disable:*)",
         "Bash(vox mcp:*)",
         "Bash(vox desktop:*)",
+        "Bash(vox daemon install:*)",
+        "Bash(vox daemon uninstall:*)",
+        "Bash(vox daemon start:*)",
+        "Bash(vox daemon stop:*)",
+        "Bash(vox daemon restart:*)",
         "mcp__plugin_vox_mic__enablement",
     )
 )
