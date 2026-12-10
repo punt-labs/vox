@@ -267,8 +267,7 @@ class RepoEnablement:
                 self._guard.verify(self._local_disabled.path)
             self._local_disabled.remove()
             return
-        self._import.ensure_contained(self._deposits)
-        deposit = self._vendored.plan(refresh=refresh)
+        deposit = self._plan(refresh=refresh)
         self._verify_personal_targets(deposit)
         self._local_disabled.remove()
         deposit.apply()
@@ -278,13 +277,25 @@ class RepoEnablement:
 
     def _enable_project(self, *, refresh: bool) -> None:
         """Execute shared-scope enable (TED-7, TED-9, TED-11)."""
-        self._import.ensure_contained(self._deposits)
-        deposit = self._vendored.plan(refresh=refresh)
+        deposit = self._plan(refresh=refresh)
         self._gitignore.ensure()
         deposit.apply()
         self._import.register()
         self._settings.register()
         self._marker.write()
+
+    def _plan(self, *, refresh: bool) -> VendoredPlan:
+        """Return the deposit, once every check that can refuse enable has run.
+
+        The host link, the vendored files, the host's import edit and the
+        settings file are all checked here, before any file changes, so a
+        refusal leaves the repository exactly as it was.
+        """
+        self._import.ensure_contained(self._deposits)
+        deposit = self._vendored.plan(refresh=refresh)
+        self._import.refuse_unregistrable()
+        self._settings.refuse_unregistrable()
+        return deposit
 
     def disable(self, *, opt_out: bool = False) -> EffectiveEnablement:
         """Turn vox off for the configured scope (TED-10, TED-23)."""

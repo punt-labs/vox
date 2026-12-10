@@ -86,6 +86,23 @@ class SettingsRegistration:
         """
         return self._rewrite(self._with_entries)
 
+    def refuse_unregistrable(self) -> None:
+        """Raise ``ValueError`` when :meth:`register` would refuse; write nothing.
+
+        Enable runs this before it changes any file. It reads the settings
+        file and each owned tier as :meth:`register` would, and never creates
+        the ``.claude/`` directory or a lock; an absent directory has nothing
+        to refuse.
+        """
+        self._refuse_home_repo()
+        directory = self._path.parent
+        if not (directory.exists() or directory.is_symlink()):
+            return
+        with PinnedDirectory.opened(directory) as pinned:
+            document = self._load(pinned)
+        for tier in self._rules:
+            document.rules(tier)
+
     def deregister(self) -> bool:
         """Remove every owned rule from its tier. Return whether changed.
 

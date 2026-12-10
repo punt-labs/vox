@@ -38,15 +38,20 @@ class SettingsDocument:
     def parse(cls, text: str, origin: Path) -> Self:
         """Return the document *text* holds; empty or blank text is ``{}``.
 
-        Raise ``ValueError`` when the root is not a JSON object.
+        Raise ``ValueError`` naming *origin* when the text is not JSON or its
+        root is not a JSON object.
 
         Raises:
-            ValueError: If the JSON document is not an object.
+            ValueError: If the text is not JSON, or its root is not an object.
         """
         if not text.strip():
             return cls({}, origin)
-        # The wire boundary: JSON deserialization yields object until narrowed.
-        parsed: object = json.loads(text)
+        try:
+            # The wire boundary: JSON deserialization yields object until narrowed.
+            parsed: object = json.loads(text)
+        except json.JSONDecodeError as exc:
+            msg = f"{origin}: settings file is not valid JSON ({exc})"
+            raise ValueError(msg) from exc
         if not isinstance(parsed, dict):
             msg = f"{origin}: settings root must be a JSON object"
             raise ValueError(msg)

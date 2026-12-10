@@ -95,13 +95,23 @@ class ClaudeMdImport:
         """
         self._link.refuse_inside(deposits)
 
+    def refuse_unregistrable(self) -> None:
+        """Raise ``ValueError`` when :meth:`register` would refuse; write nothing.
+
+        Enable runs this before it changes any file, so a host ending inside an
+        unclosed fence is refused with every file as it was.
+        """
+        document = self._document()
+        if not document.contains(self._import_line):
+            document.with_inserted(self._import_line)
+
     def is_registered(self) -> bool:
         """Return whether the import line is present at top level.
 
         A pure read -- no lock needed, since every write lands atomically and a
         read therefore never observes a torn file.
         """
-        return MarkdownDoc(self._file.read()).contains(self._import_line)
+        return self._document().contains(self._import_line)
 
     def register(self) -> bool:
         """Insert the import line in sorted position if absent. Return whether changed.
@@ -114,7 +124,7 @@ class ClaudeMdImport:
         """
         target = AtomicFile(self._link.write_target())
         with self._lock.held():
-            doc = MarkdownDoc(self._file.read())
+            doc = self._document()
             if doc.contains(self._import_line):
                 return False
             target.replace(doc.with_inserted(self._import_line))
@@ -129,11 +139,17 @@ class ClaudeMdImport:
         target = AtomicFile(self._link.write_target())
         with self._lock.held():
             text = self._file.read()
-            new_text = MarkdownDoc(text).without(self._import_line)
+            new_text = MarkdownDoc(text, str(self._link.host)).without(
+                self._import_line
+            )
             if new_text == text:
                 return False
             target.replace(new_text)
             return True
+
+    def _document(self) -> MarkdownDoc:
+        """Return the host as it is on disk, named by its path in a refusal."""
+        return MarkdownDoc(self._file.read(), str(self._link.host))
 
     @classmethod
     def _validate(cls, import_line: str) -> None:

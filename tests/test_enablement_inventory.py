@@ -422,3 +422,61 @@ def test_a_host_linked_into_a_vox_subtree_is_refused_before_any_write(
 
     assert repr(host.name) in str(raised.value)
     assert _tree(tmp_path) == before
+
+
+def _break_settings(enablement: RepoEnablement, host: Path) -> Path:
+    """Write settings JSON that does not parse; return its path."""
+    del host
+    path = enablement.settings_path
+    path.parent.mkdir(exist_ok=True)
+    path.write_text('{"permissions": {', encoding="utf-8")
+    return path
+
+
+def _open_fence(enablement: RepoEnablement, host: Path) -> Path:
+    """End *host* inside an unclosed fence; return its path."""
+    del enablement
+    host.write_text("# notes\n```sh\nmake check\n", encoding="utf-8")
+    return host
+
+
+_REFUSALS = {
+    "settings": (_break_settings, "is not valid JSON"),
+    "fence": (_open_fence, "ends inside an unclosed code fence"),
+}
+
+
+def _with_retired_file(repo: Path, scope: EnablementScope, subtree: str) -> None:
+    """Enable once, then list a retired file and drift the guide."""
+    RepoEnablement.for_repo(repo, scope=scope).enable()
+    directory = repo / subtree
+    (directory / "old.md").write_text("retired\n", encoding="utf-8")
+    (directory / _MANIFEST).write_text(f"{_SHIPPED}old.md\n", encoding="utf-8")
+    (directory / "CLAUDE.md").write_text("# drifted\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize(("scope", "subtree"), _SUBTREES)
+@pytest.mark.parametrize("refresh", [False, True])
+@pytest.mark.parametrize("enabled_before", [False, True])
+@pytest.mark.parametrize("refusal", sorted(_REFUSALS))
+def test_a_refused_settings_or_host_edit_changes_no_file(
+    tmp_path: Path,
+    scope: EnablementScope,
+    subtree: str,
+    refresh: bool,
+    enabled_before: bool,
+    refusal: str,
+) -> None:
+    repo = _repo(tmp_path)
+    if enabled_before:
+        _with_retired_file(repo, scope, subtree)
+    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    breaker, message = _REFUSALS[refusal]
+    broken = breaker(enablement, repo / _HOSTS[scope])
+    before = _tree(tmp_path)
+
+    with pytest.raises(ValueError, match=message) as raised:
+        enablement.enable(refresh=refresh)
+
+    assert str(broken) in str(raised.value)
+    assert _tree(tmp_path) == before

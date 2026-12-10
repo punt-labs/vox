@@ -417,10 +417,10 @@
   },
   "src/punt_vox/claude_md.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.44,
+    "avg_params": 0.36,
     "max_complexity": 2.0,
-    "avg_complexity": 1.33,
-    "module_size": 64.0,
+    "avg_complexity": 1.36,
+    "module_size": 72.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1543,10 +1543,10 @@
   },
   "src/punt_vox/enablement.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.1,
+    "avg_params": 1.09,
     "max_complexity": 8.0,
-    "avg_complexity": 2.9,
-    "module_size": 286.0,
+    "avg_complexity": 2.82,
+    "module_size": 290.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2001,14 +2001,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/markdown_doc.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.88,
+    "avg_params": 1.0,
     "max_complexity": 9.0,
     "avg_complexity": 3.5,
-    "module_size": 75.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 77.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3936,24 +3933,21 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/settings_document.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 1.17,
     "max_complexity": 5.0,
-    "avg_complexity": 2.33,
-    "module_size": 48.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "avg_complexity": 2.5,
+    "module_size": 52.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
   "src/punt_vox/settings_registration.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.73,
+    "avg_params": 0.67,
     "max_complexity": 5.0,
-    "avg_complexity": 2.0,
-    "module_size": 89.0,
+    "avg_complexity": 2.17,
+    "module_size": 98.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
