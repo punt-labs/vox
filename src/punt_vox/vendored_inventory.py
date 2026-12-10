@@ -123,6 +123,10 @@ class VendoredInventory:
                 cls._key(name) in cls._protected(),
                 f"{name!r}, which is vox's own state, never a vendored file",
             ),
+            (
+                cls._is_local_data(name),
+                f"{name!r}, a local-convention file, never a vendored file",
+            ),
         )
 
     @classmethod
@@ -134,12 +138,26 @@ class VendoredInventory:
     def _never_pruned(cls, name: str) -> bool:
         """Return whether *name*, in any spelling, is the inventory, state or a lock."""
         key = cls._key(name)
-        return key in cls._protected() | {cls._key(cls.FILE_NAME)} or cls._is_lock(name)
+        return (
+            key in cls._protected() | {cls._key(cls.FILE_NAME)}
+            or cls._is_lock(name)
+            or cls._is_local_data(name)
+        )
 
     @classmethod
     def _is_lock(cls, name: str) -> bool:
         """Return whether *name* is, in any case or normal form, a lock file."""
         return cls._key(name).endswith(cls._LOCK_SUFFIX)
+
+    @classmethod
+    def _is_local_data(cls, name: str) -> bool:
+        """Return whether *name* follows Punt Kit's local-file convention.
+
+        Such files hold a user's private, typically ignored data; a refresh
+        must leave them alone whatever the inventory lists.
+        """
+        key = cls._key(name)
+        return key == "local" or key.endswith(".local") or ".local." in key
 
     @staticmethod
     def _key(name: str) -> str:
