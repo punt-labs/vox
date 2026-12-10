@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from punt_vox.tool_owned_file import ToolOwnedFile
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
 
 
 def test_write_creates_parent_and_file(tmp_path: Path) -> None:
@@ -141,7 +146,29 @@ def test_write_leaves_no_temp_file(tmp_path: Path) -> None:
     assert [entry.name for entry in path.parent.iterdir()] == ["CLAUDE.md"]
 
 
-def test_a_new_file_gets_mode_0644(tmp_path: Path) -> None:
+@pytest.fixture
+def umask() -> Iterator[Callable[[int], int]]:
+    """Return a setter for the process umask, restored after the test."""
+    original = os.umask(0o022)
+    os.umask(original)
+    yield os.umask
+    os.umask(original)
+
+
+@pytest.mark.parametrize(("mask", "mode"), [(0o022, 0o644), (0o077, 0o600)])
+def test_a_new_file_gets_the_mode_the_umask_gives(
+    tmp_path: Path, umask: Callable[[int], int], mask: int, mode: int
+) -> None:
     path = tmp_path / "vox" / "CLAUDE.md"
+    umask(mask)
     ToolOwnedFile(path, tmp_path).write("new\n")
-    assert path.stat().st_mode & 0o777 == 0o644
+    assert path.stat().st_mode & 0o777 == mode
+
+
+def test_a_rewrite_keeps_the_existing_mode(tmp_path: Path) -> None:
+    path = tmp_path / "vox" / "CLAUDE.md"
+    path.parent.mkdir()
+    path.write_text("old\n", encoding="utf-8")
+    path.chmod(0o600)
+    ToolOwnedFile(path, tmp_path).write("new\n")
+    assert path.stat().st_mode & 0o777 == 0o600

@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import contextlib
 import os
-import tempfile
+import secrets
+import stat
 from pathlib import Path
 from typing import Self, final
 
 __all__ = ["ToolOwnedFile"]
 
-_NEW_FILE_MODE = 0o644
+# The temp is created as a new file of its own, never through a link; the
+# kernel applies the umask to the 0o666 it is opened with, as for any new file.
+_TEMP_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+_NEW_FILE_MODE = 0o666
 
 
 @final
@@ -76,15 +80,18 @@ class ToolOwnedFile:
         return True
 
     def _replace(self, encoded: bytes) -> None:
-        """Rename a temp file holding *encoded* over the leaf; leave no temp behind."""
-        fd, name = tempfile.mkstemp(
-            dir=self._path.parent, prefix=f".{self._path.name}.", suffix=".tmp"
-        )
-        temp = Path(name)
+        """Rename a temp file holding *encoded* over the leaf; leave no temp behind.
+
+        The replacement keeps the mode of the file it replaces; a new file gets
+        the mode the umask gives.
+        """
+        temp = self._path.with_name(f".{self._path.name}.{secrets.token_hex(8)}.tmp")
+        fd = os.open(temp, _TEMP_FLAGS, _NEW_FILE_MODE)
         try:
             with os.fdopen(fd, "wb") as handle:
                 handle.write(encoded)
-            temp.chmod(_NEW_FILE_MODE)
+            if self.is_present():
+                temp.chmod(stat.S_IMODE(self._path.stat().st_mode))
             temp.replace(self._path)
         except BaseException:
             with contextlib.suppress(OSError):

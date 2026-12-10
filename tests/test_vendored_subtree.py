@@ -223,3 +223,20 @@ def test_a_dropped_case_alias_of_the_guide_is_never_removed(tmp_path: Path) -> N
     # On a case-insensitive disk the alias is the guide itself and is kept; on
     # a case-sensitive one it is a separate retired file and is removed.
     assert alias.exists() is folds
+
+
+def test_a_refresh_keeps_the_guide_and_inventory_modes(tmp_path: Path) -> None:
+    subtree, directory = _subtree(tmp_path)
+    subtree.plan(refresh=False).apply()
+    guide = directory / "CLAUDE.md"
+    inventory = directory / _MANIFEST
+    guide.write_text("# drifted\n", encoding="utf-8")
+    inventory.write_text(f"{_SHIPPED}old.md\n", encoding="utf-8")
+    guide.chmod(0o600)
+    inventory.chmod(0o600)
+
+    subtree.plan(refresh=True).apply()
+
+    assert guide.read_bytes() == _packaged(tmp_path)
+    assert guide.stat().st_mode & 0o777 == 0o600
+    assert inventory.stat().st_mode & 0o777 == 0o600
