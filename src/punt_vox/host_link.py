@@ -63,13 +63,28 @@ class HostLink:
             raise ValueError(msg)
         return self._regular(target)
 
-    def refuse_inside(self, directories: tuple[Path, ...]) -> None:
+    def refuse_inside(self, directories: tuple[Path, ...], action: str) -> None:
         """Raise ``ValueError`` if the write target is unsafe or in *directories*.
+
+        When the host is a link, the refusal ends with the way out: replace
+        the link with a regular file and run *action* again.
 
         Raises:
             ValueError: :meth:`write_target` refuses the host, or the file it
                 names lies inside one of *directories*.
         """
+        try:
+            self._refuse_inside(directories)
+        except ValueError as exc:
+            if not self._host.is_symlink():
+                raise
+            msg = (
+                f"{exc}; replace the link with a regular file, then run {action} again"
+            )
+            raise ValueError(msg) from exc
+
+    def _refuse_inside(self, directories: tuple[Path, ...]) -> None:
+        """Raise ``ValueError`` if the write target is unsafe or in *directories*."""
         target = self.write_target()
         for directory in directories:
             if target.is_relative_to(directory.resolve()):

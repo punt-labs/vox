@@ -421,6 +421,9 @@ def test_a_host_linked_into_a_vox_subtree_is_refused_before_any_write(
             enablement.disable()
 
     assert repr(host.name) in str(raised.value)
+    assert str(raised.value).endswith(
+        f"replace the link with a regular file, then run {action} again"
+    )
     assert _tree(tmp_path) == before
 
 
@@ -479,4 +482,23 @@ def test_a_refused_settings_or_host_edit_changes_no_file(
         enablement.enable(refresh=refresh)
 
     assert str(broken) in str(raised.value)
+    assert _tree(tmp_path) == before
+
+
+@pytest.mark.parametrize("scope", ["project", "local"])
+def test_disable_through_a_link_outside_the_repo_names_the_way_out(
+    tmp_path: Path, scope: EnablementScope
+) -> None:
+    repo = init_repo(tmp_path / "repo")
+    outside = tmp_path / "elsewhere.md"
+    outside.write_text("# not the repo's\n", encoding="utf-8")
+    (repo / _HOSTS[scope]).symlink_to(outside)
+    before = _tree(tmp_path)
+
+    with pytest.raises(ValueError, match="links outside its directory") as raised:
+        RepoEnablement.for_repo(repo, scope=scope).disable()
+
+    assert str(raised.value).endswith(
+        "; replace the link with a regular file, then run disable again"
+    )
     assert _tree(tmp_path) == before

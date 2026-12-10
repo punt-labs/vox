@@ -83,7 +83,7 @@ class ClaudeMdImport:
         """Return the canonical ``@``-import line this instance owns."""
         return self._import_line
 
-    def ensure_contained(self, deposits: tuple[Path, ...]) -> None:
+    def ensure_contained(self, deposits: tuple[Path, ...], action: str) -> None:
         """Raise ``ValueError`` when a write to the host would land where it must not.
 
         That is outside the host's directory (TED-15), or inside one of
@@ -91,9 +91,10 @@ class ClaudeMdImport:
         linked to the deposited guide would get the import line written into
         vox's copy, which a refresh then replaces. Callers that change other
         files before the import line run this first, so a refused link leaves
-        every file as it was.
+        every file as it was; the refusal names *action* as the command to run
+        again once the link is replaced.
         """
-        self._link.refuse_inside(deposits)
+        self._link.refuse_inside(deposits, action)
 
     def refuse_unregistrable(self) -> None:
         """Raise ``ValueError`` when :meth:`register` would refuse; write nothing.

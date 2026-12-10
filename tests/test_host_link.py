@@ -153,11 +153,11 @@ def test_refuse_inside_refuses_a_link_into_a_named_directory(tmp_path: Path) -> 
     host.symlink_to("vox/CLAUDE.md")
     expected = f"'CLAUDE.md' links into vox's own directory {str(deposit)!r}"
     with pytest.raises(ValueError, match=re.escape(expected)):
-        HostLink(host).refuse_inside((deposit,))
+        HostLink(host).refuse_inside((deposit,), "enable")
 
 
 def test_refuse_inside_accepts_a_plain_host(tmp_path: Path) -> None:
-    HostLink(tmp_path / "CLAUDE.md").refuse_inside((tmp_path / "vox",))
+    HostLink(tmp_path / "CLAUDE.md").refuse_inside((tmp_path / "vox",), "enable")
 
 
 def test_refuse_inside_still_refuses_an_escaping_link(tmp_path: Path) -> None:
@@ -167,4 +167,19 @@ def test_refuse_inside_still_refuses_an_escaping_link(tmp_path: Path) -> None:
     host = repo / "CLAUDE.md"
     host.symlink_to(Path("..") / "victim.txt")
     with pytest.raises(ValueError, match="links outside its directory"):
-        HostLink(host).refuse_inside(())
+        HostLink(host).refuse_inside((), "enable")
+
+
+def test_a_link_refusal_ends_with_the_way_out(tmp_path: Path) -> None:
+    host = tmp_path / "CLAUDE.md"
+    host.symlink_to("vox/CLAUDE.md")
+    with pytest.raises(ValueError, match=r"then run disable again$"):
+        HostLink(host).refuse_inside((tmp_path / "vox",), "disable")
+
+
+def test_a_host_that_is_a_directory_gets_no_link_advice(tmp_path: Path) -> None:
+    host = tmp_path / "CLAUDE.md"
+    host.mkdir()
+    with pytest.raises(ValueError, match=r"not a regular file") as raised:
+        HostLink(host).refuse_inside((), "disable")
+    assert "replace the link" not in str(raised.value)

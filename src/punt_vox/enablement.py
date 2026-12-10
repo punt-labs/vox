@@ -291,7 +291,7 @@ class RepoEnablement:
         settings file are all checked here, before any file changes, so a
         refusal leaves the repository exactly as it was.
         """
-        self._import.ensure_contained(self._deposits)
+        self._import.ensure_contained(self._deposits, "enable")
         deposit = self._vendored.plan(refresh=refresh)
         self._import.refuse_unregistrable()
         self._settings.refuse_unregistrable()
@@ -305,7 +305,7 @@ class RepoEnablement:
 
         # A host link that leaves its directory is refused before any file
         # changes, settings included (TED-15).
-        self._import.ensure_contained(self._deposits)
+        self._import.ensure_contained(self._deposits, "disable")
         if self._scope == "local":
             self._disable_local()
         else:
