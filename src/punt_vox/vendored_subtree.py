@@ -218,11 +218,11 @@ class VendoredSubtree:
 
         A link at such a path is never vox's own deposit, and on a
         case-insensitive disk it may stand for a file vox must keep, so the
-        refresh stops rather than remove it. A name that is the same file as a
-        shipped one under the same name as the disk sees it -- ``claude.md``
-        beside ``CLAUDE.md`` on a disk that ignores case -- is the shipped file
-        and is kept. A hard link under a different name is a separate retired
-        name and is dropped.
+        refresh stops rather than remove it. A name the disk opens as a shipped
+        file without an entry of its own -- ``claude.md`` beside ``CLAUDE.md``
+        on a disk that ignores case -- is the shipped file and is kept. A hard
+        link with an entry of its own, whatever its spelling, is a separate
+        retired name and is removed.
 
         Raises:
             ValueError: A name is a symlink, or one sits between the repo
@@ -245,10 +245,17 @@ class VendoredSubtree:
 
     @staticmethod
     def _is_alias(path: Path, shipped: Path) -> bool:
-        """Return whether *path* is *shipped* under a spelling the disk equates."""
+        """Return whether *path* is *shipped* under a spelling the disk equates.
+
+        Equal folded names and one inode are not enough: on a disk that keeps
+        case, ``claude.md`` hard-linked to ``CLAUDE.md`` is a second entry, a
+        retired name to remove.  The name is an alias only when the directory
+        holds no entry spelled that way, so opening it reached *shipped*.
+        """
         return (
             path.exists()
             and VendoredInventory.same_name(path.name, shipped.name)
+            and path.name not in {entry.name for entry in path.parent.iterdir()}
             and path.samefile(shipped)
         )
 

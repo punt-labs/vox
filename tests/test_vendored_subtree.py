@@ -353,3 +353,42 @@ def test_a_refresh_never_removes_a_local_convention_file(tmp_path: Path) -> None
     with pytest.raises(ValueError, match="personal data by the local convention"):
         subtree.plan(refresh=True)
     assert private.read_text(encoding="utf-8") == "token: mine\n"
+
+
+def test_a_hard_link_to_the_guide_under_another_case_is_pruned_where_case_is_kept(
+    tmp_path: Path,
+) -> None:
+    """A link is the guide only when the disk has no entry of its own for it."""
+    subtree, directory = _subtree(tmp_path)
+    subtree.plan(refresh=False).apply()
+    guide = directory / "CLAUDE.md"
+    alias = directory / "claude.md"
+    folds = _is_case_insensitive(directory)
+    if not folds:
+        alias.hardlink_to(guide)
+    (directory / _MANIFEST).write_text(f"{_SHIPPED}claude.md\n", encoding="utf-8")
+
+    subtree.plan(refresh=True).apply()
+
+    assert guide.read_bytes() == _packaged(tmp_path)
+    assert (directory / _MANIFEST).read_text(encoding="utf-8") == _SHIPPED
+    # Where the disk keeps case, the link was a retired file and is gone: the
+    # guide has one name again.  Where it folds, claude.md is the guide.
+    assert alias.exists() is folds
+    assert guide.stat().st_nlink == 1
+
+
+def test_a_hard_link_to_the_inventory_under_another_name_is_pruned(
+    tmp_path: Path,
+) -> None:
+    subtree, directory = _subtree(tmp_path)
+    subtree.plan(refresh=False).apply()
+    inventory = directory / _MANIFEST
+    retired = directory / "old.md"
+    retired.hardlink_to(inventory)
+    inventory.write_text(f"{_SHIPPED}old.md\n", encoding="utf-8")
+
+    subtree.plan(refresh=True).apply()
+
+    assert not retired.exists()
+    assert inventory.read_text(encoding="utf-8") == _SHIPPED
