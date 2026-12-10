@@ -75,7 +75,7 @@ class _DeadMicSource:
 
 
 def _dead_mic() -> MicInput:
-    mic = MicInput(cast("MicAudioSource", _DeadMicSource()))
+    mic = MicInput(cast("MicAudioSource", _DeadMicSource()), "headset")
     mic.open()
     return mic
 

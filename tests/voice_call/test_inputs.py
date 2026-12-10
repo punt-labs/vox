@@ -105,7 +105,7 @@ _THREE_SECONDS = 150
 
 
 def _mic(chunks: list[bytes]) -> MicInput:
-    mic = MicInput(cast("MicAudioSource", _FakeMicSource(chunks)))
+    mic = MicInput(cast("MicAudioSource", _FakeMicSource(chunks)), "headset")
     mic.open()
     return mic
 

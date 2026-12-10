@@ -4,12 +4,10 @@ from __future__ import annotations
 
 import logging
 from array import array
-from typing import TYPE_CHECKING
+
+import pytest
 
 from punt_vox.voxd.voice_call.capture_level import CaptureLevel
-
-if TYPE_CHECKING:
-    import pytest
 
 _LOGGER = "punt_vox.voxd.voice_call.capture_level"
 
@@ -45,3 +43,47 @@ def test_an_empty_first_second_logs_zeros(caplog: pytest.LogCaptureFixture) -> N
     with caplog.at_level(logging.INFO, logger=_LOGGER):
         CaptureLevel().measure(array("h"), 0.0, 1.0)
     assert _lines(caplog) == ["Call capture level over the first second: peak 0, rms 0"]
+
+
+def _warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.message for r in caplog.records if r.levelno == logging.WARNING]
+
+
+def test_a_loud_first_second_contradicts_a_declared_headset(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.INFO, logger=_LOGGER):
+        CaptureLevel("headset").measure(array("h", [8000] * 16000), 0.0, 1.0)
+    (warning,) = _warnings(caplog)
+    assert warning == (
+        "Call declared a headset, but the first second of capture is loud "
+        "(peak 8000, rms 8000): the speaker may be feeding the microphone"
+    )
+
+
+def test_the_contradiction_is_logged_once_the_second_is_in_not_before(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    meter = CaptureLevel("headset")
+    with caplog.at_level(logging.INFO, logger=_LOGGER):
+        meter.measure(array("h", [8000] * 8000), 0.0, 0.5)
+        assert _warnings(caplog) == []
+        meter.measure(array("h", [8000] * 8000), 0.5, 1.0)
+    assert len(_warnings(caplog)) == 1
+
+
+def test_a_quiet_first_second_agrees_with_a_declared_headset(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.INFO, logger=_LOGGER):
+        CaptureLevel("headset").measure(array("h", [300] * 16000), 0.0, 1.0)
+    assert _warnings(caplog) == []
+
+
+@pytest.mark.parametrize("echo_control", ["aec", "none"])
+def test_a_loud_first_second_contradicts_nothing_else(
+    echo_control: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.INFO, logger=_LOGGER):
+        CaptureLevel(echo_control).measure(array("h", [8000] * 16000), 0.0, 1.0)
+    assert _warnings(caplog) == []

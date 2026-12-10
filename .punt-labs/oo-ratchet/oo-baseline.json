@@ -7624,27 +7624,21 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/voice_call/capture_level.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.5,
-    "max_complexity": 5.0,
+    "avg_params": 1.33,
+    "max_complexity": 4.0,
     "avg_complexity": 3.0,
-    "module_size": 34.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 47.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/voice_call/capture_probe.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.0,
+    "avg_params": 1.25,
     "max_complexity": 6.0,
     "avg_complexity": 3.5,
     "module_size": 69.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7944,14 +7938,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/voice_call/mic_input.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.67,
+    "avg_params": 0.83,
     "max_complexity": 3.0,
-    "avg_complexity": 1.83,
-    "module_size": 41.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "avg_complexity": 2.0,
+    "module_size": 43.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

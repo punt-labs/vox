@@ -51,11 +51,11 @@ class CaptureProbe:
     _waited_s: float
     _level: CaptureLevel
 
-    def __new__(cls) -> Self:
-        """Start a probe that has heard nothing yet."""
+    def __new__(cls, echo_control: str = "none") -> Self:
+        """Start a probe that has heard nothing yet, for the declared echo control."""
         self = super().__new__(cls)
         self._heard, self._seen_s, self._waited_s = False, 0.0, 0.0
-        self._level = CaptureLevel()
+        self._level = CaptureLevel(echo_control)
         return self
 
     async def watch(self, chunks: AsyncGenerator[AudioChunk]) -> AsyncIterator[bytes]:

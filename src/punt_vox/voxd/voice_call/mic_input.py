@@ -24,17 +24,18 @@ class MicInput:
     caller was already told is live.
     """
 
-    __slots__ = ("_capture", "_source")
+    __slots__ = ("_capture", "_echo_control", "_source")
     _source: MicAudioSource
+    _echo_control: str  # What the request declared: "headset" or "aec".
     _capture: MicCapture | None  # None until open(), and again after close().
     # The echo declarations a live call accepts: the caller wears a headset,
     # or the system cancels the speaker's echo before it reaches the mic.
     ECHO_CONTROL: ClassVar[frozenset[str]] = frozenset({"headset", "aec"})
 
-    def __new__(cls, source: MicAudioSource) -> Self:
-        """Bind the microphone source the call captures from."""
+    def __new__(cls, source: MicAudioSource, echo_control: str) -> Self:
+        """Bind the microphone source and the echo protection the caller declared."""
         self = super().__new__(cls)
-        self._source, self._capture = source, None
+        self._source, self._echo_control, self._capture = source, echo_control, None
         return self
 
     @classmethod
@@ -50,13 +51,14 @@ class MicInput:
         Raises:
             ValueError: When the request declares neither a headset nor AEC.
         """
-        if msg.get("echo_control") not in cls.ECHO_CONTROL:
+        echo_control = msg.get("echo_control")
+        if not isinstance(echo_control, str) or echo_control not in cls.ECHO_CONTROL:
             raise ValueError(
                 "Live calls require echo protection: wear a headset and use "
                 "'vox call --headset', or configure system echo cancellation "
                 "and use 'vox call --aec'"
             )
-        return cls(source)
+        return cls(source, echo_control)
 
     def open(self) -> None:
         """Query the device and start capturing; the device is now held.
@@ -76,7 +78,7 @@ class MicInput:
         """
         if self._capture is None:
             raise ValueError("the microphone is not open")
-        return CaptureProbe().watch(self._capture.chunks())
+        return CaptureProbe(self._echo_control).watch(self._capture.chunks())
 
     def close(self) -> None:
         """Release the device; a never-opened input has nothing to release."""
