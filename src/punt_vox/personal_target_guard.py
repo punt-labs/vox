@@ -39,16 +39,29 @@ class PersonalTargetGuard:
     write or removal happens (TED-8).
     """
 
-    __slots__ = ("_git", "_index")
+    __slots__ = ("_git", "_snapshot")
     _git: RootedGit
-    _index: TrackedPaths
+    # None until the first question about tracked paths: listing the index is
+    # a git run that a guard asked only about ignore rules never needs.
+    _snapshot: TrackedPaths | None
 
     def __new__(cls, repo_root: Path) -> Self:
         """Bind *repo_root* for git ignore and tracking checks."""
         self = super().__new__(cls)
         self._git = RootedGit(repo_root)
-        self._index = TrackedPaths(self._git)
+        self._snapshot = None
         return self
+
+    @property
+    def _index(self) -> TrackedPaths:
+        """Return the repository's index, read on the first question and kept.
+
+        Raises:
+            GitError: Git could not read the repository, so there is no answer.
+        """
+        if self._snapshot is None:
+            self._snapshot = TrackedPaths(self._git)
+        return self._snapshot
 
     def verify(self, *targets: Path) -> None:
         """Raise ``ValueError`` unless every target is safe for personal state.

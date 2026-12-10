@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from functools import cached_property
+from itertools import chain
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.folded_name import FoldedName
@@ -26,7 +26,7 @@ class TrackedSpellingError(ValueError):
 
 @final
 class TrackedPaths:
-    """The index of one repository, asked about repository-relative paths.
+    """A snapshot of one repository's index, asked about repository-relative paths.
 
     Git matches index paths by their exact spelling, but a disk that ignores
     case opens ``notes.MD`` and ``.Punt-Labs/x`` as the tracked ``notes.md``
@@ -35,16 +35,27 @@ class TrackedPaths:
     is configuration copied with the repository, not a reading of the disk.
     On a disk that keeps case apart, a tracked case variant of a path is
     taken for the path, which errs toward refusing.  Git's own ``icase``
-    pathspec folds ASCII only.  The folded index is read once, on the first
-    question, and kept for the life of the object: one command's run.
+    pathspec folds ASCII only.  The index is read once, when the snapshot is
+    made, and every answer comes from that one reading.
     """
 
-    _git: RootedGit
+    __slots__ = ("_spellings",)
+    # Each folded name the index holds, with its entries as git spells them,
+    # in index order.
+    _spellings: dict[FoldedName, tuple[str, ...]]
 
     def __new__(cls, git: RootedGit) -> Self:
-        """Bind *git*; nothing is asked of it until the first question."""
+        """Read the index of *git*'s repository.
+
+        Raises:
+            GitError: Git could not read the repository, so there is no answer.
+        """
         self = super().__new__(cls)
-        self._git = git
+        groups: defaultdict[FoldedName, list[str]] = defaultdict(list)
+        # The listing ends in a NUL, which leaves one empty name to drop.
+        for entry in filter(None, git.output("ls-files", "-z").split("\0")):
+            groups[FoldedName(entry)].append(entry)
+        self._spellings = {name: tuple(entries) for name, entries in groups.items()}
         return self
 
     def matches(self, path: str) -> tuple[str, ...]:
@@ -52,33 +63,15 @@ class TrackedPaths:
 
         An empty tuple means untracked.  Each entry is a path ``git ls-files``
         prints, so a refusal can name what the repository actually tracks.
-
-        Raises:
-            GitError: Git could not read the repository, so there is no answer.
         """
-        return self._by_name.get(FoldedName(path), ())
+        return self._spellings.get(FoldedName(path), ())
 
     def held(self, path: str) -> tuple[str, ...]:
-        """Return the index entries at *path* or below it, as git spells them.
-
-        Raises:
-            GitError: Git could not read the repository, so there is no answer.
-        """
+        """Return the index entries at *path* or below it, as git spells them."""
         directory = FoldedName(path)
-        return tuple(
-            entry for entry in self._entries if directory.contains(FoldedName(entry))
+        below = (
+            entries
+            for name, entries in self._spellings.items()
+            if directory.contains(name)
         )
-
-    @cached_property
-    def _entries(self) -> tuple[str, ...]:
-        """Every index path, as git spells it, in index order."""
-        listing = self._git.output("ls-files", "-z")
-        return tuple(path for path in listing.split("\0") if path)
-
-    @cached_property
-    def _by_name(self) -> dict[FoldedName, tuple[str, ...]]:
-        """The index entries grouped by their folded name."""
-        groups: defaultdict[FoldedName, list[str]] = defaultdict(list)
-        for entry in self._entries:
-            groups[FoldedName(entry)].append(entry)
-        return {name: tuple(spellings) for name, spellings in groups.items()}
+        return tuple(chain.from_iterable(below))
