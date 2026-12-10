@@ -209,22 +209,7 @@ class VendoredSubtree:
     def _refuse_unwritable(self) -> None:
         """Raise ``ValueError`` unless the inventory and guide can be written."""
         for owned in (self._inventory, self._guide_file):
-            owned.refuse_symlinks()
-            self._refuse_irregular(owned.path)
-
-    @staticmethod
-    def _refuse_irregular(path: Path) -> None:
-        """Raise ``ValueError`` when *path* exists and is not a regular file.
-
-        A directory there reads as absent, so enable would bootstrap and fail
-        only at the final write, after other files had changed; a FIFO would
-        block the write's open forever.
-        """
-        if path.exists() and not path.is_file():
-            msg = (
-                f"{str(path)!r} exists and is not a regular file; refusing to write it"
-            )
-            raise ValueError(msg)
+            owned.refuse_unwritable()
 
     def _dropped(
         self, previous: VendoredInventory, shipped: VendoredInventory

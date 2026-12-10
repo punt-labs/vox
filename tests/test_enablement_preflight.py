@@ -8,6 +8,7 @@ tree, runs the action, and requires the refusal with the tree unchanged.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -67,6 +68,53 @@ def test_a_host_linked_into_a_deposit_under_another_spelling_is_refused(
     enablement = RepoEnablement.for_repo(repo, scope=scope)
 
     with pytest.raises(ValueError, match="links into vox's own directory"):
+        if action == "enable":
+            enablement.enable()
+        else:
+            enablement.disable()
+
+    assert tree(tmp_path) == before
+
+
+def _plant_link(path: Path, outside: Path) -> None:
+    """Put a link at *path* to a file in *outside*, beside the repository."""
+    target = outside / "outside.txt"
+    target.write_text("*.log\n", encoding="utf-8")
+    path.symlink_to(target)
+
+
+def _plant_directory(path: Path, outside: Path) -> None:
+    """Put a non-empty directory at *path*."""
+    del outside
+    path.mkdir()
+    (path / "kept").write_text("kept\n", encoding="utf-8")
+
+
+_MARKERS: dict[str, tuple[str, ...]] = {
+    "project": (".punt-labs/vox/enabled", ".punt-labs/vox/opt-out"),
+    "local": (".punt-labs/local/vox/enabled", ".punt-labs/local/vox/disabled"),
+}
+
+
+@pytest.mark.parametrize("scope", _SCOPES)
+@pytest.mark.parametrize("action", ["enable", "disable"])
+@pytest.mark.parametrize("which", [0, 1])
+@pytest.mark.parametrize("plant", [_plant_link, _plant_directory])
+def test_an_unwritable_marker_is_refused_before_any_write(
+    tmp_path: Path,
+    scope: EnablementScope,
+    action: str,
+    which: int,
+    plant: Callable[[Path, Path], None],
+) -> None:
+    repo = _repo(tmp_path)
+    marker = repo / _MARKERS[scope][which]
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    plant(marker, tmp_path)
+    before = tree(tmp_path)
+    enablement = RepoEnablement.for_repo(repo, scope=scope)
+
+    with pytest.raises(ValueError, match=re.escape(str(marker))):
         if action == "enable":
             enablement.enable()
         else:

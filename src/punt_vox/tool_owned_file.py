@@ -131,6 +131,22 @@ class ToolOwnedFile:
                 raise ValueError(msg)
         self._reject_symlink()
 
+    def refuse_unwritable(self) -> None:
+        """Raise ``ValueError`` unless the path can be written or removed safely.
+
+        That is: no symlink from *base* to the leaf, and nothing at the leaf
+        but a regular file. A directory there reads as absent and fails only
+        at the final rename or unlink, after other files have changed; a FIFO
+        would block the write's open forever.
+        """
+        self.refuse_symlinks()
+        if self._path.exists() and not self._path.is_file():
+            msg = (
+                f"{str(self._path)!r} exists and is not a regular file; "
+                "refusing to write it"
+            )
+            raise ValueError(msg)
+
     def _reject_symlink(self) -> None:
         """Raise ``ValueError`` if a symlink sits at the tool-owned leaf path."""
         if self._path.is_symlink():

@@ -78,6 +78,10 @@ class VoxMarker:
         """Return whether the marker exists."""
         return self._file.is_present()
 
+    def refuse_unwritable(self) -> None:
+        """Raise ``ValueError`` unless the marker can be written or removed safely."""
+        self._file.refuse_unwritable()
+
     def write(self) -> None:
         """Create the marker, making its directory if absent; refuse a symlink."""
         self._file.write(self._content)

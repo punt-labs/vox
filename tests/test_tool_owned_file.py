@@ -172,3 +172,18 @@ def test_a_rewrite_keeps_the_existing_mode(tmp_path: Path) -> None:
     path.chmod(0o600)
     ToolOwnedFile(path, tmp_path).write("new\n")
     assert path.stat().st_mode & 0o777 == 0o600
+
+
+def test_refuse_unwritable_refuses_a_directory(tmp_path: Path) -> None:
+    path = tmp_path / "vox" / "enabled"
+    path.mkdir(parents=True)
+    with pytest.raises(ValueError, match="is not a regular file"):
+        ToolOwnedFile(path, tmp_path).refuse_unwritable()
+
+
+def test_refuse_unwritable_accepts_an_absent_or_regular_file(tmp_path: Path) -> None:
+    path = tmp_path / "vox" / "enabled"
+    ToolOwnedFile(path, tmp_path).refuse_unwritable()
+    path.parent.mkdir()
+    path.write_text("on\n", encoding="utf-8")
+    ToolOwnedFile(path, tmp_path).refuse_unwritable()

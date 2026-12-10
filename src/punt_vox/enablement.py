@@ -208,6 +208,18 @@ class RepoEnablement:
         punt_labs = self._repo_root / ".punt-labs"
         return (punt_labs / "vox", punt_labs / "local" / "vox")
 
+    def _refuse_unwritable_markers(self) -> None:
+        """Raise ``ValueError`` unless every marker this scope changes is writable.
+
+        Project scope writes ``enabled`` and writes or removes ``opt-out``;
+        local scope writes ``enabled`` and writes or removes ``disabled``.
+        Checked before any file changes, so a committed link or directory at a
+        marker path is refused with the tree as it was.
+        """
+        changed = self._opt_out if self._scope == "project" else self._local_disabled
+        for marker in (self._marker, changed):
+            marker.refuse_unwritable()
+
     def _verify_personal_targets(self, deposit: VendoredPlan) -> None:
         """Verify all personal-scope targets are gitignored and untracked (TED-8)."""
         if self._guard is None:
@@ -246,6 +258,7 @@ class RepoEnablement:
             )
             raise ValueError(msg)
 
+        self._refuse_unwritable_markers()
         if self._scope == "local":
             self._enable_local(refresh=refresh)
         else:
@@ -306,6 +319,7 @@ class RepoEnablement:
         # A host link that leaves its directory is refused before any file
         # changes, settings included (TED-15).
         self._import.ensure_contained(self._deposits, "disable")
+        self._refuse_unwritable_markers()
         if self._scope == "local":
             self._disable_local()
         else:
