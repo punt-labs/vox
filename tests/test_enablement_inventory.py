@@ -12,12 +12,12 @@ does not list is a collision that refuses before any file changes.
 from __future__ import annotations
 
 import os
-import stat
 import threading
 from typing import TYPE_CHECKING
 
 import pytest
 from _git_sandbox import init_repo
+from _tree_snapshot import tree
 from _vox_repos import init_repo_with_baseline
 
 from punt_vox.deposited_files import DepositedGuide
@@ -289,24 +289,6 @@ def test_purge_removes_the_inventory(
     assert not (repo / subtree / _MANIFEST).exists()
 
 
-def _tree(root: Path) -> dict[str, object]:
-    """Return every path under *root* (outside ``.git``): file bytes or its kind."""
-    entries: dict[str, object] = {}
-    for path in sorted(root.rglob("*")):
-        relative = path.relative_to(root)
-        if ".git" in relative.parts:
-            continue
-        if path.is_symlink():
-            entries[str(relative)] = ("link", str(path.readlink()))
-        elif stat.S_ISFIFO(path.stat().st_mode):
-            entries[str(relative)] = "fifo"
-        elif path.is_dir():
-            entries[str(relative)] = "dir"
-        else:
-            entries[str(relative)] = path.read_bytes()
-    return entries
-
-
 def _fresh(tmp_path: Path, subtree: str) -> tuple[Path, Path]:
     """Return a fresh repo with no gitignore baseline, and its subtree path."""
     repo = init_repo(tmp_path / "repo")
@@ -324,13 +306,13 @@ def test_a_directory_at_a_vendored_path_is_refused_before_any_write(
     repo, directory = _fresh(tmp_path, subtree)
     (directory / name).mkdir()
     (directory / name / "x").write_text("x", encoding="utf-8")
-    before = _tree(tmp_path)
+    before = tree(tmp_path)
 
     with pytest.raises(ValueError, match="not a regular file") as raised:
         RepoEnablement.for_repo(repo, scope=scope).enable(refresh=refresh)
 
     assert str(directory / name) in str(raised.value)
-    assert _tree(tmp_path) == before
+    assert tree(tmp_path) == before
 
 
 @pytest.mark.parametrize(("scope", "subtree"), _SUBTREES)
@@ -339,7 +321,7 @@ def test_a_fifo_at_the_inventory_is_refused_without_blocking(
 ) -> None:
     repo, directory = _fresh(tmp_path, subtree)
     os.mkfifo(directory / _MANIFEST)
-    before = _tree(tmp_path)
+    before = tree(tmp_path)
     outcome: list[BaseException | None] = []
 
     def run() -> None:
@@ -358,7 +340,7 @@ def test_a_fifo_at_the_inventory_is_refused_without_blocking(
     assert not worker.is_alive(), "enable blocked opening the FIFO"
     assert isinstance(outcome[0], ValueError)
     assert "not a regular file" in str(outcome[0])
-    assert _tree(tmp_path) == before
+    assert tree(tmp_path) == before
 
 
 @pytest.mark.parametrize(("scope", "subtree"), _SUBTREES)
@@ -372,13 +354,13 @@ def test_an_inventory_listing_a_lock_file_is_refused(
     directory = repo / subtree
     (directory / entry).write_bytes(b"")
     (directory / _MANIFEST).write_text(f"{_SHIPPED}{entry}\n", encoding="utf-8")
-    before = _tree(tmp_path)
+    before = tree(tmp_path)
 
     with pytest.raises(ValueError, match="lock file") as raised:
         enablement.enable(refresh=True)
 
     assert repr(entry) in str(raised.value)
-    assert _tree(tmp_path) == before
+    assert tree(tmp_path) == before
 
 
 @pytest.mark.parametrize(("scope", "subtree"), _SUBTREES)
@@ -390,13 +372,13 @@ def test_an_inventory_listing_an_overlong_name_is_refused(
     enablement.enable()
     inventory = repo / subtree / _MANIFEST
     inventory.write_text(f"{_SHIPPED}{'a' * 256}\n", encoding="utf-8")
-    before = _tree(tmp_path)
+    before = tree(tmp_path)
 
     with pytest.raises(ValueError, match="longer than 255 bytes") as raised:
         enablement.enable(refresh=True)
 
     assert repr(str(inventory)) in str(raised.value)
-    assert _tree(tmp_path) == before
+    assert tree(tmp_path) == before
 
 
 _HOSTS: dict[str, str] = {"project": "CLAUDE.md", "local": "CLAUDE.local.md"}
@@ -411,7 +393,7 @@ def test_a_host_linked_into_a_vox_subtree_is_refused_before_any_write(
     repo = init_repo(tmp_path / "repo")
     host = repo / _HOSTS[scope]
     host.symlink_to(f"{subtree}/CLAUDE.md")
-    before = _tree(tmp_path)
+    before = tree(tmp_path)
     enablement = RepoEnablement.for_repo(repo, scope=scope)
 
     with pytest.raises(ValueError, match="links into vox's own directory") as raised:
@@ -424,7 +406,7 @@ def test_a_host_linked_into_a_vox_subtree_is_refused_before_any_write(
     assert str(raised.value).endswith(
         f"replace the link with a regular file, then run {action} again"
     )
-    assert _tree(tmp_path) == before
+    assert tree(tmp_path) == before
 
 
 def _break_settings(enablement: RepoEnablement, host: Path) -> Path:
@@ -476,13 +458,13 @@ def test_a_refused_settings_or_host_edit_changes_no_file(
     enablement = RepoEnablement.for_repo(repo, scope=scope)
     breaker, message = _REFUSALS[refusal]
     broken = breaker(enablement, repo / _HOSTS[scope])
-    before = _tree(tmp_path)
+    before = tree(tmp_path)
 
     with pytest.raises(ValueError, match=message) as raised:
         enablement.enable(refresh=refresh)
 
     assert str(broken) in str(raised.value)
-    assert _tree(tmp_path) == before
+    assert tree(tmp_path) == before
 
 
 @pytest.mark.parametrize("scope", ["project", "local"])
@@ -493,7 +475,7 @@ def test_disable_through_a_link_outside_the_repo_names_the_way_out(
     outside = tmp_path / "elsewhere.md"
     outside.write_text("# not the repo's\n", encoding="utf-8")
     (repo / _HOSTS[scope]).symlink_to(outside)
-    before = _tree(tmp_path)
+    before = tree(tmp_path)
 
     with pytest.raises(ValueError, match="links outside its directory") as raised:
         RepoEnablement.for_repo(repo, scope=scope).disable()
@@ -501,4 +483,4 @@ def test_disable_through_a_link_outside_the_repo_names_the_way_out(
     assert str(raised.value).endswith(
         "; replace the link with a regular file, then run disable again"
     )
-    assert _tree(tmp_path) == before
+    assert tree(tmp_path) == before

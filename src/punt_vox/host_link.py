@@ -11,6 +11,7 @@ cannot make vox rewrite a file outside it -- ``CLAUDE.md -> ../victim.txt`` or
 from __future__ import annotations
 
 import errno
+import unicodedata
 from collections import deque
 from pathlib import Path
 from typing import ClassVar, Self, final
@@ -87,12 +88,33 @@ class HostLink:
         """Raise ``ValueError`` if the write target is unsafe or in *directories*."""
         target = self.write_target()
         for directory in directories:
-            if target.is_relative_to(directory.resolve()):
+            if self._lies_in(target, directory):
                 msg = (
                     f"{self._host.name!r} links into vox's own directory "
                     f"{str(directory)!r}; refusing to write through it"
                 )
                 raise ValueError(msg)
+
+    @classmethod
+    def _lies_in(cls, target: Path, directory: Path) -> bool:
+        """Return whether *target* is inside *directory* under any spelling.
+
+        A disk that ignores case and normal form opens ``.punt-labs/VOX`` as
+        ``.punt-labs/vox``, and resolving a link keeps the link's spelling, so
+        the path is compared folded, and every existing parent of *target* is
+        compared with *directory* by file identity.
+        """
+        if cls._folded(target).is_relative_to(cls._folded(directory.resolve())):
+            return True
+        return directory.is_dir() and any(
+            parent.is_dir() and parent.samefile(directory) for parent in target.parents
+        )
+
+    @staticmethod
+    def _folded(path: Path) -> Path:
+        """Return *path* in one case and normal form, as such a disk compares it."""
+        composed = unicodedata.normalize("NFC", str(path))
+        return Path(unicodedata.normalize("NFC", composed.casefold()))
 
     @property
     def _name(self) -> str:
