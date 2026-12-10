@@ -405,7 +405,7 @@ New and split modules, each with one responsibility. Paths are under
 | `voxd/programs/playback/program_playback.py` | `ProgramPlayback` | The operations of section 7.2; implements `PlaybackSource`. |
 | `voxd/programs/playback/switch_playback.py` | `SwitchPlayback` | The control signal that builds a `ProgramPlayback` from the program's `FinishedParts`, the listening record and the shuffle and repeat flags, and makes it the active one. |
 | `voxd/programs/playback/control_signals.py` | `SetShuffle`, `SetRepeat`, `PartUnplayable`, `FlagPart` | The control signals for `shuffle`, `repeat`, `AudioLost` and `flag`. |
-| `voxd/programs/flag_command.py` | `FlagCommand` | The `program_flag` daemon command: reads the program playing and the index of its part and posts `FlagPart(program, index)` through `ControlChannel.request`. The writer applies that signal as one step: playback computes the next pick without the part, `Creations.remake` records the remake, withdraws the entry and makes the record `running`, then playback's `Skip(program, index)` moves off the part in memory (section 8.6). A write failure gives an error reply with nothing moved. |
+| `voxd/programs/flag_command.py` | `FlagCommand` | The `program_flag` daemon command: takes the optional index the listener saw (default, the cursor's part), reads the program playing and posts `FlagPart(program, index)` through `ControlChannel.request`. The writer applies that signal as one step: playback computes the next pick without the part, `Creations.remake` records the remake, withdraws the entry and makes the record `running`, then, when the cursor is on that part, playback's `Skip(program, index)` moves off it in memory (section 8.6). A write failure before the withdrawal gives an error reply with nothing moved. |
 | `voxd/programs/playback/active_playback.py` | `ActivePlayback` | The program playing: its id, kind, `FinishedParts` and directory; resolves a part's path; `backing_locators`. |
 | `voxd/programs/playback/playback_starter.py` | `PlaybackStarter` | Resolves the program. For the program playing it resumes; otherwise it posts `SwitchPlayback`. |
 | `voxd/programs/playback/listening.py` | `ListeningRecord`, `ListeningFile` | The place value (`moved_to(part)`, `with_offset`, `offset_for(duration)`, `finished_share`) and its `listening.json`. |
@@ -515,8 +515,10 @@ Rules:
 - `parts` holds finished parts only. An entry is added by `CreationRunner`
   after the part's audio file is complete on disk. A part that is queued,
   being made or failed has no entry.
-- `PartEntry` gains `title`, `credits`, `request` and `sha256` (the content
-  hash of the audio file, written with the entry), and loses `status` and
+- `PartEntry` gains `title`, `credits`, `request` and `made_by` (the id of the
+  creation that made the part, written with the entry; two creations never
+  share an id, so unlike a content hash it tells a replacement from the
+  original even when their bytes are identical), and loses `status` and
   `reason`: every entry is finished, so `duration_ms` and `credits` are always
   present. `request` is the request body that made the part, copied from
   `NNN.json`: the prompt of a track or the script of a chapter or episode.
@@ -603,14 +605,15 @@ same request (section 6.2).
    "characters": 26400, "abandoned_characters": 0,
    "started": "2027-05-03T16:20:12+00:00"},
   {"id": "c-7b20e4-02", "state": "running", "parts": [3], "making": [],
-   "remake": {"part": 3, "replaces": "sha256:9f2c..."},
+   "remake": {"part": 3, "replaces": "c-7b20e4-01"},
    "started": "2027-05-04T17:02:11+00:00"}
 ]}
 ```
 
 `remake`, present only on the creation of a flagged part, names the part and
-the `sha256` of the original audio it replaces; restore uses it to tell the
-original from the finished replacement (section 8.5). `program` is what the
+the `made_by` of the entry it replaces (the id of the creation that made the
+original); restore uses it to tell the original from the finished replacement
+(section 8.5). `program` is what the
 program's manifest is written from when its first part
 finishes. `CreationRecord` is the list of a program's creations, oldest first.
 `Creation` is one entry. `state` is `running` or `ended`; a remake creation is `pending` from when it is written until its original entry is withdrawn, and a `pending` record has no effect. `failed` maps a
@@ -788,8 +791,8 @@ a kind and is refused when no program of that kind is playing.
 | `Prev` | `<kind> prev`, `StepBack` | `phase = on` | Shuffle off: a candidate precedes the cursor, `cursor :=` the last candidate before it; none does, the cursor's part starts again. Shuffle on: the last part in `history` before the cursor's that is still a candidate, `cursor :=` that part; none, the cursor's part starts again. A candidate is a finished part not in `unplayable` (section 7.1), so a part that was flagged, whose remake is running, or whose audio was lost is not chosen. Offsets 0. |
 | `SetShuffle(on)` | `<kind> shuffle on\|off`, `SetShuffle` | `phase = on` | `shuffle := on`; `heard := {cursor}`. |
 | `SetRepeat(on)` | `<kind> repeat on\|off`, `SetRepeat` | `phase = on` | `repeat := on`. |
-| `Skip(p, i)` | `<kind> flag`, `FlagPart(p, i)`, where `p` is the program and `i` the index of its part playing when the command was given | `phase = on`, the program playing is `p`, and `cursor = i` | The next part was picked as `NextPick` does, from the finished parts without `i`, less `unplayable`, before the entry was withdrawn, and `Skip` carries that pick. There is one: `cursor :=` it, offsets 0. `Skip` is an in-memory change and cannot fail; the heartbeat saves the place. There is none: `phase := off`, `at_end := true`, and the place is kept. The flagged part is not marked finished. This is the one definition of flag's skip. It differs from `Next`, which is refused when there is no next part and changes nothing; a flag always acts, and ends playback when nothing else can play. |
-| `SkipRefused(p, i)` | `FlagPart(p, i)` | `phase = off`, or the program playing is not `p`, or `cursor ≠ i` | Nothing changes and no part is withdrawn or remade. The reply says the part flagged is no longer playing; the caller sends the command again. A queued switch to another program of the same kind therefore cannot make the signal act on that program's part at the same index. |
+| `Skip(p, i)` | `<kind> flag`, `FlagPart(p, i)`, where `p` is the program and `i` the index of the part the listener flagged | `phase = on`, the program playing is `p`, and `cursor = i` | The next part was picked as `NextPick` does, from the finished parts without `i`, less `unplayable`, before the entry was withdrawn, and `Skip` carries that pick. There is one: `cursor :=` it, offsets 0. `Skip` is an in-memory change and cannot fail; the heartbeat saves the place. There is none: `phase := off`, `at_end := true`, and the place is kept. The flagged part is not marked finished. This is the one definition of flag's skip. It differs from `Next`, which is refused when there is no next part and changes nothing; a flag always acts, and ends playback when nothing else can play. |
+| `SkipRefused(p, i)` | `FlagPart(p, i)` | `phase = off`, or the program playing is not `p` | Nothing changes and no part is withdrawn or remade. The reply says the program flagged is no longer playing; the caller sends the command again. When the program is `p` but the cursor has moved off `i`, the flag is not refused: part `i` is withdrawn and remade, and there is no `Skip`, since nothing is playing it. A queued switch to another program of the same kind therefore cannot make the signal act on that program's part at the same index. |
 
 `Play` and `Resume` do not clear `linger`: a command given during the pause
 after agent speech waits the pause out, and sound starts when it ends
@@ -884,7 +887,7 @@ program of the command's kind is playing.
 | `prev` | `Prev` | refused |
 | `shuffle on\|off` | `SetShuffle` | refused |
 | `repeat on\|off` | `SetRepeat` | refused |
-| `flag` | `Skip(p, i)` of the part playing, then its remake starts (section 8.6); `SkipRefused` when the program or the cursor has changed meanwhile; refused by `Creations.remake` when its remake is running | refused |
+| `flag` | `Skip(p, i)` of the part playing, then its remake starts (section 8.6); `SkipRefused` when the program has changed meanwhile; refused by `Creations.remake` when its remake is running or part `i` is not finished | refused |
 | `vox status` | the kind, program, part, position, state, shuffle and repeat | `off` |
 
 None of the rows touches a creation, and a creation of any kind may run
@@ -959,7 +962,11 @@ and `run_playback`.
 - `PartEnds`, `Next`, `Prev` and `Skip` set the new cursor with offset 0 in
   memory, inside the writer, so both offsets are 0 after a cursor move. The
   heartbeat saves the place at its next sample; a crash within one heartbeat
-  replays that part from its saved place.
+  replays that part from its saved place. When `Skip` ends playback
+  (`phase := off`, `at_end := true`) no heartbeat samples any more, so the
+  place is written at once, as `Stop` writes it. A failed place write is
+  logged and does not change the reply of the flag; the earlier saved place
+  stands.
 
 The saved offset is never ahead of what was heard. A crash or a daemon restart
 replays at most one heartbeat. `NowPlaying` gains `offset_ms`, `duration_ms`
@@ -1002,8 +1009,9 @@ the program directory, or will not decode.
 implements `backing_locators(source)`, and it backs its program while the
 phase is `on`. Playback checks nothing of creation. `ProgramCommands` also
 refuses `remove` while the program is creating, that is, while
-`Creations.is_creating(program)` is true for a `pending` or `running`
-creation, so a creation never finds its directory gone and no part fails for
+`Creations.is_creating(program)` is true: it counts a `running` creation,
+including a `running` remake, and an original creation that has not ended, and
+never an inert `pending` remake record, so a creation never finds its directory gone and no part fails for
 that reason. The program can be removed once its creations have ended.
 
 ## 8. Creation
@@ -1263,12 +1271,12 @@ confirmation and no credit guard: `<kind> create` starts the creation.
   the parts it already finished. A part whose entry is already in the manifest
   counts as finished whatever the record says, so a track published just
   before a crash is not made or paid for again. The exception is a remake
-  creation, which restore reads by its state and the entry's `sha256`:
-  `running` with an entry whose `sha256` differs from `remake.replaces` means
+  creation, which restore reads by its state and the entry's `made_by`:
+  `running` with an entry whose `made_by` differs from `remake.replaces` means
   the entry is the finished replacement: the part counts as finished, and the
   record is closed (`ended`) before anything else is done for that part, so
   published audio is not withdrawn or paid for again and two running remakes
-  of one index cannot exist; `running` with an entry whose `sha256` equals `remake.replaces` is treated
+  of one index cannot exist; `running` with an entry whose `made_by` equals `remake.replaces` is treated
   as `pending`: restore withdraws the entry and resumes the remake; `running`
   with no entry is resumed;
   `pending` with its original still in the manifest, or with a different
@@ -1292,32 +1300,36 @@ confirmation and no credit guard: `<kind> create` starts the creation.
 
 ### 8.6 Flag and remake
 
-`<kind> flag` marks the part playing defective. `FlagCommand` reads the index
-`i` of the part playing in program `p` and posts one signal,
-`FlagPart(p, i)`, with `ControlChannel.request`. The writer applies it as one
+`<kind> flag [<index>]` marks a part defective: the index the listener saw, by
+default the part playing. `FlagCommand` reads the program `p` playing and the
+index `i` (given, else the cursor's), and posts one signal, `FlagPart(p, i)`,
+with `ControlChannel.request`. A retry after playback has moved on, as after
+the error reply of the double fault below, names the same index and so targets
+the same part, not the new current one. The writer applies it as one
 step (section 7.2). Both fallible writes happen before anything moves, and a
 failed flag changes nothing that has an effect. The remake record has two
 states: `pending` (written, entry not yet withdrawn, no task started) and
 `running` (entry withdrawn, task started).
 
-1. The writer checks that the program playing is `p` and the cursor is still
-   on `i`. When a part end, a switch or another command changed either
-   first, nothing is written, withdrawn or remade and the caller is told to
-   send `flag` again (`SkipRefused`). It then computes the next pick from the
-   finished parts without `i`, less `unplayable`, before anything is
-   withdrawn, so that `Skip` needs no read after the withdrawal.
-2. `Creations.remake(p, i)` reads the part's entry and its `sha256`, then
+1. The writer checks that the program playing is `p`. When a switch or a stop
+   changed that first, nothing is written, withdrawn or remade and the caller
+   is told to send `flag` again (`SkipRefused`). If the cursor is on `i`, it
+   then computes the next pick from the finished parts without `i`, less
+   `unplayable`, before anything is withdrawn, so that `Skip` needs no read
+   after the withdrawal. If the cursor has moved off `i` meanwhile, there is
+   no pick and no `Skip`; the flag withdraws and remakes `i` all the same.
+2. `Creations.remake(p, i)` reads the part's entry and its `made_by`, then
    looks for a remake record of `i`. The refusal below is a check in
    `Creations.remake`, not a playback operation:
    - none: go on to the next step;
-   - `running`, and the entry's `sha256` differs from its `replaces`: the entry
+   - `running`, and the entry's `made_by` differs from its `replaces`: the entry
      is a published replacement whose completion record was not written. The
      record is closed first, as `ended` with its `spent` from the entry, as
      restore would; then go on;
    - `running`, and the part has no entry: the command is refused with the
      reason that a remake is running (the part is not playing, so this is a
      safeguard);
-   - `pending`, and `replaces` equals the entry's `sha256`: a retry of an
+   - `pending`, and `replaces` equals the entry's `made_by`: a retry of an
      earlier flag that failed. That record is reused, and no second one is
      written;
    - `pending`, and the part has no entry: the earlier flag withdrew the entry
@@ -1327,7 +1339,7 @@ states: `pending` (written, entry not yet withdrawn, no task started) and
      discarded; then go on.
 3. Unless a record was reused, it writes `creations.json` once, under the
    program's lock: the replacement creation as `pending`, with
-   `remake.replaces` set to the entry's `sha256`, and, in the same write, the
+   `remake.replaces` set to the entry's `made_by`, and, in the same write, the
    part `i` marked `finished` in its original creation with its `spent` taken
    from the entry's credits, if that creation's record still says the part is
    making. The part is thereby finished in the original creation before the
@@ -1343,17 +1355,25 @@ states: `pending` (written, entry not yet withdrawn, no task started) and
    is put back (the same entry, written again) before the reply, and nothing
    has moved. If that put-back also fails, the entry stays withdrawn with a
    `pending` record: the double fault, the one case in which a failed flag has
-   an effect. The reply is an error that says so. `Skip` still runs, since the
-   entry is withdrawn and the cursor must leave the part, and the daemon does
+   an effect. The reply is an error that carries the part index and says the
+   part is already withdrawn, so it does not promise that nothing moved, and
+   the caller retries with `flag <index>`. `Skip` still runs when the cursor is
+   on the part, since the entry is withdrawn and the cursor must leave it, and
+   the daemon does
    not wait for a restart: it retries the promotion to `running` under the
    attempt rule (section 8.2), three attempts like any other, and starts the
-   remake's task once one succeeds. If all three fail, the remake part
-   fails with that reason and `<kind> show` lists it. A later `flag` finds
-   a `pending` record with no entry, which step 2 promotes.
-4. Playback's `Skip(p, i)` moves the cursor off part `i` to the pick computed
-   in step 1, or ends playback when it was none. It is an in-memory change and
-   cannot fail; the heartbeat saves the place. It runs whenever the entry is
-   withdrawn at the end of step 3, whether or not the reply is an error.
+   remake's task once one succeeds. If all three fail, the record is written
+   durably as `ended` with part `i` in `failed` and the reason, so restore does
+   not resume it and `<kind> show` lists the same failed part. Like any
+   failed part it stays out of the catalog and is not replaced (C8). If even that write fails, the record stays
+   `pending` with no entry, and restore, which agrees with `show`, treats the
+   part as owed and resumes it.
+4. When the cursor is on `i`, playback's `Skip(p, i)` moves it off part `i` to
+   the pick computed in step 1, or ends playback when it was none. It is an
+   in-memory change and cannot fail; the heartbeat saves the place, and when it
+   ends playback the place is written at once because no heartbeat follows. It
+   runs whenever the entry is withdrawn at the end of step 3, whether or not
+   the reply is an error.
 5. The remake's task starts, whether or not the reply is an error, and
    `FlagCommand` replies. From the withdrawal the part is not among the
    finished parts, so playback never sees it again.
@@ -1366,9 +1386,9 @@ up:
 | Close of a published replacement's `running` record | The record may still be `running`; restore closes it first, so two running remakes of one index cannot exist. | Error reply. Nothing moved; the retry closes it. |
 | `creations.json` written: the remake `pending`, the original part `finished` | Restore finds the original still in the manifest and discards the `pending` record: nothing was withdrawn or billed. The original creation's part is `finished`, which is true. | Error reply. Nothing moved; the record, if written, has no effect and the retry reuses it. |
 | Withdrawal of the original's entry | The record is `pending` with no entry: restore makes it `running` and resumes it. The original creation does not make the part again, since its record says `finished`. | Error reply. Nothing moved; the entry is kept and the `pending` record is reused by the retry. |
-| `pending` becomes `running`, with the withdrawal's acknowledgement | Restore resumes the `running` record. | The entry is put back, then an error reply; nothing moved. In the double fault `Skip` runs, the promotion is retried up to three attempts, and the task starts when one succeeds. |
-| `Skip(p, i)` | Not a write: the heartbeat saves the place as for any cursor move. | Cannot fail. |
-| Replacement finished: entry added to the manifest | The entry's `sha256` differs from `replaces`: restore counts the part finished, closes the record, records `spent` from the entry and makes no request. | The attempt fails and counts under the attempt rule (section 8.2). The original stays withdrawn. |
+| `pending` becomes `running`, with the withdrawal's acknowledgement | Restore resumes the `running` record. | The entry is put back, then an error reply; nothing moved. In the double fault `Skip` runs, the reply carries the part index and says the part is already withdrawn, the promotion is retried up to three attempts, and the task starts when one succeeds; after three failures the record is written `ended` with the part `failed`, so restore and `show` agree. |
+| `Skip(p, i)` | Not a write: the heartbeat saves the place as for any cursor move, and when `Skip` ends playback the place is written at once. | Cannot fail; a failed place write is logged and the earlier place stands. |
+| Replacement finished: entry added to the manifest | The entry's `made_by` differs from `replaces`: restore counts the part finished, closes the record, records `spent` from the entry and makes no request. | The attempt fails and counts under the attempt rule (section 8.2). The original stays withdrawn. |
 | Record updated to `ended`, with `spent` | As the line above. | The part is already playable and counts as finished; the record is closed by the next flag of that part or by restore, before either acts. |
 
 The remake is a creation like any other, of one part, under the same
@@ -1412,7 +1432,7 @@ any file is written.
 | `program_prev` | `kind` | acknowledgement or refusal | `Prev`, under the same refusal. |
 | `program_shuffle` | `kind`, `on` | acknowledgement or refusal | `SetShuffle`, under the same refusal. |
 | `program_repeat` | `kind`, `on` | acknowledgement or refusal | `SetRepeat`, under the same refusal. |
-| `program_flag` | `kind` | acknowledgement or refusal | Section 8.6: the remake is recorded and the part leaves the manifest, then playback skips off the part playing (to the next part, or to the end when there is none), as one step; an error reply when a write fails, with nothing moved and nothing in effect. Under the same refusal; also refused when the cursor has moved off the part meanwhile, or when a remake of the part is running. Acknowledged when the remake has started. |
+| `program_flag` | `kind`, optional `index` (default: the part playing) | acknowledgement or refusal | Section 8.6: the remake is recorded and the part leaves the manifest, then playback skips off the part playing (to the next part, or to the end when there is none), as one step; an error reply when a write fails before the withdrawal, with nothing moved and nothing in effect; after the withdrawal, an error reply that carries the part index and says it is already withdrawn, and a retry with that `index` targets the same part. Under the same refusal; also refused when the program playing has changed, or when a remake of the part is running or the part is not finished. When the cursor has moved off the part, it is still withdrawn and remade, with no skip. Acknowledged when the remake has started. |
 | `program_list` | `kind` | a row per program of that kind | Each row carries the id, title, the count of finished parts, the credits of those parts, whether a creation for it is running, and the saved part. |
 | `program_show` | `kind`, `program` | a `ProgramView` | The title, finished parts, saved place, and a `CreationView` for each running creation: each part queued, making with its attempts, finished, or failed with its reason. For an ended creation it lists each of its failed parts that is still not finished, with the reason from `creations.json`; a flagged part whose remake failed is listed that way. A program with no finished part is named by its id. |
 | `program_get` | `kind`, `program` | the export manifest: the program's finished parts, the file name and size of each, and any part missing | The existing music `get` path (`AlbumContents`, `AlbumExportReader`, `ExportManifest`). The audio is not in this reply: the client fetches each part's file with a separate `fetch` message, as the music export does today, and writes it into the folder it names, wherever the daemon runs. Same for every kind. |
@@ -1457,7 +1477,7 @@ command naming a kind that is not playing is refused.
 | `vox <kind> prev` | Moves back one part. | performed |
 | `vox <kind> shuffle on\|off` | Turns shuffle on or off for what is playing. | performed |
 | `vox <kind> repeat on\|off` | Turns repeat on or off for what is playing. | performed |
-| `vox <kind> flag` | Marks the part playing defective: its remake is recorded and the part leaves the catalog's finished parts, then playback skips to the next part, or ends when there is none, and the remake starts from the request in its metadata. Refused when the part is no longer playing or its remake is running; an error, with nothing changed, when a write fails (a `pending` remake record has no effect). | accepted: the remake has started, not finished |
+| `vox <kind> flag [<index>]` | Marks a part defective, the index the listener saw, by default the part playing: its remake is recorded and the part leaves the catalog's finished parts, then playback skips to the next part, or ends when there is none, and the remake starts from the request in its metadata. Refused when the program is no longer playing, its remake is running or the part is not finished; an error, with nothing changed, when a write fails before the withdrawal (a `pending` remake record has no effect); after the withdrawal, an error that carries the index and says the part is already withdrawn. | accepted: the remake has started, not finished |
 
 `vox status` reports what is playing.
 
@@ -1520,7 +1540,7 @@ create     ::= "create" [ "--program" <program> ] [ "--title" <title> ]
 play       ::= "play" <program> [ "--shuffle" ] [ "--repeat" ]
 control    ::= "pause" | "resume" | "stop" | "next" | "prev"
              | "shuffle" ("on" | "off") | "repeat" ("on" | "off")
-             | "flag"
+             | "flag" [ <index> ]
 list       ::= "list"
 show       ::= "show" <program>
 get        ::= "get" <program> <dir>
@@ -1598,7 +1618,7 @@ following the kind's skill and calls `<kind>_create`. Every other verb passes st
 /vox:<kind> pause | resume | stop | next | prev
 /vox:<kind> shuffle on|off
 /vox:<kind> repeat on|off
-/vox:<kind> flag
+/vox:<kind> flag [<index>]
 /vox:<kind> list
 /vox:<kind> show <program>
 /vox:<kind> get <program> <dir>
