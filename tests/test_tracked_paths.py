@@ -63,3 +63,13 @@ def test_a_name_differing_in_case_and_normal_form_is_tracked(
     git(repo, "update-index", "--add", "--cacheinfo", f"100644,{blob},café.md")
     paths = TrackedPaths(RootedGit(repo))
     assert paths.tracks("CAFÉ.md")
+
+
+def test_a_carriage_return_in_a_tracked_name_is_kept(tmp_path: Path) -> None:
+    """Git's output is bytes; no newline translation may rewrite a name."""
+    repo = _repo(tmp_path)
+    blob = git(repo, "hash-object", "-w", "--stdin").strip()
+    git(repo, "update-index", "--add", "--cacheinfo", f"100644,{blob},notes\rx.md")
+    paths = TrackedPaths(RootedGit(repo))
+    assert paths.tracks("notes\rx.md")
+    assert not paths.tracks("notes\nx.md")

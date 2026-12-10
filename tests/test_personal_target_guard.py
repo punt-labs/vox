@@ -618,3 +618,24 @@ def test_an_index_name_that_is_not_utf8_does_not_stop_the_guard(
     assert not guard.is_tracked(vox / "enabled")
     with pytest.raises(ValueError, match="contains git-tracked file"):
         guard.verify_dir_untracked(vox)
+
+
+@pytest.mark.subprocess
+def test_verify_refuses_a_tracked_name_holding_a_carriage_return(
+    tmp_path: Path,
+) -> None:
+    repo = init_repo(tmp_path / "repo")
+    tracked = repo / "a\rb"
+    try:
+        tracked.write_text("keep me\n", encoding="utf-8")
+    except OSError as exc:
+        pytest.skip(f"this filesystem rejects a carriage return in a name: {exc}")
+    commit_all(repo)
+    git(repo, "config", "core.excludesFile", "/dev/null")
+    exclude = repo / ".git" / "info" / "exclude"
+    exclude.parent.mkdir(exist_ok=True)
+    exclude.write_text("a*\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="is tracked in git"):
+        PersonalTargetGuard(repo).verify(tracked)
+    assert tracked.read_text(encoding="utf-8") == "keep me\n"
