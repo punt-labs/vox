@@ -21,6 +21,8 @@ from punt_vox.voxd.types import MessageHandler
 if TYPE_CHECKING:
     from starlette.websockets import WebSocket
 
+    from punt_vox.voxd.call_line import CallLine
+
 __all__ = ["SynthesizeHandler"]
 
 logger = logging.getLogger(__name__)
@@ -29,8 +31,9 @@ logger = logging.getLogger(__name__)
 class SynthesizeHandler(MessageHandler):
     """Handle 'synthesize' WebSocket messages: TTS + enqueue playback."""
 
-    __slots__ = ("_once_dedup", "_playback", "_synthesis")
+    __slots__ = ("_call_line", "_once_dedup", "_playback", "_synthesis")
 
+    _call_line: CallLine
     _once_dedup: OnceDedup
     _playback: PlaybackQueue
     _synthesis: SynthesisPipeline
@@ -41,13 +44,31 @@ class SynthesizeHandler(MessageHandler):
         synthesis: SynthesisPipeline,
         playback: PlaybackQueue,
         once_dedup: OnceDedup,
+        call_line: CallLine,
     ) -> Self:
-        """Create a synthesize handler."""
+        """Create a synthesize handler that yields to a live call on ``call_line``."""
         self = super().__new__(cls)
+        self._call_line = call_line
         self._synthesis = synthesis
         self._playback = playback
         self._once_dedup = once_dedup
         return self
+
+    @classmethod
+    def standard(
+        cls,
+        *,
+        synthesis: SynthesisPipeline,
+        playback: PlaybackQueue,
+        call_line: CallLine,
+    ) -> Self:
+        """Create the daemon's handler, with a dedup window of its own."""
+        return cls(
+            synthesis=synthesis,
+            playback=playback,
+            once_dedup=OnceDedup(),
+            call_line=call_line,
+        )
 
     async def __call__(self, msg: dict[str, object], websocket: WebSocket) -> None:
         """Synthesize speech and enqueue for playback."""
@@ -58,6 +79,10 @@ class SynthesizeHandler(MessageHandler):
         except ValueError as exc:
             # WireReply makes a gone-peer send a clean no-op, matching the siblings.
             await SpeechReply(websocket, str(msg.get("id", ""))).error(exc)
+            return
+
+        if self._call_line.declines("speech", f"id={req.request_id!r}"):
+            await req.reply({"type": "done"})
             return
 
         await self._dispatch(req, once)

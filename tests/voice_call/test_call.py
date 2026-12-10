@@ -19,6 +19,7 @@ from starlette.websockets import WebSocket
 from test_workers import FakeWorkerProvider, _registry
 from websockets.asyncio.server import serve
 
+from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.hook_context_store import HookContextStore
 from punt_vox.voxd.pcm_loss import DeviceLoss
 from punt_vox.voxd.voice_agent import Conversation
@@ -137,7 +138,7 @@ def _handlers(
         trace_dir=trace_dir,
         opener=opener,
     )
-    return CallHandlers(launcher)
+    return CallHandlers(launcher, CallLine())
 
 
 async def _rpc(handlers: CallHandlers, msg: dict[str, object]) -> dict[str, object]:

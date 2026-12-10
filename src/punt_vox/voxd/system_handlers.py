@@ -22,6 +22,7 @@ from punt_vox.voxd.wire_reply import WireReply
 if TYPE_CHECKING:
     from starlette.websockets import WebSocket
 
+    from punt_vox.voxd.call_line import CallLine
     from punt_vox.voxd.output_health import OutputHealth
 
 __all__ = ["ChimeHandler", "HealthHandler", "VoicesHandler"]
@@ -33,11 +34,13 @@ class ChimeHandler(MessageHandler):
     """Handle 'chime' messages: play a bundled chime sound."""
 
     __slots__ = (
+        "_call_line",
         "_chime_dedup",
         "_chimes",
         "_playback",
     )
 
+    _call_line: CallLine
     _chime_dedup: ChimeDedup
     _chimes: ChimeResolver
     _playback: PlaybackQueue
@@ -48,9 +51,11 @@ class ChimeHandler(MessageHandler):
         chimes: ChimeResolver,
         chime_dedup: ChimeDedup,
         playback: PlaybackQueue,
+        call_line: CallLine,
     ) -> Self:
-        """Create a chime handler."""
+        """Create a chime handler that yields to a live call on ``call_line``."""
         self = super().__new__(cls)
+        self._call_line = call_line
         self._chimes = chimes
         self._chime_dedup = chime_dedup
         self._playback = playback
@@ -63,6 +68,10 @@ class ChimeHandler(MessageHandler):
         path = self._chimes.resolve(signal)
         if path is None:
             await reply.error(f"unknown chime: {signal}")
+            return
+
+        if self._call_line.declines("chime", signal):
+            await reply.send({"type": "done"})
             return
 
         if not self._chime_dedup.should_play(signal):

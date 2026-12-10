@@ -4613,6 +4613,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/punt_vox/voxd/call_line.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.75,
+    "max_complexity": 2.0,
+    "avg_complexity": 1.5,
+    "module_size": 25.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/punt_vox/voxd/chimes.py": {
     "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
@@ -4939,14 +4949,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/handler_registry.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 2.5,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 71.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 72.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5765,14 +5772,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/playback.py": {
-    "method_ratio": 0.944,
     "encapsulation_ratio": 1.0,
     "avg_params": 1.17,
     "max_complexity": 7.0,
     "avg_complexity": 2.5,
     "module_size": 255.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 0.667,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7027,40 +7031,31 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/synthesize_handler.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 2.2,
+    "avg_params": 2.5,
     "max_complexity": 4.0,
-    "avg_complexity": 3.0,
-    "module_size": 92.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "avg_complexity": 2.83,
+    "module_size": 113.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/system_handlers.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.83,
+    "avg_params": 2.0,
     "max_complexity": 7.0,
-    "avg_complexity": 2.83,
-    "module_size": 101.0,
-    "classes_per_module": 3.0,
-    "class_to_func_ratio": 1.0,
+    "avg_complexity": 3.0,
+    "module_size": 109.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/system_routes.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 3.0,
+    "avg_params": 4.0,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 32.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 35.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7739,10 +7734,10 @@
   },
   "src/punt_vox/voxd/voice_call/handlers.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.91,
+    "avg_params": 1.09,
     "max_complexity": 7.0,
     "avg_complexity": 2.09,
-    "module_size": 108.0,
+    "module_size": 113.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -8497,10 +8492,10 @@
   },
   "src/punt_vox/voxd/workers/context.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 2.0,
+    "avg_params": 2.33,
     "max_complexity": 3.0,
     "avg_complexity": 1.67,
-    "module_size": 63.0,
+    "module_size": 66.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

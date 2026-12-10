@@ -630,6 +630,7 @@ adapters = [
     "punt_vox.voxd.programs.command_handler",
     "punt_vox.voxd.programs.library_handlers",
     "punt_vox.voxd.cache_handlers",
+    "punt_vox.voxd.call_line",
     "punt_vox.voxd.fetch_handler",
     "punt_vox.voxd.hook_context_handlers",
     "punt_vox.voxd.log_level_handler",

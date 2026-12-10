@@ -15,6 +15,7 @@ from elevenlabs.core import ApiError
 from starlette.websockets import WebSocketDisconnect
 
 from punt_vox.providers.elevenlabs import ElevenLabsProvider
+from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.chimes import ChimeResolver
 from punt_vox.voxd.dedup import ChimeDedup
 from punt_vox.voxd.health import DaemonHealth
@@ -63,7 +64,10 @@ class TestChimeInfoBudget:
     ) -> None:
         pb = _silent_playback
         handler = ChimeHandler(
-            chimes=ChimeResolver(), chime_dedup=ChimeDedup(), playback=pb
+            chimes=ChimeResolver(),
+            chime_dedup=ChimeDedup(),
+            playback=pb,
+            call_line=CallLine(),
         )
         consumer = asyncio.create_task(pb.consumer())
         ws = _CollectingWs()
@@ -95,7 +99,9 @@ class TestChimeInfoBudget:
         pb = _silent_playback
         dedup = ChimeDedup()
         dedup.should_play("done")  # first call arms the dedup window
-        handler = ChimeHandler(chimes=ChimeResolver(), chime_dedup=dedup, playback=pb)
+        handler = ChimeHandler(
+            chimes=ChimeResolver(), chime_dedup=dedup, playback=pb, call_line=CallLine()
+        )
         ws = _CollectingWs()
         with caplog.at_level(logging.INFO, logger="punt_vox.voxd"):
             await handler({"signal": "done"}, cast("WebSocket", ws))
@@ -129,7 +135,10 @@ class TestChimeReply:
         client asked for a chime that does not exist) and never enqueues.
         """
         handler = ChimeHandler(
-            chimes=ChimeResolver(), chime_dedup=ChimeDedup(), playback=PlaybackQueue()
+            chimes=ChimeResolver(),
+            chime_dedup=ChimeDedup(),
+            playback=PlaybackQueue(),
+            call_line=CallLine(),
         )
         ws = _CollectingWs()
         with caplog.at_level(logging.DEBUG, logger="punt_vox"):
@@ -159,7 +168,10 @@ class TestChimeReply:
         router's broad guard. Reaching the end without an exception is the check.
         """
         await ChimeHandler(
-            chimes=ChimeResolver(), chime_dedup=ChimeDedup(), playback=PlaybackQueue()
+            chimes=ChimeResolver(),
+            chime_dedup=ChimeDedup(),
+            playback=PlaybackQueue(),
+            call_line=CallLine(),
         )({"id": "c1", "signal": "no-such-chime"}, cast("WebSocket", _GoneWs()))
 
     @pytest.mark.asyncio
@@ -183,7 +195,10 @@ class TestChimeReply:
         try:
             await asyncio.wait_for(
                 ChimeHandler(
-                    chimes=ChimeResolver(), chime_dedup=ChimeDedup(), playback=pb
+                    chimes=ChimeResolver(),
+                    chime_dedup=ChimeDedup(),
+                    playback=pb,
+                    call_line=CallLine(),
                 )({"signal": "done"}, cast("WebSocket", _GoneWs())),
                 timeout=5.0,
             )

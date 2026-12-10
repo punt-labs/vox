@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
+from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.chimes import ChimeResolver
 from punt_vox.voxd.dedup import ChimeDedup, OnceDedup
 from punt_vox.voxd.health import DaemonHealth
@@ -63,17 +64,20 @@ def _make_router(
         default_output_dir() / "mpv.sock",
     )
 
+    line = CallLine()
     handlers: dict[str, MessageHandler] = {
         "synthesize": SynthesizeHandler(
             synthesis=syn,
             playback=pb,
             once_dedup=OnceDedup(),
+            call_line=line,
         ),
         "record": RecordHandler(synthesis=syn, store=RecordStore(recordings_dir())),
         "chime": ChimeHandler(
             chimes=ChimeResolver(),
             chime_dedup=ChimeDedup(),
             playback=pb,
+            call_line=line,
         ),
         "voices": VoicesHandler(),
         "health": HealthHandler(health=hl),
