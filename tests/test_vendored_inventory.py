@@ -116,3 +116,23 @@ def test_parse_refuses_a_name_longer_than_255_bytes() -> None:
 def test_parse_accepts_a_name_of_255_bytes() -> None:
     entry = "a" * 255
     assert VendoredInventory.parse(f"{entry}\n", "inv").names == (entry,)
+
+
+@pytest.mark.parametrize(
+    "entry", ["config.local.yaml", "notes.local", "x.LOCAL.md", "Settings.Local"]
+)
+def test_parse_refuses_a_local_convention_name(entry: str) -> None:
+    """Punt Labs keeps personal data under ``*.local``/``*.local.*`` names."""
+    with pytest.raises(ValueError, match="personal data by the local convention"):
+        VendoredInventory.parse(f".vendored-manifest\n{entry}\n", "m")
+
+
+@pytest.mark.parametrize("entry", ["locales.md", "config.locales.yaml", "locality"])
+def test_parse_accepts_a_name_that_only_starts_like_local(entry: str) -> None:
+    parsed = VendoredInventory.parse(f".vendored-manifest\n{entry}\n", "m")
+    assert entry in parsed
+
+
+def test_dropped_from_never_names_a_local_convention_name() -> None:
+    previous = VendoredInventory((".vendored-manifest", "config.local.yaml"))
+    assert previous.dropped_from(VendoredInventory.shipped()) == ()

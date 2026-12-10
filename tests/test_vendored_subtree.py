@@ -339,3 +339,17 @@ def test_a_failure_after_the_guide_write_leaves_a_retry_that_succeeds(
     assert not retired.exists()
     assert guide.read_bytes() == _packaged(tmp_path)
     assert (directory / _MANIFEST).read_text(encoding="utf-8") == _SHIPPED
+
+
+def test_a_refresh_never_removes_a_local_convention_file(tmp_path: Path) -> None:
+    subtree, directory = _subtree(tmp_path)
+    subtree.plan(refresh=False).apply()
+    private = directory / "config.local.yaml"
+    private.write_text("token: mine\n", encoding="utf-8")
+    (directory / _MANIFEST).write_text(
+        f"{_SHIPPED}config.local.yaml\n", encoding="utf-8"
+    )
+
+    with pytest.raises(ValueError, match="personal data by the local convention"):
+        subtree.plan(refresh=True)
+    assert private.read_text(encoding="utf-8") == "token: mine\n"
