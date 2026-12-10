@@ -1307,8 +1307,13 @@ states: `pending` (written, entry not yet withdrawn, no task started) and
    promotion to `running` failed, the entry is put back (the same entry,
    written again) before the reply. If that restore of the entry also fails,
    the entry stays withdrawn with a `pending` record, which restore makes
-   `running` (section 8.5); the reply says so. This double fault is the one
-   case in which a failed flag has an effect.
+   `running` (section 8.5); the reply says so. The daemon does not wait for a
+   restart: the same step then retries the promotion to `running` on the
+   producer's own schedule (the attempt rule, section 8.2) and starts the
+   remake's task once it succeeds, so the part is not left unavailable. A
+   retry of `flag` for that part meets a `pending` record with no entry and
+   promotes it the same way. This double fault is the one case in which a
+   failed flag has an effect.
 4. Playback's `Skip(p, i)` moves the cursor off part `i`, or ends playback
    when no other part can play. It cannot fail.
 5. The remake's task starts, and `FlagCommand` replies. From the withdrawal
