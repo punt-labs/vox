@@ -10,6 +10,8 @@ must hold no tracked file and no other repository.
 from __future__ import annotations
 
 import logging
+import os
+import unicodedata
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.gitignore_entry import VoxGitignore
@@ -72,19 +74,52 @@ class PersonalTargetGuard:
             )
             raise ValueError(msg)
 
-        # Check both the logical path under the repo and the resolved target so a
-        # symlink from an ignored name to a tracked file (e.g. CLAUDE.local.md ->
-        # CLAUDE.md) is caught on the resolved path.  The dict keeps the order
-        # and drops the second path when the two are the same.
+        # Check the logical path under the repo, the resolved target, and each
+        # spelling the disk holds it under, so a symlink from an ignored name to
+        # a tracked file (CLAUDE.local.md -> CLAUDE.md) is caught on the
+        # resolved path, and so is notes.MD on a disk that opens it as the
+        # tracked notes.md.  Git matches index paths by their exact spelling.
+        # The dict keeps the order and drops repeats.
+        logical = root / target
         candidates = dict.fromkeys(
             path.relative_to(root)
-            for path in (root / target, resolved)
+            for path in (logical, resolved, *self._spellings(logical))
             if path.is_relative_to(root)
         )
         for rel in candidates:
             if fault := self._fault(rel):
                 msg = f"refusing personal-scope operation on {target}: {rel} {fault}"
                 raise ValueError(msg)
+
+    @staticmethod
+    def _spellings(path: Path) -> tuple[Path, ...]:
+        """Return the other names in *path*'s directory that open the same file.
+
+        A disk that ignores case and normal form opens ``notes.MD`` as the
+        entry ``notes.md``; the entry's own spelling is the one git tracks.
+        Only a name equal under that folding counts, so a hard link under an
+        unrelated name is not taken for the path.
+        """
+        try:
+            found = path.lstat()
+            entries = tuple(path.parent.iterdir())
+        except OSError:
+            return ()
+        key = PersonalTargetGuard._folded(path.name)
+        return tuple(
+            entry
+            for entry in entries
+            if entry.name != path.name
+            and PersonalTargetGuard._folded(entry.name) == key
+            and os.path.samestat(entry.lstat(), found)
+        )
+
+    @staticmethod
+    def _folded(name: str) -> str:
+        """Return *name* in the one case and normal form such a disk compares."""
+        return unicodedata.normalize(
+            "NFC", unicodedata.normalize("NFC", name).casefold()
+        )
 
     def _fault(self, rel: Path) -> str:
         """Return why *rel* is unsafe for personal state, or ``""`` when it is safe."""

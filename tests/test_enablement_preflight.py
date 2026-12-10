@@ -192,3 +192,41 @@ def test_an_unwritable_gitignore_is_refused_before_any_write(
         RepoEnablement.for_repo(repo, scope="project").enable()
 
     assert tree(tmp_path) == before
+
+
+def _is_case_insensitive(directory: Path) -> bool:
+    """Return whether *directory* is on a filesystem that ignores case."""
+    probe = directory / "Case-Probe"
+    probe.write_bytes(b"")
+    try:
+        return (directory / "case-probe").exists()
+    finally:
+        probe.unlink()
+
+
+def test_a_local_refresh_never_removes_a_tracked_file_under_another_case(
+    tmp_path: Path,
+) -> None:
+    repo = _repo(tmp_path)
+    RepoEnablement.for_repo(repo, scope="local").enable()
+    directory = repo / ".punt-labs" / "local" / "vox"
+    tracked = directory / "notes.md"
+    tracked.write_text("committed notes\n", encoding="utf-8")
+    git(repo, "add", "--force", str(tracked))
+    git(repo, "commit", "--quiet", "-m", "track notes")
+    folds = _is_case_insensitive(directory)
+    if not folds:
+        (directory / "notes.MD").write_text("a separate retired file\n", "utf-8")
+    inventory = directory / ".vendored-manifest"
+    inventory.write_text(".vendored-manifest\nCLAUDE.md\nnotes.MD\n", "utf-8")
+    before = tree(tmp_path)
+    enablement = RepoEnablement.for_repo(repo, scope="local")
+
+    if folds:
+        with pytest.raises(ValueError, match=r"notes\.md is tracked in git"):
+            enablement.enable(refresh=True)
+        assert tree(tmp_path) == before
+    else:
+        enablement.enable(refresh=True)
+        assert not (directory / "notes.MD").exists()
+    assert tracked.read_text(encoding="utf-8") == "committed notes\n"
