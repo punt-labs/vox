@@ -511,6 +511,30 @@ class TestSystemDepsSkipped:
         assert result.ran("vox daemon status")
         assert result.ran("status-env host=unset port=unset token=unset bind=unset")
 
+    def test_logging_advisory_on_stderr_does_not_replace_daemon_state(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        # A stderr warning from `daemon status` must not be taken as the state,
+        # even when the status command exits nonzero after printing its reading.
+        self._bare_path(tmp_path)
+        vox = (
+            'printf "vox %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
+            'case "$*" in\n'
+            '  "daemon install")\n'
+            '    echo "vox daemon install failed: health check timed out" >&2\n'
+            "    exit 1 ;;\n"
+            '  "daemon status")\n'
+            '    echo "warning: could not open private log" >&2\n'
+            '    echo "voxd registered but not serving"\n'
+            "    exit 1 ;;\n"
+            "esac\nexit 0\n"
+        )
+        self._stub(tmp_path, "vox", vox)
+        result = sandbox.run(system_path=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "Daemon state: voxd registered but not serving" in result.stdout
+        assert "Daemon state: warning: could not open private log" not in result.stdout
+
     def test_root_is_not_told_to_rerun_daemon_install_unchanged(
         self, sandbox: InstallSandbox, tmp_path: Path
     ) -> None:

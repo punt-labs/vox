@@ -365,10 +365,17 @@ else
   [ -n "$_daemon_err" ] || _daemon_err="no error output"
   # The install targets this machine, so ask about this machine's daemon: a
   # caller's VOXD_HOST/PORT/TOKEN/BIND would show a healthy remote one instead.
-  _daemon_state="$( (unset VOXD_HOST VOXD_PORT VOXD_TOKEN VOXD_BIND; "$_vox_path" daemon status 2>&1) | awk 'NF { print; exit }')" || true
+  # Only stdout carries the reading; stderr (logging advisories) stays visible.
+  _daemon_state="$( (unset VOXD_HOST VOXD_PORT VOXD_TOKEN VOXD_BIND; "$_vox_path" daemon status) | awk 'NF { print; exit }')" || true
   [ -n "$_daemon_state" ] || _daemon_state="unknown"
   warn "vox daemon install failed: $_daemon_err"
   warn "daemon state ('vox daemon status'): $_daemon_state"
+  # Say how to retry now, before plugin setup can exit the script.
+  if [ "$(id -u)" = "0" ]; then
+    warn "you are root, and the daemon installer refuses root; as your normal user (not root, not sudo) run: vox daemon install"
+  else
+    warn "fix the error above, then run: $_vox_path daemon install"
+  fi
 fi
 
 # --- Steps 6-8: Claude Code plugin ---
