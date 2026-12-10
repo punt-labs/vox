@@ -58,7 +58,7 @@ class HostLink:
         if not self._host.is_symlink():
             return self._regular(self._host)
         target = self._resolved()
-        if not target.is_relative_to(self._host.parent.resolve()):
+        if not self._contains(self._host.parent, target):
             msg = (
                 f"{self._name} links outside its directory to {str(target)!r}; "
                 "refusing to write through it"
@@ -123,6 +123,21 @@ class HostLink:
         if cls._folded(target) == cls._folded(file.resolve()):
             return True
         return target.exists() and file.exists() and target.samefile(file)
+
+    @staticmethod
+    def _contains(directory: Path, target: Path) -> bool:
+        """Return whether *target* is in *directory* as the disk finds it.
+
+        Resolving keeps the spelling a link was written with, so a disk that
+        ignores case may hold ``/Repo/AGENTS.md`` inside ``/repo``. The test
+        is by file identity, never by folding names: on a disk that keeps case
+        ``/REPO`` beside ``/repo`` is another directory.
+        """
+        if target.is_relative_to(directory.resolve()):
+            return True
+        return any(
+            parent.is_dir() and parent.samefile(directory) for parent in target.parents
+        )
 
     @classmethod
     def _lies_in(cls, target: Path, directory: Path) -> bool:

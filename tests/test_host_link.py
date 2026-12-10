@@ -193,3 +193,24 @@ def test_a_dangling_link_that_needs_a_directory_is_refused(tmp_path: Path) -> No
     with pytest.raises(ValueError, match="must be a directory"):
         HostLink(host).write_target()
     assert not (tmp_path / "AGENTS.md").exists()
+
+
+def test_an_absolute_link_spelling_its_directory_in_another_case(
+    tmp_path: Path,
+) -> None:
+    """A folding disk opens ``REPO`` as ``repo``; a case-keeping one does not."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    target = repo / "AGENTS.md"
+    target.write_text("agents\n", encoding="utf-8")
+    host = repo / "CLAUDE.md"
+    host.symlink_to(tmp_path / "REPO" / "AGENTS.md")
+
+    if (tmp_path / "REPO").exists():
+        assert HostLink(host).write_target().samefile(target)
+    else:
+        # Here REPO is a sibling directory: a file in it is outside.
+        (tmp_path / "REPO").mkdir()
+        (tmp_path / "REPO" / "AGENTS.md").write_text("other\n", encoding="utf-8")
+        with pytest.raises(ValueError, match="links outside its directory"):
+            HostLink(host).write_target()
