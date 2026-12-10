@@ -1,0 +1,1489 @@
+# Design: spoken programs (audiobooks and podcasts)
+
+**Status:** Draft (design only)
+**Scope:** the audiobook and podcast kinds of program, and the creation,
+playback and catalog code they share with each other and with music. The
+design describes the end state. It contains no plan and no order of work.
+**Governing decisions:** DES-076 (binding), DES-041, DES-047, DES-051, and
+DES-079, which holds Jim's rulings of 2026-11-29.
+**Product direction:** `prfaq-audio-programs.tex`.
+**Command map:** section 10 follows the punt-kit CLI standard. CLI-4 requires
+Jim's approval of the map before any change to the code.
+
+## 1. Summary
+
+Three kinds of program, music, book and podcast, share one catalog on disk
+and two independent models.
+
+**The creation model** makes parts. A **creation** is what one `create`
+command starts: the making of the parts in its script, for a new program or
+as more parts of an existing one. It finishes. Creations run in parallel, as
+many as are started, with no queue and no order between them. Inside one
+creation up to `parts_at_once` parts are made at a time. Each part gets three
+attempts. A finished part is written to the catalog at once; a failed part
+never appears in it.
+
+**The playback model** plays what is in the catalog. One program plays at a
+time, and only when asked. There is one playback path for every kind: parts
+play in order from the program's saved place, and playback stops after the
+last finished part, keeping the place. Shuffle and repeat are the listener's
+controls for any kind, both off by default. Playback reads the program's
+finished parts from the catalog each time it picks the next part, so a part
+finished while an earlier one played is there to be picked. It never knows
+that more parts are coming, never waits for one, and never reacts to
+creation. Creation never checks or changes playback. Any creation, of any
+kind, runs while anything plays.
+
+A **program** is a music album, an audiobook or a podcast series. Its
+**parts** are tracks, chapters or episodes.
+
+| | music | book | podcast |
+|---|-------|------|---------|
+| Part | track | chapter | episode |
+| Voices in a part | none | one narrator by default, or a cast | two or more hosts |
+| Made from | a music request with its prompt | a text-to-speech or text-to-dialogue request | a text-to-dialogue request |
+
+The script of a part comes with the request, as the body of the ElevenLabs
+request that makes it. vox has no script format of its own. The person, the
+agent or both may write it; vox does not know or care which. The calling
+agent writes a script by following the skill for the kind, a `SKILL.md` in
+`plugin/skills/`; the prompt text it draws on lives in Markdown template
+files next to the skills, one per style, never in code. The agent is the only writer of
+scripts: vox runs no language model.
+
+Each finished part keeps, in its catalog entry, the request that made it.
+The listener can `flag` the part playing as defective: it leaves the
+catalog's finished parts at once, playback skips to the next part, and a
+remake of the part starts from the request kept in its metadata. When the
+remake is finished the new file replaces the old one and the part is back. The engine
+follows from the request: a music request goes to the music API, a part with
+one voice to text-to-speech, a part with two or more to text-to-dialogue.
+
+There are no cost estimates, no confirmation step and no credit guards.
+
+## 2. Terms
+
+These are the names the code uses: Program, Part and Catalog. "Program"
+here means a catalog entry; the class `Program` that holds the music state
+machine today is removed (section 11).
+
+| Term | Meaning |
+|------|---------|
+| Catalog | Every saved program and its finished parts, under the catalog root, `~/Music/vox/`. `Catalog` (`voxd/programs/catalog.py`) reads it. |
+| Program | One directory in the catalog with a `manifest.json`: a music album, an audiobook or a podcast series. The existing catalog class for one program is `Album`. |
+| Kind | `music`, `book` or `podcast`. The code's `Format` names them `PLAYLIST`, `AUDIOBOOK` and `PODCAST`. |
+| Part | One playable unit with one audio file: a track, a chapter or an episode. It exists in the catalog only once its audio file is finished. The class is `Part` (`voxd/programs/part.py`). |
+| Part request | What a part is made from, stored as given: the ElevenLabs request body, with the part's title. |
+| Segment | One request sent to a speech engine. A part within the engine's limit is one segment; a longer part is several, joined into one file. |
+| Creation | What one `create` command starts: the making of the parts in its script. It is `running`, then `ended`. Each of its parts is `queued`, `making`, `finished` or `failed`. |
+| Creation record | A program's saved creations: which parts each finished, which failed and why, and what each cost. |
+| Place | The saved position in a program: the part, the offset inside it, and which parts were started and finished. Every kind has one. |
+| Flag | The listener's mark that the part playing is defective. It takes the part out of the finished parts and starts its remake. |
+| Remake | A creation of one part from the request kept in the part's metadata, under the same attempt rule. |
+| Skill | A `SKILL.md` in `plugin/skills/<kind>/` that the calling agent follows to write a script of that kind. |
+| Template | A Markdown file of prompt text next to a skill, one per style, chosen by name. |
+| Shuffle | A playback control: the next part is picked at random from the finished parts. Off by default. |
+| Repeat | A playback control: after the last part, playback starts again instead of stopping. Off by default. |
+| Held | Playback silenced while the agent speaks or a voice call runs, and for the pause after. |
+| Heartbeat | The periodic report of the playing part and the offset inside it. |
+
+## 3. Shared and Kind-Specific
+
+Each row names one component and says who uses it. "Reused" means the class
+exists and is used as it is. "Changed" means the class exists and this design
+modifies it. "New" means this design adds it. A kind-specific row carries the
+reason the other kinds cannot use it. What this design removes is in section
+11.
+
+### 3.1 Shared by music, book and podcast
+
+| Component | State | Class or module |
+|-----------|-------|-----------------|
+| A creation and its state | New | `Creation`, `CreationState`, `PartState` (`voxd/programs/creation/creation.py`) |
+| The record of a program's creations | New | `CreationRecord`, `CreationFile` (`voxd/programs/creation/creation_record.py`) |
+| The running creations, each its own task | New | `Creations` (`voxd/programs/creation/creations.py`) |
+| Running one creation: parts at once up to the setting, attempts, record | New | `CreationRunner`, and the `PartTask` and `PartSource` protocols (`voxd/programs/creation/creation_runner.py`, `ports.py`) |
+| The part request, in the ElevenLabs form | New | `MusicRequest`, `SpeechRequest`, `DialogueRequest`, `DialogueInput`, `PartRequest` (`types_programs/part_request.py`) |
+| The files of one program, and the read-only view playback holds | New | `ProgramLedger`, `FinishedParts` (`voxd/programs/program_ledger.py`) |
+| The stored request of each part | New | `PartRequestFile` (`voxd/programs/part_request_file.py`) |
+| One provider request in flight, shielded, its file deleted if abandoned | New | `InflightGeneration` (`voxd/programs/creation/inflight_generation.py`), built from the code of `Filler._protected_produce` and `_abandon_inflight` |
+| The two generation error classes | Reused | `ProducerBadInputError`, `ProducerTransientError` |
+| Sorting an engine failure into permanent or transient | Changed | `GenerationFault` (`voxd/programs/creation/generation_fault.py`), built from `MusicProducer._classify` |
+| The daemon settings | New | `DaemonSettings` (`voxd/daemon_settings.py`): `parts_at_once` and `resume_delay_s` |
+| Playback of a program: in order, shuffle, repeat, saved place | New | `ProgramPlayback`, `PlaybackState`, `NextPick` (`voxd/programs/playback/`) |
+| The random pick with no immediate repeat | Reused | `RotatePolicy` (`rotate_policy.py`), used by `NextPick` when shuffle is on |
+| Starting playback, and switching programs | New | `SwitchPlayback`, `ActivePlayback`, `PlaybackStarter` (`voxd/programs/playback/`) |
+| The source when nothing plays | New | `IdlePlayback` (`voxd/programs/idle_playback.py`) |
+| The saved place | New | `ListeningRecord`, `ListeningFile` (`voxd/programs/playback/listening.py`) |
+| Flagging a part: take it out, skip, remake | New | `FlagCommand` (`voxd/programs/flag_command.py`), `Creations.remake` |
+| The skills and templates the agent writes scripts from | New | `plugin/skills/music/`, `plugin/skills/book/`, `plugin/skills/podcast/`: each a `SKILL.md` and a `templates/` directory |
+| User pause, call hold, speech hold | Changed | `PlaybackSuspension` (`suspension.py`): holds `user_paused`, `talkers` and `linger` |
+| Hold for agent speech and calls with a timed resume | New | `SpeechYield` (`voxd/programs/speech_yield.py`) |
+| One mpv process, its supervisor and its IPC client | Reused | `MpvSupervisor`, `MpvClient`, `MpvLauncher`, `OrphanReaper` (`voxd/programs/mpv/`) |
+| Loading a part and waiting for it to end | Changed | `MpvProgramPlayer`, `Player` protocol, new `PartLoad` (`player.py`): a load carries a start offset |
+| The playback loop | Changed | `ProgramLoop` (`loop.py`): asks the source for the start offset; reports an unplayable part to the source, which moves on |
+| Racing a part's end against a control command | Reused | `InterruptRace`, `TrackEnd`, `EndFileReason` |
+| The single writer for every playback state change | Changed | `ControlChannel`: gains `request(signal)`, which returns the outcome to the caller; loses the fill reconciler. `ControlQueue`, `ControlSignal` reused |
+| The source protocol the loop and channel drive | Changed | `PlaybackSource` (`playback_source.py`), implemented by `ProgramPlayback` and `IdlePlayback` |
+| Transport signals | Changed | `StepForward`, `StepBack`, `Rotate` (`playback_signal.py`), `TurnOff` (`lifecycle_signal.py`), new `SetShuffle`, `SetRepeat`; `ControlQueue.is_off` calls the protocol and holds no type test |
+| Catalog root, program directories, manifests | Changed | `FilesystemProgramStore`, `FilesystemPartStore`, `ProgramStore`, `PartStore`, `AlbumManifest`, `PartEntry`, `ManifestDraft`, `AlbumManifestFile` |
+| Program identity and naming | Reused | `AlbumId`, `AlbumTags`, `NameReservations`, `AlbumReservation` |
+| The catalog | Reused | `Catalog`, `Album`, `TagQuery` |
+| ID3 tags on every part file | Changed | `PartTags` (`part_tags.py`): a spoken part writes a track number with no track total |
+| Playback state in `vox status` | Changed | `ProgramStatus` becomes `PlaybackView`; `NowPlaying`, `StatusProjection`; new `PartView` |
+| A program and its running creations for `show` | New | `ProgramView`, `CreationView` (`types_programs/`) |
+| Change notification to the Lux player | Reused | `ChangeSignal`, `ChangeListener` |
+| The Lux player | Changed | `MusicPlayer`, `AlbumTable`, `AlbumRoster`, `NowPlayingBlock`, `TransportRow`, `PlayerView` (`voxd/music_player/`) |
+| `get`: copying a program's finished parts to a folder | Reused | `AlbumContents`, `AlbumExportReader`, `PartFile`, `AlbumExport`, `ExportManifest`: the existing music `get`, unchanged in behavior, serving every kind |
+| The commands of every kind | New | section 10: `CreationCommands`, `ProgramCommands`, `PlaybackCommands` on the daemon; `KindCli` built once per kind; `KindTools` in the `mic` server, built once per kind; `ProgramGateway` on the client |
+| Playback heartbeat | New | `PlaybackHeartbeat` (`voxd/programs/playback_heartbeat.py`), `PlaybackPosition` (`types_programs/playback_position.py`) |
+| mpv health check in `vox doctor` | Reused | `MpvCheck` (`doctor_mpv.py`) |
+| Catalog size in `vox doctor` | New | `CatalogUsage` (`voxd/programs/catalog_usage.py`), `CatalogCheck` (`doctor_catalog.py`) |
+
+### 3.2 Shared by book and podcast, not used by music
+
+Music cannot use these because a track is made from a music request, not a
+speech request.
+
+| Component | State | Class or module |
+|-----------|-------|-----------------|
+| The speech parts of a creation | New | `SpokenParts`, `SpokenPartTask` (`voxd/programs/spoken/spoken_parts.py`) |
+| The program's defaults in the manifest | New | `SpokenProfile` (`types_programs/spoken_profile.py`): the default `model_id` and `language_code` |
+| The producer: cut a request into segments, voice each, join, finish | New | `SpeechProducer`, `SegmentRule`, `Segment` (`voxd/programs/spoken/speech_producer.py`, `segments.py`) |
+| Choosing the engine from the voices in a part | New | `SpeechRoute` (`voxd/programs/spoken/speech_route.py`) |
+| The text-to-speech engine, for a part with one voice | New | `ElevenLabsNarrationProvider` (`providers/elevenlabs_narration.py`) |
+| The text-to-dialogue engine, for a part with two or more voices | New | `ElevenLabsDialogueProvider` (`providers/elevenlabs_dialogue.py`) |
+| Finished segments kept for a retry | New | `SegmentStore` (`voxd/programs/spoken/segments.py`) |
+| The engine protocol both providers implement | New | `SpeechEngine`, `SpeechReceipt` (`types_speech_engine.py`) |
+
+### 3.3 Music only
+
+| Component | State | Why a book or podcast cannot use it |
+|-----------|-------|-------------------------------------|
+| `MusicParts`, `MusicPartTask` (`voxd/programs/music_parts.py`) | New | They make a track from a music request and a sampled length; a spoken part is made from a speech request. |
+| `MusicProducer`, `LengthPolicy`, `EdgeTrim`, `EdgeTrimmedMusic`, `PlaylistMusic`, `ElevenLabsMusicProvider` | Reused | They call the music engine with a prompt and a duration; speech needs text and a voice. |
+
+### 3.4 Book only
+
+| Component | State | Why the podcast cannot use it |
+|-----------|-------|-------------------------------|
+| `Format.accepts`: a chapter is a text-to-speech request or a text-to-dialogue request | New | A podcast episode is a conversation (DES-076 ruling 3). |
+
+### 3.5 Podcast only
+
+| Component | State | Why the book cannot use it |
+|-----------|-------|----------------------------|
+| `Format.accepts`: an episode is a text-to-dialogue request with two or more voices | New | A book may be read by one narrator. |
+
+Nothing else is kind-specific. Playback is one path for every kind. Both
+speech engines, the segment rule, `SegmentStore` and the join are shared: a
+performed book uses the text-to-dialogue path exactly as a podcast does. How
+to write a track, a chapter or an episode is guidance for the agent in each
+kind's skill, `plugin/skills/<kind>/SKILL.md`, and its templates, not code.
+
+## 4. How the design meets DES-076
+
+| Ruling | Where it is met |
+|--------|-----------------|
+| 1. A collaboration; vox holds no language model; the command line takes a finished script on standard input | `voxd` stores and voices requests and never writes one. Who wrote a request is not recorded or checked. `vox <kind> create` reads the script on standard input (section 10.3). |
+| 2. The subject is open | No class holds a subject or a source. A program is not tied to a repository: the catalog is machine-wide and `voxd` state has no session owner (DES-041). |
+| 3. The formats differ only in form | Section 3: the kind-specific rows are what request a part may be, and the authoring guidance in each kind's slash command. Language and model are fields of the ElevenLabs request, with the program's defaults in `SpokenProfile`. Topic, register and level appear nowhere in vox code. |
+| 4. No length cap; audio is generated a part or two ahead | **No length cap:** a program has no part limit. **When audio is made** follows DES-079, not the "part or two ahead" clause: a creation makes every part it was given, whether or not anyone is listening. |
+| 5. Vibe is an input | The slash command tells the agent to read the session mood before it writes. A mood change is the agent calling `music_create` (DES-079). |
+| 6. Two voices never talk at once | `SpeechYield` and `PlaybackSuspension` (section 7.4), on all three speech paths. Chimes never hold. Playback of every kind is held for agent speech and for a voice call (DES-079 supersedes the clause that music never pauses). A user pause is a separate flag that no timer clears. The pause after speech is a daemon setting. |
+| 7. Playback heartbeat | `PlaybackHeartbeat` reports part and offset every 10 seconds while anything plays. The saved place and the Lux progress bar both read it (section 7.5). |
+| 8. Narration is one speech request per chapter; a podcast episode is about five stitched multi-speaker requests | A part with one voice is one text-to-speech request when it is within the limit, and is split at sentence boundaries and joined when it is longer. A part with two or more voices is cut into text-to-dialogue requests of at most 2,000 characters and joined. |
+| 9. Direct to the speech and dialogue endpoints | `ElevenLabsNarrationProvider` and `ElevenLabsDialogueProvider` call `POST /v1/text-to-speech/{voice_id}` and `POST /v1/text-to-dialogue` through `ElevenLabsClient`. Nothing calls the Studio API. |
+| 10. A listening session gates the spoken formats | Withdrawn: no listening session gates the build. The two character limits of section 8.3 are daemon settings. |
+
+No part of this design reads, converts or detects an older layout.
+
+## 5. Architecture
+
+### 5.1 Two models, one catalog
+
+```text
+CREATION MODEL                                   PLAYBACK MODEL
+<kind> create                                    <kind> play / pause / resume / stop /
+  │                                              next / prev / shuffle / repeat
+  │
+  │ <kind> flag: takes the part out and starts its remake (creation), then skips it (playback)
+  ▼                                                │
+CreationCommands                                   ▼
+  │ writes the program directory                 PlaybackStarter ── a signal ──► ControlChannel
+  │ and each part's request                                                         │
+  ▼                                                                                 ▼
+Creations ── one task per creation ──► CreationRunner                        ProgramPlayback
+                                          │ up to parts_at_once                     │
+                                          ▼                                         ▼
+                          PartSource ──► PartTask.run()                     ProgramLoop ──► mpv
+                          (MusicParts: MusicProducer;                               │
+                           SpokenParts: SpeechProducer)                             │ reads the
+                                          │                                         │ finished parts
+                                          ▼                                         │
+                      CATALOG: NNN.mp3, then its entry in manifest.json ◄───────────┘
+                               creations.json, NNN.json
+```
+
+The catalog is the only thing both models touch. Creation writes a part's
+entry to the manifest when the part is finished. Playback reads the finished
+parts when it starts and each time it picks the next part.
+
+| | Creation | Playback |
+|---|----------|----------|
+| Reads | the script | the finished parts in the catalog |
+| Writes | finished parts to the catalog; its creation record | its own state and the saved places |
+| Knows of the other | nothing | nothing |
+
+| Action | Effect on playback | Effect on creation |
+|--------|--------------------|--------------------|
+| `play`, `pause`, `resume`, `stop`, `next`, `prev`, `shuffle`, `repeat` | as section 7 | none |
+| `<kind> flag` | moves on from the part, as `Next` does; the part is no longer among the finished parts | the part's entry leaves the manifest and a remake of it starts (section 8.6) |
+| Agent speech, a voice call | playback is held (section 7.4) | none |
+| Daemon restart | nothing plays until asked; the places are kept | every running creation carries on (section 8.5) |
+| `<kind> create` | none | a creation starts |
+| A part finishes | none until playback next reads the manifest; then it is one of the parts it can pick | the creation starts its next queued part |
+
+### 5.2 One playback path
+
+`voxd` plays one program at a time. `ControlChannel` holds the active source
+and `ProgramLoop` plays it. Both see it only through the `PlaybackSource`
+protocol, which two classes implement: `ProgramPlayback`, for every kind, and
+`IdlePlayback`, a Null Object for when nothing plays.
+
+No source generates, and no source reads a creation. `ProgramPlayback` reads
+its program's finished parts from the manifest. Its members:
+
+| Member | `ProgramPlayback` |
+|--------|-------------------|
+| `playing` | the cursor's part, while on |
+| `rotate()` | `PartEnds` |
+| `advances_on_end` | a part is playing |
+| `step_forward()`, `step_back()` | `Next`, `Prev` |
+| `set_shuffle(on)`, `set_repeat(on)` | `SetShuffle`, `SetRepeat` |
+| `part_unplayable(part)` | `AudioLost` (section 7.6) |
+| `turn_off()` | `Stop` |
+| `is_off` | `phase = off` |
+| `start_offset_ms(part)` | the saved offset when it applies, else `0` |
+
+`IdlePlayback` implements every member as a no-op or a refusal and reports
+`is_off`. Every control signal calls a protocol member, so no signal tests
+the type of the source. Nothing in playback depends on the program's kind,
+except that a transport command names the kind it expects to be playing.
+
+`Format` gains `accepts(request)`: true for a `MusicRequest` on `PLAYLIST`,
+for a `SpeechRequest` or a `DialogueRequest` on `AUDIOBOOK`, and for a
+`DialogueRequest` with two or more voices on `PODCAST`.
+
+### 5.3 What this means for the class `Program`
+
+Music's twelve-track album is made by a creation, as a book is, and played by
+the same path. The class `Program` held two things at once: where the
+listener is in the pool, and how far generation has got
+(`generating_first`, `playing_filling`, `playing_rotating`, `retrying`,
+`failed`, with `filling` and `attempts`). With creation and playback
+separate, the class has nothing left to hold.
+
+| What the class `Program` did | Where it is now |
+|------------------------------|-----------------|
+| Hold the pool of ready tracks and pick the next one at random | `ProgramPlayback` with shuffle on: `NextPick` uses `RotatePolicy` over the album's finished tracks, read from the manifest at each pick |
+| Play forever | `ProgramPlayback` with repeat on |
+| `generating_first`: no track yet | The creation is `running` with no part finished. The album has no finished track, so `music play` is refused; the listener plays it once a track is finished |
+| `playing_filling`: playing while more tracks arrive | Playback is on; a track finished since the last pick is there at the next pick |
+| `playing_rotating`: the pool is full | The creation has `ended`; the album has its finished tracks |
+| A rejected track is replaced until twelve are ready | Nothing: a failed track is not replaced and never appears in the catalog |
+| `retrying`, `attempts` | Inside `CreationRunner`: every failed attempt counts, and the third fails the part (section 8.2). `music show` reports the attempts |
+| `failed` with `last_error` | The failed parts and their reasons are in `creations.json`; `music show` reports them. Playback is not involved |
+| `turn_off` keeps the pool and stops generation | `music stop` stops playback and keeps the album's place. The creation goes on |
+| A retune to a new style or vibe | The agent calls `music_create` with the new prompts: a new album and its own creation. A creation already running goes on to its end, and both albums are saved |
+| `next` skips to a random track; `prev` is refused | `music next` and `music prev`, as for every kind (section 7.2) |
+
+`ProgramStatus` becomes `PlaybackView` and reports playback only, in
+`vox status`. A running creation is reported by `<kind> show`. Creation
+(section 8.1) and playback (section 7) are each one model shared by every
+kind.
+
+### 5.4 Who owns which record
+
+Each record has one owner and one file.
+
+| Record | Owner | File | Written through |
+|--------|-------|------|-----------------|
+| A finished part: title, file, duration, credits, and the request that made it | creation: `CreationRunner` when a part is finished | `manifest.json` | `ProgramLedger.record_part` |
+| Request of a part | creation: `CreationCommands` when a creation starts | `NNN.json` | `ProgramLedger.save_request` |
+| The program's creations: state, parts finished, failed with their reasons, parts being made and their attempts, characters of abandoned requests, cost | creation: `Creations` and `CreationRunner` | `creations.json` | `CreationFile` |
+| Place | playback: `PlaybackHeartbeat`, and `ProgramPlayback` on a cursor move | `listening.json` | `ListeningFile` |
+| Finished segments and their receipts | creation: `SegmentStore` | `NNN.segments/<creation>/` | `SegmentStore` |
+| Parts at once, pause after speech | the daemon | `settings.json` | `DaemonSettings` |
+
+Rules that follow:
+
+- **The manifest belongs to creation.** Playback never writes it.
+- **The manifest holds finished parts only.** A part is added to it after its
+  audio file is complete. A part that is queued or being made, and a part that
+  failed, has no entry: its request is `NNN.json` and its state is in
+  `creations.json`.
+- **A finished file is written whole.** A part's audio is written to a
+  temporary file in the program directory and renamed onto `NNN.mp3`, then
+  its entry is written. Playback opens whichever file is on disk when the
+  part starts.
+- **The place belongs to playback.** Creation never writes
+  `listening.json`.
+- **A part's cost is stored once, in the manifest.** A running creation's
+  cost is the sum of its finished parts' `credits` plus the receipts kept
+  with the finished segments of its parts being made. The total is written
+  into `creations.json` once, when the creation ends.
+- **Playback reads the finished parts; it keeps no copy.** It reads them
+  through `FinishedParts`, which reads the manifest at each call and exposes
+  nothing of the part requests or of `creations.json`.
+- **`ProgramLedger`** holds one program's `PartStore`, `PartRequestFile` and
+  `CreationFile`. Creation writes through it. `ProgramPlayback` holds only a
+  `FinishedParts` and a `ListeningFile`.
+- **One event loop runs everything.** A check and the write it guards have no
+  `await` between them, so a check cannot go stale before the write.
+- `PartStore` gains no method.
+
+`ControlChannel.request(signal)` posts the signal and returns an awaitable
+`CommandOutcome`. The writer resolves it after `_apply_one`: applied, or
+rejected with the message of the `GuardViolationError`. `post` keeps its
+meaning for callers that do not need the answer. A request that is queued
+behind a `Stop` or a switch can find its source not active any more; it is
+refused as a lost race and the caller sends the command again.
+
+### 5.5 Module map
+
+New and split modules, each with one responsibility. Paths are under
+`src/punt_vox/`. A value class's behaviour is named with it.
+
+| Module | Class | Responsibility |
+|--------|-------|----------------|
+| `types_programs/part_request.py` | `MusicRequest`, `SpeechRequest`, `DialogueInput`, `DialogueRequest`, `PartRequest` | The ElevenLabs request of one part, as given, with its `title`. `MusicRequest` is the music request body with its `prompt`. `SpeechRequest` is `voice_id`, `text` and the optional body fields `model_id` and `language_code`. `DialogueRequest` is `inputs`, each a `DialogueInput` of `text` and `voice_id`, and the same optional fields. `PartRequest` is the union. `voices()`, `char_count`, `body()`; `to_dict`, `from_wire` raises on a malformed request. |
+| `types_programs/spoken_profile.py` | `SpokenProfile` | The default `model_id` and `language_code` of a book or podcast, used where a part's request leaves them out. |
+| `types_programs/creation_view.py` | `CreationView` | One creation for clients: id, state, and per part `queued`, `making` (with its attempts and last error), `finished` or `failed` (with its reason); credits; abandoned characters. `line()`; `to_dict`, `from_wire`. |
+| `types_programs/program_view.py` | `ProgramView` | One program for `show`: kind, title, finished parts (each a `PartView`), saved place, and a `CreationView` for each running creation. `to_dict`, `from_wire`. |
+| `types_programs/playback_view.py` | `PlaybackView` | Playback for `vox status`: state, kind, program, part, position, shuffle, repeat, `playback_error`. `to_dict`, `from_wire`. |
+| `types_programs/playback_position.py` | `PlaybackPosition` | Part index, offset and duration. `fraction` for the progress bar; `at_start()`; `to_dict`, `from_wire`. |
+| `types_programs/part_view.py` | `PartView` | One finished part for clients: index, title, duration, credits, finished-listening mark. `line()`; `to_dict`, `from_wire`. |
+| `types_programs/phase.py` | `Phase`, `Listening` | The phases of section 7.1 and the four playback states: `off`, `playing`, `paused`, `held`. |
+| `types_speech_engine.py` | `SpeechEngine`, `SpeechReceipt` | The protocol `voice(segment, target) -> SpeechReceipt`. A receipt holds the request id and credits; receipts add with `+`. |
+| `voxd/daemon_settings.py` | `DaemonSettings` | Reads `parts_at_once` (default 3, at least 3, at most 5) and `resume_delay_s` (default 3) from `settings.json`. |
+| `voxd/programs/program_ledger.py` | `ProgramLedger`, `FinishedParts` | `ProgramLedger` holds one program's `PartStore`, `PartRequestFile` and `CreationFile`; `record_part`, `save_request`. `FinishedParts` is the read-only view playback holds: `all()`, `after(index)`, `before(index)`, `by_index(index)`, read from the manifest at each call. |
+| `voxd/programs/part_request_file.py` | `PartRequestFile` | Reads and writes the `NNN.json` files of one program. |
+| `voxd/programs/creation/creation.py` | `Creation`, `CreationState`, `PartState` | One creation and its transitions: `part_starts`, `attempt_failed`, `part_finished`, `part_failed`, `restart`, `end`. It names a program and part indices and nothing about a kind. |
+| `voxd/programs/creation/creation_record.py` | `CreationRecord`, `CreationFile` | The creations of one program; `running()`. Its `creations.json`. |
+| `voxd/programs/creation/creations.py` | `Creations` | The running creations, each its own task; `start`, `remake(program, index)`, `is_creating(program)`, `restore()`. |
+| `voxd/programs/creation/creation_runner.py` | `CreationRunner` | Runs one creation: starts its queued parts in ascending index order with at most `parts_at_once` making, asks the program's `PartSource` for each `PartTask`, runs it, applies the attempt rule, writes the ledger and the record. |
+| `voxd/programs/creation/ports.py` | `PartTask`, `PartSource` | `PartTask` is `index`, `target` and `run()`. `PartSource.part_for(index)` builds one. |
+| `voxd/programs/creation/inflight_generation.py` | `InflightGeneration` | One shielded provider request in flight and the deletion of an abandoned request's file. |
+| `voxd/programs/creation/generation_fault.py` | `GenerationFault` | Sorts a provider error into `ProducerBadInputError` or `ProducerTransientError`. |
+| `voxd/programs/creation/creation_commands.py` | `CreationCommands` | The `program_create` daemon command: checks each part request with `Format.accepts`, creates the program when none is named, writes the requests, and starts the creation. |
+| `voxd/programs/program_commands.py` | `ProgramCommands` | The `program_list`, `program_show`, `program_get` and `program_remove` daemon commands over `Catalog`, `AlbumContents`, `ListeningFile` and `Creations`. |
+| `voxd/programs/playback_commands.py` | `PlaybackCommands` | The `program_play`, `program_pause`, `program_resume`, `program_stop`, `program_next`, `program_prev`, `program_shuffle` and `program_repeat` daemon commands over `PlaybackStarter` and `ControlChannel.request`; each but `program_play` is refused unless a program of its kind is playing. |
+| `voxd/programs/music_parts.py` | `MusicParts`, `MusicPartTask` | The `PartSource` of a music album: its `run()` calls `MusicProducer` with the track's stored request. |
+| `voxd/programs/idle_playback.py` | `IdlePlayback` | The Null Object source when nothing plays. |
+| `voxd/programs/playback/playback_state.py` | `PlaybackState` | The validated state value of section 7.1; `listening_for(suspension)`. |
+| `voxd/programs/playback/next_pick.py` | `NextPick` | Given the finished parts, the cursor, shuffle, repeat and the parts heard since `play`, the next part or none, and the previous part (section 7.2). |
+| `voxd/programs/playback/program_playback.py` | `ProgramPlayback` | The operations of section 7.2; implements `PlaybackSource`. |
+| `voxd/programs/playback/switch_playback.py` | `SwitchPlayback` | The control signal that builds a `ProgramPlayback` from the program's `FinishedParts`, the listening record and the shuffle and repeat flags, and makes it the active one. |
+| `voxd/programs/playback/control_signals.py` | `SetShuffle`, `SetRepeat`, `PartUnplayable` | The control signals for `shuffle`, `repeat` and `AudioLost`. |
+| `voxd/programs/flag_command.py` | `FlagCommand` | The `program_flag` daemon command: asks `Creations.remake` to take the part playing out of the manifest and start its remake, then posts `StepForward` to playback (section 8.6). |
+| `voxd/programs/playback/active_playback.py` | `ActivePlayback` | The program playing: its id, kind, `FinishedParts` and directory; resolves a part's path; `backing_locators`. |
+| `voxd/programs/playback/playback_starter.py` | `PlaybackStarter` | Resolves the program. For the program playing it resumes; otherwise it posts `SwitchPlayback`. |
+| `voxd/programs/playback/listening.py` | `ListeningRecord`, `ListeningFile` | The place value (`moved_to(part)`, `with_offset`, `offset_for(duration)`, `finished_share`) and its `listening.json`. |
+| `voxd/programs/player.py` | `PartLoad` (added) | The part, the paused flag and the start offset of one load. `options()` gives the per-file mpv options. |
+| `voxd/programs/part_entry.py` | `PartEntry` | Moved out of `manifest.py`, which is over the module size limit. |
+| `voxd/programs/playback_heartbeat.py` | `PlaybackHeartbeat` | The 10-second position task (section 7.5). |
+| `voxd/programs/speech_yield.py` | `SpeechYield`, `Talker` | Holds playback while a voice talks; owns the resume timer (section 7.4). |
+| `voxd/programs/catalog_usage.py` | `CatalogUsage` | Program count and bytes on disk per kind. |
+| `voxd/audio_file_player.py` | `AudioFilePlayer` | File check, timeout and player subprocess, taken out of `PlaybackQueue`, whose module is over the size limit. |
+| `voxd/programs/spoken/spoken_parts.py` | `SpokenParts`, `SpokenPartTask` | The `PartSource` of a book or podcast: reads `NNN.json`, builds a `PartOrder`, and its `run()` calls `SpeechProducer`. |
+| `voxd/programs/spoken/speech_producer.py` | `SpeechProducer`, `PartOrder` | Cuts, voices, joins and finishes one part. `PartOrder.segments(rule)` cuts its request. |
+| `voxd/programs/spoken/speech_route.py` | `SpeechRoute` | `SpeechRoute.for_request(request)` returns the engine and the `SegmentRule` for the number of distinct voices in the part. |
+| `voxd/programs/spoken/segments.py` | `SegmentRule`, `Segment`, `SegmentStore` | The cut rule and character limit; one engine request; the finished segments of a part being made, each stored with its `SpeechReceipt`. |
+| `providers/elevenlabs_narration.py` | `ElevenLabsNarrationProvider` | A `SpeechEngine` over the text-to-speech endpoint. |
+| `providers/elevenlabs_dialogue.py` | `ElevenLabsDialogueProvider` | A `SpeechEngine` over the text-to-dialogue endpoint. |
+| `cli_kind.py` | `KindCli` | One Typer group, built once per kind with its `Format`: the verbs of section 10.1. |
+| `server_kind_tools.py` | `KindTools` | The `mic` tools of one kind, built once per kind. |
+| `program_gateway.py`, `client_program_gateway.py` | `ProgramGateway`, `ClientProgramGateway` | The client protocol for the daemon commands of section 9 and its `VoxClientSync` implementation. |
+| `creation_stdin.py` | `PartList` | Parses the script on standard input into a list of `PartRequest`. |
+| `doctor_catalog.py` | `CatalogCheck` | The `vox doctor` catalog size line. |
+
+`ProgramSubsystem` (`voxd/programs/wiring.py`) builds all of it. It holds two
+explicit tables. From `Format` to the factory of a program's `PartSource`:
+
+```text
+Format.PLAYLIST  → MusicParts
+Format.AUDIOBOOK → SpokenParts
+Format.PODCAST   → SpokenParts
+```
+
+And, inside `SpeechRoute`, from the number of distinct voices in the part's
+request to the engine and the segment rule:
+
+```text
+one voice        → ElevenLabsNarrationProvider, SegmentRule.at_sentences(10_000)
+two or more      → ElevenLabsDialogueProvider,  SegmentRule.at_inputs(2_000)
+```
+
+## 6. Data on disk
+
+### 6.1 Layout
+
+All programs live under one catalog root, `~/Music/vox/`
+(`VoxDaemon._programs_root`). `FilesystemProgramStore.scan()` reads every
+program whatever its kind.
+
+```text
+~/Music/vox/
+  quiet-hours-3f9a1c/              a music album
+    manifest.json
+    creations.json                 the creations that made it
+    001.mp3  001.json              track 1: audio and request
+    ...
+    012.mp3  012.json
+    listening.json
+  the-cron-job-did-it-7b20e4/      a book
+    manifest.json
+    creations.json
+    001.mp3  001.json              chapter 1: audio and request
+    002.mp3  002.json
+    003.json                       chapter 3: queued or being made; no manifest entry
+    003.segments/c-7b20e4-01/01.mp3 01.json   chapter 3 while it is being made in segments
+    listening.json
+  week-in-vox-c41d09/              a podcast series
+    manifest.json
+    creations.json
+    001.mp3  001.json              episode 1
+    002.json
+    listening.json
+~/.punt-labs/vox/settings.json     parts at once and the pause after speech (DaemonConfig.config_dir)
+
+plugin/skills/                     shipped with the plugin
+  music/SKILL.md    music/templates/<style>.md
+  book/SKILL.md     book/templates/<style>.md
+  podcast/SKILL.md  podcast/templates/<style>.md
+```
+
+### 6.2 `manifest.json`
+
+`AlbumManifest` keeps its fields `id`, `format`, `tags`, `created` and `parts`.
+A book or podcast carries a `SpokenProfile`, written as `spoken`; a music
+album carries none.
+
+```json
+{
+  "id": "7b20e4",
+  "format": "audiobook",
+  "tags": {"style": "noir", "vibe": "weary", "name": "The Cron Job Did It"},
+  "created": "2027-05-03T16:20:11+00:00",
+  "spoken": {"model_id": "eleven_v3", "language_code": "en"},
+  "parts": [
+    {"index": 1, "file": "001.mp3", "title": "Opening",
+     "duration_ms": 61200, "credits": 912,
+     "request": {"voice_id": "XrExE9yKIg1WjnnlVkGX",
+                 "text": "It was raining in the billing service."}},
+    {"index": 2, "file": "002.mp3", "title": "The Ledger",
+     "duration_ms": 58400, "credits": 874,
+     "request": {"inputs": [{"text": "...", "voice_id": "XrExE9yKIg1WjnnlVkGX"},
+                            {"text": "...", "voice_id": "JBFqnCBsd6RMkjVDRZzb"}]}}
+  ]
+}
+```
+
+Rules:
+
+- `tags.name` is the title and the unique handle (`Catalog.by_name`).
+- `parts` holds finished parts only. An entry is added by `CreationRunner`
+  after the part's audio file is complete on disk. A part that is queued,
+  being made or failed has no entry.
+- `PartEntry` gains `title`, `credits` and `request`, and loses `status` and
+  `reason`: every entry is finished, so `duration_ms` and `credits` are always
+  present. `request` is the request body that made the part, copied from
+  `NNN.json`: the prompt of a track or the script of a chapter or episode.
+  The part keeps it for as long as the part exists.
+- `AlbumManifest.with_part` inserts an entry in index order.
+  `PartStore.record` keeps its name and gains that meaning.
+- The indices in `parts` need not be consecutive: a part that failed, or one
+  still being made, leaves a gap. Playback plays the finished parts in index
+  order.
+- A program may have no finished part. Its directory and `creations.json`
+  exist from the moment its first creation starts.
+
+### 6.3 Part requests
+
+`NNN.json` is the request part `NNN` is made from, stored as it arrived. A
+creation reads it when it starts the part, which is why a creation can carry
+on after a restart. When the part is finished, its manifest entry keeps the
+same request (section 6.2).
+
+- A music track is a music request:
+
+  ```json
+  {"title": "Blue Hour", "prompt": "Slow modal jazz trio, brushed drums, upright bass"}
+  ```
+
+- A part with one voice is a text-to-speech request:
+
+  ```json
+  {"title": "Opening", "voice_id": "XrExE9yKIg1WjnnlVkGX",
+   "text": "It was raining in the billing service."}
+  ```
+
+- A part with two or more voices is a text-to-dialogue request:
+
+  ```json
+  {"title": "Opening", "inputs": [
+    {"text": "It was raining in the billing service.", "voice_id": "XrExE9yKIg1WjnnlVkGX"},
+    {"text": "Who ran the job at midnight?", "voice_id": "JBFqnCBsd6RMkjVDRZzb"}
+  ]}
+  ```
+
+- A speech request may carry `model_id` and `language_code`, as the
+  ElevenLabs request does; where it does not, the program's `SpokenProfile`
+  supplies them.
+
+`title` is the one field vox adds; it names the part in the manifest, in
+`<kind> show` and in the Lux player. vox defines no other script format.
+
+### 6.4 `creations.json`
+
+```json
+{"creations": [
+  {"id": "c-7b20e4-01", "state": "running", "parts": [1, 2, 3, 4, 5, 6],
+   "finished": [1, 2], "failed": {},
+   "making": {"3": {"attempts": 1, "last_error": "429 Too Many Requests"},
+              "4": {"attempts": 0}},
+   "characters": 26400, "abandoned_characters": 0,
+   "started": "2027-05-03T16:20:12+00:00"}
+]}
+```
+
+`CreationRecord` is the list of a program's creations, oldest first.
+`Creation` is one entry. `state` is `running` or `ended`. `failed` maps a
+part index to its reason. `making` holds, for each part being made, its
+failed attempts and the reason of the last. A part of `parts` in none of
+`finished`, `failed` and `making` is queued. Nothing in `listening.json`
+depends on this file, nothing in it depends on listening, and playback never
+reads it.
+
+Cost fields:
+
+- A running creation stores no credits figure. Its cost so far is derived
+  (section 5.4), so there is one copy of each part's cost, in the manifest.
+- A creation that has ended carries `ended` and `credits`, the total,
+  written once.
+- `abandoned_characters` is the size of the requests that timed out or were
+  in flight when the daemon stopped. The provider may still charge for such a
+  request, and its receipt never arrives, so the credits for it are not
+  known. The characters sent are recorded so the spend is visible and not
+  silently missing.
+
+### 6.5 `listening.json`
+
+```json
+{"part": 3, "offset_ms": 81234, "duration_ms": 312400, "at_end": false,
+ "started": [1, 2, 3], "finished": [1, 2],
+ "updated": "2027-05-04T17:02:11+00:00"}
+```
+
+Every program has one once it has been played. `ListeningRecord` is the
+value and `ListeningFile` writes it with `AtomicFile`. `part` is the cursor
+and `offset_ms` is the saved offset. `duration_ms` is the duration of that
+part's audio when the offset was saved; an offset is used only while the
+part's audio still has that duration. `at_end` is true when playback stopped
+after the last part. `started` and `finished` give the per-part "played to
+its end" flag and the share of started parts that were finished (PR/FAQ
+feature F16). Shuffle and repeat are not saved: each `play` sets them, off
+unless given.
+
+### 6.6 Segments
+
+`NNN.segments/<creation>/` holds the finished engine requests of a part
+being made by one creation: `KK.mp3` and beside it `KK.json`, the request's
+`SpeechReceipt`. A segment reused on a retry or after a restart still counts
+its cost, because the receipt is read back with it. `SegmentStore` deletes
+the directory after the part's entry is in the manifest, not before.
+
+### 6.7 `settings.json`
+
+`DaemonSettings` reads two values: `parts_at_once`, default 3, at least 3 and
+at most 5; and `resume_delay_s`, the pause after agent speech, default 3
+seconds. Both are daemon-wide, because a program is not tied to a repository.
+
+## 7. Playback
+
+This section is about the playback model only. Nothing in it starts, slows or
+stops a creation, and nothing in it reads one. Playback sees the finished
+parts in the catalog and nothing else about creation. Creation is section 8.
+There is one playback path, `ProgramPlayback`, and nothing in it depends on
+the program's kind.
+
+### 7.1 State
+
+The playback states every client sees are `off`, `playing`, `paused` and
+`held`:
+
+```text
+off ──play──▶ playing ──pause──▶ paused ──resume──▶ playing
+playing | paused ──stop──▶ off
+playing ──agent speaks or call starts──▶ held ──ends, then pause──▶ playing
+```
+
+`PlaybackState` is a frozen value whose constructor checks every invariant.
+
+| Variable | Type | Meaning |
+|----------|------|---------|
+| `program` | a program id | Fixed for the life of the source. |
+| `cursor` | a part index, or none | The current part. It is the index of a finished part whenever the phase is `on`. |
+| `phase` | `off`, `on` | On has the speakers. |
+| `at_end` | bool | Playback stopped after the last part. |
+| `shuffle` | bool | Set by `play` and by `shuffle on\|off`; off unless given. |
+| `repeat` | bool | Set by `play` and by `repeat on\|off`; off unless given. |
+| `heard` | a set of part indices | The parts played since `play`. Used by shuffle without repeat. |
+| `history` | a list of part indices | The parts played since `play`, in order. Used by `Prev` under shuffle. |
+
+The finished parts are not part of the state. The source reads them from the
+manifest, through `FinishedParts`, when it starts and at every cursor move.
+
+Kept outside the source:
+
+| Variable | Holder | Meaning |
+|----------|--------|---------|
+| `offset` | mpv | The true position inside the current part. |
+| `saved_offset` | `ListeningRecord.offset_ms` | The position as last written to disk. |
+| `user_paused` | `PlaybackSuspension` | The listener's own pause. |
+| `talkers` | `PlaybackSuspension` | The voices talking now: a subset of `{agent, call}`. |
+| `linger` | `PlaybackSuspension` | The last voice has stopped and the pause after speech is running. |
+
+**The next part.** `NextPick` decides it from the finished parts read at that
+moment. A flagged part is not among them until its remake is finished:
+
+| `shuffle` | `repeat` | The next part |
+|-----------|----------|---------------|
+| off | off | The first finished part whose index is greater than the cursor; none when there is no such part. |
+| off | on | As above; when there is no such part, the first finished part. |
+| on | off | A finished part not in `heard`, picked at random by `RotatePolicy`; none when every finished part has been heard. |
+| on | on | A finished part picked at random by `RotatePolicy`, never the cursor's part when two or more exist; the cursor's part again when it is the only one. |
+
+When there is no next part, playback stops: `phase := off`,
+`at_end := true`, and the place is kept. A part finished later is not waited
+for; the next `play` plays it. There is no waiting state and no timer. With
+shuffle and repeat on, music plays as it does today.
+
+The state a client sees is derived, never set.
+`PlaybackState.listening_for(suspension)` returns the first line that
+applies:
+
+| State | Holds when |
+|-------|------------|
+| `off` | `phase = off` |
+| `paused` | `phase = on ∧ user_paused` |
+| `held` | `phase = on ∧ (talkers ≠ ∅ ∨ linger)` |
+| `playing` | `phase = on` and none of the above |
+
+The `held` line is the expression that pauses mpv (section 7.4), so the
+state is never `playing` while the player is held.
+
+Invariants:
+
+- **S1.** `phase = on ⇒ cursor` is the index of a finished part.
+- **S2.** `saved_offset ≤ offset`.
+- **S3.** `playing` (the `PlaybackSource` property) is the cursor's part
+  exactly when `phase = on`.
+- **S4.** `linger ⇒ talkers = ∅`.
+- **S5.** `phase = on ⇒ ¬at_end`.
+- **S6.** With shuffle and repeat on and two or more finished parts, no part
+  plays twice in a row.
+- **S7.** No playback operation writes the manifest or `creations.json`, and
+  no playback operation reads `creations.json` or `Creations`.
+
+### 7.2 Operations
+
+Each operation is one method of `ProgramPlayback`, applied by one
+`ControlSignal` in the `ControlChannel` writer. A method whose precondition
+fails raises `GuardViolationError` with a message; `ControlChannel.request`
+returns that message to the caller. "The finished parts" means the parts the
+source reads from the manifest at that moment. Every command but `play` names
+a kind and is refused when no program of that kind is playing.
+
+| Operation | Command and signal | Precondition | Effect |
+|-----------|--------------------|--------------|--------|
+| `Play` | `<kind> play <program> [--shuffle] [--repeat]`, `SwitchPlayback`, for a program that is not the one playing | the program has a finished part | `phase := on`; `shuffle` and `repeat` as given; `heard := ∅`; `history := []`. Not `at_end`: the cursor is kept when its part is finished, and the saved offset is kept when that part's duration equals the saved `duration_ms`; otherwise the offset is 0. A cursor whose part is no longer finished moves to the next finished part after it, or to the first. `at_end`: the cursor moves to the first finished part after it, at offset 0; when there is none, to the first finished part. `at_end := false`. Clears `user_paused`. |
+| `PlayRefused` | `<kind> play` | the program has no finished part | Refused: nothing has been made yet. |
+| `Resume` | `<kind> resume`, or `<kind> play` naming the program playing | `phase = on` | Clears `user_paused`. A `play` naming the program playing also sets `shuffle` and `repeat` as given. |
+| `Stop` | `<kind> stop`, `TurnOff` | `phase = on` | The place is saved. `phase := off`. |
+| `Pause` | `<kind> pause` | `phase = on` | `user_paused := true`. |
+| `Next` | `<kind> next`, `StepForward` | `phase = on` and there is a next part | `cursor :=` the next part; offsets 0. Pause and voices are unchanged. |
+| `NextRefused` | `<kind> next`, `StepForward` | there is no next part | Nothing changes. The reply says there is no next part. |
+| `Prev` | `<kind> prev`, `StepBack` | `phase = on` | Shuffle off: a finished part precedes the cursor, `cursor :=` the last finished part before it; none does, the cursor's part starts again. Shuffle on: `history` has a part before the cursor's, `cursor :=` that part; none, the cursor's part starts again. Offsets 0. |
+| `SetShuffle(on)` | `<kind> shuffle on\|off`, `SetShuffle` | `phase = on` | `shuffle := on`; `heard := {cursor}`. |
+| `SetRepeat(on)` | `<kind> repeat on\|off`, `SetRepeat` | `phase = on` | `repeat := on`. |
+| `Skip` | `<kind> flag`, `StepForward` posted by `FlagCommand` after the part left the manifest | `phase = on` | As `Next`, read after the flagged part is gone: there is a next part, `cursor :=` it; there is none, `phase := off`, `at_end := true`. The flagged part is not marked finished. |
+
+`Play` and `Resume` do not clear `linger`: a command given during the pause
+after agent speech waits the pause out, and sound starts when it ends
+(section 7.4).
+
+Events from the player:
+
+| Operation | Signal | Precondition | Effect |
+|-----------|--------|--------------|--------|
+| `PartStarts(i)` | the load of part `i` | `phase = on` | `heard ∪= {i}`; `history` gains `i`; the place records `i` as started. |
+| `PartEnds` | `Rotate` | the cursor's part is playing | The part joins `finished` in the place. There is a next part: `cursor :=` it, offsets 0. There is none: `phase := off`, `at_end := true`. |
+| `AudioLost(i)` | `PartUnplayable` | part `i` is the cursor's part and its file is missing or mpv could not play it | Section 7.6. |
+
+Voices:
+
+| Operation | Trigger | Effect |
+|-----------|---------|--------|
+| `SpeechStarts(t)` | a speech path opens (section 7.4) | `talkers ∪= {t}`; `linger := false`. |
+| `SpeechStops(t)` | that speech path closes | `talkers −= {t}`. When `talkers` is now empty: `linger := true` and the timer starts. |
+| `DelayElapses` | the timer | `linger := false`. |
+
+Rules worth stating in words:
+
+- **A switch is only for a different program.** `play` naming the program
+  playing performs `Resume`. A program that stopped is not active: `play` on
+  it is a `SwitchPlayback`, and the program that was playing stops and keeps
+  its place.
+- **The source is built inside the writer.** `SwitchPlayback.apply` reads
+  the program's `FinishedParts` and the listening record and builds the
+  `PlaybackState` there. `PlaybackStarter` only resolves the program and
+  posts the signal.
+- **A part finished while another plays** is there at the next pick:
+  `PartEnds` and `Next` read the finished parts at the moment they move the
+  cursor. Parts are made several at once, so a later part can be finished
+  before an earlier one; playback plays what is finished at that moment.
+- **A part finished after playback stopped does not start sound.** `play`
+  plays it.
+- **A crash of mpv** does not move the cursor. `ProgramLoop` replays the
+  cursor's part from the saved offset, paused when a hold is on.
+- **An `eof` that arrives under a hold** does not advance (the existing
+  `is_paused` guard in `ProgramLoop._finish`).
+
+`ProgramLoop` changes in two places. `_play` builds
+`PartLoad(part, paused=suspension.is_paused, start_ms=source.start_offset_ms(part))`
+and `MpvProgramPlayer.play(load)` adds the per-file `start` option to
+`loadfile` beside the existing `pause` option. `_finish` on a faulted end and
+`_skip_unplayable` post `PartUnplayable(part)` in place of the `Rotate` they
+post now (section 7.6). They still go through `_advance_after`, so the test
+`source.playing == target and source.advances_on_end` stays in front of the
+signal. `_step` already idles mpv and waits on `channel.changed` when
+`playing` is `None`, which is what `off` needs.
+
+### 7.3 Every playback command in every state
+
+A program that is not playing is off; its place is its `listening.json`.
+`pause`, `resume`, `stop`, `next`, `prev`, `shuffle`, `repeat` and `flag`
+carry no program: they act on the program that is playing, and are refused when no
+program of the command's kind is playing.
+
+| Command | `playing`, `paused` or `held` | `off` |
+|---------|-------------------------------|-------|
+| `play` with this program | `Resume`, with shuffle and repeat as given | `Play` at the saved place, or after it when `at_end` |
+| `play` with another program | `Play` of the other program; this one stops and keeps its place | `Play` |
+| `play` on a program with no finished part | refused | refused |
+| `stop` | `Stop` | refused: nothing playing |
+| `pause` | `Pause` | refused |
+| `resume` | `Resume` | refused: use `play` |
+| `next` | `Next` or `NextRefused` | refused |
+| `prev` | `Prev` | refused |
+| `shuffle on\|off` | `SetShuffle` | refused |
+| `repeat on\|off` | `SetRepeat` | refused |
+| `flag` | `Skip`, and the part's remake starts (section 8.6) | refused |
+| `vox status` | the kind, program, part, position, state, shuffle and repeat | `off` |
+
+None of the rows touches a creation, and a creation of any kind may run
+while any program plays.
+
+### 7.4 Pauses and hold
+
+`PlaybackSuspension` holds `user_paused`, `talkers` and `linger`. mpv is
+paused when:
+
+```text
+user_paused ∨ talkers ≠ ∅ ∨ linger
+```
+
+The same expression holds for every kind: agent speech and a voice call hold
+any program.
+
+`SpeechYield` owns the timer and offers one context manager,
+`speaking(talker)`, which performs `SpeechStarts` on entry and `SpeechStops`
+on exit, whatever the exit. Agent speech reaches the speakers by three paths,
+and each one is wrapped:
+
+| Path | Where | Wrapped at |
+|------|-------|-----------|
+| A queued audio file | `PlaybackQueue._play_item` (`voxd/playback.py`) | around `play_audio`, for an item whose `kind` is `SPEECH` |
+| A PCM stream | `PlaybackQueue.stream_pcm` | around the open stream, as `Talker.AGENT`, when `locked` is false. A stream opened with `locked=True` is a reply inside a voice call, which `hold_for_call` already wraps as `Talker.CALL` for its whole length, so it is not wrapped again. |
+| Direct play, which bypasses the queue | `SynthesisPipeline._run_direct_play` (`voxd/synthesis.py`) | around `invocation.run`, inside the playback mutex |
+
+`PlaybackItem` gains `kind: PlaybackKind` with members `SPEECH` and `CHIME`.
+`SynthesizeHandler` and `play_handler` create `SPEECH` items. `ChimeHandler`
+creates `CHIME` items, which are not wrapped. A voice call enters
+`speaking(Talker.CALL)` for its whole length through
+`ProgramService.hold_for_call`.
+
+- A switch signal changes the active source, so whether mpv is paused is
+  computed again from the expression above.
+- `play` and `resume` during the pause are accepted and do not end it: the
+  program stays silent until the pause passes, then plays.
+- The pause follows the end of a voice call as it follows agent speech.
+
+Invariants:
+
+- **Y1.** While any of the three speech paths is open, mpv is paused.
+- **Y2.** `user_paused ⇒` mpv is paused. No timer and no speech event changes
+  `user_paused`.
+- **Y3.** A `CHIME` changes no flag.
+- **Y4.** The heartbeat does not move the position while playback is held.
+- **Y5.** The timer is armed `⇔ linger`.
+- **Y6.** Several utterances closer together than the pause produce one
+  silence: each `SpeechStarts` clears `linger`.
+- **Y7.** A part that the cursor moves to while a voice holds playback loads
+  paused and plays when the pause ends.
+- **Y8.** No command clears `linger`; only `DelayElapses` and `SpeechStarts`
+  do.
+- **Y9.** No voice, pause or hold changes a creation.
+
+### 7.5 Heartbeat and the saved place
+
+`PlaybackHeartbeat` is one task in the daemon lifespan beside `serve_control`
+and `run_playback`.
+
+- Every `HEARTBEAT_SECONDS = 10` while a part is loaded and mpv is not paused,
+  it asks `Player.offset_ms()`, which `MpvProgramPlayer` answers with
+  `get_property time-pos` through `MpvClient.request`, and builds
+  `PlaybackPosition(part, offset_ms, duration_ms)`. The duration comes from
+  the part's `PartEntry`.
+- It also samples once at each of these moments: a pause of any kind, `Stop`,
+  a switch away from the program, and daemon shutdown.
+- Each sample goes to three places: the position in `PlaybackView`;
+  `ChangeSignal.emit()`, which makes `MusicPlayer` redraw the progress bar;
+  and `ListeningFile`.
+- `PartEnds`, `Next` and `Prev` write the new cursor with offset 0 at once,
+  inside the writer, so both offsets are 0 after a cursor move.
+
+The saved offset is never ahead of what was heard. A crash or a daemon restart
+replays at most one heartbeat. `NowPlaying` gains `offset_ms`, `duration_ms`
+and `title`.
+
+### 7.6 Lost or unplayable audio
+
+A part can be in the manifest while its file is missing, is a symlink out of
+the program directory, or will not decode.
+
+- **Found when the cursor moves to it.** Before a part is loaded its file is
+  checked to exist and to be contained in the program directory. A part that
+  fails the check is treated as `AudioLost`.
+- **Found while playing.** mpv ends the part with reason `error`, or
+  `MpvProgramPlayer.play` refuses the path. `ProgramLoop` records the fault in
+  `PlaybackHealth` as it does now and posts `PartUnplayable(part)`.
+- **`AudioLost(i)`:** the fault goes to `PlaybackHealth`, as
+  `ProgramLoop._note_error_fault` records it now, `i` joins `heard`, and the
+  cursor moves on as `PartEnds` does. The manifest is not written, and no
+  creation is started. `vox status` reports the fault.
+
+### 7.7 Daemon start and stop
+
+- On shutdown the heartbeat saves one last sample.
+- On start the catalog is scanned and no source is active. Every program is
+  off at its saved place. Pause, talkers and the pause after speech are
+  clear.
+- Nothing plays until a client sends `program_play`. The program then plays
+  from its saved place.
+- What a restart does to a creation is section 8.5: it carries on. The two
+  are independent.
+
+### 7.8 Removal guard
+
+`remove` is refused while the program is playing: `ActivePlayback`
+implements `backing_locators(source)`, and it backs its program while the
+phase is `on`. Nothing about creation is checked. A creation still making
+parts of a removed program finds its directory gone; each of its remaining
+parts fails with that reason, and nothing is written.
+
+## 8. Creation
+
+This section is about the creation model only. No creation depends on the
+listener's place or on the playback state, and creation reads nothing from
+playback. Any creation of any kind runs while any program plays, and
+creations run in parallel with each other. The one thing creation hands
+playback is a finished part's entry in the manifest.
+
+### 8.1 A creation
+
+A creation makes the parts of one program. It is started by `<kind> create`,
+in one of two forms, or by `<kind> flag` as the remake of one part (section
+8.6):
+
+| Form | Parts in the creation |
+|------|-----------------------|
+| `<kind> create` with no `--program` | every part in the script, as parts 1, 2, ... of a new program of that kind: a twelve-track album, a whole book, one or more episodes |
+| `<kind> create --program P` | every part in the script, as the parts after the last part of `P` that has a request: more chapters, later episodes, more tracks |
+| `<kind> flag` | the flagged part, from the request in its metadata |
+
+`CreationCommands` first writes what the creation needs to disk: the program
+directory when the program is new, and each part's request as `NNN.json`.
+The creation itself, with the indices of its parts, is written to
+`creations.json`, and it starts at once. Nothing is written to the manifest
+until a part is finished. A creation therefore holds nothing that is not on
+disk, and can carry on after a restart.
+
+A new creation never stops, trims, delays or replaces another one, whatever
+program or kind that one is for. Two creations adding to the same program at
+once take consecutive index ranges: each is given the indices after the last
+one any creation of that program has been given.
+
+States:
+
+```text
+creation:  running ──▶ ended
+part:      queued ──▶ making ──▶ finished   written to the catalog
+                         └──▶ failed     after 3 attempts
+```
+
+| Operation | Precondition | Effect |
+|-----------|--------------|--------|
+| `Start` | every part request is accepted by the program's kind | The creation is `running` with every part `queued`, written to `creations.json`, and its task starts. |
+| `PartStarts(i)` | `running`; `i` is the lowest-indexed queued part; fewer than `parts_at_once` parts are making | `i` is `making` with `attempts := 0`. |
+| `PartFinished(i)` | `i` is making and its audio is complete | The audio is renamed onto `NNN.mp3`; then the part's entry, with its title, duration, credits and the request from `NNN.json`, is added to the manifest; then `i` is `finished`. |
+| `AttemptFailed(i, reason)` | `i` is making, its request failed for any reason, and its `attempts < 2` | `attempts += 1`; `last_error := reason`. When the request may have been accepted (a timeout), its characters are added to `abandoned_characters`. The part is tried again after a wait. Nothing is written to the manifest. |
+| `PartFailed(i, reason)` | `i` is making, and its request failed with `attempts = 2`, or failed with a permanent error | `i` is `failed` with the reason. The manifest is not written. |
+| `End` | `running`; no part is queued or making | `ended`. The total is written. `<kind> show` lists the finished and failed parts. |
+| `Restart` | the daemon starts and finds the creation `running` | Its task starts again, keeping its finished and failed parts. Each part that was making is queued again, and its characters are added to `abandoned_characters`, less those of its segments that were kept. |
+
+Invariants:
+
+- **C1.** A creation has at most `parts_at_once` parts making.
+- **C2.** A creation starts its parts in ascending index order. They may
+  finish in any order.
+- **C3.** Each part of a creation is in exactly one of queued, making,
+  finished and failed. The set of parts never grows.
+- **C4.** A part has an entry in the manifest only after its audio file is
+  complete on disk.
+- **C5.** No creation's state depends on `listening.json`, on the active
+  source, or on `PlaybackSuspension`.
+- **C6.** Every failed attempt counts, whatever its cause. A part is failed by
+  its third failed attempt or by a permanent error, and by nothing else.
+- **C7.** At most three requests are sent for one part.
+- **C8.** A failed part is not replaced and never appears in the catalog.
+- **C9.** No creation is stopped, trimmed, delayed or replaced by another
+  creation or by playback.
+- **C10.** No two creations hold the same part index of one program.
+
+### 8.2 Running creations
+
+`Creations` holds the running creations. Each runs in its own task, so
+creations run in parallel, as many as are started, with no queue and no
+order between them, whatever their programs and kinds.
+
+```python
+class PartTask(Protocol):
+    @property
+    def index(self) -> int: ...
+    @property
+    def target(self) -> Path: ...
+    async def run(self) -> PartResult: ...  # raises the two Producer errors
+
+
+class PartSource(Protocol):
+    def part_for(self, index: int) -> PartTask: ...
+```
+
+`MusicPartTask.run()` calls `MusicProducer.produce` with the track's stored
+request. `SpokenPartTask.run()` reads `NNN.json`, builds a
+`PartOrder(index, request, profile, tags)` and calls
+`SpeechProducer.produce(order, target)`. `CreationRunner` runs one creation
+and knows neither:
+
+1. Start the queued parts in ascending index order, keeping at most
+   `parts_at_once` making. For each, ask the program's `PartSource` for the
+   `PartTask` and run it through `InflightGeneration`.
+2. On success, rename the finished audio onto `NNN.mp3`, write the part's
+   entry to the manifest, then the record, then let the part source discard
+   what it kept for a retry.
+3. On `ProducerBadInputError`, fail the part.
+4. On `ProducerTransientError`, count the attempt; below three, wait and try
+   the same part again, the wait doubling from 2 seconds to a cap of 60
+   seconds; at three, fail the part.
+5. When no part is queued or making, `End`.
+
+`parts_at_once` is read from `DaemonSettings` when a part starts. It bounds
+the parts of one creation making at once; creations do not share it.
+
+**The attempt rule**, one for every creation: every failed attempt at a part
+counts, whatever the error, a refusal included. The third failed attempt
+fails the part with the reason of the last. A permanent error fails the part
+at once. The creation goes on to every part it was given. A provider outage
+therefore fails the parts it meets, each after three attempts.
+
+### 8.3 The speech producer
+
+`SpeechProducer.produce(order, target)` is the same for every book and
+podcast:
+
+1. `SpeechRoute.for_request(order.request)` gives the engine and the
+   `SegmentRule` from the distinct voices in the part's request. One voice
+   gives `ElevenLabsNarrationProvider` and `SegmentRule.at_sentences(limit)`.
+   Two or more give `ElevenLabsDialogueProvider` and
+   `SegmentRule.at_inputs(limit)`. A `DialogueRequest` whose inputs all have
+   one voice is voiced as one text-to-speech request of their text, joined
+   with paragraph breaks. Nothing else about the program is consulted.
+2. `order.segments(rule)` cuts the request. `at_sentences` returns one
+   segment when the text is within the limit, and otherwise cuts it at
+   sentence ends into segments within the limit. `at_inputs` cuts between
+   inputs into segments of at most the limit, and cuts an input that is
+   longer than the limit at sentence ends into consecutive inputs for the
+   same voice. A sentence longer than the limit is cut at the last word break
+   before the limit.
+3. For each segment not already in `SegmentStore`, it calls
+   `engine.voice(segment, path)` and keeps the `SpeechReceipt` beside the
+   segment.
+4. It joins the segments in order with `MP3Assembly` (`_audio.py`). One
+   segment needs no join.
+5. It writes the audio to a temporary file in the program directory, tags it
+   with `PartTags`, and returns the `Part`, the probed duration and the sum of
+   every segment's receipt, including the receipts read back with segments
+   kept from an earlier attempt. `CreationRunner` renames it onto `NNN.mp3`
+   and deletes `NNN.segments/<creation>/` after the manifest write.
+
+A failure in step 3 leaves the finished segments and their receipts on disk,
+and the next attempt starts at the first missing one. Attempts are counted
+per part.
+
+`SpeechEngine.voice(segment, target)` takes a segment that carries the
+request body to send: for text-to-speech the voice id and the body `text`,
+`model_id` and `language_code`; for text-to-dialogue the body `inputs`,
+`model_id` and `language_code`, with the program's defaults filled in.
+
+| Engine | Used when | Request |
+|--------|-----------|---------|
+| `ElevenLabsNarrationProvider` | the part has one voice | `POST /v1/text-to-speech/{voice_id}` with the segment's text |
+| `ElevenLabsDialogueProvider` | the part has two or more voices | `POST /v1/text-to-dialogue` with the segment's inputs |
+
+Both go through `ElevenLabsClient.call`, so every failure is already
+translated to the provider error classes. Both read the `request-id` and
+`character-cost` response headers into the receipt. The spike read those
+headers from the HTTP response; the SDK call that exposes them is not
+verified.
+
+| Constant | Value | Applies to | Evidence |
+|----------|-------|------------|----------|
+| Text-to-speech limit per request | 10,000 characters | a part with one voice | None. The spike proved one request of 3,096 characters. ElevenLabs documents 10,000 on one page and 100,000 on another. |
+| Text-to-dialogue limit per request | 2,000 characters | a part with two or more voices | The ElevenLabs recommendation quoted in the PR/FAQ. |
+
+Both are arguments of `SegmentRule` in `SpeechRoute`. A part longer than its
+limit is split, never refused.
+
+`GenerationFault` sorts every provider error, for music and for speech, into
+three kinds. Permanent: a `ProviderStatusError` whose `is_permanent` is true,
+and any member of `PERMANENT_ERRORS`; it raises `ProducerBadInputError`. A
+refusal: a `ProviderStatusError` that is not permanent, such as a 429 or a
+5xx, and a `ProviderTransportError` raised before the request was sent; it
+raises `ProducerTransientError`. A timeout: `TimeoutError`, and a
+`ProviderTransportError` raised after the request was sent; it raises
+`ProducerTimeoutError`, a subclass of `ProducerTransientError`. An unexpected
+exception is logged at ERROR and treated as permanent. A refusal and a
+timeout both count as failed attempts; they differ only in that a timeout's
+characters are added to `abandoned_characters`, since that request may be
+charged. Whether `ProviderTransportError` carries enough to tell "before the
+request was sent" from "after" is not verified; where it does not, the error
+is sorted as a timeout, so its characters are recorded.
+
+### 8.4 Cost
+
+A creation spends for every part it was given. There is no estimate, no
+confirmation and no credit guard: `<kind> create` starts the creation.
+
+- **Each part's cost is stored once.** The receipts of its segments are
+  summed into `credits` on the `PartEntry`. A segment kept from an earlier
+  attempt brings its receipt with it, so a retry or a restart does not lose
+  what was already paid.
+- **A creation's total is derived, then written once.** While it runs, its
+  cost is the sum of its finished parts' `credits` plus the receipts of the
+  kept segments of its parts making. When it ends, that total is written to
+  `creations.json`.
+- **A request that never returns a receipt** is counted in characters. A
+  request that timed out, or that was in flight at a shutdown, may still be
+  charged; its characters go to `abandoned_characters`, and `<kind> show`
+  reports them as spend of unknown size.
+- **Playback does not affect spending.** `stop` and `pause` do not stop a
+  creation.
+- **Playing is free.** Playing a finished part makes no request.
+
+### 8.5 Daemon start and stop
+
+- On shutdown every creation's task is cancelled. The requests in flight are
+  abandoned and their parts have no manifest entry. Finished segments stay in
+  `NNN.segments/<creation>/`. `creations.json` still says `running`.
+- On start `Creations.restore()` reads every program's `creations.json` and
+  starts again every creation that is `running`. Each skips the parts it
+  already finished. Nothing has to be playing and nobody has to ask.
+- **A crash between a part's audio and its manifest entry.** The audio is
+  complete and the manifest has no entry for the part. For a part made in
+  segments, the segments and their receipts are still on disk, because they
+  are deleted only after the manifest write; the creation joins them again
+  and makes no request. For a part made by one request with nothing kept, a
+  music track, that one part is generated again and paid for again. That is
+  the whole cost of a crash in that window.
+
+### 8.6 Flag and remake
+
+`<kind> flag` marks the part playing defective. `FlagCommand` does three
+things, in this order, each through the model that owns it:
+
+1. `Creations.remake(program, index)` reads the part's request from its
+   manifest entry, removes the entry from the manifest, and starts a creation
+   of that one part from that request. From this moment the part is not
+   among the finished parts, so playback never sees it.
+2. It posts `StepForward` to playback, which moves on as `Skip` does
+   (section 7.2).
+3. It replies once the remake has started.
+
+The remake is a creation like any other, of one part, under the same
+attempt rule (section 8.2). Its audio is written to a temporary file and
+renamed onto `NNN.mp3` when finished, and the part's entry, with the same
+request, is added to the manifest again: the part is back. If every attempt
+fails, the part stays out of the manifest; `<kind> show` lists it as failed
+with the reason. A part whose remake is running cannot be flagged again: it
+is not playing, because it is not among the finished parts.
+
+The remake reads nothing from playback, and playback learns of the remake
+only by reading the manifest at its next pick.
+
+## 9. Daemon commands
+
+Every command is one WebSocket message type handled in `voxd`. A client
+command for a kind sends the daemon command with the kind as a field; the
+daemon commands are named for the code's terms. Clients send requests and
+print replies; they hold no state about a program and make no choice for it.
+A playback command never creates, changes or reads a creation; a creation
+command never starts, changes or reads playback. `program_flag` acts on both,
+each through its own model: it asks creation for a remake and tells playback
+to skip.
+
+| Wire type | Payload | Reply | Effect |
+|-----------|---------|-------|--------|
+| `program_create` | `kind`, `parts` (a list of part requests), optional `program`, `title`, `vibe`, `model_id`, `language_code` | the program id and the creation id | Section 8.1. Without `program`, creates the program with `title`, with `model_id` and `language_code` as its `SpokenProfile`, and with `vibe` as its `vibe` tag. A part request the kind does not accept refuses the whole command, naming the part. |
+| `program_play` | `kind`, `program`, optional `shuffle`, `repeat` | acknowledgement | Section 7.3: `Play`, or `Resume` when the program is the one playing. |
+| `program_pause` | `kind` | acknowledgement or refusal | `Pause`. Refused unless a program of that kind is playing. |
+| `program_resume` | `kind` | acknowledgement or refusal | `Resume`, under the same refusal. |
+| `program_stop` | `kind` | acknowledgement or refusal | `Stop`, under the same refusal. The heartbeat saves the place first. |
+| `program_next` | `kind` | acknowledgement or refusal | `Next` or `NextRefused`, through `ControlChannel.request`, under the same refusal. |
+| `program_prev` | `kind` | acknowledgement or refusal | `Prev`, under the same refusal. |
+| `program_shuffle` | `kind`, `on` | acknowledgement or refusal | `SetShuffle`, under the same refusal. |
+| `program_repeat` | `kind`, `on` | acknowledgement or refusal | `SetRepeat`, under the same refusal. |
+| `program_flag` | `kind` | acknowledgement or refusal | Section 8.6: the part playing leaves the manifest, its remake starts, and playback skips to the next part. Under the same refusal. Acknowledged when the remake has started. |
+| `program_list` | `kind` | a row per program of that kind | Each row carries the id, title, the count of finished parts, the credits of those parts, whether a creation for it is running, and the saved part. |
+| `program_show` | `kind`, `program` | a `ProgramView` | The title, finished parts, saved place, flagged parts with the state of their remake or why it failed, and a `CreationView` for each running creation: each part queued, making with its attempts, finished, or failed with its reason. |
+| `program_get` | `kind`, `program` | the finished part files | The existing music `get` path (`AlbumContents`, `AlbumExportReader`); the client writes each file into the folder it names, wherever the daemon runs. Same for every kind. |
+| `program_remove` | `kind`, `program` | acknowledgement | Deletes the program, its place and its creation record. Refused while it is playing (section 7.8). |
+| `status` | none | the existing status, with a `PlaybackView` | Reports what is playing: the state, the kind, the program, the part, the position, shuffle and repeat. |
+| `catalog_usage` | none | count and bytes per kind | For `vox doctor`. |
+
+A program named in a command must be of the command's kind; a program of
+another kind, and a name that matches no program, are refusals. A refusal
+exits non-zero and says why.
+
+## 10. Clients
+
+### 10.1 The command map
+
+This follows the punt-kit standards. The CLI is `vox <noun> <verb>` (CLI-2).
+Each `mic` tool is `<kind>_<verb>`, with the same nouns and verbs. Every tool
+has a matching slash command. There are no aliases (CLI-3). The nouns are
+the three kinds, `music`, `book` and `podcast`, and every verb exists for all
+three. "Program" and "creation" are the code's terms for the domain; they are
+not command nouns.
+
+Creation:
+
+| CLI | Does | Exit 0 means |
+|-----|------|--------------|
+| `vox <kind> create [--program P] [--title T]` | Starts a creation, with the script on standard input. With no `--program`, makes a new program; with `--program`, adds parts to it. | accepted: returns the program id |
+
+Progress, including failed parts and why each failed, appears in
+`vox <kind> show`.
+
+Playback. Pause, next and the rest act on the program that is playing. A
+command naming a kind that is not playing is refused.
+
+| CLI | Does | Exit 0 means |
+|-----|------|--------------|
+| `vox <kind> play <program> [--shuffle] [--repeat]` | Plays the program from its saved place, with shuffle and repeat set as given. Refused when the program has no finished part. | accepted: audio started, not finished |
+| `vox <kind> pause` | Holds in place. | performed |
+| `vox <kind> resume` | Continues in place. | performed |
+| `vox <kind> stop` | Turns playback off. The program keeps its place. | performed |
+| `vox <kind> next` | Moves to the next part. Refused when there is no next part. | performed |
+| `vox <kind> prev` | Moves back one part. | performed |
+| `vox <kind> shuffle on\|off` | Turns shuffle on or off for what is playing. | performed |
+| `vox <kind> repeat on\|off` | Turns repeat on or off for what is playing. | performed |
+| `vox <kind> flag` | Marks the part playing defective: it leaves the catalog's finished parts, playback skips to the next part, and its remake starts from the request in its metadata. | accepted: the remake has started, not finished |
+
+`vox status` reports what is playing.
+
+Catalog:
+
+| CLI | Does | Exit 0 means |
+|-----|------|--------------|
+| `vox <kind> list` | Lists the programs of that kind. | performed |
+| `vox <kind> show <program>` | Shows the title, finished parts, saved place, and the progress of any running creation. | performed |
+| `vox <kind> get <program> <dir>` | Copies the finished parts into a folder on the caller's machine, wherever the daemon runs. | performed: files written |
+| `vox <kind> remove <program>` | Deletes the program. Refused while it is playing. | performed |
+
+Rules for every command:
+
+- Every command takes `--json` and writes one JSON value, an object with
+  `error` on failure (CLI-11).
+- A refusal exits non-zero and says why.
+- Commands run against the selected daemon, local or `--remote` (CLI-14,
+  CLI-16). `get` writes on the caller's machine.
+- "Exit 0 means" in each table is the success contract CLI-18 requires.
+- A program is named by id or title; the daemon resolves it.
+- A part request names voices by ElevenLabs voice id. The `mic` tools and the
+  CLI accept a vox voice name in a `voice_id` field and resolve it to its id
+  with `ElevenLabsProvider.resolve_voice` before sending, as voice names are
+  resolved now.
+- The `mic` server passes the session mood as `vibe` on `<kind>_create`.
+- `plugin/hooks/suppress-output.sh` formats tool output by tool name; it has
+  a case for each of the three kinds.
+
+`KindCli` (`cli_kind.py`) is one Typer group, built once per kind with its
+`Format`. `KindTools` (`server_kind_tools.py`) registers the fourteen tools
+of one kind, built once per kind. Both call `ProgramGateway`, whose methods
+send the daemon commands of section 9 with the kind.
+
+### 10.2 Command syntax
+
+This is the command map submitted for Jim's approval under CLI-4. No change
+to the code's commands is made before that approval. `[x]` is optional,
+`a | b` is a choice, and `<x>` is an operand.
+
+```text
+command    ::= "vox" kind verb [global]
+kind       ::= "music" | "book" | "podcast"
+verb       ::= create | play | control | list | show | get | remove
+
+create     ::= "create" [ "--program" <program> ] [ "--title" <title> ]
+               ; script on stdin
+play       ::= "play" <program> [ "--shuffle" ] [ "--repeat" ]
+control    ::= "pause" | "resume" | "stop" | "next" | "prev"
+             | "shuffle" ("on" | "off") | "repeat" ("on" | "off")
+             | "flag"
+list       ::= "list"
+show       ::= "show" <program>
+get        ::= "get" <program> <dir>
+remove     ::= "remove" <program>
+
+global     ::= [ "--json" ] [ "--remote" <url> ] [ "-v" | "-q" ]
+
+program    ::= program id or title
+script     ::= JSON list of part, each the body of its ElevenLabs request:
+               music request | text-to-speech request | text-to-dialogue inputs
+```
+
+```text
+MCP tool   ::= kind "_" verb-name        ; e.g. music_create, book_next
+verb-name  ::= "create" | "play" | "pause" | "resume" | "stop"
+             | "next" | "prev" | "shuffle" | "repeat" | "flag"
+             | "list" | "show" | "get" | "remove"
+slash      ::= "/vox:" kind verb-name [operands]
+```
+
+`vox status`, which exists, reports what is playing. No command survives
+from today's interface unless it is in this map (CLI-3).
+
+### 10.3 The script on standard input
+
+`vox <kind> create` reads one JSON list of parts on standard input, parsed by
+`PartList`. Each part is the body of the ElevenLabs request that makes it,
+with a `title` (section 6.3):
+
+```bash
+cat book.json | vox book create --title "The Cron Job Did It"
+vox book show "The Cron Job Did It"
+vox book play "The Cron Job Did It"
+vox book get "The Cron Job Did It" ~/Books/cron
+```
+
+```json
+[
+  {"title": "Opening", "voice_id": "XrExE9yKIg1WjnnlVkGX",
+   "text": "It was raining in the billing service."},
+  {"title": "The Interview", "inputs": [
+    {"text": "It was raining in the billing service.", "voice_id": "XrExE9yKIg1WjnnlVkGX"},
+    {"text": "Who ran the job at midnight?", "voice_id": "JBFqnCBsd6RMkjVDRZzb"}
+  ]}
+]
+```
+
+A music album is twelve music requests, each with its prompt. The command
+line has no language model: the script is finished before it arrives.
+
+### 10.4 Slash commands
+
+A slash command is how the person asks the agent. It mirrors the CLI, with
+one difference for `create`: the person gives a description in plain words,
+and the agent writes the script (the ElevenLabs request bodies) by
+following the kind's skill and calls `<kind>_create`. Every other verb passes straight through to its `mic` tool.
+
+```text
+/vox:music   create <description>
+/vox:book    create <description>
+/vox:podcast create <description>
+/vox:podcast create --program <program> <description>   ; add parts
+
+/vox:<kind> play <program> [--shuffle] [--repeat]
+/vox:<kind> pause | resume | stop | next | prev
+/vox:<kind> shuffle on|off
+/vox:<kind> repeat on|off
+/vox:<kind> flag
+/vox:<kind> list
+/vox:<kind> show <program>
+/vox:<kind> get <program> <dir>
+/vox:<kind> remove <program>
+```
+
+The slash command files, `plugin/commands/music.md`, `book.md` and
+`podcast.md`, route the verb. How to write a script is in the skills, one
+per kind, shipped in `plugin/skills/`. One per kind is the starting set, not
+a limit:
+
+- `plugin/skills/music/SKILL.md`: a base prompt and a variation for each of
+  twelve tracks, within the genre, naming no artist or work.
+- `plugin/skills/book/SKILL.md`: chapters that follow one another, narrated
+  with one voice or performed with a cast; narration-only chapters as
+  text-to-speech, chapters with dialogue as text-to-dialogue inputs.
+- `plugin/skills/podcast/SKILL.md`: two or more hosts in conversation, with a
+  recap.
+
+All prompt text lives in Markdown template files next to the skills, in each
+skill's `templates/` directory, one template per style, chosen by name: the music
+skill picks `templates/lo-fi.md` for "calm lo-fi", for example. No prompt
+text lives in vox's code. The agent is the only writer of scripts; vox runs
+no language model.
+
+For every kind the skill tells the agent to read the session mood first, to look
+facts up before writing factual material, and to build each part as the
+ElevenLabs request. The person may supply the text, the agent may write it,
+or both. It then tells the person that `play` plays the program once its
+first part is finished, and that `show` shows how far the creation has got.
+
+### 10.5 Scenarios
+
+**Music while you work.**
+
+```text
+you    /vox:music create calm lo-fi for deep focus, mostly piano
+agent  writes 12 track prompts, calls music_create  →  program "Quiet Hours"
+       (3 tracks are made at a time; each is saved when finished)
+you    /vox:music play quiet-hours --shuffle --repeat
+vox    plays a random finished track; each later pick is from the tracks
+       finished by then, so the album fills in as you listen
+you    /vox:music next      skips to another finished track
+```
+
+**An audiobook with a cast.**
+
+```text
+you    /vox:book create docs/novel.md, chapters 1–10. Narrator: a warm
+       baritone. Mara and Teo speak in their own voices.
+agent  writes 10 chapters: narration-only chapters as text-to-speech,
+       chapters with dialogue as text-to-dialogue inputs; calls book_create
+you    /vox:book show novel        →  chapters 1–2 finished, 3–5 being made
+you    /vox:book play novel        plays chapter 1, then 2
+vox    after chapter 2 (the last finished one) playback stops; place kept
+you    later: /vox:book play novel  resumes at chapter 3, now finished
+```
+
+**A podcast made while music plays.**
+
+```text
+       Quiet Hours is playing
+you    /vox:podcast create a 15-minute two-host episode on this week's PRs
+agent  writes the dialogue, calls podcast_create  →  program "Week in Vox"
+       the music plays on; neither one knows about the other
+you    /vox:podcast show week-in-vox   →  episode 1 finished
+you    /vox:music stop
+you    /vox:podcast play week-in-vox
+```
+
+**The next episode.**
+
+```text
+you    /vox:podcast create --program week-in-vox next week's episode
+agent  calls podcast_create with --program  →  episode 2 is added when finished
+you    /vox:podcast play week-in-vox   resumes at the saved place
+```
+
+**The mood changes.**
+
+```text
+agent  the session turns tense; calls music_create for a new album
+       "Steady Hands"; Quiet Hours keeps playing and keeps being made
+agent  once music_show reports a finished track:
+       music_play steady-hands --shuffle --repeat
+```
+
+**A part fails.**
+
+```text
+vox    chapter 7 fails 3 times; it never appears in the catalog
+you    /vox:book show novel  →  chapter 7 failed: <reason from ElevenLabs>
+vox    playback goes from chapter 6 to chapter 8; chapter 7 was never there
+```
+
+### 10.6 Lux player
+
+`MusicPlayer` lists every program in the catalog. `AlbumTable` shows a kind
+label, the count of finished parts, a mark while a creation for it is
+running, and the saved part. Opening a program lists its finished parts with
+title and a mark for parts listened to the end. `NowPlayingBlock` has a third
+fixed element, a progress bar drawn from `PlaybackPosition.fraction`, and
+shows the part title, the playback state, and shuffle and repeat. It is
+patched on every heartbeat through the `ChangeSignal` path; `CreationRunner`
+emits the same signal when a part is finished, so the table redraws. The
+signal redraws the display only; no playback source listens to it.
+`TransportRow` sends the pause, resume, stop, next, prev, shuffle and repeat
+commands for the kind that is playing. The play button sends `program_play`
+with the program's kind and id.
+
+### 10.7 Doctor
+
+`vox doctor` has `CatalogCheck`, which calls `catalog_usage` and prints the
+program count and size on disk for each kind.
+
+## 11. What the design removes
+
+No alias, re-export or second code path is kept for anything in this table.
+
+| Removed | Replaced by |
+|---------|-------------|
+| The class `Program`, `ProgramState`, `StateInvariants`, `Activation`, `RetryMachine` | `ProgramPlayback` for where the listener is; `Creation` and `CreationRunner` for how far creation has got (section 5.3) |
+| The six members of `Mode` (`off`, `generating_first`, `playing_filling`, `playing_rotating`, `retrying`, `failed`); `GenerationStatus` | The four playback states `off`, `playing`, `paused`, `held`; `CreationView` |
+| `Filler`, `FillPlan`, `FillPlanSource`, `FillRecorder`, `FillReconciler`, `Fill`; `Produced`, `PermanentFailure`, `TransientFailure`, `RecoveringFillOutcome`, `FreshFillOutcome` | `Creations`, `CreationRunner`, `PartSource`, `InflightGeneration`. Nothing tells playback that a part was made: it reads the manifest |
+| `PlaybackSource.wants_generation` | Nothing: no source generates |
+| `SelectionPlayback`, `Selection`, `SelectedPart`, `SwitchSelection`, `ActiveSelection`, and playback across several albums or a tag query | `ProgramPlayback` for every kind, one program at a time; `RotatePolicy` is kept as the shuffle pick |
+| `TurnOn`, `VibeStyleChange`, `SwitchProgram`, `PlayPart`, `StartFromDisk`, `ActiveProgram`; `OnHandler` and the wire type `program_on` | `music_create`; `SwitchPlayback`, `ActivePlayback` |
+| `MusicLibrary` with `produce`, `_materialise` and `new` | `CreationCommands` and a creation through `MusicParts` |
+| `PromptSet`, `PromptFingerprint`, `AlbumBinder`, the manifest's `prompt_fingerprint` | Twelve music requests on standard input; `--program` names the album to add to |
+| The `music` verbs `on`, `new` and `status`, and the one `mic:music` tool that takes a `subcommand`; `MusicTool`, `MusicCli`, `MusicArgs`, `MusicMarquee`, `CatalogVerbs`, `CatalogGateway`, `MusicNewVerb`; the wire types `program_select`, `program_status`, `music_on`, `music_new`, `music_manifest`, `music_remove` | The verbs of each kind in section 10.1: `KindCli`, `KindTools` and `ProgramGateway`; the wire types of section 9 |
+| `/music` | `/vox:music`, `/vox:book`, `/vox:podcast` |
+| `MusicHint` and the vibe reply's `music_hint` | A mood change is the agent calling `music_create` |
+| `ProgramService.hold_music_for_call`; `PlaybackSuspension._call_held`; the rule that music is not held for agent speech | `hold_for_call` on the service; `talkers` and `linger` on the suspension, for every kind |
+| `MusicProducer._classify`, `_is_permanent` | `GenerationFault` |
+| `Format.pool_size`, `_POOL_SIZE` and the placeholder 6 for podcast and audiobook | The number of parts in the creation |
+| `PartStatus` (`READY`, `FAILED`, `PENDING`, `GENERATING`), `PartEntry.status`, `PartEntry.reason` | The manifest holds finished parts only; a failed part and its reason are in `creations.json` |
+| The empty-pool wait and the hand-over to a new album when its first track lands | Nothing: playback plays what is finished and is started by `play` |
+| The replacement of a rejected track | Nothing: a failed part is not replaced |
+| The credit and confirmation checks around music generation | Nothing: `<kind> create` starts the creation |
+| `Complete`, `COMPLETE`, `Advance`, `AdvanceResult` in `playback_policy.py` | `NextPick`. The end of a program is `at_end` in `PlaybackState`. |
+| The `isinstance` tests in `StepForward.apply`, `StepBack.apply`, `TurnOff.apply`, `ControlQueue.is_off` and `ProgramService._backing_locators` | Members of `PlaybackSource`; `backing_locators` on `ActivePlayback` |
+| The `Rotate` that `ProgramLoop._finish` and `_skip_unplayable` post for a faulted part | `PartUnplayable` and `PlaybackSource.part_unplayable` |
+| `ProgramService.replay`, `replay_album`, `replay_last`, `_start_replay`, `turn_on`, `current_plan`; `LastPlayed` | `PlaybackStarter`; `CreationCommands`. `play` always names its program |
+| `Player.play(part, *, paused)` | `Player.play(load: PartLoad)` |
+| The "no progress bar" rule in `NowPlayingBlock` | The progress bar element |
+| "Reload from offset 0" for every source in `docs/mpv-program-player.md` section 8 | The saved offset |
+| The Z model of the class `Program` in `docs/audio-programs.tex` | Nothing: Jim ruled that no formal model is kept for creation or playback |

@@ -4301,3 +4301,127 @@ brief are later slices.
 | The whole conversation in the system prompt | A voice agent's prompt stays ordinary and bounded; the rest is reached by a tool. |
 | A fixed count of exchanges (N, `call_exchanges`) | A count is a guess about what the call may know; the budget is measured and the store keeps every turn. |
 | Guessing the session from the working directory | Two sessions in one repository are ambiguous. |
+
+## DES-079: Creating a Program and Playing It Are Separate; One Creation Path for Music, Audiobooks and Podcasts
+
+**Date:** 2026-11-29
+**Status:** SETTLED
+**Topic:** How making an album, a book or a show relates to listening to it
+
+### Decision
+
+The rulings below are Jim's, made 2026-11-29 while the shared design for the
+spoken formats (`docs/spoken-programs-design.md`) was under review.
+
+1. **Creating and playing are separate.** One `create` makes the parts of one
+   program in one go: a twelve-track album, one or more podcast episodes, or a
+   whole book, or more parts of an existing program. Once started, it
+   finishes. It runs whether or not anyone is listening and never waits for,
+   follows or is limited by the listener.
+2. **Playback sees only finished parts.** A track, episode or chapter enters
+   the catalog when its audio is finished, and not before. Playback plays the
+   finished parts. It does not know that more parts are expected, holds no
+   pending part, reads nothing from creation, and has no waiting state. A part
+   finished while an earlier one plays is there when playback picks its next
+   part.
+3. **Creating and playing are independent in every combination.** Any
+   creation, of any kind, runs while anything plays: music plays while a
+   podcast is made, and a book plays while an album is made. No playback
+   command or state starts, slows, orders or stops a creation, and no
+   creation starts, stops or steers playback. There is no guard, ordering or
+   interaction between the two.
+4. **Creations run in parallel.** As many run as are started, with no queue
+   and no order between them. Inside one creation up to `n` parts are made at
+   a time; `n` is a daemon setting from 3 to 5, starting at 3.
+5. **A new creation never stops another.** A change of vibe or style is a
+   new music creation that makes a new album. A creation already running
+   finishes, and both albums are saved.
+6. **One playback path for every kind.** Parts play in order from the
+   program's saved place, and after the last finished part playback stops
+   and the place is kept. Shuffle and repeat are the listener's controls for
+   any kind, both off by default: shuffle picks the next part at random from
+   the finished parts, never the same one twice in a row when two or more
+   exist; repeat starts again from the first part instead of stopping. `next`
+   is refused when there is no next part.
+7. **A failed attempt counts, and the third fails the part.** Every failed
+   attempt to make a part counts, whatever the error, a refused request
+   included. After three failed attempts the part fails, is not replaced, and
+   never appears in the catalog. The creation goes on to its other parts.
+8. **No estimates and no confirmation.** A creation starts when it is asked
+   for. There is no cost estimate, no confirm step and no credit guard.
+9. **The script arrives with the request, in the provider's form.** Each part
+   is the body of the ElevenLabs request that makes it: a music request with
+   its prompt; text-to-speech text with one voice; or the text-to-dialogue
+   inputs, a list of lines each with its own voice. vox has no script format
+   of its own. The person, the agent or both may write it; vox does not know
+   or care which.
+10. **The engine follows from the request.** A music request goes to the
+    music API, a part with one voice to text-to-speech, a part with two or
+    more voices to text-to-dialogue. Text longer than one request allows is
+    split at sentence boundaries and the audio is joined into one file.
+11. **Sharing the speaker.** Agent speech and a voice call hold playback of
+    every kind. Playback continues after the speech or call ends and a pause,
+    one daemon setting starting at 3 seconds. `play` during that pause waits
+    the pause out.
+12. **After a daemon restart** unfinished creations carry on, nothing plays
+    until asked, and saved places are kept.
+13. **The terms are the code's.** A program is a music album, a book or a
+    podcast series; its parts are tracks, chapters or episodes; the catalog
+    is every saved program. The command nouns are the three kinds, `music`,
+    `book` and `podcast`, each with the same verbs: `create`, `play`,
+    `pause`, `resume`, `stop`, `next`, `prev`, `shuffle`, `repeat`, `flag`,
+    `list`, `show`, `get` and `remove`. `get` copies a program's finished
+    parts to a folder for every kind alike.
+14. **An audiobook can be performed by a cast.** One narrator is the default;
+    a book may have several characters, each with its own voice.
+15. **Skills write scripts.** The calling agent writes a script by following
+    a `SKILL.md` for the kind, shipped in `plugin/skills/`: one for music,
+    one for books and one for podcasts. One per kind is the starting set, not
+    a limit. The agent is the only writer of scripts; vox runs no language
+    model.
+16. **Prompt text lives in templates.** All prompt text lives in Markdown
+    template files next to the skills, never in code. There is one template per
+    style, chosen by name.
+17. **A part keeps what made it.** Each finished part's catalog entry keeps
+    the prompt or script, the request body, that made it.
+18. **Flag and remake.** `vox <kind> flag` marks the part playing
+    defective, skips to the next part, and starts its remake. The flagged
+    part leaves the catalog's finished parts, so playback never sees it. The
+    remake uses the ElevenLabs request stored in the part's metadata, under
+    the same three-attempt rule; the new file replaces the old one when
+    finished, and the part is back. If every attempt fails, the part stays
+    out and `show` says why. The command succeeds when the remake has
+    started, not when it is finished.
+
+### What this supersedes
+
+- **DES-076 ruling 3, in part.** "An audiobook is one narrator" becomes one
+  narrator by default, or a cast.
+- **DES-076 ruling 4, in part.** "Audio is generated a part or two ahead of the
+  listener" is withdrawn. "No length cap" and "a series grows by appending
+  episodes" stand.
+- **DES-076 ruling 6, in part.** "Music never pauses" is withdrawn: agent
+  speech and a voice call hold playback of every kind. Two voices never talk
+  at once still stands.
+- **DES-045, in part.** A change of mood still makes new music with no
+  confirmation; the agent does it with `music_create`, as a new album, and
+  the album being made is not stopped.
+- **DES-076 ruling 8, in part.** "Narration is one speech request per chapter"
+  holds for a chapter one narrator reads.
+
+### Rejected alternatives
+
+| Alternative | Rejected because |
+|-------------|------------------|
+| Generate a part or two ahead of the listener | It ties what is made to where the listener is, so pausing, jumping or stopping changes what gets made and what is spent. |
+| Let stop end the creation of a work | Stop is a playback command; a request to create something finishes. |
+| Keep music's album generation on its own path | Music, books and shows are each an album of parts; a second creation mechanism duplicates the first. |
+| Playback waits at a part that is being made, or is blocked at one that failed | It makes playback depend on the creation request; playback plays what is finished and ends after the last finished part. |
+| A change of vibe cancels or trims the album being made | Its data is saved and can be played; a new generation is a separate request. |
+| Retry a refused request without limit | A request could run for as long as the provider refuses; three attempts per part is the bound. |
+| A queue that runs one creation at a time | It makes one creation wait on another; the person decides what to start and when. |
+| A playback order per kind (music random, books and podcasts in order) | One path is simpler; shuffle and repeat give music its usual behavior and are open to every kind. |
+| A cancel command and a replace option | Not needed: a creation finishes, and the person adds parts with `create --program`. |
+| An estimate and a confirm step before a creation spends | The person is in control of what they ask for; the step is friction. |
+| A vox script format | The ElevenLabs request bodies already describe a part; a second format would be translated into them. |
+| Replace a failed music track with an extra one | It adds a rule to creation for one format; an album has the tracks that were made. |
