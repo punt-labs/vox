@@ -164,6 +164,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A test now proves that `vox disable --purge --scope local` refuses, and
   deletes nothing, when `.punt-labs` is a symlink to committed files. (PL-1860)
 
+- The lock file resolves `av` 18.1.1. PyPI yanked 18.1.0, which the roundtrip
+  test group used through faster-whisper, for memory corruption. (PL-1974)
+
 - A subagent's `Stop` event no longer asks for a spoken summary when it
   carries an `agent_id`. Each `Stop` logs its `agent_id` and `agent_type` so a
   real session can confirm Claude Code sends the field.

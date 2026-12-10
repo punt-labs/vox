@@ -21,7 +21,6 @@
       "Bash(npx:*)",
       "Bash(pdflatex:*)",
       "Bash(pip index:*)",
-      "Bash(punt:*)",
       "Bash(python3:*)",
       "Bash(rm:*)",
       "Bash(shellcheck:*)",
@@ -32,6 +31,8 @@
       "Bash(uvx:*)",
       "Bash(wc:*)",
       "Edit",
+      "mcp__github__*",
+      "mcp__plugin_github_github__*",
       "Read",
       "Skill(commit-commands:clean_gone)",
       "Skill(commit-commands:commit)",
@@ -44,9 +45,7 @@
       "WebFetch(domain:venturebeat.com)",
       "WebFetch(domain:www.anthropic.com)",
       "WebFetch(domain:www.cartesia.ai)",
-      "Write",
-      "mcp__github__*",
-      "mcp__plugin_github_github__*"
+      "Write"
     ],
     "deny": [
       "Bash(curl:*)",
@@ -54,7 +53,6 @@
       "Bash(declare -*)",
       "Bash(declare)",
       "Bash(direnv allow:*)",
-      "Bash(env)",
       "Bash(env:*)",
       "Bash(export -*)",
       "Bash(export)",
@@ -62,7 +60,6 @@
       "Bash(nc:*)",
       "Bash(ncat:*)",
       "Bash(netcat:*)",
-      "Bash(printenv)",
       "Bash(printenv:*)",
       "Bash(rm -rf /:*)",
       "Bash(rm -rf ~:*)",
