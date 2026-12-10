@@ -75,12 +75,50 @@ class ToolOwnedFile:
         return True
 
     def remove(self) -> None:
-        """Delete the path; an already-absent path is a clean no-op.
+        """Delete the path; an already-absent path is a no-op.
 
-        ``unlink`` removes the link itself, never its target, so no symlink guard
-        is needed here -- a planted symlink is destroyed, not followed.
+        The leaf's directory is reached from *base* one descriptor at a time
+        without following a link, and the leaf is unlinked inside it, so a link
+        planted at an ancestor is refused rather than followed to a file
+        outside the repository. A symlink at the leaf is itself removed, never
+        its target.
+
+        Raises:
+            ValueError: If a directory between *base* and the leaf is a symlink.
         """
-        self._path.unlink(missing_ok=True)
+        parts = self._path.relative_to(self._base).parts
+        with (
+            contextlib.suppress(FileNotFoundError),
+            PinnedDirectory.walked(self._base, parts[:-1], create=False) as directory,
+        ):
+            directory.unlink(self._path.name)
+
+    def purge_directory(self, keeping: str | None) -> None:
+        """Delete the directory holding this file, and all it holds.
+
+        *keeping* names one member to leave in place; ``None`` keeps none, which
+        is the whole-directory case. The directory is reached from *base* one
+        descriptor at a time without following a link and removed relative to
+        its parent's descriptor, so a directory swapped for a link after a check
+        is refused, never emptied wherever it leads. An absent directory is a
+        no-op.
+
+        Raises:
+            ValueError: If a directory from *base* down to the one purged is a
+                symlink.
+        """
+        parts = self._path.relative_to(self._base).parts[:-1]
+        with (
+            contextlib.suppress(FileNotFoundError),
+            PinnedDirectory.walked(self._base, parts[:-1], create=False) as parent,
+        ):
+            if keeping is None:
+                parent.discard_directory(parts[-1])
+                return
+            with parent.below((parts[-1],), create=False) as directory:
+                for name in directory.names():
+                    if name != keeping:
+                        directory.discard(name)
 
     def refuse_symlinks(self) -> None:
         """Raise ``ValueError`` if any component from *base* to the leaf is a symlink.

@@ -151,6 +151,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Disabling, purging and withdrawing a rule no longer delete through a symlinked
+  `.punt-labs` or `.git/info`: removals go through directory descriptors that
+  never follow a link. A new file takes its mode from the kernel's umask rather
+  than from reading the umask, which could briefly make a racing thread's files
+  world-writable, and a named pipe at a lock path is refused instead of
+  raising a traceback.
+
 - `vox enable` and `vox disable` decide and write the host target (`CLAUDE.md`,
   `AGENTS.md` and the like) under the lock, through directory descriptors that
   never follow a link, so a link or directory swapped in after a check is

@@ -61,7 +61,7 @@ class _Edit:
         if self._existed:
             self._file.replace(self._before)
         else:
-            self._file.path.unlink()
+            self._file.remove()
 
 
 @final
@@ -103,7 +103,8 @@ class VoxGitignore:
         """
         self = super().__new__(cls)
         self._file = RegularTextFile(exclude)
-        self._site = LockSite(exclude.parent, SiblingLock(exclude))
+        # Rooted above ``info`` so that ``info`` is opened without following a link.
+        self._site = LockSite(exclude.parent.parent, SiblingLock(exclude))
         self._rules = _LOCAL_IGNORES
         self._edit = None
         return self

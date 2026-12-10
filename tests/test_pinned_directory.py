@@ -238,3 +238,34 @@ def test_a_new_file_takes_the_umask_not_a_fixed_mode(tmp_path: Path) -> None:
     finally:
         os.umask(before)
     assert stat.S_IMODE((tmp_path / "private.json").stat().st_mode) == 0o600
+
+
+def test_names_and_discard_leak_no_descriptor(tmp_path: Path) -> None:
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "f").write_text("x", encoding="utf-8")
+    (tmp_path / "b").write_text("x", encoding="utf-8")
+    before = _open_descriptors()
+    with PinnedDirectory.opened(tmp_path) as directory:
+        assert sorted(directory.names()) == ["a", "b"]
+        directory.discard("a")
+        directory.discard("b")
+        directory.unlink("missing")
+        assert directory.names() == ()
+
+    assert _open_descriptors() == before
+
+
+def test_discard_directory_refuses_a_symlink_and_leaves_its_target(
+    tmp_path: Path,
+) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep").write_text("x", encoding="utf-8")
+    base = tmp_path / "base"
+    base.mkdir()
+    (base / "link").symlink_to(outside, target_is_directory=True)
+
+    with PinnedDirectory.opened(base) as directory, pytest.raises(ValueError):
+        directory.discard_directory("link")
+
+    assert (outside / "keep").exists()

@@ -1344,10 +1344,10 @@
   },
   "src/punt_vox/deposited_files.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.62,
+    "avg_params": 0.65,
     "max_complexity": 3.0,
-    "avg_complexity": 1.25,
-    "module_size": 88.0,
+    "avg_complexity": 1.24,
+    "module_size": 90.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1540,10 +1540,10 @@
   },
   "src/punt_vox/enablement.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.04,
+    "avg_params": 1.0,
     "max_complexity": 8.0,
-    "avg_complexity": 2.96,
-    "module_size": 345.0,
+    "avg_complexity": 2.8,
+    "module_size": 338.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2632,10 +2632,10 @@
   },
   "src/punt_vox/pinned_directory.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.85,
+    "avg_params": 1.61,
     "max_complexity": 3.0,
-    "avg_complexity": 2.08,
-    "module_size": 141.0,
+    "avg_complexity": 2.11,
+    "module_size": 174.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3137,10 +3137,10 @@
   },
   "src/punt_vox/regular_text_file.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.9,
+    "avg_params": 0.82,
     "max_complexity": 6.0,
-    "avg_complexity": 2.2,
-    "module_size": 110.0,
+    "avg_complexity": 2.09,
+    "module_size": 116.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3980,10 +3980,10 @@
   },
   "src/punt_vox/sibling_lock.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.17,
+    "avg_params": 1.14,
     "max_complexity": 3.0,
-    "avg_complexity": 2.17,
-    "module_size": 76.0,
+    "avg_complexity": 2.29,
+    "module_size": 85.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4016,10 +4016,10 @@
   },
   "src/punt_vox/tool_owned_file.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.44,
-    "max_complexity": 3.0,
-    "avg_complexity": 1.89,
-    "module_size": 61.0,
+    "avg_params": 0.5,
+    "max_complexity": 4.0,
+    "avg_complexity": 2.1,
+    "module_size": 79.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

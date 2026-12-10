@@ -114,6 +114,18 @@ class RegularTextFile:
                 exc.encoding, exc.object, exc.start, exc.end, reason
             ) from exc
 
+    def remove(self) -> None:
+        """Delete the file; an absent one, or an absent directory, is a no-op.
+
+        Raises:
+            ValueError: A symlink is where the file's directory should be.
+        """
+        with (
+            contextlib.suppress(FileNotFoundError),
+            self._directory(create=False) as directory,
+        ):
+            directory.unlink(self._path.name)
+
     def replace(self, text: str) -> None:
         """Replace the file's text atomically, keeping its mode.
 

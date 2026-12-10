@@ -189,19 +189,20 @@ def test_refuse_unwritable_accepts_an_absent_or_regular_file(tmp_path: Path) -> 
     ToolOwnedFile(path, tmp_path).refuse_unwritable()
 
 
-@pytest.mark.parametrize("existing", [False, True])
-def test_the_temp_file_is_private_while_it_is_written(
+def test_the_temp_of_an_existing_file_is_private_while_it_is_written(
     tmp_path: Path,
     umask: Callable[[int], int],
     monkeypatch: pytest.MonkeyPatch,
-    existing: bool,
 ) -> None:
-    """A group member cannot open the temp for writing before it is renamed."""
+    """A group member cannot open the temp for writing before it is renamed.
+
+    A new file's temp takes the umask's mode from the kernel at creation; the
+    umask is never read to set it afterwards.
+    """
     path = tmp_path / "vox" / "CLAUDE.md"
-    if existing:
-        path.parent.mkdir()
-        path.write_text("old\n", encoding="utf-8")
-        path.chmod(0o664)
+    path.parent.mkdir()
+    path.write_text("old\n", encoding="utf-8")
+    path.chmod(0o664)
     umask(0o002)
     modes: list[int] = []
     fdopen = os.fdopen
@@ -224,3 +225,14 @@ def test_an_empty_text_creates_a_missing_file(tmp_path: Path) -> None:
 
     assert ToolOwnedFile(path, tmp_path).write("") is True
     assert path.read_text(encoding="utf-8") == ""
+
+
+def test_a_new_file_takes_the_umask_mode(
+    tmp_path: Path, umask: Callable[[int], int]
+) -> None:
+    umask(0o027)
+    path = tmp_path / "vox" / "CLAUDE.md"
+
+    ToolOwnedFile(path, tmp_path).write("new\n")
+
+    assert path.stat().st_mode & 0o777 == 0o640

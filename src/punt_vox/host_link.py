@@ -144,15 +144,16 @@ class HostLink:
 
     @staticmethod
     def _identity(directory: Path) -> tuple[int, int] | None:
-        """Return *directory*'s device and inode; ``None`` while it is absent.
+        """Return *directory*'s device and inode, from a descriptor it was opened as.
 
-        A directory a dangling link will create has no identity to compare.
+        ``None`` while it is absent: a directory a dangling link will create has
+        no identity to compare.
         """
         try:
-            st = directory.stat()
+            with PinnedDirectory.opened(directory, create=False) as opened:
+                return opened.identity
         except FileNotFoundError:
             return None
-        return (st.st_dev, st.st_ino)
 
     def _refuse_destination(self, target: Path) -> None:
         """Raise ``ValueError`` if the rule does not accept *target*."""

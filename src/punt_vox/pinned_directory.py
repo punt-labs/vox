@@ -6,6 +6,7 @@ import contextlib
 import errno
 import os
 import secrets
+import shutil
 import stat
 from typing import TYPE_CHECKING, Self, final
 
@@ -186,38 +187,104 @@ class PinnedDirectory:
 
         The temp file is created inside the pinned directory and renamed over
         *name* relative to the same descriptor, so both land in it. A new file
-        gets :data:`_NEW_FILE_MODE` as the umask leaves it.
+        is created with the mode the umask leaves of :data:`_NEW_FILE_MODE`, by
+        the kernel: the umask is never read, because reading it means setting
+        it, and a file another thread made in that moment would be world
+        writable. An existing member keeps its own mode.
 
         Raises:
             ValueError: If an existing member is a symlink or is not a regular file.
             OSError: If the replacement cannot be written or installed.
         """
-        mode = self._existing_mode(name)
+        create_mode, kept_mode = self._modes(name)
         temp = f".{name}.{secrets.token_hex(8)}.tmp"
-        fd = os.open(temp, self._TEMP_FLAGS, 0o600, dir_fd=self._fd)
+        fd = os.open(temp, self._TEMP_FLAGS, create_mode, dir_fd=self._fd)
         try:
             with os.fdopen(fd, "wb") as handle:
                 handle.write(text.encode("utf-8"))
                 handle.flush()
                 os.fsync(handle.fileno())
-                os.fchmod(handle.fileno(), mode)
+                self._keep_mode(handle.fileno(), kept_mode)
             os.replace(temp, name, src_dir_fd=self._fd, dst_dir_fd=self._fd)
         except BaseException:
             with contextlib.suppress(OSError):
                 os.unlink(temp, dir_fd=self._fd)
             raise
 
-    def _existing_mode(self, name: str) -> int:
-        """Return regular member *name*'s permission bits, else the new-file mode."""
+    def _modes(self, name: str) -> tuple[int, int | None]:
+        """Return the mode to create the temp with, and the mode to give it after.
+
+        A new file is created with :data:`_NEW_FILE_MODE` and keeps whatever the
+        umask leaves of it. An existing regular member's temp is private while it
+        is written and then takes the member's mode. The second is ``None`` when
+        there is no mode to give: that absence is the new-file case.
+        """
         try:
             st = os.stat(name, dir_fd=self._fd, follow_symlinks=False)
         except FileNotFoundError:
-            # Reading the umask means setting it; it is put straight back.
-            umask = os.umask(0)
-            os.umask(umask)
-            return self._NEW_FILE_MODE & ~umask
+            return (self._NEW_FILE_MODE, None)
         self._require_regular(name, st.st_mode)
-        return stat.S_IMODE(st.st_mode)
+        return (0o600, stat.S_IMODE(st.st_mode))
+
+    @staticmethod
+    def _keep_mode(fd: int, mode: int | None) -> None:
+        """Give *fd* the permission bits *mode*, unless there are none to give."""
+        if mode is not None:
+            os.fchmod(fd, mode)
+
+    def unlink(self, name: str) -> None:
+        """Remove member *name* of this directory; an absent one is a no-op.
+
+        The name is relative to the descriptor, so a link planted in an ancestor
+        after the directory was opened is never followed. A symlink member is
+        itself removed, not what it points at.
+        """
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(name, dir_fd=self._fd)
+
+    def names(self) -> tuple[str, ...]:
+        """Return the names of this directory's members.
+
+        Listing needs a readable descriptor, which the ``O_PATH`` one is not, so
+        the same directory is reopened through it.
+        """
+        listing = os.open(
+            ".", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC, dir_fd=self._fd
+        )
+        try:
+            with os.scandir(listing) as entries:
+                return tuple(entry.name for entry in entries)
+        finally:
+            os.close(listing)
+
+    def discard(self, name: str) -> None:
+        """Remove member *name*, with its contents when it is a real directory.
+
+        A symlink member is unlinked, never followed.
+        """
+        try:
+            st = os.stat(name, dir_fd=self._fd, follow_symlinks=False)
+        except FileNotFoundError:
+            return
+        if stat.S_ISDIR(st.st_mode):
+            shutil.rmtree(name, dir_fd=self._fd)
+        else:
+            os.unlink(name, dir_fd=self._fd)
+
+    def discard_directory(self, name: str) -> None:
+        """Remove directory *name* and everything in it, never through a link.
+
+        Raises:
+            ValueError: If *name* is a symlink.
+        """
+        try:
+            st = os.stat(name, dir_fd=self._fd, follow_symlinks=False)
+        except FileNotFoundError:
+            return
+        if stat.S_ISLNK(st.st_mode):
+            msg = f"{self._path / name}: refusing a symlinked path"
+            raise ValueError(msg)
+        shutil.rmtree(name, dir_fd=self._fd)
 
     def _require_regular(self, name: str, mode: int) -> None:
         """Raise ``ValueError`` unless *mode* describes a regular file."""

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import fcntl
 import os
 import stat
@@ -107,12 +108,26 @@ class SiblingLock:
             ValueError: Something other than a regular file is at the lock path.
             OSError: The lock cannot be opened.
         """
-        lock = self._open_any(dir_fd)
+        lock = self._open_refusing_pipes(dir_fd)
         if not stat.S_ISREG(os.fstat(lock).st_mode):
             os.close(lock)
             msg = f"{self._path} is not a regular file; refusing to lock on it"
             raise ValueError(msg)
         return lock
+
+    def _open_refusing_pipes(self, dir_fd: int | None) -> int:
+        """Open the lock file; a named pipe with no reader is a refusal.
+
+        Opening a pipe for writing without waiting fails with ``ENXIO``, which
+        would otherwise reach the user as a traceback.
+        """
+        try:
+            return self._open_any(dir_fd)
+        except OSError as exc:
+            if exc.errno != errno.ENXIO:
+                raise
+            msg = f"{self._path} is not a regular file; refusing to lock on it"
+            raise ValueError(msg) from exc
 
     def _open_any(self, dir_fd: int | None) -> int:
         """Open the lock file, read-only when it cannot be opened for writing."""

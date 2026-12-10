@@ -18,7 +18,6 @@ refuses when ``.punt-labs/vox/opt-out`` is present unless cleared with
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
@@ -456,18 +455,16 @@ class RepoEnablement:
             self._guard.verify_dir_untracked(target_dir)
         self.disable()
         if target_dir.exists():
-            self._remove_subtree(target_dir)
+            self._remove_subtree()
         return EnablementState.resolve(self._repo_root)
 
-    def _remove_subtree(self, target_dir: Path) -> None:
-        """Delete *target_dir*, preserving ``local/vox/disabled`` if project-on."""
-        if not (self._scope == "local" and self._shared_marker.is_present()):
-            shutil.rmtree(target_dir)
-            return
-        for entry in target_dir.iterdir():
-            if entry == self._local_disabled.path:
-                continue
-            if entry.is_dir() and not entry.is_symlink():
-                shutil.rmtree(entry)
-            else:
-                entry.unlink()
+    def _remove_subtree(self) -> None:
+        """Delete the scope's vox directory, keeping ``disabled`` if project-on.
+
+        Removed without following a link, so a directory swapped for one after
+        the checks in :meth:`purge` is refused rather than emptied.
+        """
+        keeping = self._scope == "local" and self._shared_marker.is_present()
+        self._marker.purge_directory(
+            self._local_disabled.path.name if keeping else None
+        )
