@@ -1,4 +1,4 @@
-"""Answer whether git tracks a path, under every spelling the disk opens it by."""
+"""Answer whether git tracks a path, under every spelling a disk may open it by."""
 
 from __future__ import annotations
 
@@ -11,15 +11,6 @@ if TYPE_CHECKING:
 
 __all__ = ["TrackedPaths"]
 
-# ``ls-files`` reads its arguments as pathspecs, where ``[1]`` and ``*`` are
-# patterns: ``app[1]`` would match a tracked ``app1``.  The option makes git
-# match each path character for character.
-_LS_FILES = ("--literal-pathspecs", "ls-files")
-
-# Where the disk ignores case, git records it here; one file then answers to
-# every spelling that differs only in case or normal form.
-_IGNORECASE = ("config", "--type=bool", "--get", "core.ignorecase")
-
 # A repository-relative path that names the root itself.
 _ROOT = "."
 
@@ -28,12 +19,15 @@ _ROOT = "."
 class TrackedPaths:
     """The index of one repository, asked about repository-relative paths.
 
-    Git matches index paths by their exact spelling.  Where the disk ignores
-    case, ``notes.MD`` and ``.Punt-Labs/x`` open the tracked ``notes.md`` and
-    ``.punt-labs/x``, so every component is compared folded.  Git's own
-    ``icase`` pathspec folds ASCII only; the disk folds every letter and the
-    normal form too.  The setting and the folded index are read once, on the
-    first question, and kept for the life of the object: one command's run.
+    Git matches index paths by their exact spelling, but a disk that ignores
+    case opens ``notes.MD`` and ``.Punt-Labs/x`` as the tracked ``notes.md``
+    and ``.punt-labs/x``.  Every component is therefore compared folded to
+    one case and normal form, whatever ``core.ignorecase`` says: that setting
+    is configuration copied with the repository, not a reading of the disk.
+    On a disk that keeps case apart, a tracked case variant of a path is
+    taken for the path, which errs toward refusing.  Git's own ``icase``
+    pathspec folds ASCII only.  The folded index is read once, on the first
+    question, and kept for the life of the object: one command's run.
     """
 
     _git: RootedGit
@@ -45,14 +39,12 @@ class TrackedPaths:
         return self
 
     def tracks(self, path: str) -> bool:
-        """Return whether the index holds the file at *path*.
+        """Return whether the index holds the file at *path* under any spelling.
 
         Raises:
             GitError: Git could not read the repository, so there is no answer.
         """
-        if self._ignores_case:
-            return self._folded(path) in self._folded_index
-        return self._git.says(*_LS_FILES, "--error-unmatch", "--", path)
+        return self._folded(path) in self._folded_index
 
     def holds(self, path: str) -> bool:
         """Return whether the index holds *path* or anything below it.
@@ -60,8 +52,6 @@ class TrackedPaths:
         Raises:
             GitError: Git could not read the repository, so there is no answer.
         """
-        if not self._ignores_case:
-            return bool(self._git.output(*_LS_FILES, "--", path).strip())
         if path == _ROOT:
             # Index paths carry no ``./`` prefix: the root holds them all.
             return bool(self._folded_index)
@@ -69,11 +59,6 @@ class TrackedPaths:
         return any(
             entry == key or entry.startswith(f"{key}/") for entry in self._folded_index
         )
-
-    @cached_property
-    def _ignores_case(self) -> bool:
-        """Whether git says this repository's disk ignores case."""
-        return self._git.reply(*_IGNORECASE).strip() == "true"
 
     @cached_property
     def _folded_index(self) -> frozenset[str]:

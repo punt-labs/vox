@@ -13,7 +13,7 @@ from punt_vox.tracked_paths import TrackedPaths
 pytestmark = pytest.mark.subprocess
 
 
-def _repo(tmp_path: Path, *, ignorecase: bool) -> Path:
+def _repo(tmp_path: Path, *, ignorecase: bool = False) -> Path:
     repo = init_repo(tmp_path / "repo")
     tracked = repo / "Docs" / "Notes.md"
     tracked.parent.mkdir()
@@ -30,11 +30,13 @@ def test_the_exact_spelling_is_tracked(tmp_path: Path, ignorecase: bool) -> None
 
 
 @pytest.mark.parametrize("ignorecase", [False, True])
-def test_another_case_in_any_component_is_tracked_only_where_git_folds(
+def test_another_case_in_any_component_is_tracked_whatever_git_says_of_case(
     tmp_path: Path, ignorecase: bool
 ) -> None:
+    """core.ignorecase is configuration, not a reading of the disk."""
     paths = TrackedPaths(RootedGit(_repo(tmp_path, ignorecase=ignorecase)))
-    assert paths.tracks("docs/NOTES.md") is ignorecase
+    assert paths.tracks("docs/NOTES.md")
+    assert paths.holds("DOCS")
 
 
 @pytest.mark.parametrize("ignorecase", [False, True])
@@ -48,15 +50,15 @@ def test_a_directory_and_the_root_hold_the_file(
 
 
 def test_a_prefix_of_a_name_is_not_a_directory_that_holds_it(tmp_path: Path) -> None:
-    paths = TrackedPaths(RootedGit(_repo(tmp_path, ignorecase=True)))
+    paths = TrackedPaths(RootedGit(_repo(tmp_path)))
     assert not paths.holds("doc")
     assert not paths.tracks("docs/notes")
 
 
-def test_a_name_differing_only_in_normal_form_is_tracked_where_git_folds(
+def test_a_name_differing_in_case_and_normal_form_is_tracked(
     tmp_path: Path,
 ) -> None:
-    repo = _repo(tmp_path, ignorecase=True)
+    repo = _repo(tmp_path)
     blob = git(repo, "hash-object", "-w", "--stdin").strip()
     git(repo, "update-index", "--add", "--cacheinfo", f"100644,{blob},café.md")
     paths = TrackedPaths(RootedGit(repo))

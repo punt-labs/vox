@@ -341,3 +341,22 @@ def test_local_disable_keeps_a_marker_renamed_by_case_and_not_staged(
         RepoEnablement.for_repo(repo, scope="local").disable()
 
     assert tree(tmp_path) == before
+
+
+def test_local_disable_keeps_a_tracked_case_variant_whatever_git_says_of_case(
+    tmp_path: Path,
+) -> None:
+    """core.ignorecase describes the repository's config, not the disk."""
+    repo = _repo(tmp_path)
+    RepoEnablement.for_repo(repo, scope="local").enable()
+    marker = repo / ".punt-labs" / "local" / "vox" / "enabled"
+    if not _is_case_insensitive(marker.parent):
+        pytest.skip("a parent of another case is a different directory here")
+    git(repo, "config", "core.ignorecase", "false")
+    _index_as(repo, marker, ".PUNT-LABS/local/vox/enabled")
+    before = tree(tmp_path)
+
+    with pytest.raises(ValueError, match="is tracked in git"):
+        RepoEnablement.for_repo(repo, scope="local").disable()
+
+    assert tree(tmp_path) == before

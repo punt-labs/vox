@@ -484,10 +484,7 @@ class TestGitCannotAnswer:
         self, tmp_path: Path, broken: Callable[[Path], Path]
     ) -> None:
         repo = broken(tmp_path / "repo")
-        # A stale gitfile fails the first question, whether the disk ignores
-        # case; a bad HEAD or index fails the index listing.
-        failing = git_failure(repo, "(?:config|ls-files)")
-        with pytest.raises(GitError, match=failing) as refusal:
+        with pytest.raises(GitError, match=git_failure(repo, "ls-files")) as refusal:
             PersonalTargetGuard(repo).verify(repo / "CLAUDE.local.md")
         assert "not gitignored" not in str(refusal.value)
 
@@ -580,7 +577,6 @@ def test_the_index_is_listed_once_for_every_question_a_guard_answers(
     tmp_path: Path,
 ) -> None:
     repo = _repo_with_tracked_local_state(tmp_path / "repo")
-    git(repo, "config", "core.ignorecase", "true")
     vox = repo / ".punt-labs" / "local" / "vox"
     guard = PersonalTargetGuard(repo)
     listings: list[tuple[str, ...]] = []

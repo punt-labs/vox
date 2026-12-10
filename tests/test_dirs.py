@@ -377,10 +377,8 @@ class TestWritableConfigDir:
             assert not (repo / ".gitignore").exists()
 
             ConfigStore(writable_config_dir(repo)).write_field("vibe", "calm")
-            # Whether the disk ignores case decides how the index is asked.
             assert [args[0] for args in asked] == [
                 "check-ignore",
-                "config",
                 "ls-files",
                 "check-ignore",
             ]

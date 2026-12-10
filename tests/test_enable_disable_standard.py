@@ -185,8 +185,8 @@ class TestGitCannotAnswer:
     ) -> None:
         """How the guard's paths are read is the guard's choice, not the caller's.
 
-        Where git records that the disk ignores case, ``NOTES.md`` opens the
-        tracked ``notes.md`` and is tracked; elsewhere it is another file.
+        ``NOTES.md`` counts as the tracked ``notes.md`` whatever
+        ``core.ignorecase`` says: the setting is configuration, not the disk.
         """
         repo = _repo_with_tracked_local_state(tmp_path / "repo")
         git(repo, "config", "core.ignorecase", str(ignorecase).lower())
@@ -195,7 +195,7 @@ class TestGitCannotAnswer:
         guard = PersonalTargetGuard(repo)
 
         assert guard.is_tracked(tracked)
-        assert guard.is_tracked(tracked.with_name("NOTES.md")) is ignorecase
+        assert guard.is_tracked(tracked.with_name("NOTES.md"))
         with pytest.raises(ValueError, match="contains git-tracked file"):
             guard.verify_dir_untracked(tracked.parent)
         with pytest.raises(ValueError, match="contains git-tracked file"):
