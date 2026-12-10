@@ -72,7 +72,7 @@ jobs:
           printf 'UV_PROJECT_ENVIRONMENT=%s\n' "$UV_PROJECT_ENVIRONMENT" >> "$GITHUB_ENV"
       - name: Capture eSpeak and ElevenLabs playback
         run: |
-          "$UV_PROJECT_ENVIRONMENT/bin/python" -m pytest tests/roundtrip/test_playback_capture.py -m playback -k 'not polly' -s
+          "$UV_PROJECT_ENVIRONMENT/bin/python" -m pytest tests/roundtrip/test_playback_capture.py -m playback -k 'not polly' -s --basetemp="$RUNNER_TEMP/playback"
         env:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
       - name: Skip Polly on an untrusted ref
@@ -92,7 +92,21 @@ jobs:
       - name: Capture Polly playback
         if: ${{ !cancelled() && steps.playback-role.outcome == 'success' }}
         run: |
-          "$UV_PROJECT_ENVIRONMENT/bin/python" -m pytest tests/roundtrip/test_playback_capture.py -m playback -k polly -s
+          "$UV_PROJECT_ENVIRONMENT/bin/python" -m pytest tests/roundtrip/test_playback_capture.py -m playback -k polly -s --basetemp="$RUNNER_TEMP/playback-polly"
+      # Each test runs voxd with HOME under its basetemp, so the daemon's log is
+      # <basetemp>/<test>/audio/.punt-labs/vox/logs/vox.log. The dot directory is
+      # hidden, which upload-artifact skips unless include-hidden-files is set.
+      - name: Upload voxd log
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playback-voxd-log
+          path: |
+            ${{ runner.temp }}/playback/**/.punt-labs/vox/logs/*
+            ${{ runner.temp }}/playback-polly/**/.punt-labs/vox/logs/*
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 14
 
   roundtrip-live:
     name: Live speech (${{ matrix.os }})

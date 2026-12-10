@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import yaml
+
 _WORKFLOW = (
     Path(__file__).resolve().parent.parent
     / ".github"
@@ -47,3 +49,43 @@ def test_apt_update_fails_on_any_index_error() -> None:
     updates = [line for line in _apt_lines() if "apt-get update" in line]
     assert len(updates) == 3
     assert all("--error-on=any" in line for line in updates)
+
+
+def _playback_steps() -> list[dict[str, object]]:
+    workflow = yaml.safe_load(_WORKFLOW.read_text())
+    steps: list[dict[str, object]] = workflow["jobs"]["playback-capture"]["steps"]
+    return steps
+
+
+def test_playback_capture_uploads_voxd_log_on_failure() -> None:
+    uploads = [
+        step
+        for step in _playback_steps()
+        if str(step.get("uses", "")).startswith("actions/upload-artifact@")
+    ]
+    assert len(uploads) == 1
+    upload = uploads[0]
+    assert "failure()" in str(upload["if"])
+    config = upload["with"]
+    assert isinstance(config, dict)
+    # voxd logs under HOME/.punt-labs/vox/logs, a hidden directory.
+    assert "/.punt-labs/vox/logs/" in str(config["path"])
+    assert config["include-hidden-files"] is True
+
+
+def test_playback_pytest_runs_put_basetemp_where_the_upload_looks() -> None:
+    runs = [
+        str(step["run"])
+        for step in _playback_steps()
+        if "test_playback_capture.py" in str(step.get("run", ""))
+    ]
+    assert len(runs) == 2
+    upload = next(
+        str(step["with"])
+        for step in _playback_steps()
+        if str(step.get("uses", "")).startswith("actions/upload-artifact@")
+    )
+    for run in runs:
+        match = re.search(r'--basetemp="\$RUNNER_TEMP/(playback[\w-]*)"', run)
+        assert match, run
+        assert f"runner.temp }}}}/{match.group(1)}/" in upload
