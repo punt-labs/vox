@@ -93,37 +93,90 @@ def _plant_directory(path: Path, outside: Path) -> None:
     (path / "kept").write_text("kept\n", encoding="utf-8")
 
 
-_MARKERS: dict[str, tuple[str, ...]] = {
-    "project": (".punt-labs/vox/enabled", ".punt-labs/vox/opt-out"),
-    "local": (".punt-labs/local/vox/enabled", ".punt-labs/local/vox/disabled"),
-}
+def _enable(enablement: RepoEnablement) -> object:
+    return enablement.enable()
 
 
-@pytest.mark.parametrize("scope", _SCOPES)
-@pytest.mark.parametrize("action", ["enable", "disable"])
-@pytest.mark.parametrize("which", [0, 1])
+def _enable_clearing_opt_out(enablement: RepoEnablement) -> object:
+    return enablement.enable(clear_opt_out=True)
+
+
+def _disable(enablement: RepoEnablement) -> object:
+    return enablement.disable()
+
+
+def _disable_opting_out(enablement: RepoEnablement) -> object:
+    return enablement.disable(opt_out=True)
+
+
+_SHARED_MARKER = ".punt-labs/vox/enabled"
+
+# (scope, marker, the call that writes or removes it, project enabled first)
+_TOUCHED: tuple[
+    tuple[EnablementScope, str, Callable[[RepoEnablement], object], bool], ...
+] = (
+    ("project", _SHARED_MARKER, _enable, False),
+    ("project", _SHARED_MARKER, _disable, False),
+    ("project", ".punt-labs/vox/opt-out", _enable_clearing_opt_out, False),
+    ("project", ".punt-labs/vox/opt-out", _disable_opting_out, False),
+    ("local", ".punt-labs/local/vox/enabled", _enable, False),
+    ("local", ".punt-labs/local/vox/enabled", _disable, False),
+    ("local", ".punt-labs/local/vox/disabled", _enable, False),
+    # Local disable writes ``disabled`` only over a project-scope enable.
+    ("local", ".punt-labs/local/vox/disabled", _disable, True),
+)
+
+
+@pytest.mark.parametrize(("scope", "name", "call", "shared"), _TOUCHED)
 @pytest.mark.parametrize("plant", [_plant_link, _plant_directory])
 def test_an_unwritable_marker_is_refused_before_any_write(
     tmp_path: Path,
     scope: EnablementScope,
-    action: str,
-    which: int,
+    name: str,
+    call: Callable[[RepoEnablement], object],
+    shared: bool,
     plant: Callable[[Path, Path], None],
 ) -> None:
     repo = _repo(tmp_path)
-    marker = repo / _MARKERS[scope][which]
+    if shared:
+        (repo / _SHARED_MARKER).parent.mkdir(parents=True)
+        (repo / _SHARED_MARKER).write_text("on\n", encoding="utf-8")
+    marker = repo / name
     marker.parent.mkdir(parents=True, exist_ok=True)
     plant(marker, tmp_path)
     before = tree(tmp_path)
-    enablement = RepoEnablement.for_repo(repo, scope=scope)
 
     with pytest.raises(ValueError, match=re.escape(str(marker))):
-        if action == "enable":
-            enablement.enable()
-        else:
-            enablement.disable()
+        call(RepoEnablement.for_repo(repo, scope=scope))
 
     assert tree(tmp_path) == before
+
+
+# (scope, marker, a call that neither writes nor removes it)
+_UNTOUCHED: tuple[
+    tuple[EnablementScope, str, Callable[[RepoEnablement], object]], ...
+] = (
+    ("project", ".punt-labs/vox/opt-out", _disable),
+    ("project", ".punt-labs/vox/opt-out", _enable),
+    ("local", ".punt-labs/local/vox/disabled", _disable),
+)
+
+
+@pytest.mark.parametrize(("scope", "name", "call"), _UNTOUCHED)
+def test_a_marker_the_call_leaves_alone_is_not_checked(
+    tmp_path: Path,
+    scope: EnablementScope,
+    name: str,
+    call: Callable[[RepoEnablement], object],
+) -> None:
+    repo = _repo(tmp_path)
+    marker = repo / name
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    _plant_directory(marker, tmp_path)
+
+    call(RepoEnablement.for_repo(repo, scope=scope))
+
+    assert (marker / "kept").read_text(encoding="utf-8") == "kept\n"
 
 
 @pytest.mark.parametrize("plant", [_plant_link, _plant_directory])

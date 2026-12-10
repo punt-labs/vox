@@ -208,16 +208,16 @@ class RepoEnablement:
         punt_labs = self._repo_root / ".punt-labs"
         return (punt_labs / "vox", punt_labs / "local" / "vox")
 
-    def _refuse_unwritable_markers(self) -> None:
-        """Raise ``ValueError`` unless every marker this scope changes is writable.
+    @staticmethod
+    def _refuse_unwritable(*markers: VoxMarker) -> None:
+        """Raise ``ValueError`` unless each of *markers* can be written or removed.
 
-        Project scope writes ``enabled`` and writes or removes ``opt-out``;
-        local scope writes ``enabled`` and writes or removes ``disabled``.
-        Checked before any file changes, so a committed link or directory at a
-        marker path is refused with the tree as it was.
+        Callers name exactly the markers the call will write or remove, and
+        check them before any file changes, so a committed link or directory at
+        one of them is refused with the tree as it was, and one at a marker the
+        call leaves alone does not stop it.
         """
-        changed = self._opt_out if self._scope == "project" else self._local_disabled
-        for marker in (self._marker, changed):
+        for marker in markers:
             marker.refuse_unwritable()
 
     def _verify_personal_targets(self, deposit: VendoredPlan) -> None:
@@ -258,10 +258,11 @@ class RepoEnablement:
             )
             raise ValueError(msg)
 
-        self._refuse_unwritable_markers()
         if self._scope == "local":
             self._enable_local(refresh=refresh)
         else:
+            clearing = (self._opt_out,) if clear_opt_out else ()
+            self._refuse_unwritable(self._marker, *clearing)
             self._enable_project(refresh=refresh)
             if clear_opt_out:
                 self._opt_out.remove()
@@ -276,10 +277,12 @@ class RepoEnablement:
                     "run 'vox enable --scope project --refresh' to refresh it"
                 )
                 raise ValueError(msg)
+            self._refuse_unwritable(self._local_disabled)
             if self._guard is not None:
                 self._guard.verify(self._local_disabled.path)
             self._local_disabled.remove()
             return
+        self._refuse_unwritable(self._marker, self._local_disabled)
         deposit = self._plan(refresh=refresh)
         self._verify_personal_targets(deposit)
         self._local_disabled.remove()
@@ -320,10 +323,16 @@ class RepoEnablement:
         # A host link that leaves its directory is refused before any file
         # changes, settings included (TED-15).
         self._import.ensure_contained(self._deposits, "disable")
-        self._refuse_unwritable_markers()
         if self._scope == "local":
+            # Local disable writes ``disabled`` only over a project enable.
+            writing = (
+                (self._local_disabled,) if self._shared_marker.is_present() else ()
+            )
+            self._refuse_unwritable(self._marker, *writing)
             self._disable_local()
         else:
+            opting_out = (self._opt_out,) if opt_out else ()
+            self._refuse_unwritable(self._marker, *opting_out)
             self._disable_project(opt_out=opt_out)
         return EnablementState.resolve(self._repo_root)
 
