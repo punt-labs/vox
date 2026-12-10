@@ -599,3 +599,26 @@ def test_the_index_is_listed_once_for_every_question_a_guard_answers(
             guard.verify_dir_untracked(vox)
 
     assert len(listings) == 1
+
+
+@pytest.mark.subprocess
+@pytest.mark.parametrize("ignorecase", [False, True])
+def test_an_index_name_that_is_not_utf8_does_not_stop_the_guard(
+    tmp_path: Path, ignorecase: bool
+) -> None:
+    """A tracked name vox never touches cannot fail a question about vox's own."""
+    repo = _repo_with_tracked_local_state(tmp_path / "repo")
+    git(repo, "config", "core.ignorecase", str(ignorecase).lower())
+    blob = git(repo, "hash-object", "-w", "--stdin")
+    # Python passes a lone surrogate to git as the raw byte it escapes.
+    foreign = os.fsdecode(b"other/\xff.md")
+    git(
+        repo, "update-index", "--add", "--cacheinfo", f"100644,{blob.strip()},{foreign}"
+    )
+    vox = repo / ".punt-labs" / "local" / "vox"
+    guard = PersonalTargetGuard(repo)
+
+    assert guard.is_tracked(vox / "notes.md")
+    assert not guard.is_tracked(vox / "enabled")
+    with pytest.raises(ValueError, match="contains git-tracked file"):
+        guard.verify_dir_untracked(vox)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Self, final
 
@@ -142,7 +143,12 @@ class RootedGit:
             return subprocess.run(
                 [git, "-C", str(self._root), *args],
                 capture_output=True,
-                text=True,
+                # Git prints paths as the raw bytes the index holds.  Decode
+                # them as os.fsdecode does, so a name that is not valid in
+                # the filesystem encoding stays a distinct string instead of
+                # failing every question about the repository.
+                encoding=sys.getfilesystemencoding(),
+                errors=sys.getfilesystemencodeerrors(),
                 check=False,
                 env=self._environment(),
                 timeout=_ANSWER_WITHIN_SECONDS,
