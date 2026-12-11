@@ -569,6 +569,33 @@ class TestSerializedRefreshTimeout:
 
         assert reads == [("aa11bb", "cc22dd")]
 
+    async def test_a_snapshot_resumed_before_a_newer_request_runs_is_dropped(
+        self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A request made after the snapshot was taken, before its task ran, wins.
+
+        The resumed snapshot is scheduled as a task; a newer request that
+        arrives before that task runs must not be followed by the older read.
+        """
+        reads: list[tuple[str, ...]] = []
+        real_refresh = TrackCountCache._refresh
+
+        def _recording(self: TrackCountCache, albums: tuple[Album, ...]) -> None:
+            reads.append(tuple(str(a.id) for a in albums))
+            real_refresh(self, albums)
+
+        monkeypatch.setattr(TrackCountCache, "_refresh", _recording)
+        old = album_of("aa11bb", tracks=0, on_disk=1)
+        new = album_of("cc22dd", tracks=0, on_disk=2)
+        cache = TrackCountCache()
+        cache._deferred.defer((old,), 1.0)  # pyright: ignore[reportPrivateUsage]
+
+        cache._resume_pending()  # pyright: ignore[reportPrivateUsage]
+        await cache.serialized_refresh((old, new))
+        await asyncio.sleep(0.1)
+
+        assert reads == [("aa11bb", "cc22dd")]
+
     async def test_a_genuine_disk_timeout_propagates_rather_than_being_swallowed(
         self, album_of: AlbumFactory
     ) -> None:

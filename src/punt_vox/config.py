@@ -24,6 +24,7 @@ from punt_vox.dirs import (
 )
 from punt_vox.enablement_state import EnablementState
 from punt_vox.frontmatter import Frontmatter
+from punt_vox.inherited_personal import InheritedPersonal
 from punt_vox.main_checkout_config import MainCheckoutConfig
 from punt_vox.paths import config_dir as _global_config_dir
 from punt_vox.tracked_config import TrackedConfig
@@ -169,7 +170,7 @@ class ConfigStore:
         "_durable",
         "_durable_only",
         "_ephemeral",
-        "_main",
+        "_inherited",
         "_repo_name",
     )
 
@@ -177,7 +178,9 @@ class ConfigStore:
     # ``vox.md``: this dir's for writes; for reads, this dir's else the global.
     _durable: TrackedConfig
     _ephemeral: Frontmatter
-    _main: MainCheckoutConfig
+    # Personal fields beneath this dir's own ``vox.local.md``: the global file's
+    # (a repo's store only), then the main checkout's.
+    _inherited: InheritedPersonal
     _repo_name: str | None
     _durable_only: bool
 
@@ -197,7 +200,10 @@ class ConfigStore:
             Frontmatter(_global_config_dir() / DURABLE_FILENAME) if inherits else own,
         )
         self._ephemeral = Frontmatter(self._dir / EPHEMERAL_FILENAME)
-        self._main = MainCheckoutConfig(cls._main_anchor(self._dir))
+        self._inherited = InheritedPersonal(
+            _global_config_dir() if inherits else None,
+            MainCheckoutConfig(cls._main_anchor(self._dir)),
+        )
         self._repo_name = cls._repo_name_for(self._dir)
         self._durable_only = durable_only
         return self
@@ -248,8 +254,9 @@ class ConfigStore:
 
         1. ``vox.md``: team policy (``DURABLE_KEYS``) and team defaults
            (``PERSONAL_KEYS``).
-        2. The main checkout's ``vox.local.md``, only in a linked worktree and
-           only for ``PERSONAL_KEYS``: a worktree's tracked files come from its
+        2. The user's global ``vox.local.md`` (a repo's store only), then the
+           main checkout's, only in a linked worktree; both only for
+           ``PERSONAL_KEYS``: a worktree's tracked files come from its
            commit, so this is how it follows the user's personal choices.
         3. This tree's own ``vox.local.md``: personal overrides and strictly
            local session state (``EPHEMERAL_KEYS``, never read from the main
@@ -330,7 +337,7 @@ class ConfigStore:
                 ConfigValues.valid(tracked, _DURABLE_READ_KEYS, tracked_file.path)
             )
         if field is None or field in PERSONAL_KEYS:
-            merged.update(self._main.personal())
+            merged.update(self._inherited.personal())
         if field is None or field in local_keys:
             own = self._ephemeral.read_fields(strict=strict)
             merged.update(ConfigValues.valid(own, local_keys, self._ephemeral.path))
@@ -373,7 +380,7 @@ class ConfigStore:
             defaults = ConfigValues.valid(
                 tracked_file.read_fields(), PERSONAL_KEYS, tracked_file.path
             )
-            check(defaults | self._main.personal() | held)
+            check(defaults | self._inherited.personal() | held)
 
         return _check
 

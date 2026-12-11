@@ -95,6 +95,7 @@ class TrackCountCache:
         "_announcer",
         "_deferred",
         "_lock",
+        "_requests",
         "_store",
         "_worker",
     )
@@ -115,6 +116,9 @@ class TrackCountCache:
     _worker: ReadWorker
     # The newest refresh skipped while a read was stuck, run when it frees up.
     _deferred: DeferredRefresh
+    # How many refreshes have been requested. A resumed snapshot compares it at
+    # run time: a request made since the snapshot was taken is newer than it.
+    _requests: int
 
     def __new__(cls, on_late_landing: Callable[[], None] = _NOBODY) -> Self:
         """Build the cache; *on_late_landing* is how it asks for a repaint.
@@ -131,6 +135,7 @@ class TrackCountCache:
         self._announcer = LandingAnnouncer(on_late_landing)
         self._worker = ReadWorker("track-count-cache", self._resume_pending)
         self._deferred = DeferredRefresh()
+        self._requests = 0
         return self
 
     @property
@@ -207,6 +212,7 @@ class TrackCountCache:
         our timeout; not cancelled means the task ran to completion and raised
         that ``TimeoutError`` itself, which is re-raised unchanged.
         """
+        self._requests += 1
         if (began := self.stuck_since) is not None:
             self._deferred.defer(albums, time.monotonic() - began)
             return
@@ -244,8 +250,18 @@ class TrackCountCache:
         albums = self._deferred.take()
         if albums is None:
             return
-        task = asyncio.ensure_future(self.serialized_refresh(albums))
+        task = asyncio.ensure_future(self._resume(albums, self._requests))
         task.add_done_callback(self._log_resumed)
+
+    async def _resume(self, albums: tuple[Album, ...], requested: int) -> None:
+        """Refresh *albums*, unless a newer request arrived since they were taken.
+
+        Taking the snapshot and running this task are separate loop turns; a
+        request in between is newer than the snapshot, and replaying the
+        snapshot after it would overwrite its counts with older ones.
+        """
+        if requested == self._requests:
+            await self.serialized_refresh(albums)
 
     @staticmethod
     def _log_resumed(task: asyncio.Future[None]) -> None:

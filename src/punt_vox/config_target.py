@@ -8,8 +8,6 @@ from typing import Self, final
 
 from punt_vox.config_seed import InheritedConfig
 from punt_vox.config_values import ConfigValues
-from punt_vox.global_personal_seed import GlobalPersonalSeed
-from punt_vox.paths import config_dir as _global_config_dir
 
 __all__ = ["CONFIG_PATHS", "DEFAULT_CONFIG_DIR", "RepoConfigTarget"]
 
@@ -48,15 +46,8 @@ class RepoConfigTarget:
         paths = (DEFAULT_CONFIG_DIR, *CONFIG_PATHS, _LOCK_DIR)
         self._check_contained(*(self._root / path for path in paths))
         own = self._root / DEFAULT_CONFIG_DIR
-        self._seed_new(found, own)
-        return own
-
-    def _seed_new(self, found: Path | None, own: Path) -> None:
-        """Seed the new config at *own* from what the reader was using."""
         InheritedConfig(found).seed(self._root, own)
-        if found is None:
-            # The reader was using the global settings; keep them in effect.
-            GlobalPersonalSeed(_global_config_dir()).apply(self._root, own)
+        return own
 
     def _check_contained(self, *paths: Path) -> None:
         """Reject paths that resolve outside the checkout, even if absent."""
