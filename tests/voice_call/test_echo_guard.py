@@ -289,3 +289,20 @@ def test_an_echo_reports_how_it_matched_without_the_words() -> None:
     clock.now += 1.5
     assert guard.is_echo("Which worker would you-")
     assert guard.last_match == EchoMatch(4, 10, 1.0, 1.5)
+
+
+def test_a_second_echo_arms_its_own_interruption() -> None:
+    guard, _ = _guard()
+    _say(guard, _QUESTION, "r1")
+    assert guard.is_echo("Which worker would you-")
+    assert guard.absorbs_interruption()  # the first echo is paired
+    assert guard.is_echo("Which worker would you like")
+    assert guard.absorbs_interruption()  # the second echo has its own
+
+
+def test_a_correction_ending_in_a_complete_word_keeps_that_word() -> None:
+    guard, _ = _guard()
+    _say(guard, "I did not know the answer to that", "r1")
+    guard.note_correction("r1", "I did not know the answer to that", "I did not...")
+    assert not guard.is_echo("I did too")
+    assert guard.is_echo("I did not")

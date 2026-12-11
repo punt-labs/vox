@@ -182,7 +182,8 @@ class EchoGuard:
         """Reduce the reply at *index* to the words of *corrected*."""
         kept = SpokenWords(corrected)
         if corrected.rstrip().endswith(_CUT_MARKS):
-            kept = kept.without_last()  # the word the cut interrupted
+            # The cut may fall mid-word; a last word the reply spoke whole stays.
+            kept = kept.without_partial_last(self._said[index].words)
         if kept:
             self._said[index] = self._said[index].cut_to(kept)
         else:
@@ -223,9 +224,11 @@ class EchoGuard:
     def absorbs_interruption(self) -> bool:
         """Return whether an interruption is the agent's echo, not a barge-in."""
         now = self._clock()
-        pending = now <= self._pending_until
-        self._pending_until, self._interrupted_at = _NEVER, now
-        return pending or self.is_muted()
+        is_paired = now <= self._pending_until
+        self._pending_until = _NEVER
+        if not is_paired:  # A paired interruption must not hide the next echo's.
+            self._interrupted_at = now
+        return is_paired or self.is_muted()
 
     def is_muted(self) -> bool:
         """Return whether the caller is ignored: a loop was found, agent speaking."""
@@ -235,6 +238,7 @@ class EchoGuard:
         """Count a dropped echo; its interruption is awaited unless it came first."""
         if now - self._interrupted_at > _PENDING_S:
             self._pending_until = now + _PENDING_S
+        self._interrupted_at = _NEVER  # that interruption is paired now
         self._match = EchoMatch(
             len(heard),
             len(matched.words),

@@ -48,10 +48,19 @@ class SpokenWords:
         """Return the words, one space apart."""
         return " ".join(self._words)
 
-    def without_last(self) -> SpokenWords:
-        """Return these words less the last, which a cut left half spoken."""
+    def without_partial_last(self, said: SpokenWords) -> SpokenWords:
+        """Return these words less the last, unless *said* has it whole there.
+
+        A cut can fall mid-word, leaving a fragment that is no word of the
+        reply; a last word that is the reply's own word in place was complete.
+        """
+        last = len(self._words) - 1
+        if last < 0:
+            return self
+        if last < len(said._words) and said._words[last] == self._words[last]:
+            return self
         kept = SpokenWords("")
-        kept._words = self._words[:-1]
+        kept._words = self._words[:last]
         return kept
 
     def aligned(self, said: SpokenWords) -> float:
