@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.config_values import ConfigValues
+
 if TYPE_CHECKING:
     from punt_vox.frontmatter import Frontmatter
 
@@ -38,4 +40,24 @@ class TrackedConfig:
 
     def source(self) -> Frontmatter:
         """Return the file the durable fields are read from now."""
-        return self._own if self._own.path.exists() else self._inherited
+        return self._own if self._has_own_file() else self._inherited
+
+    def _has_own_file(self) -> bool:
+        """Return whether this directory's ``vox.md`` can be probed and exists.
+
+        A file the user cannot even stat (a symlink into a directory they
+        cannot traverse) is absent for this purpose: the read falls back, and
+        the valid ``vox.local.md`` beside it is still read.
+        """
+        path = self._own.path
+        try:
+            return path.exists()
+        except OSError as exc:
+            ConfigValues.warn_once(
+                path,
+                "unprobeable",
+                "Config unreadable, ignoring it: %s (%s)",
+                path,
+                exc,
+            )
+            return False

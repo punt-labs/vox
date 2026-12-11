@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from punt_vox.config import ConfigStore
 from punt_vox.frontmatter import Frontmatter
 from punt_vox.tracked_config import TrackedConfig
 
@@ -53,3 +54,28 @@ class TestOwn:
 
         assert tracked.own.path == tmp_path / "repo" / "vox.md"
         assert tracked.own.path != inherited.path
+
+
+class TestUnprobeableOwnFile:
+    def test_an_untraversable_symlink_target_counts_as_absent(
+        self, tmp_path: Path
+    ) -> None:
+        """A vox.md link into a directory the user cannot enter must not abort."""
+        sealed = tmp_path / "sealed"
+        sealed.mkdir()
+        (sealed / "vox.md").write_text("---\nprovider: openai\n---\n")
+        repo_dir = tmp_path / "repo"
+        repo_dir.mkdir()
+        (repo_dir / "vox.md").symlink_to(sealed / "vox.md")
+        (repo_dir / "vox.local.md").write_text('---\nnotify: "y"\n---\n')
+        inherited = Frontmatter(tmp_path / "global" / "vox.md")
+        tracked = TrackedConfig(Frontmatter(repo_dir / "vox.md"), inherited)
+        sealed.chmod(0o000)
+        try:
+            source = tracked.source()
+            cfg = ConfigStore(repo_dir).read()
+        finally:
+            sealed.chmod(0o700)
+
+        assert source is inherited
+        assert cfg.notify == "y"

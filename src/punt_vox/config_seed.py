@@ -33,15 +33,25 @@ class InheritedConfig:
     written setting differs and the repo reads its own copy.
     """
 
-    __slots__ = ("_files",)
+    __slots__ = ("_files", "_source")
 
     _files: tuple[Path, ...]  # Empty for ignore-only setup with no config to copy.
+    _source: Path | None
 
     # *source* is None when the repo inherits nothing: absence is the contract.
-    def __new__(cls, source: Path | None) -> Self:
-        """Wrap the inherited config directory *source*, if one exists."""
+    def __new__(
+        cls, source: Path | None, names: tuple[str, ...] = _CONFIG_FILES
+    ) -> Self:
+        """Wrap the inherited config directory *source*, if one exists.
+
+        *names* limits the copy to some of its files.  The global directory
+        passes only ``vox.local.md``: its ``vox.md`` is already what a repo
+        without its own falls back to, so copying it would turn the user's
+        defaults into a tracked file of the repo.
+        """
         self = super().__new__(cls)
-        self._files = tuple(map(source.joinpath, _CONFIG_FILES)) if source else ()
+        self._source = source
+        self._files = tuple(map(source.joinpath, names)) if source else ()
         return self
 
     def seed(self, checkout: Path, own: Path) -> None:
@@ -107,6 +117,8 @@ class InheritedConfig:
 
     def _copy_inherited(self, own: Path) -> None:
         """Stage the inherited files that exist and move them into *own*."""
+        if self._source is None:
+            return
         own.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(
             prefix=".vox-seed-", dir=own.parent, ignore_cleanup_errors=True
@@ -115,10 +127,11 @@ class InheritedConfig:
             for file in self._files:
                 with contextlib.suppress(FileNotFoundError):
                     shutil.copy2(file, staging / file.name)
-            self._carry_main_checkout(staging / "vox.local.md")
+            InheritedConfig._carry_main_checkout(self._source, staging / "vox.local.md")
             self._move_into(staging, own)
 
-    def _carry_main_checkout(self, local: Path) -> None:
+    @staticmethod
+    def _carry_main_checkout(source: Path, local: Path) -> None:
         """Add the values a worktree inherits from its main checkout to *local*.
 
         The copy reads the same files the source does, but a worktree's
@@ -126,18 +139,23 @@ class InheritedConfig:
         silently revert those values.  Only keys the copy lacks are added,
         and a copy that is not a closed frontmatter file is left as it is.
         """
-        inherited = MainCheckoutConfig(self._files[0].parent).personal()
-        missing = self._missing_keys(local, inherited) if inherited else {}
+        inherited = MainCheckoutConfig(source).personal()
+        missing = (
+            InheritedConfig._missing_keys(source, local, inherited) if inherited else {}
+        )
         if missing:
             Frontmatter(local).write_private_fields(missing)
 
-    def _missing_keys(self, local: Path, inherited: dict[str, str]) -> dict[str, str]:
+    @staticmethod
+    def _missing_keys(
+        source: Path, local: Path, inherited: dict[str, str]
+    ) -> dict[str, str]:
         """Return the inherited fields *local* lacks; none if it is not editable."""
-        own, cause = self._read_copy(local)
+        own, cause = InheritedConfig._read_copy(local)
         if own is None:
             logger.warning(
                 "Not merging inherited settings into %s: %s",
-                self._files[1],  # the source, not the staging copy
+                source / "vox.local.md",  # the source, not the staging copy
                 cause,
             )
             return {}
