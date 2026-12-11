@@ -529,7 +529,6 @@ adapters = [
     "punt_vox.enablement_state",
     "punt_vox.git_checkout",
     "punt_vox.gitignore_entry",
-    "punt_vox.inherited_personal",
     "punt_vox.hook_context_admission",
     "punt_vox.hook_log_context",
     "punt_vox.local_state_ignore",

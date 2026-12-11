@@ -4,10 +4,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, final
-
-if TYPE_CHECKING:
-    from collections.abc import Iterable
+from typing import ClassVar, final
 
 logger = logging.getLogger(__name__)
 
@@ -39,35 +36,6 @@ class ConfigValues:
         """Return whether *value* is valid for *key*."""
         allowed = ConfigValues.ENUMS.get(key)
         return allowed is None or value in allowed
-
-    @staticmethod
-    def overlay(merged: dict[str, str], layer: dict[str, str]) -> None:
-        """Lay one config layer over *merged*, which holds the layers below it.
-
-        A model or voice belongs to the provider it was chosen for.  A layer
-        that names a different provider than the one already effective drops
-        the lower layers' model and voice (its own, if any, land just after).
-        Naming the effective provider again changes nothing, and neither does
-        naming one where no lower layer did: nothing below contradicts it, so
-        a model set there stays.
-        """
-        effective = merged.get("provider")
-        if effective is not None and layer.get("provider", effective) != effective:
-            merged.pop("model", None)
-            merged.pop("voice", None)
-        merged.update(layer)
-
-    @staticmethod
-    def merge(layers: Iterable[dict[str, str]]) -> dict[str, str]:
-        """Return *layers*, least specific first, laid over one another in order.
-
-        The one merge every reader and write check uses, so no path sees a
-        provider change the others do not.
-        """
-        merged: dict[str, str] = {}
-        for layer in layers:
-            ConfigValues.overlay(merged, layer)
-        return merged
 
     @staticmethod
     def valid(

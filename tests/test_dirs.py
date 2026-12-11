@@ -351,23 +351,6 @@ class TestWritableConfigDir:
         # The hermetic_config fixture pins dirs.find_config_dir; walk for real.
         monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
 
-    @pytest.mark.usefixtures("outside_repo")
-    def test_first_write_keeps_a_provider_held_only_in_global_local(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        home = tmp_path / "home"
-        global_dir = home / ".punt-labs" / "vox"
-        global_dir.mkdir(parents=True)
-        (global_dir / "vox.local.md").write_text("---\nprovider: polly\n---\n")
-        monkeypatch.setenv("HOME", str(home))
-        checkout = init_repo(home / "checkout")
-
-        before = ConfigStore(resolve_config_dir(checkout)).read().provider
-        ConfigStore(writable_config_dir(checkout)).write_field("notify", "y")
-        after = ConfigStore(resolve_config_dir(checkout)).read().provider
-
-        assert (before, after) == ("polly", "polly")
-
     def test_inherited_config_seeds_inner_repo(self, tmp_path: Path) -> None:
         outer = _config(
             tmp_path, vox_md='---\nvoice: "roger"\n---\n', vox_local_md="---\n---\n"

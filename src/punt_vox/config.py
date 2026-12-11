@@ -24,7 +24,6 @@ from punt_vox.dirs import (
 )
 from punt_vox.enablement_state import EnablementState
 from punt_vox.frontmatter import Frontmatter
-from punt_vox.inherited_personal import InheritedPersonal
 from punt_vox.main_checkout_config import MainCheckoutConfig
 from punt_vox.paths import config_dir as _global_config_dir
 from punt_vox.tracked_config import TrackedConfig
@@ -170,7 +169,7 @@ class ConfigStore:
         "_durable",
         "_durable_only",
         "_ephemeral",
-        "_inherited",
+        "_main",
         "_repo_name",
     )
 
@@ -178,9 +177,7 @@ class ConfigStore:
     # ``vox.md``: this dir's for writes; for reads, this dir's else the global.
     _durable: TrackedConfig
     _ephemeral: Frontmatter
-    # Personal fields beneath this dir's own ``vox.local.md``: the global file's
-    # (a repo's store only), then the main checkout's.
-    _inherited: InheritedPersonal
+    _main: MainCheckoutConfig
     _repo_name: str | None
     _durable_only: bool
 
@@ -200,10 +197,7 @@ class ConfigStore:
             Frontmatter(_global_config_dir() / DURABLE_FILENAME) if inherits else own,
         )
         self._ephemeral = Frontmatter(self._dir / EPHEMERAL_FILENAME)
-        self._inherited = InheritedPersonal(
-            _global_config_dir() if inherits else None,
-            MainCheckoutConfig(cls._main_anchor(self._dir)),
-        )
+        self._main = MainCheckoutConfig(cls._main_anchor(self._dir))
         self._repo_name = cls._repo_name_for(self._dir)
         self._durable_only = durable_only
         return self
@@ -254,9 +248,8 @@ class ConfigStore:
 
         1. ``vox.md``: team policy (``DURABLE_KEYS``) and team defaults
            (``PERSONAL_KEYS``).
-        2. The user's global ``vox.local.md`` (a repo's store only), then the
-           main checkout's, only in a linked worktree; both only for
-           ``PERSONAL_KEYS``: a worktree's tracked files come from its
+        2. The main checkout's ``vox.local.md``, only in a linked worktree and
+           only for ``PERSONAL_KEYS``: a worktree's tracked files come from its
            commit, so this is how it follows the user's personal choices.
         3. This tree's own ``vox.local.md``: personal overrides and strictly
            local session state (``EPHEMERAL_KEYS``, never read from the main
@@ -322,50 +315,26 @@ class ConfigStore:
         # None reads every layer; a name reads only the layers that can hold it.
         field: str | None = None,
     ) -> dict[str, str]:
-        """Return the valid fields of every layer, most specific last.
+        """Return the valid fields of the three layers, later over earlier.
 
         The one precedence rule for ``read`` and ``read_field``: tracked
-        ``vox.md``, then the user's global ``vox.local.md`` (personal keys,
-        a repo's store only), then the main checkout's ``vox.local.md``
-        (personal keys only), then this tree's own ``vox.local.md``.  Each
-        layer drops its own invalid values, so the next layer applies, and a
-        layer that changes the provider drops the model and voice below it.
+        ``vox.md``, then the main checkout's ``vox.local.md`` (personal keys
+        only), then this tree's own ``vox.local.md``.  Each layer drops its
+        own invalid values, so the next layer applies.
         """
-        tracked: dict[str, str] = {}
+        merged: dict[str, str] = {}
         if field is None or field in _DURABLE_READ_KEYS:
             tracked_file = self._durable.source()
-            tracked = ConfigValues.valid(
-                tracked_file.read_fields(strict=strict),
-                _DURABLE_READ_KEYS,
-                tracked_file.path,
+            tracked = tracked_file.read_fields(strict=strict)
+            merged.update(
+                ConfigValues.valid(tracked, _DURABLE_READ_KEYS, tracked_file.path)
             )
-        inherited: tuple[dict[str, str], ...] = ()
         if field is None or field in PERSONAL_KEYS:
-            inherited = self._inherited.layers()
-        own: dict[str, str] = {}
+            merged.update(self._main.personal())
         if field is None or field in local_keys:
-            own = ConfigValues.valid(
-                self._ephemeral.read_fields(strict=strict),
-                local_keys,
-                self._ephemeral.path,
-            )
-        return ConfigValues.merge((tracked, *self._ordered(self._dir, own, inherited)))
-
-    @staticmethod
-    def _ordered(
-        config_dir: Path,
-        own: dict[str, str],
-        inherited: tuple[dict[str, str], ...],
-    ) -> tuple[dict[str, str], ...]:
-        """Return the layers above ``vox.md``, least specific first.
-
-        A tree's own ``vox.local.md`` is the most specific, except the global
-        dir's: there it is the least, so what a worktree inherits from its main
-        checkout beats it.
-        """
-        if config_dir == _global_config_dir():
-            return (own, *inherited)
-        return (*inherited, own)
+            own = self._ephemeral.read_fields(strict=strict)
+            merged.update(ConfigValues.valid(own, local_keys, self._ephemeral.path))
+        return merged
 
     @classmethod
     def global_dir(cls) -> Path:
@@ -404,15 +373,7 @@ class ConfigStore:
             defaults = ConfigValues.valid(
                 tracked_file.read_fields(), PERSONAL_KEYS, tracked_file.path
             )
-            # The reader's own merge, so the check sees the state a read would.
-            check(
-                ConfigValues.merge(
-                    (
-                        defaults,
-                        *self._ordered(self._dir, held, self._inherited.layers()),
-                    )
-                )
-            )
+            check(defaults | self._main.personal() | held)
 
         return _check
 

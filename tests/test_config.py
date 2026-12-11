@@ -621,6 +621,19 @@ class TestInheritedDurableConfig:
 
         assert (cfg.provider, cfg.voice, cfg.notify) == ("polly", "joanna", "y")
 
+    def test_the_global_local_file_is_not_a_layer_under_a_repo(
+        self, tmp_path: Path, global_dir: Path
+    ) -> None:
+        """Only the global ``vox.md`` is inherited; its ``vox.local.md`` is not."""
+        (global_dir / "vox.local.md").write_text("---\nvoice: matthew\n---\n")
+        repo_dir = tmp_path / "repo" / ".punt-labs" / "vox"
+        repo_dir.mkdir(parents=True)
+        (repo_dir / "vox.local.md").write_text('---\nnotify: "y"\n---\n')
+
+        cfg = ConfigStore(repo_dir).read()
+
+        assert (cfg.provider, cfg.voice) == ("polly", "joanna")
+
     def test_the_repos_own_vox_md_replaces_the_global_one(
         self, tmp_path: Path, global_dir: Path
     ) -> None:

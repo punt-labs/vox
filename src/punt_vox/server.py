@@ -328,8 +328,7 @@ class SessionConfig:
         always take the config value -- the config file is the source of
         truth since CLI and hooks write there directly.
 
-        A configured provider owns its model, including an unset model; a changed
-        provider owns its voice the same way.
+        A configured provider owns its model, including an unset model.
         With no configured provider, preserve in-tool overrides unless
         config supplies a value.
         """
@@ -342,11 +341,10 @@ class SessionConfig:
         self._notify = cfg.notify
         self._speak = cfg.speak
 
-        self._speak_explicit |= store.read_field("speak") is not None
+        if store.read_field("speak") is not None:
+            self._speak_explicit = True
 
-        # A changed provider takes the voice with it, even an unset one: the
-        # cached voice belonged to the provider that was replaced.
-        if cfg.provider not in (None, self._provider) or cfg.voice is not None:
+        if cfg.voice is not None:
             self._voice = cfg.voice
         if cfg.provider is not None:
             self._provider, self._model = cfg.provider, cfg.model
