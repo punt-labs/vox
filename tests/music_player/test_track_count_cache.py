@@ -482,15 +482,92 @@ class TestSerializedRefreshTimeout:
 
         assert result == 7
 
-    async def test_close_stops_the_worker_pool(self, album_of: AlbumFactory) -> None:
+    async def test_a_refresh_after_close_returns_quietly_and_reads_nothing(
+        self, album_of: AlbumFactory
+    ) -> None:
         album = album_of("aa11bb", tracks=0, on_disk=1)
         cache = TrackCountCache()
-        await cache.serialized_refresh((album,))
-
         cache.close()
 
-        with pytest.raises(RuntimeError):
-            await cache.serialized_refresh((album,))
+        await cache.serialized_refresh((album,))
+
+        assert cache.get(album.id) == 0
+
+    async def test_close_silences_the_landing_observer(
+        self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(track_count_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
+        release = threading.Event()
+        started = threading.Event()
+        landed: list[bool] = []
+
+        def _late_read(self: TrackCountCache, albums: tuple[Album, ...]) -> None:
+            started.set()
+            release.wait(timeout=2.0)
+            self._announcer.announce()
+
+        monkeypatch.setattr(TrackCountCache, "_refresh", _late_read)
+        album = album_of("aa11bb", tracks=0, on_disk=1)
+        cache = TrackCountCache(lambda: landed.append(True))
+        await asyncio.wait_for(cache.serialized_refresh((album,)), timeout=1.0)
+        await asyncio.to_thread(started.wait, 2.0)
+
+        cache.close()
+        release.set()
+        await asyncio.sleep(0.1)
+
+        assert landed == []
+
+    async def test_close_discards_the_deferred_refresh_so_nothing_resumes(
+        self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(track_count_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
+        release = threading.Event()
+        reads: list[int] = []
+
+        def _blocks(self: TrackCountCache, albums: tuple[Album, ...]) -> None:
+            reads.append(len(albums))
+            release.wait(timeout=2.0)
+
+        monkeypatch.setattr(TrackCountCache, "_refresh", _blocks)
+        album = album_of("aa11bb", tracks=0, on_disk=1)
+        cache = TrackCountCache()
+        await asyncio.wait_for(cache.serialized_refresh((album,)), timeout=1.0)
+        await cache.serialized_refresh((album,))  # deferred
+
+        cache.close()
+        release.set()
+        await asyncio.sleep(0.1)
+
+        assert reads == [1]
+
+    async def test_an_older_deferred_snapshot_is_not_replayed_over_a_newer_refresh(
+        self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A refresh made after the thread freed supersedes the deferred one.
+
+        The idle callback reaches the loop a moment after the thread frees, so
+        a new refresh can run first; replaying the older snapshot after it
+        would leave the new album at zero.
+        """
+        reads: list[tuple[str, ...]] = []
+        real_refresh = TrackCountCache._refresh
+
+        def _recording(self: TrackCountCache, albums: tuple[Album, ...]) -> None:
+            reads.append(tuple(str(a.id) for a in albums))
+            real_refresh(self, albums)
+
+        monkeypatch.setattr(TrackCountCache, "_refresh", _recording)
+        old = album_of("aa11bb", tracks=0, on_disk=1)
+        new = album_of("cc22dd", tracks=0, on_disk=2)
+        cache = TrackCountCache()
+        cache._deferred.defer((old,), 1.0)  # pyright: ignore[reportPrivateUsage]
+
+        await cache.serialized_refresh((old, new))
+        cache._resume_pending()  # pyright: ignore[reportPrivateUsage]
+        await asyncio.sleep(0.1)
+
+        assert reads == [("aa11bb", "cc22dd")]
 
     async def test_a_genuine_disk_timeout_propagates_rather_than_being_swallowed(
         self, album_of: AlbumFactory

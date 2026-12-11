@@ -631,3 +631,21 @@ class TestInheritedDurableConfig:
         cfg = ConfigStore(repo_dir).read()
 
         assert (cfg.provider, cfg.voice) == ("openai", None)
+
+
+class TestExplicitDirDoesNotReadTheUserGlobalFile:
+    """A directory that is not a repo's config reads exactly what it holds."""
+
+    def test_a_bare_dir_with_no_vox_md_ignores_a_provider_in_the_global_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        home = tmp_path / "home"
+        (home / ".punt-labs" / "vox").mkdir(parents=True)
+        (home / ".punt-labs" / "vox" / "vox.md").write_text(
+            "---\nprovider: polly\n---\n"
+        )
+        monkeypatch.setenv("HOME", str(home))
+        bare = tmp_path / "explicit"
+        bare.mkdir()
+
+        assert ConfigStore(bare).read().provider is None

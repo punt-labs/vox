@@ -148,8 +148,15 @@ class TrackCountCache:
         return self._worker.stuck_since(_stuck_after()) is not None
 
     def close(self) -> None:
-        """Stop the worker thread's pool at daemon shutdown."""
+        """Stop the worker at daemon shutdown and silence everything it feeds.
+
+        A read already running cannot be interrupted, but nothing it finishes
+        reaches the loop afterwards: no idle resume, no repaint request. Later
+        refreshes return quietly.
+        """
         self._worker.shutdown()
+        self._announcer.close()
+        self._deferred.discard()
 
     def get(self, album_id: AlbumId) -> int:
         """Return the last-known ready-track count for ``album_id``, or zero."""
@@ -203,6 +210,7 @@ class TrackCountCache:
         if (began := self.stuck_since) is not None:
             self._deferred.defer(albums, time.monotonic() - began)
             return
+        self._deferred.discard()  # this refresh is newer than anything deferred
         self._announcer.bind_running_loop()
         task = asyncio.ensure_future(self._locked_refresh(albums))
         await self._wait_bounded(task, len(albums))

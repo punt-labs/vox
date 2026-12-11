@@ -15,6 +15,7 @@ from punt_vox.config_target import (
     DEFAULT_CONFIG_DIR as DEFAULT_CONFIG_DIR,
     RepoConfigTarget,
 )
+from punt_vox.config_values import ConfigValues
 from punt_vox.git_checkout import GitCheckout
 from punt_vox.paths import config_dir as _global_config_dir
 
@@ -60,8 +61,11 @@ def _config_files(start: Path | None) -> tuple[Path, ...]:
 def _existing_config_dirs(start: Path | None) -> Iterator[Path]:
     """Yield, nearest first, each directory holding a ``vox.md`` or ``vox.local.md``."""
     for path in _config_files(start):
-        if path.exists():
-            yield path.parent
+        try:
+            if path.exists():
+                yield path.parent
+        except OSError:
+            continue  # an unreadable ancestor must not hide a nearer config
 
 
 def find_config_dir(start: Path | None = None) -> Path | None:
@@ -81,10 +85,27 @@ def find_config_dir(start: Path | None = None) -> Path | None:
 
 
 def _warn_of_dangling_configs(start: Path | None) -> None:
-    """Name each config path from *start* upward that is a symlink to nothing."""
-    for path in _config_files(start):
-        if path.is_symlink() and not path.exists():
-            logger.warning("vox config %s is a dangling symlink; ignoring it", path)
+    """Name each config path from *start* upward that is a symlink to nothing.
+
+    Never raises: this is a diagnostic, and an ancestor it cannot stat (a
+    permission error) is skipped so a readable nearer config still wins.  Each
+    path is named once per process, not on every config read.
+    """
+    for path in filter(_is_dangling, _config_files(start)):
+        ConfigValues.warn_once(
+            path,
+            "dangling",
+            "vox config %s is a dangling symlink; ignoring it",
+            path,
+        )
+
+
+def _is_dangling(path: Path) -> bool:
+    """Return whether *path* is a symlink to nothing; an unstattable one is not."""
+    try:
+        return path.is_symlink() and not path.exists()
+    except OSError:
+        return False
 
 
 def resolve_config_dir(start: Path | None = None) -> Path:

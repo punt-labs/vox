@@ -1223,10 +1223,10 @@
   },
   "src/punt_vox/config.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.33,
+    "avg_params": 1.32,
     "max_complexity": 9.0,
-    "avg_complexity": 3.0,
-    "module_size": 276.0,
+    "avg_complexity": 3.05,
+    "module_size": 289.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1381,10 +1381,10 @@
   },
   "src/punt_vox/dirs.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.75,
+    "avg_params": 0.77,
     "max_complexity": 4.0,
-    "avg_complexity": 2.83,
-    "module_size": 68.0,
+    "avg_complexity": 2.77,
+    "module_size": 81.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5272,10 +5272,10 @@
   },
   "src/punt_vox/voxd/music_player/deferred_refresh.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.67,
+    "avg_params": 0.5,
     "max_complexity": 3.0,
-    "avg_complexity": 2.0,
-    "module_size": 38.0,
+    "avg_complexity": 1.75,
+    "module_size": 40.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5295,10 +5295,10 @@
   },
   "src/punt_vox/voxd/music_player/landing_announcer.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.33,
+    "avg_params": 0.17,
     "max_complexity": 3.0,
-    "avg_complexity": 1.67,
-    "module_size": 27.0,
+    "avg_complexity": 1.33,
+    "module_size": 32.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5512,8 +5512,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 0.71,
     "max_complexity": 3.0,
-    "avg_complexity": 1.57,
-    "module_size": 49.0,
+    "avg_complexity": 1.86,
+    "module_size": 105.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5562,7 +5562,7 @@
     "avg_params": 0.57,
     "max_complexity": 3.0,
     "avg_complexity": 1.43,
-    "module_size": 97.0,
+    "module_size": 100.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

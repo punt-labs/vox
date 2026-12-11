@@ -16,7 +16,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
 from punt_vox.config_values import ConfigValues
-from punt_vox.dirs import DEFAULT_CONFIG_DIR, find_config_dir, resolve_config_dir
+from punt_vox.dirs import (
+    DEFAULT_CONFIG_DIR,
+    find_config_dir,
+    find_repo_root,
+    resolve_config_dir,
+)
 from punt_vox.enablement_state import EnablementState
 from punt_vox.frontmatter import Frontmatter
 from punt_vox.main_checkout_config import MainCheckoutConfig
@@ -182,12 +187,17 @@ class ConfigStore:
         """Create a config store."""
         self = super().__new__(cls)
         self._dir = config_dir or resolve_config_dir()
+        own = Frontmatter(self._dir / DURABLE_FILENAME)
+        # Only a repo's ``.punt-labs/vox`` falls back to the global ``vox.md``.
+        # Any other directory (a test's tmp dir, an explicit path) reads exactly
+        # what it holds, so the user's real global file never leaks into it.
+        inherits = cls._repo_name_for(self._dir) is not None
         self._durable = TrackedConfig(
-            Frontmatter(self._dir / DURABLE_FILENAME),
-            Frontmatter(_global_config_dir() / DURABLE_FILENAME),
+            own,
+            Frontmatter(_global_config_dir() / DURABLE_FILENAME) if inherits else own,
         )
         self._ephemeral = Frontmatter(self._dir / EPHEMERAL_FILENAME)
-        self._main = MainCheckoutConfig(self._dir)
+        self._main = MainCheckoutConfig(cls._main_anchor(self._dir))
         self._repo_name = cls._repo_name_for(self._dir)
         self._durable_only = durable_only
         return self
@@ -214,6 +224,19 @@ class ConfigStore:
         if repo_root == Path.home() or not repo_root.name:
             return None
         return repo_root.name
+
+    @staticmethod
+    def _main_anchor(config_dir: Path) -> Path:
+        """Return the directory the main checkout is located from.
+
+        A read that fell back to the global dir would look for the main
+        checkout from the home directory; from a linked worktree it must look
+        from the worktree's own ``.punt-labs/vox`` instead.
+        """
+        if config_dir != _global_config_dir():
+            return config_dir
+        root = find_repo_root()
+        return config_dir if root is None else root / ConfigValues.CONFIG_DIR
 
     @property
     def dir(self) -> Path:

@@ -187,6 +187,47 @@ class TestResolveConfigDir:
         assert chosen == ConfigStore.global_dir()
         assert str(link) in caplog.text
 
+    def test_a_dangling_link_warns_once_per_path_not_on_every_read(
+        self,
+        outside_repo: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        home = outside_repo / "home"
+        home.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        repo = outside_repo / "repo2"
+        config = repo / ".punt-labs" / "vox"
+        config.mkdir(parents=True)
+        link = config / "vox.md"
+        link.symlink_to(outside_repo / "gone2.md")
+
+        with caplog.at_level(logging.WARNING, logger="punt_vox.dirs"):
+            for _ in range(3):
+                resolve_config_dir(repo)
+
+        assert caplog.text.count(str(link)) == 1
+
+    def test_an_unreadable_ancestor_does_not_stop_a_nearer_config_winning(
+        self, outside_repo: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        repo = outside_repo / "repo3"
+        config = repo / ".punt-labs" / "vox"
+        config.mkdir(parents=True)
+        (config / "vox.md").write_text("---\nprovider: polly\n---\n")
+        child = repo / "src"
+        child.mkdir()
+        real = Path.is_symlink
+
+        def _denied(self: Path) -> bool:
+            if self.parent == outside_repo / ".punt-labs" / "vox":
+                raise PermissionError(13, "denied", str(self))
+            return real(self)
+
+        monkeypatch.setattr(Path, "is_symlink", _denied)
+
+        assert resolve_config_dir(child) == config.resolve()
+
     def test_the_fallback_to_global_is_logged_once_at_debug(
         self,
         outside_repo: Path,

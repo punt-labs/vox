@@ -58,6 +58,10 @@ class DeferredRefresh:
             len(albums),
         )
 
+    def discard(self) -> None:
+        """Forget any deferred refresh: a newer one has run, or the cache closed."""
+        self._pending = None
+
     def take(self) -> tuple[Album, ...] | None:
         """Return the deferred albums and forget them; ``None`` if none waits."""
         albums, self._pending = self._pending, None

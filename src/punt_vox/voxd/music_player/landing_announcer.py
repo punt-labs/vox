@@ -14,6 +14,10 @@ __all__ = ["LandingAnnouncer"]
 logger = logging.getLogger(__name__)
 
 
+def _nobody() -> None:
+    """Absorb a repaint request once the announcer is closed."""
+
+
 @final
 class LandingAnnouncer:
     """Post a repaint request back to the loop a refresh was dispatched from.
@@ -43,6 +47,10 @@ class LandingAnnouncer:
         self._loop = None
         return self
 
+    def close(self) -> None:
+        """Stop announcing: later and already-posted writes reach no observer."""
+        self._observer = _nobody
+
     def bind_running_loop(self) -> None:
         """Remember the loop the caller is running on."""
         self._loop = asyncio.get_running_loop()
@@ -56,6 +64,10 @@ class LandingAnnouncer:
         if self._loop is None:
             return
         try:
-            self._loop.call_soon_threadsafe(self._observer)
+            self._loop.call_soon_threadsafe(self._deliver)
         except RuntimeError:
             logger.debug("music: no live loop to repaint on; the daemon is stopping")
+
+    def _deliver(self) -> None:
+        """Call the observer as it is now, so a close after posting still wins."""
+        self._observer()
