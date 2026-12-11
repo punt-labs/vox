@@ -184,3 +184,69 @@ class TestProviderOwnsItsModelAndVoice:
         cfg = ConfigStore(repo_dir).read()
 
         assert (cfg.provider, cfg.model) == ("openai", "tts-1")
+
+
+class TestOneLayeredMerge:
+    @pytest.fixture
+    def repo_dir(self, global_dir: Path) -> Path:
+        directory = global_dir.parent.parent / "repo" / ".punt-labs" / "vox"
+        directory.mkdir(parents=True)
+        return directory
+
+    def test_an_intermediate_provider_change_is_not_collapsed_away(
+        self, global_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Tracked ElevenLabs, global Polly, main checkout ElevenLabs again."""
+        main = init_repo(global_dir.parent.parent / "main")
+        (main / "README").write_text("x\n")
+        commit_all(main)
+        main_vox = main / ".punt-labs" / "vox"
+        main_vox.mkdir(parents=True)
+        (main_vox / "vox.local.md").write_text("---\nprovider: elevenlabs\n---\n")
+        work = global_dir.parent.parent / "work"
+        git(main, "worktree", "add", "-q", str(work), "-b", "feature")
+        (global_dir / "vox.md").write_text(
+            "---\nprovider: elevenlabs\nmodel: eleven_v3\nvoice: adam\n---\n"
+        )
+        (global_dir / "vox.local.md").write_text("---\nprovider: polly\n---\n")
+        # A repo-shaped store: the worktree has settings of its own, but no
+        # provider, model or voice.
+        own = work / ".punt-labs" / "vox"
+        own.mkdir(parents=True)
+        (own / "vox.local.md").write_text('---\nnotify: "y"\n---\n')
+        monkeypatch.chdir(work)
+
+        cfg = _read(work).read()
+
+        assert (cfg.provider, cfg.model, cfg.voice) == ("elevenlabs", None, None)
+
+    def test_the_write_check_sees_the_state_the_reader_has(
+        self, repo_dir: Path, global_dir: Path
+    ) -> None:
+        (repo_dir / "vox.md").write_text(
+            "---\nprovider: elevenlabs\nmodel: eleven_v3\n---\n"
+        )
+        (global_dir / "vox.local.md").write_text("---\nprovider: polly\n---\n")
+        seen: list[dict[str, str]] = []
+
+        ConfigStore(repo_dir).write_field("voice", "joanna", check=seen.append)
+
+        assert seen
+        assert all(state == {"provider": "polly"} for state in seen)
+
+    def test_naming_the_provider_already_effective_keeps_the_model(
+        self, repo_dir: Path
+    ) -> None:
+        (repo_dir / "vox.md").write_text("---\nprovider: polly\nmodel: neural\n---\n")
+        (repo_dir / "vox.local.md").write_text("---\nprovider: polly\n---\n")
+
+        assert ConfigStore(repo_dir).read().model == "neural"
+
+    def test_naming_a_provider_where_none_was_named_keeps_the_model(
+        self, repo_dir: Path, global_dir: Path
+    ) -> None:
+        (global_dir / "vox.local.md").write_text('---\nnotify: "y"\n---\n')
+        (repo_dir / "vox.md").write_text("---\nmodel: eleven_v3\n---\n")
+        (repo_dir / "vox.local.md").write_text("---\nprovider: elevenlabs\n---\n")
+
+        assert ConfigStore(repo_dir).read().model == "eleven_v3"

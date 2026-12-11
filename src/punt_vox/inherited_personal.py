@@ -43,11 +43,12 @@ class InheritedPersonal:
         )
         return self
 
-    def personal(self) -> dict[str, str]:
-        """Return the inherited personal fields, the main checkout's over global."""
-        merged = self._global_fields()
-        ConfigValues.overlay(merged, self._main.personal())
-        return merged
+    def layers(self) -> tuple[dict[str, str], dict[str, str]]:
+        """Return the global layer and the main checkout's, least specific first.
+
+        Kept apart: a provider change in either must reach the layers above.
+        """
+        return self._global_fields(), self._main.personal()
 
     def _global_fields(self) -> dict[str, str]:
         """Return the global file's valid personal fields; empty if unreadable.

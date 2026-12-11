@@ -244,11 +244,6 @@ class ConfigStore:
         root = find_repo_root()
         return config_dir if root is None else root / ConfigValues.CONFIG_DIR
 
-    @staticmethod
-    def _is_global_dir(config_dir: Path) -> bool:
-        """Return whether *config_dir* is the user's global config directory."""
-        return config_dir == _global_config_dir()
-
     @property
     def dir(self) -> Path:
         """Return the config directory."""
@@ -336,19 +331,17 @@ class ConfigStore:
         layer drops its own invalid values, so the next layer applies, and a
         layer that changes the provider drops the model and voice below it.
         """
-        merged: dict[str, str] = {}
+        tracked: dict[str, str] = {}
         if field is None or field in _DURABLE_READ_KEYS:
             tracked_file = self._durable.source()
-            tracked = tracked_file.read_fields(strict=strict)
-            ConfigValues.overlay(
-                merged,
-                ConfigValues.valid(tracked, _DURABLE_READ_KEYS, tracked_file.path),
+            tracked = ConfigValues.valid(
+                tracked_file.read_fields(strict=strict),
+                _DURABLE_READ_KEYS,
+                tracked_file.path,
             )
-        inherited = (
-            self._inherited.personal()
-            if field is None or field in PERSONAL_KEYS
-            else {}
-        )
+        inherited: tuple[dict[str, str], ...] = ()
+        if field is None or field in PERSONAL_KEYS:
+            inherited = self._inherited.layers()
         own: dict[str, str] = {}
         if field is None or field in local_keys:
             own = ConfigValues.valid(
@@ -356,14 +349,23 @@ class ConfigStore:
                 local_keys,
                 self._ephemeral.path,
             )
-        # The global dir's own ``vox.local.md`` is the least specific personal
-        # layer, so what a worktree inherits from its main checkout beats it.
-        layers = (
-            (own, inherited) if self._is_global_dir(self._dir) else (inherited, own)
-        )
-        for layer in layers:
-            ConfigValues.overlay(merged, layer)
-        return merged
+        return ConfigValues.merge((tracked, *self._ordered(self._dir, own, inherited)))
+
+    @staticmethod
+    def _ordered(
+        config_dir: Path,
+        own: dict[str, str],
+        inherited: tuple[dict[str, str], ...],
+    ) -> tuple[dict[str, str], ...]:
+        """Return the layers above ``vox.md``, least specific first.
+
+        A tree's own ``vox.local.md`` is the most specific, except the global
+        dir's: there it is the least, so what a worktree inherits from its main
+        checkout beats it.
+        """
+        if config_dir == _global_config_dir():
+            return (own, *inherited)
+        return (*inherited, own)
 
     @classmethod
     def global_dir(cls) -> Path:
@@ -402,7 +404,15 @@ class ConfigStore:
             defaults = ConfigValues.valid(
                 tracked_file.read_fields(), PERSONAL_KEYS, tracked_file.path
             )
-            check(defaults | self._inherited.personal() | held)
+            # The reader's own merge, so the check sees the state a read would.
+            check(
+                ConfigValues.merge(
+                    (
+                        defaults,
+                        *self._ordered(self._dir, held, self._inherited.layers()),
+                    )
+                )
+            )
 
         return _check
 
