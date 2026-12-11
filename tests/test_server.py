@@ -2170,6 +2170,43 @@ class TestRefreshFromConfig:
 
         assert srv._session.voice == "matilda"
 
+    @pytest.mark.parametrize(
+        ("old_provider", "old_voice", "new_provider"),
+        [("polly", "joanna", "openai"), ("elevenlabs", "alice", "polly")],
+    )
+    def test_a_provider_change_clears_the_cached_voice_and_model(
+        self,
+        _refresh_config: Path,
+        old_provider: str,
+        old_voice: str,
+        new_provider: str,
+    ) -> None:
+        import punt_vox.server as srv
+
+        srv._session._provider = old_provider
+        srv._session._voice = old_voice
+        srv._session._model = "old-model"
+        (_refresh_config / "vox.md").write_text(f"---\nprovider: {new_provider}\n---\n")
+
+        srv._session.refresh_from_config()
+
+        assert srv._session._provider == new_provider
+        assert not srv._session._voice
+        assert not srv._session._model
+
+    def test_the_same_provider_keeps_the_cached_voice(
+        self, _refresh_config: Path
+    ) -> None:
+        import punt_vox.server as srv
+
+        srv._session._provider = "polly"
+        srv._session._voice = "joanna"
+        (_refresh_config / "vox.md").write_text("---\nprovider: polly\n---\n")
+
+        srv._session.refresh_from_config()
+
+        assert srv._session._voice == "joanna"
+
     def test_voice_overwritten_when_config_has_value(
         self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
