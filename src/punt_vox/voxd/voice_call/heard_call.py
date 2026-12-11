@@ -19,6 +19,7 @@ if TYPE_CHECKING:
         UserTranscript,
     )
     from punt_vox.voxd.voice_call.contracts import CallInput
+    from punt_vox.voxd.voice_call.echo_match import EchoMatch
     from punt_vox.voxd.voice_call.echo_watch import EchoWatch
     from punt_vox.voxd.voice_call.speaker import AgentSpeaker
     from punt_vox.voxd.voice_call.transcript import Turn
@@ -58,9 +59,9 @@ class HeardCall:
         return self._transcript.turns()
 
     @property
-    def echoed_text(self) -> str:
-        """Return the words of the agent utterance the last echo matched."""
-        return self._echo.echoed_text
+    def last_match(self) -> EchoMatch:
+        """Return how the last dropped echo matched."""
+        return self._echo.last_match
 
     async def play(self, speaker: AgentSpeaker, audio: Audio) -> None:
         """Play a chunk of the agent's voice; only audio that plays is speaking."""
@@ -93,17 +94,18 @@ class HeardCall:
         self._is_flushed = False
 
     def hear_correction(self, turn: AgentResponseCorrection) -> None:
-        """Record a cut reply; a reply the speaker flushed forgets its tail.
+        """Apply a cut reply's correction, once the speaker really flushed.
 
         The provider corrects a reply to what it spoke before the cut, but
-        audio the speaker still holds plays out whole, so the correction is
-        applied only once the speaker has flushed.
+        audio the speaker still holds plays out whole, so the person heard the
+        full text: neither the report nor the echo matcher drops its tail.
         """
+        if not self._is_flushed:
+            return
         self._transcript.record(turn)
-        if self._is_flushed:
-            self._echo.note_correction(
-                turn.response_id, turn.original_text, turn.corrected_text
-            )
+        self._echo.note_correction(
+            turn.response_id, turn.original_text, turn.corrected_text
+        )
 
     def take_notice(self) -> bool:
         """Return True once, when an echo loop was found and the agent must say so."""

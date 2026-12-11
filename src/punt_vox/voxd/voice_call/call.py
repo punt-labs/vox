@@ -354,11 +354,9 @@ class VoiceAgentCall:
             case UserTranscript() if self._heard.hear_caller(turn):
                 self._progress.activity()
             case UserTranscript():
-                # An echo of the agent: say what was dropped, for diagnosis.
+                # An echo of the agent: how it matched, never what was said.
                 self._trace.record(
-                    "note",
-                    "echo_transcript",
-                    {"heard": turn.text, "echoed": self._heard.echoed_text},
+                    "note", "echo_transcript", self._heard.last_match.wire()
                 )
         if self._heard.take_notice():
             # A closed peer is the listener's to find, like the other writers'.

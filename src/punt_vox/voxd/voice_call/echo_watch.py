@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Protocol, Self, final
 
+from punt_vox.voxd.voice_call.echo_match import EchoMatch
+
 __all__ = ["EchoWatch", "NoEchoWatch"]
 
 
@@ -11,8 +13,8 @@ class EchoWatch(Protocol):
     """Watch the agent's voice come back through the caller's microphone."""
 
     @property
-    def echoed_text(self) -> str:
-        """Return the words of the utterance the last echo matched."""
+    def last_match(self) -> EchoMatch:
+        """Return how the last dropped echo matched."""
         ...
 
     def note_agent_text(self, text: str, response_id: str | None) -> None:
@@ -59,9 +61,9 @@ class NoEchoWatch:
         return super().__new__(cls)
 
     @property
-    def echoed_text(self) -> str:
-        """Return no words: nothing is ever an echo."""
-        return ""
+    def last_match(self) -> EchoMatch:
+        """Return an empty match: nothing is ever an echo."""
+        return EchoMatch(0, 0, 0.0, 0.0)
 
     def note_agent_text(self, text: str, response_id: str | None) -> None:
         """Ignore what the agent said."""

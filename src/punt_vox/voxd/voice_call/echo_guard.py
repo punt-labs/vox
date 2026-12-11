@@ -8,6 +8,7 @@ from collections import deque
 from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.voxd.conversation_mode.audio_chunk import SAMPLE_RATE_HZ
+from punt_vox.voxd.voice_call.echo_match import EchoMatch
 from punt_vox.voxd.voice_call.spoken_words import SpokenWords, Utterance
 
 if TYPE_CHECKING:
@@ -23,6 +24,7 @@ _TAIL_S: Final = 1.0  # The room keeps ringing after the agent's last sample.
 _REMEMBERED: Final = 4  # Utterances an echo can still belong to.
 _ECHOES_BEFORE_NOTICE: Final = 3
 _BYTES_PER_SECOND: Final = SAMPLE_RATE_HZ * 2  # S16LE mono
+_CUT_MARKS: Final = ("...", "\u2026")  # How the provider ends a cut reply.
 _NEVER: Final = float("-inf")
 
 
@@ -113,8 +115,9 @@ class EchoGuard:
 
     __slots__ = (
         "_clock",
-        "_echoed",
+        "_interrupted_at",
         "_loop",
+        "_match",
         "_pending_until",
         "_playback",
         "_said",
@@ -122,7 +125,8 @@ class EchoGuard:
     _clock: Callable[[], float]
     _playback: _Playback
     _said: deque[Utterance]
-    _echoed: str  # The words of the utterance the last echo matched.
+    _match: EchoMatch  # How the last dropped echo matched.
+    _interrupted_at: float  # When the last interruption of this reply arrived.
     _loop: _Loop
     _pending_until: float  # Until when the last dropped echo absorbs an interruption.
 
@@ -136,24 +140,31 @@ class EchoGuard:
         self._playback = _Playback()
         self._said = deque(maxlen=_REMEMBERED)
         self._pending_until = _NEVER
-        self._echoed = ""
+        self._match = EchoMatch(0, 0, 0.0, 0.0)
+        self._interrupted_at = _NEVER
         self._loop = _Loop()
         return self
 
     @property
-    def echoed_text(self) -> str:
-        """Return the words of the utterance the last echo matched."""
-        return self._echoed
+    def last_match(self) -> EchoMatch:
+        """Return how the last dropped echo matched, in counts and a score."""
+        return self._match
 
     def note_agent_text(self, text: str, response_id: str | None) -> None:
         """Remember what the agent said; a new response ends the last one's echo.
 
-        Audio that arrived before its text has already been credited to the
-        playback, so the utterance is remembered until that audio has played.
+        An utterance can be matched only once the speaker has accepted some of
+        its audio. Audio that arrived before its text is already credited to
+        the playback, so such an utterance is matchable at once and is
+        remembered until that audio has played.
         """
-        until = max(self._clock(), self._playback.until) + _WINDOW_S
-        self._said.append(Utterance(SpokenWords(text), until, response_id))
-        self._pending_until = _NEVER
+        now = self._clock()
+        until = max(now, self._playback.until) + _WINDOW_S
+        is_played = self._playback.until > now
+        self._said.append(
+            Utterance(SpokenWords(text), until, response_id, now, is_played)
+        )
+        self._pending_until = self._interrupted_at = _NEVER
 
     def note_correction(self, response_id: str, original: str, corrected: str) -> None:
         """Keep of the reply the correction names only what was played.
@@ -164,19 +175,25 @@ class EchoGuard:
         said = SpokenWords(original)
         for index in range(len(self._said) - 1, -1, -1):
             if self._names(self._said[index], response_id, said):
-                kept = SpokenWords(corrected)
-                if kept:
-                    self._said[index] = self._said[index].cut_to(kept)
-                else:
-                    del self._said[index]
+                self._keep(index, corrected)
                 return
+
+    def _keep(self, index: int, corrected: str) -> None:
+        """Reduce the reply at *index* to the words of *corrected*."""
+        kept = SpokenWords(corrected)
+        if corrected.rstrip().endswith(_CUT_MARKS):
+            kept = kept.without_last()  # the word the cut interrupted
+        if kept:
+            self._said[index] = self._said[index].cut_to(kept)
+        else:
+            del self._said[index]
 
     def note_audio(self, pcm: bytes) -> None:
         """Extend the time the agent is speaking by one accepted chunk of audio."""
         self._playback.extend(self._clock(), pcm)
         if self._said:  # The audio belongs to the newest utterance.
             until = self._playback.until + _WINDOW_S
-            self._said[-1] = self._said[-1].lasting_until(until)
+            self._said[-1] = self._said[-1].played_until(until)
 
     def cut(self) -> None:
         """Note that the agent's playback was flushed: it is not speaking now."""
@@ -196,9 +213,7 @@ class EchoGuard:
             self._loop.reset()
             self._pending_until = _NEVER
             return False
-        self._pending_until = now + _PENDING_S
-        self._echoed = str(matched.words)
-        self._loop.count()
+        self._drop(heard, matched, now)
         return True
 
     def take_notice(self) -> bool:
@@ -207,13 +222,26 @@ class EchoGuard:
 
     def absorbs_interruption(self) -> bool:
         """Return whether an interruption is the agent's echo, not a barge-in."""
-        pending = self._clock() <= self._pending_until
-        self._pending_until = _NEVER
+        now = self._clock()
+        pending = now <= self._pending_until
+        self._pending_until, self._interrupted_at = _NEVER, now
         return pending or self.is_muted()
 
     def is_muted(self) -> bool:
         """Return whether the caller is ignored: a loop was found, agent speaking."""
         return self._loop.is_found and self._clock() <= self._playback.until + _TAIL_S
+
+    def _drop(self, heard: SpokenWords, matched: Utterance, now: float) -> None:
+        """Count a dropped echo; its interruption is awaited unless it came first."""
+        if now - self._interrupted_at > _PENDING_S:
+            self._pending_until = now + _PENDING_S
+        self._match = EchoMatch(
+            len(heard),
+            len(matched.words),
+            heard.aligned(matched.words),
+            matched.age(now),
+        )
+        self._loop.count()
 
     @staticmethod
     def _names(utterance: Utterance, response_id: str, original: SpokenWords) -> bool:

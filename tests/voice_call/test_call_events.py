@@ -8,7 +8,7 @@ import logging
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, cast
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import ANY, AsyncMock, MagicMock
 
 import pytest
 
@@ -1038,6 +1038,7 @@ async def test_audio_of_a_cut_reply_is_not_the_agent_speaking() -> None:
     peer = _EchoPeer(
         [
             AgentResponse(_QUESTION, 7, "r7"),
+            Audio(bytes(640), 7),
             Interruption(7),
             *[UserTranscript(_QUESTION, None)] * 3,
             Audio(bytes(32_000), 7),
@@ -1070,6 +1071,7 @@ async def test_a_refused_echo_notice_keeps_the_agents_hangup() -> None:
     peer = _EchoPeer(
         [
             AgentResponse(_QUESTION, 1, "r1"),
+            Audio(bytes(640), 1),
             *[UserTranscript(_QUESTION, None)] * 3,
             _END_CALL,
         ],
@@ -1100,10 +1102,11 @@ async def test_a_scripted_call_has_no_echo_matching_and_no_muting() -> None:
     assert not call._heard.is_muted()
 
 
-async def test_a_dropped_echo_is_traced_with_what_was_heard_and_matched() -> None:
+async def test_a_dropped_echo_is_traced_by_counts_and_score_never_words() -> None:
     peer = _EchoPeer(
         [
             AgentResponse(_QUESTION, 1, "r1"),
+            Audio(bytes(640), 1),
             UserTranscript("Which worker would you-", 2),
         ]
     )
@@ -1113,10 +1116,7 @@ async def test_a_dropped_echo_is_traced_with_what_was_heard_and_matched() -> Non
     trace.record.assert_any_call(
         "note",
         "echo_transcript",
-        {
-            "heard": "Which worker would you-",
-            "echoed": "which worker would you like me to start on that",
-        },
+        {"heard_words": 4, "said_words": 10, "score": 1.0, "age_s": ANY},
     )
 
 

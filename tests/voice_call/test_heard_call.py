@@ -60,9 +60,16 @@ def _agent(text: str = _QUESTION) -> AgentResponse:
     return AgentResponse(text, 1, "r1")
 
 
-def test_a_caller_turn_is_kept_when_it_is_not_the_agents_voice() -> None:
+async def _says(heard: HeardCall, speaker: AgentSpeaker, text: str = _QUESTION) -> None:
+    """The agent says *text* and the speaker accepts a chunk of its audio."""
+    heard.hear_agent(_agent(text))
+    await heard.play(speaker, Audio(bytes(640), 1))
+
+
+async def test_a_caller_turn_is_kept_when_it_is_not_the_agents_voice() -> None:
     heard = HeardCall(EchoGuard())
-    heard.hear_agent(_agent())
+    _, speaker = _speaker()
+    await _says(heard, speaker)
     assert heard.hear_caller(UserTranscript("start a worker on the docs", 2))
     assert heard.turns()[-1] == {"role": "user", "text": "start a worker on the docs"}
 
@@ -70,7 +77,7 @@ def test_a_caller_turn_is_kept_when_it_is_not_the_agents_voice() -> None:
 async def test_an_echo_of_the_agent_is_left_out_and_does_not_barge_in() -> None:
     heard = HeardCall(EchoGuard())
     fake, speaker = _speaker()
-    heard.hear_agent(_agent())
+    await _says(heard, speaker)
     assert not heard.hear_caller(UserTranscript("Which worker would you-", 2))
     await heard.interrupt(speaker, 1)
     assert [turn["role"] for turn in heard.turns()] == ["agent"]
@@ -80,15 +87,16 @@ async def test_an_echo_of_the_agent_is_left_out_and_does_not_barge_in() -> None:
 async def test_an_interruption_with_no_echo_is_a_barge_in() -> None:
     heard = HeardCall(EchoGuard())
     fake, speaker = _speaker()
-    heard.hear_agent(_agent())
+    await _says(heard, speaker)
     assert heard.hear_caller(UserTranscript("wait, stop", 2))
     await heard.interrupt(speaker, 1)
     assert fake.interrupted == [1]
 
 
-def test_the_third_echo_asks_the_agent_to_say_it_hears_itself() -> None:
+async def test_the_third_echo_asks_the_agent_to_say_it_hears_itself() -> None:
     heard = HeardCall(EchoGuard())
-    heard.hear_agent(_agent())
+    _, speaker = _speaker()
+    await _says(heard, speaker)
     notices = []
     for _ in range(5):
         heard.hear_caller(UserTranscript(_QUESTION, None))
@@ -113,7 +121,7 @@ async def test_the_caller_is_muted_while_the_agent_speaks_once_a_loop_is_found()
 ):
     heard = HeardCall(EchoGuard())
     _, speaker = _speaker()
-    heard.hear_agent(_agent())
+    await _says(heard, speaker)
     for _ in range(3):
         heard.hear_caller(UserTranscript(_QUESTION, None))
     await heard.play(speaker, Audio(bytes(32_000), 1))
@@ -145,7 +153,7 @@ async def test_a_flush_ends_the_agent_speaking() -> None:
 async def test_a_corrected_reply_is_echoed_by_what_was_played() -> None:
     heard = HeardCall(EchoGuard())
     _, speaker = _speaker()
-    heard.hear_agent(_agent("Based on the search results, it is Python."))
+    await _says(heard, speaker, "Based on the search results, it is Python.")
     await heard.interrupt(speaker, 1)  # the person cut in: the speaker flushed
     heard.hear_correction(
         AgentResponseCorrection(
@@ -219,9 +227,31 @@ async def test_a_correction_after_an_absorbed_interruption_keeps_the_played_text
     heard = HeardCall(EchoGuard())
     fake, speaker = _speaker()
     text = "Based on the search results, it is Python."
-    heard.hear_agent(_agent(text))
+    await _says(heard, speaker, text)
     assert not heard.hear_caller(UserTranscript("Based on the search", 2))
     await heard.interrupt(speaker, 1)  # absorbed: nothing flushed
     heard.hear_correction(AgentResponseCorrection(text, "Based on the...", 1, "r1"))
     assert fake.interrupted == []
     assert not heard.hear_caller(UserTranscript("Based on the search results it is", 3))
+
+
+async def test_an_unflushed_reply_keeps_its_whole_text_in_the_report() -> None:
+    """The queued reply finished playing, so the status keeps every word heard."""
+    heard = HeardCall(EchoGuard())
+    _, speaker = _speaker()
+    text = "Based on the search results, it is Python."
+    await _says(heard, speaker, text)
+    assert not heard.hear_caller(UserTranscript("Based on the search", 2))
+    await heard.interrupt(speaker, 1)  # absorbed: nothing flushed
+    heard.hear_correction(AgentResponseCorrection(text, "Based on the...", 1, "r1"))
+    assert heard.turns()[0] == {"role": "agent", "text": text}
+
+
+async def test_a_flushed_reply_is_reported_as_the_person_heard_it() -> None:
+    heard = HeardCall(EchoGuard())
+    _, speaker = _speaker()
+    text = "Based on the search results, it is Python."
+    await _says(heard, speaker, text)
+    await heard.interrupt(speaker, 1)
+    heard.hear_correction(AgentResponseCorrection(text, "Based on the...", 1, "r1"))
+    assert heard.turns()[0] == {"role": "agent", "text": "Based on the..."}
