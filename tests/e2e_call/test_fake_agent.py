@@ -17,6 +17,8 @@ from .steps import (
     ExpectAudioChunks,
     ExpectPong,
     HangUp,
+    MarkAudioChunks,
+    PauseFor,
     SendAgentResponse,
     SendAudio,
     SendInterruption,
@@ -289,6 +291,25 @@ async def test_a_completed_script_is_not_cut_short() -> None:
         await socket.send(chunk)
         await socket.wait_closed()
     assert agent.cut_short is None
+
+
+async def test_marks_record_the_audio_chunks_received_at_each_point() -> None:
+    steps: tuple[Step, ...] = (
+        ExpectAudioChunks(1),
+        MarkAudioChunks("first"),
+        PauseFor(0.2),
+        MarkAudioChunks("later"),
+        HangUp(),
+    )
+    chunk = json.dumps({"user_audio_chunk": base64.b64encode(b"\x00\x01").decode()})
+    async with asyncio.timeout(3), FakeConvAIAgent(steps) as agent:
+        socket = await _open(agent)
+        await _recv(socket)
+        await socket.send(chunk)
+        await asyncio.sleep(0.05)
+        await socket.send(chunk)
+        await socket.wait_closed()
+    assert agent.marks == {"first": 1, "later": 2}
 
 
 async def test_a_first_message_that_is_not_the_initiation_is_a_fault() -> None:

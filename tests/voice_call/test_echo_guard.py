@@ -48,6 +48,18 @@ def test_the_callers_own_words_are_not_an_echo(heard: str) -> None:
     assert not guard.is_echo(heard)
 
 
+def test_a_correction_of_the_agent_is_not_an_echo_of_it() -> None:
+    guard, _ = _guard()
+    guard.note_agent_text("Don't start the deployment now")
+    assert not guard.is_echo("Start the deployment now")
+
+
+def test_a_transcript_longer_than_the_utterance_is_not_an_echo() -> None:
+    guard, _ = _guard()
+    guard.note_agent_text("Start the deployment now")
+    assert not guard.is_echo("Start the deployment now and then page the team")
+
+
 def test_a_short_answer_that_starts_the_utterance_is_not_an_echo() -> None:
     guard, _ = _guard()
     guard.note_agent_text("Yes, I can start a worker for that.")
@@ -73,11 +85,31 @@ def test_an_echo_that_arrives_after_the_utterance_just_finished_is_dropped() -> 
     assert guard.is_echo(_QUESTION)
 
 
-def test_an_old_utterance_is_not_echoed_by_the_callers_words() -> None:
+def test_each_utterance_expires_on_its_own() -> None:
     guard, clock = _guard()
+    guard.note_agent_text("Shall I start the migration now.")
+    clock.now += 3.9
+    guard.note_agent_text("Which repository did you mean exactly.")
+    clock.now += 1.0  # the first is 4.9 s old, the second 1.0 s
+    assert not guard.is_echo("Shall I start the migration now.")
+    assert guard.is_echo("Which repository did you mean exactly.")
+
+
+def test_a_cut_reply_is_remembered_as_what_was_played() -> None:
+    guard, _ = _guard()
+    guard.note_agent_text("Based on the search results, it is Python.")
+    guard.note_correction(
+        "Based on the search results, it is Python.", "Based on the..."
+    )
+    assert not guard.is_echo("the search results it is Python")
+    assert guard.is_echo("Based on the search")
+
+
+def test_a_cut_reply_with_nothing_played_is_forgotten() -> None:
+    guard, _ = _guard()
     guard.note_agent_text(_QUESTION)
-    clock.now += 60.0
-    assert not guard.is_echo(_QUESTION)
+    guard.note_correction(_QUESTION, "")
+    assert not guard.is_echo("Which worker would you like")
 
 
 def test_a_dropped_echo_absorbs_exactly_one_interruption() -> None:
@@ -88,6 +120,22 @@ def test_a_dropped_echo_absorbs_exactly_one_interruption() -> None:
     assert not guard.absorbs_interruption()
 
 
+def test_a_dropped_echo_absorbs_an_interruption_only_for_a_moment() -> None:
+    guard, clock = _guard()
+    guard.note_agent_text(_QUESTION)
+    assert guard.is_echo("Which worker would you-")
+    clock.now += 10.0
+    assert not guard.absorbs_interruption()
+
+
+def test_a_dropped_echo_does_not_absorb_the_next_responses_interruption() -> None:
+    guard, _ = _guard()
+    guard.note_agent_text(_QUESTION)
+    assert guard.is_echo("Which worker would you-")
+    guard.note_agent_text("A different reply altogether.")
+    assert not guard.absorbs_interruption()
+
+
 def test_an_interruption_with_no_echo_is_a_barge_in() -> None:
     guard, _ = _guard()
     guard.note_agent_text(_QUESTION)
@@ -95,45 +143,77 @@ def test_an_interruption_with_no_echo_is_a_barge_in() -> None:
     assert not guard.absorbs_interruption()
 
 
-def test_the_notice_comes_once_on_the_third_verbatim_repeat() -> None:
-    guard, _ = _guard()
-    notices = [guard.note_agent_text(_QUESTION) for _ in range(8)]
-    assert notices == [False, False, False, True, False, False, False, False]
-
-
-def test_repeats_ignore_case_and_punctuation() -> None:
-    guard, _ = _guard()
-    texts = [_QUESTION, _QUESTION.upper(), _QUESTION.rstrip("?"), _QUESTION]
-    assert [guard.note_agent_text(text) for text in texts] == [False] * 3 + [True]
-
-
-def test_a_different_utterance_restarts_the_count() -> None:
-    guard, _ = _guard()
-    for _ in range(3):
-        guard.note_agent_text(_QUESTION)
-    guard.note_agent_text("Something else entirely.")
-    assert not guard.note_agent_text(_QUESTION)
-
-
-def test_the_caller_is_heard_until_a_loop_is_found() -> None:
-    guard, _ = _guard()
-    guard.note_audio(_SECOND)
-    assert not guard.is_muted()
-
-
-def test_after_the_notice_the_caller_is_ignored_while_the_agent_speaks() -> None:
+def test_an_interruption_before_the_echo_is_a_barge_in_the_echo_is_still_dropped() -> (
+    None
+):
+    """The provider may send the interruption first; its order cannot be assumed."""
     guard, clock = _guard()
-    for _ in range(4):
+    guard.note_agent_text(_QUESTION)
+    assert not guard.absorbs_interruption()
+    clock.now += 2.0
+    assert guard.is_echo("Which worker would you-")
+
+
+def test_the_notice_is_due_once_on_the_third_echo() -> None:
+    guard, _ = _guard()
+    guard.note_agent_text(_QUESTION)
+    due = []
+    for heard in (
+        "Which worker would you like",
+        "which worker would you like me to",
+        "Which worker would you like me to start?",
+        "Which worker would you-",
+    ):
+        assert guard.is_echo(heard)
+        due.append(guard.take_notice())
+    assert due == [False, False, True, False]
+
+
+def test_a_caller_turn_between_echoes_restarts_the_count() -> None:
+    guard, _ = _guard()
+    guard.note_agent_text(_QUESTION)
+    for _ in range(2):
+        guard.is_echo(_QUESTION)
+    assert not guard.is_echo("no, the other repository please")
+    guard.is_echo(_QUESTION)
+    assert not guard.take_notice()
+
+
+def test_identical_agent_replies_with_no_echo_are_not_a_loop() -> None:
+    guard, _ = _guard()
+    for _ in range(6):
         guard.note_agent_text(_QUESTION)
-    guard.note_audio(_SECOND * 2)
-    assert guard.is_muted()
-    assert guard.absorbs_interruption()
-    clock.now += 3.5  # the audio and its tail are over
+    guard.note_audio(_SECOND)
+    assert not guard.take_notice()
     assert not guard.is_muted()
     assert not guard.absorbs_interruption()
+
+
+def test_the_caller_is_ignored_while_the_agent_speaks_once_a_loop_is_found() -> None:
+    guard, clock = _guard()
+    guard.note_agent_text(_QUESTION)
+    for _ in range(3):
+        guard.is_echo(_QUESTION)
+    assert not guard.is_muted()  # the agent is not speaking
+    guard.note_audio(_SECOND * 2)
+    assert guard.is_muted()
+    clock.now += 3.5  # the audio and its tail are over
+    assert not guard.is_muted()
+
+
+def test_a_cut_ends_the_agent_speaking_so_the_caller_is_heard() -> None:
+    guard, _ = _guard()
+    guard.note_agent_text(_QUESTION)
+    for _ in range(3):
+        guard.is_echo(_QUESTION)
+    guard.note_audio(_SECOND * 5)
+    assert guard.is_muted()
+    guard.cut()
+    assert not guard.is_muted()
 
 
 def test_words_compare_without_case_or_punctuation() -> None:
     assert SpokenWords("Hello, World!") == SpokenWords("hello world")
     assert hash(SpokenWords("Hello, World!")) == hash(SpokenWords("hello world"))
     assert SpokenWords("hello").__eq__("hello") is NotImplemented
+    assert not SpokenWords("...")

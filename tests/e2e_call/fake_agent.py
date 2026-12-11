@@ -15,6 +15,8 @@ from .steps import (
     ExpectAudioChunks,
     ExpectPong,
     HangUp,
+    MarkAudioChunks,
+    PauseFor,
     SendAgentResponse,
     SendAudio,
     SendInterruption,
@@ -66,6 +68,7 @@ class FakeConvAIAgent:
         "_cut_short",
         "_fault",
         "_initiation",
+        "_marks",
         "_pongs",
         "_port",
         "_received",
@@ -81,6 +84,7 @@ class FakeConvAIAgent:
     _tool_results: dict[str, Message]
     _pongs: set[int]
     _audio_chunks: int
+    _marks: dict[str, int]  # User audio chunks received at each MarkAudioChunks.
     _closed: bool
     _fault: BaseException | None  # None until the reader or player fails.
     _cut_short: Step | None  # None unless a client close interrupted a step.
@@ -97,6 +101,7 @@ class FakeConvAIAgent:
         self._tool_results = {}
         self._pongs = set()
         self._audio_chunks = 0
+        self._marks = {}
         self._closed = False
         self._fault = None
         self._cut_short = None
@@ -123,6 +128,10 @@ class FakeConvAIAgent:
     @property
     def audio_chunks(self) -> int:
         return self._audio_chunks
+
+    @property
+    def marks(self) -> dict[str, int]:
+        return self._marks
 
     @property
     def pongs(self) -> frozenset[int]:
@@ -251,6 +260,10 @@ class FakeConvAIAgent:
                 await self._wait_for(step, lambda: self._audio_chunks >= count)
             case WaitForLogLine():
                 await self._wait_for_log(step)
+            case MarkAudioChunks(name):
+                self._marks[name] = self._audio_chunks
+            case PauseFor(seconds):
+                await asyncio.sleep(seconds)
             case HangUp():
                 await socket.close()
                 return True

@@ -325,10 +325,9 @@ class VoiceAgentCall:
             match await conv.receive():
                 case Audio() as audio:
                     self._progress.activity()
-                    self._heard.note_audio(audio.pcm)
-                    await self._speaker.play(audio)
+                    await self._heard.play(self._speaker, audio)
                 case Interruption(event_id=event_id):
-                    await self._interrupted(event_id)
+                    await self._heard.interrupt(self._speaker, event_id)
                 case ClientToolCall() as call:
                     self._speaker.note_tool_call()
                     group.create_task(self._runner.answer(conv, call))
@@ -341,13 +340,6 @@ class VoiceAgentCall:
                 case AgentToolResponse() as ack:
                     self._acknowledged(ack)
 
-    async def _interrupted(self, event_id: int) -> None:
-        """Cut the agent's reply, unless the interruption is the agent's own echo."""
-        if self._heard.is_barge_in():
-            await self._speaker.interrupt(event_id)
-        else:
-            self._trace.record("note", "echo_interruption", {})
-
     async def _hear(
         self,
         conv: Conversation,
@@ -355,12 +347,15 @@ class VoiceAgentCall:
     ) -> None:
         """Keep a turn of the exchange; an echo of the agent is not the caller's."""
         if not isinstance(turn, UserTranscript):
-            if self._heard.hear_agent(turn):
-                await conv.send_text(_HEARS_ITSELF)
+            self._heard.hear_agent(turn)
         elif self._heard.hear_caller(turn):
             self._progress.activity()
         else:
             self._trace.record("note", "echo_transcript", {})
+        if self._heard.take_notice():
+            # A closed peer is the listener's to find, like the other writers'.
+            async with self._until_closed("echo_notice"):
+                await conv.send_text(_HEARS_ITSELF)
 
     def _acknowledged(self, ack: AgentToolResponse) -> None:
         """Note end_call, the agent's hang-up."""

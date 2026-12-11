@@ -62,10 +62,14 @@ class AgentSpeaker:
         """Return what degraded the output without failing the call."""
         return tuple(self._notes)
 
-    async def play(self, audio: Audio) -> None:
-        """Queue one chunk, opening a sink for a new response."""
+    async def play(self, audio: Audio) -> bool:
+        """Queue one chunk, opening a sink for a new response.
+
+        Returns whether the chunk was accepted: audio of a response the person
+        cut is dropped, and nothing of it will play.
+        """
         if audio.event_id <= self._cut:
-            return
+            return False
         if self._sink is None:
             if not self._owns:
                 await self._held.enter_async_context(self._playback.mutex)
@@ -74,6 +78,7 @@ class AgentSpeaker:
                 self._playback.stream_pcm(locked=True)
             )
         self._sink.feed(audio.pcm, starts_utterance=self._breaks.begins(audio.event_id))
+        return True
 
     def note_tool_call(self) -> None:
         """Note a tool call: the agent paused, so its next audio is new."""

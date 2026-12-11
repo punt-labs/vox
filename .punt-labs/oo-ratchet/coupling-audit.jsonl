@@ -1221,3 +1221,5 @@
 {"ts":"2026-12-10T15:18:09Z","commit":"632a3a3e","source":null,"files_scored":714,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-10T15:37:53Z","commit":"89db17d7","source":null,"files_scored":714,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-10T15:39:45Z","commit":"89db17d7","source":null,"files_scored":714,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-11T12:34:41Z","commit":"86b75f2f","source":null,"files_scored":714,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/voxd/voice_call/call.py":{"max_lcom":[0.468,0.467],"avg_lcom":[0.468,0.467]}}}
+{"ts":"2026-12-11T12:36:45Z","commit":"86b75f2f","source":null,"files_scored":714,"files_improved":0,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{}}

@@ -9,6 +9,8 @@ import pytest
 
 from .steps import (
     HangUp,
+    MarkAudioChunks,
+    PauseFor,
     SendAgentResponse,
     SendAudio,
     SendInterruption,
@@ -58,7 +60,7 @@ def _echo_steps(log: Path) -> tuple[Step, ...]:
 
 
 def _loop_steps(log: Path) -> tuple[Step, ...]:
-    """Eight echoes of one utterance; the daemon speaks up after the third repeat."""
+    """Eight echoes of one utterance; the daemon speaks up after the third."""
     echo: tuple[Step, ...] = (
         SendAgentResponse(_QUESTION, 1),
         SendUserTranscript(_QUESTION),
@@ -67,9 +69,12 @@ def _loop_steps(log: Path) -> tuple[Step, ...]:
     return (
         SendAudio(_AGENT_PCM, 1),
         WaitForLogLine(log, _PLAYBACK_STARTED),
-        *echo * 4,
+        *echo * 3,
         WaitForLogLine(log, _HEARS_ITSELF),
-        *echo * 4,
+        MarkAudioChunks("noticed"),
+        PauseFor(1.0),  # the agent is still speaking: the mic is not forwarded
+        MarkAudioChunks("muted"),
+        *echo * 5,
         HangUp(),
     )
 
@@ -106,3 +111,7 @@ def test_eight_echoes_of_one_utterance_break_the_loop_after_the_third(
     assert _user_turns(run.status) == [], run.status
     assert len(_user_messages(agent.received)) == 1, agent.received
     assert _daemon_log(voxd_env).count(_HEARS_ITSELF) == 1
+    # A second of silence is 50 chunks; none, bar one already in flight, reach
+    # the agent while it speaks over the open microphone.
+    muted = agent.marks["muted"] - agent.marks["noticed"]
+    assert muted <= 1, agent.marks

@@ -22,6 +22,7 @@ from punt_vox.voxd.voice_agent.events import (
     AgentToolResponse,
     Audio,
     ClientToolCall,
+    Interruption,
     Metadata,
     Ping,
     UserTranscript,
@@ -995,3 +996,73 @@ async def test_the_handoff_of_a_call_that_has_not_ended_cannot_be_sealed() -> No
     call = _call(_Peer([]))
     with pytest.raises(ValueError, match="the call has not ended"):
         call.seal_handoff()
+
+
+_QUESTION = "Which worker would you like me to start on that?"
+
+
+class _EchoPeer(_Peer):
+    """A peer that records what it is sent as text, or has already closed."""
+
+    def __init__(self, events: list[object], *, closed: bool = False) -> None:
+        super().__init__(events)
+        self.texts: list[str] = []
+        self._closed = closed
+
+    async def send_text(self, text: str) -> None:
+        if self._closed:
+            raise EOFError
+        self.texts.append(text)
+
+
+async def test_audio_of_a_cut_reply_is_not_the_agent_speaking() -> None:
+    """The mute deadline moves only for audio the speaker accepted.
+
+    The reply was cut by a barge-in; its late audio is dropped, so a loop found
+    afterwards must not leave the caller muted over audio that never plays.
+    """
+    peer = _EchoPeer(
+        [
+            AgentResponse(_QUESTION, 7, "r7"),
+            Interruption(7),
+            *[UserTranscript(_QUESTION, None)] * 3,
+            Audio(bytes(32_000), 7),
+        ]
+    )
+    call = _call(peer)
+    await call.run(_dial)
+    assert len(peer.texts) == 1
+    assert not call._heard.is_muted()
+
+
+async def test_a_flush_ends_the_agent_speaking() -> None:
+    """A barge-in flushes the queued audio, so the agent is silent from then on."""
+    peer = _EchoPeer(
+        [
+            AgentResponse(_QUESTION, 7, "r7"),
+            Audio(bytes(32_000), 7),
+            Interruption(7),
+            *[UserTranscript(_QUESTION, None)] * 3,
+        ]
+    )
+    call = _call(peer)
+    await call.run(_dial)
+    assert len(peer.texts) == 1
+    assert not call._heard.is_muted()
+
+
+async def test_a_refused_echo_notice_keeps_the_agents_hangup() -> None:
+    """The agent's end_call is already queued behind the echoes; it still counts."""
+    peer = _EchoPeer(
+        [
+            AgentResponse(_QUESTION, 1, "r1"),
+            *[UserTranscript(_QUESTION, None)] * 3,
+            _END_CALL,
+        ],
+        closed=True,
+    )
+    call = _call(peer)
+    await call.run(_dial)
+    status = call.status()
+    assert status["state"] == "ended"
+    assert status["ended_by"] == "agent"
