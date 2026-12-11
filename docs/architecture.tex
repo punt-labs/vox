@@ -892,7 +892,7 @@ Pending dir    & \texttt{\~{}/.punt-labs/vox/pending/} \\
 
 {\emergencystretch=3em\relax
 \texttt{enqueue(path)} copies the audio file to the pending
-directory (preventing deletion races with ephemeral cleanup), then
+directory (so the source file may be deleted while it waits), then
 spawns a fully detached subprocess that acquires the lock, plays,
 and deletes the pending copy.  The parent returns immediately.\par}
 
@@ -954,12 +954,13 @@ regeneration).  Music deliberately sidesteps the speech playback queue:
 \subsection{Ephemeral Mode}
 
 The \field{ephemeral} flag on \tool{unmute} is accepted and ignored:
-\texttt{voxd} manages its own playback files.  The flag stays on the tool surface so callers that pass it
-are not rejected.
+\texttt{voxd} manages its own playback files.  The flag stays on the
+tool surface so callers that pass it are not rejected.
 
-Persistent output (via \tool{record})
-goes to \texttt{\~{}/Music/vox/} (overridable via
-\texttt{VOX\_OUTPUT\_DIR}) or a user-specified directory.  Generated
+Saved output goes through \tool{rec} (the CLI's \texttt{vox rec}):
+\texttt{voxd} writes each recording to
+\texttt{\~{}/.punt-labs/vox/recordings} and \texttt{vox rec get}
+copies one out.  Generated
 music Programs live under \texttt{\~{}/Music/vox/<name>/} --- one
 directory per named Program (\S\ref{sec:music}).
 
@@ -993,7 +994,7 @@ ffmpeg is available.
 \endhead
 \texttt{vox unmute [TEXT]} & Synthesize and play.
   \texttt{-{}-from FILE} for batch input (JSON array).
-  Audio is played, not saved. \\
+  Audio is played; \texttt{voxd} may keep the MP3 in its synthesis cache. \\
 \texttt{vox record [TEXT]} & Synthesize and save.
   \texttt{-{}-output PATH} or \texttt{-{}-output-dir DIR}.
   No playback. \\
@@ -1178,14 +1179,10 @@ unbounded if other audio is playing).
 
 \subsection{Caching}
 
-There is no intentional audio caching.  Deterministic filenames
-(MD5 hash of text) mean that repeated calls for the same text
-produce the same output path.  The MCP server's
-\texttt{\_synthesize\_segments()} skips synthesis when the output
-file already exists, which provides incidental caching for
-non-ephemeral calls.  In ephemeral mode,
-\texttt{clean\_ephemeral()} deletes prior MP3 files before each
-call, so the skip rarely triggers.
+\texttt{voxd} keeps a content-addressed MP3 cache
+(\texttt{cache.py}) keyed by text, voice, provider and audio settings;
+\texttt{SynthesisPipeline.synthesize\_to\_file} reads and fills it.
+Per-call credential overrides bypass it.
 
 Voice lists are cached globally per provider (populated on first
 call, never refreshed within a process).  Config path resolution
@@ -1441,15 +1438,11 @@ complete.  ElevenLabs returns a streaming response, but Vox
 buffers it entirely.  True streaming playback (play the first
 chunk while subsequent chunks synthesize) is not implemented.
 
-\subsection{No Intentional Audio Caching}
+\subsection{Cache Has No TTL}
 
-The MCP server skips synthesis when the output file already exists
-at the deterministic path, but ephemeral cleanup deletes prior
-files before most calls.  There is no cache layer, no TTL, and
-no cache invalidation.  For non-ephemeral use patterns with
-repetitive text, the file-exists check provides incidental
-reuse.  For ephemeral calls (the common path), every synthesis
-hits the provider API.
+The synthesis cache (\texttt{cache.py}) never expires entries and has
+no invalidation.  A changed voice, provider or audio setting yields a
+new key, so stale entries are unreachable but stay on disk.
 
 \subsection{No Provider Failover}
 

@@ -57,6 +57,11 @@ def test_store_chmod_is_accepted_by_bsd_chmod(tmp_path: Path) -> None:
     bin_dir.mkdir()
     home = tmp_path / "home"
     home.mkdir()
+    # The script's umask 077 would make a fresh store 0700 anyway; an existing
+    # looser store is the only way to see the chmod call do anything.
+    store = home / ".punt-labs" / "ethos" / "runtimes"
+    store.mkdir(parents=True)
+    store.chmod(0o755)
     log = tmp_path / "log"
     _stub(bin_dir / "chmod", _BSD_CHMOD)
     _stub(bin_dir / "curl", _CURL)
@@ -76,3 +81,4 @@ def test_store_chmod_is_accepted_by_bsd_chmod(tmp_path: Path) -> None:
     assert "chmod:" not in proc.stderr, proc.stderr
     assert log.exists(), proc.stderr
     assert log.read_text(encoding="utf-8") == "reached-curl\n"
+    assert store.stat().st_mode & 0o777 == 0o700

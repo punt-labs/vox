@@ -115,7 +115,7 @@ def enqueue(path: Path) -> None:
     """Spawn detached subprocess that plays audio. Non-blocking.
 
     Copies the file to ``~/.punt-labs/vox/pending/`` first so the original
-    can be safely deleted (e.g., by ephemeral cleanup) before the
+    can be safely deleted (for example by its producer) before the
     subprocess acquires the flock and opens the file.
     """
     _PENDING_DIR.mkdir(parents=True, exist_ok=True)
