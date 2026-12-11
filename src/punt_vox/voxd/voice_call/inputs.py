@@ -71,6 +71,8 @@ class ScriptInput:
             raise ValueError("a script turn holds at most one minute of PCM")
         return ScriptTurn(file.read_bytes(), float(pause))
 
+    is_microphone = False  # a script's audio comes from files, not a room
+
     @staticmethod
     def open() -> None:
         """Open nothing: a script's turns were read at construction."""

@@ -60,6 +60,8 @@ class MicInput:
             )
         return cls(source, echo_control)
 
+    is_microphone = True  # the microphone hears whatever the speaker plays
+
     def open(self) -> None:
         """Query the device and start capturing; the device is now held.
 

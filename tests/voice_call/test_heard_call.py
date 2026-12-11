@@ -12,6 +12,7 @@ from punt_vox.voxd.voice_agent.events import (
     Audio,
     UserTranscript,
 )
+from punt_vox.voxd.voice_call.echo_guard import EchoGuard
 from punt_vox.voxd.voice_call.heard_call import HeardCall
 
 if TYPE_CHECKING:
@@ -60,14 +61,14 @@ def _agent(text: str = _QUESTION) -> AgentResponse:
 
 
 def test_a_caller_turn_is_kept_when_it_is_not_the_agents_voice() -> None:
-    heard = HeardCall()
+    heard = HeardCall(EchoGuard())
     heard.hear_agent(_agent())
     assert heard.hear_caller(UserTranscript("start a worker on the docs", 2))
     assert heard.turns()[-1] == {"role": "user", "text": "start a worker on the docs"}
 
 
 async def test_an_echo_of_the_agent_is_left_out_and_does_not_barge_in() -> None:
-    heard = HeardCall()
+    heard = HeardCall(EchoGuard())
     fake, speaker = _speaker()
     heard.hear_agent(_agent())
     assert not heard.hear_caller(UserTranscript("Which worker would you-", 2))
@@ -77,7 +78,7 @@ async def test_an_echo_of_the_agent_is_left_out_and_does_not_barge_in() -> None:
 
 
 async def test_an_interruption_with_no_echo_is_a_barge_in() -> None:
-    heard = HeardCall()
+    heard = HeardCall(EchoGuard())
     fake, speaker = _speaker()
     heard.hear_agent(_agent())
     assert heard.hear_caller(UserTranscript("wait, stop", 2))
@@ -86,7 +87,7 @@ async def test_an_interruption_with_no_echo_is_a_barge_in() -> None:
 
 
 def test_the_third_echo_asks_the_agent_to_say_it_hears_itself() -> None:
-    heard = HeardCall()
+    heard = HeardCall(EchoGuard())
     heard.hear_agent(_agent())
     notices = []
     for _ in range(5):
@@ -96,7 +97,7 @@ def test_the_third_echo_asks_the_agent_to_say_it_hears_itself() -> None:
 
 
 async def test_repeated_replies_with_no_echo_never_mute_or_notify() -> None:
-    heard = HeardCall()
+    heard = HeardCall(EchoGuard())
     fake, speaker = _speaker()
     for _ in range(4):
         heard.hear_agent(_agent())
@@ -110,7 +111,7 @@ async def test_repeated_replies_with_no_echo_never_mute_or_notify() -> None:
 async def test_the_caller_is_muted_while_the_agent_speaks_once_a_loop_is_found() -> (
     None
 ):
-    heard = HeardCall()
+    heard = HeardCall(EchoGuard())
     _, speaker = _speaker()
     heard.hear_agent(_agent())
     for _ in range(3):
@@ -120,7 +121,7 @@ async def test_the_caller_is_muted_while_the_agent_speaks_once_a_loop_is_found()
 
 
 async def test_audio_the_speaker_drops_is_not_the_agent_speaking() -> None:
-    heard = HeardCall()
+    heard = HeardCall(EchoGuard())
     _, speaker = _speaker()
     await speaker.interrupt(1)
     heard.hear_agent(_agent())
@@ -131,7 +132,7 @@ async def test_audio_the_speaker_drops_is_not_the_agent_speaking() -> None:
 
 
 async def test_a_flush_ends_the_agent_speaking() -> None:
-    heard = HeardCall()
+    heard = HeardCall(EchoGuard())
     _, speaker = _speaker()
     await heard.play(speaker, Audio(bytes(32_000), 1))
     await heard.interrupt(speaker, 1)
@@ -141,10 +142,12 @@ async def test_a_flush_ends_the_agent_speaking() -> None:
     assert not heard.is_muted()
 
 
-def test_a_corrected_reply_is_echoed_by_what_was_played_not_what_was_planned() -> None:
-    heard = HeardCall()
+async def test_a_corrected_reply_is_echoed_by_what_was_played() -> None:
+    heard = HeardCall(EchoGuard())
+    _, speaker = _speaker()
     heard.hear_agent(_agent("Based on the search results, it is Python."))
-    heard.hear_agent(
+    await heard.interrupt(speaker, 1)  # the person cut in: the speaker flushed
+    heard.hear_correction(
         AgentResponseCorrection(
             "Based on the search results, it is Python.",
             "Based on the...",
@@ -168,7 +171,7 @@ async def test_the_open_speaker_trace_is_dropped_as_echo_and_the_loop_is_found()
     interruption is a barge-in unless an echo transcript was just dropped.
     """
     clock = _Clock()
-    heard = HeardCall(clock)
+    heard = HeardCall(EchoGuard(clock))
     fake, speaker = _speaker()
     kept: list[str] = []
     dropped: list[str] = []
@@ -181,7 +184,7 @@ async def test_the_open_speaker_trace_is_dropped_as_echo_and_the_loop_is_found()
         if kind == "agent_response":
             heard.hear_agent(AgentResponse(str(event["text"]), None, None))
         elif kind == "agent_response_correction":
-            heard.hear_agent(
+            heard.hear_correction(
                 AgentResponseCorrection(
                     str(event["original_agent_response"]),
                     str(event["corrected_agent_response"]),
@@ -207,3 +210,18 @@ async def test_the_open_speaker_trace_is_dropped_as_echo_and_the_loop_is_found()
     assert any(text.startswith("Huh? Yeah, I'm still here") for text in kept)
     assert notices == 1
     assert barge_ins > 0
+
+
+async def test_a_correction_after_an_absorbed_interruption_keeps_the_played_text() -> (
+    None
+):
+    """The speaker was not flushed, so the whole reply still plays and echoes."""
+    heard = HeardCall(EchoGuard())
+    fake, speaker = _speaker()
+    text = "Based on the search results, it is Python."
+    heard.hear_agent(_agent(text))
+    assert not heard.hear_caller(UserTranscript("Based on the search", 2))
+    await heard.interrupt(speaker, 1)  # absorbed: nothing flushed
+    heard.hear_correction(AgentResponseCorrection(text, "Based on the...", 1, "r1"))
+    assert fake.interrupted == []
+    assert not heard.hear_caller(UserTranscript("Based on the search results it is", 3))

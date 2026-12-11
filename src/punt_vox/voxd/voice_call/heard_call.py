@@ -5,18 +5,21 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.voxd.voice_agent.events import AgentResponse
 from punt_vox.voxd.voice_call.echo_guard import EchoGuard
+from punt_vox.voxd.voice_call.echo_watch import NoEchoWatch
 from punt_vox.voxd.voice_call.transcript import CallTranscript
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.voxd.voice_agent.events import (
+        AgentResponse,
         AgentResponseCorrection,
         Audio,
         UserTranscript,
     )
+    from punt_vox.voxd.voice_call.contracts import CallInput
+    from punt_vox.voxd.voice_call.echo_watch import EchoWatch
     from punt_vox.voxd.voice_call.speaker import AgentSpeaker
     from punt_vox.voxd.voice_call.transcript import Turn
 
@@ -32,19 +35,32 @@ class HeardCall:
     interruption it provokes cuts nothing.
     """
 
-    __slots__ = ("_echo", "_transcript")
+    __slots__ = ("_echo", "_is_flushed", "_transcript")
     _transcript: CallTranscript
-    _echo: EchoGuard
+    _echo: EchoWatch
+    _is_flushed: bool  # Whether the speaker discarded the current reply's audio.
 
-    def __new__(cls, clock: Callable[[], float] = time.monotonic) -> Self:
-        """Start a call that has heard nothing; *clock* reads seconds."""
+    def __new__(cls, echo: EchoWatch) -> Self:
+        """Start a call that has heard nothing, watched for echo by *echo*."""
         self = super().__new__(cls)
-        self._transcript, self._echo = CallTranscript(), EchoGuard(clock)
+        self._transcript, self._echo, self._is_flushed = CallTranscript(), echo, False
         return self
+
+    @classmethod
+    def for_input(
+        cls, audio: CallInput, clock: Callable[[], float] = time.monotonic
+    ) -> Self:
+        """Watch for echo only when *audio* is a microphone the speaker can reach."""
+        return cls(EchoGuard(clock) if audio.is_microphone else NoEchoWatch())
 
     def turns(self) -> list[Turn]:
         """Return every turn of the exchange, oldest first."""
         return self._transcript.turns()
+
+    @property
+    def echoed_text(self) -> str:
+        """Return the words of the agent utterance the last echo matched."""
+        return self._echo.echoed_text
 
     async def play(self, speaker: AgentSpeaker, audio: Audio) -> None:
         """Play a chunk of the agent's voice; only audio that plays is speaking."""
@@ -57,6 +73,7 @@ class HeardCall:
             return
         await speaker.interrupt(event_id)
         self._echo.cut()
+        self._is_flushed = True
 
     def is_muted(self) -> bool:
         """Return whether the caller's audio is ignored now."""
@@ -69,13 +86,24 @@ class HeardCall:
         self._transcript.record(turn)
         return True
 
-    def hear_agent(self, turn: AgentResponse | AgentResponseCorrection) -> None:
-        """Record the agent's turn; a cut reply's unplayed text is forgotten."""
+    def hear_agent(self, turn: AgentResponse) -> None:
+        """Record what the agent said; it is what an echo is matched against."""
         self._transcript.record(turn)
-        if isinstance(turn, AgentResponse):
-            self._echo.note_agent_text(turn.text)
-        else:
-            self._echo.note_correction(turn.original_text, turn.corrected_text)
+        self._echo.note_agent_text(turn.text, turn.response_id)
+        self._is_flushed = False
+
+    def hear_correction(self, turn: AgentResponseCorrection) -> None:
+        """Record a cut reply; a reply the speaker flushed forgets its tail.
+
+        The provider corrects a reply to what it spoke before the cut, but
+        audio the speaker still holds plays out whole, so the correction is
+        applied only once the speaker has flushed.
+        """
+        self._transcript.record(turn)
+        if self._is_flushed:
+            self._echo.note_correction(
+                turn.response_id, turn.original_text, turn.corrected_text
+            )
 
     def take_notice(self) -> bool:
         """Return True once, when an echo loop was found and the agent must say so."""

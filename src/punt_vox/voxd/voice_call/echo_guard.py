@@ -3,92 +3,92 @@
 from __future__ import annotations
 
 import logging
-import re
 import time
 from collections import deque
-from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.voxd.conversation_mode.audio_chunk import SAMPLE_RATE_HZ
+from punt_vox.voxd.voice_call.spoken_words import SpokenWords, Utterance
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-__all__ = ["EchoGuard", "SpokenWords"]
+__all__ = ["EchoGuard"]
 
 logger = logging.getLogger(__name__)
 
-_WORD: Final = re.compile(r"[\w']+")
-_MIN_PREFIX_WORDS: Final = 3  # Fewer words could be a real "yes, do that".
-_ALIGNED: Final = 0.75  # Share of heard words that must be the agent's, in place.
-_CUT_SLACK: Final = 2  # Words heard past a cut reply's recorded text.
 _WINDOW_S: Final = 4.0  # Transcription lags the audio it heard by this much.
 _PENDING_S: Final = 2.0  # An echo's interruption follows it within this time.
 _TAIL_S: Final = 1.0  # The room keeps ringing after the agent's last sample.
 _REMEMBERED: Final = 4  # Utterances an echo can still belong to.
 _ECHOES_BEFORE_NOTICE: Final = 3
 _BYTES_PER_SECOND: Final = SAMPLE_RATE_HZ * 2  # S16LE mono
+_NEVER: Final = float("-inf")
 
 
 @final
-class SpokenWords:
-    """The words of an utterance, without case or punctuation."""
+class _Playback:
+    """When the audio the speaker accepted so far finishes playing."""
 
-    __slots__ = ("_words",)
-    _words: tuple[str, ...]
+    __slots__ = ("_until",)
+    _until: float
 
-    def __new__(cls, text: str) -> Self:
-        """Split *text* into lower-cased words."""
+    def __new__(cls) -> Self:
+        """Start with nothing playing."""
         self = super().__new__(cls)
-        self._words = tuple(_WORD.findall(text.casefold()))
+        self._until = _NEVER
         return self
 
-    def __eq__(self, other: object) -> bool:
-        """Compare by words, so punctuation and case never tell repeats apart."""
-        if not isinstance(other, SpokenWords):
-            return NotImplemented
-        return self._words == other._words
+    @property
+    def until(self) -> float:
+        """Return when the accepted audio ends, or a time long past."""
+        return self._until
 
-    def __hash__(self) -> int:
-        """Hash by the words, with the class so no other type collides."""
-        return hash((SpokenWords, self._words))
+    def extend(self, now: float, pcm: bytes) -> None:
+        """Add one accepted chunk, which plays after what is already queued."""
+        self._until = max(self._until, now) + len(pcm) / _BYTES_PER_SECOND
 
-    def __bool__(self) -> bool:
-        """Return whether any word was spoken."""
-        return bool(self._words)
-
-    def echoes(self, said: SpokenWords, slack: int = 0) -> bool:
-        """Return whether these words are the start of *said*, or near it.
-
-        The microphone hears an utterance from its first word, and the person
-        cuts in on it, so the transcript is the agent's words cut short. Words
-        are compared in place: one the recognizer got wrong is a near-match,
-        but a transcript that starts elsewhere ("Start it" against "Don't
-        start it") is a correction. Heard words past the end of *said* are an
-        echo only up to *slack*, for a reply whose recorded text was cut short.
-        A transcript too short to tell from a caller's answer must match whole.
-        """
-        heard = len(self._words)
-        if not heard or heard > len(said._words) + slack:
-            return False
-        if heard < _MIN_PREFIX_WORDS:
-            return self == said
-        same = sum(a == b for a, b in zip(self._words, said._words, strict=False))
-        return same / heard >= _ALIGNED
+    def cut(self) -> None:
+        """Forget the queued audio: it was flushed."""
+        self._until = _NEVER
 
 
-@dataclass(frozen=True, slots=True)
-class _Utterance:
-    """One agent utterance an echo can still belong to."""
+@final
+class _Loop:
+    """Echoes counted since the caller last spoke; the third is a loop."""
 
-    words: SpokenWords
-    until: float  # The clock time after which nothing is taken for its echo.
-    is_cut: bool = False  # Its text is what was said before the person cut in.
+    __slots__ = ("_count", "_is_due", "_is_found")
+    _count: int
+    _is_found: bool  # A loop was found; once per call.
+    _is_due: bool  # A loop was found and the agent was not told yet.
 
-    def is_echoed_by(self, heard: SpokenWords, now: float) -> bool:
-        """Return whether *heard* is this utterance coming back at *now*."""
-        slack = _CUT_SLACK if self.is_cut else 0
-        return now <= self.until and heard.echoes(self.words, slack)
+    def __new__(cls) -> Self:
+        """Start with no echoes counted."""
+        self = super().__new__(cls)
+        self._count, self._is_found, self._is_due = 0, False, False
+        return self
+
+    @property
+    def is_found(self) -> bool:
+        """Return whether a loop was found on this call."""
+        return self._is_found
+
+    def reset(self) -> None:
+        """Note that the caller spoke: the echoes so far were not a loop."""
+        self._count = 0
+
+    def count(self) -> None:
+        """Count a dropped echo; the third in a row is a loop, found once."""
+        self._count += 1
+        if self._count < _ECHOES_BEFORE_NOTICE or self._is_found:
+            return
+        self._is_found = self._is_due = True
+        logger.info("Call echo loop: the agent heard itself %d times", self._count)
+
+    def take_notice(self) -> bool:
+        """Return True once after a loop was found."""
+        due, self._is_due = self._is_due, False
+        return due
 
 
 @final
@@ -113,19 +113,17 @@ class EchoGuard:
 
     __slots__ = (
         "_clock",
-        "_echoes",
-        "_is_notice_due",
-        "_is_noticed",
+        "_echoed",
+        "_loop",
         "_pending_until",
+        "_playback",
         "_said",
-        "_speaking_until",
     )
     _clock: Callable[[], float]
-    _said: deque[_Utterance]
-    _speaking_until: float  # When the audio accepted so far finishes playing.
-    _echoes: int  # Echo transcripts since the caller last spoke.
-    _is_noticed: bool  # Whether a loop was found, once per call.
-    _is_notice_due: bool  # A loop was found and the agent was not told yet.
+    _playback: _Playback
+    _said: deque[Utterance]
+    _echoed: str  # The words of the utterance the last echo matched.
+    _loop: _Loop
     _pending_until: float  # Until when the last dropped echo absorbs an interruption.
 
     def __new__(
@@ -135,44 +133,54 @@ class EchoGuard:
         """Start a guard that has heard nobody; *clock* reads seconds."""
         self = super().__new__(cls)
         self._clock = clock
+        self._playback = _Playback()
         self._said = deque(maxlen=_REMEMBERED)
-        self._speaking_until = self._pending_until = float("-inf")
-        self._echoes, self._is_noticed, self._is_notice_due = 0, False, False
+        self._pending_until = _NEVER
+        self._echoed = ""
+        self._loop = _Loop()
         return self
 
-    def note_agent_text(self, text: str) -> None:
-        """Remember what the agent said; a new response ends the last one's echo."""
-        self._said.append(_Utterance(SpokenWords(text), self._clock() + _WINDOW_S))
-        self._pending_until = float("-inf")
+    @property
+    def echoed_text(self) -> str:
+        """Return the words of the utterance the last echo matched."""
+        return self._echoed
 
-    def note_correction(self, original: str, corrected: str) -> None:
-        """Forget the part of a reply that was never played, keeping what was."""
+    def note_agent_text(self, text: str, response_id: str | None) -> None:
+        """Remember what the agent said; a new response ends the last one's echo.
+
+        Audio that arrived before its text has already been credited to the
+        playback, so the utterance is remembered until that audio has played.
+        """
+        until = max(self._clock(), self._playback.until) + _WINDOW_S
+        self._said.append(Utterance(SpokenWords(text), until, response_id))
+        self._pending_until = _NEVER
+
+    def note_correction(self, response_id: str, original: str, corrected: str) -> None:
+        """Keep of the reply the correction names only what was played.
+
+        A reply the provider named is found by its id; one it did not name is
+        found by its words. A reply with nothing played is forgotten.
+        """
         said = SpokenWords(original)
         for index in range(len(self._said) - 1, -1, -1):
-            if self._said[index].words == said:
+            if self._names(self._said[index], response_id, said):
                 kept = SpokenWords(corrected)
                 if kept:
-                    self._said[index] = replace(
-                        self._said[index], words=kept, is_cut=True
-                    )
+                    self._said[index] = self._said[index].cut_to(kept)
                 else:
                     del self._said[index]
                 return
 
     def note_audio(self, pcm: bytes) -> None:
         """Extend the time the agent is speaking by one accepted chunk of audio."""
-        now = self._clock()
-        self._speaking_until = max(self._speaking_until, now) + (
-            len(pcm) / _BYTES_PER_SECOND
-        )
+        self._playback.extend(self._clock(), pcm)
         if self._said:  # The audio belongs to the newest utterance.
-            newest = self._said[-1]
-            until = max(newest.until, self._speaking_until + _WINDOW_S)
-            self._said[-1] = replace(newest, until=until)
+            until = self._playback.until + _WINDOW_S
+            self._said[-1] = self._said[-1].lasting_until(until)
 
     def cut(self) -> None:
         """Note that the agent's playback was flushed: it is not speaking now."""
-        self._speaking_until = float("-inf")
+        self._playback.cut()
 
     def is_echo(self, transcript: str) -> bool:
         """Return whether *transcript* is an utterance of the agent heard again.
@@ -183,32 +191,33 @@ class EchoGuard:
         if not heard:
             return False
         now = self._clock()
-        if not any(said.is_echoed_by(heard, now) for said in self._said):
-            self._echoes, self._pending_until = 0, float("-inf")
+        matched = next((s for s in self._said if s.is_echoed_by(heard, now)), None)
+        if matched is None:
+            self._loop.reset()
+            self._pending_until = _NEVER
             return False
         self._pending_until = now + _PENDING_S
-        self._count_echo()
+        self._echoed = str(matched.words)
+        self._loop.count()
         return True
-
-    def _count_echo(self) -> None:
-        """Count a dropped echo; the third in a row is a loop, found once."""
-        self._echoes += 1
-        if self._echoes < _ECHOES_BEFORE_NOTICE or self._is_noticed:
-            return
-        self._is_noticed = self._is_notice_due = True
-        logger.info("Call echo loop: the agent heard itself %d times", self._echoes)
 
     def take_notice(self) -> bool:
         """Return True once, when a loop was found and the agent must say so."""
-        due, self._is_notice_due = self._is_notice_due, False
-        return due
+        return self._loop.take_notice()
 
     def absorbs_interruption(self) -> bool:
         """Return whether an interruption is the agent's echo, not a barge-in."""
         pending = self._clock() <= self._pending_until
-        self._pending_until = float("-inf")
+        self._pending_until = _NEVER
         return pending or self.is_muted()
 
     def is_muted(self) -> bool:
         """Return whether the caller is ignored: a loop was found, agent speaking."""
-        return self._is_noticed and self._clock() <= self._speaking_until + _TAIL_S
+        return self._loop.is_found and self._clock() <= self._playback.until + _TAIL_S
+
+    @staticmethod
+    def _names(utterance: Utterance, response_id: str, original: SpokenWords) -> bool:
+        """Return whether a correction names this utterance."""
+        if utterance.response_id is None:
+            return utterance.words == original
+        return utterance.response_id == response_id

@@ -118,7 +118,7 @@ class VoiceAgentCall:
         self._state, self._conversation_id, self._error = "connecting", None, None
         self._ended_by = None
         self._connected = asyncio.Event()
-        self._heard = HeardCall()
+        self._heard = HeardCall.for_input(audio)
         self._runner = ToolCallRunner(tools, trace)
         self._notes = []
         self._hung_up_by = None
@@ -346,12 +346,20 @@ class VoiceAgentCall:
         turn: UserTranscript | AgentResponse | AgentResponseCorrection,
     ) -> None:
         """Keep a turn of the exchange; an echo of the agent is not the caller's."""
-        if not isinstance(turn, UserTranscript):
-            self._heard.hear_agent(turn)
-        elif self._heard.hear_caller(turn):
-            self._progress.activity()
-        else:
-            self._trace.record("note", "echo_transcript", {})
+        match turn:
+            case AgentResponse():
+                self._heard.hear_agent(turn)
+            case AgentResponseCorrection():
+                self._heard.hear_correction(turn)
+            case UserTranscript() if self._heard.hear_caller(turn):
+                self._progress.activity()
+            case UserTranscript():
+                # An echo of the agent: say what was dropped, for diagnosis.
+                self._trace.record(
+                    "note",
+                    "echo_transcript",
+                    {"heard": turn.text, "echoed": self._heard.echoed_text},
+                )
         if self._heard.take_notice():
             # A closed peer is the listener's to find, like the other writers'.
             async with self._until_closed("echo_notice"):

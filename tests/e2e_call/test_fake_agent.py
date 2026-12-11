@@ -18,7 +18,6 @@ from .steps import (
     ExpectPong,
     HangUp,
     MarkAudioChunks,
-    PauseFor,
     SendAgentResponse,
     SendAudio,
     SendInterruption,
@@ -297,7 +296,7 @@ async def test_marks_record_the_audio_chunks_received_at_each_point() -> None:
     steps: tuple[Step, ...] = (
         ExpectAudioChunks(1),
         MarkAudioChunks("first"),
-        PauseFor(0.2),
+        ExpectAudioChunks(2),
         MarkAudioChunks("later"),
         HangUp(),
     )
@@ -306,7 +305,8 @@ async def test_marks_record_the_audio_chunks_received_at_each_point() -> None:
         socket = await _open(agent)
         await _recv(socket)
         await socket.send(chunk)
-        await asyncio.sleep(0.05)
+        while "first" not in agent.marks:  # the agent has marked the first chunk
+            await asyncio.sleep(0)
         await socket.send(chunk)
         await socket.wait_closed()
     assert agent.marks == {"first": 1, "later": 2}

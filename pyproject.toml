@@ -816,6 +816,8 @@ domain = [
     "punt_vox.voxd.voice_call.brief_screen",
     "punt_vox.voxd.voice_call.earlier_turns",
     "punt_vox.voxd.voice_call.echo_guard",
+    "punt_vox.voxd.voice_call.echo_watch",
+    "punt_vox.voxd.voice_call.spoken_words",
     "punt_vox.voxd.voice_call.greeting",
     "punt_vox.voxd.voice_call.handoff_note",
     "punt_vox.voxd.voice_call.lookup",

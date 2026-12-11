@@ -16,7 +16,6 @@ from .steps import (
     ExpectPong,
     HangUp,
     MarkAudioChunks,
-    PauseFor,
     SendAgentResponse,
     SendAudio,
     SendInterruption,
@@ -262,8 +261,6 @@ class FakeConvAIAgent:
                 await self._wait_for_log(step)
             case MarkAudioChunks(name):
                 self._marks[name] = self._audio_chunks
-            case PauseFor(seconds):
-                await asyncio.sleep(seconds)
             case HangUp():
                 await socket.close()
                 return True

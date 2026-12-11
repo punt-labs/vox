@@ -7499,8 +7499,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 1.32,
     "max_complexity": 9.0,
-    "avg_complexity": 2.77,
-    "module_size": 287.0,
+    "avg_complexity": 2.91,
+    "module_size": 294.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7658,10 +7658,10 @@
   },
   "src/punt_vox/voxd/voice_call/contracts.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.1,
+    "avg_params": 1.0,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 48.0,
+    "module_size": 51.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7717,10 +7717,20 @@
   },
   "src/punt_vox/voxd/voice_call/echo_guard.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.75,
+    "avg_params": 0.65,
     "max_complexity": 5.0,
-    "avg_complexity": 2.12,
-    "module_size": 134.0,
+    "avg_complexity": 1.65,
+    "module_size": 136.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/voxd/voice_call/echo_watch.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.74,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 44.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7841,23 +7851,20 @@
   },
   "src/punt_vox/voxd/voice_call/heard_call.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.88,
+    "avg_params": 0.91,
     "max_complexity": 2.0,
-    "avg_complexity": 1.5,
-    "module_size": 50.0,
+    "avg_complexity": 1.45,
+    "module_size": 67.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/voice_call/inputs.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 0.57,
     "max_complexity": 8.0,
     "avg_complexity": 3.14,
-    "module_size": 67.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 68.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7942,7 +7949,7 @@
     "avg_params": 0.83,
     "max_complexity": 3.0,
     "avg_complexity": 2.0,
-    "module_size": 43.0,
+    "module_size": 44.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -8170,6 +8177,16 @@
     "module_size": 24.0,
     "classes_per_module": 1.0,
     "class_to_func_ratio": 1.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/voxd/voice_call/spoken_words.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.89,
+    "max_complexity": 5.0,
+    "avg_complexity": 1.78,
+    "module_size": 49.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

@@ -13,7 +13,6 @@ __all__ = [
     "ExpectPong",
     "HangUp",
     "MarkAudioChunks",
-    "PauseFor",
     "SendAgentResponse",
     "SendAudio",
     "SendInterruption",
@@ -132,13 +131,6 @@ class MarkAudioChunks:
 
 
 @dataclass(frozen=True, slots=True)
-class PauseFor:
-    """Wait this many seconds, letting the client's audio keep arriving."""
-
-    seconds: float
-
-
-@dataclass(frozen=True, slots=True)
 class HangUp:
     """Close the socket from the agent side."""
 
@@ -156,7 +148,6 @@ type Step = (
     | ExpectAudioChunks
     | WaitForLogLine
     | MarkAudioChunks
-    | PauseFor
     | HangUp
 )
 
