@@ -8,6 +8,7 @@ from typing import Self, final
 
 from punt_vox.config_seed import InheritedConfig
 from punt_vox.config_values import ConfigValues
+from punt_vox.global_personal_seed import GlobalPersonalSeed
 from punt_vox.paths import config_dir as _global_config_dir
 
 __all__ = ["CONFIG_PATHS", "DEFAULT_CONFIG_DIR", "RepoConfigTarget"]
@@ -47,25 +48,15 @@ class RepoConfigTarget:
         paths = (DEFAULT_CONFIG_DIR, *CONFIG_PATHS, _LOCK_DIR)
         self._check_contained(*(self._root / path for path in paths))
         own = self._root / DEFAULT_CONFIG_DIR
-        self._inherited(found, own).seed(self._root, own)
+        self._seed_new(found, own)
         return own
 
-    @staticmethod
-    def _inherited(found: Path | None, own: Path) -> InheritedConfig:
-        """Return what a new config at *own* is seeded from.
-
-        With no config above the repo, the reader was using the global
-        settings, so the new ``vox.local.md`` starts from the global one:
-        otherwise the first write would shadow a personal provider or voice
-        that only the global ``vox.local.md`` holds.
-        """
-        if found is not None:
-            return InheritedConfig(found)
-        global_dir = _global_config_dir()
-        has_personal = (global_dir / "vox.local.md").is_file()
-        if not has_personal or global_dir.resolve() == own.resolve():
-            return InheritedConfig(None)
-        return InheritedConfig(global_dir, ("vox.local.md",))
+    def _seed_new(self, found: Path | None, own: Path) -> None:
+        """Seed the new config at *own* from what the reader was using."""
+        InheritedConfig(found).seed(self._root, own)
+        if found is None:
+            # The reader was using the global settings; keep them in effect.
+            GlobalPersonalSeed(_global_config_dir()).apply(self._root, own)
 
     def _check_contained(self, *paths: Path) -> None:
         """Reject paths that resolve outside the checkout, even if absent."""
