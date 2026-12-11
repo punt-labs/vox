@@ -5,6 +5,7 @@ import contextlib
 import io
 import json
 import logging
+from array import array
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, cast
@@ -1200,3 +1201,27 @@ async def test_muted_caller_audio_is_counted_in_the_trace_never_heard() -> None:
     counts = cast("list[dict[str, int]]", _noted(trace, "caller_audio_muted"))
     assert counts
     assert all(note["chunks"] > 0 for note in counts)
+
+
+class _LoudMic(_OpenMic):
+    """Caller audio from a microphone whose owner never stops talking."""
+
+    async def chunks(self) -> AsyncIterator[bytes]:
+        while True:
+            await asyncio.sleep(0)
+            yield array("h", [8000] * 320).tobytes()
+
+
+async def test_a_caller_who_talks_over_the_loop_mute_is_forwarded() -> None:
+    """A real request during the mute must reach the agent, not wait on a transcript."""
+    peer = _EchoPeer(
+        [
+            AgentResponse(_QUESTION, 1, "r1"),
+            Audio(bytes(32_000), 1),
+            *[UserTranscript(_QUESTION, None)] * 3,
+            *[Audio(bytes(640), 1)] * 5,  # the agent talks on; no transcript yet
+        ]
+    )
+    call = _call(peer, audio=_LoudMic())
+    await call.run(_dial)
+    assert len(peer.audio) > peer.sent_at_notice

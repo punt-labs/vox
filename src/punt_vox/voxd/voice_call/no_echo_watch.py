@@ -60,3 +60,6 @@ class NoEchoWatch:
     def is_muted(self) -> bool:
         """Return False: the caller is always heard."""
         return False
+
+    def lift_mute(self) -> None:
+        """Ignore the request: the caller was never muted."""

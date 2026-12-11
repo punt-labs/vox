@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, replace
+from difflib import SequenceMatcher
 from typing import Final, Self, final
 
 __all__ = ["SpokenWords", "Utterance"]
@@ -15,6 +16,12 @@ _MIN_PREFIX_WORDS: Final = 3  # Fewer words could be a real "yes, do that".
 _ALIGNED: Final = 0.75  # Share of heard words that must be the agent's, in place.
 _FUZZY_WORDS: Final = 8  # Phrases at least this long may have a wrong word.
 _CUT_SLACK: Final = 2  # Words heard past a cut reply's recorded text.
+_NOISE_RATIO: Final = 0.7  # Spelling likeness of a word the recognizer garbled.
+# Words whose change alters no instruction; any other differing word is content.
+_FUNCTION_WORDS: Final = frozenset(
+    {"a", "an", "the", "to", "of", "in", "on", "at", "as", "and", "or", "so"}
+    | {"is", "it", "that", "this", "for", "with", "but"}
+)
 
 
 @final
@@ -75,7 +82,9 @@ class SpokenWords:
         same = sum(a == b for a, b in zip(self._words, said._words, strict=False))
         return same / compared
 
-    def echoes(self, said: SpokenWords, slack: int = 0) -> bool:
+    def echoes(
+        self, said: SpokenWords, slack: int = 0, whole: SpokenWords | None = None
+    ) -> bool:
         """Return whether these words are the start of *said*, or near it.
 
         The microphone hears an utterance from its first word, and the person
@@ -83,18 +92,37 @@ class SpokenWords:
         are compared in place: a phrase of fewer than eight words must match
         every word, because one changed word ("Stop the deployment now" for
         "Start the deployment now") is a different instruction; only a longer
-        phrase may have a recognizer's slips. Heard words past the end of
-        *said* are an echo only up to *slack*, for a reply whose recorded text
-        was cut short. A transcript too short to tell from a caller's answer
-        must match whole.
+        phrase may have a recognizer's slips, and then only words that look
+        like a garbled spelling of the agent's: a different content word
+        ("Friday" for "Monday") is the caller changing the instruction. Heard
+        words past the end of *said* are an echo only up to *slack*, for a
+        reply whose recorded text was cut short, and only when they continue
+        *whole*, the reply as first written. A transcript too short to tell
+        from a caller's answer must match whole.
         """
         heard = len(self._words)
-        if not heard or heard > len(said._words) + slack:
+        if not heard or heard > len(said) + slack:
             return False
+        return self._is_prefix_of(whole if whole and heard > len(said) else said)
+
+    def _is_prefix_of(self, target: SpokenWords) -> bool:
+        """Return whether these words are the start of *target*, or its near echo."""
+        heard = len(self._words)
         if heard < _MIN_PREFIX_WORDS:
-            return self == said
-        needed = _ALIGNED if heard >= _FUZZY_WORDS else 1.0
-        return self.aligned(said) >= needed
+            return self == target
+        if heard < _FUZZY_WORDS:
+            return self.aligned(target) == 1.0
+        return self.aligned(target) >= _ALIGNED and self._differs_by_noise(target)
+
+    def _differs_by_noise(self, said: SpokenWords) -> bool:
+        """Return whether every word that differs is a recognizer's slip."""
+        pairs = zip(self._words, said._words, strict=False)
+        return all(
+            a == b
+            or {a, b} <= _FUNCTION_WORDS
+            or SequenceMatcher(None, a, b).ratio() >= _NOISE_RATIO
+            for a, b in pairs
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,11 +135,17 @@ class Utterance:
     said_at: float  # The clock time its text arrived.
     is_played: bool = False  # Whether the speaker accepted any of its audio.
     is_cut: bool = False  # Its text is what was said before the person cut in.
+    is_interrupted: bool = False  # The person cut in and no echo has claimed it.
+    whole: SpokenWords | None = None  # The reply as first written, once cut.
 
     def is_echoed_by(self, heard: SpokenWords, now: float) -> bool:
         """Return whether *heard* is this utterance coming back at *now*."""
         slack = _CUT_SLACK if self.is_cut else 0
-        return self.is_played and now <= self.until and heard.echoes(self.words, slack)
+        return (
+            self.is_played
+            and now <= self.until
+            and heard.echoes(self.words, slack, self.whole)
+        )
 
     def age(self, now: float) -> float:
         """Return the seconds since its text arrived."""
@@ -123,4 +157,12 @@ class Utterance:
 
     def cut_to(self, kept: SpokenWords) -> Self:
         """Return this utterance as what was played before it was cut."""
-        return replace(self, words=kept, is_cut=True)
+        return replace(self, words=kept, is_cut=True, whole=self.whole or self.words)
+
+    def interrupted(self) -> Self:
+        """Return this utterance, the person having cut in on it."""
+        return replace(self, is_interrupted=True)
+
+    def claimed(self) -> Self:
+        """Return this utterance, its interruption paired with an echo."""
+        return replace(self, is_interrupted=False)

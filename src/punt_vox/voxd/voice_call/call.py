@@ -295,7 +295,7 @@ class VoiceAgentCall:
         try:
             async with self._until_closed("caller_audio"):
                 async for pcm in self._audio.chunks():
-                    if self._heard.is_muted():
+                    if not self._heard.admits(pcm):
                         muted += 1
                         continue
                     if muted:

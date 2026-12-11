@@ -126,7 +126,6 @@ class EchoGuard:
 
     __slots__ = (
         "_clock",
-        "_is_interrupted",
         "_loop",
         "_match",
         "_pending_until",
@@ -137,9 +136,6 @@ class EchoGuard:
     _playback: _Playback
     _said: deque[Utterance]
     _match: EchoMatch  # How the last dropped echo matched.
-    # An interruption of this reply came that no echo has claimed: the next echo's
-    # transcript is its late pair, however late, so it arms no window.
-    _is_interrupted: bool
     _loop: _Loop
     _pending_until: float  # Until when the last dropped echo absorbs an interruption.
 
@@ -154,7 +150,6 @@ class EchoGuard:
         self._said = deque(maxlen=_REMEMBERED)
         self._pending_until = _NEVER
         self._match = EchoMatch(0, 0, 0.0, 0.0)
-        self._is_interrupted = False
         self._loop = _Loop()
         return self
 
@@ -182,7 +177,7 @@ class EchoGuard:
         self._said.append(
             Utterance(SpokenWords(text), until, response_id, now, is_played)
         )
-        self._pending_until, self._is_interrupted = _NEVER, False
+        self._pending_until = _NEVER
 
     def note_correction(self, response_id: str, original: str, corrected: str) -> None:
         """Keep of the reply the correction names only what was played.
@@ -208,11 +203,20 @@ class EchoGuard:
             del self._said[index]
 
     def note_audio(self, pcm: bytes) -> None:
-        """Extend the time the agent is speaking by one accepted chunk of audio."""
-        self._playback.extend(self._clock(), pcm)
-        if self._said:  # The audio belongs to the newest utterance.
-            until = self._playback.until + _WINDOW_S
-            self._said[-1] = self._said[-1].played_until(until)
+        """Extend the time the agent is speaking by one accepted chunk of audio.
+
+        The chunk belongs to the newest reply only while that reply is still
+        being spoken: audio that starts after it finished, or after its
+        window closed, opens the next reply, whose text is yet to come.
+        """
+        now = self._clock()
+        was_speaking = self._playback.until >= now
+        self._playback.extend(now, pcm)
+        if not self._said:
+            return
+        newest = self._said[-1]
+        if now <= newest.until and (was_speaking or not newest.is_played):
+            self._said[-1] = newest.played_until(self._playback.until + _WINDOW_S)
 
     def cut(self) -> None:
         """Note that the agent's playback was flushed: it is not speaking now."""
@@ -227,12 +231,14 @@ class EchoGuard:
         if not heard:
             return False
         now = self._clock()
-        matched = next((s for s in self._said if s.is_echoed_by(heard, now)), None)
-        if matched is None:
+        index = next(
+            (i for i, s in enumerate(self._said) if s.is_echoed_by(heard, now)), None
+        )
+        if index is None:
             self._loop.reset()
             self._pending_until = _NEVER
             return False
-        self._drop(heard, matched, now)
+        self._drop(heard, index, now)
         return True
 
     def take_notice(self) -> bool:
@@ -246,18 +252,29 @@ class EchoGuard:
         self._pending_until = _NEVER
         if is_paired:  # It must not hide the next echo's interruption.
             return "paired"
-        self._is_interrupted = True
+        if self._said:  # The person cut in on the reply being spoken.
+            self._said[-1] = self._said[-1].interrupted()
         return "muted" if self.is_muted() else None
 
     def is_muted(self) -> bool:
         """Return whether the caller is ignored: a loop was found, agent speaking."""
         return self._loop.is_found and self._clock() <= self._playback.until + _TAIL_S
 
-    def _drop(self, heard: SpokenWords, matched: Utterance, now: float) -> None:
-        """Count a dropped echo; its interruption is awaited unless it came first."""
-        if not self._is_interrupted:
+    def lift_mute(self) -> None:
+        """Hear the caller again: a person spoke, so the echoes were not a loop."""
+        self._loop.reset()
+
+    def _drop(self, heard: SpokenWords, index: int, now: float) -> None:
+        """Count a dropped echo; its interruption is awaited unless it came first.
+
+        Only an echo of the newest reply awaits one: the interruption that
+        follows belongs to the reply being spoken, and a late echo of an older
+        reply must not hide the caller's barge-in on this one.
+        """
+        matched = self._said[index]
+        if index == len(self._said) - 1 and not matched.is_interrupted:
             self._pending_until = now + _PENDING_S
-        self._is_interrupted = False  # that interruption is paired now
+        self._said[index] = matched.claimed()  # its interruption is paired now
         self._match = EchoMatch(
             len(heard),
             len(matched.words),

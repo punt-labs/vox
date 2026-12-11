@@ -814,6 +814,7 @@ domain = [
     "punt_vox.voxd.hook_gaps",
     "punt_vox.voxd.voice_call",
     "punt_vox.voxd.voice_call.brief_screen",
+    "punt_vox.voxd.voice_call.caller_voice",
     "punt_vox.voxd.voice_call.earlier_turns",
     "punt_vox.voxd.voice_call.echo_control",
     "punt_vox.voxd.voice_call.echo_guard",

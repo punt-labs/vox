@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from array import array
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -300,3 +301,18 @@ async def test_an_aec_microphone_is_watched_for_echo() -> None:
     _, speaker = _speaker()
     await _says(heard, speaker)
     assert not heard.hear_caller(UserTranscript("Which worker would you-", 2))
+
+
+async def test_a_caller_speaking_over_the_loop_mute_is_heard() -> None:
+    heard = HeardCall(EchoGuard())
+    _, speaker = _speaker()
+    await _says(heard, speaker)
+    for _ in range(3):
+        heard.hear_caller(UserTranscript(_QUESTION, None))
+    await heard.play(speaker, Audio(bytes(32_000), 1))
+    assert heard.is_muted()
+    assert not heard.admits(bytes(640))  # silence stays held back
+    loud = array("h", [8000] * 320).tobytes()
+    admitted = [heard.admits(loud) for _ in range(12)]
+    assert admitted[-1]
+    assert not heard.is_muted()

@@ -38,7 +38,7 @@ def _guard() -> tuple[EchoGuard, _Clock]:
         "Which worker would you-",
         "which worker would you like me to start",
         "Which worker would you like me to start on that?",
-        "Which worker would you like me to begin on that",
+        "Which worker would you like me to starts on that",
     ],
 )
 def test_a_start_or_near_match_of_the_utterance_is_an_echo(heard: str) -> None:
@@ -264,7 +264,7 @@ def test_a_short_phrase_with_one_word_changed_is_not_an_echo() -> None:
 def test_a_long_phrase_tolerates_a_recognizer_error() -> None:
     guard, _ = _guard()
     _say(guard, "Which worker would you like me to start on that", None)
-    assert guard.is_echo("Which worker would you like me to begin on that")
+    assert guard.is_echo("Which worker would you like me to starts on that")
 
 
 def test_an_interruption_that_came_first_leaves_no_window_for_the_next_one() -> None:
@@ -344,3 +344,44 @@ def test_the_caller_speaking_lifts_the_loop_mute() -> None:
     assert guard.is_muted()
     assert not guard.is_echo("start a worker on the docs")
     assert not guard.is_muted()
+
+
+def test_a_late_echo_of_an_earlier_reply_cannot_hide_the_next_barge_in() -> None:
+    guard, clock = _guard()
+    _say(guard, _QUESTION, "r1")
+    assert not guard.absorbs_interruption()  # r1 was cut
+    clock.now += 1.0
+    _say(guard, "Shall I start the migration on staging now.", "r2")
+    clock.now += 0.5
+    assert guard.is_echo("Which worker would you-")  # r1, heard late
+    assert not guard.absorbs_interruption()  # the caller cutting in on r2
+
+
+def test_the_opening_audio_of_the_next_reply_does_not_revive_the_last() -> None:
+    guard, clock = _guard()
+    _say(guard, _QUESTION, "r1")
+    clock.now += 2.0  # r1 finished playing; its window is still open
+    guard.note_audio(_CHUNK)  # the next reply starts; its text is not here yet
+    clock.now += 3.0  # past the window r1 had on its own
+    assert not guard.is_echo("Which worker would you-")
+
+
+def test_words_past_a_cut_must_continue_the_reply() -> None:
+    guard, _ = _guard()
+    text = "Based on the search results, it is Python."
+    _say(guard, text, "r1")
+    guard.note_correction("r1", text, "Based on the...")
+    assert not guard.is_echo("Based on the outage")
+    assert guard.is_echo("Based on the search")
+
+
+def test_a_changed_instruction_in_a_long_phrase_is_not_an_echo() -> None:
+    guard, _ = _guard()
+    _say(guard, "Schedule the deployment for Monday morning at the main office", "r1")
+    assert not guard.is_echo("Schedule the deployment for Friday afternoon at the main")
+
+
+def test_a_recognizer_slip_in_a_long_phrase_is_still_an_echo() -> None:
+    guard, _ = _guard()
+    _say(guard, "Schedule the deployment for Monday morning at the main office", "r1")
+    assert guard.is_echo("Schedule the deployments for Monday morning at the main")

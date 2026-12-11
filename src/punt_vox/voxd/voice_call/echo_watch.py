@@ -59,3 +59,7 @@ class EchoWatch(Protocol):
     def is_muted(self) -> bool:
         """Return whether the caller is ignored now."""
         ...
+
+    def lift_mute(self) -> None:
+        """Hear the caller again: a person was heard speaking over the mute."""
+        ...

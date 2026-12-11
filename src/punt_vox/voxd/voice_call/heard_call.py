@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.voxd.voice_call.caller_voice import CallerVoice
 from punt_vox.voxd.voice_call.echo_guard import EchoGuard
 from punt_vox.voxd.voice_call.no_echo_watch import NoEchoWatch
 from punt_vox.voxd.voice_call.transcript import CallTranscript
@@ -36,15 +37,17 @@ class HeardCall:
     interruption it provokes cuts nothing.
     """
 
-    __slots__ = ("_echo", "_is_flushed", "_transcript")
+    __slots__ = ("_echo", "_is_flushed", "_transcript", "_voice")
     _transcript: CallTranscript
     _echo: EchoWatch
+    _voice: CallerVoice
     _is_flushed: bool  # Whether the speaker discarded the current reply's audio.
 
     def __new__(cls, echo: EchoWatch) -> Self:
         """Start a call that has heard nothing, watched for echo by *echo*."""
         self = super().__new__(cls)
         self._transcript, self._echo, self._is_flushed = CallTranscript(), echo, False
+        self._voice = CallerVoice()
         return self
 
     @classmethod
@@ -88,6 +91,19 @@ class HeardCall:
     def is_muted(self) -> bool:
         """Return whether the caller's audio is ignored now."""
         return self._echo.is_muted()
+
+    def admits(self, pcm: bytes) -> bool:
+        """Return whether a chunk of caller audio goes to the agent.
+
+        While a loop mutes the caller the agent hears nothing, so it could never
+        produce the transcript that ends the mute. A person who talks over it is
+        heard: sustained loud audio lifts the mute, and is forwarded.
+        """
+        muted = self._echo.is_muted()
+        if self._voice.talks_over(pcm, muted=muted):
+            self._echo.lift_mute()
+            return True
+        return not muted
 
     def hear_caller(self, turn: UserTranscript) -> bool:
         """Record a caller turn; return False when it was the agent's echo."""
