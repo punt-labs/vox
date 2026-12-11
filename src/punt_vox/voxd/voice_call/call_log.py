@@ -61,7 +61,7 @@ class CallLog:
         a trace path or provider detail. The exception propagates.
         """
         mode = ("mic", "script")["script" in msg]
-        echo = MicInput.echo_label(msg.get("echo_control", "none"))
+        echo = MicInput.echo_label(msg.get("echo_control"))
         logger.info(
             "Call starting: input %s, echo control %s, context %s, session %s",
             mode,

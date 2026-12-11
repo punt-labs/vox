@@ -4175,8 +4175,8 @@
     "efferent_coupling": 10.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.467,
-    "avg_lcom": 0.467
+    "max_lcom": 0.486,
+    "avg_lcom": 0.486
   },
   "src/punt_vox/voxd/voice_call/call_assembly.py": {
     "efferent_coupling": 8.0,
@@ -4304,12 +4304,19 @@
     "max_lcom": 0.2,
     "avg_lcom": 0.2
   },
+  "src/punt_vox/voxd/voice_call/echo_control.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
   "src/punt_vox/voxd/voice_call/echo_guard.py": {
     "efferent_coupling": 3.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.409,
-    "avg_lcom": 0.236
+    "max_lcom": 0.436,
+    "avg_lcom": 0.212
   },
   "src/punt_vox/voxd/voice_call/echo_match.py": {
     "efferent_coupling": 0.0,
@@ -4319,7 +4326,7 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/voxd/voice_call/echo_watch.py": {
-    "efferent_coupling": 1.0,
+    "efferent_coupling": 0.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -4392,8 +4399,8 @@
     "efferent_coupling": 3.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.111,
-    "avg_lcom": 0.111
+    "max_lcom": 0.109,
+    "avg_lcom": 0.109
   },
   "src/punt_vox/voxd/voice_call/inputs.py": {
     "efferent_coupling": 1.0,
@@ -4445,6 +4452,13 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/voxd/voice_call/mic_input.py": {
+    "efferent_coupling": 1.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.2,
+    "avg_lcom": 0.2
+  },
+  "src/punt_vox/voxd/voice_call/no_echo_watch.py": {
     "efferent_coupling": 1.0,
     "public_names": 1.0,
     "circular_imports": 0.0,

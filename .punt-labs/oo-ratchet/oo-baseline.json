@@ -7497,10 +7497,10 @@
   },
   "src/punt_vox/voxd/voice_call/call.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.32,
+    "avg_params": 1.29,
     "max_complexity": 9.0,
-    "avg_complexity": 2.91,
-    "module_size": 292.0,
+    "avg_complexity": 2.88,
+    "module_size": 310.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7628,7 +7628,7 @@
     "avg_params": 1.33,
     "max_complexity": 4.0,
     "avg_complexity": 3.0,
-    "module_size": 47.0,
+    "module_size": 48.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7638,7 +7638,7 @@
     "avg_params": 1.25,
     "max_complexity": 6.0,
     "avg_complexity": 3.5,
-    "module_size": 69.0,
+    "module_size": 70.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7715,12 +7715,22 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/punt_vox/voxd/voice_call/echo_control.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.0,
+    "max_complexity": 0.0,
+    "avg_complexity": 0.0,
+    "module_size": 4.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/punt_vox/voxd/voice_call/echo_guard.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.82,
+    "avg_params": 0.75,
     "max_complexity": 5.0,
-    "avg_complexity": 1.73,
-    "module_size": 161.0,
+    "avg_complexity": 1.67,
+    "module_size": 168.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7737,10 +7747,10 @@
   },
   "src/punt_vox/voxd/voice_call/echo_watch.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.74,
+    "avg_params": 0.7,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 45.0,
+    "module_size": 29.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7861,10 +7871,10 @@
   },
   "src/punt_vox/voxd/voice_call/heard_call.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.91,
+    "avg_params": 0.83,
     "max_complexity": 2.0,
-    "avg_complexity": 1.45,
-    "module_size": 69.0,
+    "avg_complexity": 1.42,
+    "module_size": 75.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7956,10 +7966,20 @@
   },
   "src/punt_vox/voxd/voice_call/mic_input.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.83,
+    "avg_params": 0.75,
     "max_complexity": 3.0,
-    "avg_complexity": 2.0,
-    "module_size": 44.0,
+    "avg_complexity": 1.75,
+    "module_size": 52.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/voxd/voice_call/no_echo_watch.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.64,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 30.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

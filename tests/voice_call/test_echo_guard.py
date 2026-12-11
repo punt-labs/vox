@@ -306,3 +306,41 @@ def test_a_correction_ending_in_a_complete_word_keeps_that_word() -> None:
     guard.note_correction("r1", "I did not know the answer to that", "I did not...")
     assert not guard.is_echo("I did too")
     assert guard.is_echo("I did not")
+
+
+def test_a_late_echo_does_not_swallow_a_real_barge_in() -> None:
+    guard, clock = _guard()
+    _say(guard, _QUESTION, "r1")
+    clock.now += 0.5
+    assert not guard.absorbs_interruption()  # the provider flagged it first
+    clock.now += 2.5  # the echo transcript is more than two seconds behind
+    assert guard.is_echo("Which worker would you-")
+    clock.now += 1.0
+    assert not guard.absorbs_interruption()  # the caller, cutting in for real
+
+
+def test_an_interruption_is_absorbed_for_the_echo_it_follows() -> None:
+    guard, _ = _guard()
+    _say(guard, _QUESTION, "r1")
+    assert guard.is_echo("Which worker would you-")
+    assert guard.absorbs_interruption() == "paired"
+
+
+def test_an_interruption_is_absorbed_while_the_loop_mutes_the_caller() -> None:
+    guard, _ = _guard()
+    _say(guard, _QUESTION, "r1")
+    for _ in range(3):
+        guard.is_echo(_QUESTION)
+    guard.absorbs_interruption()  # the third echo's own, paired
+    assert guard.absorbs_interruption() == "muted"
+
+
+def test_the_caller_speaking_lifts_the_loop_mute() -> None:
+    guard, _ = _guard()
+    _say(guard, _QUESTION, "r1")
+    for _ in range(3):
+        guard.is_echo(_QUESTION)
+    guard.note_audio(_SECOND * 5)
+    assert guard.is_muted()
+    assert not guard.is_echo("start a worker on the docs")
+    assert not guard.is_muted()

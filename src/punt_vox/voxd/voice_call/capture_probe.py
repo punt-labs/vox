@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, AsyncIterator
 
     from punt_vox.voxd.conversation_mode.audio_chunk import AudioChunk
+    from punt_vox.voxd.voice_call.echo_control import EchoControl
 
 __all__ = ["CaptureProbe"]
 
@@ -51,7 +52,7 @@ class CaptureProbe:
     _waited_s: float
     _level: CaptureLevel
 
-    def __new__(cls, echo_control: str = "none") -> Self:
+    def __new__(cls, echo_control: EchoControl) -> Self:
         """Start a probe that has heard nothing yet, for the declared echo control."""
         self = super().__new__(cls)
         self._heard, self._seen_s, self._waited_s = False, 0.0, 0.0

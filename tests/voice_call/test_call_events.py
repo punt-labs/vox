@@ -1152,3 +1152,51 @@ async def test_the_caller_is_not_forwarded_once_the_loop_is_found() -> None:
     assert len(peer.texts) == 1
     assert peer.sent_at_notice > 0  # the microphone was forwarded before the loop
     assert len(peer.audio) == peer.sent_at_notice
+
+
+def _noted(trace: MagicMock, note: str) -> list[object]:
+    """Return the data of each trace note named *note*."""
+    return [c.args[2] for c in trace.record.call_args_list if c.args[1] == note]
+
+
+async def test_a_found_echo_loop_is_traced() -> None:
+    peer = _EchoPeer(
+        [
+            AgentResponse(_QUESTION, 1, "r1"),
+            Audio(bytes(640), 1),
+            *[UserTranscript(_QUESTION, None)] * 3,
+        ]
+    )
+    trace = MagicMock(spec=EventTrace)
+    await _call(peer, trace=trace).run(_dial)
+    assert _noted(trace, "echo_loop_found") == [{"echoes": 3}]
+
+
+async def test_an_absorbed_interruption_is_traced_with_its_reason() -> None:
+    peer = _EchoPeer(
+        [
+            AgentResponse(_QUESTION, 1, "r1"),
+            Audio(bytes(640), 1),
+            UserTranscript("Which worker would you-", 2),
+            Interruption(1),
+        ]
+    )
+    trace = MagicMock(spec=EventTrace)
+    await _call(peer, trace=trace).run(_dial)
+    assert _noted(trace, "interruption_absorbed") == [{"reason": "paired"}]
+
+
+async def test_muted_caller_audio_is_counted_in_the_trace_never_heard() -> None:
+    peer = _EchoPeer(
+        [
+            AgentResponse(_QUESTION, 1, "r1"),
+            Audio(bytes(32_000), 1),
+            *[UserTranscript(_QUESTION, None)] * 3,
+            *[UserTranscript(_QUESTION, None)] * 3,
+        ]
+    )
+    trace = MagicMock(spec=EventTrace)
+    await _call(peer, audio=_OpenMic(), trace=trace).run(_dial)
+    counts = cast("list[dict[str, int]]", _noted(trace, "caller_audio_muted"))
+    assert counts
+    assert all(note["chunks"] > 0 for note in counts)

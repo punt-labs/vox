@@ -6,7 +6,7 @@ import time
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.voxd.voice_call.echo_guard import EchoGuard
-from punt_vox.voxd.voice_call.echo_watch import NoEchoWatch
+from punt_vox.voxd.voice_call.no_echo_watch import NoEchoWatch
 from punt_vox.voxd.voice_call.transcript import CallTranscript
 
 if TYPE_CHECKING:
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     )
     from punt_vox.voxd.voice_call.contracts import CallInput
     from punt_vox.voxd.voice_call.echo_match import EchoMatch
-    from punt_vox.voxd.voice_call.echo_watch import EchoWatch
+    from punt_vox.voxd.voice_call.echo_watch import AbsorbReason, EchoWatch
     from punt_vox.voxd.voice_call.speaker import AgentSpeaker
     from punt_vox.voxd.voice_call.transcript import Turn
 
@@ -51,7 +51,7 @@ class HeardCall:
     def for_input(
         cls, audio: CallInput, clock: Callable[[], float] = time.monotonic
     ) -> Self:
-        """Watch for echo only when *audio* is a microphone the speaker can reach."""
+        """Watch for echo only when *audio* can hear the speaker."""
         return cls(EchoGuard(clock) if audio.is_microphone else NoEchoWatch())
 
     def turns(self) -> list[Turn]:
@@ -63,18 +63,27 @@ class HeardCall:
         """Return how the last dropped echo matched."""
         return self._echo.last_match
 
+    @property
+    def echoes(self) -> int:
+        """Return the echoes dropped since the caller last spoke."""
+        return self._echo.echoes
+
     async def play(self, speaker: AgentSpeaker, audio: Audio) -> None:
         """Play a chunk of the agent's voice; only audio that plays is speaking."""
         if await speaker.play(audio):
             self._echo.note_audio(audio.pcm)
 
-    async def interrupt(self, speaker: AgentSpeaker, event_id: int) -> None:
-        """Cut the agent's reply, unless the interruption is the agent's own echo."""
-        if self._echo.absorbs_interruption():
-            return
+    # None is the contract: the reply was cut, nothing was absorbed.
+    async def interrupt(
+        self, speaker: AgentSpeaker, event_id: int
+    ) -> AbsorbReason | None:
+        """Cut the agent's reply; return why not, when the agent's own echo did it."""
+        if reason := self._echo.absorbs_interruption():
+            return reason
         await speaker.interrupt(event_id)
         self._echo.cut()
         self._is_flushed = True
+        return None
 
     def is_muted(self) -> bool:
         """Return whether the caller's audio is ignored now."""

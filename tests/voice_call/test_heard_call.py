@@ -14,8 +14,10 @@ from punt_vox.voxd.voice_agent.events import (
 )
 from punt_vox.voxd.voice_call.echo_guard import EchoGuard
 from punt_vox.voxd.voice_call.heard_call import HeardCall
+from punt_vox.voxd.voice_call.mic_input import MicInput
 
 if TYPE_CHECKING:
+    from punt_vox.voxd.conversation_mode.mic_audio_source import MicAudioSource
     from punt_vox.voxd.voice_call.speaker import AgentSpeaker
 
 _QUESTION = "Which worker would you like me to start on that?"
@@ -255,3 +257,46 @@ async def test_a_flushed_reply_is_reported_as_the_person_heard_it() -> None:
     await heard.interrupt(speaker, 1)
     heard.hear_correction(AgentResponseCorrection(text, "Based on the...", 1, "r1"))
     assert heard.turns()[0] == {"role": "agent", "text": "Based on the..."}
+
+
+async def test_an_absorbed_interruption_names_why() -> None:
+    heard = HeardCall(EchoGuard())
+    _, speaker = _speaker()
+    await _says(heard, speaker)
+    assert not heard.hear_caller(UserTranscript("Which worker would you-", 2))
+    assert await heard.interrupt(speaker, 1) == "paired"
+
+
+async def test_a_barge_in_is_not_absorbed() -> None:
+    heard = HeardCall(EchoGuard())
+    _, speaker = _speaker()
+    await _says(heard, speaker)
+    assert await heard.interrupt(speaker, 1) is None
+
+
+async def test_the_caller_speaking_lifts_the_loop_mute() -> None:
+    heard = HeardCall(EchoGuard())
+    _, speaker = _speaker()
+    await _says(heard, speaker)
+    for _ in range(3):
+        heard.hear_caller(UserTranscript(_QUESTION, None))
+    await heard.play(speaker, Audio(bytes(32_000), 1))
+    assert heard.is_muted()
+    assert heard.hear_caller(UserTranscript("start a worker on the docs", 2))
+    assert not heard.is_muted()
+
+
+async def test_a_declared_headset_has_no_echo_to_watch_for() -> None:
+    mic = MicInput.from_wire({"echo_control": "headset"}, cast("MicAudioSource", None))
+    heard = HeardCall.for_input(mic)
+    _, speaker = _speaker()
+    await _says(heard, speaker)
+    assert heard.hear_caller(UserTranscript("Which worker would you-", 2))
+
+
+async def test_an_aec_microphone_is_watched_for_echo() -> None:
+    mic = MicInput.from_wire({"echo_control": "aec"}, cast("MicAudioSource", None))
+    heard = HeardCall.for_input(mic)
+    _, speaker = _speaker()
+    await _says(heard, speaker)
+    assert not heard.hear_caller(UserTranscript("Which worker would you-", 2))

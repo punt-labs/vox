@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING, Final, Self, final
 if TYPE_CHECKING:
     from array import array
 
+    from punt_vox.voxd.voice_call.echo_control import EchoControl
+
 __all__ = ["CaptureLevel"]
 
 logger = logging.getLogger(__name__)
@@ -28,12 +30,12 @@ class CaptureLevel:
     """
 
     __slots__ = ("_echo_control", "_peak", "_samples", "_squares")
-    _echo_control: str  # "none" when the caller declared nothing to contradict.
+    _echo_control: EchoControl
     _peak: int
     _squares: int
     _samples: int
 
-    def __new__(cls, echo_control: str = "none") -> Self:
+    def __new__(cls, echo_control: EchoControl) -> Self:
         """Start a meter that has measured nothing, for the declared echo control."""
         self = super().__new__(cls)
         self._echo_control = echo_control

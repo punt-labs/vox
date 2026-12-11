@@ -291,10 +291,24 @@ class VoiceAgentCall:
         return status
 
     async def _pump(self, conv: Conversation) -> None:
-        async with self._until_closed("caller_audio"):
-            async for pcm in self._audio.chunks():
-                if not self._heard.is_muted():
+        muted = 0  # Chunks held back since the last one sent: counted, never heard.
+        try:
+            async with self._until_closed("caller_audio"):
+                async for pcm in self._audio.chunks():
+                    if self._heard.is_muted():
+                        muted += 1
+                        continue
+                    if muted:
+                        self._note_muted(muted)
+                        muted = 0
                     await conv.send_audio(pcm)
+        finally:
+            if muted:
+                self._note_muted(muted)
+
+    def _note_muted(self, chunks: int) -> None:
+        """Trace how many caller chunks the loop mute held back."""
+        self._trace.record("note", "caller_audio_muted", {"chunks": chunks})
 
     async def _relay(
         self,
@@ -327,7 +341,7 @@ class VoiceAgentCall:
                     self._progress.activity()
                     await self._heard.play(self._speaker, audio)
                 case Interruption(event_id=event_id):
-                    await self._heard.interrupt(self._speaker, event_id)
+                    await self._interrupted(event_id)
                 case ClientToolCall() as call:
                     self._speaker.note_tool_call()
                     group.create_task(self._runner.answer(conv, call))
@@ -339,6 +353,11 @@ class VoiceAgentCall:
                     await self._hear(conv, turn)
                 case AgentToolResponse() as ack:
                     self._acknowledged(ack)
+
+    async def _interrupted(self, event_id: int) -> None:
+        """Cut the agent's reply; trace an interruption that was its own echo."""
+        if reason := await self._heard.interrupt(self._speaker, event_id):
+            self._trace.record("note", "interruption_absorbed", {"reason": reason})
 
     async def _hear(
         self,
@@ -359,6 +378,9 @@ class VoiceAgentCall:
                     "note", "echo_transcript", self._heard.last_match.wire()
                 )
         if self._heard.take_notice():
+            self._trace.record(
+                "note", "echo_loop_found", {"echoes": self._heard.echoes}
+            )
             # A closed peer is the listener's to find, like the other writers'.
             async with self._until_closed("echo_notice"):
                 await conv.send_text(_HEARS_ITSELF)

@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import logging
 from array import array
-
-import pytest
+from typing import TYPE_CHECKING
 
 from punt_vox.voxd.voice_call.capture_level import CaptureLevel
+
+if TYPE_CHECKING:
+    import pytest
 
 _LOGGER = "punt_vox.voxd.voice_call.capture_level"
 
@@ -19,7 +21,7 @@ def _lines(caplog: pytest.LogCaptureFixture) -> list[str]:
 def test_the_level_is_logged_when_the_first_second_completes(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    meter = CaptureLevel()
+    meter = CaptureLevel("aec")
     with caplog.at_level(logging.INFO, logger=_LOGGER):
         meter.measure(array("h", [16384] * 8000), 0.0, 0.5)
         assert _lines(caplog) == []
@@ -32,7 +34,7 @@ def test_the_level_is_logged_when_the_first_second_completes(
 def test_blocks_after_the_first_second_are_ignored(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    meter = CaptureLevel()
+    meter = CaptureLevel("aec")
     with caplog.at_level(logging.INFO, logger=_LOGGER):
         meter.measure(array("h", [1] * 16000), 0.0, 1.0)
         meter.measure(array("h", [32767] * 16000), 1.0, 2.0)
@@ -41,7 +43,7 @@ def test_blocks_after_the_first_second_are_ignored(
 
 def test_an_empty_first_second_logs_zeros(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.INFO, logger=_LOGGER):
-        CaptureLevel().measure(array("h"), 0.0, 1.0)
+        CaptureLevel("aec").measure(array("h"), 0.0, 1.0)
     assert _lines(caplog) == ["Call capture level over the first second: peak 0, rms 0"]
 
 
@@ -80,10 +82,9 @@ def test_a_quiet_first_second_agrees_with_a_declared_headset(
     assert _warnings(caplog) == []
 
 
-@pytest.mark.parametrize("echo_control", ["aec", "none"])
 def test_a_loud_first_second_contradicts_nothing_else(
-    echo_control: str, caplog: pytest.LogCaptureFixture
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     with caplog.at_level(logging.INFO, logger=_LOGGER):
-        CaptureLevel(echo_control).measure(array("h", [8000] * 16000), 0.0, 1.0)
+        CaptureLevel("aec").measure(array("h", [8000] * 16000), 0.0, 1.0)
     assert _warnings(caplog) == []

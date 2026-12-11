@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar, Self, final
+from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.voxd.voice_call.capture_probe import CaptureProbe
 
@@ -11,8 +11,11 @@ if TYPE_CHECKING:
 
     from punt_vox.voxd.conversation_mode.mic_audio_source import MicAudioSource
     from punt_vox.voxd.conversation_mode.mic_capture import MicCapture
+    from punt_vox.voxd.voice_call.echo_control import EchoControl
 
 __all__ = ["MicInput"]
+
+_DECLARATIONS: Final[dict[str, EchoControl]] = {"headset": "headset", "aec": "aec"}
 
 
 @final
@@ -26,23 +29,32 @@ class MicInput:
 
     __slots__ = ("_capture", "_echo_control", "_source")
     _source: MicAudioSource
-    _echo_control: str  # What the request declared: "headset" or "aec".
+    _echo_control: EchoControl  # What the request declared.
     _capture: MicCapture | None  # None until open(), and again after close().
-    # The echo declarations a live call accepts: the caller wears a headset,
-    # or the system cancels the speaker's echo before it reaches the mic.
-    ECHO_CONTROL: ClassVar[frozenset[str]] = frozenset({"headset", "aec"})
 
-    def __new__(cls, source: MicAudioSource, echo_control: str) -> Self:
+    def __new__(cls, source: MicAudioSource, echo_control: EchoControl) -> Self:
         """Bind the microphone source and the echo protection the caller declared."""
         self = super().__new__(cls)
         self._source, self._echo_control, self._capture = source, echo_control, None
         return self
 
-    @classmethod
-    def echo_label(cls, value: object) -> str:
-        """Name a request's echo declaration for the log; a stray one is "other"."""
-        accepted = cls.ECHO_CONTROL | {"none"}
-        return value if isinstance(value, str) and value in accepted else "other"
+    @staticmethod
+    def echo_label(value: object) -> str:
+        """Name a request's echo declaration for the log.
+
+        An absent one is "none", a stray one "other": the log never carries
+        what a request made up.
+        """
+        if value is None:
+            return "none"
+        declared = MicInput._declared(value)
+        return "other" if declared is None else declared
+
+    # None is the contract: the request declared no echo protection we know.
+    @staticmethod
+    def _declared(value: object) -> EchoControl | None:
+        """Narrow a request's raw declaration, the one place a stray one is caught."""
+        return _DECLARATIONS.get(value) if isinstance(value, str) else None
 
     @classmethod
     def from_wire(cls, msg: dict[str, object], source: MicAudioSource) -> Self:
@@ -51,16 +63,23 @@ class MicInput:
         Raises:
             ValueError: When the request declares neither a headset nor AEC.
         """
-        echo_control = msg.get("echo_control")
-        if not isinstance(echo_control, str) or echo_control not in cls.ECHO_CONTROL:
+        control = cls._declared(msg.get("echo_control"))
+        if control is None:
             raise ValueError(
                 "Live calls require echo protection: wear a headset and use "
                 "'vox call --headset', or configure system echo cancellation "
                 "and use 'vox call --aec'"
             )
-        return cls(source, echo_control)
+        return cls(source, control)
 
-    is_microphone = True  # the microphone hears whatever the speaker plays
+    @property
+    def is_microphone(self) -> bool:
+        """Return whether the microphone can hear the agent's speaker.
+
+        A declared headset keeps the speaker's sound out of the microphone;
+        with system echo cancellation some may still get through.
+        """
+        return self._echo_control != "headset"
 
     def open(self) -> None:
         """Query the device and start capturing; the device is now held.

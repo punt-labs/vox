@@ -14,6 +14,8 @@ from punt_vox.voxd.voice_call.spoken_words import SpokenWords, Utterance
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from punt_vox.voxd.voice_call.echo_watch import AbsorbReason
+
 __all__ = ["EchoGuard"]
 
 logger = logging.getLogger(__name__)
@@ -61,7 +63,7 @@ class _Loop:
 
     __slots__ = ("_count", "_is_due", "_is_found")
     _count: int
-    _is_found: bool  # A loop was found; once per call.
+    _is_found: bool  # A loop was found and the caller has not spoken since.
     _is_due: bool  # A loop was found and the agent was not told yet.
 
     def __new__(cls) -> Self:
@@ -75,9 +77,18 @@ class _Loop:
         """Return whether a loop was found on this call."""
         return self._is_found
 
+    @property
+    def count_so_far(self) -> int:
+        """Return the echoes counted since the caller last spoke."""
+        return self._count
+
     def reset(self) -> None:
-        """Note that the caller spoke: the echoes so far were not a loop."""
-        self._count = 0
+        """Note that the caller spoke: the echoes so far were not a loop.
+
+        A loop already found is over too, so the caller is heard again and a
+        later loop is found afresh.
+        """
+        self._count, self._is_found, self._is_due = 0, False, False
 
     def count(self) -> None:
         """Count a dropped echo; the third in a row is a loop, found once."""
@@ -115,7 +126,7 @@ class EchoGuard:
 
     __slots__ = (
         "_clock",
-        "_interrupted_at",
+        "_is_interrupted",
         "_loop",
         "_match",
         "_pending_until",
@@ -126,7 +137,9 @@ class EchoGuard:
     _playback: _Playback
     _said: deque[Utterance]
     _match: EchoMatch  # How the last dropped echo matched.
-    _interrupted_at: float  # When the last interruption of this reply arrived.
+    # An interruption of this reply came that no echo has claimed: the next echo's
+    # transcript is its late pair, however late, so it arms no window.
+    _is_interrupted: bool
     _loop: _Loop
     _pending_until: float  # Until when the last dropped echo absorbs an interruption.
 
@@ -141,7 +154,7 @@ class EchoGuard:
         self._said = deque(maxlen=_REMEMBERED)
         self._pending_until = _NEVER
         self._match = EchoMatch(0, 0, 0.0, 0.0)
-        self._interrupted_at = _NEVER
+        self._is_interrupted = False
         self._loop = _Loop()
         return self
 
@@ -149,6 +162,11 @@ class EchoGuard:
     def last_match(self) -> EchoMatch:
         """Return how the last dropped echo matched, in counts and a score."""
         return self._match
+
+    @property
+    def echoes(self) -> int:
+        """Return the echoes dropped since the caller last spoke."""
+        return self._loop.count_so_far
 
     def note_agent_text(self, text: str, response_id: str | None) -> None:
         """Remember what the agent said; a new response ends the last one's echo.
@@ -164,7 +182,7 @@ class EchoGuard:
         self._said.append(
             Utterance(SpokenWords(text), until, response_id, now, is_played)
         )
-        self._pending_until = self._interrupted_at = _NEVER
+        self._pending_until, self._is_interrupted = _NEVER, False
 
     def note_correction(self, response_id: str, original: str, corrected: str) -> None:
         """Keep of the reply the correction names only what was played.
@@ -221,14 +239,15 @@ class EchoGuard:
         """Return True once, when a loop was found and the agent must say so."""
         return self._loop.take_notice()
 
-    def absorbs_interruption(self) -> bool:
-        """Return whether an interruption is the agent's echo, not a barge-in."""
-        now = self._clock()
-        is_paired = now <= self._pending_until
+    # None is the contract: the interruption is the caller's own barge-in.
+    def absorbs_interruption(self) -> AbsorbReason | None:
+        """Return why an interruption is the agent's echo, or None for a barge-in."""
+        is_paired = self._clock() <= self._pending_until
         self._pending_until = _NEVER
-        if not is_paired:  # A paired interruption must not hide the next echo's.
-            self._interrupted_at = now
-        return is_paired or self.is_muted()
+        if is_paired:  # It must not hide the next echo's interruption.
+            return "paired"
+        self._is_interrupted = True
+        return "muted" if self.is_muted() else None
 
     def is_muted(self) -> bool:
         """Return whether the caller is ignored: a loop was found, agent speaking."""
@@ -236,9 +255,9 @@ class EchoGuard:
 
     def _drop(self, heard: SpokenWords, matched: Utterance, now: float) -> None:
         """Count a dropped echo; its interruption is awaited unless it came first."""
-        if now - self._interrupted_at > _PENDING_S:
+        if not self._is_interrupted:
             self._pending_until = now + _PENDING_S
-        self._interrupted_at = _NEVER  # that interruption is paired now
+        self._is_interrupted = False  # that interruption is paired now
         self._match = EchoMatch(
             len(heard),
             len(matched.words),

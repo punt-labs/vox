@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
-from typing import Protocol, Self, final
+from typing import TYPE_CHECKING, Literal, Protocol
 
-from punt_vox.voxd.voice_call.echo_match import EchoMatch
+if TYPE_CHECKING:
+    from punt_vox.voxd.voice_call.echo_match import EchoMatch
 
-__all__ = ["EchoWatch", "NoEchoWatch"]
+__all__ = ["AbsorbReason", "EchoWatch"]
+
+# Why an interruption was the agent's echo: it followed a dropped echo
+# transcript, or the loop mute was ignoring the caller.
+type AbsorbReason = Literal["paired", "muted"]
 
 
 class EchoWatch(Protocol):
@@ -15,6 +20,11 @@ class EchoWatch(Protocol):
     @property
     def last_match(self) -> EchoMatch:
         """Return how the last dropped echo matched."""
+        ...
+
+    @property
+    def echoes(self) -> int:
+        """Return the echoes dropped since the caller last spoke."""
         ...
 
     def note_agent_text(self, text: str, response_id: str | None) -> None:
@@ -41,55 +51,11 @@ class EchoWatch(Protocol):
         """Return True once, when a loop was found and the agent must say so."""
         ...
 
-    def absorbs_interruption(self) -> bool:
-        """Return whether an interruption is the agent's echo."""
+    # None is the contract: the interruption is the caller's own barge-in.
+    def absorbs_interruption(self) -> AbsorbReason | None:
+        """Return why an interruption is the agent's echo, or None for a barge-in."""
         ...
 
     def is_muted(self) -> bool:
         """Return whether the caller is ignored now."""
         ...
-
-
-@final
-class NoEchoWatch:
-    """Watch nothing: a scripted caller's audio never carries the agent's voice."""
-
-    __slots__ = ()
-
-    def __new__(cls) -> Self:
-        """Return a watch with nothing to see."""
-        return super().__new__(cls)
-
-    @property
-    def last_match(self) -> EchoMatch:
-        """Return an empty match: nothing is ever an echo."""
-        return EchoMatch(0, 0, 0.0, 0.0)
-
-    def note_agent_text(self, text: str, response_id: str | None) -> None:
-        """Ignore what the agent said."""
-
-    def note_correction(self, response_id: str, original: str, corrected: str) -> None:
-        """Ignore a cut reply."""
-
-    def note_audio(self, pcm: bytes) -> None:
-        """Ignore the agent's audio."""
-
-    def cut(self) -> None:
-        """Ignore a flush."""
-
-    def is_echo(self, transcript: str) -> bool:
-        """Return False: every transcript is the caller's."""
-        del transcript
-        return False
-
-    def take_notice(self) -> bool:
-        """Return False: there is no loop to name."""
-        return False
-
-    def absorbs_interruption(self) -> bool:
-        """Return False: every interruption is the caller's."""
-        return False
-
-    def is_muted(self) -> bool:
-        """Return False: the caller is always heard."""
-        return False

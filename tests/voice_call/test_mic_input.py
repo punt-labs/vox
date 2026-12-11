@@ -59,12 +59,16 @@ def test_from_wire_refuses_a_request_without_echo_protection(
     assert "vox call --aec" in str(f.value)
 
 
-@pytest.mark.parametrize("value", ["headset", "aec", "none"])
+@pytest.mark.parametrize("value", ["headset", "aec"])
 def test_echo_label_keeps_an_accepted_declaration(value: str) -> None:
     assert MicInput.echo_label(value) == value
 
 
-@pytest.mark.parametrize("value", ["speakers", "head\nset", True, None, 3])
+def test_echo_label_names_an_absent_declaration_none() -> None:
+    assert MicInput.echo_label(None) == "none"
+
+
+@pytest.mark.parametrize("value", ["speakers", "head\nset", "none", True, 3])
 def test_echo_label_replaces_anything_else(value: object) -> None:
     assert MicInput.echo_label(value) == "other"
 
