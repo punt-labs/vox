@@ -82,6 +82,11 @@ class CallInput(Protocol):
     however the call ended.
     """
 
+    @property
+    def is_microphone(self) -> bool:
+        """Return whether the source can hear the agent's speaker."""
+        ...
+
     def open(self) -> None:
         """Acquire the source, or raise so the call never starts."""
         ...
