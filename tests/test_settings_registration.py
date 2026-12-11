@@ -402,7 +402,7 @@ def test_refuses_a_settings_file_swapped_for_a_symlink_while_locking(
 
     monkeypatch.setattr(SiblingLock, "_acquire", swap_then_acquire)
 
-    with pytest.raises(ValueError, match="symlinked"):
+    with pytest.raises(ValueError, match="is a symlink"):
         _reg(tmp_path).register()
     assert victim.read_text(encoding="utf-8") == "{}"
 
