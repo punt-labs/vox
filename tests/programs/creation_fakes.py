@@ -62,8 +62,11 @@ def album_request(root: Path, prompts: PromptSet | None = None) -> AlbumRequest:
 class FaultyRecordStore:
     """A part store whose ``record`` raises for the chosen track indices."""
 
-    __slots__ = ("_faulty", "_inner", "_message")
+    __slots__ = ("_faulty", "_filename", "_filename2", "_inner", "_message", "_raises")
     _message: str
+    _filename: str | None
+    _filename2: str | None
+    _raises: Exception | None
     _inner: PartStore
     _faulty: dict[int, int]
 
@@ -73,10 +76,21 @@ class FaultyRecordStore:
         *faulty: int,
         times: int = 1_000,
         message: str = "No space left on device",
+        filename: str | None = None,
+        filename2: str | None = None,
+        raises: Exception | None = None,
     ) -> Self:
-        """Fail ``record`` for each ``faulty`` index its first ``times`` calls."""
+        """Fail ``record`` for each ``faulty`` index its first ``times`` calls.
+
+        ``filename`` and ``filename2`` ride on the ``OSError`` as the failing
+        paths, the way the operating system reports them; ``raises`` replaces
+        the ``OSError`` with another fault.
+        """
         self = super().__new__(cls)
         self._message = message
+        self._filename = filename  # None: the error names no file, like a full disk
+        self._filename2 = filename2
+        self._raises = raises
         self._inner = inner
         self._faulty = dict.fromkeys(faulty, times)
         return self
@@ -93,7 +107,9 @@ class FaultyRecordStore:
     def record(self, entry: PartEntry) -> None:
         if self._faulty.get(entry.index, 0) > 0:
             self._faulty[entry.index] -= 1
-            raise OSError(28, self._message)
+            if self._raises is not None:
+                raise self._raises
+            raise OSError(28, self._message, self._filename, None, self._filename2)
         self._inner.record(entry)
 
     def manifest(self) -> AlbumManifest:

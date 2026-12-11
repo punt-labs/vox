@@ -263,7 +263,8 @@ class Creations:
                 request.store.record(entry)
             except STORE_FAULTS as exc:
                 logger.exception("music: could not record track %d", entry.index)
-                ledger.lose(UnrecordedTrack.of(entry, self._scrub(str(exc))))
+                reason = self._scrub(PartAttempts.fault_text(exc, request.store))
+                ledger.lose(UnrecordedTrack.of(entry, reason))
             else:
                 recorded = True
         return recorded

@@ -149,8 +149,12 @@ class SelectionPlayback:
 
     @property
     def is_off(self) -> bool:
-        """Return ``False``: a selection is a program being played."""
-        return False
+        """Return whether nothing plays: a cursor emptied by rotation is off.
+
+        Once its albums are gone the cursor holds no part, so it protects no
+        album from removal and refuses pause and resume, as a stopped one does.
+        """
+        return self._playing is None
 
     @property
     def advances_on_end(self) -> bool:

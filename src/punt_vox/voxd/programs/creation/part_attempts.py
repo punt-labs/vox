@@ -202,8 +202,29 @@ class PartAttempts:
             try:
                 self._store.record(entry)
             except STORE_FAULTS as exc:
-                track = UnrecordedTrack.of(entry, self._scrub(str(exc)))
+                reason = self._scrub(self.fault_text(exc, self._store))
+                track = UnrecordedTrack.of(entry, reason)
                 raise UnrecordedTrackError(track) from exc
+
+    @staticmethod
+    def fault_text(exc: Exception, store: PartStore) -> str:
+        """Return a write fault's text with every host path already removed.
+
+        A scrubber that scans free text stops at the first space in a path,
+        leaving the rest of it behind. The paths are known here instead: the
+        ``OSError`` filename fields, and the album directory and the root that
+        holds it, which any other fault's message may quote. Each is replaced
+        by a marker, longest first, before the text goes near a client.
+        """
+        if isinstance(exc, OSError) and exc.filename is not None:
+            errno = f"[Errno {exc.errno}] " if exc.errno else ""
+            return f"{errno}{exc.strerror}: <path>"
+        album = store.write_target(1).parent
+        known = sorted({str(album), str(album.parent)}, key=len, reverse=True)
+        text = str(exc)
+        for path in known:
+            text = text.replace(path, "<path>")
+        return text
 
     @staticmethod
     def _reason(scrub: Callable[[str], str], exc: Exception, fallback: str) -> str:

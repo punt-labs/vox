@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 
     from punt_vox.voxd.programs.creation import AlbumRequest
     from punt_vox.voxd.programs.part_entry import PartEntry
+    from punt_vox.voxd.programs.store import PartStore
 
 
 def _entry(request: AlbumRequest, index: int) -> PartEntry:
@@ -187,3 +188,56 @@ class TestUnrecordedPart:
         with pytest.raises(UnrecordedTrackError) as caught:
             await attempts.make(request.spec_for(1))
         assert "/home/jim" not in caught.value.track.describe()
+
+    async def test_a_host_path_with_a_space_leaks_no_part_of_itself(
+        self, tmp_path: Path
+    ) -> None:
+        request = album_request(tmp_path)
+        store = FaultyRecordStore(
+            request.store, 1, filename="/home/jim/my secret music/m.json"
+        )
+        attempts = PartAttempts(
+            ScriptedProducer(lambda _i, _c: None),
+            FakeSleeper(),
+            store,
+            SafeText.scrub,
+        )
+        with pytest.raises(UnrecordedTrackError) as caught:
+            await attempts.make(request.spec_for(1))
+        reply = caught.value.track.describe()
+        assert [word for word in ("jim", "secret", "music") if word in reply] == []
+
+    async def test_a_second_filename_leaks_no_part_of_itself(
+        self, tmp_path: Path
+    ) -> None:
+        request = album_request(tmp_path)
+        store = FaultyRecordStore(
+            request.store,
+            1,
+            filename="/srv/a b/m.json.tmp",
+            filename2="/srv/a b/m.json",
+        )
+        reply = await _unrecorded_reply(request, store)
+        assert "/srv" not in reply
+
+    async def test_a_message_naming_the_album_root_with_a_space_leaks_it(
+        self, tmp_path: Path
+    ) -> None:
+        root = tmp_path / "my music"
+        request = album_request(root)
+        album = request.store.write_target(1).parent
+        store = FaultyRecordStore(
+            request.store, 1, raises=ValueError(f"bad manifest in {album}/m.json")
+        )
+        reply = await _unrecorded_reply(request, store)
+        assert [w for w in ("my", "music", tmp_path.name) if w in reply] == []
+
+
+async def _unrecorded_reply(request: AlbumRequest, store: PartStore) -> str:
+    """Return the text a client reads about a track that could not be written."""
+    attempts = PartAttempts(
+        ScriptedProducer(lambda _i, _c: None), FakeSleeper(), store, SafeText.scrub
+    )
+    with pytest.raises(UnrecordedTrackError) as caught:
+        await attempts.make(request.spec_for(1))
+    return caught.value.track.describe()

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import shutil
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
@@ -31,6 +32,7 @@ from punt_vox.voxd.programs.filesystem_store import (
     FilesystemProgramStore,
 )
 from punt_vox.voxd.programs.library import MusicLibrary
+from punt_vox.voxd.programs.playback_signal import Rotate
 
 from .conftest import QuietProducer, make_creations, make_service, seed_album
 from .creation_fakes import GatedProducer
@@ -606,6 +608,35 @@ class TestRemoveProtection:
         library = _library(tmp_path, service)
         library.remove(AlbumId("c1c1c1"), blocked=service.active_backing_locators())
         assert not (tmp_path / "programs" / locator).exists()
+
+
+class TestPlaybackThatRanOut:
+    """A cursor emptied because its albums vanished is off, like a stopped one."""
+
+    async def _ran_out(self, tmp_path: Path) -> tuple[ProgramService, str]:
+        """Play an album, delete it underneath, and advance past the last pick."""
+        locator = seed_album(tmp_path / "programs", 1, 2, album_id="d1d1d1")
+        service = _service(tmp_path)
+        service.replay_album(AlbumId("d1d1d1"))
+        await service.run_once()
+        shutil.rmtree(tmp_path / "programs" / locator)
+        service._channel.post(Rotate())  # the loop's end-of-part advance
+        await service.run_once()
+        return service, locator
+
+    async def test_its_albums_are_not_protected_from_removal(
+        self, tmp_path: Path
+    ) -> None:
+        service, _ = await self._ran_out(tmp_path)
+        assert service.active_backing_locators() == frozenset()
+
+    async def test_pause_is_refused_as_nothing_plays(self, tmp_path: Path) -> None:
+        service, _ = await self._ran_out(tmp_path)
+        assert service.pause() is False
+
+    async def test_resume_is_refused_as_nothing_plays(self, tmp_path: Path) -> None:
+        service, _ = await self._ran_out(tmp_path)
+        assert service.resume() is False
 
 
 class TestConcurrentNameReservation:

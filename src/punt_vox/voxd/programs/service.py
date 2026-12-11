@@ -209,7 +209,7 @@ class ProgramService:
         playing = self._channel.source
         spanned: frozenset[str] = (
             playing.selection.locators
-            if isinstance(playing, SelectionPlayback)
+            if isinstance(playing, SelectionPlayback) and not playing.is_off
             else frozenset()
         )
         return spanned | self._creator.locators()
