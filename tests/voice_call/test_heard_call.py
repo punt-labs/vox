@@ -311,8 +311,21 @@ async def test_a_caller_speaking_over_the_loop_mute_is_heard() -> None:
         heard.hear_caller(UserTranscript(_QUESTION, None))
     await heard.play(speaker, Audio(bytes(32_000), 1))
     assert heard.is_muted()
-    assert not heard.admits(bytes(640))  # silence stays held back
-    loud = array("h", [8000] * 320).tobytes()
-    admitted = [heard.admits(loud) for _ in range(12)]
-    assert admitted[-1]
+    assert heard.admits(bytes(640)) == ()  # silence stays held back
+    chunks = [array("h", [8000 + n] * 320).tobytes() for n in range(12)]
+    admitted = [heard.admits(chunk) for chunk in chunks]
+    assert admitted[:9] == [()] * 9
+    assert admitted[9] == tuple(chunks[:10])  # the chunks that proved it come too
+    assert admitted[10] == (chunks[10],)
     assert not heard.is_muted()
+
+
+async def test_a_late_correction_still_applies_to_the_reply_that_was_cut() -> None:
+    heard = HeardCall(EchoGuard())
+    _, speaker = _speaker()
+    text = "Based on the search results, it is Python."
+    await _says(heard, speaker, text)
+    await heard.interrupt(speaker, 1)  # r1 was flushed
+    heard.hear_agent(AgentResponse("Shall I look at the tests now.", 2, "r2"))
+    heard.hear_correction(AgentResponseCorrection(text, "Based on the...", 1, "r1"))
+    assert heard.turns()[0] == {"role": "agent", "text": "Based on the..."}

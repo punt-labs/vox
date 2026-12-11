@@ -385,3 +385,27 @@ def test_a_recognizer_slip_in_a_long_phrase_is_still_an_echo() -> None:
     guard, _ = _guard()
     _say(guard, "Schedule the deployment for Monday morning at the main office", "r1")
     assert guard.is_echo("Schedule the deployments for Monday morning at the main")
+
+
+def test_an_empty_chunk_does_not_mark_a_reply_played() -> None:
+    guard, _ = _guard()
+    guard.note_agent_text(_QUESTION, "r1")
+    guard.note_audio(b"")
+    assert not guard.is_echo(_QUESTION)
+
+
+def test_a_new_reply_is_not_played_by_the_last_replys_audio() -> None:
+    guard, clock = _guard()
+    _say(guard, "Shall I start the migration on staging now.", "r1")
+    guard.note_audio(_SECOND * 3)  # r1 is still playing
+    clock.now += 0.5
+    guard.note_agent_text(_QUESTION, "r2")  # no audio of its own yet
+    assert not guard.is_echo(_QUESTION)
+
+
+def test_a_correction_names_its_reply_by_id_before_any_newer_text() -> None:
+    guard, _ = _guard()
+    _say(guard, _QUESTION, "r1")
+    guard.note_agent_text(_QUESTION, None)  # the same words, newer, unplayed
+    guard.note_correction("r1", _QUESTION, "")  # r1 was never played
+    assert not guard.is_echo(_QUESTION)

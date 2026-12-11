@@ -295,13 +295,15 @@ class VoiceAgentCall:
         try:
             async with self._until_closed("caller_audio"):
                 async for pcm in self._audio.chunks():
-                    if not self._heard.admits(pcm):
-                        muted += 1
+                    sent = self._heard.admits(pcm)
+                    muted += 1 - len(sent)  # held counts once; released were counted
+                    if not sent:
                         continue
                     if muted:
                         self._note_muted(muted)
                         muted = 0
-                    await conv.send_audio(pcm)
+                    for chunk in sent:
+                        await conv.send_audio(chunk)
         finally:
             if muted:
                 self._note_muted(muted)

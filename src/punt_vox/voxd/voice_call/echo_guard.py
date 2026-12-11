@@ -126,6 +126,7 @@ class EchoGuard:
 
     __slots__ = (
         "_clock",
+        "_has_opening_audio",
         "_loop",
         "_match",
         "_pending_until",
@@ -134,6 +135,9 @@ class EchoGuard:
     )
     _clock: Callable[[], float]
     _playback: _Playback
+    # Audio the speaker accepted that no reply's text claimed yet: the start of
+    # a reply whose text is still to come.
+    _has_opening_audio: bool
     _said: deque[Utterance]
     _match: EchoMatch  # How the last dropped echo matched.
     _loop: _Loop
@@ -147,6 +151,7 @@ class EchoGuard:
         self = super().__new__(cls)
         self._clock = clock
         self._playback = _Playback()
+        self._has_opening_audio = False
         self._said = deque(maxlen=_REMEMBERED)
         self._pending_until = _NEVER
         self._match = EchoMatch(0, 0, 0.0, 0.0)
@@ -167,13 +172,14 @@ class EchoGuard:
         """Remember what the agent said; a new response ends the last one's echo.
 
         An utterance can be matched only once the speaker has accepted some of
-        its audio. Audio that arrived before its text is already credited to
-        the playback, so such an utterance is matchable at once and is
-        remembered until that audio has played.
+        its audio. Opening audio that arrived before its text is the
+        utterance's own, so it is matchable at once and is remembered until
+        that audio has played; audio still playing from an earlier reply is not.
         """
         now = self._clock()
         until = max(now, self._playback.until) + _WINDOW_S
-        is_played = self._playback.until > now
+        is_played = self._has_opening_audio and self._playback.until > now
+        self._has_opening_audio = False
         self._said.append(
             Utterance(SpokenWords(text), until, response_id, now, is_played)
         )
@@ -185,11 +191,23 @@ class EchoGuard:
         A reply the provider named is found by its id; one it did not name is
         found by its words. A reply with nothing played is forgotten.
         """
-        said = SpokenWords(original)
-        for index in range(len(self._said) - 1, -1, -1):
-            if self._names(self._said[index], response_id, said):
-                self._keep(index, corrected)
-                return
+        index = self._named(response_id, SpokenWords(original))
+        if index is not None:
+            self._keep(index, corrected)
+
+    # None is the contract: the correction names no reply the guard remembers.
+    def _named(self, response_id: str, original: SpokenWords) -> int | None:
+        """Return the reply a correction names: by its id first, else by its words."""
+        by_id = self._latest(lambda reply: reply.response_id == response_id)
+        if by_id is not None:
+            return by_id
+        return self._latest(lambda reply: reply.is_named_by(original))
+
+    # None is the contract: no remembered reply matches.
+    def _latest(self, matches: Callable[[Utterance], bool]) -> int | None:
+        """Return the index of the newest remembered reply that *matches*."""
+        indices = range(len(self._said) - 1, -1, -1)
+        return next((i for i in indices if matches(self._said[i])), None)
 
     def _keep(self, index: int, corrected: str) -> None:
         """Reduce the reply at *index* to the words of *corrected*."""
@@ -209,14 +227,16 @@ class EchoGuard:
         being spoken: audio that starts after it finished, or after its
         window closed, opens the next reply, whose text is yet to come.
         """
+        if not pcm:  # Nothing was accepted, so nothing was spoken.
+            return
         now = self._clock()
         was_speaking = self._playback.until >= now
         self._playback.extend(now, pcm)
-        if not self._said:
-            return
-        newest = self._said[-1]
-        if now <= newest.until and (was_speaking or not newest.is_played):
-            self._said[-1] = newest.played_until(self._playback.until + _WINDOW_S)
+        if self._said and self._said[-1].accepts_audio(now, was_speaking=was_speaking):
+            until = self._playback.until + _WINDOW_S
+            self._said[-1] = self._said[-1].played_until(until)
+        else:
+            self._has_opening_audio = True
 
     def cut(self) -> None:
         """Note that the agent's playback was flushed: it is not speaking now."""
@@ -282,10 +302,3 @@ class EchoGuard:
             matched.age(now),
         )
         self._loop.count()
-
-    @staticmethod
-    def _names(utterance: Utterance, response_id: str, original: SpokenWords) -> bool:
-        """Return whether a correction names this utterance."""
-        if utterance.response_id is None:
-            return utterance.words == original
-        return utterance.response_id == response_id

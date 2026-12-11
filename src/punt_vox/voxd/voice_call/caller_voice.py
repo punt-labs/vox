@@ -17,31 +17,40 @@ _VOICE_CHUNKS: Final = 10  # 200 ms of 20 ms chunks
 
 @final
 class CallerVoice:
-    """Count consecutive loud chunks; enough of them is a person speaking."""
+    """Hold the loud chunks a loop mute withholds; enough of them are a person.
+
+    Known limit, by design: this separates speech from silence, not speech from
+    the agent's own echo. A loud echo with nobody speaking also lifts the mute.
+    That is bounded: the next three echoes in a row find the loop again and mute
+    the caller again. Whether it behaves on a live microphone is not covered by
+    an automated test; it needs a demo with a real room.
+    """
 
     __slots__ = ("_run",)
-    _run: int
+    _run: list[bytes]
 
     def __new__(cls) -> Self:
         """Start having heard nothing."""
         self = super().__new__(cls)
-        self._run = 0
+        self._run = []
         return self
 
-    def talks_over(self, pcm: bytes, *, muted: bool) -> bool:
-        """Return whether *pcm* completes a person's speech over the mute.
+    def talks_over(self, pcm: bytes, *, muted: bool) -> tuple[bytes, ...]:
+        """Return the chunks of a person's speech over the mute, once proven.
 
-        Nobody is talking over a mute that is not in force, so the run starts
-        again; a completed run is spent, so the next one counts afresh.
+        The chunks that proved it come back together, the first included, so the
+        agent hears the whole request. Until then, and while nothing is muted,
+        the result is empty and quiet resets the count.
         """
-        if not muted:
-            self._run = 0
-            return False
-        self._run = (self._run + 1) * self._is_loud(pcm)  # silence ends the run
-        if self._run < _VOICE_CHUNKS:
-            return False
-        self._run = 0
-        return True
+        self._run = [*self._run, pcm] if muted and self._is_loud(pcm) else []
+        return self._voiced()
+
+    def _voiced(self) -> tuple[bytes, ...]:
+        """Return the run and start a new one, once the run is long enough."""
+        if len(self._run) < _VOICE_CHUNKS:
+            return ()
+        voiced, self._run = tuple(self._run), []
+        return voiced
 
     @staticmethod
     def _is_loud(pcm: bytes) -> bool:

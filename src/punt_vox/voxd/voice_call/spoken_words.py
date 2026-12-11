@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, replace
-from difflib import SequenceMatcher
 from typing import Final, Self, final
+
+from punt_vox.voxd.voice_call.word_slip import WordSlip
 
 __all__ = ["SpokenWords", "Utterance"]
 
@@ -16,12 +17,6 @@ _MIN_PREFIX_WORDS: Final = 3  # Fewer words could be a real "yes, do that".
 _ALIGNED: Final = 0.75  # Share of heard words that must be the agent's, in place.
 _FUZZY_WORDS: Final = 8  # Phrases at least this long may have a wrong word.
 _CUT_SLACK: Final = 2  # Words heard past a cut reply's recorded text.
-_NOISE_RATIO: Final = 0.7  # Spelling likeness of a word the recognizer garbled.
-# Words whose change alters no instruction; any other differing word is content.
-_FUNCTION_WORDS: Final = frozenset(
-    {"a", "an", "the", "to", "of", "in", "on", "at", "as", "and", "or", "so"}
-    | {"is", "it", "that", "this", "for", "with", "but"}
-)
 
 
 @final
@@ -117,12 +112,7 @@ class SpokenWords:
     def _differs_by_noise(self, said: SpokenWords) -> bool:
         """Return whether every word that differs is a recognizer's slip."""
         pairs = zip(self._words, said._words, strict=False)
-        return all(
-            a == b
-            or {a, b} <= _FUNCTION_WORDS
-            or SequenceMatcher(None, a, b).ratio() >= _NOISE_RATIO
-            for a, b in pairs
-        )
+        return all(WordSlip.is_noise(b, a) for a, b in pairs)
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,6 +136,21 @@ class Utterance:
             and now <= self.until
             and heard.echoes(self.words, slack, self.whole)
         )
+
+    def accepts_audio(self, now: float, *, was_speaking: bool) -> bool:
+        """Return whether a chunk of audio at *now* is still this reply's.
+
+        Audio opens the next reply when this one's window has closed, or when
+        it was played and the speaker had gone quiet before the chunk came.
+        """
+        return now <= self.until and (was_speaking or not self.is_played)
+
+    def is_named_by(self, original: SpokenWords) -> bool:
+        """Return whether a correction quoting *original* names this reply.
+
+        Only a reply the provider gave no id is named by its words.
+        """
+        return self.response_id is None and self.words == original
 
     def age(self, now: float) -> float:
         """Return the seconds since its text arrived."""
