@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from punt_vox.claude_md import ClaudeMdImport
+from punt_vox.sibling_lock import SiblingLock
 
 _REPO = "@.punt-labs/vox/CLAUDE.md"
 
@@ -290,7 +291,7 @@ def test_symlink_host_outside_its_directory_is_refused(
 
     assert real.read_bytes() == before
     assert link.is_symlink()
-    assert not writer.lock_path.exists()
+    assert not (link.parent / f".{link.name}.punt-import.lock").exists()
 
 
 def test_ensure_contained_refuses_an_escaping_link(tmp_path: Path) -> None:
@@ -329,14 +330,16 @@ def test_lock_is_named_from_the_host_path_as_written(tmp_path: Path) -> None:
 
     writer.register()
 
-    assert writer.lock_path == tmp_path / ".CLAUDE.md.punt-import.lock"
-    assert writer.lock_path.exists()
+    assert (tmp_path / ".CLAUDE.md.punt-import.lock").exists()
     assert not (tmp_path / ".AGENTS.md.punt-import.lock").exists()
 
 
-def test_new_host_gets_0644(tmp_path: Path) -> None:
-    writer = _writer(tmp_path)
-    assert writer.register() is True
+def test_new_host_takes_the_umasked_mode(tmp_path: Path) -> None:
+    before = os.umask(0o022)
+    try:
+        assert _writer(tmp_path).register() is True
+    finally:
+        os.umask(before)
     assert stat.S_IMODE(_host(tmp_path).stat().st_mode) == 0o644
 
 
@@ -353,19 +356,20 @@ def test_write_uses_temp_then_replace_not_target(
 ) -> None:
     host = tmp_path / "CLAUDE.md"
     host.write_text("# original\n", encoding="utf-8")
-    seen: dict[str, Path] = {}
-    real_replace = Path.replace
+    seen: dict[str, str] = {}
+    real_replace = os.replace
 
-    def spy_replace(self: Path, target: Path) -> Path:
-        seen["src"], seen["dst"] = self, target
-        return real_replace(self, target)
+    def spy_replace(src: str, dst: str, **kwargs: int) -> None:
+        seen["src"], seen["dst"] = src, dst
+        real_replace(src, dst, **kwargs)
 
-    monkeypatch.setattr(Path, "replace", spy_replace)
+    monkeypatch.setattr("punt_vox.pinned_directory.os.replace", spy_replace)
     assert _writer(tmp_path).register() is True
-    # The rename source is a sibling temp; the destination is the host itself.
-    assert seen["dst"] == host
-    assert seen["src"].parent == host.parent
-    assert seen["src"] != host
+    # The rename source is a temp beside the host; the destination is its name.
+    assert seen["dst"] == host.name
+    assert seen["src"] != host.name
+    assert seen["src"].startswith(f".{host.name}.")
+    assert list(tmp_path.glob(".*.tmp")) == []
 
 
 # ---------------------------------------------------------------------------
@@ -454,3 +458,72 @@ def test_construction_accepts_a_lone_at_line(tmp_path: Path, good_line: str) -> 
 def test_canonical_repo_line_is_accepted(tmp_path: Path) -> None:
     writer = ClaudeMdImport(tmp_path / "CLAUDE.md", _REPO)
     assert writer.import_line == _REPO
+
+
+# ---------------------------------------------------------------------------
+# a swapped target is never written through (resolve and write inside the lock)
+# ---------------------------------------------------------------------------
+
+
+def _swap_in_a_link_while_locked(
+    monkeypatch: pytest.MonkeyPatch, swapped: Path, target: Path
+) -> None:
+    """Replace *swapped* with a link to *target* once the lock is held."""
+    real_acquire = SiblingLock._acquire
+
+    def acquire_then_swap(self: SiblingLock, lock: int) -> None:
+        real_acquire(self, lock)
+        swapped.unlink(missing_ok=True)
+        swapped.symlink_to(target)
+
+    monkeypatch.setattr(SiblingLock, "_acquire", acquire_then_swap)
+
+
+@pytest.mark.parametrize("operation", ["register", "prune"])
+@pytest.mark.parametrize("through_link", [False, True])
+def test_a_target_swapped_for_an_escaping_link_under_the_lock_is_not_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, operation: str, through_link: bool
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    victim = tmp_path / "victim.txt"
+    # The file holds the import line only when there is something to prune.
+    tail = f"{_REPO}\n" if operation == "prune" else ""
+    victim_text = f"# victim\n{tail}"
+    victim.write_text(victim_text, encoding="utf-8")
+    agents = repo / "AGENTS.md"
+    agents.write_text(f"# agents\n{tail}", encoding="utf-8")
+    host = repo / "CLAUDE.md"
+    if through_link:
+        host.symlink_to("AGENTS.md")
+    else:
+        agents.rename(host)
+        agents = host
+    writer = ClaudeMdImport(host, _REPO)
+    _swap_in_a_link_while_locked(monkeypatch, agents, Path("..") / "victim.txt")
+
+    with pytest.raises(ValueError):
+        getattr(writer, operation)()
+
+    assert victim.read_text(encoding="utf-8") == victim_text
+    assert agents.is_symlink()
+    assert list(repo.glob(".*.tmp")) == []
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads every directory")
+@pytest.mark.skipif(not hasattr(os, "O_PATH"), reason="needs O_PATH")
+@pytest.mark.parametrize("operation", ["register", "prune"])
+def test_a_host_in_a_directory_the_user_cannot_read_is_written(
+    tmp_path: Path, operation: str
+) -> None:
+    directory = tmp_path / "sub"
+    directory.mkdir()
+    host = directory / "CLAUDE.md"
+    host.write_text(f"# rules\n{_REPO}\n" if operation == "prune" else "# rules\n")
+    directory.chmod(0o300)
+    try:
+        assert getattr(ClaudeMdImport(host, _REPO), operation)() is True
+    finally:
+        directory.chmod(0o700)
+    expected = "# rules\n" if operation == "prune" else f"# rules\n{_REPO}\n"
+    assert host.read_text(encoding="utf-8") == expected
