@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import sys
 from itertools import product
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from punt_vox.config_target import (
     CONFIG_PATHS,
@@ -15,6 +17,11 @@ from punt_vox.config_target import (
 )
 from punt_vox.git_checkout import GitCheckout
 from punt_vox.paths import config_dir as _global_config_dir
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+logger = logging.getLogger(__name__)
 
 _XDG_MUSIC_SETTING = re.compile(r'^XDG_MUSIC_DIR="([^"]*)"', re.MULTILINE)
 
@@ -45,15 +52,39 @@ def find_repo_name(start: Path) -> str | None:
     return None if root is None else GitCheckout(root).repo_name()
 
 
+def _config_files(start: Path | None) -> tuple[Path, ...]:
+    """Every ``vox.md`` / ``vox.local.md`` path from *start* upward, nearest first."""
+    return tuple(base / name for base, name in product(_ancestors(start), CONFIG_PATHS))
+
+
+def _existing_config_dirs(start: Path | None) -> Iterator[Path]:
+    """Yield, nearest first, each directory holding a ``vox.md`` or ``vox.local.md``."""
+    for path in _config_files(start):
+        if path.exists():
+            yield path.parent
+
+
 def find_config_dir(start: Path | None = None) -> Path | None:
     """Walk up from *start* (default: cwd) to find ``.punt-labs/vox/``.
 
     Returns the directory if either ``vox.md`` or ``vox.local.md``
     exists inside it.  No legacy fallback.  A repo with no config of its
-    own inherits the nearest one above it (e.g. its workspace's).
+    own inherits the nearest one above it (e.g. its workspace's).  The
+    per-user global directory never counts: a walk that climbs through
+    ``$HOME`` would otherwise take it for a repo's own, and a write from any
+    directory under ``$HOME`` would land there.  :func:`resolve_config_dir`
+    is the one route to it.
     """
-    paths = (base / name for base, name in product(_ancestors(start), CONFIG_PATHS))
-    return next((path.parent for path in paths if path.exists()), None)
+    global_dir = _global_config_dir().resolve()
+    found = (d for d in _existing_config_dirs(start) if d.resolve() != global_dir)
+    return next(found, None)
+
+
+def _warn_of_dangling_configs(start: Path | None) -> None:
+    """Name each config path from *start* upward that is a symlink to nothing."""
+    for path in _config_files(start):
+        if path.is_symlink() and not path.exists():
+            logger.warning("vox config %s is a dangling symlink; ignoring it", path)
 
 
 def resolve_config_dir(start: Path | None = None) -> Path:
@@ -62,8 +93,17 @@ def resolve_config_dir(start: Path | None = None) -> Path:
     The nearest ``.punt-labs/vox/`` above *start*, else the per-user global
     ``~/.punt-labs/vox``.  Never a path relative to the working directory: a
     read from outside any repo must see the same settings from every cwd.
+
+    A config path that is a symlink to nothing does not exist as far as the
+    walk can tell, so a repo whose config link broke would silently read the
+    global one instead.  Each such path is named in a WARNING.
     """
-    return find_config_dir(start) or _global_config_dir()
+    _warn_of_dangling_configs(start)
+    if (found := find_config_dir(start)) is not None:
+        return found
+    chosen = _global_config_dir()
+    logger.debug("no vox config above %s; using %s", start or Path.cwd(), chosen)
+    return chosen
 
 
 def writable_config_dir(start: Path | None = None) -> Path:
@@ -74,7 +114,8 @@ def writable_config_dir(start: Path | None = None) -> Path:
     write to the repo root's
     ``.punt-labs/vox/``, seeding it from any config inherited from above the
     repo. Outside a git repo, write where :func:`find_config_dir` finds a
-    config, else to the working directory's own ``.punt-labs/vox/``: a write
+    config, else to ``.punt-labs/vox/`` under *start* (default: the
+    working directory), as an absolute path: a write
     never lands in the global directory, which only reads fall back to.
 
     Raises:
@@ -83,7 +124,9 @@ def writable_config_dir(start: Path | None = None) -> Path:
     found = find_config_dir(start)
     root = find_repo_root(start)
     if root is None:
-        return found or DEFAULT_CONFIG_DIR
+        # Absolute and taken from *start* now, so a later chdir never moves the
+        # store a caller holds.
+        return found or (start or Path.cwd()).resolve() / DEFAULT_CONFIG_DIR
     return RepoConfigTarget(root).prepare(found)
 
 

@@ -595,3 +595,39 @@ class TestConfigStoreWrite:
         store.write_field("vibe_tags", second)
         assert store.read_field("vibe") == first
         assert store.read_field("vibe_tags") == second
+
+
+class TestInheritedDurableConfig:
+    """A dir with no ``vox.md`` of its own reads durable fields from the global one."""
+
+    @pytest.fixture
+    def global_dir(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        home = tmp_path / "home"
+        (home / ".punt-labs" / "vox").mkdir(parents=True)
+        (home / ".punt-labs" / "vox" / "vox.md").write_text(
+            "---\nprovider: polly\nvoice: joanna\n---\n"
+        )
+        monkeypatch.setenv("HOME", str(home))
+        return home / ".punt-labs" / "vox"
+
+    def test_a_repo_with_only_local_state_still_sees_the_global_provider(
+        self, tmp_path: Path, global_dir: Path
+    ) -> None:
+        repo_dir = tmp_path / "repo" / ".punt-labs" / "vox"
+        repo_dir.mkdir(parents=True)
+        (repo_dir / "vox.local.md").write_text('---\nnotify: "y"\n---\n')
+
+        cfg = ConfigStore(repo_dir).read()
+
+        assert (cfg.provider, cfg.voice, cfg.notify) == ("polly", "joanna", "y")
+
+    def test_the_repos_own_vox_md_replaces_the_global_one(
+        self, tmp_path: Path, global_dir: Path
+    ) -> None:
+        repo_dir = tmp_path / "repo" / ".punt-labs" / "vox"
+        repo_dir.mkdir(parents=True)
+        (repo_dir / "vox.md").write_text("---\nprovider: openai\n---\n")
+
+        cfg = ConfigStore(repo_dir).read()
+
+        assert (cfg.provider, cfg.voice) == ("openai", None)

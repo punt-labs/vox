@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 import subprocess
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from _git_sandbox import break_head, commit_all, git, init_repo
@@ -165,6 +166,44 @@ class TestResolveConfigDir:
 
         assert resolve_config_dir(child) == config.resolve()
 
+    def test_a_dangling_config_symlink_is_named_in_a_warning(
+        self,
+        outside_repo: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        home = outside_repo / "home"
+        home.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        repo = outside_repo / "repo"
+        config = repo / ".punt-labs" / "vox"
+        config.mkdir(parents=True)
+        link = config / "vox.md"
+        link.symlink_to(outside_repo / "gone.md")
+
+        with caplog.at_level(logging.WARNING, logger="punt_vox.dirs"):
+            chosen = resolve_config_dir(repo)
+
+        assert chosen == ConfigStore.global_dir()
+        assert str(link) in caplog.text
+
+    def test_the_fallback_to_global_is_logged_once_at_debug(
+        self,
+        outside_repo: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        monkeypatch.setenv("HOME", str(outside_repo / "home"))
+        elsewhere = outside_repo / "elsewhere"
+        elsewhere.mkdir()
+
+        with caplog.at_level(logging.DEBUG, logger="punt_vox.dirs"):
+            resolve_config_dir(elsewhere)
+
+        (record,) = caplog.records
+        assert record.levelno == logging.DEBUG
+        assert str(ConfigStore.global_dir()) in record.getMessage()
+
     def test_falls_back_to_the_global_dir_not_a_cwd_relative_one(
         self, outside_repo: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -190,6 +229,79 @@ def _config(root: Path, **files: str) -> Path:
     for name, text in files.items():
         (config_dir / name.replace("_", ".")).write_text(text)
     return config_dir
+
+
+class TestGlobalConfigIsNotARepoConfig:
+    """The walk climbs through ``$HOME``; it must not take the global dir."""
+
+    @pytest.fixture(autouse=True)
+    def _home_with_global_config(
+        self, outside_repo: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        home = outside_repo / "home"
+        (home / ".punt-labs" / "vox").mkdir(parents=True)
+        (home / ".punt-labs" / "vox" / "vox.local.md").write_text(
+            "---\nlog_level: debug\n---\n"
+        )
+        (home / "scratch").mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        monkeypatch.chdir(home / "scratch")
+        monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+        monkeypatch.setattr(
+            "punt_vox.dirs.find_repo_root", MagicMock(return_value=None)
+        )
+
+    def test_the_walk_does_not_find_the_global_dir(self) -> None:
+        assert find_config_dir() is None
+
+    def test_a_write_from_under_home_stays_local(self, outside_repo: Path) -> None:
+        local = outside_repo.resolve() / "home" / "scratch" / DEFAULT_CONFIG_DIR
+
+        assert writable_config_dir() == local
+
+    def test_hooks_stay_silent_there(self) -> None:
+        """A hook resolves its config as ``find_config_dir(cwd) or enabled_dir``."""
+        cwd = Path.cwd()
+
+        assert find_config_dir(cwd) is None
+        assert ConfigStore.enabled_dir(cwd) is None
+
+    def test_reads_still_reach_the_global_dir(self) -> None:
+        assert resolve_config_dir() == ConfigStore.global_dir()
+
+
+class TestWritableConfigDirIsAbsolute:
+    def test_a_later_chdir_does_not_move_the_store(
+        self, outside_repo: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        first = outside_repo / "first"
+        second = outside_repo / "second"
+        first.mkdir()
+        second.mkdir()
+        monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+        monkeypatch.setattr(
+            "punt_vox.dirs.find_repo_root", MagicMock(return_value=None)
+        )
+        monkeypatch.chdir(first)
+
+        held = writable_config_dir()
+        monkeypatch.chdir(second)
+
+        assert held.is_absolute()
+        assert held == first / DEFAULT_CONFIG_DIR
+        assert ConfigStore(held).dir == first / DEFAULT_CONFIG_DIR
+
+    def test_it_honors_start_for_the_fallback(
+        self, outside_repo: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        elsewhere = outside_repo / "elsewhere"
+        elsewhere.mkdir()
+        monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+        monkeypatch.setattr(
+            "punt_vox.dirs.find_repo_root", MagicMock(return_value=None)
+        )
+
+        assert writable_config_dir(elsewhere) == elsewhere / DEFAULT_CONFIG_DIR
 
 
 class TestWritableConfigDir:
@@ -455,7 +567,9 @@ class TestWritableConfigDir:
             patch("punt_vox.dirs.find_config_dir", return_value=None),
             patch("punt_vox.dirs.find_repo_root", return_value=None),
         ):
-            assert writable_config_dir(tmp_path) == DEFAULT_CONFIG_DIR
+            assert (
+                writable_config_dir(tmp_path) == tmp_path.resolve() / DEFAULT_CONFIG_DIR
+            )
 
 
 # ---------------------------------------------------------------------------

@@ -189,16 +189,18 @@ def outside_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Return a tmp dir the config walk cannot climb out of.
 
     pytest's ``tmp_path`` sits under this checkout's ``.tmp`` (and a TMPDIR may
-    too), so the real walk from there finds the checkout's own config. Limiting
-    the walk to the start directory makes "no config above" true wherever the
-    tests run.
+    too), so the real walk from there finds the checkout's own config. Stopping
+    the walk at ``tmp_path`` makes "no config above" true wherever the tests
+    run, while still letting it climb through directories inside it.
     """
+    root = tmp_path.resolve()
 
-    def _only_start(start: Path | None) -> tuple[Path, ...]:
-        return ((start or Path.cwd()).resolve(),)
+    def _bounded(start: Path | None) -> tuple[Path, ...]:
+        path = (start or Path.cwd()).resolve()
+        return tuple(p for p in (path, *path.parents) if p == root or root in p.parents)
 
-    monkeypatch.setattr("punt_vox.dirs._ancestors", _only_start)
-    return tmp_path
+    monkeypatch.setattr("punt_vox.dirs._ancestors", _bounded)
+    return root
 
 
 @pytest.fixture

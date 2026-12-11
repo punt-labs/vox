@@ -21,6 +21,7 @@ from punt_vox.enablement_state import EnablementState
 from punt_vox.frontmatter import Frontmatter
 from punt_vox.main_checkout_config import MainCheckoutConfig
 from punt_vox.paths import config_dir as _global_config_dir
+from punt_vox.tracked_config import TrackedConfig
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -168,7 +169,8 @@ class ConfigStore:
     )
 
     _dir: Path
-    _durable: Frontmatter
+    # ``vox.md``: this dir's for writes; for reads, this dir's else the global.
+    _durable: TrackedConfig
     _ephemeral: Frontmatter
     _main: MainCheckoutConfig
     _repo_name: str | None
@@ -180,7 +182,10 @@ class ConfigStore:
         """Create a config store."""
         self = super().__new__(cls)
         self._dir = config_dir or resolve_config_dir()
-        self._durable = Frontmatter(self._dir / DURABLE_FILENAME)
+        self._durable = TrackedConfig(
+            Frontmatter(self._dir / DURABLE_FILENAME),
+            Frontmatter(_global_config_dir() / DURABLE_FILENAME),
+        )
         self._ephemeral = Frontmatter(self._dir / EPHEMERAL_FILENAME)
         self._main = MainCheckoutConfig(self._dir)
         self._repo_name = cls._repo_name_for(self._dir)
@@ -296,9 +301,10 @@ class ConfigStore:
         """
         merged: dict[str, str] = {}
         if field is None or field in _DURABLE_READ_KEYS:
-            tracked = self._durable.read_fields(strict=strict)
+            tracked_file = self._durable.source()
+            tracked = tracked_file.read_fields(strict=strict)
             merged.update(
-                ConfigValues.valid(tracked, _DURABLE_READ_KEYS, self._durable.path)
+                ConfigValues.valid(tracked, _DURABLE_READ_KEYS, tracked_file.path)
             )
         if field is None or field in PERSONAL_KEYS:
             merged.update(self._main.personal())
@@ -340,8 +346,9 @@ class ConfigStore:
         """Overlay locked local fields onto durable personal defaults for *check*."""
 
         def _check(held: dict[str, str]) -> None:
+            tracked_file = self._durable.source()
             defaults = ConfigValues.valid(
-                self._durable.read_fields(), PERSONAL_KEYS, self._durable.path
+                tracked_file.read_fields(), PERSONAL_KEYS, tracked_file.path
             )
             check(defaults | self._main.personal() | held)
 
@@ -367,7 +374,7 @@ class ConfigStore:
     ) -> None:
         """Write one field, optionally checking that file under its write lock."""
         self._reject_unknown(key)
-        store = self._ephemeral if key in _LOCAL_WRITE_KEYS else self._durable
+        store = self._ephemeral if key in _LOCAL_WRITE_KEYS else self._durable.own
         store.write_fields({key: value}, check=self._resolve_check(check, store))
 
     def update_field(
@@ -384,7 +391,7 @@ class ConfigStore:
         being overwritten. Returns the stored value.
         """
         self._reject_unknown(key)
-        store = self._ephemeral if key in _LOCAL_WRITE_KEYS else self._durable
+        store = self._ephemeral if key in _LOCAL_WRITE_KEYS else self._durable.own
         return store.update_field(
             key, transform, check=self._resolve_check(check, store)
         )
@@ -407,7 +414,7 @@ class ConfigStore:
             raise ValueError(msg)
 
         routes = (
-            (self._durable, DURABLE_KEYS),
+            (self._durable.own, DURABLE_KEYS),
             (self._ephemeral, _LOCAL_WRITE_KEYS),
         )
         for store, keys in routes:

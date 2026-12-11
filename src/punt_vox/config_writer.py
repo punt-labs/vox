@@ -73,9 +73,9 @@ class ConfigWriter:
     """Refresh a session or persist a field; return an error envelope on I/O faults."""
 
     __slots__ = ("_config_dir_finder",)
-    _config_dir_finder: Callable[[], Path | None]
+    _config_dir_finder: Callable[[], Path]
 
-    def __new__(cls, config_dir_finder: Callable[[], Path | None]) -> Self:
+    def __new__(cls, config_dir_finder: Callable[[], Path]) -> Self:
         """Create a config writer."""
         self = super().__new__(cls)
         self._config_dir_finder = config_dir_finder

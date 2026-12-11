@@ -15,6 +15,7 @@ import asyncio
 import logging
 import time
 from typing import TYPE_CHECKING, cast, final
+from unittest.mock import MagicMock
 
 from punt_lux import OpError, SceneShown
 from punt_lux.operations import Ok
@@ -22,6 +23,7 @@ from punt_lux.operations import Ok
 from punt_vox.types_programs.status import ProgramStatus
 from punt_vox.voxd.music_player import composition
 from punt_vox.voxd.music_player.composition import MusicPlayerSubsystem
+from punt_vox.voxd.music_player.player import MusicPlayer
 from punt_vox.voxd.programs.change_signal import ChangeSignal
 
 if TYPE_CHECKING:
@@ -442,3 +444,22 @@ async def test_shutdown_cancellation_exits_the_loop_without_restart(
     assert task.cancelled()
     assert publisher.runs == 1
     assert subscription.runs == 1
+
+
+async def test_shutdown_cancellation_releases_the_track_count_worker(
+    album_of: AlbumFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The daemon cancels the subsystem to stop it; that frees the cache's thread."""
+    service = _FakeService(ProgramStatus.idle(), (album_of("aa11bb"),))
+    sub = MusicPlayerSubsystem(service, ChangeSignal(), _FakeClients(_FakeClient()))
+    _inject_legs(sub, _BlockingLeg(), _BlockingLeg())
+    close = MagicMock()
+    monkeypatch.setattr(MusicPlayer, "close", close)
+
+    task = await _run(sub, settle=0.05)
+    close.assert_not_called()
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+    close.assert_called_once_with()

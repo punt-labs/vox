@@ -4,19 +4,22 @@ from __future__ import annotations
 
 import asyncio
 import threading
+import time
 
 import pytest
 
 from punt_vox.voxd.music_player.read_worker import ReadWorker
 
 
+def _worker() -> ReadWorker:
+    return ReadWorker("rw-test", lambda: None)
+
+
 class TestRun:
     async def test_it_runs_the_read_on_its_own_thread(self) -> None:
         seen: list[str] = []
 
-        await ReadWorker("rw-test").run(
-            lambda: seen.append(threading.current_thread().name)
-        )
+        await _worker().run(lambda: seen.append(threading.current_thread().name))
 
         assert seen[0].startswith("rw-test")
 
@@ -25,15 +28,15 @@ class TestRun:
             raise OSError("disk gone")
 
         with pytest.raises(OSError, match="disk gone"):
-            await ReadWorker("rw-test").run(_boom)
+            await _worker().run(_boom)
 
 
-class TestIsStuck:
-    async def test_a_fresh_worker_is_not_stuck(self) -> None:
-        assert not ReadWorker("rw-test").is_stuck()
+class TestBusySince:
+    async def test_a_fresh_worker_is_idle(self) -> None:
+        assert _worker().busy_since is None
 
-    async def test_an_abandoned_read_that_is_still_running_is_stuck(self) -> None:
-        worker = ReadWorker("rw-test")
+    async def test_it_is_the_start_time_of_the_read_in_flight(self) -> None:
+        worker = _worker()
         started = threading.Event()
         release = threading.Event()
 
@@ -41,18 +44,47 @@ class TestIsStuck:
             started.set()
             release.wait(timeout=2.0)
 
+        before = time.monotonic()
         task = asyncio.ensure_future(worker.run(_block))
         await asyncio.to_thread(started.wait, 2.0)
-        worker.abandon()
         try:
-            assert worker.is_stuck()
+            assert worker.busy_since is not None
+            assert before <= worker.busy_since <= time.monotonic()
         finally:
             release.set()
             await task
 
-    async def test_an_abandoned_read_that_returned_frees_the_worker(self) -> None:
-        worker = ReadWorker("rw-test")
-        await worker.run(lambda: None)
-        worker.abandon()
+    async def test_it_clears_when_the_read_fails(self) -> None:
+        worker = _worker()
 
-        assert not worker.is_stuck()
+        def _boom() -> None:
+            raise OSError("disk gone")
+
+        with pytest.raises(OSError, match="disk gone"):
+            await worker.run(_boom)
+
+        assert worker.busy_since is None
+
+
+class TestOnIdle:
+    async def test_it_is_called_on_the_submitting_thread_after_the_read(self) -> None:
+        calls: list[threading.Thread] = []
+        done = asyncio.Event()
+
+        def _idle() -> None:
+            calls.append(threading.current_thread())
+            done.set()
+
+        await ReadWorker("rw-test", _idle).run(lambda: None)
+        await asyncio.wait_for(done.wait(), timeout=2.0)
+
+        assert calls == [threading.current_thread()]
+
+
+class TestShutdown:
+    async def test_a_read_after_shutdown_is_refused(self) -> None:
+        worker = _worker()
+        worker.shutdown()
+
+        with pytest.raises(RuntimeError):
+            await worker.run(lambda: None)

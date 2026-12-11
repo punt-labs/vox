@@ -533,6 +533,7 @@ adapters = [
     "punt_vox.hook_log_context",
     "punt_vox.local_state_ignore",
     "punt_vox.main_checkout_config",
+    "punt_vox.tracked_config",
     "punt_vox.personal_target_guard",
     "punt_vox.provider_proposal",
     "punt_vox.recording_download",
