@@ -18,7 +18,7 @@ refuses when ``.punt-labs/vox/opt-out`` is present unless cleared with
 
 from __future__ import annotations
 
-import shutil
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
@@ -31,6 +31,8 @@ from punt_vox.enablement_state import (
     EnablementState,
 )
 from punt_vox.gitignore_entry import VoxGitignore
+from punt_vox.host_rule import HostRule
+from punt_vox.linked_paths import LinkFreePaths
 from punt_vox.personal_target_guard import PersonalTargetGuard
 from punt_vox.settings_registration import SettingsRegistration
 
@@ -119,40 +121,51 @@ class RepoEnablement:
         opt_out = VoxMarker.opt_out(shared_dir / "opt-out", repo_root)
         local_disabled = VoxMarker.local_disabled(local_dir / "disabled", repo_root)
         gitignore = VoxGitignore(repo_root)
+        deposits = (repo_root / ".punt-labs" / "vox", local_dir)
 
         if scope == "project":
+            settings = SettingsRegistration(repo_root / ".claude" / "settings.json")
             return cls(
                 repo_root,
                 scope="project",
                 import_writer=ClaudeMdImport(
-                    repo_root / "CLAUDE.md", _SHARED_IMPORT_LINE
+                    repo_root / "CLAUDE.md",
+                    _SHARED_IMPORT_LINE,
+                    HostRule(deposits, (settings.path, repo_root / ".gitignore")),
                 ),
                 marker=shared_marker,
                 shared_marker=shared_marker,
                 opt_out=opt_out,
                 local_disabled=local_disabled,
                 vendored=DepositedGuide(shared_dir / "CLAUDE.md", repo_root).subtree(),
-                settings=SettingsRegistration(repo_root / ".claude" / "settings.json"),
+                settings=settings,
                 gitignore=gitignore,
                 guard=None,
             )
 
+        guard = PersonalTargetGuard(repo_root)
+        settings = SettingsRegistration(repo_root / ".claude" / "settings.local.json")
         return cls(
             repo_root,
             scope="local",
             import_writer=ClaudeMdImport(
-                repo_root / "CLAUDE.local.md", _LOCAL_IMPORT_LINE
+                repo_root / "CLAUDE.local.md",
+                _LOCAL_IMPORT_LINE,
+                HostRule(
+                    deposits,
+                    (settings.path, repo_root / ".gitignore"),
+                    partial(guard.verify, afresh=True),
+                    lambda: (guard.exclude_file(),),
+                ),
             ),
             marker=VoxMarker(local_dir / "enabled", repo_root),
             shared_marker=shared_marker,
             opt_out=opt_out,
             local_disabled=local_disabled,
             vendored=DepositedGuide(local_dir / "CLAUDE.md", repo_root).subtree(),
-            settings=SettingsRegistration(
-                repo_root / ".claude" / "settings.local.json"
-            ),
+            settings=settings,
             gitignore=gitignore,
-            guard=PersonalTargetGuard(repo_root),
+            guard=guard,
         )
 
     @classmethod
@@ -218,6 +231,31 @@ class RepoEnablement:
         if self._guard is None:
             return shared
         return (*shared, self._guard.exclude_file())
+
+    def _refuse_links(
+        self, *, removing: bool = False, extra: tuple[Path, ...] = ()
+    ) -> None:
+        """Raise ``ValueError`` when a path this branch writes lies behind a link.
+
+        Run first by enable and disable, before a file or a lock file is
+        created, on the paths the branch about to run writes and no others, so a
+        link beside a file the branch leaves alone does not stop it. Those are
+        the directory holding the scope's marker and guide, the settings file,
+        and the locks taken beside the host and the settings file, plus *extra*.
+        The markers and the host refuse a link at their own leaf, with a message
+        of their own, and the host may be a link, which
+        :class:`~punt_vox.host_link.HostLink` decides.
+
+        *removing* is disable in personal scope, which rewrites the host and the
+        settings only when they exist, so a link at a path it would not write
+        does not stop it.
+        """
+        paths = [self._marker.path.parent]
+        if not removing or self._import.path.exists():
+            paths.append(self._import.lock_path)
+        if not removing or self._settings.path.exists():
+            paths += [self._settings.path, self._settings.lock_path]
+        LinkFreePaths(self._repo_root, *paths, *extra).refuse_links()
 
     @staticmethod
     def _refuse_unwritable(*markers: VoxMarker) -> None:
@@ -288,11 +326,15 @@ class RepoEnablement:
                     "run 'vox enable --scope project --refresh' to refresh it"
                 )
                 raise ValueError(msg)
+            LinkFreePaths(
+                self._repo_root, self._local_disabled.path.parent
+            ).refuse_links()
             self._refuse_unwritable(self._local_disabled)
             if self._guard is not None:
                 self._guard.verify(self._local_disabled.path)
             self._local_disabled.remove()
             return
+        self._refuse_links()
         self._refuse_unwritable(self._marker, self._local_disabled)
         deposit = self._plan(refresh=refresh)
         self._verify_personal_targets(deposit)
@@ -304,6 +346,9 @@ class RepoEnablement:
 
     def _enable_project(self, *, refresh: bool) -> None:
         """Execute shared-scope enable (TED-7, TED-9, TED-11)."""
+        self._refuse_links(
+            extra=(self._repo_root / ".gitignore", self._gitignore.lock_path)
+        )
         deposit = self._plan(refresh=refresh)
         self._gitignore.refuse_unwritable()
         self._gitignore.ensure()
@@ -333,6 +378,7 @@ class RepoEnablement:
             msg = "--opt-out requires --scope project"
             raise ValueError(msg)
 
+        self._refuse_links(removing=self._scope == "local")
         # A host link that leaves its directory is refused before any file
         # changes, settings included (TED-15).
         self._import.ensure_contained(
@@ -410,18 +456,16 @@ class RepoEnablement:
             self._guard.verify_dir_untracked(target_dir)
         self.disable()
         if target_dir.exists():
-            self._remove_subtree(target_dir)
+            self._remove_subtree()
         return EnablementState.resolve(self._repo_root)
 
-    def _remove_subtree(self, target_dir: Path) -> None:
-        """Delete *target_dir*, preserving ``local/vox/disabled`` if project-on."""
-        if not (self._scope == "local" and self._shared_marker.is_present()):
-            shutil.rmtree(target_dir)
-            return
-        for entry in target_dir.iterdir():
-            if entry == self._local_disabled.path:
-                continue
-            if entry.is_dir() and not entry.is_symlink():
-                shutil.rmtree(entry)
-            else:
-                entry.unlink()
+    def _remove_subtree(self) -> None:
+        """Delete the scope's vox directory, keeping ``disabled`` if project-on.
+
+        Removed without following a link, so a directory swapped for one after
+        the checks in :meth:`purge` is refused rather than emptied.
+        """
+        keeping = self._scope == "local" and self._shared_marker.is_present()
+        self._marker.purge_directory(
+            self._local_disabled.path.name if keeping else None
+        )

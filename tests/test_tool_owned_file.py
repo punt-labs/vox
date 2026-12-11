@@ -155,8 +155,8 @@ def umask() -> Iterator[Callable[[int], int]]:
     os.umask(original)
 
 
-@pytest.mark.parametrize(("mask", "mode"), [(0o022, 0o644), (0o077, 0o600)])
-def test_a_new_file_gets_the_mode_the_umask_gives(
+@pytest.mark.parametrize(("mask", "mode"), [(0o022, 0o644), (0o077, 0o644)])
+def test_a_new_file_gets_mode_0644_whatever_the_umask(
     tmp_path: Path, umask: Callable[[int], int], mask: int, mode: int
 ) -> None:
     path = tmp_path / "vox" / "CLAUDE.md"
@@ -189,25 +189,27 @@ def test_refuse_unwritable_accepts_an_absent_or_regular_file(tmp_path: Path) -> 
     ToolOwnedFile(path, tmp_path).refuse_unwritable()
 
 
-@pytest.mark.parametrize("existing", [False, True])
-def test_the_temp_file_is_private_while_it_is_written(
+def test_the_temp_of_an_existing_file_is_private_while_it_is_written(
     tmp_path: Path,
     umask: Callable[[int], int],
     monkeypatch: pytest.MonkeyPatch,
-    existing: bool,
 ) -> None:
-    """A group member cannot open the temp for writing before it is renamed."""
+    """A group member cannot open the temp for writing before it is renamed.
+
+    A new file's temp takes the umask's mode from the kernel at creation; the
+    umask is never read to set it afterwards.
+    """
     path = tmp_path / "vox" / "CLAUDE.md"
-    if existing:
-        path.parent.mkdir()
-        path.write_text("old\n", encoding="utf-8")
-        path.chmod(0o664)
+    path.parent.mkdir()
+    path.write_text("old\n", encoding="utf-8")
+    path.chmod(0o664)
     umask(0o002)
     modes: list[int] = []
     fdopen = os.fdopen
 
     def spy(fd: int, mode: str) -> IO[bytes]:
-        modes.append(os.fstat(fd).st_mode & 0o777)
+        if "w" in mode:
+            modes.append(os.fstat(fd).st_mode & 0o777)
         return fdopen(fd, mode)
 
     monkeypatch.setattr(os, "fdopen", spy)
@@ -215,3 +217,22 @@ def test_the_temp_file_is_private_while_it_is_written(
 
     assert modes == [0o600]
     assert path.stat().st_mode & 0o777 == 0o664
+
+
+def test_an_empty_text_creates_a_missing_file(tmp_path: Path) -> None:
+    """A missing file reads as empty text, which is not a match."""
+    path = tmp_path / "vox" / "enabled"
+
+    assert ToolOwnedFile(path, tmp_path).write("") is True
+    assert path.read_text(encoding="utf-8") == ""
+
+
+def test_a_new_file_is_0644_under_umask_002(
+    tmp_path: Path, umask: Callable[[int], int]
+) -> None:
+    umask(0o002)
+    path = tmp_path / "vox" / "CLAUDE.md"
+
+    ToolOwnedFile(path, tmp_path).write("new\n")
+
+    assert path.stat().st_mode & 0o777 == 0o644
