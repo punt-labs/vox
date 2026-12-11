@@ -38,6 +38,19 @@ class ConfigValues:
         return allowed is None or value in allowed
 
     @staticmethod
+    def overlay(merged: dict[str, str], layer: dict[str, str]) -> None:
+        """Lay one config layer over *merged*, which holds the layers below it.
+
+        A model or voice belongs to the provider it was chosen for.  A layer
+        that changes the provider therefore drops the lower layers' model and
+        voice, unless that same layer sets them.
+        """
+        if layer.get("provider", merged.get("provider")) != merged.get("provider"):
+            for key in ("model", "voice"):
+                merged.pop(key, None)  # the layer's own, if any, land just below
+        merged.update(layer)
+
+    @staticmethod
     def valid(
         fields: dict[str, str], keys: frozenset[str], source: Path
     ) -> dict[str, str]:

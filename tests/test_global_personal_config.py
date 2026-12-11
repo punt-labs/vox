@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
-from _git_sandbox import init_repo
+from _git_sandbox import commit_all, git, init_repo
 from typer.testing import CliRunner
 
 from punt_vox.config import ConfigStore
@@ -110,3 +110,77 @@ class TestStopHookHonoursGlobalSpeak:
             result = CliRunner().invoke(hook_app, ["stop"])
 
         assert result.output.strip() == ""
+
+
+class TestMostSpecificWins:
+    @pytest.fixture
+    def worktree(self, global_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        """A linked worktree with no config; global and main both pick a voice."""
+        main = init_repo(global_dir.parent.parent / "main")
+        (main / "README").write_text("x\n")
+        commit_all(main)
+        main_vox = main / ".punt-labs" / "vox"
+        main_vox.mkdir(parents=True)
+        (main_vox / "vox.local.md").write_text("---\nvoice: matthew\n---\n")
+        work = global_dir.parent.parent / "work"
+        git(main, "worktree", "add", "-q", str(work), "-b", "feature")
+        (global_dir / "vox.local.md").write_text("---\nvoice: joanna\n---\n")
+        # A store on the global dir finds the main checkout from the cwd.
+        monkeypatch.chdir(work)
+        return work
+
+    def test_the_main_checkouts_voice_beats_the_global_one(
+        self, worktree: Path
+    ) -> None:
+        assert _read(worktree).read().voice == "matthew"
+
+    def test_and_still_does_after_a_local_write(self, worktree: Path) -> None:
+        ConfigStore(writable_config_dir(worktree)).write_field("notify", "y")
+
+        assert _read(worktree).read().voice == "matthew"
+
+
+class TestProviderOwnsItsModelAndVoice:
+    def _repo_dir(self, global_dir: Path) -> Path:
+        repo_dir = global_dir.parent.parent / "repo" / ".punt-labs" / "vox"
+        repo_dir.mkdir(parents=True)
+        return repo_dir
+
+    def test_a_lower_layers_model_does_not_outlive_a_provider_change(
+        self, global_dir: Path
+    ) -> None:
+        repo_dir = self._repo_dir(global_dir)
+        (repo_dir / "vox.md").write_text(
+            "---\nprovider: elevenlabs\nmodel: eleven_v3\nvoice: adam\n---\n"
+        )
+        (global_dir / "vox.local.md").write_text("---\nprovider: polly\n---\n")
+
+        cfg = ConfigStore(repo_dir).read()
+
+        assert (cfg.provider, cfg.model, cfg.voice) == ("polly", None, None)
+
+    def test_a_global_model_does_not_leak_into_another_providers_repo(
+        self, global_dir: Path
+    ) -> None:
+        repo_dir = self._repo_dir(global_dir)
+        (global_dir / "vox.md").write_text(
+            "---\nprovider: elevenlabs\nmodel: eleven_v3\n---\n"
+        )
+        (repo_dir / "vox.local.md").write_text("---\nprovider: polly\n---\n")
+
+        cfg = ConfigStore(repo_dir).read()
+
+        assert (cfg.provider, cfg.model) == ("polly", None)
+
+    def test_a_layer_that_sets_both_keeps_its_own_model(self, global_dir: Path) -> None:
+        repo_dir = self._repo_dir(global_dir)
+        (global_dir / "vox.md").write_text(
+            "---\nprovider: elevenlabs\nmodel: eleven_v3\n---\n"
+        )
+        (repo_dir / "vox.local.md").write_text(
+            "---\nprovider: openai\nmodel: tts-1\n---\n"
+        )
+
+        cfg = ConfigStore(repo_dir).read()
+
+        assert (cfg.provider, cfg.model) == ("openai", "tts-1")

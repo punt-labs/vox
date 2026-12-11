@@ -45,7 +45,9 @@ class InheritedPersonal:
 
     def personal(self) -> dict[str, str]:
         """Return the inherited personal fields, the main checkout's over global."""
-        return self._global_fields() | self._main.personal()
+        merged = self._global_fields()
+        ConfigValues.overlay(merged, self._main.personal())
+        return merged
 
     def _global_fields(self) -> dict[str, str]:
         """Return the global file's valid personal fields; empty if unreadable.

@@ -244,6 +244,11 @@ class ConfigStore:
         root = find_repo_root()
         return config_dir if root is None else root / ConfigValues.CONFIG_DIR
 
+    @staticmethod
+    def _is_global_dir(config_dir: Path) -> bool:
+        """Return whether *config_dir* is the user's global config directory."""
+        return config_dir == _global_config_dir()
+
     @property
     def dir(self) -> Path:
         """Return the config directory."""
@@ -322,25 +327,42 @@ class ConfigStore:
         # None reads every layer; a name reads only the layers that can hold it.
         field: str | None = None,
     ) -> dict[str, str]:
-        """Return the valid fields of the three layers, later over earlier.
+        """Return the valid fields of every layer, most specific last.
 
         The one precedence rule for ``read`` and ``read_field``: tracked
-        ``vox.md``, then the main checkout's ``vox.local.md`` (personal keys
-        only), then this tree's own ``vox.local.md``.  Each layer drops its
-        own invalid values, so the next layer applies.
+        ``vox.md``, then the user's global ``vox.local.md`` (personal keys,
+        a repo's store only), then the main checkout's ``vox.local.md``
+        (personal keys only), then this tree's own ``vox.local.md``.  Each
+        layer drops its own invalid values, so the next layer applies, and a
+        layer that changes the provider drops the model and voice below it.
         """
         merged: dict[str, str] = {}
         if field is None or field in _DURABLE_READ_KEYS:
             tracked_file = self._durable.source()
             tracked = tracked_file.read_fields(strict=strict)
-            merged.update(
-                ConfigValues.valid(tracked, _DURABLE_READ_KEYS, tracked_file.path)
+            ConfigValues.overlay(
+                merged,
+                ConfigValues.valid(tracked, _DURABLE_READ_KEYS, tracked_file.path),
             )
-        if field is None or field in PERSONAL_KEYS:
-            merged.update(self._inherited.personal())
+        inherited = (
+            self._inherited.personal()
+            if field is None or field in PERSONAL_KEYS
+            else {}
+        )
+        own: dict[str, str] = {}
         if field is None or field in local_keys:
-            own = self._ephemeral.read_fields(strict=strict)
-            merged.update(ConfigValues.valid(own, local_keys, self._ephemeral.path))
+            own = ConfigValues.valid(
+                self._ephemeral.read_fields(strict=strict),
+                local_keys,
+                self._ephemeral.path,
+            )
+        # The global dir's own ``vox.local.md`` is the least specific personal
+        # layer, so what a worktree inherits from its main checkout beats it.
+        layers = (
+            (own, inherited) if self._is_global_dir(self._dir) else (inherited, own)
+        )
+        for layer in layers:
+            ConfigValues.overlay(merged, layer)
         return merged
 
     @classmethod
