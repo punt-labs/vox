@@ -953,14 +953,11 @@ regeneration).  Music deliberately sidesteps the speech playback queue:
 
 \subsection{Ephemeral Mode}
 
-When \field{ephemeral=true} (the default for \tool{unmute}),
-output is ephemeral: previous ephemeral files are cleaned up before
-each synthesis.  In the current daemon-centric design \texttt{voxd}
-owns ephemeral cleanup internally (writing under
-\texttt{.punt-labs/vox/ephemeral/}); the \field{ephemeral} flag is
-still accepted on the tool surface for callers.
+The \field{ephemeral} flag on \tool{unmute} is accepted and ignored:
+\texttt{voxd} manages its own playback files.  The flag stays on the tool surface so callers that pass it
+are not rejected.
 
-Persistent output (via \tool{record} or \field{ephemeral=false})
+Persistent output (via \tool{record})
 goes to \texttt{\~{}/Music/vox/} (overridable via
 \texttt{VOX\_OUTPUT\_DIR}) or a user-specified directory.  Generated
 music Programs live under \texttt{\~{}/Music/vox/<name>/} --- one
@@ -996,7 +993,7 @@ ffmpeg is available.
 \endhead
 \texttt{vox unmute [TEXT]} & Synthesize and play.
   \texttt{-{}-from FILE} for batch input (JSON array).
-  Ephemeral output to \texttt{.vox/}. \\
+  Audio is played, not saved. \\
 \texttt{vox record [TEXT]} & Synthesize and save.
   \texttt{-{}-output PATH} or \texttt{-{}-output-dir DIR}.
   No playback. \\
