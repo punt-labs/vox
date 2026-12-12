@@ -325,7 +325,9 @@ class RepoEnablement:
         if self._scope == "local":
             self._enable_local(refresh=refresh)
         else:
-            self._enable_project(refresh=refresh, clear_opt_out=clear_opt_out)
+            clearing = (self._opt_out,) if clear_opt_out else ()
+            self._paths.refuse_unwritable(self._marker, *clearing)
+            self._enable_project(refresh=refresh)
             if clear_opt_out:
                 self._opt_out.remove()
         return EnablementState.resolve(self._repo_root)
@@ -353,10 +355,9 @@ class RepoEnablement:
         self._settings.register()
         self._marker.write()
 
-    def _enable_project(self, *, refresh: bool, clear_opt_out: bool) -> None:
+    def _enable_project(self, *, refresh: bool) -> None:
         """Execute shared-scope enable (TED-7, TED-9, TED-11)."""
-        clearing = (self._opt_out,) if clear_opt_out else ()
-        deposit = self._preflight_project(clearing, refresh=refresh)
+        deposit = self._preflight_project((), refresh=refresh)
         self._gitignore.ensure()
         deposit.apply()
         self._import.register()
