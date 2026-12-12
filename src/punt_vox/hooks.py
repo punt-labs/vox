@@ -34,7 +34,7 @@ import typer
 from punt_vox import usage
 from punt_vox.client_sync import VoxClientSync
 from punt_vox.config import ConfigStore, VoxConfig
-from punt_vox.dirs import find_repo_name
+from punt_vox.dirs import find_repo_name, writable_config_dir
 from punt_vox.hook_cli import LOG_DIR_COMMAND, HookCli
 from punt_vox.hook_envelope import HookEnvelope
 from punt_vox.hook_log_context import HookLogContext
@@ -427,10 +427,21 @@ def handle_session_end(config: VoxConfig, config_dir: Path) -> None:
 # CLI commands
 
 
-def _resolve_continuous_config() -> tuple[VoxConfig, Path] | None:
+def _nudge_write_dir(config_dir: Path, cwd: Path | None) -> Path:
+    """Return where the cadence counter is written: never the shared global dir.
+
+    Reads may fall back to the per-user global config, but a write there would
+    change the counter for every repo that falls back to it.
+    """
+    if config_dir != ConfigStore.global_dir():
+        return config_dir
+    return writable_config_dir(cwd)
+
+
+def _resolve_continuous_config() -> tuple[VoxConfig, Path, Path | None] | None:
     """Read stdin, resolve the session's repo config from its cwd.
 
-    Returns ``(config, config_dir)`` or None when the session's cwd
+    Returns ``(config, config_dir, cwd)`` or None when the session's cwd
     resolves to no ``.punt-labs/vox`` config — the hook stays silent.
     Shared by the continuous-mode commands that carry only a cwd.
     """
@@ -444,7 +455,7 @@ def _resolve_continuous_config() -> tuple[VoxConfig, Path] | None:
         logger.debug("hook: no vox config for cwd; staying silent")
         return None
     config = ConfigStore(config_dir, start=cwd).read()
-    return _with_repo_name(config, cwd), config_dir
+    return _with_repo_name(config, cwd), config_dir, cwd
 
 
 @hook_app.command("stop")
@@ -469,9 +480,9 @@ def vibe_nudge_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
     resolved = _resolve_continuous_config()
     if resolved is None:
         return
-    config, config_dir = resolved
+    config, config_dir, cwd = resolved
     with usage.span("hook", "vibe-nudge"):
-        result = handle_vibe_nudge(config, config_dir)
+        result = handle_vibe_nudge(config, _nudge_write_dir(config_dir, cwd))
         if result is not None:
             _emit(result)
 
@@ -532,9 +543,9 @@ def session_end_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
     resolved = _resolve_continuous_config()
     if resolved is None:
         return
-    config, config_dir = resolved
+    config, config_dir, cwd = resolved
     with usage.span("hook", "session-end"):
-        handle_session_end(config, config_dir)
+        handle_session_end(config, _nudge_write_dir(config_dir, cwd))
 
 
 @hook_app.command("_chime", hidden=True)

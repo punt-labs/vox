@@ -723,6 +723,40 @@ def test_a_hook_reading_the_global_dir_resolves_the_main_checkout_from_its_cwd(
     assert ConfigStore(config_dir, start=work).read().notify == "c"
 
 
+@pytest.mark.parametrize("command", ["vibe_nudge_cmd", "session_end_cmd"])
+def test_a_hook_never_writes_the_nudge_counter_into_the_global_dir(
+    command: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from punt_vox import hooks
+
+    repo = tmp_path / "enabled"
+    (repo / ".git").mkdir(parents=True)
+    marker = repo / ".punt-labs" / "vox" / "enabled"
+    marker.parent.mkdir(parents=True)
+    marker.write_text("")
+    user = tmp_path / "home" / ".punt-labs" / "vox"
+    user.mkdir(parents=True)
+    (user / "vox.local.md").write_text(
+        '---\nnotify: "y"\nspeak: "y"\nvibe_mode: "auto"\nvibe_nudge_turns: "2"\n---\n'
+    )
+    before = (user / "vox.local.md").read_text()
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(
+        hooks, "_read_hook_input", lambda: {"cwd": str(repo), "session_id": "s"}
+    )
+    # The scratch tree sits inside a repo that has a config; the hook's repo has none.
+    monkeypatch.setattr("punt_vox.config.find_config_dir", lambda _s=None: None)
+    monkeypatch.setattr("punt_vox.dirs.find_config_dir", lambda _s=None: None)
+    monkeypatch.setattr(hooks, "_speak_phrase", lambda *_a, **_k: None)
+
+    getattr(hooks, command)()
+
+    assert (user / "vox.local.md").read_text() == before
+    assert (
+        "vibe_nudge_turns" in (repo / ".punt-labs" / "vox" / "vox.local.md").read_text()
+    )
+
+
 def test_an_undecodable_worktree_local_file_is_not_editable(
     trees: tuple[Path, Path],
 ) -> None:
