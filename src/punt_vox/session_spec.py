@@ -32,7 +32,7 @@ from dataclasses import replace
 from typing import Self, final
 
 from punt_vox.config import ConfigStore
-from punt_vox.dirs import DEFAULT_CONFIG_DIR, find_config_dir
+from punt_vox.dirs import resolve_config_dir
 from punt_vox.models import MODEL_TABLE
 from punt_vox.session_state import SessionState
 from punt_vox.types_synthesis import SynthesisSpec
@@ -74,7 +74,7 @@ class SessionSpec:
         :meth:`fill` on it without ever consulting state) would be back to
         the exact bug this whole module exists to prevent.
         """
-        config = ConfigStore(find_config_dir() or DEFAULT_CONFIG_DIR).read()
+        config = ConfigStore(resolve_config_dir()).read()
         return cls(config)
 
     def fill(self, override: SynthesisSpec | None = None) -> SynthesisSpec:

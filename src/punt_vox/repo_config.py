@@ -47,8 +47,9 @@ class CommandStore(Protocol):
 class RepoConfig:
     """Read config where reads resolve; write it where writes land.
 
-    Reads follow :func:`~punt_vox.dirs.find_config_dir`, so a nested repo with
-    no config of its own sees its workspace's.  Writes follow
+    Reads follow :func:`~punt_vox.dirs.resolve_config_dir`, so a nested repo with
+    no config of its own sees its workspace's, and outside any repo the global
+    one.  Writes follow
     :func:`~punt_vox.dirs.writable_config_dir`, which gives that repo its own
     seeded copy only when a write actually happens.  Resolving on every call
     means a holder that outlives a write (the panel) reads the new copy next.
@@ -66,7 +67,7 @@ class RepoConfig:
 
     def read(self) -> VoxConfig:
         """Return the config this directory reads."""
-        return self._store(dirs.find_config_dir()).read()
+        return self._store(dirs.resolve_config_dir()).read()
 
     def write_field(
         self,
@@ -90,5 +91,5 @@ class RepoConfig:
     def _writable(self) -> ConfigStore:
         return self._store(dirs.writable_config_dir())
 
-    def _store(self, config_dir: Path | None) -> ConfigStore:
+    def _store(self, config_dir: Path) -> ConfigStore:
         return ConfigStore(config_dir, durable_only=self._durable_only)

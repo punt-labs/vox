@@ -17,8 +17,9 @@ import pytest
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
-from punt_vox.config import PERSONAL_KEYS, ConfigStore
+from punt_vox.config import PERSONAL_KEYS, ConfigStore, VoxConfig
 from punt_vox.dirs import find_config_dir, writable_config_dir
+from punt_vox.nudge_hook import NudgeHook
 
 _TRACKED = '---\nnotify: "y"\nspeak: "y"\n---\n'
 
@@ -51,6 +52,14 @@ def trees(tmp_path: Path) -> tuple[Path, Path]:
     _write(main, "vox.md", _TRACKED)
     _write(work, "vox.md", _TRACKED)
     return main, work
+
+
+def _no_config_dir(_start: Path | None = None) -> None:
+    """Stand in for ``find_config_dir`` in a tree with no settings files."""
+
+
+def _ignore_call(*_args: object, **_kwargs: object) -> None:
+    """Accept and drop any call."""
 
 
 def _store(root: Path) -> ConfigStore:
@@ -513,6 +522,22 @@ def test_seeding_keeps_prose_and_existing_keys_when_it_merges(
     assert 'notify: "n"' in text
 
 
+def test_seeding_drops_a_main_model_the_copys_provider_outgrows(
+    trees: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    main, work = trees
+    _write(main, "vox.local.md", _fields(provider="elevenlabs", model="eleven_v3"))
+    inner = work / "packages" / "inner"
+    (inner / ".git").mkdir(parents=True)
+    _write(work, "vox.local.md", _fields(provider="polly", notify="n"))
+    monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+    own = writable_config_dir(inner)
+    assert own is not None
+    text = (own / "vox.local.md").read_text()
+    assert 'provider: "polly"' in text
+    assert "model" not in text
+
+
 def test_a_config_below_the_repository_root_inherits_too(
     trees: tuple[Path, Path],
 ) -> None:
@@ -674,10 +699,159 @@ def test_an_enabled_repo_with_no_settings_files_still_reads_its_config_in_hooks(
     def no_config(_cwd: Path | None = None) -> None:
         return None
 
-    monkeypatch.setattr(hooks, "find_config_dir", no_config)
+    monkeypatch.setattr("punt_vox.config.find_config_dir", no_config)
     resolved = hooks._resolve_continuous_config()  # pyright: ignore[reportPrivateUsage]
     assert resolved is not None
     assert resolved[1] == repo / ".punt-labs" / "vox"
+
+
+def test_a_hook_reading_the_global_dir_resolves_the_main_checkout_from_its_cwd(
+    trees: tuple[Path, Path],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    main, work = trees
+    shutil.rmtree(_config_dir(work))
+    marker = _config_dir(work) / "enabled"
+    marker.parent.mkdir(parents=True)
+    marker.write_text("")
+    _write(main, "vox.local.md", _fields(notify="c"))
+    home = tmp_path / "home"
+    (home / ".punt-labs" / "vox").mkdir(parents=True)
+    (home / ".punt-labs" / "vox" / "vox.md").write_text(_TRACKED)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.chdir(elsewhere)
+    # The scratch tree sits inside a repo that has a config; the hook's repo has none.
+    monkeypatch.setattr("punt_vox.config.find_config_dir", _no_config_dir)
+
+    config_dir = ConfigStore.hook_dir(work)
+
+    assert config_dir == home / ".punt-labs" / "vox"
+    assert ConfigStore(config_dir, start=work).read().notify == "c"
+
+
+@pytest.mark.parametrize("command", ["vibe_nudge_cmd", "session_end_cmd"])
+def test_a_hook_never_writes_the_nudge_counter_into_the_global_dir(
+    command: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from punt_vox import hooks
+
+    repo = tmp_path / "enabled"
+    (repo / ".git").mkdir(parents=True)
+    marker = repo / ".punt-labs" / "vox" / "enabled"
+    marker.parent.mkdir(parents=True)
+    marker.write_text("")
+    user = tmp_path / "home" / ".punt-labs" / "vox"
+    user.mkdir(parents=True)
+    (user / "vox.local.md").write_text(
+        '---\nnotify: "y"\nspeak: "y"\nvibe_mode: "auto"\nvibe_nudge_turns: "2"\n---\n'
+    )
+    before = (user / "vox.local.md").read_text()
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(
+        hooks, "_read_hook_input", lambda: {"cwd": str(repo), "session_id": "s"}
+    )
+    # The scratch tree sits inside a repo that has a config; the hook's repo has none.
+    monkeypatch.setattr("punt_vox.config.find_config_dir", _no_config_dir)
+    monkeypatch.setattr("punt_vox.dirs.find_config_dir", _no_config_dir)
+    monkeypatch.setattr(hooks, "_speak_phrase", _ignore_call)
+
+    getattr(hooks, command)()
+
+    assert (user / "vox.local.md").read_text() == before
+    assert (
+        "vibe_nudge_turns" in (repo / ".punt-labs" / "vox" / "vox.local.md").read_text()
+    )
+
+
+@pytest.mark.parametrize(
+    "error", [PermissionError(13, "denied"), OSError(30, "read-only")]
+)
+@pytest.mark.parametrize("command", ["vibe_nudge_cmd", "session_end_cmd"])
+def test_a_config_path_error_in_the_nudge_write_dir_never_stops_the_hook(
+    command: str,
+    error: OSError,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from punt_vox import hooks
+
+    repo = tmp_path / "enabled"
+    (repo / ".git").mkdir(parents=True)
+    marker = repo / ".punt-labs" / "vox" / "enabled"
+    marker.parent.mkdir(parents=True)
+    marker.write_text("")
+    user = tmp_path / "home" / ".punt-labs" / "vox"
+    user.mkdir(parents=True)
+    (user / "vox.local.md").write_text(
+        '---\nnotify: "y"\nspeak: "y"\nvibe_mode: "auto"\nvibe_nudge_turns: "2"\n---\n'
+    )
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(
+        hooks, "_read_hook_input", lambda: {"cwd": str(repo), "session_id": "s"}
+    )
+    monkeypatch.setattr("punt_vox.config.find_config_dir", _no_config_dir)
+    monkeypatch.setattr("punt_vox.dirs.find_config_dir", _no_config_dir)
+
+    def refuse(_cwd: Path | None = None) -> Path:
+        raise error
+
+    monkeypatch.setattr(hooks, "writable_config_dir", refuse)
+    spoken: list[object] = []
+
+    def speak(*args: object, **_kwargs: object) -> None:
+        spoken.append(args)
+
+    monkeypatch.setattr(hooks, "_speak_phrase", speak)
+    ran: list[object] = []
+    real_run = NudgeHook.run
+
+    def spy(self: NudgeHook, config: VoxConfig) -> dict[str, object] | None:
+        ran.append(config)
+        return real_run(self, config)
+
+    monkeypatch.setattr(NudgeHook, "run", spy)
+
+    getattr(hooks, command)()
+
+    if command == "session_end_cmd":
+        assert spoken
+    else:
+        assert ran
+
+
+def _enabled_repo_with_unreadable_global_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[Path, Path]:
+    """Return an enabled repo and the global dir whose files cannot be stat'ed."""
+    repo = tmp_path / "enabled"
+    (repo / ".git").mkdir(parents=True)
+    marker = repo / ".punt-labs" / "vox" / "enabled"
+    marker.parent.mkdir(parents=True)
+    marker.write_text("")
+    user = tmp_path / "home" / ".punt-labs" / "vox"
+    user.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setattr("punt_vox.config.find_config_dir", _no_config_dir)
+    real_exists = Path.exists
+
+    def exists(self: Path, **kwargs: bool) -> bool:
+        if user in self.parents:
+            raise PermissionError(13, "Permission denied", str(self))
+        return real_exists(self, **kwargs)
+
+    monkeypatch.setattr(Path, "exists", exists)
+    return repo, user
+
+
+def test_an_unstattable_global_settings_file_leaves_the_enabled_checkout_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, _ = _enabled_repo_with_unreadable_global_config(tmp_path, monkeypatch)
+
+    assert ConfigStore.hook_dir(repo) == repo / ".punt-labs" / "vox"
 
 
 def test_an_undecodable_worktree_local_file_is_not_editable(
@@ -822,3 +996,20 @@ def test_a_fifo_swapped_in_before_a_config_write_fails_instead_of_blocking(
 
     assert _within(10, write)
     assert outcome
+
+
+def test_a_worktree_with_only_the_global_config_still_follows_the_main_checkout(
+    trees: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A read that falls back to the global dir still finds the main checkout."""
+    main, work = trees
+    shutil.rmtree(_config_dir(work))
+    _write(main, "vox.local.md", _fields(notify="n"))
+    home = tmp_path / "home2"
+    (home / ".punt-labs" / "vox").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.chdir(work)
+
+    store = ConfigStore(ConfigStore.global_dir())
+
+    assert store.read_field("notify") == "n"

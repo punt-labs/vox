@@ -1488,6 +1488,31 @@ class TestNotifyCommand:
         assert inner_store.read_field("speak") == "y"
         assert inner_store.read_field("voice") == "roger"
 
+    def test_notify_then_say_keeps_the_global_provider(
+        self, no_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The first local write must not hide the provider set only globally."""
+        from punt_vox.session_spec import SessionSpec
+
+        home = no_config_dir / "home"
+        (home / ".punt-labs" / "vox").mkdir(parents=True)
+        (home / ".punt-labs" / "vox" / "vox.md").write_text(
+            "---\nprovider: polly\n---\n"
+        )
+        repo = init_repo(no_config_dir / "repo")
+        monkeypatch.setenv("HOME", str(home))
+        monkeypatch.chdir(repo)
+        monkeypatch.setattr("punt_vox.dirs.find_config_dir", real_find_config_dir)
+        monkeypatch.setattr(
+            "punt_vox.cli_enablement.writable_config_dir", real_writable_config_dir
+        )
+
+        result = CliRunner().invoke(app, ["notify", "normal"])
+
+        assert result.exit_code == 0, result.output
+        assert (repo / ".punt-labs" / "vox" / "vox.local.md").exists()
+        assert SessionSpec.for_repo().fill().provider == "polly"
+
     @pytest.mark.parametrize("in_repo", [True, False], ids=["git", "no-git"])
     def test_first_notify_write_from_subdirectory(
         self, no_config_dir: Path, monkeypatch: pytest.MonkeyPatch, *, in_repo: bool

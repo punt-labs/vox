@@ -334,7 +334,7 @@ class VoxClient:
             _recording_fetch(ref), sink, timeout=_TIMEOUT_FETCH
         )
 
-    async def fetch_part(self, album_id: str, part: str) -> bytes:
+    async def _fetch_part(self, album_id: str, part: str) -> bytes:
         """Return one album part's bytes, reassembled from the chunked stream.
 
         The album is addressed by its catalog id and the *part* by its bare name;
@@ -507,7 +507,7 @@ class VoxClient:
         target.mkdir(parents=True)  # exist_ok=False: a collision raises (D-1)
         try:
             for part in manifest.parts:
-                data = await self.fetch_part(album_id, part)
+                data = await self._fetch_part(album_id, part)
                 self._write_atomically(target / part, data)
         except BaseException:
             shutil.rmtree(target, ignore_errors=True)
