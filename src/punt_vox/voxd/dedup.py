@@ -58,9 +58,20 @@ class ChimeDedup:
         self._seen = {}
         return self
 
+    @staticmethod
+    def _key(signal: str) -> str:
+        """Return the dedup key for chime *signal*."""
+        return hashlib.md5(
+            f"chime:{signal}".encode(), usedforsecurity=False
+        ).hexdigest()
+
+    def forget(self, signal: str) -> None:
+        """Release the window *signal* opened, because the chime never played."""
+        self._seen.pop(self._key(signal), None)
+
     def should_play(self, signal: str) -> bool:
         """Return True if this chime should play (not a recent duplicate)."""
-        key = hashlib.md5(f"chime:{signal}".encode(), usedforsecurity=False).hexdigest()
+        key = self._key(signal)
         now = time.monotonic()
         last = self._seen.get(key)
         if last is not None and (now - last) < self._window:

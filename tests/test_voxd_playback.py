@@ -33,7 +33,7 @@ class TestConsumerResilience:
         bad = tmp_path / "bad.mp3"
         good = tmp_path / "good.mp3"
 
-        async def fake_play(self: PlaybackQueue, path: Path) -> None:
+        async def fake_play(self: PlaybackQueue, path: Path, **_kw: object) -> None:
             if path.name == "bad.mp3":
                 raise RuntimeError("boom")
             # A clean, real-duration success for the following item.

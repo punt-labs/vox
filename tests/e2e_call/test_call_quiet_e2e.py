@@ -13,11 +13,12 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import pytest
 
 from punt_vox import VoxError
+from punt_vox.client_play_result import PlayResult
 from punt_vox.client_results import SynthesizeResult
 from punt_vox.client_sync import VoxClientSync
 from punt_vox.types_synthesis import SynthesisSpec
@@ -68,16 +69,19 @@ def _held_open_steps(log: Path) -> tuple[Step, ...]:
     )
 
 
-def _ask_mid_call(env: dict[str, str]) -> list[BaseException]:
+def _ask_mid_call(
+    env: dict[str, str],
+) -> tuple[list[BaseException], list[PlayResult | SynthesizeResult]]:
     """Request a chime and speech once the agent's reply is playing.
 
-    Returns what the daemon refused with: an empty list when both requests
-    were answered. The requests are bounded so a daemon that queues them
-    behind the call fails here instead of hanging the test.
+    Returns what the daemon refused with (empty when both requests were
+    answered) and what it answered. The requests are bounded so a daemon that
+    queues them behind the call fails here instead of hanging the test.
     """
     failures: list[BaseException] = []
+    answers: list[PlayResult | SynthesizeResult] = []
     if not _log_contains(_log_path(env), _PLAYBACK_STARTED, timeout_s=_PLAYBACK_WAIT_S):
-        return [TimeoutError("the call's reply never started playing")]
+        return [TimeoutError("the call's reply never started playing")], answers
     vox = VoxClientSync()
     for ask in (
         lambda: vox.chime("done"),
@@ -86,10 +90,10 @@ def _ask_mid_call(env: dict[str, str]) -> list[BaseException]:
         ),
     ):
         try:
-            ask()
+            answers.append(ask())
         except (VoxError, TimeoutError) as exc:  # What the daemon answered.
             failures.append(exc)
-    return failures
+    return failures, answers
 
 
 def test_a_chime_and_speech_requested_mid_call_are_dropped_and_logged(
@@ -97,19 +101,22 @@ def test_a_chime_and_speech_requested_mid_call_are_dropped_and_logged(
 ) -> None:
     """Neither a chime nor speech reaches playback while the call is live."""
 
-    async def scenario() -> list[BaseException]:
-        _, failures = await asyncio.gather(
+    async def scenario() -> tuple[
+        list[BaseException], list[PlayResult | SynthesizeResult]
+    ]:
+        _, asked = await asyncio.gather(
             _run_call(
                 voxd_env, _script(tmp_path), _held_open_steps(_log_path(voxd_env))
             ),
             asyncio.to_thread(_ask_mid_call, voxd_env),
         )
-        return failures
+        return asked
 
-    failures = asyncio.run(scenario())
+    failures, answers = asyncio.run(scenario())
 
     daemon_log = _daemon_log(voxd_env)
     assert failures == []
+    assert [answer.dropped for answer in answers] == ["voice_call", "voice_call"]
     assert _DROPPED_CHIME in daemon_log
     assert _DROPPED_SPEECH in daemon_log
     assert "played chime" not in daemon_log
@@ -142,7 +149,10 @@ def _fake_espeak(env: dict[str, str], seconds: float) -> None:
         "    print('Pty Language       Age/Gender VoiceName          File')\n"
         "    print(' 5  en             --/M      English            gmw/en')\n"
         "    raise SystemExit(0)\n"
-        "time.sleep(float((Path(__file__).parent / 'espeak-seconds').read_text()))\n"
+        "here = Path(__file__).parent\n"
+        "with (here / 'espeak-ran').open('a') as ran:\n"
+        "    ran.write(' '.join(sys.argv) + '\\n')\n"
+        "time.sleep(float((here / 'espeak-seconds').read_text()))\n"
     )
     script.chmod(0o755)
     (bin_dir / "espeak-seconds").write_text(str(seconds))
@@ -156,10 +166,34 @@ def _count_in_log(env: dict[str, str], text: str, *, at_least: int) -> None:
         time.sleep(0.05)
 
 
-def _last_playback_ts(vox: VoxClientSync) -> float:
-    """Return when the daemon last played anything, from its health snapshot."""
-    last = vox.health().last_playback
-    return 0.0 if last is None else cast("float", last["ts"])
+def _fake_players(env: dict[str, str]) -> None:
+    """Put an ``ffplay`` and an ``afplay`` on the daemon's PATH that log their argv.
+
+    Whichever the platform runs, each launch appends one line to
+    ``players-ran``, so a played file is proved by the player's own record.
+    """
+    bin_dir = Path(env["PATH"])
+    for name in ("ffplay", "afplay"):
+        script = bin_dir / name
+        script.write_text(
+            f"#!{sys.executable}\n"
+            "import sys\n"
+            "from pathlib import Path\n"
+            "with (Path(__file__).parent / 'players-ran').open('a') as ran:\n"
+            "    ran.write(' '.join(sys.argv) + '\\n')\n"
+        )
+        script.chmod(0o755)
+
+
+def _wait_for_line(path: Path, needle: str) -> str:
+    """Return ``path``'s text once it holds ``needle``; fail after a bounded wait."""
+    deadline = time.monotonic() + _PLAYBACK_WAIT_S
+    while True:
+        text = path.read_text() if path.exists() else ""
+        if needle in text:
+            return text
+        assert time.monotonic() < deadline, f"{needle!r} never appeared in {path}"
+        time.sleep(0.05)
 
 
 def test_speech_admitted_before_a_call_does_not_play_when_the_call_frees_the_output(
@@ -218,19 +252,19 @@ def test_a_chime_and_speech_requested_after_the_call_ended_are_played(
 ) -> None:
     """Once the call has ended the line is idle: a chime and speech play again.
 
-    The evidence is the daemon's own record of what it played: its last
-    playback result moves on for the chime and again for the speech.
+    The evidence is the players' own records: the chime player was launched on
+    the chime asset, and the speech engine ran.
     """
     _fake_espeak(voxd_env, 0.0)
-    seen: dict[str, float] = {}
+    _fake_players(voxd_env)
+    answers: list[PlayResult | SynthesizeResult] = []
 
     def ask_after_the_call() -> None:
         vox = VoxClientSync()
-        seen["start"] = _last_playback_ts(vox)
-        vox.chime("done")
-        seen["chime"] = _last_playback_ts(vox)
-        vox.synthesize("build finished", _SPEECH_SPEC, timeout=_REPLY_WAIT_S)
-        seen["speech"] = _last_playback_ts(vox)
+        answers.append(vox.chime("done"))
+        answers.append(
+            vox.synthesize("build finished", _SPEECH_SPEC, timeout=_REPLY_WAIT_S)
+        )
 
     asyncio.run(
         _run_call(
@@ -238,8 +272,8 @@ def test_a_chime_and_speech_requested_after_the_call_ended_are_played(
         )
     )
 
-    daemon_log = _daemon_log(voxd_env)
-    assert seen["start"] < seen["chime"] < seen["speech"]
-    assert "played chime: done" in daemon_log
-    assert _DIRECT_PLAY in daemon_log
-    assert "Dropped" not in daemon_log
+    bin_dir = Path(voxd_env["PATH"])
+    assert [answer.dropped for answer in answers] == [None, None]
+    _wait_for_line(bin_dir / "players-ran", "chime_done")
+    _wait_for_line(bin_dir / "espeak-ran", "build finished")
+    assert "Dropped" not in _daemon_log(voxd_env)

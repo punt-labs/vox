@@ -358,9 +358,9 @@ def test_play_dropped_by_a_call_is_not_reported_as_played() -> None:
     assert _payload(formatter) == {
         "played": False,
         "dropped": "voice_call",
-        "message": "not played: a voice call is live",
+        "message": "not played: a voice call took the output",
     }
-    assert _text(formatter) == "not played: a voice call is live"
+    assert _text(formatter) == "not played: a voice call took the output"
 
 
 def test_play_daemon_error_is_clean_exit() -> None:

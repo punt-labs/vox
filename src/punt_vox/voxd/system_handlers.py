@@ -80,22 +80,25 @@ class ChimeHandler(MessageHandler):
             await reply.send({"type": "done"})
             return
 
-        logger.info("played chime: %s", signal)
         done_event = asyncio.Event()
         item = PlaybackItem(
             path=path,
             request_id=f"chime:{signal}",
             notify=done_event,
             admission=admission,
-            turn=asyncio.get_running_loop().create_future(),
         )
         await self._playback.enqueue(item)
-        # A call may begin while the chime waits behind other audio.
-        if not await item.holds_output():
+        # A call may begin while the chime waits behind other audio, so the
+        # client hears "playing" when the chime holds the output or a call
+        # drops it, and at the latest when the deadline passes.
+        if await item.turn.wait("chime"):
+            await reply.send({"type": "playing"})
+            await done_event.wait()
+        if item.turn.dropped:
+            self._chime_dedup.forget(signal)  # A chime never heard opens no window.
             await reply.send(self._call_line.declined_reply())
             return
-        await reply.send({"type": "playing"})
-        await done_event.wait()
+        logger.info("played chime: %s", signal)
         await reply.send({"type": "done"})
 
 

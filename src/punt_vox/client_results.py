@@ -184,7 +184,7 @@ class SynthesizeResult:
             warning=notice,
         )
 
-    NOT_SPOKEN: ClassVar[str] = "not spoken: a voice call is live"
+    NOT_SPOKEN: ClassVar[str] = "not spoken: a voice call took the output"
 
     def shown(self, text: str) -> str:
         """Return ``text``, or the notice that it was not spoken."""

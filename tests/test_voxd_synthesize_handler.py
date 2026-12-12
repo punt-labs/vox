@@ -464,7 +464,7 @@ class TestHandleSynthesizeOnceFlag:
 
         class _InstantPlaybackQueue:
             async def put(self, item: PlaybackItem) -> None:
-                item.begin()
+                item.turn.begin()
                 item.notify.set()
 
         handler._playback._queue = _InstantPlaybackQueue()  # type: ignore[assignment]
@@ -653,7 +653,7 @@ class TestHandleSynthesizeCachedSignal:
 
         class _InstantPlaybackQueue:
             async def put(self, item: PlaybackItem) -> None:
-                item.begin()
+                item.turn.begin()
                 item.notify.set()
 
         handler._playback._queue = _InstantPlaybackQueue()  # type: ignore[assignment]

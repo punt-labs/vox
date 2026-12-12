@@ -11,7 +11,7 @@ import pytest
 from starlette.websockets import WebSocket
 from websockets.asyncio.server import serve
 
-from punt_vox.voxd.call_line import CallLine
+from punt_vox.voxd.call_line import CallDroppedError, CallLine
 from punt_vox.voxd.chimes import ChimeResolver
 from punt_vox.voxd.dedup import ChimeDedup
 from punt_vox.voxd.playback import PlaybackQueue
@@ -21,6 +21,7 @@ from .fakes import FakePlayback, FakeWorkers
 from .test_call import _METADATA, _Connector, _handlers, _rpc
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from websockets.asyncio.server import ServerConnection
@@ -39,8 +40,12 @@ async def test_a_chime_is_dropped_between_call_start_and_stop_and_plays_after(
 ) -> None:
     played: list[Path] = []
 
-    async def _play(self: PlaybackQueue, path: Path) -> None:
+    async def _play(
+        self: PlaybackQueue, path: Path, claim: Callable[[], bool] | None = None
+    ) -> None:
         del self
+        if claim is not None and not claim():  # As the real player does.
+            raise CallDroppedError
         played.append(path)
 
     monkeypatch.setattr(PlaybackQueue, "play_audio", _play)

@@ -13,6 +13,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from test_call_line import ended_call, live_call
 
+from punt_vox import client as client_module
 from punt_vox.types_synthesis import SynthesisSpec
 from punt_vox.voxd.call_line import CallDroppedError, CallLine
 from punt_vox.voxd.chimes import ChimeResolver
@@ -23,6 +24,7 @@ from punt_vox.voxd.synthesis import SynthesisPipeline
 from punt_vox.voxd.synthesis_result import SynthesisOutcome
 from punt_vox.voxd.synthesize_handler import SynthesizeHandler
 from punt_vox.voxd.system_handlers import ChimeHandler
+from punt_vox.voxd.turn import ACK_S
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Coroutine
@@ -65,8 +67,12 @@ async def speaker(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[_Speaker]:
     pq = PlaybackQueue()
     heard = _Speaker(pq)
 
-    async def _play(self: PlaybackQueue, path: Path) -> None:
+    async def _play(
+        self: PlaybackQueue, path: Path, claim: Callable[[], bool] | None = None
+    ) -> None:
         del self
+        if claim is not None and not claim():  # As the real player does.
+            raise CallDroppedError
         heard.played.append(path)
 
     monkeypatch.setattr(PlaybackQueue, "play_audio", _play)
@@ -273,3 +279,125 @@ async def test_direct_play_admitted_before_a_call_is_dropped_without_waiting() -
             timeout=1,
         )
     assert isinstance(result, CallDroppedError)
+
+
+@pytest.mark.asyncio
+async def test_a_call_that_attaches_during_the_duration_probe_stops_the_player(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    line = CallLine()
+    audio = tmp_path / "speech.mp3"
+    audio.write_bytes(b"audio")
+    spawned = AsyncMock(return_value=(0, 1.0, ""))
+
+    async def probe(self: PlaybackQueue, path: Path) -> float:
+        del self, path
+        await ended_call(line)  # The call began and ended while the probe ran.
+        return 1.0
+
+    monkeypatch.setattr(PlaybackQueue, "_compute_timeout", probe)
+    monkeypatch.setattr(PlaybackQueue, "_spawn_and_wait", spawned)
+    loop = asyncio.get_running_loop()
+    item = PlaybackItem(
+        path=audio,
+        request_id="s3",
+        notify=asyncio.Event(),
+        admission=line.admit(),
+        outcome=loop.create_future(),
+    )
+    queue = PlaybackQueue()
+    consumer = asyncio.create_task(queue.consumer())
+    try:
+        await queue.enqueue(item)
+        await asyncio.wait_for(item.notify.wait(), timeout=5)
+    finally:
+        consumer.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await consumer
+    assert spawned.await_count == 0
+    assert item.outcome is not None
+    assert item.outcome.result().dropped
+    assert item.turn.dropped
+
+
+@pytest.mark.asyncio
+async def test_a_dropped_chime_does_not_silence_the_same_chime_that_follows(
+    speaker: _Speaker,
+) -> None:
+    line, first, second = CallLine(), _Ws(), _Ws()
+    handler = _chime(speaker, line)
+    await _while_a_call_begins_and_ends(
+        speaker, line, lambda: handler({"signal": "done"}, first.socket())
+    )
+    await handler({"signal": "done"}, second.socket())
+    assert first.bodies() == [_DROPPED]
+    assert second.types() == ["playing", "done"]
+    assert len(speaker.played) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_chime_a_call_dropped_is_logged_as_dropped_not_as_played(
+    speaker: _Speaker, caplog: pytest.LogCaptureFixture
+) -> None:
+    line, ws = CallLine(), _Ws()
+    handler = _chime(speaker, line)
+    with caplog.at_level(logging.INFO):
+        await _while_a_call_begins_and_ends(
+            speaker, line, lambda: handler({"signal": "done"}, ws.socket())
+        )
+    assert "Dropped playback chime_done" in caplog.text
+    assert "played chime" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_a_chime_that_played_is_logged_as_played(
+    speaker: _Speaker, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.INFO):
+        await _chime(speaker, CallLine())({"signal": "done"}, _Ws().socket())
+    assert "played chime: done" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_a_chime_behind_a_long_backlog_is_acknowledged_within_the_deadline(
+    speaker: _Speaker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(ACK_S, "chime", 0.1)
+    ws = _Ws()
+    handler = _chime(speaker, CallLine())
+    async with speaker.queue.mutex:  # Earlier audio keeps the output busy.
+        task = asyncio.create_task(handler({"signal": "done"}, ws.socket()))
+        await asyncio.sleep(0.5)
+        assert ws.types() == ["playing"]
+    await asyncio.wait_for(task, timeout=5)
+    assert ws.types() == ["playing", "done"]
+
+
+@pytest.mark.asyncio
+async def test_speech_behind_a_long_backlog_is_acknowledged_within_the_deadline(
+    speaker: _Speaker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(ACK_S, "speech", 0.1)
+    ws = _Ws()
+    synthesis = MagicMock(spec=SynthesisPipeline)
+    synthesis.synthesize_to_file = AsyncMock(
+        return_value=SynthesisOutcome(path=Path("speech.mp3"), cached=False)
+    )
+    handler = SynthesizeHandler(
+        synthesis=synthesis,
+        playback=speaker.queue,
+        once_dedup=OnceDedup(),
+        call_line=CallLine(),
+    )
+    msg: dict[str, object] = {"id": "s4", "text": "hello", "provider": "elevenlabs"}
+    async with speaker.queue.mutex:
+        task = asyncio.create_task(handler(msg, ws.socket()))
+        await asyncio.sleep(0.5)
+        assert ws.types() == ["playing"]
+    await asyncio.wait_for(task, timeout=5)
+    assert ws.types() == ["playing", "done"]
+
+
+def test_the_ack_deadlines_are_shorter_than_the_client_timeouts() -> None:
+    assert ACK_S["chime"] < client_module._TIMEOUT_SHORT  # pyright: ignore[reportPrivateUsage]
+    assert ACK_S["speech"] < client_module._TIMEOUT_SYNTHESIS  # pyright: ignore[reportPrivateUsage]

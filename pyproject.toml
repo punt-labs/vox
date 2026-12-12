@@ -694,6 +694,7 @@ application = [
     "punt_vox.voxd.direct_play",
     "punt_vox.voxd.fetch_digest",
     "punt_vox.voxd.playback",
+    "punt_vox.voxd.turn",
     "punt_vox.voxd.speech_preparation",
     "punt_vox.voxd.synthesis",
     "punt_vox.voxd.temp_synthesis",

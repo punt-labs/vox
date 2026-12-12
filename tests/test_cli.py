@@ -387,7 +387,7 @@ class TestSayCommand:
         result = CliRunner().invoke(app, ["say", "hello"])
 
         assert result.exit_code == 0, result.output
-        assert "not spoken: a voice call is live" in result.output
+        assert "not spoken: a voice call took the output" in result.output
         assert "hello" not in result.output
 
     @patch(f"{_CLI}.VoxClientSync")

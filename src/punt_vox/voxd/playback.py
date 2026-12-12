@@ -10,16 +10,18 @@ import logging
 import math
 import time
 from collections.abc import AsyncGenerator, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
 from punt_vox.voxd.audio_context import AudioContext, AudioFile
+from punt_vox.voxd.call_line import CallDroppedError
 from punt_vox.voxd.conversation_mode.counted_output import CountedOutput
 from punt_vox.voxd.conversation_mode.device_table import DeviceTable
 from punt_vox.voxd.pcm_output import OutputStreamFactory
 from punt_vox.voxd.pcm_stream import PcmStreamSink
 from punt_vox.voxd.playback_result import PlaybackResult
+from punt_vox.voxd.turn import Turn
 from punt_vox.voxd.voice_agent.call_overrides import CallOverrides
 
 if TYPE_CHECKING:
@@ -56,32 +58,25 @@ class PlaybackItem:
     outcome: asyncio.Future[PlaybackResult] | None = None
     discard: Callable[[], None] | None = None
     on_failure: Callable[[], None] | None = None
-    # Resolves True when the item holds the output and False when a call
-    # dropped it first; a client that is told "playing" only then hears the
-    # truth. Unset for callers that do not wait for their turn.
-    turn: asyncio.Future[bool] | None = None
+    # Settles as held when the item has the output, or dropped when a call took
+    # it first, so a client told "playing" hears the truth.
+    turn: Turn = field(default_factory=Turn)
 
-    async def holds_output(self) -> bool:
-        """Wait for this item's turn; return False when a call dropped it."""
-        return True if self.turn is None else await self.turn
+    def claim(self) -> bool:
+        """Ask admission again; begin the item, or refuse it when a call took over.
 
-    def begin(self) -> None:
-        """Record that the item holds the output and is about to play."""
-        self._settle_turn(held=True)
-
-    def refuse(self) -> None:
-        """Record that a voice call dropped the item before it played."""
-        self._settle_turn(held=False)
-
-    def _settle_turn(self, *, held: bool) -> None:
-        """Resolve the turn once; a later settlement changes nothing."""
-        if self.turn is not None and not self.turn.done():
-            self.turn.set_result(held)
+        Return whether the item may play.
+        """
+        if self.admission.declined("playback", self.path.name):
+            self.turn.refuse()
+            return False
+        self.turn.begin()
+        return True
 
     def finish(self, result: PlaybackResult | str) -> None:
         """Release the item and complete any waiters."""
         try:
-            self._settle_turn(held=True)  # An item that never got a turn is not a drop.
+            self.turn.begin()  # An item that never got a turn is not a drop.
             self._resolve(result)
         finally:
             try:
@@ -216,11 +211,20 @@ class PlaybackQueue:
         """Set the last playback result. Used by delegation and tests."""
         self._last_result = value
 
-    async def play_audio(self, path: Path) -> None:
+    async def play_audio(
+        self,
+        path: Path,
+        *,
+        claim: Callable[[], bool] | None = None,  # None: nothing can take it back.
+    ) -> None:
         """Play an audio file and record a rich result in ``last_result``.
 
         Coordinates file validation, timeout computation, subprocess lifecycle,
         and result logging. Each concern is handled by a focused private method.
+        ``claim`` is asked once the duration probe is done and just before the
+        player launches, since a call can begin during the probe; when it
+        answers False the player never starts and :class:`CallDroppedError`
+        is raised.
         """
         cmd = AudioFile.player_command(path)
         env_snapshot = AudioContext().snapshot()
@@ -230,6 +234,8 @@ class PlaybackQueue:
             return
 
         timeout = await self._compute_timeout(path)
+        if claim is not None and not claim():
+            raise CallDroppedError
 
         logger.debug(
             "Playback spawn: cmd=%s size=%d audio_env=%s timeout=%.1fs",
@@ -373,15 +379,15 @@ class PlaybackQueue:
         result: PlaybackResult | str = _PLAYBACK_INTERRUPTED
         try:
             async with self._mutex:
-                if item.admission.declined("playback", item.path.name):
-                    item.refuse()
+                # `claim` asks admission again after the duration probe, so a
+                # call that began while audio waited or probed drops the item.
+                try:
+                    await self.play_audio(item.path, claim=item.claim)
+                    result = self._last_result or "no playback result recorded"
+                except CallDroppedError:
                     result = PlaybackResult.dropped_by_call(
                         item.path, _PLAYBACK_DROPPED
                     )
-                else:
-                    item.begin()
-                    await self.play_audio(item.path)
-                    result = self._last_result or "no playback result recorded"
             logger.debug("Playback done: %s", item.path.name)
         except Exception:
             logger.exception("Playback consumer error for %s", item.path.name)

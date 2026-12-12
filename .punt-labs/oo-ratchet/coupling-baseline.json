@@ -3318,7 +3318,7 @@
     "avg_lcom": 0.333
   },
   "src/punt_vox/voxd/playback.py": {
-    "efferent_coupling": 7.0,
+    "efferent_coupling": 9.0,
     "public_names": 3.0,
     "circular_imports": 0.0,
     "max_lcom": 0.762,
@@ -4065,6 +4065,13 @@
     "circular_imports": 0.0,
     "max_lcom": 0.333,
     "avg_lcom": 0.333
+  },
+  "src/punt_vox/voxd/turn.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 3.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.6,
+    "avg_lcom": 0.6
   },
   "src/punt_vox/voxd/types.py": {
     "efferent_coupling": 0.0,

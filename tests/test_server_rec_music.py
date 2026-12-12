@@ -371,7 +371,7 @@ def test_rec_play_dropped_by_a_call_is_not_reported_as_played() -> None:
     assert result == {
         "played": False,
         "dropped": "voice_call",
-        "message": "not played: a voice call is live",
+        "message": "not played: a voice call took the output",
     }
 
 

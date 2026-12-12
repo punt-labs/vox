@@ -443,7 +443,7 @@ class TestUnmute:
         result = json.loads(unmute(text="hello"))
 
         assert result[0]["spoken"] is False
-        assert result[0]["message"] == "not spoken: a voice call is live"
+        assert result[0]["message"] == "not spoken: a voice call took the output"
 
     def test_forwards_synthesis_warning(self, monkeypatch: pytest.MonkeyPatch) -> None:
         warning = "ElevenLabs ignores the requested speech rate (120%)."

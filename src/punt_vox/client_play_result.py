@@ -16,7 +16,7 @@ class PlayResult:
     call); nothing was heard, so it is not a success to report as one.
     """
 
-    NOT_PLAYED: ClassVar[str] = "not played: a voice call is live"
+    NOT_PLAYED: ClassVar[str] = "not played: a voice call took the output"
 
     dropped: str | None = None  # None: the daemon played it.
 

@@ -52,7 +52,7 @@ class TestChimeInfoBudget:
     ) -> Iterator[PlaybackQueue]:
         """A PlaybackQueue whose consumer runs but plays no real audio."""
 
-        async def _noop(_self: PlaybackQueue, _path: Path) -> None:
+        async def _noop(_self: PlaybackQueue, _path: Path, **_kw: object) -> None:
             return None
 
         monkeypatch.setattr(PlaybackQueue, "play_audio", _noop)
@@ -186,7 +186,7 @@ class TestChimeReply:
         """
         played: list[Path] = []
 
-        async def _record(_self: PlaybackQueue, path: Path) -> None:
+        async def _record(_self: PlaybackQueue, path: Path, **_kw: object) -> None:
             played.append(path)
 
         monkeypatch.setattr(PlaybackQueue, "play_audio", _record)

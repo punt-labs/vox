@@ -73,7 +73,7 @@ class TestSynthesizeResult:
         assert result.drop_fields() == {
             "spoken": False,
             "dropped": "voice_call",
-            "message": "not spoken: a voice call is live",
+            "message": "not spoken: a voice call took the output",
         }
 
     def test_a_spoken_frame_has_no_drop_fields(self) -> None:

@@ -159,18 +159,25 @@ class SynthesizeHandler(MessageHandler):
             admission=admission,
             discard=outcome.discard,
             on_failure=reservation.pop_all().close,
-            turn=asyncio.get_running_loop().create_future(),
         )
         try:
             await self._playback.enqueue(item)
         except BaseException:
             item.finish("playback was not queued")
             raise
-        # The item may wait behind other audio while a call begins, so the
-        # client hears "playing" only once the item holds the output.
-        if not await item.holds_output():
-            await req.reply(CallLine.declined_reply())
-            return
-        await req.reply({"type": "playing", "cached": outcome.cached})
-        await item.notify.wait()
-        await req.reply({"type": "done"})
+        await self._answer(req, item, cached=outcome.cached)
+
+    @staticmethod
+    async def _answer(req: SpeechRequest, item: PlaybackItem, *, cached: bool) -> None:
+        """Reply "playing" then the terminal frame, or the drop notice.
+
+        The item may wait behind other audio while a call begins, so the
+        client hears "playing" when the item holds the output or a call drops
+        it, and at the latest when the deadline passes.
+        """
+        if await item.turn.wait("speech"):
+            await req.reply({"type": "playing", "cached": cached})
+            await item.notify.wait()
+        await req.reply(
+            CallLine.declined_reply() if item.turn.dropped else {"type": "done"}
+        )
