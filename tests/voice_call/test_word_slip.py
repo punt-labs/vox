@@ -12,7 +12,7 @@ from punt_vox.voxd.voice_call.word_slip import WordSlip
     [("same", "same"), ("start", "starts"), ("would", "could"), ("the", "a")],
 )
 def test_a_recognizer_slip_is_noise(said: str, heard: str) -> None:
-    assert WordSlip.is_noise(said, heard)
+    assert WordSlip(said, heard).is_noise()
 
 
 @pytest.mark.parametrize(
@@ -29,4 +29,24 @@ def test_a_recognizer_slip_is_noise(said: str, heard: str) -> None:
     ],
 )
 def test_a_changed_content_word_is_not_noise(said: str, heard: str) -> None:
-    assert not WordSlip.is_noise(said, heard)
+    assert not WordSlip(said, heard).is_noise()
+
+
+@pytest.mark.parametrize(
+    ("said", "heard", "expected"),
+    [
+        ("8080", "8081", True),
+        ("monday", "friday", True),
+        ("monday", "monday", True),
+        ("start", "starts", False),
+        ("monday", "mundane", False),
+    ],
+)
+def test_is_changed_value_names_digit_and_value_swaps(
+    said: str, heard: str, expected: bool
+) -> None:
+    assert WordSlip(said, heard).is_changed_value() is expected
+
+
+def test_repr_rebuilds_the_pair() -> None:
+    assert repr(WordSlip("a", "b")) == "WordSlip('a', 'b')"

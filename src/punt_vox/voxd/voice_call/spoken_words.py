@@ -112,7 +112,7 @@ class SpokenWords:
     def _differs_by_noise(self, said: SpokenWords) -> bool:
         """Return whether every word that differs is a recognizer's slip."""
         pairs = zip(self._words, said._words, strict=False)
-        return all(WordSlip.is_noise(b, a) for a, b in pairs)
+        return all(WordSlip(b, a).is_noise() for a, b in pairs)
 
 
 @dataclass(frozen=True, slots=True)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from difflib import SequenceMatcher
-from typing import Final, final
+from typing import Final, Self, final
 
 __all__ = ["WordSlip"]
 
@@ -30,27 +30,39 @@ _VALUES: Final = frozenset(
 
 @final
 class WordSlip:
-    """Judge whether a heard word is the spoken word, garbled by recognition."""
+    """A spoken word and the word heard in its place."""
 
-    __slots__ = ()
+    __slots__ = ("_heard", "_said")
+    _said: str
+    _heard: str
 
-    @classmethod
-    def is_noise(cls, said: str, heard: str) -> bool:
-        """Return whether *heard* is *said* garbled, not a different word.
+    def __new__(cls, said: str, heard: str) -> Self:
+        """Pair the *said* word with what was *heard*."""
+        self = super().__new__(cls)
+        self._said = said
+        self._heard = heard
+        return self
+
+    def __repr__(self) -> str:
+        """Return the constructor call that rebuilds this pair."""
+        return f"WordSlip({self._said!r}, {self._heard!r})"
+
+    def is_noise(self) -> bool:
+        """Return whether the heard word is the spoken word, garbled.
 
         A digit anywhere, or two different names of a day, month or number,
         is a changed value: never noise, however close the spelling. Other
         words must be spelled alike, and a short word more alike than a long.
         """
+        said, heard = self._said, self._heard
         if said == heard or {said, heard} <= _FUNCTION_WORDS:
             return True
-        if cls._is_changed_value(said, heard):
+        if self.is_changed_value():
             return False
         bar = _SHORT_BAR if min(len(said), len(heard)) <= _SHORT_WORD else _LONG_BAR
         return SequenceMatcher(None, said, heard).ratio() >= bar
 
-    @staticmethod
-    def _is_changed_value(said: str, heard: str) -> bool:
+    def is_changed_value(self) -> bool:
         """Return whether the pair differs in a digit or in a named value."""
-        has_digit = any(c.isdigit() for c in said + heard)
-        return has_digit or (said in _VALUES and heard in _VALUES)
+        has_digit = any(c.isdigit() for c in self._said + self._heard)
+        return has_digit or (self._said in _VALUES and self._heard in _VALUES)
