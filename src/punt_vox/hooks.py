@@ -34,7 +34,7 @@ import typer
 from punt_vox import usage
 from punt_vox.client_sync import VoxClientSync
 from punt_vox.config import ConfigStore, VoxConfig
-from punt_vox.dirs import find_config_dir, find_repo_name
+from punt_vox.dirs import find_repo_name
 from punt_vox.hook_cli import LOG_DIR_COMMAND, HookCli
 from punt_vox.hook_envelope import HookEnvelope
 from punt_vox.hook_log_context import HookLogContext
@@ -436,7 +436,7 @@ def _resolve_continuous_config() -> tuple[VoxConfig, Path] | None:
     """
     cwd = HookEnvelope.parse(_read_hook_input()).cwd
     # An enabled repo with no settings files of its own still reads its config.
-    config_dir = find_config_dir(cwd) or ConfigStore.enabled_dir(cwd)
+    config_dir = ConfigStore.hook_dir(cwd)
     if config_dir is None:
         # DEBUG, not INFO: hooks are globally installed, so this fires on every
         # event in every non-vox repo -- noise at the default level, visible only
@@ -450,7 +450,7 @@ def _resolve_continuous_config() -> tuple[VoxConfig, Path] | None:
 def stop_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
     """Stop hook: task-completion notification."""
     payload = StopPayload.parse(_read_hook_input())
-    config_dir = find_config_dir(payload.cwd) or ConfigStore.enabled_dir(payload.cwd)
+    config_dir = ConfigStore.hook_dir(payload.cwd)
     if config_dir is None:
         logger.debug("hook stop: no vox config for cwd; staying silent")
         return
@@ -478,7 +478,7 @@ def vibe_nudge_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
 def notification_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
     """Notification hook: permission/idle prompt audio alerts."""
     payload = NotificationPayload.parse(_read_hook_input())
-    config_dir = find_config_dir(payload.cwd) or ConfigStore.enabled_dir(payload.cwd)
+    config_dir = ConfigStore.hook_dir(payload.cwd)
     if config_dir is None:
         logger.debug("hook notification: no vox config for cwd; staying silent")
         return

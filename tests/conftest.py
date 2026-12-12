@@ -152,7 +152,7 @@ def hermetic_config(  # pyright: ignore[reportUnusedFunction]
     * the ``/vibe`` / ``notify`` / ``voice`` CLI commands, which read
       ``__main__.find_config_dir`` / ``__main__.writable_config_dir``.
 
-    ``hooks.find_config_dir`` is *not* redirected: hooks always pass an explicit
+    ``ConfigStore.hook_dir`` is *not* redirected: hooks always pass an explicit
     ``cwd``, so they resolve relative to isolated payload directories and never
     touch the real config.  Tests that exercise config-resolution walking
     (``test_dirs``, ``test_config``) call ``find_config_dir`` through their own

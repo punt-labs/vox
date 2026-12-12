@@ -207,6 +207,25 @@ class ConfigStore:
         """Return ``<repo>/.punt-labs/vox`` when *start* is in an enabled repo."""
         return EnablementState.enabled_config_dir(start)
 
+    @classmethod
+    def hook_dir(cls, start: Path | None = None) -> Path | None:
+        """Return the config directory a hook fired from *start* reads.
+
+        The nearest repo config, else the enabled repo's own directory.  A repo
+        enabled by its marker alone has no settings files of its own, so it
+        reads the per-user global ones when they exist.  ``None`` when *start*
+        is in neither: the hook stays silent.
+        """
+        if (found := find_config_dir(start)) is not None:
+            return found
+        if (enabled := cls.enabled_dir(start)) is None:
+            return None
+        user = _global_config_dir()
+        has_user_config = any(
+            (user / name).exists() for name in (DURABLE_FILENAME, EPHEMERAL_FILENAME)
+        )
+        return user if has_user_config else enabled
+
     @staticmethod
     def _repo_name_for(config_dir: Path) -> str | None:
         """Return the repo name only when *config_dir* is a repo's ``.punt-labs/vox``.
