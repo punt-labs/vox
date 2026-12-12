@@ -65,7 +65,7 @@ class TestGuideCheck:
         assert results[1].passed is True
         assert "up to date" in results[1].message
 
-    def test_diverge_fails(self, tmp_path: Path) -> None:
+    def test_dormant_diverge_warns_and_never_fails(self, tmp_path: Path) -> None:
         repo = self._make_repo(tmp_path)
         packaged = self._packaged(tmp_path)
         stamp = GuideStamp(packaged)
@@ -81,7 +81,7 @@ class TestGuideCheck:
             results = GuideCheck().run()
         assert len(results) == 2
         assert results[1].passed is False
-        assert results[1].symbol == "✗"
+        assert results[1].symbol == "⚠"
         assert "out of date" in results[1].message
         assert "vox enable --refresh" in results[1].message
 
@@ -104,10 +104,12 @@ class TestGuideCheck:
         assert "unstamped" in results[1].message
         assert "vox enable --refresh" in results[1].message
 
-    def test_unreadable_deposit_falls_to_absent_stamp(self, tmp_path: Path) -> None:
+    def test_undecodable_deposit_is_named_and_a_refresh_is_advised(
+        self, tmp_path: Path
+    ) -> None:
         # A deposit whose bytes cannot be decoded (a corrupt or truncated
-        # write) is reported as unreadable rather than crashing the diagnostic
-        # that exists to say the deposit is in a bad state.
+        # write) is named for what it is rather than crashing the diagnostic;
+        # a refresh replaces it without reading it, so the refresh is advised.
         repo = self._make_repo(tmp_path)
         packaged = self._packaged(tmp_path)
         stamp = GuideStamp(packaged)
@@ -121,8 +123,8 @@ class TestGuideCheck:
             results = GuideCheck().run()
         assert len(results) == 2
         assert results[1].symbol == "⚠"
-        assert results[1].message.startswith("deposited guide: unreadable (")
-        assert "--refresh" not in results[1].message
+        assert results[1].message.startswith("deposited guide: not valid utf-8")
+        assert "vox enable --refresh" in results[1].message
 
     def test_missing_asset_is_a_fail_row_not_a_crash(self, tmp_path: Path) -> None:
         # A broken install (asset deleted) must surface as its own fail row; an
@@ -203,23 +205,6 @@ class TestGuideCheck:
         assert results[1].symbol == "✗"
         assert "packaged asset unreadable" in results[1].message
         assert "unstamped" not in results[1].message
-
-    def test_is_file_oserror_is_reported_not_raised(self, tmp_path: Path) -> None:
-        # A rare failure of ``is_file`` (permission-denied on the parent, a
-        # racing removal returning an odd errno) must not tear down the whole
-        # ``vox doctor`` run -- and must not read as "vox not enabled here".
-        repo = self._make_repo(tmp_path)
-
-        def raise_permission(*_args: object, **_kwargs: object) -> bool:
-            raise PermissionError("simulated parent-dir permission denied")
-
-        with (
-            patch("punt_vox.doctor_guide.find_repo_root", return_value=repo),
-            patch.object(Path, "is_file", raise_permission),
-        ):
-            results = GuideCheck().run()
-        assert "enablement: off" in results[0].message
-        assert any("enablement marker unreadable" in r.message for r in results)
 
 
 class TestImportLineCheck:
@@ -306,13 +291,13 @@ class TestImportLineCheck:
         )
         assert self._run(tmp_path)[-1].symbol == "✗"
 
-    def test_missing_guide_warns_and_names_the_scoped_repair(
+    def test_missing_guide_fails_and_names_the_scoped_repair(
         self, tmp_path: Path
     ) -> None:
         self._enable(tmp_path, "project", guide=False)
         (tmp_path / "CLAUDE.md").write_text(f"{self._SHARED_LINE}\n", encoding="utf-8")
         row = self._run(tmp_path)[1]
-        assert row.symbol == "⚠"
+        assert row.symbol == "✗"
         assert "deposited guide: missing" in row.message
         assert "run 'vox enable --scope project --refresh' to refresh" in row.message
 
@@ -346,17 +331,6 @@ class TestImportLineCheck:
         messages = [r.message for r in self._run(tmp_path)]
         assert any("deposited guide: missing" in m for m in messages)
         assert any("import line: CLAUDE.md lacks" in m for m in messages)
-
-    def test_shared_marker_hides_the_personal_scope(self, tmp_path: Path) -> None:
-        # Project scope is authoritative: no command clears a personal row
-        # while the shared marker is on, so none is reported.
-        self._enable(tmp_path, "project")
-        self._enable(tmp_path, "local")
-        (tmp_path / "CLAUDE.md").write_text(f"{self._SHARED_LINE}\n", encoding="utf-8")
-        messages = [r.message for r in self._run(tmp_path)]
-        assert "import line: present in CLAUDE.md" in messages
-        assert not any("CLAUDE.local.md" in m or "(local)" in m for m in messages)
-        assert sum(m.startswith("deposited guide") for m in messages) == 1
 
     def test_project_remedy_is_accepted_by_the_command_it_names(
         self, tmp_path: Path
@@ -405,15 +379,15 @@ class TestImportLineCheck:
             guide.chmod(0o600)
         assert row.message == "deposited guide: unreadable (permission denied)"
 
-    def test_undecodable_deposit_reports_the_cause_not_a_refresh(
+    def test_undecodable_enabled_deposit_keeps_the_refresh_hint(
         self, tmp_path: Path
     ) -> None:
         guide = self._enable(tmp_path, "project")
         (tmp_path / "CLAUDE.md").write_text(f"{self._SHARED_LINE}\n", encoding="utf-8")
         guide.write_bytes(b"\xff\xfe undecodable \x80\x81")
         row = self._run(tmp_path)[1]
-        assert row.message.startswith("deposited guide: unreadable (")
-        assert "--refresh" not in row.message
+        assert row.message.startswith("deposited guide: not valid utf-8")
+        assert "vox enable --scope project --refresh" in row.message
 
     def test_asset_failure_rows_name_their_scope_when_two_guides_are_found(
         self, tmp_path: Path
@@ -511,14 +485,28 @@ class TestImportLineCheck:
         assert "fix the file's permissions or encoding" in row.message
         assert "--refresh" not in row.message
 
-    def test_dangling_symlink_host_is_not_advised_a_refresh(
+    def test_dangling_host_link_a_refresh_can_create_is_advised_one(
         self, tmp_path: Path
     ) -> None:
         self._enable(tmp_path, "project")
-        (tmp_path / "CLAUDE.md").symlink_to(tmp_path / "nowhere.md")
+        (tmp_path / "CLAUDE.md").symlink_to("AGENTS.md")
         row = self._run(tmp_path)[-1]
-        assert "CLAUDE.md is a dangling symlink" in row.message
+        assert row.symbol == "✗"
+        assert "vox enable --scope project --refresh" in row.message
+        RepoEnablement.for_repo(tmp_path, scope="project").enable(refresh=True)
+        with patch("punt_vox.doctor_guide.find_repo_root", return_value=tmp_path):
+            rows = GuideCheck().run()
+        assert all(r.passed for r in rows), [r.message for r in rows]
+
+    def test_dangling_host_link_leaving_the_repo_is_reported_not_advised(
+        self, tmp_path: Path
+    ) -> None:
+        self._enable(tmp_path, "project")
+        (tmp_path / "CLAUDE.md").symlink_to(tmp_path.parent / "nowhere-else.md")
+        row = self._run(tmp_path)[-1]
+        assert row.symbol == "⚠"
         assert "--refresh" not in row.message
+        assert str(tmp_path) not in row.message
 
     def test_host_ending_in_an_unclosed_fence_reports_the_refusal(
         self, tmp_path: Path
@@ -531,16 +519,102 @@ class TestImportLineCheck:
         assert str(tmp_path) not in row.message
         assert "--refresh" not in row.message
 
-    def test_unreachable_guide_is_unreadable_not_missing(self, tmp_path: Path) -> None:
-        guide = self._enable(tmp_path, "project")
+    @pytest.mark.parametrize("blocker", ["directory", "dangling_link"])
+    def test_a_blocked_guide_path_names_what_to_remove_not_a_refresh(
+        self, tmp_path: Path, blocker: str
+    ) -> None:
+        guide = self._enable(tmp_path, "project", guide=False)
         (tmp_path / "CLAUDE.md").write_text(f"{self._SHARED_LINE}\n", encoding="utf-8")
-        real = Path.is_file
+        if blocker == "directory":
+            guide.mkdir()
+        else:
+            guide.symlink_to("nowhere.md")
+        row = self._run(tmp_path)[1]
+        assert row.symbol == "✗"
+        assert "CLAUDE.md" in row.message
+        assert "move or remove" in row.message
+        assert "--refresh" not in row.message
+        assert str(tmp_path) not in row.message
 
-        def deny(path: Path) -> bool:
-            if path == guide:
-                raise PermissionError(13, "Permission denied")
-            return real(path)
+    @pytest.mark.skipif(os.geteuid() == 0, reason="root reads every directory")
+    def test_permission_errors_show_even_when_is_file_swallows_them(
+        self, tmp_path: Path
+    ) -> None:
+        # Python 3.14 Path.is_file answers False for a directory it cannot
+        # search; doctor must not read that as an absent marker.
+        self._enable(tmp_path, "project")
+        shared = tmp_path / ".punt-labs" / "vox"
+        shared.chmod(0o000)
+        try:
+            with patch.object(Path, "is_file", autospec=True, return_value=False):
+                messages = [r.message for r in self._run(tmp_path)]
+        finally:
+            shared.chmod(0o700)
+        assert "enablement marker unreadable (permission denied)" in messages
+        assert "deposited guide: unreadable (permission denied)" in messages
 
-        with patch.object(Path, "is_file", deny):
-            row = self._run(tmp_path)[1]
-        assert row.message == "deposited guide: unreadable (permission denied)"
+    def test_a_refusal_row_names_no_path_even_when_the_path_has_an_apostrophe(
+        self, tmp_path: Path
+    ) -> None:
+        # repr double-quotes a path holding an apostrophe, so no pattern
+        # over quotes can find it: the row is built without the refusal text.
+        self._enable(tmp_path, "project")
+        outside = tmp_path.parent / f"{tmp_path.name}-it's.md"
+        outside.write_text("# elsewhere\n", encoding="utf-8")
+        (tmp_path / "CLAUDE.md").symlink_to(outside)
+        row = self._run(tmp_path)[-1]
+        assert row.symbol == "⚠"
+        assert str(tmp_path.parent) not in row.message
+        assert "it's" not in row.message
+
+    def test_a_personal_scope_still_enabled_under_project_is_checked_by_hand(
+        self, tmp_path: Path
+    ) -> None:
+        # Punt Kit audits each scope against its own marker, so a personal
+        # import missing under an enabled project scope is reported. No command
+        # repairs it (a personal refresh is refused while the shared marker is
+        # on), so the row is a warning naming the manual step.
+        self._enable(tmp_path, "project")
+        self._enable(tmp_path, "local")
+        (tmp_path / "CLAUDE.md").write_text(f"{self._SHARED_LINE}\n", encoding="utf-8")
+        rows = self._run(tmp_path)
+        local = [r for r in rows if "(local)" in r.message]
+        assert any("CLAUDE.local.md lacks" in r.message for r in local)
+        assert all(r.symbol != "✗" for r in local)
+        assert all(
+            "remove .punt-labs/local/vox/enabled" in r.message
+            for r in local
+            if r.symbol != "✓"
+        )
+        assert not any(r.symbol == "✗" for r in rows)
+        with pytest.raises(ValueError, match="managed in project scope"):
+            RepoEnablement.for_repo(tmp_path, scope="local").enable(refresh=True)
+
+    def test_a_dormant_stale_personal_copy_never_fails(self, tmp_path: Path) -> None:
+        (tmp_path / ".git").mkdir()
+        stamp = self._stamp(tmp_path)
+        shared = tmp_path / ".punt-labs" / "vox"
+        local = tmp_path / ".punt-labs" / "local" / "vox"
+        for directory in (shared, local):
+            directory.mkdir(parents=True)
+        (shared / "CLAUDE.md").write_text(stamp.stamped(), encoding="utf-8")
+        old = tmp_path / "old.md"
+        old.write_text("an older packaged body\n", encoding="utf-8")
+        (local / "CLAUDE.md").write_text(GuideStamp(old).stamped(), encoding="utf-8")
+        rows = self._run_with(tmp_path, stamp)
+        assert not any(r.symbol == "✗" for r in rows)
+
+    def test_a_latin1_host_is_unreadable_and_a_refresh_refuses_it_too(
+        self, tmp_path: Path
+    ) -> None:
+        # Not repaired by decoding leniently: the refresh reads strictly, so
+        # doctor does too, and advises no refresh that would stop.
+        self._enable(tmp_path, "project")
+        (tmp_path / "CLAUDE.md").write_bytes(
+            f"caf\xe9\n{self._SHARED_LINE}\n".encode("latin-1")
+        )
+        row = self._run(tmp_path)[-1]
+        assert "UnicodeDecodeError" in row.message
+        assert "--refresh" not in row.message
+        with pytest.raises(UnicodeDecodeError):
+            RepoEnablement.for_repo(tmp_path, scope="project").enable(refresh=True)

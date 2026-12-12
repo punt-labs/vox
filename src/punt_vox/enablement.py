@@ -206,24 +206,19 @@ class RepoEnablement:
         """Return the host-file import this scope registers (path, line, state)."""
         return self._import
 
-    def audit_import(self) -> int:
-        """Return the import line's top-level copies in the host, reading it once.
+    def refuse_host_link(self) -> None:
+        """Raise ``ValueError`` where a refresh would refuse to write the host.
 
-        Runs the host checks a refresh runs first, so a host link a refresh
-        would refuse, or a host it cannot edit, raises here too. Git's exclude
-        file is left out of the files a link may not name: finding it asks git,
-        and a diagnostic must answer without it.
-
-        Raises:
-            ValueError: A refresh would refuse the host.
-            OSError: The host cannot be read.
+        Runs the host link checks a refresh runs first: a link that leaves the
+        repository or names a file vox writes itself. Git's exclude file is
+        left out of the files a link may not name: finding it asks git, and a
+        diagnostic must answer without it.
         """
         self._import.ensure_contained(
             self._deposits,
             "enable",
             files=(self._settings.path, self._repo_root / ".gitignore"),
         )
-        return self._import.audit()
 
     @property
     def effective_state(self) -> EffectiveEnablement:

@@ -11,11 +11,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Literal, Self, final
 
 from punt_vox.dirs import find_repo_root
+from punt_vox.doctor_guide_row import DepositedGuide, Freshness
 from punt_vox.doctor_import_line import ImportLineCheck
 from punt_vox.doctor_result import CheckResult
 from punt_vox.enablement import RepoEnablement
 from punt_vox.enablement_state import EffectiveEnablement, EnablementState
 from punt_vox.guide_stamp import GuideStamp, GuideStampVerdict
+from punt_vox.path_kind import PathKind
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -30,22 +32,27 @@ _REMEDIES: Mapping[_Scope, str] = {
     "project": " — run 'vox enable --scope project --refresh' to refresh",
     "local": " — run 'vox enable --refresh' to refresh",
 }
-_GUIDES: Mapping[_Scope, Callable[[Path], Path]] = {
-    "project": lambda root: root / ".punt-labs" / "vox" / "CLAUDE.md",
-    "local": lambda root: root / ".punt-labs" / "local" / "vox" / "CLAUDE.md",
-}
+# A personal scope left enabled under the project scope: its refresh is refused
+# ("shared guide is managed in project scope"), so the way out is by hand.
+_BY_HAND = (
+    " — no command repairs a personal file while project scope is enabled;"
+    " remove .punt-labs/local/vox/enabled to drop the personal scope"
+)
 # Used where no scope is enabled, so neither command is the single right one.
 _UNSCOPED_REMEDY = (
     " — run 'vox enable --refresh' (or 'vox enable --scope project --refresh') "
     "to refresh"
 )
-
-
-def _reason(exc: OSError | UnicodeDecodeError) -> str:
-    """Return why a read failed, without the path the exception carries."""
-    if isinstance(exc, UnicodeDecodeError):
-        return "not valid utf-8"
-    return (exc.strerror or type(exc).__name__).lower()
+_GUIDES: Mapping[_Scope, Callable[[Path], Path]] = {
+    "project": lambda root: root / ".punt-labs" / "vox" / "CLAUDE.md",
+    "local": lambda root: root / ".punt-labs" / "local" / "vox" / "CLAUDE.md",
+}
+_MARKERS: tuple[tuple[str, ...], ...] = (
+    (".punt-labs", "vox", "opt-out"),
+    (".punt-labs", "vox", "enabled"),
+    (".punt-labs", "local", "vox", "disabled"),
+    (".punt-labs", "local", "vox", "enabled"),
+)
 
 
 @final
@@ -73,24 +80,31 @@ class GuideCheck:
         state = EnablementState.resolve(root)
         results: list[CheckResult] = [self._enablement_result(state)]
         results.extend(self._unreadable_marker_rows(root))
-        scope = self._loaded_scope(state)
-        if scope is None:
-            results.extend(self._unenabled_results(root))
-        else:
-            results.extend(self._scope_results(root, scope))
+        scopes = self._enabled_scopes(root, state)
+        if not scopes:
+            results.extend(self._dormant_results(root))
+        for scope in scopes:
+            results.extend(self._scope_results(root, scope, tagged=len(scopes) > 1))
         return results
 
     @staticmethod
-    def _loaded_scope(state: EffectiveEnablement) -> _Scope | None:
-        """Return the scope whose guide an agent in this repo actually loads.
+    def _enabled_scopes(root: Path, state: EffectiveEnablement) -> list[_Scope]:
+        """Return the scopes whose own marker is on, as Punt Kit audits them.
 
-        The shared marker is authoritative: while it is on, the shared guide
-        loads, even under a personal ``disabled`` marker, and no command repairs
-        a personal file (a personal refresh is refused), so none is reported.
+        The shared scope is on when its marker is, whatever a personal
+        ``disabled`` marker does at run time. The personal scope is on when its
+        own ``enabled`` marker is and no ``disabled`` marker turns it off.
         """
+        scopes: list[_Scope] = []
         if state.shared_guide_loads:
-            return "project"
-        return "local" if state.on else None
+            scopes.append("project")
+        if (
+            state.status != "opted_out"
+            and _is_regular(root.joinpath(*_MARKERS[3]))
+            and not _is_regular(root.joinpath(*_MARKERS[2]))
+        ):
+            scopes.append("local")
+        return scopes
 
     @staticmethod
     def _unreadable_marker_rows(root: Path) -> list[CheckResult]:
@@ -100,103 +114,59 @@ class GuideCheck:
         report a repository vox is enabled in as off.
         """
         reasons: dict[str, None] = {}
-        for marker in (
-            root / ".punt-labs" / "vox" / "opt-out",
-            root / ".punt-labs" / "vox" / "enabled",
-            root / ".punt-labs" / "local" / "vox" / "disabled",
-            root / ".punt-labs" / "local" / "vox" / "enabled",
-        ):
+        for parts in _MARKERS:
             try:
-                marker.is_file()
+                PathKind.of(root.joinpath(*parts))
             except OSError as exc:
-                reasons[_reason(exc)] = None
+                reasons[(exc.strerror or type(exc).__name__).lower()] = None
         return [
             CheckResult.warn(f"enablement marker unreadable ({r})") for r in reasons
         ]
 
-    def _scope_results(self, root: Path, scope: _Scope) -> list[CheckResult]:
-        """Return the guide and import-line rows for the loaded *scope*."""
-        remedy = _REMEDIES[scope]
+    @staticmethod
+    def _scope_results(root: Path, scope: _Scope, *, tagged: bool) -> list[CheckResult]:
+        """Return the guide and import-line rows for an enabled *scope*.
+
+        A personal scope beside the project scope cannot be repaired by a
+        command, so it only warns and names the manual step.
+        """
+        by_hand = tagged and scope == "local"
+        remedy = _BY_HAND if by_hand else _REMEDIES[scope]
+        label = f" ({scope})" if tagged else ""
         enablement = RepoEnablement.for_repo(root, scope=scope)
         return [
-            self._guide_row(_GUIDES[scope](root), "deposited guide", remedy),
-            ImportLineCheck(enablement, "", remedy).run(),
+            DepositedGuide(
+                _GUIDES[scope](root),
+                f"deposited guide{label}",
+                remedy,
+                _freshness,
+                strict=not by_hand,
+            ).run(),
+            ImportLineCheck(enablement, label, remedy, strict=not by_hand).run(),
         ]
 
-    def _guide_row(self, guide: Path, name: str, remedy: str) -> CheckResult:
-        """Return the row for a guide an enabled scope expects to exist."""
-        try:
-            is_present = guide.is_file()
-        except OSError as exc:
-            # Not absent: refresh cannot repair a path that cannot be reached.
-            return CheckResult.warn(f"{name}: unreadable ({_reason(exc)})")
-        if not is_present:
-            return CheckResult.warn(f"{name}: missing{remedy}")
-        return self._freshness(guide, name, remedy)
+    @staticmethod
+    def _dormant_results(root: Path) -> list[CheckResult]:
+        """Return rows for deposits found where no scope is enabled.
 
-    def _unenabled_results(self, root: Path) -> list[CheckResult]:
-        """Return the freshness rows of guides found where no scope is enabled.
-
-        Each row names its scope when both deposits exist, so their rows can be
-        told apart.
+        They are informational: nothing loads them, and a disable keeps them on
+        purpose. Each row names its scope when both exist.
         """
         guides = {
             scope: locate(root)
             for scope, locate in _GUIDES.items()
-            if self._may_exist(locate(root))
+            if _may_exist(locate(root))
         }
         return [
-            self._guide_row(
+            DepositedGuide(
                 guide,
                 f"deposited guide ({scope})" if len(guides) > 1 else "deposited guide",
                 _UNSCOPED_REMEDY,
-            )
+                _freshness,
+                strict=False,
+            ).run()
             for scope, guide in guides.items()
         ]
-
-    @staticmethod
-    def _may_exist(guide: Path) -> bool:
-        """Return whether *guide* is a file, or cannot be told not to be one."""
-        try:
-            return guide.is_file()
-        except OSError:
-            return True
-
-    @classmethod
-    def _freshness(cls, guide: Path, name: str, remedy: str) -> CheckResult:
-        """Return up to date, out of date, unstamped, or an unreadable-file row."""
-        verdict = cls._verdict(guide, name)
-        if isinstance(verdict, CheckResult):
-            return verdict
-        if verdict is GuideStampVerdict.AGREE:
-            return CheckResult.ok(f"{name}: up to date")
-        if verdict is GuideStampVerdict.DIVERGE:
-            return CheckResult.fail(f"{name}: out of date{remedy}")
-        return CheckResult.warn(f"{name}: unstamped, freshness unknown{remedy}")
-
-    @staticmethod
-    def _verdict(guide: Path, name: str) -> GuideStampVerdict | CheckResult:
-        """Return the stamp verdict, or the row for a file that cannot be read.
-
-        The asset is read first: a broken install is the fault to report, and
-        no refresh repairs it. An unreadable deposit is told apart from an
-        unstamped one, which :meth:`GuideStamp.read` reports alike.
-        """
-        stamp = GuideStamp.for_packaged_asset()
-        try:
-            stamp.packaged_hash()
-        except OSError as exc:
-            # ``str(exc)`` carries the asset's install path; doctor rows report
-            # verdicts, never host locations, so only ``strerror`` is kept.
-            return CheckResult.fail(
-                f"{name}: packaged asset unreadable ({_reason(exc)})"
-                " — reinstall punt-vox"
-            )
-        try:
-            guide.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError) as exc:
-            return CheckResult.warn(f"{name}: unreadable ({_reason(exc)})")
-        return stamp.verify(guide)
 
     @staticmethod
     def _enablement_result(state: EffectiveEnablement) -> CheckResult:
@@ -210,3 +180,29 @@ class GuideCheck:
         if state.shared_guide_loads and not state.on:
             detail += "; shared guide still loads"
         return CheckResult.ok(f"enablement: {on_off} — {detail}")
+
+
+def _freshness(path: Path) -> Freshness:
+    """Compare the guide at *path* with the packaged asset."""
+    verdict = GuideStamp.for_packaged_asset().verify(path)
+    if verdict is GuideStampVerdict.AGREE:
+        return Freshness.AGREE
+    if verdict is GuideStampVerdict.DIVERGE:
+        return Freshness.DIVERGE
+    return Freshness.UNSTAMPED
+
+
+def _is_regular(path: Path) -> bool:
+    """Return whether *path* is a regular file; an unreadable one is not."""
+    try:
+        return PathKind.of(path) is PathKind.FILE
+    except OSError:
+        return False
+
+
+def _may_exist(guide: Path) -> bool:
+    """Return whether *guide* is there, or cannot be told not to be."""
+    try:
+        return PathKind.of(guide) is not PathKind.ABSENT
+    except OSError:
+        return True
