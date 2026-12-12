@@ -5,6 +5,8 @@ from __future__ import annotations
 from punt_vox.voxd.programs.part import Part
 from punt_vox.voxd.programs.selection import SelectedPart, Selection
 
+from .conftest import GrowingShelf
+
 
 class TestSelectedPart:
     def test_playable_is_namespaced_by_locator(self) -> None:
@@ -39,18 +41,30 @@ class TestSelectionFromAlbums:
         assert len(pool) == 2
         assert len(set(pool)) == 2
 
-    def test_playable_pool_is_cached_and_stable(self) -> None:
-        # The rotation pool is computed once at construction; repeated calls (the
-        # hot rotate path) return the identical cached tuple, not a fresh rebuild.
+    def test_playable_pool_is_namespaced_and_ordered(self) -> None:
         selection = Selection.from_albums(
             [("album-a", (Part("001.mp3", 1), Part("002.mp3", 2)))]
         )
-        first = selection.playable_pool()
-        assert selection.playable_pool() is first
-        assert first == (
+        assert selection.playable_pool() == (
             Part("album-a/001.mp3", 1),
             Part("album-a/002.mp3", 2),
         )
+
+
+class TestSelectionReadsLive:
+    def test_a_part_finished_after_selection_is_in_the_pool(self) -> None:
+        # The selection holds the album, not a copy of its parts: a track a
+        # creation finishes later is in the next read.
+        shelf = GrowingShelf("album-a", [Part("001.mp3", 1)])
+        selection = Selection((shelf,))
+        shelf.parts.append(Part("002.mp3", 2))
+        assert len(selection.playable_pool()) == 2
+
+    def test_equality_ignores_what_the_shelves_hold_now(self) -> None:
+        shelf = GrowingShelf("album-a", [])
+        before = Selection((shelf,))
+        shelf.parts.append(Part("001.mp3", 1))
+        assert before == Selection((shelf,))
 
     def test_empty_selection_is_falsey(self) -> None:
         selection = Selection.from_albums([])
@@ -72,6 +86,6 @@ class TestSelectionValueSemantics:
     def test_not_equal_to_foreign_type(self) -> None:
         assert Selection.from_albums([]) != "selection"
 
-    def test_repr_counts_parts(self) -> None:
+    def test_repr_counts_shelves(self) -> None:
         selection = Selection.from_albums([("a", (Part("001.mp3", 1),))])
-        assert repr(selection) == "Selection(parts=1)"
+        assert repr(selection) == "Selection(shelves=1)"

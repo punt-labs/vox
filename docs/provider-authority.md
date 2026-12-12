@@ -962,9 +962,8 @@ transitions. After this change, provider resolution has neither:
   break it is removed. There is no consistency to preserve across steps, which
   is what a model would check.
 
-Compare the subsystems that do qualify: the music playlist has four modes and
-a pool invariant across them (`docs/audio-programs.tex`); the notification
-system has real state (`docs/vox-notify.tex`). This is a resolution function
+Compare a subsystem that does qualify: the notification system has real state
+(`docs/z-spec/vox-notify.tex`). This is a resolution function
 and the deletion of a branch inside it.
 
 What would change my answer, stated so the leader can hold me to it: a

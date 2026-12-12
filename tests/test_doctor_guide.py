@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
-from punt_vox.atomic_file import AtomicFile
 from punt_vox.doctor_guide import GuideCheck
 from punt_vox.doctor_result import CheckResult
 from punt_vox.guide_stamp import GuideStamp
@@ -370,16 +370,19 @@ class TestImportLineCheck:
         assert "remove all but one copy" in row.message
         assert "--refresh" not in row.message
 
+    @pytest.mark.skipif(os.geteuid() == 0, reason="root reads every file")
     def test_unreadable_host_names_the_cause_not_a_refresh(
         self, tmp_path: Path
     ) -> None:
         self._enable(tmp_path, "project")
 
-        def deny(*_args: object, **_kwargs: object) -> str:
-            raise PermissionError(13, "Permission denied")
-
-        with patch.object(AtomicFile, "read", deny):
+        host = tmp_path / "CLAUDE.md"
+        host.write_text("# rules\n", encoding="utf-8")
+        host.chmod(0o000)
+        try:
             row = self._run(tmp_path)[-1]
+        finally:
+            host.chmod(0o600)
         assert row.symbol == "⚠"
         assert "PermissionError: permission denied" in row.message
         assert "fix the file's permissions or encoding" in row.message

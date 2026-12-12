@@ -86,7 +86,7 @@ class ModelTool:
     def __new__(
         cls,
         session_provider: Callable[[], SessionConfig],
-        config_dir_finder: Callable[[], Path | None],
+        config_dir_finder: Callable[[], Path],
         client_factory: Callable[[], VoxClientSync],
     ) -> Self:
         """Create a model tool."""
@@ -177,7 +177,7 @@ class ProviderTool:
     def __new__(
         cls,
         session_provider: Callable[[], SessionConfig],
-        config_dir_finder: Callable[[], Path | None],
+        config_dir_finder: Callable[[], Path],
         client_factory: Callable[[], VoxClientSync],
     ) -> Self:
         """Create a provider tool."""
@@ -265,7 +265,7 @@ class VoiceTool:
     def __new__(
         cls,
         session_provider: Callable[[], SessionConfig],
-        config_dir_finder: Callable[[], Path | None],
+        config_dir_finder: Callable[[], Path],
         client_factory: Callable[[], VoxClientSync],
     ) -> Self:
         """Create a voice tool."""

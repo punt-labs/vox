@@ -110,6 +110,20 @@ class JsonObject:
             raise self._wrong(field, "a list")
         return tuple(cast("list[object]", value))
 
+    def opt_strings(self, field: str) -> tuple[str, ...]:
+        """Return an optional array of strings; an absent field is empty.
+
+        Raises:
+            ValueError: If a present field is not a list of strings.
+        """
+        if field not in self._data:
+            return ()
+        items = self.require_list(field)
+        strings = tuple(item for item in items if isinstance(item, str))
+        if len(strings) != len(items):
+            raise self._wrong(field, "a list of strings")
+        return strings
+
     def opt_object(self, field: str) -> JsonObject | None:
         """Return a nested object field, or ``None`` when the key is absent or null.
 

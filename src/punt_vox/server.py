@@ -305,11 +305,8 @@ class SessionConfig:
         return updates
 
     @classmethod
-    def from_config(cls, config_dir: Path | None) -> SessionConfig:
+    def from_config(cls, config_dir: Path) -> SessionConfig:
         """Read per-repo config once and return a SessionConfig."""
-        if config_dir is None:
-            return cls()
-
         store = ConfigStore(config_dir)
         cfg = store.read()
         return cls(
@@ -331,15 +328,12 @@ class SessionConfig:
         always take the config value -- the config file is the source of
         truth since CLI and hooks write there directly.
 
-        A configured provider owns its model, including an unset model.
+        A configured provider owns its model, including an unset model; a changed
+        provider owns its voice the same way.
         With no configured provider, preserve in-tool overrides unless
         config supplies a value.
         """
-        config_dir = _find_config_dir()
-        if config_dir is None:
-            return
-
-        store = ConfigStore(config_dir)
+        store = ConfigStore(_find_config_dir())
         cfg = store.read()
 
         self._vibe = cfg.vibe
@@ -348,10 +342,11 @@ class SessionConfig:
         self._notify = cfg.notify
         self._speak = cfg.speak
 
-        if store.read_field("speak") is not None:
-            self._speak_explicit = True
+        self._speak_explicit |= store.read_field("speak") is not None
 
-        if cfg.voice is not None:
+        # A changed provider owns the voice too, even an unset one: the cached
+        # voice belonged to the provider that was replaced.
+        if cfg.provider not in (None, self._provider) or cfg.voice is not None:
             self._voice = cfg.voice
         if cfg.provider is not None:
             self._provider, self._model = cfg.provider, cfg.model
@@ -362,8 +357,8 @@ class SessionConfig:
 # Module-level singleton; initialized in run_server().
 _session: SessionConfig = SessionConfig()
 
-# The genre the agent last set music to. The music tools keep it current on every
-# playback change so the vibe re-pool hint never names a stale style (the daemon
+# The genre playing now. The music tools keep it current on every playback
+# change (play, stop) so the vibe hint never names a stale style (the daemon
 # status deliberately omits subject data). Session-scoped, held apart from the
 # vibe cluster so SessionConfig stays cohesive.
 _music_pref: MusicPreference = MusicPreference()
@@ -374,14 +369,14 @@ _music_pref: MusicPreference = MusicPreference()
 # ---------------------------------------------------------------------------
 
 
-def _find_config_dir() -> Path | None:
-    """Walk up from cwd to find per-repo .punt-labs/vox/ directory."""
-    from punt_vox.dirs import find_config_dir
+def _find_config_dir() -> Path:
+    """Return the config dir a read from cwd uses: the repo's, else the global."""
+    from punt_vox.dirs import resolve_config_dir
 
-    return find_config_dir()
+    return resolve_config_dir()
 
 
-def _writable_config_dir() -> Path | None:
+def _writable_config_dir() -> Path:
     """Return the per-repo config dir a setting write from cwd lands in."""
     from punt_vox.dirs import writable_config_dir
 
@@ -458,8 +453,7 @@ def unmute(
              {"text": "Hi."}]
         rate: Speech rate as percentage. Defaults to 90.
         pause_ms: Pause between segments in milliseconds. Defaults to 500.
-        ephemeral: Write to .punt-labs/vox/ephemeral/ and clean up previous files.
-            Defaults to true (unmute is for playback, not saving).
+        ephemeral: Accepted and ignored; voxd manages its own playback files.
         stability: ElevenLabs voice stability (0.0-1.0).
         similarity: ElevenLabs voice similarity boost (0.0-1.0).
         style: ElevenLabs voice style/expressiveness (0.0-1.0).
@@ -570,9 +564,10 @@ def vibe(
             set here.
 
     Returns:
-        JSON string with the updated vibe state. When a Program is playing, the
+        JSON string with the updated vibe state. When music is playing, the
         reply also carries the music state and a ``music_hint`` directive telling
-        you to re-pool the music to the new mood (see the ``/vibe`` skill).
+        you to make an album in the new mood and play it once a track is
+        finished (see the ``/vibe`` skill).
     """
     _session.refresh_from_config()
     return VibeCommand(

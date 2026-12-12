@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from punt_vox.deposited_files import DepositedGuide
+from punt_vox.pinned_directory import PinnedDirectory
 from punt_vox.seed_notices import SeedNotices
 from punt_vox.vendored_subtree import VendoredSubtree
 
@@ -129,15 +130,15 @@ def test_a_failed_prune_keeps_the_retired_name_listed_for_the_next_refresh(
     retired.write_text("retired\n", encoding="utf-8")
     listed = f"{_SHIPPED}old.md\n"
     (directory / _MANIFEST).write_text(listed, encoding="utf-8")
-    unlink = Path.unlink
+    unlink = PinnedDirectory.unlink
 
-    def refuse_retired(path: Path, *, missing_ok: bool = False) -> None:
-        if path == retired:
-            raise PermissionError(1, "Operation not permitted", str(path))
-        unlink(path, missing_ok=missing_ok)
+    def refuse_retired(self: PinnedDirectory, name: str) -> None:
+        if name == retired.name:
+            raise PermissionError(1, "Operation not permitted", name)
+        unlink(self, name)
 
     with monkeypatch.context() as patched:
-        patched.setattr(Path, "unlink", refuse_retired)
+        patched.setattr(PinnedDirectory, "unlink", refuse_retired)
         with pytest.raises(PermissionError):
             subtree.plan(refresh=True).apply()
 
@@ -322,15 +323,15 @@ def test_a_failure_after_the_guide_write_leaves_a_retry_that_succeeds(
     # An inventory that does not list the guide, and no guide on disk: this
     # refresh writes the guide before it prunes.
     (directory / _MANIFEST).write_text(f"{_MANIFEST}\nold.md\n", encoding="utf-8")
-    unlink = Path.unlink
+    unlink = PinnedDirectory.unlink
 
-    def refuse_retired(path: Path, *, missing_ok: bool = False) -> None:
-        if path == retired:
-            raise PermissionError(1, "Operation not permitted", str(path))
-        unlink(path, missing_ok=missing_ok)
+    def refuse_retired(self: PinnedDirectory, name: str) -> None:
+        if name == retired.name:
+            raise PermissionError(1, "Operation not permitted", name)
+        unlink(self, name)
 
     with monkeypatch.context() as patched:
-        patched.setattr(Path, "unlink", refuse_retired)
+        patched.setattr(PinnedDirectory, "unlink", refuse_retired)
         with pytest.raises(PermissionError):
             subtree.plan(refresh=True).apply()
 

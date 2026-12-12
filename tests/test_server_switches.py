@@ -101,7 +101,7 @@ def _tools(
 
     client.voices.side_effect = _voices_side_effect
 
-    def _finder() -> Path | None:
+    def _finder() -> Path:
         return tmp_path
 
     provider_of_session = _session_provider(session)

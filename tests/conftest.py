@@ -152,7 +152,7 @@ def hermetic_config(  # pyright: ignore[reportUnusedFunction]
     * the ``/vibe`` / ``notify`` / ``voice`` CLI commands, which read
       ``__main__.find_config_dir`` / ``__main__.writable_config_dir``.
 
-    ``hooks.find_config_dir`` is *not* redirected: hooks always pass an explicit
+    ``ConfigStore.hook_dir`` is *not* redirected: hooks always pass an explicit
     ``cwd``, so they resolve relative to isolated payload directories and never
     touch the real config.  Tests that exercise config-resolution walking
     (``test_dirs``, ``test_config``) call ``find_config_dir`` through their own
@@ -181,10 +181,26 @@ def hermetic_config(  # pyright: ignore[reportUnusedFunction]
     monkeypatch.setattr("punt_vox.config.DEFAULT_CONFIG_DIR", config_dir)
     monkeypatch.setattr("punt_vox.dirs.find_config_dir", _resolve)
     monkeypatch.setattr("punt_vox.dirs.writable_config_dir", _resolve)
-    # SessionSpec.for_repo() is the config-lookup path shared by vox say,
-    # vox rec new, and vox call. Patch the binding in session_spec itself.
-    monkeypatch.setattr("punt_vox.session_spec.find_config_dir", _resolve)
     return config_dir
+
+
+@pytest.fixture
+def outside_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Return a tmp dir the config walk cannot climb out of.
+
+    pytest's ``tmp_path`` sits under this checkout's ``.tmp`` (and a TMPDIR may
+    too), so the real walk from there finds the checkout's own config. Stopping
+    the walk at ``tmp_path`` makes "no config above" true wherever the tests
+    run, while still letting it climb through directories inside it.
+    """
+    root = tmp_path.resolve()
+
+    def _bounded(start: Path | None) -> tuple[Path, ...]:
+        path = (start or Path.cwd()).resolve()
+        return tuple(p for p in (path, *path.parents) if p == root or root in p.parents)
+
+    monkeypatch.setattr("punt_vox.dirs._ancestors", _bounded)
+    return root
 
 
 @pytest.fixture

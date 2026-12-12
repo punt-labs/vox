@@ -9,6 +9,11 @@ updates:
     labels:
       - "dependencies"
       - "python:uv"
+    ignore:
+      # faster-whisper 1.2.1 (roundtrip group) needs av<19, as pyproject.toml
+      # pins. Hold major bumps of av until faster-whisper supports it.
+      - dependency-name: "av"
+        update-types: ["version-update:semver-major"]
 
   # GitHub Actions. Without this, SHA-pinned actions rot silently until a
   # release fails — which is how the gh-action-pypi-publish pin went stale.

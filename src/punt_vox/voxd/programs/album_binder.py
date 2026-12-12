@@ -56,14 +56,14 @@ class AlbumBinder:
         return self._mint(style, vibe, None, fingerprint)
 
     def _safe_to_resume(self, album: Album, fingerprint: PromptFingerprint) -> bool:
-        """Return whether resuming ``album`` cannot blend two prompt sets in one pool.
+        """Return whether resuming ``album`` cannot blend two prompt sets in one album.
 
-        A named resume attaches the *incoming* prompt set to the album's continued
-        fill. Generating a partly-filled album's remaining tracks from a prompt set
-        other than the one that authored it would mix two identities in one pool,
-        so a partial album resumes only when the incoming fingerprint matches its
-        own. A full album never fills, so any prompt set is safe. On a mismatch the
-        caller mints a fresh, auto-suffixed album instead of filling foreign prompts.
+        A named resume makes the album's missing tracks from the *incoming*
+        prompt set. Making a partly-made album's remaining tracks from a prompt
+        set other than the one that authored it would mix two identities in one
+        album, so a partial album resumes only when the incoming fingerprint
+        matches its own. A full album makes nothing more, so any prompt set is
+        safe. On a mismatch the caller mints a fresh, auto-suffixed album instead.
         """
         if album.manifest.prompt_fingerprint == fingerprint:
             return True

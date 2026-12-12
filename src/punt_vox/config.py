@@ -16,11 +16,17 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
 from punt_vox.config_values import ConfigValues
-from punt_vox.dirs import DEFAULT_CONFIG_DIR, find_config_dir
+from punt_vox.dirs import (
+    DEFAULT_CONFIG_DIR,
+    find_config_dir,
+    find_repo_root,
+    resolve_config_dir,
+)
 from punt_vox.enablement_state import EnablementState
 from punt_vox.frontmatter import Frontmatter
 from punt_vox.main_checkout_config import MainCheckoutConfig
 from punt_vox.paths import config_dir as _global_config_dir
+from punt_vox.tracked_config import TrackedConfig
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -165,24 +171,46 @@ class ConfigStore:
         "_ephemeral",
         "_main",
         "_repo_name",
+        "_start",
     )
 
     _dir: Path
-    _durable: Frontmatter
+    # ``vox.md``: this dir's for writes; for reads, this dir's else the global.
+    _durable: TrackedConfig
     _ephemeral: Frontmatter
     _main: MainCheckoutConfig
     _repo_name: str | None
     _durable_only: bool
+    # Where the session works, for a store that reads the global dir on its behalf.
+    _start: Path | None
 
     def __new__(
-        cls, config_dir: Path | None = None, *, durable_only: bool = False
+        cls,
+        config_dir: Path | None = None,
+        *,
+        durable_only: bool = False,
+        start: Path | None = None,
     ) -> Self:
-        """Create a config store."""
+        """Create a config store.
+
+        *start* is the directory a hook fired from.  A store that fell back to
+        the global dir uses it, not the process working directory, to find the
+        main checkout and the repo's enablement.
+        """
         self = super().__new__(cls)
-        self._dir = config_dir or DEFAULT_CONFIG_DIR
-        self._durable = Frontmatter(self._dir / DURABLE_FILENAME)
+        self._start = start
+        self._dir = config_dir or resolve_config_dir()
+        own = Frontmatter(self._dir / DURABLE_FILENAME)
+        # Only a repo's ``.punt-labs/vox`` falls back to the global ``vox.md``.
+        # Any other directory (a test's tmp dir, an explicit path) reads exactly
+        # what it holds, so the user's real global file never leaks into it.
+        inherits = cls._repo_name_for(self._dir) is not None
+        self._durable = TrackedConfig(
+            own,
+            Frontmatter(_global_config_dir() / DURABLE_FILENAME) if inherits else own,
+        )
         self._ephemeral = Frontmatter(self._dir / EPHEMERAL_FILENAME)
-        self._main = MainCheckoutConfig(self._dir)
+        self._main = MainCheckoutConfig(cls._main_anchor(self._dir, start))
         self._repo_name = cls._repo_name_for(self._dir)
         self._durable_only = durable_only
         return self
@@ -191,6 +219,39 @@ class ConfigStore:
     def enabled_dir(start: Path | None = None) -> Path | None:
         """Return ``<repo>/.punt-labs/vox`` when *start* is in an enabled repo."""
         return EnablementState.enabled_config_dir(start)
+
+    @classmethod
+    def hook_dir(cls, start: Path | None = None) -> Path | None:
+        """Return the config directory a hook fired from *start* reads.
+
+        The nearest repo config, else the enabled repo's own directory.  A repo
+        enabled by its marker alone has no settings files of its own, so it
+        reads the per-user global ones when they exist.  ``None`` when *start*
+        is in neither: the hook stays silent.
+        """
+        if (found := find_config_dir(start)) is not None:
+            return found
+        if (enabled := cls.enabled_dir(start)) is None:
+            return None
+        user = _global_config_dir()
+        has_user_config = any(
+            cls._is_statable_file(user / name)
+            for name in (DURABLE_FILENAME, EPHEMERAL_FILENAME)
+        )
+        return user if has_user_config else enabled
+
+    @staticmethod
+    def _is_statable_file(path: Path) -> bool:
+        """Report whether *path* exists; one that cannot be stat'ed counts as absent.
+
+        A hook must not die on a permission error in the per-user global dir:
+        the enabled checkout's own dir is still a valid place to read.
+        """
+        try:
+            return path.exists()
+        except OSError as exc:
+            logger.warning("hook: cannot stat %s: %s", path, exc)
+            return False
 
     @staticmethod
     def _repo_name_for(config_dir: Path) -> str | None:
@@ -209,6 +270,20 @@ class ConfigStore:
         if repo_root == Path.home() or not repo_root.name:
             return None
         return repo_root.name
+
+    @staticmethod
+    def _main_anchor(config_dir: Path, start: Path | None) -> Path:
+        """Return the directory the main checkout is located from.
+
+        A read that fell back to the global dir would look for the main
+        checkout from the home directory; from a linked worktree it must look
+        from the worktree's own ``.punt-labs/vox`` instead.  The worktree is
+        the one holding *start* (default: the working directory).
+        """
+        if config_dir != _global_config_dir():
+            return config_dir
+        root = find_repo_root(start)
+        return config_dir if root is None else root / ConfigValues.CONFIG_DIR
 
     @property
     def dir(self) -> Path:
@@ -265,8 +340,8 @@ class ConfigStore:
                 state = EnablementState.resolve_cwd()
                 return state is not None and state.on
             return False
-        if self._dir == DEFAULT_CONFIG_DIR:
-            state = EnablementState.resolve_cwd()
+        if self._dir == _global_config_dir():
+            state = EnablementState.resolve_cwd(self._start)
             return state is not None and state.on
         return False
 
@@ -296,15 +371,19 @@ class ConfigStore:
         """
         merged: dict[str, str] = {}
         if field is None or field in _DURABLE_READ_KEYS:
-            tracked = self._durable.read_fields(strict=strict)
-            merged.update(
-                ConfigValues.valid(tracked, _DURABLE_READ_KEYS, self._durable.path)
+            tracked_file = self._durable.source()
+            tracked = tracked_file.read_fields(strict=strict)
+            ConfigValues.overlay(
+                merged,
+                ConfigValues.valid(tracked, _DURABLE_READ_KEYS, tracked_file.path),
             )
         if field is None or field in PERSONAL_KEYS:
-            merged.update(self._main.personal())
+            ConfigValues.overlay(merged, self._main.personal())
         if field is None or field in local_keys:
             own = self._ephemeral.read_fields(strict=strict)
-            merged.update(ConfigValues.valid(own, local_keys, self._ephemeral.path))
+            ConfigValues.overlay(
+                merged, ConfigValues.valid(own, local_keys, self._ephemeral.path)
+            )
         return merged
 
     @classmethod
@@ -340,10 +419,17 @@ class ConfigStore:
         """Overlay locked local fields onto durable personal defaults for *check*."""
 
         def _check(held: dict[str, str]) -> None:
-            defaults = ConfigValues.valid(
-                self._durable.read_fields(), PERSONAL_KEYS, self._durable.path
+            tracked_file = self._durable.source()
+            merged: dict[str, str] = {}
+            ConfigValues.overlay(
+                merged,
+                ConfigValues.valid(
+                    tracked_file.read_fields(), PERSONAL_KEYS, tracked_file.path
+                ),
             )
-            check(defaults | self._main.personal() | held)
+            ConfigValues.overlay(merged, self._main.personal())
+            ConfigValues.overlay(merged, held)
+            check(merged)
 
         return _check
 
@@ -367,7 +453,7 @@ class ConfigStore:
     ) -> None:
         """Write one field, optionally checking that file under its write lock."""
         self._reject_unknown(key)
-        store = self._ephemeral if key in _LOCAL_WRITE_KEYS else self._durable
+        store = self._ephemeral if key in _LOCAL_WRITE_KEYS else self._durable.own
         store.write_fields({key: value}, check=self._resolve_check(check, store))
 
     def update_field(
@@ -384,7 +470,7 @@ class ConfigStore:
         being overwritten. Returns the stored value.
         """
         self._reject_unknown(key)
-        store = self._ephemeral if key in _LOCAL_WRITE_KEYS else self._durable
+        store = self._ephemeral if key in _LOCAL_WRITE_KEYS else self._durable.own
         return store.update_field(
             key, transform, check=self._resolve_check(check, store)
         )
@@ -407,7 +493,7 @@ class ConfigStore:
             raise ValueError(msg)
 
         routes = (
-            (self._durable, DURABLE_KEYS),
+            (self._durable.own, DURABLE_KEYS),
             (self._ephemeral, _LOCAL_WRITE_KEYS),
         )
         for store, keys in routes:

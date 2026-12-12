@@ -5,10 +5,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Final
 
-__all__ = ["MAX_RETRY", "Format"]
-
-MAX_RETRY: Final = 5
-"""Transient-retry cap before an empty-pool Program gives up (Z ``maxRetry``)."""
+__all__ = ["Format"]
 
 
 class Format(StrEnum):

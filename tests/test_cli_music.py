@@ -22,23 +22,14 @@ from _program_fakes import FakeProgramGateway
 from typer.testing import CliRunner
 from websockets.exceptions import WebSocketException
 
+from punt_vox import music_control_verb as control
 from punt_vox.cli_io import OutputFlags
 from punt_vox.cli_music import MusicCli
 from punt_vox.output_formatter import OutputFormatter
-from punt_vox.types_programs import Reason
 from punt_vox.types_programs.control import ProgramSummary
 from punt_vox.types_programs.identifiers import ProgramName
 from punt_vox.types_programs.status import ProgramStatus
-from punt_vox.voxd.programs import Part, Program, ProgramState
-from punt_vox.voxd.programs.playback_policy import Advance, AdvanceResult
-
-
-class _AvoidRepeat:
-    def next_part(self, pool: tuple[Part, ...], playing: Part | None) -> AdvanceResult:
-        for part in pool:
-            if part != playing:
-                return Advance(part)
-        return Advance(pool[0])
+from punt_vox.types_programs.status_views import NowPlaying
 
 
 def _cli(gateway: FakeProgramGateway) -> tuple[MusicCli, MagicMock]:
@@ -287,12 +278,8 @@ def test_next_rejected_surfaces_reason() -> None:
     assert text == "nothing is playing"
 
 
-def test_status_renders_now_playing_and_failures() -> None:
-    program = Program(ProgramState.initial(), _AvoidRepeat())
-    program.turn_on()
-    program.first_track_ok(Part("id001", 1))
-    program.fill_bad_part(Part("id002", 2), Reason("ToS"))
-    status = program.to_status(ProgramName("ambient_techno"))
+def test_status_renders_now_playing() -> None:
+    status = ProgramStatus.radio(ProgramName("ambient_techno"), NowPlaying(1, 1))
     cli, formatter = _cli(FakeProgramGateway(status=status))
 
     cli.status()
@@ -300,14 +287,11 @@ def test_status_renders_now_playing_and_failures() -> None:
     _, text = _emitted(formatter)
     assert "ambient_techno" in text
     assert "playing 1 of 1" in text
-    assert "part 2 failed" in text
 
 
 def test_status_renders_paused_when_the_source_is_suspended() -> None:
-    program = Program(ProgramState.initial(), _AvoidRepeat())
-    program.turn_on()
-    program.first_track_ok(Part("id001", 1))
-    status = replace(program.to_status(ProgramName("ambient_techno")), paused=True)
+    playing = ProgramStatus.radio(ProgramName("ambient_techno"), NowPlaying(1, 1))
+    status = replace(playing, paused=True)
     cli, formatter = _cli(FakeProgramGateway(status=status))
 
     cli.status()
@@ -384,10 +368,44 @@ def test_on_pipes_the_authored_pool_into_the_start_request(
     assert request.style == "trance"
 
 
-def test_on_with_empty_stdin_falls_back_to_none(
+def test_on_reports_the_started_tracks_in_json(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """No pipe (empty stdin) sends prompts=None -- the daemon's literal fallback."""
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    cli, formatter = _cli(FakeProgramGateway(started=(1, 2, 3)))
+
+    cli.on()
+
+    payload, _ = _emitted(formatter)
+    assert payload == {
+        "music": "on",
+        "applied": True,
+        "message": control.ON.phrase,
+        "started": [1, 2, 3],
+    }
+
+
+def test_on_says_no_tracks_to_make_with_the_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    reason = "no tracks to make: mix has 10 finished and 2 failed tracks"
+    cli, formatter = _cli(FakeProgramGateway(applied=False, reason=reason, started=()))
+
+    cli.on()
+
+    _, text = _emitted(formatter)
+    assert text == reason
+
+
+def test_on_success_line_says_nothing_plays_yet() -> None:
+    assert "list" in control.ON.phrase
+
+
+def test_on_with_empty_stdin_sends_no_prompts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No pipe (empty stdin) sends prompts=None; the daemon refuses it."""
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
     fake = FakeProgramGateway()
 
@@ -448,11 +466,11 @@ def test_on_non_object_pool_is_a_clean_error(
 def test_on_incomplete_object_pool_is_a_clean_error(
     monkeypatch: pytest.MonkeyPatch, payload: str
 ) -> None:
-    """A piped object lacking a non-empty base_prompt is malformed, not a fallback.
+    """A piped object lacking a non-empty base_prompt is a malformed pool.
 
-    Nothing piped falls back to the daemon (None); but a piped object -- empty,
-    or with variations and no base_prompt -- clearly supplied a payload, so it is
-    a clean CLI error rather than a silent fallback to the minimal literal prompt.
+    Nothing piped sends no prompts (None), which the daemon refuses; but a
+    piped object -- empty, or with variations and no base_prompt -- clearly
+    supplied a payload, so the CLI rejects it before any request is sent.
     """
     monkeypatch.setattr("sys.stdin", io.StringIO(payload))
     fake = FakeProgramGateway()

@@ -23,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Enable and disable refuse a symlink at `.claude`, `.punt-labs`, the settings
+  file or `.gitignore` even when it stays inside the repository. A dotfile
+  manager such as stow or chezmoi that links `.claude` into the repo is
+  affected: link only the files in it that vox does not write, or enable vox
+  from the real directory.
+
 - The layers, design and goal checks gate every change, as the oo-ratchet guide
   sets out. `make check-layers` fails on a forbidden import missing from the new
   `.punt-labs/oo-ratchet/layers-baseline.json`, which records the 120 that exist
@@ -144,6 +150,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   through the Ethos `vox-python` check set.
 
 ### Fixed
+
+- Disabling, purging and withdrawing a rule no longer delete through a symlinked
+  `.punt-labs` or `.git/info`: removals go through directory descriptors that
+  never follow a link. A new shared file (`CLAUDE.md`, `.claude/settings.json`,
+  `.punt-labs/vox/`) is created 0644 and a new personal file
+  (`CLAUDE.local.md`, `settings.local.json`, anything under
+  `.punt-labs/local/`) 0600, whatever the umask, so a strict umask keeps
+  personal files private; the umask is never read, because reading it could
+  briefly make a racing thread's files world-writable. A named pipe at a lock
+  path is refused instead of raising a traceback, a refused link says which
+  path is a symlink, and the host rule is checked again by file identity on
+  the directory the write lands in.
+
+- `vox enable` and `vox disable` decide and write the host target (`CLAUDE.md`,
+  `AGENTS.md` and the like) under the lock, through directory descriptors that
+  never follow a link, so a link or directory swapped in after a check is
+  refused instead of written through. A preflight checks every path they write
+  before the first write or lock file is created. A `CLAUDE.local.md` link to a
+  case-aliased spelling of its own directory, or under an unreadable parent
+  directory, is no longer wrongly refused.
 
 - `vox enable` and `vox disable` no longer write through a `CLAUDE.md` or
   `CLAUDE.local.md` that is a symlink leaving its directory. A link to a file

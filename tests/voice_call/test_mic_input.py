@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -58,32 +59,51 @@ def test_from_wire_refuses_a_request_without_echo_protection(
     assert "vox call --aec" in str(f.value)
 
 
-@pytest.mark.parametrize("value", ["headset", "aec", "none"])
+@pytest.mark.parametrize("value", ["headset", "aec"])
 def test_echo_label_keeps_an_accepted_declaration(value: str) -> None:
     assert MicInput.echo_label(value) == value
 
 
-@pytest.mark.parametrize("value", ["speakers", "head\nset", True, None, 3])
+def test_echo_label_names_an_absent_declaration_none() -> None:
+    assert MicInput.echo_label(None) == "none"
+
+
+@pytest.mark.parametrize("value", ["speakers", "head\nset", "none", True, 3])
 def test_echo_label_replaces_anything_else(value: object) -> None:
     assert MicInput.echo_label(value) == "other"
 
 
 def test_chunks_before_open_is_refused() -> None:
     with pytest.raises(ValueError, match="not open"):
-        MicInput(_source([])).chunks()
+        MicInput(_source([]), "headset").chunks()
 
 
 def test_close_before_open_releases_nothing() -> None:
     source = _FakeMicSource([])
-    mic = MicInput(cast("MicAudioSource", source))
+    mic = MicInput(cast("MicAudioSource", source), "headset")
     mic.close()
     assert not source.closed
 
 
 def test_close_releases_the_capture_and_is_safe_twice() -> None:
     source = _FakeMicSource([])
-    mic = MicInput(cast("MicAudioSource", source))
+    mic = MicInput(cast("MicAudioSource", source), "headset")
     mic.open()
     mic.close()
     mic.close()
     assert source.closed
+
+
+_LOUD = (8000).to_bytes(2, "little", signed=True) * 320  # 20 ms at 16 kHz
+
+
+@pytest.mark.parametrize(("echo_control", "contradicted"), [("headset", 1), ("aec", 0)])
+async def test_a_loud_capture_contradicts_a_declared_headset_only(
+    echo_control: str, contradicted: int, caplog: pytest.LogCaptureFixture
+) -> None:
+    mic = MicInput.from_wire({"echo_control": echo_control}, _source([_LOUD] * 50))
+    mic.open()
+    with caplog.at_level(logging.WARNING):
+        [pcm async for pcm in mic.chunks()]
+    declared = [r for r in caplog.records if "declared a headset" in r.message]
+    assert len(declared) == contradicted
