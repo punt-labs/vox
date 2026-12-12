@@ -171,6 +171,7 @@ class ConfigStore:
         "_ephemeral",
         "_main",
         "_repo_name",
+        "_start",
     )
 
     _dir: Path
@@ -180,12 +181,24 @@ class ConfigStore:
     _main: MainCheckoutConfig
     _repo_name: str | None
     _durable_only: bool
+    # Where the session works, for a store that reads the global dir on its behalf.
+    _start: Path | None
 
     def __new__(
-        cls, config_dir: Path | None = None, *, durable_only: bool = False
+        cls,
+        config_dir: Path | None = None,
+        *,
+        durable_only: bool = False,
+        start: Path | None = None,
     ) -> Self:
-        """Create a config store."""
+        """Create a config store.
+
+        *start* is the directory a hook fired from.  A store that fell back to
+        the global dir uses it, not the process working directory, to find the
+        main checkout and the repo's enablement.
+        """
         self = super().__new__(cls)
+        self._start = start
         self._dir = config_dir or resolve_config_dir()
         own = Frontmatter(self._dir / DURABLE_FILENAME)
         # Only a repo's ``.punt-labs/vox`` falls back to the global ``vox.md``.
@@ -197,7 +210,7 @@ class ConfigStore:
             Frontmatter(_global_config_dir() / DURABLE_FILENAME) if inherits else own,
         )
         self._ephemeral = Frontmatter(self._dir / EPHEMERAL_FILENAME)
-        self._main = MainCheckoutConfig(cls._main_anchor(self._dir))
+        self._main = MainCheckoutConfig(cls._main_anchor(self._dir, start))
         self._repo_name = cls._repo_name_for(self._dir)
         self._durable_only = durable_only
         return self
@@ -245,16 +258,17 @@ class ConfigStore:
         return repo_root.name
 
     @staticmethod
-    def _main_anchor(config_dir: Path) -> Path:
+    def _main_anchor(config_dir: Path, start: Path | None) -> Path:
         """Return the directory the main checkout is located from.
 
         A read that fell back to the global dir would look for the main
         checkout from the home directory; from a linked worktree it must look
-        from the worktree's own ``.punt-labs/vox`` instead.
+        from the worktree's own ``.punt-labs/vox`` instead.  The worktree is
+        the one holding *start* (default: the working directory).
         """
         if config_dir != _global_config_dir():
             return config_dir
-        root = find_repo_root()
+        root = find_repo_root(start)
         return config_dir if root is None else root / ConfigValues.CONFIG_DIR
 
     @property
@@ -313,7 +327,7 @@ class ConfigStore:
                 return state is not None and state.on
             return False
         if self._dir == _global_config_dir():
-            state = EnablementState.resolve_cwd()
+            state = EnablementState.resolve_cwd(self._start)
             return state is not None and state.on
         return False
 

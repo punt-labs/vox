@@ -696,6 +696,33 @@ def test_an_enabled_repo_with_no_settings_files_still_reads_its_config_in_hooks(
     assert resolved[1] == repo / ".punt-labs" / "vox"
 
 
+def test_a_hook_reading_the_global_dir_resolves_the_main_checkout_from_its_cwd(
+    trees: tuple[Path, Path],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    main, work = trees
+    shutil.rmtree(_config_dir(work))
+    marker = _config_dir(work) / "enabled"
+    marker.parent.mkdir(parents=True)
+    marker.write_text("")
+    _write(main, "vox.local.md", _fields(notify="c"))
+    home = tmp_path / "home"
+    (home / ".punt-labs" / "vox").mkdir(parents=True)
+    (home / ".punt-labs" / "vox" / "vox.md").write_text(_TRACKED)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.chdir(elsewhere)
+    # The scratch tree sits inside a repo that has a config; the hook's repo has none.
+    monkeypatch.setattr("punt_vox.config.find_config_dir", lambda _s=None: None)
+
+    config_dir = ConfigStore.hook_dir(work)
+
+    assert config_dir == home / ".punt-labs" / "vox"
+    assert ConfigStore(config_dir, start=work).read().notify == "c"
+
+
 def test_an_undecodable_worktree_local_file_is_not_editable(
     trees: tuple[Path, Path],
 ) -> None:

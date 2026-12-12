@@ -443,7 +443,8 @@ def _resolve_continuous_config() -> tuple[VoxConfig, Path] | None:
         # when the operator raises log_level to debug for wiring diagnosis.
         logger.debug("hook: no vox config for cwd; staying silent")
         return None
-    return _with_repo_name(ConfigStore(config_dir).read(), cwd), config_dir
+    config = ConfigStore(config_dir, start=cwd).read()
+    return _with_repo_name(config, cwd), config_dir
 
 
 @hook_app.command("stop")
@@ -455,7 +456,8 @@ def stop_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
         logger.debug("hook stop: no vox config for cwd; staying silent")
         return
     with usage.span("hook", "stop"):
-        config = _with_repo_name(ConfigStore(config_dir).read(), payload.cwd)
+        stored = ConfigStore(config_dir, start=payload.cwd).read()
+        config = _with_repo_name(stored, payload.cwd)
         result = handle_stop(payload, config, config_dir)
         if result is not None:
             _emit(result)
@@ -483,7 +485,8 @@ def notification_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
         logger.debug("hook notification: no vox config for cwd; staying silent")
         return
     with usage.span("hook", "notification"):
-        config = _with_repo_name(ConfigStore(config_dir).read(), payload.cwd)
+        stored = ConfigStore(config_dir, start=payload.cwd).read()
+        config = _with_repo_name(stored, payload.cwd)
         handle_notification(payload, config)
 
 
