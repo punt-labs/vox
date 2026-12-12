@@ -12,7 +12,7 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 from punt_vox.client_gateway import ClientProgramGateway
-from punt_vox.types_programs import Format, Mode
+from punt_vox.types_programs import Mode, ProgramStatus
 from punt_vox.types_programs.control import (
     CommandOutcome,
     ProgramSummary,
@@ -20,29 +20,7 @@ from punt_vox.types_programs.control import (
     StartRequest,
 )
 from punt_vox.types_programs.identifiers import ProgramName
-from punt_vox.voxd.programs import Part, Program, ProgramState
-from punt_vox.voxd.programs.playback_policy import Advance, AdvanceResult
-
-
-class _AvoidRepeat:
-    """Anti-repeat policy stand-in for building a playing Program in tests."""
-
-    def next_part(self, pool: tuple[Part, ...], playing: Part | None) -> AdvanceResult:
-        for part in pool:
-            if part != playing:
-                return Advance(part)
-        return Advance(pool[0])
-
-
-def _build_rotating() -> Program:
-    """Drive a fresh Program to playing_rotating with a full 12-Part pool."""
-    program = Program(ProgramState.initial(), _AvoidRepeat())
-    program.turn_on()
-    program.first_track_ok(Part("id001", 1))
-    for index in range(2, Format.PLAYLIST.pool_size + 1):
-        program.fill_ok(Part(f"id{index:03d}", index))
-    return program
-
+from punt_vox.types_programs.status_views import NowPlaying
 
 # ---------------------------------------------------------------------------
 # Control DTOs
@@ -55,8 +33,8 @@ def test_command_outcome_applied_and_rejected() -> None:
     assert CommandOutcome.rejected("lost race").applied is False
 
 
-def test_start_request_defaults_to_fallback() -> None:
-    """An empty StartRequest carries no authoring -- the pool will fall back."""
+def test_start_request_defaults_to_no_prompts() -> None:
+    """An empty StartRequest carries no authoring; the daemon refuses to create."""
     request = StartRequest()
 
     assert request.style is None
@@ -85,8 +63,7 @@ def test_program_summary_display_line() -> None:
 
 def test_status_delegates_and_returns_the_client_status() -> None:
     """status() returns the typed ProgramStatus the client already parsed."""
-    program = _build_rotating()
-    parsed = program.to_status(ProgramName("ambient_techno"))
+    parsed = ProgramStatus.radio(ProgramName("ambient_techno"), NowPlaying(1, 12))
     client = MagicMock()
     client.program_status.return_value = parsed
 
@@ -94,7 +71,7 @@ def test_status_delegates_and_returns_the_client_status() -> None:
 
     client.program_status.assert_called_once_with()
     assert status is parsed
-    assert status.mode is Mode.PLAYING_ROTATING
+    assert status.mode is Mode.PLAYING
 
 
 def test_start_forwards_request_and_returns_the_outcome() -> None:

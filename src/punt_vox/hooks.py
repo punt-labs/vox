@@ -34,7 +34,7 @@ import typer
 from punt_vox import usage
 from punt_vox.client_sync import VoxClientSync
 from punt_vox.config import ConfigStore, VoxConfig
-from punt_vox.dirs import find_config_dir, find_repo_name
+from punt_vox.dirs import find_repo_name, writable_config_dir
 from punt_vox.hook_cli import LOG_DIR_COMMAND, HookCli
 from punt_vox.hook_envelope import HookEnvelope
 from punt_vox.hook_log_context import HookLogContext
@@ -259,7 +259,9 @@ def handle_stop(
 # UserPromptSubmit — cadence-gated auto-vibe reminder
 
 
-def handle_vibe_nudge(config: VoxConfig, config_dir: Path) -> dict[str, object] | None:
+def handle_vibe_nudge(
+    config: VoxConfig, config_dir: Path | None
+) -> dict[str, object] | None:
     """Return a UserPromptSubmit additionalContext envelope, or None to stay silent.
 
     Thin adapter over :class:`NudgeHook`, which owns the cadence advance, the
@@ -407,7 +409,7 @@ def handle_subagent_stop(config: VoxConfig) -> None:
 # SessionEnd — farewell speech
 
 
-def handle_session_end(config: VoxConfig, config_dir: Path) -> None:
+def handle_session_end(config: VoxConfig, config_dir: Path | None) -> None:
     """Speak a farewell and clean up session state.
 
     The farewell fires when notify != 'n' (both on-demand and continuous).
@@ -421,41 +423,60 @@ def handle_session_end(config: VoxConfig, config_dir: Path) -> None:
         _speak_phrase(FAREWELL_PHRASES, config, chime_signal="farewell")
 
     if config.vibe_nudge_turns:
-        NudgeHook(config_dir).persist(0)
+        NudgeHook(config_dir).persist(0)  # no write dir: persist degrades to False
 
 
 # CLI commands
 
 
-def _resolve_continuous_config() -> tuple[VoxConfig, Path] | None:
+def _nudge_write_dir(config_dir: Path, cwd: Path | None) -> Path | None:
+    """Return where the cadence counter is written: never the shared global dir.
+
+    Reads may fall back to the per-user global config, but a write there would
+    change the counter for every repo that falls back to it.  ``None`` when the
+    checkout's own dir cannot be prepared: the counter is skipped and the rest of
+    the hook still runs, because a hook must never crash on a config path error.
+    """
+    if config_dir != ConfigStore.global_dir():
+        return config_dir
+    try:
+        return writable_config_dir(cwd)
+    except (OSError, UnicodeDecodeError) as exc:
+        logger.warning("hook: no writable config dir for cwd %s: %s", cwd, exc)
+        return None
+
+
+def _resolve_continuous_config() -> tuple[VoxConfig, Path, Path | None] | None:
     """Read stdin, resolve the session's repo config from its cwd.
 
-    Returns ``(config, config_dir)`` or None when the session's cwd
+    Returns ``(config, config_dir, cwd)`` or None when the session's cwd
     resolves to no ``.punt-labs/vox`` config — the hook stays silent.
     Shared by the continuous-mode commands that carry only a cwd.
     """
     cwd = HookEnvelope.parse(_read_hook_input()).cwd
     # An enabled repo with no settings files of its own still reads its config.
-    config_dir = find_config_dir(cwd) or ConfigStore.enabled_dir(cwd)
+    config_dir = ConfigStore.hook_dir(cwd)
     if config_dir is None:
         # DEBUG, not INFO: hooks are globally installed, so this fires on every
         # event in every non-vox repo -- noise at the default level, visible only
         # when the operator raises log_level to debug for wiring diagnosis.
         logger.debug("hook: no vox config for cwd; staying silent")
         return None
-    return _with_repo_name(ConfigStore(config_dir).read(), cwd), config_dir
+    config = ConfigStore(config_dir, start=cwd).read()
+    return _with_repo_name(config, cwd), config_dir, cwd
 
 
 @hook_app.command("stop")
 def stop_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
     """Stop hook: task-completion notification."""
     payload = StopPayload.parse(_read_hook_input())
-    config_dir = find_config_dir(payload.cwd) or ConfigStore.enabled_dir(payload.cwd)
+    config_dir = ConfigStore.hook_dir(payload.cwd)
     if config_dir is None:
         logger.debug("hook stop: no vox config for cwd; staying silent")
         return
     with usage.span("hook", "stop"):
-        config = _with_repo_name(ConfigStore(config_dir).read(), payload.cwd)
+        stored = ConfigStore(config_dir, start=payload.cwd).read()
+        config = _with_repo_name(stored, payload.cwd)
         result = handle_stop(payload, config, config_dir)
         if result is not None:
             _emit(result)
@@ -467,9 +488,9 @@ def vibe_nudge_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
     resolved = _resolve_continuous_config()
     if resolved is None:
         return
-    config, config_dir = resolved
+    config, config_dir, cwd = resolved
     with usage.span("hook", "vibe-nudge"):
-        result = handle_vibe_nudge(config, config_dir)
+        result = handle_vibe_nudge(config, _nudge_write_dir(config_dir, cwd))
         if result is not None:
             _emit(result)
 
@@ -478,12 +499,13 @@ def vibe_nudge_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
 def notification_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
     """Notification hook: permission/idle prompt audio alerts."""
     payload = NotificationPayload.parse(_read_hook_input())
-    config_dir = find_config_dir(payload.cwd) or ConfigStore.enabled_dir(payload.cwd)
+    config_dir = ConfigStore.hook_dir(payload.cwd)
     if config_dir is None:
         logger.debug("hook notification: no vox config for cwd; staying silent")
         return
     with usage.span("hook", "notification"):
-        config = _with_repo_name(ConfigStore(config_dir).read(), payload.cwd)
+        stored = ConfigStore(config_dir, start=payload.cwd).read()
+        config = _with_repo_name(stored, payload.cwd)
         handle_notification(payload, config)
 
 
@@ -529,9 +551,9 @@ def session_end_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
     resolved = _resolve_continuous_config()
     if resolved is None:
         return
-    config, config_dir = resolved
+    config, config_dir, cwd = resolved
     with usage.span("hook", "session-end"):
-        handle_session_end(config, config_dir)
+        handle_session_end(config, _nudge_write_dir(config_dir, cwd))
 
 
 @hook_app.command("_chime", hidden=True)

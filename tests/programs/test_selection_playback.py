@@ -2,7 +2,8 @@
 
 Asserts the modeled Radio invariants by name: ``playing in selection``, no
 immediate repeat when ``#selection >= 2`` (reusing ``RotatePolicy``), a singleton
-replays, a Selection never generates, and an empty Selection is a caught boundary.
+replays, a track finished mid-play is picked up at the next pick, and an empty
+Selection is a caught boundary.
 """
 
 from __future__ import annotations
@@ -12,6 +13,8 @@ from punt_vox.voxd.programs.playback_source import PlaybackSource
 from punt_vox.voxd.programs.rotate_policy import RotatePolicy
 from punt_vox.voxd.programs.selection import Selection
 from punt_vox.voxd.programs.selection_playback import SelectionPlayback
+
+from .conftest import AvoidRepeatPolicy, GrowingShelf
 
 
 def _union() -> Selection:
@@ -84,9 +87,20 @@ class TestPosition:
         assert source.position is None
 
 
-class TestNeverGenerates:
-    def test_wants_generation_is_false(self) -> None:
-        assert SelectionPlayback(_union(), RotatePolicy()).wants_generation is False
+class TestReadsFinishedTracksAtEachPick:
+    def test_a_track_finished_mid_play_is_picked_next(self) -> None:
+        # Playback never hears of a creation: it reads the album at each pick,
+        # so a track finished while the first plays is the next one picked.
+        shelf = GrowingShelf("album-a", [Part("001.mp3", 1)])
+        source = SelectionPlayback(Selection((shelf,)), AvoidRepeatPolicy())
+        shelf.parts.append(Part("002.mp3", 2))
+        source.rotate()
+        assert source.playing == Part("album-a/002.mp3", 2)
+
+    def test_an_empty_album_starts_with_nothing_playing(self) -> None:
+        shelf = GrowingShelf("album-a", [])
+        source = SelectionPlayback(Selection((shelf,)), AvoidRepeatPolicy())
+        assert source.playing is None
 
     def test_advances_on_end_tracks_the_cursor(self) -> None:
         assert SelectionPlayback(_union(), RotatePolicy()).advances_on_end is True
@@ -102,6 +116,29 @@ class TestEmptyBoundary:
         source = SelectionPlayback(Selection.from_albums([]), RotatePolicy())
         source.rotate()
         assert source.playing is None
+
+    def test_rotate_after_the_album_emptied_stops_the_cursor(self) -> None:
+        # An album deleted outside ``remove`` empties the pool mid-play; the
+        # stale part must not be replayed forever.
+        shelf = GrowingShelf("album-a", [Part("001.mp3", 1)])
+        source = SelectionPlayback(Selection((shelf,)), AvoidRepeatPolicy())
+        shelf.parts.clear()
+        source.rotate()
+        assert source.playing is None
+
+    def test_an_emptied_selection_no_longer_advances_on_end(self) -> None:
+        shelf = GrowingShelf("album-a", [Part("001.mp3", 1)])
+        source = SelectionPlayback(Selection((shelf,)), AvoidRepeatPolicy())
+        shelf.parts.clear()
+        source.rotate()
+        assert source.advances_on_end is False
+
+    def test_an_emptied_selection_says_why_it_stopped(self) -> None:
+        shelf = GrowingShelf("album-a", [Part("001.mp3", 1)])
+        source = SelectionPlayback(Selection((shelf,)), AvoidRepeatPolicy())
+        shelf.parts.clear()
+        source.rotate()
+        assert source.stopped_reason == "no finished tracks are left to play"
 
 
 def _single_album() -> Selection:
@@ -153,3 +190,35 @@ class TestDeterministicStep:
         source.step_forward()
         source.step_back()
         assert source.playing is None
+
+
+class _CountingShelf:
+    """A shelf that counts how often playback reads it."""
+
+    locator = "album"
+    fault: str | None = None
+    reads = 0
+
+    def ready_parts(self) -> tuple[Part, ...]:
+        type(self).reads += 1
+        return (Part("001.mp3", 1), Part("002.mp3", 2))
+
+
+class TestPlace:
+    def test_one_status_read_is_one_read_of_each_shelf(self) -> None:
+        source = SelectionPlayback(Selection((_CountingShelf(),)), RotatePolicy())
+        _CountingShelf.reads = 0
+        place = source.place()
+        assert (place, _CountingShelf.reads) == ((1, 2), 1)
+
+    def test_a_loaded_track_gone_from_the_pool_has_no_place(self) -> None:
+        # Part N of M must keep N <= M: a track the pool no longer holds has
+        # no position, and asking must not fail.
+        shelf = GrowingShelf("album-a", [Part("001.mp3", 1)])
+        source = SelectionPlayback(Selection((shelf,)), AvoidRepeatPolicy())
+        shelf.parts.clear()
+        assert source.place() is None
+
+    def test_nothing_playing_has_no_place(self) -> None:
+        source = SelectionPlayback(Selection(()), RotatePolicy())
+        assert source.place() is None

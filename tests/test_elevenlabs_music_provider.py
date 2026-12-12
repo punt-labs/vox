@@ -18,10 +18,11 @@ from punt_vox.types import MusicProvider
 from punt_vox.voxd.api_key_env import ApiKeyEnv
 from punt_vox.voxd.programs.music_producer import LengthPolicy, MusicProducer
 from punt_vox.voxd.programs.part_tags import PartTags
-from punt_vox.voxd.programs.producer import (
-    PartSpec,
+from punt_vox.voxd.programs.producer import PartSpec
+from punt_vox.voxd.programs.producer_errors import (
     ProducerBadInputError,
     ProducerTransientError,
+    ProducerUnavailableError,
 )
 
 if TYPE_CHECKING:
@@ -588,7 +589,7 @@ class TestStreamFailures:
             ElevenLabsMusicProvider(client=_client_failing_with(error)), LengthPolicy()
         )
 
-        with pytest.raises(ProducerBadInputError, match="SSL_CERT_FILE"):
+        with pytest.raises(ProducerUnavailableError, match="SSL_CERT_FILE"):
             await producer.produce(_spec(), tmp_path / "t.mp3")
 
 

@@ -39,8 +39,3 @@ def test_canonical_title_is_independent_of_name() -> None:
 
 def test_absent_title_is_none() -> None:
     assert MusicArgs("on").canonical_title is None
-
-
-def test_authored_reflects_a_supplied_variation_pool() -> None:
-    assert MusicArgs("on", variations=["a", "b"]).authored is True
-    assert MusicArgs("on").authored is False

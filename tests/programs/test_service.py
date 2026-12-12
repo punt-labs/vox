@@ -2,17 +2,23 @@
 
 The service is driven synchronously via ``run_once`` (apply exactly one queued
 command), so each handler-facing call and its serialized effect are asserted
-without a running event-loop consumer. The Producer is a fake; the store is a
-real filesystem store under ``tmp_path`` so replay resolves from disk. The named
-invariants -- resume vs. mint, the prompt-fingerprint gate, the session-vibe tag,
-and the cap-free union replay -- are asserted here by name.
+without a running event-loop consumer. The store is a real filesystem store
+under ``tmp_path`` so replay resolves from disk.
+
+Creation and playback are independent, and these tests hold the service to
+it by name: ``create`` starts a creation and never touches playback; playback
+plays only finished tracks and never starts, waits for or stops a creation;
+``stop`` stops playback while the creation carries on; a second creation for
+a new mood cancels nothing. Every test that starts a creation runs inside
+:func:`_running`, which cancels and awaits its tasks so none outlives the test.
 """
 
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import re
+import shutil
+from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
 import pytest
@@ -21,20 +27,54 @@ from punt_vox.types_programs import Format, Mode
 from punt_vox.types_programs.prompts import PromptSet
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.album_tags import PromptFingerprint, TagQuery
-from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.voxd.programs.filesystem_store import (
+    FilesystemPartStore,
+    FilesystemProgramStore,
+)
 from punt_vox.voxd.programs.library import MusicLibrary
+from punt_vox.voxd.programs.playback_signal import Rotate
 
-from .conftest import QuietProducer, make_service, seed_album
+from .conftest import QuietProducer, make_creations, make_service, seed_album
+from .creation_fakes import GatedProducer
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
     from pathlib import Path
 
     from punt_vox.types_programs.status_views import NowPlaying
+    from punt_vox.voxd.programs.creation import Creations
+    from punt_vox.voxd.programs.part_entry import PartEntry
+    from punt_vox.voxd.programs.producer import Producer
     from punt_vox.voxd.programs.service import ProgramService
 
 _ONE = PromptSet(base="one", variations=())
 _TWO = PromptSet(base="two", variations=())
 _POOL_SIZE = Format.PLAYLIST.pool_size
+
+
+@asynccontextmanager
+async def _running(
+    tmp_path: Path, producer: Producer | None = None
+) -> AsyncGenerator[tuple[ProgramService, Creations]]:
+    """Yield a service and its creations; cancel and await every creation after.
+
+    A creation is a task on the test's event loop. Leaving one running past
+    the test leaks it into the next, so the exit cancels and joins them all.
+    ``producer`` defaults to a :class:`QuietProducer` that finishes at once.
+    """
+    creations = make_creations(producer or QuietProducer())
+    service = make_service(tmp_path / "programs", creations)
+    try:
+        yield service, creations
+    finally:
+        creations.shutdown()
+        await creations.join()
+
+
+async def _settle() -> None:
+    """Let every ready task run until each blocks again."""
+    for _ in range(20):
+        await asyncio.sleep(0)
 
 
 def _service(tmp_path: Path) -> ProgramService:
@@ -48,230 +88,273 @@ def _now(service: ProgramService) -> NowPlaying:
     return now
 
 
-async def _drive_fill_to_full(service: ProgramService) -> None:
-    """Run the control writer until the sole minted album fills its pool on disk.
-
-    Exercises the *real* fill: the writer applies the switch, the reconciler arms
-    the background fill, and each produced Part is recorded to disk and applied.
-    Polls the album's *live* ``ready_parts`` (a disk read, F1) until it is full.
-    """
-    writer = asyncio.ensure_future(service.serve_control())
-    try:
-        for _ in range(2000):
-            await asyncio.sleep(0)
-            albums = service.catalog_albums()
-            if albums and len(albums[0].ready_parts()) >= _POOL_SIZE:
-                return
-        pytest.fail("the background fill never reached a full pool")
-    finally:
-        writer.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await writer
-        service.shutdown()
+def _library(tmp_path: Path, service: ProgramService) -> MusicLibrary:
+    """Build a library sharing the service's catalog + store, as wiring does."""
+    root = tmp_path / "programs"
+    return MusicLibrary(
+        service.catalog, FilesystemProgramStore(root), root, QuietProducer()
+    )
 
 
-class TestTurnOn:
-    async def test_turn_on_makes_a_program_active(self, tmp_path: Path) -> None:
-        service = _service(tmp_path)
-        service.turn_on(style="techno", vibe="calm", name=None, prompts=_ONE)
-        await service.run_once()
-        service.shutdown()  # cancel the fill the switch armed before it runs
-        status = service.status()
-        assert not status.is_idle
-        assert status.mode is Mode.GENERATING_FIRST
+class TestCreate:
+    async def test_create_without_prompts_is_refused(self, tmp_path: Path) -> None:
+        async with _running(tmp_path) as (service, _):
+            with pytest.raises(ValueError, match="music needs prompts"):
+                service.create(style="techno", vibe="calm", name=None, prompts=None)
+            assert service.catalog_albums() == ()
 
-    def test_records_the_session_vibe_not_the_style(self, tmp_path: Path) -> None:
+    async def test_create_returns_the_indices_at_once(self, tmp_path: Path) -> None:
+        async with _running(tmp_path, GatedProducer()) as (service, _):
+            start = service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            assert start.indices == tuple(range(1, _POOL_SIZE + 1))
+
+    async def test_create_does_not_start_playback(self, tmp_path: Path) -> None:
+        async with _running(tmp_path) as (service, creations):
+            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            await creations.join()
+            assert service.status().is_idle
+
+    async def test_create_does_not_change_what_plays(self, tmp_path: Path) -> None:
+        seed_album(tmp_path / "programs", 1, 2, style="trance", vibe="calm")
+        async with _running(tmp_path) as (service, creations):
+            service.replay(TagQuery(style="trance"))
+            await service.run_once()
+            playing = service.status().name
+            service.create(style="techno", vibe="dark", name=None, prompts=_ONE)
+            await creations.join()
+            assert service.status().name == playing
+
+    async def test_records_the_session_vibe_not_the_style(self, tmp_path: Path) -> None:
         # The album's vibe tag is the session vibe, never the style.
-        service = _service(tmp_path)
-        service.turn_on(style="techno", vibe="calm", name=None, prompts=_ONE)
-        service.shutdown()
-        album = service.catalog_albums()[0]
-        assert album.manifest.tags.style == "techno"
-        assert album.manifest.tags.vibe == "calm"
+        async with _running(tmp_path) as (service, _):
+            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            album = service.catalog_albums()[0]
+        assert (album.manifest.tags.style, album.manifest.tags.vibe) == (
+            "techno",
+            "calm",
+        )
 
-    def test_default_style_when_absent(self, tmp_path: Path) -> None:
-        service = _service(tmp_path)
-        service.turn_on(style=None, vibe=None, name=None, prompts=None)
-        service.shutdown()
-        assert service.catalog_albums()[0].manifest.tags.style == "ambient"
+    async def test_default_style_when_absent(self, tmp_path: Path) -> None:
+        async with _running(tmp_path) as (service, _):
+            service.create(style=None, vibe=None, name=None, prompts=_ONE)
+            assert service.catalog_albums()[0].manifest.tags.style == "ambient"
 
-    def test_authored_title_becomes_the_album_name(self, tmp_path: Path) -> None:
+    async def test_authored_title_becomes_the_album_name(self, tmp_path: Path) -> None:
         # The human title authored at generation is the minted album's name,
         # verbatim -- what rides the ID3 TALB frame, not a timestamp slug.
-        service = _service(tmp_path)
-        service.turn_on(
-            style="synthwave", vibe="calm", name="Midnight Drive", prompts=_ONE
-        )
-        service.shutdown()
-        assert service.catalog_albums()[0].manifest.tags.name == "Midnight Drive"
+        async with _running(tmp_path) as (service, _):
+            service.create(
+                style="synthwave", vibe="calm", name="Midnight Drive", prompts=_ONE
+            )
+            assert service.catalog_albums()[0].manifest.tags.name == "Midnight Drive"
 
-    def test_absent_title_mints_a_timestamp_name(self, tmp_path: Path) -> None:
+    async def test_absent_title_mints_a_timestamp_name(self, tmp_path: Path) -> None:
         # No authored title -> the daemon mints the {vibe}-{style}-{stamp}
-        # fallback, so a generated pool is never persisted nameless.
-        service = _service(tmp_path)
-        service.turn_on(style="synthwave", vibe="calm", name=None, prompts=_ONE)
-        service.shutdown()
-        name = service.catalog_albums()[0].manifest.tags.name
+        # fallback, so an album is never persisted nameless.
+        async with _running(tmp_path) as (service, _):
+            service.create(style="synthwave", vibe="calm", name=None, prompts=_ONE)
+            name = service.catalog_albums()[0].manifest.tags.name
         assert name is not None
         assert re.fullmatch(r"calm-synthwave-\d{8}-\d{4}", name) is not None
 
-    def test_colliding_title_is_auto_suffixed(self, tmp_path: Path) -> None:
+    async def test_colliding_title_is_auto_suffixed(self, tmp_path: Path) -> None:
         # Two authored albums sharing a title but differing prompts must get
         # distinct names, preserving the by_name ("0 or 1") invariant.
-        service = _service(tmp_path)
-        service.turn_on(style="synthwave", vibe="calm", name="Mix", prompts=_ONE)
-        service.turn_on(style="synthwave", vibe="calm", name="Mix", prompts=_TWO)
-        service.shutdown()
-        names = {a.manifest.tags.name for a in service.catalog_albums()}
+        async with _running(tmp_path) as (service, _):
+            service.create(style="synthwave", vibe="calm", name="Mix", prompts=_ONE)
+            service.create(style="synthwave", vibe="calm", name="Mix", prompts=_TWO)
+            names = {a.manifest.tags.name for a in service.catalog_albums()}
         assert names == {"Mix", "Mix1"}
 
 
+class TestUnrecordedAfterRemove:
+    async def test_removing_an_album_forgets_its_unrecorded_tracks(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        real = FilesystemPartStore.record
+
+        def full_for_track_4(self: FilesystemPartStore, entry: PartEntry) -> None:
+            if entry.index == 4:
+                raise OSError(28, "No space left on device")
+            real(self, entry)
+
+        monkeypatch.setattr(FilesystemPartStore, "record", full_for_track_4)
+        async with _running(tmp_path) as (service, creations):
+            service.create(style="lofi", vibe="calm", name=None, prompts=_ONE)
+            await creations.join()
+            (album,) = service.catalog_albums()
+            lost_before = service.unrecorded(album.locator)
+            service.catalog.remove(album.id)
+            assert (len(lost_before), service.unrecorded(album.locator)) == (1, ())
+
+
+class TestCreationsAreIndependent:
+    async def test_a_new_mood_cancels_nothing(self, tmp_path: Path) -> None:
+        # A mood change is a new creation: the first keeps making its tracks.
+        producer = GatedProducer()
+        async with _running(tmp_path, producer) as (service, creations):
+            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            await _settle()
+            service.create(style="techno", vibe="dark", name=None, prompts=_TWO)
+            await _settle()
+            # Both are running; together they make three tracks at a time.
+            assert (producer.in_flight, len(creations.locators())) == (3, 2)
+
+    async def test_both_albums_finish(self, tmp_path: Path) -> None:
+        async with _running(tmp_path) as (service, creations):
+            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            service.create(style="techno", vibe="dark", name=None, prompts=_TWO)
+            await creations.join()
+            sizes = [len(a.ready_parts()) for a in service.catalog_albums()]
+        assert sizes == [_POOL_SIZE, _POOL_SIZE]
+
+    async def test_playback_starts_no_creation(self, tmp_path: Path) -> None:
+        # A partly made album plays what it has; playing it makes nothing more.
+        seed_album(tmp_path / "programs", 1, 2, style="trance", vibe="calm")
+        producer = GatedProducer()
+        async with _running(tmp_path, producer) as (service, _):
+            service.replay(TagQuery(style="trance"))
+            await service.run_once()
+            await _settle()
+            assert producer.started == []
+
+
 class TestResumeVsMint:
-    def test_same_tags_and_fingerprint_resumes(self, tmp_path: Path) -> None:
-        service = _service(tmp_path)
-        service.turn_on(style="techno", vibe="calm", name=None, prompts=_ONE)
-        service.turn_on(style="techno", vibe="calm", name=None, prompts=_ONE)
-        service.shutdown()
-        assert len(service.catalog_albums()) == 1  # resumed, not minted twice
+    async def test_same_tags_and_fingerprint_resumes(self, tmp_path: Path) -> None:
+        async with _running(tmp_path) as (service, _):
+            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            assert len(service.catalog_albums()) == 1  # resumed, not minted twice
 
-    def test_differing_fingerprint_mints_fresh(self, tmp_path: Path) -> None:
+    async def test_a_resumed_album_makes_no_duplicate_tracks(
+        self, tmp_path: Path
+    ) -> None:
+        async with _running(tmp_path, GatedProducer()) as (service, _):
+            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            again = service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            assert again.indices == ()
+
+    async def test_differing_fingerprint_mints_fresh(self, tmp_path: Path) -> None:
         # A (style, vibe) hit with a different prompt-set mints fresh.
-        service = _service(tmp_path)
-        service.turn_on(style="techno", vibe="calm", name=None, prompts=_ONE)
-        service.turn_on(style="techno", vibe="calm", name=None, prompts=_TWO)
-        service.shutdown()
-        assert len(service.catalog_albums()) == 2
+        async with _running(tmp_path) as (service, _):
+            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            service.create(style="techno", vibe="calm", name=None, prompts=_TWO)
+            assert len(service.catalog_albums()) == 2
 
-    def test_two_unnamed_mints_get_distinct_reachable_names(
+    async def test_two_unnamed_mints_get_distinct_reachable_names(
         self, tmp_path: Path
     ) -> None:
         # Same (style, vibe), different prompt-sets (a fingerprint miss) mint two
-        # pools in the same clock-minute. Their auto-names must differ, or by_name
-        # ("0 or 1") would strand the second pool as unreachable.
-        service = _service(tmp_path)
-        service.turn_on(style="techno", vibe="calm", name=None, prompts=_ONE)
-        service.turn_on(style="techno", vibe="calm", name=None, prompts=_TWO)
-        service.shutdown()
-        albums = service.catalog_albums()
+        # albums in the same clock-minute. Their auto-names must differ, or by_name
+        # ("0 or 1") would strand the second album as unreachable.
+        async with _running(tmp_path) as (service, _):
+            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            service.create(style="techno", vibe="calm", name=None, prompts=_TWO)
+            albums = service.catalog_albums()
         by_name = {a.manifest.tags.name: a for a in albums}
         assert len(albums) == 2
         assert None not in by_name
         assert len(by_name) == 2  # distinct names -> both by_name-reachable
 
-    def test_named_partial_foreign_prompts_mints_fresh(self, tmp_path: Path) -> None:
-        # A partly-filled named album must never have its remaining tracks
-        # generated from a foreign prompt set -- that blends two prompt sets into
-        # one pool. A mismatch mints a fresh, auto-suffixed album instead.
+    async def test_named_partial_foreign_prompts_mints_fresh(
+        self, tmp_path: Path
+    ) -> None:
+        # A partly-made named album must never have its remaining tracks
+        # made from a foreign prompt set -- that blends two prompt sets into
+        # one album. A mismatch mints a fresh, auto-suffixed album instead.
         root = tmp_path / "programs"
         fp_alpha = PromptFingerprint.from_prompts("alpha", ())
         seed_album(root, 1, 2, name="mix", fingerprint=fp_alpha)  # partial: 2 of 12
-        service = _service(tmp_path)
-        service.turn_on(
-            style="techno",
-            vibe="calm",
-            name="mix",
-            prompts=PromptSet(base="beta", variations=()),
-        )
-        service.shutdown()
-        by_name = {a.manifest.tags.name: a for a in service.catalog_albums()}
-        assert set(by_name) == {"mix", "mix1"}  # foreign fingerprint minted fresh
-        # The original mix is untouched: still 2 parts, still the alpha fingerprint.
-        assert by_name["mix"].manifest.prompt_fingerprint == fp_alpha
-        assert len(by_name["mix"].ready_parts()) == 2
-        # The fresh album carries beta's fingerprint, so no pool spans two of them.
-        fp_beta = PromptFingerprint.from_prompts("beta", ())
-        assert by_name["mix1"].manifest.prompt_fingerprint == fp_beta
+        async with _running(tmp_path, GatedProducer()) as (service, _):
+            service.create(
+                style="techno",
+                vibe="calm",
+                name="mix",
+                prompts=PromptSet(base="beta", variations=()),
+            )
+            by_name = {a.manifest.tags.name: a for a in service.catalog_albums()}
+            assert set(by_name) == {"mix", "mix1"}  # foreign fingerprint minted fresh
+            # The original mix is untouched: still 2 parts, still alpha.
+            assert by_name["mix"].manifest.prompt_fingerprint == fp_alpha
+            assert len(by_name["mix"].ready_parts()) == 2
+            fp_beta = PromptFingerprint.from_prompts("beta", ())
+            assert by_name["mix1"].manifest.prompt_fingerprint == fp_beta
 
-    def test_named_partial_matching_fingerprint_resumes(self, tmp_path: Path) -> None:
-        # A partial named album resumes when the incoming prompts match its identity.
+    async def test_named_partial_matching_fingerprint_resumes(
+        self, tmp_path: Path
+    ) -> None:
+        # A partial named album resumes when the incoming prompts match it.
         root = tmp_path / "programs"
         fp_alpha = PromptFingerprint.from_prompts("alpha", ())
         seed_album(root, 1, 2, name="mix", fingerprint=fp_alpha)
-        service = _service(tmp_path)
-        service.turn_on(
-            style="techno",
-            vibe="calm",
-            name="mix",
-            prompts=PromptSet(base="alpha", variations=()),
-        )
-        service.shutdown()
-        assert len(service.catalog_albums()) == 1  # same fingerprint -> resumed
+        async with _running(tmp_path) as (service, _):
+            made = service.create(
+                style="techno",
+                vibe="calm",
+                name="mix",
+                prompts=PromptSet(base="alpha", variations=()),
+            )
+            assert len(service.catalog_albums()) == 1  # same fingerprint -> resumed
+        assert made.indices == tuple(range(3, _POOL_SIZE + 1))  # only the missing
 
-    def test_named_full_album_resumes_regardless_of_fingerprint(
+    async def test_named_full_album_resumes_regardless_of_fingerprint(
         self, tmp_path: Path
     ) -> None:
-        # A full named album never fills, so a foreign prompt set mixes nothing --
-        # it resumes as-is rather than minting a fresh album.
+        # A full named album makes nothing more, so a foreign prompt set mixes
+        # nothing -- it resumes as-is rather than minting a fresh album.
         root = tmp_path / "programs"
         fp_alpha = PromptFingerprint.from_prompts("alpha", ())
         seed_album(root, *range(1, _POOL_SIZE + 1), name="mix", fingerprint=fp_alpha)
-        service = _service(tmp_path)
-        service.turn_on(
-            style="techno",
-            vibe="calm",
-            name="mix",
-            prompts=PromptSet(base="beta", variations=()),
+        async with _running(tmp_path) as (service, _):
+            made = service.create(
+                style="techno",
+                vibe="calm",
+                name="mix",
+                prompts=PromptSet(base="beta", variations=()),
+            )
+            albums = service.catalog_albums()
+        assert (made.indices, len(albums), albums[0].manifest.tags.name) == (
+            (),
+            1,
+            "mix",
         )
-        service.shutdown()
-        albums = service.catalog_albums()
-        assert len(albums) == 1  # resumed the full album, no fresh mint
-        assert albums[0].manifest.tags.name == "mix"
-
-    def test_resume_a_saved_pool_plays_without_regenerating(
-        self, tmp_path: Path
-    ) -> None:
-        seed_album(tmp_path / "programs", 1, 2, style="techno", vibe="calm")
-        service = _service(tmp_path)
-        # Match the seeded album's fingerprint (conftest seeds the fallback set).
-        service.turn_on(
-            style="techno",
-            vibe="ambient",
-            name=None,
-            prompts=PromptSet.fallback("techno", ""),
-        )
-        service.shutdown()
-        # A fresh vibe ("ambient") mints a new album, so the seeded one is intact.
-        assert len(service.catalog_albums()) >= 1
+        assert made.reason.startswith("mix has 12 finished and 0 failed")
 
 
-class TestFilledAlbumLiveReads:
-    """After a real fill grows the pool, every read reflects the live parts.
+class TestFinishedAlbumLiveReads:
+    """After a creation fills an album, every read reflects the live parts.
 
     If ``Album`` froze a 0-part snapshot at mint, ``select`` would see an empty
-    pool ("no albums match"), ``list`` would show 0/0, and a re-``on`` would seed
-    an empty pool -- the fill then sees disk already full, starts nothing, and the
-    playback loop hangs in ``_wait_for_playable``. Reading parts live prevents it.
+    album ("no albums match") and ``list`` would show 0/0. Reading parts live
+    from the store prevents it.
     """
 
-    async def test_select_list_and_resume_all_see_the_filled_pool(
-        self, tmp_path: Path
-    ) -> None:
-        service = _service(tmp_path)
-        service.turn_on(style="lofi", vibe="calm", name=None, prompts=_ONE)
-        await _drive_fill_to_full(service)
+    async def test_select_and_list_see_the_finished_album(self, tmp_path: Path) -> None:
+        async with _running(tmp_path) as (service, creations):
+            service.create(style="lofi", vibe="calm", name=None, prompts=_ONE)
+            await creations.join()
+            album = service.catalog_albums()[0]
+            assert len(album.ready_parts()) == _POOL_SIZE
+            assert len(album.read().ready_parts()) == _POOL_SIZE
+            service.replay(TagQuery(style="lofi", vibe="calm"))
+            await service.run_once()
+            assert _now(service).of == _POOL_SIZE
 
-        album = service.catalog_albums()[0]
-        # list/select read parts live from the store, not the mint snapshot.
-        assert len(album.ready_parts()) == _POOL_SIZE
-        assert len(album.read().ready_parts()) == _POOL_SIZE
-
-        # /music play lofi calm builds a non-empty Selection over the filled pool.
-        service.replay(TagQuery(style="lofi", vibe="calm"))
-        await service.run_once()
-        now_playing = service.status().now_playing
-        assert now_playing is not None
-        assert now_playing.of == _POOL_SIZE
-
-        # A re-on resumes the full album and comes up playing, seeded from the live
-        # store -- it does not strand an empty pool, so the loop cannot hang.
-        service.turn_on(style="lofi", vibe="calm", name=None, prompts=_ONE)
-        await service.run_once()
-        service.shutdown()
-        resumed = service.status()
-        assert not resumed.is_idle
-        assert resumed.now_playing is not None
-        assert resumed.now_playing.of == _POOL_SIZE
-        assert len(service.catalog_albums()) == 1  # resumed, never minted twice
+    async def test_a_playing_album_grows_as_tracks_finish(self, tmp_path: Path) -> None:
+        # Playback reads the catalog at every pick: tracks finished after
+        # play began are counted without restarting playback.
+        producer = GatedProducer()
+        async with _running(tmp_path, producer) as (service, creations):
+            service.create(style="lofi", vibe="calm", name=None, prompts=_ONE)
+            await _settle()
+            producer.release(1)
+            await _settle()
+            service.replay(TagQuery(style="lofi"))
+            await service.run_once()
+            assert _now(service).of == 1
+            producer.release_all()
+            await creations.join()
+            assert _now(service).of == _POOL_SIZE
 
 
 class TestReplay:
@@ -282,10 +365,14 @@ class TestReplay:
         service = _service(tmp_path)
         service.replay(TagQuery(style="trance", vibe="calm"))
         await service.run_once()
-        status = service.status()
-        assert status.now_playing is not None
-        assert status.now_playing.of == 5  # 2 + 3 parts, no 12-cap
-        assert status.generation.filling is False  # replay never generates
+        assert _now(service).of == 5  # 2 + 3 parts, no 12-cap
+
+    async def test_replay_reports_playing(self, tmp_path: Path) -> None:
+        seed_album(tmp_path / "programs", 1, 2, style="trance", vibe="calm")
+        service = _service(tmp_path)
+        service.replay(TagQuery(style="trance"))
+        await service.run_once()
+        assert service.status().mode is Mode.PLAYING
 
     async def test_replay_album_by_id(self, tmp_path: Path) -> None:
         root = tmp_path / "programs"
@@ -303,55 +390,93 @@ class TestReplay:
         with pytest.raises(ValueError, match="no album with id"):
             _service(tmp_path).replay_album(AlbumId("badbad"))
 
-    def test_replay_existing_empty_album_raises_distinct_error(
+    def test_an_empty_album_nothing_is_making_says_none_will_come(
         self, tmp_path: Path
     ) -> None:
-        # An album that EXISTS but has no ready tracks yet must not report the
-        # generic tag-miss message (which reads as "unknown album"); it reports
-        # the distinct "no playable tracks yet".
+        # No creation runs for it, so "yet" would promise tracks that never come.
         seed_album(tmp_path / "programs", style="trance", vibe="calm", album_id="a3")
         service = _service(tmp_path)
-        with pytest.raises(ValueError, match="has no playable tracks yet"):
+        with pytest.raises(ValueError, match="has no finished tracks and none"):
             service.replay_album(AlbumId("a3"))
 
+    async def test_an_empty_album_being_made_says_tracks_are_coming(
+        self, tmp_path: Path
+    ) -> None:
+        async with _running(tmp_path, GatedProducer()) as (service, _):
+            service.create(style="lofi", vibe="calm", name=None, prompts=_ONE)
+            album = service.catalog_albums()[0]
+            with pytest.raises(ValueError, match="no finished tracks yet; its tracks"):
+                service.replay_album(album.id)
 
-class TestConsumeControls:
-    async def test_advance_rotates_a_replay(self, tmp_path: Path) -> None:
-        seed_album(tmp_path / "programs", 1, 2, 3, style="trance", vibe="calm")
+    def test_an_album_that_cannot_be_read_is_not_called_empty(
+        self, tmp_path: Path
+    ) -> None:
+        # Its tracks exist; the manifest read failed, so repairing it would play.
+        root = tmp_path / "programs"
+        locator = seed_album(root, 1, 2, album_id="a3")
         service = _service(tmp_path)
-        service.replay(TagQuery(style="trance"))
-        await service.run_once()
-        assert service.status().now_playing is not None
-        service.advance()
-        await service.run_once()
-        assert service.status().now_playing is not None
+        path = root / locator / "manifest.json"
+        path.unlink()
+        path.mkdir()
+        with pytest.raises(ValueError, match="could not read album a3"):
+            service.replay_album(AlbumId("a3"))
 
-    async def test_off_from_a_replay_goes_idle(self, tmp_path: Path) -> None:
+    def test_tag_play_tells_matching_albums_with_no_tracks_apart(
+        self, tmp_path: Path
+    ) -> None:
+        seed_album(tmp_path / "programs", style="trance", vibe="calm", album_id="a3")
+        with pytest.raises(ValueError, match="1 album matches, but none has a fin"):
+            _service(tmp_path).replay(TagQuery(style="trance"))
+
+
+class TestStop:
+    async def test_stop_from_a_replay_goes_idle(self, tmp_path: Path) -> None:
         seed_album(tmp_path / "programs", 1, 2, style="trance", vibe="calm")
         service = _service(tmp_path)
         service.replay(TagQuery(style="trance"))
         await service.run_once()
         service.stop()
         await service.run_once()
-        assert service.status().is_idle  # a replay stops to idle (RadioOff)
+        assert service.status().is_idle
 
-    async def test_off_from_a_program_keeps_the_pool(self, tmp_path: Path) -> None:
+    async def test_stop_stops_playback_while_creation_keeps_adding_tracks(
+        self, tmp_path: Path
+    ) -> None:
+        producer = GatedProducer()
+        async with _running(tmp_path, producer) as (service, creations):
+            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            await _settle()
+            producer.release(1)
+            await _settle()
+            service.replay(TagQuery(style="techno"))
+            await service.run_once()
+            service.stop()
+            await service.run_once()
+            producer.release_all()
+            await creations.join()
+            made = len(service.catalog_albums()[0].ready_parts())
+            idle = service.status().is_idle
+        assert (idle, made) == (True, _POOL_SIZE)
+
+
+class TestAdvance:
+    async def test_advance_rotates_a_replay(self, tmp_path: Path) -> None:
+        seed_album(tmp_path / "programs", 1, 2, 3, style="trance", vibe="calm")
         service = _service(tmp_path)
-        service.turn_on(style="techno", vibe="calm", name=None, prompts=_ONE)
+        service.replay(TagQuery(style="trance"))
         await service.run_once()
-        service.stop()
+        service.advance()
         await service.run_once()
-        service.shutdown()
-        assert service.status().mode is Mode.OFF
+        assert _now(service).index == 2
 
 
 class TestTransport:
     """Exercise the service transport verbs against their named model invariants.
 
-    ``prev``/``advance`` (Z ``Prev``/``Next``) step a single-album replay cursor
-    deterministically; ``pause``/``resume`` (Z ``Pause``/``Resume``) flip the
-    ``paused`` status without a source cursor move; ``replay_album`` is start-or-
-    switch (Fork A) and displaces an active album; and the guards are ``T4``.
+    ``prev``/``advance`` step a single-album replay cursor deterministically;
+    ``pause``/``resume`` flip the ``paused`` status without a cursor move;
+    ``replay_album`` is start-or-switch and displaces an active album; and
+    pause/resume are refused when nothing plays.
     """
 
     async def _play_three(self, tmp_path: Path) -> ProgramService:
@@ -366,7 +491,6 @@ class TestTransport:
         self, tmp_path: Path
     ) -> None:
         service = await self._play_three(tmp_path)
-        assert service.status().now_playing is not None
         assert _now(service).index == 1
         service.advance()  # Next
         await service.run_once()
@@ -375,7 +499,7 @@ class TestTransport:
         await service.run_once()
         assert _now(service).index == 1
 
-    async def test_t5_next_at_last_part_stalls(self, tmp_path: Path) -> None:
+    async def test_next_at_last_part_stalls(self, tmp_path: Path) -> None:
         service = await self._play_three(tmp_path)
         for _ in range(2):
             service.advance()
@@ -385,24 +509,24 @@ class TestTransport:
         await service.run_once()
         assert _now(service).index == 3
 
-    async def test_t4_pause_only_from_active_then_resume(self, tmp_path: Path) -> None:
+    async def test_pause_only_from_active_then_resume(self, tmp_path: Path) -> None:
         service = await self._play_three(tmp_path)
         assert service.status().paused is False
-        assert service.pause() is True  # T4: pause from playing
+        assert service.pause() is True
         assert service.status().paused is True
-        assert service.resume() is True  # T4: resume from paused
+        assert service.resume() is True
         assert service.status().paused is False
 
-    def test_t4_pause_when_idle_is_rejected(self, tmp_path: Path) -> None:
+    def test_pause_when_idle_is_rejected(self, tmp_path: Path) -> None:
         service = _service(tmp_path)  # nothing playing
         assert service.pause() is False
         assert service.resume() is False
         assert service.status().is_idle
         assert service.status().paused is False  # pause only from an active source
 
-    async def test_t1_switch_displaces_a_playing_album(self, tmp_path: Path) -> None:
-        # Fork A (SWITCH): playing album A, a replay of album B displaces it and
-        # starts B at part 1 -- at most one album active (T1), no stop-first needed.
+    async def test_switch_displaces_a_playing_album(self, tmp_path: Path) -> None:
+        # A replay of album B displaces playing album A and starts B at part 1 --
+        # at most one album active, no stop-first needed.
         root = tmp_path / "programs"
         seed_album(root, 1, 2, style="trance", vibe="calm", album_id="a1a1a1")
         seed_album(root, 1, 2, 3, style="techno", vibe="calm", album_id="b2b2b2")
@@ -412,13 +536,11 @@ class TestTransport:
         assert _now(service).of == 2  # album A active
         service.replay_album(AlbumId("b2b2b2"))  # switch, no stop first
         await service.run_once()
-        assert _now(service).of == 3  # album B now active
-        assert _now(service).index == 1  # restarted at part 1
+        assert (_now(service).of, _now(service).index) == (3, 1)
 
     async def test_switch_from_paused_starts_playing(self, tmp_path: Path) -> None:
         # A switch while paused resets the suspension: the new album plays, not
-        # paused (the displaced album's pause does not carry over). Both albums are
-        # seeded before the service scans its catalog.
+        # paused (the displaced album's pause does not carry over).
         root = tmp_path / "programs"
         seed_album(root, 1, 2, 3, style="trance", vibe="calm", album_id="a1a1a1")
         seed_album(root, 1, 2, style="ambient", vibe="calm", album_id="b2b2b2")
@@ -433,132 +555,88 @@ class TestTransport:
         assert service.status().now_playing is not None
 
 
-class TestGeneratingFirstBacking:
-    """The album generated in ``generating_first`` (empty pool) still backs it.
+class TestRemoveProtection:
+    """``remove`` refuses an album a creation writes into or playback spans.
 
-    During ``generating_first`` the first track is being written into the album's
-    directory while the pool is still empty. The D-2 backing set must cover that
-    album *regardless of pool emptiness*, so ``music_remove`` refuses it -- deleting
-    the directory mid-generation would corrupt the in-flight first track. These
-    tests assert that named invariant, and the regression that a non-backing idle
-    album is still removable in the same state.
+    Deleting an album mid-creation would pull its directory out from under a
+    track being made; deleting a playing album would strand the player. Once
+    neither holds, the album is removable.
     """
 
-    def _library(self, tmp_path: Path, service: ProgramService) -> MusicLibrary:
-        """Build a library sharing the service's catalog + store, as wiring does."""
-        root = tmp_path / "programs"
-        return MusicLibrary(
-            service.catalog, FilesystemProgramStore(root), root, QuietProducer()
-        )
+    async def test_album_being_made_is_protected(self, tmp_path: Path) -> None:
+        async with _running(tmp_path, GatedProducer()) as (service, _):
+            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            album = service.catalog_albums()[0]
+            assert service.active_backing_locators() == frozenset({album.locator})
 
-    async def _generating_first(self, tmp_path: Path) -> ProgramService:
-        """Drive a fresh service to ``generating_first`` with an empty pool."""
-        service = _service(tmp_path)
-        service.turn_on(style="techno", vibe="calm", name=None, prompts=_ONE)
-        await service.run_once()  # apply the switch that arms the background fill
-        service.shutdown()  # cancel the fill before it records the first Part
-        assert service.status().mode is Mode.GENERATING_FIRST  # pool still empty
-        return service
+    async def test_remove_refused_while_creating(self, tmp_path: Path) -> None:
+        async with _running(tmp_path, GatedProducer()) as (service, _):
+            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            album = service.catalog_albums()[0]
+            library = _library(tmp_path, service)
+            with pytest.raises(ValueError, match="is playing"):
+                library.remove(album.id, blocked=service.active_backing_locators())
+            assert album.id in {a.id for a in service.catalog_albums()}
 
-    async def test_generating_first_album_is_in_the_backing_set(
-        self, tmp_path: Path
-    ) -> None:
-        service = await self._generating_first(tmp_path)
-        album = service.catalog_albums()[0]
-        assert service.active_backing_locators() == frozenset({album.locator})
-
-    async def test_music_remove_refused_while_generating_first(
-        self, tmp_path: Path
-    ) -> None:
-        service = await self._generating_first(tmp_path)
-        album = service.catalog_albums()[0]
-        library = self._library(tmp_path, service)
-        with pytest.raises(ValueError, match="is playing"):
-            library.remove(album.id, blocked=service.active_backing_locators())
-        # The in-flight generation is undisturbed: still generating_first, album kept.
-        assert service.status().mode is Mode.GENERATING_FIRST
-        assert album.id in {a.id for a in service.catalog_albums()}
-
-    async def test_non_backing_album_is_removable_while_generating_first(
+    async def test_other_album_is_removable_while_creating(
         self, tmp_path: Path
     ) -> None:
         root = tmp_path / "programs"
         idle = seed_album(root, 1, name="idle", album_id="b1b1b1")
-        service = _service(tmp_path)  # scans the seeded idle album into the catalog
-        service.turn_on(style="techno", vibe="calm", name=None, prompts=_ONE)
+        async with _running(tmp_path, GatedProducer()) as (service, _):
+            service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            library = _library(tmp_path, service)
+            library.remove(AlbumId("b1b1b1"), blocked=service.active_backing_locators())
+        assert not (root / idle).exists()
+
+    async def test_remove_refused_while_playing(self, tmp_path: Path) -> None:
+        locator = seed_album(tmp_path / "programs", 1, 2, album_id="c1c1c1")
+        service = _service(tmp_path)
+        service.replay_album(AlbumId("c1c1c1"))
         await service.run_once()
-        service.shutdown()
-        assert service.status().mode is Mode.GENERATING_FIRST
-        library = self._library(tmp_path, service)
-        library.remove(AlbumId("b1b1b1"), blocked=service.active_backing_locators())
-        assert not (root / idle).exists()  # a non-backing album still removes
-
-
-class TestStoppedProgramBacking:
-    """A Program stopped by ``off`` backs nothing, so its album becomes removable.
-
-    ``turn_off`` keeps the saved pool for a later re-``on`` (Z ``TurnOff``), but a
-    stopped Program neither plays a ready Part nor generates one. D-2 must drop
-    its album from the backing set: otherwise the retained non-empty pool would
-    wedge ``music remove`` with "is playing; stop it first" on a program that is
-    already stopped, leaving the operator no way to remove the album. The
-    contrast tests confirm a *live* program (playing a full pool) still backs its
-    album, so removal remains refused while it plays.
-    """
-
-    def _library(self, tmp_path: Path, service: ProgramService) -> MusicLibrary:
-        """Build a library sharing the service's catalog + store, as wiring does."""
-        root = tmp_path / "programs"
-        return MusicLibrary(
-            service.catalog, FilesystemProgramStore(root), root, QuietProducer()
-        )
-
-    async def _played_then_stopped(self, tmp_path: Path) -> tuple[ProgramService, str]:
-        """Resume a full saved pool (playing_rotating), then ``off`` it (pool kept).
-
-        Seeding a full album and resuming it reaches ``playing_rotating`` with a
-        non-empty pool and no armed fill -- the exact retained-pool state the D-2
-        off fix concerns -- via a single queued switch, so one ``run_once`` per
-        transition applies deterministically.
-        """
-        root = tmp_path / "programs"
-        locator = seed_album(
-            root, *range(1, _POOL_SIZE + 1), name="live", album_id="c1c1c1"
-        )
-        service = _service(tmp_path)  # scans the full seeded album into the catalog
-        service.turn_on(style="techno", vibe="ambient", name="live", prompts=_ONE)
-        await service.run_once()  # apply the switch onto the restored full pool
-        service.shutdown()  # a full pool arms no fill; cancel defensively
-        assert service.status().mode is Mode.PLAYING_ROTATING
-        # A live program playing a full pool backs its album (removal is refused).
         assert service.active_backing_locators() == frozenset({locator})
+
+    async def test_finished_and_stopped_album_is_removable(
+        self, tmp_path: Path
+    ) -> None:
+        locator = seed_album(tmp_path / "programs", 1, 2, album_id="c1c1c1")
+        service = _service(tmp_path)
+        service.replay_album(AlbumId("c1c1c1"))
+        await service.run_once()
         service.stop()
         await service.run_once()
-        assert service.status().mode is Mode.OFF
-        return service, locator
-
-    async def test_stopped_program_backs_nothing(self, tmp_path: Path) -> None:
-        service, _ = await self._played_then_stopped(tmp_path)
-        # The retained pool must no longer back the album once playback is off.
-        assert service.active_backing_locators() == frozenset()
-
-    async def test_music_remove_succeeds_after_off(self, tmp_path: Path) -> None:
-        service, locator = await self._played_then_stopped(tmp_path)
-        album = service.catalog_albums()[0]
-        library = self._library(tmp_path, service)
-        library.remove(album.id, blocked=service.active_backing_locators())
+        library = _library(tmp_path, service)
+        library.remove(AlbumId("c1c1c1"), blocked=service.active_backing_locators())
         assert not (tmp_path / "programs" / locator).exists()
 
-    async def test_music_remove_refused_while_playing(self, tmp_path: Path) -> None:
+
+class TestPlaybackThatRanOut:
+    """A cursor emptied because its albums vanished is off, like a stopped one."""
+
+    async def _ran_out(self, tmp_path: Path) -> tuple[ProgramService, str]:
+        """Play an album, delete it underneath, and advance past the last pick."""
+        locator = seed_album(tmp_path / "programs", 1, 2, album_id="d1d1d1")
         service = _service(tmp_path)
-        service.turn_on(style="techno", vibe="calm", name=None, prompts=_ONE)
-        await _drive_fill_to_full(service)
-        album = service.catalog_albums()[0]
-        library = self._library(tmp_path, service)
-        # No regression: a live, playing program still refuses removal of its album.
-        with pytest.raises(ValueError, match="is playing"):
-            library.remove(album.id, blocked=service.active_backing_locators())
-        assert album.id in {a.id for a in service.catalog_albums()}
+        service.replay_album(AlbumId("d1d1d1"))
+        await service.run_once()
+        shutil.rmtree(tmp_path / "programs" / locator)
+        service._channel.post(Rotate())  # the loop's end-of-part advance
+        await service.run_once()
+        return service, locator
+
+    async def test_its_albums_are_not_protected_from_removal(
+        self, tmp_path: Path
+    ) -> None:
+        service, _ = await self._ran_out(tmp_path)
+        assert service.active_backing_locators() == frozenset()
+
+    async def test_pause_is_refused_as_nothing_plays(self, tmp_path: Path) -> None:
+        service, _ = await self._ran_out(tmp_path)
+        assert service.pause() is False
+
+    async def test_resume_is_refused_as_nothing_plays(self, tmp_path: Path) -> None:
+        service, _ = await self._ran_out(tmp_path)
+        assert service.resume() is False
 
 
 class TestConcurrentNameReservation:
@@ -566,42 +644,30 @@ class TestConcurrentNameReservation:
 
     ``music new --name X`` holds X in the catalog's shared reservations across
     its multi-second generation await, before X is catalogued. A concurrent
-    ``program on --name X`` shares that catalog, so its binder sees the hold and
+    ``music on --name X`` shares that catalog, so its binder sees the hold and
     auto-suffixes rather than minting a second album also named X -- which would
     break the ``by_name`` 0-or-1 invariant. The hold releases on the
-    reservation's context exit, whether the ``new`` succeeded or failed, freeing
-    the name for a later mint.
+    reservation's context exit, whether the ``new`` succeeded or failed.
     """
 
-    def _library(self, tmp_path: Path, service: ProgramService) -> MusicLibrary:
-        """Build a library sharing the service's catalog, as wiring does."""
-        root = tmp_path / "programs"
-        return MusicLibrary(
-            service.catalog, FilesystemProgramStore(root), root, QuietProducer()
-        )
-
-    def test_in_flight_new_name_forces_the_binder_to_suffix(
+    async def test_in_flight_new_name_forces_the_binder_to_suffix(
         self, tmp_path: Path
     ) -> None:
-        service = _service(tmp_path)
-        library = self._library(tmp_path, service)
-        # ``music new --name focus`` is mid-generation: focus is held, not filed.
-        with library.reserve("pads", "focus"):
-            service.turn_on(style="techno", vibe="calm", name="focus", prompts=_ONE)
-            service.shutdown()  # cancel the fill the mint armed
+        async with _running(tmp_path) as (service, _):
+            library = _library(tmp_path, service)
+            with library.reserve("pads", "focus"):
+                service.create(style="techno", vibe="calm", name="focus", prompts=_ONE)
+                names = {a.manifest.tags.name for a in service.catalog_albums()}
+            assert service.catalog.by_name("focus") is None  # by_name stays 0-or-1
+        assert ("focus" in names, "focus1" in names) == (False, True)
+
+    async def test_released_reservation_frees_the_name_for_a_later_mint(
+        self, tmp_path: Path
+    ) -> None:
+        async with _running(tmp_path) as (service, _):
+            library = _library(tmp_path, service)
+            with library.reserve("pads", "focus"):
+                pass  # an aborted/failed ``new`` releases the hold on context exit
+            service.create(style="techno", vibe="calm", name="focus", prompts=_ONE)
             names = {a.manifest.tags.name for a in service.catalog_albums()}
-        assert "focus" not in names  # the held name was not duplicated
-        assert "focus1" in names  # the binder auto-suffixed around the hold
-        assert service.catalog.by_name("focus") is None  # by_name stays 0-or-1
-
-    def test_released_reservation_frees_the_name_for_a_later_mint(
-        self, tmp_path: Path
-    ) -> None:
-        service = _service(tmp_path)
-        library = self._library(tmp_path, service)
-        with library.reserve("pads", "focus"):
-            pass  # an aborted/failed ``new`` releases the hold on context exit
-        service.turn_on(style="techno", vibe="calm", name="focus", prompts=_ONE)
-        service.shutdown()
-        names = {a.manifest.tags.name for a in service.catalog_albums()}
         assert names == {"focus"}  # the freed name is minted unsuffixed

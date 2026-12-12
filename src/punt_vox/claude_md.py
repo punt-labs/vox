@@ -11,8 +11,8 @@ this module never merges, marks, or manages a section inside the user's file
 preserved verbatim.
 
 :class:`ClaudeMdImport` implements the full § 2.4 write contract. It composes an
-:class:`~punt_vox.atomic_file.AtomicFile` for the atomic, symlink-resolving,
-byte-preserving, mode-preserving read/write, and a
+:class:`~punt_vox.pinned_directory.PinnedDirectory` for the byte-preserving,
+atomic, mode-preserving read and write, and a
 :class:`~punt_vox.markdown_doc.MarkdownDoc` for the top-level match
 (terminator-insensitive, code-block-aware with balanced-pair fences and the
 unterminated-opener guard), and a :class:`~punt_vox.sibling_lock.SiblingLock` to
@@ -20,6 +20,11 @@ serialize the read-modify-write against parallel invocations. A
 :class:`~punt_vox.host_link.HostLink` decides what a write replaces: a host that
 is a link is followed only into its own directory or below it (TED-15), and the
 lock is named from the host path as written, never from the link's target.
+
+That decision is made again after the lock is taken, and the read and the write
+go through the target's directory opened without following a link
+(:class:`~punt_vox.pinned_directory.PinnedDirectory`): a target swapped for a
+link while the lock was awaited is refused, never written through.
 """
 
 from __future__ import annotations
@@ -27,10 +32,11 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
-from punt_vox.atomic_file import AtomicFile
 from punt_vox.host_link import HostLink
+from punt_vox.host_rule import NO_RULE, HostRule
 from punt_vox.markdown_doc import MarkdownDoc
-from punt_vox.sibling_lock import SiblingLock
+from punt_vox.new_file_mode import NewFileMode
+from punt_vox.pinned_directory import PinnedDirectory
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -49,23 +55,25 @@ class ClaudeMdImport:
     lock so parallel invocations never lose an update.
     """
 
-    __slots__ = ("_file", "_import_line", "_link", "_lock")
+    __slots__ = ("_import_line", "_link")
 
-    _file: AtomicFile
     _import_line: str
     _link: HostLink
-    _lock: SiblingLock
 
     _IMPORT_LINE: ClassVar[re.Pattern[str]] = re.compile(r"@(?:[^\r\n]*\S)?")
 
-    def __new__(cls, host_path: Path, import_line: str) -> Self:
-        """Create a claude md import."""
+    def __new__(
+        cls, host_path: Path, import_line: str, rule: HostRule = NO_RULE
+    ) -> Self:
+        """Create a claude md import.
+
+        *rule* is applied to the destination decided under the lock; the
+        default accepts any destination the host's link containment allows.
+        """
         cls._validate(import_line)
         self = super().__new__(cls)
-        self._file = AtomicFile(host_path)
         self._import_line = import_line
-        self._link = HostLink(host_path)
-        self._lock = SiblingLock(host_path)
+        self._link = HostLink(host_path, rule)
         return self
 
     @property
@@ -76,7 +84,7 @@ class ClaudeMdImport:
     @property
     def lock_path(self) -> Path:
         """Return the sibling lock every write of the host file takes."""
-        return self._lock.path
+        return self._link.lock_path
 
     @property
     def import_line(self) -> str:
@@ -129,34 +137,50 @@ class ClaudeMdImport:
         instead of inserting an inert line when the file ends inside a fence
         that never closes (TED-14).
         """
-        target = AtomicFile(self._link.write_target())
-        with self._lock.held():
-            doc = self._document()
+        with self._link.held(create=True) as (directory, name):
+            doc = MarkdownDoc(directory.read_text(name), str(self._link.host))
             if doc.contains(self._import_line):
                 return False
-            target.replace(doc.with_inserted(self._import_line))
+            directory.replace_text(
+                name,
+                doc.with_inserted(self._import_line),
+                new_file_mode=NewFileMode.for_path(self._link.host),
+            )
             return True
 
     def prune(self) -> bool:
         """Remove every top-level occurrence. Return ``True`` if the file changed.
 
         Collapses an accidental duplicate to zero (``RemoveImport`` 2->0) and
-        leaves any inert copy inside a code block untouched.
+        leaves any inert copy inside a code block untouched. Creates no
+        directory: a target whose directory is absent has no line to remove.
         """
-        target = AtomicFile(self._link.write_target())
-        with self._lock.held():
-            text = self._file.read()
-            new_text = MarkdownDoc(text, str(self._link.host)).without(
-                self._import_line
-            )
-            if new_text == text:
-                return False
-            target.replace(new_text)
-            return True
+        try:
+            with self._link.held(create=False) as (directory, name):
+                return self._without_import(
+                    directory, name, self._import_line, self._link.host
+                )
+        except FileNotFoundError:
+            # The host's directory, or the one its link names, is not there.
+            return False
+
+    @staticmethod
+    def _without_import(
+        directory: PinnedDirectory, name: str, import_line: str, host: Path
+    ) -> bool:
+        """Rewrite *name* in *directory* without the import; say whether it changed."""
+        text = directory.read_text(name)
+        new_text = MarkdownDoc(text, str(host)).without(import_line)
+        if new_text == text:
+            return False
+        directory.replace_text(name, new_text, new_file_mode=NewFileMode.for_path(host))
+        return True
 
     def _document(self) -> MarkdownDoc:
         """Return the host as it is on disk, named by its path in a refusal."""
-        return MarkdownDoc(self._file.read(), str(self._link.host))
+        host = self._link.host
+        text = host.read_text(encoding="utf-8", newline="") if host.is_file() else ""
+        return MarkdownDoc(text, str(host))
 
     @classmethod
     def _validate(cls, import_line: str) -> None:

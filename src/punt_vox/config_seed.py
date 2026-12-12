@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import Self, final
 
+from punt_vox.config_values import ConfigValues
 from punt_vox.frontmatter import Frontmatter
 from punt_vox.local_state_ignore import LocalStateIgnore
 from punt_vox.main_checkout_config import MainCheckoutConfig
@@ -141,7 +142,11 @@ class InheritedConfig:
                 cause,
             )
             return {}
-        return {k: inherited[k] for k in inherited.keys() - own.keys()}
+        # The copy sits over the main checkout, so a provider it switches takes
+        # the main checkout's model and voice with it, as in a merged read.
+        carried = dict(inherited)
+        ConfigValues.overlay(carried, own)
+        return {k: carried[k] for k in carried.keys() - own.keys()}
 
     @staticmethod
     def _read_copy(local: Path) -> tuple[dict[str, str] | None, str]:

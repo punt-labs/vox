@@ -14,77 +14,19 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Self, final
+from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.types_programs.format import Format
 from punt_vox.types_programs.identifiers import PartRef
 from punt_vox.types_programs.wire import JsonObject
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
-from punt_vox.voxd.programs.part import Part, PartStatus
+from punt_vox.voxd.programs.part_entry import PartEntry
 
-__all__ = ["AlbumManifest", "ManifestDraft", "PartEntry"]
+if TYPE_CHECKING:
+    from punt_vox.voxd.programs.part import Part
 
-
-@final
-@dataclass(frozen=True, slots=True)
-class PartEntry:
-    """One Part's on-disk record: intrinsic index, file, status, and outcome.
-
-    A ``ready`` entry carries a ``duration_ms`` and no reason; a ``failed``
-    entry carries a ``reason`` and no duration. Both optionals are the
-    documented shape of the two mutually-exclusive outcomes -- ``duration_ms``
-    is absent precisely when the Part never produced audio, and ``reason`` is
-    absent precisely when it succeeded.
-    """
-
-    index: int
-    file: str
-    status: PartStatus
-    duration_ms: int | None = None  # present iff status is READY
-    reason: str | None = None  # present iff status is FAILED
-
-    @property
-    def is_ready(self) -> bool:
-        """Return whether this entry is a playable, ready Part."""
-        return self.status is PartStatus.READY
-
-    def as_part(self) -> Part:
-        """Return the domain :class:`Part` this entry addresses.
-
-        The file name is the content-addressed identity; the intrinsic index
-        is the stable ``playlist:N`` position.
-        """
-        return Part(self.file, self.index)
-
-    def to_dict(self) -> dict[str, object]:
-        """Return the JSON object form, omitting the absent optional."""
-        record: dict[str, object] = {
-            "index": self.index,
-            "file": self.file,
-            "status": self.status.value,
-        }
-        if self.duration_ms is not None:
-            record["duration_ms"] = self.duration_ms
-        if self.reason is not None:
-            record["reason"] = self.reason
-        return record
-
-    @classmethod
-    def from_wire(cls, obj: JsonObject) -> Self:
-        """Build an entry from a wire object, raising on a malformed record.
-
-        Raises:
-            ValueError: If a supplied wire field is missing, malformed, or has the wrong
-                type.
-        """
-        return cls(
-            index=obj.require_int("index"),
-            file=obj.require_str("file"),
-            status=PartStatus(obj.require_str("status")),
-            duration_ms=obj.opt_int("duration_ms"),
-            reason=obj.opt_str("reason"),
-        )
+__all__ = ["AlbumManifest", "ManifestDraft"]
 
 
 @final
@@ -169,8 +111,8 @@ class AlbumManifest:
         """Return the ready Part whose intrinsic index matches ``ref``, else raise.
 
         Matches on the intrinsic manifest index, never list position:
-        with a gap from a permanent fill failure (ready indices 1, 2, 4),
-        ``playlist:4`` finds the index-4 Part, not the fourth pool slot.
+        with a gap from a failed track (ready indices 1, 2, 4),
+        ``playlist:4`` finds the index-4 Part, not the third ready one.
 
         Raises:
             ValueError: If the requested part does not exist in the manifest.

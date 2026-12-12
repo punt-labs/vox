@@ -1079,7 +1079,7 @@ class TestConfigAbsentIsQuiet:
         try:
             with (
                 caplog.at_level(logging.DEBUG, logger="punt_vox.hooks"),
-                patch("punt_vox.hooks.find_config_dir", return_value=None),
+                patch("punt_vox.config.find_config_dir", return_value=None),
                 patch.object(sys, "stdin", r),
             ):
                 stop_cmd()
@@ -1234,7 +1234,9 @@ class TestCommandsResolveFromCwd:
         with (
             patch("punt_vox.hooks._read_hook_input", return_value=payload),
             patch("punt_vox.hooks._emit") as mock_emit,
-            patch("punt_vox.hooks.find_config_dir", wraps=find_config_dir) as mock_find,
+            patch(
+                "punt_vox.config.find_config_dir", wraps=find_config_dir
+            ) as mock_find,
         ):
             stop_cmd()
         mock_find.assert_called_once_with(Path(str(repo)))
@@ -1254,7 +1256,9 @@ class TestCommandsResolveFromCwd:
         }
         with (
             patch("punt_vox.hooks._read_hook_input", return_value=payload),
-            patch("punt_vox.hooks.find_config_dir", wraps=find_config_dir) as mock_find,
+            patch(
+                "punt_vox.config.find_config_dir", wraps=find_config_dir
+            ) as mock_find,
         ):
             notification_cmd()
         mock_find.assert_called_once_with(Path(str(repo)))
@@ -1342,6 +1346,38 @@ class TestCommandsResolveFromCwd:
             notification_cmd()
         text = mock_speak.call_args[0][0]
         assert text.startswith("vox. ")
+
+    @pytest.mark.parametrize("global_file", ["vox.md", "vox.local.md"])
+    @patch("punt_vox.hooks._speak_via_voxd")
+    @patch("punt_vox.hooks._chime_via_voxd")
+    def test_stop_cmd_enabled_repo_honors_global_speak_off(
+        self,
+        mock_chime: MagicMock,
+        mock_speak: MagicMock,
+        no_config_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        global_file: str,
+    ) -> None:
+        # A repo under $HOME enabled by its marker alone, with no config of its
+        # own, reads the per-user global settings: ``speak: n`` means a chime.
+        # no_config_dir sits above the checkout, so no ambient config leaks in.
+        monkeypatch.setenv("HOME", str(no_config_dir))
+        global_dir = no_config_dir / ".punt-labs" / "vox"
+        global_dir.mkdir(parents=True)
+        (global_dir / global_file).write_text('---\nspeak: "n"\n---\n')
+        repo = no_config_dir / "work" / "repo"
+        (repo / ".git").mkdir(parents=True)
+        marker_dir = repo / ".punt-labs" / "vox"
+        marker_dir.mkdir(parents=True)
+        (marker_dir / "enabled").write_text("")
+        payload = {"cwd": str(repo), "stop_hook_active": False}
+        with (
+            patch("punt_vox.hooks._read_hook_input", return_value=payload),
+            patch("punt_vox.hooks._emit") as mock_emit,
+        ):
+            stop_cmd()
+        mock_emit.assert_not_called()
+        mock_chime.assert_called_once()
 
     def test_stop_cmd_silent_when_cwd_missing(self, no_config_dir: Path) -> None:
         # No cwd on the payload → no new pwd-fallback suppression added;

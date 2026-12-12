@@ -1,10 +1,10 @@
 """The playlist advance strategy -- ``RotatePolicy``.
 
-Realises the playlist ``PlaybackPolicy``: shuffle-advance the pool,
+Realises the playlist ``PlaybackPolicy``: shuffle-advance the finished parts,
 avoiding an immediate repeat when more than one Part is ready, and replaying the
-sole Part when only one is. It is today's ``TrackPool.pick_next`` promoted to a
-strategy. A playlist has no end, so it never returns ``COMPLETE``; a finite
-format (podcast/audiobook) supplies its own sequential policy.
+sole Part when only one is. A playlist has no end, so it never returns
+``COMPLETE``; a finite format (podcast/audiobook) supplies its own sequential
+policy.
 """
 
 from __future__ import annotations
@@ -27,8 +27,9 @@ class RotatePolicy:
     def next_part(self, pool: tuple[Part, ...], playing: Part | None) -> AdvanceResult:
         """Return a random Part other than ``playing`` (the sole Part replays).
 
-        Raises ``ValueError`` on an empty pool -- ``Program.rotate`` gates on a
-        non-empty pool, so this only fires on misuse.
+        Raises ``ValueError`` on an empty pool -- ``SelectionPlayback.rotate``
+        stops the cursor on an empty pool instead of asking, so this only fires
+        on misuse.
 
         Raises:
             ValueError: If the candidate pool is empty.

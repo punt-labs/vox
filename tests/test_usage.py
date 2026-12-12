@@ -154,12 +154,21 @@ def test_cli_exit_outcome(
     assert span.status.description is None
 
 
+def _enabled_repo_payload(tmp_path: Path) -> str:
+    """Return a stop payload whose cwd is a repo enabled by its marker alone."""
+    repo = tmp_path / "enabled"
+    (repo / ".git").mkdir(parents=True)
+    marker = repo / ".punt-labs" / "vox" / "enabled"
+    marker.parent.mkdir(parents=True)
+    marker.write_text("")
+    return json.dumps({"cwd": str(repo)})
+
+
 def test_hook_signal(captured: InMemorySpanExporter, tmp_path: Path) -> None:
-    with (
-        patch.object(hooks, "find_config_dir", return_value=tmp_path),
-        patch.object(hooks, "handle_stop", return_value=None),
-    ):
-        result = CliRunner().invoke(hooks.hook_app, ["stop"], input="{}")
+    with patch.object(hooks, "handle_stop", return_value=None):
+        result = CliRunner().invoke(
+            hooks.hook_app, ["stop"], input=_enabled_repo_payload(tmp_path)
+        )
     assert result.exit_code == 0, result.output
     [span] = _spans(captured, "vox.hook.dispatch")
     assert span.attributes == {
@@ -171,11 +180,10 @@ def test_hook_signal(captured: InMemorySpanExporter, tmp_path: Path) -> None:
 
 def test_hook_error_signal(captured: InMemorySpanExporter, tmp_path: Path) -> None:
     error = RuntimeError("private hook failure")
-    with (
-        patch.object(hooks, "find_config_dir", return_value=tmp_path),
-        patch.object(hooks, "handle_stop", side_effect=error),
-    ):
-        result = CliRunner().invoke(hooks.hook_app, ["stop"], input="{}")
+    with patch.object(hooks, "handle_stop", side_effect=error):
+        result = CliRunner().invoke(
+            hooks.hook_app, ["stop"], input=_enabled_repo_payload(tmp_path)
+        )
     assert result.exception is error
     [span] = _spans(captured, "vox.hook.dispatch")
     assert span.attributes is not None

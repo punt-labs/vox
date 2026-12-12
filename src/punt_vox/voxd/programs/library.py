@@ -7,11 +7,9 @@ never touches the running Program. It shares the one live :class:`Catalog` and
 ``list`` and resolves for ``play``/``get`` at once, and a removed one vanishes
 from both.
 
-The Z model (``docs/audio-programs.tex``, Catalog/System delta) governs the
-mutations: :meth:`new` is ``MusicNew`` (grows the Catalog, frames ``ΞProgram``,
-``ΞRadio``); a generation rejection is ``MusicNewBadPrompt`` (``ΞSystem`` -- the
-Program never enters ``failed``); :meth:`remove` is ``MusicRemove`` (refuses an
-album whose Parts back the active pool or selection).
+:meth:`new` grows the catalog by one single-track album and leaves playback
+untouched; a generation rejection leaves the catalog unchanged; :meth:`remove`
+refuses an album a creation is writing into or the playing selection spans.
 """
 
 from __future__ import annotations
@@ -23,13 +21,15 @@ from punt_vox.voxd.containment import ContainmentRoot
 from punt_vox.voxd.programs.album_export_reader import AlbumExportReader
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
 from punt_vox.voxd.programs.catalog import Album
-from punt_vox.voxd.programs.manifest import ManifestDraft, PartEntry
+from punt_vox.voxd.programs.manifest import ManifestDraft
 from punt_vox.voxd.programs.part import PartStatus
+from punt_vox.voxd.programs.part_entry import PartEntry
 from punt_vox.voxd.programs.part_tags import PartTags
-from punt_vox.voxd.programs.producer import (
-    PartSpec,
+from punt_vox.voxd.programs.producer import PartSpec
+from punt_vox.voxd.programs.producer_errors import (
     ProducerBadInputError,
     ProducerTransientError,
+    ProducerUnavailableError,
 )
 
 if TYPE_CHECKING:
@@ -174,7 +174,11 @@ class MusicLibrary:
         """
         album = self._require(album_id)
         if album.locator in blocked:
-            raise ValueError(f"album {album_id.value} is playing; stop it first")
+            msg = (
+                f"album {album_id.value} is playing or being made; stop playback"
+                " or wait for its tracks to finish, then remove it"
+            )
+            raise ValueError(msg)
         self._store.delete(album.locator)
         self._catalog.remove(album_id)
 
@@ -194,7 +198,11 @@ class MusicLibrary:
         except FileExistsError as exc:
             msg = f"album directory {draft.locator!r} already exists"
             raise ValueError(msg) from exc
-        except (ProducerBadInputError, ProducerTransientError) as exc:
+        except (
+            ProducerBadInputError,
+            ProducerTransientError,
+            ProducerUnavailableError,
+        ) as exc:
             self._discard(draft.locator)
             raise ValueError(str(exc)) from exc
         except OSError:
@@ -215,7 +223,7 @@ class MusicLibrary:
             ),
         )
         await self._producer.produce(spec, target)
-        store.record(PartEntry(index=1, file=target.name, status=PartStatus.READY))
+        store.record(PartEntry(1, target.name, PartStatus.READY, prompt=prompt))
 
     def _discard(self, locator: str) -> None:
         """Best-effort remove a half-authored album directory after a failed gen."""

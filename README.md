@@ -48,6 +48,8 @@ curl -fsSL https://raw.githubusercontent.com/punt-labs/vox/b737c24/install.sh | 
 
 `VOX_NO_PLUGIN` skips the plugin only when set to exactly `1`; any other value is ignored. The installer also skips the plugin when `claude` or `git` is not installed.
 
+Set `VOX_NO_SYSTEM_DEPS=1` to stop the installer from installing system packages (it installs mpv that way) and from running `sudo` for the root-owned `__pycache__` cleanup. A missing mpv is then reported, not installed. The installer does the same on Linux when `sudo` is not available and you are not root. The variable covers system packages only: `vox daemon install` still runs and may prompt for `sudo`. It applies to the installer revision that contains it; the pinned `install.sh` URLs above fetch an earlier revision, which ignores it.
+
 <details>
 <summary>Manual install (if you already have uv)</summary>
 
@@ -124,6 +126,8 @@ Pick a voice with /vox:voice.
 ```
 
 `/vox enable` defaults to personal scope (`--scope local`, gitignored `CLAUDE.local.md` and `.claude/settings.local.json`, automatically adding local ignore rules to `.git/info/exclude` if the repo does not ignore them yet). Pass `/vox enable project` (or `vox enable --scope project`) to enable vox for the whole repository in `CLAUDE.md` and `.claude/settings.json`; see [Permissions](#permissions).
+
+Enable and disable refuse a symlink at `.claude`, `.punt-labs`, the settings file or `.gitignore`, even one that stays inside the repository, and change nothing. A link is refused only on a path the chosen branch writes: personal disable skips settings it has no file to rewrite, and personal enable over a project enable removes only `.punt-labs/local/vox/disabled`, so a link at `.claude` does not stop either. They write through those paths, and a link there can be swapped to point outside the repo between the check and the write. This includes a dotfile manager (stow, chezmoi) that links `.claude` into the repo from elsewhere: enable vox from the real directory, or make `.claude` a real directory and link only the files in it that vox does not write. `CLAUDE.md` and `CLAUDE.local.md` may be links, as long as they point within their own directory or below it.
 
 ### Get a Recap
 

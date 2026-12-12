@@ -63,9 +63,7 @@ while writing it (Chapter 2, ``Known unknowns''; Chapter 3,
   \item \textbf{Where does the single serialized dispatch point for this
     state machine live?} Resolved in \S\ref{sec:dispatch} as a design
     requirement on the machine's \emph{caller}, not a property the pure
-    state schema below can enforce by itself -- exactly as
-    \texttt{voxd/programs/program.py}'s \texttt{Program} already documents
-    for its own single-writer assumption. \S\ref{sec:dispatch} states the
+    state schema below can enforce by itself. \S\ref{sec:dispatch} states the
     resolution and why it is the right one for this codebase.
 \end{enumerate}
 
@@ -73,9 +71,7 @@ This model does not attempt session attachment, turn-detection acoustics, or
 synthesis timing -- those are described informally in
 \texttt{docs/conversation-mode-prd.tex} Chapter 2 and are the subject of
 Slice 1b onward. This model's job is the state machine those components
-drive: the shape \texttt{Program} already proved out for Audio Programs
-(\texttt{docs/audio-programs.tex}), applied to a live call instead of a
-playlist.
+drive.
 
 \section{Basic Types}
 
@@ -83,9 +79,7 @@ There is no session or agent identifier in this model. FR-4 requires
 exactly one human and one Claude Code agent session per call, and that
 constraint is structural (one \texttt{CallState} instance per call, created
 by \texttt{StartCall} and destroyed by the return to \texttt{idle}) rather
-than a value carried in the state, the same reasoning
-\texttt{docs/audio-programs.tex} gives for \texttt{Program} carrying no
-owner.
+than a value carried in the state.
 
 \begin{zed}
   [TURN]
@@ -112,8 +106,9 @@ what it says.
   ZBOOL ::= ztrue | zfalse
 \end{zed}
 
-A Z boolean (avoids the ProB/B keyword clash with \texttt{BOOL}), following
-the convention already established in \texttt{docs/audio-programs.tex}.
+A Z boolean, declared as a free type named $ZBOOL$ with members $ztrue$
+and $zfalse$ so that it does not clash with the ProB/B keyword
+\texttt{BOOL}.
 
 \section{Which Detector Governs Each Mode}
 \label{sec:detector}
@@ -316,23 +311,18 @@ never ``undefined for this mode.''
 \label{sec:dispatch}
 
 This is the resolution to gap (b), and it is stated in prose rather than as
-a further Z schema, for the same reason
-\texttt{voxd/programs/program.py}'s single-writer assumption is a docstring
-note on \texttt{Program} rather than a schema in
-\texttt{docs/audio-programs.tex}: Z models the shape of state and the
+a further Z schema, because Z models the shape of state and the
 preconditions/postconditions of a transition, not a scheduling discipline
 between concurrent callers. The state schema above is safe to reason about
 in isolation \emph{only} if exactly one caller applies one operation at a
-time -- the same caveat \texttt{Program} carries and does not enforce
-internally.
+time; the state class cannot enforce that by itself.
 
 \texttt{docs/conversation-mode-prd.tex} names three components that can call
 into this state machine concurrently: turn detection, barge-in detection,
 and sentence-streamed synthesis (which drives \texttt{ReplyBegins}). All
 three are independently-running, continuous processes for the life of a
-call (Chapter 2, ``Component overview''). Copying \texttt{Program}'s pure
-class shape without also copying its single-writer discipline reproduces a
-data race, not a design -- this section is where that discipline is pinned
+call (Chapter 2, ``Component overview''). A pure state class with no
+single-writer discipline around it reproduces a data race, not a design -- this section is where that discipline is pinned
 down for Conversation Mode specifically.
 
 \textbf{Resolution: an actor with an internal, single-consumer command
@@ -352,16 +342,15 @@ The concrete shape: a \texttt{CallActor} owns one \texttt{CallState} and one
 tagged union, not a bare callable, so the actor's dispatch loop can pattern
 match and each command remains a first-class, testable value per PY-DP-3).
 Turn detection, barge-in detection, and the synthesis pipeline each hold a
-reference to the queue, never to the \texttt{CallState} or the
-\texttt{Program}-shaped class directly -- they enqueue a command and return;
+reference to the queue, never to the \texttt{CallState} directly -- they
+enqueue a command and return;
 they never call an operation method on the state class themselves. Exactly
 one task drains the queue, one command at a time, applying the matching
 operation and awaiting nothing while doing so (the operation methods
-themselves, mirroring \texttt{Program}, are synchronous bare-attribute
-assignments with no \texttt{await} inside them) -- so no other command can
-interleave mid-operation. This is the queue analogue of
-\texttt{Program}'s documented (but unenforced) single-writer assumption,
-made structurally impossible to violate rather than merely stated: there is
+themselves are synchronous bare-attribute assignments with no
+\texttt{await} inside them) -- so no other command can interleave
+mid-operation. The queue makes the single-writer requirement structurally
+impossible to violate rather than merely stated: there is
 exactly one reader of the queue, and the state class itself is never handed
 to any of the three concurrent producers.
 
@@ -398,9 +387,8 @@ $CHUNK$ is an opaque handle for one piece of synthesized audio -- what a
 \texttt{SinkWrite} command carries in the implementation
 (\texttt{src/punt\_vox/voxd/conversation\_mode/sink\_write.py}). Its
 internal structure (sample rate, encoding) is outside this model, exactly
-as $TURN$'s transcript text is outside \S 2's. $REASON$ is the same
-opaque, human-readable diagnostic type \texttt{docs/audio-programs.tex}
-declares for its own operations -- \texttt{SinkClear}'s $reason?$ is
+as $TURN$'s transcript text is outside \S 2's. $REASON$ is an opaque,
+human-readable diagnostic type -- \texttt{SinkClear}'s $reason?$ is
 carried for logging only and, per the operation schema below, never
 affects the transition it labels.
 

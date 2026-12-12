@@ -66,6 +66,11 @@ class SafeText:
         """
         return cls(_ABSOLUTE_PATH.sub(cls._rewrite_token, cls._capped(raw, cap)))
 
+    @classmethod
+    def scrub(cls, raw: str) -> str:
+        """Return ``raw`` with host paths removed, as a plain string."""
+        return cls.of(raw).text
+
     @property
     def text(self) -> str:
         """Return the prefix-free, length-capped text safe to send to a client."""

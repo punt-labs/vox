@@ -137,7 +137,7 @@ def test_a_refresh_fault_is_not_logged_as_a_refused_change(
         patch.object(SessionConfig, "refresh_from_config", malformed),
         caplog.at_level(logging.DEBUG, logger="punt_vox.config_writer"),
     ):
-        envelope = ConfigWriter(lambda: None).refresh(session)
+        envelope = ConfigWriter(lambda: Path()).refresh(session)
     assert envelope is not None
     assert json.loads(envelope) == {"error": "vox.md frontmatter is malformed"}
     (record,) = caplog.records

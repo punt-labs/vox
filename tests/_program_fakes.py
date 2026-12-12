@@ -10,7 +10,7 @@ stand-in (no inheritance), matching the Protocol by shape.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Self, final
 
 from punt_vox.client_errors import VoxdProtocolError
@@ -43,11 +43,14 @@ class FakeProgramGateway:
         "_catalog_error",
         "_reason",
         "_select_error",
+        "_started",
         "_status",
         "_status_error",
         "calls",
     )
     _status: ProgramStatus
+    # The indices a ``start`` reports; None models a reply without them.
+    _started: tuple[int, ...] | None
     _catalog: tuple[ProgramSummary, ...]
     _applied: bool
     _reason: str | None
@@ -72,8 +75,10 @@ class FakeProgramGateway:
         select_error: str | None = None,
         status_error: str | None = None,
         catalog_error: str | None = None,
+        started: tuple[int, ...] | None = None,
     ) -> Self:
         self = super().__new__(cls)
+        self._started = started
         self._status = status if status is not None else ProgramStatus.idle()
         self._catalog = catalog
         self._applied = applied
@@ -110,7 +115,7 @@ class FakeProgramGateway:
 
     def start(self, request: StartRequest) -> CommandOutcome:
         self.calls.append(GatewayCall("start", request=request))
-        return self._outcome("on")
+        return replace(self._outcome("on"), started=self._started)
 
     def stop(self) -> CommandOutcome:
         self.calls.append(GatewayCall("stop"))
