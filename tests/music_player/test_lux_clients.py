@@ -7,11 +7,12 @@ retries and the publisher/menu swallow).
 
 from __future__ import annotations
 
+import importlib
 import logging
 from typing import TYPE_CHECKING
 
 import pytest
-from punt_lux import HubUnavailableError
+from punt_lux import ClientIdentity, HubUnavailableError, LuxClient
 
 from punt_vox.voxd.music_player.hub_ports import LuxClientFactory
 from punt_vox.voxd.music_player.lux_clients import VoxLuxClients
@@ -32,6 +33,42 @@ def _port_8080(_self: object) -> int:
 def _port_9090(_self: object) -> int:
     """Stand in for ``HubPaths.read_port`` resolving luxd's hub port."""
     return 9090
+
+
+def _identity_on(host: str, monkeypatch: pytest.MonkeyPatch) -> ClientIdentity:
+    """Return the identity ``VoxLuxClients`` declares on a machine named ``host``."""
+    local_host = importlib.import_module("punt_lux.kernel.local_host").LocalHost
+    monkeypatch.setattr("socket.gethostname", lambda: host)
+    local_host.name.cache_clear()
+    declared: list[ClientIdentity] = []
+
+    def capture(identity: ClientIdentity) -> object:
+        declared.append(identity)
+        return object()
+
+    monkeypatch.setattr(LuxClient, "for_identity", capture)
+    try:
+        VoxLuxClients().client()
+    finally:
+        local_host.name.cache_clear()
+    return declared[0]
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="PL-2136: punt-lux 0.33.1 declares no host, so two machines collide",
+)
+def test_voxd_on_two_machines_gets_two_connection_ids(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A voxd on another machine reaching this hub through an ssh tunnel arrives
+    # from loopback; only its declared host keeps its scene and menu apart.
+    seed = importlib.import_module("punt_lux.kernel.connection_identity")
+    here = _identity_on("studio", monkeypatch)
+    there = _identity_on("build-box", monkeypatch)
+    here_id = seed.ConnectionSeed(here.model_dump()).connection_id
+    there_id = seed.ConnectionSeed(there.model_dump()).connection_id
+    assert here_id != there_id
 
 
 def test_vox_lux_clients_is_a_client_factory() -> None:
