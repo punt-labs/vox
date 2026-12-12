@@ -130,7 +130,7 @@ def test_a_refresh_fault_is_not_logged_as_a_refused_change(
 ) -> None:
     session = SessionConfig()
 
-    def malformed(_session: SessionConfig) -> None:
+    def malformed(_session: SessionConfig, *, strict: bool = False) -> None:
         raise ValueError("vox.md frontmatter is malformed")
 
     with (

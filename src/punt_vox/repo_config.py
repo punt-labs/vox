@@ -55,19 +55,26 @@ class RepoConfig:
     means a holder that outlives a write (the panel) reads the new copy next.
     """
 
-    __slots__ = ("_durable_only",)
+    __slots__ = ("_durable_only", "_strict")
 
     _durable_only: bool
+    _strict: bool
 
-    def __new__(cls, *, durable_only: bool = False) -> Self:
-        """Resolve from the working directory at each access."""
+    def __new__(cls, *, durable_only: bool = False, strict: bool = False) -> Self:
+        """Resolve from the working directory at each access.
+
+        A *strict* reader raises for a settings file that exists and cannot be
+        read, where the default one reads it as empty; a command that acts on
+        what it reads must not mistake an unreadable file for the defaults.
+        """
         self = super().__new__(cls)
         self._durable_only = durable_only
+        self._strict = strict
         return self
 
     def read(self) -> VoxConfig:
         """Return the config this directory reads."""
-        return self._store(dirs.resolve_config_dir()).read()
+        return self._store(dirs.resolve_config_dir()).read(strict=self._strict)
 
     def write_field(
         self,

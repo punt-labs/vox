@@ -1,11 +1,12 @@
-"""The ``vox enable`` / ``vox disable`` / ``vox notify`` CLI verbs.
+"""The ``vox enable`` / ``disable`` / ``notify`` / ``speak`` CLI verbs.
 
 ``enable`` / ``disable`` turn vox on and off in the repo the CLI runs from --
 pure file operations over :class:`~punt_vox.enablement.RepoEnablement`, never a
 daemon round-trip. Both default to ``--scope local`` (personal, gitignored);
 ``--scope project`` writes the shared committed marker, guide, import, and
 grants. ``notify`` sets the personal notification level (``normal`` or
-``continuous``) in gitignored ``vox.local.md``.
+``continuous``) and ``speak`` the spoken-or-chime toggle, in gitignored
+``vox.local.md``.
 """
 
 from __future__ import annotations
@@ -14,10 +15,11 @@ from typing import TYPE_CHECKING, Annotated, ClassVar, Self, cast, final
 
 import typer
 
-from punt_vox.config import ConfigStore
+from punt_vox.config import ConfigStore, SpeakMode
 from punt_vox.dirs import writable_config_dir
 from punt_vox.enablement import RepoEnablement
 from punt_vox.enablement_state import EffectiveEnablement, EnablementScope
+from punt_vox.repo_config import RepoConfig
 from punt_vox.seed_notices import SeedNotices
 
 if TYPE_CHECKING:
@@ -231,16 +233,54 @@ class EnablementCli:
         value = self._NOTIFY_VALUES[mode]
 
         store = ConfigStore(writable_config_dir())
-        first_init = store.read_field("notify") is None
+        first_init = store.read_field("notify", strict=True) is None
         updates: dict[str, str] = {"notify": value}
         # Speech defaults on for a first "normal" only when no layer sets speak,
         # so an inherited or tracked speak "n" is never overridden.
         if value == "c" or (
-            first_init and value == "y" and store.read_field("speak") is None
+            first_init
+            and value == "y"
+            and store.read_field("speak", strict=True) is None
         ):
             updates["speak"] = "y"
         store.write_fields(updates)
         self._formatter.emit(updates, f"Notify: {mode}.")
+
+    def speak(
+        self,
+        mode: Annotated[
+            str,
+            typer.Argument(
+                help=(
+                    "'y' plays notifications as spoken voice; "
+                    "'n' plays them as chimes only (muted voice)."
+                )
+            ),
+        ],
+    ) -> None:
+        """Toggle whether notifications are spoken or chimed.
+
+        Sets the per-repo ``speak`` field. When 'n', the daemon still plays a
+        chime for each notification event but does not synthesize speech --
+        useful when the room is shared or the mic budget is tight.
+
+        Example: vox speak y
+        Example: vox speak n
+
+        See also: vox notify (level within 'on'), mic:speak (MCP peer).
+
+        Raises:
+            typer.Exit: If mode is not y or n.
+        """
+        if not SpeakMode.accepts(mode):
+            typer.echo("Error: mode must be y or n.", err=True)
+            raise typer.Exit(code=1)
+
+        repo = RepoConfig(strict=True)
+        repo.read()  # refuse an unreadable settings file, as mic:speak does
+        repo.write_field("speak", mode)
+        label = "Voice on." if mode == "y" else "Muted — chimes only."
+        self._formatter.emit({"speak": mode}, label)
 
     @staticmethod
     def _transition(
@@ -260,8 +300,9 @@ class EnablementCli:
 def build_enablement_commands(
     app: typer.Typer, formatter: OutputFormatter, flags: OutputFlags
 ) -> None:
-    """Register ``enable`` / ``disable`` / ``notify`` as top-level ``vox`` commands."""
+    """Register ``enable``, ``disable``, ``notify``, ``speak`` as ``vox`` commands."""
     cli = EnablementCli(formatter, flags)
     app.command("enable")(cli.enable)
     app.command("disable")(cli.disable)
     app.command("notify")(cli.notify)
+    app.command("speak")(cli.speak)

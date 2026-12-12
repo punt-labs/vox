@@ -321,8 +321,13 @@ class SessionConfig:
             _speak_explicit=store.read_field("speak") is not None,
         )
 
-    def refresh_from_config(self) -> None:
+    def refresh_from_config(self, *, strict: bool = False) -> None:
         """Re-read config files and update self with current values.
+
+        A settings file that exists but cannot be read counts as empty, so a
+        hook-driven refresh never dies on it.  With *strict* it raises
+        instead (``OSError``, or ``UnicodeDecodeError`` for a file that is not
+        UTF-8), so a tool never acts on defaults it mistook for settings.
 
         Config-sourced fields (notify, speak, vibe_mode, vibe, vibe_tags)
         always take the config value -- the config file is the source of
@@ -334,7 +339,7 @@ class SessionConfig:
         config supplies a value.
         """
         store = ConfigStore(_find_config_dir())
-        cfg = store.read()
+        cfg = store.read(strict=strict)
 
         self._vibe = cfg.vibe
         self._vibe_tags = cfg.vibe_tags

@@ -99,7 +99,7 @@ def test_a_fault_refreshing_the_session_is_an_error_envelope(
 ) -> None:
     """Reading the config can fail too; the reply is the same clean error."""
 
-    def malformed(_session: SessionConfig) -> None:
+    def malformed(_session: SessionConfig, *, strict: bool = False) -> None:
         raise ValueError("vox.md frontmatter is malformed")
 
     monkeypatch.setattr(SessionConfig, "refresh_from_config", malformed)
@@ -109,3 +109,19 @@ def test_a_fault_refreshing_the_session_is_an_error_envelope(
 
     assert reply == {"error": "vox.md frontmatter is malformed"}
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("tool", ["notify", "speak"])
+def test_an_undecodable_vox_md_is_an_error_naming_the_file(
+    tool: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A vox.md that is not UTF-8 is refused, never read as the defaults."""
+    monkeypatch.setattr("punt_vox.server._find_config_dir", lambda: tmp_path)
+    (tmp_path / "vox.md").write_bytes(b"---\nvoice: caf\xe9\n---\n")
+    session = SessionConfig()
+    tools = _tools(session, tmp_path)
+
+    reply = json.loads(tools.notify("c") if tool == "notify" else tools.speak("y"))
+
+    assert reply["error"].startswith(f"{tmp_path / 'vox.md'} is not valid UTF-8")
+    assert not (tmp_path / "vox.local.md").exists()

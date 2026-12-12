@@ -82,8 +82,12 @@ class ConfigWriter:
         return self
 
     def refresh(self, session: SessionConfig) -> str | None:
-        """Refresh *session* from disk; return an error envelope, or None on success."""
-        fault = self._fault(session.refresh_from_config)
+        """Refresh *session* from disk; return an error envelope, or None on success.
+
+        The read is strict: a tool acts on what it reads, so a settings file
+        that cannot be read is an error naming it, never the defaults.
+        """
+        fault = self._fault(lambda: session.refresh_from_config(strict=True))
         return None if fault is None else json.dumps({"error": fault})
 
     def write_voice(self, voice: str, check: _ConfigCheck) -> Written:

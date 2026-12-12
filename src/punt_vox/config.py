@@ -290,7 +290,7 @@ class ConfigStore:
         """Return the config directory."""
         return self._dir
 
-    def read(self) -> VoxConfig:
+    def read(self, *, strict: bool = False) -> VoxConfig:
         """Read all config fields in three layers, later over earlier.
 
         1. ``vox.md``: team policy (``DURABLE_KEYS``) and team defaults
@@ -315,9 +315,13 @@ class ConfigStore:
         When the repository is effectively enabled and neither file sets
         ``notify``, ``notify`` defaults to ``"y"`` without writing durable
         config.
+
+        By default a settings file that exists but cannot be read counts as
+        empty, so a hook never dies on it.  With *strict* it raises instead:
+        ``OSError``, or ``UnicodeDecodeError`` for a file that is not UTF-8.
         """
         local_keys = PERSONAL_KEYS if self._durable_only else _LOCAL_WRITE_KEYS
-        fields = self._merged(local_keys, strict=self._durable_only)
+        fields = self._merged(local_keys, strict=strict or self._durable_only)
 
         if (
             not self._durable_only

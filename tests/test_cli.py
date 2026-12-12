@@ -1335,6 +1335,28 @@ class TestVibeCommand:
         assert result.stderr == f"Error: {local} is not valid UTF-8\n"
         assert local.read_bytes() == b"\xff"
 
+    @pytest.mark.parametrize(
+        "argv", [["notify", "continuous"], ["speak", "y"], ["model"]]
+    )
+    def test_undecodable_vox_md_is_refused_by_name(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, argv: list[str]
+    ) -> None:
+        """A vox.md that is not UTF-8 is an error, never the default settings."""
+        monkeypatch.setattr("punt_vox.dirs.resolve_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr("punt_vox.dirs.find_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr("punt_vox.dirs.writable_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr(
+            "punt_vox.cli_enablement.writable_config_dir", resolver_at(tmp_path)
+        )
+        tracked = tmp_path / "vox.md"
+        tracked.write_bytes(b"---\nvoice: caf\xe9\n---\n")
+
+        result = CliRunner().invoke(app, argv)
+
+        assert result.exit_code == 1
+        assert f"Error: {tracked} is not valid UTF-8" in result.stderr
+        assert not (tmp_path / "vox.local.md").exists()
+
     def test_vibe_sets_mood(self, tmp_path: Path, monkeypatch: MagicMock) -> None:
         import punt_vox.config as cfg
 
