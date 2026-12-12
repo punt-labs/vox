@@ -1,3 +1,5 @@
 {
+  // Lint what git tracks: personal, gitignored files (CLAUDE.local.md) are not the repo's.
+  "gitignore": true,
   "ignores": [".beads/", ".claude/", ".entire/", ".punt-labs/", ".tmp/", ".venv/", "docs/oo-refactor/"]
 }
