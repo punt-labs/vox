@@ -110,3 +110,12 @@ async def test_a_tool_call_inside_one_turn_begins_an_utterance() -> None:
     await speaker.close()
     (sink,) = playback.sinks
     assert sink.starts == [True, True, False]
+
+
+async def test_play_reports_whether_the_chunk_was_accepted() -> None:
+    speaker = AgentSpeaker(cast("PlaybackQueue", FakePlayback()))
+    assert await speaker.play(Audio(b"a", 1))
+    await speaker.interrupt(1)
+    assert not await speaker.play(Audio(b"late", 1))
+    assert await speaker.play(Audio(b"next", 2))
+    await speaker.close()

@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.types_programs import Reason
-from punt_vox.voxd.programs import FrozenParts, Part, PartStatus
+from punt_vox.voxd.programs import Part, PartStatus
 
 
 class TestPart:
@@ -48,47 +47,3 @@ def test_part_status_values() -> None:
         "ready",
         "failed",
     }
-
-
-class TestFrozenParts:
-    def test_empty(self) -> None:
-        empty = FrozenParts.empty()
-        assert len(empty) == 0
-        assert empty.parts == frozenset()
-        assert list(empty) == []
-
-    def test_with_failure_is_immutable(self) -> None:
-        empty = FrozenParts.empty()
-        grown = empty.with_failure(Part("a", 1), Reason("bad"))
-        assert len(empty) == 0
-        assert len(grown) == 1
-        assert Part("a", 1) in grown
-
-    def test_reason_for(self) -> None:
-        fp = FrozenParts.empty().with_failure(Part("a", 1), Reason("bad"))
-        assert fp.reason_for(Part("a", 1)) == Reason("bad")
-        assert fp.reason_for(Part("z", 9)) is None
-
-    def test_parts_returns_keys(self) -> None:
-        fp = FrozenParts.empty().with_failure(Part("a", 1), Reason("bad"))
-        assert fp.parts == {Part("a", 1)}
-
-    def test_ordered_by_index(self) -> None:
-        fp = (
-            FrozenParts.empty()
-            .with_failure(Part("c", 3), Reason("r3"))
-            .with_failure(Part("a", 1), Reason("r1"))
-        )
-        assert [part.index for part, _ in fp.ordered()] == [1, 3]
-
-    def test_value_equality_and_hash(self) -> None:
-        a = FrozenParts.empty().with_failure(Part("a", 1), Reason("bad"))
-        b = FrozenParts.empty().with_failure(Part("a", 1), Reason("bad"))
-        assert a == b
-        assert hash(a) == hash(b)
-
-    def test_not_equal_to_foreign_type(self) -> None:
-        assert FrozenParts.empty() != {}
-
-    def test_repr_names_the_type(self) -> None:
-        assert repr(FrozenParts.empty()).startswith("FrozenParts(")

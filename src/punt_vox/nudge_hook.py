@@ -28,10 +28,12 @@ class NudgeHook:
 
     __slots__ = ("_config_dir", "_nudge")
 
-    _config_dir: Path
+    # ``None``: the checkout's config dir could not be prepared, so the counter is
+    # never written (persist reports failure) but the hook still runs.
+    _config_dir: Path | None
     _nudge: VibeNudge
 
-    def __new__(cls, config_dir: Path, nudge: VibeNudge | None = None) -> Self:
+    def __new__(cls, config_dir: Path | None, nudge: VibeNudge | None = None) -> Self:
         """Create a nudge hook."""
         self = super().__new__(cls)
         self._config_dir = config_dir
@@ -83,6 +85,8 @@ class NudgeHook:
 
     def persist(self, next_turns: int) -> bool:
         """Persist the cadence counter; return ``False`` (and warn) on write failure."""
+        if self._config_dir is None:
+            return False
         try:
             ConfigStore(self._config_dir).write_field(
                 "vibe_nudge_turns", str(next_turns)

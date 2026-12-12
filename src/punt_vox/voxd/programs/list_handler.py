@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.voxd.programs.album_list_reader import AlbumListReader
-
 if TYPE_CHECKING:
     from starlette.websockets import WebSocket
 
+    from punt_vox.voxd.programs.album_list_reader import AlbumListReader
     from punt_vox.voxd.programs.service import ProgramService
 
 __all__ = ["ListHandler"]
@@ -22,10 +21,10 @@ class ListHandler:
     _reader: AlbumListReader
     _service: ProgramService
 
-    def __new__(cls, service: ProgramService) -> Self:
-        """Create a list handler."""
+    def __new__(cls, service: ProgramService, reader: AlbumListReader) -> Self:
+        """Create a list handler that lists albums through the shared ``reader``."""
         self = super().__new__(cls)
-        self._reader = AlbumListReader()
+        self._reader = reader
         self._service = service
         return self
 

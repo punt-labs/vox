@@ -51,8 +51,10 @@ class VoiceCommand:
 
     @classmethod
     def _set(cls, ctx: Ctx, name: str, target: str | None) -> CommandResult:
+        # Read outside the guard: an unreadable settings file is not a voice
+        # refusal, and the CLI boundary names the file.
+        cfg = ctx.store.read()
         try:
-            cfg = ctx.store.read()
             active = cls._require_provider(target, cfg.provider)
             voice_target = VoiceTarget(active, cfg.model)
             if (
@@ -65,6 +67,10 @@ class VoiceCommand:
                 voice_target.require_current_model(fields)
 
             ctx.store.write_field("voice", name, check=check)
+        except UnicodeDecodeError:
+            # A settings file that is not UTF-8 is refused by name upstream; the
+            # codec's own text quotes bytes, not the file.
+            raise
         except (OSError, ValueError) as exc:
             return cls._error(str(exc))
         return CommandResult(text=f"{name}'s here.", json_data={"voice": name})

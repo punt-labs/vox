@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from punt_vox.host_link import HostLink
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 
 def test_a_regular_file_is_its_own_write_target(tmp_path: Path) -> None:
@@ -235,3 +240,108 @@ def test_a_dangling_link_ending_in_dot_dot_is_refused(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="refusing"):
         HostLink(host).write_target()
+
+
+def _case_insensitive(directory: Path) -> bool:
+    """Return whether *directory* sits on a disk that ignores case."""
+    (directory / "Probe").mkdir()
+    return (directory / "pROBE").exists()
+
+
+@pytest.fixture
+def unreadable(tmp_path: Path) -> Iterator[Path]:
+    """Yield a directory the user can search and write but not read (mode 0o300)."""
+    directory = tmp_path / "sub"
+    directory.mkdir()
+    directory.chmod(0o300)
+    try:
+        yield directory
+    finally:
+        directory.chmod(0o700)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads every directory")
+@pytest.mark.parametrize("target", ["AGENTS.md", "docs/AGENTS.md"])
+def test_a_dangling_link_in_a_directory_the_user_cannot_read_is_followed(
+    unreadable: Path, target: str
+) -> None:
+    host = unreadable / "CLAUDE.md"
+    host.symlink_to(target)
+
+    assert HostLink(host).write_target() == unreadable.resolve() / target
+
+
+def test_a_link_to_the_repo_spelled_in_another_case_is_contained(
+    tmp_path: Path,
+) -> None:
+    if not _case_insensitive(tmp_path):
+        pytest.skip("this disk keeps case, so REPO is another directory than repo")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "AGENTS.md").write_text("x\n", encoding="utf-8")
+    host = repo / "CLAUDE.md"
+    host.symlink_to(tmp_path / "REPO" / "AGENTS.md")
+
+    assert HostLink(host).write_target().samefile(repo / "AGENTS.md")
+
+
+@pytest.mark.skipif(not Path("/proc/self/cwd").exists(), reason="needs /proc")
+def test_a_link_resolving_to_another_spelling_of_the_repo_is_contained(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What a case-folding disk does, made runnable here.
+
+    Resolving the link yields the repo under a name that is not its path, as
+    ``REPO`` would be on such a disk; ``/proc/self/cwd`` is that other name.
+    """
+    repo = tmp_path / "repo"
+    (repo / "docs").mkdir(parents=True)
+    (repo / "docs" / "AGENTS.md").write_text("x\n", encoding="utf-8")
+    host = repo / "CLAUDE.md"
+    host.symlink_to("docs/AGENTS.md")
+    monkeypatch.chdir(repo)
+    alias = Path("/proc/self/cwd") / "docs" / "AGENTS.md"
+    real_resolve = Path.resolve
+
+    def resolve(self: Path, strict: bool = False) -> Path:
+        return alias if self == host else real_resolve(self, strict=strict)
+
+    monkeypatch.setattr(Path, "resolve", resolve)
+
+    assert HostLink(host).write_target() == alias
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads every directory")
+@pytest.mark.parametrize("target", ["AGENTS.md", "docs/AGENTS.md"])
+def test_a_dangling_link_in_an_unreadable_directory_needs_no_read_to_follow(
+    unreadable: Path, monkeypatch: pytest.MonkeyPatch, target: str
+) -> None:
+    """Where the system has no ``O_PATH``, a directory opens only if it is readable.
+
+    Reading the link's text must not open its directory at all: ``readlink``
+    needs only the right to search it. ``raising=False`` lets the test run
+    whether or not the class still has a flag to override.
+    """
+    monkeypatch.setattr(HostLink, "_SEARCH_ONLY", os.O_RDONLY, raising=False)
+    host = unreadable / "CLAUDE.md"
+    host.symlink_to(target)
+
+    assert HostLink(host).write_target() == unreadable.resolve() / target
+
+
+def test_a_rule_that_owns_nothing_climbs_no_ancestor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nothing owned means nothing to match, so no directory is opened for it."""
+    from punt_vox.pinned_directory import PinnedDirectory
+
+    def climbed(*_args: object, **_kwargs: object) -> None:
+        pytest.fail("the ancestors were climbed for a rule that owns nothing")
+
+    monkeypatch.setattr(PinnedDirectory, "claimed_by", climbed)
+    host = tmp_path / "CLAUDE.md"
+
+    with HostLink(host).held(create=True) as (directory, name):
+        directory.replace_text(name, "x\n", new_file_mode=0o644)
+
+    assert host.read_text(encoding="utf-8") == "x\n"

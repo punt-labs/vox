@@ -18,8 +18,9 @@ from punt_vox.voxd.music_player.album_names import AlbumNames
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
 from punt_vox.voxd.programs.catalog import Album
-from punt_vox.voxd.programs.manifest import AlbumManifest, ManifestDraft, PartEntry
+from punt_vox.voxd.programs.manifest import AlbumManifest, ManifestDraft
 from punt_vox.voxd.programs.part import PartStatus
+from punt_vox.voxd.programs.part_entry import PartEntry
 from punt_vox.voxd.programs.store import PartStore, ProgramStore
 
 _FINGERPRINT = PromptFingerprint.from_prompts("base", ())

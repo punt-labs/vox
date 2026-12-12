@@ -27,10 +27,11 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Self, final
+from typing import TYPE_CHECKING, Protocol, Self, final
 
 from punt_vox.config import ConfigStore
 from punt_vox.config_text import ConfigEncodingError
+from punt_vox.config_unreadable_error import ConfigUnreadableError
 from punt_vox.seed_notices import SeedNotices
 from punt_vox.types_errors import ConfigValueError
 
@@ -38,13 +39,19 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from punt_vox.server import SessionConfig
-
     type _ConfigCheck = Callable[[dict[str, str]], None]
 
 __all__ = ["ConfigWriter", "Written"]
 
 logger = logging.getLogger(__name__)
+
+
+class _RefreshableSession(Protocol):
+    """A session that can re-read its settings from disk."""
+
+    def refresh_from_config(self, *, strict: bool = False) -> str | None:
+        """Re-read the config files; a strict read raises for an unreadable one."""
+        ...
 
 
 @final
@@ -73,17 +80,25 @@ class ConfigWriter:
     """Refresh a session or persist a field; return an error envelope on I/O faults."""
 
     __slots__ = ("_config_dir_finder",)
-    _config_dir_finder: Callable[[], Path | None]
+    _config_dir_finder: Callable[[], Path]
 
-    def __new__(cls, config_dir_finder: Callable[[], Path | None]) -> Self:
+    def __new__(cls, config_dir_finder: Callable[[], Path]) -> Self:
         """Create a config writer."""
         self = super().__new__(cls)
         self._config_dir_finder = config_dir_finder
         return self
 
-    def refresh(self, session: SessionConfig) -> str | None:
-        """Refresh *session* from disk; return an error envelope, or None on success."""
-        fault = self._fault(session.refresh_from_config)
+    def refresh(self, session: _RefreshableSession) -> str | None:
+        """Refresh *session* from disk; return an error envelope, or None on success.
+
+        The read is strict: a tool acts on what it reads, so a settings file
+        that cannot be read is an error naming it, never the defaults.
+        """
+
+        def read_strictly() -> None:
+            session.refresh_from_config(strict=True)
+
+        fault = self._fault(read_strictly)
         return None if fault is None else json.dumps({"error": fault})
 
     def write_voice(self, voice: str, check: _ConfigCheck) -> Written:
@@ -110,19 +125,20 @@ class ConfigWriter:
         """Run *action* and return why it failed, or None when it did not.
 
         A value the caller sent that cannot be stored is a refusal, logged as
-        one line.  Everything else is a fault and keeps its traceback: a
-        filesystem error, a config file that cannot be decoded (named here,
-        since the codec's own message omits it), or any other ``ValueError``
-        raised beneath the action.
+        one line, and so is a settings file that cannot be read: the user's own
+        file is at fault, so the reply names it and the log has no traceback.
+        Everything else is a fault and keeps its traceback: a filesystem error
+        or any other ``ValueError`` raised beneath the action.
         """
         try:
             action()
         except ConfigValueError as exc:
             logger.warning("Config change refused: %s", exc)
             return str(exc)
-        except ConfigEncodingError as exc:
-            logger.exception("Config file %s is not valid UTF-8", exc.path)
-            return f"{exc.path} is not valid UTF-8: {exc}"
+        except (ConfigEncodingError, ConfigUnreadableError) as exc:
+            # The user's own file is at fault, not the code: no traceback.
+            logger.warning("Settings file unreadable: %s", exc.summary)
+            return exc.summary
         except (OSError, ValueError) as exc:
             logger.exception("Config I/O failed")
             return str(exc)

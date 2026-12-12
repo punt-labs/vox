@@ -31,6 +31,30 @@ class ConfigValues:
     COERCED: ClassVar[dict[str, str]] = {"notify": "n", "speak": "y"}
     _warned: ClassVar[set[tuple[Path, str, int]]] = set()
 
+    # Keys whose values name something inside one provider.
+    PROVIDER_SCOPED_KEYS: ClassVar[tuple[str, ...]] = ("model", "voice")
+
+    @staticmethod
+    def overlay(merged: dict[str, str], layer: dict[str, str]) -> None:
+        """Apply *layer* over *merged*, dropping a model and voice it outgrows.
+
+        A layer that switches ``provider`` makes the ``model`` and ``voice``
+        resolved by lower layers belong to another provider, so they do not
+        carry over; the layer's own values still apply.
+        """
+        if ConfigValues._switches_provider(merged, layer):
+            for key in ConfigValues.PROVIDER_SCOPED_KEYS:
+                merged.pop(key, None)
+        merged.update(layer)
+
+    @staticmethod
+    def _switches_provider(merged: dict[str, str], layer: dict[str, str]) -> bool:
+        """Return whether both name a provider and the names differ."""
+        # Each side defaults to the other's name, so a missing one never differs.
+        return layer.get("provider", merged.get("provider")) != merged.get(
+            "provider", layer.get("provider")
+        )
+
     @staticmethod
     def accepts(key: str, value: str) -> bool:
         """Return whether *value* is valid for *key*."""

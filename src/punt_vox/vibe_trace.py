@@ -2,7 +2,7 @@
 
 The vibe subsystem spans separate processes -- the ``mic`` MCP server and the
 short-lived ``UserPromptSubmit`` hook -- that each need to prove a link fired
-(nudge -> vibe set -> music re-pool). Claude Code discards MCP-server and hook
+(nudge -> vibe set -> music on). Claude Code discards MCP-server and hook
 stderr, so a stderr trace is unreachable at runtime. This sink writes each trace
 as one line to ``<state>/logs/vibe-trace.log`` -- a path both processes resolve
 identically and a human can ``grep``.

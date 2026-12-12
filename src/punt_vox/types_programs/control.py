@@ -23,11 +23,12 @@ type CatalogRead = Callable[[], Iterable[ProgramSummary]]
 @final
 @dataclass(frozen=True, slots=True)
 class StartRequest:
-    """The authoring input for turning a Program on (the ``music on`` command).
+    """The authoring input for making an album (the ``music on`` command).
 
-    All fields optional: ``style`` persists, ``vibe`` is the session mood tag,
-    ``name`` binds a curated album, ``prompts`` carries the agent base + per-slot
-    variations (``None`` => a minimal literal fallback -- absence is the contract).
+    ``style`` and ``vibe`` tag the album, ``name`` binds a curated album, and
+    ``prompts`` carries the agent's base + per-track variations. ``prompts`` is
+    ``None`` when the caller supplied none; the daemon refuses that request,
+    since vox writes no music prompt.
     """
 
     style: str | None = None
@@ -145,11 +146,18 @@ class CommandOutcome:
 
     Queued commands receive a bare acknowledgement at enqueue, before the
     single writer applies them. A synchronous no-op reports
-    ``applied=False`` and a reason in the command reply.
+    ``applied=False`` and a reason in the command reply. ``music on`` also
+    carries the track indices its creation started.
     """
 
     applied: bool
     message: str
+    # None: not a creation command; () is a creation that started nothing.
+    started: tuple[int, ...] | None = None
+    # The album a creation made or resumed, as ``play`` addresses it; None for
+    # any other command.
+    album: str | None = None
+    album_id: str | None = None
 
     @classmethod
     def ok(cls, message: str) -> Self:
@@ -165,6 +173,16 @@ class CommandOutcome:
         """Return the daemon's reason, or ``applied_default`` when it is silent."""
         return self.message or applied_default
 
+    def to_dict(self) -> dict[str, object]:
+        """Return the wire form; ``started`` only for a creation command."""
+        record: dict[str, object] = {"applied": self.applied, "message": self.message}
+        if self.started is not None:
+            record["started"] = list(self.started)
+        if self.album is not None and self.album_id is not None:
+            record["album"] = self.album
+            record["album_id"] = self.album_id
+        return record
+
 
 @final
 @dataclass(frozen=True, slots=True)
@@ -178,9 +196,38 @@ class ProgramSummary:
     ready: int  # playable Parts
     total: int = 0  # all Parts incl. failed; defaults to ready when unspecified
     name: str | None = None  # the curated handle, or None for a tag-addressed album
+    failed: int = 0  # Parts whose creation failed; they are never made again
+    last_failure: str | None = None  # the reason of the highest-index failure
+    # Tracks made or failed whose manifest write failed: one line each.
+    unrecorded: tuple[str, ...] = ()
+    error: str | None = None  # why the album's manifest could not be read
+    making: bool = False  # whether a creation is making the album's tracks now
+    unmade: int = 0  # tracks an outage left unmade; music on retries
+    last_unmade: str | None = None  # the latest known reason for the above
 
     def display_line(self) -> str:
         """Return a human-readable one-line summary of the album."""
         parts = max(self.total, self.ready)  # total counts ready+failed, or 0 unset
         handle = self.name or f"{self.style}--{self.vibe}"
-        return f"{handle} [{self.id}] — {self.ready}/{parts} part(s) [{self.format}]"
+        if self.error is not None:
+            return f"{handle} [{self.id}] — unreadable: {self.error} [{self.format}]"
+        counts = f"{self.ready}/{parts} part(s){self._shortfalls()}"
+        return f"{handle} [{self.id}] — {counts} [{self.format}]"
+
+    def _shortfalls(self) -> str:
+        """Return what the album lacks -- being made, failed, unmade -- or nothing."""
+        return self._making() + self._failures() + self._unmade()
+
+    def _making(self) -> str:
+        return ", being made" if self.making else ""
+
+    def _failures(self) -> str:
+        if not self.failed:
+            return ""
+        return f", {self.failed} failed (last: {self.last_failure or '-'})"
+
+    def _unmade(self) -> str:
+        if not self.unmade:
+            return ""
+        why = f" ({self.last_unmade})" if self.last_unmade else ""
+        return f", {self.unmade} not made{why}; run music on to retry"

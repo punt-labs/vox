@@ -6,6 +6,7 @@ import errno
 import fcntl
 import os
 import stat
+import threading
 from pathlib import Path
 
 import pytest
@@ -213,3 +214,26 @@ def test_held_with_dir_fd_locks_relative_to_the_descriptor(tmp_path: Path) -> No
         assert not original.exists()
     finally:
         os.close(dir_fd)
+
+
+def test_a_named_pipe_at_the_lock_path_is_refused_and_does_not_hang(
+    tmp_path: Path,
+) -> None:
+    """A FIFO opened for writing would block until a reader came."""
+    lock = SiblingLock(tmp_path / "CLAUDE.md")
+    os.mkfifo(lock.path)
+    outcome: list[BaseException] = []
+
+    def take() -> None:
+        try:
+            with lock.held():
+                pass
+        except (OSError, ValueError) as exc:
+            outcome.append(exc)
+
+    thread = threading.Thread(target=take, daemon=True)
+    thread.start()
+    thread.join(timeout=5)
+
+    assert not thread.is_alive(), "taking the lock blocked on the named pipe"
+    assert len(outcome) == 1

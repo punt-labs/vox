@@ -25,6 +25,7 @@ import pwd
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.new_file_mode import NewFileMode
 from punt_vox.permission_rules import VOX_RULES
 from punt_vox.pinned_directory import PinnedDirectory
 from punt_vox.settings_document import SettingsDocument
@@ -154,7 +155,11 @@ class SettingsRegistration:
                     document.set_rules(tier, updated)
                     changed = True
             if changed:
-                directory.replace_text(self._path.name, document.dumps())
+                directory.replace_text(
+                    self._path.name,
+                    document.dumps(),
+                    new_file_mode=NewFileMode.for_path(self._path),
+                )
             return changed
 
     def _refuse_home_repo(self) -> None:

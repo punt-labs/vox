@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import logging
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.voxd.programs.selection import Selection
-from punt_vox.voxd.programs.store_errors import AlbumNotFoundError
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -14,11 +12,8 @@ if TYPE_CHECKING:
 
     from punt_vox.voxd.programs.album_tags import PromptFingerprint, TagQuery
     from punt_vox.voxd.programs.catalog import Album
-    from punt_vox.voxd.programs.part import Part
 
 __all__ = ["AlbumTagMatches"]
-
-logger = logging.getLogger(__name__)
 
 
 @final
@@ -52,19 +47,8 @@ class AlbumTagMatches:
         return None
 
     def select(self) -> Selection:
-        """Collect live ready parts newest-first, excluding missing albums."""
-        return Selection.from_albums(
-            (album.locator, self._radio_parts(album)) for album in self._albums
-        )
-
-    @staticmethod
-    def _radio_parts(album: Album) -> tuple[Part, ...]:
-        """Read ready parts, treating a missing album as an empty contributor."""
-        try:
-            return album.ready_parts()
-        except AlbumNotFoundError as exc:
-            logger.warning("skipping missing album %s: %s", album.id.value, exc)
-            return ()
+        """Return a live selection over the matches, newest first."""
+        return Selection.live(self._albums)
 
     @staticmethod
     def _recency(album: Album) -> tuple[datetime, str]:

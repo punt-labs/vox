@@ -8,13 +8,10 @@ reference behind ``playlist:2`` lives in ``identifiers`` as
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
 from enum import StrEnum
 from typing import Self
 
-from punt_vox.types_programs.identifiers import Reason
-
-__all__ = ["FrozenParts", "Part", "PartStatus"]
+__all__ = ["Part", "PartStatus"]
 
 
 class PartStatus(StrEnum):
@@ -84,65 +81,3 @@ class Part:
 
     def __repr__(self) -> str:
         return f"Part(identity={self._identity!r}, index={self._index})"
-
-
-class FrozenParts:
-    """An immutable ``Part`` |-> ``Reason`` map -- a Program's permanently-failed Parts.
-
-    Realises the Z ``failedParts`` finite partial function as a value object
-    (PY-OO-4), not a raw ``dict``: immutable, hashable, and grown only through
-    ``with_failure`` returning a fresh instance.
-    """
-
-    __slots__ = ("_by_part",)
-    _by_part: dict[Part, Reason]
-
-    def __new__(cls, mapping: Mapping[Part, Reason] | None = None) -> Self:
-        """Create a frozen parts."""
-        self = super().__new__(cls)
-        self._by_part = {} if mapping is None else dict(mapping)
-        return self
-
-    @classmethod
-    def empty(cls) -> Self:
-        r"""Return the empty failed-Part map (the Z ``\emptyset``)."""
-        return cls()
-
-    def with_failure(self, part: Part, reason: Reason) -> FrozenParts:
-        """Return a successor recording ``part`` as permanently failed."""
-        updated = dict(self._by_part)
-        updated[part] = reason
-        return FrozenParts(updated)
-
-    @property
-    def parts(self) -> frozenset[Part]:
-        """Return the failed Parts (the Z ``dom failedParts``)."""
-        return frozenset(self._by_part)
-
-    def reason_for(self, part: Part) -> Reason | None:
-        """Return the retained reason for ``part``, or ``None`` if it did not fail."""
-        return self._by_part.get(part)
-
-    def ordered(self) -> tuple[tuple[Part, Reason], ...]:
-        """Return the failures as ``(part, reason)`` pairs sorted by Part index."""
-        return tuple(sorted(self._by_part.items(), key=lambda item: item[0].index))
-
-    def __contains__(self, part: object) -> bool:
-        return part in self._by_part
-
-    def __len__(self) -> int:
-        return len(self._by_part)
-
-    def __iter__(self) -> Iterator[Part]:
-        return iter(self._by_part)
-
-    def __eq__(self, other: object) -> bool:
-        if not isinstance(other, FrozenParts):
-            return NotImplemented
-        return self._by_part == other._by_part
-
-    def __hash__(self) -> int:
-        return hash((FrozenParts, frozenset(self._by_part.items())))
-
-    def __repr__(self) -> str:
-        return f"FrozenParts({self._by_part!r})"

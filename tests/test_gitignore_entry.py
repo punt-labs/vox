@@ -101,10 +101,10 @@ def test_for_exclude_adds_the_rules_to_that_file_under_its_sibling_lock(
     exclude = tmp_path / ".git" / "info" / "exclude"
     exclude.parent.mkdir(parents=True)
     exclude.write_text("*.log\n")
-    assert VoxGitignore.for_exclude(exclude).ensure() is True
+    assert VoxGitignore.for_exclude(exclude, tmp_path).ensure() is True
     assert exclude.read_text().splitlines() == ["*.log", *_RULES]
     assert (exclude.parent / ".exclude.punt-import.lock").is_file()
-    assert VoxGitignore.for_exclude(exclude).ensure() is False
+    assert VoxGitignore.for_exclude(exclude, tmp_path).ensure() is False
     assert not _host(tmp_path).exists()
 
 
@@ -138,3 +138,20 @@ def test_ensure_keeps_a_read_only_hosts_mode(tmp_path: Path) -> None:
     assert VoxGitignore(tmp_path).ensure() is True
     assert _host(tmp_path).stat().st_mode & 0o777 == 0o444
     assert _ENTRY in _host(tmp_path).read_text().splitlines()
+
+
+def test_withdrawing_after_the_git_directory_became_a_link_says_it_is_one(
+    tmp_path: Path,
+) -> None:
+    """The refusal names ``.git`` and says it is a symlink, not just a bad path."""
+    repo = tmp_path / "repo"
+    (repo / ".git" / "info").mkdir(parents=True)
+    outside = tmp_path / "outside"
+    (outside / "info").mkdir(parents=True)
+    writer = VoxGitignore.for_exclude(repo / ".git" / "info" / "exclude", repo)
+    assert writer.ensure() is True
+    (repo / ".git").rename(repo / ".git.moved")
+    (repo / ".git").symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(ValueError, match=r"\.git is a symlink; refusing to follow it"):
+        writer.withdraw()

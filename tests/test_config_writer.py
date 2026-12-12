@@ -121,7 +121,8 @@ def test_a_config_file_that_is_not_utf8_is_named(
     assert written.error is not None
     assert str(tmp_path / "vox.local.md") in written.error
     (record,) = caplog.records
-    assert record.levelno == logging.ERROR
+    assert record.levelno == logging.WARNING
+    assert record.exc_info is None
     assert "refused" not in record.getMessage()
 
 
@@ -130,14 +131,14 @@ def test_a_refresh_fault_is_not_logged_as_a_refused_change(
 ) -> None:
     session = SessionConfig()
 
-    def malformed(_session: SessionConfig) -> None:
+    def malformed(_session: SessionConfig, *, strict: bool = False) -> None:
         raise ValueError("vox.md frontmatter is malformed")
 
     with (
         patch.object(SessionConfig, "refresh_from_config", malformed),
         caplog.at_level(logging.DEBUG, logger="punt_vox.config_writer"),
     ):
-        envelope = ConfigWriter(lambda: None).refresh(session)
+        envelope = ConfigWriter(lambda: Path()).refresh(session)
     assert envelope is not None
     assert json.loads(envelope) == {"error": "vox.md frontmatter is malformed"}
     (record,) = caplog.records

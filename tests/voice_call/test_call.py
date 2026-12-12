@@ -1041,6 +1041,9 @@ async def test_correction_rewrites_the_interrupted_reply(tmp_path: Path) -> None
         await socket.send(
             json.dumps({"type": "agent_response", "agent_response_event": again})
         )
+        await socket.send(  # The person talked over the reply: the speaker flushes.
+            json.dumps({"type": "interruption", "interruption_event": {"event_id": 5}})
+        )
         await socket.send(
             json.dumps(
                 {

@@ -13,11 +13,8 @@ from punt_vox.types_programs.wire import JsonObject
 from punt_vox.voxd.programs import Part, PartStatus
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
-from punt_vox.voxd.programs.manifest import (
-    AlbumManifest,
-    ManifestDraft,
-    PartEntry,
-)
+from punt_vox.voxd.programs.manifest import AlbumManifest, ManifestDraft
+from punt_vox.voxd.programs.part_entry import PartEntry
 
 _CREATED = datetime(2026, 7, 8, 2, 14, 7, tzinfo=UTC)
 _FINGERPRINT = PromptFingerprint("9f2a7c31")
@@ -63,6 +60,26 @@ class TestPartEntry:
     def test_from_wire_round_trip(self) -> None:
         for entry in (_READY, _FAILED):
             assert PartEntry.from_wire(_obj(entry.to_dict())) == entry
+
+    def test_prompt_is_stored_with_the_part(self) -> None:
+        entry = PartEntry(
+            index=3,
+            file="003.mp3",
+            status=PartStatus.READY,
+            duration_ms=1000,
+            prompt="slow modal jazz, brushed drums",
+        )
+        assert entry.to_dict()["prompt"] == "slow modal jazz, brushed drums"
+
+    def test_prompt_round_trips_through_the_wire(self) -> None:
+        entry = PartEntry(
+            index=3,
+            file="003.mp3",
+            status=PartStatus.FAILED,
+            reason="refused",
+            prompt="upbeat surf rock",
+        )
+        assert PartEntry.from_wire(_obj(entry.to_dict())).prompt == "upbeat surf rock"
 
 
 class TestAlbumManifest:

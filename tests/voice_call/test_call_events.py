@@ -5,10 +5,11 @@ import contextlib
 import io
 import json
 import logging
+from array import array
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, cast
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import ANY, AsyncMock, MagicMock
 
 import pytest
 
@@ -22,6 +23,7 @@ from punt_vox.voxd.voice_agent.events import (
     AgentToolResponse,
     Audio,
     ClientToolCall,
+    Interruption,
     Metadata,
     Ping,
     UserTranscript,
@@ -47,6 +49,8 @@ if TYPE_CHECKING:
 
 
 class _Silent:
+    is_microphone = True
+
     def open(self) -> None:
         pass
 
@@ -57,6 +61,10 @@ class _Silent:
 
     def close(self) -> None:
         pass
+
+
+class _Scripted(_Silent):
+    is_microphone = False
 
 
 class _DeadMicSource:
@@ -75,7 +83,7 @@ class _DeadMicSource:
 
 
 def _dead_mic() -> MicInput:
-    mic = MicInput(cast("MicAudioSource", _DeadMicSource()))
+    mic = MicInput(cast("MicAudioSource", _DeadMicSource()), "headset")
     mic.open()
     return mic
 
@@ -555,6 +563,8 @@ async def test_a_stop_after_the_agents_end_call_is_still_the_agents_hang_up() ->
 class _OneChunk:
     """Caller audio of one chunk, enough for the pump to send once."""
 
+    is_microphone = True
+
     def open(self) -> None:
         pass
 
@@ -995,3 +1005,223 @@ async def test_the_handoff_of_a_call_that_has_not_ended_cannot_be_sealed() -> No
     call = _call(_Peer([]))
     with pytest.raises(ValueError, match="the call has not ended"):
         call.seal_handoff()
+
+
+_QUESTION = "Which worker would you like me to start on that?"
+
+
+class _EchoPeer(_Peer):
+    """A peer that records what it is sent as text, or has already closed."""
+
+    def __init__(self, events: list[object], *, closed: bool = False) -> None:
+        super().__init__(events)
+        self.texts: list[str] = []
+        self.audio: list[bytes] = []
+        self.sent_at_notice = -1
+        self._closed = closed
+
+    async def send_text(self, text: str) -> None:
+        if self._closed:
+            raise EOFError
+        self.texts.append(text)
+        self.sent_at_notice = len(self.audio)
+
+    async def send_audio(self, pcm: bytes) -> None:
+        self.audio.append(pcm)
+
+
+async def test_audio_of_a_cut_reply_is_not_the_agent_speaking() -> None:
+    """The mute deadline moves only for audio the speaker accepted.
+
+    The reply was cut by a barge-in; its late audio is dropped, so a loop found
+    afterwards must not leave the caller muted over audio that never plays.
+    """
+    peer = _EchoPeer(
+        [
+            AgentResponse(_QUESTION, 7, "r7"),
+            Audio(bytes(640), 7),
+            Interruption(7),
+            *[UserTranscript(_QUESTION, None)] * 3,
+            Audio(bytes(32_000), 7),
+        ]
+    )
+    call = _call(peer)
+    await call.run(_dial)
+    assert len(peer.texts) == 1
+    assert not call._heard.is_muted()
+
+
+async def test_a_flush_ends_the_agent_speaking() -> None:
+    """A barge-in flushes the queued audio, so the agent is silent from then on."""
+    peer = _EchoPeer(
+        [
+            AgentResponse(_QUESTION, 7, "r7"),
+            Audio(bytes(32_000), 7),
+            Interruption(7),
+            *[UserTranscript(_QUESTION, None)] * 3,
+        ]
+    )
+    call = _call(peer)
+    await call.run(_dial)
+    assert len(peer.texts) == 1
+    assert not call._heard.is_muted()
+
+
+async def test_a_refused_echo_notice_keeps_the_agents_hangup() -> None:
+    """The agent's end_call is already queued behind the echoes; it still counts."""
+    peer = _EchoPeer(
+        [
+            AgentResponse(_QUESTION, 1, "r1"),
+            Audio(bytes(640), 1),
+            *[UserTranscript(_QUESTION, None)] * 3,
+            _END_CALL,
+        ],
+        closed=True,
+    )
+    call = _call(peer)
+    await call.run(_dial)
+    status = call.status()
+    assert status["state"] == "ended"
+    assert status["ended_by"] == "agent"
+
+
+async def test_a_scripted_call_has_no_echo_matching_and_no_muting() -> None:
+    """A script's audio never carries the agent's voice, so no turn is dropped."""
+    peer = _EchoPeer(
+        [
+            AgentResponse(_QUESTION, 1, "r1"),
+            Audio(bytes(32_000), 1),
+            *[UserTranscript(_QUESTION, None)] * 3,
+        ]
+    )
+    call = _call(peer, audio=_Scripted())
+    await call.run(_dial)
+    turns = cast("list[dict[str, str]]", call.status()["transcript"])
+    users = [turn for turn in turns if turn["role"] == "user"]
+    assert len(users) == 3
+    assert peer.texts == []
+    assert not call._heard.is_muted()
+
+
+async def test_a_dropped_echo_is_traced_by_counts_and_score_never_words() -> None:
+    peer = _EchoPeer(
+        [
+            AgentResponse(_QUESTION, 1, "r1"),
+            Audio(bytes(640), 1),
+            UserTranscript("Which worker would you-", 2),
+        ]
+    )
+    trace = MagicMock(spec=EventTrace)
+    call = _call(peer, trace=trace)
+    await call.run(_dial)
+    trace.record.assert_any_call(
+        "note",
+        "echo_transcript",
+        {"heard_words": 4, "said_words": 10, "score": 1.0, "age_s": ANY},
+    )
+
+
+class _OpenMic:
+    """Caller audio from a microphone that never stops."""
+
+    is_microphone = True
+
+    def open(self) -> None:
+        pass
+
+    async def chunks(self) -> AsyncIterator[bytes]:
+        while True:
+            await asyncio.sleep(0)
+            yield bytes(640)
+
+    def close(self) -> None:
+        pass
+
+
+async def test_the_caller_is_not_forwarded_once_the_loop_is_found() -> None:
+    """After the third echo, no microphone audio reaches the agent while it speaks."""
+    peer = _EchoPeer(
+        [
+            AgentResponse(_QUESTION, 1, "r1"),
+            Audio(bytes(32_000), 1),
+            *[UserTranscript(_QUESTION, None)] * 3,
+            *[UserTranscript(_QUESTION, None)] * 3,
+        ]
+    )
+    call = _call(peer, audio=_OpenMic())
+    await call.run(_dial)
+    assert len(peer.texts) == 1
+    assert peer.sent_at_notice > 0  # the microphone was forwarded before the loop
+    assert len(peer.audio) == peer.sent_at_notice
+
+
+def _noted(trace: MagicMock, note: str) -> list[object]:
+    """Return the data of each trace note named *note*."""
+    return [c.args[2] for c in trace.record.call_args_list if c.args[1] == note]
+
+
+async def test_a_found_echo_loop_is_traced() -> None:
+    peer = _EchoPeer(
+        [
+            AgentResponse(_QUESTION, 1, "r1"),
+            Audio(bytes(640), 1),
+            *[UserTranscript(_QUESTION, None)] * 3,
+        ]
+    )
+    trace = MagicMock(spec=EventTrace)
+    await _call(peer, trace=trace).run(_dial)
+    assert _noted(trace, "echo_loop_found") == [{"echoes": 3}]
+
+
+async def test_an_absorbed_interruption_is_traced_with_its_reason() -> None:
+    peer = _EchoPeer(
+        [
+            AgentResponse(_QUESTION, 1, "r1"),
+            Audio(bytes(640), 1),
+            UserTranscript("Which worker would you-", 2),
+            Interruption(1),
+        ]
+    )
+    trace = MagicMock(spec=EventTrace)
+    await _call(peer, trace=trace).run(_dial)
+    assert _noted(trace, "interruption_absorbed") == [{"reason": "paired"}]
+
+
+async def test_muted_caller_audio_is_counted_in_the_trace_never_heard() -> None:
+    peer = _EchoPeer(
+        [
+            AgentResponse(_QUESTION, 1, "r1"),
+            Audio(bytes(32_000), 1),
+            *[UserTranscript(_QUESTION, None)] * 3,
+            *[UserTranscript(_QUESTION, None)] * 3,
+        ]
+    )
+    trace = MagicMock(spec=EventTrace)
+    await _call(peer, audio=_OpenMic(), trace=trace).run(_dial)
+    counts = cast("list[dict[str, int]]", _noted(trace, "caller_audio_muted"))
+    assert counts
+    assert all(note["chunks"] > 0 for note in counts)
+
+
+class _LoudMic(_OpenMic):
+    """Caller audio from a microphone whose owner never stops talking."""
+
+    async def chunks(self) -> AsyncIterator[bytes]:
+        while True:
+            await asyncio.sleep(0)
+            yield array("h", [8000] * 320).tobytes()
+
+
+async def test_a_caller_who_talks_over_the_loop_mute_is_forwarded() -> None:
+    """A real request during the mute must reach the agent, not wait on a transcript."""
+    peer = _EchoPeer(
+        [
+            AgentResponse(_QUESTION, 1, "r1"),
+            Audio(bytes(32_000), 1),
+            *[UserTranscript(_QUESTION, None)] * 3,
+            *[Audio(bytes(640), 1)] * 5,  # the agent talks on; no transcript yet
+        ]
+    )
+    call = _call(peer, audio=_LoudMic())
+    await call.run(_dial)
+    assert len(peer.audio) > peer.sent_at_notice
