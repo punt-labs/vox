@@ -513,6 +513,22 @@ def test_seeding_keeps_prose_and_existing_keys_when_it_merges(
     assert 'notify: "n"' in text
 
 
+def test_seeding_drops_a_main_model_the_copys_provider_outgrows(
+    trees: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    main, work = trees
+    _write(main, "vox.local.md", _fields(provider="elevenlabs", model="eleven_v3"))
+    inner = work / "packages" / "inner"
+    (inner / ".git").mkdir(parents=True)
+    _write(work, "vox.local.md", _fields(provider="polly", notify="n"))
+    monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+    own = writable_config_dir(inner)
+    assert own is not None
+    text = (own / "vox.local.md").read_text()
+    assert 'provider: "polly"' in text
+    assert "model" not in text
+
+
 def test_a_config_below_the_repository_root_inherits_too(
     trees: tuple[Path, Path],
 ) -> None:
@@ -674,7 +690,7 @@ def test_an_enabled_repo_with_no_settings_files_still_reads_its_config_in_hooks(
     def no_config(_cwd: Path | None = None) -> None:
         return None
 
-    monkeypatch.setattr(hooks, "find_config_dir", no_config)
+    monkeypatch.setattr("punt_vox.config.find_config_dir", no_config)
     resolved = hooks._resolve_continuous_config()  # pyright: ignore[reportPrivateUsage]
     assert resolved is not None
     assert resolved[1] == repo / ".punt-labs" / "vox"
