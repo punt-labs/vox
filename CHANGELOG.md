@@ -10,9 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - The locked `filelock`, a transitive dependency, moves from 4.2.12 to 4.5.2.
-  This closes 30 Dependabot advisories (5 medium, 25 low) about soft-lock
-  recovery, read-write lock overlap and Windows oplock stalls; 4.3.0 is the
-  first patched release. vox does not import `filelock` itself. (PL-2137)
+  This closes 30 Dependabot advisories (5 medium, 25 low): two holders admitted
+  to one lock, files overwritten, deleted or re-permissioned through planted
+  paths, and lock waits that overrun their timeout on Windows. 4.3.0 is the
+  first patched release. vox does not import `filelock` itself; it reaches the
+  `roundtrip` test group through faster-whisper and huggingface-hub. (PL-2137)
 
 ### Removed
 
