@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, final, override
 
-from fastmcp.exceptions import NotFoundError, ToolError, ValidationError
+from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware import Middleware
 from fastmcp.tools import ToolResult
 
@@ -30,12 +30,6 @@ class UndeclaredArgumentError(ToolError):
     """A call named an argument its tool does not declare."""
 
 
-# What is raised when a call is declined rather than when a tool breaks: the
-# gate's own argument check, fastmcp's argument validation and an unknown tool.
-# A tool's own failure reaches the gate as a plain ToolError chained from it.
-_REFUSALS = (UndeclaredArgumentError, ValidationError, NotFoundError)
-
-
 @final
 class MicCallGate(Middleware):
     """Name, check and observe each ``mic`` tool call before the tool runs.
@@ -43,9 +37,13 @@ class MicCallGate(Middleware):
     The middleware chain is the one path every invocation takes, so this is where
     the long-lived server picks up a ``vox log`` change (re-applying the level means
     a change takes hold within a call or two, so DEBUG records ship and
-    ``mic:status`` is honest), where each call and its outcome are named in vox.log,
-    and where a call in a repository with vox turned off is answered without
-    running the tool.
+    ``mic:status`` is honest), where each call is named in vox.log, and where a
+    call in a repository with vox turned off is answered without running the tool.
+
+    Each failure is logged once, so the gate logs only the two refusals nothing
+    else records: an undeclared argument and an unknown tool. fastmcp logs a
+    failing tool with its traceback and an argument its model rejects, and the mcp
+    request runner logs, with its traceback, any exception that escapes the gate.
     """
 
     __slots__ = ()
@@ -56,41 +54,29 @@ class MicCallGate(Middleware):
         context: MiddlewareContext[CallToolRequestParams],
         call_next: CallNext[CallToolRequestParams, ToolResult],
     ) -> ToolResult:
-        """Re-apply the log level, name the tool, check its arguments, then run it.
-
-        A refused call (an undeclared argument, an argument of the wrong type, an
-        unknown tool) is logged as a warning and a failed tool with its traceback;
-        either way the exception goes back to the server unchanged.
-        """
+        """Re-apply the log level, name the tool, admit the call, then run it."""
         name = context.message.name
         with usage.span("mcp", name):
             reapply_client_log_level()
             logger.info("mic:%s", name)
-            try:
-                result = await self._answer(context, call_next)
-            except _REFUSALS as exc:
-                logger.warning("mic:%s refused: %s", name, exc)
-                raise
-            except Exception:
-                logger.exception("mic:%s failed", name)
-                raise
+            reply = await self._admit(context)
+            result = (
+                await call_next(context)
+                if reply is None
+                else ToolResult(content=reply, structured_content={"result": reply})
+            )
             usage.mcp_result(result.content)
             return result
 
-    async def _answer(
-        self,
-        context: MiddlewareContext[CallToolRequestParams],
-        call_next: CallNext[CallToolRequestParams, ToolResult],
-    ) -> ToolResult:
-        """Check the arguments, then run the tool or give the dormant reply."""
+    async def _admit(
+        self, context: MiddlewareContext[CallToolRequestParams]
+    ) -> str | None:  # None admits the call: run the tool
+        """Check the arguments; answer the dormant reply, or None to run the tool."""
         name = context.message.name
         await self._reject_unknown_arguments(
             context.fastmcp_context, name, context.message.arguments or {}
         )
-        reply = EnablementTool.dormant_reply(name)
-        if reply is not None:
-            return ToolResult(content=reply, structured_content={"result": reply})
-        return await call_next(context)
+        return EnablementTool.dormant_reply(name)
 
     @staticmethod
     async def _reject_unknown_arguments(
@@ -104,15 +90,18 @@ class MicCallGate(Middleware):
         The tool's argument model silently drops undeclared keys, so a caller
         sending an unsupported parameter (``voice=`` on ``mic:speak``) would see a
         success while the intended write never landed. Naming the offending key
-        turns that silent drop into a diagnostic failure.
+        turns that silent drop into a diagnostic failure. An unknown tool is left
+        for the server to refuse, but logged here: fastmcp refuses it silently.
         """
         if fastmcp_context is None:
             return
         tool = await fastmcp_context.fastmcp.get_tool(name)
         if tool is None:
+            logger.warning("mic:%s refused: unknown tool", name)
             return
         declared = set(tool.parameters.get("properties", {}))
         extras = sorted(set(arguments) - declared)
         if extras:
             msg = f"unexpected argument(s) for mic:{name}: {', '.join(extras)}"
+            logger.warning("mic:%s refused: %s", name, msg)
             raise UndeclaredArgumentError(msg)
