@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+from logging.handlers import BufferingHandler
 from typing import TYPE_CHECKING, NoReturn
 
 import pytest
@@ -173,3 +174,55 @@ async def test_a_failing_gate_step_leaves_one_traceback(
     contents = vox_log.read_text()
     assert contents.count("Traceback (most recent call last)") == 1, contents
     assert "OSError: enablement state unreadable" in contents
+
+
+@pytest.fixture
+def gate_log(vox_log: Path) -> Iterator[BufferingHandler]:
+    """Keep the gate's records as logged, with vox.log configured as in the server."""
+    kept = BufferingHandler(capacity=1000)
+    gate_logger = logging.getLogger("punt_vox.server_call_gate")
+    gate_logger.addHandler(kept)
+    yield kept
+    gate_logger.removeHandler(kept)
+
+
+def _messages(kept: BufferingHandler) -> list[str]:
+    return [record.getMessage() for record in kept.buffer]
+
+
+async def test_an_undeclared_argument_refusal_names_the_error_and_keys(
+    gate_log: BufferingHandler,
+) -> None:
+    await _call("speak", {"mode": "y", "bad\nkey": 1})
+    assert _messages(gate_log)[-1] == (
+        "mic:speak refused: UndeclaredArgumentError ('bad\\nkey',)"
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments"),
+    [("speak", {"mode": "y", "bad\nkey": 1}), ("no\npe", {})],
+    ids=["undeclared-argument", "unknown-tool"],
+)
+async def test_a_refusal_keeps_caller_line_breaks_escaped(
+    gate_log: BufferingHandler, name: str, arguments: dict[str, object]
+) -> None:
+    await _call(name, arguments)
+    assert not any("\n" in message for message in _messages(gate_log)), _messages(
+        gate_log
+    )
+
+
+async def test_an_unknown_tool_refusal_names_the_tool_by_repr(
+    gate_log: BufferingHandler,
+) -> None:
+    await _call("no\npe", {})
+    assert _messages(gate_log) == ["mic call refused: unknown tool 'no\\npe'"]
+
+
+async def test_a_key_with_a_line_break_is_one_vox_log_line(vox_log: Path) -> None:
+    await _call("speak", {"mode": "y", "bad\nkey": 1})
+    refused = [
+        line for line in vox_log.read_text().splitlines() if "mic:speak refused" in line
+    ]
+    assert len(refused) == 1, vox_log.read_text()

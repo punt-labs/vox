@@ -58,7 +58,6 @@ class MicCallGate(Middleware):
         name = context.message.name
         with usage.span("mcp", name):
             reapply_client_log_level()
-            logger.info("mic:%s", name)
             reply = await self._admit(context)
             result = (
                 await call_next(context)
@@ -73,35 +72,43 @@ class MicCallGate(Middleware):
     ) -> str | None:  # None admits the call: run the tool
         """Check the arguments; answer the dormant reply, or None to run the tool."""
         name = context.message.name
-        await self._reject_unknown_arguments(
+        await self._check_call(
             context.fastmcp_context, name, context.message.arguments or {}
         )
         return EnablementTool.dormant_reply(name)
 
     @staticmethod
-    async def _reject_unknown_arguments(
+    async def _check_call(
         # None only outside a request; a tool call always carries its context.
         fastmcp_context: Context | None,
         name: str,
         arguments: Mapping[str, object],
     ) -> None:
-        """Raise ``UndeclaredArgumentError`` for a key the tool did not declare.
+        """Name the call in vox.log, or refuse a key the tool did not declare.
 
         The tool's argument model silently drops undeclared keys, so a caller
         sending an unsupported parameter (``voice=`` on ``mic:speak``) would see a
         success while the intended write never landed. Naming the offending key
         turns that silent drop into a diagnostic failure. An unknown tool is left
         for the server to refuse, but logged here: fastmcp refuses it silently.
+
+        A name or key that is not one of the server's own is the caller's text, so
+        it is logged by repr: a line break in it stays escaped in the record.
         """
         if fastmcp_context is None:
             return
         tool = await fastmcp_context.fastmcp.get_tool(name)
         if tool is None:
-            logger.warning("mic:%s refused: unknown tool", name)
+            logger.warning("mic call refused: unknown tool %r", name)
             return
-        declared = set(tool.parameters.get("properties", {}))
-        extras = sorted(set(arguments) - declared)
+        logger.info("mic:%s", name)
+        extras = sorted(set(arguments) - set(tool.parameters.get("properties", {})))
         if extras:
+            logger.warning(
+                "mic:%s refused: %s %r",
+                name,
+                UndeclaredArgumentError.__name__,
+                tuple(extras),
+            )
             msg = f"unexpected argument(s) for mic:{name}: {', '.join(extras)}"
-            logger.warning("mic:%s refused: %s", name, msg)
             raise UndeclaredArgumentError(msg)
