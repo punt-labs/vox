@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
-from punt_vox.voxd.programs import Program, ProgramState
+from unittest.mock import create_autospec
+
 from punt_vox.voxd.programs.control_queue import ControlQueue
-from punt_vox.voxd.programs.lifecycle_signal import TurnOn
+from punt_vox.voxd.programs.idle_playback import IdlePlayback
 from punt_vox.voxd.programs.playback_signal import Rotate, StepBack, StepForward
-from punt_vox.voxd.programs.rotate_policy import RotatePolicy
+from punt_vox.voxd.programs.select_signal import SwitchSelection
 
 
 async def test_only_pending_starts_admit_steps_while_off() -> None:
-    idle = Program(ProgramState.initial(), RotatePolicy())
+    idle = IdlePlayback()
     queue = ControlQueue()
     rotate = Rotate()
-    first, second = TurnOn(), TurnOn()
+    first = create_autospec(SwitchSelection, instance=True)
+    second = create_autospec(SwitchSelection, instance=True)
     step = StepForward()
     assert queue.post(idle, rotate)
     assert not queue.post(idle, step)

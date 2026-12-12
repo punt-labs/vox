@@ -17,7 +17,8 @@ from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint, TagQuery
 from punt_vox.voxd.programs.catalog import Album, Catalog
 from punt_vox.voxd.programs.change_signal import ChangeSignal
-from punt_vox.voxd.programs.manifest import AlbumManifest, PartEntry
+from punt_vox.voxd.programs.manifest import AlbumManifest
+from punt_vox.voxd.programs.part_entry import PartEntry
 
 from .conftest import InMemoryProgramStore
 

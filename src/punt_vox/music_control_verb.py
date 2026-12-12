@@ -44,10 +44,10 @@ class ControlVerb:
         reason goes in both channels or neither.
         """
         line = outcome.display(self.phrase)
-        return {"music": self.name, "applied": outcome.applied, "message": line}, line
+        return {"music": self.name, **outcome.to_dict(), "message": line}, line
 
 
-ON = ControlVerb("on", "Generating music.")
+ON = ControlVerb("on", "Making tracks; play once `vox music list` shows a track.")
 STOP = ControlVerb("stop", "Music stopped.")
 PLAY = ControlVerb("play", "Playing selection.")
 STEP = ControlVerb("next", "Advancing to another part.")

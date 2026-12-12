@@ -53,7 +53,7 @@ def test_failed_lookup_clears_the_style_warns_and_logs(
     reply = json.loads(_verb(program, pref).play(_play(album_id="a1")))
 
     assert reply["applied"] is True
-    assert reply["warning"] == "genre lookup failed; re-pool hint suppressed"
+    assert reply["warning"] == "genre lookup failed; vibe hint suppressed"
     assert pref.style is None
     assert "catalog down" in caplog.text
 

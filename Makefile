@@ -224,16 +224,16 @@ clean-tex: ## Remove LaTeX intermediate files
 # a one-off run by hand (make zspec-test) and never part of make check, CI or a
 # hook. tests/test_model_check_on_demand.py holds that line.
 PROBCLI ?= $(HOME)/Applications/ProB/probcli
-ZSPEC = docs/vox-notify.tex
+ZSPEC = docs/z-spec/vox-notify.tex
 
 zspec: ## Type-check and compile Z spec
 	fuzz -t $(ZSPEC)
-	cd docs && pdflatex -interaction=nonstopmode vox-notify.tex > vox-notify.log 2>&1
-	cd docs && pdflatex -interaction=nonstopmode vox-notify.tex >> vox-notify.log 2>&1
-	@if [ -f docs/vox-notify.pdf ]; then \
-		echo "  docs/vox-notify.pdf"; \
+	cd docs/z-spec && pdflatex -interaction=nonstopmode vox-notify.tex > vox-notify.log 2>&1
+	cd docs/z-spec && pdflatex -interaction=nonstopmode vox-notify.tex >> vox-notify.log 2>&1
+	@if [ -f docs/z-spec/vox-notify.pdf ]; then \
+		echo "  docs/z-spec/vox-notify.pdf"; \
 	else \
-		echo "Error: docs/vox-notify.pdf was not produced; see docs/vox-notify.log for details." >&2; \
+		echo "Error: docs/z-spec/vox-notify.pdf was not produced; see docs/z-spec/vox-notify.log for details." >&2; \
 		exit 1; \
 	fi
 

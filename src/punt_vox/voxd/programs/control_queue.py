@@ -5,8 +5,6 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.types_programs.mode import Mode
-from punt_vox.voxd.programs.program import Program
 from punt_vox.voxd.programs.step_admission import StepAdmission
 
 if TYPE_CHECKING:
@@ -33,8 +31,8 @@ class ControlQueue:
 
     @staticmethod
     def is_off(source: PlaybackSource) -> bool:
-        """Return whether the current source is an off Program."""
-        return isinstance(source, Program) and source.mode is Mode.OFF
+        """Return whether the current source is the idle one."""
+        return source.is_off
 
     def post(self, source: PlaybackSource, signal: ControlSignal) -> bool:
         """Admit steps if the last queued start or stop projects an active source.

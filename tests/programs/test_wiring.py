@@ -6,6 +6,7 @@ import asyncio
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
+from punt_vox.voxd.daemon_settings import DaemonSettings
 from punt_vox.voxd.programs.album_list_reader import AlbumListReader
 from punt_vox.voxd.programs.service import ProgramService
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
@@ -22,7 +23,7 @@ if TYPE_CHECKING:
 
 def _subsystem(root: Path) -> ProgramSubsystem:
     """Build a subsystem with a fake producer (Fix #5e: producer is injectable)."""
-    return ProgramSubsystem(root, QuietProducer(), root / "mpv.sock")
+    return ProgramSubsystem(root, QuietProducer(), root / "mpv.sock", DaemonSettings)
 
 
 _EXPECTED_HANDLERS = frozenset(

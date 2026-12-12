@@ -5,8 +5,8 @@ description: >
   This skill should be used to write the prompts for vox background music:
   when the user runs "/music on", asks to "play some music", "start music",
   "put on klezmer", "play flamenco", "change the music style", or names a
-  genre to play, and whenever a vibe change returns a music_hint and the pool
-  must be re-authored for the new mood. It turns a style and a mood into the
+  genre to play, and whenever a vibe change returns a music_hint and an album
+  must be authored for the new mood. It turns a style and a mood into the
   base_prompt and the 12 variations the music tool needs, plus the album
   title when the user named one.
 ---
@@ -17,7 +17,7 @@ description: >
 
 vox does not know what a genre sounds like. ElevenLabs generates each track
 from text you write: one `base_prompt` shared by every track, plus 12
-`variations`, one per pool slot. voxd generates track `i` from
+`variations`, one per track of the album. voxd makes track `i` from
 `base_prompt` + `variations[i]`. Those 13 strings decide whether the user
 hears twelve distinct pieces of their genre or twelve copies of the same
 mellow bed.
@@ -69,7 +69,7 @@ Before asking anything, collect what the request and the session already say.
    to resume the saved album of that name, even a full album written from
    different prompts, so an invented title replays stale music.
 
-### The vibe re-pool path asks nothing
+### A vibe change asks nothing
 
 When this skill runs because a `vibe` reply returned a `music_hint`, the style
 and the mood are both known. Do not ask the user anything. Go straight to
@@ -157,18 +157,30 @@ music(subcommand="on", style="<style>",
 ```
 
 Pass `style` as the user named it (or as the `music_hint` reply named it), so
-the daemon keys the pool by the same name next time. Add
-`title="<the user's title>"` only when the user named one, on a fresh
-`/music on` and on a re-pool alike.
+the daemon keys the album by the same name next time. Add
+`title="<the user's title>"` only when the user named one for this album. On
+a vibe change leave `title` out: the previous album's title would resume that
+album, and the new mood would never start.
 
 For a single track instead of a pool (`/music new`), write one finished prompt
 by the same rules, base and one variation joined into one string, and call
 `music(subcommand="new", base_prompt="<that prompt>")`, adding `title` only
 when the user named one.
 
-`on` is a control action: the audio panel is the whole response. Write no
-text after it unless the tool returns an `{"error": ...}` reply, which you
-report.
+`on` starts a creation and plays nothing, so the user hears nothing yet. Read
+its reply: `started` lists the tracks being made, and an empty `started` comes
+with "no tracks to make" and the reason, which you report, as you report an
+`{"error": ...}` reply. The reply also names the album: `album` is its handle
+(auto-suffixed when the title was taken) and `album_id` is the id to play.
+Otherwise tell the user the album is being made, then check the `list`
+subcommand for that `album_id` until it shows a finished track and call
+`play <album_id>`. Stop checking when the row's `making` is false. If tracks
+are `not made` (an outage, a rejected key or an empty plan), report the reason
+and say `music on` again retries them. Retry with the exact same prompts, and
+pass as `title` the `album` handle the first reply returned (it can differ from
+the requested title when that was taken): only that handle resumes the album.
+A changed variation mints a new album and pays again.
+Failed tracks are never made again.
 
 `new` is not a control action. It starts no playback; it writes one track
 into a fresh catalog album and returns `{"album_id": ...}`; report the

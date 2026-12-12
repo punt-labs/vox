@@ -5,9 +5,8 @@
 %
 % The daemon delivers a stored file of arbitrary total size in bounded
 % per-frame memory: fetch_begin, then ordered `chunk' frames, then fetch_end
-% (or an error terminal). This model is deliberately kept out of
-% audio-programs.tex: it touches no Program, Radio, or Catalog field. It is
-% transport, on the order of the record-store containment model
+% (or an error terminal). This model touches no music catalog or playback
+% state. It is transport, on the order of the record-store containment model
 % (vox-dvri-record-store.tex), and pins the four integrity properties a
 % mid-stream fault must not violate: ordered contiguous chunks, a reassembled
 % total equal to the declared byte count, a containment check taken once before
@@ -81,7 +80,7 @@ A \texttt{REF} is a client-supplied reference to a store member: a recording id,
 or a music part name resolved inside its album directory. The model treats it as
 opaque; the containment rule of \texttt{vox-dvri-record-store.tex} decides which
 references are safe, abstracted here as a set. A \texttt{REASON} is an opaque
-non-empty diagnostic string, as in the audio-programs model.
+non-empty diagnostic string.
 
 \begin{zed}
   [REF, REASON]

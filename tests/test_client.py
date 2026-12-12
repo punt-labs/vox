@@ -29,6 +29,7 @@ from punt_vox.client_errors import (
 from punt_vox.client_sync import VoxClientSync
 from punt_vox.client_transport import VoxdTransport
 from punt_vox.paths import run_dir
+from punt_vox.types_programs.control import CommandOutcome
 from punt_vox.types_programs.prompts import PromptSet
 from punt_vox.types_programs.status import ProgramStatus
 from punt_vox.types_synthesis import SynthesisSpec
@@ -1637,6 +1638,9 @@ class TestVoxClientProgram:
                         "format": "music",
                         "ready": 5,
                         "total": 12,
+                        "failed": 2,
+                        "last_failure": "bad_prompt",
+                        "unrecorded": ["track 4 was made but not recorded: x"],
                     }
                 ],
             }
@@ -1649,6 +1653,8 @@ class TestVoxClientProgram:
         assert catalog[0].ready == 5
         assert catalog[0].total == 12
         assert catalog[0].name == "mix"
+        assert (catalog[0].failed, catalog[0].last_failure) == (2, "bad_prompt")
+        assert catalog[0].unrecorded == ("track 4 was made but not recorded: x",)
 
     @pytest.mark.asyncio
     async def test_malformed_status_raises_protocol_error(self) -> None:
@@ -2207,6 +2213,25 @@ class TestVoxClientSyncFrameDispatch:
         assert frame["name"] == "deep-work"
         assert frame["base_prompt"] == "lofi base"
         assert frame["variations"] == ["v1", "v2"]
+
+    def test_program_on_reads_the_started_indices(self) -> None:
+        outcome, _ = self._run(
+            lambda s: s.program_on(),
+            [{"type": "program_on", "applied": True, "message": "", "started": [1, 2]}],
+        )
+        assert isinstance(outcome, CommandOutcome)
+        assert outcome.started == (1, 2)
+
+    def test_program_on_reads_a_start_that_made_nothing(self) -> None:
+        reply: dict[str, object] = {
+            "type": "program_on",
+            "applied": False,
+            "message": "no tracks to make: mix has 12 finished and 0 failed tracks",
+            "started": [],
+        }
+        outcome, _ = self._run(lambda s: s.program_on(), [reply])
+        assert isinstance(outcome, CommandOutcome)
+        assert (outcome.applied, outcome.started) == (False, ())
 
     def test_program_on_omits_absent_kwargs_from_the_wire(self) -> None:
         # program_on with no args must send only ``type`` and ``id``.

@@ -1,16 +1,15 @@
 """The single-writer control channel -- the one place the active source is mutated.
 
 ``ControlChannel`` is a single-consumer command queue. Every mutation of the
-active playback source -- user commands, automatic advances, source switches, and
-fill outcomes -- is posted as a :class:`ControlSignal` and drained one at a time
-by exactly one consumer task that applies it to the current source. This realises
-the O2 concurrency contract: the Z state machine is sequential, so two clients
-firing ``next`` and ``vibe`` at once (or a fill completing mid-command) can never
-interleave or apply against a stale base. A command whose precondition no longer
-holds -- a lost race, e.g. a fill outcome that arrives just after a switch to a
-replay Selection -- raises a :class:`GuardViolationError`; the consumer logs it at
-INFO and moves on rather than dying, so one losing racer cannot take down the
-sole writer.
+active playback source -- user commands, automatic advances, and source
+switches -- is posted as a :class:`ControlSignal` and drained one at a time by
+exactly one consumer task that applies it to the current source, so two clients
+firing ``next`` and ``stop`` at once can never interleave or apply against a
+stale base. A command whose precondition no longer holds -- a lost race --
+raises a :class:`GuardViolationError`; the consumer logs it at INFO and moves on
+rather than dying, so one losing racer cannot take down the sole writer.
+Creation never posts here: a finished track reaches playback only through the
+catalog, read at the next pick.
 
 A *non-guard* failure is a different animal: a plain ``ValueError`` from a
 corrupt successor state, or any other unexpected exception, means a bug -- not a
@@ -28,14 +27,12 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.voxd.programs.control_queue import ControlQueue
 from punt_vox.voxd.programs.guard import GuardViolationError
-from punt_vox.voxd.programs.mode_transition_log import ModeTransitionLog
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.voxd.programs.change_signal import ChangeSignal
     from punt_vox.voxd.programs.control_signal import ControlSignal
-    from punt_vox.voxd.programs.fill_reconciler import FillReconciler
     from punt_vox.voxd.programs.playback_source import PlaybackSource
 
 __all__ = ["ControlChannel"]
@@ -47,28 +44,21 @@ logger = logging.getLogger(__name__)
 class ControlChannel:
     """Serialize every source mutation through one consumer (single-writer).
 
-    The consumer is also the orchestration point: after each applied command it
-    hands the active source to its :class:`FillReconciler`, which starts or
-    cancels the background fill to match ``source.wants_generation`` -- so the fill
-    lifecycle rides the single writer and never races the source's state.
+    Playback only: no command here starts, stops or waits for creation.
     """
 
     __slots__ = (
         "_changed",
         "_changes",
         "_interrupt",
-        "_mode_log",
         "_queue",
-        "_reconciler",
         "_source",
     )
     _source: PlaybackSource
     _queue: ControlQueue
     _changed: asyncio.Event
     _interrupt: asyncio.Event
-    _reconciler: FillReconciler | None
     _changes: ChangeSignal | None
-    _mode_log: ModeTransitionLog
 
     def __new__(cls, source: PlaybackSource) -> Self:
         """Create a control channel."""
@@ -77,14 +67,8 @@ class ControlChannel:
         self._queue = ControlQueue()
         self._changed = asyncio.Event()
         self._interrupt = asyncio.Event()
-        self._reconciler = None
         self._changes = None
-        self._mode_log = ModeTransitionLog(source)
         return self
-
-    def attach_reconciler(self, reconciler: FillReconciler) -> None:
-        """Wire the fill reconciler the consumer runs after each applied command."""
-        self._reconciler = reconciler
 
     def attach_change_signal(self, changes: ChangeSignal) -> None:
         """Wire the change signal the consumer fires after each applied command."""
@@ -98,9 +82,9 @@ class ControlChannel:
     def apply_transport(self, action: Callable[[], None]) -> bool:
         """Apply and publish an in-place transport action on an active source.
 
-        Return False for an off Program without running the action or emitting
-        a change. For an active Program or replay Selection, run the action,
-        emit a change, and return True. This changes suspension, not the
+        Return False for the idle source without running the action or emitting
+        a change. For a playing source, run the action, emit a change, and
+        return True. This changes suspension, not the
         source cursor, so no control signal is enqueued.
         """
         if self._queue.is_off(self._source):
@@ -110,12 +94,12 @@ class ControlChannel:
         return True
 
     def retarget(self, source: PlaybackSource) -> None:
-        """Swap which source the sole writer animates (a switch to program/replay).
+        """Swap which source the sole writer animates (a switch, or idle on stop).
 
         Called only from inside an applied command (a switch on the consumer
         thread), so the swap is serialised with every other mutation -- the loop
-        and the fill re-read :attr:`source` after the writer wakes them and see
-        the new source, never one half-swapped.
+        re-reads :attr:`source` after the writer wakes it and sees the new
+        source, never one half-swapped.
         """
         self._source = source
 
@@ -142,29 +126,24 @@ class ControlChannel:
                 logger.exception("control writer: unexpected error applying a command")
 
     async def apply_next(self) -> None:
-        """Apply exactly one queued command, serializing all mutation.
-
-        The one choke point for observing Program mode transitions: every mutation
-        -- user command, automatic advance, or fill outcome -- funnels through
-        here, so reading the mode before and after and logging only on change
-        captures every transition uniformly, at INFO, without scattering loggers.
-        """
+        """Apply exactly one queued command, serializing all mutation."""
         signal = await self._queue.get()
         applied = False
         try:
             applied = self._apply_one(signal)
         finally:
             self._queue.task_done()
-            try:
-                self._reconcile_fill()
-            finally:
-                # The wake is unconditional: even a raising reconcile must not
-                # leave the playback loop blocked on ``changed``.
-                self._mark_applied(signal, applied=applied)
-                # The re-push rides the same finally so a raising apply still
-                # re-projects the settled state; ``emit`` is fail-soft.
-                self._emit_change()
-        self._mode_log.note(self._source)
+            # A command that declares ``interrupts`` but took no effect -- a lost
+            # race or a step stalled at a boundary -- must NOT fire the interrupt:
+            # that would reload the current track from zero while the cursor
+            # stayed put, a restart that sounds like a stutter.
+            if applied and signal.interrupts:
+                self._interrupt.set()
+            # The wake is unconditional: even a raising apply must not leave the
+            # playback loop blocked on ``changed``. The re-push rides the same
+            # finally so a raising apply still re-projects the settled state.
+            self._changed.set()
+            self._emit_change()
 
     def _emit_change(self) -> None:
         """Fire the change signal so subscribers re-project the settled state."""
@@ -189,25 +168,6 @@ class ControlChannel:
                 signal,
             )
             return False
-
-    def _mark_applied(self, signal: ControlSignal, *, applied: bool) -> None:
-        """Wake the loop, interrupting only when a command that demands it took effect.
-
-        A command that declares ``interrupts`` but took no effect must NOT fire the
-        interrupt -- whether it was a lost race (a rejected guard) or a modelled
-        no-op (a transport step stalled at a pool boundary). Firing it would kill
-        and reload the current track from zero while the cursor stayed put, a
-        silent restart that sounds like a stutter. ``changed`` still fires
-        unconditionally so the loop never blocks on a settled command.
-        """
-        if applied and signal.interrupts:
-            self._interrupt.set()
-        self._changed.set()
-
-    def _reconcile_fill(self) -> None:
-        """Reconcile the background fill to the active source via the reconciler."""
-        if self._reconciler is not None:
-            self._reconciler.reconcile(self._source)
 
     async def join(self) -> None:
         """Block until every posted command has been applied."""

@@ -31,8 +31,9 @@ class SelectHandler(ProgramCommandHandler):
         The three shapes map to three service methods: an ``album_id`` positional
         replays one album (:meth:`_replay_positional`); a request with no album and
         no ``style``/``vibe``/``name`` selector is the bare ``play`` that repeats
-        the last-played album (:meth:`ProgramService.replay_last`, which raises when
-        none has played yet); any selector builds the tag-query radio. Tags are
+        the last-played album (:meth:`ProgramService.replay_album` with no id,
+        which raises when none has played yet); any selector builds the
+        tag-query radio. Tags are
         canonicalized as the on-path mints them, so a replay of " trance " matches
         an album minted as "trance".
         """
@@ -46,7 +47,7 @@ class SelectHandler(ProgramCommandHandler):
             name=self._opt_str(msg, "name"),
         )
         if query.is_empty:
-            self._service.replay_last()
+            self._service.replay_album(None)
         else:
             self._service.replay(query)
 
