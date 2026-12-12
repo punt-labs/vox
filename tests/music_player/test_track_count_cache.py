@@ -340,6 +340,54 @@ class TestSerializedRefreshTimeout:
 
         assert cache.get(added.id) == 9
 
+    async def test_a_queued_refresh_that_finds_the_read_stuck_is_deferred_not_submitted(
+        self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A refresh queued on the lock must not line up behind a stuck read.
+
+        The caller of the read that holds the lock times out and releases it,
+        while the thread stays busy.  The refresh waiting on the lock is then
+        next; submitting it would queue it behind the stuck read to run after
+        its own caller gave up.  It is remembered instead.
+        """
+        in_read = threading.Event()
+        release = threading.Event()
+        second_read = threading.Event()
+        reads: list[str] = []
+
+        def _first_read_blocks(
+            self: TrackCountCache, albums: tuple[Album, ...]
+        ) -> None:
+            reads.append(str(albums[0].id))
+            if len(reads) == 1:
+                in_read.set()
+                release.wait(timeout=5.0)
+            else:
+                second_read.set()
+
+        monkeypatch.setattr(TrackCountCache, "_refresh", _first_read_blocks)
+        first = album_of("aa11bb", name="One", tracks=0, on_disk=1)
+        second = album_of("cc22dd", name="Two", tracks=0, on_disk=1)
+        cache = TrackCountCache()
+        holder = asyncio.ensure_future(cache._locked_refresh((first,)))  # pyright: ignore[reportPrivateUsage]
+        await asyncio.to_thread(in_read.wait, 5.0)
+        queued = asyncio.ensure_future(cache._locked_refresh((second,)))  # pyright: ignore[reportPrivateUsage]
+        for _ in range(5):
+            await asyncio.sleep(0)  # let `queued` reach the lock
+        monkeypatch.setattr(track_count_cache_module, "_stuck_after", lambda: 0.0)
+
+        try:
+            holder.cancel()  # its caller timed out: the lock is released
+            await asyncio.gather(holder, return_exceptions=True)
+            for _ in range(5):
+                await asyncio.sleep(0)
+            assert queued.done()
+            assert reads == [str(first.id)]
+        finally:
+            release.set()
+        await asyncio.to_thread(second_read.wait, 5.0)
+        assert reads == [str(first.id), str(second.id)]
+
     async def test_only_the_newest_skipped_refresh_is_remembered(
         self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
     ) -> None:

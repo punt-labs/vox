@@ -237,8 +237,17 @@ class TrackCountCache:
             )
 
     async def _locked_refresh(self, albums: tuple[Album, ...]) -> None:
-        """Hold :attr:`_lock` across the dispatch, so overlapping callers queue."""
+        """Hold :attr:`_lock` across the dispatch, so overlapping callers queue.
+
+        The read that held the lock may have been abandoned by its caller's
+        timeout, which frees the lock but not the thread.  So the stuck check
+        is repeated here, once the lock is ours: submitting now would queue this
+        refresh behind that read to run after its own caller gave up.
+        """
         async with self._lock:
+            if (began := self.stuck_since) is not None:
+                self._deferred.defer(albums, time.monotonic() - began)
+                return
             await self._worker.run(partial(self._refresh, albums))
 
     def _resume_pending(self) -> None:
