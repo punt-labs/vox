@@ -805,11 +805,11 @@ server = [
 
 [[package]]
 name = "filelock"
-version = "4.2.12"
+version = "4.5.2"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/52/aa/8ccff8da9a27e089727fcffd3c5b61708383217e47eb1e1b8af37b1dd166/filelock-4.2.12.tar.gz", hash = "sha256:7e7da24d3ac39268b0f156e56870001de44886318f092f9d851e692f7114d6dd", size = 680837, upload-time = "2026-11-18T01:20:03.951Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4a/7e/52bf857e95fbad84c28d58fb33bcaa884dc64873c75a0e7604b301ad4bd7/filelock-4.5.2.tar.gz", hash = "sha256:746171db62cdb82528ce0e20ba18bbc50b221cd46b65b124c78acca04fdae391", size = 767287, upload-time = "2026-12-12T17:44:36.761Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8a/c9/eb6b6528c7edb958d4c24ac47a8b94113d9de36e4cfc6eecd599b1a4f349/filelock-4.2.12-py3-none-any.whl", hash = "sha256:21decfec02f116ed4c954433cdb31f28c3b346b784543177b6d7059da2702ee9", size = 222442, upload-time = "2026-11-18T01:20:02.439Z" },
+    { url = "https://files.pythonhosted.org/packages/3f/dd/9b153251469546d20f2d13a44f5d36d49408c579753fbd74355f486270ad/filelock-4.5.2-py3-none-any.whl", hash = "sha256:bd250d511fb69a67f480ede4ba2a92a88cfbf880157d4dd581bb116e5d79ff70", size = 249348, upload-time = "2026-12-12T17:44:35.16Z" },
 ]
 
 [[package]]
