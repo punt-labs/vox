@@ -117,8 +117,8 @@ class RepoConfig:
         self._writable().write_fields(updates, check=check)
 
     def _read_before_write(self) -> None:
-        """Read first: a strict reader refuses, so no write lands beside the file."""
-        self.read()
+        """Refuse first: a strict writer reads only what its write starts from."""
+        ConfigStore.refuse_unreadable(dirs.find_config_dir(), strict=self._strict)
 
     def _writable(self) -> ConfigStore:
         return self._store(dirs.writable_config_dir())

@@ -362,12 +362,12 @@ class ConfigStore:
         return store.read(strict=strict, problems=problems), problems.reason
 
     @classmethod
-    def refuse_unreadable(cls, config_dir: Path | None) -> None:
-        """Raise if the settings in *config_dir* cannot be read.
+    def refuse_unreadable(cls, config_dir: Path | None, *, strict: bool = True) -> None:
+        """Raise if the settings in *config_dir* cannot be read, when *strict*.
 
         ``None`` means there is no config to start from, so nothing to read.
         """
-        if config_dir is not None:
+        if strict and config_dir is not None:
             cls(config_dir).read(strict=True)
 
     def _is_repo_enabled(self) -> bool:

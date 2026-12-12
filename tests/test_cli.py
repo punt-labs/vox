@@ -1492,10 +1492,10 @@ class TestUnreadableSettingsFile:
         """Only an unreadable settings file is a one-line refusal."""
         self._config_in(tmp_path, monkeypatch)
 
-        def denied(_self: object) -> None:
+        def denied(*_args: object, **_kwargs: object) -> None:
             raise OSError(13, "Permission denied", "/run/voxd.sock")
 
-        monkeypatch.setattr("punt_vox.repo_config.RepoConfig.read", denied)
+        monkeypatch.setattr("punt_vox.config.ConfigStore.refuse_unreadable", denied)
 
         result = CliRunner().invoke(app, ["speak", "y"])
 

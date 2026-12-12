@@ -235,18 +235,27 @@ class EnablementCli:
         # Read first: a refused change must not seed the nested repo's config.
         RepoConfig().read_what_a_write_starts_from()
         store = ConfigStore(writable_config_dir())
-        first_init = store.read_field("notify", strict=True) is None
         updates: dict[str, str] = {"notify": value}
-        # Speech defaults on for a first "normal" only when no layer sets speak,
-        # so an inherited or tracked speak "n" is never overridden.
-        if value == "c" or (
-            first_init
-            and value == "y"
-            and store.read_field("speak", strict=True) is None
-        ):
+        if self._speech_follows(store, value):
             updates["speak"] = "y"
         store.write_fields(updates)
         self._formatter.emit(updates, f"Notify: {mode}.")
+
+    @staticmethod
+    def _speech_follows(store: ConfigStore, value: str) -> bool:
+        """Return whether this notify change also turns spoken notifications on.
+
+        Continuous always does.  A first "normal" does only when no layer sets
+        speak, so an inherited or tracked speak "n" is never overridden; only
+        that case reads the settings, and it reads them strictly.
+        """
+        if value == "c":
+            return True
+        return (
+            value == "y"
+            and store.read_field("notify", strict=True) is None
+            and store.read_field("speak", strict=True) is None
+        )
 
     def speak(
         self,
