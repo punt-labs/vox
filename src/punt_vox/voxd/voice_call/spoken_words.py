@@ -10,9 +10,11 @@ from punt_vox.voxd.voice_call.word_slip import WordSlip
 
 __all__ = ["SpokenWords", "Utterance"]
 
-_WORD: Final = re.compile(r"[\w']+")
-# Speech recognizers and models write a typographic apostrophe for "don't".
-_APOSTROPHES: Final = {0x2019: "'", 0x2018: "'", 0x02BC: "'"}
+# A sign before a number is part of its word: "-20" is not "20".
+_WORD: Final = re.compile(r"(?:(?<!\w)[-+](?=\d))?[\w']+")
+# Speech recognizers and models write a typographic apostrophe for "don't" and
+# a true minus for a negative number.
+_APOSTROPHES: Final = {0x2019: "'", 0x2018: "'", 0x02BC: "'", 0x2212: "-"}
 _MIN_PREFIX_WORDS: Final = 3  # Fewer words could be a real "yes, do that".
 _ALIGNED: Final = 0.75  # Share of heard words that must be the agent's, in place.
 _FUZZY_WORDS: Final = 8  # Phrases at least this long may have a wrong word.
@@ -98,7 +100,17 @@ class SpokenWords:
         heard = len(self._words)
         if not heard or heard > len(said) + slack:
             return False
-        return self._is_prefix_of(whole if whole and heard > len(said) else said)
+        target = self._compared_with(said, whole)
+        # A word past the reply as first written is the caller's own.
+        return heard <= len(target) and self._is_prefix_of(target)
+
+    def _compared_with(
+        self, said: SpokenWords, whole: SpokenWords | None
+    ) -> SpokenWords:
+        """Return *whole* for words past the cut text, else *said*."""
+        if whole and len(self._words) > len(said):
+            return whole
+        return said
 
     def _is_prefix_of(self, target: SpokenWords) -> bool:
         """Return whether these words are the start of *target*, or its near echo."""

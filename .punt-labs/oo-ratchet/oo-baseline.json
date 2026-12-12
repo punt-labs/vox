@@ -7794,7 +7794,7 @@
     "avg_params": 0.69,
     "max_complexity": 5.0,
     "avg_complexity": 1.85,
-    "module_size": 182.0,
+    "module_size": 183.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -8277,10 +8277,10 @@
   },
   "src/punt_vox/voxd/voice_call/spoken_words.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.94,
-    "max_complexity": 5.0,
-    "avg_complexity": 2.17,
-    "module_size": 93.0,
+    "avg_params": 1.0,
+    "max_complexity": 4.0,
+    "avg_complexity": 2.16,
+    "module_size": 100.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

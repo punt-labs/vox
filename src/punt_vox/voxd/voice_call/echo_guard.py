@@ -283,6 +283,7 @@ class EchoGuard:
     def lift_mute(self) -> None:
         """Hear the caller again: a person spoke, so the echoes were not a loop."""
         self._loop.reset()
+        self._pending_until = _NEVER  # the echo's awaited interruption is moot
 
     def _drop(self, heard: SpokenWords, index: int, now: float) -> None:
         """Count a dropped echo; its interruption is awaited unless it came first.

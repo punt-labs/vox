@@ -409,3 +409,11 @@ def test_a_correction_names_its_reply_by_id_before_any_newer_text() -> None:
     guard.note_agent_text(_QUESTION, None)  # the same words, newer, unplayed
     guard.note_correction("r1", _QUESTION, "")  # r1 was never played
     assert not guard.is_echo(_QUESTION)
+
+
+def test_lifting_the_mute_clears_the_interruption_the_echo_awaited() -> None:
+    guard, _ = _guard()
+    _say(guard, _QUESTION, "r1")
+    assert guard.is_echo(_QUESTION)  # drops the echo and awaits its interruption
+    guard.lift_mute()  # the caller spoke: the echoes were not a loop
+    assert not guard.absorbs_interruption()  # a real barge-in flushes

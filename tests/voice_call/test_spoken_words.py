@@ -117,3 +117,26 @@ def test_an_utterance_claims_the_interruption_it_was_given() -> None:
     said = Utterance(SpokenWords("a b c"), 10.0, None, 0.0)
     assert said.interrupted().is_interrupted
     assert not said.interrupted().claimed().is_interrupted
+
+
+def test_a_word_past_the_whole_reply_is_the_callers_not_an_echo() -> None:
+    cut = SpokenWords("Deploy to staging")
+    whole = SpokenWords("Deploy to staging now")
+    assert SpokenWords("Deploy to staging now").echoes(cut, 2, whole)
+    assert not SpokenWords("Deploy to staging now? Wait").echoes(cut, 2, whole)
+
+
+@pytest.mark.parametrize(
+    ("heard", "said"),
+    [
+        ("set it to -20 degrees", "set it to 20 degrees"),
+        ("set it to 20 degrees", "set it to -20 degrees"),
+        ("set it to +20 degrees", "set it to 20 degrees"),
+    ],
+)
+def test_a_changed_numeric_sign_is_not_an_echo(heard: str, said: str) -> None:
+    assert not SpokenWords(heard).echoes(SpokenWords(said))
+
+
+def test_a_hyphen_between_words_is_still_noise() -> None:
+    assert SpokenWords("a well-known fact") == SpokenWords("a well known fact")
