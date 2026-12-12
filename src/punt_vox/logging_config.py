@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import sys
 from contextlib import suppress
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 from punt_observe.logging import AtomicAppendLog, configure_logging
 
@@ -30,6 +30,29 @@ _SUPPRESSED = (
 # to stderr, which an MCP stdio client discards and a service manager keeps apart
 # from vox.log.
 _FASTMCP = "fastmcp"
+# The fastmcp logger whose DEBUG lines name each request's arguments.
+_FASTMCP_OPERATIONS = "fastmcp.server.mixins.mcp_operations"
+
+
+class _RequestArgumentsFilter(logging.Filter):
+    """Drop fastmcp's DEBUG record that writes a request's arguments verbatim.
+
+    ``Handler called: call_tool %s with %s`` carries every argument of every
+    call, such as the text a caller asks vox to speak, so it would put caller
+    text into vox.log at ``vox log debug``. fastmcp's other DEBUG records name
+    the request only and pass.
+    """
+
+    __slots__ = ()
+
+    @override
+    def filter(self, record: logging.LogRecord) -> bool:
+        """Return False for a handler record that carries the request's arguments."""
+        message = str(record.msg)
+        return not ("Handler called:" in message and message.endswith(" with %s"))
+
+
+_REQUEST_ARGUMENTS = _RequestArgumentsFilter()
 
 
 def _no_setup() -> None:
@@ -98,7 +121,9 @@ def _adopt_fastmcp_logger() -> None:
     removes. Both entry points import it before configuring (the MCP server at
     module import, voxd through its call lookup tools). Its import also pins its
     logger at INFO; NOTSET hands the level back to vox, so ``vox log debug``
-    shows fastmcp's DEBUG records too.
+    shows fastmcp's DEBUG records too, all but the one that carries a request's
+    arguments. A logger's filters see only records created on that logger, so
+    that filter sits on the logger that emits the record.
     """
     logger = logging.getLogger(_FASTMCP)
     for handler in logger.handlers[:]:
@@ -106,6 +131,7 @@ def _adopt_fastmcp_logger() -> None:
         handler.close()
     logger.propagate = True
     logger.setLevel(logging.NOTSET)
+    logging.getLogger(_FASTMCP_OPERATIONS).addFilter(_REQUEST_ARGUMENTS)
 
 
 def _file_handler() -> logging.Handler:

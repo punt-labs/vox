@@ -106,14 +106,27 @@ def _boom() -> NoReturn:
     raise RuntimeError(msg)
 
 
+# The fastmcp loggers whose filters vox logging may change.
+_FASTMCP_LOGGERS = ("fastmcp.server.mixins.mcp_operations", "fastmcp.server.server")
+
+
 @pytest.fixture
-def vox_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+def vox_level() -> str:
+    """Return the level vox logging is configured at; a test may override it."""
+    return "info"
+
+
+@pytest.fixture
+def vox_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, vox_level: str
+) -> Iterator[Path]:
     """Configure the MCP client's logging, outside any repository, and yield vox.log."""
     root, fastmcp_logger = logging.getLogger(), logging.getLogger("fastmcp")
     saved = (root.handlers[:], root.level, fastmcp_logger.handlers[:])
     propagate, fastmcp_level = fastmcp_logger.propagate, fastmcp_logger.level
+    filters = {name: logging.getLogger(name).filters[:] for name in _FASTMCP_LOGGERS}
     monkeypatch.setattr(
-        ConfigStore, "resolve_log_level", classmethod(lambda cls: "info")
+        ConfigStore, "resolve_log_level", classmethod(lambda cls: vox_level)
     )
     monkeypatch.chdir(tmp_path)
     logging_config.configure_client_logging(role="mcp")
@@ -124,6 +137,8 @@ def vox_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     root.setLevel(saved[1])
     fastmcp_logger.propagate = propagate
     fastmcp_logger.setLevel(fastmcp_level)
+    for name, kept in filters.items():
+        logging.getLogger(name).filters[:] = kept
 
 
 def _warnings(log: Path) -> list[str]:
@@ -227,3 +242,16 @@ async def test_a_key_with_a_line_break_is_one_vox_log_line(vox_log: Path) -> Non
         line for line in vox_log.read_text().splitlines() if "mic:speak refused" in line
     ]
     assert len(refused) == 1, vox_log.read_text()
+
+
+@pytest.mark.parametrize("vox_level", ["debug"])
+async def test_a_call_argument_stays_out_of_vox_log_at_debug(vox_log: Path) -> None:
+    await _call("notify", {"mode": "SENTINEL-ARG-42"})
+    assert vox_log.read_text().count("SENTINEL-ARG-42") == 0
+
+
+@pytest.mark.parametrize("vox_level", ["debug"])
+async def test_other_fastmcp_debug_records_still_reach_vox_log(vox_log: Path) -> None:
+    async with Client(mcp) as client:
+        await client.list_tools()
+    assert "Handler called: list_tools" in vox_log.read_text()
