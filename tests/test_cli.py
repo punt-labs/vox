@@ -2376,6 +2376,8 @@ class TestDoctorCommand:
                 "overflows": 0,
                 "platform": "darwin",
             }
+        if operation == "cleanup":
+            return {"problems": []}
         return ["/Users/me/vox-demo"]
 
     def test_all_required_pass(self, tmp_path: Path) -> None:
@@ -2389,6 +2391,7 @@ class TestDoctorCommand:
         assert "tmux:" in result.output
         assert "\u2713 Microphone (voxd): Built-in Microphone" in result.output
         assert "\u2713 Worker repositories: 1 allowlisted (vox-demo)" in result.output
+        assert "\u2713 Worker cleanup: finished at daemon start" in result.output
         assert "Echo cancellation: not built in" in result.output
 
     def test_ffmpeg_missing_fails(self, tmp_path: Path) -> None:
