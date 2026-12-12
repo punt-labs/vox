@@ -511,6 +511,36 @@ class TestVoxClientChime:
         assert (await client.chime("done")).dropped is None
 
     @pytest.mark.asyncio
+    async def test_a_queued_chime_returns_at_once_as_accepted_not_played(self) -> None:
+        mock_ws = _make_mock_ws()
+        mock_ws.recv = AsyncMock(
+            side_effect=[json.dumps({"type": "queued", "id": "chime:done"})]
+        )
+        client = VoxClient(port=8421, token="tok")
+        client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
+
+        result = await client.chime("done")
+
+        assert result.queued
+        assert mock_ws.recv.call_count == 1
+
+    @pytest.mark.asyncio
+    async def test_a_queued_synthesis_returns_at_once_as_accepted_not_spoken(
+        self,
+    ) -> None:
+        mock_ws = _make_mock_ws()
+        mock_ws.recv = AsyncMock(
+            side_effect=[json.dumps({"type": "queued", "id": "r", "cached": False})]
+        )
+        client = VoxClient(port=8421, token="tok")
+        client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
+
+        result = await client.synthesize("hello")
+
+        assert result.queued
+        assert mock_ws.recv.call_count == 1
+
+    @pytest.mark.asyncio
     async def test_chime_error_raises(self) -> None:
         mock_ws = _make_mock_ws()
         mock_ws.recv = AsyncMock(

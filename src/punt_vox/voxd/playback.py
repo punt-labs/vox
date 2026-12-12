@@ -379,9 +379,13 @@ class PlaybackQueue:
         result: PlaybackResult | str = _PLAYBACK_INTERRUPTED
         try:
             async with self._mutex:
-                # `claim` asks admission again after the duration probe, so a
-                # call that began while audio waited or probed drops the item.
+                # Admission is asked before the duration probe, so a stale item
+                # costs the call no probe, and again by `claim` after it, since
+                # a call can begin while the probe runs.
                 try:
+                    if item.admission.declined("playback", item.path.name):
+                        item.turn.refuse()
+                        raise CallDroppedError
                     await self.play_audio(item.path, claim=item.claim)
                     result = self._last_result or "no playback result recorded"
                 except CallDroppedError:

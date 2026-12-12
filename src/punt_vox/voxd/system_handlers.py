@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 
     from punt_vox.voxd.call_line import CallLine
     from punt_vox.voxd.output_health import OutputHealth
+    from punt_vox.voxd.turn import TurnState
 
 __all__ = ["ChimeHandler", "HealthHandler", "VoicesHandler"]
 
@@ -75,7 +76,8 @@ class ChimeHandler(MessageHandler):
             await reply.send(self._call_line.declined_reply())
             return
 
-        if not self._chime_dedup.should_play(signal):
+        reserved_at = self._chime_dedup.reserve(signal)
+        if reserved_at is None:
             logger.debug("Dedup: skipping duplicate chime %s", signal)
             await reply.send({"type": "done"})
             return
@@ -88,18 +90,35 @@ class ChimeHandler(MessageHandler):
             admission=admission,
         )
         await self._playback.enqueue(item)
-        # A call may begin while the chime waits behind other audio, so the
-        # client hears "playing" when the chime holds the output or a call
-        # drops it, and at the latest when the deadline passes.
-        if await item.turn.wait("chime"):
-            await reply.send({"type": "playing"})
-            await done_event.wait()
+        state = await self._acknowledge(reply, item)
         if item.turn.dropped:
-            self._chime_dedup.forget(signal)  # A chime never heard opens no window.
-            await reply.send(self._call_line.declined_reply())
+            await self._report_drop(reply, signal, reserved_at, state)
             return
         logger.info("played chime: %s", signal)
         await reply.send({"type": "done"})
+
+    @staticmethod
+    async def _acknowledge(reply: WireReply, item: PlaybackItem) -> TurnState:
+        """Tell the client how its chime stands, then wait for the item to settle.
+
+        A call may begin while the chime waits behind other audio, so the client
+        hears "playing" once the chime holds the output, and "queued" if its
+        time budget ran out first. A drop gets no acknowledgement.
+        """
+        state = await item.turn.wait("chime", item.admission)
+        if state != "dropped":
+            await reply.send({"type": "playing" if state == "held" else "queued"})
+            await item.notify.wait()
+        return state
+
+    async def _report_drop(
+        self, reply: WireReply, signal: str, reserved_at: float, state: TurnState
+    ) -> None:
+        """Release the dedup window of a chime nobody heard, and tell the client."""
+        self._chime_dedup.forget(signal, reserved_at)
+        if state == "pending":
+            logger.warning("chime %s was queued, then dropped by a call", signal)
+        await reply.send(self._call_line.declined_reply())
 
 
 class VoicesHandler(MessageHandler):

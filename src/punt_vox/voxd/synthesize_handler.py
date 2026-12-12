@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from starlette.websockets import WebSocket
 
     from punt_vox.voxd.call_line import Admission
+    from punt_vox.voxd.turn import TurnState
 
 __all__ = ["SynthesizeHandler"]
 
@@ -169,15 +170,34 @@ class SynthesizeHandler(MessageHandler):
 
     @staticmethod
     async def _answer(req: SpeechRequest, item: PlaybackItem, *, cached: bool) -> None:
-        """Reply "playing" then the terminal frame, or the drop notice.
+        """Acknowledge the request, then send the terminal frame or the drop notice.
 
-        The item may wait behind other audio while a call begins, so the
-        client hears "playing" when the item holds the output or a call drops
-        it, and at the latest when the deadline passes.
+        A drop after "queued" reaches no client, so it is logged.
         """
-        if await item.turn.wait("speech"):
-            await req.reply({"type": "playing", "cached": cached})
+        state = await SynthesizeHandler._acknowledge(req, item, cached=cached)
+        if not item.turn.dropped:
+            await req.reply({"type": "done"})
+            return
+        if state == "pending":
+            logger.warning(
+                "speech %r was queued, then dropped by a call", req.request_id
+            )
+        await req.reply(CallLine.declined_reply())
+
+    @staticmethod
+    async def _acknowledge(
+        req: SpeechRequest, item: PlaybackItem, *, cached: bool
+    ) -> TurnState:
+        """Tell the client how its speech stands, then wait for the item to settle.
+
+        The item may wait behind other audio while a call begins. The client
+        hears "playing" once the item holds the output, and "queued" when its
+        time budget (synthesis included) ran out first: accepted, not yet
+        playing. A drop gets no acknowledgement.
+        """
+        state = await item.turn.wait("speech", item.admission)
+        if state != "dropped":
+            kind = "playing" if state == "held" else "queued"
+            await req.reply({"type": kind, "cached": cached})
             await item.notify.wait()
-        await req.reply(
-            CallLine.declined_reply() if item.turn.dropped else {"type": "done"}
-        )
+        return state

@@ -98,7 +98,7 @@ class TestChimeInfoBudget:
         """A duplicate chime is a DEBUG no-op, not an INFO line."""
         pb = _silent_playback
         dedup = ChimeDedup()
-        dedup.should_play("done")  # first call arms the dedup window
+        dedup.reserve("done")  # first call arms the dedup window
         handler = ChimeHandler(
             chimes=ChimeResolver(), chime_dedup=dedup, playback=pb, call_line=CallLine()
         )

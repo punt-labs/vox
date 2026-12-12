@@ -9,6 +9,7 @@ playback path.
 from __future__ import annotations
 
 import asyncio
+import json
 import sys
 import threading
 import time
@@ -39,6 +40,7 @@ from .test_call_e2e import (
     _log_path,
     _run_call,
     _script,
+    _vox,
 )
 
 if TYPE_CHECKING:
@@ -128,15 +130,18 @@ _SPEECH_SPEC = SynthesisSpec(provider="espeak")
 _DIRECT_PLAY = "espeak direct-play:"
 _ADMITTED = "Synthesize: id="
 _DROPPED_DIRECT_PLAY = "Dropped speech direct play"
-_SLOW_S = 3.0
+_HOLD = "hold"  # An espeak that runs until the test releases it.
+_HOLD_LIMIT_S = 60.0
 
 
-def _fake_espeak(env: dict[str, str], seconds: float) -> None:
+def _fake_espeak(env: dict[str, str], seconds: float | str) -> None:
     """Put an ``espeak-ng`` on the daemon's PATH that plays for ``seconds``.
 
     The daemon plays local speech by running this binary under the playback
     mutex, so a slow one holds the output the way a long sentence does. The
-    time is read at each run, so a test changes it between requests.
+    time is read at each run, so a test changes it between requests. With
+    ``_HOLD`` it runs until the test creates ``espeak-release`` (or a generous
+    limit passes), so the order of events rests on what the test observed.
     """
     bin_dir = Path(env["PATH"])
     script = bin_dir / "espeak-ng"
@@ -152,7 +157,14 @@ def _fake_espeak(env: dict[str, str], seconds: float) -> None:
         "here = Path(__file__).parent\n"
         "with (here / 'espeak-ran').open('a') as ran:\n"
         "    ran.write(' '.join(sys.argv) + '\\n')\n"
-        "time.sleep(float((here / 'espeak-seconds').read_text()))\n"
+        "mode = (here / 'espeak-seconds').read_text()\n"
+        "if mode == 'hold':\n"
+        f"    limit = time.monotonic() + {_HOLD_LIMIT_S}\n"
+        "    release = here / 'espeak-release'\n"
+        "    while not release.exists() and time.monotonic() < limit:\n"
+        "        time.sleep(0.02)\n"
+        "else:\n"
+        "    time.sleep(float(mode))\n"
     )
     script.chmod(0o755)
     (bin_dir / "espeak-seconds").write_text(str(seconds))
@@ -205,7 +217,7 @@ def test_speech_admitted_before_a_call_does_not_play_when_the_call_frees_the_out
     starts while they wait. The second reaches the output after the call
     began, so it must not play, neither over the call nor after hang-up.
     """
-    _fake_espeak(voxd_env, _SLOW_S)
+    _fake_espeak(voxd_env, _HOLD)
     answers: dict[str, SynthesizeResult | VoxError] = {}
 
     def speak(name: str) -> None:
@@ -218,11 +230,31 @@ def test_speech_admitted_before_a_call_does_not_play_when_the_call_frees_the_out
 
     threads = [threading.Thread(target=speak, args=(name,)) for name in ("a", "b")]
 
+    def release_once_the_call_attached() -> None:
+        # The call's own audio waits for the output, so its attachment is read
+        # from the daemon's call state, not from a sound. A slow runner only
+        # delays the release; it cannot reorder the events.
+        deadline = time.monotonic() + _PLAYBACK_WAIT_S
+        while time.monotonic() < deadline:
+            status = _vox(
+                voxd_env, "call", "status", "--json", timeout=_PLAYBACK_WAIT_S
+            )
+            if (
+                status.returncode == 0
+                and json.loads(status.stdout).get("state") != "idle"
+            ):
+                break
+            time.sleep(0.1)
+        (Path(voxd_env["PATH"]) / "espeak-release").touch()
+
+    releaser = threading.Thread(target=release_once_the_call_attached)
+
     def before() -> None:
         threads[0].start()
         _count_in_log(voxd_env, _DIRECT_PLAY, at_least=1)
         threads[1].start()
         _count_in_log(voxd_env, _ADMITTED, at_least=2)
+        releaser.start()
 
     log = _log_path(voxd_env)
     steps = (
@@ -234,7 +266,7 @@ def test_speech_admitted_before_a_call_does_not_play_when_the_call_frees_the_out
         HangUp(),
     )
     asyncio.run(_run_call(voxd_env, _script(tmp_path), steps, before=before))
-    for thread in threads:
+    for thread in (*threads, releaser):
         thread.join(timeout=_PLAYBACK_WAIT_S)
 
     daemon_log = _daemon_log(voxd_env)

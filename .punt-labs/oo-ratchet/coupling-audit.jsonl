@@ -1306,3 +1306,6 @@
 {"ts":"2026-12-12T21:44:05Z","commit":"e5f8b013","source":null,"files_scored":740,"files_improved":1,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{"src/punt_vox/voxd/synthesize_handler.py":{"efferent_coupling":[9.0,8.0]}},"removed":["src/punt_vox/voxd/playback_ack.py"],"backfilled":["src/punt_vox/voxd/turn.py"]}
 {"ts":"2026-12-12T21:44:25Z","commit":"e5f8b013","source":null,"files_scored":740,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/voxd/playback.py":{"efferent_coupling":[7.0,9.0]}}}
 {"ts":"2026-12-12T21:44:45Z","commit":"e5f8b013","source":null,"files_scored":740,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-12T22:12:32Z","commit":"e1a0046d","source":null,"files_scored":740,"files_improved":0,"files_regressed":2,"verdict":"fail","reason":null,"deltas":{}}
+{"ts":"2026-12-12T22:13:56Z","commit":"e1a0046d","source":null,"files_scored":740,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/voxd/turn.py":{"public_names":[3.0,2.0]}}}
+{"ts":"2026-12-12T22:14:36Z","commit":"e1a0046d","source":null,"files_scored":740,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}

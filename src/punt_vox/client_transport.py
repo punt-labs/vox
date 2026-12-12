@@ -196,7 +196,9 @@ class VoxdTransport:
         *early_terminal*. Used for synthesize/chime: the server sends
         'playing' once synthesis is enqueued, then 'done' when playback
         finishes. Passing early_terminal='playing' lets the client return
-        as soon as the audio is queued without waiting for playback.
+        as soon as the audio is queued without waiting for playback. A
+        'queued' frame (accepted, still behind earlier audio) is an early
+        terminal too, so a client never outwaits a daemon backlog.
         Dedup short-circuits still send 'done' directly (no 'playing'),
         so terminal_type='done' handles that path correctly.
 
@@ -208,6 +210,7 @@ class VoxdTransport:
         """
         responses: list[dict[str, Any]] = []
         expected = early_terminal or terminal_type
+        early = {early_terminal, "queued"} - {None}  # Queued ends the wait too.
         async with self.exchange(msg) as exchange:
             deadline = asyncio.get_running_loop().time() + timeout
             while True:
@@ -216,7 +219,7 @@ class VoxdTransport:
                 resp_type = resp.get("type")
                 if resp_type == terminal_type:
                     return responses
-                if resp_type == expected:
+                if resp_type in early:
                     # Server will still send terminal_type (e.g., 'done' after
                     # 'playing'). Discard the connection so that stale message
                     # cannot be consumed by the next request on a reused one.

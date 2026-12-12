@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -15,7 +16,7 @@ from test_call_line import ended_call, live_call
 
 from punt_vox import client as client_module
 from punt_vox.types_synthesis import SynthesisSpec
-from punt_vox.voxd.call_line import CallDroppedError, CallLine
+from punt_vox.voxd.call_line import Admission, CallDroppedError, CallLine
 from punt_vox.voxd.chimes import ChimeResolver
 from punt_vox.voxd.dedup import ChimeDedup, OnceDedup
 from punt_vox.voxd.play_handler import PlayHandler
@@ -24,7 +25,7 @@ from punt_vox.voxd.synthesis import SynthesisPipeline
 from punt_vox.voxd.synthesis_result import SynthesisOutcome
 from punt_vox.voxd.synthesize_handler import SynthesizeHandler
 from punt_vox.voxd.system_handlers import ChimeHandler
-from punt_vox.voxd.turn import ACK_S
+from punt_vox.voxd.turn import ACK_S, Turn
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Coroutine
@@ -359,7 +360,7 @@ async def test_a_chime_that_played_is_logged_as_played(
 
 
 @pytest.mark.asyncio
-async def test_a_chime_behind_a_long_backlog_is_acknowledged_within_the_deadline(
+async def test_a_chime_behind_a_long_backlog_is_answered_queued_within_the_budget(
     speaker: _Speaker, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setitem(ACK_S, "chime", 0.1)
@@ -368,13 +369,13 @@ async def test_a_chime_behind_a_long_backlog_is_acknowledged_within_the_deadline
     async with speaker.queue.mutex:  # Earlier audio keeps the output busy.
         task = asyncio.create_task(handler({"signal": "done"}, ws.socket()))
         await asyncio.sleep(0.5)
-        assert ws.types() == ["playing"]
+        assert ws.types() == ["queued"]
     await asyncio.wait_for(task, timeout=5)
-    assert ws.types() == ["playing", "done"]
+    assert ws.types() == ["queued", "done"]
 
 
 @pytest.mark.asyncio
-async def test_speech_behind_a_long_backlog_is_acknowledged_within_the_deadline(
+async def test_speech_behind_a_long_backlog_is_answered_queued_within_the_budget(
     speaker: _Speaker, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setitem(ACK_S, "speech", 0.1)
@@ -393,11 +394,154 @@ async def test_speech_behind_a_long_backlog_is_acknowledged_within_the_deadline(
     async with speaker.queue.mutex:
         task = asyncio.create_task(handler(msg, ws.socket()))
         await asyncio.sleep(0.5)
-        assert ws.types() == ["playing"]
+        assert ws.types() == ["queued"]
     await asyncio.wait_for(task, timeout=5)
-    assert ws.types() == ["playing", "done"]
+    assert ws.types() == ["queued", "done"]
 
 
 def test_the_ack_deadlines_are_shorter_than_the_client_timeouts() -> None:
     assert ACK_S["chime"] < client_module._TIMEOUT_SHORT  # pyright: ignore[reportPrivateUsage]
     assert ACK_S["speech"] < client_module._TIMEOUT_SYNTHESIS  # pyright: ignore[reportPrivateUsage]
+
+
+def _speech_handler(speaker: _Speaker, names: list[str]) -> SynthesizeHandler:
+    synthesis = MagicMock(spec=SynthesisPipeline)
+
+    async def synthesize_to_file(*_args: object, **_kwargs: object) -> SynthesisOutcome:
+        return SynthesisOutcome(path=Path(names.pop(0)), cached=False)
+
+    synthesis.synthesize_to_file = synthesize_to_file
+    return SynthesizeHandler(
+        synthesis=synthesis,
+        playback=speaker.queue,
+        once_dedup=OnceDedup(),
+        call_line=CallLine(),
+    )
+
+
+@pytest.mark.asyncio
+async def test_the_speech_budget_counts_from_receipt_not_from_synthesis_end() -> None:
+    line = CallLine()
+    old = Admission(line, 0, received_at=time.monotonic() - ACK_S["speech"] - 5)
+    state = await asyncio.wait_for(Turn().wait("speech", old), timeout=1)
+    assert state == "pending"
+
+
+@pytest.mark.asyncio
+async def test_a_turn_settled_before_its_budget_ended_reports_how_it_settled() -> None:
+    held, dropped = Turn(), Turn()
+    held.begin()
+    dropped.refuse()
+    admission = CallLine().admit()
+    assert await held.wait("chime", admission) == "held"
+    assert await dropped.wait("chime", admission) == "dropped"
+
+
+@pytest.mark.asyncio
+async def test_a_chime_dropped_after_it_was_answered_queued_logs_a_warning(
+    speaker: _Speaker,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setitem(ACK_S, "chime", 0.01)
+    line, ws = CallLine(), _Ws()
+    handler = _chime(speaker, line)
+    with caplog.at_level(logging.WARNING):
+        await _while_a_call_begins_and_ends(
+            speaker, line, lambda: handler({"signal": "done"}, ws.socket())
+        )
+    assert ws.types() == ["queued", "done"]
+    assert ws.bodies()[-1] == _DROPPED
+    assert "queued, then dropped by a call" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_speech_dropped_after_it_was_answered_queued_logs_a_warning(
+    speaker: _Speaker,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setitem(ACK_S, "speech", 0.01)
+    line, ws = CallLine(), _Ws()
+    handler = _speech_handler(speaker, ["speech.mp3"])
+    handler = SynthesizeHandler(
+        synthesis=handler._synthesis,  # pyright: ignore[reportPrivateUsage]
+        playback=speaker.queue,
+        once_dedup=OnceDedup(),
+        call_line=line,
+    )
+    msg: dict[str, object] = {"id": "s5", "text": "hello", "provider": "elevenlabs"}
+    with caplog.at_level(logging.WARNING):
+        await _while_a_call_begins_and_ends(
+            speaker, line, lambda: handler(msg, ws.socket())
+        )
+    assert ws.types() == ["queued", "done"]
+    assert ws.bodies()[-1] == _DROPPED
+    assert "queued, then dropped by a call" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_a_meeting_batch_behind_a_backlog_gets_every_segment_in_order(
+    speaker: _Speaker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(ACK_S, "speech", 0.05)
+    names = ["one.mp3", "two.mp3", "three.mp3"]
+    handler = _speech_handler(speaker, list(names))
+    sockets = [_Ws() for _ in names]
+    tasks: list[asyncio.Task[None]] = []
+    async with speaker.queue.mutex:  # A long recording holds the output.
+        for n, ws in enumerate(sockets):
+            msg: dict[str, object] = {"id": f"m{n}", "text": f"line {n}"}
+            tasks.append(asyncio.create_task(handler(msg, ws.socket())))
+            # The caller sends the next segment once this one is acknowledged.
+            while not ws.sent:
+                await asyncio.sleep(0.01)
+    await asyncio.wait_for(asyncio.gather(*tasks), timeout=5)
+    assert [ws.types() for ws in sockets] == [["queued", "done"]] * 3
+    assert [path.name for path in speaker.played] == names
+
+
+@pytest.mark.asyncio
+async def test_a_stale_item_costs_the_call_no_duration_probe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    line = CallLine()
+    audio = tmp_path / "speech.mp3"
+    audio.write_bytes(b"audio")
+    admission = line.admit()
+    await ended_call(line)  # A call began and ended while the item waited.
+    probed = AsyncMock(return_value=1.0)
+    monkeypatch.setattr(PlaybackQueue, "_compute_timeout", probed)
+    loop = asyncio.get_running_loop()
+    item = PlaybackItem(
+        path=audio,
+        request_id="s6",
+        notify=asyncio.Event(),
+        admission=admission,
+        outcome=loop.create_future(),
+    )
+    queue = PlaybackQueue()
+    consumer = asyncio.create_task(queue.consumer())
+    try:
+        await queue.enqueue(item)
+        await asyncio.wait_for(item.notify.wait(), timeout=5)
+    finally:
+        consumer.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await consumer
+    assert probed.await_count == 0
+    assert item.turn.dropped
+
+
+def test_an_older_chime_dropped_after_a_replacement_keeps_the_replacement_window(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = iter([100.0, 106.0, 107.0])
+    monkeypatch.setattr("punt_vox.voxd.dedup.time.monotonic", lambda: next(clock))
+    dedup = ChimeDedup()  # A 5 s window.
+    older = dedup.reserve("done")  # 100.0: queued, still waiting
+    replacement = dedup.reserve("done")  # 106.0: its window has expired
+    assert older is not None
+    assert replacement is not None
+    dedup.forget("done", older)  # The older chime is dropped now.
+    assert dedup.reserve("done") is None  # 107.0: the replacement still holds

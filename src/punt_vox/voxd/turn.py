@@ -3,18 +3,24 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Final, Literal, Self
+from typing import TYPE_CHECKING, Final, Literal, Self
 
-__all__ = ["ACK_S", "Turn", "TurnKind"]
+if TYPE_CHECKING:
+    from punt_vox.voxd.call_line import Admission
+
+__all__ = ["ACK_S", "Turn"]
 
 type TurnKind = Literal["chime", "speech"]
+type TurnState = Literal["held", "dropped", "pending"]
 
-# How long a client waits to hear that its queued audio holds the output. A
-# chime or a sentence may queue behind a long recording, so the daemon says
-# "playing" at the latest when this passes. Each deadline is well inside the
-# client's own timeout for that request (chime 5 s; synthesis 30 s, synthesis
-# time included), so a backlog cannot read as an unreachable daemon.
-ACK_S: Final[dict[TurnKind, float]] = {"chime": 1.5, "speech": 10.0}
+# How long, counted from the request's receipt, a client waits to hear that its
+# queued audio holds the output. A chime or a sentence may queue behind a long
+# recording, so the daemon answers "queued" when the time is up. Each budget is
+# inside the client's own timeout for that request (chime 5 s; synthesis 30 s,
+# synthesis time included), so a backlog cannot read as an unreachable daemon.
+ACK_S: Final[dict[TurnKind, float]] = {"chime": 1.5, "speech": 20.0}
+
+_SETTLED: Final[dict[bool, TurnState]] = {True: "held", False: "dropped"}
 
 
 class Turn:
@@ -32,18 +38,20 @@ class Turn:
         self._settled = asyncio.Event()
         return self
 
-    async def wait(self, kind: TurnKind) -> bool:
-        """Wait up to the deadline for ``kind``; return False if a call dropped it.
+    async def wait(self, kind: TurnKind, admission: Admission) -> TurnState:
+        """Wait for the budget ``kind`` has left since ``admission``; say what came.
 
-        An item still waiting at the deadline is not a drop, so the answer is
-        True: a client behind a long backlog is told "playing" in time, and a
-        drop that comes later is the daemon's to log.
+        "held": the item holds the output. "dropped": a call took it first.
+        "pending": the budget ran out with the item still queued, which is
+        neither, so the client is told it was accepted, not that it plays.
         """
         try:
-            await asyncio.wait_for(self._settled.wait(), ACK_S[kind])
+            await asyncio.wait_for(
+                self._settled.wait(), admission.remaining(ACK_S[kind])
+            )
         except TimeoutError:
-            return True
-        return self._held
+            return "pending"
+        return _SETTLED[self._held]
 
     @property
     def dropped(self) -> bool:

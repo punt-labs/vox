@@ -88,3 +88,9 @@ class TestSynthesizeResult:
         assert result == SynthesizeResult(
             "r2", deduped=True, original_played_at=1.5, ttl_seconds_remaining=None
         )
+
+
+def test_a_queued_frame_says_accepted_not_spoken() -> None:
+    result = SynthesizeResult.from_terminal("r5", {"type": "queued", "cached": False})
+    assert result.queued
+    assert result.outcome_fields() == {"queued": True}

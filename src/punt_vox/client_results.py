@@ -158,6 +158,7 @@ class SynthesizeResult:
     cached: bool = False
     warning: str | None = None
     dropped: str | None = None  # None: the daemon spoke it, or deduped it.
+    queued: bool = False  # Accepted behind earlier audio; not yet playing.
 
     @classmethod
     def from_terminal(cls, request_id: str, terminal: dict[str, Any]) -> Self:
@@ -174,7 +175,10 @@ class SynthesizeResult:
             return cls(request_id, warning=notice, dropped=dropped)
         if not terminal.get("deduped"):
             return cls(
-                request_id, cached=bool(terminal.get("cached", False)), warning=notice
+                request_id,
+                cached=bool(terminal.get("cached", False)),
+                warning=notice,
+                queued=terminal.get("type") == "queued",
             )
         return cls(
             request_id,
@@ -193,7 +197,7 @@ class SynthesizeResult:
     def drop_fields(self) -> dict[str, object]:
         """Return the annotations that say the text was not spoken, or none."""
         if self.dropped is None:
-            return {}
+            return {"queued": True} if self.queued else {}
         return {"spoken": False, "dropped": self.dropped, "message": self.NOT_SPOKEN}
 
     def outcome_fields(self) -> dict[str, object]:

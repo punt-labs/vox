@@ -44,3 +44,13 @@ def test_shown_says_it_was_not_played_when_dropped() -> None:
 
 def test_the_not_played_notice_does_not_claim_the_call_is_still_live() -> None:
     assert "live" not in PlayResult.NOT_PLAYED
+
+
+def test_a_queued_frame_decodes_as_accepted_not_yet_played() -> None:
+    result = PlayResult.from_terminal({"type": "queued"})
+    assert result.queued
+    assert result.dropped is None
+
+
+def test_a_playing_frame_is_not_queued() -> None:
+    assert not PlayResult.from_terminal({"type": "playing"}).queued

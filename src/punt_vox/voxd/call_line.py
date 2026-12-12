@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field
 from typing import Protocol, Self, final
 
 __all__ = ["Admission", "CallDroppedError", "CallLine", "RunningCall"]
@@ -96,10 +97,15 @@ class CallLine:
 @final
 @dataclass(frozen=True, slots=True)
 class Admission:
-    """The call count at which a request arrived, and the line that counted it."""
+    """The call count and time at which a request arrived, and the line counting."""
 
     line: CallLine
     calls: int
+    received_at: float = field(default_factory=time.monotonic)
+
+    def remaining(self, within_s: float) -> float:
+        """Return what is left of ``within_s`` seconds counted from receipt."""
+        return max(0.0, within_s - (time.monotonic() - self.received_at))
 
     def declined(self, kind: str, detail: str) -> bool:
         """Return whether the request must be dropped now, logging that it was."""

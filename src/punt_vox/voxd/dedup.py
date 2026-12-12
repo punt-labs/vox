@@ -65,21 +65,27 @@ class ChimeDedup:
             f"chime:{signal}".encode(), usedforsecurity=False
         ).hexdigest()
 
-    def forget(self, signal: str) -> None:
-        """Release the window *signal* opened, because the chime never played."""
-        self._seen.pop(self._key(signal), None)
+    def forget(self, signal: str, reserved_at: float) -> None:
+        """Release the window opened at ``reserved_at``: that chime never played.
 
-    def should_play(self, signal: str) -> bool:
-        """Return True if this chime should play (not a recent duplicate)."""
+        A newer window for the same signal belongs to a chime that did play, so
+        it stays.
+        """
+        key = self._key(signal)
+        if self._seen.get(key) == reserved_at:
+            del self._seen[key]
+
+    def reserve(self, signal: str) -> float | None:
+        """Open a window for *signal* and return its stamp; None for a duplicate."""
         key = self._key(signal)
         now = time.monotonic()
         last = self._seen.get(key)
         if last is not None and (now - last) < self._window:
-            return False
+            return None
         self._seen[key] = now
         cutoff = now - self._window * 2
         self._seen = {k: v for k, v in self._seen.items() if v > cutoff}
-        return True
+        return now
 
 
 @dataclass(frozen=True)
