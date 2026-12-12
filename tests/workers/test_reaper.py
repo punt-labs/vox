@@ -17,7 +17,7 @@ from punt_vox.voxd.workers.command import WorkerCommand
 from punt_vox.voxd.workers.command_timeout import WorkerCommandTimeoutError
 from punt_vox.voxd.workers.environment import WorkerEnvironment
 from punt_vox.voxd.workers.pane_exit_timeout import PaneExitTimeoutError
-from punt_vox.voxd.workers.reaper import WorkerReaper
+from punt_vox.voxd.workers.reaper import WorkerReaper, _Reaped
 from punt_vox.voxd.workers.records import WorkerRecords
 from punt_vox.voxd.workers.startup_probes import StartupProbes
 from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
@@ -299,17 +299,18 @@ def test_the_list_sessions_diagnostic_is_logged_sanitized_and_bounded(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     records = WorkerRecords(tmp_path / "workers")
-    noisy = "bad\x1b[31m thing\nsecond line " + "x" * 500
+    noisy = "bad\x1b[31m thing " + "x" * 500 + "\nsecond line"
     broken = CompletedProcess([], 1, "", noisy)
     with patch("punt_vox.voxd.workers.reaper.WorkerCommand.run", return_value=broken):
         report = WorkerReaper.run(records, TmuxWorkerProvider())
 
     reason = report.problems[0].partition(": ")[2]
-    assert reason.startswith("bad[31m thing")
-    assert len(reason) <= 120
+    assert reason.startswith("bad[31m thing x")
+    assert len(reason) == 80
     assert "\x1b" not in report.problems[0]
     assert "second line" not in report.problems[0]
-    assert "bad[31m thing" in caplog.text
+    assert "bad[31m thing x" in caplog.text
+    assert "x" * 81 not in caplog.text
 
 
 def _dead_broker(tmp_path: Path, records: WorkerRecords) -> Path:
@@ -334,12 +335,7 @@ def test_a_probe_error_on_a_broker_owner_is_unchecked_not_a_failed_removal(
     ):
         report = WorkerReaper.run(records, TmuxWorkerProvider())
 
-    assert report.problems == (
-        (
-            "1 of 1 abandoned broker candidates were not checked "
-            "(budget ran out or owner could not be probed)"
-        ),
-    )
+    assert report.problems == ("1 abandoned broker owner(s) could not be probed",)
     assert broker.exists()
 
 
@@ -380,10 +376,7 @@ def test_the_broker_scan_stops_at_the_cleanup_deadline(
     sweep = StartupProbes.run(lambda: BrokerReaper.run(records.namespace), 0.0)
 
     assert sweep.report().problems == (
-        (
-            "1 of 1 abandoned broker candidates were not checked "
-            "(budget ran out or owner could not be probed)"
-        ),
+        "abandoned broker scan was cut off by the cleanup budget",
     )
     assert broker.exists()
 
@@ -403,6 +396,7 @@ def test_a_stop_still_running_at_the_deadline_is_unconfirmed_not_unchecked(
             side_effect=_one_orphan(records),
         ),
         patch.object(TmuxWorkerProvider, "stop", side_effect=blocked),
+        patch.object(BrokerReaper, "run", return_value=BrokerSweep()),
     ):
         try:
             report = StartupProbes.run(
@@ -414,3 +408,32 @@ def test_a_stop_still_running_at_the_deadline_is_unconfirmed_not_unchecked(
     assert report.problems == (
         "1 orphan sessions were stopped but their exit was not confirmed",
     )
+
+
+@pytest.mark.parametrize(
+    ("failure", "outcome"),
+    [
+        (PaneExitTimeoutError("pane"), "STOP_UNCONFIRMED"),
+        (TimeoutError("late"), "STOP_UNCONFIRMED"),
+        (WorkerCommandTimeoutError("tmux"), "STOP_UNCONFIRMED"),
+        (RuntimeError("boom"), "STOP_FAILED"),
+    ],
+)
+def test_reap_session_classifies_a_stop_failure(
+    tmp_path: Path, failure: Exception, outcome: str
+) -> None:
+    records = WorkerRecords(tmp_path / "workers")
+    progress: dict[str, _Reaped] = {}
+    with (
+        patch(
+            "punt_vox.voxd.workers.reaper.WorkerCommand.run",
+            side_effect=_one_orphan(records)[1:],
+        ),
+        patch.object(WorkerReaper, "_orphan", return_value=True),
+        patch.object(TmuxWorkerProvider, "stop", side_effect=failure),
+    ):
+        WorkerReaper._reap_session(  # pyright: ignore[reportPrivateUsage]
+            records, TmuxWorkerProvider(), "vox-worker-x", progress
+        )
+
+    assert progress["vox-worker-x"].name == outcome

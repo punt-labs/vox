@@ -8,11 +8,14 @@ import os
 import stat
 import tempfile
 from pathlib import Path
-from typing import final
+from typing import TYPE_CHECKING, final
 
 from punt_vox.voxd.workers.broker_sweep import BrokerSweep
 from punt_vox.voxd.workers.environment import WorkerEnvironment
 from punt_vox.voxd.workers.startup_probes import StartupProbes
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 logger = logging.getLogger(__name__)
 
@@ -27,22 +30,30 @@ class BrokerReaper:
     def run(cls, namespace: str) -> BrokerSweep:
         """Remove abandoned private brokers, never the harness configuration.
 
-        The pass stops at the startup deadline; the brokers it did not reach
-        count as unchecked. A broker whose owner cannot be probed is
-        unchecked too, never a failed removal.
+        The pass stops at the startup deadline and says it was cut off. A
+        broker whose owner cannot be probed is counted as unprobed, never as
+        a failed removal.
         """
         prefix = WorkerEnvironment.broker_prefix(namespace)
-        paths = sorted(Path(tempfile.gettempdir()).glob(f"{prefix}*-????????"))
+        if StartupProbes.expired():
+            return BrokerSweep(cut_off=True)
         failed: tuple[str, ...] = ()
-        unchecked = 0
-        for index, path in enumerate(paths):
-            if StartupProbes.expired():
-                unchecked += len(paths) - index
-                break
+        unprobed = 0
+        # The directory is read lazily and the deadline asked before each
+        # entry, so a budget that runs out never waits for a large listing.
+        candidates = cls._candidates(prefix)
+        for path in candidates:
             visit = cls._visit(path, prefix)
             failed += visit.failed
-            unchecked += visit.unchecked
-        return BrokerSweep(failed, unchecked, len(paths))
+            unprobed += visit.unprobed
+            if StartupProbes.expired():
+                more = next(candidates, None) is not None
+                return BrokerSweep(failed, unprobed, cut_off=more)
+        return BrokerSweep(failed, unprobed)
+
+    @staticmethod
+    def _candidates(prefix: str) -> Iterator[Path]:
+        return Path(tempfile.gettempdir()).glob(f"{prefix}*-????????")
 
     @classmethod
     def _visit(cls, path: Path, prefix: str) -> BrokerSweep:
@@ -55,7 +66,7 @@ class BrokerReaper:
             logger.warning(
                 "Worker broker %s owner not probed (%s)", path.name, type(exc).__name__
             )
-            return BrokerSweep(unchecked=1)
+            return BrokerSweep(unprobed=1)
         if not exited:
             return BrokerSweep()
         try:
