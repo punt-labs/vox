@@ -96,13 +96,16 @@ def _adopt_fastmcp_logger() -> None:
 
     fastmcp must already be imported: its import installs the handlers this
     removes. Both entry points import it before configuring (the MCP server at
-    module import, voxd through its call lookup tools).
+    module import, voxd through its call lookup tools). Its import also pins its
+    logger at INFO; NOTSET hands the level back to vox, so ``vox log debug``
+    shows fastmcp's DEBUG records too.
     """
     logger = logging.getLogger(_FASTMCP)
     for handler in logger.handlers[:]:
         logger.removeHandler(handler)
         handler.close()
     logger.propagate = True
+    logger.setLevel(logging.NOTSET)
 
 
 def _file_handler() -> logging.Handler:

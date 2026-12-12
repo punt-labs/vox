@@ -111,7 +111,7 @@ def vox_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     """Configure the MCP client's logging, outside any repository, and yield vox.log."""
     root, fastmcp_logger = logging.getLogger(), logging.getLogger("fastmcp")
     saved = (root.handlers[:], root.level, fastmcp_logger.handlers[:])
-    propagate = fastmcp_logger.propagate
+    propagate, fastmcp_level = fastmcp_logger.propagate, fastmcp_logger.level
     monkeypatch.setattr(
         ConfigStore, "resolve_log_level", classmethod(lambda cls: "info")
     )
@@ -123,6 +123,7 @@ def vox_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     root.handlers[:], fastmcp_logger.handlers[:] = saved[0], saved[2]
     root.setLevel(saved[1])
     fastmcp_logger.propagate = propagate
+    fastmcp_logger.setLevel(fastmcp_level)
 
 
 def _warnings(log: Path) -> list[str]:

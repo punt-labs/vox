@@ -248,11 +248,12 @@ def test_redaction_and_suppression() -> None:
 def fastmcp_logger() -> Iterator[logging.Logger]:
     """Yield fastmcp's logger as its import leaves it, and restore it afterwards."""
     logger = logging.getLogger("fastmcp")
-    handlers, propagate = logger.handlers[:], logger.propagate
+    handlers, propagate, level = logger.handlers[:], logger.propagate, logger.level
     configure_fastmcp_logging()
     yield logger
     logger.handlers[:] = handlers
     logger.propagate = propagate
+    logger.setLevel(level)
 
 
 @pytest.mark.parametrize(
@@ -284,3 +285,24 @@ def test_fastmcp_keeps_no_stderr_handler(
 ) -> None:
     configure()
     assert fastmcp_logger.handlers == []
+
+
+@pytest.mark.parametrize(
+    "configure",
+    [
+        logging_config.configure_daemon_logging,
+        lambda: logging_config.configure_client_logging(role="mcp"),
+    ],
+    ids=["daemon", "client"],
+)
+def test_fastmcp_debug_records_follow_the_vox_level(
+    fastmcp_logger: logging.Logger,
+    configure: Callable[[], None],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        ConfigStore, "resolve_log_level", classmethod(lambda cls: "debug")
+    )
+    configure()
+    fastmcp_logger.getChild("server").debug("fastmcp debug marker")
+    assert "fastmcp debug marker" in (paths.log_dir() / "vox.log").read_text()
