@@ -580,10 +580,11 @@ status = _status_tool.status
 # Tool registration
 # ---------------------------------------------------------------------------
 
-# Each tool's whole docstring is its description. FastMCP parses a docstring it
-# is left to read: the Args move into the input schema and the Returns, Raises
-# and Example sections are dropped, and those sections tell the calling agent
-# what a reply carries and how to shape a segment list.
+# Each tool's whole docstring is its description. Left to choose, FastMCP keeps
+# only the text before the Args section; the Returns, Raises and Example sections
+# tell the calling agent what a reply carries and how to shape a segment list, so
+# the docstring is passed whole. FastMCP still parses the Args section, so each
+# parameter's entry there also becomes its description in the input schema.
 _TOOLS: tuple[tuple[usage.McpTool, Callable[..., str]], ...] = (
     (usage.McpTool.unmute, unmute),
     (usage.McpTool.rec, _rec_tool.dispatch),

@@ -97,6 +97,27 @@ async def test_notify_schema_does_not_expose_voice() -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_tool_description_keeps_its_returns_section() -> None:
+    import punt_vox.server as srv
+
+    tools = await srv.mcp.list_tools()
+    description = next(t for t in tools if t.name == "notify").description or ""
+    assert "Returns:" in description
+
+
+@pytest.mark.asyncio
+async def test_a_parameter_takes_its_description_from_the_args_section() -> None:
+    import punt_vox.server as srv
+
+    tools = await srv.mcp.list_tools()
+    schema = next(t for t in tools if t.name == "notify").parameters
+    mode = cast("dict[str, Any]", schema["properties"])["mode"]
+    assert (
+        mode["description"] == '"y" (on) or "c" (continuous, adds real-time signals).'
+    )
+
+
+@pytest.mark.asyncio
 async def test_speak_schema_does_not_expose_voice() -> None:
     """Unit B stripped mic:speak's voice overload; mic:voice owns the write."""
     import punt_vox.server as srv
