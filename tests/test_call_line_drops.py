@@ -51,6 +51,9 @@ class _Ws:
     def types(self) -> list[object]:
         return [frame["type"] for frame in self.sent]
 
+    def has_replied(self) -> bool:
+        return bool(self.sent)
+
     def socket(self) -> WebSocket:
         return cast("WebSocket", self)
 
@@ -71,10 +74,10 @@ async def speaker(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[_Speaker]:
     async def _play(
         self: PlaybackQueue, path: Path, claim: Callable[[], bool] | None = None
     ) -> None:
-        del self
         if claim is not None and not claim():  # As the real player does.
             raise CallDroppedError
         heard.played.append(path)
+        self.record_result(path=path, rc=0, elapsed=1.0, stderr="")
 
     monkeypatch.setattr(PlaybackQueue, "play_audio", _play)
     consumer = asyncio.create_task(pq.consumer())
@@ -318,7 +321,7 @@ async def test_a_call_that_attaches_during_the_duration_probe_stops_the_player(
     assert spawned.await_count == 0
     assert item.outcome is not None
     assert item.outcome.result().dropped
-    assert item.turn.dropped
+    assert item.turn.outcome == "dropped"
 
 
 @pytest.mark.asyncio
@@ -430,8 +433,8 @@ async def test_the_speech_budget_counts_from_receipt_not_from_synthesis_end() ->
 @pytest.mark.asyncio
 async def test_a_turn_settled_before_its_budget_ended_reports_how_it_settled() -> None:
     held, dropped = Turn(), Turn()
-    held.begin()
-    dropped.refuse()
+    held.settle("held")
+    dropped.settle("dropped")
     admission = CallLine().admit()
     assert await held.wait("chime", admission) == "held"
     assert await dropped.wait("chime", admission) == "dropped"
@@ -494,8 +497,7 @@ async def test_a_meeting_batch_behind_a_backlog_gets_every_segment_in_order(
             msg: dict[str, object] = {"id": f"m{n}", "text": f"line {n}"}
             tasks.append(asyncio.create_task(handler(msg, ws.socket())))
             # The caller sends the next segment once this one is acknowledged.
-            while not ws.sent:
-                await asyncio.sleep(0.01)
+            await _until(ws.has_replied, f"segment {n} acknowledged")
     await asyncio.wait_for(asyncio.gather(*tasks), timeout=5)
     assert [ws.types() for ws in sockets] == [["queued", "done"]] * 3
     assert [path.name for path in speaker.played] == names
@@ -530,7 +532,7 @@ async def test_a_stale_item_costs_the_call_no_duration_probe(
         with contextlib.suppress(asyncio.CancelledError):
             await consumer
     assert probed.await_count == 0
-    assert item.turn.dropped
+    assert item.turn.outcome == "dropped"
 
 
 def test_an_older_chime_dropped_after_a_replacement_keeps_the_replacement_window(
@@ -545,3 +547,47 @@ def test_an_older_chime_dropped_after_a_replacement_keeps_the_replacement_window
     assert replacement is not None
     dedup.forget("done", older)  # The older chime is dropped now.
     assert dedup.reserve("done") is None  # 107.0: the replacement still holds
+
+
+async def _until(done: Callable[[], bool], what: str, within_s: float = 10.0) -> None:
+    """Poll until ``done()``; fail with ``what`` once ``within_s`` has passed."""
+    deadline = time.monotonic() + within_s
+    while not done():
+        assert time.monotonic() < deadline, f"timed out waiting for: {what}"
+        await asyncio.sleep(0.01)
+
+
+def _failing_player(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def fail(
+        self: PlaybackQueue, path: Path, claim: Callable[[], bool] | None = None
+    ) -> None:
+        del self, path, claim
+        raise RuntimeError("the player could not start")  # Before any claim.
+
+    monkeypatch.setattr(PlaybackQueue, "play_audio", fail)
+
+
+@pytest.mark.asyncio
+async def test_a_chime_that_failed_before_reaching_the_player_is_not_acked_playing(
+    speaker: _Speaker,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _failing_player(monkeypatch)
+    ws = _Ws()
+    with caplog.at_level(logging.INFO):
+        await _chime(speaker, CallLine())({"signal": "done"}, ws.socket())
+    assert ws.types() == ["error"]
+    assert "played chime" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_speech_that_failed_before_reaching_the_player_is_not_acked_playing(
+    speaker: _Speaker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _failing_player(monkeypatch)
+    ws = _Ws()
+    handler = _speech_handler(speaker, ["speech.mp3"])
+    msg: dict[str, object] = {"id": "f1", "text": "hello", "provider": "elevenlabs"}
+    await handler(msg, ws.socket())
+    assert ws.types() == ["error"]

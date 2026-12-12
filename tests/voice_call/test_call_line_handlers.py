@@ -43,10 +43,10 @@ async def test_a_chime_is_dropped_between_call_start_and_stop_and_plays_after(
     async def _play(
         self: PlaybackQueue, path: Path, claim: Callable[[], bool] | None = None
     ) -> None:
-        del self
         if claim is not None and not claim():  # As the real player does.
             raise CallDroppedError
         played.append(path)
+        self.record_result(path=path, rc=0, elapsed=1.0, stderr="")
 
     monkeypatch.setattr(PlaybackQueue, "play_audio", _play)
 

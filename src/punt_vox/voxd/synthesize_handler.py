@@ -175,7 +175,10 @@ class SynthesizeHandler(MessageHandler):
         A drop after "queued" reaches no client, so it is logged.
         """
         state = await SynthesizeHandler._acknowledge(req, item, cached=cached)
-        if not item.turn.dropped:
+        if item.turn.outcome == "failed":
+            await req.fail(RuntimeError("speech did not play"))
+            return
+        if item.turn.outcome != "dropped":
             await req.reply({"type": "done"})
             return
         if state == "pending":
@@ -196,7 +199,7 @@ class SynthesizeHandler(MessageHandler):
         playing. A drop gets no acknowledgement.
         """
         state = await item.turn.wait("speech", item.admission)
-        if state != "dropped":
+        if state not in ("dropped", "failed"):
             kind = "playing" if state == "held" else "queued"
             await req.reply({"type": kind, "cached": cached})
             await item.notify.wait()

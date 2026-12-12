@@ -68,15 +68,21 @@ class PlaybackItem:
         Return whether the item may play.
         """
         if self.admission.declined("playback", self.path.name):
-            self.turn.refuse()
+            self.turn.settle("dropped")
             return False
-        self.turn.begin()
+        self.turn.settle("held")
         return True
 
     def finish(self, result: PlaybackResult | str) -> None:
         """Release the item and complete any waiters."""
         try:
-            self.turn.begin()  # An item that never got a turn is not a drop.
+            # An item that never reached the player settles here: a good result
+            # means a fake or older path that skipped `claim`; a failure means
+            # the player never ran, which no client may be told is "playing".
+            if isinstance(result, PlaybackResult) and result.ok:
+                self.turn.settle("held")
+            else:
+                self.turn.settle("failed")
             self._resolve(result)
         finally:
             try:
@@ -384,7 +390,7 @@ class PlaybackQueue:
                 # a call can begin while the probe runs.
                 try:
                     if item.admission.declined("playback", item.path.name):
-                        item.turn.refuse()
+                        item.turn.settle("dropped")
                         raise CallDroppedError
                     await self.play_audio(item.path, claim=item.claim)
                     result = self._last_result or "no playback result recorded"

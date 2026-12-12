@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 __all__ = ["ACK_S", "Turn"]
 
 type TurnKind = Literal["chime", "speech"]
-type TurnState = Literal["held", "dropped", "pending"]
+type TurnState = Literal["held", "dropped", "failed", "pending"]
 
 # How long, counted from the request's receipt, a client waits to hear that its
 # queued audio holds the output. A chime or a sentence may queue behind a long
@@ -20,21 +20,19 @@ type TurnState = Literal["held", "dropped", "pending"]
 # synthesis time included), so a backlog cannot read as an unreachable daemon.
 ACK_S: Final[dict[TurnKind, float]] = {"chime": 1.5, "speech": 20.0}
 
-_SETTLED: Final[dict[bool, TurnState]] = {True: "held", False: "dropped"}
-
 
 class Turn:
-    """One item's wait for the output, settled once as held or dropped."""
+    """One item's wait for the output, settled once: held, dropped or failed."""
 
-    __slots__ = ("_held", "_settled")
+    __slots__ = ("_outcome", "_settled")
 
-    _held: bool
+    _outcome: TurnState
     _settled: asyncio.Event
 
     def __new__(cls) -> Self:
         """Create a turn that has not yet been settled."""
         self = super().__new__(cls)
-        self._held = True
+        self._outcome = "pending"
         self._settled = asyncio.Event()
         return self
 
@@ -42,8 +40,9 @@ class Turn:
         """Wait for the budget ``kind`` has left since ``admission``; say what came.
 
         "held": the item holds the output. "dropped": a call took it first.
-        "pending": the budget ran out with the item still queued, which is
-        neither, so the client is told it was accepted, not that it plays.
+        "failed": it ended without ever reaching the player. "pending": the
+        budget ran out with the item still queued, which is none of those, so
+        the client is told it was accepted, not that it plays.
         """
         try:
             await asyncio.wait_for(
@@ -51,22 +50,19 @@ class Turn:
             )
         except TimeoutError:
             return "pending"
-        return _SETTLED[self._held]
+        return self._outcome
 
     @property
-    def dropped(self) -> bool:
-        """Return whether a voice call dropped the item before it played."""
-        return self._settled.is_set() and not self._held
+    def outcome(self) -> TurnState:
+        """Return how the turn settled, or "pending" while it has not."""
+        return self._outcome
 
-    def begin(self) -> None:
-        """Record that the item holds the output; a settled turn is unchanged."""
-        self._settle(held=True)
+    def settle(self, outcome: TurnState) -> None:
+        """Record how the turn ended; a settled turn is unchanged.
 
-    def refuse(self) -> None:
-        """Record that a voice call dropped the item; a settled turn is unchanged."""
-        self._settle(held=False)
-
-    def _settle(self, *, held: bool) -> None:
+        "held": the item holds the output. "dropped": a voice call took it first.
+        "failed": it ended without ever reaching the player.
+        """
         if not self._settled.is_set():
-            self._held = held
+            self._outcome = outcome
             self._settled.set()

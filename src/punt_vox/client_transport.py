@@ -22,6 +22,7 @@ import websockets.asyncio.client
 
 from punt_vox.client_connect_failure import ConnectFailure
 from punt_vox.client_endpoint import VoxdEndpoint
+from punt_vox.client_errors import VoxdProtocolError
 from punt_vox.client_exchange import VoxdExchange
 
 if TYPE_CHECKING:
@@ -182,6 +183,15 @@ class VoxdTransport:
             deadline = asyncio.get_running_loop().time() + timeout
             return await exchange.receive_fetch(deadline, sink)
 
+    @staticmethod
+    def _frame_type(resp: dict[str, Any], op: str) -> str:
+        """Return the frame's ``type``, or raise when it is not text."""
+        resp_type = resp.get("type")
+        if not isinstance(resp_type, str):
+            msg = f"invalid response type {resp_type!r} in '{op}'"
+            raise VoxdProtocolError(msg)
+        return resp_type
+
     async def send_and_drain(
         self,
         msg: dict[str, object],
@@ -216,7 +226,7 @@ class VoxdTransport:
             while True:
                 resp = await exchange.recv_before(deadline, expected)
                 responses.append(resp)
-                resp_type = resp.get("type")
+                resp_type = self._frame_type(resp, exchange.op)
                 if resp_type == terminal_type:
                     return responses
                 if resp_type in early:

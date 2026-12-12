@@ -541,6 +541,21 @@ class TestVoxClientChime:
         assert mock_ws.recv.call_count == 1
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("bad_type", [["done"], {"done": True}, 7, None])
+    async def test_a_response_type_that_is_not_text_is_a_protocol_error(
+        self, bad_type: object
+    ) -> None:
+        mock_ws = _make_mock_ws()
+        mock_ws.recv = AsyncMock(
+            side_effect=[json.dumps({"type": bad_type, "id": "chime:done"})]
+        )
+        client = VoxClient(port=8421, token="tok")
+        client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
+
+        with pytest.raises(VoxdProtocolError, match="type"):
+            await client.chime("done")
+
+    @pytest.mark.asyncio
     async def test_chime_error_raises(self) -> None:
         mock_ws = _make_mock_ws()
         mock_ws.recv = AsyncMock(

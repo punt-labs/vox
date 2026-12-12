@@ -91,7 +91,11 @@ class ChimeHandler(MessageHandler):
         )
         await self._playback.enqueue(item)
         state = await self._acknowledge(reply, item)
-        if item.turn.dropped:
+        if item.turn.outcome == "failed":
+            self._chime_dedup.forget(signal, reserved_at)
+            await reply.fault(SafeFault.opaque(f"chime {signal} did not play"))
+            return
+        if item.turn.outcome == "dropped":
             await self._report_drop(reply, signal, reserved_at, state)
             return
         logger.info("played chime: %s", signal)
@@ -106,7 +110,7 @@ class ChimeHandler(MessageHandler):
         time budget ran out first. A drop gets no acknowledgement.
         """
         state = await item.turn.wait("chime", item.admission)
-        if state != "dropped":
+        if state not in ("dropped", "failed"):
             await reply.send({"type": "playing" if state == "held" else "queued"})
             await item.notify.wait()
         return state
