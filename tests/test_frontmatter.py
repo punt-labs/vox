@@ -179,8 +179,9 @@ class TestRead:
         assert not isinstance(refused.value, ValueError)
         assert refused.value.errno == errno.EBADMSG
         assert refused.value.filename == str(path)
-        # The default read stays lenient: a hook subprocess reads what it can.
-        assert Frontmatter(path).read_field("voice") == "fin"
+        # The default read stays lenient, but takes no value from a file it
+        # reports as unread.
+        assert Frontmatter(path).read_field("voice") is None
 
     def test_strict_read_of_a_missing_file_is_absent(self, tmp_path: Path) -> None:
         assert Frontmatter(tmp_path / "vox.md").read_field("voice", strict=True) is None

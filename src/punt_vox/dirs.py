@@ -61,11 +61,22 @@ def _config_files(start: Path | None) -> tuple[Path, ...]:
 def _existing_config_dirs(start: Path | None) -> Iterator[Path]:
     """Yield, nearest first, each directory holding a ``vox.md`` or ``vox.local.md``."""
     for path in _config_files(start):
-        try:
-            if path.exists():
-                yield path.parent
-        except OSError:
-            continue  # an unreadable ancestor must not hide a nearer config
+        if _is_present(path):
+            yield path.parent
+
+
+def _is_present(path: Path) -> bool:
+    """Return whether a config file is here, even if it cannot be read.
+
+    An unreadable ancestor must not hide a nearer config, so a path that cannot
+    be stat'ed is absent -- unless it is a link, whose target cannot be entered:
+    that is this repo's own config, found here so the reader refuses or reports
+    it instead of falling back to another repo's.
+    """
+    try:
+        return path.exists()
+    except OSError:
+        return _is_link(path)
 
 
 def find_config_dir(start: Path | None = None) -> Path | None:
@@ -106,6 +117,14 @@ def _warn_of_dangling_configs(start: Path | None) -> None:
             "vox config %s is a dangling symlink; ignoring it",
             path,
         )
+
+
+def _is_link(path: Path) -> bool:
+    """Return whether *path* is itself a symlink; an unstattable one is not."""
+    try:
+        return path.is_symlink()
+    except OSError:
+        return False
 
 
 def _is_dangling(path: Path) -> bool:
