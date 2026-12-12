@@ -1,12 +1,21 @@
-"""The orphan-session cleanup finishes when tmux answers slowly."""
+"""The orphan-session cleanup finishes when tmux answers slowly.
+
+These run a real executable named tmux, so they belong to the subprocess tier.
+"""
 
 from __future__ import annotations
 
 import os
 import stat
 import sys
+import threading
+from dataclasses import replace
 from typing import TYPE_CHECKING, Self, final
+from unittest.mock import patch
 from uuid import uuid4
+
+import pytest
+from test_workers import FakeWorkerProvider, _registry
 
 from punt_vox.voxd.hook_context_store import HookContextStore
 from punt_vox.voxd.workers.records import WorkerRecords
@@ -16,7 +25,7 @@ from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import pytest
+pytestmark = pytest.mark.subprocess
 
 _SCRIPT = """#!{python}
 import pathlib
@@ -50,7 +59,7 @@ class _SlowTmux:
         self = super().__new__(cls)
         self._bin = root / "bin"
         self._handle = handle
-        self._bin.mkdir()
+        self._bin.mkdir(parents=True)
         script = self._bin / "tmux"
         script.write_text(_SCRIPT.format(python=sys.executable))
         script.chmod(script.stat().st_mode | stat.S_IXUSR)
@@ -67,7 +76,7 @@ class _SlowTmux:
         return marker.read_text().split() if marker.exists() else []
 
 
-def test_orphan_is_reaped_when_every_tmux_answer_takes_a_second(
+def test_orphan_is_reaped_when_every_tmux_answer_takes_half_a_second(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     records = WorkerRecords(tmp_path / "workers")
@@ -75,13 +84,48 @@ def test_orphan_is_reaped_when_every_tmux_answer_takes_a_second(
     handle = f"vox-worker-{worker}"
     tmux = _SlowTmux(
         tmp_path,
-        delay_s=1.0,
+        delay_s=0.5,
         handle=handle,
         owner=f"VOX_WORKER_OWNER={records.namespace}:{worker}",
     )
     tmux.on_path(monkeypatch)
 
     started = WorkerStartup.run(records, HookContextStore(), TmuxWorkerProvider())
+
+    assert tmux.killed() == [f"={handle}"]
+    assert started.cleanup.finished()
+
+
+def test_probing_recorded_workers_cannot_use_up_the_cleanup_budget(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registry = _registry(tmp_path, FakeWorkerProvider())
+    records = WorkerRecords(tmp_path / "workers")
+    for task in ("one", "two"):
+        worker = registry.start(task, str(tmp_path), provider="fake", harness="test")
+        records.save(replace(worker, provider="tmux"))
+    orphan = str(uuid4())
+    handle = f"vox-worker-{orphan}"
+    tmux = _SlowTmux(
+        tmp_path / "fake",
+        delay_s=0.5,
+        handle=handle,
+        owner=f"VOX_WORKER_OWNER={records.namespace}:{orphan}",
+    )
+    tmux.on_path(monkeypatch)
+    release = threading.Event()
+
+    def stalled(_handle: str) -> bool:
+        release.wait(10)
+        return False
+
+    with patch.object(TmuxWorkerProvider, "status", side_effect=stalled):
+        try:
+            started = WorkerStartup.run(
+                records, HookContextStore(), TmuxWorkerProvider()
+            )
+        finally:
+            release.set()
 
     assert tmux.killed() == [f"={handle}"]
     assert started.cleanup.finished()

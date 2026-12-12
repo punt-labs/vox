@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import enum
 import logging
 import os
 import stat
@@ -16,12 +17,21 @@ from punt_vox.types_worker_cleanup import CleanupReport
 from punt_vox.voxd.workers.command import WorkerCommand
 from punt_vox.voxd.workers.environment import WorkerEnvironment
 from punt_vox.voxd.workers.startup_probes import StartupProbes
+from punt_vox.voxd.workers.tmux_probe import TmuxProbe
 
 if TYPE_CHECKING:
     from punt_vox.voxd.workers.records import WorkerRecords
     from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
 
 logger = logging.getLogger(__name__)
+
+
+class _Reaped(enum.Enum):
+    """How far one tmux session got through cleanup."""
+
+    CHECKED = "checked"
+    UNVERIFIED = "unverified"
+    STOP_FAILED = "stop failed"
 
 
 @final
@@ -93,37 +103,61 @@ class WorkerReaper:
         listed = WorkerCommand("list-sessions", "-F", "#{session_name}").run(
             check=False
         )
+        if listed.returncode and not cls._server_absent(listed):
+            logger.warning("Worker session reaper: tmux list-sessions failed")
+            return CleanupReport(
+                (f"tmux list-sessions failed (rc={listed.returncode})",)
+            )
         handles = listed.stdout.splitlines()
-        settled = StartupProbes.completed(
+        outcomes = StartupProbes.completed(
             handles, lambda handle: cls._reap_session(records, provider, handle)
         )
+        unchecked = (len(handles) - len(outcomes)) + outcomes.count(_Reaped.UNVERIFIED)
         problems: list[str] = []
-        if unchecked := len(handles) - len(settled):
+        if unchecked:
             problems.append(
                 f"{unchecked} of {len(handles)} tmux sessions were not checked "
-                "before the cleanup budget ran out"
+                "(budget ran out or tmux did not answer)"
             )
-        if failed := settled.count(False):
-            problems.append(f"{failed} orphan sessions could not be stopped")
+        if unstopped := outcomes.count(_Reaped.STOP_FAILED):
+            problems.append(f"{unstopped} orphan sessions could not be stopped")
         return CleanupReport(tuple(problems))
+
+    @staticmethod
+    def _server_absent(result: subprocess.CompletedProcess[str]) -> bool:
+        """Return whether a failed tmux command only found no server or session."""
+        try:
+            return TmuxProbe.missing(result)
+        except RuntimeError:
+            return False
 
     @classmethod
     def _reap_session(
         cls, records: WorkerRecords, provider: TmuxWorkerProvider, handle: str
-    ) -> bool:
-        """Return whether *handle* was checked and, if an orphan, stopped."""
+    ) -> _Reaped:
+        """Check *handle* and stop it if it is this registry's orphan.
+
+        Any failure for one handle is contained here, so the remaining
+        handles and the broker cleanup still run.
+        """
         try:
-            if cls._orphan(records, handle):
-                provider.stop(handle)
-        except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
-            logger.warning(
+            orphan = cls._orphan(records, handle)
+        except Exception:
+            logger.exception("Worker session %s could not be checked", handle)
+            return _Reaped.UNVERIFIED
+        if not orphan:
+            return _Reaped.CHECKED
+        try:
+            provider.stop(handle)
+        except Exception as exc:
+            logger.exception(
                 "Worker orphan %s not reaped (%s)", handle, type(exc).__name__
             )
-            return False
-        return True
+            return _Reaped.STOP_FAILED
+        return _Reaped.CHECKED
 
-    @staticmethod
-    def _orphan(records: WorkerRecords, handle: str) -> bool:
+    @classmethod
+    def _orphan(cls, records: WorkerRecords, handle: str) -> bool:
         prefix = "vox-worker-"
         try:
             worker_id = str(UUID(handle.removeprefix(prefix)))
@@ -131,9 +165,22 @@ class WorkerReaper:
             return False
         if handle != prefix + worker_id or records.protects_session(worker_id):
             return False
+        return cls._claims(records, handle, worker_id)
+
+    @staticmethod
+    def _claims(records: WorkerRecords, handle: str, worker_id: str) -> bool:
+        """Return whether the session's owner variable names this registry.
+
+        A session without the variable is not ours. Any other tmux failure
+        raises, so it is never counted as checked.
+        """
         owner = WorkerCommand(
             "show-environment", "-t", f"={handle}", "VOX_WORKER_OWNER"
         ).run(check=False)
-        return owner.returncode == 0 and owner.stdout.strip() == (
+        if owner.returncode:
+            if not owner.stderr.strip().startswith("unknown variable:"):
+                TmuxProbe.missing(owner)
+            return False
+        return owner.stdout.strip() == (
             f"VOX_WORKER_OWNER={records.namespace}:{worker_id}"
         )
