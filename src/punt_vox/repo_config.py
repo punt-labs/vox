@@ -78,6 +78,15 @@ class RepoConfig:
         """Return the config this directory reads."""
         return self._store(dirs.resolve_config_dir()).read(strict=self._strict)
 
+    def read_what_a_write_starts_from(self) -> None:
+        """Raise if the settings a write here would start from cannot be read.
+
+        That is the config found at or above this directory, which a first
+        write copies into the repo.  With none, there is nothing to read: the
+        per-user global directory is never copied, so its files cannot block.
+        """
+        ConfigStore.refuse_unreadable(dirs.find_config_dir())
+
     def read_reporting(self) -> tuple[VoxConfig, str | None]:
         """Return the config and the file and cause of a settings file read as empty."""
         return ConfigStore.read_reporting(

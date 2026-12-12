@@ -2,16 +2,10 @@
 
 from __future__ import annotations
 
-import errno
-from typing import TYPE_CHECKING, Self, final
+from typing import Self, final
 
 from punt_vox.config_text import ConfigEncodingError
 from punt_vox.config_unreadable_error import ConfigUnreadableError
-
-if TYPE_CHECKING:
-    from pathlib import Path
-
-    from punt_vox.frontmatter_block import FrontmatterBlock
 
 __all__ = ["SettingsProblems"]
 
@@ -48,8 +42,3 @@ class SettingsProblems:
                 if isinstance(exc, ConfigEncodingError | ConfigUnreadableError)
                 else str(exc)
             )
-
-    def note_unfenced(self, block: FrontmatterBlock | None, path: Path) -> None:
-        """Record *path* when *block* opens a frontmatter fence and never closes it."""
-        if block is not None and block.unclosed:
-            self.note(ConfigUnreadableError(errno.EBADMSG, "no closing ---", str(path)))

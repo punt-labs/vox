@@ -233,7 +233,7 @@ class EnablementCli:
         value = self._NOTIFY_VALUES[mode]
 
         # Read first: a refused change must not seed the nested repo's config.
-        RepoConfig(strict=True).read()
+        RepoConfig().read_what_a_write_starts_from()
         store = ConfigStore(writable_config_dir())
         first_init = store.read_field("notify", strict=True) is None
         updates: dict[str, str] = {"notify": value}

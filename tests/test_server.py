@@ -2118,6 +2118,28 @@ class TestRefreshFromConfig:
         assert srv._session._vibe == "happy"
         assert srv._session._vibe_tags == "[warm]"
 
+    def test_refresh_resolves_the_settings_dir_once(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A dir that changes between lookups cannot split value and explicitness."""
+        import punt_vox.server as srv
+
+        first = tmp_path / "first"
+        second = tmp_path / "second"
+        for d in (first, second):
+            d.mkdir()
+        (first / "vox.md").write_text("---\nprovider: elevenlabs\n---\n")
+        (second / "vox.md").write_text('---\nspeak: "n"\n---\n')
+        dirs = iter([first, second, second, second])
+        monkeypatch.setattr(srv, "_find_config_dir", lambda: next(dirs))
+        monkeypatch.setattr(SessionConfig, "refresh_from_config", _REAL_REFRESH)
+        session = SessionConfig()
+
+        session.refresh_from_config()
+
+        assert session.speak == "y"
+        assert session.speak_explicit is False
+
     def test_ephemeral_cleared_when_config_empty(
         self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

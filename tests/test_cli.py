@@ -1524,7 +1524,7 @@ class TestUnreadableSettingsFile:
         result = CliRunner().invoke(app, ["--json", "status"])
 
         assert result.exit_code == 0, result.output
-        assert json.loads(result.output)["settings_unreadable"] == (
+        assert json.loads(result.stdout)["settings_unreadable"] == (
             f"{tracked}: no closing ---"
         )
 
@@ -1547,6 +1547,36 @@ class TestUnreadableSettingsFile:
         assert not (inner / ".punt-labs").exists()
         assert not (inner / ".gitignore").exists()
         assert inherited.read_bytes() == b"---\nvoice: caf\xe9\n---\n"
+
+    def test_notify_ignores_an_unreadable_global_file_the_write_never_uses(
+        self,
+        outside_repo: Path,
+        hermetic_home: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A clean repo's write neither reads nor copies the global settings."""
+        if os.geteuid() == 0:
+            pytest.skip("root can read a mode-000 file")
+        monkeypatch.setattr("punt_vox.dirs.find_config_dir", real_find_config_dir)
+        monkeypatch.setattr(
+            "punt_vox.dirs.writable_config_dir", real_writable_config_dir
+        )
+        monkeypatch.setattr(
+            "punt_vox.cli_enablement.writable_config_dir", real_writable_config_dir
+        )
+        global_local = hermetic_home / ".punt-labs" / "vox" / "vox.local.md"
+        global_local.parent.mkdir(parents=True)
+        global_local.write_text('---\nnotify: "n"\n---\n')
+        global_local.chmod(0)
+        repo = init_repo(outside_repo / "clean")
+        monkeypatch.chdir(repo)
+        try:
+            result = CliRunner().invoke(app, ["notify", "continuous"])
+        finally:
+            global_local.chmod(0o600)
+
+        assert result.exit_code == 0, result.output
+        assert (repo / ".punt-labs" / "vox" / "vox.local.md").exists()
 
     def test_status_does_not_take_the_writer_lock(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -1581,6 +1611,26 @@ class TestUnreadableSettingsFile:
         monkeypatch.setattr("punt_vox.cascade.Cascade.fetch_first_voice", corrupt)
 
         result = CliRunner().invoke(app, ["model", "v3"])
+
+        assert result.exit_code == 1
+        assert f"Error: {tracked} is not valid UTF-8" in result.stderr
+
+    def test_a_voice_change_names_a_file_that_turns_bad_mid_command(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        tracked = self._config_in(tmp_path, monkeypatch)
+        tracked.write_text(
+            '---\nprovider: "elevenlabs"\nmodel: "eleven_v3"\n---\n', encoding="utf-8"
+        )
+
+        def corrupt(*_args: object) -> None:
+            tracked.write_bytes(b"---\nvoice: caf\xe9\n---\n")
+
+        monkeypatch.setattr(
+            "punt_vox.voice_roster.VoiceRoster.selection_error", corrupt
+        )
+
+        result = CliRunner().invoke(app, ["voice", "matilda"])
 
         assert result.exit_code == 1
         assert f"Error: {tracked} is not valid UTF-8" in result.stderr

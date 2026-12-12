@@ -344,8 +344,10 @@ class SessionConfig:
         empty, from the same read the values came from; ``None`` when every file
         read (a strict refresh raises instead).
         """
-        store = ConfigStore(_find_config_dir())
-        cfg, unreadable = ConfigStore.read_reporting(_find_config_dir(), strict=strict)
+        # Resolve once: the value and its explicitness must come from one dir.
+        config_dir = _find_config_dir()
+        store = ConfigStore(config_dir)
+        cfg, unreadable = ConfigStore.read_reporting(config_dir, strict=strict)
 
         self._vibe = cfg.vibe
         self._vibe_tags = cfg.vibe_tags

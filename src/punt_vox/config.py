@@ -361,6 +361,15 @@ class ConfigStore:
         store = cls(config_dir, durable_only=durable_only)
         return store.read(strict=strict, problems=problems), problems.reason
 
+    @classmethod
+    def refuse_unreadable(cls, config_dir: Path | None) -> None:
+        """Raise if the settings in *config_dir* cannot be read.
+
+        ``None`` means there is no config to start from, so nothing to read.
+        """
+        if config_dir is not None:
+            cls(config_dir).read(strict=True)
+
     def _is_repo_enabled(self) -> bool:
         """Return whether this config dir belongs to an enabled repository."""
         if self._repo_name is not None:
@@ -403,14 +412,14 @@ class ConfigStore:
         """
         merged: dict[str, str] = {}
         if field is None or field in _DURABLE_READ_KEYS:
-            tracked_file = self._durable.source()
+            tracked_file = self._durable.source(strict=strict, problems=problems)
             tracked = tracked_file.read_fields(strict=strict, problems=problems)
             ConfigValues.overlay(
                 merged,
                 ConfigValues.valid(tracked, _DURABLE_READ_KEYS, tracked_file.path),
             )
         if field is None or field in PERSONAL_KEYS:
-            ConfigValues.overlay(merged, self._main.personal())
+            ConfigValues.overlay(merged, self._main.personal(problems))
         if field is None or field in local_keys:
             own = self._ephemeral.read_fields(strict=strict, problems=problems)
             ConfigValues.overlay(
