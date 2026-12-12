@@ -7,8 +7,10 @@ import logging
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.config_text import ConfigText
+from punt_vox.config_unreadable_error import ConfigUnreadableError
 from punt_vox.frontmatter_block import FrontmatterBlock
 from punt_vox.frontmatter_edit import FrontmatterEdit
+from punt_vox.settings_problems import SettingsProblems
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -72,27 +74,38 @@ class ConfigFile:
         the writer raises, naming the file for the log alone.
 
         Raises:
-            OSError: If the file exists but cannot be read, or has an opening
-                fence and no closing one.
+            ConfigUnreadableError: If the file exists but cannot be read, or
+                has an opening fence and no closing one.
             UnicodeDecodeError: If the file is not UTF-8.
         """
         block = self.block()
         if block is not None and block.unclosed:
-            raise OSError(errno.EBADMSG, "no closing ---", str(self._text.path))
+            raise ConfigUnreadableError(
+                errno.EBADMSG, "no closing ---", str(self._text.path)
+            )
         return block
 
-    def readable_block(self) -> FrontmatterBlock | None:
+    def readable_block(
+        self,
+        problems: SettingsProblems | None = None,  # None: nobody asked what failed.
+    ) -> FrontmatterBlock | None:
         """Return the file's frontmatter, or ``None`` if absent or unreadable.
 
         An I/O or decode failure must degrade to defaults, not crash the hook
         subprocess (PY-EH-1). A missing file is normal and needs no warning.
+        A file with no closing fence counts as unreadable and is not parsed,
+        so no value comes from a file that is reported as unread. A reader
+        that wants to report what it passed over hands in *problems*, which
+        learns of it from this same read.
         """
+        found = SettingsProblems() if problems is None else problems
         try:
-            return self.block()
+            return self.fenced_block()
         except (OSError, UnicodeDecodeError) as exc:
             logger.warning(
                 "Config unreadable, using defaults: %s (%s)", self._text.path, exc
             )
+            found.note(exc)
             return None
 
     def replace(self, block: FrontmatterBlock) -> None:

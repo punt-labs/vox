@@ -332,6 +332,7 @@ def test_a_failed_write_leaves_the_session_as_it_was() -> None:
         raise TimeoutError("another vox/punt process is writing .gitignore; retry")
 
     session = SessionConfig()
+    session.refresh_from_config()  # what the command itself reads before it acts
     before = (session.vibe, session.vibe_tags, session.vibe_mode)
     command = VibeCommand(session, FakeProgramGateway(), held, MusicPreference())
 

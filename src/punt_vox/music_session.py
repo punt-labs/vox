@@ -20,5 +20,5 @@ class MusicSession(Protocol):
     def vibe(self) -> str | None:
         """Return the session mood tag, or None when it is cleared."""
 
-    def refresh_from_config(self) -> None:
+    def refresh_from_config(self) -> str | None:
         """Re-read the config files so the yielded mood is current."""
