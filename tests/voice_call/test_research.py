@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, cast
 from unittest.mock import patch
@@ -11,11 +12,13 @@ import httpx2
 import pytest
 from fastmcp import FastMCP
 from fastmcp.client.transports import FastMCPTransport, StreamableHttpTransport
+from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware import Middleware
 from mcp import MCPError
 from pydantic import Field
 
 from punt_vox.voxd.voice_call.boss_tools import BossTools
+from punt_vox.voxd.voice_call.lookup import docs_lookup
 from punt_vox.voxd.voice_call.lookup.docs_lookup import DeepWikiDocs
 from punt_vox.voxd.voice_call.lookup.snippet import Snippet
 from punt_vox.voxd.voice_call.lookup.tools import PROVIDER_DEADLINE_S, ResearchTools
@@ -323,6 +326,53 @@ async def test_an_http_status_error_from_the_client_is_a_spoken_error() -> None:
     ):
         await docs.ask("pallets/flask", "q")
     assert "private upstream detail" not in str(caught.value)
+
+
+def _http_status_error(status: int) -> httpx2.HTTPStatusError:
+    request = httpx2.Request("GET", "https://docs.invalid/mcp")
+    return httpx2.HTTPStatusError(
+        "SECRET upstream text",
+        request=request,
+        response=httpx2.Response(status, request=request),
+    )
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (ToolError("SECRET upstream text"), "ToolError"),
+        (MCPError(-32603, "SECRET upstream text"), "MCPError code=-32603"),
+        (_http_status_error(429), "HTTPStatusError status=429"),
+        (RuntimeError("SECRET upstream text"), "RuntimeError"),
+        (OSError("SECRET upstream text"), "OSError"),
+        (ValueError("SECRET upstream text"), "ValueError"),
+    ],
+    ids=["tool", "json-rpc", "http-status", "runtime", "os", "value"],
+)
+async def test_a_failed_lookup_logs_its_class_and_code_but_no_upstream_text(
+    error: Exception, expected: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    class _Fails:
+        async def __aenter__(self) -> None:
+            raise error
+
+        async def __aexit__(self, *exc: object) -> None:
+            return None
+
+    def failing_client(_transport: object) -> _Fails:
+        return _Fails()
+
+    docs = DeepWikiDocs(FastMCPTransport(FastMCP("docs")))
+    with (
+        patch("punt_vox.voxd.voice_call.lookup.docs_lookup.Client", failing_client),
+        caplog.at_level(logging.WARNING, logger=docs_lookup.__name__),
+        pytest.raises(ValueError, match="documentation lookup"),
+    ):
+        await docs.ask("pallets/flask", "q")
+    assert [
+        r.getMessage() for r in caplog.records if r.name == docs_lookup.__name__
+    ] == [f"documentation lookup failed: {expected}"]
+    assert "SECRET" not in caplog.text
 
 
 class _JsonRpcRefusal(Middleware):

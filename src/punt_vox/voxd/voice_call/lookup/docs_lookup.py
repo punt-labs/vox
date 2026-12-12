@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import ClassVar, Final, Self, final
 
 from fastmcp import Client
@@ -12,6 +13,8 @@ from mcp import MCPError
 from mcp_types import TextContent
 
 __all__ = ["DeepWikiDocs"]
+
+logger = logging.getLogger(__name__)
 
 URL: Final = "https://mcp.deepwiki.com/mcp"
 _FAILED: Final = "documentation lookup failed; say so and offer to retry"
@@ -63,7 +66,23 @@ class DeepWikiDocs:
         except TimeoutError:
             raise
         except _LOOKUP_FAILURES as exc:
+            logger.warning(
+                "documentation lookup failed: %s%s",
+                type(exc).__name__,
+                self._failure_detail(exc),
+            )
             raise ValueError(_FAILED) from exc
         return "\n".join(
             block.text for block in result.content if isinstance(block, TextContent)
         )
+
+    @staticmethod
+    def _failure_detail(exc: Exception) -> str:
+        """Return a failure's fixed metadata: an error code, never upstream text."""
+        match exc:
+            case MCPError():
+                return f" code={exc.code}"
+            case HTTPStatusError():
+                return f" status={exc.response.status_code}"
+            case _:
+                return ""
