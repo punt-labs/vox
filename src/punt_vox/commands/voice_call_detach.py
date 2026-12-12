@@ -12,6 +12,8 @@ import typer
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
 
+    from punt_vox.commands.voice_call_status import CallStatusView
+
 __all__ = ["STATUS_LOST_CODE", "CallDetach", "DetachSignalError", "StopSignals"]
 
 # SIGINT is Python's own KeyboardInterrupt, which the runner turns into a cancel.
@@ -88,19 +90,42 @@ class CallDetach:
     where the call stands and returns the exit to raise.
     """
 
-    __slots__ = ("_call_id",)
+    __slots__ = ("_call_id", "_last", "_placing")
     _call_id: str
+    _placing: bool  # True until voxd has answered the start request.
+    _last: CallStatusView | None  # None until a status has been read.
 
-    def __new__(cls, call_id: str) -> Self:
+    def __new__(cls, call_id: str, *, placing: bool = False) -> Self:
         """Bind the call this invocation was placing or following."""
         self = super().__new__(cls)
         self._call_id = call_id
+        self._placing = placing
+        self._last = None
         return self
 
     @property
     def call_id(self) -> str:
         """Return the call's ID, as echoed when it was placed."""
         return self._call_id
+
+    @property
+    def placing(self) -> bool:
+        """Return whether voxd has yet to answer the start request."""
+        return self._placing
+
+    @property
+    def last_end(self) -> CallStatusView | None:
+        """Return the last status read when it was final, else None."""
+        last = self._last
+        return None if last is None or last.running else last
+
+    def placed(self) -> None:
+        """Note that voxd answered the start request."""
+        self._placing = False
+
+    def saw(self, view: CallStatusView) -> None:
+        """Keep *view*, the latest status read of this call."""
+        self._last = view
 
     def leave(self, cause: str, code: int) -> typer.Exit:
         """Say the call is live, and return the exit to raise."""
@@ -126,13 +151,41 @@ class CallDetach:
             code,
         )
 
-    def gone(self, cause: str, code: int) -> typer.Exit:
-        """Say voxd no longer reports the call, and return the exit to raise."""
+    def unavailable(self, cause: str, code: int) -> typer.Exit:
+        """Say the call may be live: the status read failed on a live connection."""
+        return self._say(
+            f"vox call exited ({cause}); voxd status unavailable; the call may"
+            f" still be live (call {self._call_id}): {_VERBS}",
+            code,
+        )
+
+    def absent(self, cause: str, code: int) -> typer.Exit:
+        """Say what a status that names another call, or none, lets this claim.
+
+        Once voxd has answered the start, a status without this call means it
+        is no longer reported. While the start is unanswered, voxd may not
+        have registered the call yet, so that status says nothing about it.
+        """
+        if self._placing:
+            return self._say(
+                f"vox call exited ({cause}); call {self._call_id} was being placed"
+                f" when this CLI exited; {_VERBS}",
+                code,
+            )
         return self._say(
             f"vox call exited ({cause}); voxd does not report call"
             f" {self._call_id} as running",
             code,
         )
+
+    def recovery_interrupted(self, error: DetachSignalError | None) -> typer.Exit:
+        """Leave when a signal arrived during the one status read after a detach.
+
+        *error* is the signal, or None for a Ctrl-C.
+        """
+        if error is None:
+            return self.unsure("interrupted", _SIGINT_CODE)
+        return self.unsure(error.arrived.name, 128 + error.arrived)
 
     def interrupted(self) -> typer.Exit:
         """Leave after a Ctrl-C."""

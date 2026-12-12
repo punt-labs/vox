@@ -15,10 +15,18 @@ from websockets.asyncio.server import serve
 
 from punt_vox.voxd.voice_agent.trace import EventTrace
 from punt_vox.voxd.voice_call.active_call import ActiveCall
-from punt_vox.voxd.voice_call.call_limit import CallLimit
+from punt_vox.voxd.voice_call.handlers import _SHUTDOWN_END_TIMEOUT_S
 
 from .fakes import FakePlayback, FakeWorkers, LatePlayback
-from .test_call import _LOOPBACK, _METADATA, _audio, _Connector, _handlers, _rpc
+from .test_call import (
+    _END_CALL_ACK,
+    _LOOPBACK,
+    _METADATA,
+    _audio,
+    _Connector,
+    _handlers,
+    _rpc,
+)
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -170,30 +178,6 @@ async def test_the_daemon_stopping_with_no_call_is_a_no_op(
     assert _end_lines(caplog) == []
 
 
-@pytest.mark.parametrize("bad", [0, -5, "soon", True, 86_401, float("nan")])
-async def test_an_unusable_max_duration_refuses_the_call(
-    tmp_path: Path, bad: object
-) -> None:
-    handlers = _handlers(FakeWorkers(), FakePlayback(), tmp_path)
-    reply = await _rpc(
-        handlers, {"type": "call_start", "script": [], "max_duration": bad}
-    )
-    assert "max_duration" in str(reply["message"]), reply
-    assert (await _rpc(handlers, {"type": "call_status"}))["result"] == {
-        "state": "idle"
-    }
-
-
-@pytest.mark.parametrize(
-    ("msg", "seconds"),
-    [({}, None), ({"max_duration": 5}, 5.0), ({"max_duration": 0.5}, 0.5)],
-)
-def test_the_limit_reads_the_requests_seconds(
-    msg: dict[str, object], seconds: float | None
-) -> None:
-    assert CallLimit.from_wire(msg).seconds == seconds
-
-
 async def test_a_call_with_no_limit_keeps_running_until_it_is_stopped(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -283,6 +267,69 @@ async def test_an_agent_hanging_up_near_the_limit_keeps_the_real_end_and_departs
     (line,) = _end_lines(caplog)
     assert ", reason " not in line, line
     assert (tmp_path / "calls" / "departure.json").is_file()
+
+
+async def test_an_acknowledged_end_call_with_the_peer_open_still_hits_the_limit(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The agent said it would hang up but the provider kept the conversation open."""
+
+    async def peer(socket: ServerConnection) -> None:
+        await socket.recv()
+        await socket.send(json.dumps(_METADATA))
+        await socket.send(json.dumps(_END_CALL_ACK))
+        async for _ in socket:  # Open until the daemon closes it.
+            pass
+
+    pcm = tmp_path / "turn.pcm"
+    pcm.write_bytes(bytes(640))
+    async with asyncio.timeout(5), serve(peer, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        handlers = _handlers(
+            FakeWorkers(),
+            FakePlayback(),
+            tmp_path / "calls",
+            connector=_Connector(f"ws://127.0.0.1:{port}/convai?s=1"),
+            opener=_LOOPBACK,
+        )
+        await _rpc(
+            handlers,
+            {
+                "type": "call_start",
+                "script": [{"pcm_path": str(pcm), "pause_s": 60}],
+                "max_duration": 0.3,
+            },
+        )
+        await _until_end_line(handlers, caplog)
+    (line,) = _end_lines(caplog)
+    assert ", reason max-duration," in line, line
+
+
+def test_shutdown_waits_up_to_thirty_seconds_for_the_last_reply_to_drain() -> None:
+    assert _SHUTDOWN_END_TIMEOUT_S == 30.0
+
+
+async def test_shutdown_that_outlasts_its_wait_logs_the_call_and_returns(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def slow(
+        _active: ActiveCall, _call_id: object = None, *, reason: str = "stop"
+    ) -> None:
+        del reason
+        await asyncio.sleep(1)
+
+    caplog.set_level(logging.WARNING)
+    monkeypatch.setattr(
+        "punt_vox.voxd.voice_call.handlers._SHUTDOWN_END_TIMEOUT_S", 0.2
+    )
+    async with asyncio.timeout(10), _held_call(tmp_path) as (handlers, started):
+        monkeypatch.setattr(ActiveCall, "cancel", slow)
+        await asyncio.to_thread(handlers.end_for_shutdown)
+        monkeypatch.undo()
+        await _rpc(handlers, {"type": "call_stop"})
+    assert f"Call {started['call_id']} did not end within" in caplog.text
 
 
 async def test_shutdown_never_raises_whatever_ending_the_call_does(

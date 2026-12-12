@@ -30,7 +30,8 @@ if TYPE_CHECKING:
 __all__ = ["CallHandlers"]
 
 _CONNECT_TIMEOUT_S: Final = 30.0  # Provisioning the agent and the handshake.
-_SHUTDOWN_END_TIMEOUT_S: Final = 10.0  # Closing the speaker and saving the trace.
+# Playing out the last reply, closing the speaker and saving the trace.
+_SHUTDOWN_END_TIMEOUT_S: Final = 30.0
 
 logger = logging.getLogger(__name__)
 

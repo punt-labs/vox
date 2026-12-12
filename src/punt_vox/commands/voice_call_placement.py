@@ -1,0 +1,145 @@
+"""One ``vox call``: place the call, follow it, and say where it stands if left."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Self, final
+
+import typer
+
+from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.commands.voice_call_brief_guard import BriefGuard
+from punt_vox.commands.voice_call_context import ContextNotice
+from punt_vox.commands.voice_call_detach import (
+    STATUS_LOST_CODE,
+    CallDetach,
+    DetachSignalError,
+    StopSignals,
+)
+from punt_vox.commands.voice_call_follow import CallFollower
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from punt_vox.commands.voice_call_control import CallControl
+    from punt_vox.commands.voice_call_status import CallStatusView
+
+__all__ = ["CallPlacement"]
+
+
+@final
+class CallPlacement:
+    """Run one invocation's start request and follow under a single stop guard.
+
+    The guard and the event loop span the start request, the follow and the
+    notices between them, so no signal lands where nothing handles it. The call
+    belongs to voxd: leaving it never ends it, except that Ctrl-C while the
+    call is still being placed hangs it up.
+    """
+
+    __slots__ = ("_control", "_detach", "_follower")
+    _control: CallControl
+    _detach: CallDetach
+    _follower: CallFollower
+
+    def __new__(
+        cls, control: CallControl, follower: CallFollower, call_id: str
+    ) -> Self:
+        """Place and follow the call named *call_id*, echoed before voxd is asked."""
+        self = super().__new__(cls)
+        self._control = control
+        self._follower = follower
+        self._detach = CallDetach(call_id, placing=True)
+        return self
+
+    def run(self, fields: dict[str, object], notice: str) -> None:
+        """Place the call with *fields*, follow it to its end and report it.
+
+        Raises:
+            typer.Exit: When the call failed, was left, or could not be placed.
+        """
+        guard = BriefGuard(fields)
+        work = self._place_and_follow(fields, guard, notice)
+        try:
+            started, ended = CallFollower.run(StopSignals().guard(work))
+        except KeyboardInterrupt:
+            self._interrupted()
+        except DetachSignalError as error:
+            self._signalled(error)
+        except (VoxdConnectionError, VoxdProtocolError) as exc:
+            self._lost(guard, exc)
+        else:
+            self._conclude(started, ended, guard)
+
+    async def _place_and_follow(
+        self, fields: dict[str, object], guard: BriefGuard, notice: str
+    ) -> tuple[CallStatusView, CallStatusView | None]:
+        """Return the accepted start and the call's end; None when not followed."""
+        started = await self._control.request(
+            "start_scoped", **fields, call_id=self._detach.call_id
+        )
+        self._detach.placed()
+        if started.failed or guard.is_unbriefed(started):
+            return started, None
+        notices = "\n".join(filter(None, (ContextNotice.of(fields, started), notice)))
+        if notices:
+            typer.echo(notices)
+        return started, await self._follower.follow(started, self._detach)
+
+    def _conclude(
+        self, started: CallStatusView, ended: CallStatusView | None, guard: BriefGuard
+    ) -> None:
+        """Report the outcome; a brief voxd ignored hangs the call up."""
+        if started.failed:
+            typer.echo("Call unavailable", err=True)
+            self._follower.finish(started)
+        elif ended is None:
+            # An old voxd ignores a brief: never a call the session waits on for
+            # answers that cannot come.
+            guard.announce()
+            self._follower.finish(self._follower.hang_up(self._detach.call_id))
+            raise typer.Exit(1)
+        else:
+            self._follower.finish(ended)
+            guard.require(ended)
+
+    def _interrupted(self) -> None:
+        if self._detach.placing:
+            # voxd may already be dialing the call this request asked for.
+            self._follower.finish(self._follower.hang_up(self._detach.call_id))
+        else:
+            self._unless_ended(self._detach.interrupted)
+
+    def _signalled(self, error: DetachSignalError) -> None:
+        """Leave after a supervisor's stop signal: the call is left to voxd."""
+        if self._detach.placing:
+            raise self._left_while_placing(error)
+        self._unless_ended(lambda: self._detach.signalled(error))
+
+    def _left_while_placing(self, error: DetachSignalError) -> typer.Exit:
+        """Probe once for the call voxd may be dialing, then exit by the signal."""
+        code = 128 + error.arrived
+        ended = self._follower.probe(self._detach, error.arrived.name, code)
+        self._follower.finish(ended)
+        return typer.Exit(code)
+
+    def _lost(self, guard: BriefGuard, error: Exception) -> None:
+        """Handle a lost connection: unavailable while placing, else probe."""
+        if self._detach.placing:
+            typer.echo(f"Call unavailable: {error}", err=True)
+            raise typer.Exit(1)
+        ended = self._detach.last_end
+        if ended is None:
+            ended = self._follower.probe(self._detach, "status lost", STATUS_LOST_CODE)
+        self._follower.finish(ended)
+        guard.require(ended)
+
+    def _unless_ended(self, leave: Callable[[], typer.Exit]) -> None:
+        """Leave with *leave*'s line, unless the call was already seen to end.
+
+        A call that ended while this invocation waited for its handoff to seal
+        gets its report, not a claim that it is live.
+        """
+        ended = self._detach.last_end
+        if ended is None:
+            raise leave()
+        self._follower.finish(ended)

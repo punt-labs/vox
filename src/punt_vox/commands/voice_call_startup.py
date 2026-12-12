@@ -7,19 +7,11 @@ from uuid import uuid4
 
 import typer
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
-from punt_vox.commands.voice_call_brief_guard import BriefGuard
-from punt_vox.commands.voice_call_context import ContextNotice
-from punt_vox.commands.voice_call_detach import (
-    CallDetach,
-    DetachSignalError,
-    StopSignals,
-)
-from punt_vox.commands.voice_call_follow import CallFollower
+from punt_vox.commands.voice_call_placement import CallPlacement
 
 if TYPE_CHECKING:
     from punt_vox.commands.voice_call_control import CallControl
-    from punt_vox.commands.voice_call_status import CallStatusView
+    from punt_vox.commands.voice_call_follow import CallFollower
 
 __all__ = ["CallStartup"]
 
@@ -52,60 +44,4 @@ class CallStartup:
         """
         call_id = uuid4().hex
         typer.echo(f"call: {call_id}")
-        try:
-            started = self._begin(call_id, fields)
-        except KeyboardInterrupt:
-            # voxd may already be dialing the call this request asked for.
-            self._follower.finish(self._follower.hang_up(call_id))
-            return
-        if started.failed:
-            typer.echo("Call unavailable", err=True)
-            self._follower.finish(started)
-            return
-        notices = "\n".join(filter(None, (ContextNotice.of(fields, started), notice)))
-        self._follow(call_id, started, BriefGuard(fields), notices)
-
-    def _follow(
-        self, call_id: str, started: CallStatusView, guard: BriefGuard, notice: str
-    ) -> None:
-        """Follow an accepted start to its end, failing a brief voxd ignored."""
-        if guard.is_unbriefed(started):
-            guard.announce()
-            self._follower.finish(self._follower.hang_up(call_id))
-            raise typer.Exit(1)
-        if notice:
-            typer.echo(notice)
-        ended = self._follower.until_end(started)
-        self._follower.finish(ended)
-        guard.require(ended)
-
-    def _left_while_placing(
-        self, detach: CallDetach, error: DetachSignalError
-    ) -> typer.Exit:
-        """Say where a call stands after a stop signal cut off its start.
-
-        The call that voxd may be dialing is not hung up; a call that already
-        ended has its report printed first.
-        """
-        code = 128 + error.arrived
-        ended = self._follower.probe(detach, error.arrived.name, code)
-        self._follower.finish(ended)
-        return typer.Exit(code)
-
-    def _begin(self, call_id: str, fields: dict[str, object]) -> CallStatusView:
-        """Send the start request and surface a refusal without polling.
-
-        A stop signal is a supervisor's, not a caller's: the call is left to
-        voxd, and voxd is asked where it stands.
-        """
-        try:
-            return CallFollower.run(
-                StopSignals().guard(
-                    self._control.request("start_scoped", **fields, call_id=call_id)
-                )
-            )
-        except DetachSignalError as error:
-            raise self._left_while_placing(CallDetach(call_id), error) from None
-        except (VoxdConnectionError, VoxdProtocolError) as exc:
-            typer.echo(f"Call unavailable: {exc}", err=True)
-            raise typer.Exit(1) from None
+        CallPlacement(self._control, self._follower, call_id).run(fields, notice)

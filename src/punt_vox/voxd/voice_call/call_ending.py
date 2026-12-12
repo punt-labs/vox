@@ -67,16 +67,23 @@ class CallEnding:
         """Cancel the task for *reason*, recording it only if the cancel counts.
 
         A call that is done or already being cancelled is ending for a reason
-        that is not this one, and so is one that is no longer connecting or
-        live, or is winding down on its own, when *reason* spares it; naming
-        this one would be a false record.
+        that is not this one, and so is one that is already final (failed, or
+        ended and releasing its speaker and departure): cancelling it would
+        interrupt that cleanup and name this reason falsely. A call whose peer
+        closed is also left alone when *reason* spares it. A connect timeout
+        is the exception to the final-state rule: the call is marked failed
+        for never connecting just before it is cancelled.
         """
-        if self._task.done() or self._reason is not None:
-            return
-        if reason in _SPARES_WINDING_DOWN and (
-            self._call.outcome().state not in {"connecting", "live"}
-            or self._call.is_winding_down()
-        ):
+        if self._task.done() or self._reason is not None or self._spares(reason):
             return
         self._reason = reason
         self._task.cancel()
+
+    def _spares(self, reason: EndReason) -> bool:
+        """Return whether the call is better left alone than cancelled for *reason*."""
+        if reason == "connect-timeout":
+            return False
+        is_final = self._call.outcome().state not in {"connecting", "live"}
+        return is_final or (
+            reason in _SPARES_WINDING_DOWN and self._call.is_winding_down()
+        )

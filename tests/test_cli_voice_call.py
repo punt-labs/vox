@@ -15,10 +15,15 @@ import pytest
 from click import unstyle
 from typer.testing import CliRunner
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.client_errors import (
+    VoxdConnectionError,
+    VoxdProtocolError,
+    VoxdRefusedError,
+)
 from punt_vox.commands.call import CallCli
-from punt_vox.commands.voice_call_detach import DetachSignalError
+from punt_vox.commands.voice_call_detach import CallDetach, DetachSignalError
 from punt_vox.commands.voice_call_follow import CallFollower
+from punt_vox.commands.voice_call_seal import SealWait
 from punt_vox.commands.voice_call_status import CallStatusView
 from punt_vox.daemon_control import DaemonControl
 from punt_vox.voxd.voice_agent.wire import REQUEST_TIMEOUT_S
@@ -224,10 +229,12 @@ def test_a_refusing_or_absent_voxd_exits_one(failure: Exception) -> None:
 def test_ctrl_c_while_following_leaves_the_call_live() -> None:
     voxd = _Voxd(_LIVE)
 
-    async def follow(_self: CallFollower, _view: CallStatusView) -> CallStatusView:
+    async def follow(
+        _self: CallFollower, _view: CallStatusView, _detach: CallDetach
+    ) -> CallStatusView:
         raise KeyboardInterrupt
 
-    with _voxd(voxd), patch.object(CallFollower, "_follow", follow):
+    with _voxd(voxd), patch.object(CallFollower, "follow", follow):
         result = runner.invoke(CallCli.build_app(), [])
     assert result.exit_code == 130, result.output
     assert [op for op, _ in voxd.sent] == ["start_scoped"]
@@ -244,10 +251,12 @@ def test_a_stop_signal_while_following_leaves_the_call_live(
 ) -> None:
     voxd = _Voxd(_LIVE)
 
-    async def follow(_self: CallFollower, _view: CallStatusView) -> CallStatusView:
+    async def follow(
+        _self: CallFollower, _view: CallStatusView, _detach: CallDetach
+    ) -> CallStatusView:
         raise DetachSignalError(number)
 
-    with _voxd(voxd), patch.object(CallFollower, "_follow", follow):
+    with _voxd(voxd), patch.object(CallFollower, "follow", follow):
         result = runner.invoke(CallCli.build_app(), [])
     assert result.exit_code == 128 + number, result.output
     assert [op for op, _ in voxd.sent] == ["start_scoped"]
@@ -507,11 +516,17 @@ def _lost_then(*replies: object) -> tuple[_Voxd, AbstractContextManager[object]]
     and the single probe that follows it.
     """
     voxd = _Voxd(_LIVE, *replies)
+    placed: list[object] = []
 
     async def request(operation: str, *, timeout: float, **fields: object) -> object:
         reply = await voxd.request(operation, timeout=timeout, **fields)
-        if isinstance(reply, Exception):
+        if operation == "start_scoped":
+            placed.append(fields["call_id"])
+        if isinstance(reply, BaseException):
             raise reply
+        if isinstance(reply, dict) and "call_id" in reply:
+            # voxd's status carries the ID the client placed the call under.
+            return {**reply, "call_id": placed[0]}
         return reply
 
     return voxd, patch.object(DaemonControl, "request", side_effect=request)
@@ -529,15 +544,29 @@ def test_a_lost_status_with_the_call_still_live_says_so_and_exits_three() -> Non
 
 
 @pytest.mark.usefixtures("no_poll_delay")
-def test_a_lost_status_with_voxd_unreachable_says_the_call_is_gone() -> None:
+def test_a_lost_status_with_a_refusing_voxd_says_the_call_is_gone() -> None:
     _, patched = _lost_then(
-        VoxdConnectionError("voxd restarted"), VoxdConnectionError("still down")
+        VoxdConnectionError("voxd restarted"), VoxdRefusedError("nothing listens")
     )
     with patched:
         result = runner.invoke(CallCli.build_app(), [])
     assert result.exit_code == 3, result.output
     assert "voxd is unreachable" in result.output
     assert _still_live_lines(result.output) == 0, result.output
+
+
+@pytest.mark.usefixtures("no_poll_delay")
+def test_a_lost_status_with_a_dropped_probe_does_not_say_the_call_is_gone() -> None:
+    _, patched = _lost_then(
+        VoxdConnectionError("voxd restarted"), VoxdConnectionError("handshake rejected")
+    )
+    with patched:
+        result = runner.invoke(CallCli.build_app(), [])
+    assert result.exit_code == 3, result.output
+    assert "status unavailable; the call may still be live" in result.output
+    assert "`vox call status`" in result.output
+    assert "`vox call stop`" in result.output
+    assert "is gone" not in result.output
 
 
 @pytest.mark.usefixtures("no_poll_delay")
@@ -583,6 +612,90 @@ def test_a_stop_signal_while_the_call_starts_leaves_it_with_its_echoed_id(
     assert _still_live_lines(result.output) == 1, result.output
     assert f"call {placed[0]} is still live" in result.output
     assert name in result.output
+
+
+@pytest.mark.parametrize("answer", [{"state": "idle"}, {**_LIVE, "call_id": "older"}])
+def test_a_stop_signal_while_the_call_starts_never_claims_live_or_gone_from_a_mismatch(
+    answer: dict[str, object],
+) -> None:
+    """voxd may not have registered the call yet: idle or an older call is no answer."""
+    placed: list[object] = []
+
+    async def request(operation: str, *, timeout: float, **fields: object) -> object:
+        del timeout
+        if operation == "start_scoped":
+            placed.append(fields["call_id"])
+            raise DetachSignalError(signal.SIGTERM)
+        return answer
+
+    with patch.object(DaemonControl, "request", side_effect=request):
+        result = runner.invoke(CallCli.build_app(), [])
+    assert result.exit_code == 128 + signal.SIGTERM, result.output
+    assert f"call {placed[0]} was being placed when this CLI exited" in result.output
+    assert "`vox call status` to check it, `vox call stop` to end it" in result.output
+    assert _still_live_lines(result.output) == 0, result.output
+    assert "does not report" not in result.output
+
+
+@pytest.mark.usefixtures("no_poll_delay")
+def test_a_stop_signal_after_the_call_ended_reports_the_end_not_a_live_call() -> None:
+    """The follower saw the end and was waiting for the handoff to seal."""
+    voxd = _Voxd(_LIVE, _ENDED)
+
+    async def sealing(
+        _self: SealWait, _control: object, _view: CallStatusView
+    ) -> CallStatusView:
+        raise DetachSignalError(signal.SIGTERM)
+
+    with _voxd(voxd), patch.object(SealWait, "ended", sealing):
+        result = runner.invoke(CallCli.build_app(), [])
+    assert result.exit_code == 0, result.output
+    assert "agent: Started a worker on demo." in result.output
+    assert _still_live_lines(result.output) == 0, result.output
+
+
+@pytest.mark.parametrize(
+    ("second", "code", "word"),
+    [
+        (DetachSignalError(signal.SIGTERM), 128 + signal.SIGTERM, "SIGTERM"),
+        (KeyboardInterrupt(), 130, "interrupted"),
+    ],
+)
+@pytest.mark.usefixtures("no_poll_delay")
+def test_a_second_signal_during_the_recovery_probe_still_says_the_call_may_be_live(
+    second: BaseException, code: int, word: str
+) -> None:
+    _, patched = _lost_then(VoxdConnectionError("voxd restarted"), second)
+    with patched:
+        result = runner.invoke(CallCli.build_app(), [])
+    assert result.exit_code == code, result.output
+    assert "the call may still be live" in result.output
+    assert word in result.output
+
+
+def test_one_event_loop_runs_the_start_and_the_follow() -> None:
+    """A signal between the start reply and the follow has no unguarded gap."""
+    voxd = _Voxd(_LIVE, _ENDED)
+    with (
+        _voxd(voxd),
+        patch.object(CallFollower, "run", side_effect=CallFollower.run) as run,
+    ):
+        result = runner.invoke(CallCli.build_app(), [])
+    assert result.exit_code == 0, result.output
+    assert run.call_count == 1
+
+
+def test_a_stop_signal_arriving_as_the_start_is_accepted_leaves_the_call_live() -> None:
+    async def request(operation: str, *, timeout: float, **fields: object) -> object:
+        del timeout, fields
+        if operation == "start_scoped":
+            os.kill(os.getpid(), signal.SIGTERM)  # Lands as the reply is returned.
+        return _LIVE
+
+    with patch.object(DaemonControl, "request", side_effect=request):
+        result = runner.invoke(CallCli.build_app(), [])
+    assert result.exit_code == 128 + signal.SIGTERM, result.output
+    assert _still_live_lines(result.output) == 1, result.output
 
 
 def test_the_help_states_the_rule_for_leaving_a_call_and_the_clock() -> None:

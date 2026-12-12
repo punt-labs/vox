@@ -11,12 +11,7 @@ from typing import TYPE_CHECKING, Self, final
 import typer
 
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
-from punt_vox.commands.voice_call_detach import (
-    STATUS_LOST_CODE,
-    CallDetach,
-    DetachSignalError,
-    StopSignals,
-)
+from punt_vox.commands.voice_call_detach import DetachSignalError, StopSignals
 from punt_vox.commands.voice_call_probe import CallProbe
 from punt_vox.commands.voice_call_seal import SealWait
 
@@ -24,6 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Coroutine
 
     from punt_vox.commands.voice_call_control import CallControl
+    from punt_vox.commands.voice_call_detach import CallDetach
     from punt_vox.commands.voice_call_status import CallStatusView
 
 __all__ = ["CallFollower"]
@@ -44,41 +40,24 @@ class CallFollower:
         self._poll_s = poll_s
         return self
 
-    def until_end(self, started: CallStatusView) -> CallStatusView:
-        """Follow *started* to its end and return its last status.
-
-        The call belongs to voxd, so leaving early never ends it: Ctrl-C,
-        SIGTERM, SIGHUP and a lost status each print one line saying the call
-        is still live and how to check or stop it.
-
-        When the status is lost, voxd is asked once more where the call stands
-        before anything is claimed about it.
-
-        Raises:
-            typer.Exit: Exit 130 on Ctrl-C, 128 plus the signal on SIGTERM or
-                SIGHUP, and 3 when the status is lost and the call did not end.
-        """
-        detach = CallDetach(started.call_id)
-        try:
-            return self.run(StopSignals().guard(self._follow(started)))
-        except KeyboardInterrupt:
-            raise detach.interrupted() from None
-        except DetachSignalError as error:
-            raise detach.signalled(error) from None
-        except (VoxdConnectionError, VoxdProtocolError):
-            return self.probe(detach, "status lost", STATUS_LOST_CODE)
-
     def probe(self, detach: CallDetach, cause: str, code: int) -> CallStatusView:
         """Ask voxd once where the call stands, after *cause* cut off the view.
 
         Return the call's final status when it already ended; otherwise raise
         the exit that says what is known: still live, possibly live, gone, or
-        voxd unreachable.
+        voxd unreachable. The stop guard stays installed for the read, so a
+        signal or Ctrl-C during it still prints a notice.
 
         Raises:
             typer.Exit: Exit *code* unless the call has ended.
         """
-        return self.run(CallProbe(self._control).where(detach, cause, code))
+        work = CallProbe(self._control).where(detach, cause, code)
+        try:
+            return self.run(StopSignals().guard(work))
+        except KeyboardInterrupt:
+            raise detach.recovery_interrupted(None) from None
+        except DetachSignalError as error:
+            raise detach.recovery_interrupted(error) from None
 
     @staticmethod
     def run[T](work: Coroutine[object, object, T]) -> T:
@@ -113,18 +92,22 @@ class CallFollower:
         if view.failed:
             raise typer.Exit(1)
 
-    async def _follow(self, view: CallStatusView) -> CallStatusView:
+    async def follow(self, view: CallStatusView, detach: CallDetach) -> CallStatusView:
         """Poll ``call_status``, echoing the status line each time it changes.
 
         Following stops at this call's end, or when voxd reports a different
-        call (another client started one after this one ended).
+        call (another client started one after this one ended). Each status
+        read is kept on *detach*, so a signal while the handoff seals still
+        knows the call had ended.
         """
         self._show(view.line())
+        detach.saw(view)
         while view.running:
             await asyncio.sleep(self._poll_s)
             polled = await self._control.request("status")
             if polled.call_id != view.call_id:
                 break
+            detach.saw(polled)
             if polled.line() != view.line():
                 self._show(polled.line())
             view = polled

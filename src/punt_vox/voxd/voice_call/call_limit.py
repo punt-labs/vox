@@ -10,6 +10,9 @@ if TYPE_CHECKING:
 __all__ = ["CallLimit"]
 
 _MAX_SECONDS: Final = 24 * 60 * 60.0
+_RANGE_MESSAGE: Final = (
+    f"max_duration must be above 0 and at most {_MAX_SECONDS:.0f} seconds"
+)
 
 
 @final
@@ -26,10 +29,9 @@ class CallLimit:
             ValueError: When *seconds* is zero, negative, NaN or over a day.
         """
         if seconds is not None and not 0 < seconds <= _MAX_SECONDS:
-            msg = f"max_duration must be above 0 and at most {_MAX_SECONDS:.0f} seconds"
-            raise ValueError(msg)
+            raise ValueError(_RANGE_MESSAGE)
         self = super().__new__(cls)
-        self._seconds = seconds
+        self._seconds = None if seconds is None else float(seconds)
         return self
 
     @classmethod
@@ -44,7 +46,9 @@ class CallLimit:
         value = msg["max_duration"]
         if isinstance(value, bool) or not isinstance(value, int | float):
             raise ValueError("max_duration must be a number of seconds")
-        return cls(float(value))
+        # The integer goes to the constructor as it is: converting it first
+        # would overflow for one beyond the float range, which compares fine.
+        return cls(value)
 
     def apply_to(self, ending: CallEnding) -> None:
         """Have *ending* end its call after the limit; no limit leaves it alone."""

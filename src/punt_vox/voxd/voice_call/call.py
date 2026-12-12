@@ -148,13 +148,13 @@ class VoiceAgentCall:
                 self._note_hang_up(CallEnd.AGENT)
                 hung_up = True
             else:
-                self.mark_failed(self._failure_text(faults.exceptions[0]))
+                self.mark_failed(LogText.status_text(faults.exceptions[0]))
         except* Exception as failures:
             # The call is a background task: its failure is reported, not raised.
             failure = failures.exceptions[0]
             if not isinstance(failure, _EXPECTED):
                 logger.exception("Voice call failed", exc_info=failure)
-            self.mark_failed(self._failure_text(failure))
+            self.mark_failed(LogText.status_text(failure))
         finally:
             await self._settle(depart, hung_up=hung_up)
 
@@ -175,11 +175,6 @@ class VoiceAgentCall:
             self._state = "ended"
             if self._ended_by is None:
                 self._ended_by = self._hung_up_by
-
-    @staticmethod
-    def _failure_text(failure: Exception) -> str:
-        # Notes carry what cleanup could not do, so the caller must see them.
-        return (str(failure) or type(failure).__name__) + LogText.notes(failure)
 
     async def _settle(
         self,
@@ -238,15 +233,14 @@ class VoiceAgentCall:
                 group.create_task(self._listen(conv, group))
 
     def is_winding_down(self) -> bool:
-        """Return whether the call is live but already ending on its own.
+        """Return whether the peer has closed a call that has yet to settle.
 
-        The agent ran its end_call tool, or the peer closed the conversation:
-        what is left is the last reply playing out and the departure being
-        saved, which a time limit must let finish.
+        What is left is the last reply playing out and the departure being
+        saved, which a time limit must let finish. The agent's end_call
+        acknowledgement alone is not a close: the provider may keep the
+        conversation open, and then only the limit can end the call.
         """
-        return self._state in {"connecting", "live"} and (
-            self._hung_up_by is not None or self._ended_by is not None
-        )
+        return self._state in {"connecting", "live"} and self._hung_up_by is not None
 
     async def connected(self) -> None:
         """Return once the conversation is live or has already ended."""
@@ -348,6 +342,22 @@ class VoiceAgentCall:
             self._trace.record("note", f"{writer}_stopped", {"reason": str(exc)})
 
     async def _listen(self, conv: Conversation, group: asyncio.TaskGroup) -> None:
+        # A close is noted here, where the listener finds it and before the task
+        # group unwinds, so a time limit landing during the unwind still lets
+        # the last reply play out.
+        try:
+            await self._hear_events(conv, group)
+        except EOFError:
+            self._note_hang_up(CallEnd.PEER)
+            raise
+        except ConvAIError:
+            # Only a close after the agent's end_call is a hang-up; any other
+            # fault is a failure, which nothing plays out.
+            if self._ended_by is CallEnd.AGENT:
+                self._note_hang_up(CallEnd.AGENT)
+            raise
+
+    async def _hear_events(self, conv: Conversation, group: asyncio.TaskGroup) -> None:
         while True:
             match await conv.receive():
                 case Audio() as audio:
