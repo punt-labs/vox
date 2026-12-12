@@ -1299,3 +1299,4 @@
 {"ts":"2026-12-12T22:43:56Z","commit":"fbb92596","source":null,"files_scored":746,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/voxd/workers/broker_reaper.py":{"efferent_coupling":[1.0,3.0]}},"backfilled":["src/punt_vox/voxd/workers/broker_sweep.py"]}
 {"ts":"2026-12-12T22:54:43Z","commit":"68d5c47f","source":null,"files_scored":746,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-12T22:54:52Z","commit":"68d5c47f","source":null,"files_scored":746,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-12T23:11:51Z","commit":"09a4669e","source":null,"files_scored":748,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{},"backfilled":["src/punt_vox/config_unreadable_error.py","src/punt_vox/settings_problems.py"]}
