@@ -2,20 +2,16 @@
 
 from __future__ import annotations
 
-import contextlib
 import enum
 import logging
-import os
-import stat
 import subprocess
-import tempfile
-from pathlib import Path
 from typing import TYPE_CHECKING, final
 from uuid import UUID
 
 from punt_vox.types_worker_cleanup import CleanupReport
+from punt_vox.voxd.workers.broker_reaper import BrokerReaper
 from punt_vox.voxd.workers.command import WorkerCommand
-from punt_vox.voxd.workers.environment import WorkerEnvironment
+from punt_vox.voxd.workers.pane_exit_timeout import PaneExitTimeoutError
 from punt_vox.voxd.workers.startup_probes import StartupProbes
 from punt_vox.voxd.workers.tmux_probe import TmuxProbe
 
@@ -25,12 +21,15 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+_DIAGNOSTIC_CHARS = 80
+
 
 class _Reaped(enum.Enum):
     """How far one tmux session got through cleanup."""
 
     CHECKED = "checked"
     UNVERIFIED = "unverified"
+    STOP_UNCONFIRMED = "stop unconfirmed"
     STOP_FAILED = "stop failed"
 
 
@@ -56,45 +55,21 @@ class WorkerReaper:
                 (f"orphan session cleanup did not run ({type(exc).__name__})",)
             )
         try:
-            cls.reap_brokers(records.namespace)
+            failures = BrokerReaper.run(records.namespace)
         except OSError as exc:
             logger.warning("Worker broker reaper unavailable (%s)", type(exc).__name__)
             return report.and_then(
                 CleanupReport((f"broker cleanup did not run ({type(exc).__name__})",))
             )
-        return report
-
-    @classmethod
-    def reap_brokers(cls, namespace: str) -> None:
-        """Remove abandoned private brokers, never the harness configuration."""
-        prefix = WorkerEnvironment.broker_prefix(namespace)
-        for path in Path(tempfile.gettempdir()).glob(f"{prefix}*-????????"):
-            owner = path.name.removeprefix(prefix).partition("-")[0]
-            with contextlib.suppress(OSError, ValueError):
-                if not cls._owner_exited(int(owner)):
-                    continue
-                cls._remove_broker(path)
-
-    @staticmethod
-    def _owner_exited(pid: int) -> bool:
-        if pid <= 0:
-            return False
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            return True
-        return False
-
-    @staticmethod
-    def _remove_broker(path: Path) -> None:
-        info = path.lstat()
-        if info.st_uid != os.getuid() or info.st_mode != stat.S_IFDIR | 0o700:
-            return
-        address = path / "socket"
-        with contextlib.suppress(FileNotFoundError):
-            if stat.S_ISSOCK(address.lstat().st_mode):
-                address.unlink()
-        path.rmdir()
+        if not failures:
+            return report
+        noun = "broker" if len(failures) == 1 else "brokers"
+        reasons = ", ".join(sorted(set(failures)))
+        return report.and_then(
+            CleanupReport(
+                (f"{len(failures)} abandoned {noun} could not be removed ({reasons})",)
+            )
+        )
 
     @classmethod
     def _sessions(
@@ -104,24 +79,57 @@ class WorkerReaper:
             check=False
         )
         if listed.returncode and not cls._server_absent(listed):
-            logger.warning("Worker session reaper: tmux list-sessions failed")
-            return CleanupReport(
-                (f"tmux list-sessions failed (rc={listed.returncode})",)
-            )
+            return cls._listing_failed(listed)
         handles = listed.stdout.splitlines()
         outcomes = StartupProbes.completed(
             handles, lambda handle: cls._reap_session(records, provider, handle)
         )
-        unchecked = (len(handles) - len(outcomes)) + outcomes.count(_Reaped.UNVERIFIED)
-        problems: list[str] = []
-        if unchecked:
-            problems.append(
-                f"{unchecked} of {len(handles)} tmux sessions were not checked "
-                "(budget ran out or tmux did not answer)"
-            )
-        if unstopped := outcomes.count(_Reaped.STOP_FAILED):
-            problems.append(f"{unstopped} orphan sessions could not be stopped")
-        return CleanupReport(tuple(problems))
+        return cls._tally(len(handles), outcomes)
+
+    @staticmethod
+    def _listing_failed(listed: subprocess.CompletedProcess[str]) -> CleanupReport:
+        """Report a tmux failure with the first line tmux gave for it."""
+        reason = WorkerReaper._diagnostic(listed)
+        logger.warning(
+            "Worker session reaper: tmux list-sessions failed (rc=%s): %s",
+            listed.returncode,
+            reason,
+        )
+        suffix = f": {reason}" if reason else ""
+        return CleanupReport(
+            (f"tmux list-sessions failed (rc={listed.returncode}){suffix}",)
+        )
+
+    @staticmethod
+    def _tally(total: int, outcomes: list[_Reaped]) -> CleanupReport:
+        """Name each way a session fell short; sessions never settled count too."""
+        unchecked = (total - len(outcomes)) + outcomes.count(_Reaped.UNVERIFIED)
+        unconfirmed = outcomes.count(_Reaped.STOP_UNCONFIRMED)
+        unstopped = outcomes.count(_Reaped.STOP_FAILED)
+        lines = (
+            (
+                unchecked,
+                (
+                    f"{unchecked} of {total} tmux sessions were not checked "
+                    "(budget ran out or tmux did not answer)"
+                ),
+            ),
+            (
+                unconfirmed,
+                (
+                    f"{unconfirmed} orphan sessions were stopped but their exit "
+                    "was not confirmed"
+                ),
+            ),
+            (unstopped, f"{unstopped} orphan sessions could not be stopped"),
+        )
+        return CleanupReport(tuple(text for count, text in lines if count))
+
+    @staticmethod
+    def _diagnostic(result: subprocess.CompletedProcess[str]) -> str:
+        """Return tmux's first stderr line, printable and at most 80 characters."""
+        first = next((ln for ln in result.stderr.splitlines() if ln.strip()), "")
+        return "".join(filter(str.isprintable, first)).strip()[:_DIAGNOSTIC_CHARS]
 
     @staticmethod
     def _server_absent(result: subprocess.CompletedProcess[str]) -> bool:
@@ -147,8 +155,20 @@ class WorkerReaper:
             return _Reaped.UNVERIFIED
         if not orphan:
             return _Reaped.CHECKED
+        return cls._stop(provider, handle)
+
+    @staticmethod
+    def _stop(provider: TmuxWorkerProvider, handle: str) -> _Reaped:
+        """Stop an orphan and say whether that was seen through."""
         try:
             provider.stop(handle)
+        except (TimeoutError, PaneExitTimeoutError) as exc:
+            # The kill went out or the budget ended first: the session may be
+            # gone, but this pass could not see it.
+            logger.warning(
+                "Worker orphan %s stop not confirmed (%s)", handle, type(exc).__name__
+            )
+            return _Reaped.STOP_UNCONFIRMED
         except Exception as exc:
             logger.exception(
                 "Worker orphan %s not reaped (%s)", handle, type(exc).__name__
