@@ -1,12 +1,14 @@
-"""The body of one call's task, and what settles it once the task is done."""
+"""One call's task: its body, how it is ended, and what settles it once done."""
 
 from __future__ import annotations
 
 import asyncio
 import logging
+from functools import partial
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.voxd.log_text import LogText
+from punt_vox.voxd.voice_call.call_ending import CallEnding
 from punt_vox.voxd.voice_call.call_log import CallLog
 
 if TYPE_CHECKING:
@@ -25,12 +27,18 @@ logger = logging.getLogger(__name__)
 
 @final
 class CallTask:
-    """Run one call to its end and release what the call held."""
+    """Run one call as a task to its end and release what the call held.
+
+    Constructing it starts the task, so it must happen on the daemon's loop.
+    Whatever ends the task, :attr:`ending` says why and the call's end line
+    and trace summary carry it.
+    """
 
     __slots__ = (
         "_audio",
         "_call",
         "_dial",
+        "_ending",
         "_hold_music",
         "_returning",
         "_trace",
@@ -41,6 +49,7 @@ class CallTask:
     _returning: ReturnBrief
     _hold_music: Callable[[], AbstractContextManager[None]]
     _dial: Dial
+    _ending: CallEnding
 
     def __new__(
         cls,
@@ -52,20 +61,30 @@ class CallTask:
         hold_music: Callable[[], AbstractContextManager[None]],
         dial: Dial,
     ) -> Self:
-        """Bind the call, its input, its trace and how it dials."""
+        """Bind the call, its input, its trace and how it dials, and start it."""
         self = super().__new__(cls)
         self._call, self._audio, self._trace = call, audio, trace
         self._returning, self._hold_music = returning, hold_music
         self._dial = dial
+        task = asyncio.create_task(self._run())
+        task.add_done_callback(self._finished)
+        self._ending = CallEnding(call, task)
         return self
 
-    async def run(self) -> None:
+    @property
+    def ending(self) -> CallEnding:
+        """Return how the task is ended."""
+        return self._ending
+
+    async def _run(self) -> None:
         """Hold the call until it ends; a failure outside it is recorded and raised."""
-        with CallLog(self._trace.path, self._call.outcome):
+        with CallLog(self._trace.path, self._ending.outcome):
             try:
                 with self._hold_music():
                     await self._call.run(
-                        self._dial, self._returning.covered, depart=self._depart
+                        self._dial,
+                        self._returning.covered,
+                        depart=partial(self._depart, self._returning),
                     )
             except Exception as exc:
                 # Outside call.run nothing else reports a failure; a caller
@@ -76,16 +95,13 @@ class CallTask:
                 # The state is final here: after the play-out, after any
                 # failure, and after a cancel became an ended call. The seal
                 # runs whatever closing the input does.
-                try:
-                    self._seal()
-                finally:
-                    self._audio.close()
+                self._close_out()
 
-    def finished(self, task: asyncio.Task[None]) -> None:
+    def _finished(self, task: asyncio.Task[None]) -> None:
         """End what the task left unfinished, then close the trace.
 
         A stop that cancels the task before its first step never enters
-        :meth:`run`, so none of its cleanup happens: the call is still
+        :meth:`_run`, so none of its cleanup happens: the call is still
         "connecting", the microphone is still held, and no end line was
         logged. This callback is the only code that runs for such a task, so
         it ends the call itself; a task whose body ran already did all three.
@@ -103,31 +119,43 @@ class CallTask:
         try:
             if task.cancelled():
                 if self._call.outcome().state == "connecting":
-                    with CallLog(self._trace.path, self._call.outcome):
+                    with CallLog(self._trace.path, self._ending.outcome):
                         self._call.mark_ended()
-                        try:
-                            self._seal()
-                        finally:
-                            self._audio.close()
+                        self._close_out()
             elif (exc := task.exception()) is not None:
                 logger.warning("Call task ended with %s", LogText.failure(exc))
         finally:
             self._trace.stream.close()
 
-    def _seal(self) -> None:
-        """Seal the handoff without raising, so the call's own error survives.
+    def _close_out(self) -> None:
+        """Seal the handoff, write the trace summary, then close the input.
 
-        A seal that fails is logged by exception type only, since its message
-        may quote a note, and the handoff is sealed partial instead.
+        Neither raises, so the call's own error survives. A seal that fails is
+        logged by exception type only, since its message may quote a note, and
+        the handoff is sealed partial instead.
         """
         try:
-            self._call.seal_handoff()
-        except (ValueError, KeyError, OSError) as exc:  # Never replace the original.
-            logger.warning("Call handoff could not be sealed (%s)", type(exc).__name__)
-            self._call.seal_handoff_failed()
+            try:
+                self._call.seal_handoff()
+            except (ValueError, KeyError, OSError) as exc:
+                logger.warning(
+                    "Call handoff could not be sealed (%s)", type(exc).__name__
+                )
+                self._call.seal_handoff_failed()
+            outcome = self._ending.outcome()
+            detail = {"outcome": str(outcome), "reason": outcome.reason}
+            try:
+                self._trace.events.record("note", "call_end", detail)
+            except OSError as exc:
+                logger.warning(
+                    "Call trace summary not written (%s)", type(exc).__name__
+                )
+        finally:
+            self._audio.close()
 
-    async def _depart(self, reported: dict[str, int]) -> None:
+    @staticmethod
+    async def _depart(returning: ReturnBrief, reported: dict[str, int]) -> None:
         try:
-            await asyncio.to_thread(self._returning.depart, reported)
+            await asyncio.to_thread(returning.depart, reported)
         except (OSError, RuntimeError, ValueError) as exc:
             logger.warning("Call departure not saved (%s)", LogText.failure(exc))

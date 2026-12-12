@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import TYPE_CHECKING, ClassVar, Final, Self, final
 
 from punt_vox.paths import calls_dir
@@ -28,15 +29,19 @@ if TYPE_CHECKING:
 __all__ = ["CallHandlers"]
 
 _CONNECT_TIMEOUT_S: Final = 30.0  # Provisioning the agent and the handshake.
+_SHUTDOWN_END_TIMEOUT_S: Final = 10.0  # Closing the speaker and saving the trace.
+
+logger = logging.getLogger(__name__)
 
 
 @final
 class CallHandlers:
     """Start, stop and report the daemon's one voice call."""
 
-    __slots__ = ("_active", "_launcher", "_lock")
+    __slots__ = ("_active", "_launcher", "_lock", "_loop")
     _launcher: CallLauncher
     _active: ActiveCall | None  # None before the first call.
+    _loop: asyncio.AbstractEventLoop | None  # None before the first call.
     _lock: asyncio.Lock
     ROUTES: ClassVar[tuple[str, ...]] = (
         "call_start",
@@ -52,6 +57,7 @@ class CallHandlers:
         """Route the call RPCs to ``launcher``'s calls."""
         self = super().__new__(cls)
         self._launcher, self._active, self._lock = launcher, None, asyncio.Lock()
+        self._loop = None
         return self
 
     @classmethod
@@ -98,6 +104,26 @@ class CallHandlers:
             return
         await reply.send({"type": "call_result", "result": status})
 
+    def end_for_shutdown(self) -> None:
+        """End a live call, with the daemon stopping as its reason.
+
+        Runs on a thread while the daemon's loop is still up, so the end line
+        and the trace summary are written before the daemon exits.
+        """
+        active, loop = self._active, self._loop
+        if active is None or loop is None or not active.running:
+            return
+        ending = asyncio.run_coroutine_threadsafe(
+            active.cancel(reason="daemon-shutdown"), loop
+        )
+        try:
+            ending.result(_SHUTDOWN_END_TIMEOUT_S)
+        except TimeoutError:
+            logger.warning(
+                "Call did not end within %.0f s of the daemon stopping",
+                _SHUTDOWN_END_TIMEOUT_S,
+            )
+
     def _status(self) -> dict[str, object]:
         return self._active.status() if self._active is not None else {"state": "idle"}
 
@@ -128,6 +154,7 @@ class CallHandlers:
         self._require_idle()
         call_id = CallId.for_start(msg)
         self._active = await self._launcher.launch(call_id, msg)
+        self._loop = asyncio.get_running_loop()
         return self._active
 
     async def _stop(self, call_id: UUID | None) -> dict[str, object]:

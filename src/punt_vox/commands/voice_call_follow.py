@@ -11,6 +11,11 @@ from typing import TYPE_CHECKING, Self, final
 import typer
 
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.commands.voice_call_detach import (
+    CallDetach,
+    DetachSignalError,
+    StopSignals,
+)
 from punt_vox.commands.voice_call_seal import SealWait
 
 if TYPE_CHECKING:
@@ -24,7 +29,7 @@ __all__ = ["CallFollower"]
 
 @final
 class CallFollower:
-    """Show a started call's live status line; hang it up when left unwatched."""
+    """Show a started call's live status line; leave the call running if unwatched."""
 
     __slots__ = ("_control", "_poll_s")
     _control: CallControl
@@ -40,21 +45,24 @@ class CallFollower:
     def until_end(self, started: CallStatusView) -> CallStatusView:
         """Follow *started* to its end and return its last status.
 
-        Ctrl-C hangs the call up. Losing voxd's status hangs it up too, rather
-        than leave it running with nobody watching it.
+        The call belongs to voxd, so leaving early never ends it: Ctrl-C,
+        SIGTERM, SIGHUP and a lost status each print one line saying the call
+        is still live and how to rejoin or stop it.
 
         Raises:
-            typer.Exit: Exit 1 when the status is lost or the hangup does not
-                take; 130 when a second Ctrl-C interrupts the hangup.
+            typer.Exit: Exit 130 on Ctrl-C, 128 plus the signal on SIGTERM or
+                SIGHUP, and 1 when the status is lost.
         """
+        detach = CallDetach(started.call_id)
         try:
-            return self.run(self._follow(started))
+            with StopSignals():
+                return self.run(self._follow(started))
         except KeyboardInterrupt:
-            return self.hang_up(started.call_id)
+            raise detach.interrupted() from None
+        except DetachSignalError as error:
+            raise detach.signalled(error) from None
         except (VoxdConnectionError, VoxdProtocolError) as exc:
-            typer.echo(f"Lost the call's status, hanging up: {exc}", err=True)
-            self.finish(self.hang_up(started.call_id))
-            raise typer.Exit(1) from None
+            raise detach.leave(f"lost the call's status: {exc}", 1) from None
 
     @staticmethod
     def run[T](work: Coroutine[object, object, T]) -> T:

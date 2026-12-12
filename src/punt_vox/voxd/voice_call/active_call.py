@@ -10,26 +10,27 @@ if TYPE_CHECKING:
     from uuid import UUID
 
     from punt_vox.voxd.voice_call.call import VoiceAgentCall
+    from punt_vox.voxd.voice_call.call_ending import CallEnding
 
 __all__ = ["ActiveCall"]
 
 
 @final
 class ActiveCall:
-    """One call's identity, task and trace file."""
+    """One call's identity, running task and trace file."""
 
-    __slots__ = ("_call", "_call_id", "_context", "_task", "_trace_path")
+    __slots__ = ("_call", "_call_id", "_context", "_ending", "_trace_path")
     _call: VoiceAgentCall
     _call_id: UUID
     _context: str
-    _task: asyncio.Task[None]
+    _ending: CallEnding
     _trace_path: Path
 
     def __new__(
         cls,
         call_id: UUID,
         call: VoiceAgentCall,
-        task: asyncio.Task[None],
+        ending: CallEnding,
         trace_path: Path,
         context: str,
     ) -> Self:
@@ -37,7 +38,7 @@ class ActiveCall:
         self = super().__new__(cls)
         self._call_id = call_id
         self._call = call
-        self._task = task
+        self._ending = ending
         self._trace_path = trace_path
         self._context = context
         return self
@@ -45,7 +46,7 @@ class ActiveCall:
     @property
     def running(self) -> bool:
         """Return whether the call still owns its resources."""
-        return not self._task.done()
+        return self._ending.running
 
     def is_call(self, call_id: UUID) -> bool:
         """Return whether ``call_id`` names this call."""
@@ -78,19 +79,20 @@ class ActiveCall:
         connected = asyncio.ensure_future(self._call.connected())
         try:
             await asyncio.wait(
-                {connected, self._task}, timeout=timeout, return_when="FIRST_COMPLETED"
+                {connected, self._ending.task},
+                timeout=timeout,
+                return_when="FIRST_COMPLETED",
             )
         finally:
             connected.cancel()
-        if not connected.done() and not self._task.done():
+        if not connected.done() and self._ending.running:
             self._call.mark_failed("the ElevenLabs conversation did not connect")
-            await self.cancel()
+            await self.cancel(reason="connect-timeout")
 
-    async def cancel(self, call_id: UUID | None = None) -> None:
-        """Cancel this task, rejecting a stop intended for another call."""
+    async def cancel(
+        self, call_id: UUID | None = None, *, reason: str = "stop"
+    ) -> None:
+        """End this call for *reason*, rejecting a stop intended for another call."""
         if call_id is not None and call_id != self._call_id:
             raise ValueError("the requested call is no longer current")
-        self._task.cancel()
-        # The task's done callback has already logged any exception it ended
-        # with, so this only waits for it to finish.
-        await asyncio.gather(self._task, return_exceptions=True)
+        await self._ending.cancel(reason)

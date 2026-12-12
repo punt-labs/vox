@@ -53,17 +53,21 @@ class WorkerContext:
         except Exception:
             logger.exception("Worker startup recovery failed")
             return {**WorkerContext._degraded(store), **allowlist}
+        events = ProgressEvents()
+        calls = CallHandlers.compose(
+            CallServices(actor, policy, playback, store),
+            progress=events,
+            hold_music=hold_music,
+        )
         if lifetime is not None:
             lifetime.callback(actor.shutdown)
-        events = ProgressEvents()
+            # Registered second, so it runs first: the call ends while the
+            # workers it controls still exist.
+            lifetime.callback(calls.end_for_shutdown)
         return {
             **WorkerHandlers(actor).handlers(store, events),
             **allowlist,
-            **CallHandlers.compose(
-                CallServices(actor, policy, playback, store),
-                progress=events,
-                hold_music=hold_music,
-            ).handlers(),
+            **calls.handlers(),
         }
 
     @staticmethod

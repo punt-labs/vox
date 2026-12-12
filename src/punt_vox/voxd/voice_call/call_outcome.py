@@ -27,6 +27,7 @@ class CallOutcome:
     error: str | None  # None unless the call failed.
     tool_calls: int
     ended_by: CallEnd | None = None  # None until the call ended, and for a failure.
+    reason: str | None = None  # None unless the daemon ended the call: why it did.
 
     def __str__(self) -> str:
         """Read as ``<state>[ by <who>], <n> tool call(s)``."""
@@ -40,3 +41,8 @@ class CallOutcome:
     def error_note(self) -> str:
         """Return ``, error <error>`` for a failed call, else nothing."""
         return "" if self.error is None else f", error {self.error}"
+
+    @property
+    def reason_note(self) -> str:
+        """Return ``, reason <reason>`` when the daemon ended the call, else nothing."""
+        return "" if self.reason is None else f", reason {self.reason}"

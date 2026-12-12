@@ -481,6 +481,8 @@ adapters = [
     "punt_vox.voxd.voice_call.call_audio",
     "punt_vox.voxd.voice_call.call_clock",
     "punt_vox.voxd.voice_call.call_context",
+    "punt_vox.voxd.voice_call.call_ending",
+    "punt_vox.voxd.voice_call.call_limit",
     "punt_vox.voxd.voice_call.call_services",
     "punt_vox.voxd.voice_call.call_task",
     "punt_vox.voxd.voice_call.connector",

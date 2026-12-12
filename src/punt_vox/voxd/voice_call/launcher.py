@@ -11,10 +11,10 @@ from punt_vox.voxd.voice_call.brief import CallBrief
 from punt_vox.voxd.voice_call.call_assembly import CallAssembly
 from punt_vox.voxd.voice_call.call_audio import CallAudio
 from punt_vox.voxd.voice_call.call_context import CallContext
+from punt_vox.voxd.voice_call.call_limit import CallLimit
 from punt_vox.voxd.voice_call.call_log import CallLog
 from punt_vox.voxd.voice_call.call_task import CallTask
 from punt_vox.voxd.voice_call.call_trace import CallTrace
-from punt_vox.voxd.voice_call.return_brief import ReturnBrief
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from punt_vox.voxd.voice_call.call import Opener
     from punt_vox.voxd.voice_call.call_services import CallServices
     from punt_vox.voxd.voice_call.progress import ProgressEvents
+    from punt_vox.voxd.voice_call.return_brief import ReturnBrief
 
 __all__ = ["CallLauncher"]
 
@@ -79,13 +80,14 @@ class CallLauncher:
         """Start the call ``msg`` asks for and return its handle.
 
         Raises:
-            ValueError: When the script, echo declaration, session ID or brief is
-                unusable, or the call ID was already used.
+            ValueError: When the script, echo declaration, time limit, session ID or
+                brief is unusable, or the call ID was already used.
             OSError: When the trace directory cannot be prepared.
             ConvAIError: When the agent cannot be provisioned.
         """
         # A bad brief refuses the call before anything is opened or dialled.
         brief = CallBrief.from_wire(msg["brief"]) if "brief" in msg else None
+        limit = CallLimit.from_wire(msg)
         context = CallContext.for_request(msg, self._services.sessions)
         audio = await CallAudio.from_message(msg)
         with CallLog.starting(msg, context):  # A start line always gets an end line.
@@ -97,9 +99,7 @@ class CallLauncher:
             except OSError:
                 trace.release()  # The ID was never used: a retry may reuse it.
                 raise
-            returning = ReturnBrief(
-                self._trace_dir / "departure.json", brief=brief, session=context.block
-            )
+            returning = self._assembly.returning(brief, context)
             call = self._assembly.call(
                 audio,
                 trace,
@@ -116,9 +116,8 @@ class CallLauncher:
             hold_music=self._hold_music,
             dial=lambda: self._dial(returning),
         )
-        task = asyncio.create_task(body.run())
-        task.add_done_callback(body.finished)
-        return ActiveCall(call_id, call, task, trace.path, context.mode)
+        limit.apply_to(body.ending)
+        return ActiveCall(call_id, call, body.ending, trace.path, context.mode)
 
     def stored_handoff(self, call_id: UUID) -> dict[str, object]:
         """Return the handoff a call left in its private file, or raise why not."""

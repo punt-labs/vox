@@ -45,6 +45,20 @@ _BriefOpt = Annotated[
 _NoBriefOpt = Annotated[
     bool, typer.Option("--no-brief", help="Place the call without a brief.")
 ]
+_MaxDurationOpt = Annotated[
+    float | None,
+    typer.Option(
+        "--max-duration",
+        metavar="SECONDS",
+        help=(
+            "Have voxd end the call itself after this many seconds. Without "
+            "it a call runs until it ends. The call belongs to voxd: if this "
+            "command exits first (SIGTERM, Ctrl-C, a lost connection) the "
+            "call stays live; `vox call status` rejoins it and "
+            "`vox call stop` ends it."
+        ),
+    ),
+]
 
 
 @final
@@ -76,13 +90,14 @@ class VoiceCallCli:
         aec: _AecOpt = False,
         brief: _BriefOpt = None,
         no_brief: _NoBriefOpt = False,
+        max_duration: _MaxDurationOpt = None,
     ) -> None:
         """Start voxd's call (mic, or --script audio) and follow it to its end."""
         if ctx.invoked_subcommand is None:
             VoiceCall().start(
                 VoiceCallOptions.from_flags(
                     script, headset=headset, aec=aec, brief=brief, no_brief=no_brief
-                )
+                ).limited(max_duration)
             )
         else:
             self._reject_call_only_options(
@@ -92,6 +107,7 @@ class VoiceCallCli:
                     "--aec": aec,
                     "--brief": brief is not None,
                     "--no-brief": no_brief,
+                    "--max-duration": max_duration is not None,
                 }
             )
 

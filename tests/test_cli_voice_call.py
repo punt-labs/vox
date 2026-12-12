@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 from collections.abc import Iterator
 from contextlib import AbstractContextManager
 from pathlib import Path
@@ -16,6 +17,7 @@ from typer.testing import CliRunner
 
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.commands.call import CallCli
+from punt_vox.commands.voice_call_detach import DetachSignalError
 from punt_vox.commands.voice_call_follow import CallFollower
 from punt_vox.commands.voice_call_status import CallStatusView
 from punt_vox.daemon_control import DaemonControl
@@ -219,17 +221,42 @@ def test_a_refusing_or_absent_voxd_exits_one(failure: Exception) -> None:
     assert f"Call unavailable: {failure}" in result.output
 
 
-def test_ctrl_c_while_following_stops_the_call() -> None:
-    voxd = _Voxd(_LIVE, _ENDED)
+def test_ctrl_c_while_following_leaves_the_call_live() -> None:
+    voxd = _Voxd(_LIVE)
 
     async def follow(_self: CallFollower, _view: CallStatusView) -> CallStatusView:
         raise KeyboardInterrupt
 
     with _voxd(voxd), patch.object(CallFollower, "_follow", follow):
         result = runner.invoke(CallCli.build_app(), [])
-    assert result.exit_code == 0, result.output
-    assert voxd.sent[1:] == [("stop_scoped", {"call_id": _LIVE["call_id"]})]
-    assert "agent: Started a worker on demo." in result.output
+    assert result.exit_code == 130, result.output
+    assert [op for op, _ in voxd.sent] == ["start_scoped"]
+    assert _still_live_lines(result.output) == 1, result.output
+    assert "`vox call status`" in result.output
+    assert "`vox call stop`" in result.output
+
+
+@pytest.mark.parametrize(
+    ("number", "name"), [(signal.SIGTERM, "SIGTERM"), (signal.SIGHUP, "SIGHUP")]
+)
+def test_a_stop_signal_while_following_leaves_the_call_live(
+    number: signal.Signals, name: str
+) -> None:
+    voxd = _Voxd(_LIVE)
+
+    async def follow(_self: CallFollower, _view: CallStatusView) -> CallStatusView:
+        raise DetachSignalError(number)
+
+    with _voxd(voxd), patch.object(CallFollower, "_follow", follow):
+        result = runner.invoke(CallCli.build_app(), [])
+    assert result.exit_code == 128 + number, result.output
+    assert [op for op, _ in voxd.sent] == ["start_scoped"]
+    assert _still_live_lines(result.output) == 1, result.output
+    assert name in result.output
+
+
+def _still_live_lines(output: str) -> int:
+    return sum("is still live in voxd" in line for line in output.splitlines())
 
 
 def test_ctrl_c_while_the_call_starts_hangs_it_up() -> None:
@@ -477,7 +504,9 @@ def test_an_unreadable_status_is_a_protocol_error(status: object) -> None:
 @pytest.mark.parametrize(
     "lost", [VoxdConnectionError("voxd restarted"), {"state": "stopping"}]
 )
-def test_losing_the_status_mid_call_hangs_up_and_exits_one(lost: object) -> None:
+def test_losing_the_status_mid_call_leaves_the_call_live_and_exits_one(
+    lost: object,
+) -> None:
     voxd = _Voxd(_LIVE, lost, _ENDED)
 
     async def request(operation: str, *, timeout: float, **fields: object) -> object:
@@ -489,12 +518,9 @@ def test_losing_the_status_mid_call_hangs_up_and_exits_one(lost: object) -> None
     with patch.object(DaemonControl, "request", side_effect=request):
         result = runner.invoke(CallCli.build_app(), [])
     assert result.exit_code == 1
-    assert voxd.sent[1:] == [
-        ("status", {}),
-        ("stop_scoped", {"call_id": _LIVE["call_id"]}),
-    ]
-    assert "Lost the call's status, hanging up" in result.output
-    assert "agent: Started a worker on demo." in result.output
+    assert voxd.sent[1:] == [("status", {})]
+    assert _still_live_lines(result.output) == 1, result.output
+    assert "lost the call's status" in result.output
 
 
 def test_a_call_that_failed_to_connect_reports_its_trace() -> None:
@@ -556,31 +582,40 @@ def test_following_stops_when_voxd_reports_another_call() -> None:
     assert "second" not in result.output
 
 
-def test_ctrl_c_exits_one_when_voxd_still_reports_the_call_live() -> None:
-    voxd = _Voxd(_LIVE)
-
-    async def follow(_self: CallFollower, _view: CallStatusView) -> CallStatusView:
-        raise KeyboardInterrupt
-
-    with _voxd(voxd), patch.object(CallFollower, "_follow", follow):
-        result = runner.invoke(CallCli.build_app(), [])
-    assert result.exit_code == 1
-    assert "voxd still reports the call live" in result.output
-
-
-def test_a_second_ctrl_c_while_hanging_up_exits_130() -> None:
-    request = AsyncMock(side_effect=[_LIVE, KeyboardInterrupt])
-
-    async def follow(_self: CallFollower, _view: CallStatusView) -> CallStatusView:
-        raise KeyboardInterrupt
-
-    with (
-        patch.object(DaemonControl, "request", request),
-        patch.object(CallFollower, "_follow", follow),
-    ):
+def test_a_second_ctrl_c_while_hanging_up_a_starting_call_exits_130() -> None:
+    request = AsyncMock(side_effect=[KeyboardInterrupt, KeyboardInterrupt])
+    with patch.object(DaemonControl, "request", request):
         result = runner.invoke(CallCli.build_app(), [])
     assert result.exit_code == 130
     assert "the call may still be live" in result.output
+
+
+def test_max_duration_is_sent_to_voxd_with_the_start() -> None:
+    voxd = _Voxd(_ENDED)
+    with _voxd(voxd):
+        result = runner.invoke(CallCli.build_app(), ["--max-duration", "90"])
+    assert result.exit_code == 0, result.output
+    assert voxd.sent[0][1]["max_duration"] == 90.0
+
+
+def test_a_call_without_max_duration_sends_no_limit() -> None:
+    voxd = _Voxd(_ENDED)
+    with _voxd(voxd):
+        runner.invoke(CallCli.build_app(), [])
+    assert "max_duration" not in voxd.sent[0][1]
+
+
+@pytest.mark.parametrize("seconds", ["0", "-3"])
+def test_a_max_duration_of_no_time_is_rejected(seconds: str) -> None:
+    result = runner.invoke(CallCli.build_app(), ["--max-duration", seconds])
+    assert result.exit_code == 2
+    assert "must be above 0 seconds" in result.output
+
+
+def test_max_duration_before_a_subcommand_is_rejected() -> None:
+    result = runner.invoke(CallCli.build_app(), ["--max-duration", "5", "status"])
+    assert result.exit_code == 2
+    assert "applies only to bare `vox call`" in result.output
 
 
 @pytest.mark.asyncio

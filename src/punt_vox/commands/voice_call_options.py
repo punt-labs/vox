@@ -20,22 +20,27 @@ type EchoControl = Literal["headset", "aec"]
 class VoiceCallOptions:
     """A recording to play or the caller's declaration of echo protection."""
 
-    __slots__ = ("_brief", "_echo_control", "_script")
+    __slots__ = ("_brief", "_echo_control", "_max_duration", "_script")
     _script: Path | None
     _echo_control: EchoControl | None
     _brief: VoiceCallBrief | None
+    _max_duration: float | None  # None: the call has no time limit.
 
     def __new__(
         cls,
         script: Path | None,
         echo_control: EchoControl | None,
         brief: VoiceCallBrief | None = None,
+        max_duration: float | None = None,
     ) -> Self:
-        """Reject echo declarations for prerecorded input."""
+        """Reject echo declarations for prerecorded input and a limit of no time."""
         if script is not None and echo_control is not None:
             raise typer.BadParameter("--headset/--aec apply only to live calls")
+        if max_duration is not None and max_duration <= 0:
+            raise typer.BadParameter("--max-duration must be above 0 seconds")
         self = super().__new__(cls)
         self._script, self._echo_control, self._brief = script, echo_control, brief
+        self._max_duration = max_duration
         return self
 
     @classmethod
@@ -62,6 +67,14 @@ class VoiceCallOptions:
             None if brief is None else VoiceCallBrief.read(brief),
         )
 
+    def limited(self, max_duration: float | None) -> Self:
+        """Return these options with voxd ending the call after *max_duration* s.
+
+        Raises:
+            typer.BadParameter: When *max_duration* is not above 0.
+        """
+        return type(self)(self._script, self._echo_control, self._brief, max_duration)
+
     def wire(self) -> dict[str, object]:
         """Load the script if supplied and serialize the call start fields."""
         fields: dict[str, object] = {}
@@ -71,6 +84,8 @@ class VoiceCallOptions:
             fields["echo_control"] = self._echo_control
         if self._brief is not None:
             fields["brief"] = self._brief.wire()
+        if self._max_duration is not None:
+            fields["max_duration"] = self._max_duration
         return fields
 
     def notice(self) -> str:
