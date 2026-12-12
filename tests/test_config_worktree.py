@@ -757,6 +757,90 @@ def test_a_hook_never_writes_the_nudge_counter_into_the_global_dir(
     )
 
 
+@pytest.mark.parametrize(
+    "error", [PermissionError(13, "denied"), OSError(30, "read-only")]
+)
+@pytest.mark.parametrize("command", ["vibe_nudge_cmd", "session_end_cmd"])
+def test_a_config_path_error_in_the_nudge_write_dir_never_stops_the_hook(
+    command: str,
+    error: OSError,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from punt_vox import hooks
+
+    repo = tmp_path / "enabled"
+    (repo / ".git").mkdir(parents=True)
+    marker = repo / ".punt-labs" / "vox" / "enabled"
+    marker.parent.mkdir(parents=True)
+    marker.write_text("")
+    user = tmp_path / "home" / ".punt-labs" / "vox"
+    user.mkdir(parents=True)
+    (user / "vox.local.md").write_text(
+        '---\nnotify: "y"\nspeak: "y"\nvibe_mode: "auto"\nvibe_nudge_turns: "2"\n---\n'
+    )
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(
+        hooks, "_read_hook_input", lambda: {"cwd": str(repo), "session_id": "s"}
+    )
+    monkeypatch.setattr("punt_vox.config.find_config_dir", lambda _s=None: None)
+    monkeypatch.setattr("punt_vox.dirs.find_config_dir", lambda _s=None: None)
+
+    def refuse(_cwd: Path | None = None) -> Path:
+        raise error
+
+    monkeypatch.setattr(hooks, "writable_config_dir", refuse)
+    spoken: list[object] = []
+    monkeypatch.setattr(hooks, "_speak_phrase", lambda *a, **_k: spoken.append(a))
+    ran: list[object] = []
+    real_run = hooks.NudgeHook.run
+
+    def spy(self: hooks.NudgeHook, config: object) -> dict[str, object] | None:
+        ran.append(config)
+        return real_run(self, config)  # pyright: ignore[reportArgumentType]
+
+    monkeypatch.setattr(hooks.NudgeHook, "run", spy)
+
+    getattr(hooks, command)()
+
+    if command == "session_end_cmd":
+        assert spoken
+    else:
+        assert ran
+
+
+def _enabled_repo_with_unreadable_global_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[Path, Path]:
+    """Return an enabled repo and the global dir whose files cannot be stat'ed."""
+    repo = tmp_path / "enabled"
+    (repo / ".git").mkdir(parents=True)
+    marker = repo / ".punt-labs" / "vox" / "enabled"
+    marker.parent.mkdir(parents=True)
+    marker.write_text("")
+    user = tmp_path / "home" / ".punt-labs" / "vox"
+    user.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setattr("punt_vox.config.find_config_dir", lambda _s=None: None)
+    real_exists = Path.exists
+
+    def exists(self: Path, **kwargs: bool) -> bool:
+        if user in self.parents:
+            raise PermissionError(13, "Permission denied", str(self))
+        return real_exists(self, **kwargs)
+
+    monkeypatch.setattr(Path, "exists", exists)
+    return repo, user
+
+
+def test_an_unstattable_global_settings_file_leaves_the_enabled_checkout_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, _ = _enabled_repo_with_unreadable_global_config(tmp_path, monkeypatch)
+
+    assert ConfigStore.hook_dir(repo) == repo / ".punt-labs" / "vox"
+
+
 def test_an_undecodable_worktree_local_file_is_not_editable(
     trees: tuple[Path, Path],
 ) -> None:

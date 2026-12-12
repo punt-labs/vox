@@ -259,7 +259,9 @@ def handle_stop(
 # UserPromptSubmit — cadence-gated auto-vibe reminder
 
 
-def handle_vibe_nudge(config: VoxConfig, config_dir: Path) -> dict[str, object] | None:
+def handle_vibe_nudge(
+    config: VoxConfig, config_dir: Path | None
+) -> dict[str, object] | None:
     """Return a UserPromptSubmit additionalContext envelope, or None to stay silent.
 
     Thin adapter over :class:`NudgeHook`, which owns the cadence advance, the
@@ -407,7 +409,7 @@ def handle_subagent_stop(config: VoxConfig) -> None:
 # SessionEnd — farewell speech
 
 
-def handle_session_end(config: VoxConfig, config_dir: Path) -> None:
+def handle_session_end(config: VoxConfig, config_dir: Path | None) -> None:
     """Speak a farewell and clean up session state.
 
     The farewell fires when notify != 'n' (both on-demand and continuous).
@@ -421,21 +423,27 @@ def handle_session_end(config: VoxConfig, config_dir: Path) -> None:
         _speak_phrase(FAREWELL_PHRASES, config, chime_signal="farewell")
 
     if config.vibe_nudge_turns:
-        NudgeHook(config_dir).persist(0)
+        NudgeHook(config_dir).persist(0)  # no write dir: persist degrades to False
 
 
 # CLI commands
 
 
-def _nudge_write_dir(config_dir: Path, cwd: Path | None) -> Path:
+def _nudge_write_dir(config_dir: Path, cwd: Path | None) -> Path | None:
     """Return where the cadence counter is written: never the shared global dir.
 
     Reads may fall back to the per-user global config, but a write there would
-    change the counter for every repo that falls back to it.
+    change the counter for every repo that falls back to it.  ``None`` when the
+    checkout's own dir cannot be prepared: the counter is skipped and the rest of
+    the hook still runs, because a hook must never crash on a config path error.
     """
     if config_dir != ConfigStore.global_dir():
         return config_dir
-    return writable_config_dir(cwd)
+    try:
+        return writable_config_dir(cwd)
+    except (OSError, UnicodeDecodeError) as exc:
+        logger.warning("hook: no writable config dir for cwd %s: %s", cwd, exc)
+        return None
 
 
 def _resolve_continuous_config() -> tuple[VoxConfig, Path, Path | None] | None:

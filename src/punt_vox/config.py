@@ -235,9 +235,23 @@ class ConfigStore:
             return None
         user = _global_config_dir()
         has_user_config = any(
-            (user / name).exists() for name in (DURABLE_FILENAME, EPHEMERAL_FILENAME)
+            cls._is_statable_file(user / name)
+            for name in (DURABLE_FILENAME, EPHEMERAL_FILENAME)
         )
         return user if has_user_config else enabled
+
+    @staticmethod
+    def _is_statable_file(path: Path) -> bool:
+        """Report whether *path* exists; one that cannot be stat'ed counts as absent.
+
+        A hook must not die on a permission error in the per-user global dir:
+        the enabled checkout's own dir is still a valid place to read.
+        """
+        try:
+            return path.exists()
+        except OSError as exc:
+            logger.warning("hook: cannot stat %s: %s", path, exc)
+            return False
 
     @staticmethod
     def _repo_name_for(config_dir: Path) -> str | None:
