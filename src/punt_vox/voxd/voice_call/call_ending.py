@@ -4,23 +4,29 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
-from typing import TYPE_CHECKING, Self, final
+from typing import TYPE_CHECKING, Final, Self, final
 
 if TYPE_CHECKING:
     from punt_vox.voxd.voice_call.call import VoiceAgentCall
     from punt_vox.voxd.voice_call.call_outcome import CallOutcome
+    from punt_vox.voxd.voice_call.end_reason import EndReason
 
 __all__ = ["CallEnding"]
+
+# These end a call that nobody asked to cut short, so they leave one that is
+# already winding down alone: its last reply plays out and its departure is
+# saved. A stop is the caller's word and cuts the play-out short.
+_SPARES_WINDING_DOWN: Final = frozenset({"max-duration", "daemon-shutdown"})
 
 
 @final
 class CallEnding:
-    """The call's running task and the first reason the daemon gave to end it."""
+    """The call's running task and the reason the daemon ended it, if it did."""
 
     __slots__ = ("_call", "_reason", "_task")
     _call: VoiceAgentCall
     _task: asyncio.Task[None]
-    _reason: str | None  # None until the daemon ends the call.
+    _reason: EndReason | None  # None until a cancel takes effect.
 
     def __new__(cls, call: VoiceAgentCall, task: asyncio.Task[None]) -> Self:
         """Bind the call and the task that runs it."""
@@ -42,10 +48,9 @@ class CallEnding:
         """Return the call's outcome, with why the daemon ended it if it did."""
         return replace(self._call.outcome(), reason=self._reason)
 
-    async def cancel(self, reason: str) -> None:
-        """End the call for *reason* and wait until the task is done."""
-        self._note(reason)
-        self._task.cancel()
+    async def cancel(self, reason: EndReason) -> None:
+        """End the call for *reason* if that still can, and wait for the task."""
+        self._interrupt(reason)
         # The task's done callback has already logged any exception it ended
         # with, so this only waits for it to finish.
         await asyncio.gather(self._task, return_exceptions=True)
@@ -56,10 +61,22 @@ class CallEnding:
         self._task.add_done_callback(lambda _task: timer.cancel())
 
     def _expire(self) -> None:
-        self._note("max-duration")
-        self._task.cancel()
+        self._interrupt("max-duration")
 
-    def _note(self, reason: str) -> None:
-        """Keep the first reason: it is what ended the call."""
-        if self._reason is None:
-            self._reason = reason
+    def _interrupt(self, reason: EndReason) -> None:
+        """Cancel the task for *reason*, recording it only if the cancel counts.
+
+        A call that is done or already being cancelled is ending for a reason
+        that is not this one, and so is one that is no longer connecting or
+        live, or is winding down on its own, when *reason* spares it; naming
+        this one would be a false record.
+        """
+        if self._task.done() or self._reason is not None:
+            return
+        if reason in _SPARES_WINDING_DOWN and (
+            self._call.outcome().state not in {"connecting", "live"}
+            or self._call.is_winding_down()
+        ):
+            return
+        self._reason = reason
+        self._task.cancel()

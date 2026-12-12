@@ -500,14 +500,13 @@ def test_an_unreadable_status_is_a_protocol_error(status: object) -> None:
         CallStatusView(status)
 
 
-@pytest.mark.usefixtures("no_poll_delay")
-@pytest.mark.parametrize(
-    "lost", [VoxdConnectionError("voxd restarted"), {"state": "stopping"}]
-)
-def test_losing_the_status_mid_call_leaves_the_call_live_and_exits_one(
-    lost: object,
-) -> None:
-    voxd = _Voxd(_LIVE, lost, _ENDED)
+def _lost_then(*replies: object) -> tuple[_Voxd, AbstractContextManager[object]]:
+    """Return a voxd that answers the start, then each of *replies* in turn.
+
+    A reply that is an exception is raised, so a test scripts a lost status
+    and the single probe that follows it.
+    """
+    voxd = _Voxd(_LIVE, *replies)
 
     async def request(operation: str, *, timeout: float, **fields: object) -> object:
         reply = await voxd.request(operation, timeout=timeout, **fields)
@@ -515,12 +514,85 @@ def test_losing_the_status_mid_call_leaves_the_call_live_and_exits_one(
             raise reply
         return reply
 
+    return voxd, patch.object(DaemonControl, "request", side_effect=request)
+
+
+@pytest.mark.usefixtures("no_poll_delay")
+def test_a_lost_status_with_the_call_still_live_says_so_and_exits_three() -> None:
+    voxd, patched = _lost_then(VoxdConnectionError("voxd restarted"), _LIVE)
+    with patched:
+        result = runner.invoke(CallCli.build_app(), [])
+    assert result.exit_code == 3, result.output
+    assert [op for op, _ in voxd.sent] == ["start_scoped", "status", "status"]
+    assert _still_live_lines(result.output) == 1, result.output
+    assert "status lost" in result.output
+
+
+@pytest.mark.usefixtures("no_poll_delay")
+def test_a_lost_status_with_voxd_unreachable_says_the_call_is_gone() -> None:
+    _, patched = _lost_then(
+        VoxdConnectionError("voxd restarted"), VoxdConnectionError("still down")
+    )
+    with patched:
+        result = runner.invoke(CallCli.build_app(), [])
+    assert result.exit_code == 3, result.output
+    assert "voxd is unreachable" in result.output
+    assert _still_live_lines(result.output) == 0, result.output
+
+
+@pytest.mark.usefixtures("no_poll_delay")
+def test_a_lost_status_with_an_unreadable_probe_says_the_call_may_be_live() -> None:
+    _, patched = _lost_then(
+        VoxdConnectionError("voxd restarted"), {"state": "stopping"}
+    )
+    with patched:
+        result = runner.invoke(CallCli.build_app(), [])
+    assert result.exit_code == 3, result.output
+    assert "status lost; the call may still be live" in result.output
+
+
+@pytest.mark.usefixtures("no_poll_delay")
+def test_a_lost_status_that_the_probe_finds_ended_reports_the_end() -> None:
+    _, patched = _lost_then(VoxdConnectionError("voxd restarted"), _ENDED)
+    with patched:
+        result = runner.invoke(CallCli.build_app(), [])
+    assert result.exit_code == 0, result.output
+    assert "agent: Started a worker on demo." in result.output
+    assert _still_live_lines(result.output) == 0, result.output
+
+
+@pytest.mark.parametrize(
+    ("number", "name"), [(signal.SIGTERM, "SIGTERM"), (signal.SIGHUP, "SIGHUP")]
+)
+def test_a_stop_signal_while_the_call_starts_leaves_it_with_its_echoed_id(
+    number: signal.Signals, name: str
+) -> None:
+    placed: list[object] = []
+
+    async def request(operation: str, *, timeout: float, **fields: object) -> object:
+        del timeout
+        if operation == "start_scoped":
+            placed.append(fields["call_id"])
+            raise DetachSignalError(number)
+        return {**_LIVE, "call_id": placed[0]}
+
     with patch.object(DaemonControl, "request", side_effect=request):
         result = runner.invoke(CallCli.build_app(), [])
-    assert result.exit_code == 1
-    assert voxd.sent[1:] == [("status", {})]
+    assert result.exit_code == 128 + number, result.output
+    assert f"call: {placed[0]}" in result.output
     assert _still_live_lines(result.output) == 1, result.output
-    assert "lost the call's status" in result.output
+    assert f"call {placed[0]} is still live" in result.output
+    assert name in result.output
+
+
+def test_the_help_states_the_rule_for_leaving_a_call_and_the_clock() -> None:
+    result = runner.invoke(CallCli.build_app(), ["--help"])
+    text = " ".join(unstyle(result.output).split())
+    assert "clock starts when voxd launches the call" in text, text
+    assert "including the time to connect" in text, text
+    assert "Ctrl-C while the call is being placed hangs it up" in text, text
+    assert "SIGTERM" in text
+    assert "to check it" in text
 
 
 def test_a_call_that_failed_to_connect_reports_its_trace() -> None:

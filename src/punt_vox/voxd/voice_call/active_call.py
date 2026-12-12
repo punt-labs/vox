@@ -11,6 +11,7 @@ if TYPE_CHECKING:
 
     from punt_vox.voxd.voice_call.call import VoiceAgentCall
     from punt_vox.voxd.voice_call.call_ending import CallEnding
+    from punt_vox.voxd.voice_call.end_reason import EndReason
 
 __all__ = ["ActiveCall"]
 
@@ -90,7 +91,7 @@ class ActiveCall:
             await self.cancel(reason="connect-timeout")
 
     async def cancel(
-        self, call_id: UUID | None = None, *, reason: str = "stop"
+        self, call_id: UUID | None = None, *, reason: EndReason = "stop"
     ) -> None:
         """End this call for *reason*, rejecting a stop intended for another call."""
         if call_id is not None and call_id != self._call_id:

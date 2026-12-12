@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from punt_vox.voxd.voice_call.end_reason import EndReason
 
 __all__ = ["CallEnd", "CallOutcome", "CallState"]
 
@@ -27,7 +30,7 @@ class CallOutcome:
     error: str | None  # None unless the call failed.
     tool_calls: int
     ended_by: CallEnd | None = None  # None until the call ended, and for a failure.
-    reason: str | None = None  # None unless the daemon ended the call: why it did.
+    reason: EndReason | None = None  # None unless the daemon ended the call.
 
     def __str__(self) -> str:
         """Read as ``<state>[ by <who>], <n> tool call(s)``."""

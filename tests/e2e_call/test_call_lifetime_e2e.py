@@ -92,15 +92,16 @@ async def _scenario[T](env: dict[str, str], run: Callable[[dict[str, str]], T]) 
                 return await asyncio.to_thread(run, env)
 
 
-def test_a_sigterm_to_vox_call_says_the_call_is_still_live_and_leaves_it_live(
-    tmp_path: Path, voxd_env: dict[str, str]
+@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGHUP])
+def test_a_stop_signal_to_vox_call_says_the_call_is_still_live_and_leaves_it_live(
+    tmp_path: Path, voxd_env: dict[str, str], number: signal.Signals
 ) -> None:
     script = _script(tmp_path)
 
     def run(env: dict[str, str]) -> tuple[int, str, dict[str, object]]:
         call = _place(env, script)
         _await_live(env, call)
-        call.send_signal(signal.SIGTERM)
+        call.send_signal(number)
         _, err = call.communicate(timeout=_EXIT_TIMEOUT_S)
         still = _status(env)
         stop = _vox(env, "call", "stop", timeout=_STOP_TIMEOUT_S)
@@ -110,7 +111,7 @@ def test_a_sigterm_to_vox_call_says_the_call_is_still_live_and_leaves_it_live(
     code, err, still = asyncio.run(_scenario(voxd_env, run))
 
     assert still["state"] == "live", still
-    assert code == 128 + signal.SIGTERM, err
+    assert code == 128 + number, err
     (line,) = _lines(err)
     assert "still live" in line, line
     assert "vox call status" in line, line

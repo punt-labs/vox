@@ -13,10 +13,12 @@ from uuid import uuid4
 import pytest
 from websockets.asyncio.server import serve
 
+from punt_vox.voxd.voice_agent.trace import EventTrace
+from punt_vox.voxd.voice_call.active_call import ActiveCall
 from punt_vox.voxd.voice_call.call_limit import CallLimit
 
-from .fakes import FakePlayback, FakeWorkers
-from .test_call import _LOOPBACK, _METADATA, _Connector, _handlers, _rpc
+from .fakes import FakePlayback, FakeWorkers, LatePlayback
+from .test_call import _LOOPBACK, _METADATA, _audio, _Connector, _handlers, _rpc
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -42,7 +44,11 @@ async def _held_call(
     async def peer(socket: ServerConnection) -> None:
         await socket.recv()
         await socket.send(json.dumps(_METADATA))
-        await socket.wait_closed()  # The agent never hangs up; the daemon does.
+        # The agent never hangs up; the daemon does. Reading keeps the socket's
+        # bounded queue from filling with caller audio, which would stall its
+        # close handshake.
+        async for _ in socket:
+            pass
 
     pcm = tmp_path / "turn.pcm"
     pcm.write_bytes(bytes(640))
@@ -60,7 +66,7 @@ async def _held_call(
             {
                 "type": "call_start_scoped",
                 "call_id": uuid4().hex,
-                "script": [{"pcm_path": str(pcm)}],
+                "script": [{"pcm_path": str(pcm), "pause_s": 60}],
                 **start,
             },
         )
@@ -186,3 +192,149 @@ def test_the_limit_reads_the_requests_seconds(
     msg: dict[str, object], seconds: float | None
 ) -> None:
     assert CallLimit.from_wire(msg).seconds == seconds
+
+
+async def test_a_call_with_no_limit_keeps_running_until_it_is_stopped(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    async with asyncio.timeout(10), _held_call(tmp_path) as (handlers, _):
+        try:
+            await asyncio.sleep(0.5)
+            status = cast(
+                "dict[str, object]",
+                (await _rpc(handlers, {"type": "call_status"}))["result"],
+            )
+            still_live = status["state"] == "live" and _end_lines(caplog) == []
+        finally:
+            await _rpc(handlers, {"type": "call_stop"})
+        assert still_live, status
+    (line,) = _end_lines(caplog)
+    assert ", reason stop," in line, line
+
+
+async def test_a_connect_timeout_is_the_reason_when_the_agent_never_answers(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("punt_vox.voxd.voice_call.handlers._CONNECT_TIMEOUT_S", 0.3)
+
+    async def peer(socket: ServerConnection) -> None:
+        await socket.recv()  # No metadata ever comes back.
+        await socket.wait_closed()
+
+    pcm = tmp_path / "turn.pcm"
+    pcm.write_bytes(bytes(640))
+    async with asyncio.timeout(10), serve(peer, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        handlers = _handlers(
+            FakeWorkers(),
+            FakePlayback(),
+            tmp_path / "calls",
+            connector=_Connector(f"ws://127.0.0.1:{port}/convai?s=1"),
+            opener=_LOOPBACK,
+        )
+        reply = await _rpc(
+            handlers,
+            {"type": "call_start", "script": [{"pcm_path": str(pcm)}]},
+        )
+        status = cast("dict[str, object]", reply["result"])
+        await _until_end_line(handlers, caplog)
+    assert status["state"] == "failed"
+    (line,) = _end_lines(caplog)
+    assert ", reason connect-timeout," in line, line
+    detail = cast("dict[str, object]", _last_trace_row(status)["detail"])
+    assert detail["reason"] == "connect-timeout"
+
+
+async def test_an_agent_hanging_up_near_the_limit_keeps_the_real_end_and_departs(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The limit lands while the last reply plays out: it must not cut that short."""
+
+    async def peer(socket: ServerConnection) -> None:
+        await socket.recv()
+        await socket.send(json.dumps(_METADATA))
+        await socket.send(_audio(b"\x01\x00" * 8, 1))
+        # Closing is the agent hanging up.
+
+    pcm = tmp_path / "turn.pcm"
+    pcm.write_bytes(bytes(640))
+    playback = LatePlayback()
+    playback.play_out_s = 0.6
+    async with asyncio.timeout(10), serve(peer, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        handlers = _handlers(
+            FakeWorkers(),
+            playback,
+            tmp_path / "calls",
+            connector=_Connector(f"ws://127.0.0.1:{port}/convai?s=1"),
+            opener=_LOOPBACK,
+        )
+        await _rpc(
+            handlers,
+            {
+                "type": "call_start",
+                "script": [{"pcm_path": str(pcm)}],
+                "max_duration": 0.3,
+            },
+        )
+        await _until_end_line(handlers, caplog)
+    (line,) = _end_lines(caplog)
+    assert ", reason " not in line, line
+    assert (tmp_path / "calls" / "departure.json").is_file()
+
+
+async def test_shutdown_never_raises_whatever_ending_the_call_does(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def explode(
+        _active: ActiveCall, _call_id: object = None, *, reason: str = "stop"
+    ) -> None:
+        raise RuntimeError(reason)
+
+    caplog.set_level(logging.WARNING)
+    async with asyncio.timeout(10), _held_call(tmp_path) as (handlers, started):
+        monkeypatch.setattr(ActiveCall, "cancel", explode)
+        await asyncio.to_thread(handlers.end_for_shutdown)
+        monkeypatch.undo()
+        await _rpc(handlers, {"type": "call_stop"})
+    assert str(started["call_id"]) in caplog.text
+
+
+async def test_a_call_cannot_start_once_shutdown_began(tmp_path: Path) -> None:
+    pcm = tmp_path / "turn.pcm"
+    pcm.write_bytes(bytes(640))
+    handlers = _handlers(FakeWorkers(), FakePlayback(), tmp_path)
+    await asyncio.to_thread(handlers.end_for_shutdown)
+    reply = await _rpc(
+        handlers, {"type": "call_start", "script": [{"pcm_path": str(pcm)}]}
+    )
+    assert "shutting down" in str(reply["message"]), reply
+    assert (await _rpc(handlers, {"type": "call_status"}))["result"] == {
+        "state": "idle"
+    }
+
+
+async def test_a_trace_that_cannot_take_the_summary_does_not_fail_the_ending(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    caplog.set_level(logging.WARNING)
+    record = EventTrace.record
+
+    def refuse(
+        self: EventTrace, direction: str, event: str, detail: dict[str, object]
+    ) -> None:
+        if event == "call_end":
+            raise ValueError("I/O operation on closed file.")
+        record(self, direction, event, detail)
+
+    monkeypatch.setattr(EventTrace, "record", refuse)
+    async with asyncio.timeout(10), _held_call(tmp_path) as (handlers, _):
+        await _rpc(handlers, {"type": "call_stop"})
+    assert "Call trace summary not written (ValueError)" in caplog.text
+    assert "Call task ended with" not in caplog.text

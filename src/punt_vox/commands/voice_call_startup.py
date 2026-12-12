@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from typing import TYPE_CHECKING, Self, final
 from uuid import uuid4
 
@@ -11,10 +10,15 @@ import typer
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.commands.voice_call_brief_guard import BriefGuard
 from punt_vox.commands.voice_call_context import ContextNotice
+from punt_vox.commands.voice_call_detach import (
+    CallDetach,
+    DetachSignalError,
+    StopSignals,
+)
+from punt_vox.commands.voice_call_follow import CallFollower
 
 if TYPE_CHECKING:
     from punt_vox.commands.voice_call_control import CallControl
-    from punt_vox.commands.voice_call_follow import CallFollower
     from punt_vox.commands.voice_call_status import CallStatusView
 
 __all__ = ["CallStartup"]
@@ -49,7 +53,7 @@ class CallStartup:
         call_id = uuid4().hex
         typer.echo(f"call: {call_id}")
         try:
-            started = self._begin({**fields, "call_id": call_id})
+            started = self._begin(call_id, fields)
         except KeyboardInterrupt:
             # voxd may already be dialing the call this request asked for.
             self._follower.finish(self._follower.hang_up(call_id))
@@ -75,10 +79,33 @@ class CallStartup:
         self._follower.finish(ended)
         guard.require(ended)
 
-    def _begin(self, fields: dict[str, object]) -> CallStatusView:
-        """Send the start request and surface a refusal without polling."""
+    def _left_while_placing(
+        self, detach: CallDetach, error: DetachSignalError
+    ) -> typer.Exit:
+        """Say where a call stands after a stop signal cut off its start.
+
+        The call that voxd may be dialing is not hung up; a call that already
+        ended has its report printed first.
+        """
+        code = 128 + error.arrived
+        ended = self._follower.probe(detach, error.arrived.name, code)
+        self._follower.finish(ended)
+        return typer.Exit(code)
+
+    def _begin(self, call_id: str, fields: dict[str, object]) -> CallStatusView:
+        """Send the start request and surface a refusal without polling.
+
+        A stop signal is a supervisor's, not a caller's: the call is left to
+        voxd, and voxd is asked where it stands.
+        """
         try:
-            return asyncio.run(self._control.request("start_scoped", **fields))
+            return CallFollower.run(
+                StopSignals().guard(
+                    self._control.request("start_scoped", **fields, call_id=call_id)
+                )
+            )
+        except DetachSignalError as error:
+            raise self._left_while_placing(CallDetach(call_id), error) from None
         except (VoxdConnectionError, VoxdProtocolError) as exc:
             typer.echo(f"Call unavailable: {exc}", err=True)
             raise typer.Exit(1) from None

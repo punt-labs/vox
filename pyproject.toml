@@ -785,6 +785,7 @@ domain = [
     "punt_vox.voxd.conversation_mode.stt_provider",
     "punt_vox.voxd.voice_call.call_id",
     "punt_vox.voxd.voice_call.call_outcome",
+    "punt_vox.voxd.voice_call.end_reason",
     "punt_vox.voxd.voice_call.capture_level",
     "punt_vox.voxd.voice_call.capture_probe",
     "punt_vox.voxd.programs",

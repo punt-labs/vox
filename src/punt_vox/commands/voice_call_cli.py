@@ -51,14 +51,22 @@ _MaxDurationOpt = Annotated[
         "--max-duration",
         metavar="SECONDS",
         help=(
-            "Have voxd end the call itself after this many seconds. Without "
-            "it a call runs until it ends. The call belongs to voxd: if this "
-            "command exits first (SIGTERM, Ctrl-C, a lost connection) the "
-            "call stays live; `vox call status` rejoins it and "
-            "`vox call stop` ends it."
+            "Have voxd end the call itself after this many seconds. The "
+            "clock starts when voxd launches the call, including the time to "
+            "connect, not when the agent answers. Without it a call runs "
+            "until it ends."
         ),
     ),
 ]
+
+_HELP = (
+    "Place or manage a Vox call. The call belongs to voxd, not to this "
+    "command. Once it is live, Ctrl-C, SIGTERM, SIGHUP or a lost connection "
+    "leave it running, and this command prints one line saying so: use "
+    "`vox call status` to check it and `vox call stop` to end it. Ctrl-C while "
+    "the call is being placed hangs it up; SIGTERM or SIGHUP then leave it "
+    "to voxd."
+)
 
 
 @final
@@ -74,7 +82,7 @@ class VoiceCallCli:
     @classmethod
     def build_app(cls) -> typer.Typer:
         """Build a Typer group for the call lifecycle commands."""
-        app = typer.Typer(help="Place or manage a Vox call.")
+        app = typer.Typer(help=_HELP)
         cli = cls()
         app.callback(invoke_without_command=True)(cli.call)
         app.command("teardown")(cli.teardown)

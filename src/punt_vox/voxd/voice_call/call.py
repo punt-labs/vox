@@ -237,6 +237,17 @@ class VoiceAgentCall:
                 group.create_task(self._relay(conv, queue, covered))
                 group.create_task(self._listen(conv, group))
 
+    def is_winding_down(self) -> bool:
+        """Return whether the call is live but already ending on its own.
+
+        The agent ran its end_call tool, or the peer closed the conversation:
+        what is left is the last reply playing out and the departure being
+        saved, which a time limit must let finish.
+        """
+        return self._state in {"connecting", "live"} and (
+            self._hung_up_by is not None or self._ended_by is not None
+        )
+
     async def connected(self) -> None:
         """Return once the conversation is live or has already ended."""
         await self._connected.wait()

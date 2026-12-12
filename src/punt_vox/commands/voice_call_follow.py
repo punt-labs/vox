@@ -12,10 +12,12 @@ import typer
 
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.commands.voice_call_detach import (
+    STATUS_LOST_CODE,
     CallDetach,
     DetachSignalError,
     StopSignals,
 )
+from punt_vox.commands.voice_call_probe import CallProbe
 from punt_vox.commands.voice_call_seal import SealWait
 
 if TYPE_CHECKING:
@@ -47,22 +49,36 @@ class CallFollower:
 
         The call belongs to voxd, so leaving early never ends it: Ctrl-C,
         SIGTERM, SIGHUP and a lost status each print one line saying the call
-        is still live and how to rejoin or stop it.
+        is still live and how to check or stop it.
+
+        When the status is lost, voxd is asked once more where the call stands
+        before anything is claimed about it.
 
         Raises:
             typer.Exit: Exit 130 on Ctrl-C, 128 plus the signal on SIGTERM or
-                SIGHUP, and 1 when the status is lost.
+                SIGHUP, and 3 when the status is lost and the call did not end.
         """
         detach = CallDetach(started.call_id)
         try:
-            with StopSignals():
-                return self.run(self._follow(started))
+            return self.run(StopSignals().guard(self._follow(started)))
         except KeyboardInterrupt:
             raise detach.interrupted() from None
         except DetachSignalError as error:
             raise detach.signalled(error) from None
-        except (VoxdConnectionError, VoxdProtocolError) as exc:
-            raise detach.leave(f"lost the call's status: {exc}", 1) from None
+        except (VoxdConnectionError, VoxdProtocolError):
+            return self.probe(detach, "status lost", STATUS_LOST_CODE)
+
+    def probe(self, detach: CallDetach, cause: str, code: int) -> CallStatusView:
+        """Ask voxd once where the call stands, after *cause* cut off the view.
+
+        Return the call's final status when it already ended; otherwise raise
+        the exit that says what is known: still live, possibly live, gone, or
+        voxd unreachable.
+
+        Raises:
+            typer.Exit: Exit *code* unless the call has ended.
+        """
+        return self.run(CallProbe(self._control).where(detach, cause, code))
 
     @staticmethod
     def run[T](work: Coroutine[object, object, T]) -> T:

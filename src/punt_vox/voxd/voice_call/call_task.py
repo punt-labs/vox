@@ -146,7 +146,7 @@ class CallTask:
             detail = {"outcome": str(outcome), "reason": outcome.reason}
             try:
                 self._trace.events.record("note", "call_end", detail)
-            except OSError as exc:
+            except (OSError, ValueError) as exc:  # A closed stream is a ValueError.
                 logger.warning(
                     "Call trace summary not written (%s)", type(exc).__name__
                 )
