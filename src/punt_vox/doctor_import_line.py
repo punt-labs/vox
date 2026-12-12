@@ -15,11 +15,13 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.doctor_result import CheckResult
 from punt_vox.path_kind import PathKind
+from punt_vox.refresh_blocker import BlockerReason
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.enablement import RepoEnablement
+    from punt_vox.refresh_blocker import RefreshBlocker
 
 __all__ = ["ImportLineCheck"]
 
@@ -35,19 +37,31 @@ class ImportLineCheck:
     the line.
     """
 
-    __slots__ = ("_enablement", "_label", "_remedy", "_strict")
+    __slots__ = ("_blocker", "_enablement", "_label", "_remedy", "_strict")
 
     _enablement: RepoEnablement
+    _blocker: RefreshBlocker | None
     _label: str
     _remedy: str
     _strict: bool
 
     def __new__(
-        cls, enablement: RepoEnablement, label: str, remedy: str, *, strict: bool
+        cls,
+        enablement: RepoEnablement,
+        label: str,
+        remedy: str,
+        blocker: RefreshBlocker | None,
+        *,
+        strict: bool,
     ) -> Self:
-        """Bind the scope's *enablement*, its row *label*, *remedy*, and *strict*."""
+        """Bind the scope's *enablement*, row *label*, *remedy*, *blocker*, *strict*.
+
+        *remedy* is the refresh hint, or the reason there is none; *blocker* is
+        what stops a refresh, which names the host file where it is the cause.
+        """
         self = super().__new__(cls)
         self._enablement = enablement
+        self._blocker = blocker
         self._label = label
         self._remedy = remedy
         self._strict = strict
@@ -59,26 +73,26 @@ class ImportLineCheck:
         problem = self._host_problem(host)
         if problem is not None:
             return self._warn(f"{host.name} {problem}")
-        try:
-            self._enablement.refuse_host_link()
-        except ValueError:
-            return self._warn(self._link_refusal(host))
+        if (
+            self._blocker is not None
+            and self._blocker.reason is BlockerReason.HOST_LINK
+        ):
+            return self._warn(f"{host.name}: {self._blocker}")
         try:
             count = self._enablement.import_writer.audit()
-        except UnicodeDecodeError:
-            return self._warn(
-                f"{host.name} unreadable (UnicodeDecodeError) — {_FIX_READ}"
-            )
-        except OSError as exc:
-            reason = (exc.strerror or "").lower()
-            return self._warn(
-                f"{host.name} unreadable ({type(exc).__name__}: {reason}) — {_FIX_READ}"
-            )
-        except ValueError:
-            return self._warn(
-                f"{host.name} ends inside an unclosed code fence; close it first"
-            )
+        except (OSError, ValueError) as exc:
+            return self._warn(self._unreadable(host.name, exc))
         return self._by_count(count)
+
+    @staticmethod
+    def _unreadable(host: str, exc: OSError | ValueError) -> str:
+        """Describe a host the audit could not read, by what failed."""
+        if isinstance(exc, UnicodeDecodeError):
+            return f"{host} unreadable (UnicodeDecodeError) — {_FIX_READ}"
+        if isinstance(exc, OSError):
+            reason = (exc.strerror or "").lower()
+            return f"{host} unreadable ({type(exc).__name__}: {reason}) — {_FIX_READ}"
+        return f"{host} ends inside an unclosed code fence; close it first"
 
     def _by_count(self, count: int) -> CheckResult:
         writer = self._enablement.import_writer
@@ -102,16 +116,6 @@ class ImportLineCheck:
 
     def _warn(self, detail: str) -> CheckResult:
         return CheckResult.warn(f"{self._name}: {detail}")
-
-    @staticmethod
-    def _link_refusal(host: Path) -> str:
-        """Describe why a refresh would not write *host*, without naming a path."""
-        if host.is_symlink():
-            return (
-                f"{host.name} is a symlink a refresh would refuse to write through"
-                " — replace it with a regular file"
-            )
-        return f"{host.name} cannot be written by a refresh"
 
     @staticmethod
     def _host_problem(host: Path) -> str | None:

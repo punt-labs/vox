@@ -32,9 +32,10 @@ from punt_vox.enablement_state import (
 )
 from punt_vox.gitignore_entry import VoxGitignore
 from punt_vox.host_rule import HostRule
-from punt_vox.linked_paths import LinkFreePaths
 from punt_vox.personal_target_guard import PersonalTargetGuard
+from punt_vox.refresh_blocker import BlockerReason, RefreshBlocker
 from punt_vox.settings_registration import SettingsRegistration
+from punt_vox.written_paths import WrittenPaths
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -58,10 +59,12 @@ class RepoEnablement:
         "_local_disabled",
         "_marker",
         "_opt_out",
+        "_paths",
         "_repo_root",
         "_scope",
         "_settings",
         "_shared_marker",
+        "_stage",
         "_vendored",
     )
 
@@ -76,6 +79,8 @@ class RepoEnablement:
     _settings: SettingsRegistration
     _gitignore: VoxGitignore
     _guard: PersonalTargetGuard | None
+    _stage: BlockerReason
+    _paths: WrittenPaths
 
     def __new__(
         cls,
@@ -105,6 +110,14 @@ class RepoEnablement:
         self._settings = settings
         self._gitignore = gitignore
         self._guard = guard
+        self._stage = BlockerReason.OPTED_OUT
+        self._paths = WrittenPaths(
+            repo_root,
+            marker.path,
+            settings.path,
+            (local_disabled.path, import_writer.path),
+            None if guard is None else guard.exclude_file,
+        )
         return self
 
     @classmethod
@@ -206,41 +219,36 @@ class RepoEnablement:
         """Return the host-file import this scope registers (path, line, state)."""
         return self._import
 
-    def refuse_host_link(self) -> None:
-        """Raise ``ValueError`` where a refresh would refuse to write the host.
+    def refresh_blocker(self) -> RefreshBlocker | None:
+        """Return what would stop ``enable --refresh``, or ``None``; writes nothing.
 
-        Runs the host link checks a refresh runs first: a link that leaves the
-        repository or names a file vox writes itself. Git's exclude file is
-        left out of the files a link may not name: finding it asks git, and a
-        diagnostic must answer without it.
+        Runs the checks a refresh runs before it changes a file, in the order it
+        runs them, so a diagnostic and the command cannot disagree about whether
+        a refresh would go through.
         """
-        self._import.ensure_contained(
-            self._deposits,
-            "enable",
-            files=(self._settings.path, self._repo_root / ".gitignore"),
-        )
+        self._stage = BlockerReason.OPTED_OUT
+        try:
+            if self._opt_out.is_present():
+                return RefreshBlocker(BlockerReason.OPTED_OUT)
+            if self._scope == "project":
+                self._preflight_project((), refresh=True)
+            elif self._shared_marker.is_present():
+                return RefreshBlocker(BlockerReason.MANAGED_IN_PROJECT)
+            else:
+                deposit = self._preflight_local(refresh=True)
+                self._stage = BlockerReason.PERSONAL_TARGET
+                if self._guard is not None:
+                    self._guard.refuse_tracked(
+                        *self._paths.personal_targets(deposit.paths)
+                    )
+        except (ValueError, OSError) as exc:
+            return RefreshBlocker.raised(self._stage, exc)
+        return None
 
     @property
     def effective_state(self) -> EffectiveEnablement:
         """Return the repository's current effective enablement state."""
         return EnablementState.resolve(self._repo_root)
-
-    @property
-    def _deposits(self) -> tuple[Path, ...]:
-        """Return the directories vox deposits its own files in, both scopes."""
-        punt_labs = self._repo_root / ".punt-labs"
-        return (punt_labs / "vox", punt_labs / "local" / "vox")
-
-    @property
-    def _written_files(self) -> tuple[Path, ...]:
-        """Return the files outside the deposits that enable or disable rewrite.
-
-        Personal scope also adds ignore rules to git's own exclude file.
-        """
-        shared = (self._settings.path, self._repo_root / ".gitignore")
-        if self._guard is None:
-            return shared
-        return (*shared, self._guard.exclude_file())
 
     def _refuse_links(
         self, *, removing: bool = False, extra: tuple[Path, ...] = ()
@@ -265,7 +273,7 @@ class RepoEnablement:
             paths.append(self._import.lock_path)
         if not removing or self._settings.path.exists():
             paths += [self._settings.path, self._settings.lock_path]
-        LinkFreePaths(self._repo_root, *paths, *extra).refuse_links()
+        self._paths.refuse_links(*paths, *extra)
 
     @staticmethod
     def _refuse_unwritable(*markers: VoxMarker) -> None:
@@ -283,13 +291,7 @@ class RepoEnablement:
         """Verify all personal-scope targets are gitignored and untracked (TED-8)."""
         if self._guard is None:
             return
-        self._guard.verify(
-            self._marker.path,
-            *deposit.paths,
-            self._local_disabled.path,
-            self._import.path,
-            self._settings.path,
-        )
+        self._guard.verify(*self._paths.personal_targets(deposit.paths))
         self._guard.cover_locks(self._import.lock_path, self._settings.lock_path)
 
     def enable(
@@ -320,9 +322,7 @@ class RepoEnablement:
         if self._scope == "local":
             self._enable_local(refresh=refresh)
         else:
-            clearing = (self._opt_out,) if clear_opt_out else ()
-            self._refuse_unwritable(self._marker, *clearing)
-            self._enable_project(refresh=refresh)
+            self._enable_project(refresh=refresh, clear_opt_out=clear_opt_out)
             if clear_opt_out:
                 self._opt_out.remove()
         return EnablementState.resolve(self._repo_root)
@@ -336,17 +336,13 @@ class RepoEnablement:
                     "run 'vox enable --scope project --refresh' to refresh it"
                 )
                 raise ValueError(msg)
-            LinkFreePaths(
-                self._repo_root, self._local_disabled.path.parent
-            ).refuse_links()
+            self._paths.refuse_links(self._local_disabled.path.parent)
             self._refuse_unwritable(self._local_disabled)
             if self._guard is not None:
                 self._guard.verify(self._local_disabled.path)
             self._local_disabled.remove()
             return
-        self._refuse_links()
-        self._refuse_unwritable(self._marker, self._local_disabled)
-        deposit = self._plan(refresh=refresh)
+        deposit = self._preflight_local(refresh=refresh)
         self._verify_personal_targets(deposit)
         self._local_disabled.remove()
         deposit.apply()
@@ -354,18 +350,38 @@ class RepoEnablement:
         self._settings.register()
         self._marker.write()
 
-    def _enable_project(self, *, refresh: bool) -> None:
+    def _enable_project(self, *, refresh: bool, clear_opt_out: bool) -> None:
         """Execute shared-scope enable (TED-7, TED-9, TED-11)."""
-        self._refuse_links(
-            extra=(self._repo_root / ".gitignore", self._gitignore.lock_path)
-        )
-        deposit = self._plan(refresh=refresh)
-        self._gitignore.refuse_unwritable()
+        clearing = (self._opt_out,) if clear_opt_out else ()
+        deposit = self._preflight_project(clearing, refresh=refresh)
         self._gitignore.ensure()
         deposit.apply()
         self._import.register()
         self._settings.register()
         self._marker.write()
+
+    def _preflight_local(self, *, refresh: bool) -> VendoredPlan:
+        """Return the personal deposit, once every check that can refuse it has run."""
+        self._stage = BlockerReason.LINKED_PATH
+        self._refuse_links()
+        self._stage = BlockerReason.UNWRITABLE_MARKER
+        self._refuse_unwritable(self._marker, self._local_disabled)
+        return self._plan(refresh=refresh)
+
+    def _preflight_project(
+        self, clearing: tuple[VoxMarker, ...], *, refresh: bool
+    ) -> VendoredPlan:
+        """Return the shared deposit, once every check that can refuse it has run."""
+        self._stage = BlockerReason.UNWRITABLE_MARKER
+        self._refuse_unwritable(self._marker, *clearing)
+        self._stage = BlockerReason.LINKED_PATH
+        self._refuse_links(
+            extra=(self._repo_root / ".gitignore", self._gitignore.lock_path)
+        )
+        deposit = self._plan(refresh=refresh)
+        self._stage = BlockerReason.UNWRITABLE_MARKER
+        self._gitignore.refuse_unwritable()
+        return deposit
 
     def _plan(self, *, refresh: bool) -> VendoredPlan:
         """Return the deposit, once every check that can refuse enable has run.
@@ -374,11 +390,16 @@ class RepoEnablement:
         settings file are all checked here, before any file changes, so a
         refusal leaves the repository exactly as it was.
         """
-        self._import.ensure_contained(
-            self._deposits, "enable", files=self._written_files
-        )
+        # Naming git's exclude file asks git, so it is a personal-target step.
+        self._stage = BlockerReason.PERSONAL_TARGET
+        written = self._paths.written_files()
+        self._stage = BlockerReason.HOST_LINK
+        self._import.ensure_contained(self._paths.deposits(), "enable", files=written)
+        self._stage = BlockerReason.GUIDE_PATH
         deposit = self._vendored.plan(refresh=refresh)
+        self._stage = BlockerReason.HOST_UNREADABLE
         self._import.audit()
+        self._stage = BlockerReason.SETTINGS
         self._settings.refuse_unregistrable()
         return deposit
 
@@ -392,7 +413,7 @@ class RepoEnablement:
         # A host link that leaves its directory is refused before any file
         # changes, settings included (TED-15).
         self._import.ensure_contained(
-            self._deposits, "disable", files=self._written_files
+            self._paths.deposits(), "disable", files=self._paths.written_files()
         )
         if self._scope == "local":
             # Local disable writes ``disabled`` only over a project enable.

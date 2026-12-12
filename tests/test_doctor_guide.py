@@ -83,7 +83,7 @@ class TestGuideCheck:
         assert results[1].passed is False
         assert results[1].symbol == "⚠"
         assert "out of date" in results[1].message
-        assert "vox enable --refresh" in results[1].message
+        assert "vox enable --scope project --refresh" in results[1].message
 
     def test_absent_stamp_warns_and_does_not_pass(self, tmp_path: Path) -> None:
         repo = self._make_repo(tmp_path)
@@ -102,7 +102,7 @@ class TestGuideCheck:
         assert results[1].passed is False
         assert results[1].symbol == "⚠"
         assert "unstamped" in results[1].message
-        assert "vox enable --refresh" in results[1].message
+        assert "vox enable --scope project --refresh" in results[1].message
 
     def test_undecodable_deposit_is_named_and_a_refresh_is_advised(
         self, tmp_path: Path
@@ -124,7 +124,7 @@ class TestGuideCheck:
         assert len(results) == 2
         assert results[1].symbol == "⚠"
         assert results[1].message.startswith("deposited guide: not valid utf-8")
-        assert "vox enable --refresh" in results[1].message
+        assert "vox enable --scope project --refresh" in results[1].message
 
     def test_missing_asset_is_a_fail_row_not_a_crash(self, tmp_path: Path) -> None:
         # A broken install (asset deleted) must surface as its own fail row; an
@@ -217,7 +217,7 @@ class TestImportLineCheck:
 
     def _enable(self, repo: Path, scope: str, *, guide: bool = True) -> Path:
         """Write the marker (and a current guide) for *scope*; return the guide path."""
-        (repo / ".git").mkdir(exist_ok=True)
+        self._git(repo)
         vox_dir = repo / ".punt-labs" / ("vox" if scope == "project" else "local/vox")
         vox_dir.mkdir(parents=True)
         (vox_dir / "enabled").write_text("", encoding="utf-8")
@@ -225,6 +225,23 @@ class TestImportLineCheck:
         if guide:
             deposited.write_text(self._stamp(repo).stamped(), encoding="utf-8")
         return deposited
+
+    @staticmethod
+    def _git(repo: Path) -> None:
+        """Make *repo* a real git repository that ignores the personal paths.
+
+        A refresh of the personal scope asks git whether each path it writes is
+        ignored and untracked, so the diagnostic does too.
+        """
+        if (repo / ".git").exists():
+            return
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        exclude = repo / ".git" / "info" / "exclude"
+        exclude.parent.mkdir(exist_ok=True)
+        exclude.write_text(
+            ".punt-labs/local/\nCLAUDE.local.md\n.claude/settings.local.json\n",
+            encoding="utf-8",
+        )
 
     def _stamp(self, repo: Path) -> GuideStamp:
         asset = repo / "packaged.md"
@@ -419,7 +436,9 @@ class TestImportLineCheck:
         assert "--refresh" not in row.message
         assert str(tmp_path) not in row.message
 
-    def test_host_is_read_once(self, tmp_path: Path) -> None:
+    def test_host_is_read_only_by_the_audit_and_the_preflight(
+        self, tmp_path: Path
+    ) -> None:
         self._enable(tmp_path, "project")
         host = tmp_path / "CLAUDE.md"
         host.write_text("# rules\n", encoding="utf-8")
@@ -433,7 +452,7 @@ class TestImportLineCheck:
 
         with patch.object(Path, "read_text", counting):
             self._run(tmp_path)
-        assert len(reads) == 1
+        assert len(reads) == 2
 
     def test_duplicate_import_line_warns_and_names_the_duplicate(
         self, tmp_path: Path
@@ -582,9 +601,7 @@ class TestImportLineCheck:
         assert any("CLAUDE.local.md lacks" in r.message for r in local)
         assert all(r.symbol != "✗" for r in local)
         assert all(
-            "remove .punt-labs/local/vox/enabled" in r.message
-            for r in local
-            if r.symbol != "✓"
+            "vox disable --scope local" in r.message for r in local if r.symbol != "✓"
         )
         assert not any(r.symbol == "✗" for r in rows)
         with pytest.raises(ValueError, match="managed in project scope"):
@@ -618,3 +635,119 @@ class TestImportLineCheck:
         assert "--refresh" not in row.message
         with pytest.raises(UnicodeDecodeError):
             RepoEnablement.for_repo(tmp_path, scope="project").enable(refresh=True)
+
+    @pytest.mark.skipif(os.geteuid() == 0, reason="root searches every directory")
+    def test_an_unsearchable_settings_directory_is_reported_not_raised(
+        self, tmp_path: Path
+    ) -> None:
+        self._enable(tmp_path, "project")
+        (tmp_path / "CLAUDE.md").write_text("# rules\n", encoding="utf-8")
+        claude_dir = tmp_path / ".claude"
+        claude_dir.mkdir()
+        claude_dir.chmod(0o000)
+        try:
+            row = self._run(tmp_path)[-1]
+        finally:
+            claude_dir.chmod(0o700)
+        assert row.symbol == "✗"
+        assert "permission denied" in row.message
+        assert "--refresh" not in row.message
+
+    def test_a_symlinked_disable_marker_does_not_hide_the_personal_scope(
+        self, tmp_path: Path
+    ) -> None:
+        self._enable(tmp_path, "local")
+        local = tmp_path / ".punt-labs" / "local" / "vox"
+        real = tmp_path / "real-marker"
+        real.write_text("", encoding="utf-8")
+        (local / "disabled").symlink_to(real)
+        rows = self._run(tmp_path)
+        assert any("CLAUDE.local.md lacks" in r.message for r in rows)
+
+    def test_a_symlinked_enable_marker_does_not_enable_the_personal_scope(
+        self, tmp_path: Path
+    ) -> None:
+        self._enable(tmp_path, "local")
+        marker = tmp_path / ".punt-labs" / "local" / "vox" / "enabled"
+        real = tmp_path / "real-marker"
+        real.write_text("", encoding="utf-8")
+        marker.unlink()
+        marker.symlink_to(real)
+        rows = self._run(tmp_path)
+        assert not any(r.message.startswith("import line") for r in rows)
+
+    def test_a_missing_line_is_not_advised_a_refresh_the_guide_blocks(
+        self, tmp_path: Path
+    ) -> None:
+        guide = self._enable(tmp_path, "project", guide=False)
+        guide.mkdir()
+        rows = self._run(tmp_path)
+        assert all("--refresh" not in r.message for r in rows)
+        assert any("move or remove" in r.message for r in rows)
+
+    def test_a_missing_guide_is_not_advised_a_refresh_the_host_blocks(
+        self, tmp_path: Path
+    ) -> None:
+        self._enable(tmp_path, "project", guide=False)
+        (tmp_path / "CLAUDE.md").write_bytes(b"\xff\xfe not utf-8\n")
+        rows = self._run(tmp_path)
+        guide_row = next(r for r in rows if r.message.startswith("deposited guide"))
+        assert guide_row.symbol == "✗"
+        assert "--refresh" not in guide_row.message
+        assert "cannot be read" in guide_row.message
+
+    def test_a_guide_the_inventory_does_not_list_is_not_owned(
+        self, tmp_path: Path
+    ) -> None:
+        guide = self._enable(tmp_path, "project")
+        (tmp_path / "CLAUDE.md").write_text(f"{self._SHARED_LINE}\n", encoding="utf-8")
+        (guide.parent / ".vendored-manifest").write_text(
+            ".vendored-manifest\n", encoding="utf-8"
+        )
+        asset = tmp_path / "packaged.md"
+        asset.write_text("a newer packaged body\n", encoding="utf-8")
+        rows = self._run_with(tmp_path, GuideStamp(asset))
+        guide_row = next(r for r in rows if r.message.startswith("deposited guide"))
+        assert "out of date" in guide_row.message
+        assert "not owned by vox; move or remove it" in guide_row.message
+        assert "--refresh" not in guide_row.message
+
+    def test_a_symlinked_guide_is_not_advised_a_refresh(self, tmp_path: Path) -> None:
+        guide = self._enable(tmp_path, "project")
+        (tmp_path / "CLAUDE.md").write_text(f"{self._SHARED_LINE}\n", encoding="utf-8")
+        real = tmp_path / "real-guide.md"
+        real.write_text(guide.read_text(encoding="utf-8"), encoding="utf-8")
+        asset = tmp_path / "packaged.md"
+        asset.write_text("a newer packaged body\n", encoding="utf-8")
+        guide.unlink()
+        guide.symlink_to(real)
+        rows = self._run_with(tmp_path, GuideStamp(asset))
+        guide_row = next(r for r in rows if r.message.startswith("deposited guide"))
+        assert "out of date" in guide_row.message
+        assert "move or remove it" in guide_row.message
+        assert "--refresh" not in guide_row.message
+
+    def test_an_opted_out_checkout_is_not_advised_a_refresh(
+        self, tmp_path: Path
+    ) -> None:
+        guide = self._enable(tmp_path, "project")
+        (guide.parent / "opt-out").write_text("", encoding="utf-8")
+        asset = tmp_path / "packaged.md"
+        asset.write_text("a newer packaged body\n", encoding="utf-8")
+        rows = self._run_with(tmp_path, GuideStamp(asset))
+        guide_row = next(r for r in rows if r.message.startswith("deposited guide"))
+        assert "out of date" in guide_row.message
+        assert "opted out" in guide_row.message
+        assert "--refresh" not in guide_row.message
+
+    def test_a_broken_install_is_named_before_a_missing_guide(
+        self, tmp_path: Path
+    ) -> None:
+        self._enable(tmp_path, "project", guide=False)
+        (tmp_path / "CLAUDE.md").write_text(f"{self._SHARED_LINE}\n", encoding="utf-8")
+        gone = GuideStamp(tmp_path / "no-such-asset.md")
+        rows = self._run_with(tmp_path, gone)
+        guide_row = next(r for r in rows if r.message.startswith("deposited guide"))
+        assert guide_row.symbol == "✗"
+        assert "reinstall punt-vox" in guide_row.message
+        assert "--refresh" not in guide_row.message

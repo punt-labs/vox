@@ -98,6 +98,16 @@ class PersonalTargetGuard:
             writer.withdraw()
             raise
 
+    def refuse_tracked(self, *targets: Path) -> None:
+        """Raise ``ValueError`` if a target is tracked or resolves outside the repo.
+
+        Reads the index afresh and writes nothing, so a diagnostic can ask what
+        :meth:`verify` would refuse for a reason no ignore rule can fix.
+        """
+        self._snapshot = TrackedPaths(self._git)
+        for target in targets:
+            self._candidates(target)
+
     def _exposed(self, targets: tuple[Path, ...]) -> tuple[Path, ...]:
         """Return the targets no ignore rule covers, refusing one none can fix."""
         return tuple(

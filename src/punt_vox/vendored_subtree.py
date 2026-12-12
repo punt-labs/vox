@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.seed_notices import SeedNotices
 from punt_vox.tool_owned_file import ToolOwnedFile
+from punt_vox.vendored_collision import VendoredCollisionError
 from punt_vox.vendored_inventory import VendoredInventory
 
 if TYPE_CHECKING:
@@ -204,7 +205,7 @@ class VendoredSubtree:
                 "list it, so vox cannot tell it is its own; move it aside and "
                 "run enable again"
             )
-            raise ValueError(msg)
+            raise VendoredCollisionError(msg)
 
     def _refuse_unwritable(self) -> None:
         """Raise ``ValueError`` unless the inventory and guide can be written."""

@@ -40,45 +40,55 @@ class DepositedGuide:
     for a copy nothing loads or one no command can repair.
     """
 
-    __slots__ = ("_name", "_path", "_remedy", "_strict", "_verify")
+    __slots__ = ("_name", "_path", "_remedy", "_source", "_strict")
 
     _path: Path
     _name: str
     _remedy: str
     _strict: bool
-    _verify: Callable[[Path], Freshness]
+    _source: Callable[[], Callable[[Path], Freshness]]
 
     def __new__(
         cls,
         path: Path,
         name: str,
         remedy: str,
-        verify: Callable[[Path], Freshness],
+        source: Callable[[], Callable[[Path], Freshness]],
         *,
         strict: bool,
     ) -> Self:
-        """Bind the guide *path*, its row *name*, *remedy*, *verify*, and *strict*.
+        """Bind the guide *path*, its row *name*, *remedy*, *source*, and *strict*.
 
-        *verify* compares the file with the packaged asset; it raises
-        ``OSError`` where the asset cannot be read.
+        *source* opens the packaged guide and returns how to compare a deposit
+        with it; it raises ``OSError`` where the packaged guide cannot be read.
         """
         self = super().__new__(cls)
         self._path = path
         self._name = name
         self._remedy = remedy
         self._strict = strict
-        self._verify = verify
+        self._source = source
         return self
 
     def run(self) -> CheckResult:
         """Return the row for the guide at the path, whatever stands there."""
+        try:
+            compare = self._source()
+        except OSError as exc:
+            # ``str(exc)`` carries the asset's install path; doctor rows report
+            # verdicts, never host locations, so only ``strerror`` is kept. A
+            # refresh cannot recreate a guide from an asset that is not there.
+            return CheckResult.fail(
+                f"{self._name}: packaged asset unreadable ({_reason(exc)})"
+                " — reinstall punt-vox"
+            )
         try:
             kind = PathKind.of(self._path)
         except OSError as exc:
             # Not absent: a refresh cannot repair a path that cannot be reached.
             return CheckResult.warn(f"{self._name}: unreadable ({_reason(exc)})")
         if kind is PathKind.FILE:
-            return self._freshness()
+            return self._freshness(compare)
         if kind is PathKind.ABSENT:
             return self._unmet(f"missing{self._remedy}")
         return self._unmet(
@@ -92,7 +102,7 @@ class DepositedGuide:
         message = f"{self._name}: {detail}"
         return CheckResult.fail(message) if self._strict else CheckResult.warn(message)
 
-    def _freshness(self) -> CheckResult:
+    def _freshness(self, compare: Callable[[Path], Freshness]) -> CheckResult:
         """Return up to date, out of date, unstamped, or an unreadable-file row."""
         try:
             self._path.read_text(encoding="utf-8")
@@ -101,15 +111,7 @@ class DepositedGuide:
             return CheckResult.warn(f"{self._name}: not valid utf-8{self._remedy}")
         except OSError as exc:
             return CheckResult.warn(f"{self._name}: unreadable ({_reason(exc)})")
-        try:
-            verdict = self._verify(self._path)
-        except OSError as exc:
-            # ``str(exc)`` carries the asset's install path; doctor rows report
-            # verdicts, never host locations, so only ``strerror`` is kept.
-            return CheckResult.fail(
-                f"{self._name}: packaged asset unreadable ({_reason(exc)})"
-                " — reinstall punt-vox"
-            )
+        verdict = compare(self._path)
         if verdict is Freshness.AGREE:
             return CheckResult.ok(f"{self._name}: up to date")
         if verdict is Freshness.DIVERGE:
