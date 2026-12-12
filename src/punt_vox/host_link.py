@@ -10,13 +10,21 @@ cannot make vox rewrite a file outside it -- ``CLAUDE.md -> ../victim.txt`` or
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import os
 from collections import deque
 from pathlib import Path
-from typing import ClassVar, Self, final
+from typing import TYPE_CHECKING, ClassVar, Self, final
 
-from punt_vox.folded_name import FoldedName
+from punt_vox.host_rule import NO_RULE, HostRule
+from punt_vox.path_containment import Containment
+from punt_vox.pinned_directory import PinnedDirectory
+from punt_vox.sibling_lock import SiblingLock
+from punt_vox.vox_owned import VoxOwned
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
 
 __all__ = ["HostLink"]
 
@@ -25,18 +33,26 @@ __all__ = ["HostLink"]
 class HostLink:
     """The file a write to one host path replaces, checked for containment."""
 
-    __slots__ = ("_host",)
+    __slots__ = ("_host", "_lock", "_rule")
 
     _host: Path
+    _lock: SiblingLock
+    _rule: HostRule
 
     # A chain longer than the kernel follows is a loop; strict resolution
     # already refused any real loop before a chain is walked.
     _MAX_HOPS: ClassVar[int] = 40
 
-    def __new__(cls, host: Path) -> Self:
-        """Bind the host path as written, never its resolved target."""
+    def __new__(cls, host: Path, rule: HostRule = NO_RULE) -> Self:
+        """Bind the host path as written, never its resolved target.
+
+        *rule* is applied to the target :meth:`pinned_target` decides; the
+        default accepts any target the containment test allows.
+        """
         self = super().__new__(cls)
         self._host = host
+        self._lock = SiblingLock(host)
+        self._rule = rule
         return self
 
     @property
@@ -58,13 +74,97 @@ class HostLink:
         if not self._host.is_symlink():
             return self._regular(self._host)
         target = self._resolved()
-        if not self._contains(self._host.parent, target):
+        if not Containment(self._host.parent).holds(target):
             msg = (
                 f"{self._name} links outside its directory to {str(target)!r}; "
                 "refusing to write through it"
             )
             raise ValueError(msg)
         return self._regular(target)
+
+    @property
+    def lock_path(self) -> Path:
+        """Return the sibling lock every write of the host file takes."""
+        return self._lock.path
+
+    @contextlib.contextmanager
+    def held(self, *, create: bool) -> Generator[tuple[PinnedDirectory, str]]:
+        """Hold the host's lock and yield the target's directory and name.
+
+        The host's directory is opened once and the lock is taken through that
+        descriptor. The target is then decided under the lock and reached from
+        the same descriptor, so nothing swapped in while the lock was awaited,
+        or after the decision, is written through.
+        """
+        self.write_target()  # a link that already leaves: no lock file
+        base = self._host.parent.resolve()
+        with (
+            PinnedDirectory.opened(base, create=create) as root,
+            self._lock.held(dir_fd=root.fd),
+            self.pinned_target(root, create=create) as target,
+        ):
+            yield target
+
+    @contextlib.contextmanager
+    def pinned_target(
+        self, root: PinnedDirectory, *, create: bool
+    ) -> Generator[tuple[PinnedDirectory, str]]:
+        """Yield the directory holding the write target, and the target's name.
+
+        *root* is the host's own directory, opened once by the caller, which
+        also holds the lock. The target is decided here, from the host as it is
+        now, and the rule is applied to it. Its directory is then reached from
+        *root* alone, one component at a time and never by resolving the path
+        again, and must be the very directory the decision named: a component
+        swapped for a link or another directory after the decision is refused,
+        never written through.
+
+        Raises:
+            ValueError: :meth:`write_target` or the rule refuses the target, or a
+                directory on the way to it is a link or is not the one decided.
+            FileNotFoundError: A directory on the way is absent and *create* is
+                false.
+        """
+        target = self.write_target()
+        # Identity first, then the rule: the directory the rule is applied to is
+        # then never one that was swapped in between the check and the capture,
+        # for the descent below must arrive at the directory captured here.
+        decided = self._identity(target.parent)
+        self._refuse_destination(target)
+        relative = Containment(self._host.parent).relative(target)
+        with root.below(relative.parent.parts, create=create) as directory:
+            if decided is not None and directory.identity != decided:
+                msg = (
+                    f"{self._name} changed while vox held its lock: the "
+                    "directory it links into is not the one that was checked; "
+                    "refusing to write through it"
+                )
+                raise ValueError(msg)
+            # The path checks above may have read a directory swapped in for
+            # this one while they ran; this asks the descriptor itself.
+            VoxOwned.of(self._host, self._rule).refuse_pinned(
+                directory, relative.name, root=root.identity
+            )
+            yield directory, relative.name
+
+    @staticmethod
+    def _identity(directory: Path) -> tuple[int, int] | None:
+        """Return *directory*'s device and inode, from a descriptor it was opened as.
+
+        ``None`` while it is absent: a directory a dangling link will create has
+        no identity to compare.
+        """
+        try:
+            with PinnedDirectory.opened(directory, create=False) as opened:
+                return opened.identity
+        except FileNotFoundError:
+            return None
+
+    def _refuse_destination(self, target: Path) -> None:
+        """Raise ``ValueError`` if the rule does not accept *target*."""
+        VoxOwned.of(self._host, self._rule).refuse_path(target)
+        if self._rule.verify is not None:
+            self._rule.verify(target)
 
     def refuse_inside(
         self,
@@ -85,8 +185,7 @@ class HostLink:
                 names lies inside one of *directories* or is one of *files*.
         """
         try:
-            self._refuse_inside(directories)
-            self._refuse_files(files)
+            VoxOwned(self._host, directories, files).refuse_path(self.write_target())
         except ValueError as exc:
             if not self._host.is_symlink():
                 raise
@@ -94,70 +193,6 @@ class HostLink:
                 f"{exc}; replace the link with a regular file, then run {action} again"
             )
             raise ValueError(msg) from exc
-
-    def _refuse_inside(self, directories: tuple[Path, ...]) -> None:
-        """Raise ``ValueError`` if the write target is unsafe or in *directories*."""
-        target = self.write_target()
-        for directory in directories:
-            if self._lies_in(target, directory):
-                msg = (
-                    f"{self._host.name!r} links into vox's own directory "
-                    f"{str(directory)!r}; refusing to write through it"
-                )
-                raise ValueError(msg)
-
-    def _refuse_files(self, files: tuple[Path, ...]) -> None:
-        """Raise ``ValueError`` if the write target is one of *files*."""
-        target = self.write_target()
-        for file in files:
-            if self._is_same(target, file):
-                msg = (
-                    f"{self._host.name!r} links to {str(file)!r}, a file vox "
-                    "writes; refusing to write through it"
-                )
-                raise ValueError(msg)
-
-    @classmethod
-    def _is_same(cls, target: Path, file: Path) -> bool:
-        """Return whether *target* is *file* under any spelling or by identity."""
-        if cls._folded(target) == cls._folded(file.resolve()):
-            return True
-        return target.exists() and file.exists() and target.samefile(file)
-
-    @staticmethod
-    def _contains(directory: Path, target: Path) -> bool:
-        """Return whether *target* is in *directory* as the disk finds it.
-
-        Resolving keeps the spelling a link was written with, so a disk that
-        ignores case may hold ``/Repo/AGENTS.md`` inside ``/repo``. The test
-        is by file identity, never by folding names: on a disk that keeps case
-        ``/REPO`` beside ``/repo`` is another directory.
-        """
-        if target.is_relative_to(directory.resolve()):
-            return True
-        return any(
-            parent.is_dir() and parent.samefile(directory) for parent in target.parents
-        )
-
-    @classmethod
-    def _lies_in(cls, target: Path, directory: Path) -> bool:
-        """Return whether *target* is inside *directory* under any spelling.
-
-        A disk that ignores case and normal form opens ``.punt-labs/VOX`` as
-        ``.punt-labs/vox``, and resolving a link keeps the link's spelling, so
-        the path is compared folded, and every existing parent of *target* is
-        compared with *directory* by file identity.
-        """
-        if cls._folded(target).is_relative_to(cls._folded(directory.resolve())):
-            return True
-        return directory.is_dir() and any(
-            parent.is_dir() and parent.samefile(directory) for parent in target.parents
-        )
-
-    @staticmethod
-    def _folded(path: Path) -> Path:
-        """Return *path* in one case and normal form, as such a disk compares it."""
-        return Path(FoldedName(str(path)).text)
 
     @property
     def _name(self) -> str:
@@ -273,13 +308,14 @@ class HostLink:
         """Return *link*'s text exactly as stored, a trailing ``/`` included.
 
         ``Path.readlink`` normalizes the text and drops the slash, so the raw
-        call reads the entry by name inside its directory, opened once.
+        call is used. It needs only the right to search the link's directory,
+        never to open or list it, so a directory the user may enter but not
+        list holds a link that is just as valid, on a system with no
+        ``O_PATH`` too.
         """
-        directory = os.open(link.parent, os.O_RDONLY | os.O_DIRECTORY)
-        try:
-            return os.readlink(link.name, dir_fd=directory)
-        finally:
-            os.close(directory)
+        # ``Path.readlink`` is the call that drops the slash; ``dir_fd=None`` is
+        # the same lookup by path, spelled so it is not mistaken for that one.
+        return os.readlink(link, dir_fd=None)
 
     def _climbs(self) -> bool:
         """Return whether the host's chain meets a ``..`` component anywhere.
