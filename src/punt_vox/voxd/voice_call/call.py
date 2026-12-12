@@ -22,9 +22,9 @@ from punt_vox.voxd.voice_call.boss_tools import BossTools
 from punt_vox.voxd.voice_call.call_log import CallLog
 from punt_vox.voxd.voice_call.call_outcome import CallEnd, CallOutcome
 from punt_vox.voxd.voice_call.handoff_tool import HandoffTool
+from punt_vox.voxd.voice_call.heard_call import HeardCall
 from punt_vox.voxd.voice_call.progress import CallProgress
 from punt_vox.voxd.voice_call.tool_call_runner import ToolCallRunner
-from punt_vox.voxd.voice_call.transcript import CallTranscript
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable
@@ -51,6 +51,11 @@ logger = logging.getLogger(__name__)
 # anything else is logged as a bug.
 _EXPECTED: Final = (OSError, ValueError, RuntimeError)
 _UNSEALED: Final = "the handoff could not be sealed"
+_HEARS_ITSELF: Final = (
+    "[voxd, not the person] Your own voice is coming back through the "
+    "microphone. Say once, in one short sentence, that you hear yourself, "
+    "then stay silent and wait for the person."
+)
 
 
 @final
@@ -63,6 +68,7 @@ class VoiceAgentCall:
         "_conversation_id",
         "_ended_by",
         "_error",
+        "_heard",
         "_hung_up_by",
         "_note_taker",
         "_notes",
@@ -73,7 +79,6 @@ class VoiceAgentCall:
         "_state",
         "_tools",
         "_trace",
-        "_transcript",
     )
     _tools: BossTools
     _note_taker: HandoffTool
@@ -87,7 +92,7 @@ class VoiceAgentCall:
     _error: str | None  # None unless the call failed.
     _ended_by: CallEnd | None  # None until the call ended without failing.
     _connected: asyncio.Event
-    _transcript: CallTranscript
+    _heard: HeardCall
     _runner: ToolCallRunner
     _hung_up_by: CallEnd | None  # Published as ended_by once the call is ended.
     _notes: list[str]  # Device losses that came after the call had failed.
@@ -113,7 +118,7 @@ class VoiceAgentCall:
         self._state, self._conversation_id, self._error = "connecting", None, None
         self._ended_by = None
         self._connected = asyncio.Event()
-        self._transcript = CallTranscript()
+        self._heard = HeardCall.for_input(audio)
         self._runner = ToolCallRunner(tools, trace)
         self._notes = []
         self._hung_up_by = None
@@ -278,7 +283,7 @@ class VoiceAgentCall:
             "notes": [*self._speaker.notes, *self._notes],
             "ended_by": None if self._ended_by is None else self._ended_by.value,
             "replayed_tool_calls": self._tools.replayed,
-            "transcript": self._transcript.turns(),
+            "transcript": self._heard.turns(),
             "tool_calls": self._runner.history(),
         }
         if (handoff := self._note_taker.wire()) is not None:
@@ -286,9 +291,26 @@ class VoiceAgentCall:
         return status
 
     async def _pump(self, conv: Conversation) -> None:
-        async with self._until_closed("caller_audio"):
-            async for pcm in self._audio.chunks():
-                await conv.send_audio(pcm)
+        muted = 0  # Chunks held back since the last one sent: counted, never heard.
+        try:
+            async with self._until_closed("caller_audio"):
+                async for pcm in self._audio.chunks():
+                    sent = self._heard.admits(pcm)
+                    muted += 1 - len(sent)  # held counts once; released were counted
+                    if not sent:
+                        continue
+                    if muted:
+                        self._note_muted(muted)
+                        muted = 0
+                    for chunk in sent:
+                        await conv.send_audio(chunk)
+        finally:
+            if muted:
+                self._note_muted(muted)
+
+    def _note_muted(self, chunks: int) -> None:
+        """Trace how many caller chunks the loop mute held back."""
+        self._trace.record("note", "caller_audio_muted", {"chunks": chunks})
 
     async def _relay(
         self,
@@ -319,19 +341,51 @@ class VoiceAgentCall:
             match await conv.receive():
                 case Audio() as audio:
                     self._progress.activity()
-                    await self._speaker.play(audio)
+                    await self._heard.play(self._speaker, audio)
                 case Interruption(event_id=event_id):
-                    await self._speaker.interrupt(event_id)
+                    await self._interrupted(event_id)
                 case ClientToolCall() as call:
                     self._speaker.note_tool_call()
                     group.create_task(self._runner.answer(conv, call))
-                case UserTranscript() as turn:
-                    self._progress.activity()
-                    self._transcript.record(turn)
-                case AgentResponse() | AgentResponseCorrection() as turn:
-                    self._transcript.record(turn)
+                case (
+                    UserTranscript()
+                    | AgentResponse()
+                    | AgentResponseCorrection() as turn
+                ):
+                    await self._hear(conv, turn)
                 case AgentToolResponse() as ack:
                     self._acknowledged(ack)
+
+    async def _interrupted(self, event_id: int) -> None:
+        """Cut the agent's reply; trace an interruption that was its own echo."""
+        if reason := await self._heard.interrupt(self._speaker, event_id):
+            self._trace.record("note", "interruption_absorbed", {"reason": reason})
+
+    async def _hear(
+        self,
+        conv: Conversation,
+        turn: UserTranscript | AgentResponse | AgentResponseCorrection,
+    ) -> None:
+        """Keep a turn of the exchange; an echo of the agent is not the caller's."""
+        match turn:
+            case AgentResponse():
+                self._heard.hear_agent(turn)
+            case AgentResponseCorrection():
+                self._heard.hear_correction(turn)
+            case UserTranscript() if self._heard.hear_caller(turn):
+                self._progress.activity()
+            case UserTranscript():
+                # An echo of the agent: how it matched, never what was said.
+                self._trace.record(
+                    "note", "echo_transcript", self._heard.last_match.wire()
+                )
+        if self._heard.take_notice():
+            self._trace.record(
+                "note", "echo_loop_found", {"echoes": self._heard.echoes}
+            )
+            # A closed peer is the listener's to find, like the other writers'.
+            async with self._until_closed("echo_notice"):
+                await conv.send_text(_HEARS_ITSELF)
 
     def _acknowledged(self, ack: AgentToolResponse) -> None:
         """Note end_call, the agent's hang-up."""
