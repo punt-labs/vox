@@ -68,13 +68,28 @@ class ConfigText:
         return self._path
 
     def read(self) -> str | None:
-        """Read UTF-8 text, returning None only for an absent file."""
-        if (fd := self._open()) is None:
-            return None
+        """Read UTF-8 text, returning None only for an absent file.
+
+        Raises:
+            ConfigUnreadableError: If the file exists but cannot be opened or
+                read, or is not a regular file.
+            ConfigEncodingError: If the file is not UTF-8.
+        """
         try:
-            return self._read_regular(fd)
+            return self._read_file()
         except UnicodeDecodeError as exc:
             raise ConfigEncodingError(self._path, exc) from exc
+
+    def _read_file(self) -> str | None:
+        """Read the file, naming it in any OS failure that is not its absence."""
+        try:
+            if (fd := self._open()) is None:
+                return None
+            return self._read_regular(fd)
+        except OSError as exc:
+            raise ConfigUnreadableError(
+                exc.errno, exc.strerror, str(self._path)
+            ) from exc
 
     def _open(self) -> int | None:
         """Open the file for reading, or None when it is absent."""
@@ -83,7 +98,8 @@ class ConfigText:
         except FileNotFoundError:
             return None
 
-    def _read_regular(self, fd: int) -> str:
+    @staticmethod
+    def _read_regular(fd: int) -> str:
         """Read the open descriptor *fd*, refusing anything but a regular file.
 
         Opened without blocking and checked on the raw descriptor, so a pipe
@@ -92,9 +108,7 @@ class ConfigText:
         """
         try:
             if not stat.S_ISREG(os.fstat(fd).st_mode):
-                raise ConfigUnreadableError(
-                    errno.EINVAL, "not a regular file", str(self._path)
-                )
+                raise OSError(errno.EINVAL, "not a regular file")
             handle = os.fdopen(fd, encoding="utf-8", newline="")
         except BaseException:
             os.close(fd)

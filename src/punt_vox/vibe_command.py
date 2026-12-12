@@ -145,7 +145,7 @@ class VibeSession(Protocol):
         """Apply *change*, mutate the session, and return the persisted updates."""
         ...
 
-    def refresh_from_config(self, *, strict: bool = False) -> None:
+    def refresh_from_config(self, *, strict: bool = False) -> str | None:
         """Re-read the config files; a strict read raises for an unreadable one."""
         ...
 

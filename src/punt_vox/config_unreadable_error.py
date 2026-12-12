@@ -15,3 +15,7 @@ class ConfigUnreadableError(OSError):
     def summary(self) -> str:
         """Return the one-line refusal: the file, then why."""
         return f"{self.filename}: {self.strerror}"
+
+    def __str__(self) -> str:
+        """Return the summary, so any handler that prints it names the file."""
+        return self.summary

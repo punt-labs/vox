@@ -10,6 +10,7 @@ from punt_vox.config_text import ConfigText
 from punt_vox.config_unreadable_error import ConfigUnreadableError
 from punt_vox.frontmatter_block import FrontmatterBlock
 from punt_vox.frontmatter_edit import FrontmatterEdit
+from punt_vox.settings_problems import SettingsProblems
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -84,19 +85,29 @@ class ConfigFile:
             )
         return block
 
-    def readable_block(self) -> FrontmatterBlock | None:
+    def readable_block(
+        self,
+        problems: SettingsProblems | None = None,  # None: nobody asked what failed.
+    ) -> FrontmatterBlock | None:
         """Return the file's frontmatter, or ``None`` if absent or unreadable.
 
         An I/O or decode failure must degrade to defaults, not crash the hook
         subprocess (PY-EH-1). A missing file is normal and needs no warning.
+        A reader that wants to report what it passed over hands in *problems*,
+        which learns of an unreadable file or a missing closing fence from this
+        same read.
         """
+        found = SettingsProblems() if problems is None else problems
         try:
-            return self.block()
+            block = self.block()
         except (OSError, UnicodeDecodeError) as exc:
             logger.warning(
                 "Config unreadable, using defaults: %s (%s)", self._text.path, exc
             )
+            found.note(exc)
             return None
+        found.note_unfenced(block, self._text.path)
+        return block
 
     def replace(self, block: FrontmatterBlock) -> None:
         """Land *block* as the whole file, or leave the file as it was.

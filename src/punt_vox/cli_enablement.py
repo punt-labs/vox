@@ -232,6 +232,8 @@ class EnablementCli:
             raise typer.BadParameter("mode must be normal or continuous")
         value = self._NOTIFY_VALUES[mode]
 
+        # Read first: a refused change must not seed the nested repo's config.
+        RepoConfig(strict=True).read()
         store = ConfigStore(writable_config_dir())
         first_init = store.read_field("notify", strict=True) is None
         updates: dict[str, str] = {"notify": value}

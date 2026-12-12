@@ -32,6 +32,7 @@ from punt_vox.client_errors import (
 )
 from punt_vox.client_results import RecordResult, SynthesizeResult
 from punt_vox.config import ConfigStore
+from punt_vox.config_lock import ConfigLock
 from punt_vox.daemon_control import DaemonControl
 from punt_vox.dirs import (
     find_config_dir as real_find_config_dir,
@@ -1525,6 +1526,93 @@ class TestUnreadableSettingsFile:
         assert result.exit_code == 0, result.output
         assert json.loads(result.output)["settings_unreadable"] == (
             f"{tracked}: no closing ---"
+        )
+
+    def test_notify_refused_in_a_nested_repo_touches_nothing(
+        self, outside_repo: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A refused change leaves the checkout and the inherited file as they were."""
+        monkeypatch.setattr("punt_vox.dirs.find_config_dir", real_find_config_dir)
+        outer = init_repo(outside_repo / "outer")
+        inherited = outer / ".punt-labs" / "vox" / "vox.md"
+        inherited.parent.mkdir(parents=True)
+        inherited.write_bytes(b"---\nvoice: caf\xe9\n---\n")
+        inner = init_repo(outer / "inner")
+        monkeypatch.chdir(inner)
+
+        result = CliRunner().invoke(app, ["notify", "continuous"])
+
+        assert result.exit_code == 1, result.output
+        assert "is not valid UTF-8" in result.stderr
+        assert not (inner / ".punt-labs").exists()
+        assert not (inner / ".gitignore").exists()
+        assert inherited.read_bytes() == b"---\nvoice: caf\xe9\n---\n"
+
+    def test_status_does_not_take_the_writer_lock(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A held writer lock must not stall status or change what it reports."""
+        tracked = self._config_in(tmp_path, monkeypatch)
+        tracked.write_bytes(b"---\nvoice: caf\xe9\n---\n")
+        lock = ConfigLock(tracked).path
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        lock.touch()
+
+        def refuse(_self: object) -> None:
+            raise AssertionError("status took the writer lock")
+
+        monkeypatch.setattr("punt_vox.sibling_lock.SiblingLock.held", refuse)
+
+        result = CliRunner().invoke(app, ["status"])
+
+        assert result.exit_code == 0, result.output
+        assert "settings file unreadable:" in result.output
+
+    def test_a_file_that_turns_bad_mid_command_is_still_named(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        tracked = self._config_in(tmp_path, monkeypatch)
+        tracked.write_text('---\nprovider: "elevenlabs"\n---\n', encoding="utf-8")
+
+        def corrupt(*_args: object) -> str:
+            tracked.write_bytes(b"---\nvoice: caf\xe9\n---\n")
+            return "matilda"
+
+        monkeypatch.setattr("punt_vox.cascade.Cascade.fetch_first_voice", corrupt)
+
+        result = CliRunner().invoke(app, ["model", "v3"])
+
+        assert result.exit_code == 1
+        assert f"Error: {tracked} is not valid UTF-8" in result.stderr
+
+    @pytest.mark.skipif(os.geteuid() == 0, reason="root reads a mode-000 file")
+    @pytest.mark.parametrize("argv", _ARGV, ids=" ".join)
+    def test_a_file_that_will_not_open_is_refused_by_name(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, argv: list[str]
+    ) -> None:
+        tracked = self._config_in(tmp_path, monkeypatch)
+        tracked.write_text("---\nvoice: matilda\n---\n", encoding="utf-8")
+        tracked.chmod(0)
+
+        result = CliRunner().invoke(app, argv)
+
+        assert result.exit_code == 1
+        assert f"Error: {tracked}: Permission denied" in result.stderr
+        assert not (tmp_path / "vox.local.md").exists()
+
+    @pytest.mark.skipif(os.geteuid() == 0, reason="root reads a mode-000 file")
+    def test_status_stays_lenient_for_a_file_that_will_not_open(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        tracked = self._config_in(tmp_path, monkeypatch)
+        tracked.write_text("---\nvoice: matilda\n---\n", encoding="utf-8")
+        tracked.chmod(0)
+
+        result = CliRunner().invoke(app, ["status"])
+
+        assert result.exit_code == 0, result.output
+        assert f"settings file unreadable: {tracked}: Permission denied" in (
+            result.output
         )
 
     def test_json_mode_carries_the_same_refusal(

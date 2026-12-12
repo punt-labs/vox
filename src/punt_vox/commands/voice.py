@@ -67,6 +67,10 @@ class VoiceCommand:
                 voice_target.require_current_model(fields)
 
             ctx.store.write_field("voice", name, check=check)
+        except UnicodeDecodeError:
+            # A settings file that is not UTF-8 is refused by name upstream; the
+            # codec's own text quotes bytes, not the file.
+            raise
         except (OSError, ValueError) as exc:
             return cls._error(str(exc))
         return CommandResult(text=f"{name}'s here.", json_data={"voice": name})

@@ -527,6 +527,7 @@ adapters = [
     "punt_vox.config_target",
     "punt_vox.config_text",
     "punt_vox.config_unreadable_error",
+    "punt_vox.settings_problems",
     "punt_vox.config_values",
     "punt_vox.daemon_control",
     "punt_vox.doctor_call",

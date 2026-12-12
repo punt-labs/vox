@@ -39,8 +39,7 @@ class StatusCli:
         Reading stays lenient, so a settings file that cannot be read shows as
         defaults; the status names that file instead of looking healthy.
         """
-        cfg = repo.read()
-        unreadable = repo.unreadable_reason()
+        cfg, unreadable = repo.read_reporting()
         daemon = DaemonCli.probe_status()
         health = daemon.health
         log_level = health.log_level if health is not None else "unknown"

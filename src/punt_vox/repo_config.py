@@ -78,10 +78,12 @@ class RepoConfig:
         """Return the config this directory reads."""
         return self._store(dirs.resolve_config_dir()).read(strict=self._strict)
 
-    def unreadable_reason(self) -> str | None:
-        """Return the file and cause when this directory's settings cannot be read."""
-        return ConfigStore.unreadable_reason(
-            dirs.resolve_config_dir(), durable_only=self._durable_only
+    def read_reporting(self) -> tuple[VoxConfig, str | None]:
+        """Return the config and the file and cause of a settings file read as empty."""
+        return ConfigStore.read_reporting(
+            dirs.resolve_config_dir(),
+            strict=self._strict,
+            durable_only=self._durable_only,
         )
 
     def write_field(

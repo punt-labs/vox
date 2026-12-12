@@ -49,7 +49,7 @@ logger = logging.getLogger(__name__)
 class _RefreshableSession(Protocol):
     """A session that can re-read its settings from disk."""
 
-    def refresh_from_config(self, *, strict: bool = False) -> None:
+    def refresh_from_config(self, *, strict: bool = False) -> str | None:
         """Re-read the config files; a strict read raises for an unreadable one."""
         ...
 
@@ -94,7 +94,11 @@ class ConfigWriter:
         The read is strict: a tool acts on what it reads, so a settings file
         that cannot be read is an error naming it, never the defaults.
         """
-        fault = self._fault(lambda: session.refresh_from_config(strict=True))
+
+        def read_strictly() -> None:
+            session.refresh_from_config(strict=True)
+
+        fault = self._fault(read_strictly)
         return None if fault is None else json.dumps({"error": fault})
 
     def write_voice(self, voice: str, check: _ConfigCheck) -> Written:

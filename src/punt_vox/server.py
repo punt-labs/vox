@@ -321,7 +321,7 @@ class SessionConfig:
             _speak_explicit=store.read_field("speak") is not None,
         )
 
-    def refresh_from_config(self, *, strict: bool = False) -> None:
+    def refresh_from_config(self, *, strict: bool = False) -> str | None:
         """Re-read config files and update self with current values.
 
         A settings file that exists but cannot be read counts as empty, so a
@@ -339,9 +339,13 @@ class SessionConfig:
         provider owns its voice the same way.
         With no configured provider, preserve in-tool overrides unless
         config supplies a value.
+
+        Returns the file and cause of a settings file a lenient refresh read as
+        empty, from the same read the values came from; ``None`` when every file
+        read (a strict refresh raises instead).
         """
         store = ConfigStore(_find_config_dir())
-        cfg = store.read(strict=strict)
+        cfg, unreadable = ConfigStore.read_reporting(_find_config_dir(), strict=strict)
 
         self._vibe = cfg.vibe
         self._vibe_tags = cfg.vibe_tags
@@ -359,6 +363,7 @@ class SessionConfig:
             self._provider, self._model = cfg.provider, cfg.model
         elif cfg.model is not None:
             self._model = cfg.model
+        return unreadable
 
 
 # Module-level singleton; initialized in run_server().
@@ -652,8 +657,7 @@ def status() -> str:
         daemon-authoritative ``provider_status`` for the state-declared
         provider.
     """
-    _session.refresh_from_config()
-    unreadable = ConfigStore.unreadable_reason(_find_config_dir())
+    unreadable = _session.refresh_from_config()
     payload: dict[str, object] = {
         "provider": _session.provider,
         "model": _session.model,

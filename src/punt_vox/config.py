@@ -15,8 +15,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
-from punt_vox.config_text import ConfigEncodingError
-from punt_vox.config_unreadable_error import ConfigUnreadableError
 from punt_vox.config_values import ConfigValues
 from punt_vox.dirs import (
     DEFAULT_CONFIG_DIR,
@@ -28,6 +26,7 @@ from punt_vox.enablement_state import EnablementState
 from punt_vox.frontmatter import Frontmatter
 from punt_vox.main_checkout_config import MainCheckoutConfig
 from punt_vox.paths import config_dir as _global_config_dir
+from punt_vox.settings_problems import SettingsProblems
 from punt_vox.tracked_config import TrackedConfig
 
 if TYPE_CHECKING:
@@ -292,7 +291,12 @@ class ConfigStore:
         """Return the config directory."""
         return self._dir
 
-    def read(self, *, strict: bool = False) -> VoxConfig:
+    def read(
+        self,
+        *,
+        strict: bool = False,
+        problems: SettingsProblems | None = None,  # None: nobody asked what failed.
+    ) -> VoxConfig:
         """Read all config fields in three layers, later over earlier.
 
         1. ``vox.md``: team policy (``DURABLE_KEYS``) and team defaults
@@ -323,10 +327,13 @@ class ConfigStore:
         tree's ``vox.local.md`` that cannot be read raises instead:
         ``ConfigUnreadableError``, or ``ConfigEncodingError`` for a file that
         is not UTF-8.  The main checkout's ``vox.local.md`` stays lenient by
-        design: it is another tree's file, never this tree's settings.
+        design: it is another tree's file, never this tree's settings.  A
+        lenient read tells *problems* of each file it passed over.
         """
         local_keys = PERSONAL_KEYS if self._durable_only else _LOCAL_WRITE_KEYS
-        fields = self._merged(local_keys, strict=strict or self._durable_only)
+        fields = self._merged(
+            local_keys, strict=strict or self._durable_only, problems=problems
+        )
 
         if (
             not self._durable_only
@@ -340,19 +347,19 @@ class ConfigStore:
         )
 
     @classmethod
-    def unreadable_reason(
-        cls, config_dir: Path, *, durable_only: bool = False
-    ) -> str | None:
-        """Return the file and cause when *config_dir*'s settings cannot be read.
+    def read_reporting(
+        cls, config_dir: Path, *, strict: bool = False, durable_only: bool = False
+    ) -> tuple[VoxConfig, str | None]:
+        """Return the config of *config_dir* and what a lenient read passed over.
 
-        For a read that stays lenient but must not look healthy: the same
-        strict pass :meth:`read` makes, reported instead of raised.
+        The second item is the file and cause of the first settings file read
+        as empty (unreadable, or no closing fence), or ``None``.  It comes from
+        the same read as the values, so the two never describe different
+        snapshots.
         """
-        try:
-            cls(config_dir, durable_only=durable_only).read(strict=True)
-        except (ConfigEncodingError, ConfigUnreadableError) as exc:
-            return exc.summary
-        return None
+        problems = SettingsProblems()
+        store = cls(config_dir, durable_only=durable_only)
+        return store.read(strict=strict, problems=problems), problems.reason
 
     def _is_repo_enabled(self) -> bool:
         """Return whether this config dir belongs to an enabled repository."""
@@ -385,6 +392,7 @@ class ConfigStore:
         strict: bool,
         # None reads every layer; a name reads only the layers that can hold it.
         field: str | None = None,
+        problems: SettingsProblems | None = None,  # None: nobody asked what failed.
     ) -> dict[str, str]:
         """Return the valid fields of the three layers, later over earlier.
 
@@ -396,7 +404,7 @@ class ConfigStore:
         merged: dict[str, str] = {}
         if field is None or field in _DURABLE_READ_KEYS:
             tracked_file = self._durable.source()
-            tracked = tracked_file.read_fields(strict=strict)
+            tracked = tracked_file.read_fields(strict=strict, problems=problems)
             ConfigValues.overlay(
                 merged,
                 ConfigValues.valid(tracked, _DURABLE_READ_KEYS, tracked_file.path),
@@ -404,7 +412,7 @@ class ConfigStore:
         if field is None or field in PERSONAL_KEYS:
             ConfigValues.overlay(merged, self._main.personal())
         if field is None or field in local_keys:
-            own = self._ephemeral.read_fields(strict=strict)
+            own = self._ephemeral.read_fields(strict=strict, problems=problems)
             ConfigValues.overlay(
                 merged, ConfigValues.valid(own, local_keys, self._ephemeral.path)
             )
