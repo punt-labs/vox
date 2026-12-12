@@ -7,12 +7,27 @@ from typing import ClassVar, Final, Self, final
 from fastmcp import Client
 from fastmcp.client.transports import ClientTransport, StreamableHttpTransport
 from fastmcp.exceptions import ToolError
+from httpx2 import HTTPStatusError
+from mcp import MCPError
 from mcp_types import TextContent
 
 __all__ = ["DeepWikiDocs"]
 
 URL: Final = "https://mcp.deepwiki.com/mcp"
 _FAILED: Final = "documentation lookup failed; say so and offer to retry"
+
+# Everything the client raises for a lookup that did not answer. The fastmcp 4
+# client passes a JSON-RPC error answer (a 429 or 503 at initialize arrives as
+# one) and an HTTP error status on a stream through unchanged, so both are named
+# beside the tool error, the dead-session RuntimeError and the transport errors.
+_LOOKUP_FAILURES: Final = (
+    ToolError,
+    MCPError,
+    HTTPStatusError,
+    RuntimeError,
+    OSError,
+    ValueError,
+)
 
 
 @final
@@ -47,7 +62,7 @@ class DeepWikiDocs:
                 result = await client.call_tool(self.TOOL, arguments)
         except TimeoutError:
             raise
-        except (ToolError, RuntimeError, OSError, ValueError) as exc:
+        except _LOOKUP_FAILURES as exc:
             raise ValueError(_FAILED) from exc
         return "\n".join(
             block.text for block in result.content if isinstance(block, TextContent)

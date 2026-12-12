@@ -7,9 +7,12 @@ from typing import TYPE_CHECKING, Annotated, cast
 from unittest.mock import patch
 
 import httpx
+import httpx2
 import pytest
 from fastmcp import FastMCP
 from fastmcp.client.transports import FastMCPTransport, StreamableHttpTransport
+from fastmcp.server.middleware import Middleware
+from mcp import MCPError
 from pydantic import Field
 
 from punt_vox.voxd.voice_call.boss_tools import BossTools
@@ -22,6 +25,10 @@ from .fakes import FakeWorkers
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from fastmcp.server.middleware import CallNext, MiddlewareContext
+    from fastmcp.tools import ToolResult
+    from mcp_types import CallToolRequestParams
 
 
 class _Search:
@@ -255,6 +262,93 @@ async def test_an_unreachable_server_is_a_spoken_error() -> None:
     docs = DeepWikiDocs(StreamableHttpTransport("http://127.0.0.1:1/mcp"))
     with pytest.raises(ValueError, match="documentation lookup"):
         await docs.ask("pallets/flask", "q")
+
+
+def _answering(status: int) -> Callable[..., httpx2.AsyncClient]:
+    """Return an HTTP client factory whose every request is answered *status*."""
+
+    def factory(
+        headers: dict[str, str] | None = None,  # the transport may pass none
+        timeout: httpx2.Timeout | None = None,  # the transport may pass none
+        auth: httpx2.Auth | None = None,  # the transport may pass none
+        *,
+        follow_redirects: bool = False,
+    ) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(
+            transport=httpx2.MockTransport(lambda _request: httpx2.Response(status)),
+            headers=headers,
+            timeout=timeout,
+            auth=auth,
+            follow_redirects=follow_redirects,
+        )
+
+    return factory
+
+
+@pytest.mark.parametrize("status", [429, 503])
+async def test_an_http_error_status_from_the_server_is_a_spoken_error(
+    status: int,
+) -> None:
+    transport = StreamableHttpTransport(
+        "https://docs.invalid/mcp", httpx_client_factory=_answering(status)
+    )
+    with pytest.raises(ValueError, match="documentation lookup"):
+        await DeepWikiDocs(transport).ask("pallets/flask", "q")
+
+
+async def test_an_http_status_error_from_the_client_is_a_spoken_error() -> None:
+    # fastmcp's client passes httpx2.HTTPStatusError through unchanged when the
+    # session dies on a stream the server answered with an error status.
+    request = httpx2.Request("GET", "https://docs.invalid/mcp")
+    error = httpx2.HTTPStatusError(
+        "private upstream detail",
+        request=request,
+        response=httpx2.Response(503, request=request),
+    )
+
+    class _Fails:
+        async def __aenter__(self) -> None:
+            raise error
+
+        async def __aexit__(self, *exc: object) -> None:
+            return None
+
+    def failing_client(_transport: object) -> _Fails:
+        return _Fails()
+
+    docs = DeepWikiDocs(FastMCPTransport(FastMCP("docs")))
+    with (
+        patch("punt_vox.voxd.voice_call.lookup.docs_lookup.Client", failing_client),
+        pytest.raises(ValueError, match="documentation lookup") as caught,
+    ):
+        await docs.ask("pallets/flask", "q")
+    assert "private upstream detail" not in str(caught.value)
+
+
+class _JsonRpcRefusal(Middleware):
+    """Answer every tool call with a JSON-RPC error, as an overloaded server does."""
+
+    async def on_call_tool(
+        self,
+        context: MiddlewareContext[CallToolRequestParams],
+        call_next: CallNext[CallToolRequestParams, ToolResult],
+    ) -> ToolResult:
+        raise MCPError(-32603, "private upstream detail")
+
+
+async def test_a_json_rpc_error_from_the_server_is_a_spoken_error() -> None:
+    server = FastMCP("docs", middleware=[_JsonRpcRefusal()])
+
+    @server.tool
+    def ask_wiki_question(
+        repo_name: Annotated[str, Field(alias="repoName")], question: str
+    ) -> str:
+        return ""
+
+    docs = DeepWikiDocs(FastMCPTransport(server))
+    with pytest.raises(ValueError, match="documentation lookup") as caught:
+        await docs.ask("pallets/flask", "q")
+    assert "private upstream detail" not in str(caught.value)
 
 
 async def test_a_search_opens_and_closes_its_own_connection_pool() -> None:
