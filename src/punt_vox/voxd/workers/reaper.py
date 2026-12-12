@@ -11,6 +11,7 @@ from uuid import UUID
 from punt_vox.types_worker_cleanup import CleanupReport
 from punt_vox.voxd.workers.broker_reaper import BrokerReaper
 from punt_vox.voxd.workers.command import WorkerCommand
+from punt_vox.voxd.workers.command_timeout import WorkerCommandTimeoutError
 from punt_vox.voxd.workers.pane_exit_timeout import PaneExitTimeoutError
 from punt_vox.voxd.workers.startup_probes import StartupProbes
 from punt_vox.voxd.workers.tmux_probe import TmuxProbe
@@ -55,21 +56,13 @@ class WorkerReaper:
                 (f"orphan session cleanup did not run ({type(exc).__name__})",)
             )
         try:
-            failures = BrokerReaper.run(records.namespace)
+            sweep = BrokerReaper.run(records.namespace)
         except OSError as exc:
             logger.warning("Worker broker reaper unavailable (%s)", type(exc).__name__)
             return report.and_then(
                 CleanupReport((f"broker cleanup did not run ({type(exc).__name__})",))
             )
-        if not failures:
-            return report
-        noun = "broker" if len(failures) == 1 else "brokers"
-        reasons = ", ".join(sorted(set(failures)))
-        return report.and_then(
-            CleanupReport(
-                (f"{len(failures)} abandoned {noun} could not be removed ({reasons})",)
-            )
-        )
+        return report.and_then(sweep.report())
 
     @classmethod
     def _sessions(
@@ -81,10 +74,14 @@ class WorkerReaper:
         if listed.returncode and not cls._server_absent(listed):
             return cls._listing_failed(listed)
         handles = listed.stdout.splitlines()
-        outcomes = StartupProbes.completed(
-            handles, lambda handle: cls._reap_session(records, provider, handle)
+        # Each job records how far it got, so a job still running at the
+        # deadline is told apart from one that never started.
+        progress: dict[str, _Reaped] = {}
+        StartupProbes.completed(
+            handles,
+            lambda handle: cls._reap_session(records, provider, handle, progress),
         )
-        return cls._tally(len(handles), outcomes)
+        return cls._tally(len(handles), list(dict(progress).values()))
 
     @staticmethod
     def _listing_failed(listed: subprocess.CompletedProcess[str]) -> CleanupReport:
@@ -141,30 +138,39 @@ class WorkerReaper:
 
     @classmethod
     def _reap_session(
-        cls, records: WorkerRecords, provider: TmuxWorkerProvider, handle: str
-    ) -> _Reaped:
-        """Check *handle* and stop it if it is this registry's orphan.
+        cls,
+        records: WorkerRecords,
+        provider: TmuxWorkerProvider,
+        handle: str,
+        progress: dict[str, _Reaped],
+    ) -> None:
+        """Check *handle*, stop it if it is this registry's orphan, record how far.
 
         Any failure for one handle is contained here, so the remaining
-        handles and the broker cleanup still run.
+        handles and the broker cleanup still run. The stop is recorded as
+        unconfirmed before it starts: a job cut off mid-stop leaves that mark.
         """
         try:
             orphan = cls._orphan(records, handle)
         except Exception:
             logger.exception("Worker session %s could not be checked", handle)
-            return _Reaped.UNVERIFIED
+            progress[handle] = _Reaped.UNVERIFIED
+            return
         if not orphan:
-            return _Reaped.CHECKED
-        return cls._stop(provider, handle)
+            progress[handle] = _Reaped.CHECKED
+            return
+        progress[handle] = _Reaped.STOP_UNCONFIRMED
+        progress[handle] = cls._stop(provider, handle)
 
     @staticmethod
     def _stop(provider: TmuxWorkerProvider, handle: str) -> _Reaped:
         """Stop an orphan and say whether that was seen through."""
         try:
             provider.stop(handle)
-        except (TimeoutError, PaneExitTimeoutError) as exc:
-            # The kill went out or the budget ended first: the session may be
-            # gone, but this pass could not see it.
+        except (TimeoutError, PaneExitTimeoutError, WorkerCommandTimeoutError) as exc:
+            # Whatever timed out (the probe budget, a tmux command, the pane
+            # wait), the stop may or may not have been delivered: the session
+            # may be gone, but this pass could not see it.
             logger.warning(
                 "Worker orphan %s stop not confirmed (%s)", handle, type(exc).__name__
             )

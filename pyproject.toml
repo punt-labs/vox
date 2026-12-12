@@ -640,6 +640,8 @@ adapters = [
     "punt_vox.voxd.workers.startup_result",
     "punt_vox.voxd.workers.broker_reaper",
     "punt_vox.voxd.workers.pane_exit_timeout",
+    "punt_vox.voxd.workers.command_timeout",
+    "punt_vox.voxd.workers.broker_sweep",
     "punt_vox.voxd.programs.command_handler",
     "punt_vox.voxd.programs.library_handlers",
     "punt_vox.voxd.cache_handlers",

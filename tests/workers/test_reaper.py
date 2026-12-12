@@ -1,23 +1,29 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import tempfile
+import threading
 from subprocess import CompletedProcess
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 from uuid import uuid4
 
+import pytest
+
 from punt_vox.voxd.workers.broker_reaper import BrokerReaper
+from punt_vox.voxd.workers.broker_sweep import BrokerSweep
+from punt_vox.voxd.workers.command import WorkerCommand
+from punt_vox.voxd.workers.command_timeout import WorkerCommandTimeoutError
 from punt_vox.voxd.workers.environment import WorkerEnvironment
 from punt_vox.voxd.workers.pane_exit_timeout import PaneExitTimeoutError
 from punt_vox.voxd.workers.reaper import WorkerReaper
 from punt_vox.voxd.workers.records import WorkerRecords
+from punt_vox.voxd.workers.startup_probes import StartupProbes
 from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import pytest
 
 UNCHECKED_ONE = (
     "1 of 1 tmux sessions were not checked (budget ran out or tmux did not answer)"
@@ -184,7 +190,7 @@ def test_any_failure_on_one_handle_still_reaps_the_rest_and_the_brokers(
         patch.object(
             TmuxWorkerProvider, "stop", side_effect=[ValueError("bad record"), None]
         ) as stop,
-        patch.object(BrokerReaper, "run", return_value=()) as brokers,
+        patch.object(BrokerReaper, "run", return_value=BrokerSweep()) as brokers,
     ):
         report = WorkerReaper.run(records, TmuxWorkerProvider())
 
@@ -304,3 +310,107 @@ def test_the_list_sessions_diagnostic_is_logged_sanitized_and_bounded(
     assert "\x1b" not in report.problems[0]
     assert "second line" not in report.problems[0]
     assert "bad[31m thing" in caplog.text
+
+
+def _dead_broker(tmp_path: Path, records: WorkerRecords) -> Path:
+    prefix = WorkerEnvironment.broker_prefix(records.namespace)
+    broker = tmp_path / f"{prefix}4194999-abcdefgh"
+    broker.mkdir(mode=0o700)
+    broker.chmod(0o700)
+    return broker
+
+
+def test_a_probe_error_on_a_broker_owner_is_unchecked_not_a_failed_removal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    records = WorkerRecords(tmp_path / "workers")
+    broker = _dead_broker(tmp_path, records)
+    with (
+        patch("punt_vox.voxd.workers.reaper.WorkerCommand.run", return_value=ABSENT),
+        patch(
+            "punt_vox.voxd.workers.broker_reaper.os.kill", side_effect=PermissionError
+        ),
+    ):
+        report = WorkerReaper.run(records, TmuxWorkerProvider())
+
+    assert report.problems == (
+        (
+            "1 of 1 abandoned broker candidates were not checked "
+            "(budget ran out or owner could not be probed)"
+        ),
+    )
+    assert broker.exists()
+
+
+def test_a_tmux_command_timeout_is_an_unconfirmed_stop_like_a_budget_timeout(
+    tmp_path: Path,
+) -> None:
+    records = WorkerRecords(tmp_path / "workers")
+    with (
+        patch(
+            "punt_vox.voxd.workers.reaper.WorkerCommand.run",
+            side_effect=_one_orphan(records),
+        ),
+        patch.object(TmuxWorkerProvider, "stop", side_effect=WorkerCommandTimeoutError),
+    ):
+        report = WorkerReaper.run(records, TmuxWorkerProvider())
+
+    assert report.problems == (
+        "1 orphan sessions were stopped but their exit was not confirmed",
+    )
+
+
+def test_a_timed_out_tmux_subprocess_raises_the_command_timeout_error() -> None:
+    expired = subprocess.TimeoutExpired(["tmux"], 1.0)
+    with (
+        patch("punt_vox.voxd.workers.command.subprocess.run", side_effect=expired),
+        pytest.raises(WorkerCommandTimeoutError),
+    ):
+        WorkerCommand("list-sessions").run(check=False)
+
+
+def test_the_broker_scan_stops_at_the_cleanup_deadline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    records = WorkerRecords(tmp_path / "workers")
+    broker = _dead_broker(tmp_path, records)
+
+    sweep = StartupProbes.run(lambda: BrokerReaper.run(records.namespace), 0.0)
+
+    assert sweep.report().problems == (
+        (
+            "1 of 1 abandoned broker candidates were not checked "
+            "(budget ran out or owner could not be probed)"
+        ),
+    )
+    assert broker.exists()
+
+
+def test_a_stop_still_running_at_the_deadline_is_unconfirmed_not_unchecked(
+    tmp_path: Path,
+) -> None:
+    records = WorkerRecords(tmp_path / "workers")
+    release = threading.Event()
+
+    def blocked(_handle: str) -> None:
+        release.wait(10)
+
+    with (
+        patch(
+            "punt_vox.voxd.workers.reaper.WorkerCommand.run",
+            side_effect=_one_orphan(records),
+        ),
+        patch.object(TmuxWorkerProvider, "stop", side_effect=blocked),
+    ):
+        try:
+            report = StartupProbes.run(
+                lambda: WorkerReaper.run(records, TmuxWorkerProvider()), 0.3
+            )
+        finally:
+            release.set()
+
+    assert report.problems == (
+        "1 orphan sessions were stopped but their exit was not confirmed",
+    )

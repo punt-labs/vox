@@ -73,6 +73,11 @@ class StartupProbes:
         return min(remaining, _COMMAND_S, normal)
 
     @staticmethod
+    def expired() -> bool:
+        """Return whether the current startup phase has used its budget."""
+        return time.monotonic() >= _DEADLINE.get()
+
+    @staticmethod
     def completed[T, R](items: Iterable[T], operation: Callable[[T], R]) -> list[R]:
         """Return only results that settled before the common deadline."""
         deadline = _DEADLINE.get()

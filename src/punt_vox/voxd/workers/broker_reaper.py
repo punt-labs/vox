@@ -10,7 +10,9 @@ import tempfile
 from pathlib import Path
 from typing import final
 
+from punt_vox.voxd.workers.broker_sweep import BrokerSweep
 from punt_vox.voxd.workers.environment import WorkerEnvironment
+from punt_vox.voxd.workers.startup_probes import StartupProbes
 
 logger = logging.getLogger(__name__)
 
@@ -22,28 +24,48 @@ class BrokerReaper:
     __slots__ = ()
 
     @classmethod
-    def run(cls, namespace: str) -> tuple[str, ...]:
+    def run(cls, namespace: str) -> BrokerSweep:
         """Remove abandoned private brokers, never the harness configuration.
 
-        Return the exception type name of each removal that failed; paths
-        stay out of the result because it reaches clients.
+        The pass stops at the startup deadline; the brokers it did not reach
+        count as unchecked. A broker whose owner cannot be probed is
+        unchecked too, never a failed removal.
         """
         prefix = WorkerEnvironment.broker_prefix(namespace)
-        failures: list[str] = []
-        for path in Path(tempfile.gettempdir()).glob(f"{prefix}*-????????"):
-            owner = path.name.removeprefix(prefix).partition("-")[0]
-            try:
-                if not cls._owner_exited(int(owner)):
-                    continue
-                cls._remove_broker(path)
-            except ValueError:
-                continue
-            except OSError as exc:
-                logger.warning(
-                    "Worker broker %s not removed (%s)", path.name, type(exc).__name__
-                )
-                failures.append(type(exc).__name__)
-        return tuple(failures)
+        paths = sorted(Path(tempfile.gettempdir()).glob(f"{prefix}*-????????"))
+        failed: tuple[str, ...] = ()
+        unchecked = 0
+        for index, path in enumerate(paths):
+            if StartupProbes.expired():
+                unchecked += len(paths) - index
+                break
+            visit = cls._visit(path, prefix)
+            failed += visit.failed
+            unchecked += visit.unchecked
+        return BrokerSweep(failed, unchecked, len(paths))
+
+    @classmethod
+    def _visit(cls, path: Path, prefix: str) -> BrokerSweep:
+        owner = path.name.removeprefix(prefix).partition("-")[0]
+        try:
+            exited = cls._owner_exited(int(owner))
+        except ValueError:
+            return BrokerSweep()
+        except OSError as exc:
+            logger.warning(
+                "Worker broker %s owner not probed (%s)", path.name, type(exc).__name__
+            )
+            return BrokerSweep(unchecked=1)
+        if not exited:
+            return BrokerSweep()
+        try:
+            cls._remove_broker(path)
+        except OSError as exc:
+            logger.warning(
+                "Worker broker %s not removed (%s)", path.name, type(exc).__name__
+            )
+            return BrokerSweep(failed=(type(exc).__name__,))
+        return BrokerSweep()
 
     @staticmethod
     def _owner_exited(pid: int) -> bool:
