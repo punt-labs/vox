@@ -3,21 +3,13 @@
 from __future__ import annotations
 
 import contextlib
-import os
-import secrets
-import stat
 from pathlib import Path
 from typing import Self, final
 
-__all__ = ["ToolOwnedFile"]
+from punt_vox.new_file_mode import NewFileMode
+from punt_vox.pinned_directory import PinnedDirectory
 
-# The temp is created as a new file of its own, never through a link, and
-# private: a handle another user opened on it would stay writable after the
-# rename makes it the real file.
-_TEMP_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
-_TEMP_MODE = 0o600
-_NEW_FILE_MODE = 0o666
-_TEMP_TOKEN_BYTES = 8
+__all__ = ["ToolOwnedFile"]
 
 
 @final
@@ -64,63 +56,78 @@ class ToolOwnedFile:
         file was written and ``False`` when bytes were already identical.
 
         The whole path from the trusted *base* to the leaf is checked for
-        symlinks **before** any directory is created. The text then goes to a
-        temp file beside the leaf, which is renamed over it. A rename replaces
+        symlinks first, for a clear message. The write itself then reaches the
+        leaf's directory by descending from *base* one directory descriptor at
+        a time without following a link, so a directory swapped for a link after
+        the check is refused rather than written through. The text goes to a
+        temp file in that directory, renamed over the leaf: a rename replaces
         the name, never the file it named, so a hard link to the old file keeps
-        its bytes, and a symlink planted at the leaf after the check is itself
-        replaced rather than followed.
+        its bytes, and a symlink planted at the leaf is itself replaced rather
+        than followed.
         """
         self.refuse_symlinks()
-        encoded = text.encode("utf-8")
-        if self.is_present():
-            try:
-                if self._path.read_bytes() == encoded:
+        parts = self._path.relative_to(self._base).parts
+        with PinnedDirectory.walked(self._base, parts[:-1]) as directory:
+            # A missing file reads as "", so presence is asked first.
+            # An unreadable file, or one that is not text, cannot be compared:
+            # it is replaced, which needs no permission to read it.
+            with contextlib.suppress(
+                FileNotFoundError, PermissionError, UnicodeDecodeError
+            ):
+                if self.is_present() and directory.read_text(self._path.name) == text:
                     return False
-            except OSError:
-                pass
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        self._replace(encoded)
+            directory.replace_text(
+                self._path.name, text, new_file_mode=NewFileMode.for_path(self._path)
+            )
         return True
 
-    def _replace(self, encoded: bytes) -> None:
-        """Rename a temp file holding *encoded* over the leaf; leave no temp behind.
-
-        The temp is 0o600 while it is written. Only after the bytes are on disk
-        does it take its final mode -- the mode of the file it replaces, or
-        for a new file the mode the umask gives -- and then the rename.
-        """
-        temp = self._path.with_name(
-            f".{self._path.name}.{secrets.token_hex(_TEMP_TOKEN_BYTES)}.tmp"
-        )
-        fd = os.open(temp, _TEMP_FLAGS, _TEMP_MODE)
-        try:
-            with os.fdopen(fd, "wb") as handle:
-                handle.write(encoded)
-                handle.flush()
-                os.fsync(handle.fileno())
-                os.fchmod(handle.fileno(), self._final_mode())
-            temp.replace(self._path)
-        except BaseException:
-            with contextlib.suppress(OSError):
-                temp.unlink(missing_ok=True)
-            raise
-
-    def _final_mode(self) -> int:
-        """Return the mode the written file ends with: its own, or the umask's."""
-        if self.is_present():
-            return stat.S_IMODE(self._path.stat().st_mode)
-        # Reading the umask means setting it; it is put straight back.
-        umask = os.umask(0)
-        os.umask(umask)
-        return _NEW_FILE_MODE & ~umask
-
     def remove(self) -> None:
-        """Delete the path; an already-absent path is a clean no-op.
+        """Delete the path; an already-absent path is a no-op.
 
-        ``unlink`` removes the link itself, never its target, so no symlink guard
-        is needed here -- a planted symlink is destroyed, not followed.
+        The leaf's directory is reached from *base* one descriptor at a time
+        without following a link, and the leaf is unlinked inside it, so a link
+        planted at an ancestor is refused rather than followed to a file
+        outside the repository. A symlink at the leaf is itself removed, never
+        its target.
+
+        Raises:
+            ValueError: If a directory between *base* and the leaf is a symlink.
         """
-        self._path.unlink(missing_ok=True)
+        parts = self._path.relative_to(self._base).parts
+        with (
+            contextlib.suppress(FileNotFoundError),
+            PinnedDirectory.walked(self._base, parts[:-1], create=False) as directory,
+        ):
+            directory.unlink(self._path.name)
+
+    def purge_directory(self, keeping: str | None) -> None:
+        """Delete the directory holding this file, and all it holds.
+
+        *keeping* names one member to leave in place; ``None`` keeps none, which
+        is the whole-directory case. The directory is reached from *base* one
+        descriptor at a time without following a link and removed relative to
+        its parent's descriptor, so a directory swapped for a link after a check
+        is refused, never emptied wherever it leads. An absent directory is a
+        no-op.
+
+        Raises:
+            ValueError: If a directory from *base* down to the one purged is a
+                symlink.
+        """
+        parts = self._path.relative_to(self._base).parts[:-1]
+        with (
+            contextlib.suppress(FileNotFoundError),
+            PinnedDirectory.walked(self._base, parts[:-1], create=False) as parent,
+        ):
+            if keeping is None:
+                parent.discard_directory(parts[-1])
+                return
+            with parent.below((parts[-1],), create=False) as directory:
+                for name in directory.names():
+                    if name != keeping:
+                        # One entry gone since the listing is not the end of it.
+                        with contextlib.suppress(FileNotFoundError):
+                            directory.discard(name)
 
     def refuse_symlinks(self) -> None:
         """Raise ``ValueError`` if any component from *base* to the leaf is a symlink.

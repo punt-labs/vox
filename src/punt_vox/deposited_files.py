@@ -90,6 +90,10 @@ class VoxMarker:
         """Delete the marker; an already-absent marker is a clean no-op."""
         self._file.remove()
 
+    def purge_directory(self, keeping: str | None) -> None:
+        """Delete the marker's directory, leaving the member *keeping* if named."""
+        self._file.purge_directory(keeping)
+
 
 @final
 class DepositedGuide:
