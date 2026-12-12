@@ -453,9 +453,11 @@ async def test_cancellation_during_the_restart_backoff_releases_the_worker(
     """A shutdown that lands in the restart sleep still closes the player."""
     monkeypatch.setattr(composition, "_RESTART_SECONDS", 3600.0)
     backing_off = asyncio.Event()
-    monkeypatch.setattr(
-        composition.logger, "exception", lambda *_a, **_k: backing_off.set()
-    )
+
+    def note_backoff(*_args: object, **_kwargs: object) -> None:
+        backing_off.set()
+
+    monkeypatch.setattr(composition.logger, "exception", note_backoff)
     service = _FakeService(ProgramStatus.idle(), (album_of("aa11bb"),))
     sub = MusicPlayerSubsystem(service, ChangeSignal(), _FakeClients(_FakeClient()))
     _inject_legs(sub, _CollapsingLeg(), _BlockingLeg())

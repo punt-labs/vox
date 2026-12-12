@@ -17,8 +17,9 @@ import pytest
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
-from punt_vox.config import PERSONAL_KEYS, ConfigStore
+from punt_vox.config import PERSONAL_KEYS, ConfigStore, VoxConfig
 from punt_vox.dirs import find_config_dir, writable_config_dir
+from punt_vox.nudge_hook import NudgeHook
 
 _TRACKED = '---\nnotify: "y"\nspeak: "y"\n---\n'
 
@@ -51,6 +52,14 @@ def trees(tmp_path: Path) -> tuple[Path, Path]:
     _write(main, "vox.md", _TRACKED)
     _write(work, "vox.md", _TRACKED)
     return main, work
+
+
+def _no_config_dir(_start: Path | None = None) -> None:
+    """Stand in for ``find_config_dir`` in a tree with no settings files."""
+
+
+def _ignore_call(*_args: object, **_kwargs: object) -> None:
+    """Accept and drop any call."""
 
 
 def _store(root: Path) -> ConfigStore:
@@ -715,7 +724,7 @@ def test_a_hook_reading_the_global_dir_resolves_the_main_checkout_from_its_cwd(
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.chdir(elsewhere)
     # The scratch tree sits inside a repo that has a config; the hook's repo has none.
-    monkeypatch.setattr("punt_vox.config.find_config_dir", lambda _s=None: None)
+    monkeypatch.setattr("punt_vox.config.find_config_dir", _no_config_dir)
 
     config_dir = ConfigStore.hook_dir(work)
 
@@ -745,9 +754,9 @@ def test_a_hook_never_writes_the_nudge_counter_into_the_global_dir(
         hooks, "_read_hook_input", lambda: {"cwd": str(repo), "session_id": "s"}
     )
     # The scratch tree sits inside a repo that has a config; the hook's repo has none.
-    monkeypatch.setattr("punt_vox.config.find_config_dir", lambda _s=None: None)
-    monkeypatch.setattr("punt_vox.dirs.find_config_dir", lambda _s=None: None)
-    monkeypatch.setattr(hooks, "_speak_phrase", lambda *_a, **_k: None)
+    monkeypatch.setattr("punt_vox.config.find_config_dir", _no_config_dir)
+    monkeypatch.setattr("punt_vox.dirs.find_config_dir", _no_config_dir)
+    monkeypatch.setattr(hooks, "_speak_phrase", _ignore_call)
 
     getattr(hooks, command)()
 
@@ -783,23 +792,27 @@ def test_a_config_path_error_in_the_nudge_write_dir_never_stops_the_hook(
     monkeypatch.setattr(
         hooks, "_read_hook_input", lambda: {"cwd": str(repo), "session_id": "s"}
     )
-    monkeypatch.setattr("punt_vox.config.find_config_dir", lambda _s=None: None)
-    monkeypatch.setattr("punt_vox.dirs.find_config_dir", lambda _s=None: None)
+    monkeypatch.setattr("punt_vox.config.find_config_dir", _no_config_dir)
+    monkeypatch.setattr("punt_vox.dirs.find_config_dir", _no_config_dir)
 
     def refuse(_cwd: Path | None = None) -> Path:
         raise error
 
     monkeypatch.setattr(hooks, "writable_config_dir", refuse)
     spoken: list[object] = []
-    monkeypatch.setattr(hooks, "_speak_phrase", lambda *a, **_k: spoken.append(a))
+
+    def speak(*args: object, **_kwargs: object) -> None:
+        spoken.append(args)
+
+    monkeypatch.setattr(hooks, "_speak_phrase", speak)
     ran: list[object] = []
-    real_run = hooks.NudgeHook.run
+    real_run = NudgeHook.run
 
-    def spy(self: hooks.NudgeHook, config: object) -> dict[str, object] | None:
+    def spy(self: NudgeHook, config: VoxConfig) -> dict[str, object] | None:
         ran.append(config)
-        return real_run(self, config)  # pyright: ignore[reportArgumentType]
+        return real_run(self, config)
 
-    monkeypatch.setattr(hooks.NudgeHook, "run", spy)
+    monkeypatch.setattr(NudgeHook, "run", spy)
 
     getattr(hooks, command)()
 
@@ -821,7 +834,7 @@ def _enabled_repo_with_unreadable_global_config(
     user = tmp_path / "home" / ".punt-labs" / "vox"
     user.mkdir(parents=True)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setattr("punt_vox.config.find_config_dir", lambda _s=None: None)
+    monkeypatch.setattr("punt_vox.config.find_config_dir", _no_config_dir)
     real_exists = Path.exists
 
     def exists(self: Path, **kwargs: bool) -> bool:
