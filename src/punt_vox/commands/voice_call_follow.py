@@ -11,8 +11,6 @@ from typing import TYPE_CHECKING, Self, final
 import typer
 
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
-from punt_vox.commands.voice_call_detach import DetachSignalError, StopSignals
-from punt_vox.commands.voice_call_probe import CallProbe
 from punt_vox.commands.voice_call_seal import SealWait
 
 if TYPE_CHECKING:
@@ -39,25 +37,6 @@ class CallFollower:
         self._control = control
         self._poll_s = poll_s
         return self
-
-    def probe(self, detach: CallDetach, cause: str, code: int) -> CallStatusView:
-        """Ask voxd once where the call stands, after *cause* cut off the view.
-
-        Return the call's final status when it already ended; otherwise raise
-        the exit that says what is known: still live, possibly live, gone, or
-        voxd unreachable. The stop guard stays installed for the read, so a
-        signal or Ctrl-C during it still prints a notice.
-
-        Raises:
-            typer.Exit: Exit *code* unless the call has ended.
-        """
-        work = CallProbe(self._control).where(detach, cause, code)
-        try:
-            return self.run(StopSignals().guard(work))
-        except KeyboardInterrupt:
-            raise detach.recovery_interrupted(None) from None
-        except DetachSignalError as error:
-            raise detach.recovery_interrupted(error) from None
 
     @staticmethod
     def run[T](work: Coroutine[object, object, T]) -> T:

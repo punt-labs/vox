@@ -300,9 +300,15 @@ async def test_an_acknowledged_end_call_with_the_peer_open_still_hits_the_limit(
                 "max_duration": 0.3,
             },
         )
-        await _until_end_line(handlers, caplog)
+        ended = await _until_end_line(handlers, caplog)
     (line,) = _end_lines(caplog)
     assert ", reason max-duration," in line, line
+    # The limit ended it, not the agent: a handoff must not be sealed complete.
+    assert ended["ended_by"] == "caller"
+    assert _last_trace_row(ended)["detail"] == {
+        "outcome": "ended by caller, 0 tool calls",
+        "reason": "max-duration",
+    }
 
 
 def test_shutdown_waits_up_to_thirty_seconds_for_the_last_reply_to_drain() -> None:
@@ -314,11 +320,17 @@ async def test_shutdown_that_outlasts_its_wait_logs_the_call_and_returns(
     caplog: pytest.LogCaptureFixture,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    interrupted = asyncio.Event()
+
     async def slow(
         _active: ActiveCall, _call_id: object = None, *, reason: str = "stop"
     ) -> None:
         del reason
-        await asyncio.sleep(1)
+        try:
+            await asyncio.sleep(1)
+        except asyncio.CancelledError:
+            interrupted.set()
+            raise
 
     caplog.set_level(logging.WARNING)
     monkeypatch.setattr(
@@ -330,6 +342,9 @@ async def test_shutdown_that_outlasts_its_wait_logs_the_call_and_returns(
         monkeypatch.undo()
         await _rpc(handlers, {"type": "call_stop"})
     assert f"Call {started['call_id']} did not end within" in caplog.text
+    # Expiry stops the wait for good: nothing keeps ending the call behind the
+    # daemon's teardown.
+    assert interrupted.is_set()
 
 
 async def test_shutdown_never_raises_whatever_ending_the_call_does(

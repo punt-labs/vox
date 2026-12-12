@@ -614,11 +614,9 @@ def test_a_stop_signal_while_the_call_starts_leaves_it_with_its_echoed_id(
     assert name in result.output
 
 
-@pytest.mark.parametrize("answer", [{"state": "idle"}, {**_LIVE, "call_id": "older"}])
-def test_a_stop_signal_while_the_call_starts_never_claims_live_or_gone_from_a_mismatch(
-    answer: dict[str, object],
-) -> None:
-    """voxd may not have registered the call yet: idle or an older call is no answer."""
+def test_a_stop_signal_while_the_call_starts_claims_nothing_from_an_idle_voxd() -> None:
+    """voxd may not have registered the call yet: an idle voxd is no answer."""
+    answer: dict[str, object] = {"state": "idle"}
     placed: list[object] = []
 
     async def request(operation: str, *, timeout: float, **fields: object) -> object:

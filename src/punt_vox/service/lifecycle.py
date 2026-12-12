@@ -33,7 +33,8 @@ class DaemonLifecycle:
 
     __slots__ = ("_system",)
 
-    STOP_DEADLINE_S: ClassVar[float] = 10.0
+    # Above the 30 s a live call gets to drain when voxd stops, plus teardown.
+    STOP_DEADLINE_S: ClassVar[float] = 45.0
     START_DEADLINE_S: ClassVar[float] = 10.0
     # The whole of ``status`` -- port and process probes, the listener
     # check, and one health request -- finishes within this: a snapshot, not

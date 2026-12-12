@@ -16,6 +16,7 @@ from punt_vox.commands.voice_call_detach import (
     StopSignals,
 )
 from punt_vox.commands.voice_call_follow import CallFollower
+from punt_vox.commands.voice_call_status import CallStatusView
 
 
 async def _signalled_while_busy(number: signal.Signals) -> None:
@@ -88,15 +89,35 @@ def test_an_unsure_exit_says_the_call_may_be_live(
     assert "abc123" in line
 
 
-def test_an_unreachable_voxd_says_the_call_is_gone(
+def test_an_unreachable_voxd_says_the_call_cannot_be_told(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     code = CallDetach("abc123").unreachable("status lost", 3)
     (line,) = capsys.readouterr().err.splitlines()
     assert code.exit_code == 3
     assert "voxd is unreachable" in line
-    assert "abc123 is gone" in line
+    assert "cannot tell what became of call abc123" in line
+    assert "is gone" not in line
     assert "still live" not in line
+
+
+def test_leaving_without_a_live_status_says_the_status_is_unknown(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code = CallDetach("abc123").interrupted()
+    (line,) = capsys.readouterr().err.splitlines()
+    assert code.exit_code == 130
+    assert "status unknown" in line
+    assert "still live" not in line
+
+
+def test_leaving_after_a_live_status_says_the_call_is_live(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    detach = CallDetach("abc123")
+    detach.saw(CallStatusView({"state": "live", "call_id": "abc123", "tool_calls": []}))
+    detach.signalled(DetachSignalError(signal.SIGTERM))
+    assert "abc123 is still live in voxd" in capsys.readouterr().err
 
 
 def test_a_signal_exits_with_the_shells_status_for_it() -> None:

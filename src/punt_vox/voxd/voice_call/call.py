@@ -158,11 +158,10 @@ class VoiceAgentCall:
         finally:
             await self._settle(depart, hung_up=hung_up)
 
-    def _hang_up(self, ended_by: CallEnd) -> None:
-        """End the call without failing; the agent's end_call stays who ended it."""
-        self._state = "ended"
-        if self._ended_by is None:
-            self._ended_by = ended_by
+    def cut_short(self) -> None:
+        """Forget the agent's end_call acknowledgement: something else ends the call."""
+        if self._state in {"connecting", "live"}:
+            self._ended_by = None
 
     def _note_hang_up(self, ended_by: CallEnd) -> None:
         """Keep who hung up private: a live call names nobody but the agent."""
@@ -184,7 +183,10 @@ class VoiceAgentCall:
     ) -> None:
         """End the call: release the speaker, then depart, then play out a hang-up."""
         if not hung_up and self._state in {"connecting", "live"}:
-            self._hang_up(CallEnd.CALLER)
+            # The caller ended it, but the agent's end_call stays who ended it.
+            self._state = "ended"
+            if self._ended_by is None:
+                self._ended_by = CallEnd.CALLER
         self._connected.set()
         try:
             if not hung_up:

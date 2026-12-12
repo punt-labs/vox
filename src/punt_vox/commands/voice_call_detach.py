@@ -42,43 +42,72 @@ class StopSignals:
     Ctrl-C does, instead of dying mid-line with the call's state unsaid.
     """
 
-    __slots__ = ("_arrived",)
+    __slots__ = ("_arrived", "_cancel_current")
     _arrived: signal.Signals | None  # None until a stop signal arrives.
+    _cancel_current: Callable[[], object] | None  # Cancels the work a signal ends.
 
     def __new__(cls) -> Self:
         """Start with no signal seen."""
         self = super().__new__(cls)
         self._arrived = None
+        self._cancel_current = None
         return self
 
-    async def guard[T](self, work: Coroutine[object, object, T]) -> T:
+    @property
+    def arrived(self) -> signal.Signals | None:
+        """Return the first stop signal that arrived, if any."""
+        return self._arrived
+
+    async def guard[T](
+        self,
+        work: Coroutine[object, object, T],
+        recover: Callable[[DetachSignalError], Coroutine[object, object, T]]
+        | None = None,
+    ) -> T:
         """Run *work*; a stop signal cancels it and raises :class:`DetachSignalError`.
 
-        The loop's signal handlers are removed before this returns, so they are
+        With *recover*, the first signal instead runs ``recover(error)`` and
+        returns its result, under the same handlers: a second signal cancels
+        the recovery, and no signal lands where nothing handles it. The
+        loop's signal handlers are removed before this returns, so they are
         gone before the runner closes its loop.
         """
         loop = asyncio.get_running_loop()
-        inner = asyncio.ensure_future(work)
+        task = asyncio.ensure_future(work)
+        self._cancel_current = task.cancel
         for sig in _STOP_SIGNALS:
-            loop.add_signal_handler(sig, self._arrive, sig, inner.cancel)
+            loop.add_signal_handler(sig, self._arrive, sig)
         try:
-            result = await inner
+            try:
+                return await self._until_done(task)
+            except DetachSignalError as error:
+                if recover is None:
+                    raise
+                recovery = asyncio.ensure_future(recover(error))
+                self._cancel_current = recovery.cancel
+                return await recovery
+        finally:
+            for sig in _STOP_SIGNALS:
+                loop.remove_signal_handler(sig)
+
+    async def _until_done[T](self, task: asyncio.Future[T]) -> T:
+        """Return *task*'s result, or raise :class:`DetachSignalError` if cut off."""
+        try:
+            result = await task
         except asyncio.CancelledError:
             if self._arrived is None:
                 raise
             raise DetachSignalError(self._arrived) from None
-        finally:
-            for sig in _STOP_SIGNALS:
-                loop.remove_signal_handler(sig)
         if self._arrived is not None:
             raise DetachSignalError(self._arrived)
         return result
 
-    def _arrive(self, sig: signal.Signals, cancel_work: Callable[[], object]) -> None:
+    def _arrive(self, sig: signal.Signals) -> None:
         """Keep the first stop signal and cancel the work it interrupts."""
         if self._arrived is None:
             self._arrived = sig
-        cancel_work()
+        if self._cancel_current is not None:
+            self._cancel_current()
 
 
 @final
@@ -119,9 +148,10 @@ class CallDetach:
         last = self._last
         return None if last is None or last.running else last
 
-    def placed(self) -> None:
-        """Note that voxd answered the start request."""
+    def placed(self, view: CallStatusView) -> None:
+        """Note that voxd answered the start request with *view*."""
         self._placing = False
+        self._last = view
 
     def saw(self, view: CallStatusView) -> None:
         """Keep *view*, the latest status read of this call."""
@@ -144,10 +174,15 @@ class CallDetach:
         )
 
     def unreachable(self, cause: str, code: int) -> typer.Exit:
-        """Say the call is gone: with voxd unreachable, no call is running."""
+        """Say voxd refuses connections, which leaves the call's fate unknown.
+
+        voxd stopping closes its port while the call it was ending still winds
+        down, so a refusal does not prove the call is gone.
+        """
         return self._say(
-            f"vox call exited: {cause}; voxd is unreachable, so call"
-            f" {self._call_id} is gone",
+            f"vox call exited: {cause}; voxd is unreachable, so this cannot tell"
+            f" what became of call {self._call_id}: run `vox call status` once voxd"
+            " is back",
             code,
         )
 
@@ -159,13 +194,24 @@ class CallDetach:
             code,
         )
 
-    def absent(self, cause: str, code: int) -> typer.Exit:
+    def absent(
+        self, cause: str, code: int, *, other_running: bool = False
+    ) -> typer.Exit:
         """Say what a status that names another call, or none, lets this claim.
 
         Once voxd has answered the start, a status without this call means it
         is no longer reported. While the start is unanswered, voxd may not
         have registered the call yet, so that status says nothing about it.
+        When *other_running*, another call is the running one, and ``vox call
+        stop`` would end that call: no stop is advised.
         """
+        if other_running:
+            return self._say(
+                f"vox call exited ({cause}); call {self._call_id} is not the"
+                " current call: voxd reports another call as running;"
+                " `vox call status` shows it",
+                code,
+            )
         if self._placing:
             return self._say(
                 f"vox call exited ({cause}); call {self._call_id} was being placed"
@@ -189,11 +235,21 @@ class CallDetach:
 
     def interrupted(self) -> typer.Exit:
         """Leave after a Ctrl-C."""
-        return self.leave("interrupted", _SIGINT_CODE)
+        return self._depart("interrupted", _SIGINT_CODE)
 
     def signalled(self, error: DetachSignalError) -> typer.Exit:
         """Leave after SIGTERM or SIGHUP, with the shell's 128 + signal status."""
-        return self.leave(error.arrived.name, 128 + error.arrived)
+        return self._depart(error.arrived.name, 128 + error.arrived)
+
+    def _depart(self, cause: str, code: int) -> typer.Exit:
+        """Leave claiming live only when a live status was actually read."""
+        last = self._last
+        if last is not None and last.running:
+            return self.leave(cause, code)
+        return self._say(
+            f"vox call exited ({cause}); call {self._call_id} status unknown: {_VERBS}",
+            code,
+        )
 
     @staticmethod
     def _say(line: str, code: int) -> typer.Exit:

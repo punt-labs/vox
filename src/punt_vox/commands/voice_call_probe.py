@@ -38,8 +38,8 @@ class CallProbe:
 
         Anything else is said in one line and raised as the exit: still live,
         possibly live (voxd answered unreadably, or the connection dropped),
-        no longer reported, or voxd refusing connections, in which case no call
-        is running.
+        no longer reported, another call running instead, or voxd refusing
+        connections, in which case what became of the call cannot be told.
 
         Raises:
             typer.Exit: Exit *code* unless the call has ended.
@@ -48,7 +48,7 @@ class CallProbe:
             self._control.request("status"), detach, cause, code
         )
         if status.call_id != detach.call_id:
-            raise detach.absent(cause, code)
+            raise detach.absent(cause, code, other_running=status.running)
         if status.running:
             raise detach.leave(cause, code)
         return status
@@ -61,8 +61,9 @@ class CallProbe:
         try:
             return await read
         except VoxdRefusedError:
-            # Only a refusal proves nothing listens; a rejected handshake or a
-            # dropped socket leaves voxd, and so the call, possibly running.
+            # A refusal proves nothing listens, not that the call is gone: voxd
+            # stopping closes its port while the call winds down. A rejected
+            # handshake or a dropped socket leaves the call possibly running.
             raise detach.unreachable(cause, code) from None
         except VoxdConnectionError:
             raise detach.unavailable(cause, code) from None

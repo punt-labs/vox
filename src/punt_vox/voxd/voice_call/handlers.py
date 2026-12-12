@@ -30,7 +30,9 @@ if TYPE_CHECKING:
 __all__ = ["CallHandlers"]
 
 _CONNECT_TIMEOUT_S: Final = 30.0  # Provisioning the agent and the handshake.
-# Playing out the last reply, closing the speaker and saving the trace.
+# Playing out the last reply, closing the speaker and saving the trace. The
+# service managers wait longer than this before they kill voxd (launchd's
+# ExitTimeOut in the plist, the daemon stop deadline), or the drain is cut off.
 _SHUTDOWN_END_TIMEOUT_S: Final = 30.0
 
 logger = logging.getLogger(__name__)
@@ -123,8 +125,12 @@ class CallHandlers:
         try:
             ending.result(_SHUTDOWN_END_TIMEOUT_S)
         except TimeoutError:
+            # Stop waiting for good: left running, the ending would keep
+            # cancelling the call behind the teardown of the playback it uses.
+            ending.cancel()
             logger.warning(
-                "Call %s did not end within %.0f s of the daemon stopping",
+                "Call %s did not end within %.1f s of the daemon stopping;"
+                " its ending was cancelled",
                 self._status().get("call_id", "-"),
                 _SHUTDOWN_END_TIMEOUT_S,
             )

@@ -22,6 +22,10 @@ class _Call:
     def __init__(self, state: CallState, *, winding_down: bool = False) -> None:
         self.state: CallState = state
         self.winding_down = winding_down
+        self.cut_short_calls = 0
+
+    def cut_short(self) -> None:
+        self.cut_short_calls += 1
 
     def outcome(self) -> CallOutcome:
         return CallOutcome(self.state, None, 0)
@@ -95,6 +99,25 @@ async def test_a_final_call_is_not_interrupted_in_its_cleanup(
     await ending.cancel(reason)
     assert not ending.task.cancelled()
     assert ending.outcome().reason is None
+
+
+@pytest.mark.parametrize(
+    ("reason", "forgets_end_call"),
+    [("max-duration", True), ("stop", False), ("daemon-shutdown", False)],
+)
+async def test_only_the_limit_takes_the_end_from_the_agent(
+    reason: EndReason, *, forgets_end_call: bool
+) -> None:
+    call = _Call("live")
+    ending = CallEnding(
+        cast("VoiceAgentCall", call), asyncio.create_task(asyncio.sleep(60))
+    )
+    if reason == "max-duration":
+        ending.limit(0.05)
+    else:
+        await ending.cancel(reason)
+    await asyncio.gather(ending.task, return_exceptions=True)
+    assert call.cut_short_calls == (1 if forgets_end_call else 0)
 
 
 async def test_a_connect_timeout_cancels_a_call_already_marked_failed() -> None:
