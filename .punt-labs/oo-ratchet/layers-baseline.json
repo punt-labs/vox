@@ -46,9 +46,6 @@
     "punt_vox.repo_spellings",
     "punt_vox.worker_client"
   ],
-  "punt_vox.config_writer": [
-    "punt_vox.server"
-  ],
   "punt_vox.doctor_desktop": [
     "punt_vox.desktop_install"
   ],

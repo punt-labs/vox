@@ -26,6 +26,7 @@ from punt_vox.enablement_state import EnablementState
 from punt_vox.frontmatter import Frontmatter
 from punt_vox.main_checkout_config import MainCheckoutConfig
 from punt_vox.paths import config_dir as _global_config_dir
+from punt_vox.settings_problems import SettingsProblems
 from punt_vox.tracked_config import TrackedConfig
 
 if TYPE_CHECKING:
@@ -290,7 +291,12 @@ class ConfigStore:
         """Return the config directory."""
         return self._dir
 
-    def read(self) -> VoxConfig:
+    def read(
+        self,
+        *,
+        strict: bool = False,
+        problems: SettingsProblems | None = None,  # None: nobody asked what failed.
+    ) -> VoxConfig:
         """Read all config fields in three layers, later over earlier.
 
         1. ``vox.md``: team policy (``DURABLE_KEYS``) and team defaults
@@ -315,9 +321,19 @@ class ConfigStore:
         When the repository is effectively enabled and neither file sets
         ``notify``, ``notify`` defaults to ``"y"`` without writing durable
         config.
+
+        By default a settings file that exists but cannot be read counts as
+        empty, so a hook never dies on it.  With *strict* a ``vox.md`` or this
+        tree's ``vox.local.md`` that cannot be read raises instead:
+        ``ConfigUnreadableError``, or ``ConfigEncodingError`` for a file that
+        is not UTF-8.  The main checkout's ``vox.local.md`` stays lenient by
+        design: it is another tree's file, never this tree's settings.  A
+        lenient read tells *problems* of each file it passed over.
         """
         local_keys = PERSONAL_KEYS if self._durable_only else _LOCAL_WRITE_KEYS
-        fields = self._merged(local_keys, strict=self._durable_only)
+        fields = self._merged(
+            local_keys, strict=strict or self._durable_only, problems=problems
+        )
 
         if (
             not self._durable_only
@@ -329,6 +345,30 @@ class ConfigStore:
         return VoxConfig.from_fields(
             fields, repo_name=self._repo_name, source=self._ephemeral.path
         )
+
+    @classmethod
+    def read_reporting(
+        cls, config_dir: Path, *, strict: bool = False, durable_only: bool = False
+    ) -> tuple[VoxConfig, str | None]:
+        """Return the config of *config_dir* and what a lenient read passed over.
+
+        The second item is the file and cause of the first settings file read
+        as empty (unreadable, or no closing fence), or ``None``.  It comes from
+        the same read as the values, so the two never describe different
+        snapshots.
+        """
+        problems = SettingsProblems()
+        store = cls(config_dir, durable_only=durable_only)
+        return store.read(strict=strict, problems=problems), problems.reason
+
+    @classmethod
+    def refuse_unreadable(cls, config_dir: Path | None, *, strict: bool = True) -> None:
+        """Raise if the settings in *config_dir* cannot be read, when *strict*.
+
+        ``None`` means there is no config to start from, so nothing to read.
+        """
+        if strict and config_dir is not None:
+            cls(config_dir).read(strict=True)
 
     def _is_repo_enabled(self) -> bool:
         """Return whether this config dir belongs to an enabled repository."""
@@ -361,6 +401,7 @@ class ConfigStore:
         strict: bool,
         # None reads every layer; a name reads only the layers that can hold it.
         field: str | None = None,
+        problems: SettingsProblems | None = None,  # None: nobody asked what failed.
     ) -> dict[str, str]:
         """Return the valid fields of the three layers, later over earlier.
 
@@ -371,16 +412,16 @@ class ConfigStore:
         """
         merged: dict[str, str] = {}
         if field is None or field in _DURABLE_READ_KEYS:
-            tracked_file = self._durable.source()
-            tracked = tracked_file.read_fields(strict=strict)
+            tracked_file = self._durable.source(strict=strict, problems=problems)
+            tracked = tracked_file.read_fields(strict=strict, problems=problems)
             ConfigValues.overlay(
                 merged,
                 ConfigValues.valid(tracked, _DURABLE_READ_KEYS, tracked_file.path),
             )
         if field is None or field in PERSONAL_KEYS:
-            ConfigValues.overlay(merged, self._main.personal())
+            ConfigValues.overlay(merged, self._main.personal(problems))
         if field is None or field in local_keys:
-            own = self._ephemeral.read_fields(strict=strict)
+            own = self._ephemeral.read_fields(strict=strict, problems=problems)
             ConfigValues.overlay(
                 merged, ConfigValues.valid(own, local_keys, self._ephemeral.path)
             )

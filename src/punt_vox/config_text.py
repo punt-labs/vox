@@ -8,6 +8,7 @@ import stat
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.atomic_file import AtomicFile
+from punt_vox.config_unreadable_error import ConfigUnreadableError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -41,6 +42,11 @@ class ConfigEncodingError(UnicodeDecodeError):
         """Return the affected config file."""
         return self._path
 
+    @property
+    def summary(self) -> str:
+        """Return the one-line refusal: the file, then why."""
+        return f"{self._path} is not valid UTF-8"
+
 
 @final
 class ConfigText:
@@ -62,17 +68,38 @@ class ConfigText:
         return self._path
 
     def read(self) -> str | None:
-        """Read UTF-8 text, returning None only for an absent file."""
+        """Read UTF-8 text, returning None only for an absent file.
+
+        Raises:
+            ConfigUnreadableError: If the file exists but cannot be opened or
+                read, or is not a regular file.
+            ConfigEncodingError: If the file is not UTF-8.
+        """
         try:
-            fd = os.open(self._path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
-        except FileNotFoundError:
-            return None
-        try:
-            return self._read_regular(fd)
+            return self._read_file()
         except UnicodeDecodeError as exc:
             raise ConfigEncodingError(self._path, exc) from exc
 
-    def _read_regular(self, fd: int) -> str:
+    def _read_file(self) -> str | None:
+        """Read the file, naming it in any OS failure that is not its absence."""
+        try:
+            if (fd := self._open()) is None:
+                return None
+            return self._read_regular(fd)
+        except OSError as exc:
+            raise ConfigUnreadableError(
+                exc.errno, exc.strerror, str(self._path)
+            ) from exc
+
+    def _open(self) -> int | None:
+        """Open the file for reading, or None when it is absent."""
+        try:
+            return os.open(self._path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+        except FileNotFoundError:
+            return None
+
+    @staticmethod
+    def _read_regular(fd: int) -> str:
         """Read the open descriptor *fd*, refusing anything but a regular file.
 
         Opened without blocking and checked on the raw descriptor, so a pipe
@@ -81,7 +108,7 @@ class ConfigText:
         """
         try:
             if not stat.S_ISREG(os.fstat(fd).st_mode):
-                raise OSError(errno.EINVAL, "not a regular file", str(self._path))
+                raise OSError(errno.EINVAL, "not a regular file")
             handle = os.fdopen(fd, encoding="utf-8", newline="")
         except BaseException:
             os.close(fd)
