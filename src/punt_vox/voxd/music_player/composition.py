@@ -103,18 +103,22 @@ class MusicPlayerSubsystem:
         a ``BaseException`` the bare ``except Exception`` already misses, so the
         explicit branch guards intent against a future refactor, not a live gap.
         """
-        while True:
-            try:
-                _trace.info("music player subsystem starting both lux legs")
-                async with asyncio.TaskGroup() as legs:
-                    legs.create_task(self._publisher.run())
-                    legs.create_task(self._subscription.run())
-            except asyncio.CancelledError:
-                self._player.close()  # the daemon is stopping; free its worker thread
-                raise
-            except Exception:
-                logger.exception(
-                    "[lux] a leg failed fatally; restarting both in %.1fs",
-                    _RESTART_SECONDS,
-                )
-                await asyncio.sleep(_RESTART_SECONDS)
+        # Closed on every way out, the restart sleep included: the daemon stopping
+        # frees the player's worker thread wherever the cancel lands.
+        try:
+            while True:
+                try:
+                    _trace.info("music player subsystem starting both lux legs")
+                    async with asyncio.TaskGroup() as legs:
+                        legs.create_task(self._publisher.run())
+                        legs.create_task(self._subscription.run())
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    logger.exception(
+                        "[lux] a leg failed fatally; restarting both in %.1fs",
+                        _RESTART_SECONDS,
+                    )
+                    await asyncio.sleep(_RESTART_SECONDS)
+        finally:
+            self._player.close()

@@ -446,6 +446,32 @@ async def test_shutdown_cancellation_exits_the_loop_without_restart(
     assert subscription.runs == 1
 
 
+async def test_cancellation_during_the_restart_backoff_releases_the_worker(
+    album_of: AlbumFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A shutdown that lands in the restart sleep still closes the player."""
+    monkeypatch.setattr(composition, "_RESTART_SECONDS", 3600.0)
+    backing_off = asyncio.Event()
+    monkeypatch.setattr(
+        composition.logger, "exception", lambda *_a, **_k: backing_off.set()
+    )
+    service = _FakeService(ProgramStatus.idle(), (album_of("aa11bb"),))
+    sub = MusicPlayerSubsystem(service, ChangeSignal(), _FakeClients(_FakeClient()))
+    _inject_legs(sub, _CollapsingLeg(), _BlockingLeg())
+    close = MagicMock()
+    monkeypatch.setattr(MusicPlayer, "close", close)
+
+    task = asyncio.create_task(sub.run())
+    await backing_off.wait()  # the fault was logged; the loop is about to sleep
+    for _ in range(3):
+        await asyncio.sleep(0)
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+    close.assert_called_once_with()
+
+
 async def test_shutdown_cancellation_releases_the_track_count_worker(
     album_of: AlbumFactory,
     monkeypatch: pytest.MonkeyPatch,
