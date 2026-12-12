@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from _program_fakes import FakeProgramGateway
 
+import punt_vox.config
 import punt_vox.server
 from punt_vox.client_errors import VoxdConnectionError
 from punt_vox.client_sync import VoxClientSync
@@ -17,13 +18,16 @@ from punt_vox.server_status import StatusTool
 from punt_vox.vibe_command import MusicPreference
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from punt_vox.program_gateway import ProgramGateway
 
 
 @pytest.fixture(autouse=True)
-def _no_repo_config(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep the session's refresh from reading any repository's config."""
-    monkeypatch.setattr(punt_vox.server, "_find_config_dir", lambda: None)
+def _empty_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Point the session's refresh at an empty config dir, repository and global."""
+    monkeypatch.setattr(punt_vox.config, "DEFAULT_CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(punt_vox.server, "_find_config_dir", lambda: tmp_path)
 
 
 def _unreachable_client() -> VoxClientSync:
@@ -66,7 +70,13 @@ def test_unreachable_daemon_detail_carries_the_fault() -> None:
 
 
 def test_reply_reads_the_session_at_call_time() -> None:
-    session = SessionConfig()
-    tool = _tool(session, FakeProgramGateway())
-    session.set_notify("c")
-    assert json.loads(tool.status())["notify"] == "c"
+    sessions = [SessionConfig()]
+    pref = MusicPreference()
+    tool = StatusTool(
+        lambda: sessions[-1],
+        FakeProgramGateway,
+        _unreachable_client,
+        lambda: pref,
+    )
+    sessions.append(SessionConfig(_provider="espeak"))
+    assert json.loads(tool.status())["provider"] == "espeak"
