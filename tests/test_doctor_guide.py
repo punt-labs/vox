@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
@@ -10,6 +11,7 @@ import pytest
 
 from punt_vox.doctor_guide import GuideCheck
 from punt_vox.doctor_result import CheckResult
+from punt_vox.enablement import RepoEnablement
 from punt_vox.guide_stamp import GuideStamp
 
 
@@ -104,8 +106,8 @@ class TestGuideCheck:
 
     def test_unreadable_deposit_falls_to_absent_stamp(self, tmp_path: Path) -> None:
         # A deposit whose bytes cannot be decoded (a corrupt or truncated
-        # write) must reach the ABSENT_STAMP verdict rather than crashing the
-        # diagnostic that exists to say the deposit is in a bad state.
+        # write) is reported as unreadable rather than crashing the diagnostic
+        # that exists to say the deposit is in a bad state.
         repo = self._make_repo(tmp_path)
         packaged = self._packaged(tmp_path)
         stamp = GuideStamp(packaged)
@@ -119,7 +121,8 @@ class TestGuideCheck:
             results = GuideCheck().run()
         assert len(results) == 2
         assert results[1].symbol == "⚠"
-        assert "unstamped" in results[1].message
+        assert results[1].message.startswith("deposited guide: unreadable (")
+        assert "--refresh" not in results[1].message
 
     def test_missing_asset_is_a_fail_row_not_a_crash(self, tmp_path: Path) -> None:
         # A broken install (asset deleted) must surface as its own fail row; an
@@ -201,11 +204,10 @@ class TestGuideCheck:
         assert "packaged asset unreadable" in results[1].message
         assert "unstamped" not in results[1].message
 
-    def test_is_file_oserror_reports_not_applicable(self, tmp_path: Path) -> None:
+    def test_is_file_oserror_is_reported_not_raised(self, tmp_path: Path) -> None:
         # A rare failure of ``is_file`` (permission-denied on the parent, a
         # racing removal returning an odd errno) must not tear down the whole
-        # ``vox doctor`` run -- treat "cannot see the deposit" as N/A, same
-        # as "vox not enabled here".
+        # ``vox doctor`` run -- and must not read as "vox not enabled here".
         repo = self._make_repo(tmp_path)
 
         def raise_permission(*_args: object, **_kwargs: object) -> bool:
@@ -216,8 +218,8 @@ class TestGuideCheck:
             patch.object(Path, "is_file", raise_permission),
         ):
             results = GuideCheck().run()
-        assert len(results) == 1
         assert "enablement: off" in results[0].message
+        assert any("enablement marker unreadable" in r.message for r in results)
 
 
 class TestImportLineCheck:
@@ -245,11 +247,13 @@ class TestImportLineCheck:
         return GuideStamp(asset)
 
     def _run(self, repo: Path) -> list[CheckResult]:
+        return self._run_with(repo, self._stamp(repo))
+
+    @staticmethod
+    def _run_with(repo: Path, stamp: GuideStamp) -> list[CheckResult]:
         with (
             patch("punt_vox.doctor_guide.find_repo_root", return_value=repo),
-            patch.object(
-                GuideStamp, "for_packaged_asset", return_value=self._stamp(repo)
-            ),
+            patch.object(GuideStamp, "for_packaged_asset", return_value=stamp),
         ):
             return GuideCheck().run()
 
@@ -270,12 +274,12 @@ class TestImportLineCheck:
             ),
         ],
     )
-    def test_missing_import_line_warns_and_names_the_scoped_repair(
+    def test_missing_import_line_fails_and_names_the_scoped_repair(
         self, tmp_path: Path, scope: str, host: str, line: str, command: str
     ) -> None:
         self._enable(tmp_path, scope)
         row = self._run(tmp_path)[-1]
-        assert row.symbol == "⚠"
+        assert row.symbol == "✗"
         assert f"{host} lacks {line}" in row.message
         assert command in row.message
 
@@ -300,7 +304,7 @@ class TestImportLineCheck:
         (tmp_path / "CLAUDE.md").write_text(
             f"```\n{self._SHARED_LINE}\n```\n", encoding="utf-8"
         )
-        assert self._run(tmp_path)[-1].symbol == "⚠"
+        assert self._run(tmp_path)[-1].symbol == "✗"
 
     def test_missing_guide_warns_and_names_the_scoped_repair(
         self, tmp_path: Path
@@ -343,19 +347,119 @@ class TestImportLineCheck:
         assert any("deposited guide: missing" in m for m in messages)
         assert any("import line: CLAUDE.md lacks" in m for m in messages)
 
-    def test_both_scopes_enabled_report_each_host(self, tmp_path: Path) -> None:
+    def test_shared_marker_hides_the_personal_scope(self, tmp_path: Path) -> None:
+        # Project scope is authoritative: no command clears a personal row
+        # while the shared marker is on, so none is reported.
         self._enable(tmp_path, "project")
         self._enable(tmp_path, "local")
         (tmp_path / "CLAUDE.md").write_text(f"{self._SHARED_LINE}\n", encoding="utf-8")
         messages = [r.message for r in self._run(tmp_path)]
-        assert any(
-            m.startswith("import line (project): present in CLAUDE.md")
-            for m in messages
-        )
-        assert any(
-            m.startswith("import line (local): CLAUDE.local.md lacks") for m in messages
-        )
-        assert sum(m.startswith("deposited guide (") for m in messages) == 2
+        assert "import line: present in CLAUDE.md" in messages
+        assert not any("CLAUDE.local.md" in m or "(local)" in m for m in messages)
+        assert sum(m.startswith("deposited guide") for m in messages) == 1
+
+    def test_project_remedy_is_accepted_by_the_command_it_names(
+        self, tmp_path: Path
+    ) -> None:
+        self._enable(tmp_path, "project")
+        assert self._run(tmp_path)[-1].symbol == "✗"
+        RepoEnablement.for_repo(tmp_path, scope="project").enable(refresh=True)
+        with patch("punt_vox.doctor_guide.find_repo_root", return_value=tmp_path):
+            rows = GuideCheck().run()
+        assert all(r.passed for r in rows), [r.message for r in rows]
+
+    def test_local_remedy_is_accepted_by_the_command_it_names(
+        self, tmp_path: Path
+    ) -> None:
+        subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+        self._enable(tmp_path, "local")
+        assert self._run(tmp_path)[-1].symbol == "✗"
+        RepoEnablement.for_repo(tmp_path, scope="local").enable(refresh=True)
+        with patch("punt_vox.doctor_guide.find_repo_root", return_value=tmp_path):
+            rows = GuideCheck().run()
+        assert all(r.passed for r in rows), [r.message for r in rows]
+
+    @pytest.mark.skipif(os.geteuid() == 0, reason="root reads every directory")
+    def test_unreadable_marker_warns_instead_of_reading_as_off(
+        self, tmp_path: Path
+    ) -> None:
+        self._enable(tmp_path, "project")
+        shared = tmp_path / ".punt-labs" / "vox"
+        shared.chmod(0o000)
+        try:
+            messages = [r.message for r in self._run(tmp_path)]
+        finally:
+            shared.chmod(0o700)
+        assert "enablement marker unreadable (permission denied)" in messages
+
+    @pytest.mark.skipif(os.geteuid() == 0, reason="root reads every file")
+    def test_unreadable_deposit_reports_the_cause_not_a_refresh(
+        self, tmp_path: Path
+    ) -> None:
+        guide = self._enable(tmp_path, "project")
+        (tmp_path / "CLAUDE.md").write_text(f"{self._SHARED_LINE}\n", encoding="utf-8")
+        guide.chmod(0o000)
+        try:
+            row = self._run(tmp_path)[1]
+        finally:
+            guide.chmod(0o600)
+        assert row.message == "deposited guide: unreadable (permission denied)"
+
+    def test_undecodable_deposit_reports_the_cause_not_a_refresh(
+        self, tmp_path: Path
+    ) -> None:
+        guide = self._enable(tmp_path, "project")
+        (tmp_path / "CLAUDE.md").write_text(f"{self._SHARED_LINE}\n", encoding="utf-8")
+        guide.write_bytes(b"\xff\xfe undecodable \x80\x81")
+        row = self._run(tmp_path)[1]
+        assert row.message.startswith("deposited guide: unreadable (")
+        assert "--refresh" not in row.message
+
+    def test_asset_failure_rows_name_their_scope_when_two_guides_are_found(
+        self, tmp_path: Path
+    ) -> None:
+        # No scope is enabled; both deposits are still checked and told apart.
+        (tmp_path / ".git").mkdir()
+        stamp = self._stamp(tmp_path)
+        for parts in (("vox",), ("local", "vox")):
+            vox_dir = tmp_path.joinpath(".punt-labs", *parts)
+            vox_dir.mkdir(parents=True)
+            (vox_dir / "CLAUDE.md").write_text(stamp.stamped(), encoding="utf-8")
+        (tmp_path / "packaged.md").unlink()
+        messages = [r.message for r in self._run_with(tmp_path, stamp)]
+        for scope in ("project", "local"):
+            prefix = f"deposited guide ({scope}): packaged asset unreadable"
+            assert any(m.startswith(prefix) for m in messages)
+
+    @pytest.mark.parametrize("target", ["outside", "deposit"])
+    def test_a_host_link_a_refresh_would_refuse_is_reported_not_advised(
+        self, tmp_path: Path, target: str
+    ) -> None:
+        guide = self._enable(tmp_path, "project")
+        outside = tmp_path.parent / f"{tmp_path.name}-outside.md"
+        outside.write_text("# elsewhere\n", encoding="utf-8")
+        (tmp_path / "CLAUDE.md").symlink_to(outside if target == "outside" else guide)
+        row = self._run(tmp_path)[-1]
+        assert row.symbol == "⚠"
+        assert "CLAUDE.md" in row.message
+        assert "--refresh" not in row.message
+        assert str(tmp_path) not in row.message
+
+    def test_host_is_read_once(self, tmp_path: Path) -> None:
+        self._enable(tmp_path, "project")
+        host = tmp_path / "CLAUDE.md"
+        host.write_text("# rules\n", encoding="utf-8")
+        real = Path.read_text
+        reads: list[Path] = []
+
+        def counting(path: Path, *args: object, **kwargs: object) -> str:
+            if path == host:
+                reads.append(path)
+            return real(path, *args, **kwargs)  # type: ignore[arg-type]
+
+        with patch.object(Path, "read_text", counting):
+            self._run(tmp_path)
+        assert len(reads) == 1
 
     def test_duplicate_import_line_warns_and_names_the_duplicate(
         self, tmp_path: Path
@@ -423,7 +527,8 @@ class TestImportLineCheck:
         (tmp_path / "CLAUDE.md").write_text("```\nnever closed\n", encoding="utf-8")
         row = self._run(tmp_path)[-1]
         assert row.symbol == "⚠"
-        assert "fence" in row.message
+        assert "CLAUDE.md ends inside an unclosed code fence" in row.message
+        assert str(tmp_path) not in row.message
         assert "--refresh" not in row.message
 
     def test_unreachable_guide_is_unreadable_not_missing(self, tmp_path: Path) -> None:

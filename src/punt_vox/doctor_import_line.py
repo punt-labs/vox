@@ -3,44 +3,24 @@
 Enablement registers one bare import line in the host file (``CLAUDE.md`` for
 the shared scope, ``CLAUDE.local.md`` for the personal one). Without it the
 deposited guide never loads, and ``vox enable --refresh`` repairs only the
-cases where the line is absent: a host that cannot be read, or that carries
-the line twice, is named for what it is and never advised a refresh.
+cases where the line is absent: a host that cannot be read, that a refresh
+would refuse, or that carries the line twice, is named for what it is and
+never advised a refresh.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Protocol, Self, final
+import re
+from typing import TYPE_CHECKING, ClassVar, Self, final
 
 from punt_vox.doctor_result import CheckResult
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from punt_vox.enablement import RepoEnablement
 
 __all__ = ["ImportLineCheck"]
-
-
-class ImportHost(Protocol):
-    """The host-file import a check reads: its path, line, and top-level count."""
-
-    @property
-    def path(self) -> Path:
-        """Return the host file path."""
-        ...
-
-    @property
-    def import_line(self) -> str:
-        """Return the canonical import line the host should carry."""
-        ...
-
-    def occurrences(self) -> int:
-        """Return the top-level copies of the line in the host."""
-        ...
-
-    def refuse_unregistrable(self) -> None:
-        """Raise ``ValueError`` when a refresh would refuse the host."""
-        ...
-
 
 _FIX_READ = "fix the file's permissions or encoding"
 
@@ -49,46 +29,42 @@ _FIX_READ = "fix the file's permissions or encoding"
 class ImportLineCheck:
     """Verdict for one scope's import line in its host file."""
 
-    __slots__ = ("_label", "_remedy", "_writer")
+    __slots__ = ("_enablement", "_label", "_remedy")
 
-    _writer: ImportHost
+    _enablement: RepoEnablement
     _label: str
     _remedy: str
 
-    def __new__(cls, writer: ImportHost, label: str, remedy: str) -> Self:
-        """Bind the scope's import *writer*, its row *label*, and *remedy* text."""
+    # A refusal names the host by its path, or the file it links to as a quoted
+    # one; rows carry the host's name and never a path.
+    _QUOTED_PATH: ClassVar[re.Pattern[str]] = re.compile(r"'/[^']*'")
+
+    def __new__(cls, enablement: RepoEnablement, label: str, remedy: str) -> Self:
+        """Bind the scope's *enablement*, its row *label*, and *remedy* text."""
         self = super().__new__(cls)
-        self._writer = writer
+        self._enablement = enablement
         self._label = label
         self._remedy = remedy
         return self
 
     def run(self) -> CheckResult:
         """Return present, lacking, duplicated, or unreadable for the host file."""
-        problem = self._host_problem(self._writer.path)
+        writer = self._enablement.import_writer
+        problem = self._host_problem(writer.path)
         if problem is not None:
-            return self._warn(f"{self._writer.path.name} {problem}")
+            return self._warn(f"{writer.path.name} {problem}")
         try:
-            count = self._count()
+            count = self._enablement.audit_import()
         except (OSError, ValueError) as exc:
             return self._warn(self._read_failure(exc))
         return self._by_count(count)
 
-    def _count(self) -> int:
-        """Return the top-level copies of the line; raise if a refresh would refuse.
-
-        A host ending inside a code fence that never closes is refused by a
-        refresh too, so the refusal is surfaced here rather than advised away.
-        """
-        count = self._writer.occurrences()
-        if count == 0:
-            self._writer.refuse_unregistrable()
-        return count
-
     def _by_count(self, count: int) -> CheckResult:
-        host, line = self._writer.path.name, self._writer.import_line
+        writer = self._enablement.import_writer
+        host, line = writer.path.name, writer.import_line
         if count == 0:
-            return CheckResult.warn(f"{self._name}: {host} lacks {line}{self._remedy}")
+            # Missing means the guide never loads: a failure, not a caution.
+            return CheckResult.fail(f"{self._name}: {host} lacks {line}{self._remedy}")
         if count > 1:
             return self._warn(
                 f"{host} carries {line} {count} times"
@@ -116,11 +92,13 @@ class ImportLineCheck:
         return None
 
     def _read_failure(self, exc: OSError | ValueError) -> str:
-        """Name why the host could not be read, in the exception's own terms."""
-        host = self._writer.path.name
+        """Name why the host could not be read or would be refused, in its terms."""
+        host = self._enablement.import_writer.path.name
         if isinstance(exc, OSError):
             reason = (exc.strerror or "").lower()
             return f"{host} unreadable ({type(exc).__name__}: {reason}) — {_FIX_READ}"
         if isinstance(exc, UnicodeDecodeError):
             return f"{host} unreadable ({type(exc).__name__}) — {_FIX_READ}"
-        return str(exc)
+        path = self._enablement.import_writer.path
+        message = str(exc).replace(str(path), path.name)
+        return self._QUOTED_PATH.sub("'<path>'", message)

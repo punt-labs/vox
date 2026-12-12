@@ -110,23 +110,28 @@ class ClaudeMdImport:
         """
         self._link.refuse_inside(deposits, action, files=files)
 
-    def refuse_unregistrable(self) -> None:
-        """Raise ``ValueError`` when :meth:`register` would refuse; write nothing.
-
-        Enable runs this before it changes any file, so a host ending inside an
-        unclosed fence is refused with every file as it was.
-        """
-        document = self._document()
-        if document.occurrences(self._import_line) == 0:
-            document.with_inserted(self._import_line)
-
     def occurrences(self) -> int:
+        """Return how many top-level copies of the import line the host carries."""
+        return self._document().occurrences(self._import_line)
+
+    def audit(self) -> int:
         """Return how many top-level copies of the import line the host carries.
 
-        A pure read -- no lock needed, since every write lands atomically and a
-        read therefore never observes a torn file.
+        Reads the host once. A pure read -- no lock needed, since every write
+        lands atomically and a read therefore never observes a torn file. When
+        there are none, :meth:`register` would insert one, so this raises the
+        refusal it would raise. Enable runs it before it changes any file, so a
+        host ending inside an unclosed fence is refused with every file as it
+        was.
+
+        Raises:
+            ValueError: The host ends inside a code fence that never closes.
         """
-        return self._document().occurrences(self._import_line)
+        document = self._document()
+        count = document.occurrences(self._import_line)
+        if count == 0:
+            document.with_inserted(self._import_line)
+        return count
 
     def register(self) -> bool:
         """Insert the import line in sorted position if absent. Return whether changed.
