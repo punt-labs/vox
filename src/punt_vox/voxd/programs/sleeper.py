@@ -1,8 +1,9 @@
 """The ``Sleeper`` seam -- injectable async backoff so tests never really wait.
 
-The fill loop backs off between transient-error retries. Production injects
-:class:`RealSleeper` (a thin ``asyncio.sleep`` wrapper); tests inject a no-op
-sleeper so the ``retrying -> recover`` path runs in microseconds.
+A creation waits between a track's failed attempts, the playback loop backs
+off after a load mpv refused, and the mpv supervisor waits between restarts.
+Production injects :class:`RealSleeper` (a thin ``asyncio.sleep`` wrapper);
+tests inject a no-op sleeper so every retry path runs in microseconds.
 """
 
 from __future__ import annotations

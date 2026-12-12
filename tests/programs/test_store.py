@@ -11,6 +11,7 @@ from typing import IO, Self, final
 
 import pytest
 
+from punt_vox.atomic_file import AtomicFile
 from punt_vox.voxd.programs import Part
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.album_manifest_file import _MAX_MANIFEST_BYTES
@@ -19,8 +20,9 @@ from punt_vox.voxd.programs.filesystem_store import (
     FilesystemPartStore,
     FilesystemProgramStore,
 )
-from punt_vox.voxd.programs.manifest import ManifestDraft, PartEntry
+from punt_vox.voxd.programs.manifest import ManifestDraft
 from punt_vox.voxd.programs.part import PartStatus
+from punt_vox.voxd.programs.part_entry import PartEntry
 from punt_vox.voxd.programs.store import PartStore, ProgramStore
 from punt_vox.voxd.programs.store_errors import AlbumNotFoundError
 
@@ -300,6 +302,65 @@ class TestOpen:
         store.create(_draft("a3f1c9", "techno", "ambient"))
         with pytest.raises(FileExistsError):
             store.create(_draft("a3f1c9", "techno", "ambient"))  # same slug-id
+
+
+class TestRecord:
+    """Two stores over one album never drop each other's entries."""
+
+    def test_two_stores_keep_both_entries(self, tmp_path: Path) -> None:
+        store = FilesystemProgramStore(tmp_path)
+        draft = _draft("a3f1c9", "techno", "ambient")
+        store.create(draft)
+        first, second = store.open(draft.locator), store.open(draft.locator)
+        first.record(_entry(1))
+        second.record(_entry(2))
+        indices = [e.index for e in store.open(draft.locator).manifest().parts]
+        assert indices == [1, 2]
+
+    def test_a_failed_save_leaves_no_entry_in_memory(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        store = FilesystemProgramStore(tmp_path)
+        draft = _draft("a3f1c9", "techno", "ambient")
+        store.create(draft)
+        part_store = store.open(draft.locator)
+
+        def full(_self: AtomicFile, _text: str) -> None:
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        monkeypatch.setattr(AtomicFile, "replace", full)
+        with pytest.raises(OSError, match="No space"):
+            part_store.record(_entry(1))
+        assert part_store.manifest().parts == ()
+
+    def test_a_second_creation_after_a_failed_save_loses_nothing(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        store = FilesystemProgramStore(tmp_path)
+        draft = _draft("a3f1c9", "techno", "ambient")
+        store.create(draft)
+        first = store.open(draft.locator)
+        first.record(_entry(1))
+        real = AtomicFile.replace
+        failures = [OSError(errno.ENOSPC, "No space left on device")]
+
+        def fails_once(self: AtomicFile, text: str) -> None:
+            if failures:
+                raise failures.pop()
+            real(self, text)
+
+        monkeypatch.setattr(AtomicFile, "replace", fails_once)
+        with pytest.raises(OSError, match="No space"):
+            first.record(_entry(2))
+        second = store.open(draft.locator)  # a later ``music on``
+        second.record(_entry(2))
+        first.record(_entry(3))
+        indices = [e.index for e in store.open(draft.locator).manifest().parts]
+        assert indices == [1, 2, 3]
+
+
+def _entry(index: int) -> PartEntry:
+    return PartEntry(index, f"{index:03d}.mp3", PartStatus.READY, duration_ms=1)
 
 
 class TestDelete:

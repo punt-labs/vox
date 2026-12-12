@@ -20,15 +20,15 @@ every playback primitive the player needs:
 | Player action | Existing voxd primitive |
 |---------------|-------------------------|
 | play a saved album | `ProgramService.replay_album(album_id)` — a single-album `SelectionPlayback` |
-| stop | `ProgramService.off()` |
+| stop | `ProgramService.stop()` |
 | now-playing | `ProgramService.status()` → `ProgramStatus.radio(..., NowPlaying(index, of))` |
 | browse the catalog | `ProgramService.catalog_albums()` → `tuple[Album, ...]` |
 | auto-advance within the album | `SelectionPlayback.rotate()` (the loop drives it on track-end) |
-| refuse deleting a playing album | `active_backing_locators()` guards `MusicRemove` |
+| refuse deleting a playing album | `active_backing_locators()` guards `music remove` |
 
 The single-active-source invariant already holds: `ActiveContext.current` is zero
-or one source, and the `audio-programs.tex` model proves the Radio/off/rotate
-transitions the player rides. So the player does **not** re-implement playback.
+or one source, and play, stop and rotate are voxd's own playback operations. So
+the player does **not** re-implement playback.
 
 The genuinely new work is three things, none of them a playback state machine:
 
@@ -180,31 +180,32 @@ PlayerView
     I3  a played album is catalogued     -- album ⊆ catalogued ids
 ```
 
-The transitions are the projection of the already-proven Radio machine
-(`audio-programs.tex`) onto the view:
+The transitions are the projection of voxd's playback operations onto the
+view:
 
 | Player transition | Underlying primitive | View result |
 |-------------------|----------------------|-------------|
-| `PlayerPlay(album)` from idle | `replay_album` → `StartRadio` | `playing`, `album = {id}`, cursor at track 1 of M |
+| `PlayerPlay(album)` from idle | `replay_album` → `SwitchSelection` | `playing`, `album = {id}`, cursor at track 1 of M |
 | `PlayerPlay(album')` while playing | `replay_album` → `SwitchSelection` | `playing`, `album = {id'}` — the old album is displaced, never two playing (I1) |
-| `PlayerTrackEnd` | loop drives `SelectionPlayback.rotate` → `RadioRotate` | `playing`, same album, cursor advances |
-| `PlayerStop` | `off` → `RadioOff` | `idle`, `album = ∅`, `nowPlaying = ∅` (I2) |
+| `PlayerTrackEnd` | loop drives `SelectionPlayback.rotate` | `playing`, same album, cursor advances |
+| `PlayerTrackFinished` | a creation finishes a track into the playing album | `playing`, same album and cursor, track count M rises by one |
+| `PlayerStop` | `stop` → `TurnOff` | `idle`, `album = ∅`, `nowPlaying = ∅` (I2) |
 | album removed while playing | refused by `active_backing_locators` guard | no view change — a playing album cannot be removed |
 
 The three invariants are exactly the contract's "at most one album playing;
 now-playing present iff playing; stop returns to idle." They are consequences of
 the single-active-source model, not new runtime checks: I1 because the channel
-holds one source; I2 because `RadioOff` empties the cursor and `StartRadio`
-fills it; I3 because the `System` invariant already contains a Radio selection in
-the catalogued albums.
+holds one source; I2 because stop empties the cursor and a play fills it; I3
+because a play resolves its album through the catalog and `music remove` refuses
+an album the playing selection spans.
 
-**One shared audio slot.** Because there is one audio device and one active
-source, playing a saved album and running the generative program (`mic:music
-on`) are mutually exclusive: `PlayerPlay` displaces a running program (it is a
-`SwitchSelection`/`SwitchProgram` retarget), and starting a program blanks the
-player's now-playing. This is the only coherent design with one device and is
-why the player is a view over the one source, not a second player. Called out
-for the leader in §8.
+**One shared audio slot.** There is one audio device and one active source.
+`PlayerPlay` displaces whatever album is playing (it is a `SwitchSelection`
+retarget), and the lux Stop stops it. Creating music (`mic:music on`) plays
+nothing and does not touch the active source: a creation writes finished tracks
+into the catalog, and playback reads them at its next pick. This is why the
+player is a view over the one source, not a second player. Called out for the
+leader in §8.
 
 ## 5. Two-phase split
 
@@ -257,12 +258,13 @@ transitions. Assessment, part by part:
 - **Phase-1 scene projection — no new model.** It is a deterministic function
   `(catalog, active source) → scene`, re-pushed on change. That is a projection
   (formatting-class), which the gate's carve-out excludes. It introduces no
-  audio-state transition beyond what `audio-programs.tex` already proves.
-- **Phase-2 playback transitions — already proven.** `PlayerPlay` / `PlayerStop`
-  / `PlayerTrackEnd` are `StartRadio` / `RadioOff` / `RadioRotate` on a
-  single-album selection, and the "cannot remove a playing album" property is
-  the `MusicRemove` derivation — all `fuzz`-clean and ProB-checked in
-  `audio-programs.tex`. Re-modeling them would duplicate a proven model.
+  audio-state transition of its own.
+- **Phase-2 playback transitions — voxd's own operations.** `PlayerPlay` /
+  `PlayerStop` / `PlayerTrackEnd` are `replay_album` / `stop` /
+  `SelectionPlayback.rotate` on a single-album selection, and "cannot remove a
+  playing album" is the `active_backing_locators` guard. The player adds no
+  playback transition; `vox-music-player.tex` states what each does to the
+  view.
 - **The player-view invariants — modeled now.** The new, stable content worth
   pinning is `PlayerView` and its three invariants (I1–I3 of §4) across the
   player transitions. `docs/vox-music-player.tex` states them as a small
@@ -305,15 +307,16 @@ mission dispatches.
    corrects the contract's framing that the playback state model is "the real
    substance.")*
 
-2. **One shared audio slot.** The player reuses the one active source, so playing
-   a saved album and running the generative program (`mic:music on`) are mutually
-   exclusive, and the lux Stop stops whichever is playing. Recommend accepting —
-   it is the only coherent design with one audio device. *(Design decision, not a
-   fork; confirm.)*
+2. **One shared audio slot.** The player reuses the one active source: playing
+   an album displaces the album that was playing, and the lux Stop stops it.
+   Creating music (`mic:music on`) plays nothing and leaves the active source
+   alone. Recommend accepting — it is the only coherent design with one audio
+   device. *(Design decision, not a fork; confirm.)*
 
 3. **Z-spec scoping.** Model the `PlayerView` invariants now
-   (`vox-music-player.tex`, `fuzz`-clean); reuse `audio-programs.tex` for the
-   proven Radio transitions; defer the connection/subscribe/lease lifecycle model
+   (`vox-music-player.tex`, `fuzz`-clean); the playback transitions are voxd's
+   own operations, projected onto the view there; defer the
+   connection/subscribe/lease lifecycle model
    until lux pins its subscribe API. Recommend ratifying this split. *(My call
    under the delegated assessment; confirm or override.)*
 
@@ -355,9 +358,9 @@ Docs:
   with a working receive leg.
 - **Raw REST to luxd.** Rejected per Jim's ruling — the public `LuxRestClient`
   carries validation and typing; raw REST bypasses both.
-- **Re-model the playback transitions in `vox-music-player.tex`.** Rejected: the
-  Radio/off/rotate/remove machine is already `fuzz`-clean and ProB-checked in
-  `audio-programs.tex`; the new model pins only the player-view invariants.
+- **Re-model the playback machinery in `vox-music-player.tex`.** Rejected: the
+  player adds no playback machinery; the model pins only the player-view
+  invariants across voxd's playback operations.
 - **Poll `status()` on a timer to refresh the scene.** Rejected: a change-signal
   PubSub re-pushes exactly when state changes, with no polling latency or wasted
   pushes.

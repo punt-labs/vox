@@ -14,20 +14,21 @@ import random
 from collections.abc import Callable, Sequence
 from typing import Self, final
 
+# ``music on`` starts a creation and plays nothing, so these lines speak of
+# recording, never of a beat about to play.
 GENERATING_WITH_STYLE: tuple[str, ...] = (
-    "dropping a {style} beat",
-    "{style} in the booth",
-    "cueing up {style}",
-    "{style} on the decks",
-    "spinning up some {style}",
-    "{style} — beat incoming",
+    "recording a {style} album",
+    "{style} in the studio",
+    "laying down {style} tracks",
+    "cutting a {style} record",
+    "tracking some {style}",
 )
 
 GENERATING_NO_STYLE: tuple[str, ...] = (
-    "beat incoming",
-    "stepping up to the decks",
-    "warming up the decks",
-    "cueing the first track",
+    "into the studio",
+    "recording an album",
+    "laying down tracks",
+    "cutting a record",
 )
 
 STOPPED: tuple[str, ...] = (

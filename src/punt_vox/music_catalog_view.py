@@ -45,9 +45,10 @@ class SavedAlbums:
         if not self._summaries:
             return f"{self._marker}No saved albums."
         lines = [f"{self._marker}{len(self._summaries)} saved album(s):"]
-        lines.extend(
-            f"  {self._marker}{album.display_line()}" for album in self._summaries
-        )
+        for album in self._summaries:
+            lines.append(f"  {self._marker}{album.display_line()}")
+            # A track whose outcome was never written sits under its album.
+            lines.extend(f"    {self._marker}{line}" for line in album.unrecorded)
         return "\n".join(lines)
 
     def appended_to(self, message: str) -> str:
@@ -75,6 +76,13 @@ class SavedAlbums:
                 "format": album.format,
                 "ready": album.ready,
                 "total": album.total,
+                "failed": album.failed,
+                "last_failure": album.last_failure,
+                "unrecorded": list(album.unrecorded),
+                "error": album.error,
+                "making": album.making,
+                "unmade": album.unmade,
+                "last_unmade": album.last_unmade,
             }
             for album in self._summaries
         ]

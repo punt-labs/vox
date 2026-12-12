@@ -1,12 +1,12 @@
-"""The ``SwitchSelection`` control signal -- retarget to a consume-only replay.
+"""The ``SwitchSelection`` control signal -- retarget playback to a Selection.
 
-Playing a Selection (a name, a ``(style, vibe)`` pair, or a style/vibe union)
+Playing a Selection (an album, a ``(style, vibe)`` pair, or a style/vibe union)
 replaces *which* source the daemon animates with a :class:`SelectionPlayback`.
-Like :class:`SwitchProgram`, the swap is a :class:`ControlSignal` posted to the
-single :class:`ControlChannel` writer, so it is serialised with every other
-mutation. It arms no fill: a Selection is consume-only,
-so ``wants_generation`` is false and the reconcile that follows idles the fill.
-The seeded :class:`SelectionPlayback` already begins at its first track.
+The swap is a :class:`ControlSignal` posted to the single
+:class:`ControlChannel` writer, so it is serialised with every other mutation.
+It touches no creation: a creation writing into the selected albums carries on,
+and playback reads its finished tracks from the catalog. The seeded
+:class:`SelectionPlayback` already begins at its first track.
 """
 
 from __future__ import annotations
@@ -26,11 +26,11 @@ __all__ = ["SwitchSelection"]
 @final
 @dataclass(frozen=True, slots=True)
 class SwitchSelection:
-    """Retarget the daemon to a freshly seeded replay Selection (no fill).
+    """Retarget the daemon to a freshly seeded Selection.
 
-    Verb-parallel to :class:`SwitchProgram`. ``playback`` is the
-    consume-only cursor over the resolved Selection; ``active`` is the backing
-    context that resolves each Part's opaque locator to a directory under root.
+    ``playback`` is the cursor over the resolved Selection; ``active`` is the
+    backing context that resolves each Part's opaque locator to a directory
+    under root.
     """
 
     channel: ControlChannel
@@ -47,7 +47,7 @@ class SwitchSelection:
         """Retarget the channel and context to the seeded replay Selection.
 
         The prior source (the positional argument) is discarded outright,
-        whether it was a generate Program or another replay Selection.
+        whether it was idle or another Selection.
         """
         self.channel.retarget(self.playback)
         self.context.switch(self.active)

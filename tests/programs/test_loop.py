@@ -17,42 +17,41 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import Callable
-from typing import TYPE_CHECKING, Self, cast, final
+from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.types_programs import Format, Mode
 from punt_vox.types_programs.mpv_event import EndFileReason
 from punt_vox.types_programs.playback_fault import PlaybackFaultKind
-from punt_vox.voxd.programs import Part, PlaybackPolicy, Program, ProgramState
+from punt_vox.voxd.programs import Part
 from punt_vox.voxd.programs.active_context import ActiveContext
 from punt_vox.voxd.programs.control_channel import ControlChannel
-from punt_vox.voxd.programs.control_signal import ControlSignal
-from punt_vox.voxd.programs.fill_signal import Produced
-from punt_vox.voxd.programs.lifecycle_signal import TurnOff, TurnOn, VibeStyleChange
+from punt_vox.voxd.programs.idle_playback import IdlePlayback
+from punt_vox.voxd.programs.lifecycle_signal import TurnOff
 from punt_vox.voxd.programs.loop import ProgramLoop
 from punt_vox.voxd.programs.playback_health import PlaybackHealth
 from punt_vox.voxd.programs.playback_signal import Rotate, StepForward
+from punt_vox.voxd.programs.selection import Selection
+from punt_vox.voxd.programs.selection_playback import SelectionPlayback
 from punt_vox.voxd.programs.suspension import PlaybackSuspension
 
 from ._mpv_fakes import FakePlayer
-from .conftest import AvoidRepeatPolicy, FakeSleeper
+from .conftest import AvoidRepeatPolicy, FakeSleeper, GrowingShelf
 
 if TYPE_CHECKING:
     import pytest
 
-PoolFactory = Callable[..., frozenset[Part]]
-RotatingFactory = Callable[[PlaybackPolicy], Program]
-
-
-def _prog(channel: ControlChannel) -> Program:
-    """Return the channel's active source narrowed to the Program under test."""
-    return cast("Program", channel.source)
+    from punt_vox.voxd.programs.playback_source import PlaybackSource
 
 
 def _turn_off(channel: ControlChannel) -> TurnOff:
-    """Build a source-agnostic TurnOff (idle program used only for the replay path)."""
-    idle = Program(ProgramState.initial(), AvoidRepeatPolicy())
-    return TurnOff(channel, ActiveContext(), idle)
+    """Build the TurnOff the service posts on ``stop``."""
+    return TurnOff(channel, ActiveContext(), IdlePlayback())
+
+
+def _playback(shelf: list[Part]) -> SelectionPlayback:
+    """Return playback over one album whose finished parts are ``shelf``, live."""
+    return SelectionPlayback(
+        Selection((GrowingShelf("album", shelf),)), AvoidRepeatPolicy()
+    )
 
 
 async def _settle() -> None:
@@ -89,9 +88,9 @@ class _Harness:
     _serve: asyncio.Task[None]
     _loop: asyncio.Task[None]
 
-    def __new__(cls, program: Program) -> Self:
+    def __new__(cls, source: PlaybackSource) -> Self:
         self = super().__new__(cls)
-        self.channel = ControlChannel(program)
+        self.channel = ControlChannel(source)
         self.player = FakePlayer()
         self.health = PlaybackHealth()
         self.sleeper = FakeSleeper()
@@ -108,7 +107,9 @@ class _Harness:
 
 
 class TestAutoAdvance:
-    async def test_part_end_advances_to_different_part(self, rotating: Program) -> None:
+    async def test_part_end_advances_to_different_part(
+        self, rotating: SelectionPlayback
+    ) -> None:
         harness = _Harness(rotating)
         await harness.player.wait_for(1)
         first = harness.player.parts[0]
@@ -117,7 +118,9 @@ class TestAutoAdvance:
         assert harness.player.parts[1] != first  # auto-advanced to a different Part
         await harness.stop()
 
-    async def test_full_pool_rotates_without_repeat(self, rotating: Program) -> None:
+    async def test_full_pool_rotates_without_repeat(
+        self, rotating: SelectionPlayback
+    ) -> None:
         harness = _Harness(rotating)
         await harness.player.wait_for(1)
         harness.player.handles[0].finish(EndFileReason.EOF)
@@ -130,11 +133,8 @@ class TestAutoAdvance:
 
 
 class TestSingleTrackLoops:
-    async def test_part_end_replays_sole_part(self, policy: PlaybackPolicy) -> None:
-        prog = Program(ProgramState.initial(), policy)
-        prog.turn_on()
-        prog.first_track_ok(Part("id001", 1))  # playing_filling, pool of one
-        harness = _Harness(prog)
+    async def test_part_end_replays_sole_part(self) -> None:
+        harness = _Harness(_playback([Part("id001", 1)]))
         await harness.player.wait_for(1)
         harness.player.handles[0].finish(EndFileReason.EOF)
         await harness.player.wait_for(2)
@@ -142,36 +142,35 @@ class TestSingleTrackLoops:
         await harness.stop()
 
 
-class TestRetuneFinishesThenSwitches:
-    async def test_current_survives_then_switches_pool(
-        self, rotating: Program, pool_of: PoolFactory
-    ) -> None:
-        harness = _Harness(rotating)
+class TestFinishedTracksJoinAtTheNextPick:
+    """Playback reads the catalog when it picks; it never waits for creation."""
+
+    async def test_a_track_finished_while_playing_is_picked_next(self) -> None:
+        shelf = [Part("id001", 1)]
+        harness = _Harness(_playback(shelf))
         await harness.player.wait_for(1)
-        harness.channel.post(VibeStyleChange(pool_of(20, 21)))  # retune (no interrupt)
-        await _settle()
-        assert (
-            len(harness.player.parts) == 1
-        )  # current NOT interrupted -- still awaited
-        harness.player.handles[0].finish(EndFileReason.EOF)  # current finishes
+        shelf.append(Part("id002", 2))  # a creation finishes track 2 meanwhile
+        harness.player.handles[0].finish(EndFileReason.EOF)
         await harness.player.wait_for(2)
-        assert harness.player.parts[1].index in {20, 21}  # switched to the new pool
+        assert harness.player.parts[1].index == 2
         await harness.stop()
 
 
 class TestOffInterrupts:
-    async def test_off_stops_the_player_and_idles(self, rotating: Program) -> None:
+    async def test_off_stops_the_player_and_idles(
+        self, rotating: SelectionPlayback
+    ) -> None:
         harness = _Harness(rotating)
         await harness.player.wait_for(1)
         harness.channel.post(_turn_off(harness.channel))  # interrupts
         await _settle()
         assert harness.player.stops >= 1  # mpv unloaded (stop), not advanced
-        assert _prog(harness.channel).mode is Mode.OFF
+        assert harness.channel.source.is_off
         await harness.stop()
 
 
 class TestSkipInterrupts:
-    async def test_skip_plays_next(self, rotating: Program) -> None:
+    async def test_skip_plays_next(self, rotating: SelectionPlayback) -> None:
         harness = _Harness(rotating)
         await harness.player.wait_for(1)
         first = harness.player.parts[0]
@@ -181,92 +180,11 @@ class TestSkipInterrupts:
         await harness.stop()
 
 
-class TestGeneratingFirstThenPlays:
-    async def test_empty_pool_awaits_then_plays_first_part(
-        self, policy: PlaybackPolicy
-    ) -> None:
-        harness = _Harness(Program(ProgramState.initial(), policy))
-        harness.channel.post(TurnOn())  # empty pool -> generating_first
-        await _settle()
-        assert harness.player.parts == []  # nothing plays before the first part
-        assert _prog(harness.channel).mode is Mode.GENERATING_FIRST
-        harness.channel.post(Produced(Part("id001", 1)))  # the fill delivers #1
-        await harness.player.wait_for(1)
-        assert harness.player.parts[0] == Part("id001", 1)
-        await harness.stop()
-
-
-class TestSkipInGeneratingFirst:
-    """A skip while nothing plays is a no-op (the modeled empty-pool property)."""
-
-    async def test_skip_in_generating_first_is_noop(
-        self, policy: PlaybackPolicy
-    ) -> None:
-        harness = _Harness(Program(ProgramState.initial(), policy))
-        harness.channel.post(TurnOn())  # empty pool -> generating_first
-        await _settle()
-        assert _prog(harness.channel).mode is Mode.GENERATING_FIRST
-
-        harness.channel.post(Rotate())  # a skip here has no playing Part to advance
-        await _settle()
-        assert harness.player.parts == []  # NO load issued
-        assert _prog(harness.channel).mode is Mode.GENERATING_FIRST
-        await harness.stop()
-
-
-class TestRetuneDuringGeneratingFirst:
-    """Retuning to a full pool from generating_first wakes the loop and plays."""
-
-    async def test_retune_during_generating_first_never_hangs(
-        self, policy: PlaybackPolicy, pool_of: PoolFactory
-    ) -> None:
-        harness = _Harness(Program(ProgramState.initial(), policy))
-        harness.channel.post(TurnOn())  # generating_first, parked in _wait_for_playable
-        await _settle()
-        assert _prog(harness.channel).mode is Mode.GENERATING_FIRST
-        assert harness.player.parts == []
-
-        full = pool_of(*range(1, Format.PLAYLIST.pool_size + 1))
-        harness.channel.post(VibeStyleChange(full))  # full pool -> playing_rotating
-        await harness.player.wait_for(1)
-        assert _prog(harness.channel).mode is Mode.PLAYING_ROTATING
-        assert harness.player.parts[0] in full
-        await harness.stop()
-
-
-class TestConcurrentControlsStaySequential:
-    """O2: concurrent skip + retune + a fill completion never corrupt the loop."""
-
-    async def test_concurrent_next_vibe_and_fill(
-        self,
-        make_rotating: RotatingFactory,
-        policy: PlaybackPolicy,
-        pool_of: PoolFactory,
-    ) -> None:
-        harness = _Harness(make_rotating(policy))
-        await harness.player.wait_for(1)
-        await asyncio.gather(
-            _post(harness.channel, Rotate()),
-            _post(harness.channel, VibeStyleChange(pool_of(20, 21))),
-            _post(harness.channel, Produced(Part("id020", 20))),
-        )
-        await harness.channel.join()
-        prog = _prog(harness.channel)
-        assert {p.index for p in prog.pool} <= {20, 21}
-        assert prog.mode in {Mode.PLAYING_FILLING, Mode.PLAYING_ROTATING}
-        await harness.stop()
-
-
-async def _post(channel: ControlChannel, signal: ControlSignal) -> None:
-    await asyncio.sleep(0)
-    channel.post(signal)
-
-
 class TestPauseResume:
     """Pause holds the current load in place (no reload); resume continues it."""
 
     async def test_pause_does_not_advance_and_resume_continues(
-        self, rotating: Program
+        self, rotating: SelectionPlayback
     ) -> None:
         harness = _Harness(rotating)
         await harness.player.wait_for(1)
@@ -293,7 +211,7 @@ class TestPauseResume:
         await harness.stop()
 
     async def test_next_while_paused_plays_new_part_paused(
-        self, rotating: Program
+        self, rotating: SelectionPlayback
     ) -> None:
         harness = _Harness(rotating)
         await harness.player.wait_for(1)
@@ -312,7 +230,7 @@ class TestPausedEofGuard:
     """Z T3: an eof buffered just before a pause must not advance the cursor."""
 
     async def test_eof_under_pause_reloads_current_paused(
-        self, rotating: Program
+        self, rotating: SelectionPlayback
     ) -> None:
         harness = _Harness(rotating)
         await harness.player.wait_for(1)
@@ -334,7 +252,9 @@ class TestPausedEofGuard:
 class TestCrashRecovery:
     """A crash replays the current part after WaitReady, honouring pause (I6/I7)."""
 
-    async def test_crash_mid_playback_replays_current(self, rotating: Program) -> None:
+    async def test_crash_mid_playback_replays_current(
+        self, rotating: SelectionPlayback
+    ) -> None:
         harness = _Harness(rotating)
         await harness.player.wait_for(1)
         first = harness.player.parts[0]
@@ -350,7 +270,9 @@ class TestCrashRecovery:
         assert harness.player.paused_flags[1] is False  # not paused -> plays
         await harness.stop()
 
-    async def test_crash_while_paused_replays_paused(self, rotating: Program) -> None:
+    async def test_crash_while_paused_replays_paused(
+        self, rotating: SelectionPlayback
+    ) -> None:
         harness = _Harness(rotating)
         await harness.player.wait_for(1)
         first = harness.player.parts[0]
@@ -394,7 +316,7 @@ class TestLoadFailure:
     """A load mpv will not accept is observable and bounded, never a hot spin."""
 
     async def test_load_failure_is_observable_and_backs_off(
-        self, rotating: Program, caplog: pytest.LogCaptureFixture
+        self, rotating: SelectionPlayback, caplog: pytest.LogCaptureFixture
     ) -> None:
         channel = ControlChannel(rotating)
         player = FakePlayer()
@@ -422,7 +344,7 @@ class TestLoadFailure:
         await _stop(run, serve)
 
     async def test_rejected_loadfile_surfaces_player_unavailable(
-        self, rotating: Program
+        self, rotating: SelectionPlayback
     ) -> None:
         # A command-level loadfile rejection reaches the loop as ConnectionError
         # (raised by MpvProgramPlayer.play); the loop must surface it on the
@@ -450,7 +372,9 @@ class TestLoadFailure:
 class TestErrorReasonAdvances:
     """A bad-file ``error`` reason records a per-part fault, then advances past it."""
 
-    async def test_error_records_a_fault_and_advances(self, rotating: Program) -> None:
+    async def test_error_records_a_fault_and_advances(
+        self, rotating: SelectionPlayback
+    ) -> None:
         channel = ControlChannel(rotating)
         player = FakePlayer()
         health = PlaybackHealth()
@@ -483,7 +407,7 @@ class TestContainmentRefusalAdvances:
     """A part the player refuses before loadfile (containment) is skipped, not spun."""
 
     async def test_refused_part_records_a_fault_and_advances(
-        self, rotating: Program
+        self, rotating: SelectionPlayback
     ) -> None:
         # A hostile/corrupt manifest part path (symlink or escaping the album dir)
         # makes the player raise ValueError from its containment gate before
@@ -518,7 +442,7 @@ class TestLoopSurvivesAFailingStep:
     """The run() guard keeps playback alive when one step raises unexpectedly."""
 
     async def test_run_survives_and_plays_after_a_failing_step(
-        self, rotating: Program, caplog: pytest.LogCaptureFixture
+        self, rotating: SelectionPlayback, caplog: pytest.LogCaptureFixture
     ) -> None:
         channel = ControlChannel(rotating)
         player = FakePlayer()

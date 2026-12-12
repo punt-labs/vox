@@ -65,7 +65,14 @@ class TestGenerating:
 
     def test_with_style_interpolates(self) -> None:
         marquee = MusicMarquee(chooser=_first)
-        assert marquee.generating("techno") == "dropping a techno beat"
+        assert marquee.generating("techno") == "recording a techno album"
+
+    @pytest.mark.parametrize("phrase", GENERATING_WITH_STYLE + GENERATING_NO_STYLE)
+    def test_no_line_promises_playback(self, phrase: str) -> None:
+        # ``music on`` makes tracks and plays nothing; its line must not say
+        # a beat is coming or the decks are spinning.
+        playback_words = ("beat", "deck", "spin", "cue", "drop", "incoming")
+        assert not any(word in phrase for word in playback_words)
 
     def test_with_style_member_of_pool(self) -> None:
         marquee = MusicMarquee()

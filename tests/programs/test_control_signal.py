@@ -1,84 +1,65 @@
-"""Tests for the typed ControlSignal command objects."""
+"""Tests for the transport and lifecycle control signals against a playing source."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from pathlib import Path
 
-from punt_vox.types_programs import Format, Mode
-from punt_vox.voxd.programs import Part, PlaybackPolicy, Program, ProgramState
-from punt_vox.voxd.programs.active_context import ActiveContext
+from punt_vox.voxd.programs import Part
+from punt_vox.voxd.programs.active_context import ActiveContext, ActiveSelection
 from punt_vox.voxd.programs.control_channel import ControlChannel
-from punt_vox.voxd.programs.lifecycle_signal import TurnOff, TurnOn, VibeStyleChange
-from punt_vox.voxd.programs.playback_signal import PlayPart, Rotate, StartFromDisk
-
-from .conftest import AvoidRepeatPolicy
-
-PartFactory = Callable[[int], Part]
-PoolFactory = Callable[..., frozenset[Part]]
-RotatingFactory = Callable[[PlaybackPolicy], Program]
+from punt_vox.voxd.programs.idle_playback import IdlePlayback
+from punt_vox.voxd.programs.lifecycle_signal import TurnOff
+from punt_vox.voxd.programs.playback_signal import Rotate, StepBack, StepForward
+from punt_vox.voxd.programs.rotate_policy import RotatePolicy
+from punt_vox.voxd.programs.selection import Selection
+from punt_vox.voxd.programs.selection_playback import SelectionPlayback
 
 
-def _off(program: Program | None = None) -> TurnOff:
-    """Build a source-agnostic TurnOff (idle program used only for the replay path)."""
-    base = program or Program(ProgramState.initial(), AvoidRepeatPolicy())
-    idle = Program(ProgramState.initial(), AvoidRepeatPolicy())
-    return TurnOff(ControlChannel(base), ActiveContext(), idle)
+def _selection() -> Selection:
+    return Selection.from_albums(
+        [("album-a", tuple(Part(f"{i:03d}.mp3", i) for i in (1, 2, 3)))]
+    )
 
 
-class TestLifecycleSignals:
-    def test_turn_on(self, policy: PlaybackPolicy) -> None:
-        prog = Program(ProgramState.initial(), policy)
-        TurnOn().apply(prog)
-        assert prog.mode is Mode.GENERATING_FIRST
-
-    def test_turn_off(
-        self, make_rotating: RotatingFactory, policy: PlaybackPolicy
-    ) -> None:
-        prog = make_rotating(policy)
-        _off(prog).apply(prog)
-        assert prog.mode is Mode.OFF
-
-    def test_vibe_style_change(
-        self,
-        make_rotating: RotatingFactory,
-        policy: PlaybackPolicy,
-        pool_of: PoolFactory,
-    ) -> None:
-        prog = make_rotating(policy)
-        VibeStyleChange(pool_of(20, 21)).apply(prog)
-        assert prog.mode is Mode.PLAYING_FILLING
-        assert {p.index for p in prog.pool} == {20, 21}
+def _playing() -> SelectionPlayback:
+    return SelectionPlayback(_selection(), RotatePolicy())
 
 
-class TestPlaybackSignals:
-    def test_rotate(self, rotating: Program) -> None:
-        before = rotating.playing
-        Rotate().apply(rotating)
-        assert rotating.playing != before
+class TestTurnOff:
+    def test_retargets_the_channel_to_idle(self) -> None:
+        playback = _playing()
+        channel = ControlChannel(playback)
+        context = ActiveContext()
+        context.switch(ActiveSelection(Path("/music"), _selection(), "radio"))
+        idle = IdlePlayback()
 
-    def test_play_part(self, rotating: Program, mk: PartFactory) -> None:
-        PlayPart(mk(5)).apply(rotating)
-        assert rotating.playing == mk(5)
+        TurnOff(channel, context, idle).apply(playback)
 
-    def test_start_from_disk(
-        self, policy: PlaybackPolicy, mk: PartFactory, pool_of: PoolFactory
-    ) -> None:
-        prog = Program(ProgramState.restored(Format.PLAYLIST, pool_of(1, 2, 3)), policy)
-        StartFromDisk(mk(2)).apply(prog)
-        assert prog.mode is Mode.PLAYING_FILLING
-        assert prog.playing == mk(2)
-        assert prog.state.filling is False
+        assert (channel.source, context.current) == (idle, None)
+
+
+class TestTransport:
+    def test_rotate_moves_off_the_playing_part(self) -> None:
+        source = _playing()
+        before = source.playing
+        Rotate().apply(source)
+        assert source.playing != before
+
+    def test_step_forward_moves_to_the_next_part(self) -> None:
+        source = _playing()
+        assert StepForward().apply(source) is True
+
+    def test_step_back_at_the_first_part_stalls(self) -> None:
+        assert StepBack().apply(_playing()) is False
+
+    def test_steps_on_the_idle_source_are_no_ops(self) -> None:
+        idle = IdlePlayback()
+        assert (StepForward().apply(idle), StepBack().apply(idle)) == (False, False)
 
 
 class TestInterrupts:
-    def test_interrupting_commands(self, mk: PartFactory) -> None:
-        assert _off().interrupts is True
-        assert Rotate().interrupts is True
-        assert PlayPart(mk(1)).interrupts is True
-
-    def test_non_interrupting_commands(
-        self, mk: PartFactory, pool_of: PoolFactory
-    ) -> None:
-        assert TurnOn().interrupts is False
-        assert VibeStyleChange(pool_of(1)).interrupts is False
-        assert StartFromDisk(mk(1)).interrupts is False
+    def test_every_transport_command_interrupts(self) -> None:
+        channel = ControlChannel(IdlePlayback())
+        off = TurnOff(channel, ActiveContext(), IdlePlayback())
+        commands = (Rotate(), StepForward(), StepBack(), off)
+        assert all(command.interrupts for command in commands)

@@ -11,6 +11,7 @@ import pytest
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
 from punt_vox.voxd.chimes import ChimeResolver
+from punt_vox.voxd.daemon_settings import DaemonSettings
 from punt_vox.voxd.dedup import ChimeDedup, OnceDedup
 from punt_vox.voxd.health import DaemonHealth
 from punt_vox.voxd.playback import PlaybackQueue
@@ -61,6 +62,7 @@ def _make_router(
         default_output_dir() / "programs",
         _UnusedProducer(),
         default_output_dir() / "mpv.sock",
+        DaemonSettings,
     )
 
     handlers: dict[str, MessageHandler] = {

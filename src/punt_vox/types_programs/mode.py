@@ -1,55 +1,19 @@
-"""Program lifecycle modes and their coarse playback projection (Z ``Mode``)."""
+"""The playback state a status reports: off, or playing a program."""
 
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Final
 
-__all__ = ["Mode", "PlaybackStatus"]
-
-
-class PlaybackStatus(StrEnum):
-    """The coarse, client-facing playback state -- an observable collapse of ``Mode``.
-
-    Distinct from ``Mode``: it merges ``generating_first`` into ``generating``
-    and the two playing modes into ``playing``, so a status surface reports the
-    state a client cares about without branching on the fine-grained mode.
-    """
-
-    OFF = "off"
-    GENERATING = "generating"
-    PLAYING = "playing"
-    RETRYING = "retrying"
-    FAILED = "failed"
+__all__ = ["Mode"]
 
 
 class Mode(StrEnum):
-    """The six-state Program machine (Z free type ``Mode``).
+    """Whether the daemon is playing a program.
 
-    The first four are the original playlist modes;
-    ``RETRYING`` and ``FAILED`` are the resilience states. The
-    modes are format-general -- a finite format reads ``PLAYING_ROTATING`` as
-    "every Part generated, playing sequentially".
+    Playback only: how far creation has got is not a playback state, so no
+    member says anything about tracks being made. A paused program is still
+    ``playing``; the status carries the pause as its own flag.
     """
 
     OFF = "off"
-    GENERATING_FIRST = "generating_first"
-    PLAYING_FILLING = "playing_filling"
-    PLAYING_ROTATING = "playing_rotating"
-    RETRYING = "retrying"
-    FAILED = "failed"
-
-    @property
-    def status(self) -> PlaybackStatus:
-        """Return the coarse playback status this mode presents to a client."""
-        return _STATUS[self]
-
-
-_STATUS: Final[dict[Mode, PlaybackStatus]] = {
-    Mode.OFF: PlaybackStatus.OFF,
-    Mode.GENERATING_FIRST: PlaybackStatus.GENERATING,
-    Mode.PLAYING_FILLING: PlaybackStatus.PLAYING,
-    Mode.PLAYING_ROTATING: PlaybackStatus.PLAYING,
-    Mode.RETRYING: PlaybackStatus.RETRYING,
-    Mode.FAILED: PlaybackStatus.FAILED,
-}
+    PLAYING = "playing"

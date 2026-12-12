@@ -2790,7 +2790,7 @@ topic already matched the new name; its `StopMusic` event now calls
 **A no-argument `play` replays the last-played album.** `ProgramService` records
 the id of each single album it replays (`replay_album`) in an ephemeral,
 daemon-owned `LastPlayed` register. `SelectHandler` routes a request with no
-album id and no tags to `ProgramService.replay_last()`, which repeats that album
+album id and no tags to `ProgramService.replay_album(None)`, which repeats that album
 or raises `no album played yet; specify an album by id, name, or style/vibe` when
 none has played. The CLI and MCP surfaces detect the empty request and, on that
 reject, print the saved-album list beside the message so the caller can pick one

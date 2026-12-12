@@ -23,16 +23,18 @@ from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
 from punt_vox.voxd.programs.catalog import Catalog
 from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.voxd.programs.library import MusicLibrary
-from punt_vox.voxd.programs.manifest import ManifestDraft, PartEntry
+from punt_vox.voxd.programs.manifest import ManifestDraft
 from punt_vox.voxd.programs.part import Part, PartStatus
-from punt_vox.voxd.programs.producer import (
-    PartSpec,
+from punt_vox.voxd.programs.part_entry import PartEntry
+from punt_vox.voxd.programs.producer import PartSpec
+from punt_vox.voxd.programs.producer_errors import (
     ProducerBadInputError,
     ProducerTransientError,
+    ProducerUnavailableError,
 )
 from punt_vox.voxd.programs.service import ProgramService
 
-from .conftest import FakeSleeper, QuietProducer, seed_album
+from .conftest import FakeSleeper, QuietProducer, make_creations, seed_album
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -67,6 +69,17 @@ class _TransientProducer:
     async def produce(self, spec: PartSpec, target: Path) -> Part:
         del spec, target
         raise ProducerTransientError("429 rate limited")
+
+
+@final
+class _UnavailableProducer:
+    """A Producer that always fails provider-wide (401/402/403)."""
+
+    __slots__ = ()
+
+    async def produce(self, spec: PartSpec, target: Path) -> Part:
+        del spec, target
+        raise ProducerUnavailableError("invalid api key")
 
 
 @final
@@ -107,7 +120,7 @@ def _fx(tmp_path: Path, producer: Producer | None = None) -> _Fx:
     root = tmp_path / "programs"
     store = FilesystemProgramStore(root)
     service = ProgramService(
-        QuietProducer(), store, root, FakeSleeper(), root / "mpv.sock"
+        make_creations(QuietProducer()), store, root, FakeSleeper(), root / "mpv.sock"
     )
     library = MusicLibrary(service.catalog, store, root, producer or QuietProducer())
     return _Fx(library, service, root)
@@ -123,6 +136,13 @@ class TestMusicNew:
         assert album is not None
         assert len(album.ready_parts()) == 1
         assert (fx.root / album.locator / "001.mp3").is_file()
+
+    async def test_new_stores_its_prompt_in_the_manifest(self, tmp_path: Path) -> None:
+        fx = _fx(tmp_path)
+        album_id = await fx.library.new("warm analog pads, D minor", name=None)
+        album = fx.service.catalog.by_id(album_id)
+        assert album is not None
+        assert album.read().parts[0].prompt == "warm analog pads, D minor"
 
     async def test_new_mints_a_six_hex_id(self, tmp_path: Path) -> None:
         fx = _fx(tmp_path)
@@ -156,6 +176,14 @@ class TestMusicNew:
     ) -> None:
         fx = _fx(tmp_path, _TransientProducer())
         with pytest.raises(ValueError, match="rate limited"):
+            await fx.library.new("later", name=None)
+        assert fx.service.catalog_albums() == ()
+
+    async def test_provider_wide_refusal_is_reported_and_discarded(
+        self, tmp_path: Path
+    ) -> None:
+        fx = _fx(tmp_path, _UnavailableProducer())
+        with pytest.raises(ValueError, match="invalid api key"):
             await fx.library.new("later", name=None)
         assert fx.service.catalog_albums() == ()
 
@@ -220,8 +248,8 @@ class TestMaterialiseDiscard:
 class TestModelAlignment:
     """The audio-programs Catalog/System delta, asserted by name."""
 
-    async def test_music_new_leaves_full_pool_playing(self, tmp_path: Path) -> None:
-        """``MusicNew`` frames ``ΞProgram``: a full playing pool is unchanged."""
+    async def test_music_new_leaves_playback_unchanged(self, tmp_path: Path) -> None:
+        """``MusicNew`` adds an album and leaves what plays exactly as it was."""
         seed_album(
             tmp_path / "programs",
             *range(1, _POOL_SIZE + 1),
@@ -229,33 +257,30 @@ class TestModelAlignment:
             album_id="a3f1c9",
         )
         fx = _fx(tmp_path)
-        fx.service.turn_on(style="techno", vibe="calm", name="live", prompts=None)
+        fx.service.replay_album(AlbumId("a3f1c9"))
         await fx.service.run_once()
-        fx.service.shutdown()
         before = fx.service.status().to_dict()
-        assert fx.service.status().mode is Mode.PLAYING_ROTATING
+        assert fx.service.status().mode is Mode.PLAYING
 
         await fx.library.new("a parked track", name=None)
 
         assert fx.service.status().to_dict() == before
         assert len(fx.service.catalog_albums()) == 2  # the parked track was added
 
-    async def test_music_new_bad_prompt_does_not_fail_program(
+    async def test_music_new_bad_prompt_leaves_playback_unchanged(
         self, tmp_path: Path
     ) -> None:
-        """``MusicNewBadPrompt``: the Program's mode/lastError are untouched."""
+        """``MusicNewBadPrompt``: a refused track leaves playback untouched."""
+        seed_album(tmp_path / "programs", 1, 2, name="live", album_id="a3f1c9")
         fx = _fx(tmp_path, _BadPromptProducer())
-        fx.service.turn_on(style="techno", vibe="calm", name=None, prompts=None)
+        fx.service.replay_album(AlbumId("a3f1c9"))
         await fx.service.run_once()
-        fx.service.shutdown()
         before = fx.service.status().to_dict()
 
         with pytest.raises(ValueError, match="bad_prompt"):
             await fx.library.new("rejected", name=None)
 
-        after = fx.service.status()
-        assert after.mode is not Mode.FAILED
-        assert after.to_dict() == before
+        assert fx.service.status().to_dict() == before
 
     async def test_music_remove_refuses_playing_album(self, tmp_path: Path) -> None:
         """``MusicRemove``: an album backing the active radio is refused (D-2)."""
@@ -264,9 +289,10 @@ class TestModelAlignment:
         fx = _fx(tmp_path)
         fx.service.replay_album(AlbumId("a3f1c9"))
         await fx.service.run_once()
-        fx.service.shutdown()
 
-        with pytest.raises(ValueError, match="is playing; stop it first"):
+        with pytest.raises(
+            ValueError, match="is playing or being made; stop playback or wait"
+        ):
             fx.library.remove(
                 AlbumId("a3f1c9"), blocked=fx.service.active_backing_locators()
             )
@@ -280,7 +306,6 @@ class TestModelAlignment:
         fx = _fx(tmp_path)
         fx.service.replay_album(AlbumId("a3f1c9"))
         await fx.service.run_once()
-        fx.service.shutdown()
 
         await fx.library.new("a parked track", name=None)
         blocked = fx.service.active_backing_locators()

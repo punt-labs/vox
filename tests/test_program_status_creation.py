@@ -1,0 +1,27 @@
+"""Creation notes on a program status: the wire shape and the summary text."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+from punt_vox.types_programs.status import ProgramStatus
+from punt_vox.types_programs.wire import JsonObject
+
+
+def test_notes_round_trip_the_wire() -> None:
+    status = replace(ProgramStatus.idle(), creation=("making: mix",))
+    wire = JsonObject.coerce(status.to_dict(), "status")
+    assert ProgramStatus.from_wire(wire).creation == ("making: mix",)
+
+
+def test_summary_lists_each_note_under_the_headline() -> None:
+    status = replace(ProgramStatus.idle(), creation=("making: mix", "mix: 2 failed"))
+    assert status.summary().splitlines() == [
+        "Nothing playing.",
+        "  making: mix",
+        "  mix: 2 failed",
+    ]
+
+
+def test_a_status_without_notes_is_one_line() -> None:
+    assert ProgramStatus.idle().summary() == "Nothing playing."

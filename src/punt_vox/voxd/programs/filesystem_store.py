@@ -24,7 +24,8 @@ from punt_vox.voxd.containment import ContainmentRoot
 from punt_vox.voxd.path_status import PathStatus
 from punt_vox.voxd.programs.album_manifest_file import AlbumManifestFile
 from punt_vox.voxd.programs.catalog import Album
-from punt_vox.voxd.programs.manifest import AlbumManifest, ManifestDraft, PartEntry
+from punt_vox.voxd.programs.manifest import AlbumManifest, ManifestDraft
+from punt_vox.voxd.programs.part_entry import PartEntry
 
 if TYPE_CHECKING:
     from punt_vox.voxd.programs.part import Part
@@ -80,9 +81,21 @@ class FilesystemPartStore:
         self._directory.mkdir(parents=True, exist_ok=True)
 
     def record(self, entry: PartEntry) -> None:
-        """Append ``entry`` to the manifest and persist it durably."""
-        self._manifest = self._manifest.with_part(entry)
-        self.save_manifest()
+        """Append ``entry`` to the manifest on disk, then to this store's copy.
+
+        The manifest is read from disk first, so a second store over the same
+        album -- a later creation -- never writes over entries this one did not
+        see. The in-memory copy changes only after the save succeeds, so a
+        failed write leaves no entry that exists only in memory.
+
+        Raises:
+            AlbumNotFoundError: If the album's manifest has gone.
+            OSError: If the manifest cannot be read or written.
+        """
+        saved = AlbumManifestFile(self._directory / _MANIFEST_NAME).read_saved()
+        updated = AlbumManifest.from_json(saved).with_part(entry)
+        AtomicFile(self._directory / _MANIFEST_NAME).replace(updated.to_json())
+        self._manifest = updated
 
     def save_manifest(self) -> None:
         """Write the current manifest atomically via :class:`AtomicFile`."""

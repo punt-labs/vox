@@ -62,11 +62,12 @@ grind. Skip the update when the mood hasn't changed.
 
 ## Effect on music
 
-If background music is *playing*, changing the vibe re-pools the music to the
-new mood — but the `vibe` tool does not drive playback. Instead its reply
-carries a `music_hint`: an instruction telling you to author the new pool and
-call the `music` tool yourself. The mood *colors* the genre; the genre never
-changes.
+If background music is *playing*, a vibe change asks for an album in the new
+mood — but the `vibe` tool makes and plays nothing. Its reply carries a
+`music_hint`: an instruction telling you to author the new mood's prompts,
+make a new album with `music` `on`, and play it once it has a finished track.
+The album playing now keeps playing until then. The mood *colors* the genre;
+the genre never changes.
 
 When music is *off*, the `vibe` reply has no `music_hint` and you do nothing
 music-wise — a vibe change then only sets the speaking mood.
@@ -93,11 +94,19 @@ you set the vibe:
    `base_prompt` and 12 `variations` for `(new mood × that style)` from the
    genre's template, shading the genre without replacing it.
 3. The skill calls `music(subcommand="on", style="<that style>",
-   base_prompt="…", variations=[… 12 …])`. The daemon rotates the pool for
-   free if it already exists, or generates it if it is new.
+   base_prompt="…", variations=[… 12 …])`, with no `title` (the previous
+   album's title would resume that album). That starts a creation of the new
+   album and plays nothing; the reply names it (`album`, `album_id`). If the album already exists it is resumed, and
+   only its missing tracks are made; a reply of "no tracks to make" means
+   none are missing.
+4. Call `music(subcommand="list")` until the album the reply named
+   (`album_id`) shows a finished track, then
+   `music(subcommand="play", album_id="<that id>")`. Stop checking when its
+   row's `making` is false; report any `not made` tracks (`music on` with the
+   same prompts retries them) and what `list` shows when none finished.
 
-No `music_hint` (music off) → do nothing music-wise. No text output after
-changes — the panel confirms with the vibe shift.
+No `music_hint` (music off) → do nothing music-wise. No text output after the
+vibe change itself — the panel confirms with the vibe shift.
 
 ## Proving the chain (observability)
 
@@ -120,8 +129,8 @@ Three event shapes, and what a matching pair proves:
   `music_playing` is a tri-state: `true`/`false` from the daemon's playback
   status, or `unknown` when the status read failed (daemon down/protocol error)
   — an outage never reads as a false `false`.
-- `[vibe-trace] music on style=flamenco vibe=relaxing prompts=authored` — the
-  `music` tool re-pooled.
+- `[vibe-trace] music on style=flamenco vibe=relaxing playing=flamenco` — the
+  `music` tool started a creation; `playing` is the style still playing.
 
 - **Auto-vibe works** when a `nudge fired` is followed by a `vibe set … mode=auto`.
   A `nudge fired` with no following `vibe set` = the agent ignored the nudge.

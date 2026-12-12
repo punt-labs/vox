@@ -28,7 +28,6 @@ from punt_vox.voxd.health import DaemonHealth
 from punt_vox.voxd.music_player import MusicPlayerSubsystem
 from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.port_file import PortFile
-from punt_vox.voxd.programs.playlist_music import PlaylistMusic
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
 from punt_vox.voxd.router import WebSocketRouter
 from punt_vox.voxd.server import DaemonServer
@@ -138,10 +137,10 @@ class VoxDaemon:
         """
         service = self._programs.service
         music = MusicPlayerSubsystem(service, service.changes, self._lux_clients)
-        # Two groups because ``service.shutdown()`` has to land BETWEEN them: the
-        # producers stop, then the service drains, then the consumer that drains
-        # it stops. Collapsing both into one group would cancel the consumer
-        # before ``shutdown()`` and drop whatever draining enqueues.
+        # Two groups because ``service.shutdown()`` has to land BETWEEN them:
+        # the producers stop, then the creations are cancelled, then the consumer
+        # stops. Collapsing both into one group would cancel the consumer before
+        # ``shutdown()`` and drop whatever draining enqueues.
         producers = BackgroundTasks()
         consumer = BackgroundTasks()
         consumer.start(self._playback.consumer)
@@ -189,15 +188,15 @@ class VoxDaemon:
 
     @staticmethod
     def build_programs() -> ProgramSubsystem:
-        """Build the Programs subsystem with the production playlist producer.
+        """Build the Programs subsystem with the production producer and settings.
 
-        The producer is injected (not hard-wired in ``ProgramSubsystem``) so tests
-        drive the subsystem with a fake; the production recipe is
-        :class:`PlaylistMusic`, applied here at the daemon composition root.
+        The producer and settings are injected into ``ProgramSubsystem`` so tests
+        drive it with fakes; :meth:`ProgramSubsystem.production` is the recipe
+        the daemon uses.
         """
-        producer = PlaylistMusic.producer()
-        mpv_socket = _run_dir() / "mpv.sock"
-        return ProgramSubsystem(VoxDaemon._programs_root(), producer, mpv_socket)
+        return ProgramSubsystem.production(
+            VoxDaemon._programs_root(), _run_dir() / "mpv.sock"
+        )
 
     @staticmethod
     def _health_handler(

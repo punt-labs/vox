@@ -164,8 +164,7 @@
     "punt_vox.voxd.wire_text"
   ],
   "punt_vox.voxd.programs.active_context": [
-    "punt_vox.voxd.containment",
-    "punt_vox.voxd.programs.filler"
+    "punt_vox.voxd.containment"
   ],
   "punt_vox.voxd.programs.album_binder": [
     "punt_vox.voxd.programs.manifest"
@@ -175,13 +174,6 @@
   ],
   "punt_vox.voxd.programs.catalog": [
     "punt_vox.voxd.programs.manifest"
-  ],
-  "punt_vox.voxd.programs.control_channel": [
-    "punt_vox.voxd.programs.mode_transition_log"
-  ],
-  "punt_vox.voxd.programs.fill_recorder": [
-    "punt_vox.voxd.programs.manifest",
-    "punt_vox.voxd.wire_text"
   ],
   "punt_vox.voxd.programs.library": [
     "punt_vox.voxd.containment",
@@ -193,9 +185,6 @@
   ],
   "punt_vox.voxd.programs.loop": [
     "punt_vox.voxd.wire_text"
-  ],
-  "punt_vox.voxd.programs.playback_signal": [
-    "punt_vox.voxd.programs.selection_playback"
   ],
   "punt_vox.voxd.programs.playlist_music": [
     "punt_vox.providers.elevenlabs_music",
@@ -220,9 +209,6 @@
   ],
   "punt_vox.voxd.programs.store": [
     "punt_vox.voxd.programs.manifest"
-  ],
-  "punt_vox.voxd.programs.switch_signal": [
-    "punt_vox.voxd.programs.control_channel"
   ],
   "punt_vox.voxd.rejection_reason": [
     "punt_vox.providers.ca_bundle",

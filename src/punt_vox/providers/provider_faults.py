@@ -2,7 +2,7 @@
 
 :class:`~punt_vox.providers.transport_faults.TransportFaults` decides which one a
 given SDK failure is; this module only names them, so a caller that routes on
-the type -- the wire reply, the music filler, a call that ends on a permanent
+the type -- the wire reply, the music producer, a call that ends on a permanent
 fault -- imports the types without the classifier and its SDK imports.
 """
 

@@ -18,17 +18,22 @@ from typing import TYPE_CHECKING, Self, cast, final
 
 import pytest
 
+from punt_vox.voxd.programs import creation_notes
 from punt_vox.voxd.programs.album_id import AlbumId
+from punt_vox.voxd.programs.album_list_reader import AlbumListReader
 from punt_vox.voxd.programs.catalog import Album
 from punt_vox.voxd.programs.command_handler import ProgramCommandHandler
+from punt_vox.voxd.programs.filesystem_store import FilesystemPartStore
 from punt_vox.voxd.programs.list_handler import ListHandler
 from punt_vox.voxd.programs.on_handler import OnHandler
+from punt_vox.voxd.programs.producer_errors import ProducerBadInputError
 from punt_vox.voxd.programs.select_handler import SelectHandler
 from punt_vox.voxd.programs.status_handler import StatusHandler
 from punt_vox.voxd.programs.stop_handler import StopHandler
 from punt_vox.voxd.programs.transport_handler import TransportHandler
 
-from .conftest import make_service, seed_album
+from .conftest import QuietProducer, make_creations, make_service, seed_album
+from .creation_fakes import GatedProducer, ScriptedProducer, always_transient
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -36,6 +41,7 @@ if TYPE_CHECKING:
     from starlette.websockets import WebSocket
 
     from punt_vox.voxd.programs.manifest import AlbumManifest
+    from punt_vox.voxd.programs.part_entry import PartEntry
     from punt_vox.voxd.programs.service import ProgramService
     from punt_vox.voxd.types import MessageHandler
 
@@ -56,6 +62,17 @@ class FakeWebSocket:
         self.sent.append(payload)
 
 
+_PROMPTS: dict[str, object] = {
+    "base_prompt": "warm pads",
+    "variations": [f"variation {i}" for i in range(1, 13)],
+}
+
+
+def _refuse_some(track: int, _call: int) -> Exception | None:
+    """Refuse tracks 4 and 9, each with a reason naming it; make the rest."""
+    return ProducerBadInputError(f"track {track} refused") if track in {4, 9} else None
+
+
 def _service(tmp_path: Path) -> ProgramService:
     return make_service(tmp_path / "programs")
 
@@ -68,8 +85,105 @@ async def _reply(handler: MessageHandler, msg: dict[str, object]) -> dict[str, o
 
 
 class TestStatusHandler:
+    async def test_status_reports_failed_tracks(self, tmp_path: Path) -> None:
+        refuse = ScriptedProducer(lambda _t, _c: ProducerBadInputError("bad_prompt"))
+        creations = make_creations(refuse)
+        service = make_service(tmp_path / "programs", creations)
+        msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
+        await _reply(OnHandler(service), msg)
+        await creations.join()
+        reply = await _reply(StatusHandler(service, AlbumListReader()), {"id": "s"})
+        status = reply["status"]
+        assert isinstance(status, dict)
+        assert status["creation"] == ["mix: 12 track(s) failed (last: bad_prompt)"]
+
+    async def test_status_reports_a_creation_under_way(self, tmp_path: Path) -> None:
+        creations = make_creations(GatedProducer())
+        service = make_service(tmp_path / "programs", creations)
+        msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
+        await _reply(OnHandler(service), msg)
+        reply = await _reply(StatusHandler(service, AlbumListReader()), {"id": "s"})
+        creations.shutdown()
+        await creations.join()
+        status = reply["status"]
+        assert isinstance(status, dict)
+        assert status["creation"] == ["making: mix"]
+
+    async def test_status_reports_tracks_an_outage_left_unmade(
+        self, tmp_path: Path
+    ) -> None:
+        creations = make_creations(ScriptedProducer(always_transient(4)))
+        service = make_service(tmp_path / "programs", creations)
+        msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
+        await _reply(OnHandler(service), msg)
+        await creations.join()
+        reply = await _reply(StatusHandler(service, AlbumListReader()), {"id": "s"})
+        status = reply["status"]
+        assert isinstance(status, dict)
+        assert status["creation"] == [
+            "mix: 1 track(s) not made (429 Too Many Requests); run music on to retry"
+        ]
+
+    async def test_a_creation_note_failure_degrades_to_no_notes(
+        self,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        async def boom(_self: AlbumListReader, _service: ProgramService) -> object:
+            raise RuntimeError("scan blew up")
+
+        monkeypatch.setattr(AlbumListReader, "read", boom)
+        with caplog.at_level(logging.WARNING):
+            reply = await _reply(
+                StatusHandler(_service(tmp_path), AlbumListReader()), {"id": "1"}
+            )
+        status = reply["status"]
+        assert isinstance(status, dict)
+        assert (status["creation"], status["mode"], "scan blew up" in caplog.text) == (
+            [],
+            "off",
+            True,
+        )
+
+    async def test_status_does_not_wait_on_a_slow_catalog_scan(
+        self,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        async def slow(_self: AlbumListReader, _service: ProgramService) -> object:
+            await asyncio.sleep(60)
+            return []
+
+        monkeypatch.setattr(AlbumListReader, "read", slow)
+        monkeypatch.setattr(creation_notes, "NOTES_WAIT_SECONDS", 0.05)
+        with caplog.at_level(logging.WARNING):
+            reply = await asyncio.wait_for(
+                _reply(
+                    StatusHandler(_service(tmp_path), AlbumListReader()), {"id": "1"}
+                ),
+                timeout=5,
+            )
+        status = reply["status"]
+        assert isinstance(status, dict)
+        assert (status["creation"], "still reading the catalog" in caplog.text) == (
+            [],
+            True,
+        )
+
+    async def test_idle_status_reports_no_creation(self, tmp_path: Path) -> None:
+        reply = await _reply(
+            StatusHandler(_service(tmp_path), AlbumListReader()), {"id": "1"}
+        )
+        status = reply["status"]
+        assert isinstance(status, dict)
+        assert status["creation"] == []
+
     async def test_idle_status(self, tmp_path: Path) -> None:
-        reply = await _reply(StatusHandler(_service(tmp_path)), {"id": "1"})
+        reply = await _reply(
+            StatusHandler(_service(tmp_path), AlbumListReader()), {"id": "1"}
+        )
         assert reply["type"] == "program_status"
         assert reply["id"] == "1"
         assert isinstance(reply["status"], dict)
@@ -80,22 +194,65 @@ class TestStatusHandler:
         service = _service(tmp_path)
         await _reply(SelectHandler(service), {"id": "p", "style": "trance"})
         await service.run_once()
-        reply = await _reply(StatusHandler(service), {"id": "s"})
+        reply = await _reply(StatusHandler(service, AlbumListReader()), {"id": "s"})
         status = reply["status"]
         assert isinstance(status, dict)
         assert status["now_playing"] is not None
 
 
 class TestMutatingHandlers:
-    async def test_on_acks_and_activates(self, tmp_path: Path) -> None:
+    async def test_on_acks_and_starts_a_creation(self, tmp_path: Path) -> None:
+        creations = make_creations(QuietProducer())
+        service = make_service(tmp_path / "programs", creations)
+        msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
+        reply = await _reply(OnHandler(service), msg)
+        creating = service.active_backing_locators()
+        await creations.join()
+        assert reply["started"] == list(range(1, 13))
+        assert len(creating) == 1
+
+    async def test_on_with_nothing_to_make_says_so(self, tmp_path: Path) -> None:
+        creations = make_creations(QuietProducer())
+        service = make_service(tmp_path / "programs", creations)
+        msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
+        await _reply(OnHandler(service), msg)
+        await creations.join()
+        reply = await _reply(OnHandler(service), {**msg, "id": "2"})
+        assert (reply["applied"], reply["started"]) == (False, [])
+        assert str(reply["message"]).startswith("no tracks to make")
+
+    async def test_on_names_failed_tracks_as_the_reason(self, tmp_path: Path) -> None:
+        refuse = ScriptedProducer(lambda _t, _c: ProducerBadInputError("bad_prompt"))
+        creations = make_creations(refuse)
+        service = make_service(tmp_path / "programs", creations)
+        msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
+        await _reply(OnHandler(service), msg)
+        await creations.join()
+        reply = await _reply(OnHandler(service), {**msg, "id": "2"})
+        assert "12 failed" in str(reply["message"])
+
+    async def test_on_while_a_creation_runs_says_so(self, tmp_path: Path) -> None:
+        creations = make_creations(GatedProducer())
+        service = make_service(tmp_path / "programs", creations)
+        msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
+        await _reply(OnHandler(service), msg)
+        reply = await _reply(OnHandler(service), {**msg, "id": "2"})
+        creations.shutdown()
+        await creations.join()
+        assert "already being made" in str(reply["message"])
+
+    async def test_on_starts_no_playback(self, tmp_path: Path) -> None:
+        creations = make_creations(QuietProducer())
+        service = make_service(tmp_path / "programs", creations)
+        msg = {"id": "1", "style": "t", "vibe": "calm", **_PROMPTS}
+        await _reply(OnHandler(service), msg)
+        await creations.join()
+        assert service.status().is_idle
+
+    async def test_on_without_prompts_is_refused(self, tmp_path: Path) -> None:
         service = _service(tmp_path)
-        reply = await _reply(
-            OnHandler(service), {"id": "1", "style": "t", "vibe": "calm", "name": "mix"}
-        )
-        assert reply == {"type": "program_on", "id": "1"}
-        await service.run_once()
-        service.shutdown()
-        assert not service.status().is_idle
+        reply = await _reply(OnHandler(service), {"id": "1", "style": "t"})
+        assert (reply["type"], service.catalog_albums()) == ("error", ())
 
     async def test_off_acks(self, tmp_path: Path) -> None:
         reply = await _reply(StopHandler(_service(tmp_path)), {"id": "9"})
@@ -196,9 +353,10 @@ class TestMutatingHandlers:
         wire_type: str,
         stopped_program: bool,
     ) -> None:
+        seed_album(tmp_path / "programs", 1, 2, style="trance", vibe="calm")
         service = _service(tmp_path)
         if stopped_program:
-            service.turn_on(style="trance", vibe="calm", name=None, prompts=None)
+            service.replay_album(AlbumId("a3f1c9"))
             await service.run_once()
             service.stop()
             await service.run_once()
@@ -283,7 +441,7 @@ class TestListHandler:
             return original_read(album)
 
         monkeypatch.setattr(Album, "read", read)
-        reply = await _reply(ListHandler(service), {"id": "5"})
+        reply = await _reply(ListHandler(service, AlbumListReader()), {"id": "5"})
 
         assert reply["type"] == "program_list"
         assert len(read_threads) == 1
@@ -293,7 +451,9 @@ class TestListHandler:
         root = tmp_path / "programs"
         seed_album(root, 1, 2, style="trance", vibe="calm", album_id="a3f1c9")
         seed_album(root, 1, style="lofi", vibe="focus", album_id="7b2e04")
-        reply = await _reply(ListHandler(_service(tmp_path)), {"id": "5"})
+        reply = await _reply(
+            ListHandler(_service(tmp_path), AlbumListReader()), {"id": "5"}
+        )
         assert reply["type"] == "program_list"
         programs = reply["programs"]
         assert isinstance(programs, list)
@@ -303,8 +463,52 @@ class TestListHandler:
         assert trance["vibe"] == "calm"
         assert trance["ready"] == 2
 
+    async def test_lists_failed_tracks_and_the_last_reason(
+        self, tmp_path: Path
+    ) -> None:
+        creations = make_creations(ScriptedProducer(_refuse_some))
+        service = make_service(tmp_path / "programs", creations)
+        msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
+        await _reply(OnHandler(service), msg)
+        await creations.join()
+        reply = await _reply(ListHandler(service, AlbumListReader()), {"id": "5"})
+        programs = reply["programs"]
+        assert isinstance(programs, list)
+        (album,) = programs
+        assert (album["ready"], album["failed"], album["last_failure"]) == (
+            10,
+            2,
+            "track 9 refused",
+        )
+
+    async def test_lists_a_track_that_could_not_be_recorded(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        real = FilesystemPartStore.record
+
+        def disk_full_for_track_4(self: FilesystemPartStore, entry: PartEntry) -> None:
+            if entry.index == 4:
+                raise OSError(28, "No space left on device")
+            real(self, entry)
+
+        monkeypatch.setattr(FilesystemPartStore, "record", disk_full_for_track_4)
+        creations = make_creations(QuietProducer())
+        service = make_service(tmp_path / "programs", creations)
+        msg = {"id": "1", "style": "t", "vibe": "calm", "name": "mix", **_PROMPTS}
+        await _reply(OnHandler(service), msg)
+        await creations.join()
+        reply = await _reply(ListHandler(service, AlbumListReader()), {"id": "5"})
+        programs = reply["programs"]
+        assert isinstance(programs, list)
+        (album,) = programs
+        assert album["unrecorded"] == [
+            "track 4 was made but not recorded: [Errno 28] No space left on device"
+        ]
+
     async def test_empty_catalogue(self, tmp_path: Path) -> None:
-        reply = await _reply(ListHandler(_service(tmp_path)), {"id": "6"})
+        reply = await _reply(
+            ListHandler(_service(tmp_path), AlbumListReader()), {"id": "6"}
+        )
         assert reply["programs"] == []
 
     @pytest.mark.parametrize("read_before_remove", [False, True])
@@ -331,7 +535,9 @@ class TestListHandler:
 
         monkeypatch.setattr(Album, "read", read)
         async with asyncio.TaskGroup() as tasks:
-            listing = tasks.create_task(_reply(ListHandler(service), {"id": "7"}))
+            listing = tasks.create_task(
+                _reply(ListHandler(service, AlbumListReader()), {"id": "7"})
+            )
             try:
                 await asyncio.wait_for(read_started.wait(), timeout=5)
                 shutil.rmtree(root / locator)
@@ -348,8 +554,8 @@ class TestListHandler:
     ) -> None:
         # A list row reads Parts live from disk, so an album deleted after startup
         # raises when its row is built. The query isolates per album -- the broken
-        # one is skipped (ERROR-logged) and the healthy album is still returned,
-        # rather than the whole list tearing the socket down.
+        # one is listed with its error (ERROR-logged) and the healthy album is
+        # still returned, rather than the whole list tearing the socket down.
         root = tmp_path / "programs"
         seed_album(root, 1, 2, style="trance", vibe="calm", album_id="a3f1c9")
         gone = seed_album(root, 1, style="lofi", vibe="focus", album_id="7b2e04")
@@ -362,13 +568,14 @@ class TestListHandler:
             data["parts"][0]["index"] = 0
             manifest_path.write_text(json.dumps(data))
         with caplog.at_level(logging.ERROR):
-            reply = await _reply(ListHandler(service), {"id": "5"})
+            reply = await _reply(ListHandler(service, AlbumListReader()), {"id": "5"})
         programs = reply["programs"]
         assert isinstance(programs, list)
-        assert {p["id"] for p in programs} == {"a3f1c9"}  # the healthy album remains
+        errors = {p["id"]: p["error"] for p in programs}
+        assert (errors["a3f1c9"], errors["7b2e04"] is not None) == (None, True)
         error_type = "AlbumNotFoundError" if missing else "ValueError"
         assert any(
-            "skipping unreadable album 7b2e04" in (message := record.getMessage())
+            "unreadable album 7b2e04" in (message := record.getMessage())
             and error_type in message
             for record in caplog.records
         )

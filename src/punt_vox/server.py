@@ -362,8 +362,8 @@ class SessionConfig:
 # Module-level singleton; initialized in run_server().
 _session: SessionConfig = SessionConfig()
 
-# The genre the agent last set music to. The music tools keep it current on every
-# playback change so the vibe re-pool hint never names a stale style (the daemon
+# The genre playing now. The music tools keep it current on every playback
+# change (play, stop) so the vibe hint never names a stale style (the daemon
 # status deliberately omits subject data). Session-scoped, held apart from the
 # vibe cluster so SessionConfig stays cohesive.
 _music_pref: MusicPreference = MusicPreference()
@@ -570,9 +570,10 @@ def vibe(
             set here.
 
     Returns:
-        JSON string with the updated vibe state. When a Program is playing, the
+        JSON string with the updated vibe state. When music is playing, the
         reply also carries the music state and a ``music_hint`` directive telling
-        you to re-pool the music to the new mood (see the ``/vibe`` skill).
+        you to make an album in the new mood and play it once a track is
+        finished (see the ``/vibe`` skill).
     """
     _session.refresh_from_config()
     return VibeCommand(

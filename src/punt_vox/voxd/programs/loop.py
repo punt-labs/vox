@@ -1,19 +1,18 @@
 """The playback loop -- play the current Part, auto-advance, race controls.
 
 ``ProgramLoop`` owns the mpv player and nothing else: it waits for mpv to be
-ready, loads ``program.playing``, and when the part ends *posts a Rotate message*
-(never mutating the Program directly) so the single :class:`ControlChannel`
-writer advances the cursor, then loads the new ``program.playing``. It never
-generates. A skip / play-a-part / off interrupts the current part at once (the
-channel's ``interrupt`` event); a retune does not -- the current part finishes
-first, then the loop plays the new pool's Part (finish-current-then-switch).
+ready, loads ``source.playing``, and when the part ends *posts a Rotate message*
+(never mutating the source directly) so the single :class:`ControlChannel`
+writer advances the cursor, then loads the new ``source.playing``. It never
+makes a track and never reads creation. A skip, a step, a switch or a stop
+interrupts the current part at once (the channel's ``interrupt`` event).
 
 The blocking point is the mpv-``ready`` gate (:meth:`Player.await_ready`), the
-loop's single ``WaitReady`` step -- it replaces the deleted suspension gate. On
-the synthetic ``crashed`` reason the loop does not advance: it waits for mpv to
-come back and replays the **current** part, honouring the paused flag (I6). The
-explicit ``is_paused`` guard at the advance decision stays (Z ``T3``): an ``eof``
-mpv buffered in the instant before a pause must not advance the cursor.
+loop's single wait step. On the synthetic ``crashed`` reason the loop does not
+advance: it waits for mpv to come back and replays the **current** part,
+honouring the paused flag. The explicit ``is_paused`` guard at the advance
+decision stays: an ``eof`` mpv buffered in the instant before a pause must not
+advance the cursor.
 
 A ``loadfile`` that mpv will not accept -- a wedged connection (timeout) or a
 crash mid-send (``ConnectionError``) -- is recorded observably and followed by a
@@ -50,7 +49,7 @@ _LOAD_BACKOFF_SECONDS = 2.0
 
 @final
 class ProgramLoop:
-    """Play ``program.playing`` over mpv and advance when the part ends."""
+    """Play ``source.playing`` over mpv and advance when the part ends."""
 
     __slots__ = (
         "_channel",
@@ -108,8 +107,9 @@ class ProgramLoop:
 
         The cursor is read fresh each step, so a ``prev``/``next`` that moved it
         (while paused or between parts) plays the newly-cursored Part. When
-        nothing is playable -- off, or an empty ``generating_first`` pool -- the
-        loop stops mpv (returning it to idle) and blocks on ``channel.changed``.
+        nothing is playable -- idle, or a selection whose tracks are gone --
+        the loop stops mpv (returning it to idle) and blocks on
+        ``channel.changed``.
         """
         target = self._channel.source.playing
         if target is not None:
@@ -119,17 +119,17 @@ class ProgramLoop:
         await self._wait_for_playable()
 
     async def _wait_for_playable(self) -> None:
-        """Block until a Part becomes playable (first track, or a retune)."""
+        """Block until a Part becomes playable (a ``play`` switches to one)."""
         self._channel.changed.clear()
         if self._channel.source.playing is not None:
             return  # became available between the read and the clear
         await self._channel.changed.wait()
 
     async def _play(self, target: Part) -> None:
-        """Wait for mpv, load ``target``, settle its end, then act (F3).
+        """Wait for mpv, load ``target``, settle its end, then act.
 
-        ``WaitReady`` parks until mpv is up (startup or post-crash); the load is
-        paused per the suspension flag (Fork B / I6). A load mpv will not accept
+        The ready wait parks until mpv is up (startup or post-crash); the load
+        is paused per the suspension flag. A load mpv will not accept
         becomes an observable fault plus a bounded backoff rather than a raise
         into ``run``'s guard, which would spin on the same unplayable target.
         The post-settle decision is ``_finish``.
@@ -167,16 +167,16 @@ class ProgramLoop:
         """Act on how the part stopped: replay, hold, idle, or advance the cursor.
 
         A crash does not advance -- the next ``_step`` replays the current part
-        via ``WaitReady`` honouring pause (I6). The paused guard fires next: an
-        ``eof`` mpv buffered just before a pause must not advance (Z ``T3``); the
-        next ``_step`` reloads the current part paused. A user interrupt does not
+        once mpv is ready, honouring pause. The paused guard fires next: an
+        ``eof`` mpv buffered just before a pause must not advance; the next
+        ``_step`` reloads the current part paused. A user interrupt does not
         advance -- the next source decides. A clean or bad-file end advances -- a
-        bad file is recorded observably first (F3), never a silent skip.
+        bad file is recorded observably first, never a silent skip.
         """
         if end.crashed:
-            return  # cursor unmoved; _step replays the current part after WaitReady
+            return  # cursor unmoved; _step replays the current part once mpv is up
         if self._suspension.is_paused:
-            return  # T3: a buffered eof under pause must not advance
+            return  # a buffered eof under pause must not advance
         if end.interrupted:
             return  # skip / off / switch; _step plays the new source or idles mpv
         if end.faulted:
@@ -221,15 +221,14 @@ class ProgramLoop:
         await self._sleeper.sleep(_LOAD_BACKOFF_SECONDS)
 
     async def _advance_after(self, target: Part) -> None:
-        """After a natural part end, post the advance (or play the retune target).
+        """After a natural part end, post the advance unless the cursor moved.
 
         If ``playing`` is still the part that just ended, post a Rotate and wait
         for the single writer to apply it; the loop then plays the advanced Part.
-        If ``playing`` already changed (a retune finished mid-part), the loop
-        re-reads and plays the new pool's Part -- no advance. The advance gate is
-        source-agnostic: ``source.advances_on_end`` is the Program mode gate for a
-        generate pool and ``playing is not None`` for a replay Selection, so a
-        radio auto-advances on part-end exactly as a generate pool does.
+        If ``playing`` already changed (a step or a switch landed mid-part), the
+        loop re-reads and plays that Part -- no advance. ``advances_on_end`` is
+        false for idle and for a selection whose tracks are gone, so neither is
+        rotated.
         """
         source = self._channel.source
         if source.playing == target and source.advances_on_end:

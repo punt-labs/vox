@@ -58,8 +58,3 @@ class MusicArgs:
         different act, so the two words do not share one field.
         """
         return StartRequest.canonical_tag(self.title)
-
-    @property
-    def authored(self) -> bool:
-        """Return whether the agent supplied an authored variation pool."""
-        return bool(self.variations)
