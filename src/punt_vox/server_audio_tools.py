@@ -76,7 +76,7 @@ class SessionDefaults(Protocol):
     def vibe_tags(self) -> str | None:
         """Return the session ElevenLabs expressive tags, or None."""
 
-    def refresh_from_config(self) -> None:
+    def refresh_from_config(self) -> str | None:
         """Re-read the config files so the yielded defaults are current."""
 
 

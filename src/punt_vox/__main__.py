@@ -27,7 +27,6 @@ from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.client_sync import VoxClientSync
 from punt_vox.commands import CommandResult, Ctx
 from punt_vox.commands.call import CallCli
-from punt_vox.config import SpeakMode
 from punt_vox.hooks import hook_app
 from punt_vox.output_formatter import OutputFormatter
 from punt_vox.repo_config import RepoConfig
@@ -248,7 +247,7 @@ def vibe_cmd(  # pyright: ignore[reportUnusedFunction]
     """
     try:
         updates = VibeChange.from_cli(mood).resolve()
-        RepoConfig().write_fields(updates)
+        RepoConfig(strict=True).write_fields(updates)
     except ConfigValueError as exc:
         raise typer.BadParameter(str(exc), param_hint="mood") from exc
     if updates["vibe_mode"] == "manual":
@@ -266,46 +265,6 @@ def vibe_cmd(  # pyright: ignore[reportUnusedFunction]
 # ---------------------------------------------------------------------------
 
 build_enablement_commands(app, _formatter, _flags)
-
-
-# ---------------------------------------------------------------------------
-# speak — toggle spoken vs chime notifications (y/n)
-# ---------------------------------------------------------------------------
-
-
-@app.command("speak")
-def speak_cmd(  # pyright: ignore[reportUnusedFunction]
-    mode: Annotated[
-        str,
-        typer.Argument(
-            help=(
-                "'y' plays notifications as spoken voice; "
-                "'n' plays them as chimes only (muted voice)."
-            )
-        ),
-    ],
-) -> None:
-    """Toggle whether notifications are spoken or chimed.
-
-    Sets the per-repo ``speak`` field. When 'n', the daemon still plays a
-    chime for each notification event but does not synthesize speech --
-    useful when the room is shared or the mic budget is tight.
-
-    Example: vox speak y
-    Example: vox speak n
-
-    See also: vox notify (level within 'on'), mic:speak (MCP peer).
-
-    Raises:
-        typer.Exit: If mode is not y or n.
-    """
-    if not SpeakMode.accepts(mode):
-        typer.echo("Error: mode must be y or n.", err=True)
-        raise typer.Exit(code=1)
-
-    RepoConfig().write_field("speak", mode)
-    label = "Voice on." if mode == "y" else "Muted — chimes only."
-    _formatter.emit({"speak": mode}, label)
 
 
 # ---------------------------------------------------------------------------
@@ -383,7 +342,7 @@ _VoiceName = Annotated[
 
 def _ctx() -> Ctx:
     """Wire the collaborators the command layer needs."""
-    return Ctx(RepoConfig(), VoxClientSync())
+    return Ctx(RepoConfig(strict=True), VoxClientSync())
 
 
 def _run(coro: Coroutine[object, object, CommandResult]) -> None:
@@ -490,8 +449,7 @@ def status_cmd(  # pyright: ignore[reportUnusedFunction]
 ) -> None:
     """Show current state (daemon, voice, vibe, notify, desktop registration)."""
     _flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
-    cfg = RepoConfig().read()
-    StatusCli.emit(_formatter, cfg)
+    StatusCli.emit(_formatter, RepoConfig())
 
 
 # ---------------------------------------------------------------------------
