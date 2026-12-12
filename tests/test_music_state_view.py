@@ -10,24 +10,11 @@ from __future__ import annotations
 
 from punt_vox.music_state_view import MusicStateView
 from punt_vox.types_programs import Mode, ProgramName, ProgramStatus
-from punt_vox.voxd.programs import Advance, AdvanceResult, Part, Program, ProgramState
-
-
-class _FirstDifferentPart:
-    """Anti-repeat policy stand-in for building a playing Program in tests."""
-
-    def next_part(self, pool: tuple[Part, ...], playing: Part | None) -> AdvanceResult:
-        for part in pool:
-            if part != playing:
-                return Advance(part)
-        return Advance(pool[0])
+from punt_vox.types_programs.status_views import NowPlaying
 
 
 def _playing() -> ProgramStatus:
-    program = Program(ProgramState.initial(), _FirstDifferentPart())
-    program.turn_on()
-    program.first_track_ok(Part("id001", 1))
-    return program.to_status(ProgramName("ambient_techno"))
+    return ProgramStatus.radio(ProgramName("ambient_techno"), NowPlaying(1, 1))
 
 
 def test_an_idle_daemon_reports_music_off() -> None:

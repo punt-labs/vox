@@ -4,14 +4,16 @@ from __future__ import annotations
 
 from unittest.mock import create_autospec
 
-from punt_vox.voxd.programs.lifecycle_signal import TurnOff, TurnOn
+from punt_vox.voxd.programs.lifecycle_signal import TurnOff
 from punt_vox.voxd.programs.playback_signal import StepForward
+from punt_vox.voxd.programs.select_signal import SwitchSelection
 from punt_vox.voxd.programs.step_admission import StepAdmission
 
 
 def test_last_source_change_decides_until_consumed() -> None:
     admission = StepAdmission()
-    start, restart = TurnOn(), TurnOn()
+    start = create_autospec(SwitchSelection, instance=True)
+    restart = create_autospec(SwitchSelection, instance=True)
     stop = create_autospec(TurnOff, instance=True)
     step = StepForward()
 

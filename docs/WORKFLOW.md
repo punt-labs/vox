@@ -417,8 +417,7 @@ ExitMission ≙ [ Δ LoopState; m : MISSION |
 
 `statefulAudioClass(m)` holds when the mission changes a stateful subsystem
 with three or more modes and transitions between them, or an invariant that
-must hold across transitions — the music playlist (`off → generating-first →
-playing-filling → rotating`), the vibe/signal accumulation, the daemon
+must hold across transitions — the vibe/signal accumulation, the daemon
 playback lifecycle, a concurrent-writer discipline (the `vox.log` rotation
 lock). It does NOT hold for pure I/O helpers, provider SDK wrappers, text
 normalization, or single-function fixes with no state. When it holds, the

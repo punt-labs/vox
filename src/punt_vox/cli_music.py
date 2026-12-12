@@ -1,7 +1,8 @@
-"""The ``vox music`` CLI -- play saved albums and author the catalog.
+"""The ``vox music`` CLI -- make albums, play them, and author the catalog.
 
-Playback verbs (list, play, next, status) drive a Selection on the running
-Program; authoring verbs (new, get, remove) mutate the saved-album catalog.
+``on`` starts a creation and plays nothing; the playback verbs (play, stop,
+next, prev, pause, resume, status) drive what plays; the catalog verbs (list,
+new, get, remove) read and mutate the saved albums.
 :class:`MusicCli` is a humble object -- every read and command crosses to
 ``voxd`` via a gateway; the daemon owns the catalog, the CLI never touches it.
 """
@@ -90,7 +91,7 @@ class MusicCli:
         """Return the session mood from config, so ``on`` sends the same vibe.
 
         Reads the same ``vibe`` field the MCP tool sends from the session, so the
-        CLI ``on`` and the ``music`` tool start a Program with one mood contract.
+        CLI ``on`` and the ``music`` tool file an album under one mood contract.
         """
         return ConfigStore(find_config_dir() or DEFAULT_CONFIG_DIR).read().vibe
 
@@ -106,7 +107,7 @@ class MusicCli:
         cli = MusicCli(formatter, flags=flags)
         catalog = CatalogCli(formatter, flags=flags)
         app = typer.Typer(
-            help="Start, play, and author background music.",
+            help="Make albums of background music, and play them.",
             no_args_is_help=True,
         )
         app.command("on")(cli.on)
@@ -151,14 +152,16 @@ class MusicCli:
         verbose: _Verbose = False,
         quiet: _Quiet = False,
     ) -> None:
-        """Start background music from an authored pool piped in on stdin.
+        """Make an album from authored prompts piped in on stdin; play nothing.
 
-        Pipe the wire-form pool JSON (``{"base_prompt": ..., "variations":
-        [...]}``) on stdin: ``cat pool.json | vox music on --style trance``. With
-        no pipe (an interactive shell) or empty stdin, ``prompts`` is ``None`` and
-        the daemon falls back to its minimal literal prompt. A malformed pool is a
-        clean CLI error via the gateway guard. The vibe comes from config, so the
-        CLI and the ``music`` tool start a Program with the same mood contract.
+        Pipe the wire-form prompts JSON (``{"base_prompt": ..., "variations":
+        [...]}``, 12 variations) on stdin: ``cat pool.json | vox music on --style
+        trance``. The command starts making the album's tracks and returns at
+        once; once ``vox music list`` shows a finished track, play it with
+        ``vox music play <album_id>``. With nothing piped the daemon refuses:
+        vox writes no music prompt. A malformed pool is a clean CLI error. The
+        vibe comes from config, so the CLI and the ``music`` tool file the album
+        under the same mood.
         """
         self._flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
         prompts = self._guard.run(self._read_pool)
@@ -173,8 +176,8 @@ class MusicCli:
 
         The ``isatty`` gate is the Unix pipeline convention: a pipe supplies the
         pool; an interactive ``vox music on`` with no pipe, or empty stdin, sends
-        ``None`` so the daemon uses its minimal literal fallback. A piped payload
-        is parsed and validated by :meth:`_pool_from_wire`.
+        ``None``, which the daemon refuses with "music needs prompts". A piped
+        payload is parsed and validated by :meth:`_pool_from_wire`.
         """
         if sys.stdin.isatty():
             return None
@@ -188,11 +191,11 @@ class MusicCli:
         """Return the piped *payload* as a PromptSet, or raise on a malformed pool.
 
         A piped payload must be a *complete* pool. ``from_wire`` maps an absent
-        ``base_prompt`` to ``None`` -- the daemon fallback, correct for the
-        no-pipe path but wrong here, where stdin clearly supplied a payload. So a
-        Mapping lacking a non-empty ``base_prompt`` is a malformed pool, not a
-        fallback: raise ``ValueError`` (as ``json.loads`` and ``from_wire`` also
-        do) so the caller's ``_guard`` renders a clean CLI error. A non-object
+        ``base_prompt`` to ``None`` -- "no prompts", which the daemon refuses --
+        but here stdin clearly supplied a payload, so a Mapping lacking a
+        non-empty ``base_prompt`` is a malformed pool: raise ``ValueError`` (as
+        ``json.loads`` and ``from_wire`` also do) so the caller's ``_guard``
+        renders a clean CLI error before any request is sent. A non-object
         payload (list/string/number) is rejected by ``from_wire`` itself.
         """
         if not isinstance(payload, Mapping):
@@ -204,7 +207,7 @@ class MusicCli:
                 detail = "pool must have a non-empty base_prompt and 12 variations"
                 raise ValueError(detail)
             pool = PromptSet.from_wire(mapping)
-        # A piped payload is never the fallback: from_wire only returns None for
+        # A piped payload always carries prompts: from_wire only returns None for
         # an absent base, which the base check above already rejected.
         if pool is None:
             detail = "pool must have a non-empty base_prompt and 12 variations"

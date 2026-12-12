@@ -1,4 +1,4 @@
-"""The ``program_stop`` wire handler -- halt the active Program."""
+"""The ``program_stop`` wire handler -- stop playback and go idle."""
 
 from __future__ import annotations
 
@@ -11,11 +11,11 @@ __all__ = ["StopHandler"]
 
 @final
 class StopHandler(ProgramCommandHandler):
-    """Handle ``program_stop``: stop playback and cancel the fill."""
+    """Handle ``program_stop``: stop playback; every creation carries on."""
 
     __slots__ = ()
     _wire_type = "program_stop"
 
     def _run(self, _msg: dict[str, object], /) -> None:
-        """Halt the active Program (no fields to parse)."""
+        """Stop what plays (no fields to parse)."""
         self._service.stop()

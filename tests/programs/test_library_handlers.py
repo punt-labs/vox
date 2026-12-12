@@ -26,7 +26,8 @@ from punt_vox.voxd.programs.library_handlers import (
     MusicNewHandler,
     MusicRemoveHandler,
 )
-from punt_vox.voxd.programs.producer import PartSpec, ProducerBadInputError
+from punt_vox.voxd.programs.producer import PartSpec
+from punt_vox.voxd.programs.producer_errors import ProducerBadInputError
 
 from .conftest import QuietProducer, seed_album
 

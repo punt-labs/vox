@@ -3,9 +3,9 @@
 Both read the daemon's catalog of saved albums -- ``list`` to show it, ``play``
 to replay one and name its genre. A replay's reply depends on two daemon reads:
 the ``select`` that plays the album, and -- when the request names no style --
-the catalog lookup that names the genre now playing for the vibe re-pool hint.
+the catalog lookup that names the genre now playing for the vibe hint.
 The second read is a best-effort follow-up: its fault never fails a replay the
-daemon already applied, but the reply warns that no re-pool hint will follow.
+daemon already applied, but the reply warns that no vibe hint will follow.
 """
 
 from __future__ import annotations
@@ -31,8 +31,9 @@ __all__ = ["ReplayVerbs"]
 logger = logging.getLogger(__name__)
 
 # The reply's note when the genre lookup failed: the style register is cleared,
-# so the next vibe change carries no re-pool hint.
-_GENRE_UNKNOWN = {"warning": "genre lookup failed; re-pool hint suppressed"}
+# so the next vibe change carries no vibe hint. The wire text is the one
+# clients already match on.
+_GENRE_UNKNOWN = {"warning": "genre lookup failed; vibe hint suppressed"}
 
 
 @final

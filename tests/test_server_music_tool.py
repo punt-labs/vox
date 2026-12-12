@@ -157,7 +157,7 @@ def test_on_forwards_the_authored_pool() -> None:
     assert request.prompts.variations == tuple(_pool())
 
 
-def test_on_without_prompts_sends_none_for_the_daemon_fallback() -> None:
+def test_on_without_prompts_sends_none_for_the_daemon_to_refuse() -> None:
     program = FakeProgramGateway()
     _tool(program=program).dispatch("on", style="techno")
 
@@ -286,7 +286,7 @@ def test_play_lookup_failure_reply_carries_a_warning(
     result = json.loads(_tool(program=program).dispatch("play", album_id="a3f1c9"))
 
     assert result["applied"] is True
-    assert result["warning"] == "genre lookup failed; re-pool hint suppressed"
+    assert result["warning"] == "genre lookup failed; vibe hint suppressed"
     assert "genre lookup failed" in caplog.text
     assert "catalog down" in caplog.text
 
@@ -338,6 +338,31 @@ def test_list_routes_to_program_catalog() -> None:
     assert "a3f1c9" in result["message"]
 
 
+def test_list_reports_an_album_being_made_and_its_unmade_tracks() -> None:
+    catalog = (
+        ProgramSummary(
+            id="a3f1c9",
+            style="trance",
+            vibe="calm",
+            format="music",
+            ready=5,
+            total=5,
+            making=True,
+            unmade=2,
+            last_unmade="429 Too Many Requests",
+        ),
+    )
+    result = json.loads(
+        _tool(program=FakeProgramGateway(catalog=catalog)).dispatch("list")
+    )
+    (album,) = result["programs"]
+    assert (album["making"], album["unmade"], album["last_unmade"]) == (
+        True,
+        2,
+        "429 Too Many Requests",
+    )
+
+
 def test_status_routes_to_program_status() -> None:
     program = FakeProgramGateway()
     result = json.loads(_tool(program=program).dispatch("status"))
@@ -354,7 +379,7 @@ def test_status_reports_the_daemons_authoritative_state() -> None:
     result = json.loads(_tool(program=program).dispatch("status"))
 
     assert result["music_mode"] == "on"
-    assert result["program"]["mode"] == "playing_rotating"
+    assert result["program"]["mode"] == "playing"
     assert "ambient_techno" in result["message"]
 
 

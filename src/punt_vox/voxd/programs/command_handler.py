@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import logging
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, NotRequired, Self, TypedDict
+from typing import TYPE_CHECKING, Self
 
 from punt_vox.voxd.wire_reply import WireReply
 
@@ -33,12 +33,6 @@ if TYPE_CHECKING:
 __all__ = ["ProgramCommandHandler"]
 
 logger = logging.getLogger(__name__)
-
-
-class _ProgramReply(TypedDict):
-    type: str
-    applied: NotRequired[bool]
-    message: NotRequired[str]
 
 
 class ProgramCommandHandler(ABC):
@@ -62,17 +56,15 @@ class ProgramCommandHandler(ABC):
         :meth:`WireReply.reject_or_fault` handles other expected failures.
         """
         reply = WireReply(websocket, str(msg.get("id", "")))
-        payload: _ProgramReply = {"type": self._wire_type}
         try:
             outcome = self._run(msg)
         except (ValueError, LookupError, OSError) as exc:
             await reply.reject_or_fault(exc)
             return
-        if outcome is not None:
+        fields = {} if outcome is None else outcome.to_dict()
+        if fields.get("applied") is False:
             logger.info("%s skipped: reason=not_applied", self._wire_type)
-            payload["applied"] = outcome.applied
-            payload["message"] = outcome.message
-        await reply.send(dict(payload))
+        await reply.send({"type": self._wire_type, **fields})
 
     @abstractmethod
     # None is a bare wire acknowledgement, without a synchronous outcome.

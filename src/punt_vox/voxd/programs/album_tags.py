@@ -147,9 +147,9 @@ class AlbumTags:
         """Return the canonical stored form of a tag value (trimmed).
 
         The one place a raw tag string is normalized before it is minted or
-        queried, so the write path (``turn_on``) and the read path
+        queried, so the write path (``music on``) and the read path
         (``program_select``) agree: ``" trance "`` and ``"trance"`` name the same
-        tag. (Case folding is a separate, deferred policy -- this only trims.)
+        tag. It only trims; case is kept as given.
         """
         return value.strip()
 

@@ -45,13 +45,12 @@ from punt_vox.server import (
 )
 from punt_vox.server_music_tool import MusicSubcommand
 from punt_vox.types import VoiceNotFoundError
-from punt_vox.types_programs import ProgramName, ProgramStatus, Reason
+from punt_vox.types_programs import ProgramName, ProgramStatus
 from punt_vox.types_programs.control import CommandOutcome, ProgramSummary
+from punt_vox.types_programs.status_views import NowPlaying
 from punt_vox.vibe import VibeChange
 from punt_vox.voice_target import VoiceTarget
 from punt_vox.voices import voice_not_found_message
-from punt_vox.voxd.programs import Part, Program, ProgramState
-from punt_vox.voxd.programs.playback_policy import Advance, AdvanceResult
 
 
 def music(
@@ -101,14 +100,9 @@ def music_next() -> str:
     return srv._music_tool.dispatch("next")
 
 
-class _StatusPolicy:
-    """Anti-repeat policy stand-in for building a playing Program in tests."""
-
-    def next_part(self, pool: tuple[Part, ...], playing: Part | None) -> AdvanceResult:
-        for part in pool:
-            if part != playing:
-                return Advance(part)
-        return Advance(pool[0])
+def _playing(name: str) -> ProgramStatus:
+    """Return the status of the daemon playing track 1 of 1 of ``name``."""
+    return ProgramStatus.radio(ProgramName(name), NowPlaying(1, 1))
 
 
 _DAEMON_DOWN = "voxd unreachable (hermetic test default)"
@@ -797,7 +791,7 @@ class TestVibeTool:
 
 
 class TestVibeToolMusicHint:
-    """The vibe tool enriches its reply with a re-pool hint only while playing."""
+    """The vibe tool enriches its reply with a vibe hint only while playing."""
 
     @pytest.fixture(autouse=True)
     def _isolated(self, _patch_config: Path) -> Path:
@@ -808,9 +802,10 @@ class TestVibeToolMusicHint:
     ) -> None:
         import punt_vox.server as srv
 
-        srv._music_pref.started("flamenco")
+        srv._music_pref.selected("flamenco")
         _install_fake(
-            monkeypatch, FakeProgramGateway(status=ProgramStatus.radio(None, None))
+            monkeypatch,
+            FakeProgramGateway(status=ProgramStatus.radio(None, NowPlaying(1, 1))),
         )
 
         result = json.loads(vibe(mood="relaxing", mode="manual"))
@@ -828,8 +823,8 @@ class TestVibeToolMusicHint:
     ) -> None:
         import punt_vox.server as srv
 
-        srv._music_pref.started("techno")
-        fake = FakeProgramGateway(status=ProgramStatus.radio(None, None))
+        srv._music_pref.selected("techno")
+        fake = FakeProgramGateway(status=ProgramStatus.radio(None, NowPlaying(1, 1)))
         _install_fake(monkeypatch, fake)
 
         vibe(mood="wired", mode="manual")
@@ -1205,7 +1200,7 @@ class TestStatusTool:
         """status surfaces the current music style for a client to observe."""
         import punt_vox.server as srv
 
-        srv._music_pref.started("flamenco")
+        srv._music_pref.selected("flamenco")
         result = json.loads(status())
         assert result["style"] == "flamenco"
 
@@ -1237,12 +1232,9 @@ class TestStatusTool:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """``music_mode`` is 'on' when the authoritative Program is playing."""
-        program = Program(ProgramState.initial(), _StatusPolicy())
-        program.turn_on()
-        program.first_track_ok(Part("id001", 1))
         _install_fake(
             monkeypatch,
-            FakeProgramGateway(status=program.to_status(ProgramName("amb"))),
+            FakeProgramGateway(status=_playing("amb")),
         )
         assert json.loads(status())["music_mode"] == "on"
 
@@ -1266,10 +1258,7 @@ class TestStatusTool:
         _install_fake(monkeypatch, fake)
         assert json.loads(status())["music_mode"] == "off"
 
-        program = Program(ProgramState.initial(), _StatusPolicy())
-        program.turn_on()
-        program.first_track_ok(Part("id001", 1))
-        fake.set_status(program.to_status(ProgramName("amb")))
+        fake.set_status(_playing("amb"))
         assert json.loads(status())["music_mode"] == "on"
 
 
@@ -1419,10 +1408,26 @@ class TestMusicTool:
         request = fake.calls[0].request
         assert request is not None and request.style == "techno"
 
-    def test_on_remembers_style_and_traces(
+    def test_on_reports_the_started_tracks(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _install_fake(monkeypatch, FakeProgramGateway(started=(1, 2, 3)))
+        result = json.loads(music(mode="on", style="techno"))
+        assert result["started"] == [1, 2, 3]
+
+    def test_on_with_nothing_to_make_says_why(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        reason = "no tracks to make: mix has 10 finished and 2 failed tracks"
+        fake = FakeProgramGateway(applied=False, reason=reason, started=())
+        _install_fake(monkeypatch, fake)
+        result = json.loads(music(mode="on", style="techno"))
+        assert (result["applied"], result["message"]) == (False, f"♪ {reason}")
+
+    def test_on_traces_and_leaves_the_playing_style(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
-        """music on records the style for the vibe hint and emits a [vibe-trace]."""
+        """music on plays nothing: the vibe-hint style stays; a trace is written."""
         import punt_vox.server as srv
         from punt_vox.vibe_command import MusicPreference
 
@@ -1434,7 +1439,7 @@ class TestMusicTool:
 
         music(mode="on", style="jazz")
 
-        assert srv._music_pref.style == "jazz"
+        assert srv._music_pref.style is None
         lines = (tmp_path / "vibe-trace.log").read_text(encoding="utf-8").splitlines()
         assert any("music on" in line and "style=jazz" in line for line in lines)
 
@@ -1444,7 +1449,7 @@ class TestMusicTool:
         """A rejected start must not adopt the genre nor write a success trace."""
         import punt_vox.server as srv
 
-        srv._music_pref.started("flamenco")
+        srv._music_pref.selected("flamenco")
         _install_fake(monkeypatch, FakeProgramGateway(applied=False))
 
         music(mode="on", style="jazz")
@@ -1476,7 +1481,7 @@ class TestMusicTool:
         """A start that raises leaves the register and writes no success trace."""
         import punt_vox.server as srv
 
-        srv._music_pref.started("flamenco")
+        srv._music_pref.selected("flamenco")
         fake = MagicMock()
         fake.start.side_effect = VoxdConnectionError("not running")
         monkeypatch.setattr(srv, "_program_tools", fake)
@@ -1542,7 +1547,7 @@ class TestMusicTool:
         """music stop clears the style so a later vibe change gets no stale hint."""
         import punt_vox.server as srv
 
-        srv._music_pref.started("flamenco")
+        srv._music_pref.selected("flamenco")
         _install_fake(monkeypatch, FakeProgramGateway())
 
         music(mode="stop")
@@ -1555,7 +1560,7 @@ class TestMusicTool:
         """A rejected stop must not clear the style nor write a success trace."""
         import punt_vox.server as srv
 
-        srv._music_pref.started("flamenco")
+        srv._music_pref.selected("flamenco")
         _install_fake(monkeypatch, FakeProgramGateway(applied=False))
 
         music(mode="stop")
@@ -1627,7 +1632,7 @@ class TestMusicPlayTool:
         """A styled replay makes that style the current genre for the hint."""
         import punt_vox.server as srv
 
-        srv._music_pref.started("flamenco")
+        srv._music_pref.selected("flamenco")
         _install_fake(monkeypatch, FakeProgramGateway())
 
         music_play(style="techno")
@@ -1640,7 +1645,7 @@ class TestMusicPlayTool:
         """A by-name replay absent from the catalog clears the style (no genre)."""
         import punt_vox.server as srv
 
-        srv._music_pref.started("flamenco")
+        srv._music_pref.selected("flamenco")
         _install_fake(monkeypatch, FakeProgramGateway())
 
         music_play(name="deep cuts")
@@ -1674,7 +1679,7 @@ class TestMusicPlayTool:
         """A bare replay-last request has no single style, so the register clears."""
         import punt_vox.server as srv
 
-        srv._music_pref.started("flamenco")
+        srv._music_pref.selected("flamenco")
         catalog = (
             ProgramSummary(
                 id="a3f1c9", style="trance", vibe="calm", format="music", ready=5
@@ -1695,7 +1700,7 @@ class TestMusicPlayTool:
         """A rejected replay must not adopt the style nor write a success trace."""
         import punt_vox.server as srv
 
-        srv._music_pref.started("flamenco")
+        srv._music_pref.selected("flamenco")
         _install_fake(monkeypatch, FakeProgramGateway(applied=False))
 
         music_play(style="techno")
@@ -1786,7 +1791,7 @@ class TestMusicPlayTool:
     ) -> None:
         """A catalog fault after an applied select still reports success.
 
-        Naming the genre for the re-pool hint is a best-effort follow-up to a
+        Naming the genre for the vibe hint is a best-effort follow-up to a
         replay that has already applied; a daemon fault resolving it must not
         turn that success into a reported error. A failed lookup leaves the genre
         unknown, so the stored style is cleared (a different album may be
@@ -1794,7 +1799,7 @@ class TestMusicPlayTool:
         """
         import punt_vox.server as srv
 
-        srv._music_pref.started("flamenco")
+        srv._music_pref.selected("flamenco")
         fake = MagicMock()
         fake.select.return_value = CommandOutcome.ok("")
         fake.catalog.side_effect = VoxdConnectionError("not running")
@@ -1804,7 +1809,7 @@ class TestMusicPlayTool:
 
         assert "error" not in result
         assert result["applied"] is True
-        assert result["warning"] == "genre lookup failed; re-pool hint suppressed"
+        assert result["warning"] == "genre lookup failed; vibe hint suppressed"
         assert srv._music_pref.style is None
 
     def test_vibe_after_a_failed_genre_lookup_emits_no_hint(
@@ -1813,9 +1818,10 @@ class TestMusicPlayTool:
         """An id replay whose genre lookup failed must not re-pool the old genre."""
         import punt_vox.server as srv
 
-        srv._music_pref.started("flamenco")
+        srv._music_pref.selected("flamenco")
         fake = FakeProgramGateway(
-            status=ProgramStatus.radio(None, None), catalog_error="catalog down"
+            status=ProgramStatus.radio(None, NowPlaying(1, 1)),
+            catalog_error="catalog down",
         )
         _install_fake(monkeypatch, fake)
 
@@ -1912,22 +1918,19 @@ class TestMusicNextTool:
 class TestStatusProgramSurface:
     """The status tool serves the daemon's authoritative Program status."""
 
-    def test_status_includes_both_failure_surfaces(
+    def test_status_reports_playback_only(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Both the program-level error and per-Part failures reach the client."""
-        program = Program(ProgramState.initial(), _StatusPolicy())
-        program.turn_on()
-        program.first_track_ok(Part("id001", 1))
-        program.fill_bad_part(Part("id002", 2), Reason("bad_prompt: unsafe"))
-        status_value = program.to_status(ProgramName("ambient_techno"))
-        _install_fake(monkeypatch, FakeProgramGateway(status=status_value))
+        """The program block is playback: what plays, and nothing of creation."""
+        _install_fake(monkeypatch, FakeProgramGateway(status=_playing("ambient")))
 
         block = json.loads(status())["program"]
 
-        assert block["mode"] == "playing_filling"
-        assert block["now_playing"] is not None
-        assert block["failed_parts"][0]["index"] == 2
+        assert (block["mode"], "generation" in block, "failed_parts" in block) == (
+            "playing",
+            False,
+            False,
+        )
 
     def test_status_reads_fresh_no_server_cache(
         self, monkeypatch: pytest.MonkeyPatch
@@ -1940,10 +1943,7 @@ class TestStatusProgramSurface:
         assert first.get("name") is None
 
         # A different client turns music on; the server must not serve a shadow.
-        program = Program(ProgramState.initial(), _StatusPolicy())
-        program.turn_on()
-        program.first_track_ok(Part("id001", 1))
-        fake.set_status(program.to_status(ProgramName("ambient_techno")))
+        fake.set_status(_playing("ambient_techno"))
 
         second = json.loads(status())["program"]
         assert second["name"] == "ambient_techno"
