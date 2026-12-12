@@ -34,9 +34,16 @@ def test_a_host_link_blocker_names_the_cause_not_a_count(tmp_path: Path) -> None
     outside = tmp_path.parent / f"{tmp_path.name}-outside.md"
     outside.write_text(f"{_LINE}\n", encoding="utf-8")
     (tmp_path / "CLAUDE.md").symlink_to(outside)
-    blocker = RefreshBlocker(BlockerReason.HOST_LINK)
+    blocker = RefreshBlocker(BlockerReason.HOST_LINK, contained=False)
     row = ImportLineCheck(
         _project(tmp_path), "", " — unused", blocker, strict=True
     ).run()
     assert row.message == f"import line: CLAUDE.md: {blocker}"
     assert row.symbol == "⚠"
+
+
+def test_a_contained_blocker_still_lets_the_host_be_audited(tmp_path: Path) -> None:
+    (tmp_path / "CLAUDE.md").write_text(f"{_LINE}\n", encoding="utf-8")
+    blocker = RefreshBlocker(BlockerReason.OPTED_OUT)
+    row = ImportLineCheck(_project(tmp_path), "", "", blocker, strict=True).run()
+    assert row.message == "import line: present in CLAUDE.md"

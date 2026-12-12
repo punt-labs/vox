@@ -601,8 +601,11 @@ class TestImportLineCheck:
         assert any("CLAUDE.local.md lacks" in r.message for r in local)
         assert all(r.symbol != "✗" for r in local)
         assert all(
-            "vox disable --scope local" in r.message for r in local if r.symbol != "✓"
+            ".punt-labs/local/vox/enabled" in r.message
+            for r in local
+            if r.symbol != "✓"
         )
+        assert not any("vox disable" in r.message for r in rows)
         assert not any(r.symbol == "✗" for r in rows)
         with pytest.raises(ValueError, match="managed in project scope"):
             RepoEnablement.for_repo(tmp_path, scope="local").enable(refresh=True)
@@ -649,7 +652,8 @@ class TestImportLineCheck:
             row = self._run(tmp_path)[-1]
         finally:
             claude_dir.chmod(0o700)
-        assert row.symbol == "✗"
+        # Containment of the host could not be shown, so it is a warning.
+        assert row.symbol == "⚠"
         assert "permission denied" in row.message
         assert "--refresh" not in row.message
 
@@ -751,3 +755,62 @@ class TestImportLineCheck:
         assert guide_row.symbol == "✗"
         assert "reinstall punt-vox" in guide_row.message
         assert "--refresh" not in guide_row.message
+
+    def test_a_personal_host_linked_outside_is_never_read_by_doctor(
+        self, tmp_path: Path
+    ) -> None:
+        # Both scopes are on, so the personal preflight would stop at the shared
+        # marker; the containment check must still come first.
+        self._enable(tmp_path, "project")
+        self._enable(tmp_path, "local")
+        (tmp_path / "CLAUDE.md").write_text(f"{self._SHARED_LINE}\n", encoding="utf-8")
+        outside = tmp_path.parent / f"{tmp_path.name}-outside.md"
+        outside.write_text(f"{self._LOCAL_LINE}\n", encoding="utf-8")
+        (tmp_path / "CLAUDE.local.md").symlink_to(outside)
+        real = Path.read_text
+        touched: list[Path] = []
+
+        def spying(path: Path, *args: object, **kwargs: object) -> str:
+            if path.resolve() == outside.resolve():
+                touched.append(path)
+            return real(path, *args, **kwargs)  # type: ignore[arg-type]
+
+        with patch.object(Path, "read_text", spying):
+            rows = self._run(tmp_path)
+        assert touched == []
+        assert not any(
+            "present in" in r.message for r in rows if "(local)" in r.message
+        )
+        assert str(outside) not in " ".join(r.message for r in rows)
+
+    def test_every_row_says_reinstall_when_the_packaged_asset_is_missing(
+        self, tmp_path: Path
+    ) -> None:
+        guide = self._enable(tmp_path, "project")
+        (guide.parent / ".vendored-manifest").write_text(
+            ".vendored-manifest\nCLAUDE.md\n", encoding="utf-8"
+        )
+        stamp = self._stamp(tmp_path)
+        (tmp_path / "packaged.md").unlink()
+        rows = self._run_with(tmp_path, stamp)
+        assert all("--refresh" not in r.message for r in rows)
+        assert all(
+            "reinstall punt-vox" in r.message
+            for r in rows
+            if r.message.startswith(("deposited guide", "import line"))
+        )
+
+    def test_a_packaged_asset_that_is_not_utf8_is_a_broken_install_on_every_row(
+        self, tmp_path: Path
+    ) -> None:
+        self._enable(tmp_path, "project")
+        stamp = self._stamp(tmp_path)
+        (tmp_path / "packaged.md").write_bytes(b"\xff\xfe")
+        rows = self._run_with(tmp_path, stamp)
+        assert all("--refresh" not in r.message for r in rows)
+        guide_row = next(r for r in rows if r.message.startswith("deposited guide"))
+        assert guide_row.symbol == "✗"
+        assert "not valid utf-8" in guide_row.message
+        assert "reinstall punt-vox" in guide_row.message
+        import_row = next(r for r in rows if r.message.startswith("import line"))
+        assert "reinstall punt-vox" in import_row.message

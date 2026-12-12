@@ -34,6 +34,7 @@ _REMEDIES: Mapping[_Scope, str] = {
     "project": " — run 'vox enable --scope project --refresh' to refresh",
     "local": " — run 'vox enable --refresh' to refresh",
 }
+_REINSTALL = " — reinstall punt-vox"
 _GUIDES: Mapping[_Scope, Callable[[Path], Path]] = {
     "project": lambda root: root / ".punt-labs" / "vox" / "CLAUDE.md",
     "local": lambda root: root / ".punt-labs" / "local" / "vox" / "CLAUDE.md",
@@ -162,7 +163,15 @@ class GuideCheck:
 
 
 def _remedy(scope: _Scope, blocker: RefreshBlocker | None) -> str:
-    """Return the refresh hint for *scope*, or what stops the refresh."""
+    """Return the refresh hint for *scope*, or what stops the refresh.
+
+    A broken install comes first: a refresh deposits the packaged guide, so it
+    cannot repair anything until the package is reinstalled.
+    """
+    try:
+        _packaged()
+    except (OSError, UnicodeDecodeError):
+        return _REINSTALL
     return _REMEDIES[scope] if blocker is None else f" — {blocker}"
 
 
@@ -171,9 +180,11 @@ def _packaged() -> Callable[[Path], Freshness]:
 
     Raises:
         OSError: The packaged guide cannot be read.
+        UnicodeDecodeError: The packaged guide is not valid UTF-8, so a refresh
+            could not deposit it either.
     """
     stamp = GuideStamp.for_packaged_asset()
-    stamp.packaged_hash()
+    stamp.stamped()
     return partial(_compare, stamp)
 
 

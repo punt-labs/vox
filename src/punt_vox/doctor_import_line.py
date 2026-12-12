@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.doctor_result import CheckResult
 from punt_vox.path_kind import PathKind
-from punt_vox.refresh_blocker import BlockerReason
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -73,10 +72,9 @@ class ImportLineCheck:
         problem = self._host_problem(host)
         if problem is not None:
             return self._warn(f"{host.name} {problem}")
-        if (
-            self._blocker is not None
-            and self._blocker.reason is BlockerReason.HOST_LINK
-        ):
+        if self._blocker is not None and not self._blocker.contained:
+            # The host may lead outside the repository, so its contents are
+            # never read; only its kind was looked at, above.
             return self._warn(f"{host.name}: {self._blocker}")
         try:
             count = self._enablement.import_writer.audit()

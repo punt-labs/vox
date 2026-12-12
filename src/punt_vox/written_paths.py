@@ -2,15 +2,23 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Self, final
+from typing import TYPE_CHECKING, Protocol, Self, final
 
 from punt_vox.linked_paths import LinkFreePaths
+from punt_vox.path_kind import PathKind
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
     from pathlib import Path
 
 __all__ = ["WrittenPaths"]
+
+
+class _Marker(Protocol):
+    """A marker file that can say whether it may be written or removed."""
+
+    def refuse_unwritable(self) -> None:
+        """Raise ``ValueError`` unless the marker can be written or removed."""
 
 
 @final
@@ -70,3 +78,27 @@ class WrittenPaths:
     def refuse_links(self, *paths: Path) -> None:
         """Raise ``ValueError`` when any of *paths* lies behind a link in the repo."""
         LinkFreePaths(self._repo_root, *paths).refuse_links()
+
+    @staticmethod
+    def refuse_unlockable(*locks: Path) -> None:
+        """Raise ``ValueError`` when a lock path holds anything but a regular file.
+
+        A writer takes its lock after the deposit is applied, so a directory at
+        the lock path would stop a refresh half way: refuse it up front.
+        """
+        for lock in locks:
+            if PathKind.of(lock) not in {PathKind.ABSENT, PathKind.FILE}:
+                msg = f"lock path {lock} is not a regular file; move or remove it"
+                raise ValueError(msg)
+
+    @staticmethod
+    def refuse_unwritable(*markers: _Marker) -> None:
+        """Raise ``ValueError`` unless each of *markers* can be written or removed.
+
+        Callers name exactly the markers the call will write or remove, and
+        check them before any file changes, so a committed link or directory at
+        one of them is refused with the tree as it was, and one at a marker the
+        call leaves alone does not stop it.
+        """
+        for marker in markers:
+            marker.refuse_unwritable()

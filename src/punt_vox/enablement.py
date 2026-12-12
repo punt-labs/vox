@@ -228,6 +228,12 @@ class RepoEnablement:
         """
         self._stage = BlockerReason.OPTED_OUT
         try:
+            # First, so that nothing else reads the host before it is known to
+            # stay inside the repository, whatever else would stop a refresh.
+            self._contain()
+        except (ValueError, OSError) as exc:
+            return RefreshBlocker.raised(self._stage, exc, contained=False)
+        try:
             if self._opt_out.is_present():
                 return RefreshBlocker(BlockerReason.OPTED_OUT)
             if self._scope == "project":
@@ -238,7 +244,7 @@ class RepoEnablement:
                 deposit = self._preflight_local(refresh=True)
                 self._stage = BlockerReason.PERSONAL_TARGET
                 if self._guard is not None:
-                    self._guard.refuse_tracked(
+                    self._guard.refuse_unfixable(
                         *self._paths.personal_targets(deposit.paths)
                     )
         except (ValueError, OSError) as exc:
@@ -251,7 +257,11 @@ class RepoEnablement:
         return EnablementState.resolve(self._repo_root)
 
     def _refuse_links(
-        self, *, removing: bool = False, extra: tuple[Path, ...] = ()
+        self,
+        *,
+        removing: bool = False,
+        extra: tuple[Path, ...] = (),
+        extra_locks: tuple[Path, ...] = (),
     ) -> None:
         """Raise ``ValueError`` when a path this branch writes lies behind a link.
 
@@ -259,7 +269,9 @@ class RepoEnablement:
         created, on the paths the branch about to run writes and no others, so a
         link beside a file the branch leaves alone does not stop it. Those are
         the directory holding the scope's marker and guide, the settings file,
-        and the locks taken beside the host and the settings file, plus *extra*.
+        and the locks taken beside the host and the settings file, plus *extra*
+        and *extra_locks*. A lock path that holds anything but a regular file is
+        refused too, before the deposit is applied and the lock is taken.
         The markers and the host refuse a link at their own leaf, with a message
         of their own, and the host may be a link, which
         :class:`~punt_vox.host_link.HostLink` decides.
@@ -269,23 +281,14 @@ class RepoEnablement:
         does not stop it.
         """
         paths = [self._marker.path.parent]
+        locks = list(extra_locks)
         if not removing or self._import.path.exists():
-            paths.append(self._import.lock_path)
+            locks.append(self._import.lock_path)
         if not removing or self._settings.path.exists():
-            paths += [self._settings.path, self._settings.lock_path]
-        self._paths.refuse_links(*paths, *extra)
-
-    @staticmethod
-    def _refuse_unwritable(*markers: VoxMarker) -> None:
-        """Raise ``ValueError`` unless each of *markers* can be written or removed.
-
-        Callers name exactly the markers the call will write or remove, and
-        check them before any file changes, so a committed link or directory at
-        one of them is refused with the tree as it was, and one at a marker the
-        call leaves alone does not stop it.
-        """
-        for marker in markers:
-            marker.refuse_unwritable()
+            paths.append(self._settings.path)
+            locks.append(self._settings.lock_path)
+        self._paths.refuse_links(*paths, *locks, *extra)
+        self._paths.refuse_unlockable(*locks)
 
     def _verify_personal_targets(self, deposit: VendoredPlan) -> None:
         """Verify all personal-scope targets are gitignored and untracked (TED-8)."""
@@ -337,7 +340,7 @@ class RepoEnablement:
                 )
                 raise ValueError(msg)
             self._paths.refuse_links(self._local_disabled.path.parent)
-            self._refuse_unwritable(self._local_disabled)
+            self._paths.refuse_unwritable(self._local_disabled)
             if self._guard is not None:
                 self._guard.verify(self._local_disabled.path)
             self._local_disabled.remove()
@@ -365,7 +368,7 @@ class RepoEnablement:
         self._stage = BlockerReason.LINKED_PATH
         self._refuse_links()
         self._stage = BlockerReason.UNWRITABLE_MARKER
-        self._refuse_unwritable(self._marker, self._local_disabled)
+        self._paths.refuse_unwritable(self._marker, self._local_disabled)
         return self._plan(refresh=refresh)
 
     def _preflight_project(
@@ -373,15 +376,24 @@ class RepoEnablement:
     ) -> VendoredPlan:
         """Return the shared deposit, once every check that can refuse it has run."""
         self._stage = BlockerReason.UNWRITABLE_MARKER
-        self._refuse_unwritable(self._marker, *clearing)
+        self._paths.refuse_unwritable(self._marker, *clearing)
         self._stage = BlockerReason.LINKED_PATH
         self._refuse_links(
-            extra=(self._repo_root / ".gitignore", self._gitignore.lock_path)
+            extra=(self._repo_root / ".gitignore",),
+            extra_locks=(self._gitignore.lock_path,),
         )
         deposit = self._plan(refresh=refresh)
         self._stage = BlockerReason.UNWRITABLE_MARKER
         self._gitignore.refuse_unwritable()
         return deposit
+
+    def _contain(self) -> None:
+        """Raise unless the host and every file enable writes stay in the repository."""
+        # Naming git's exclude file asks git, so it is a personal-target step.
+        self._stage = BlockerReason.PERSONAL_TARGET
+        written = self._paths.written_files()
+        self._stage = BlockerReason.HOST_LINK
+        self._import.ensure_contained(self._paths.deposits(), "enable", files=written)
 
     def _plan(self, *, refresh: bool) -> VendoredPlan:
         """Return the deposit, once every check that can refuse enable has run.
@@ -390,11 +402,7 @@ class RepoEnablement:
         settings file are all checked here, before any file changes, so a
         refusal leaves the repository exactly as it was.
         """
-        # Naming git's exclude file asks git, so it is a personal-target step.
-        self._stage = BlockerReason.PERSONAL_TARGET
-        written = self._paths.written_files()
-        self._stage = BlockerReason.HOST_LINK
-        self._import.ensure_contained(self._paths.deposits(), "enable", files=written)
+        self._contain()
         self._stage = BlockerReason.GUIDE_PATH
         deposit = self._vendored.plan(refresh=refresh)
         self._stage = BlockerReason.HOST_UNREADABLE
@@ -420,11 +428,11 @@ class RepoEnablement:
             writing = (
                 (self._local_disabled,) if self._shared_marker.is_present() else ()
             )
-            self._refuse_unwritable(self._marker, *writing)
+            self._paths.refuse_unwritable(self._marker, *writing)
             self._disable_local()
         else:
             opting_out = (self._opt_out,) if opt_out else ()
-            self._refuse_unwritable(self._marker, *opting_out)
+            self._paths.refuse_unwritable(self._marker, *opting_out)
             self._disable_project(opt_out=opt_out)
         return EnablementState.resolve(self._repo_root)
 

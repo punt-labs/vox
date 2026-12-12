@@ -14,7 +14,10 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.seed_notices import SeedNotices
 from punt_vox.tool_owned_file import ToolOwnedFile
-from punt_vox.vendored_collision import VendoredCollisionError
+from punt_vox.vendored_collision import (
+    VendoredCollisionError,
+    VendoredInventoryError,
+)
 from punt_vox.vendored_inventory import VendoredInventory
 
 if TYPE_CHECKING:
@@ -188,7 +191,7 @@ class VendoredSubtree:
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError as exc:
             msg = f"{path} is not valid UTF-8; move it aside and run enable again"
-            raise ValueError(msg) from exc
+            raise VendoredInventoryError(msg) from exc
         return VendoredInventory.parse(text, str(path))
 
     def _refuse_collision(

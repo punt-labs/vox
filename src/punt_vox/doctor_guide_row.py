@@ -60,7 +60,8 @@ class DepositedGuide:
         """Bind the guide *path*, its row *name*, *remedy*, *source*, and *strict*.
 
         *source* opens the packaged guide and returns how to compare a deposit
-        with it; it raises ``OSError`` where the packaged guide cannot be read.
+        with it; it raises ``OSError`` or ``UnicodeDecodeError`` where the
+        packaged guide cannot be read or decoded.
         """
         self = super().__new__(cls)
         self._path = path
@@ -74,7 +75,7 @@ class DepositedGuide:
         """Return the row for the guide at the path, whatever stands there."""
         try:
             compare = self._source()
-        except OSError as exc:
+        except (OSError, UnicodeDecodeError) as exc:
             # ``str(exc)`` carries the asset's install path; doctor rows report
             # verdicts, never host locations, so only ``strerror`` is kept. A
             # refresh cannot recreate a guide from an asset that is not there.
