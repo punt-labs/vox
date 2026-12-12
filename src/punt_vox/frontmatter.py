@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.frontmatter_edit import FieldCheck, FrontmatterEdit
+    from punt_vox.settings_problems import SettingsProblems
 
 logger = logging.getLogger(__name__)
 
@@ -52,9 +53,17 @@ class Frontmatter:
         """
         FrontmatterBlock.validate_value(value)
 
-    def read_fields(self, *, strict: bool = False) -> dict[str, str]:
-        """Read all fields; strict reads wait for writes and raise on errors."""
-        block = self._read_strictly() if strict else self._file.readable_block()
+    def read_fields(
+        self,
+        *,
+        strict: bool = False,
+        problems: SettingsProblems | None = None,  # None: nobody asked what failed.
+    ) -> dict[str, str]:
+        """Read all fields; strict reads wait for writes and raise on errors.
+
+        A lenient read reports what it passed over to *problems*.
+        """
+        block = self._read_strictly() if strict else self._file.readable_block(problems)
         return {} if block is None else block.fields()
 
     def closed_fields(self) -> dict[str, str] | None:

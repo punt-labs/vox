@@ -321,8 +321,15 @@ class SessionConfig:
             _speak_explicit=store.read_field("speak") is not None,
         )
 
-    def refresh_from_config(self) -> None:
+    def refresh_from_config(self, *, strict: bool = False) -> str | None:
         """Re-read config files and update self with current values.
+
+        A settings file that exists but cannot be read counts as empty, so a
+        hook-driven refresh never dies on it.  With *strict* a ``vox.md`` or
+        this tree's ``vox.local.md`` that cannot be read raises instead
+        (``ConfigUnreadableError``, or ``ConfigEncodingError`` for a file that
+        is not UTF-8), so a tool never acts on defaults it mistook for
+        settings.  The main checkout's ``vox.local.md`` stays lenient.
 
         Config-sourced fields (notify, speak, vibe_mode, vibe, vibe_tags)
         always take the config value -- the config file is the source of
@@ -332,9 +339,15 @@ class SessionConfig:
         provider owns its voice the same way.
         With no configured provider, preserve in-tool overrides unless
         config supplies a value.
+
+        Returns the file and cause of a settings file a lenient refresh read as
+        empty, from the same read the values came from; ``None`` when every file
+        read (a strict refresh raises instead).
         """
-        store = ConfigStore(_find_config_dir())
-        cfg = store.read()
+        # Resolve once: the value and its explicitness must come from one dir.
+        config_dir = _find_config_dir()
+        store = ConfigStore(config_dir)
+        cfg, unreadable = ConfigStore.read_reporting(config_dir, strict=strict)
 
         self._vibe = cfg.vibe
         self._vibe_tags = cfg.vibe_tags
@@ -352,6 +365,7 @@ class SessionConfig:
             self._provider, self._model = cfg.provider, cfg.model
         elif cfg.model is not None:
             self._model = cfg.model
+        return unreadable
 
 
 # Module-level singleton; initialized in run_server().
@@ -569,7 +583,6 @@ def vibe(
         you to make an album in the new mood and play it once a track is
         finished (see the ``/vibe`` skill).
     """
-    _session.refresh_from_config()
     return VibeCommand(
         _session, _program_tools, _writable_config_dir, _music_pref
     ).apply(mood, tags, mode)
@@ -646,7 +659,7 @@ def status() -> str:
         daemon-authoritative ``provider_status`` for the state-declared
         provider.
     """
-    _session.refresh_from_config()
+    unreadable = _session.refresh_from_config()
     payload: dict[str, object] = {
         "provider": _session.provider,
         "model": _session.model,
@@ -666,6 +679,8 @@ def status() -> str:
         view = MusicStateView.of(_program_tools.status())
     except _DAEMON_ERRORS as exc:
         view = MusicStateView.unavailable(str(exc))
+    if unreadable is not None:
+        payload["settings_unreadable"] = unreadable
     return json.dumps(EnablementTool.status_fields() | payload | view.to_dict())
 
 
