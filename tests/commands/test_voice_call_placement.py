@@ -11,7 +11,11 @@ from unittest.mock import MagicMock, patch
 import pytest
 import typer
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdRefusedError
+from punt_vox.client_errors import (
+    VoxdConnectionError,
+    VoxdProtocolError,
+    VoxdRefusedError,
+)
 from punt_vox.commands.voice_call_detach import DetachSignalError, StopSignals
 from punt_vox.commands.voice_call_follow import CallFollower
 from punt_vox.commands.voice_call_placement import CallPlacement
@@ -26,10 +30,18 @@ _ID = "abc123"
 _TERM = 128 + signal.SIGTERM
 
 
-def _status(state: str, call_id: str = _ID) -> CallStatusView:
-    return CallStatusView(
-        {"state": state, "call_id": call_id, "transcript": [], "tool_calls": []}
-    )
+def _status(
+    state: str, call_id: str = _ID, handoff: str | None = None
+) -> CallStatusView:
+    wire: dict[str, object] = {
+        "state": state,
+        "call_id": call_id,
+        "transcript": [],
+        "tool_calls": [],
+    }
+    if handoff is not None:
+        wire["handoff"] = {"status": handoff}
+    return CallStatusView(wire)
 
 
 class _Control:
@@ -130,10 +142,10 @@ def test_a_signal_during_the_probe_after_a_lost_connection_is_not_fatal(
     assert "the call may still be live" in capsys.readouterr().err
 
 
-def test_a_connection_lost_while_placing_is_unavailable_not_probed(
+def test_a_refused_connection_while_placing_is_unavailable_not_probed(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    control = _Control(VoxdConnectionError("no voxd"))
+    control = _Control(VoxdRefusedError("no voxd"))
     with pytest.raises(typer.Exit) as raised:
         _place(control)
     assert raised.value.exit_code == 1
@@ -173,3 +185,48 @@ def test_a_probe_that_finds_another_running_call_never_advises_stopping_it(
     err = capsys.readouterr().err
     assert f"call {_ID} is not the current call" in err
     assert "vox call stop" not in err
+
+
+@pytest.mark.parametrize(
+    "lost", [VoxdConnectionError("dropped"), VoxdProtocolError("unreadable")]
+)
+def test_a_lost_start_reply_probes_and_reports_the_live_call(
+    capsys: pytest.CaptureFixture[str], lost: Exception
+) -> None:
+    """voxd may have registered the call before the reply was lost."""
+    control = _Control(lost, _status("live"))
+    with pytest.raises(typer.Exit) as raised:
+        _place(control)
+    assert raised.value.exit_code == 3
+    assert control.sent == ["start_scoped", "status"]
+    err = capsys.readouterr().err
+    assert f"call {_ID} is still live" in err
+    assert "Call unavailable" not in err
+
+
+def test_a_lost_start_reply_the_probe_cannot_answer_says_it_cannot_tell(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    control = _Control(
+        VoxdConnectionError("dropped"), VoxdRefusedError("voxd went away")
+    )
+    with pytest.raises(typer.Exit):
+        _place(control)
+    err = capsys.readouterr().err
+    assert "cannot tell what became of call" in err
+    assert "Call unavailable" not in err
+
+
+def test_a_status_lost_after_the_end_still_waits_for_the_handoff_to_seal(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    control = _Control(
+        _status("live"),
+        VoxdConnectionError("restarted"),
+        _status("ended", handoff="collecting"),
+        _status("ended", handoff="complete"),
+    )
+    _place(control)
+    out = capsys.readouterr().out
+    assert "unsealed" not in out
+    assert control.sent == ["start_scoped", "status", "status", "status"]

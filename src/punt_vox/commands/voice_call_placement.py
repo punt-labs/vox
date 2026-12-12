@@ -7,7 +7,13 @@ from typing import TYPE_CHECKING, Self, final
 
 import typer
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.client_errors import (
+    VoxdConnectionError,
+    VoxdHandshakeRejectedError,
+    VoxdProtocolError,
+    VoxdRefusedError,
+    VoxdRejectionError,
+)
 from punt_vox.commands.voice_call_brief_guard import BriefGuard
 from punt_vox.commands.voice_call_context import ContextNotice
 from punt_vox.commands.voice_call_detach import (
@@ -18,6 +24,7 @@ from punt_vox.commands.voice_call_detach import (
 )
 from punt_vox.commands.voice_call_follow import CallFollower
 from punt_vox.commands.voice_call_probe import CallProbe
+from punt_vox.commands.voice_call_seal import SealWait
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -28,6 +35,10 @@ if TYPE_CHECKING:
 __all__ = ["CallPlacement"]
 
 type _Placed = tuple[CallStatusView, CallStatusView | None]
+
+# These prove voxd never took the call; any other failure of the start request
+# is a lost reply to a call voxd may be running.
+_NOT_TAKEN = (VoxdRefusedError, VoxdHandshakeRejectedError, VoxdRejectionError)
 
 
 @final
@@ -82,9 +93,7 @@ class CallPlacement:
         self, fields: dict[str, object], guard: BriefGuard, notice: str
     ) -> _Placed:
         """Return the accepted start and the call's end; None when not followed."""
-        started = await self._control.request(
-            "start_scoped", **fields, call_id=self._detach.call_id
-        )
+        started = await self._started(fields)
         self._detach.placed(started)
         if started.failed or guard.is_unbriefed(started):
             return started, None
@@ -93,8 +102,28 @@ class CallPlacement:
             typer.echo(notices)
         return started, await self._followed(started)
 
+    async def _started(self, fields: dict[str, object]) -> CallStatusView:
+        """Return voxd's answer to the start request.
+
+        A refused connection or a typed rejection means voxd never took the
+        call. Any other failure leaves a lost reply: voxd may have registered
+        the call first, so ask once where it stands.
+        """
+        try:
+            return await self._control.request(
+                "start_scoped", **fields, call_id=self._detach.call_id
+            )
+        except _NOT_TAKEN:
+            raise
+        except (VoxdConnectionError, VoxdProtocolError):
+            return await self._probe("start reply lost", STATUS_LOST_CODE)
+
     async def _followed(self, started: CallStatusView) -> CallStatusView:
-        """Follow the call to its end; when its status is lost, ask voxd once."""
+        """Follow the call to its end; when its status is lost, ask voxd once.
+
+        The end a probe finds gets the same bounded wait for its handoff to
+        seal as an end the follow itself saw.
+        """
         try:
             return await self._follower.follow(started, self._detach)
         except (VoxdConnectionError, VoxdProtocolError):
@@ -102,7 +131,10 @@ class CallPlacement:
             ended = self._detach.last_end
             if ended is None:
                 ended = await self._probe("status lost", STATUS_LOST_CODE)
-            return ended
+            try:
+                return await SealWait.after_end().ended(self._control, ended)
+            except (VoxdConnectionError, VoxdProtocolError):
+                return ended  # The call ended; its report shows the handoff as read.
 
     async def _left(self, error: DetachSignalError) -> _Placed:
         """Handle the first stop signal: probe a call still being placed.

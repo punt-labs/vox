@@ -49,6 +49,9 @@ class CallProbe:
         )
         if status.call_id != detach.call_id:
             raise detach.absent(cause, code, other_running=status.running)
+        # Kept before anything can interrupt: a signal handled before this
+        # result is delivered must see the end this read found.
+        detach.saw(status)
         if status.running:
             raise detach.leave(cause, code)
         return status

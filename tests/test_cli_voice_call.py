@@ -19,6 +19,7 @@ from punt_vox.client_errors import (
     VoxdConnectionError,
     VoxdProtocolError,
     VoxdRefusedError,
+    VoxdRejectionError,
 )
 from punt_vox.commands.call import CallCli
 from punt_vox.commands.voice_call_detach import CallDetach, DetachSignalError
@@ -217,7 +218,7 @@ def test_a_failed_call_exits_one_with_its_error() -> None:
 
 @pytest.mark.parametrize(
     "failure",
-    [VoxdProtocolError("a call is already active"), VoxdConnectionError("down")],
+    [VoxdRejectionError("a call is already active"), VoxdRefusedError("down")],
 )
 def test_a_refusing_or_absent_voxd_exits_one(failure: Exception) -> None:
     with patch.object(DaemonControl, "request", side_effect=failure):
@@ -352,7 +353,7 @@ def test_stop_does_not_retry_when_the_call_was_replaced() -> None:
 
 def test_start_refuses_an_old_daemon_without_dialing_a_legacy_call() -> None:
     request = AsyncMock(
-        side_effect=VoxdProtocolError("unknown message type: call_start_scoped")
+        side_effect=VoxdRejectionError("unknown message type: call_start_scoped")
     )
     with patch.object(DaemonControl, "request", request):
         result = runner.invoke(CallCli.build_app(), [])
@@ -718,7 +719,7 @@ def test_a_call_that_failed_to_connect_reports_its_trace() -> None:
 
 
 def test_a_start_refused_beside_a_live_call_reports_no_other_call() -> None:
-    request = AsyncMock(side_effect=[VoxdProtocolError("already running"), _ENDED])
+    request = AsyncMock(side_effect=[VoxdRejectionError("already running"), _ENDED])
     with patch.object(DaemonControl, "request", request):
         result = runner.invoke(CallCli.build_app(), [])
     assert result.exit_code == 1
@@ -727,7 +728,7 @@ def test_a_start_refused_beside_a_live_call_reports_no_other_call() -> None:
 
 def test_echo_refusal_does_not_read_a_previous_failed_call() -> None:
     request = AsyncMock(
-        side_effect=VoxdProtocolError("Live calls require echo protection")
+        side_effect=VoxdRejectionError("Live calls require echo protection")
     )
     with patch.object(DaemonControl, "request", request):
         result = runner.invoke(CallCli.build_app(), [])

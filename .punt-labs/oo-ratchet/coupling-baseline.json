@@ -595,11 +595,11 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/commands/voice_call_placement.py": {
-    "efferent_coupling": 6.0,
+    "efferent_coupling": 7.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.156,
-    "avg_lcom": 0.156
+    "max_lcom": 0.145,
+    "avg_lcom": 0.145
   },
   "src/punt_vox/commands/voice_call_probe.py": {
     "efferent_coupling": 1.0,

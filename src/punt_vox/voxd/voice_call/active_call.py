@@ -75,7 +75,9 @@ class ActiveCall:
         """Wait for the connection, or for the task to end before connecting.
 
         A task that ends first has already recorded why; only a task still
-        running at the deadline is marked as never having connected.
+        running at the deadline, and still open to a connect-timeout cancel,
+        is marked as never having connected. One already being ended for
+        another reason (the time limit) keeps that reason and is not failed.
         """
         connected = asyncio.ensure_future(self._call.connected())
         try:
@@ -86,7 +88,7 @@ class ActiveCall:
             )
         finally:
             connected.cancel()
-        if not connected.done() and self._ending.running:
+        if not connected.done() and not self._ending.declines("connect-timeout"):
             self._call.mark_failed("the ElevenLabs conversation did not connect")
             await self.cancel(reason="connect-timeout")
 

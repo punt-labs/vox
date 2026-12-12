@@ -103,9 +103,9 @@ async def test_a_final_call_is_not_interrupted_in_its_cleanup(
 
 @pytest.mark.parametrize(
     ("reason", "forgets_end_call"),
-    [("max-duration", True), ("stop", False), ("daemon-shutdown", False)],
+    [("max-duration", True), ("stop", False), ("daemon-shutdown", True)],
 )
-async def test_only_the_limit_takes_the_end_from_the_agent(
+async def test_only_an_unasked_end_takes_the_end_from_the_agent(
     reason: EndReason, *, forgets_end_call: bool
 ) -> None:
     call = _Call("live")

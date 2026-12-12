@@ -66,6 +66,14 @@ async def test_an_ended_call_is_returned_for_its_report() -> None:
     assert await _where(ended) is ended
 
 
+async def test_the_status_it_reads_is_kept_on_the_detach() -> None:
+    """A signal handled before the probe's result is delivered sees the end."""
+    ended = _status("ended")
+    detach = CallDetach(_MINE)
+    await CallProbe(cast("CallControl", _Control(ended))).where(detach, "x", 143)
+    assert detach.last_end is ended
+
+
 async def test_a_running_call_is_said_to_be_live(
     capsys: pytest.CaptureFixture[str],
 ) -> None:

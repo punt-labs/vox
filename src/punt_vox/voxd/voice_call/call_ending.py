@@ -74,16 +74,17 @@ class CallEnding:
         is the exception to the final-state rule: the call is marked failed
         for never connecting just before it is cancelled.
         """
-        if self._declines(reason):
+        if self.declines(reason):
             return
         self._reason = reason
-        if reason == "max-duration":
-            # The limit, not the agent, ended a call the agent only said it
-            # would end: crediting the agent would seal the handoff complete.
+        if reason in _SPARES_WINDING_DOWN:
+            # The limit or the daemon, not the agent, ended a call the agent
+            # only said it would end: crediting the agent would seal the
+            # handoff complete.
             self._call.cut_short()
         self._task.cancel()
 
-    def _declines(self, reason: EndReason) -> bool:
+    def declines(self, reason: EndReason) -> bool:
         """Return whether a cancel for *reason* no longer counts."""
         return self._task.done() or self._reason is not None or self._spares(reason)
 
