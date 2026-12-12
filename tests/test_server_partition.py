@@ -20,6 +20,7 @@ sVoice is represented by speak="y".
 from __future__ import annotations
 
 import json
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -30,13 +31,12 @@ from punt_vox.server import SessionConfig, notify, speak
 def _fresh_session(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignore[reportUnusedFunction]
     """Reset server session config before every test.
 
-    Stubs _find_config_dir to return None so refresh_from_config
-    is a no-op -- partition tests control state via _set_state only.
+    Stubs refresh_from_config to a no-op; tests set state via _set_state only.
     """
     import punt_vox.server as srv
 
     monkeypatch.setattr(srv, "_session", SessionConfig())
-    monkeypatch.setattr(srv, "_find_config_dir", lambda: None)
+    monkeypatch.setattr(SessionConfig, "refresh_from_config", MagicMock())
 
 
 def _set_state(

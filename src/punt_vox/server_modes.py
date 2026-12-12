@@ -39,7 +39,7 @@ class ModeTools:
     def __new__(
         cls,
         session_provider: Callable[[], SessionConfig],
-        config_dir_finder: Callable[[], Path | None],
+        config_dir_finder: Callable[[], Path],
     ) -> Self:
         """Create the mode tools over call-time session and directory providers."""
         self = super().__new__(cls)

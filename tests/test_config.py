@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -125,18 +126,17 @@ class TestReadConfig:
     def test_repo_name_none_when_config_dir_none(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
-        """repo_name is None for the shallow default (relative) config dir.
+        """repo_name is None when no repo config exists and the global dir is used.
 
-        The autouse ``hermetic_config`` fixture points ``DEFAULT_CONFIG_DIR`` at
-        a deep tmp dir, so pin the *production* default (the relative
-        ``.punt-labs/vox``) here and ``chdir`` somewhere with no real config to
-        keep the read hermetic while still exercising the None path.
+        The autouse ``hermetic_config`` fixture redirects the config walk to a
+        deep tmp dir, so restore "no config found" here; ``ConfigStore(None)``
+        then falls back to ``~/.punt-labs/vox`` (``HOME`` is hermetic), which
+        sits directly under ``$HOME`` and so carries no repo name.
         """
-        import punt_vox.config as config_mod
-
         monkeypatch.chdir(tmp_path)
-        relative_default = Path(".punt-labs") / "vox"
-        monkeypatch.setattr(config_mod, "DEFAULT_CONFIG_DIR", relative_default)
+        monkeypatch.setattr(
+            "punt_vox.dirs.find_config_dir", MagicMock(return_value=None)
+        )
         cfg = ConfigStore(None).read()
         assert cfg.repo_name is None
 
@@ -595,3 +595,70 @@ class TestConfigStoreWrite:
         store.write_field("vibe_tags", second)
         assert store.read_field("vibe") == first
         assert store.read_field("vibe_tags") == second
+
+
+class TestInheritedDurableConfig:
+    """A dir with no ``vox.md`` of its own reads durable fields from the global one."""
+
+    @pytest.fixture
+    def global_dir(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        home = tmp_path / "home"
+        (home / ".punt-labs" / "vox").mkdir(parents=True)
+        (home / ".punt-labs" / "vox" / "vox.md").write_text(
+            "---\nprovider: polly\nvoice: joanna\n---\n"
+        )
+        monkeypatch.setenv("HOME", str(home))
+        return home / ".punt-labs" / "vox"
+
+    def test_a_repo_with_only_local_state_still_sees_the_global_provider(
+        self, tmp_path: Path, global_dir: Path
+    ) -> None:
+        repo_dir = tmp_path / "repo" / ".punt-labs" / "vox"
+        repo_dir.mkdir(parents=True)
+        (repo_dir / "vox.local.md").write_text('---\nnotify: "y"\n---\n')
+
+        cfg = ConfigStore(repo_dir).read()
+
+        assert (cfg.provider, cfg.voice, cfg.notify) == ("polly", "joanna", "y")
+
+    def test_the_global_local_file_is_not_a_layer_under_a_repo(
+        self, tmp_path: Path, global_dir: Path
+    ) -> None:
+        """Only the global ``vox.md`` is inherited; its ``vox.local.md`` is not."""
+        (global_dir / "vox.local.md").write_text("---\nvoice: matthew\n---\n")
+        repo_dir = tmp_path / "repo" / ".punt-labs" / "vox"
+        repo_dir.mkdir(parents=True)
+        (repo_dir / "vox.local.md").write_text('---\nnotify: "y"\n---\n')
+
+        cfg = ConfigStore(repo_dir).read()
+
+        assert (cfg.provider, cfg.voice) == ("polly", "joanna")
+
+    def test_the_repos_own_vox_md_replaces_the_global_one(
+        self, tmp_path: Path, global_dir: Path
+    ) -> None:
+        repo_dir = tmp_path / "repo" / ".punt-labs" / "vox"
+        repo_dir.mkdir(parents=True)
+        (repo_dir / "vox.md").write_text("---\nprovider: openai\n---\n")
+
+        cfg = ConfigStore(repo_dir).read()
+
+        assert (cfg.provider, cfg.voice) == ("openai", None)
+
+
+class TestExplicitDirDoesNotReadTheUserGlobalFile:
+    """A directory that is not a repo's config reads exactly what it holds."""
+
+    def test_a_bare_dir_with_no_vox_md_ignores_a_provider_in_the_global_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        home = tmp_path / "home"
+        (home / ".punt-labs" / "vox").mkdir(parents=True)
+        (home / ".punt-labs" / "vox" / "vox.md").write_text(
+            "---\nprovider: polly\n---\n"
+        )
+        monkeypatch.setenv("HOME", str(home))
+        bare = tmp_path / "explicit"
+        bare.mkdir()
+
+        assert ConfigStore(bare).read().provider is None

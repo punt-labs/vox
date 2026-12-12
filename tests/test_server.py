@@ -152,15 +152,18 @@ def _unreachable_client() -> _UnreachableClient:
 def _patch_config(  # pyright: ignore[reportUnusedFunction]
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> Path:
-    """Return a writable config directory and patch config module default.
+    """Return a writable config directory that ``ConfigStore()`` resolves to.
 
     Returns tmp_path as the config directory. Callers write
     ``vox.md`` or ``vox.local.md`` inside tmp_path.
     """
-    import punt_vox.config as cfg
-
-    monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(
+        "punt_vox.dirs.find_config_dir", MagicMock(return_value=tmp_path)
+    )
     return tmp_path
+
+
+_REAL_REFRESH = SessionConfig.refresh_from_config
 
 
 @pytest.fixture(autouse=True)
@@ -175,16 +178,18 @@ def _fresh_session(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignore[
     was written for. Tests that mean to exercise the unset-provider
     branch reset ``_session._provider`` explicitly.
 
-    Also stubs ``_find_config_dir`` to return None so
-    ``refresh_from_config`` is a no-op by default; tests that need refresh
-    behavior override via the ``_refresh_config`` fixture.
+    Also makes ``refresh_from_config`` a no-op by default, so a test's session
+    values are not overwritten by config defaults; tests that need refresh
+    behavior use the ``_refresh_config`` fixture, which restores the real one.
     """
     import punt_vox.server as srv
     from punt_vox.vibe_command import MusicPreference
 
     monkeypatch.setattr(srv, "_session", SessionConfig(_provider="elevenlabs"))
     monkeypatch.setattr(srv, "_music_pref", MusicPreference())
-    monkeypatch.setattr(srv, "_find_config_dir", lambda: None)
+    monkeypatch.setattr(
+        SessionConfig, "refresh_from_config", MagicMock(return_value=None)
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -2088,6 +2093,7 @@ def _refresh_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:  #
 
     monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
     monkeypatch.setattr(srv, "_find_config_dir", lambda: tmp_path)
+    monkeypatch.setattr(SessionConfig, "refresh_from_config", _REAL_REFRESH)
     return tmp_path
 
 
@@ -2164,6 +2170,43 @@ class TestRefreshFromConfig:
 
         assert srv._session.voice == "matilda"
 
+    @pytest.mark.parametrize(
+        ("old_provider", "old_voice", "new_provider"),
+        [("polly", "joanna", "openai"), ("elevenlabs", "alice", "polly")],
+    )
+    def test_a_provider_change_clears_the_cached_voice_and_model(
+        self,
+        _refresh_config: Path,
+        old_provider: str,
+        old_voice: str,
+        new_provider: str,
+    ) -> None:
+        import punt_vox.server as srv
+
+        srv._session._provider = old_provider
+        srv._session._voice = old_voice
+        srv._session._model = "old-model"
+        (_refresh_config / "vox.md").write_text(f"---\nprovider: {new_provider}\n---\n")
+
+        srv._session.refresh_from_config()
+
+        assert srv._session._provider == new_provider
+        assert not srv._session._voice
+        assert not srv._session._model
+
+    def test_the_same_provider_keeps_the_cached_voice(
+        self, _refresh_config: Path
+    ) -> None:
+        import punt_vox.server as srv
+
+        srv._session._provider = "polly"
+        srv._session._voice = "joanna"
+        (_refresh_config / "vox.md").write_text("---\nprovider: polly\n---\n")
+
+        srv._session.refresh_from_config()
+
+        assert srv._session._voice == "joanna"
+
     def test_voice_overwritten_when_config_has_value(
         self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -2205,17 +2248,6 @@ class TestRefreshFromConfig:
         srv._session.refresh_from_config()
 
         assert srv._session.model == "eleven_v3"
-
-    def test_no_config_dir_is_noop(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """When _find_config_dir returns None, refresh is a no-op."""
-        import punt_vox.server as srv
-
-        monkeypatch.setattr(srv, "_find_config_dir", lambda: None)
-        srv._session._vibe = "should-survive"
-
-        srv._session.refresh_from_config()
-
-        assert srv._session._vibe == "should-survive"
 
     def test_provider_switch_clears_the_previous_model(
         self, _refresh_config: Path

@@ -78,6 +78,15 @@ class MusicPlayer:
         self._latest_notice = PlaybackNotice.silent()
         return self
 
+    def close(self) -> None:
+        """Release the track-count cache's worker thread at daemon shutdown.
+
+        The pending notice goes with it: nothing repaints after shutdown, so a
+        warning held back for the next render would never be shown.
+        """
+        self._cache.close()
+        self._latest_notice = PlaybackNotice.silent()
+
     def notify_changed(self) -> None:
         """Re-project the scene from fresh status + catalog and submit it (silent).
 

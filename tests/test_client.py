@@ -829,7 +829,7 @@ class TestVoxClientPlayFetch:
 
     @pytest.mark.asyncio
     async def test_fetch_part_reassembles_stream(self) -> None:
-        """fetch_part addresses an album id + part and reassembles the same way."""
+        """_fetch_part addresses an album id + part and reassembles the same way."""
         blob = b"music-bytes"
         mock_ws = _make_mock_ws()
         frames = [json.dumps(f) for f in _fetch_frames(blob, chunk=4)]
@@ -837,7 +837,7 @@ class TestVoxClientPlayFetch:
         client = VoxClient(port=8421, token="tok")
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
-        assert await client.fetch_part("7f3a91", "001.mp3") == blob
+        assert await client._fetch_part("7f3a91", "001.mp3") == blob
         sent = json.loads(mock_ws.send.call_args.args[0])
         assert sent["album"] == "7f3a91"
         assert sent["part"] == "001.mp3"

@@ -22,7 +22,7 @@ from punt_vox.cli_music_catalog import CatalogCli
 from punt_vox.client_gateway import ClientProgramGateway
 from punt_vox.client_sync import VoxClientSync
 from punt_vox.config import ConfigStore
-from punt_vox.dirs import DEFAULT_CONFIG_DIR, find_config_dir
+from punt_vox.dirs import resolve_config_dir
 from punt_vox.music_catalog_view import SavedAlbums
 from punt_vox.music_state_view import MusicStateView
 from punt_vox.output_formatter import OutputFormatter
@@ -92,7 +92,7 @@ class MusicCli:
         Reads the same ``vibe`` field the MCP tool sends from the session, so the
         CLI ``on`` and the ``music`` tool start a Program with one mood contract.
         """
-        return ConfigStore(find_config_dir() or DEFAULT_CONFIG_DIR).read().vibe
+        return ConfigStore(resolve_config_dir()).read().vibe
 
     @staticmethod
     def build_app(formatter: OutputFormatter, flags: OutputFlags) -> typer.Typer:

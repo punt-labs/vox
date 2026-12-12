@@ -176,7 +176,7 @@ class VibeCommand:
         cls,
         session: VibeSession,
         gateway: ProgramGateway,
-        config_dir_finder: Callable[[], Path | None],
+        config_dir_finder: Callable[[], Path],
         pref: MusicPreference,
     ) -> Self:
         """Create a vibe command; the config directory is resolved at write time."""

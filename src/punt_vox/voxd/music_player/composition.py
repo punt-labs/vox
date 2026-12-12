@@ -110,6 +110,7 @@ class MusicPlayerSubsystem:
                     legs.create_task(self._publisher.run())
                     legs.create_task(self._subscription.run())
             except asyncio.CancelledError:
+                self._player.close()  # the daemon is stopping; free its worker thread
                 raise
             except Exception:
                 logger.exception(

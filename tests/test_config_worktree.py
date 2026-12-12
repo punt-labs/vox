@@ -822,3 +822,20 @@ def test_a_fifo_swapped_in_before_a_config_write_fails_instead_of_blocking(
 
     assert _within(10, write)
     assert outcome
+
+
+def test_a_worktree_with_only_the_global_config_still_follows_the_main_checkout(
+    trees: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A read that falls back to the global dir still finds the main checkout."""
+    main, work = trees
+    shutil.rmtree(_config_dir(work))
+    _write(main, "vox.local.md", _fields(notify="n"))
+    home = tmp_path / "home2"
+    (home / ".punt-labs" / "vox").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.chdir(work)
+
+    store = ConfigStore(ConfigStore.global_dir())
+
+    assert store.read_field("notify") == "n"
