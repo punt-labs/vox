@@ -12,6 +12,8 @@ from punt_vox.git_checkout import GitCheckout, GitLayoutError
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from punt_vox.settings_problems import SettingsProblems
+
 logger = logging.getLogger(__name__)
 
 _LOCAL_FILENAME = "vox.local.md"
@@ -42,13 +44,16 @@ class MainCheckoutConfig:
         self._local = None if path is None else Frontmatter(path)
         return self
 
-    def personal(self) -> dict[str, str]:
+    def personal(
+        self,
+        problems: SettingsProblems | None = None,  # None: nobody asked what failed.
+    ) -> dict[str, str]:
         """Return the main checkout's personal fields, values made valid.
 
         Never raises, for any caller: a file in a different checkout must not
         freeze a panel or stop a hook.  An unreadable, undecodable or unclosed
         file logs one WARNING naming it and reads as empty, so the next layer
-        applies.
+        applies; *problems*, when given, is told of it too.
         """
         local = self._local
         if local is None:
@@ -56,6 +61,8 @@ class MainCheckoutConfig:
         try:
             fields = local.read_snapshot()
         except (OSError, UnicodeDecodeError) as exc:
+            if problems is not None:
+                problems.note(exc)
             ConfigValues.warn_once(
                 local.path,
                 "unreadable",

@@ -15,6 +15,7 @@ import pytest
 from test_workers import TrivialProfile
 
 from punt_vox.config import ConfigStore
+from punt_vox.config_unreadable_error import ConfigUnreadableError
 from punt_vox.repo_spellings import RepoSpellings
 from punt_vox.voxd.workers.command import WorkerCommand
 from punt_vox.voxd.workers.policy import WorkerRepoPolicy
@@ -319,16 +320,16 @@ def test_an_unreadable_allowlist_file_raises_instead_of_reading_as_empty(
     path.chmod(0)
     policy = WorkerRepoPolicy(config)
     try:
-        with pytest.raises(PermissionError):
+        with pytest.raises(ConfigUnreadableError):
             policy.repos()
-        with pytest.raises(PermissionError):
+        with pytest.raises(ConfigUnreadableError):
             policy.disallow(RepoSpellings(str(tmp_path)))
         with (
             patch(
                 "punt_vox.voxd.workers.policy.subprocess.run",
                 return_value=_git_toplevel(tmp_path.resolve()),
             ),
-            pytest.raises(PermissionError),
+            pytest.raises(ConfigUnreadableError),
         ):
             policy.allow(str(tmp_path))
     finally:

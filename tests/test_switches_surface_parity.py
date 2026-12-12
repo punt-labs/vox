@@ -65,7 +65,7 @@ class _FakeSession:
         self.model = model
         return self
 
-    def refresh_from_config(self) -> None:
+    def refresh_from_config(self, *, strict: bool = False) -> None:
         """Do nothing: the parity fixtures pin the session rather than read config."""
 
 

@@ -64,7 +64,7 @@ class _FakeSession:
         self.refreshes = 0
         return self
 
-    def refresh_from_config(self) -> None:
+    def refresh_from_config(self, *, strict: bool = False) -> None:
         self.refreshes += 1
 
 
@@ -885,3 +885,54 @@ def test_a_switch_whose_write_fails_still_reports_the_notice_and_keeps_the_sessi
         "eleven_v3",
         "matilda",
     )
+
+
+_BAD_VOX_MD = {
+    "non-utf8": b"---\nvoice: caf\xe9\n---\n",
+    "unclosed fence": b"---\nvoice: matilda\n",
+    "directory": None,
+}
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        "model",
+        "model v3",
+        "provider",
+        "provider openai",
+        "voice",
+        "voice matilda",
+    ],
+)
+@pytest.mark.parametrize("shape", list(_BAD_VOX_MD))
+def test_a_switch_tool_refuses_an_unreadable_vox_md_by_name(
+    call: str, shape: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Listing or setting, an unreadable vox.md is an error naming it."""
+    from punt_vox.server import SessionConfig as RealSession
+
+    monkeypatch.setattr("punt_vox.server._find_config_dir", lambda: tmp_path)
+    tracked = tmp_path / "vox.md"
+    content = _BAD_VOX_MD[shape]
+    if content is None:
+        tracked.mkdir()
+    else:
+        tracked.write_bytes(content)
+    client = _client_factory(MagicMock())
+    model = ModelTool(RealSession, lambda: tmp_path, client)
+    provider = ProviderTool(RealSession, lambda: tmp_path, client)
+    voice = VoiceTool(RealSession, lambda: tmp_path, client)
+    replies = {
+        "model": lambda: model.dispatch(),
+        "model v3": lambda: model.dispatch("v3"),
+        "provider": lambda: provider.dispatch(),
+        "provider openai": lambda: provider.dispatch("openai"),
+        "voice": lambda: voice.dispatch(),
+        "voice matilda": lambda: voice.dispatch("matilda"),
+    }
+
+    reply = json.loads(replies[call]())
+
+    assert str(tracked) in reply["error"]
+    assert not (tmp_path / "vox.local.md").exists()
