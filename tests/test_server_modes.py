@@ -125,3 +125,22 @@ def test_an_undecodable_vox_md_is_an_error_naming_the_file(
 
     assert reply["error"].startswith(f"{tmp_path / 'vox.md'} is not valid UTF-8")
     assert not (tmp_path / "vox.local.md").exists()
+
+
+@pytest.mark.parametrize("tool", ["notify", "speak"])
+@pytest.mark.parametrize("shape", ["unclosed fence", "directory"])
+def test_an_unreadable_vox_md_is_an_error_naming_the_file(
+    tool: str, shape: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("punt_vox.server._find_config_dir", lambda: tmp_path)
+    tracked = tmp_path / "vox.md"
+    if shape == "directory":
+        tracked.mkdir()
+    else:
+        tracked.write_text("---\nvoice: matilda\n", encoding="utf-8")
+    tools = _tools(SessionConfig(), tmp_path)
+
+    reply = json.loads(tools.notify("c") if tool == "notify" else tools.speak("y"))
+
+    assert str(tracked) in reply["error"]
+    assert not (tmp_path / "vox.local.md").exists()

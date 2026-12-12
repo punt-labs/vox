@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 @final
 class CliFailures:
-    """Map parser, config encoding and refused-write errors to CLI output."""
+    """Map parser, unreadable-config and refused-write errors to CLI output."""
 
     @staticmethod
     @contextmanager
@@ -32,16 +32,19 @@ class CliFailures:
                 raise
             formatter.error(exc.format_message(), "")
             raise typer.Exit(exc.exit_code) from exc
-        except (ConfigEncodingError, TrackedSpellingError) as exc:
+        except (ConfigEncodingError, TrackedSpellingError, OSError) as exc:
             message = CliFailures._refusal(exc)
             formatter.error(message, f"Error: {message}")
             raise typer.Exit(code=1) from exc
 
     @staticmethod
-    def _refusal(exc: ConfigEncodingError | TrackedSpellingError) -> str:
-        """Name why a settings edit was refused, before it touched a file."""
+    def _refusal(exc: ConfigEncodingError | TrackedSpellingError | OSError) -> str:
+        """Name why a settings file was refused, before it touched a file."""
         # A decode error's own text quotes the offending bytes; name the file.
         if isinstance(exc, ConfigEncodingError):
             return f"{exc.path} is not valid UTF-8"
+        # An unreadable file or one with no closing fence: the file, then why.
+        if isinstance(exc, OSError):
+            return f"{exc.filename}: {exc.strerror}" if exc.filename else str(exc)
         # The refusal already names the spelling git tracks.
         return str(exc)

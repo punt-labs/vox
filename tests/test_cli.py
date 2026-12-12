@@ -1335,28 +1335,6 @@ class TestVibeCommand:
         assert result.stderr == f"Error: {local} is not valid UTF-8\n"
         assert local.read_bytes() == b"\xff"
 
-    @pytest.mark.parametrize(
-        "argv", [["notify", "continuous"], ["speak", "y"], ["model"]]
-    )
-    def test_undecodable_vox_md_is_refused_by_name(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, argv: list[str]
-    ) -> None:
-        """A vox.md that is not UTF-8 is an error, never the default settings."""
-        monkeypatch.setattr("punt_vox.dirs.resolve_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr("punt_vox.dirs.writable_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr(
-            "punt_vox.cli_enablement.writable_config_dir", resolver_at(tmp_path)
-        )
-        tracked = tmp_path / "vox.md"
-        tracked.write_bytes(b"---\nvoice: caf\xe9\n---\n")
-
-        result = CliRunner().invoke(app, argv)
-
-        assert result.exit_code == 1
-        assert f"Error: {tracked} is not valid UTF-8" in result.stderr
-        assert not (tmp_path / "vox.local.md").exists()
-
     def test_vibe_sets_mood(self, tmp_path: Path, monkeypatch: MagicMock) -> None:
         import punt_vox.config as cfg
 
@@ -1441,6 +1419,78 @@ def test_config_edit_invalid_utf8_json(
     assert config.read_bytes() == b"\xff\n"
     assert result.exit_code == 1
     assert json.loads(result.stdout) == {"error": f"{config} is not valid UTF-8"}
+
+
+class TestUnreadableSettingsFile:
+    """A vox.md the commands cannot read is one line naming it, never defaults."""
+
+    _ARGV = (
+        ["notify", "continuous"],
+        ["speak", "y"],
+        ["model"],
+        ["provider"],
+        ["voice"],
+    )
+
+    @staticmethod
+    def _config_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        for name in ("resolve_config_dir", "find_config_dir", "writable_config_dir"):
+            monkeypatch.setattr(f"punt_vox.dirs.{name}", resolver_at(tmp_path))
+        monkeypatch.setattr(
+            "punt_vox.cli_enablement.writable_config_dir", resolver_at(tmp_path)
+        )
+        return tmp_path / "vox.md"
+
+    @pytest.mark.parametrize("argv", _ARGV, ids=" ".join)
+    def test_non_utf8_file_is_refused_by_name(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, argv: list[str]
+    ) -> None:
+        tracked = self._config_in(tmp_path, monkeypatch)
+        tracked.write_bytes(b"---\nvoice: caf\xe9\n---\n")
+
+        result = CliRunner().invoke(app, argv)
+
+        assert result.exit_code == 1
+        assert f"Error: {tracked} is not valid UTF-8" in result.stderr
+        assert not (tmp_path / "vox.local.md").exists()
+
+    @pytest.mark.parametrize("argv", _ARGV, ids=" ".join)
+    def test_unclosed_fence_is_refused_by_name(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, argv: list[str]
+    ) -> None:
+        tracked = self._config_in(tmp_path, monkeypatch)
+        tracked.write_text("---\nvoice: matilda\n", encoding="utf-8")
+
+        result = CliRunner().invoke(app, argv)
+
+        assert result.exit_code == 1
+        assert f"Error: {tracked}: no closing ---" in result.stderr
+        assert "Traceback" not in result.stderr
+        assert not (tmp_path / "vox.local.md").exists()
+
+    @pytest.mark.parametrize("argv", _ARGV, ids=" ".join)
+    def test_directory_in_place_of_file_is_refused_by_name(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, argv: list[str]
+    ) -> None:
+        tracked = self._config_in(tmp_path, monkeypatch)
+        tracked.mkdir()
+
+        result = CliRunner().invoke(app, argv)
+
+        assert result.exit_code == 1
+        assert f"Error: {tracked}: not a regular file" in result.stderr
+        assert not (tmp_path / "vox.local.md").exists()
+
+    def test_json_mode_carries_the_same_refusal(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        tracked = self._config_in(tmp_path, monkeypatch)
+        tracked.write_text("---\nvoice: matilda\n", encoding="utf-8")
+
+        result = CliRunner().invoke(app, ["--json", "model"])
+
+        assert result.exit_code == 1
+        assert json.loads(result.output) == {"error": f"{tracked}: no closing ---"}
 
 
 class TestNotifyCommand:
