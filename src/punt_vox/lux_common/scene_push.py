@@ -29,11 +29,11 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, final
 
-from punt_lux import OpError
-from punt_lux.operations import UpdateRequest
+from punt_lux.wire.operations import OpError, UpdateRequest
 
 if TYPE_CHECKING:
-    from punt_lux import LuxClient, RenderRequest
+    from punt_lux.client import LuxClient
+    from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.lux_common.scene_patch import ScenePatchSet
 

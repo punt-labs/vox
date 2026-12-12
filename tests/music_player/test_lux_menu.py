@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import logging
-from typing import cast, final
+from typing import TYPE_CHECKING, cast, final
 
 import pytest
-from punt_lux import HubUnavailableError, LuxClient, OpError
-from punt_lux.operations import Ok
+from punt_lux.client.rest_transport import HubUnavailableError
+from punt_lux.wire.operations import Ok, OpError
 
 from punt_vox.lux_common import HubOutageLog, MenuEntry
 from punt_vox.panel.panel_scene import PanelScene
 from punt_vox.voxd.music_player.lux_menu import LuxMenuRegistrar
+
+if TYPE_CHECKING:
+    from punt_lux.client import LuxClient
 
 
 @final

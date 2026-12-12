@@ -38,7 +38,7 @@ from typing import TYPE_CHECKING, Final, Self, cast, final
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
 
-    from punt_lux import RenderRequest
+    from punt_lux.wire.operations import RenderRequest
 
     # Mypy rejects overriding object.__hash__ with None.
     _UNHASHABLE = object.__hash__

@@ -12,13 +12,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast, final
 
 import pytest
-from punt_lux import HubUnavailableError, OpError
-from punt_lux.operations import Ok
+from punt_lux.client.rest_transport import HubUnavailableError
+from punt_lux.wire.operations import Ok, OpError
 
 from punt_vox.lux_common import MenuEntry
 
 if TYPE_CHECKING:
-    from punt_lux import LuxClient
+    from punt_lux.client import LuxClient
 
 _ENTRY = MenuEntry("music", "Music", "vox.music")
 

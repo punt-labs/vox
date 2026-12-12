@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
-    from punt_lux import RenderRequest
+    from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.types_programs.status import ProgramStatus
     from punt_vox.voxd.programs.catalog import Album

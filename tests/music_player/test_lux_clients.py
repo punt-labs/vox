@@ -7,18 +7,22 @@ retries and the publisher/menu swallow).
 
 from __future__ import annotations
 
-import importlib
 import logging
 from typing import TYPE_CHECKING
 
 import pytest
-from punt_lux import ClientIdentity, HubUnavailableError, LuxClient
+from punt_lux.client import LuxClient
+from punt_lux.client.rest_transport import HubUnavailableError
+from punt_lux.kernel.connection_identity import ConnectionSeed
+from punt_lux.kernel.local_host import LocalHost
 
 from punt_vox.voxd.music_player.hub_ports import LuxClientFactory
 from punt_vox.voxd.music_player.lux_clients import VoxLuxClients
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+    from punt_lux.wire.model.client_identity import ClientIdentity
 
 
 def _no_port(_self: object) -> None:
@@ -36,10 +40,14 @@ def _port_9090(_self: object) -> int:
 
 
 def _identity_on(host: str, monkeypatch: pytest.MonkeyPatch) -> ClientIdentity:
-    """Return the identity ``VoxLuxClients`` declares on a machine named ``host``."""
-    local_host = importlib.import_module("punt_lux.kernel.local_host").LocalHost
+    """Return the identity ``VoxLuxClients`` declares on a machine named ``host``.
+
+    The machine name is read once per process and cached, so the cache is cleared
+    on both sides of the read; the facade's constructor is replaced by a recorder
+    because a real one would dial luxd.
+    """
     monkeypatch.setattr("socket.gethostname", lambda: host)
-    local_host.name.cache_clear()
+    LocalHost.name.cache_clear()
     declared: list[ClientIdentity] = []
 
     def capture(identity: ClientIdentity) -> object:
@@ -50,25 +58,37 @@ def _identity_on(host: str, monkeypatch: pytest.MonkeyPatch) -> ClientIdentity:
     try:
         VoxLuxClients().client()
     finally:
-        local_host.name.cache_clear()
+        LocalHost.name.cache_clear()
     return declared[0]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="PL-2136: punt-lux 0.33.1 declares no host, so two machines collide",
-)
 def test_voxd_on_two_machines_gets_two_connection_ids(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # A voxd on another machine reaching this hub through an ssh tunnel arrives
     # from loopback; only its declared host keeps its scene and menu apart.
-    seed = importlib.import_module("punt_lux.kernel.connection_identity")
     here = _identity_on("studio", monkeypatch)
     there = _identity_on("build-box", monkeypatch)
-    here_id = seed.ConnectionSeed(here.model_dump()).connection_id
-    there_id = seed.ConnectionSeed(there.model_dump()).connection_id
+    here_id = ConnectionSeed(here.model_dump()).connection_id
+    there_id = ConnectionSeed(there.model_dump()).connection_id
     assert here_id != there_id
+
+
+def test_voxd_declares_its_machine_name_as_its_lux_host(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    identity = _identity_on("studio", monkeypatch)
+    assert identity.host == "studio"
+
+
+def test_voxd_connection_id_is_the_one_its_declared_host_seeds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The hub derives the id from the declaration it reads; the declared host must
+    # be one of the fields that seed it, not a label beside it.
+    identity = _identity_on("studio", monkeypatch)
+    declaration = {"kind": "app", "name": "voxd", "host": "studio"}
+    assert identity.connection_id == ConnectionSeed(declaration).connection_id
 
 
 def test_vox_lux_clients_is_a_client_factory() -> None:
@@ -76,13 +96,13 @@ def test_vox_lux_clients_is_a_client_factory() -> None:
 
 
 def test_client_raises_when_luxd_is_down(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("punt_lux.hub_paths.HubPaths.read_port", _no_port)
+    monkeypatch.setattr("punt_lux.kernel.hub_paths.HubPaths.read_port", _no_port)
     with pytest.raises(HubUnavailableError):
         VoxLuxClients().client()
 
 
 def test_hub_raises_when_luxd_is_down(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("punt_lux.hub_paths.HubPaths.read_port", _no_port)
+    monkeypatch.setattr("punt_lux.kernel.hub_paths.HubPaths.read_port", _no_port)
 
     async def on_event(topic: str, payload: Mapping[str, object]) -> None: ...
 
@@ -99,7 +119,7 @@ def test_client_logs_the_connect_with_resolved_port(
 ) -> None:
     # The connecting audit line names the resolved port so a grep of vox.log shows
     # exactly where each leg reached luxd.
-    monkeypatch.setattr("punt_lux.hub_paths.HubPaths.read_port", _port_8080)
+    monkeypatch.setattr("punt_lux.kernel.hub_paths.HubPaths.read_port", _port_8080)
     with caplog.at_level(logging.DEBUG):
         VoxLuxClients().client()
     connecting = [
@@ -114,7 +134,7 @@ def test_client_logs_the_connect_with_resolved_port(
 def test_hub_logs_the_connect_with_resolved_port(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    monkeypatch.setattr("punt_lux.hub_paths.HubPaths.read_port", _port_9090)
+    monkeypatch.setattr("punt_lux.kernel.hub_paths.HubPaths.read_port", _port_9090)
 
     async def on_event(topic: str, payload: Mapping[str, object]) -> None: ...
 

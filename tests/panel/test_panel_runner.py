@@ -12,7 +12,7 @@ import logging
 from typing import TYPE_CHECKING, cast
 
 import pytest
-from punt_lux import HubUnavailableError
+from punt_lux.client.rest_transport import HubUnavailableError
 
 from panel.doubles import (
     PANEL_LOGGER,
@@ -26,7 +26,7 @@ from punt_vox.panel.topics import PanelTopic
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_lux import LuxClient
+    from punt_lux.client import LuxClient
 
     from punt_vox.panel.panel_runner import PanelRunner
 

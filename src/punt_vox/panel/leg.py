@@ -18,7 +18,7 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from punt_lux import LuxClient
+from punt_lux.client import LuxClient
 
 from punt_vox.panel.menu_entry import PanelMenuEntry
 from punt_vox.panel.panel_guard import PanelGuard
@@ -27,7 +27,7 @@ from punt_vox.panel.panel_runner import PanelRunner
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine, Mapping
 
-    from punt_lux.domain.hub.client_identity import ClientIdentity
+    from punt_lux.wire.model.client_identity import ClientIdentity
 
     from punt_vox.panel.service import VoxPanelService
 

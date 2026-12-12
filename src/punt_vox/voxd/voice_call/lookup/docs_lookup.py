@@ -7,7 +7,7 @@ from typing import ClassVar, Final, Self, final
 from fastmcp import Client
 from fastmcp.client.transports import ClientTransport, StreamableHttpTransport
 from fastmcp.exceptions import ToolError
-from mcp.types import TextContent
+from mcp_types import TextContent
 
 __all__ = ["DeepWikiDocs"]
 

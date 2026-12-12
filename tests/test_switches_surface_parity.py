@@ -15,6 +15,7 @@ existing music-parity precedent (see ``_CLI_RENAMES``).
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Self, cast, final
@@ -111,7 +112,7 @@ def test_all_three_surfaces_expose_the_same_verbs() -> None:
     import punt_vox.server as srv
 
     cli_verbs = {c.name for c in app.registered_commands if c.name is not None}
-    mcp_names = {tool.name for tool in srv.mcp._tool_manager.list_tools()}  # pyright: ignore[reportPrivateUsage]
+    mcp_names = {tool.name for tool in asyncio.run(srv.mcp.list_tools())}
 
     for verb in ("model", "provider", "voice"):
         assert verb in cli_verbs, f"CLI missing verb: {verb}"

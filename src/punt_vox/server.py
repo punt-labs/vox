@@ -12,44 +12,34 @@ import logging
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, final
+from typing import TYPE_CHECKING
 
-from mcp.server.fastmcp import FastMCP
-from mcp.server.fastmcp.exceptions import ToolError
-from websockets.exceptions import WebSocketException
+from fastmcp import FastMCP
 
 from punt_vox import __version__, usage
 from punt_vox.client_catalog_gateway import ClientCatalogGateway
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.client_gateway import ClientProgramGateway
 from punt_vox.client_sync import VoxClientSync
 from punt_vox.config import ConfigStore, SpeakMode
-from punt_vox.logging_config import (
-    configure_client_logging,
-    log_health,
-    reapply_client_log_level,
-)
-from punt_vox.music_state_view import MusicStateView
+from punt_vox.logging_config import configure_client_logging
 from punt_vox.server_audio_tools import RecTool
+from punt_vox.server_call_gate import MicCallGate
 from punt_vox.server_enablement import EnablementTool
 from punt_vox.server_modes import ModeTools
 from punt_vox.server_music_tool import MusicTool
+from punt_vox.server_status import StatusTool
 from punt_vox.server_switches import ModelTool, ProviderTool, VoiceTool
 from punt_vox.session_spec import SessionSpec
 from punt_vox.synthesis_batch import SegmentBatch
-from punt_vox.types_provider import ProviderReadiness
 from punt_vox.types_synthesis import SynthesisSpec
 from punt_vox.types_synthesis_errors import (
     ModelNotAvailableError,
     ProviderNotConfiguredError,
 )
 from punt_vox.vibe_command import MusicPreference, VibeCommand
-from punt_vox.vibe_trace import VibeTraceLog
 
 if TYPE_CHECKING:  # annotation-only -- kept off the runtime import graph (PY-TS-7)
-    from collections.abc import Callable, Sequence
-
-    from mcp.types import ContentBlock
+    from collections.abc import Callable
 
     from punt_vox.catalog_gateway import CatalogGateway
     from punt_vox.program_gateway import ProgramGateway
@@ -58,56 +48,7 @@ if TYPE_CHECKING:  # annotation-only -- kept off the runtime import graph (PY-TS
 logger = logging.getLogger(__name__)
 
 
-@final
-class _LoggingFastMCP(FastMCP):
-    """A ``FastMCP`` that logs one vox-owned ``mic:<tool>`` INFO line per call.
-
-    ``call_tool`` is the one method every tool invocation flows through, so
-    overriding it names each call in vox.log. Unlike a per-function
-    decorator (which FastMCP unwraps via ``__wrapped__`` and bypasses), the
-    override is always on the invocation path, and it never touches a tool's
-    signature or schema. It is also where the long-lived server picks up a
-    ``vox log`` change: re-applying the level here means a change takes hold
-    within a tool call or two, so DEBUG records ship and ``mic:status`` is honest.
-    """
-
-    async def call_tool(
-        self,
-        name: str,
-        # ``dict[str, Any]`` mirrors the third-party ``FastMCP.call_tool`` exactly;
-        # narrowing it would make this an invalid (contravariance-breaking) override.
-        arguments: dict[str, Any],
-    ) -> Sequence[ContentBlock] | dict[str, Any]:
-        """Re-apply the effective log level, name the tool, then delegate.
-
-        Reject any ``arguments`` key the tool's schema does not declare before
-        dispatch. FastMCP's Pydantic argument model silently drops undeclared
-        keys, so a caller sending an unsupported parameter (e.g. ``voice=`` on
-        ``mic:speak``) would see a success envelope while the intended write
-        never landed. Naming the offending key back at the caller turns a silent
-        drop into a diagnostic failure.
-        """
-        with usage.span("mcp", name):
-            reapply_client_log_level()
-            logger.info("mic:%s", name)
-            self._reject_unknown_kwargs(name, arguments)
-            out = EnablementTool.dormant_content(name)
-            return usage.mcp_result(out or await super().call_tool(name, arguments))
-
-    def _reject_unknown_kwargs(self, name: str, arguments: dict[str, Any]) -> None:
-        """Raise ``ToolError`` when *arguments* has a key the tool did not declare."""
-        tool = self._tool_manager.get_tool(name)
-        if tool is None:
-            return
-        declared = set(tool.parameters.get("properties", {}))
-        extras = sorted(set(arguments) - declared)
-        if extras:
-            offending = ", ".join(extras)
-            msg = f"unexpected argument(s) for mic:{name}: {offending}"
-            raise ToolError(msg)
-
-
-mcp = _LoggingFastMCP(
+mcp = FastMCP(
     "mic",
     instructions=(
         "Vox is a text-to-speech engine. Use these tools to speak text aloud "
@@ -123,8 +64,9 @@ mcp = _LoggingFastMCP(
         "run git stash push -- .punt-labs/vox/vox.md, release, then git stash "
         "pop --index, with vox sessions stopped first."
     ),
+    version=__version__,
+    middleware=[MicCallGate()],
 )
-mcp._mcp_server.version = __version__  # pyright: ignore[reportPrivateUsage]
 
 _VALID_NOTIFY_MODES = frozenset({"y", "n", "c"})
 
@@ -412,10 +354,6 @@ _voxd_client: Callable[[], VoxClientSync] = VoxClientSync
 # call, so no session or owner travels with a command (design section 4).
 _program_tools: ProgramGateway = ClientProgramGateway(VoxClientSync())
 
-# The daemon-transport faults every tool boundary funnels to a JSON _error; named
-# once so the music/status tools share one contract instead of repeating the tuple.
-_DAEMON_ERRORS = (VoxdConnectionError, VoxdProtocolError, WebSocketException, OSError)
-
 
 def _error(message: str) -> str:
     """Return a JSON error string."""
@@ -427,7 +365,6 @@ def _error(message: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool(name=usage.McpTool.unmute.value)
 def unmute(
     text: str | None = None,
     voice: str | None = None,
@@ -549,14 +486,11 @@ def unmute(
 # audit -- the tool is a thin caller. rec new fills its synthesis defaults from a
 # closure yielding the live session, refreshed on each call; the classes live in
 # server_audio_tools. The bare registration adds no module-level public name; the
-# `_LoggingFastMCP.call_tool` override names each. The music catalog verbs are
+# `MicCallGate` middleware names each call. The music catalog verbs are
 # folded into the single `music` tool below (server_music_tool).
 _rec_tool = RecTool(_voxd_client, lambda: _session)
 
-mcp.tool(name=usage.McpTool.rec.value)(_rec_tool.dispatch)
 
-
-@mcp.tool(name=usage.McpTool.vibe.value)
 def vibe(
     mood: str | None = None,
     tags: str | None = None,
@@ -593,7 +527,7 @@ def vibe(
 # module globals through call-time closures so a test patching `_program_tools`,
 # `_session`, or `_music_pref` is honoured on the next call; the classes live in
 # server_music_tool. The bare registration adds no module-level public name; the
-# `_LoggingFastMCP.call_tool` override names each call.
+# `MicCallGate` middleware names each call.
 def _catalog_gateway() -> CatalogGateway:
     """Build the production catalog gateway -- a fresh WebSocket client per call."""
     return ClientCatalogGateway(VoxClientSync())
@@ -606,12 +540,10 @@ _music_tool = MusicTool(
     lambda: _music_pref,
 )
 
-mcp.tool(name=usage.McpTool.music.value)(_music_tool.dispatch)
-
 # The repo enable/disable tool: one action-dispatched verb writing the same
 # `.punt-labs/vox/enabled` marker `vox enable` writes, so both surfaces agree
 # (tool-enable-disable.md 2.14). Repo file operations, not daemon-owned state.
-mcp.tool(name=usage.McpTool.enablement.value)(EnablementTool().dispatch)
+_enablement_tool = EnablementTool()
 
 
 # The three switch tools -- one MCP tool per engine capability (§4a). Each
@@ -623,118 +555,50 @@ _model_tool = ModelTool(lambda: _session, _writable_config_dir, _voxd_client)
 _provider_tool = ProviderTool(lambda: _session, _writable_config_dir, _voxd_client)
 _voice_tool = VoiceTool(lambda: _session, _writable_config_dir, _voxd_client)
 
-mcp.tool(name=usage.McpTool.model.value)(_model_tool.dispatch)
-mcp.tool(name=usage.McpTool.provider.value)(_provider_tool.dispatch)
-mcp.tool(name=usage.McpTool.voice.value)(_voice_tool.dispatch)
-
 
 # The two mode tools. Like the switch tools they hold call-time providers and
 # write through ``ConfigWriter``, so a fault is an error envelope and a notice
 # the write raised rides the reply; the class lives in server_modes.
 _mode_tools = ModeTools(lambda: _session, lambda: _writable_config_dir())
-notify = mcp.tool(name=usage.McpTool.notify.value)(_mode_tools.notify)
-speak = mcp.tool(name=usage.McpTool.speak.value)(_mode_tools.speak)
+notify = _mode_tools.notify
+speak = _mode_tools.speak
 
 
-@mcp.tool(name=usage.McpTool.status.value)
-def status() -> str:
-    """Show current vox state (provider, voice, notify, vibe) and the Program.
-
-    Every daemon-authoritative block -- ``program`` / ``music_mode`` from
-    :class:`MusicStateView`, ``provider_status`` from the daemon's
-    ``provider_status`` op -- is read fresh from ``voxd`` on every
-    call, never cached server-side, so a switched provider or a stopped
-    music program shows the truth on the very next status call rather
-    than a stale shadow.  The ``provider_status`` block mirrors
-    :meth:`MusicStateView.unavailable` when voxd is unreachable
-    (``reason == "voxd_unavailable"``) and reports the F1 refusal
-    inline (``reason == "unconfigured"``) when the session declares
-    no provider, so a caller can learn "your notifications are
-    silently failing" without first attempting a synthesis -- the one
-    channel the design's §3.6 argument rests on.
-
-    Returns:
-        JSON string with the session display fields plus the daemon
-        Program status, the derived ``music_mode``, the model, and the
-        daemon-authoritative ``provider_status`` for the state-declared
-        provider.
-    """
-    unreadable = _session.refresh_from_config()
-    payload: dict[str, object] = {
-        "provider": _session.provider,
-        "model": _session.model,
-        "voice": _session.voice,
-        "notify": _session.notify,
-        "speak": _session.speak,
-        "vibe_mode": _session.vibe_mode,
-        "vibe": _session.vibe,
-        "vibe_tags": _session.vibe_tags,
-        "style": _music_pref.style,
-        "vibe_trace": VibeTraceLog.default().health(),
-        "log": log_health(),
-        "log_level": ConfigStore.resolve_log_level(),
-        "provider_status": _provider_status_block(_session.provider).to_dict(),
-    }
-    try:
-        view = MusicStateView.of(_program_tools.status())
-    except _DAEMON_ERRORS as exc:
-        view = MusicStateView.unavailable(str(exc))
-    if unreadable is not None:
-        payload["settings_unreadable"] = unreadable
-    return json.dumps(EnablementTool.status_fields() | payload | view.to_dict())
+# The status tool reads the session, the program gateway and the daemon client
+# through call-time providers, so a replaced module value is honoured on the next
+# call; the class lives in server_status.
+_status_tool = StatusTool(
+    lambda: _session,
+    lambda: _program_tools,
+    lambda: _voxd_client(),
+    lambda: _music_pref,
+)
+status = _status_tool.status
 
 
-def _provider_status_block(provider: str | None) -> ProviderReadiness:
-    """Return the ``provider_status`` block for the state-declared provider.
+# ---------------------------------------------------------------------------
+# Tool registration
+# ---------------------------------------------------------------------------
 
-    Three cases, each a distinct :attr:`ProviderReadiness.reason` from
-    the closed :data:`~punt_vox.types_provider.ProviderStatusReason`
-    set (whose enumeration comment lists which code path produces
-    each value):
-
-    * ``unconfigured`` -- the session declares no provider (F1).
-      Answered here without a daemon round-trip because the missing
-      provider is a client-side fact; asking voxd would be a wasted
-      call.
-    * ``voxd_unavailable`` -- the ``provider_status`` op cannot be
-      reached (F6).  Mirrors :meth:`MusicStateView.unavailable`: the
-      client sees an ``unavailable`` block rather than an exception
-      across the ``mic:status`` boundary.
-    * ``ok`` / ``no_credentials`` / ``unknown_provider`` -- built by
-      the daemon in :meth:`ProviderCredentials.report` and carried
-      through :class:`~punt_vox.types_provider.ProviderStatusPayload`
-      verbatim (see F2, F4).  The daemon owns the verdict; the server
-      just picks out the row for the declared provider.
-    """
-    if provider is None:
-        return ProviderReadiness(
-            name="",
-            ready=False,
-            reason="unconfigured",
-            detail=str(ProviderNotConfiguredError.for_mcp()),
-        )
-    try:
-        payload = _voxd_client().provider_status(provider)
-    except _DAEMON_ERRORS as exc:
-        return ProviderReadiness(
-            name=provider,
-            ready=False,
-            reason="voxd_unavailable",
-            detail=str(exc),
-        )
-    row = payload.find(provider)
-    if row is None:
-        # ``ProviderStatusHandler`` returns a one-row list for a
-        # named request, so a missing row is a daemon-side protocol
-        # bug rather than a routine outcome -- rare, but honest to
-        # report rather than fabricate a verdict.
-        return ProviderReadiness(
-            name=provider,
-            ready=False,
-            reason="voxd_unavailable",
-            detail=f"daemon returned no provider_status row for {provider!r}",
-        )
-    return row
+# Each tool's whole docstring is its description. FastMCP parses a docstring it
+# is left to read: the Args move into the input schema and the Returns, Raises
+# and Example sections are dropped, and those sections tell the calling agent
+# what a reply carries and how to shape a segment list.
+_TOOLS: tuple[tuple[usage.McpTool, Callable[..., str]], ...] = (
+    (usage.McpTool.unmute, unmute),
+    (usage.McpTool.rec, _rec_tool.dispatch),
+    (usage.McpTool.vibe, vibe),
+    (usage.McpTool.music, _music_tool.dispatch),
+    (usage.McpTool.enablement, _enablement_tool.dispatch),
+    (usage.McpTool.model, _model_tool.dispatch),
+    (usage.McpTool.provider, _provider_tool.dispatch),
+    (usage.McpTool.voice, _voice_tool.dispatch),
+    (usage.McpTool.notify, notify),
+    (usage.McpTool.speak, speak),
+    (usage.McpTool.status, status),
+)
+for _tool, _fn in _TOOLS:
+    mcp.tool(_fn, name=_tool.value, description=_fn.__doc__)
 
 
 # ---------------------------------------------------------------------------

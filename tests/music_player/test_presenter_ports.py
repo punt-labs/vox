@@ -29,8 +29,8 @@ from punt_vox.voxd.programs.album_id import AlbumId
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_lux import CallbackHandler, EventHandler, RenderRequest
-    from punt_lux.hub_client import ConnectHandler
+    from punt_lux.client.hub_client import CallbackHandler, ConnectHandler, EventHandler
+    from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.lux_common import MenuEntry
     from punt_vox.voxd.programs.catalog import Album

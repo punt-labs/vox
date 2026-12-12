@@ -56,7 +56,8 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.lux_common import LiveScene
 
 if TYPE_CHECKING:
-    from punt_lux import LuxClient, RenderRequest
+    from punt_lux.client import LuxClient
+    from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.lux_common import ScenePush
 

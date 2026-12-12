@@ -21,7 +21,7 @@ import logging
 from typing import TYPE_CHECKING, final
 
 import pytest
-from punt_lux import HubUnavailableError, LuxClient
+from punt_lux.client.rest_transport import HubUnavailableError
 
 from punt_vox.lux_common import HubOutageLog, MenuEntry
 from punt_vox.types_programs.status import ProgramStatus
@@ -37,8 +37,8 @@ _ALL_TOPICS = tuple(topic.value for topic in MusicTopic)
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_lux import CallbackHandler, EventHandler
-    from punt_lux.hub_client import ConnectHandler
+    from punt_lux.client import LuxClient
+    from punt_lux.client.hub_client import CallbackHandler, ConnectHandler, EventHandler
 
     from punt_vox.voxd.music_player.hub_ports import HubListener
     from punt_vox.voxd.programs.catalog import Album
