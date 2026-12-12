@@ -170,8 +170,10 @@ def test_a_file_that_cannot_be_statted_raises_with_the_error(
     def denied(fd: int) -> os.stat_result:
         raise PermissionError(13, "Permission denied")
 
-    monkeypatch.setattr(os, "fstat", denied)
-    with pytest.raises(PortProbeError) as caught:
+    # Scoped to the read: pytest's own capture calls os.fstat when the test
+    # body returns, and it must not meet the denial.
+    with monkeypatch.context() as scoped, pytest.raises(PortProbeError) as caught:
+        scoped.setattr(os, "fstat", denied)
         PublishedPort.at(path)
     assert str(caught.value).startswith(f"cannot stat {path}: ")
     assert "Permission denied" in str(caught.value)
