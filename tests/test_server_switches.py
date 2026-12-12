@@ -887,16 +887,52 @@ def test_a_switch_whose_write_fails_still_reports_the_notice_and_keeps_the_sessi
     )
 
 
-def test_model_with_an_undecodable_vox_md_is_an_error_naming_the_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+_BAD_VOX_MD = {
+    "non-utf8": b"---\nvoice: caf\xe9\n---\n",
+    "unclosed fence": b"---\nvoice: matilda\n",
+    "directory": None,
+}
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        "model",
+        "model v3",
+        "provider",
+        "provider openai",
+        "voice",
+        "voice matilda",
+    ],
+)
+@pytest.mark.parametrize("shape", list(_BAD_VOX_MD))
+def test_a_switch_tool_refuses_an_unreadable_vox_md_by_name(
+    call: str, shape: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A vox.md that is not UTF-8 is refused, never read as the defaults."""
+    """Listing or setting, an unreadable vox.md is an error naming it."""
     from punt_vox.server import SessionConfig as RealSession
 
     monkeypatch.setattr("punt_vox.server._find_config_dir", lambda: tmp_path)
-    (tmp_path / "vox.md").write_bytes(b"---\nvoice: caf\xe9\n---\n")
-    model = ModelTool(RealSession, lambda: tmp_path, _client_factory(MagicMock()))
+    tracked = tmp_path / "vox.md"
+    content = _BAD_VOX_MD[shape]
+    if content is None:
+        tracked.mkdir()
+    else:
+        tracked.write_bytes(content)
+    client = _client_factory(MagicMock())
+    model = ModelTool(RealSession, lambda: tmp_path, client)
+    provider = ProviderTool(RealSession, lambda: tmp_path, client)
+    voice = VoiceTool(RealSession, lambda: tmp_path, client)
+    replies = {
+        "model": lambda: model.dispatch(),
+        "model v3": lambda: model.dispatch("v3"),
+        "provider": lambda: provider.dispatch(),
+        "provider openai": lambda: provider.dispatch("openai"),
+        "voice": lambda: voice.dispatch(),
+        "voice matilda": lambda: voice.dispatch("matilda"),
+    }
 
-    result = json.loads(model.dispatch("v3"))
+    reply = json.loads(replies[call]())
 
-    assert result["error"].startswith(f"{tmp_path / 'vox.md'} is not valid UTF-8")
+    assert str(tracked) in reply["error"]
+    assert not (tmp_path / "vox.local.md").exists()

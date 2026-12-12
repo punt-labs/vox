@@ -63,9 +63,11 @@ class RepoConfig:
     def __new__(cls, *, durable_only: bool = False, strict: bool = False) -> Self:
         """Resolve from the working directory at each access.
 
-        A *strict* reader raises for a settings file that exists and cannot be
-        read, where the default one reads it as empty; a command that acts on
-        what it reads must not mistake an unreadable file for the defaults.
+        A *strict* reader raises for a ``vox.md`` or this tree's ``vox.local.md``
+        that exists and cannot be read, where the default one reads it as
+        empty; a command that acts on what it reads must not mistake an
+        unreadable file for the defaults.  A strict writer reads first, so no
+        write lands beside an unreadable file.
         """
         self = super().__new__(cls)
         self._durable_only = durable_only
@@ -76,6 +78,12 @@ class RepoConfig:
         """Return the config this directory reads."""
         return self._store(dirs.resolve_config_dir()).read(strict=self._strict)
 
+    def unreadable_reason(self) -> str | None:
+        """Return the file and cause when this directory's settings cannot be read."""
+        return ConfigStore.unreadable_reason(
+            dirs.resolve_config_dir(), durable_only=self._durable_only
+        )
+
     def write_field(
         self,
         key: str,
@@ -84,6 +92,7 @@ class RepoConfig:
         check: Callable[[dict[str, str]], None] | None = None,
     ) -> None:
         """Write one field where a write from this directory lands."""
+        self._read_before_write()
         self._writable().write_field(key, value, check=check)
 
     def write_fields(
@@ -93,7 +102,12 @@ class RepoConfig:
         check: Callable[[dict[str, str]], None] | None = None,
     ) -> None:
         """Write *updates* in one write where a write from this directory lands."""
+        self._read_before_write()
         self._writable().write_fields(updates, check=check)
+
+    def _read_before_write(self) -> None:
+        """Read first: a strict reader refuses, so no write lands beside the file."""
+        self.read()
 
     def _writable(self) -> ConfigStore:
         return self._store(dirs.writable_config_dir())

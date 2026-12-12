@@ -325,9 +325,11 @@ class SessionConfig:
         """Re-read config files and update self with current values.
 
         A settings file that exists but cannot be read counts as empty, so a
-        hook-driven refresh never dies on it.  With *strict* it raises
-        instead (``OSError``, or ``UnicodeDecodeError`` for a file that is not
-        UTF-8), so a tool never acts on defaults it mistook for settings.
+        hook-driven refresh never dies on it.  With *strict* a ``vox.md`` or
+        this tree's ``vox.local.md`` that cannot be read raises instead
+        (``ConfigUnreadableError``, or ``ConfigEncodingError`` for a file that
+        is not UTF-8), so a tool never acts on defaults it mistook for
+        settings.  The main checkout's ``vox.local.md`` stays lenient.
 
         Config-sourced fields (notify, speak, vibe_mode, vibe, vibe_tags)
         always take the config value -- the config file is the source of
@@ -574,7 +576,6 @@ def vibe(
         you to make an album in the new mood and play it once a track is
         finished (see the ``/vibe`` skill).
     """
-    _session.refresh_from_config()
     return VibeCommand(
         _session, _program_tools, _writable_config_dir, _music_pref
     ).apply(mood, tags, mode)
@@ -652,6 +653,7 @@ def status() -> str:
         provider.
     """
     _session.refresh_from_config()
+    unreadable = ConfigStore.unreadable_reason(_find_config_dir())
     payload: dict[str, object] = {
         "provider": _session.provider,
         "model": _session.model,
@@ -671,6 +673,8 @@ def status() -> str:
         view = MusicStateView.of(_program_tools.status())
     except _DAEMON_ERRORS as exc:
         view = MusicStateView.unavailable(str(exc))
+    if unreadable is not None:
+        payload["settings_unreadable"] = unreadable
     return json.dumps(EnablementTool.status_fields() | payload | view.to_dict())
 
 

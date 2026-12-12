@@ -8,6 +8,7 @@ import stat
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.atomic_file import AtomicFile
+from punt_vox.config_unreadable_error import ConfigUnreadableError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -41,6 +42,11 @@ class ConfigEncodingError(UnicodeDecodeError):
         """Return the affected config file."""
         return self._path
 
+    @property
+    def summary(self) -> str:
+        """Return the one-line refusal: the file, then why."""
+        return f"{self._path} is not valid UTF-8"
+
 
 @final
 class ConfigText:
@@ -63,14 +69,19 @@ class ConfigText:
 
     def read(self) -> str | None:
         """Read UTF-8 text, returning None only for an absent file."""
-        try:
-            fd = os.open(self._path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
-        except FileNotFoundError:
+        if (fd := self._open()) is None:
             return None
         try:
             return self._read_regular(fd)
         except UnicodeDecodeError as exc:
             raise ConfigEncodingError(self._path, exc) from exc
+
+    def _open(self) -> int | None:
+        """Open the file for reading, or None when it is absent."""
+        try:
+            return os.open(self._path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+        except FileNotFoundError:
+            return None
 
     def _read_regular(self, fd: int) -> str:
         """Read the open descriptor *fd*, refusing anything but a regular file.
@@ -81,7 +92,9 @@ class ConfigText:
         """
         try:
             if not stat.S_ISREG(os.fstat(fd).st_mode):
-                raise OSError(errno.EINVAL, "not a regular file", str(self._path))
+                raise ConfigUnreadableError(
+                    errno.EINVAL, "not a regular file", str(self._path)
+                )
             handle = os.fdopen(fd, encoding="utf-8", newline="")
         except BaseException:
             os.close(fd)

@@ -144,3 +144,28 @@ def test_an_unreadable_vox_md_is_an_error_naming_the_file(
 
     assert str(tracked) in reply["error"]
     assert not (tmp_path / "vox.local.md").exists()
+
+
+def test_a_refusal_is_a_clean_file_and_cause_without_errno_noise(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("punt_vox.server._find_config_dir", lambda: tmp_path)
+    tracked = tmp_path / "vox.md"
+    tracked.write_text("---\nvoice: matilda\n", encoding="utf-8")
+
+    reply = json.loads(_tools(SessionConfig(), tmp_path).notify("c"))
+
+    assert reply == {"error": f"{tracked}: no closing ---"}
+
+
+def test_a_refusal_logs_a_warning_without_a_traceback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr("punt_vox.server._find_config_dir", lambda: tmp_path)
+    (tmp_path / "vox.md").write_bytes(b"---\nvoice: caf\xe9\n---\n")
+
+    _tools(SessionConfig(), tmp_path).speak("y")
+
+    records = [r for r in caplog.records if r.name == "punt_vox.config_writer"]
+    assert [r.levelname for r in records] == ["WARNING"]
+    assert records[0].exc_info is None

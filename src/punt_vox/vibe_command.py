@@ -145,6 +145,10 @@ class VibeSession(Protocol):
         """Apply *change*, mutate the session, and return the persisted updates."""
         ...
 
+    def refresh_from_config(self, *, strict: bool = False) -> None:
+        """Re-read the config files; a strict read raises for an unreadable one."""
+        ...
+
 
 @final
 class VibeCommand:
@@ -176,6 +180,8 @@ class VibeCommand:
 
     def apply(self, mood: str | None, tags: str | None, mode: str | None) -> str:
         """Return the JSON reply for the vibe change: updates plus an optional hint."""
+        if (fault := self._config.refresh(self._session)) is not None:
+            return fault
         change = VibeChange(mood=mood, tags=tags, mode=mode)
         try:
             updates = change.resolve()

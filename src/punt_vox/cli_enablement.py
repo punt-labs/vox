@@ -276,9 +276,7 @@ class EnablementCli:
             typer.echo("Error: mode must be y or n.", err=True)
             raise typer.Exit(code=1)
 
-        repo = RepoConfig(strict=True)
-        repo.read()  # refuse an unreadable settings file, as mic:speak does
-        repo.write_field("speak", mode)
+        RepoConfig(strict=True).write_field("speak", mode)
         label = "Voice on." if mode == "y" else "Muted — chimes only."
         self._formatter.emit({"speak": mode}, label)
 

@@ -11,8 +11,8 @@ from punt_vox.enablement_state import EffectiveEnablement, EnablementState
 from punt_vox.service.daemon_status import DaemonState
 
 if TYPE_CHECKING:
-    from punt_vox.config import VoxConfig
     from punt_vox.output_formatter import OutputFormatter
+    from punt_vox.repo_config import RepoConfig
 
 _PROVIDER_DISPLAY = {
     "elevenlabs": "ElevenLabs",
@@ -33,8 +33,14 @@ class StatusCli:
     """Report repo settings alongside the running daemon's state."""
 
     @classmethod
-    def emit(cls, formatter: OutputFormatter, cfg: VoxConfig) -> None:
-        """Emit the top-level CLI's current status."""
+    def emit(cls, formatter: OutputFormatter, repo: RepoConfig) -> None:
+        """Emit the top-level CLI's current status.
+
+        Reading stays lenient, so a settings file that cannot be read shows as
+        defaults; the status names that file instead of looking healthy.
+        """
+        cfg = repo.read()
+        unreadable = repo.unreadable_reason()
         daemon = DaemonCli.probe_status()
         health = daemon.health
         log_level = health.log_level if health is not None else "unknown"
@@ -53,9 +59,15 @@ class StatusCli:
             "log_level": log_level,
             "desktop": DesktopRegistration.read(),
             **workers.fields(),
+            **cls._unreadable_fields(unreadable),
         }
         label = cls._log_label(log_level, daemon.state)
         formatter.emit(info, cls._text(info, label, workers.label(), enablement))
+
+    @staticmethod
+    def _unreadable_fields(unreadable: str | None) -> dict[str, object]:
+        """Name the unreadable settings file, or add nothing when all read."""
+        return {} if unreadable is None else {"settings_unreadable": unreadable}
 
     @staticmethod
     def _enablement_fields(
@@ -125,4 +137,6 @@ class StatusCli:
             lines.append(f"Vibe:      {info['vibe']}")
         if info["vibe_tags"]:
             lines.append(f"Tags:      {info['vibe_tags']}")
+        if "settings_unreadable" in info:
+            lines.append(f"settings file unreadable: {info['settings_unreadable']}")
         return "\n".join(lines)

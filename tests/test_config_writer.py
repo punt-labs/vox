@@ -121,7 +121,8 @@ def test_a_config_file_that_is_not_utf8_is_named(
     assert written.error is not None
     assert str(tmp_path / "vox.local.md") in written.error
     (record,) = caplog.records
-    assert record.levelno == logging.ERROR
+    assert record.levelno == logging.WARNING
+    assert record.exc_info is None
     assert "refused" not in record.getMessage()
 
 

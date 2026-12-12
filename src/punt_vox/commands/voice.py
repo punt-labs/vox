@@ -51,8 +51,10 @@ class VoiceCommand:
 
     @classmethod
     def _set(cls, ctx: Ctx, name: str, target: str | None) -> CommandResult:
+        # Read outside the guard: an unreadable settings file is not a voice
+        # refusal, and the CLI boundary names the file.
+        cfg = ctx.store.read()
         try:
-            cfg = ctx.store.read()
             active = cls._require_provider(target, cfg.provider)
             voice_target = VoiceTarget(active, cfg.model)
             if (

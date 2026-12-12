@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
+from punt_vox.config_text import ConfigEncodingError
+from punt_vox.config_unreadable_error import ConfigUnreadableError
 from punt_vox.config_values import ConfigValues
 from punt_vox.dirs import (
     DEFAULT_CONFIG_DIR,
@@ -317,8 +319,11 @@ class ConfigStore:
         config.
 
         By default a settings file that exists but cannot be read counts as
-        empty, so a hook never dies on it.  With *strict* it raises instead:
-        ``OSError``, or ``UnicodeDecodeError`` for a file that is not UTF-8.
+        empty, so a hook never dies on it.  With *strict* a ``vox.md`` or this
+        tree's ``vox.local.md`` that cannot be read raises instead:
+        ``ConfigUnreadableError``, or ``ConfigEncodingError`` for a file that
+        is not UTF-8.  The main checkout's ``vox.local.md`` stays lenient by
+        design: it is another tree's file, never this tree's settings.
         """
         local_keys = PERSONAL_KEYS if self._durable_only else _LOCAL_WRITE_KEYS
         fields = self._merged(local_keys, strict=strict or self._durable_only)
@@ -333,6 +338,21 @@ class ConfigStore:
         return VoxConfig.from_fields(
             fields, repo_name=self._repo_name, source=self._ephemeral.path
         )
+
+    @classmethod
+    def unreadable_reason(
+        cls, config_dir: Path, *, durable_only: bool = False
+    ) -> str | None:
+        """Return the file and cause when *config_dir*'s settings cannot be read.
+
+        For a read that stays lenient but must not look healthy: the same
+        strict pass :meth:`read` makes, reported instead of raised.
+        """
+        try:
+            cls(config_dir, durable_only=durable_only).read(strict=True)
+        except (ConfigEncodingError, ConfigUnreadableError) as exc:
+            return exc.summary
+        return None
 
     def _is_repo_enabled(self) -> bool:
         """Return whether this config dir belongs to an enabled repository."""

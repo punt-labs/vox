@@ -1430,6 +1430,10 @@ class TestUnreadableSettingsFile:
         ["model"],
         ["provider"],
         ["voice"],
+        ["model", "v3"],
+        ["provider", "openai"],
+        ["voice", "matilda"],
+        ["vibe", "excited"],
     )
 
     @staticmethod
@@ -1480,6 +1484,48 @@ class TestUnreadableSettingsFile:
         assert result.exit_code == 1
         assert f"Error: {tracked}: not a regular file" in result.stderr
         assert not (tmp_path / "vox.local.md").exists()
+
+    def test_other_os_errors_keep_their_traceback(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Only an unreadable settings file is a one-line refusal."""
+        self._config_in(tmp_path, monkeypatch)
+
+        def denied(_self: object) -> None:
+            raise OSError(13, "Permission denied", "/run/voxd.sock")
+
+        monkeypatch.setattr("punt_vox.repo_config.RepoConfig.read", denied)
+
+        result = CliRunner().invoke(app, ["speak", "y"])
+
+        assert isinstance(result.exception, OSError)
+        assert "Error: /run/voxd.sock" not in result.stderr
+
+    def test_status_stays_lenient_but_names_the_unreadable_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        tracked = self._config_in(tmp_path, monkeypatch)
+        tracked.write_bytes(b"---\nvoice: caf\xe9\n---\n")
+
+        result = CliRunner().invoke(app, ["status"])
+
+        assert result.exit_code == 0, result.output
+        assert f"settings file unreadable: {tracked} is not valid UTF-8" in (
+            result.output
+        )
+
+    def test_status_json_names_the_unreadable_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        tracked = self._config_in(tmp_path, monkeypatch)
+        tracked.write_text("---\nvoice: matilda\n", encoding="utf-8")
+
+        result = CliRunner().invoke(app, ["--json", "status"])
+
+        assert result.exit_code == 0, result.output
+        assert json.loads(result.output)["settings_unreadable"] == (
+            f"{tracked}: no closing ---"
+        )
 
     def test_json_mode_carries_the_same_refusal(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

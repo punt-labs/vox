@@ -2424,3 +2424,35 @@ class TestPerToolLogging:
         monkeypatch.setattr(srv, "reapply_client_log_level", lambda: calls.append(True))
         await srv.mcp.call_tool("status", {})
         assert calls == [True]
+
+
+class TestUnreadableSettingsOverMcp:
+    """vibe refuses an unreadable vox.md; status stays lenient and says so."""
+
+    @staticmethod
+    def _bad_vox_md(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        monkeypatch.setattr("punt_vox.server._find_config_dir", lambda: tmp_path)
+        monkeypatch.setattr("punt_vox.server._writable_config_dir", lambda: tmp_path)
+        monkeypatch.setattr(SessionConfig, "refresh_from_config", _REAL_REFRESH)
+        tracked = tmp_path / "vox.md"
+        tracked.write_bytes(b"---\nvoice: caf\xe9\n---\n")
+        return tracked
+
+    def test_vibe_refuses_by_name(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        tracked = self._bad_vox_md(tmp_path, monkeypatch)
+
+        reply = json.loads(vibe(mood="excited"))
+
+        assert reply["error"].startswith(f"{tracked} is not valid UTF-8")
+        assert not (tmp_path / "vox.local.md").exists()
+
+    def test_status_names_the_unreadable_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        tracked = self._bad_vox_md(tmp_path, monkeypatch)
+
+        reply = json.loads(status())
+
+        assert reply["settings_unreadable"] == f"{tracked} is not valid UTF-8"

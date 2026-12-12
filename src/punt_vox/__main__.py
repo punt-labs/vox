@@ -302,7 +302,7 @@ def vibe_cmd(  # pyright: ignore[reportUnusedFunction]
     """
     try:
         updates = VibeChange.from_cli(mood).resolve()
-        RepoConfig().write_fields(updates)
+        RepoConfig(strict=True).write_fields(updates)
     except ConfigValueError as exc:
         raise typer.BadParameter(str(exc), param_hint="mood") from exc
     if updates["vibe_mode"] == "manual":
@@ -504,8 +504,7 @@ def status_cmd(  # pyright: ignore[reportUnusedFunction]
 ) -> None:
     """Show current state (daemon, voice, vibe, notify, desktop registration)."""
     _flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
-    cfg = RepoConfig().read()
-    StatusCli.emit(_formatter, cfg)
+    StatusCli.emit(_formatter, RepoConfig())
 
 
 # ---------------------------------------------------------------------------
