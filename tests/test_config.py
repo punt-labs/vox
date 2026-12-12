@@ -698,6 +698,30 @@ class TestProviderOverrideDropsLowerModelAndVoice:
         assert ConfigStore(repo_dir).read().model == "eleven_v3"
 
 
+class TestCheckedWriteSeesTheMergedView:
+    """A checked write validates the same merged view that ``read`` returns."""
+
+    def test_voice_change_is_checked_against_the_provider_scoped_view(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        home = tmp_path / "home"
+        (home / ".punt-labs" / "vox").mkdir(parents=True)
+        (home / ".punt-labs" / "vox" / "vox.md").write_text(
+            "---\nprovider: elevenlabs\nmodel: eleven_v3\n---\n"
+        )
+        monkeypatch.setenv("HOME", str(home))
+        repo_dir = tmp_path / "repo" / ".punt-labs" / "vox"
+        repo_dir.mkdir(parents=True)
+        (repo_dir / "vox.local.md").write_text("---\nprovider: polly\n---\n")
+        seen: list[dict[str, str]] = []
+        store = ConfigStore(repo_dir)
+
+        store.write_field("voice", "joanna", check=seen.append)
+
+        assert seen
+        assert all(view == {"provider": "polly"} for view in seen)
+
+
 class TestExplicitDirDoesNotReadTheUserGlobalFile:
     """A directory that is not a repo's config reads exactly what it holds."""
 

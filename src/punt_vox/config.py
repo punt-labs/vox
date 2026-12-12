@@ -69,8 +69,6 @@ EPHEMERAL_KEYS: frozenset[str] = frozenset(
 
 _LOCAL_WRITE_KEYS: frozenset[str] = PERSONAL_KEYS | EPHEMERAL_KEYS
 _DURABLE_READ_KEYS: frozenset[str] = DURABLE_KEYS | PERSONAL_KEYS
-# Keys whose values name something inside one provider.
-_PROVIDER_SCOPED_KEYS: tuple[str, ...] = ("model", "voice")
 ALLOWED_CONFIG_KEYS: frozenset[str] = DURABLE_KEYS | PERSONAL_KEYS | EPHEMERAL_KEYS
 
 DURABLE_FILENAME = "vox.md"
@@ -347,32 +345,18 @@ class ConfigStore:
         if field is None or field in _DURABLE_READ_KEYS:
             tracked_file = self._durable.source()
             tracked = tracked_file.read_fields(strict=strict)
-            self._overlay(
+            ConfigValues.overlay(
                 merged,
                 ConfigValues.valid(tracked, _DURABLE_READ_KEYS, tracked_file.path),
             )
         if field is None or field in PERSONAL_KEYS:
-            self._overlay(merged, self._main.personal())
+            ConfigValues.overlay(merged, self._main.personal())
         if field is None or field in local_keys:
             own = self._ephemeral.read_fields(strict=strict)
-            self._overlay(
+            ConfigValues.overlay(
                 merged, ConfigValues.valid(own, local_keys, self._ephemeral.path)
             )
         return merged
-
-    @staticmethod
-    def _overlay(merged: dict[str, str], layer: dict[str, str]) -> None:
-        """Apply *layer* over *merged*, dropping a model and voice it outgrows.
-
-        A layer that switches ``provider`` makes the ``model`` and ``voice``
-        resolved by lower layers belong to another provider, so they do not
-        carry over; the layer's own values still apply.
-        """
-        new = layer.get("provider")
-        if new is not None and merged.get("provider", new) != new:
-            for key in _PROVIDER_SCOPED_KEYS:
-                merged.pop(key, None)
-        merged.update(layer)
 
     @classmethod
     def global_dir(cls) -> Path:
@@ -408,10 +392,16 @@ class ConfigStore:
 
         def _check(held: dict[str, str]) -> None:
             tracked_file = self._durable.source()
-            defaults = ConfigValues.valid(
-                tracked_file.read_fields(), PERSONAL_KEYS, tracked_file.path
+            merged: dict[str, str] = {}
+            ConfigValues.overlay(
+                merged,
+                ConfigValues.valid(
+                    tracked_file.read_fields(), PERSONAL_KEYS, tracked_file.path
+                ),
             )
-            check(defaults | self._main.personal() | held)
+            ConfigValues.overlay(merged, self._main.personal())
+            ConfigValues.overlay(merged, held)
+            check(merged)
 
         return _check
 
