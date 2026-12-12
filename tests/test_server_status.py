@@ -43,7 +43,8 @@ def _tool(session: SessionConfig, program: ProgramGateway) -> StatusTool:
 
 def _status(session: SessionConfig) -> dict[str, object]:
     """Return the decoded ``mic:status`` reply for *session*."""
-    return json.loads(_tool(session, FakeProgramGateway()).status())
+    reply: dict[str, object] = json.loads(_tool(session, FakeProgramGateway()).status())
+    return reply
 
 
 def test_no_declared_provider_reports_unconfigured() -> None:
