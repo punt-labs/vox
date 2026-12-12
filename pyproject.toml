@@ -995,7 +995,7 @@ allow = 127
 
 [tool.oo-ratchet.goal.suppressions]
 mode = "enforce"
-allow = 170
+allow = 169
 
 [tool.oo-ratchet.goal.design-advisory]
 allow = 162
