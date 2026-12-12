@@ -19,7 +19,8 @@ from punt_vox.providers.elevenlabs_music import ElevenLabsMusicProvider
 from punt_vox.voxd.daemon import VoxDaemon
 from punt_vox.voxd.programs.music_producer import LengthPolicy, MusicProducer
 from punt_vox.voxd.programs.part_tags import PartTags
-from punt_vox.voxd.programs.producer import PartSpec, ProducerBadInputError
+from punt_vox.voxd.programs.producer import PartSpec
+from punt_vox.voxd.programs.producer_errors import ProducerUnavailableError
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -133,7 +134,7 @@ async def test_music_generation_is_a_permanent_error_naming_the_variable(
     """A bad CA is configuration: retrying cannot help, so it is not transient."""
     producer = MusicProducer(ElevenLabsMusicProvider(), LengthPolicy())
 
-    with pytest.raises(ProducerBadInputError) as info:
+    with pytest.raises(ProducerUnavailableError) as info:
         await producer.produce(_spec(), tmp_path / "part.mp3")
 
     message = str(info.value)
@@ -149,7 +150,7 @@ async def test_music_generation_leaves_no_partial_file(
     producer = MusicProducer(ElevenLabsMusicProvider(), LengthPolicy())
     target = tmp_path / "out" / "part.mp3"
 
-    with pytest.raises(ProducerBadInputError):
+    with pytest.raises(ProducerUnavailableError):
         await producer.produce(_spec(), target)
 
     assert not target.exists()

@@ -6,6 +6,8 @@ import pytest
 
 from punt_vox.types_programs.prompts import POOL_SIZE, PromptSet
 
+MAX_PROMPT_CHARS = PromptSet.MAX_CHARS
+
 
 def _variations(n: int = POOL_SIZE) -> list[str]:
     """Return ``n`` distinct variation strings."""
@@ -38,6 +40,28 @@ class TestFromAgent:
         variations[3] = "   "
         with pytest.raises(ValueError, match="non-empty string"):
             PromptSet.from_agent("base", variations)
+
+
+class TestPromptLength:
+    """Every prompt is stored in the manifest, so each one is bounded."""
+
+    def test_long_base_rejected(self) -> None:
+        with pytest.raises(ValueError, match="base_prompt is too long"):
+            PromptSet.from_agent("x" * (MAX_PROMPT_CHARS + 1), _variations())
+
+    def test_long_variation_rejected(self) -> None:
+        variations = _variations()
+        variations[5] = "x" * (MAX_PROMPT_CHARS + 1)
+        with pytest.raises(ValueError, match="variation 6 is too long"):
+            PromptSet.from_agent("base", variations)
+
+    def test_long_single_prompt_rejected(self) -> None:
+        with pytest.raises(ValueError, match="prompt is too long"):
+            PromptSet.single("x" * (MAX_PROMPT_CHARS + 1))
+
+    def test_prompts_at_the_limit_accepted(self) -> None:
+        ps = PromptSet.from_agent("x" * MAX_PROMPT_CHARS, _variations())
+        assert len(ps.base) == MAX_PROMPT_CHARS
 
 
 class TestSingle:
@@ -83,39 +107,6 @@ class TestPromptForAgentSet:
     def test_index_wraps_past_pool_size(self) -> None:
         ps = PromptSet.from_agent("BASE", _variations())
         assert ps.prompt_for(POOL_SIZE) == ps.prompt_for(0)
-
-
-class TestFallback:
-    """The fallback is a minimal literal prompt, free of deep-work boilerplate."""
-
-    _BANNED = (
-        "background music for deep work",
-        "smooth ambient texture",
-        "driving beat",
-        "afternoon focus",
-        "steady working pace",
-    )
-
-    def test_shape(self) -> None:
-        ps = PromptSet.fallback("Klezmer", "sad")
-        assert ps.prompt_for(0) == "Klezmer music, sad. instrumental, loopable."
-
-    def test_every_track_uses_the_same_minimal_prompt(self) -> None:
-        ps = PromptSet.fallback("techno", "focused")
-        assert ps.prompt_for(0) == ps.prompt_for(7)
-
-    def test_empty_style_becomes_ambient(self) -> None:
-        ps = PromptSet.fallback("", "calm")
-        assert ps.prompt_for(0) == "ambient music, calm. instrumental, loopable."
-
-    def test_empty_mood_dropped(self) -> None:
-        ps = PromptSet.fallback("jazz", "")
-        assert ps.prompt_for(0) == "jazz music. instrumental, loopable."
-
-    def test_no_boilerplate(self) -> None:
-        prompt = PromptSet.fallback("Klezmer", "sad").prompt_for(0)
-        for banned in self._BANNED:
-            assert banned not in prompt
 
 
 class TestFromWire:

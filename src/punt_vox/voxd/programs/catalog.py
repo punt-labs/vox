@@ -1,12 +1,13 @@
 """The in-memory album catalog -- the index over manifests every query consults.
 
-``Catalog`` is built once at startup from ``store.scan()`` and updated on
-generation; it replaces the per-list disk scan. It is the sole object list,
-play, and switch consult. An :class:`Album` is a manifest paired with its
-*opaque* directory locator -- never a live ``Path``; the persistence seam
-dereferences the locator. Query resolution lives here: the catalog owns the
-*queries* (``by_id``/``by_name``/``resume``/``newest``/``select``); the service
-owns the mint *side-effect* (a domain object must not call ``store.create``).
+``Catalog`` is built once at startup from ``store.scan()`` and updated when an
+album is minted or removed. It is the sole object list, play, and switch
+consult, and the only place creation and playback meet. An :class:`Album` is a
+manifest paired with its *opaque* directory locator -- never a live ``Path``;
+the store dereferences the locator. Query resolution lives here: the catalog
+owns the *queries* (``by_id``/``by_name``/``resume``/``newest``/``select``);
+the album binder owns the mint *side-effect* (a domain object must not call
+``store.create``).
 """
 
 from __future__ import annotations
@@ -34,9 +35,9 @@ class Album:
 
     An Album conflates nothing: its :attr:`manifest` snapshot carries only the
     *durable* metadata (id, tags, ``created``, fingerprint, format) established at
-    creation and never mutated, while its Parts are a *disk read*. The background
-    fill grows the on-disk manifest after the catalog registers the album, so a
-    frozen parts snapshot would go stale the instant the fill writes.
+    creation and never mutated, while its Parts are a *disk read*. A creation
+    grows the on-disk manifest after the catalog registers the album, so a
+    frozen parts snapshot would go stale the instant a track is recorded.
     :meth:`read` and :meth:`ready_parts` therefore dereference the store live; the
     snapshot's own ``parts`` are never consulted for playback state.
     """
@@ -197,8 +198,8 @@ class Catalog:
         """Return the newest album matching ``query`` and sharing ``fingerprint``.
 
         A tag match with a *different* fingerprint is a miss, so the caller mints
-        a fresh album rather than filling a foreign prompt-set's pool. ``None`` is
-        the documented "no resumable pool" contract.
+        a fresh album rather than making tracks from a foreign prompt set into
+        it. ``None`` is the documented "no album to resume" contract.
         """
         return AlbumTagMatches(self._by_id.values(), query).resume(fingerprint)
 

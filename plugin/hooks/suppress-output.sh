@@ -90,9 +90,10 @@ emit() {
   }'
 }
 
-# Music control (music/music_play/music_next) and vibe are pure
-# fire-and-forget: EVERY slash-command flow that drives them documents "no text
-# output — the panel confirms," so the panel line above is the entire response.
+# The music playback controls (stop/play/next/prev/pause/resume) and vibe are
+# pure fire-and-forget: EVERY slash-command flow that drives them documents "no
+# text output — the panel confirms," so the panel line above is the entire
+# response. `music on` is not one of them: it plays nothing, so its flow speaks.
 # Handing the agent the result JSON reads as "here is data, describe it" and
 # provokes redundant narration. On success their additionalContext carries this
 # terminal stop-narration directive instead.
@@ -193,11 +194,11 @@ if [[ "$TOOL_NAME" == "vibe" ]]; then
   else
     MSG="♪ vibe updated"
   fi
-  # When a Program plays, the vibe reply carries an imperative music_hint: an
-  # instruction to author 12 fresh prompts and re-pool the music to the new mood.
-  # That directive IS a terminal action, so hand it to the agent as
-  # additionalContext in place of the stop-narration directive -- otherwise the
-  # STOP_NARRATION silent-set membership swallows it and the re-pool never fires.
+  # When music plays, the vibe reply carries an imperative music_hint: an
+  # instruction to author 12 fresh prompts, make an album in the new mood and
+  # play it once a track is finished. That directive IS the next action, so hand
+  # it to the agent as additionalContext in place of the stop-narration
+  # directive -- otherwise the silent set swallows it and nothing is made.
   # Music off: no hint, so the vibe change stays silent.
   MUSIC_HINT=$(printf '%s' "$RESULT" | jq -r '.music_hint // empty' 2>/dev/null)
   if [[ -n "$MUSIC_HINT" ]]; then
@@ -246,14 +247,18 @@ if [[ "$TOOL_NAME" == "status" ]]; then
 fi
 
 # The single `music` tool routes on its subcommand. The playback verbs
-# (on/off/play/next) are fire-and-forget: they author their own DJ-flavored ♪
-# .message line server-side (see MusicMarquee) and get the terminal
-# stop-narration directive, so the panel is the whole response. The query/catalog
-# verbs (list/status/new/get/remove) keep the RESULT for the agent to act on -- a
-# saved album id, an export path, the program state -- exactly as the old
-# separate tools did.
+# (stop/play/next/prev/pause/resume) are fire-and-forget: they author their own
+# ♪ .message line server-side (see MusicMarquee) and get the terminal
+# stop-narration directive, so the panel is the whole response. `on` starts a
+# creation and plays nothing, so the agent must tell the user and later play the
+# album: it keeps the RESULT (the started tracks, or why there are none). The
+# query/catalog verbs (list/status/new/get/remove) keep the RESULT for the agent
+# to act on -- a saved album id, an export path, what is playing.
 if [[ "$TOOL_NAME" == "music" ]]; then
   case "$SUBCOMMAND" in
+    on)
+      emit "$(message_line "$RESULT")" "$RESULT"
+      ;;
     status)
       # A query, not a control action: the agent reports what is playing, so it
       # must get the program block back rather than the stay-silent directive.
@@ -282,10 +287,10 @@ if [[ "$TOOL_NAME" == "music" ]]; then
       emit "♪ removed album ${ALBUM}" "$RESULT"
       ;;
     *)
-      # on/off/play/next: control actions produce NO agent text -- unless the
-      # reply carries a warning (a replay whose genre lookup failed, so no
-      # re-pool hint will follow). The stop directive would swallow it, so the
-      # panel shows it and the agent gets the full RESULT to report.
+      # stop/play/next and the transport steps: control actions produce NO agent
+      # text -- unless the reply carries a warning (a replay whose genre lookup
+      # failed, so no vibe hint will follow). The stop directive would
+      # swallow it, so the panel shows it and the agent gets the full RESULT.
       WARNING_LINE=$(printf '%s' "$RESULT" | jq -r '.warning // empty | split("\n")[0]' 2>/dev/null)
       if [[ -n "$WARNING_LINE" ]]; then
         # Shown inline here, so emit must not append it to the panel again.

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.types_programs import MAX_RETRY, Format
+from punt_vox.types_programs import Format
 
 
 @pytest.mark.parametrize(
@@ -30,7 +30,3 @@ def test_label(fmt: Format, label: str) -> None:
 def test_wire_value_is_the_string() -> None:
     assert Format.PLAYLIST.value == "playlist"
     assert Format("playlist") is Format.PLAYLIST
-
-
-def test_max_retry() -> None:
-    assert MAX_RETRY == 5

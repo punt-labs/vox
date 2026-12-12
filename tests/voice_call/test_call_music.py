@@ -13,6 +13,7 @@ from programs.conftest import QuietProducer, seed_album
 from starlette.websockets import WebSocket
 from websockets.asyncio.server import serve
 
+from punt_vox.voxd.daemon_settings import DaemonSettings
 from punt_vox.voxd.handler_registry import HandlerRegistry
 from punt_vox.voxd.health import DaemonHealth
 from punt_vox.voxd.music_player.player_view import PlayerView
@@ -46,7 +47,6 @@ if TYPE_CHECKING:
         ("playing", "pause during call"),
         ("paused", "local"),
         ("stopped replay", "local"),
-        ("stopped program", "local"),
     ],
 )
 async def test_call_music_lifecycle(
@@ -59,7 +59,9 @@ async def test_call_music_lifecycle(
     pcm = tmp_path / "turn.pcm"
     pcm.write_bytes(bytes(640))
     seed_album(tmp_path, 1)
-    programs = ProgramSubsystem(tmp_path, QuietProducer(), tmp_path / "mpv.sock")
+    programs = ProgramSubsystem(
+        tmp_path, QuietProducer(), tmp_path / "mpv.sock", DaemonSettings
+    )
     playback = PlaybackQueue()
     workers = FakeWorkers()
     monkeypatch.setattr(WorkerSubsystem, "recover", Mock(return_value=workers))
@@ -116,10 +118,7 @@ async def test_call_music_lifecycle(
             await routes[kind]({"type": kind, "id": "r", **fields}, ws)
             return cast("dict[str, object]", ws.send_json.call_args.args[0])
 
-        if initial == "stopped program":
-            await rpc("program_on")
-        else:
-            await rpc("program_select", album_id="a3f1c9")
+        await rpc("program_select", album_id="a3f1c9")
         await programs.service.run_once()
         if initial == "paused":
             await rpc("program_pause")

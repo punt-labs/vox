@@ -220,8 +220,8 @@ Vox has five TTS providers, each with different SDKs, authentication, voice mode
 
 **Trigger — a change qualifies when it is a stateful subsystem AND any of:**
 
-- It has 3+ modes/states with transitions between them (e.g. the music playlist `off → generating-first → playing-filling → rotating`; the vibe/signal state; the daemon playback lifecycle).
-- Invariants must hold across transitions (e.g. `pool ≤ 12`, "at most one fill active", "playing ∈ pool", "generation only below full").
+- It has 3+ modes/states with transitions between them (e.g. the vibe/signal state; the daemon lifecycle; a chunked transfer's begin/chunk/end/abort).
+- Invariants must hold across transitions (e.g. "chunks arrive in contiguous order", "a fault leaves no partial file").
 - A wrong transition corrupts state silently, crashes, or yields a UX expensive to discover late. bas7 (#291) shipped a broken loop precisely because a transition — advance-on-track-end — was never modeled and never listened to.
 
 **Does NOT qualify** (skip the ceremony): pure I/O helpers, provider SDK wrappers, text formatting/normalization, single-function bug fixes with no state.
@@ -238,9 +238,9 @@ Vox has five TTS providers, each with different SDKs, authentication, voice mode
 
 - The design mission (or the leader) produces `docs/<feature>.tex` and commits it with the design artifacts.
 - The leader's design review cites the model's findings and confirms the write-set and test plan satisfy it. Each finding is either designed-for or escalated to the operator — before implementation dispatches.
-- The implementation's tests assert the modeled properties by name (e.g. "no immediate repeat", "fill stops at 12", "skip in the empty-pool state is a no-op").
+- The implementation's tests assert the modeled properties by name (e.g. "ordered contiguous seq", "total equals declared", "no partial file on abort").
 
-**Precedent:** `docs/vox-notify.tex` (notification system) and `docs/audio-programs.tex` (vox-oayr, which generalises the earlier vox-1rxb four-state playlist model). It caught a crash path at design time — `/music next` before track #1 exists would rotate/pick on an empty pool and raise (`Rotate` requires `#pool ≥ 1`) — that the informal design missed. That is the whole point: design-time resolution is cheap; implementation-time discovery is a full defect cycle.
+**Precedent:** `docs/z-spec/vox-notify.tex` (notification system). Design-time resolution is cheap; implementation-time discovery is a full defect cycle.
 
 ## Ethos & Delegation
 
@@ -313,7 +313,7 @@ Release scripts: `scripts/release-plugin.sh` (swap `vox-dev` → `vox`), `script
 - `TESTING.md` — testing philosophy, fixture patterns, provider-specific test strategies
 - `docs/architecture.tex` → `docs/architecture.pdf` — system architecture
 - `prfaq.tex` → `prfaq.pdf` — product direction
-- `docs/vox-notify.tex` — Z specification for notification system
+- `docs/z-spec/vox-notify.tex` — Z specification for notification system
 @.punt-labs/beadle/CLAUDE.md
 @.punt-labs/biff/CLAUDE.md
 @.punt-labs/ethos/CLAUDE.md
