@@ -159,12 +159,18 @@ class SynthesizeHandler(MessageHandler):
             admission=admission,
             discard=outcome.discard,
             on_failure=reservation.pop_all().close,
+            turn=asyncio.get_running_loop().create_future(),
         )
         try:
             await self._playback.enqueue(item)
         except BaseException:
             item.finish("playback was not queued")
             raise
+        # The item may wait behind other audio while a call begins, so the
+        # client hears "playing" only once the item holds the output.
+        if not await item.holds_output():
+            await req.reply(CallLine.declined_reply())
+            return
         await req.reply({"type": "playing", "cached": outcome.cached})
         await item.notify.wait()
         await req.reply({"type": "done"})

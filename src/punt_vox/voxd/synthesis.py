@@ -173,6 +173,10 @@ class SynthesisPipeline:
         queue consumer holds it too -- so two hooks firing at once cannot overlap
         even though direct play bypasses the queue.
         """
+        # Asked before the waits too: a request admitted just before a call must
+        # not queue behind the whole call for a turn it will be refused.
+        if admission.declined("speech", "direct play"):
+            raise CallDroppedError
         env_guard: asyncio.Lock | nullcontext[None] = nullcontext()
         if invocation.key_env.injects:
             env_guard = self._env_lock

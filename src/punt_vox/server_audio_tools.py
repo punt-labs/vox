@@ -257,14 +257,17 @@ class RecTool:
         return json.dumps({"recordings": rows})
 
     def _play(self, args: RecArgs) -> str:
-        """Play recording *ref* on the daemon host; return ``{"played": ref}``."""
+        """Play recording *ref* on the daemon host; return ``{"played": ref}``.
+
+        A recording a live voice call dropped reports ``{"played": false, ...}``.
+        """
         if args.ref is None:
             return _error("rec play requires ref")
         try:
-            self._client_factory().play(args.ref)
+            result = self._client_factory().play(args.ref)
         except (ValueError, *_DAEMON_ERRORS) as exc:
             return _error(str(exc))
-        return json.dumps({"played": args.ref})
+        return json.dumps(result.played_fields(args.ref))
 
     def _get(self, args: RecArgs) -> str:
         """Return recording *ref*'s bytes, base64-encoded, for the agent.

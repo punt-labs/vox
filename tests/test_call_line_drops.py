@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -19,11 +20,12 @@ from punt_vox.voxd.dedup import ChimeDedup, OnceDedup
 from punt_vox.voxd.play_handler import PlayHandler
 from punt_vox.voxd.playback import PlaybackItem, PlaybackQueue
 from punt_vox.voxd.synthesis import SynthesisPipeline
+from punt_vox.voxd.synthesis_result import SynthesisOutcome
 from punt_vox.voxd.synthesize_handler import SynthesizeHandler
 from punt_vox.voxd.system_handlers import ChimeHandler
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
+    from collections.abc import AsyncGenerator, Callable, Coroutine
 
     from starlette.websockets import WebSocket
 
@@ -184,4 +186,90 @@ async def test_direct_play_admitted_before_a_call_does_not_play_after_it() -> No
         admission=admission,
         record_result=MagicMock(),
     )
+    assert isinstance(result, CallDroppedError)
+
+
+async def _while_a_call_begins_and_ends(
+    heard: _Speaker,
+    line: CallLine,
+    request: Callable[[], Coroutine[object, object, None]],
+) -> None:
+    """Run ``request``; its item waits behind busy output as a call comes and goes."""
+    async with heard.queue.mutex:
+        task = asyncio.create_task(request())
+        await asyncio.sleep(0.05)  # Long enough for the handler to queue its item.
+        await ended_call(line)
+    await asyncio.wait_for(task, timeout=5)
+
+
+@pytest.mark.asyncio
+async def test_queued_speech_dropped_by_a_call_replies_dropped_not_playing(
+    speaker: _Speaker,
+) -> None:
+    line, ws = CallLine(), _Ws()
+    synthesis = MagicMock(spec=SynthesisPipeline)
+    synthesis.synthesize_to_file = AsyncMock(
+        return_value=SynthesisOutcome(path=Path("speech.mp3"), cached=False)
+    )
+    handler = SynthesizeHandler(
+        synthesis=synthesis,
+        playback=speaker.queue,
+        once_dedup=OnceDedup(),
+        call_line=line,
+    )
+    msg: dict[str, object] = {"id": "s2", "text": "hello", "provider": "elevenlabs"}
+    await _while_a_call_begins_and_ends(
+        speaker, line, lambda: handler(msg, ws.socket())
+    )
+    assert ws.bodies() == [_DROPPED]
+    assert speaker.played == []
+
+
+@pytest.mark.asyncio
+async def test_a_queued_chime_dropped_by_a_call_replies_dropped_not_playing(
+    speaker: _Speaker,
+) -> None:
+    line, ws = CallLine(), _Ws()
+    handler = _chime(speaker, line)
+    await _while_a_call_begins_and_ends(
+        speaker, line, lambda: handler({"signal": "done"}, ws.socket())
+    )
+    assert ws.bodies() == [_DROPPED]
+    assert speaker.played == []
+
+
+@pytest.mark.asyncio
+async def test_a_queued_recording_dropped_by_a_call_replies_dropped_not_a_fault(
+    speaker: _Speaker, caplog: pytest.LogCaptureFixture
+) -> None:
+    line, ws = CallLine(), _Ws()
+    store = MagicMock()
+    store.resolve_ref.return_value = Path(__file__)
+    handler = PlayHandler(playback=speaker.queue, store=store, call_line=line)
+    msg: dict[str, object] = {"type": "play", "id": "p2", "ref": "a.mp3"}
+    with caplog.at_level(logging.ERROR):
+        await _while_a_call_begins_and_ends(
+            speaker, line, lambda: handler(msg, ws.socket())
+        )
+    assert ws.bodies() == [{"type": "playing"}, _DROPPED]
+    assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
+
+
+@pytest.mark.asyncio
+async def test_direct_play_admitted_before_a_call_is_dropped_without_waiting() -> None:
+    line = CallLine()
+    admission = line.admit()
+    await ended_call(line)
+    mutex = asyncio.Lock()
+    pipeline = SynthesisPipeline(playback_mutex=mutex)
+    async with mutex:  # Another utterance holds the output; waiting would stall.
+        result = await asyncio.wait_for(
+            pipeline.try_direct_play(
+                "hello",
+                SynthesisSpec(provider="espeak"),
+                admission=admission,
+                record_result=MagicMock(),
+            ),
+            timeout=1,
+        )
     assert isinstance(result, CallDroppedError)

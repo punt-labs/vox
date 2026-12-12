@@ -82,14 +82,18 @@ class ChimeHandler(MessageHandler):
 
         logger.info("played chime: %s", signal)
         done_event = asyncio.Event()
-        await self._playback.enqueue(
-            PlaybackItem(
-                path=path,
-                request_id=f"chime:{signal}",
-                notify=done_event,
-                admission=admission,
-            )
+        item = PlaybackItem(
+            path=path,
+            request_id=f"chime:{signal}",
+            notify=done_event,
+            admission=admission,
+            turn=asyncio.get_running_loop().create_future(),
         )
+        await self._playback.enqueue(item)
+        # A call may begin while the chime waits behind other audio.
+        if not await item.holds_output():
+            await reply.send(self._call_line.declined_reply())
+            return
         await reply.send({"type": "playing"})
         await done_event.wait()
         await reply.send({"type": "done"})

@@ -97,7 +97,14 @@ class PlayHandler(MessageHandler):
         # (already enqueued); just stop, don't await an outcome nobody waits on.
         if not await reply.send({"type": "playing"}):
             return
-        result = await outcome
+        await self._answer(reply, await outcome)
+
+    async def _answer(self, reply: WireReply, result: PlaybackResult) -> None:
+        """Send the terminal frame: played, dropped by a call, or failed."""
+        if result.dropped:
+            # A call took the output: nothing played, and that is not a fault.
+            await reply.send(self._call_line.declined_reply())
+            return
         if result.ok:
             await reply.send({"type": "done"})
             return

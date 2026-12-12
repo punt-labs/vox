@@ -464,6 +464,7 @@ class TestHandleSynthesizeOnceFlag:
 
         class _InstantPlaybackQueue:
             async def put(self, item: PlaybackItem) -> None:
+                item.begin()
                 item.notify.set()
 
         handler._playback._queue = _InstantPlaybackQueue()  # type: ignore[assignment]
@@ -473,14 +474,11 @@ class TestHandleSynthesizeOnceFlag:
     async def test_once_retries_failed_queued_playback(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A nonzero player exit releases once without delaying the playing frame."""
+        """A nonzero player exit releases the once window so a retry plays."""
         frames: list[dict[str, object]] = []
-        queued = asyncio.Event()
 
         async def capture(frame: dict[str, object]) -> None:
             frames.append(frame)
-            if frame["type"] == "playing":
-                queued.set()
 
         first = tmp_path / "first.mp3"
         retry = tmp_path / "retry.mp3"
@@ -517,25 +515,16 @@ class TestHandleSynthesizeOnceFlag:
         }
 
         async with asyncio.timeout(5):
-            request = asyncio.create_task(handler(msg, websocket))
+            consumer = asyncio.create_task(playback.consumer())
             try:
-                await queued.wait()
-                assert playback.queue_size == 1
-                assert not request.done()
-                consumer = asyncio.create_task(playback.consumer())
-                try:
-                    await request
-                    result = playback.last_result
-                    assert result is not None and result.rc == 7
-                    await handler({**msg, "id": "retry"}, websocket)
-                finally:
-                    consumer.cancel()
-                    with contextlib.suppress(asyncio.CancelledError):
-                        await consumer
+                await handler(msg, websocket)
+                result = playback.last_result
+                assert result is not None and result.rc == 7
+                await handler({**msg, "id": "retry"}, websocket)
             finally:
-                request.cancel()
+                consumer.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
-                    await request
+                    await consumer
 
         assert frames[2] == {"id": "retry", "type": "playing", "cached": False}
         result = playback.last_result
@@ -664,6 +653,7 @@ class TestHandleSynthesizeCachedSignal:
 
         class _InstantPlaybackQueue:
             async def put(self, item: PlaybackItem) -> None:
+                item.begin()
                 item.notify.set()
 
         handler._playback._queue = _InstantPlaybackQueue()  # type: ignore[assignment]
@@ -745,13 +735,11 @@ async def test_queued_cache_hit_survives_eviction(
     )
     playback = PlaybackQueue()
     handler = _make_synthesize_handler(playback=playback)
-    playing = asyncio.Event()
     ws = MagicMock()
 
     async def send(frame: dict[str, object]) -> None:
         if frame["type"] == "playing":
             assert frame["cached"] is True
-            playing.set()
 
     ws.send_json = AsyncMock(side_effect=send)
     request = asyncio.create_task(
@@ -767,8 +755,9 @@ async def test_queued_cache_hit_survives_eviction(
     )
     async with asyncio.timeout(2):
         try:
-            await playing.wait()
-            assert playback.queue_size == 1
+            while playback.queue_size == 0:  # The item waits for its turn.
+                await asyncio.sleep(0)
+            assert not request.done()
             os.utime(queued, (1, 1))
             assert cache.cache_put(cache.CacheKey("later", "", "elevenlabs"), source)
             assert not queued.exists()

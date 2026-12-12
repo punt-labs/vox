@@ -56,10 +56,32 @@ class PlaybackItem:
     outcome: asyncio.Future[PlaybackResult] | None = None
     discard: Callable[[], None] | None = None
     on_failure: Callable[[], None] | None = None
+    # Resolves True when the item holds the output and False when a call
+    # dropped it first; a client that is told "playing" only then hears the
+    # truth. Unset for callers that do not wait for their turn.
+    turn: asyncio.Future[bool] | None = None
+
+    async def holds_output(self) -> bool:
+        """Wait for this item's turn; return False when a call dropped it."""
+        return True if self.turn is None else await self.turn
+
+    def begin(self) -> None:
+        """Record that the item holds the output and is about to play."""
+        self._settle_turn(held=True)
+
+    def refuse(self) -> None:
+        """Record that a voice call dropped the item before it played."""
+        self._settle_turn(held=False)
+
+    def _settle_turn(self, *, held: bool) -> None:
+        """Resolve the turn once; a later settlement changes nothing."""
+        if self.turn is not None and not self.turn.done():
+            self.turn.set_result(held)
 
     def finish(self, result: PlaybackResult | str) -> None:
         """Release the item and complete any waiters."""
         try:
+            self._settle_turn(held=True)  # An item that never got a turn is not a drop.
             self._resolve(result)
         finally:
             try:
@@ -352,8 +374,12 @@ class PlaybackQueue:
         try:
             async with self._mutex:
                 if item.admission.declined("playback", item.path.name):
-                    result = _PLAYBACK_DROPPED
+                    item.refuse()
+                    result = PlaybackResult.dropped_by_call(
+                        item.path, _PLAYBACK_DROPPED
+                    )
                 else:
+                    item.begin()
                     await self.play_audio(item.path)
                     result = self._last_result or "no playback result recorded"
             logger.debug("Playback done: %s", item.path.name)

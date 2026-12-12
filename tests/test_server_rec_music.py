@@ -25,7 +25,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from punt_vox.cli_rec import ClientRecordGateway, RecCli
-from punt_vox.client import RecordingSummary, RecordResult
+from punt_vox.client import PlayResult, RecordingSummary, RecordResult
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.output_formatter import OutputFormatter
 from punt_vox.server import mcp
@@ -96,10 +96,11 @@ class _FakeClient:
             RecordingSummary(name=n, byte_count=len(b)) for n, b in self._store.items()
         )
 
-    def play(self, ref: str) -> None:
+    def play(self, ref: str) -> PlayResult:
         self.calls.append(("play", (ref,)))
         if ref not in self._store:
             raise VoxdProtocolError(f"no recording named '{ref}'")
+        return PlayResult()
 
     def fetch(self, ref: str) -> bytes:
         self.calls.append(("fetch", (ref,)))
@@ -359,6 +360,19 @@ def test_rec_list_daemon_error_surfaces() -> None:
 # ---------------------------------------------------------------------------
 # rec_play
 # ---------------------------------------------------------------------------
+
+
+def test_rec_play_dropped_by_a_call_is_not_reported_as_played() -> None:
+    client = MagicMock()
+    client.play.return_value = PlayResult(dropped="voice_call")
+
+    result = json.loads(_rec_tool(lambda: client).play("a1b2c3.mp3"))
+
+    assert result == {
+        "played": False,
+        "dropped": "voice_call",
+        "message": "not played: a voice call is live",
+    }
 
 
 def test_rec_play_delegates_id_and_reports() -> None:
