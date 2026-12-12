@@ -311,6 +311,30 @@ class TestGlobalConfigIsNotARepoConfig:
         assert resolve_config_dir() == ConfigStore.global_dir()
 
 
+class TestRepoRootedAtHome:
+    """A git repo whose root is ``$HOME`` owns the global dir as its config."""
+
+    @pytest.fixture(autouse=True)
+    def _home_is_a_repo(
+        self, outside_repo: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        home = outside_repo / "home"
+        (home / ".git").mkdir(parents=True)
+        _config(home, vox_local_md="---\nnotify: y\n---\n")
+        monkeypatch.setenv("HOME", str(home))
+        monkeypatch.chdir(home)
+        monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+
+    def test_the_walk_finds_the_repos_own_config(self) -> None:
+        assert find_config_dir(Path.cwd()) == ConfigStore.global_dir()
+
+    def test_a_directory_below_the_repo_finds_it_too(self) -> None:
+        below = Path.cwd() / "sub"
+        below.mkdir()
+
+        assert find_config_dir(below) == ConfigStore.global_dir()
+
+
 class TestWritableConfigDirIsAbsolute:
     def test_a_later_chdir_does_not_move_the_store(
         self, outside_repo: Path, monkeypatch: pytest.MonkeyPatch

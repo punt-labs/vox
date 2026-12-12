@@ -77,10 +77,18 @@ def find_config_dir(start: Path | None = None) -> Path | None:
     per-user global directory never counts: a walk that climbs through
     ``$HOME`` would otherwise take it for a repo's own, and a write from any
     directory under ``$HOME`` would land there.  :func:`resolve_config_dir`
-    is the one route to it.
+    is the one route to it.  The exception is a git repo rooted at ``$HOME``
+    itself: its ``.punt-labs/vox`` is both the global dir and that repo's own.
     """
     global_dir = _global_config_dir().resolve()
-    found = (d for d in _existing_config_dirs(start) if d.resolve() != global_dir)
+    root = find_repo_root(start)
+    home_repo_dir = None if root is None else (root / DEFAULT_CONFIG_DIR).resolve()
+
+    def is_global_not_repos_own(d: Path) -> bool:
+        resolved = d.resolve()
+        return resolved == global_dir and resolved != home_repo_dir
+
+    found = (d for d in _existing_config_dirs(start) if not is_global_not_repos_own(d))
     return next(found, None)
 
 
