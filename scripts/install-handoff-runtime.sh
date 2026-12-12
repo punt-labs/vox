@@ -75,7 +75,7 @@ if [[ ! -O $store ]]; then
     echo 'Vox runtime store must be owned by the current user.' >&2
     exit 1
 fi
-chmod 700 -- "$store"
+chmod 700 "$store"
 digest() {
     python3 -I - "$1" <<'PY'
 import hashlib
