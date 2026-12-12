@@ -155,6 +155,41 @@ async def test_a_raising_tool_leaves_one_traceback_in_vox_log(vox_log: Path) -> 
     assert "RuntimeError: kaboom" in contents
 
 
+async def test_a_raising_tool_leaves_its_reason_once(vox_log: Path) -> None:
+    server = FastMCP("gated", middleware=[MicCallGate()])
+    server.tool(_boom, name="boom")
+    async with Client(server) as client:
+        await client.call_tool_mcp("boom", {})
+    contents = vox_log.read_text()
+    assert contents.count(": kaboom") == 1, contents
+
+
+def _not_a_number() -> float:
+    """Return a value JSON cannot carry, which fastmcp refuses after the tool ran."""
+    return float("nan")
+
+
+async def _call_not_a_number() -> CallToolResult:
+    server = FastMCP("gated", middleware=[MicCallGate()])
+    server.tool(_not_a_number, name="nan")
+    async with Client(server) as client:
+        result: CallToolResult = await client.call_tool_mcp("nan", {})
+    return result
+
+
+async def test_a_result_fastmcp_refuses_leaves_its_reason_once(vox_log: Path) -> None:
+    await _call_not_a_number()
+    contents = vox_log.read_text()
+    assert contents.count("non-finite float") == 1, contents
+
+
+async def test_a_result_fastmcp_refuses_is_still_an_error_result(
+    vox_log: Path,
+) -> None:
+    result = await _call_not_a_number()
+    assert result.is_error
+
+
 @pytest.mark.parametrize(
     ("name", "arguments"),
     [

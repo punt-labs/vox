@@ -40,10 +40,11 @@ class MicCallGate(Middleware):
     ``mic:status`` is honest), where each call is named in vox.log, and where a
     call in a repository with vox turned off is answered without running the tool.
 
-    Each failure is logged once, so the gate logs only the two refusals nothing
-    else records: an undeclared argument and an unknown tool. fastmcp logs a
-    failing tool with its traceback and an argument its model rejects, and the mcp
-    request runner logs, with its traceback, any exception that escapes the gate.
+    Each failure is logged once, so the gate logs only what nothing else records:
+    an undeclared argument, an unknown tool, and the reason for a result fastmcp
+    refuses after the tool ran. fastmcp logs a failing tool with its traceback and
+    an argument its model rejects, and the mcp request runner logs, with its
+    traceback, any exception that escapes the gate.
     """
 
     __slots__ = ()
@@ -60,12 +61,34 @@ class MicCallGate(Middleware):
             reapply_client_log_level()
             reply = await self._admit(context)
             result = (
-                await call_next(context)
+                await self._run(context, call_next)
                 if reply is None
                 else ToolResult(content=reply, structured_content={"result": reply})
             )
             usage.mcp_result(result.content)
             return result
+
+    @staticmethod
+    async def _run(
+        context: MiddlewareContext[CallToolRequestParams],
+        call_next: CallNext[CallToolRequestParams, ToolResult],
+    ) -> ToolResult:
+        """Run the tool, logging the reason for a result fastmcp refuses.
+
+        fastmcp logs a ``ToolError`` it raises itself, such as for a result JSON
+        cannot carry, as a bare ``Error calling tool`` line with no reason. A
+        tool's own exception reaches here wrapped in a ``ToolError`` whose message
+        opens with that same phrase, and fastmcp has already logged it with its
+        traceback, so only the others are logged here. Their message is fastmcp's
+        own text, not the caller's.
+        """
+        name = context.message.name
+        try:
+            return await call_next(context)
+        except ToolError as exc:
+            if not str(exc).startswith(f"Error calling tool {name!r}"):
+                logger.error("mic:%s failed: %s: %s", name, type(exc).__name__, exc)
+            raise
 
     async def _admit(
         self, context: MiddlewareContext[CallToolRequestParams]
