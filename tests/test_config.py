@@ -646,6 +646,58 @@ class TestInheritedDurableConfig:
         assert (cfg.provider, cfg.voice) == ("openai", None)
 
 
+class TestProviderOverrideDropsLowerModelAndVoice:
+    """A layer that changes ``provider`` does not inherit another provider's model."""
+
+    @staticmethod
+    def _repo(tmp_path: Path, tracked: str, local: str) -> Path:
+        repo_dir = tmp_path / "repo" / ".punt-labs" / "vox"
+        repo_dir.mkdir(parents=True)
+        (repo_dir / "vox.md").write_text(f"---\n{tracked}---\n")
+        (repo_dir / "vox.local.md").write_text(f"---\n{local}---\n")
+        return repo_dir
+
+    def test_local_provider_drops_tracked_model_and_voice(self, tmp_path: Path) -> None:
+        repo_dir = self._repo(
+            tmp_path,
+            "provider: elevenlabs\nmodel: eleven_v3\nvoice: matilda\n",
+            "provider: polly\n",
+        )
+
+        cfg = ConfigStore(repo_dir).read()
+
+        assert (cfg.provider, cfg.model, cfg.voice) == ("polly", None, None)
+
+    def test_the_overriding_layer_keeps_its_own_model_and_voice(
+        self, tmp_path: Path
+    ) -> None:
+        repo_dir = self._repo(
+            tmp_path,
+            "provider: elevenlabs\nmodel: eleven_v3\n",
+            "provider: polly\nmodel: neural\nvoice: joanna\n",
+        )
+
+        cfg = ConfigStore(repo_dir).read()
+
+        assert (cfg.provider, cfg.model, cfg.voice) == ("polly", "neural", "joanna")
+
+    def test_the_same_provider_keeps_the_lower_model(self, tmp_path: Path) -> None:
+        repo_dir = self._repo(
+            tmp_path,
+            "provider: elevenlabs\nmodel: eleven_v3\n",
+            "provider: elevenlabs\n",
+        )
+
+        assert ConfigStore(repo_dir).read().model == "eleven_v3"
+
+    def test_a_local_model_without_a_provider_change_still_applies(
+        self, tmp_path: Path
+    ) -> None:
+        repo_dir = self._repo(tmp_path, "provider: elevenlabs\n", "model: eleven_v3\n")
+
+        assert ConfigStore(repo_dir).read().model == "eleven_v3"
+
+
 class TestExplicitDirDoesNotReadTheUserGlobalFile:
     """A directory that is not a repo's config reads exactly what it holds."""
 
