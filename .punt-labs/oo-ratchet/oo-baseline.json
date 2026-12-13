@@ -5928,10 +5928,10 @@
   },
   "src/punt_vox/voxd/programs/album_list_reader.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.45,
+    "avg_params": 1.4,
     "max_complexity": 4.0,
-    "avg_complexity": 2.55,
-    "module_size": 133.0,
+    "avg_complexity": 2.6,
+    "module_size": 130.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6141,6 +6141,16 @@
     "max_complexity": 5.0,
     "avg_complexity": 3.0,
     "module_size": 68.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/voxd/programs/creation_overlay.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.5,
+    "max_complexity": 2.0,
+    "avg_complexity": 2.0,
+    "module_size": 25.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

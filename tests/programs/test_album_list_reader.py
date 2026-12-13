@@ -210,6 +210,45 @@ async def test_an_album_that_never_gets_a_first_track_counts_all_unmade(
     )
 
 
+async def test_a_creation_that_ends_during_the_read_does_not_tear_the_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A row never says "not making" with tracks the manifest read missed.
+
+    The manifest is read off the loop while creations run on it. If the creation
+    ends after the read but before the row is assembled, a creation state read
+    at assembly time reports an idle album beside a stale track count.
+    """
+    producer = GatedProducer()
+    creations = make_creations(producer)
+    request = album_request(tmp_path)
+    service = make_service(tmp_path, creations)
+    (manifest,) = tmp_path.glob("*/manifest.json")
+    creations.start(manifest.parent.name, request, creations.parts_at_once())
+    loop = asyncio.get_running_loop()
+    read_done = asyncio.Event()
+    resume = threading.Event()
+    original_read = Album.read
+
+    def read(album: Album) -> AlbumManifest:
+        read_manifest = original_read(album)
+        loop.call_soon_threadsafe(read_done.set)
+        assert resume.wait(timeout=5), "the creation never ended"
+        return read_manifest
+
+    monkeypatch.setattr(Album, "read", read)
+    listing = asyncio.create_task(AlbumListReader().read(service))
+    try:
+        await asyncio.wait_for(read_done.wait(), timeout=5)
+        producer.release_all()
+        await creations.join()
+    finally:
+        resume.set()
+    (row,) = await asyncio.wait_for(listing, timeout=5)
+
+    assert row["making"] or row["ready"] == row["total"] == 12
+
+
 async def test_an_unreadable_manifest_still_reports_the_album_is_being_made(
     tmp_path: Path,
 ) -> None:

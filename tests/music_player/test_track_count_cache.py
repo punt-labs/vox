@@ -40,6 +40,19 @@ if TYPE_CHECKING:
     type AlbumFactory = Callable[..., Album]
 
 
+async def _await_stuck(cache: TrackCountCache) -> None:
+    """Wait until ``cache`` calls its in-flight read stuck.
+
+    A caller's deadline starts before the worker thread picks the read up, so on
+    a loaded host the caller gives up on a read that has not yet run long enough
+    to count as stuck. Anything asserted about the stuck state waits for it
+    rather than assuming the deadline implies it.
+    """
+    async with asyncio.timeout(5):
+        while cache.stuck_since is None:
+            await asyncio.sleep(0.005)
+
+
 class TestGet:
     def test_an_unrefreshed_album_reads_as_zero(self) -> None:
         assert TrackCountCache().get(AlbumId("aa11bb")) == 0
@@ -407,6 +420,7 @@ class TestSerializedRefreshTimeout:
         two = album_of("cc22dd", name="Two", tracks=0, on_disk=1)
         cache = TrackCountCache()
         await asyncio.wait_for(cache.serialized_refresh((one,)), timeout=1.0)
+        await _await_stuck(cache)
         await cache.serialized_refresh((one,))
         await cache.serialized_refresh((one, two))
 
@@ -436,6 +450,7 @@ class TestSerializedRefreshTimeout:
 
         try:
             await asyncio.wait_for(cache.serialized_refresh((album,)), timeout=1.0)
+            await _await_stuck(cache)
             during = (cache.is_degraded, cache.stuck_since)
         finally:
             release.set()
@@ -465,6 +480,7 @@ class TestSerializedRefreshTimeout:
         album = album_of("aa11bb", tracks=0, on_disk=1)
         cache = TrackCountCache()
         await asyncio.wait_for(cache.serialized_refresh((album,)), timeout=1.0)
+        await _await_stuck(cache)
         logger_name = deferred_refresh_module.__name__
 
         try:
@@ -494,6 +510,7 @@ class TestSerializedRefreshTimeout:
         album = album_of("aa11bb", tracks=0, on_disk=1)
         cache = TrackCountCache()
         await asyncio.wait_for(cache.serialized_refresh((album,)), timeout=1.0)
+        await _await_stuck(cache)
         logger_name = deferred_refresh_module.__name__
 
         try:
@@ -581,6 +598,7 @@ class TestSerializedRefreshTimeout:
         album = album_of("aa11bb", tracks=0, on_disk=1)
         cache = TrackCountCache()
         await asyncio.wait_for(cache.serialized_refresh((album,)), timeout=1.0)
+        await _await_stuck(cache)
         await cache.serialized_refresh((album,))  # deferred
 
         cache.close()
