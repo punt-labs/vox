@@ -26,15 +26,10 @@ class WorkerRecordCodec:
 
     @staticmethod
     def retired(record: WorkerRecord) -> RetireReport:
-        """Name each thing a completed retire removed."""
-        return {
-            "id": record.id,
-            "steps": [
-                f"worktree removed: {record.worktree}",
-                f"branch deleted: {record.branch}",
-                "registry record cleared",
-            ],
-        }
+        """Name what a completed retire did, as the discard recorded it."""
+        steps = cast("list[object]", record.last_report.get("discard_steps", []))
+        done = [str(step) for step in steps]
+        return {"id": record.id, "steps": [*done, "registry record cleared"]}
 
     @staticmethod
     def encode(record: WorkerRecord) -> WorkerPayload:

@@ -81,13 +81,16 @@ class WorkerSettlement:
         """
         return not WorkerDiscard.queued(record)
 
-    def settle(self, record: WorkerRecord) -> SettledDebts:
-        """Run whichever of harness cleanup and worktree discard is owed."""
+    def settle(self, record: WorkerRecord, *, force: bool = False) -> SettledDebts:
+        """Run whichever of harness cleanup and worktree discard is owed.
+
+        *force* lets the discard remove unsaved work; it is this call's alone.
+        """
         ran: list[ReportMarkers] = []
         if WorkerCleanup.pending(record):
             record = WorkerCleanup.run(record, self._profiles)
             ran.append(WorkerCleanup.MARKERS)
         if WorkerDiscard.queued(record):
-            record = WorkerDiscard.run(record, self._policy)
+            record = WorkerDiscard.run(record, self._policy, force=force)
             ran.append(WorkerDiscard.MARKERS)
         return SettledDebts(record, tuple(ran))

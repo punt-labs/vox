@@ -126,16 +126,17 @@ def _fake_policy(
     git = worktrees or MagicMock(spec=WorkerWorktrees)
     if isinstance(git, MagicMock):
 
-        def bookkeeping(record: WorkerRecord) -> WorkerRecord:
-            return WorkerWorktrees.discard_recorded(git, record)
+        def bookkeeping(record: WorkerRecord, *, force: bool = False) -> WorkerRecord:
+            return WorkerWorktrees.discard_recorded(git, record, force=force)
 
+        git.discard.return_value = []
         git.discard_recorded.side_effect = bookkeeping
 
     def create(project: Path, worktree: Path, branch: str) -> None:
         git.create(project, worktree, branch)
 
-    def discard_recorded(record: WorkerRecord) -> WorkerRecord:
-        return git.discard_recorded(record)
+    def discard_recorded(record: WorkerRecord, *, force: bool = False) -> WorkerRecord:
+        return git.discard_recorded(record, force=force)
 
     policy = MagicMock(spec=WorkerRepoPolicy)
     policy.resolve.return_value = tmp_path

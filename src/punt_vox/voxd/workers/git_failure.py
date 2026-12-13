@@ -99,13 +99,13 @@ class GitFailure:
 
 @final
 class WorktreeInUseError(ValueError):
-    """The checkout holds edits made since the launch failed; it is kept.
+    """The checkout or branch holds work nobody saved; it is kept.
 
-    Constructed with the worktree path as its single argument.
+    Constructed with the sentence naming that work as its single argument.
     """
 
     def __str__(self) -> str:
-        return f"worktree has uncommitted changes: {self.args[0]}"
+        return str(self.args[0])
 
 
 class DiscardError(Exception):
@@ -113,7 +113,8 @@ class DiscardError(Exception):
 
     A discard attempts all of its steps so one refusal (a locked worktree,
     a busy directory) does not leave the later artefacts behind; this is
-    raised at the end when any step failed.
+    raised at the end when any step failed, carrying what the others did as
+    its ``args``.
     """
 
     __slots__ = ("_steps",)

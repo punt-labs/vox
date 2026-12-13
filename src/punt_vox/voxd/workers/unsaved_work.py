@@ -4,14 +4,22 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+_NAMED = 5
+
 
 @dataclass(frozen=True, slots=True)
 class UnsavedWork:
-    """Commits missing from the default branch, and uncommitted edits."""
+    """Commits missing from the default branch, edits, and git-ignored files.
+
+    Ignored files (``.env``, build output, a scratch ``.tmp/``) are in no
+    commit and git never lists them as changes, yet deleting the checkout
+    deletes them, so they count as work a retire would lose.
+    """
 
     commits: int
     dirty: bool
     base: str
+    ignored: tuple[str, ...] = ()
 
     @property
     def merged(self) -> bool:
@@ -21,17 +29,23 @@ class UnsavedWork:
     @property
     def present(self) -> bool:
         """Check whether retiring the worker would discard anything unsaved."""
-        return self.commits > 0 or self.dirty
+        return self.commits > 0 or self.dirty or bool(self.ignored)
 
-    def refusal(self, worker_id: str) -> str:
-        """Say which unsaved work stops a retire, and how to override it."""
-        found: list[str] = []
-        if self.commits:
-            noun = "commit" if self.commits == 1 else "commits"
-            found.append(f"{self.commits} {noun} not in {self.base}")
-        if self.dirty:
-            found.append("uncommitted changes in its worktree")
-        return (
-            f"Worker {worker_id} has {' and '.join(found)}; "
-            "retire it with --force to discard them"
-        )
+    def found(self) -> str:
+        """Name each kind of unsaved work, ignored files by path."""
+        found = [
+            self._commits_clause() if self.commits else "",
+            "uncommitted changes in its worktree" if self.dirty else "",
+            self._ignored_clause() if self.ignored else "",
+        ]
+        return " and ".join(filter(None, found))
+
+    def _commits_clause(self) -> str:
+        noun = "commit" if self.commits == 1 else "commits"
+        return f"{self.commits} {noun} not in {self.base}"
+
+    def _ignored_clause(self) -> str:
+        shown = ", ".join(self.ignored[:_NAMED])
+        more = len(self.ignored) - _NAMED
+        tail = f" and {more} more" if more > 0 else ""
+        return f"git-ignored files in its worktree ({shown}{tail})"

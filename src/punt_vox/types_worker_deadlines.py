@@ -39,8 +39,13 @@ class WorkerDeadlines:
         RESOLVE + LOCK_WAIT + CREATE + PROVIDER_START + ENV_DELIVERY + REPLY_MARGIN
     )
     CONTROL: Final = 30
-    # A retire waits for a discard: up to six git calls of 20 s each.
-    RETIRE: Final = 6 * 20 + REPLY_MARGIN
+    # A retire waits for the cleanup job, which checks the work first (default
+    # branch, branch and HEAD count, status: up to eight git calls) and then
+    # discards it (up to six), each call bounded at 20 s.
+    RETIRE: Final = (8 + 6) * 20 + REPLY_MARGIN
+    # All the merge-state probes of one listing share this; a probe still
+    # running then lists as unknown so the reply fits the control budget.
+    LISTING_GIT: Final = 10
 
     @classmethod
     def start_phases(cls) -> tuple[int, ...]:

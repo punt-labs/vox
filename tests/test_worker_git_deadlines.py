@@ -30,6 +30,9 @@ from punt_vox.worker_client import WorkerClient
 
 POPEN = "punt_vox.voxd.workers.worktrees.subprocess.Popen"
 
+# These tests fake git, so there is no repository to ask about unsaved work.
+pytestmark = pytest.mark.usefixtures("no_unsaved_work")
+
 
 def _git_process(
     returncode: int = 0, stderr: str = "", *, late: bool = False

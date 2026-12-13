@@ -11,16 +11,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `vox worker retire <worker-id>` (RPC `worker_retire`) retires a finished
   worker: it removes the worker's worktree and its `vox-worker/` branch, then
-  clears its record from the registry and from disk, and reports each step. A
-  stop keeps all three; retire is the explicit step that discards them. It
-  refuses a worker that is still running, and a worker whose branch holds
-  commits the repository's default branch lacks or whose worktree has
-  uncommitted changes, naming which; `--force` discards them knowingly. A step
-  that fails keeps the record registered with the reason, so a later retire
-  retries. `vox worker list` now shows `branch_merged` and `unmerged_commits`
-  for each finished worker, so a person can see what is safe to retire. A
-  squash-merged branch counts as unmerged: its commits never reached the
-  default branch. An unknown worker is now reported as `no such worker`.
+  clears its record from the registry and from disk, and reports what each
+  step did (`worktree removed`, `worktree already absent`, `branch deleted`).
+  A stop keeps all three; retire is the explicit step that discards them. The
+  cleanup job decides, right before it deletes, whether the work may go: it
+  refuses a worker still running, and any worker whose branch or worktree
+  `HEAD` (a detached `HEAD` included) holds commits the repository's default
+  branch lacks, whose worktree has uncommitted changes, or which holds
+  git-ignored files such as `.env` or a scratch `.tmp/`, naming which. The
+  default branch is origin's `HEAD` target, else the branch the repository has
+  checked out; with neither the retire refuses. `--force` discards the work
+  knowingly, and also clears a worker whose repository is gone. Force is held
+  in memory and spent by the one job that runs for it, so a failed retire, a
+  cancelled client or a restarted daemon never leaves a forced discard for the
+  next ordinary stop. A retire that arrives while the worker's cleanup lane is
+  busy waits for the parked job. A step that fails keeps the record registered
+  with the reason and the steps that did run, so a later retire retries.
+  `vox worker list` shows `branch_merged` and `unmerged_commits` for each
+  finished worker, and `branch_merged: null` with `merge_state_error` when git
+  cannot answer within the listing budget. A squash-merged branch counts as
+  unmerged: its commits never reached the default branch. An unknown worker is
+  now reported as `no such worker`.
 
 ### Security
 

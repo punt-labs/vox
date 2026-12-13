@@ -70,7 +70,7 @@ def test_discard_removes_a_half_made_worktree_directory(
     worktree.mkdir(parents=True)
     (worktree / "partial").write_text("")
     _git(repo, "branch", f"vox-worker/{worker_id}")
-    WorkerWorktrees().discard(repo, worktree, worker_id)
+    WorkerWorktrees().discard(repo, worktree, worker_id, launched=False)
     assert not worktree.exists()
     assert _git(repo, "branch", "--list", f"vox-worker/{worker_id}") == ""
 

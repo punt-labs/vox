@@ -7,6 +7,7 @@ import subprocess
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.voxd.workers.cleanup_queue import WorkerCleanupQueue
+from punt_vox.voxd.workers.consent import DiscardConsent
 from punt_vox.voxd.workers.discard import WorkerDiscard
 from punt_vox.voxd.workers.git_failure import GitFailure
 from punt_vox.voxd.workers.settlement import SettledDebts, WorkerSettlement
@@ -28,7 +29,8 @@ logger = logging.getLogger(__name__)
 class WorkerRetirement:
     """Run terminal cleanup once per worker and checkpoint its outcome."""
 
-    __slots__ = ("_executor", "_inventory", "_release", "_settlement")
+    __slots__ = ("_consent", "_executor", "_inventory", "_release", "_settlement")
+    _consent: DiscardConsent
     _executor: WorkerCleanupQueue
     _inventory: WorkerInventory
     _release: Callable[[str], None]
@@ -40,6 +42,7 @@ class WorkerRetirement:
         self._settlement = settlement
         self._inventory = inventory
         self._executor = WorkerCleanupQueue()
+        self._consent = DiscardConsent()
         self._release = lambda _worker: None
         return self
 
@@ -62,20 +65,33 @@ class WorkerRetirement:
         worker_id: str,
         *,
         withhold_discard: bool = False,
+        force: bool = False,
     ) -> Future[None] | None:  # PY-TS-14: no future without a newly queued job.
         """Queue terminal cleanup without waiting for a config file lease.
 
-        A job that withholds the discard settles harness cleanup only.
+        A job that withholds the discard settles harness cleanup only. A
+        *force* request lets the next job that runs for this worker discard
+        unsaved work, and the caller gets the job to wait on even when it is
+        parked behind one already running. The consent lives here, in memory,
+        and the job that takes it spends it: a request that never ran, or a
+        daemon that restarted, never leaves a forced discard waiting for the
+        next ordinary stop.
         """
         record = self._inventory.get(worker_id)
         if record.state not in ("exited", "stopped") or not self._settlement.owed(
             record
         ):
             return None
-        return self._executor.submit(
+        if force:
+            self._consent.arm(worker_id)
+        job = self._executor.submit(
             worker_id,
             lambda: self._cleanup(worker_id, withhold_discard=withhold_discard),
+            join=force,
         )
+        if force and job is None:
+            self._consent.disarm(worker_id)  # a closed queue will never spend it
+        return job
 
     def schedule_prompt(
         self, worker_id: str
@@ -157,14 +173,21 @@ class WorkerRetirement:
         and the failure, not just the exception type.
         """
         try:
-            record = self._inventory.get(worker_id)
-            seen = WorkerDiscard.withheld(record) if withhold_discard else record
-            if self._settlement.owed(seen):
-                self._checkpoint(worker_id, self._settlement.settle(seen))
+            self._settle_owed(worker_id, withhold_discard=withhold_discard)
         except (OSError, ValueError) as exc:
             logger.warning(
                 "Worker %s settlement outcome not saved: %s", worker_id, GitFailure(exc)
             )
+
+    def _settle_owed(self, worker_id: str, *, withhold_discard: bool) -> None:
+        """Spend any consent, then settle what the record owes right now."""
+        force = self._consent.spend(worker_id)
+        record = self._inventory.get(worker_id)
+        seen = (
+            WorkerDiscard.withheld(record) if withhold_discard and not force else record
+        )
+        if self._settlement.owed(seen):
+            self._checkpoint(worker_id, self._settlement.settle(seen, force=force))
 
     def _checkpoint(self, worker_id: str, settled: SettledDebts) -> WorkerRecord:
         """Fold the settled markers onto the newest record and save it.

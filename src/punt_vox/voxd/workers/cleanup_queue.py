@@ -23,17 +23,18 @@ class WorkerCleanupQueue:
     six git calls, each under a deadline) never holds another worker's
     harness cleanup, and a stop reply waiting on that cleanup stays inside
     its budget. One job per worker is active at a time. A request for a
-    worker whose job is still running is declined; the lane remembers the
-    request and runs the worker's job once more when the active one ends, so
-    a request that lands while the job runs, or between its last check and
-    the worker's release, is never dropped.
+    worker whose job is still running is parked; the lane runs the worker's
+    job once more when the active one ends and hands every requester of the
+    parked job the same future, so a request that lands while the job runs,
+    or between its last check and the worker's release, is never dropped and
+    its caller can wait for the outcome.
     """
 
     __slots__ = ("_active", "_closed", "_lock", "_rerun", "_threads")
     _active: set[str]
     _closed: bool
     _lock: Lock
-    _rerun: dict[str, Callable[[], None]]
+    _rerun: dict[str, tuple[Callable[[], None], Future[None]]]
     _threads: dict[str, Thread]
 
     def __new__(cls) -> Self:
@@ -52,31 +53,41 @@ class WorkerCleanupQueue:
             return not self._active
 
     def submit(
-        self, worker_id: str, operation: Callable[[], None]
-    ) -> Future[None] | None:  # PY-TS-14: duplicate or closed queues decline work.
+        self,
+        worker_id: str,
+        operation: Callable[[], None],
+        *,
+        join: bool = False,
+    ) -> Future[None] | None:  # PY-TS-14: a closed queue, or a parked job nobody joins.
         """Run one job per worker on that worker's own lane.
 
-        A declined request for an active worker is run once that job ends.
-        A lane that cannot start returns a job already failed with the
-        reason, never a job that waits forever.
+        A request for an active worker is parked and runs once that job ends;
+        the latest operation is the one that runs. A caller that *joins* gets
+        the parked job, shared by every joiner, to wait on; any other caller
+        gets ``None``, as it always did. A lane that cannot start
+        returns a job already failed with the reason, never a job that waits
+        forever.
         """
         with self._lock:
             if self._closed:
                 return None
             if worker_id in self._active:
-                self._rerun[worker_id] = operation
-                return None
+                # Parked behind the running job; joiners share one future.
+                _, job = self._rerun.get(worker_id, (operation, Future()))
+                self._rerun[worker_id] = (operation, job)
+                return job if join else None
             self._active.add(worker_id)
-            return self._start(worker_id, operation)
+            return self._start(worker_id, operation, Future())
 
-    def _start(self, worker_id: str, operation: Callable[[], None]) -> Future[None]:
+    def _start(
+        self, worker_id: str, operation: Callable[[], None], job: Future[None]
+    ) -> Future[None]:
         """Start the worker's lane for one job; the lock is held.
 
         A lane that cannot start (the process is out of threads) releases
         the worker, fails the job so a waiting reply hears it, and logs
         under the worker id; the disk marker keeps the debt owed.
         """
-        job: Future[None] = Future()
         thread = Thread(
             target=self._run,
             args=(worker_id, job, operation),
@@ -119,7 +130,9 @@ class WorkerCleanupQueue:
                 if rerun is not None:
                     self._hand_off(worker_id, rerun)
 
-    def _hand_off(self, worker_id: str, rerun: Callable[[], None]) -> None:
+    def _hand_off(
+        self, worker_id: str, rerun: tuple[Callable[[], None], Future[None]]
+    ) -> None:
         """Start the detached rerun, or drop it if the queue closed meanwhile.
 
         shutdown snapshots the lanes it drains under the lock; a rerun that
@@ -130,10 +143,10 @@ class WorkerCleanupQueue:
         """
         with self._lock:
             if self._closed:
-                self._dropped(worker_id)
+                self._dropped(worker_id, rerun[1])
                 self._release(worker_id)
             else:
-                self._start(worker_id, rerun)
+                self._start(worker_id, *rerun)
 
     @staticmethod
     def _attempt(
@@ -149,7 +162,9 @@ class WorkerCleanupQueue:
 
     def _detach(
         self, worker_id: str
-    ) -> Callable[[], None] | None:  # PY-TS-14: None releases the worker.
+    ) -> (
+        tuple[Callable[[], None], Future[None]] | None
+    ):  # PY-TS-14: None releases the worker.
         """Take the worker's parked rerun, or release the worker; under the lock."""
         with self._lock:
             rerun = self._take_rerun(worker_id)
@@ -159,16 +174,25 @@ class WorkerCleanupQueue:
 
     def _take_rerun(
         self, worker_id: str
-    ) -> Callable[[], None] | None:  # PY-TS-14: None when nothing is parked.
+    ) -> (
+        tuple[Callable[[], None], Future[None]] | None
+    ):  # PY-TS-14: None when nothing is parked.
         """Pop the worker's parked rerun; the lock is held."""
         return self._rerun.pop(worker_id, None)
 
     @staticmethod
-    def _dropped(worker_id: str) -> None:
-        """Say which worker's requested cleanup did not run; the queue closed."""
+    def _dropped(worker_id: str, job: Future[None]) -> None:
+        """Say which worker's requested cleanup did not run; the queue closed.
+
+        The requesters waiting on the parked job hear it as an error.
+        """
         logger.warning(
             "Worker %s cleanup request dropped: the queue is closed", worker_id
         )
+        if job.set_running_or_notify_cancel():
+            job.set_exception(
+                ValueError(f"worker {worker_id} cleanup did not run: daemon stopping")
+            )
 
     @staticmethod
     def _settle(
@@ -196,8 +220,8 @@ class WorkerCleanupQueue:
         """Refuse new work, drop reruns and allow running jobs a short grace period."""
         with self._lock:
             self._closed = True
-            for worker_id in self._rerun:
-                self._dropped(worker_id)
+            for worker_id, (_, job) in self._rerun.items():
+                self._dropped(worker_id, job)
             self._rerun.clear()
             threads = list(self._threads.values())
         deadline = time.monotonic() + _DRAIN_S

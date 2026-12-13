@@ -16,7 +16,6 @@ from uuid import UUID
 
 from punt_vox.types_worker_deadlines import WorkerDeadlines
 from punt_vox.voxd.workers.branch_status import BranchStatus
-from punt_vox.voxd.workers.discard import WorkerDiscard
 from punt_vox.voxd.workers.git_failure import (
     DiscardError,
     GitFailure,
@@ -120,63 +119,155 @@ class WorkerWorktrees:
             time.monotonic() - started,
         )
 
-    def discard_recorded(self, record: WorkerRecord) -> WorkerRecord:
-        """Discard a failed launch's worktree and note the outcome on its record.
+    def discard_recorded(
+        self, record: WorkerRecord, *, force: bool = False
+    ) -> WorkerRecord:
+        """Discard a worker's worktree and note the outcome on its record.
 
         A discard that fails is logged with the git command and its stderr,
-        paths scrubbed, and recorded as ``discard_error``; the record's
-        launch failure is the fact that matters to the caller, so the error
-        is not raised.
+        paths scrubbed, and recorded as ``discard_error``; the steps that did
+        run stay on the record as ``discard_steps`` so a partial discard is
+        reported as one. The error is not raised: the caller reads the record.
         """
         note: dict[str, object] = {"worktree_discarded": True}
         try:
-            self.discard(
+            note["discard_steps"] = self.discard(
                 Path(record.project),
                 Path(record.worktree),
                 record.id,
-                force=WorkerDiscard.forced(record),
+                force=force,
+                launched="launch_error" not in record.last_report,
             )
         except WorktreeInUseError as exc:
             logger.warning("Worker %s worktree kept: %s", record.id, exc)
-            note = {"discard_skipped": "worktree has changes"}
+            note = {"discard_skipped": str(exc)}
         except (ValueError, DiscardError) as exc:
-            # ValueError: the path guard refused before any step ran.
+            # ValueError: a guard refused before any step ran.
             detail = exc if isinstance(exc, DiscardError) else GitFailure(exc)
             logger.warning("Worker %s worktree discard failed: %s", record.id, detail)
             note = {"discard_error": str(detail)}
+            if isinstance(exc, DiscardError):
+                note["discard_steps"] = [str(step) for step in exc.args]
         return replace(record, last_report={**record.last_report, **note})
 
     def discard(
-        self, project: Path, worktree: Path, worker_id: str, *, force: bool = False
-    ) -> None:
+        self,
+        project: Path,
+        worktree: Path,
+        worker_id: str,
+        *,
+        force: bool = False,
+        launched: bool = True,
+    ) -> list[str]:
         """Remove only this worker's own worktree and its vox-worker branch.
 
-        A launch that failed left nothing of value, unlike a stop. The path
-        must be the inventory's ``<worker-id>/worktree`` and the branch is
-        derived from the id, so no other checkout or branch can be removed.
-        ``git worktree remove --force`` unregisters this worker's entry whether
-        or not its directory still exists; the repository is never pruned,
-        since that would drop another checkout whose directory is away for a
-        moment. Every step runs even when an earlier one failed, and the
-        failures are raised together as :class:`DiscardError`.
+        The path must be the inventory's ``<worker-id>/worktree`` and the
+        branch is derived from the id, so no other checkout or branch can be
+        removed. Unless *force*, unmerged commits (on the branch or the
+        worktree's ``HEAD``), uncommitted changes and git-ignored files keep
+        everything in place, and the branch is checked once more right before
+        it is deleted. ``git worktree remove --force`` unregisters this
+        worker's entry whether or not its directory still exists; the
+        repository is never pruned, since that would drop another checkout
+        whose directory is away for a moment. Every step runs even when an
+        earlier one failed, and the failures are raised together as
+        :class:`DiscardError`.
+
+        A launch that failed (*launched* false) ran no worker, so only edits
+        made since keep the checkout; its half-made directory is debris.
+
+        Returns:
+            The steps that ran, each saying what was removed or already gone.
         """
+        branch = self._own_branch(worktree, worker_id)
+        if force and not (project / ".git").exists():
+            return self._discard_without_repository(project, worktree)
+        if not force:
+            self._refuse_unsaved(project, worktree, branch, launched=launched)
+        return self._discard_steps(
+            project, worktree, branch, force=force or not launched
+        )
+
+    @staticmethod
+    def _own_branch(worktree: Path, worker_id: str) -> str:
+        """Name the worker's branch, once the path is proven to be its own."""
         owner = str(UUID(worker_id))
         if worktree.name != _WORKTREE_LEAF or worktree.parent.name != owner:
             raise ValueError(f"not the worker's own worktree: {worktree}")
-        if not force and BranchStatus.has_changes(worktree):
-            # A checkout someone edited after the launch failed is their
-            # work now; stop stays non-destructive and the discard waits.
-            raise WorktreeInUseError(worktree)
+        return f"vox-worker/{owner}"
+
+    def _discard_steps(
+        self, project: Path, worktree: Path, branch: str, *, force: bool
+    ) -> list[str]:
+        """Run every step, then report what ran or raise what failed."""
+        existed = worktree.exists()
         failures = DiscardError()
         failures.attempt("remove", lambda: self._unregister(project, worktree))
         failures.attempt("rmtree", lambda: self._remove_tree(worktree))
         failures.attempt("admin", lambda: self._remove_admin_entry(project, worktree))
+        done = [] if failures else [self._tree_said(worktree, existed=existed)]
         failures.attempt(
-            "branch", lambda: self._delete_branch(project, f"vox-worker/{owner}")
+            "branch",
+            lambda: done.append(
+                self._delete_branch(project, worktree, branch, force=force)
+            ),
         )
         failures.attempt("rmdir", lambda: self._remove_empty_parent(worktree))
         if failures:
+            failures.args = tuple(done)
             raise failures
+        return done
+
+    @staticmethod
+    def _tree_said(worktree: Path, *, existed: bool) -> str:
+        """Say whether the discard removed the worktree or found it gone."""
+        return (
+            f"worktree removed: {worktree}"
+            if existed
+            else f"worktree already absent: {worktree}"
+        )
+
+    @staticmethod
+    def _refuse_unsaved(
+        project: Path, worktree: Path, branch: str, *, launched: bool
+    ) -> None:
+        """Raise when work nobody saved sits in the checkout or on the branch.
+
+        Work someone left is theirs now; a stop stays non-destructive and the
+        discard waits for ``--force``.
+        """
+        if launched:
+            unsaved = BranchStatus.unsaved(project, worktree, branch)
+            found = unsaved.found() if unsaved.present else ""
+        else:
+            found = (
+                "uncommitted changes in its worktree"
+                if BranchStatus.edited(worktree)
+                else ""
+            )
+        if found:
+            raise WorktreeInUseError(
+                f"it holds {found}; retire it with --force to discard them"
+            )
+
+    def _discard_without_repository(self, project: Path, worktree: Path) -> list[str]:
+        """Clear a forced retire whose project repository no longer exists.
+
+        Nothing can unregister the worktree or delete the branch, so only the
+        directory goes; the reply says what could not be done.
+        """
+        logger.warning(
+            "Worker repository %s is gone: removing %s without git",
+            project,
+            worktree,
+        )
+        existed = worktree.exists()
+        self._remove_tree(worktree)
+        self._remove_empty_parent(worktree)
+        return [
+            self._tree_said(worktree, existed=existed),
+            f"branch not deleted: the repository at {project} is gone",
+        ]
 
     def _unregister(self, project: Path, worktree: Path) -> None:
         if not self._registered(project, worktree):
@@ -223,9 +314,20 @@ class WorkerWorktrees:
         admin = common / "worktrees"
         return admin if admin.is_dir() else None
 
-    def _delete_branch(self, project: Path, branch: str) -> None:
-        if BranchStatus.has_branch(project, branch):
-            self._git(project, "branch", "-D", branch)
+    def _delete_branch(
+        self, project: Path, worktree: Path, branch: str, *, force: bool
+    ) -> str:
+        """Delete the branch unless a commit reached it since the first check."""
+        if not BranchStatus.has_branch(project, branch):
+            return f"branch already absent: {branch}"
+        if not force:
+            ahead, base = BranchStatus.commits_ahead(project, worktree, branch)
+            if ahead:
+                raise WorktreeInUseError(
+                    f"branch {branch} has {ahead} commit(s) not in {base}; kept"
+                )
+        self._git(project, "branch", "-D", branch)
+        return f"branch deleted: {branch}"
 
     @staticmethod
     def _remove_empty_parent(worktree: Path) -> None:

@@ -109,6 +109,8 @@ class WorkerRepoPolicy:
         """
         self._worktrees.create(project, worktree, branch)
 
-    def discard_recorded(self, record: WorkerRecord) -> WorkerRecord:
-        """Discard a failed launch's worktree and note the outcome on its record."""
-        return self._worktrees.discard_recorded(record)
+    def discard_recorded(
+        self, record: WorkerRecord, *, force: bool = False
+    ) -> WorkerRecord:
+        """Discard a worker's worktree and note the outcome on its record."""
+        return self._worktrees.discard_recorded(record, force=force)

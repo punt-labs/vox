@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import subprocess
-from typing import TYPE_CHECKING, ClassVar, final
+from typing import TYPE_CHECKING, ClassVar, cast, final
 
 from punt_vox.voxd.workers.git_failure import GitFailure
 from punt_vox.voxd.workers.markers import ReportMarkers
@@ -29,9 +29,12 @@ class WorkerDiscard:
     """
 
     MARKERS: ClassVar[ReportMarkers] = ReportMarkers(
-        "discard_pending", "discard_skipped", "discard_error", "worktree_discarded"
+        "discard_pending",
+        "discard_skipped",
+        "discard_error",
+        "worktree_discarded",
+        "discard_steps",
     )
-    _FORCE: ClassVar[ReportMarkers] = ReportMarkers("discard_forced")
     _UNSETTLED: ClassVar[ReportMarkers] = ReportMarkers(
         "discard_skipped", "discard_error"
     )
@@ -58,26 +61,17 @@ class WorkerDiscard:
         """Say why a discard left the worktree in place."""
         for key in ("discard_skipped", "discard_error"):
             if key in record.last_report:
-                return str(record.last_report[key])
+                return f"{record.last_report[key]}{cls._done(record)}"
         return "the discard has not run yet"
 
     @staticmethod
-    def forced(record: WorkerRecord) -> bool:
-        """Check whether the person asked to discard unsaved work as well."""
-        return record.last_report.get("discard_forced") is True
+    def _done(record: WorkerRecord) -> str:
+        """Name the steps a failed discard did finish, if any."""
+        steps = cast("list[object]", record.last_report.get("discard_steps", []))
+        return f" (done: {'; '.join(map(str, steps))})" if steps else ""
 
     @classmethod
-    def unforce(cls, record: WorkerRecord) -> WorkerRecord:
-        """Drop a force request once its attempt ended without discarding."""
-        return cls._forcing(record, force=False)
-
-    @classmethod
-    def _forcing(cls, record: WorkerRecord, *, force: bool) -> WorkerRecord:
-        """Set or clear the force request; it is not a settlement marker."""
-        return cls._FORCE.replace(record, {"discard_forced": True} if force else {})
-
-    @classmethod
-    def request(cls, record: WorkerRecord, *, force: bool = False) -> WorkerRecord:
+    def request(cls, record: WorkerRecord) -> WorkerRecord:
         """Queue the discard of a finished worker, whatever ended its launch.
 
         Finished means the provider is confirmed gone: the worker is
@@ -86,11 +80,7 @@ class WorkerDiscard:
         checkout is never deleted under a live session.
         """
         cls.ensure_finished(record)
-        return (
-            record
-            if cls.done(record)
-            else cls._forcing(cls._queue(record), force=force)
-        )
+        return record if cls.done(record) else cls._queue(record)
 
     @classmethod
     def ensure_finished(cls, record: WorkerRecord) -> None:
@@ -152,7 +142,9 @@ class WorkerDiscard:
         return cls.MARKERS.replace(record, {"discard_pending": True})
 
     @classmethod
-    def run(cls, record: WorkerRecord, policy: WorkerRepoPolicy) -> WorkerRecord:
+    def run(
+        cls, record: WorkerRecord, policy: WorkerRepoPolicy, *, force: bool = False
+    ) -> WorkerRecord:
         """Discard the worktree and replace the pending marker with the outcome.
 
         The policy records a git or path failure itself. An OSError,
@@ -163,7 +155,7 @@ class WorkerDiscard:
         (TypeError, KeyError) escapes by design and fails the job.
         """
         try:
-            return policy.discard_recorded(cls.MARKERS.strip(record))
+            return policy.discard_recorded(cls.MARKERS.strip(record), force=force)
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
             failure = GitFailure(exc)
             logger.warning(

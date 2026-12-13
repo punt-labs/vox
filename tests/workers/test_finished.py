@@ -17,27 +17,16 @@ from punt_vox.__main__ import app
 from punt_vox.client_errors import VoxdProtocolError
 from punt_vox.types_worker_deadlines import WorkerDeadlines
 from punt_vox.voxd.workers.actor import WorkerActor
-from punt_vox.voxd.workers.branch_status import BranchStatus
 from punt_vox.voxd.workers.git_failure import DiscardError, WorktreeInUseError
 from punt_vox.voxd.workers.handlers import WorkerHandlers
 from punt_vox.voxd.workers.records import WorkerRecords
-from punt_vox.voxd.workers.unsaved_work import UnsavedWork
 from punt_vox.voxd.workers.worktrees import WorkerWorktrees
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
     from unittest.mock import _patch
 
     from punt_vox.voxd.workers.model import WorkerRecord
     from punt_vox.voxd.workers.registry import WorkerRegistry
-
-
-@pytest.fixture
-def no_unsaved_work() -> Iterator[None]:
-    """The registry's repository is not a git repository; nothing is unsaved."""
-    clean = UnsavedWork(0, False, "main")
-    with patch.object(BranchStatus, "unsaved", return_value=clean):
-        yield
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -125,14 +114,15 @@ def test_retire_keeps_the_record_when_the_worktree_has_changes(
     registry = _registry(tmp_path, FakeWorkerProvider(), git)
     worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
     registry.stop(worker.id)
-    git.discard.side_effect = WorktreeInUseError(Path(worker.worktree))
+    held = "it holds uncommitted changes in its worktree; retire it with --force"
+    git.discard.side_effect = WorktreeInUseError(held)
 
-    with pytest.raises(ValueError, match="worktree has changes"):
+    with pytest.raises(ValueError, match="uncommitted changes in its worktree"):
         registry.finishing.retire(worker.id)
 
     [survivor] = registry.list()
     assert survivor.id == worker.id
-    assert survivor.last_report["discard_skipped"] == "worktree has changes"
+    assert survivor.last_report["discard_skipped"] == held
     registry.shutdown()
 
 
@@ -187,9 +177,25 @@ def _commit(worktree: Path, name: str = "work.txt") -> None:
     )
 
 
-def _finished(tmp_path: Path) -> tuple[WorkerRegistry, WorkerRecord]:
+def _finished(
+    tmp_path: Path, gitignore: str = ""
+) -> tuple[WorkerRegistry, WorkerRecord]:
     """A real-git registry with one stopped worker in a repo that is tmp_path."""
     _init_repo(tmp_path)
+    if gitignore:
+        (tmp_path / ".gitignore").write_text(gitignore)
+        _git(tmp_path, "add", ".gitignore")
+        _git(
+            tmp_path,
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-q",
+            "-m",
+            "ignore",
+        )
     registry = _registry(tmp_path, FakeWorkerProvider(), WorkerWorktrees())
     worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
     registry.stop(worker.id)
@@ -304,7 +310,9 @@ def test_a_failed_step_keeps_the_record_and_names_the_step(
 
     [survivor] = registry.list()
     assert survivor.id == worker.id
-    assert "discard_forced" not in survivor.last_report
+    assert "branch: OSError: branch is checked out" in str(
+        survivor.last_report["discard_error"]
+    )
     assert (tmp_path / "workers" / f"{worker.id}.json").exists()
     registry.shutdown()
 

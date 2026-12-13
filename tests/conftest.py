@@ -25,7 +25,9 @@ from punt_vox.providers.openai import OpenAIProvider
 from punt_vox.providers.polly import PollyProvider, VoiceConfig
 from punt_vox.providers.say import SayProvider, SayVoiceConfig
 from punt_vox.voxd.record_store import RecordStore
+from punt_vox.voxd.workers.branch_status import BranchStatus
 from punt_vox.voxd.workers.contracts import HarnessProfile
+from punt_vox.voxd.workers.unsaved_work import UnsavedWork
 
 if TYPE_CHECKING:
     from starlette.websockets import WebSocket
@@ -38,6 +40,20 @@ def isolate_hook_log_context() -> Iterator[None]:
     yield
     logging.setLogRecordFactory(factory)
     HookLogContext.clear()
+
+
+@pytest.fixture
+def no_unsaved_work() -> Iterator[None]:
+    """Answer the unsaved-work probes as clean, for tests whose git is faked.
+
+    A test with a real repository never uses this: its probes run for real.
+    """
+    clean = UnsavedWork(0, False, "main")
+    with (
+        patch.object(BranchStatus, "unsaved", return_value=clean),
+        patch.object(BranchStatus, "commits_ahead", return_value=(0, "main")),
+    ):
+        yield
 
 
 @pytest.fixture

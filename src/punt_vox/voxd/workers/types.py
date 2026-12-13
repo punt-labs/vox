@@ -30,11 +30,14 @@ class WorkerPayload(StoredWorker, total=False):
 
     A listing adds ``branch_merged`` (whether every commit of a finished
     worker's branch is in the default branch) and ``unmerged_commits`` (how
-    many it lacks); a record never stores them.
+    many it lacks); a record never stores them. A finished worker whose
+    branch git could not read in time lists ``branch_merged`` as null with
+    the reason in ``merge_state_error``, never as a running worker would.
     """
 
-    branch_merged: bool
+    branch_merged: bool | None  # PY-TS-14: null is git unable to answer; see the error.
     unmerged_commits: int
+    merge_state_error: str
 
 
 class RetireReport(TypedDict):

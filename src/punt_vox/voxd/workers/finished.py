@@ -48,33 +48,31 @@ class FinishedWorkers:
 
     def request(
         self, worker_id: str, *, force: bool = False
-    ) -> Future[None] | None:  # PY-TS-14: None means the lane reruns the request.
+    ) -> Future[None] | None:  # PY-TS-14: None means nothing was left to queue.
         """Queue the discard of a finished worker; refuse one still running.
 
         A worker whose pane died owes the stop of its session first, which a
         terminal record carries as ``pane_stop_pending``; it runs here, so
         the checkout is never deleted before the stop is confirmed. Returns
-        the job to wait on, or ``None`` when the lane already runs a job for
-        this worker and will rerun the request when it ends.
+        the job to wait on, also when it is parked behind one already
+        running.
 
-        Unless *force* is set, a branch with commits the default branch lacks
-        or a worktree with uncommitted changes is refused, naming which,
-        before anything is queued or marked.
+        The cleanup job decides whether the work may go: it reads the branch,
+        the worktree's ``HEAD`` and the checkout when it runs, right before
+        it deletes anything, so nothing the client saw earlier can go stale
+        and nothing depends on the client staying connected. Unless *force*,
+        unmerged commits, uncommitted changes or git-ignored files keep the
+        worktree, and the record says which.
         """
         record = self._inventory.update(worker_id, self._owed_stop)
         WorkerDiscard.ensure_finished(record)
-        if not force:
-            self._refuse_unsaved(record)
-        self._inventory.update(
-            worker_id, lambda current: WorkerDiscard.request(current, force=force)
-        )
-        return self._retirement.schedule(worker_id)
+        self._inventory.update(worker_id, WorkerDiscard.request)
+        return self._retirement.schedule(worker_id, force=force)
 
     def conclude(self, worker_id: str) -> WorkerRecord:
         """Clear the record of a worker whose discard landed, else say why not."""
         record = self._inventory.get(worker_id)
         if not WorkerDiscard.done(record):
-            self._inventory.update(worker_id, WorkerDiscard.unforce)
             raise ValueError(
                 f"Worker {worker_id} kept: {WorkerDiscard.refusal(record)}"
             )
@@ -106,13 +104,6 @@ class FinishedWorkers:
         return BranchStatus.unsaved(
             Path(record.project), Path(record.worktree), record.branch
         )
-
-    @staticmethod
-    def _refuse_unsaved(record: WorkerRecord) -> None:
-        """Raise naming the unmerged commits or uncommitted changes, if any."""
-        unsaved = FinishedWorkers._unsaved(record)
-        if unsaved.present:
-            raise ValueError(unsaved.refusal(record.id))
 
     def _owed_stop(self, record: WorkerRecord) -> WorkerRecord:
         """Settle the pane stop a terminal worker owes; leave a live one alone."""

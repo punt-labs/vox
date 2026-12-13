@@ -28,6 +28,9 @@ from punt_vox.voxd.workers.startup import WorkerStartup
 from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
 from punt_vox.voxd.workers.worktrees import WorkerWorktrees
 
+# These tests fake git, so there is no repository to ask about unsaved work.
+pytestmark = pytest.mark.usefixtures("no_unsaved_work")
+
 
 def test_corrupt_worker_record_does_not_block_healthy_workers(tmp_path: Path) -> None:
     provider = FakeWorkerProvider()
@@ -403,7 +406,12 @@ def test_failed_launch_discards_its_worktree_in_the_background(
     release = Event()
 
     def blocking_discard(
-        project: Path, worktree: Path, worker_id: str, *, force: bool = False
+        project: Path,
+        worktree: Path,
+        worker_id: str,
+        *,
+        force: bool = False,
+        launched: bool = True,
     ) -> None:
         if not release.wait(2):
             raise TimeoutError("discard ran before the launch error returned")
@@ -443,10 +451,16 @@ def test_later_stop_retries_a_skipped_discard(tmp_path: Path) -> None:
     with patch.object(_StopRefusingProvider, "stop", FakeWorkerProvider.stop):
         retried = registry.stop(skipped.id)
     assert retried.state == "stopped"
-    assert not any(k.startswith("discard_") for k in retried.last_report)
+    assert not any(
+        k.startswith("discard_") and k != "discard_steps" for k in retried.last_report
+    )
     assert retried.last_report["worktree_discarded"] is True
     worktrees.discard.assert_called_once_with(
-        Path(skipped.project), Path(skipped.worktree), skipped.id, force=False
+        Path(skipped.project),
+        Path(skipped.worktree),
+        skipped.id,
+        force=False,
+        launched=False,
     )
 
 
@@ -471,7 +485,9 @@ def test_later_stop_retries_a_failed_discard(tmp_path: Path) -> None:
     worktrees.discard.side_effect = None
     retried = registry.stop(failed.id)
     assert retried.state == "stopped"
-    assert not any(k.startswith("discard_") for k in retried.last_report)
+    assert not any(
+        k.startswith("discard_") and k != "discard_steps" for k in retried.last_report
+    )
     assert retried.last_report["worktree_discarded"] is True
     assert worktrees.discard.call_count == 2
 
@@ -539,7 +555,13 @@ def test_a_restart_that_retires_a_launch_whose_discard_was_skipped_queues_it(
     _settled(restored)
     done = restored.list()[0]
     assert done.last_report["worktree_discarded"] is True
-    assert not any(k.startswith("discard_") for k in done.last_report)
+    assert not any(
+        k.startswith("discard_") and k != "discard_steps" for k in done.last_report
+    )
     worktrees.discard.assert_called_once_with(
-        Path(skipped.project), Path(skipped.worktree), skipped.id, force=False
+        Path(skipped.project),
+        Path(skipped.worktree),
+        skipped.id,
+        force=False,
+        launched=False,
     )

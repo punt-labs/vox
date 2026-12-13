@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from punt_vox.voxd.workers.model import WorkerRecord
 
 
-def _discarded(record: WorkerRecord) -> WorkerRecord:
+def _discarded(record: WorkerRecord, *, force: bool = False) -> WorkerRecord:
     """A policy double's outcome: the discard ran and succeeded."""
     return replace(
         record, last_report={**record.last_report, "worktree_discarded": True}
