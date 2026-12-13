@@ -635,15 +635,15 @@ class TestRemoveRacesPendingSwitch:
             library.remove(AlbumId("c1c1c1"), blocked=service.active_backing_locators())
         assert (tmp_path / "programs" / locator).exists()
 
-    async def test_pending_stop_does_not_protect_the_old_album(
+    async def test_queued_stop_keeps_the_playing_album_protected_until_applied(
         self, tmp_path: Path
     ) -> None:
-        seed_album(tmp_path / "programs", 1, 2, album_id="c1c1c1")
+        locator = seed_album(tmp_path / "programs", 1, 2, album_id="c1c1c1")
         service = _service(tmp_path)
         service.replay_album(AlbumId("c1c1c1"))
         await service.run_once()
         service.stop()  # a queued stop frees nothing until applied
-        assert service.active_backing_locators() != frozenset()
+        assert service.active_backing_locators() == frozenset({locator})
         await service.run_once()
         assert service.active_backing_locators() == frozenset()
 

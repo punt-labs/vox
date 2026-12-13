@@ -5,11 +5,10 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.voxd.programs.step_admission import StepAdmission
-
 if TYPE_CHECKING:
     from punt_vox.voxd.programs.control_signal import ControlSignal
     from punt_vox.voxd.programs.playback_source import PlaybackSource
+    from punt_vox.voxd.programs.step_admission import StepAdmission
 
 __all__ = ["ControlQueue"]
 
