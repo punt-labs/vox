@@ -249,9 +249,14 @@ async def test_a_creation_that_ends_during_the_read_does_not_tear_the_row(
     assert row["making"] or row["ready"] == row["total"] == 12
 
 
-async def test_a_creation_that_starts_during_the_read_is_listed_as_making(
+async def test_a_creation_still_running_after_the_read_is_listed_as_making(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Guards the look taken after the read only.
+
+    The creation starts while the manifest is read, so the look taken before it
+    saw an idle album; only the later look sees the held tracks.
+    """
     producer = GatedProducer()
     creations = make_creations(producer)
     request = album_request(tmp_path)
@@ -282,9 +287,12 @@ async def test_a_creation_that_starts_during_the_read_is_listed_as_making(
     assert row["making"]
 
 
-@pytest.mark.parametrize("retry_before_read", [False, True])
+@pytest.mark.parametrize(("retry_before_read", "ready"), [(False, 11), (True, 12)])
 async def test_a_retry_that_records_a_track_during_the_listing_reads_consistently(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, retry_before_read: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    retry_before_read: bool,
+    ready: int,
 ) -> None:
     """A track the retry recorded is never both unrecorded and in the count."""
     creations = make_creations(ScriptedProducer(lambda _track, _call: None))
@@ -319,8 +327,15 @@ async def test_a_retry_that_records_a_track_during_the_listing_reads_consistentl
         resume.set()
     (row,) = await asyncio.wait_for(listing, timeout=5)
 
-    counted = row["ready"] == row["total"] == 12
-    assert row["making"] or (counted and row["unrecorded"] == [])
+    # Read before the retry the manifest lacks track 3; read after, it has it.
+    # Either way the row owes no warning for a track the retry recorded, and
+    # says "making" because the creation's memory changed during the listing.
+    assert (row["making"], row["ready"], row["total"], row["unrecorded"]) == (
+        True,
+        ready,
+        ready,
+        [],
+    )
 
 
 async def test_an_unreadable_manifest_still_reports_the_album_is_being_made(

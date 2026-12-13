@@ -28,7 +28,10 @@ class CreationOverlay:
     left unmade and the tracks unrecorded are the later look's, because a retry
     that recorded a track before the read already counts it in the manifest.
     A creation that begins and ends between the looks without leaving or
-    clearing anything is not seen; the next listing is complete.
+    clearing anything is not seen; the next listing is complete. Creations
+    forgetting an album's bookkeeping between the looks cannot misreport it:
+    that happens only for an album removed from the catalog, and the reader
+    skips an album that is no longer current.
 
     ``unmade`` counts only what a creation of this daemon left unmade: an album
     made any other way (``music new``) has none, and a track that finishes is

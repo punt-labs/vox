@@ -200,19 +200,59 @@ class TestSerializedRefreshTimeout:
         build = cast("Callable[..., TrackCountCache]", TrackCountCache.__new__)
 
         def _recording_new(
-            cls: type[TrackCountCache], *args: object
+            cls: type[TrackCountCache], *args: object, **kwargs: object
         ) -> TrackCountCache:
-            built.append(cache := build(cls, *args))
+            built.append(cache := build(cls, *args, **kwargs))
             return cache
 
         monkeypatch.setattr(TrackCountCache, "__new__", _recording_new)
         yield
         for cache in built:
             cache.close()
-        while leftovers := asyncio.all_tasks() - {asyncio.current_task()}:
-            for task in leftovers:
-                task.cancel()
-            await asyncio.gather(*leftovers, return_exceptions=True)
+        leftovers = asyncio.all_tasks() - {asyncio.current_task()}
+        # Only the cache's own refresh tasks may still be winding down; any
+        # other pending task is a leak this fixture must not hide.
+        strangers = [t for t in leftovers if "TrackCountCache." not in repr(t)]
+        for task in leftovers:
+            task.cancel()
+        done, stuck = (
+            await asyncio.wait(leftovers, timeout=5)
+            if leftovers
+            else (
+                set(),
+                set(),
+            )
+        )
+        faults = [
+            exc
+            for t in done
+            if not t.cancelled() and (exc := t.exception()) is not None
+        ]
+        assert not strangers, f"tasks left pending: {strangers}"
+        assert not stuck, f"tasks that ignored cancellation: {stuck}"
+        assert not faults, f"tasks that failed at teardown: {faults}"
+
+    async def test_close_leaves_no_task_pending_once_the_stuck_read_returns(
+        self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(track_count_cache_module, "_REFRESH_TIMEOUT_SECONDS", 0.05)
+        release = threading.Event()
+
+        def _blocks(self: TrackCountCache, albums: tuple[Album, ...]) -> None:
+            release.wait(timeout=2.0)
+
+        monkeypatch.setattr(TrackCountCache, "_refresh", _blocks)
+        album = album_of("aa11bb", tracks=0, on_disk=1)
+        cache = TrackCountCache()
+        await asyncio.wait_for(cache.serialized_refresh((album,)), timeout=1.0)
+        await _await_stuck(cache)
+        await cache.serialized_refresh((album,))  # deferred
+
+        cache.close()
+        release.set()
+        await asyncio.sleep(0.1)
+
+        assert asyncio.all_tasks() == {asyncio.current_task()}
 
     async def test_a_stuck_refresh_times_out_and_the_caller_is_not_blocked(
         self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
