@@ -127,14 +127,30 @@ def test_t7_timeout() -> None:
     world = FakeWorld(start_binds=False)
     report = lifecycle(world).start()
     assert report.outcome is Outcome.TIMEOUT
-    assert "no health answer on port 8421 within 10s" in report.detail
+    assert "no health answer on port 8421 within 60s" in report.detail
     assert world.tokens_to == []
     assert "vox.log" in report.text()
     assert_p1_one_outcome(report)
 
 
+def test_start_waits_out_a_launch_slower_than_ten_seconds() -> None:
+    """A cold start whose voxd answers 31 s after the request is started.
+
+    vox.log on macOS shows up to 31 s between ``voxd stopped`` and ``voxd
+    starting`` across restarts; a deadline shorter than that reports a
+    timeout for a daemon that is about to serve.
+    """
+    world = FakeWorld(start_binds=False)
+    clock = FakeClock()
+    clock.at(31.0, lambda: world.procs[world.next_pid - 1].bind())
+    report = lifecycle(world, clock).start()
+    assert report.outcome is Outcome.STARTED
+    assert report.exit_code == 0
+    assert_p1_one_outcome(report)
+
+
 def test_start_never_waits_past_its_deadline_on_a_hung_health_check() -> None:
-    """Each health attempt blocks 5 s; start still returns by its 10 s wait.
+    """Each health attempt blocks 5 s; start still returns by its 60 s wait.
 
     No attempt runs with no time left, and each is bounded by what remains,
     so the verb ends within the deadline plus at most one poll interval.
@@ -144,9 +160,9 @@ def test_start_never_waits_past_its_deadline_on_a_hung_health_check() -> None:
     clock = FakeClock()
     report = lifecycle(world, clock).start()
     assert report.outcome is Outcome.TIMEOUT
-    assert "no health answer on port 8421 within 10s" in report.detail
+    assert "no health answer on port 8421 within 60s" in report.detail
     assert "(last: connection refused)" in report.detail
-    assert clock.monotonic() <= 10.0 + Poll.INTERVAL_S
+    assert clock.monotonic() <= 60.0 + Poll.INTERVAL_S
     assert_p1_one_outcome(report)
 
 

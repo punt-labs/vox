@@ -13,7 +13,7 @@ from the request's own bound, and the request gets what is left.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Self, final
+from typing import TYPE_CHECKING, ClassVar, Literal, Self, final
 
 from punt_vox.service.backend import PortProbeError
 from punt_vox.service.health import DaemonNotUpError
@@ -22,6 +22,8 @@ from punt_vox.service.not_asked import NotAskedError
 from punt_vox.service.process import DEFAULT_PORT
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from punt_vox.service.backend import ProcessHandle
     from punt_vox.service.daemon_probe import DaemonProbe
     from punt_vox.service.deadline import Deadline
@@ -29,17 +31,24 @@ if TYPE_CHECKING:
 
 __all__ = ["AttributedHealth"]
 
+# What a health wait found short of an answer; see DaemonProbe.health_outcome.
+type WaitOutcome = Literal["asked", "refused", "unasked"]
+
 
 @final
 class AttributedHealth:
     """One gated health request to the voxd *holders* attributed to the port."""
 
-    __slots__ = ("_bound", "_holders", "_miss", "_probe")
+    __slots__ = ("_bound", "_finding", "_holders", "_miss", "_probe")
+
+    # The finding of a request that reached the send, by whether it went out.
+    _SENT: ClassVar[Mapping[bool, WaitOutcome]] = {True: "asked", False: "refused"}
 
     _holders: frozenset[ProcessHandle]
     _probe: DaemonProbe
     _bound: Deadline
     _miss: Exception | None
+    _finding: WaitOutcome
 
     def __new__(
         cls, holders: frozenset[ProcessHandle], probe: DaemonProbe, bound: Deadline
@@ -50,11 +59,34 @@ class AttributedHealth:
         self._probe = probe
         self._bound = bound
         self._miss = None
+        self._finding = "unasked"
         return self
 
     @property
     def miss(self) -> Exception | None:
         """Return why no answer came; ``None`` after an answer."""
+        return self._miss
+
+    @property
+    def finding(self) -> WaitOutcome:
+        """Return what :meth:`ask` found about voxd, decided when it was found.
+
+        "asked": the request went out, answered or not. "refused": the gate
+        saw voxd absent -- no voxd on the port, one that left it or holds no
+        listener there, no readable published token. "unasked": nothing was
+        learned about voxd -- the re-check spent the budget, or a probe tool
+        (``lsof``, ``ps``) failed or timed out, however much time was left.
+        """
+        return self._finding
+
+    def miss_over(self, earlier: Exception | None) -> Exception | None:
+        """Return the miss a wait reports after this request, given *earlier*.
+
+        A miss that observed voxd is the latest word and replaces *earlier*;
+        one the bound caused is kept only when there was no *earlier* miss.
+        """
+        if self._finding == "unasked":
+            return earlier or self._miss
         return self._miss
 
     def ask(self) -> HealthStatus | None:
@@ -63,6 +95,7 @@ class AttributedHealth:
             self._miss = DaemonNotUpError(
                 f"no visible voxd process holds port {DEFAULT_PORT}"
             )
+            self._finding = "refused"
             return None
         # The bind is resolved before the re-check so an unreadable unit is
         # reported as such, not as a spent budget.
@@ -74,6 +107,9 @@ class AttributedHealth:
         request = HealthRequest(target, self._bound)
         health = request.send()
         self._miss = request.miss
+        # A missing or unreadable serve.token stops the send before any
+        # connection: voxd has not published it, an observation of voxd.
+        self._finding = self._SENT[not isinstance(self._miss, DaemonNotUpError)]
         return health
 
     def _unasked(self, host: str) -> NotAskedError | None:
@@ -89,6 +125,7 @@ class AttributedHealth:
         read a voxd that answers as unresponsive.
         """
         if left := self._holders - self._probe.voxd_processes():
+            self._finding = "refused"
             return NotAskedError.left_port(h.pid for h in left)
         if self._bound.remaining() < HealthRequest.MIN_S:
             return NotAskedError.budget_spent()
@@ -108,7 +145,9 @@ class AttributedHealth:
             try:
                 holds = self._probe.holds_port(holder.pid, host, self._bound)
             except PortProbeError as exc:
+                # A tool failure or timeout says nothing about voxd.
                 return NotAskedError.holder_uncheckable(str(exc))
             if not holds:
+                self._finding = "refused"
                 return NotAskedError.not_listening(holder.pid)
         return None

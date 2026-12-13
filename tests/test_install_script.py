@@ -521,6 +521,32 @@ class TestSystemDepsSkipped:
         assert "CLI is ready" not in result.stdout
         assert "is ready!" not in result.stdout
 
+    def test_failed_install_is_reported_even_when_an_old_daemon_answers(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        # `vox daemon install` can fail before it stops the previous voxd
+        # (preflight, the keys write, a refused bootout); that old voxd still
+        # answers `vox daemon status`. The installer reports install's own
+        # result, never "ready" on the strength of a daemon that answers.
+        self._bare_path(tmp_path)
+        vox = (
+            'printf "vox %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
+            'case "$*" in\n'
+            '  "daemon install")\n'
+            '    echo "vox daemon install failed: launchctl bootout refused" >&2\n'
+            "    exit 1 ;;\n"
+            '  "daemon status")\n'
+            '    echo "Daemon: ok on port 8421" ;;\n'
+            "esac\nexit 0\n"
+        )
+        self._stub(tmp_path, "vox", vox)
+        result = sandbox.run(system_path=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "launchctl bootout refused" in result.stdout
+        assert "NOT ready" in result.stdout
+        assert "is ready!" not in result.stdout
+        assert "CLI is ready" not in result.stdout
+
     def test_status_check_ignores_a_remote_daemon_in_the_environment(
         self, sandbox: InstallSandbox, tmp_path: Path
     ) -> None:

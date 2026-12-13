@@ -149,7 +149,7 @@ def _visible_voxd(monkeypatch: pytest.MonkeyPatch) -> None:
     # lsof or /proc for the real pid 42, so it is faked like the holders.
     monkeypatch.setattr(DaemonProbe, "holds_port", lambda self, pid, host, bound: True)
     # Above the request floor (HealthRequest.MIN_S): below it no poll step asks.
-    monkeypatch.setattr("punt_vox.service.health_verify._HEALTH_DEADLINE_S", 0.6)
+    monkeypatch.setattr(HealthVerifier, "LAUNCH_DEADLINE_S", 0.6)
 
 
 def _clients(
@@ -279,7 +279,7 @@ def test_install_fails_when_the_unit_never_runs(
     _on(monkeypatch, "macos")
     _fake_backend(monkeypatch, LaunchdBackend, active=False)
     # Above the request floor (HealthRequest.MIN_S): below it no poll step asks.
-    monkeypatch.setattr("punt_vox.service.health_verify._HEALTH_DEADLINE_S", 0.6)
+    monkeypatch.setattr(HealthVerifier, "LAUNCH_DEADLINE_S", 0.6)
 
     with pytest.raises(SystemExit, match="not active"):
         ServiceInstaller().install()
@@ -577,7 +577,7 @@ def test_install_health_poll_retries_transient_protocol_error(
     _on(monkeypatch, "macos")
     _fake_backend(monkeypatch, LaunchdBackend)
     _visible_voxd(monkeypatch)
-    monkeypatch.setattr("punt_vox.service.health_verify._HEALTH_DEADLINE_S", 5.0)
+    monkeypatch.setattr(HealthVerifier, "LAUNCH_DEADLINE_S", 5.0)
     _write_run_token(fake_home, "run-token")
     captured = _clients(
         monkeypatch,
@@ -624,11 +624,15 @@ def test_install_health_poll_without_run_file_builds_no_client(
     _fake_backend(monkeypatch, LaunchdBackend)
     _visible_voxd(monkeypatch)
     monkeypatch.setenv("VOXD_TOKEN", "stray-shell-token")
+    # Room for several poll steps, so the token gate itself is reached and
+    # refuses, rather than the wait ending before any step could run.
+    monkeypatch.setattr(HealthVerifier, "LAUNCH_DEADLINE_S", 1.5)
     captured = _clients(monkeypatch, _OK)
 
-    with pytest.raises(SystemExit, match="never became reachable"):
+    with pytest.raises(SystemExit, match="voxd was not found serving") as info:
         ServiceInstaller().install()
 
+    assert "serve.token is absent" in str(info.value)
     assert captured == []
 
 
@@ -641,14 +645,16 @@ def test_install_health_poll_sends_no_token_without_a_visible_voxd(
     _on(monkeypatch, "macos")
     _fake_backend(monkeypatch, LaunchdBackend)
     monkeypatch.setattr(DaemonProbe, "voxd_processes", lambda self: frozenset())
-    # Above the request floor (HealthRequest.MIN_S): below it no poll step asks.
-    monkeypatch.setattr("punt_vox.service.health_verify._HEALTH_DEADLINE_S", 0.6)
+    # Room for several poll steps: each one looks, with time left, and finds
+    # no voxd on the port.
+    monkeypatch.setattr(HealthVerifier, "LAUNCH_DEADLINE_S", 1.5)
     _write_run_token(fake_home, "run-token")
     captured = _clients(monkeypatch, _OK)
 
-    with pytest.raises(SystemExit, match="never became reachable"):
+    with pytest.raises(SystemExit, match="voxd was not found serving") as info:
         ServiceInstaller().install()
 
+    assert "no visible voxd process holds port 8421" in str(info.value)
     assert captured == []
 
 

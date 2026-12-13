@@ -1,7 +1,7 @@
 """launchctl GUI-domain control for the voxd LaunchAgent.
 
 Owns every ``launchctl`` invocation for one agent job -- ``bootout``,
-``bootstrap``, ``kickstart``, and, through the composed
+``bootstrap``, and, through the composed
 :class:`~punt_vox.service.launchctl_query.LaunchctlQuery`, the ``print``
 registration probe and the ``list`` loaded-status probe -- so the
 plist-authoring backend (``LaunchdBackend``) and the ``vox daemon restart``
@@ -18,6 +18,15 @@ first waits for the job to leave the domain (``launchctl print`` reporting
 absent), and on a residual exit-5 waits again and retries exactly once. If the
 job never clears, or bootstrap keeps failing, it raises ``LaunchctlError`` so
 the caller surfaces a non-zero exit rather than a false "restarted".
+
+``bootstrap`` is the whole bring-up. The plist sets ``RunAtLoad``, so launchd
+spawns voxd the moment the job is bootstrapped, and ``bootstrap`` only runs
+once the job has left the domain, so it never meets an already-loaded job. A
+``kickstart -k`` after it would kill the voxd launchd just spawned; launchd
+then holds the relaunch for the job's 10 s minimum runtime, and the kickstart
+call itself blocks that long -- measured on macOS 26: bootstrap alone serves
+port 8421 in 1.5 s, bootstrap plus ``kickstart -k`` in 11.8 s, with the
+kickstart blocking 10.0 s.
 """
 
 from __future__ import annotations
@@ -197,7 +206,10 @@ class LaunchctlAgent:
         return self.wait_until_unregistered()
 
     def bootstrap(self) -> None:
-        """Bootstrap the job, idempotent against a stale registration.
+        """Bootstrap the job -- which launches voxd -- against a stale registration.
+
+        Used by both ``vox daemon install`` and ``vox daemon restart`` so the
+        two paths share one race-free bring-up.
 
         Waits for the domain to be clear before bootstrapping; on a residual
         exit-5 (stale registration) waits again and retries exactly once.
@@ -242,30 +254,3 @@ class LaunchctlAgent:
     def _bootstrap_once(self) -> subprocess.CompletedProcess[str]:
         """Run a single ``launchctl bootstrap`` and capture its result."""
         return self._run("bootstrap", self._domain(), self._plist)
-
-    def kickstart(self) -> None:
-        """Kickstart (restart) the bootstrapped job.
-
-        Raises ``LaunchctlError`` on failure so ``start()`` reports a single
-        error type to callers.
-
-        Raises:
-            LaunchctlError: If launchctl fails or cannot confirm the requested service
-                state.
-        """
-        result = self._run("kickstart", "-k", self._service_target())
-        if result.returncode != 0:
-            raise LaunchctlError(
-                f"launchctl kickstart of {self._label} failed "
-                f"(exit {result.returncode}): {result.stderr.strip()}"
-            )
-
-    def start(self) -> None:
-        """Bring the job up: bootstrap (race-free) then kickstart.
-
-        Used by both ``vox daemon install`` and ``vox daemon restart`` so the
-        two paths share one race-free bring-up. Raises ``LaunchctlError`` on
-        any failure.
-        """
-        self.bootstrap()
-        self.kickstart()

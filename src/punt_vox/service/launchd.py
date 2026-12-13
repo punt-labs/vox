@@ -96,12 +96,12 @@ class LaunchdBackend:
         self._drive("bootout", self._agent.bootout)
 
     def request_start(self) -> None:
-        """Bootstrap and kickstart the job; raise ``BackendCommandError``.
+        """Bootstrap the job, which launches voxd; raise ``BackendCommandError``.
 
         Raises:
             BackendCommandError: If the service cannot be bootstrapped or started.
         """
-        self._drive("bootstrap", self._agent.start)
+        self._drive("bootstrap", self._agent.bootstrap)
 
     # -- install / uninstall ----------------------------------------------
 
@@ -118,8 +118,8 @@ class LaunchdBackend:
         except OSError as exc:
             argv = ["write", str(self._plist.path)]
             raise BackendCommandError.of(argv, 1, str(exc)) from exc
-        self._drive("bootstrap", self._agent.start)
-        logger.info("Bootstrapped and kickstarted %s into launchd", _LABEL)
+        self._drive("bootstrap", self._agent.bootstrap)
+        logger.info("Bootstrapped %s into launchd", _LABEL)
 
     def uninstall(self) -> None:
         """Boot the job out and remove the plist."""

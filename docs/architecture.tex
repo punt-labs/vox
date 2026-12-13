@@ -446,7 +446,10 @@ The two platforms differ in whether \texttt{sudo} is needed at all:
     root-owned LaunchDaemon.  Both \texttt{install} and \texttt{uninstall}
     are fully sudo-free: \texttt{mkdir -p \~{}/Library/LaunchAgents},
     write the plist, free the port, then \texttt{launchctl bootstrap
-    gui/<uid>} and \texttt{launchctl kickstart}.  The move fixed a 7x
+    gui/<uid>}, which launches voxd because the plist sets
+    \texttt{RunAtLoad}.  There is no \texttt{kickstart -k} after it: it
+    would kill the voxd launchd just spawned and hold the relaunch for
+    launchd's 10\,s minimum runtime.  The move fixed a 7x
     synthesis slowdown --- LaunchDaemons run at background QoS with CPU
     demotion and I/O deprioritization; LaunchAgents run at user QoS.
     The plist drops \texttt{UserName} (invalid for agents) and adds
@@ -463,10 +466,13 @@ The two platforms differ in whether \texttt{sudo} is needed at all:
     so the daemon still runs unprivileged.
 \end{description}
 
-After registration, \texttt{install()} polls \texttt{voxd}'s health
-endpoint until it answers (5\,s deadline) --- \texttt{launchctl} /
-\texttt{systemctl} registration proves only that the job is scheduled,
-not that the daemon bound its port and stayed up.  See DES-038 (and the
+After registration, \texttt{install()} waits for the service manager to
+report the job active and then polls \texttt{voxd}'s health endpoint
+until it answers, both inside one 60\,s deadline on macOS and Linux
+(\texttt{vox daemon start} and \texttt{restart} wait the same 60\,s) ---
+\texttt{launchctl} / \texttt{systemctl} registration proves only that
+the job is scheduled, not that the daemon bound its port and stayed up.
+The 60\,s covers the slowest relaunch measured in \texttt{vox.log}, 31\,s.  See DES-038 (and the
 superseded DES-029) in \texttt{DESIGN.md} for the full rationale.
 
 \subsection{Data Paths}

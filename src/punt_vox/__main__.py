@@ -507,7 +507,7 @@ def install() -> None:
     # Step 2: daemon service (best-effort — not available in CI/containers)
     # SystemExit: service.detect_platform() raises on unsupported platforms.
     # OSError/CalledProcessError: subprocess and filesystem failures during install.
-    # LaunchctlError: macOS bring-up (bootstrap/kickstart) fails on a GUI-less host.
+    # LaunchctlError: macOS bring-up (bootstrap) fails on a GUI-less host.
     # ServiceHealthError: voxd registered but never answered health (silent-down).
     typer.echo("[2/2] Registering vox daemon...")
     from punt_vox.service import install as svc_install
