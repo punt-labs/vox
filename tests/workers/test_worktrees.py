@@ -68,7 +68,10 @@ def test_discard_removes_a_half_made_worktree_directory(
     worker_id = str(uuid4())
     worktree = tmp_path / "workers" / worker_id / "worktree"
     worktree.mkdir(parents=True)
-    (worktree / "partial").write_text("")
+    (repo / "README.md").write_text("tracked\n")
+    _git(repo, "add", "README.md")
+    _git(repo, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "r")
+    (worktree / "README.md").write_text("tracked\n")
     _git(repo, "branch", f"vox-worker/{worker_id}")
     WorkerWorktrees().discard(repo, worktree, worker_id, launched=False)
     assert not worktree.exists()

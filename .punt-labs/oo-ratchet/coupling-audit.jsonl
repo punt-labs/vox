@@ -1412,3 +1412,4 @@
 {"ts":"2026-12-13T15:41:04Z","commit":"1a851336","source":"PL-1962","files_scored":1,"files_improved":0,"files_regressed":0,"verdict":"rebaseline-files","reason":"Tips is the one new public type: what history() returns and the discard compares before it removes anything","deltas":{},"improved":{}}
 {"ts":"2026-12-13T15:41:05Z","commit":"1a851336","source":null,"files_scored":774,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-13T15:41:19Z","commit":"1a851336","source":null,"files_scored":774,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-13T15:55:57Z","commit":"d2eb44fb","source":null,"files_scored":774,"files_improved":2,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/voxd/workers/branch_status.py":{"efferent_coupling":[2.0,3.0]},"src/punt_vox/voxd/workers/registry.py":{"efferent_coupling":[9.0,10.0]}}}

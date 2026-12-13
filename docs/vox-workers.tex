@@ -375,9 +375,11 @@ The pending mark names the mode of the request it belongs to, and only a
 job of that mode runs it, so a stop's job that reads the record after a
 retire asked never runs the retire's discard on its own terms, and a stop's
 job that ends late never folds its outcome over a retire's pending mark. A
-retire's refusal is recorded as \textit{dRefused}, a marker no stop retries
-(\textit{DiscardRetryOnStopOfStopped} reads only skipped and failed), so a
-refusal is never converted into an automatic discard.
+retire's refusal or failure, whatever raised it, is recorded as
+\textit{dRefused}, a marker no stop retries
+(\textit{DiscardRetryOnStopOfStopped} reads only skipped and failed), so
+nothing a person's job wrote is converted into an automatic discard. A
+restart drops a person's pending request: the person asks again.
 
 A lane may outlive the record it ran for: a parked job that starts after the
 record was forgotten finds no worker and does nothing, so the lanes are not
@@ -428,7 +430,7 @@ any client saw earlier, and the consent it reads is the running job's own.
 \where
   worker? \in \dom running \\
   discard~worker? = dPending \\
-  outcome? \in \{dDone, dError, dRefused\} \\
+  outcome? \in \{dDone, dRefused\} \\
   outcome? = dDone \implies
     (running~worker? = cForce \lor worker? \notin unsaved?) \\
   (worker? \in unsaved? \land running~worker? \neq cForce) \implies

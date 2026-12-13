@@ -7,6 +7,7 @@ guard against hide behind mocked git.
 from __future__ import annotations
 
 import asyncio
+import os
 import shutil
 import subprocess
 import threading
@@ -105,7 +106,7 @@ def test_a_checkout_whose_git_entry_was_pruned_is_unknown_not_clean(
     (Path(worker.worktree) / "edit.txt").write_text("precious\n")
     shutil.rmtree(tmp_path / ".git" / "worktrees")
 
-    with pytest.raises(ValueError, match="holds files git cannot read"):
+    with pytest.raises(ValueError, match=r"holds files git cannot read|holds no entry"):
         registry.finishing.retire(worker.id)
 
     assert _kept(worker.worktree, "edit.txt")
@@ -215,7 +216,8 @@ def test_force_is_spent_by_its_attempt_and_never_reaches_a_later_stop(
         while not registry.cleanup_idle() and time.monotonic() < deadline:
             time.sleep(0.05)
 
-    assert calls == [True, False]
+    # The failed forced retire is the person's: a stop never retries it.
+    assert calls == [True]
     assert _kept(worker.worktree, "precious.txt")
     registry.shutdown()
 
@@ -867,9 +869,9 @@ def test_a_branch_that_advanced_after_the_check_is_not_deleted(tmp_path: Path) -
     calls: list[int] = []
 
     def advance_after_counting(
-        project: Path, worktree: Path, branch: str
+        project: Path, worktree: Path, branch: str, *, launched: bool = True
     ) -> tuple[int, str]:
-        counted = real(project, worktree, branch)
+        counted = real(project, worktree, branch, launched=launched)
         calls.append(1)
         if len(calls) == 2:  # the count right before the branch delete
             tree = _git(tmp_path, "rev-parse", "HEAD^{tree}")
@@ -1096,4 +1098,170 @@ def test_a_worktree_with_initialized_submodules_is_refused_and_keeps_its_git_sta
     assert (tree / "sm" / ".git").exists()
     assert (Path(gitdir) / "modules").is_dir()
     assert _git(repo, "branch", "--list", worker.branch)
+    registry.shutdown()
+
+
+def _failed_launch(registry: WorkerRegistry, worker_id: str) -> None:
+    registry._inventory.update(
+        worker_id,
+        lambda r: replace(r, last_report={**r.last_report, "launch_error": "x"}),
+    )
+
+
+def _admin(worktree: Path) -> Path:
+    link = (worktree / ".git").read_text().removeprefix("gitdir:").strip()
+    return Path(link)
+
+
+@pytest.mark.parametrize("damage", ["no_link", "no_index"])
+def test_a_refused_retire_of_an_unreadable_failed_launch_is_never_automatic_debt(
+    tmp_path: Path, damage: str
+) -> None:
+    registry, worker = _finished(tmp_path)
+    tree = Path(worker.worktree)
+    (tree / "userfile").write_text("precious\n")
+    _failed_launch(registry, worker.id)
+    if damage == "no_link":
+        (tree / ".git").unlink()
+    else:
+        (_admin(tree) / "index").unlink()
+
+    with pytest.raises(ValueError, match=r"git cannot read|no git index|holds files"):
+        registry.finishing.retire(worker.id)
+    registry.stop(worker.id)
+
+    assert _kept(worker.worktree, "userfile")
+    registry.shutdown()
+
+
+def test_a_relative_gitdir_link_still_finds_the_admin_entry(tmp_path: Path) -> None:
+    registry, worker = _finished(tmp_path)
+    tree = Path(worker.worktree)
+    admin = _admin(tree)
+    relative = os.path.relpath(tree / ".git", admin)
+    (admin / "gitdir").write_text(relative + "\n")
+    _git(tree, "checkout", "-q", "--detach")
+    _commit(tree, "lost.txt")
+    _git(tree, "checkout", "-q", worker.branch)
+
+    with pytest.raises(ValueError, match="1 commit not in main"):
+        registry.finishing.retire(worker.id)
+
+    assert BranchStatus.admin_entry(tmp_path, tree) == admin
+    assert _git(tmp_path, "branch", "--list", worker.branch)
+    registry.shutdown()
+
+
+def test_files_with_no_matching_admin_entry_are_refused(tmp_path: Path) -> None:
+    registry, worker = _finished(tmp_path)
+    tree = Path(worker.worktree)
+    _commit(tree, "tracked.txt")
+    _git(tmp_path, "merge", "-q", "--ff-only", worker.branch)
+    (_admin(tree) / "gitdir").write_text("/somewhere/else/.git\n")
+
+    with pytest.raises(ValueError, match=r"holds no entry|not a worktree|cannot read"):
+        registry.finishing.retire(worker.id)
+
+    assert Path(worker.worktree).is_dir()
+    registry.shutdown()
+
+
+def test_a_sparse_checkout_is_not_mistaken_for_uncommitted_changes(
+    tmp_path: Path,
+) -> None:
+    registry, worker = _finished(tmp_path)
+    tree = Path(worker.worktree)
+    for name in ("a", "b"):
+        (tree / name).mkdir()
+        _commit(tree, f"{name}/f.txt")
+    _git(tmp_path, "merge", "-q", "--ff-only", worker.branch)
+    _git(tree, "sparse-checkout", "set", "--cone", "a")
+    assert not (tree / "b").exists()
+
+    registry.finishing.retire(worker.id)
+
+    assert registry.list() == []
+    registry.shutdown()
+
+
+def test_a_skip_worktree_file_with_other_content_than_the_index_is_refused(
+    tmp_path: Path,
+) -> None:
+    registry, worker = _finished(tmp_path)
+    tree = Path(worker.worktree)
+    _commit(tree, "tracked.txt")
+    _git(tmp_path, "merge", "-q", "--ff-only", worker.branch)
+    _git(tree, "update-index", "--skip-worktree", "tracked.txt")
+    (tree / "tracked.txt").write_text("edited and hidden\n")
+
+    with pytest.raises(ValueError, match="uncommitted changes"):
+        registry.finishing.retire(worker.id)
+
+    assert _kept(worker.worktree, "tracked.txt")
+    registry.shutdown()
+
+
+def _detached_commits(tree: Path, branch: str, count: int) -> None:
+    _git(tree, "checkout", "-q", "--detach")
+    for number in range(count):
+        _commit(tree, f"d{number}.txt")
+    _git(tree, "update-ref", "refs/heads/main", _git(tree, "rev-parse", "HEAD"))
+    _git(tree, "checkout", "-q", branch)
+
+
+def test_a_history_too_long_to_check_in_time_is_refused(tmp_path: Path) -> None:
+    registry, worker = _finished(tmp_path)
+    tree = Path(worker.worktree)
+    _git(tree, "checkout", "-q", "--detach")
+    for number in range(4):
+        _commit(tree, f"d{number}.txt")
+    _git(tree, "checkout", "-q", worker.branch)
+
+    with (
+        patch.object(WorkerDeadlines, "HISTORY_BATCH", 1),
+        patch.object(WorkerDeadlines, "HISTORY_BATCHES", 2),
+        pytest.raises(ValueError, match="too many to check"),
+    ):
+        registry.finishing.retire(worker.id)
+
+    assert Path(worker.worktree).is_dir()
+    registry.shutdown()
+
+
+def test_the_budget_holds_when_the_history_needs_several_batches(
+    tmp_path: Path,
+) -> None:
+    registry, worker = _finished(tmp_path)
+    tree = Path(worker.worktree)
+    _detached_commits(tree, worker.branch, 4)
+    calls: list[list[str]] = []
+    real = subprocess.run
+
+    def counting(argv: list[str], *args: object, **kwargs: object) -> object:
+        if "git" in Path(argv[0]).name:
+            calls.append(list(argv))
+        return real(argv, *args, **kwargs)  # type: ignore[call-overload]
+
+    with (
+        patch.object(WorkerDeadlines, "HISTORY_BATCH", 2),
+        patch.object(subprocess, "run", counting),
+    ):
+        registry.finishing.retire(worker.id)
+
+    assert len(calls) <= WorkerDeadlines.RETIRE_GIT_CALLS, calls
+    registry.shutdown()
+
+
+def test_a_restart_drops_a_persons_pending_request(tmp_path: Path) -> None:
+    registry, worker = _finished(tmp_path)
+    record = registry._inventory.get(worker.id)
+    pending = replace(
+        record, last_report={**record.last_report, "discard_pending": "FORCE"}
+    )
+
+    assert "discard_pending" not in WorkerDiscard.unrequested(pending).last_report
+    automatic = replace(
+        record, last_report={**record.last_report, "discard_pending": True}
+    )
+    assert WorkerDiscard.unrequested(automatic) is automatic
     registry.shutdown()

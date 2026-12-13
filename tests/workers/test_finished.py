@@ -311,7 +311,7 @@ def test_a_failed_step_keeps_the_record_and_names_the_step(
     [survivor] = registry.list()
     assert survivor.id == worker.id
     assert "branch: OSError: branch is checked out" in str(
-        survivor.last_report["discard_error"]
+        survivor.last_report["retire_error"]
     )
     assert (tmp_path / "workers" / f"{worker.id}.json").exists()
     registry.shutdown()

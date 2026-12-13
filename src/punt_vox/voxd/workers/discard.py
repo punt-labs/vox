@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import subprocess
+from dataclasses import replace
 from typing import TYPE_CHECKING, ClassVar, cast, final
 
 from punt_vox.voxd.workers.consent import DiscardMode
@@ -34,6 +35,7 @@ class WorkerDiscard:
         "discard_skipped",
         "discard_error",
         "retire_skipped",
+        "retire_error",
         "worktree_discarded",
         "discard_steps",
     )
@@ -65,6 +67,7 @@ class WorkerDiscard:
             "discard_skipped",
             "discard_error",
             "retire_skipped",
+            "retire_error",
         ):
             if key in record.last_report:
                 return f"{record.last_report[key]}{cls.steps_done(record)}"
@@ -111,6 +114,19 @@ class WorkerDiscard:
     def queued(record: WorkerRecord) -> bool:
         """Check whether a discard is waiting for the cleanup thread."""
         return "discard_pending" in record.last_report
+
+    @staticmethod
+    def unrequested(record: WorkerRecord) -> WorkerRecord:
+        """Drop a person's pending request that outlived its job.
+
+        A restart ends the job that carried the request; the person asks
+        again. An automatic request stays owed.
+        """
+        if isinstance(record.last_report.get("discard_pending"), str):
+            report = dict(record.last_report)
+            del report["discard_pending"]
+            return replace(record, last_report=report)
+        return record
 
     @classmethod
     def owed_to(cls, record: WorkerRecord, mode: DiscardMode) -> bool:
@@ -201,4 +217,4 @@ class WorkerDiscard:
                 failure,
                 exc_info=True,
             )
-            return cls.MARKERS.replace(record, {"discard_error": str(failure)})
+            return cls.MARKERS.replace(record, {mode.marker("error"): str(failure)})

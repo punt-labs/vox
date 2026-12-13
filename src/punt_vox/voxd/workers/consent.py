@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import Enum, auto, unique
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -27,14 +27,14 @@ class DiscardMode(Enum):
     #: ``retire --force``: the person chose to discard unsaved work too.
     FORCE = auto()
 
-    @property
-    def skipped_marker(self) -> str:
-        """Name the report marker that records a refusal.
+    def marker(self, outcome: Literal["skipped", "error"]) -> str:
+        """Name the report marker that records a refusal or a failure.
 
-        A person's refusal is not debt an ordinary stop may collect: it has
-        its own marker, which no automatic retry reads.
+        A person's refusal or failure is not debt an ordinary stop may
+        collect: it has its own marker, which no automatic retry reads.
         """
-        return "discard_skipped" if self is DiscardMode.AUTOMATIC else "retire_skipped"
+        owner = "discard" if self is DiscardMode.AUTOMATIC else "retire"
+        return f"{owner}_{outcome}"
 
     @staticmethod
     def ran(mode: DiscardMode, report: Mapping[str, object]) -> bool:

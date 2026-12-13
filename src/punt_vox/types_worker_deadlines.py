@@ -45,8 +45,13 @@ class WorkerDeadlines:
     # and HEAD commit count with the HEAD reflog, status and index flags, the
     # ownership check), the removal (list, remove, admin entry) and the
     # branch deletion with its own commit re-check. A test counts the calls a
-    # real retire makes and fails when the code outgrows this number.
-    RETIRE_GIT_CALLS: Final = 32
+    # real retire makes and fails when the code outgrows this number. The
+    # history check reads its commits in batches of HISTORY_BATCH and refuses
+    # past HISTORY_BATCHES batches, so the count has a ceiling: 31 calls plus
+    # one per batch.
+    HISTORY_BATCH: Final = 200
+    HISTORY_BATCHES: Final = 5
+    RETIRE_GIT_CALLS: Final = 31 + HISTORY_BATCHES
     # A retire waits for the cleanup job, so its budget is every one of those
     # calls running to its bound, plus the reply margin.
     RETIRE: Final = RETIRE_GIT_CALLS * GIT_CALL + REPLY_MARGIN

@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from punt_vox.voxd.hook_snapshot import WorkerHookCheckpoint
 from punt_vox.voxd.workers.contracts import HarnessProfile, WorkerLaunch, WorkerProvider
+from punt_vox.voxd.workers.discard import WorkerDiscard
 from punt_vox.voxd.workers.finished import FinishedWorkers
 from punt_vox.voxd.workers.inventory import WorkerInventory
 from punt_vox.voxd.workers.lifecycle import WorkerLifecycle
@@ -73,6 +74,7 @@ class WorkerRegistry:
         unconfirmed: set[str] | None = None,  # PY-TS-14: omit without a probe pass.
     ) -> None:
         """Install reconciled checkpoints before admitting callers."""
+        records = [WorkerDiscard.unrequested(record) for record in records]
         self._inventory.restore(records, unconfirmed=unconfirmed)
         for record in records:
             self._retirement.schedule(record.id)

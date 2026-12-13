@@ -145,12 +145,12 @@ class WorkerWorktrees:
             )
         except WorktreeInUseError as exc:
             logger.warning("Worker %s worktree kept: %s", record.id, exc)
-            note = {mode.skipped_marker: str(exc)}
+            note = {mode.marker("skipped"): str(exc)}
         except (ValueError, DiscardError) as exc:
             # ValueError: a guard refused before any step ran.
             detail = exc if isinstance(exc, DiscardError) else GitFailure(exc)
             logger.warning("Worker %s worktree discard failed: %s", record.id, detail)
-            note = {"discard_error": str(detail)}
+            note = {mode.marker("error"): str(detail)}
             if isinstance(exc, DiscardError):
                 note["discard_steps"] = [str(step) for step in exc.args]
         return replace(record, last_report={**record.last_report, **note})
@@ -274,7 +274,9 @@ class WorkerWorktrees:
                 f"the worktree {worktree} is locked; unlock it, or retire it "
                 "with --force"
             )
-        if seen is not None and BranchStatus.history(project, worktree, branch) != seen:
+        if seen is not None and (
+            BranchStatus.history(project, worktree, branch, launched=not force) != seen
+        ):
             raise WorktreeInUseError(
                 f"the history of {branch} changed since the check; kept"
             )
@@ -298,7 +300,7 @@ class WorkerWorktrees:
         discard waits for ``--force``. Returns the history the check saw, so
         the removal can tell whether it changed since.
         """
-        seen = BranchStatus.history(project, worktree, branch)
+        seen = BranchStatus.history(project, worktree, branch, launched=launched)
         unsaved = BranchStatus.unsaved(project, worktree, branch, launched=launched)
         if unsaved.present:
             raise WorktreeInUseError(
@@ -363,22 +365,9 @@ class WorkerWorktrees:
         """
         if not self._registered(project, worktree):
             return
-        admin = self._admin_dir(project)
-        if admin is None:
-            return
-        wanted = {str(worktree / ".git"), str(worktree.resolve() / ".git")}
-        for entry in admin.iterdir():
-            gitdir = entry / "gitdir"
-            if gitdir.is_file() and gitdir.read_text().strip() in wanted:
-                shutil.rmtree(entry)
-
-    # PY-TS-14: None when the repository has no worktrees directory yet.
-    def _admin_dir(self, project: Path) -> Path | None:
-        common = Path(self._git(project, "rev-parse", "--git-common-dir").strip())
-        if not common.is_absolute():
-            common = project / common
-        admin = common / "worktrees"
-        return admin if admin.is_dir() else None
+        admin = BranchStatus.admin_entry(project, worktree)
+        if admin is not None:
+            shutil.rmtree(admin)
 
     def _delete_branch(
         self, project: Path, worktree: Path, branch: str, *, tip: str, force: bool
