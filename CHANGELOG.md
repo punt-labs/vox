@@ -228,6 +228,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A trailing-sign amount beside an em dash is spoken with its currency. `wait—5€`
+  gives "wait—5 euros", `10€—20€` gives "10 euros—20 euros", `a/b—5€` gives
+  "a/b—5 euros", and `5€/month` gives "5 euros per month". A word that is a path
+  or a URL (starting `/`, `./`, `../`, `~`, a drive letter, or holding `://`)
+  keeps its amount as written, and a sign is never moved unless it is then
+  spoken. A currency word that names another currency, as in "The 5€ won by
+  Anna", no longer drops the sign. The same rules apply without a dash: `5€/month`
+  is spoken "5 euros per month", `5$'s worth` "5 dollars worth", `5 million€`
+  "5 million euros", and `5€ euros` "5 euros". (PL-1845)
 - When vox is off in a repository, a mic tool's reply is accepted by MCP
   clients; before, a client rejected it for carrying no structured output.
 - A voice-call documentation lookup that DeepWiki answers with an HTTP error or
