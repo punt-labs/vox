@@ -80,6 +80,10 @@ class _SlowTmux:
 
 
 _ANSWER_S = 0.5
+# The budget test keeps the production cleanup budget, which is below the stall
+# of the recorded-worker probes, so it needs answers quick enough to fit it.
+_QUICK_ANSWER_S = 0.05
+_STALL_S = 10.0
 # What the production per-command limit must leave above a half-second answer.
 _MARGIN_S = 0.1
 # Time a loaded runner may spend starting the fake tmux (fork, exec, the
@@ -90,8 +94,8 @@ _STARTUP_ALLOWANCE_S = 10.0
 
 
 @pytest.fixture
-def loaded_runner_limits(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Widen the cleanup limits by what starting a process can cost under load.
+def wide_command_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Widen the per-command limit by what starting a process can cost under load.
 
     Production keeps its limits: a real tmux answers in 143 ms at p99 under
     load 86, and only this Python fake pays interpreter start-up.
@@ -99,10 +103,18 @@ def loaded_runner_limits(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         startup_probes, "_COMMAND_S", StartupProbes.COMMAND_S + _STARTUP_ALLOWANCE_S
     )
+
+
+@pytest.fixture
+def loaded_runner_limits(
+    wide_command_limit: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Also give every cleanup command its full widened share of the budget."""
+    steps = round(StartupProbes.CLEANUP_BUDGET_S / StartupProbes.COMMAND_S)
     monkeypatch.setattr(
         StartupProbes,
         "CLEANUP_BUDGET_S",
-        StartupProbes.CLEANUP_BUDGET_S + 6 * _STARTUP_ALLOWANCE_S,
+        steps * (StartupProbes.COMMAND_S + _STARTUP_ALLOWANCE_S),
     )
 
 
@@ -135,10 +147,11 @@ def test_orphan_is_reaped_when_every_tmux_answer_takes_half_a_second(
     assert started.cleanup.finished()
 
 
-@pytest.mark.usefixtures("loaded_runner_limits")
+@pytest.mark.usefixtures("wide_command_limit")
 def test_probing_recorded_workers_cannot_use_up_the_cleanup_budget(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    assert StartupProbes.CLEANUP_BUDGET_S < _STALL_S
     registry = _registry(tmp_path, FakeWorkerProvider())
     records = WorkerRecords(tmp_path / "workers")
     for task in ("one", "two"):
@@ -148,7 +161,7 @@ def test_probing_recorded_workers_cannot_use_up_the_cleanup_budget(
     handle = f"vox-worker-{orphan}"
     tmux = _SlowTmux(
         tmp_path / "fake",
-        delay_s=_ANSWER_S,
+        delay_s=_QUICK_ANSWER_S,
         handle=handle,
         owner=f"VOX_WORKER_OWNER={records.namespace}:{orphan}",
     )
@@ -156,7 +169,7 @@ def test_probing_recorded_workers_cannot_use_up_the_cleanup_budget(
     release = threading.Event()
 
     def stalled(_handle: str) -> bool:
-        release.wait(10)
+        release.wait(_STALL_S)
         return False
 
     with patch.object(TmuxWorkerProvider, "status", side_effect=stalled):
