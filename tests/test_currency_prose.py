@@ -36,3 +36,28 @@ def test_prefix_suffix_amounts(prose: str, expected: str) -> None:
 )
 def test_scale_join_preserves_amount_boundaries(spaced: str, attached: str) -> None:
     assert ProseCurrency.canonicalize(spaced, tag=VIBE_TAG_RE) == attached
+
+
+@pytest.mark.parametrize(
+    ("prose", "expected"),
+    [
+        ("It costs 5€—cheap", "It costs €5—cheap"),
+        ("12.50$—ok", "$12.50—ok"),
+        ("x—5€ ok", "x—€5 ok"),
+        ("5€—", "€5—"),
+        ("a/b—5€—c", "a/b—5€—c"),
+    ],
+)
+def test_trailing_sign_beside_em_dash(prose: str, expected: str) -> None:
+    assert ProseCurrency.canonicalize(prose, tag=None) == expected
+
+
+@pytest.mark.parametrize(
+    ("prose", "expected"),
+    [
+        ("[pause]5€—x", "[pause]€5—x"),
+        ("5€—[pause]x", "€5— [pause]x"),
+    ],
+)
+def test_trailing_sign_beside_em_dash_and_tag(prose: str, expected: str) -> None:
+    assert ProseCurrency.canonicalize(prose, tag=VIBE_TAG_RE) == expected
