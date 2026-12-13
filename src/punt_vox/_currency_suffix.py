@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import final
+from typing import Self, final
 
 from punt_vox._currency_grammar import UNITS, CurrencyGrammar
 from punt_vox._currency_patterns import CurrencyPatterns
@@ -13,7 +13,28 @@ _TRAILING_PUNCTUATION = rf"(?:[^\w\s`{_SYMBOLS}]|_)*"
 _DASH = r"[-\u2013]"
 _EM_DASH = "\u2014"
 _NON_SPACE = re.compile(r"\S*")
+# An amount before its slash is a rate, as in $5/month or 5€/month.
+_RATE = re.compile(rf"[^\w\s/~.,`]*(?:[{_SYMBOLS}][\d.,]+|[\d.,]+[{_SYMBOLS}])[^/\s]*/")
 _PREFIX_RANGE = CurrencyGrammar.prose_pattern("")
+
+
+@final
+class _DashedWord:
+    """Classify a whitespace-delimited word that em dashes join."""
+
+    __slots__ = ("_first",)
+
+    _first: str
+
+    def __new__(cls, word: str) -> Self:
+        self = super().__new__(cls)
+        self._first = word.split(_EM_DASH, 1)[0]
+        return self
+
+    @property
+    def is_path(self) -> bool:
+        """A slash outside a leading amount's rate makes the word a path."""
+        return "/" in self._first and _RATE.match(self._first) is None
 
 
 @final
@@ -68,9 +89,11 @@ class SuffixCurrency:
 
     @staticmethod
     def _is_dashed_path_word(match: re.Match[str]) -> bool:
-        """Report an em-dash-joined word that is a path, whose signs stay put."""
+        """Report a match inside an em-dash-joined path, whose signs stay put."""
         text, start = match.string, match.start()
         if text[start - 1 : start] != _EM_DASH:
             return False
-        head = text[:start].rsplit(None, 1)[-1]
-        return "/" in head + _NON_SPACE.findall(text, match.end())[0]
+        word = (
+            text[:start].rsplit(None, 1)[-1] + _NON_SPACE.findall(text, match.end())[0]
+        )
+        return _DashedWord(word).is_path
