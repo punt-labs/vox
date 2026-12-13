@@ -16,7 +16,10 @@ def test_startup_command_budget_propagates_and_resets() -> None:
 
 
 def test_recovery_and_cleanup_delay_voxd_binding_its_port_under_six_seconds() -> None:
-    """Every second of recovery plus cleanup delays voxd binding its port."""
+    """Every second of the tmux probes and cleanup delays voxd binding its port.
+
+    The budgets bound that tmux work only; record loading runs outside them.
+    """
     startup = StartupProbes.RECOVERY_BUDGET_S + StartupProbes.CLEANUP_BUDGET_S
 
     assert startup < 6.0

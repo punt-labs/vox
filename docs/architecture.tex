@@ -466,10 +466,13 @@ The two platforms differ in whether \texttt{sudo} is needed at all:
     so the daemon still runs unprivileged.
 \end{description}
 
-After registration, \texttt{install()} polls \texttt{voxd}'s health
-endpoint until it answers (5\,s deadline) --- \texttt{launchctl} /
-\texttt{systemctl} registration proves only that the job is scheduled,
-not that the daemon bound its port and stayed up.  See DES-038 (and the
+After registration, \texttt{install()} waits for the service manager to
+report the job active and then polls \texttt{voxd}'s health endpoint
+until it answers, both inside one 60\,s deadline on macOS and Linux
+(\texttt{vox daemon start} and \texttt{restart} wait the same 60\,s) ---
+\texttt{launchctl} / \texttt{systemctl} registration proves only that
+the job is scheduled, not that the daemon bound its port and stayed up.
+The 60\,s covers the slowest relaunch measured in \texttt{vox.log}, 31\,s.  See DES-038 (and the
 superseded DES-029) in \texttt{DESIGN.md} for the full rationale.
 
 \subsection{Data Paths}

@@ -279,7 +279,37 @@ class DaemonProbe:
         return self._poll.first(self._ask_with, deadline_s)
 
     def _ask_with(self, left: float) -> HealthStatus | None:
-        """One poll step: ask the visible voxd when *left* is worth a request."""
+        """One poll step: ask the visible voxd when *left* is worth a request.
+
+        The holder lookup and the request share *left*: the lookup is bounded
+        by it, and the request gets only what the lookup left, so no reply
+        that arrives after the wait's deadline is accepted. A lookup that
+        leaves less than a request's floor ends the step with no answer, and
+        so does one the wait's end cut short; a lookup that failed with time
+        still left raises ``PortProbeError`` as before.
+        """
         if left < HealthRequest.MIN_S:
             return None
-        return self.health(self.voxd_processes(), left)
+        bound = Deadline(self._poll.now, left)
+        holders = self._holders_within(bound)
+        remaining = bound.remaining()
+        if holders is None or remaining < HealthRequest.MIN_S:
+            return None
+        return self.health(holders, remaining)
+
+    def _holders_within(self, bound: Deadline) -> frozenset[ProcessHandle] | None:
+        """Return the port's voxd holders, looked up inside *bound*.
+
+        ``None`` -- recorded as the miss -- when the end of *bound* cut the
+        lookup short: the wait ran out, which is no answer, not a failure.
+
+        Raises:
+            PortProbeError: If the lookup failed with time still left.
+        """
+        try:
+            return self.within(bound).voxd_processes()
+        except PortProbeError as exc:
+            if bound.remaining() >= HealthRequest.MIN_S:
+                raise
+            self._miss = exc
+            return None

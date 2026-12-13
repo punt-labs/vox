@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `vox daemon install` and `vox daemon start` on macOS no longer report a failure while voxd starts fine. After launching voxd, vox used to restart it straight away with `launchctl kickstart -k`; launchd held that restart for 10 seconds, vox gave up at 10 seconds, and the install printed "Install failed" for a daemon that came up moments later. vox now launches voxd once, and waits up to 60 seconds for it to answer before reporting failure (vox.log showed launches taking up to 31 seconds). A real failure still exits non-zero and names the launchctl step that failed. Since `install.sh` reports what `vox daemon install` returns, a reinstall through it no longer ends in "NOT ready" for a daemon that is running.
+- `vox daemon install` and `vox daemon start` on macOS no longer report a failure while voxd starts fine. After launching voxd, vox used to restart it straight away with `launchctl kickstart -k`; launchd held that restart for 10 seconds, vox gave up at 10 seconds, and the install printed "Install failed" for a daemon that came up moments later. vox now launches voxd once, and waits up to 60 seconds for it to answer before reporting failure (vox.log showed launches taking up to 31 seconds). A real failure still exits non-zero and names the launchctl step that failed. A reinstall over a running daemon, directly or through `install.sh`, no longer reports a false failure from a slow launch.
 - On Linux, `vox daemon install`, `start` and `restart` also wait up to 60 seconds for voxd to answer (it was 5 seconds for install, 10 for start), so a systemd unit that crash-loops on startup now takes 60 seconds to report failure.
 
 ## [5.2.0] - 2026-12-13

@@ -162,6 +162,7 @@ def test_bind_is_read_lazily_inside_the_verb() -> None:
 
 def test_wait_up_returns_the_first_gated_answer() -> None:
     mgr = MagicMock()
+    mgr.within.return_value = mgr  # the lookup runs bounded by the poll step
     mgr.find_pid_on_port.return_value = [42]
     mgr.open_voxd.return_value = MagicMock()
     target = MagicMock()
@@ -181,6 +182,7 @@ def test_wait_up_never_outlives_its_deadline_on_a_hung_health_check() -> None:
     """
     clock = FakeClock()
     mgr = MagicMock()
+    mgr.within.return_value = mgr  # the lookup runs bounded by the poll step
     mgr.find_pid_on_port.return_value = [42]
     mgr.open_voxd.return_value = MagicMock()
     budgets: list[float | None] = []
@@ -201,10 +203,74 @@ def test_wait_up_never_outlives_its_deadline_on_a_hung_health_check() -> None:
     assert isinstance(probe.health_miss(), VoxdProtocolError)
 
 
+def test_wait_up_takes_no_late_reply_after_a_slow_holder_lookup() -> None:
+    """A slow holder lookup at the tail of the wait leaves no room past it.
+
+    The lookup (lsof/fuser) spends from the same budget as the request: a
+    lookup that takes 2.5 s of a 3 s wait leaves the request 0.5 s, so a reply
+    that would arrive at 3.5 s is never accepted.
+    """
+    clock = FakeClock()
+    mgr = MagicMock()
+    mgr.within.return_value = mgr
+    mgr.open_voxd.return_value = MagicMock(pid=42)
+    lookups = [0]
+
+    def slow_lookup(port: int) -> list[int]:
+        lookups[0] += 1
+        if lookups[0] == 1:
+            clock.advance(2.5)
+        return [42]
+
+    mgr.find_pid_on_port.side_effect = slow_lookup
+    status = HealthStatus(status="ok", pid=42)
+
+    def answers_after_one_second(timeout: float | None = None) -> HealthStatus:
+        if timeout is not None and timeout < 1.0:
+            clock.advance(timeout)
+            msg = "Timeout waiting for response to 'health'"
+            raise VoxdProtocolError(msg)
+        clock.advance(1.0)
+        return status
+
+    target = MagicMock()
+    target.client.return_value.health.side_effect = answers_after_one_second
+    probe = DaemonProbe(mgr, lambda: target, Poll(clock))
+    assert probe.wait_up(3.0) is None
+    assert clock.monotonic() <= 3.0 + Poll.INTERVAL_S
+
+
+def test_wait_up_reads_a_lookup_cut_off_by_its_end_as_no_answer() -> None:
+    """A holder lookup the wait's deadline cut short is a miss, not an error."""
+    clock = FakeClock()
+    mgr = MagicMock()
+    mgr.within.return_value = mgr
+    cut = PortProbeError("lsof -ti tcp:8421: the 1s deadline passed")
+
+    def cut_off(port: int) -> list[int]:
+        clock.advance(1.0)
+        raise cut
+
+    mgr.find_pid_on_port.side_effect = cut_off
+    probe = DaemonProbe(mgr, lambda: MagicMock(), Poll(clock))
+    assert probe.wait_up(1.0) is None
+    assert probe.health_miss() is cut
+
+
+def test_wait_up_raises_a_lookup_that_failed_with_time_left() -> None:
+    """A holder lookup that fails outright still fails the wait."""
+    mgr = MagicMock()
+    mgr.within.return_value = mgr
+    mgr.find_pid_on_port.side_effect = PortProbeError("lsof: not found")
+    with pytest.raises(PortProbeError, match="not found"):
+        probe_over(mgr).wait_up(5.0)
+
+
 def test_wait_up_keeps_the_last_real_miss_below_the_floor() -> None:
     """The sliver after the last interval is not spent on a doomed request."""
     clock = FakeClock()
     mgr = MagicMock()
+    mgr.within.return_value = mgr  # the lookup runs bounded by the poll step
     mgr.find_pid_on_port.return_value = [42]
     mgr.open_voxd.return_value = MagicMock()
     target = MagicMock()
