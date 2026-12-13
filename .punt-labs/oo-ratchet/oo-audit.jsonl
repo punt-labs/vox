@@ -4129,3 +4129,6 @@
 {"ts":"2026-12-13T20:07:48Z","commit":"e68951a5","source":null,"files_scored":778,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/voxd/workers/startup_probes.py":{"module_size":[54.0,51.0]}},"removed":[]}
 {"ts":"2026-12-13T20:31:10Z","commit":"3090290e","source":null,"files_scored":778,"files_improved":0,"files_regressed":1,"verdict":"fail","deltas":{},"removed":[]}
 {"ts":"2026-12-13T20:31:21Z","commit":"3090290e","source":null,"files_scored":778,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/service/daemon_probe.py":{"avg_complexity":[1.48,1.64],"module_size":[135.0,148.0]}},"removed":[]}
+{"ts":"2026-12-13T20:35:29Z","commit":"066ce9c3","source":null,"files_scored":778,"files_improved":0,"files_regressed":1,"verdict":"fail","deltas":{},"removed":[]}
+{"ts":"2026-12-13T20:38:06Z","commit":"066ce9c3","source":null,"files_scored":778,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/service/health_verify.py":{"avg_complexity":[2.0,1.78],"module_size":[81.0,96.0]}},"removed":[]}
+{"ts":"2026-12-13T20:40:36Z","commit":"066ce9c3","source":null,"files_scored":778,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/service/health_verify.py":{"avg_params":[1.0,1.17],"avg_complexity":[1.78,2.17],"module_size":[96.0,92.0]}},"removed":[]}

@@ -22,6 +22,7 @@ from punt_vox.service.backend import PortProbeError
 from punt_vox.service.clock import Poll
 from punt_vox.service.daemon_probe import DaemonProbe
 from punt_vox.service.health import HealthTarget
+from punt_vox.service.health_request import HealthRequest
 from punt_vox.service.health_verify import HealthVerifier, ServiceHealthError
 from punt_vox.service.launchd import LaunchdBackend
 from punt_vox.service.query_answer import QueryAnswer
@@ -161,6 +162,57 @@ def test_verify_waits_out_a_launch_slower_than_ten_seconds() -> None:
 
     assert HealthVerifier(backend, probe).verify() is status
     assert clock.monotonic() <= 60.0
+
+
+def test_a_unit_confirmed_too_late_to_ask_is_not_called_unreachable() -> None:
+    """The manager confirms the unit with no time left for one health request.
+
+    voxd may already be serving; nothing asked it. The failure says the wait
+    ran out, never that voxd "never became reachable".
+    """
+    clock = FakeClock()
+    status = HealthStatus(status="ok", pid=42)
+    probe = _probe(None)
+    probe.poll = Poll(clock)
+    asked: list[float] = []
+
+    def serving(deadline_s: float) -> HealthStatus | None:
+        # As DaemonProbe.wait_up: below a request's floor nothing is asked.
+        if deadline_s < HealthRequest.MIN_S:
+            return None
+        asked.append(deadline_s)
+        return status
+
+    probe.wait_up.side_effect = serving
+
+    def active_at_59_6(within_s: float) -> QueryAnswer:
+        clock.advance(min(within_s, 0.1))
+        return QueryAnswer.of(holds=clock.monotonic() >= 59.6)
+
+    backend = _backend()
+    backend.is_active_within.side_effect = active_at_59_6
+    with pytest.raises(ServiceHealthError) as info:
+        HealthVerifier(backend, probe).verify()
+    assert "never became reachable" not in str(info.value)
+    assert "ran out" in str(info.value)
+    assert asked == []
+
+
+def test_both_phases_share_one_absolute_deadline() -> None:
+    """The health poll gets exactly what the manager poll left of the 60 s."""
+    clock = FakeClock()
+    probe = _probe(HealthStatus(status="ok", pid=42))
+    probe.poll = Poll(clock)
+
+    def active_at_20(within_s: float) -> QueryAnswer:
+        clock.advance(min(within_s, 0.1))
+        return QueryAnswer.of(holds=clock.monotonic() >= 20.0)
+
+    backend = _backend()
+    backend.is_active_within.side_effect = active_at_20
+    HealthVerifier(backend, probe).verify()
+    (budget,) = probe.wait_up.call_args.args
+    assert clock.monotonic() + budget == pytest.approx(60.0)
 
 
 def _systemd_hung(monkeypatch: pytest.MonkeyPatch) -> InstallableBackend:

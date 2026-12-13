@@ -16,6 +16,8 @@ from typing import TYPE_CHECKING, ClassVar, Self, final
 from punt_vox.paths import log_dir as _paths_log_dir
 from punt_vox.service.backend import PortProbeError
 from punt_vox.service.daemon_probe import DaemonProbe
+from punt_vox.service.deadline import Deadline
+from punt_vox.service.health_request import HealthRequest
 from punt_vox.service.listen_address import ListenAddress
 from punt_vox.service.process import DEFAULT_PORT
 from punt_vox.service.voxd_bind import VoxdBind
@@ -113,21 +115,22 @@ class HealthVerifier:
             ServiceHealthError: If the service is inactive or its health endpoint is
                 unavailable.
         """
-        # One wait covers both steps: each is-active query, and then the
-        # health poll, gets only what is left of it, so a slow
-        # systemctl/launchctl cannot carry install past its bound.
-        poll = self._probe.poll
-        deadline = poll.now() + self.LAUNCH_DEADLINE_S
-        active = poll.answer_within(
-            self._backend.is_active_within, self.LAUNCH_DEADLINE_S
+        # One absolute deadline covers both steps: each is-active query, and
+        # then the health poll (holder lookup, re-attribution and request),
+        # gets only what is left of it, so a slow systemctl/launchctl or lsof
+        # cannot carry install past its bound.
+        bound = Deadline(self._probe.poll.now, self.LAUNCH_DEADLINE_S)
+        active = self._probe.poll.answer_within(
+            self._backend.is_active_within, bound.remaining()
         )
         if not active.holds:
             raise ServiceHealthError(self._inactive(active))
-        status = self._probe.wait_up(max(deadline - poll.now(), 0.0))
+        left = bound.remaining()
+        status = self._probe.wait_up(left)
         if status is not None:
             return status
         miss = self._probe.health_miss()
-        raise ServiceHealthError(self._unreachable(miss)) from miss
+        raise ServiceHealthError(self._unreachable(miss, left)) from miss
 
     def _inactive(self, answer: QueryAnswer) -> str:
         """Return the never-active message: a hung manager, or a unit not running."""
@@ -150,13 +153,27 @@ class HealthVerifier:
             f"{seen}. Service: {service}. Check the daemon logs in {_paths_log_dir()}."
         )
 
-    def _unreachable(self, miss: Exception | None) -> str:
-        """Return the never-reachable message, naming the last health failure."""
+    def _unreachable(self, miss: Exception | None, left: float) -> str:
+        """Return why voxd was not confirmed serving, naming the last failure.
+
+        *left* is what the manager poll left of the wait. Below one health
+        request's floor no request was sent, so voxd was never asked: the
+        wait ran out, and whether voxd serves is unknown, not unreachable.
+        """
         target = self._probe.target
+        where = f"{target.host}:{target.port}"
+        service = self._backend.service_path
+        if left < HealthRequest.MIN_S:
+            return (
+                f"the {self.LAUNCH_DEADLINE_S:.0f}s verification wait ran out: the "
+                f"service manager confirmed voxd active with {left:.1f}s left, too "
+                f"little for one health request, so whether voxd serves on {where} "
+                f"is unknown. Service: {service}. Run `vox daemon status`."
+            )
         cause = "" if miss is None else f" (last error: {miss})"
         return (
             f"voxd registered but never became reachable within "
-            f"{self.LAUNCH_DEADLINE_S:.0f}s on {target.host}:{target.port}{cause}. "
-            f"Service: {self._backend.service_path}. Check the daemon logs in "
+            f"{self.LAUNCH_DEADLINE_S:.0f}s on {where}{cause}. "
+            f"Service: {service}. Check the daemon logs in "
             f"{_paths_log_dir()}."
         )
