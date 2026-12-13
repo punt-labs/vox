@@ -24,7 +24,7 @@ class DashedPiece:
     # A path starts at the root, the home or the working directory (or its
     # parent), a drive letter, or names a URL. Other slash words (and/or, 24/7,
     # a/b) are prose, and a lone "/" or "~" names nothing.
-    PATH = re.compile(r"(?:/|\.{1,2}/|~|[A-Za-z]:\\)(?=.)|.*://")
+    PATH = re.compile(r"(?:/|\.{1,2}/|~|[A-Za-z]:[\\/])(?=.)|.*://")
     # A piece with a colon or an at sign is code, a time or an address.
     LITERAL = re.compile(rf"{PATH.pattern}|[^:@]*[:@]")
     # The wrappers the amount renderer strips from either end of a piece.

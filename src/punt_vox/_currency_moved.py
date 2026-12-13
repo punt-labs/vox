@@ -5,26 +5,38 @@ from __future__ import annotations
 import re
 from collections import Counter
 from functools import lru_cache
+from itertools import chain
 from typing import NamedTuple, Self, final
 
+from punt_vox._currency_amount import CurrencyAmount
 from punt_vox._currency_dashed_word import EM_DASH
 from punt_vox._currency_gap import AmountGap
-from punt_vox._currency_grammar import UNITS
+from punt_vox._currency_grammar import UNITS, CurrencyGrammar
 from punt_vox._currency_suffix import SuffixCurrency
 from punt_vox._link_labels import VIBE_TAG_RE
 from punt_vox._speech_punctuation import SpeechPunctuation
 
 _SIGN = re.compile(f"[{''.join(UNITS)}]")
+# The names the renderer speaks for a sign: the whole unit and its minor unit.
 _UNIT_WORD = re.compile(
     r"\b(?:"
-    + "|".join(re.escape(word) for words in UNITS.values() for word in words)
+    + "|".join(
+        re.escape(word)
+        for word in (
+            *chain.from_iterable(UNITS.values()),
+            *CurrencyAmount.minor_unit_words(),
+        )
+    )
     + r")\b",
     re.IGNORECASE,
 )
-# A sign the renderer left in front of its digits, as in €20.
-_RAW_PREFIX = re.compile(f"[{''.join(UNITS)}]\\d[\\d.,]*")
+# A sign the renderer left in front of its digits, as in €20 or €.50.
+_RAW_PREFIX = re.compile(f"[{''.join(UNITS)}]\\.?\\d[\\d.,]*")
 _WORD = re.compile(r"\S+")
-_NEXT = re.compile(r"\s*\S+")
+# The token after a dashed word joins it only when it opens with a written scale.
+_NEXT = re.compile(rf"{CurrencyGrammar.SPACED_SCALE}\S*")
+# A rendering of a longer word is not kept: the cache holds words that repeat.
+_CACHEABLE_CHARS = 256
 
 
 class _Rendering(NamedTuple):
@@ -34,9 +46,19 @@ class _Rendering(NamedTuple):
     lost: int  # signs neither spoken nor kept
 
 
-@lru_cache(maxsize=4096)
 def _renderings(text: str, tag_pattern: str) -> tuple[_Rendering, _Rendering]:
     """Render *text* with its tags split, and with its tags deleted."""
+    if len(text) > _CACHEABLE_CHARS:
+        return _render(text, tag_pattern)
+    return _render_cached(text, tag_pattern)
+
+
+@lru_cache(maxsize=1024)
+def _render_cached(text: str, tag_pattern: str) -> tuple[_Rendering, _Rendering]:
+    return _render(text, tag_pattern)
+
+
+def _render(text: str, tag_pattern: str) -> tuple[_Rendering, _Rendering]:
     text = AmountGap.respace(text, tag_pattern)
     split, deleted = (
         _rendering(variant)

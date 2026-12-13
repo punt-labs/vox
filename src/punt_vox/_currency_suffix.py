@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from functools import cache, partial
+from itertools import pairwise, starmap
 from typing import final
 
 from punt_vox._currency_dashed_word import EM_DASH, DashedPiece, DashedWords
@@ -22,9 +23,21 @@ _RATE = f"(?:/{_LETTER}++)*(?:['\\u2019][sS])?"
 # Marks that may close an amount before an em dash and still let it be spoken.
 _CLOSING_MARKS = f"[{DashedPiece.CLOSING_MARKS}]*"
 _OPENING_MARKS = re.compile(f"[{DashedPiece.OPENING_MARKS}]*")
-_INVISIBLE = frozenset({"Cf", "Mn"})
 _TAIL = re.compile(rf"[^\s{EM_DASH}]*")
 _GAP = CurrencyGrammar.HORIZONTAL_GAP.pattern
+
+
+def _is_hidden(before: str, mark: str) -> bool:
+    """Report a mark the renderer cannot see, as opposed to an accent on a letter.
+
+    Format characters and accents on nothing are hidden; an accent that follows a
+    letter belongs to a rate word the renderer accepts.
+    """
+    kind = unicodedata.category(mark)
+    if kind == "Cf":
+        return True
+    on_word = before.isalpha() or unicodedata.category(before) == "Mn"
+    return kind == "Mn" and not on_word
 
 
 def _named_unit(symbol: str) -> str:
@@ -134,8 +147,8 @@ class SuffixCurrency:
     def _is_renderable(match: re.Match[str]) -> bool:
         """Report wrappers the renderer strips, with no hidden marks beside the sign."""
         tail = next(_TAIL.finditer(match.string, match.end()))[0]
-        marks = (match["before_tag"] or "") + tail
-        hidden = any(unicodedata.category(mark) in _INVISIBLE for mark in marks)
+        marks = " " + (match["before_tag"] or "") + tail
+        hidden = any(starmap(_is_hidden, pairwise(marks)))
         return _OPENING_MARKS.fullmatch(match["leading"]) is not None and not hidden
 
     @classmethod

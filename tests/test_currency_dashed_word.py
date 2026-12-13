@@ -13,7 +13,7 @@ from punt_vox._currency_suffix import SuffixCurrency
 
 @pytest.mark.parametrize(
     "piece",
-    ["/tmp/x", "./a", "../a", "~/a", "C:\\dir", "https://ex.com/x", "a://b"],
+    ["/tmp/x", "./a", "../a", "~/a", "C:\\dir", "C:/dir", "https://ex.com/x", "a://b"],
 )
 def test_path_pieces(piece: str) -> None:
     assert DashedPiece.PATH.match(piece)

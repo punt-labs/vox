@@ -219,7 +219,6 @@ def _unmoved(text: str, *, expressive: bool) -> str:
     [
         "5-10€—20€",
         "20€—$TBD—2€",
-        "5€/année—2€",
         "x—(/tmp/price)—5€",
     ],
 )
@@ -372,4 +371,21 @@ def test_a_code_piece_before_an_amount_leaves_its_sign_where_it_was() -> None:
 def test_a_trailing_sign_converts_in_text_with_no_em_dash(
     text: str, spoken: str
 ) -> None:
+    assert _speak(text) == spoken
+
+
+@pytest.mark.parametrize(
+    ("text", "spoken"),
+    [
+        ("5€/ann\u0065\u0301e—2€", "5 euros per ann\u0065\u0301e—2 euros"),
+        ("5€\u0301—2€", "5€\u0301—2€"),
+        ("fee—$TBD—.50€", "fee—$TBD—.50€"),
+        ("5€—C:/tmp/x", "5€—C:/tmp/x"),
+        ("5€—C:\\tmp\\x", "5€—C:\\tmp\\x"),
+        ("wait—5€ 5-10€—20€", "wait—5 euros 5-10€—20€"),
+        ("fee—0.50$", "fee—50 cents"),
+        ("fee—0.50£", "fee—50 pence"),
+    ],
+)
+def test_each_dashed_word_is_judged_by_its_own_text(text: str, spoken: str) -> None:
     assert _speak(text) == spoken
