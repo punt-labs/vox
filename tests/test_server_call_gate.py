@@ -319,7 +319,7 @@ async def test_two_calls_run_one_at_a_time() -> None:
 
 
 # Calls whose own checks reject a caller's value, each carrying CALLER-SENTINEL.
-_REJECTED_INPUT = {
+_REJECTED_INPUT: dict[str, tuple[str, dict[str, object], str]] = {
     "unmute-setting": ("unmute", {"text": "hi", "stability": 7.25}, "got 7.25"),
     "unmute-segment": (
         "unmute",
