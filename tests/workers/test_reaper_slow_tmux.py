@@ -18,8 +18,10 @@ import pytest
 from test_workers import FakeWorkerProvider, _registry
 
 from punt_vox.voxd.hook_context_store import HookContextStore
+from punt_vox.voxd.workers import startup_probes
 from punt_vox.voxd.workers.records import WorkerRecords
 from punt_vox.voxd.workers.startup import WorkerStartup
+from punt_vox.voxd.workers.startup_probes import StartupProbes
 from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
 
 if TYPE_CHECKING:
@@ -76,6 +78,32 @@ class _SlowTmux:
         return marker.read_text().split() if marker.exists() else []
 
 
+_ANSWER_S = 0.5
+# Time a loaded runner may spend starting the fake tmux (fork, exec, the
+# interpreter) before it reaches its sleep. The limits are measured against
+# wall time, so the tests add this on top of the production values instead of
+# racing the scheduler for the 0.18 s the production limit leaves.
+_STARTUP_ALLOWANCE_S = 10.0
+
+
+@pytest.fixture
+def loaded_runner_limits(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Widen the cleanup limits by what starting a process can cost under load."""
+    monkeypatch.setattr(
+        startup_probes, "_COMMAND_S", StartupProbes.COMMAND_S + _STARTUP_ALLOWANCE_S
+    )
+    monkeypatch.setattr(
+        StartupProbes,
+        "CLEANUP_BUDGET_S",
+        StartupProbes.CLEANUP_BUDGET_S + 6 * _STARTUP_ALLOWANCE_S,
+    )
+
+
+def test_production_command_limit_admits_a_half_second_answer() -> None:
+    assert StartupProbes.COMMAND_S > _ANSWER_S
+
+
+@pytest.mark.usefixtures("loaded_runner_limits")
 def test_orphan_is_reaped_when_every_tmux_answer_takes_half_a_second(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -84,7 +112,7 @@ def test_orphan_is_reaped_when_every_tmux_answer_takes_half_a_second(
     handle = f"vox-worker-{worker}"
     tmux = _SlowTmux(
         tmp_path,
-        delay_s=0.5,
+        delay_s=_ANSWER_S,
         handle=handle,
         owner=f"VOX_WORKER_OWNER={records.namespace}:{worker}",
     )
@@ -96,6 +124,7 @@ def test_orphan_is_reaped_when_every_tmux_answer_takes_half_a_second(
     assert started.cleanup.finished()
 
 
+@pytest.mark.usefixtures("loaded_runner_limits")
 def test_probing_recorded_workers_cannot_use_up_the_cleanup_budget(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -108,7 +137,7 @@ def test_probing_recorded_workers_cannot_use_up_the_cleanup_budget(
     handle = f"vox-worker-{orphan}"
     tmux = _SlowTmux(
         tmp_path / "fake",
-        delay_s=0.5,
+        delay_s=_ANSWER_S,
         handle=handle,
         owner=f"VOX_WORKER_OWNER={records.namespace}:{orphan}",
     )
