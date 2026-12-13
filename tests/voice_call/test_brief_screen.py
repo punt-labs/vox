@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import time
-
 import pytest
 
 from punt_vox.voxd.voice_call.brief_screen import BriefScreen
+
+from .work_meter import WorkMeter
 
 _SHA = "4f2a9c1e7b3d5a8f0c6e2b9d1a7f4c3e8b5d0a92"
 _KEY = "sk-" + "a1B2c3D4e5F6g7H8i9J0k1L2"
@@ -66,40 +66,30 @@ def test_ordinary_text_passes_the_added_shapes(text: str) -> None:
     assert _kind(text) is None
 
 
-# Four times the input costs about four times as long in linear time and sixteen
-# times as long in quadratic time, whatever the machine's speed. A ratio of eight
-# lies between the two; each time is the best of several runs, to drop noise.
+# Four times the input costs about four times the work in linear time and
+# sixteen times in quadratic time. Work is counted in Python bytecode
+# instructions, which no load on the host changes, so a ratio of eight lies
+# between the two by a factor of two each way.
 _SMALL = 12_500
 _GROWTH = 4
 _LINEAR_RATIO = 4
 _QUADRATIC_RATIO = 16
-_MAX_RATIO = (
-    8  # Between _LINEAR_RATIO and _QUADRATIC_RATIO, by a factor of two each way.
-)
-_RUNS = 7
+_MAX_RATIO = 8
 
 
-def _best_seconds(small: str, large: str) -> tuple[float, float]:
-    """Time both inputs on alternating runs, so a slow moment hits both alike."""
-    BriefScreen.kind(small)  # Warm up: the first call pays for lazy setup.
-    best = [float("inf"), float("inf")]
-    for _ in range(_RUNS):
-        for index, text in enumerate((small, large)):
-            started = time.perf_counter()
-            BriefScreen.kind(text)
-            best[index] = min(best[index], time.perf_counter() - started)
-    return best[0], best[1]
+def _instructions(text: str) -> int:
+    return WorkMeter.measure(lambda: BriefScreen.kind(text))
 
 
 @pytest.mark.parametrize("unit", ["p", "a1", "eyJ", "sk-", "Bearer ", "a://"])
-def test_screening_cost_grows_in_proportion_to_the_input_not_its_square(
+def test_screening_work_grows_in_proportion_to_the_input_not_its_square(
     unit: str,
 ) -> None:
-    small, large = _best_seconds(
-        unit * (_SMALL // len(unit)), unit * (_SMALL * _GROWTH // len(unit))
-    )
+    BriefScreen.kind(unit)  # Warm up: the first call pays for lazy setup.
+    small = _instructions(unit * (_SMALL // len(unit)))
+    large = _instructions(unit * (_SMALL * _GROWTH // len(unit)))
     assert large < small * _MAX_RATIO, (
-        f"{_GROWTH}x the input took {large / small:.1f}x as long "
+        f"{_GROWTH}x the input took {large / small:.1f}x the instructions "
         f"(linear is about {_LINEAR_RATIO}x, quadratic {_QUADRATIC_RATIO}x)"
     )
 
