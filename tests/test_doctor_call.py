@@ -39,12 +39,14 @@ def test_call_checks_report_host_requirements(
         "tmux",
         "Microphone (voxd)",
         "Worker repositories",
+        "Worker cleanup",
         "Echo cancellation",
     ]
     assert [result.status_kind for result in results] == [
         "skip",
         "skip",
         "pass" if tmux_found else "warn",
+        "warn",
         "warn",
         "warn",
         "skip",

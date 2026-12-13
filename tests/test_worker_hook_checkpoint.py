@@ -32,6 +32,7 @@ from punt_vox.voxd.voice_call.progress import ProgressEvents
 from punt_vox.voxd.voice_call.return_brief import ReturnBrief
 from punt_vox.voxd.workers.actor import WorkerActor
 from punt_vox.voxd.workers.claude import ClaudeProfile
+from punt_vox.voxd.workers.cleanup_handlers import CleanupHandlers
 from punt_vox.voxd.workers.context import WorkerContext
 from punt_vox.voxd.workers.handlers import WorkerHandlers
 from punt_vox.voxd.workers.records import WorkerRecords
@@ -233,7 +234,7 @@ async def test_restart_preserves_result_and_current_decision(tmp_path: Path) -> 
                 "punt_vox.voxd.workers.wiring.TmuxWorkerProvider", return_value=provider
             ),
         ):
-            adopted = WorkerSubsystem.recover(after, policy)
+            adopted = WorkerSubsystem.recover(after, policy, CleanupHandlers())
         events = ProgressEvents()
         resumed = adopted.hooks(after, events)
         async with events.subscribe() as subscription:
@@ -316,7 +317,9 @@ async def test_startup_reconciles_dead_worker_before_hook_admission(
         patch("punt_vox.voxd.workers.wiring.TmuxWorkerProvider", return_value=provider),
         patch.object(ClaudeProfile, "cleanup") as cleanup,
     ):
-        actor = WorkerSubsystem.recover(after, WorkerSubsystem.policy())
+        actor = WorkerSubsystem.recover(
+            after, WorkerSubsystem.policy(), CleanupHandlers()
+        )
         ws = AsyncMock()
         await actor.hooks(after).admit(
             {"session_id": worker.id, "cwd": worker.worktree}, ws
@@ -355,7 +358,9 @@ async def test_natural_exit_removes_only_worker_trust(
         patch("punt_vox.voxd.workers.wiring.user_state_dir", return_value=tmp_path),
         patch("punt_vox.voxd.workers.wiring.TmuxWorkerProvider", return_value=provider),
     ):
-        actor = WorkerSubsystem.recover(store, WorkerSubsystem.policy())
+        actor = WorkerSubsystem.recover(
+            store, WorkerSubsystem.policy(), CleanupHandlers()
+        )
         provider.alive = False
         assert (await actor.workers())[0]["state"] == "exited"
         async with asyncio.timeout(1):
@@ -385,13 +390,15 @@ async def test_inconclusive_restart_does_not_reopen_active_hook_admission(
     ):
         if observed_exit:
             actor = WorkerSubsystem.recover(
-                HookContextStore(), WorkerSubsystem.policy()
+                HookContextStore(), WorkerSubsystem.policy(), CleanupHandlers()
             )
             provider.alive = False
             assert (await actor.workers())[0]["state"] == "exited"
         store = HookContextStore()
         with patch.object(FakeWorkerProvider, "status", side_effect=TimeoutError):
-            restarted = WorkerSubsystem.recover(store, WorkerSubsystem.policy())
+            restarted = WorkerSubsystem.recover(
+                store, WorkerSubsystem.policy(), CleanupHandlers()
+            )
             hook = restarted.hooks(store)
             socket = AsyncMock()
             await hook.admit(request, socket)
@@ -428,7 +435,9 @@ async def test_positive_liveness_restores_hooks_despite_progress_error(
         patch("punt_vox.voxd.workers.wiring.TmuxWorkerProvider", return_value=provider),
     ):
         with patch.object(FakeWorkerProvider, "status", side_effect=TimeoutError):
-            actor = WorkerSubsystem.recover(store, WorkerSubsystem.policy())
+            actor = WorkerSubsystem.recover(
+                store, WorkerSubsystem.policy(), CleanupHandlers()
+            )
         hooks = actor.hooks(store)
         await hooks.admit(request, socket)
         assert socket.send_json.call_args.args[0]["admitted"] is False
@@ -462,7 +471,9 @@ async def test_unknown_startup_liveness_accepts_terminal_hooks_only(
         patch.object(FakeWorkerProvider, "progress", side_effect=_profile_progress),
     ):
         with patch.object(FakeWorkerProvider, "status", side_effect=TimeoutError):
-            actor = WorkerSubsystem.recover(store, WorkerSubsystem.policy())
+            actor = WorkerSubsystem.recover(
+                store, WorkerSubsystem.policy(), CleanupHandlers()
+            )
         hooks = actor.hooks(store)
         for seq, event in enumerate(("Stop", "SessionEnd"), 1):
             payload = {
@@ -508,7 +519,9 @@ async def test_quarantined_worker_delivers_permission_notification(
         patch.object(FakeWorkerProvider, "progress", side_effect=_profile_progress),
     ):
         with patch.object(FakeWorkerProvider, "status", side_effect=TimeoutError):
-            actor = WorkerSubsystem.recover(store, WorkerSubsystem.policy())
+            actor = WorkerSubsystem.recover(
+                store, WorkerSubsystem.policy(), CleanupHandlers()
+            )
         hooks = actor.hooks(store)
         socket = AsyncMock()
 
@@ -589,7 +602,9 @@ async def test_quarantined_progress_retries_before_return_opener(
         patch.object(FakeWorkerProvider, "progress", side_effect=_profile_progress),
     ):
         with patch.object(FakeWorkerProvider, "status", side_effect=TimeoutError):
-            actor = WorkerSubsystem.recover(store, WorkerSubsystem.policy())
+            actor = WorkerSubsystem.recover(
+                store, WorkerSubsystem.policy(), CleanupHandlers()
+            )
         hooks = actor.hooks(store)
         socket = AsyncMock()
 
@@ -697,7 +712,9 @@ async def test_listing_unpins_exited_worker_without_losing_checkpoint(
         patch.object(FakeWorkerProvider, "progress", side_effect=_profile_progress),
         patch.object(ClaudeProfile, "cleanup") as cleanup,
     ):
-        actor = WorkerSubsystem.recover(store, WorkerSubsystem.policy())
+        actor = WorkerSubsystem.recover(
+            store, WorkerSubsystem.policy(), CleanupHandlers()
+        )
         hooks = actor.hooks(store)
         await hooks.ingest(
             {**base, "hook_event_name": "SessionStart", "relay_seq": 1},
@@ -800,7 +817,9 @@ async def test_steer_exit_releases_pinned_worker_context(tmp_path: Path) -> None
         patch("punt_vox.voxd.workers.wiring.TmuxWorkerProvider", return_value=provider),
         patch.object(ClaudeProfile, "cleanup"),
     ):
-        actor = WorkerSubsystem.recover(store, WorkerSubsystem.policy())
+        actor = WorkerSubsystem.recover(
+            store, WorkerSubsystem.policy(), CleanupHandlers()
+        )
         try:
             provider.alive = False
             for _ in range(2):
@@ -879,7 +898,9 @@ async def test_retirement_does_not_evict_context_during_late_session_end(
             ClaudeProfile, "cleanup", autospec=True, side_effect=finish_cleanup
         ),
     ):
-        actor = WorkerSubsystem.recover(store, WorkerSubsystem.policy())
+        actor = WorkerSubsystem.recover(
+            store, WorkerSubsystem.policy(), CleanupHandlers()
+        )
         try:
             provider.alive = False
             assert (await actor.workers())[0]["state"] == "exited"
@@ -965,7 +986,9 @@ async def test_malformed_gap_checkpoint_does_not_block_fresh_hooks(
         patch("punt_vox.voxd.workers.wiring.TmuxWorkerProvider", return_value=provider),
         patch.object(FakeWorkerProvider, "progress", side_effect=_profile_progress),
     ):
-        actor = WorkerSubsystem.recover(restarted, WorkerSubsystem.policy())
+        actor = WorkerSubsystem.recover(
+            restarted, WorkerSubsystem.policy(), CleanupHandlers()
+        )
         assert restarted.checkpoint(worker.id) is None
         assert "hook checkpoint unavailable (ValueError)" in caplog.text
         await actor.hooks(restarted).ingest(
@@ -1017,7 +1040,9 @@ async def test_malformed_ordering_checkpoint_does_not_block_fresh_hooks(
         patch("punt_vox.voxd.workers.wiring.TmuxWorkerProvider", return_value=provider),
         patch.object(FakeWorkerProvider, "progress", side_effect=_profile_progress),
     ):
-        actor = WorkerSubsystem.recover(after, WorkerSubsystem.policy())
+        actor = WorkerSubsystem.recover(
+            after, WorkerSubsystem.policy(), CleanupHandlers()
+        )
         await actor.hooks(after).ingest(
             {
                 "session_id": worker.id,

@@ -8,16 +8,14 @@ turns the reply into a line.
 
 from __future__ import annotations
 
-import asyncio
 from pathlib import PurePath
 from typing import Self, cast, final
 
 from punt_vox.client_errors import (
     VoxdConnectionError,
     VoxdProtocolError,
-    VoxdRefusedError,
 )
-from punt_vox.daemon_control import DaemonControl
+from punt_vox.doctor_daemon_answer import DaemonAnswer
 from punt_vox.doctor_result import OK, WARN, CheckResult
 from punt_vox.types_mic import MicProbeReport
 
@@ -35,50 +33,6 @@ _SILENCE_FIX = (
 
 
 @final
-class _DaemonAnswer:
-    """One short-lived daemon request, with connection failures as text."""
-
-    __slots__ = ("_family", "_operation", "_timeout")
-    _family: str
-    _operation: str
-    _timeout: float
-
-    def __new__(cls, family: str, operation: str, *, timeout: float) -> Self:
-        """Bind the RPC the check asks for."""
-        self = super().__new__(cls)
-        self._family = family
-        self._operation = operation
-        self._timeout = timeout
-        return self
-
-    def fetch(self) -> object:
-        """Return the daemon's result.
-
-        Raises:
-            VoxdConnectionError: If the daemon is unreachable.
-            VoxdProtocolError: If the daemon refuses or answers something else.
-        """
-        return asyncio.run(
-            DaemonControl(self._family).request(self._operation, timeout=self._timeout)
-        )
-
-    @staticmethod
-    def reason(exc: VoxdConnectionError | VoxdProtocolError) -> str:
-        """Return the one-line reason a doctor row shows for *exc*.
-
-        A daemon that does not know the message type is serving code older
-        than this doctor; the fix is a restart, so the row says so.
-        """
-        if isinstance(exc, VoxdRefusedError):
-            return "daemon not running"
-        if str(exc).startswith("unknown message type"):
-            return (
-                f"{exc}; the running daemon predates this check, run vox daemon restart"
-            )
-        return str(exc)
-
-
-@final
 class MicCaptureCheck:
     """Ask voxd to open its default input device for one second and listen."""
 
@@ -90,7 +44,7 @@ class MicCaptureCheck:
 
     def run(self) -> CheckResult:
         """Report signal, silence, no audio, an unopenable device, or no daemon."""
-        answer = _DaemonAnswer("mic", "probe", timeout=15)
+        answer = DaemonAnswer("mic", "probe", timeout=15)
         try:
             report = MicProbeReport.from_wire(answer.fetch())
         except (VoxdConnectionError, VoxdProtocolError) as exc:
@@ -135,7 +89,7 @@ class WorkerReposCheck:
 
     def run(self) -> CheckResult:
         """Report the allowlisted repositories, or how to add one."""
-        answer = _DaemonAnswer("worker", "repos", timeout=10)
+        answer = DaemonAnswer("worker", "repos", timeout=10)
         try:
             repos = self._paths(answer.fetch())
         except (VoxdConnectionError, VoxdProtocolError) as exc:

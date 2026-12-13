@@ -10,6 +10,7 @@ from typing import Self, final
 
 from punt_vox.process_env import ProcessEnv
 from punt_vox.types_worker_deadlines import WorkerDeadlines
+from punt_vox.voxd.workers.command_timeout import WorkerCommandTimeoutError
 from punt_vox.voxd.workers.startup_probes import StartupProbes
 
 __all__ = ["WorkerCommand"]
@@ -63,10 +64,17 @@ class WorkerCommand:
                 input=input_text,
                 timeout=StartupProbes.timeout(WorkerDeadlines.PROVIDER_START),
             )
-        except subprocess.SubprocessError:
-            if scoped:
-                raise RuntimeError(
-                    "Worker scope launch failed: requires systemd 254+ with "
-                    "--expand-environment=no and a running user manager"
-                ) from None
-            raise RuntimeError("Worker tmux operation failed") from None
+        except subprocess.SubprocessError as exc:
+            raise self._failure(exc, scoped=scoped) from None
+
+    @staticmethod
+    def _failure(exc: subprocess.SubprocessError, *, scoped: bool) -> RuntimeError:
+        """Name a failed client without its arguments, which may carry values."""
+        if scoped:
+            return RuntimeError(
+                "Worker scope launch failed: requires systemd 254+ with "
+                "--expand-environment=no and a running user manager"
+            )
+        if isinstance(exc, subprocess.TimeoutExpired):
+            return WorkerCommandTimeoutError("Worker tmux operation timed out")
+        return RuntimeError("Worker tmux operation failed")
