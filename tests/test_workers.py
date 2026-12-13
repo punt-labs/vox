@@ -25,6 +25,7 @@ from punt_vox.voxd.workers.actor import WorkerActor
 from punt_vox.voxd.workers.allowlist_handlers import AllowlistHandlers
 from punt_vox.voxd.workers.claude import ClaudeProfile
 from punt_vox.voxd.workers.command import WorkerCommand
+from punt_vox.voxd.workers.consent import DiscardMode
 from punt_vox.voxd.workers.contracts import HarnessProfile, WorkerInput, WorkerLaunch
 from punt_vox.voxd.workers.handlers import WorkerHandlers
 from punt_vox.voxd.workers.model import WorkerRecord
@@ -126,21 +127,27 @@ def _fake_policy(
     git = worktrees or MagicMock(spec=WorkerWorktrees)
     if isinstance(git, MagicMock):
 
-        def bookkeeping(record: WorkerRecord) -> WorkerRecord:
-            return WorkerWorktrees.discard_recorded(git, record)
+        def bookkeeping(
+            record: WorkerRecord, *, mode: DiscardMode = DiscardMode.AUTOMATIC
+        ) -> WorkerRecord:
+            return WorkerWorktrees.discard_recorded(git, record, mode=mode)
 
+        git.discard.return_value = []
         git.discard_recorded.side_effect = bookkeeping
 
     def create(project: Path, worktree: Path, branch: str) -> None:
         git.create(project, worktree, branch)
 
-    def discard_recorded(record: WorkerRecord) -> WorkerRecord:
-        return git.discard_recorded(record)
+    def discard_recorded(
+        record: WorkerRecord, *, mode: DiscardMode = DiscardMode.AUTOMATIC
+    ) -> WorkerRecord:
+        return git.discard_recorded(record, mode=mode)
 
     policy = MagicMock(spec=WorkerRepoPolicy)
     policy.resolve.return_value = tmp_path
     policy.create.side_effect = create
     policy.discard_recorded.side_effect = discard_recorded
+
     return policy
 
 

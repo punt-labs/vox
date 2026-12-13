@@ -601,6 +601,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `vox worker retire <worker-id>` (RPC `worker_retire`) retires a finished
+  worker: it removes the worker's worktree and its `vox-worker/` branch, then
+  clears its record from the registry and from disk, and reports what each
+  step did (`worktree removed`, `worktree already absent`, `branch deleted`).
+  A stop keeps all three; retire is the explicit step that discards them. The
+  cleanup job decides, right before it deletes, whether the work may go: it
+  refuses a worker still running, and any worker whose branch or worktree
+  `HEAD` (a detached `HEAD` included) holds commits the repository's default
+  branch lacks, whose worktree has uncommitted changes, or which holds
+  git-ignored files such as `.env` or a scratch `.tmp/`, naming which. The
+  default branch is origin's `HEAD` target, else the branch the repository has
+  checked out; with neither the retire refuses. `--force` discards the work
+  knowingly, and also clears a worker whose repository is gone. The consent
+  is a field of the queued job, never a property of the worker: it dies with
+  its job, so a failed retire, a cancelled client, a thread that cannot start
+  or a restarted daemon never leaves a forced discard for the next ordinary
+  stop. Retire always runs the full check, a failed launch included; only a
+  stop's own automatic discard treats a failed launch as debris. Retires of one
+  worker run one at a time, each answered by its own request, and a retire
+  waits for a job parked behind a busy cleanup lane. The check also refuses
+  edits hidden by `assume-unchanged` or `skip-worktree`, commits reachable only
+  from the `HEAD` reflog, a checkout with files and no git index, and a
+  checkout that does not belong to the registered repository, one with
+  initialized submodules and a locked one. The reflog is read whole, from the
+  project's own administrative entry, so detached commits count even when the
+  checkout directory is gone. A refusal is recorded under its own marker, so
+  a later ordinary stop never turns it into an automatic discard (a failed
+  retire is recorded the same way), and a pending discard is run only by a
+  job of the mode that asked for it; a restart drops a person's pending
+  request. A failed launch's directory with no index is debris only when
+  every file in it is empty or identical, in content and mode, to what the
+  branch tracks; any other file, or a directory that is its own repository,
+  refuses. Relative `gitdir` links are resolved. Sparse-checkout files absent
+  from disk are not edits, but a skip-worktree file whose content, mode or
+  type differs is. The history is checked in one call. A branch checked
+  out in any worktree is never deleted, the worker's own branch is never the
+  comparison target, and a forced retire with the repository gone deletes only
+  a directory that is still the worker's own checkout, forced or not. Nothing
+  is removed when another worktree has the branch checked out, and a failed
+  removal keeps git's entry and the branch in force mode too. Files that
+  appear between the check and the removal keep the checkout. A clean
+  `assume-unchanged` file is not an edit; a deleted or changed one is. The
+  merge state in `vox worker list` reads the branch alone. Without
+  `--force` the removal is a plain `git worktree remove`; work written after
+  the check keeps the worktree: after a failed removal nothing else is
+  deleted, and the branch goes only if it is still at the commit the check
+  saw. A cancelled reply still clears the record, and
+  a failed harness cleanup keeps it. A step that fails keeps the record
+  registered with the reason and the steps that did run, so a later retire
+  retries.
+  `vox worker list` shows `branch_merged` and `unmerged_commits` for each
+  finished worker, and `branch_merged: null` with `merge_state_error` when git
+  cannot answer within the listing budget. A squash-merged branch counts as
+  unmerged: its commits never reached the default branch. An unknown worker is
+  now reported as `no such worker`.
+
 - `vox enable` writes an inventory, `.vendored-manifest`, beside the guide it
   deposits (`.punt-labs/vox/` for project scope, `.punt-labs/local/vox/` for
   local scope). It lists the files vox shipped there. `vox enable --refresh`

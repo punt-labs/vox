@@ -56,6 +56,28 @@ class WorkerCli:
         WorkerCli._run("stop", worker_id=worker_id)
 
     @staticmethod
+    def retire(
+        worker_id: str,
+        *,
+        force: Annotated[
+            bool,
+            typer.Option(
+                help=(
+                    "Discard unmerged commits, uncommitted changes and "
+                    "git-ignored files (.env, build output, scratch notes)."
+                )
+            ),
+        ] = False,
+    ) -> None:
+        """Remove a finished worker's worktree and branch and clear its record.
+
+        Refuses a running worker, and one whose branch or worktree HEAD has
+        commits the default branch lacks, whose worktree has uncommitted
+        changes, or which holds git-ignored files, unless forced.
+        """
+        WorkerCli._run("retire", worker_id=worker_id, force=force)
+
+    @staticmethod
     def steer(
         worker_id: str,
         words: str,
@@ -81,6 +103,7 @@ class WorkerCli:
         app.command("start")(WorkerCli.start)
         app.command("list")(WorkerCli.list_workers)
         app.command("stop")(WorkerCli.stop)
+        app.command("retire")(WorkerCli.retire)
         app.command("steer")(WorkerCli.steer)
         WorkerReposCli.register(app)
         return app

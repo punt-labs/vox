@@ -7,6 +7,7 @@ import subprocess
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.voxd.workers.cleanup_queue import WorkerCleanupQueue
+from punt_vox.voxd.workers.consent import DiscardMode
 from punt_vox.voxd.workers.discard import WorkerDiscard
 from punt_vox.voxd.workers.git_failure import GitFailure
 from punt_vox.voxd.workers.settlement import SettledDebts, WorkerSettlement
@@ -62,10 +63,17 @@ class WorkerRetirement:
         worker_id: str,
         *,
         withhold_discard: bool = False,
+        mode: DiscardMode = DiscardMode.AUTOMATIC,
     ) -> Future[None] | None:  # PY-TS-14: no future without a newly queued job.
         """Queue terminal cleanup without waiting for a config file lease.
 
-        A job that withholds the discard settles harness cleanup only.
+        A job that withholds the discard settles harness cleanup only. The
+        *mode* is what this request's person allowed, and it travels with the
+        queued job: nothing is keyed by worker id, so the mode dies with its
+        job, whether the job ran, failed to start or was dropped, and no later
+        request inherits it. A requester that waits on the outcome (any mode
+        but automatic) gets the job even when it is parked behind one already
+        running.
         """
         record = self._inventory.get(worker_id)
         if record.state not in ("exited", "stopped") or not self._settlement.owed(
@@ -74,7 +82,8 @@ class WorkerRetirement:
             return None
         return self._executor.submit(
             worker_id,
-            lambda: self._cleanup(worker_id, withhold_discard=withhold_discard),
+            lambda: self._cleanup(worker_id, mode, withhold_discard=withhold_discard),
+            join=mode is not DiscardMode.AUTOMATIC,
         )
 
     def schedule_prompt(
@@ -143,7 +152,9 @@ class WorkerRetirement:
         self._release(observed.id)
         self.schedule(observed.id)
 
-    def _cleanup(self, worker_id: str, *, withhold_discard: bool) -> None:
+    def _cleanup(
+        self, worker_id: str, mode: DiscardMode, *, withhold_discard: bool
+    ) -> None:
         """Settle the debts owed when this job starts, minus a withheld discard.
 
         A job that withholds the discard settles harness cleanup only. A stop
@@ -157,14 +168,24 @@ class WorkerRetirement:
         and the failure, not just the exception type.
         """
         try:
-            record = self._inventory.get(worker_id)
-            seen = WorkerDiscard.withheld(record) if withhold_discard else record
-            if self._settlement.owed(seen):
-                self._checkpoint(worker_id, self._settlement.settle(seen))
+            self._settle_owed(worker_id, withhold_discard=withhold_discard, mode=mode)
         except (OSError, ValueError) as exc:
             logger.warning(
                 "Worker %s settlement outcome not saved: %s", worker_id, GitFailure(exc)
             )
+
+    def _settle_owed(
+        self, worker_id: str, *, withhold_discard: bool, mode: DiscardMode
+    ) -> None:
+        """Settle what the record owes right now, with the job's own mode."""
+        record = self._inventory.get(worker_id)
+        seen = (
+            WorkerDiscard.withheld(record)
+            if withhold_discard and mode is DiscardMode.AUTOMATIC
+            else record
+        )
+        if self._settlement.owed(seen):
+            self._checkpoint(worker_id, self._settlement.settle(seen, mode=mode))
 
     def _checkpoint(self, worker_id: str, settled: SettledDebts) -> WorkerRecord:
         """Fold the settled markers onto the newest record and save it.

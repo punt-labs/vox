@@ -166,3 +166,32 @@ async def test_redelivered_exit_checkpoint_reaches_the_disk_after_a_failed_save(
     await hooks.ingest(payload, worker_only=True)
     [saved] = WorkerRecords(tmp_path / "workers").load()
     assert saved.last_report.get("worker_seq") == 1
+
+
+def test_forget_drops_the_worker_from_memory_and_disk(tmp_path: Path) -> None:
+    registry = _registry(tmp_path, FakeWorkerProvider())
+    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    inventory = registry.hook_records
+
+    assert inventory.forget(worker.id).id == worker.id
+
+    assert inventory.registered() == []
+    assert not (tmp_path / "workers" / f"{worker.id}.json").exists()
+    with pytest.raises(ValueError, match="no such worker"):
+        inventory.get(worker.id)
+    registry.shutdown()
+
+
+def test_forget_keeps_the_worker_when_the_record_cannot_be_deleted(
+    tmp_path: Path,
+) -> None:
+    registry = _registry(tmp_path, FakeWorkerProvider())
+    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    inventory = registry.hook_records
+    with (
+        patch.object(WorkerRecords, "delete", side_effect=PermissionError("denied")),
+        pytest.raises(PermissionError),
+    ):
+        inventory.forget(worker.id)
+    assert inventory.get(worker.id).id == worker.id
+    registry.shutdown()

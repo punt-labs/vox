@@ -30,6 +30,9 @@ from punt_vox.worker_client import WorkerClient
 
 POPEN = "punt_vox.voxd.workers.worktrees.subprocess.Popen"
 
+# These tests fake git, so there is no repository to ask about unsaved work.
+pytestmark = pytest.mark.usefixtures("no_unsaved_work")
+
 
 def _git_process(
     returncode: int = 0, stderr: str = "", *, late: bool = False
@@ -168,7 +171,7 @@ def test_branch_probe_failure_raises_instead_of_reading_absent(
     worker_id = str(uuid4())
     with (
         patch("subprocess.run", side_effect=_git_answering(128)),
-        pytest.raises(DiscardError, match=r"^branch: CalledProcessError: "),
+        pytest.raises(DiscardError, match=r"^branch: GitError: git show-ref failed"),
     ):
         WorkerWorktrees().discard(
             tmp_path, tmp_path / worker_id / "worktree", worker_id
@@ -183,7 +186,7 @@ def test_branch_probe_failure_is_recorded_as_a_discard_error(
         record = WorkerWorktrees().discard_recorded(_record(tmp_path, worker_id))
     error = record.last_report["discard_error"]
     assert isinstance(error, str)
-    assert error.startswith("branch: CalledProcessError: git -C <path> show-ref ")
+    assert error.startswith("branch: GitError: git show-ref failed in <path>")
     assert "worktree_discarded" not in record.last_report
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.voxd.workers.cleanup import WorkerCleanup
+from punt_vox.voxd.workers.consent import DiscardMode
 from punt_vox.voxd.workers.discard import WorkerDiscard
 
 if TYPE_CHECKING:
@@ -23,15 +24,22 @@ class SettledDebts:
     stale snapshot.
     """
 
-    __slots__ = ("_markers", "_result")
+    __slots__ = ("_markers", "_mode", "_result")
     _markers: tuple[ReportMarkers, ...]
+    _mode: DiscardMode
     _result: WorkerRecord
 
-    def __new__(cls, result: WorkerRecord, markers: tuple[ReportMarkers, ...]) -> Self:
+    def __new__(
+        cls,
+        result: WorkerRecord,
+        markers: tuple[ReportMarkers, ...],
+        mode: DiscardMode = DiscardMode.AUTOMATIC,
+    ) -> Self:
         """Bind the settled record to the marker sets it is authoritative for."""
         self = super().__new__(cls)
         self._result = result
         self._markers = markers
+        self._mode = mode
         return self
 
     @property
@@ -42,8 +50,24 @@ class SettledDebts:
     def fold(self, record: WorkerRecord) -> WorkerRecord:
         """Copy only the markers of the debts that ran onto a newer *record*."""
         for markers in self._markers:
-            record = markers.fold(record, self._result)
+            if not self._superseded(markers, record, self._mode):
+                record = markers.fold(record, self._result)
         return record
+
+    @staticmethod
+    def _superseded(
+        markers: ReportMarkers, record: WorkerRecord, mode: DiscardMode
+    ) -> bool:
+        """Check whether a later request replaced the discard this job ran.
+
+        A person's request that landed while a stop's job ran owns the
+        pending marker now; this job's outcome is not its outcome.
+        """
+        return (
+            markers is WorkerDiscard.MARKERS
+            and WorkerDiscard.queued(record)
+            and not WorkerDiscard.owed_to(record, mode)
+        )
 
 
 @final
@@ -81,13 +105,18 @@ class WorkerSettlement:
         """
         return not WorkerDiscard.queued(record)
 
-    def settle(self, record: WorkerRecord) -> SettledDebts:
-        """Run whichever of harness cleanup and worktree discard is owed."""
+    def settle(
+        self, record: WorkerRecord, *, mode: DiscardMode = DiscardMode.AUTOMATIC
+    ) -> SettledDebts:
+        """Run whichever of harness cleanup and worktree discard is owed.
+
+        *mode* is what the job's requester allowed the discard to do.
+        """
         ran: list[ReportMarkers] = []
         if WorkerCleanup.pending(record):
             record = WorkerCleanup.run(record, self._profiles)
             ran.append(WorkerCleanup.MARKERS)
-        if WorkerDiscard.queued(record):
-            record = WorkerDiscard.run(record, self._policy)
+        if WorkerDiscard.owed_to(record, mode):
+            record = WorkerDiscard.run(record, self._policy, mode=mode)
             ran.append(WorkerDiscard.MARKERS)
-        return SettledDebts(record, tuple(ran))
+        return SettledDebts(record, tuple(ran), mode)

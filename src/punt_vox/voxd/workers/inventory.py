@@ -80,7 +80,7 @@ class WorkerInventory:
         try:
             return self._workers[worker_id]
         except KeyError:
-            raise ValueError(f"no worker {worker_id}") from None
+            raise ValueError(f"no such worker {worker_id}") from None
 
     def save(self, record: WorkerRecord) -> WorkerRecord:
         """Persist a changed record before exposing it to other operations.
@@ -150,6 +150,22 @@ class WorkerInventory:
         """Retain a record in memory if rollback cannot persist it."""
         with self._updates:
             self._workers[record.id] = record
+
+    def forget(self, worker_id: str) -> WorkerRecord:
+        """Drop a worker from the disk and from memory, and return its last record.
+
+        The disk goes first: a delete that fails leaves the worker registered
+        and the error propagates, so memory never forgets what a restart would
+        bring back.
+        """
+        with self._updates:
+            record = self.get(worker_id)
+            self._records.delete(worker_id)
+            del self._workers[worker_id]
+            self._exited.discard(worker_id)
+            self._unconfirmed.discard(worker_id)
+            self._unsaved.discard(worker_id)
+            return record
 
     def close(self, worker_id: str) -> None:
         """Close active hook admission before the context becomes evictable."""

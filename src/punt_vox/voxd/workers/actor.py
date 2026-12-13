@@ -9,10 +9,14 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.types_worker_deadlines import WorkerDeadlines
 from punt_vox.voxd.workers.codec import WorkerRecordCodec
+from punt_vox.voxd.workers.consent import DiscardMode
 from punt_vox.voxd.workers.hooks import WorkerHooks
+from punt_vox.voxd.workers.merge_states import MergeStates
+from punt_vox.voxd.workers.retire_desk import RetireDesk
 from punt_vox.voxd.workers.steering import WorkerSteering
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable
     from concurrent.futures import Future
 
     from punt_vox.voxd.hook_context_store import HookContextStore
@@ -20,7 +24,7 @@ if TYPE_CHECKING:
     from punt_vox.voxd.workers.model import WorkerRecord
     from punt_vox.voxd.workers.registry import WorkerRegistry
     from punt_vox.voxd.workers.steering_types import DecisionChoice, SteerReceipt
-    from punt_vox.voxd.workers.types import WorkerPayload
+    from punt_vox.voxd.workers.types import RetireReport, WorkerPayload
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +33,8 @@ logger = logging.getLogger(__name__)
 class WorkerActor:
     """Serialize mutations while running blocking provider I/O off the event loop."""
 
-    __slots__ = ("_lock", "_registry", "_steering", "_store")
+    __slots__ = ("_desk", "_lock", "_registry", "_steering", "_store")
+    _desk: RetireDesk
     _registry: WorkerRegistry
     _lock: asyncio.Lock
     _steering: WorkerSteering
@@ -47,6 +52,7 @@ class WorkerActor:
         if store is not None:
             registry.release_with(store.release_worker)
         self._lock = asyncio.Lock()
+        self._desk = RetireDesk()
         self._steering = WorkerSteering(registry, self._lock)
         return self
 
@@ -107,6 +113,57 @@ class WorkerActor:
                 self._store.release_worker(worker_id)
         return WorkerRecordCodec.public(await self._settled(record, cleanup))
 
+    async def retire(self, worker_id: str, *, force: bool = False) -> RetireReport:
+        """Remove a finished worker's worktree and branch and clear its record.
+
+        The cleanup job owns the decision: it checks for unmerged commits,
+        edits and ignored files itself, right before it deletes, so nothing
+        here depends on this reply staying connected. The whole retire, from
+        the queued job to clearing the record, runs as a task the reply only
+        waits on, so a cancelled reply never leaves a deleted worktree with a
+        record that still lists it.
+        """
+        mode = DiscardMode.FORCE if force else DiscardMode.RETIRE
+
+        async def retire_in_turn() -> RetireReport:
+            # The desk lets one retire at a time into a worker, so this
+            # caller's mode never reaches another caller's job. Only the
+            # record changes under the lock; git runs on the cleanup lane.
+            async with self._lock:
+                job = await asyncio.to_thread(
+                    self._registry.finishing.request, worker_id, mode=mode
+                )
+                if self._store is not None:
+                    self._store.release_worker(worker_id)
+            await self._await_job(job)
+            async with self._lock:
+                record = await asyncio.to_thread(
+                    self._registry.finishing.conclude, worker_id, force=force
+                )
+            return WorkerRecordCodec.retired(record)
+
+        return await self._named(worker_id, self._desk.run(worker_id, retire_in_turn))
+
+    @staticmethod
+    async def _named(worker_id: str, retire: Awaitable[RetireReport]) -> RetireReport:
+        """Say a missing worker may be one an earlier retire already cleared."""
+        try:
+            return await retire
+        except ValueError as exc:
+            if str(exc).startswith("no such worker"):
+                raise ValueError(
+                    f"no such worker {worker_id} (already retired, or never started)"
+                ) from exc
+            raise
+
+    @staticmethod
+    async def _await_job(
+        job: Future[None] | None,  # PY-TS-14: no job means nothing to wait on.
+    ) -> None:
+        """Wait for a cleanup job without letting a cancelled reply abort it."""
+        if job is not None:
+            await asyncio.shield(asyncio.wrap_future(job))
+
     async def _settled(
         self,
         record: WorkerRecord,
@@ -123,10 +180,17 @@ class WorkerActor:
         self._registry.shutdown()
 
     async def workers(self) -> list[WorkerPayload]:
-        """Reconcile and return every known worker."""
+        """Reconcile and return every known worker, with merge state when git is quick.
+
+        Records that need no git come back whatever git does: the merge-state
+        probes of the finished workers share one time budget.
+        """
         async with self._lock:
             records = await asyncio.to_thread(self._registry.list)
-        return [WorkerRecordCodec.public(record) for record in records]
+        states = await MergeStates.probe(
+            self._registry.finishing, records, WorkerDeadlines.LISTING_GIT
+        )
+        return [states.annotate(WorkerRecordCodec.public(r)) for r in records]
 
     async def steer(
         self,

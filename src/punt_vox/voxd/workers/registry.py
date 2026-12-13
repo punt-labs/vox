@@ -11,11 +11,11 @@ from uuid import uuid4
 
 from punt_vox.voxd.hook_snapshot import WorkerHookCheckpoint
 from punt_vox.voxd.workers.contracts import HarnessProfile, WorkerLaunch, WorkerProvider
+from punt_vox.voxd.workers.discard import WorkerDiscard
+from punt_vox.voxd.workers.finished import FinishedWorkers
 from punt_vox.voxd.workers.inventory import WorkerInventory
 from punt_vox.voxd.workers.lifecycle import WorkerLifecycle
 from punt_vox.voxd.workers.model import WorkerRecord
-from punt_vox.voxd.workers.policy import WorkerRepoPolicy
-from punt_vox.voxd.workers.records import WorkerRecords
 from punt_vox.voxd.workers.retirement import WorkerRetirement
 from punt_vox.voxd.workers.steer_delivery import SteerDelivery
 from punt_vox.voxd.workers.steering_types import DecisionChoice
@@ -23,6 +23,9 @@ from punt_vox.voxd.workers.steering_types import DecisionChoice
 if TYPE_CHECKING:
     from collections.abc import Callable
     from concurrent.futures import Future
+
+    from punt_vox.voxd.workers.policy import WorkerRepoPolicy
+    from punt_vox.voxd.workers.records import WorkerRecords
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +74,7 @@ class WorkerRegistry:
         unconfirmed: set[str] | None = None,  # PY-TS-14: omit without a probe pass.
     ) -> None:
         """Install reconciled checkpoints before admitting callers."""
+        records = [WorkerDiscard.unrequested(record) for record in records]
         self._inventory.restore(records, unconfirmed=unconfirmed)
         for record in records:
             self._retirement.schedule(record.id)
@@ -205,6 +209,11 @@ class WorkerRegistry:
         """
         record = self._inventory.update(worker_id, self._lifecycle.terminate)
         return record, self._retirement.schedule_prompt(worker_id)
+
+    @property
+    def finishing(self) -> FinishedWorkers:
+        """Expose the retirement of finished workers to the actor."""
+        return FinishedWorkers(self._inventory, self._retirement, self._lifecycle)
 
     def steer(
         self,

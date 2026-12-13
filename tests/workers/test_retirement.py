@@ -14,6 +14,7 @@ from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 from punt_vox.voxd.hook_context_store import HookContextStore
 from punt_vox.voxd.workers.actor import WorkerActor
 from punt_vox.voxd.workers.cleanup_queue import WorkerCleanupQueue
+from punt_vox.voxd.workers.consent import DiscardMode
 from punt_vox.voxd.workers.git_failure import DiscardError
 from punt_vox.voxd.workers.inventory import WorkerInventory
 from punt_vox.voxd.workers.policy import WorkerRepoPolicy
@@ -231,7 +232,9 @@ def test_discard_retried_during_a_cleanup_only_job_is_not_lost(
         _settled(restored)
     done = restored.list()[0]
     assert "cleanup_error" not in done.last_report
-    assert not any(k.startswith("discard_") for k in done.last_report)
+    assert not any(
+        k.startswith("discard_") and k != "discard_steps" for k in done.last_report
+    )
     assert done.last_report["worktree_discarded"] is True
     worktrees.discard.assert_called_once()
 
@@ -257,7 +260,14 @@ async def test_stop_returns_before_a_retried_discard_runs(tmp_path: Path) -> Non
     assert failed.last_report["discard_error"] == "rmtree: OSError: busy"
     release = Event()
 
-    def blocking_discard(project: Path, worktree: Path, worker_id: str) -> None:
+    def blocking_discard(
+        project: Path,
+        worktree: Path,
+        worker_id: str,
+        *,
+        force: bool = False,
+        launched: bool = True,
+    ) -> None:
         assert release.wait(3)
 
     worktrees.discard.side_effect = blocking_discard
@@ -361,7 +371,14 @@ async def test_another_workers_discard_does_not_delay_a_stop(tmp_path: Path) -> 
     worktrees = MagicMock(spec=WorkerWorktrees)
     discarding, release = Event(), Event()
 
-    def blocking_discard(project: Path, worktree: Path, worker_id: str) -> None:
+    def blocking_discard(
+        project: Path,
+        worktree: Path,
+        worker_id: str,
+        *,
+        force: bool = False,
+        launched: bool = True,
+    ) -> None:
         discarding.set()
         assert release.wait(5)
 
@@ -397,7 +414,9 @@ def test_unsaved_settlement_outcome_still_reaches_memory(tmp_path: Path) -> None
     inventory = WorkerInventory(WorkerRecords(tmp_path / "workers"))
     inventory.restore([record])
 
-    def discarded(current: WorkerRecord) -> WorkerRecord:
+    def discarded(
+        current: WorkerRecord, *, mode: DiscardMode = DiscardMode.AUTOMATIC
+    ) -> WorkerRecord:
         return replace(
             current, last_report={**current.last_report, "worktree_discarded": True}
         )
@@ -429,7 +448,14 @@ async def test_a_second_stop_on_the_same_worker_never_grows_the_awaited_job(
     worktrees = MagicMock(spec=WorkerWorktrees)
     discarding, discard_release = Event(), Event()
 
-    def blocking_discard(project: Path, worktree: Path, worker_id: str) -> None:
+    def blocking_discard(
+        project: Path,
+        worktree: Path,
+        worker_id: str,
+        *,
+        force: bool = False,
+        launched: bool = True,
+    ) -> None:
         discarding.set()
         assert discard_release.wait(5)
 
@@ -488,14 +514,20 @@ async def test_a_stop_marked_between_queueing_and_replying_still_awaits_cleanup(
     run_job: Callable[..., None] = WorkerRetirement._cleanup
     submit = WorkerCleanupQueue.submit
 
-    def held_job(self: WorkerRetirement, worker_id: str, **debts: object) -> None:
+    def held_job(
+        self: WorkerRetirement, worker_id: str, *args: object, **debts: object
+    ) -> None:
         assert job_may_start.wait(5)
-        run_job(self, worker_id, **debts)
+        run_job(self, worker_id, *args, **debts)
 
     def submit_then_mark_discard(
-        self: WorkerCleanupQueue, worker_id: str, operation: Callable[[], None]
+        self: WorkerCleanupQueue,
+        worker_id: str,
+        operation: Callable[[], None],
+        *,
+        join: bool = False,
     ) -> Future[None] | None:
-        job = submit(self, worker_id, operation)
+        job = submit(self, worker_id, operation, join=join)
         registry.hook_records.update(
             worker_id,
             lambda r: replace(
@@ -540,7 +572,9 @@ def test_failed_settlement_save_never_overwrites_a_concurrent_stop(
     inventory = WorkerInventory(WorkerRecords(tmp_path / "workers"))
     inventory.restore([record])
 
-    def discarded(current: WorkerRecord) -> WorkerRecord:
+    def discarded(
+        current: WorkerRecord, *, mode: DiscardMode = DiscardMode.AUTOMATIC
+    ) -> WorkerRecord:
         return replace(
             current, last_report={**current.last_report, "worktree_discarded": True}
         )

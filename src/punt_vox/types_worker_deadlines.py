@@ -39,6 +39,20 @@ class WorkerDeadlines:
         RESOLVE + LOCK_WAIT + CREATE + PROVIDER_START + ENV_DELIVERY + REPLY_MARGIN
     )
     CONTROL: Final = 30
+    # Every git call of a worker's worktree code is bounded at this.
+    GIT_CALL: Final = 20
+    # The most git calls one retire makes: the check (default branch, branch
+    # and HEAD commit count with the HEAD reflog, status and index flags, the
+    # ownership check), the removal (list, remove, admin entry) and the
+    # branch deletion with its own commit re-check. A test counts the calls a
+    # real retire makes and fails when the code outgrows this number.
+    RETIRE_GIT_CALLS: Final = 40
+    # A retire waits for the cleanup job, so its budget is every one of those
+    # calls running to its bound, plus the reply margin.
+    RETIRE: Final = RETIRE_GIT_CALLS * GIT_CALL + REPLY_MARGIN
+    # All the merge-state probes of one listing share this; a probe still
+    # running then lists as unknown so the reply fits the control budget.
+    LISTING_GIT: Final = 10
 
     @classmethod
     def start_phases(cls) -> tuple[int, ...]:
@@ -54,4 +68,5 @@ class WorkerDeadlines:
     @classmethod
     def budget(cls, operation: str) -> int:
         """Return the client budget for one worker RPC."""
-        return cls.START if operation == "start" else cls.CONTROL
+        budgets = {"start": cls.START, "retire": cls.RETIRE}
+        return budgets.get(operation, cls.CONTROL)

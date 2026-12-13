@@ -206,7 +206,7 @@ is owed again on a later stop. The free type is prefixed so its names cannot
 collide with B keywords under ProB.
 
 \begin{zed}
-  Discard ::= dNone | dPending | dSkipped | dError | dDone
+  Discard ::= dNone | dPending | dSkipped | dError | dRefused | dDone
 \end{zed}
 
 \begin{schema}{WorkerDiscards}
@@ -257,12 +257,14 @@ and the record says why. Neither branch runs git.
 \begin{schema}{DiscardComplete}
   \Delta WorkerDiscards \\
   worker? : WORKER \\
+  unsaved? : \power WORKER \\
   outcome? : Discard \\
   result? : REPORT
 \where
   worker? \in \dom discard \\
   discard~worker? = dPending \\
   outcome? \in \{dDone, dError, dSkipped\} \\
+  outcome? = dDone \implies worker? \notin unsaved? \\
   discard' = discard \oplus \{worker? \mapsto outcome?\} \\
   report' = report \oplus \{worker? \mapsto result?\} \\
   phase' = phase \\
@@ -272,10 +274,13 @@ and the record says why. Neither branch runs git.
 \end{schema}
 
 The cleanup queue runs a pending discard and records done, the error, or
-skipped when the checkout holds edits made since the launch failed (the
-operator's work is kept and a later stop owes the discard again), folding
-only the discard markers onto a record that may carry a later worker
-report. A pending discard already has a stopped phase and a stopped
+skipped when the checkout holds unsaved work: commits the default branch
+lacks, edits, or git-ignored files (the person's work is kept and a later
+stop owes the discard again). \textit{unsaved?} is what the job finds when
+it runs, and an automatic discard never lands as done over it, whatever
+ended the launch: only a checkout git never populated reads as debris. The
+queue folds only the discard markers onto a record that may carry a later
+worker report. A pending discard already has a stopped phase and a stopped
 provider, so done never contradicts the state invariant.
 
 \begin{schema}{DiscardRetryOnStopOfStarting}
@@ -326,6 +331,176 @@ queued again.
 Either way the queue then takes \textit{DiscardComplete}. A stop of a
 starting worker whose provider refuses again leaves the discard skipped
 and the checkout in place.
+
+\section{Retiring a finished worker}
+
+A stop keeps the worker's checkout, branch and record. Retiring is the
+explicit request that removes all three. It has two transitions. The request
+queues the discard of a finished worker. The cleanup job, not the request,
+decides whether the work may go: it reads the branch, the worktree's own
+\texttt{HEAD}, the edits and the ignored files when it runs, right before
+it deletes, and skips the discard (recording why) when any is unsaved and the
+request was not forced. The record is forgotten only by a second transition,
+after the discard has landed as done; a discard that skipped or failed leaves
+the record registered with its outcome, so a retire never half-removes a
+worker. The consent type is prefixed so its names cannot collide with B
+keywords under ProB.
+
+Consent to discard unsaved work belongs to the queued job and to nothing
+else. Each request carries its own \textit{Consent}, the lane's running job
+and its parked job each keep the consent they were queued with, and the
+consent disappears with its job whether the job ran, failed to start or was
+dropped. It is never keyed by worker, never written to the record and never
+inherited by a later request, so one caller's force cannot reach another's
+job, and a stop's own discard (an automatic job) is never authorized by a
+retire's force. A request that arrives while a cleanup job already runs for
+the worker is \textit{parked} behind it: the worker's lane runs one more job
+when the running one ends, and the requester waits on that parked job. The
+actor lets one retire at a time into a worker's lane, so a worker has at most
+one parked retire.
+
+\begin{zed}
+  Consent ::= cForce | cNone
+\end{zed}
+
+\begin{schema}{RetireLanes}
+  WorkerDiscards \\
+  running : WORKER \pfun Consent \\
+  parked : WORKER \pfun Consent
+\where
+  \dom parked \subseteq \dom running
+\end{schema}
+
+The pending mark names the mode of the request it belongs to, and only a
+job of that mode runs it, so a stop's job that reads the record after a
+retire asked never runs the retire's discard on its own terms, and a stop's
+job that ends late never folds its outcome over a retire's pending mark. A
+retire's refusal or failure, whatever raised it, is recorded as
+\textit{dRefused}, a marker no stop retries
+(\textit{DiscardRetryOnStopOfStopped} reads only skipped and failed), so
+nothing a person's job wrote is converted into an automatic discard. A
+restart drops a person's pending request: the person asks again.
+
+A lane may outlive the record it ran for: a parked job that starts after the
+record was forgotten finds no worker and does nothing, so the lanes are not
+tied to the discards.
+
+\begin{schema}{InitRetireLanes}
+  RetireLanes
+\where
+  InitWorkerDiscards \\
+  running = \emptyset \\
+  parked = \emptyset
+\end{schema}
+
+\begin{schema}{RequestRetire}
+  \Delta RetireLanes \\
+  worker? : WORKER \\
+  consent? : Consent
+\where
+  worker? \in \dom discard \\
+  phase~worker? \in \{exited, stopped\} \\
+  worker? \in providerStopped \\
+  worker? \notin \dom parked \\
+  discard~worker? \neq dDone \implies
+    discard' = discard \oplus \{worker? \mapsto dPending\} \\
+  discard~worker? = dDone \implies discard' = discard \\
+  discard~worker? \neq dDone \land worker? \in \dom running \implies
+    (parked' = parked \cup \{worker? \mapsto consent?\} \land running' = running) \\
+  discard~worker? \neq dDone \land worker? \notin \dom running \implies
+    (running' = running \cup \{worker? \mapsto consent?\} \land parked' = parked) \\
+  discard~worker? = dDone \implies (running' = running \land parked' = parked) \\
+  phase' = phase \\
+  report' = report \\
+  readySeen' = readySeen \\
+  pending' = pending \\
+  providerStopped' = providerStopped
+\end{schema}
+
+The job that runs the discard is \textit{RunRetireDiscard}. The set
+\textit{unsaved?} is what the job's own checks find at that moment, not what
+any client saw earlier, and the consent it reads is the running job's own.
+
+\begin{schema}{RunRetireDiscard}
+  \Delta RetireLanes \\
+  worker? : WORKER \\
+  unsaved? : \power WORKER \\
+  outcome? : Discard \\
+  result? : REPORT
+\where
+  worker? \in \dom running \\
+  discard~worker? = dPending \\
+  outcome? \in \{dDone, dRefused\} \\
+  outcome? = dDone \implies
+    (running~worker? = cForce \lor worker? \notin unsaved?) \\
+  (worker? \in unsaved? \land running~worker? \neq cForce) \implies
+    outcome? = dRefused \\
+  discard' = discard \oplus \{worker? \mapsto outcome?\} \\
+  report' = report \oplus \{worker? \mapsto result?\} \\
+  running' = running \\
+  parked' = parked \\
+  phase' = phase \\
+  readySeen' = readySeen \\
+  pending' = pending \\
+  providerStopped' = providerStopped
+\end{schema}
+
+When the running job ends, a parked job takes the lane with the consent it was
+queued with. The parked request's own pending mark survives the ending job's
+outcome, so the promoted job retries a discard that skipped or failed; a
+discard that landed leaves the promoted job nothing to run.
+
+\begin{schema}{EndCleanupJob}
+  \Delta RetireLanes \\
+  worker? : WORKER
+\where
+  worker? \in \dom running \\
+  worker? \in \dom parked \implies
+    (running' = running \oplus \{worker? \mapsto parked~worker?\} \land
+      parked' = \{worker?\} \ndres parked) \\
+  worker? \notin \dom parked \implies
+    (running' = \{worker?\} \ndres running \land parked' = parked) \\
+  (worker? \in \dom parked \land worker? \in \dom discard \land
+    discard~worker? \neq dDone) \implies
+    discard' = discard \oplus \{worker? \mapsto dPending\} \\
+  (worker? \notin \dom parked \lor worker? \notin \dom discard \lor
+    discard~worker? = dDone) \implies discard' = discard \\
+  phase' = phase \\
+  report' = report \\
+  readySeen' = readySeen \\
+  pending' = pending \\
+  providerStopped' = providerStopped
+\end{schema}
+
+\begin{schema}{ForgetRetired}
+  \Delta RetireLanes \\
+  worker? : WORKER
+\where
+  worker? \in \dom discard \\
+  discard~worker? = dDone \\
+  worker? \notin pending \\
+  discard' = \{worker?\} \ndres discard \\
+  phase' = \{worker?\} \ndres phase \\
+  report' = \{worker?\} \ndres report \\
+  readySeen' = readySeen \setminus \{worker?\} \\
+  pending' = pending \setminus \{worker?\} \\
+  providerStopped' = providerStopped \setminus \{worker?\} \\
+  running' = running \\
+  parked' = parked
+\end{schema}
+
+Named invariants checked by implementation tests are:
+\textbf{retire refuses a running worker} (the request requires a terminal
+phase and a confirmed provider stop), \textbf{retire refuses unsaved work
+unless forced} (the job's own check, at the moment it deletes, never the
+request's), \textbf{consent dies with its job} (it is a field of the queued
+job: nothing but a job's own run reads it, and no later request, ordinary
+stop or restart inherits it), \textbf{forget only after done and harness
+cleanup settled} (the record leaves the registry only once the discard
+outcome is done and no harness cleanup is pending, so a failed step or a
+failed cleanup keeps the record for the retry), and \textbf{a job that
+outlives its record does nothing}. A retired worker is then unknown, and every
+control on it is refused by the unknown identity invariant.
 
 \section{Steering state and invariants}
 
