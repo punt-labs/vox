@@ -13,6 +13,7 @@ from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 
 from punt_vox.voxd.hook_context_store import HookContextStore
 from punt_vox.voxd.workers.actor import WorkerActor
+from punt_vox.voxd.workers.cleanup_queue import WorkerCleanupQueue
 from punt_vox.voxd.workers.git_failure import DiscardError
 from punt_vox.voxd.workers.inventory import WorkerInventory
 from punt_vox.voxd.workers.policy import WorkerRepoPolicy
@@ -23,6 +24,7 @@ from punt_vox.voxd.workers.worktrees import WorkerWorktrees
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from concurrent.futures import Future
     from pathlib import Path
 
     from punt_vox.voxd.workers.model import WorkerRecord
@@ -451,19 +453,73 @@ async def test_a_second_stop_on_the_same_worker_never_grows_the_awaited_job(
                     r, last_report={**r.last_report, "discard_error": "rmtree: busy"}
                 ),
             )
-            second, job = registry.request_stop(worker.id)
-            assert second.last_report["discard_pending"] is True
-            assert job is None
+            async with asyncio.timeout(1):
+                second = await actor.stop(worker.id)
+            assert second["last_report"]["discard_pending"] is True
             cleanup_release.set()
             async with asyncio.timeout(1):
                 reply = await first
+            held = dict(reply["last_report"])
         finally:
             cleanup_release.set()
             discard_release.set()
-    assert "cleanup_pending" not in reply["last_report"]
-    assert not discarding.is_set() or reply["last_report"].get("discard_pending")
+    assert "cleanup_pending" not in held
+    assert held["discard_pending"] is True
+    assert "worktree_discarded" not in held
     _settled(registry)
     assert registry.list()[0].last_report["worktree_discarded"] is True
+
+
+async def test_a_stop_marked_between_queueing_and_replying_still_awaits_cleanup(
+    tmp_path: Path,
+) -> None:
+    """A discard marked after a stop queued its job is not that job's to run.
+
+    The job thread is held at its start until the discard is marked, so the
+    job cannot settle both debts before the stop decides whether to wait. The
+    reply waits for harness cleanup and carries no ``cleanup_pending``; the
+    discard stays owed until a later stop queues it.
+    """
+    provider = FakeWorkerProvider()
+    worktrees = MagicMock(spec=WorkerWorktrees)
+    registry = _registry(tmp_path, provider, worktrees)
+    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    job_may_start = Event()
+    run_job: Callable[..., None] = WorkerRetirement._cleanup
+    submit = WorkerCleanupQueue.submit
+
+    def held_job(self: WorkerRetirement, worker_id: str, **debts: object) -> None:
+        assert job_may_start.wait(5)
+        run_job(self, worker_id, **debts)
+
+    def submit_then_mark_discard(
+        self: WorkerCleanupQueue, worker_id: str, operation: Callable[[], None]
+    ) -> Future[None] | None:
+        job = submit(self, worker_id, operation)
+        registry.hook_records.update(
+            worker_id,
+            lambda r: replace(
+                r, last_report={**r.last_report, "discard_pending": True}
+            ),
+        )
+        job_may_start.set()
+        return job
+
+    actor = WorkerActor(registry)
+    with (
+        patch.object(TrivialProfile, "cleanup") as harness_cleanup,
+        patch.object(WorkerRetirement, "_cleanup", held_job),
+        patch.object(WorkerCleanupQueue, "submit", submit_then_mark_discard),
+    ):
+        async with asyncio.timeout(5):
+            reply = await actor.stop(worker.id)
+    harness_cleanup.assert_called_once()
+    assert "cleanup_pending" not in reply["last_report"]
+    worktrees.discard.assert_not_called()
+    registry.request_stop(worker.id)
+    _settled(registry)
+    worktrees.discard.assert_called_once()
+    registry.shutdown()
 
 
 def test_failed_settlement_save_never_overwrites_a_concurrent_stop(
