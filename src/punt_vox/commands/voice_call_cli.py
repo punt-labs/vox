@@ -45,6 +45,28 @@ _BriefOpt = Annotated[
 _NoBriefOpt = Annotated[
     bool, typer.Option("--no-brief", help="Place the call without a brief.")
 ]
+_MaxDurationOpt = Annotated[
+    float | None,
+    typer.Option(
+        "--max-duration",
+        metavar="SECONDS",
+        help=(
+            "Have voxd end the call itself after this many seconds. The "
+            "clock starts when voxd launches the call, including the time to "
+            "connect, not when the agent answers. Without it a call runs "
+            "until it ends."
+        ),
+    ),
+]
+
+_HELP = (
+    "Place or manage a Vox call. The call belongs to voxd, not to this "
+    "command. Once it is live, Ctrl-C, SIGTERM, SIGHUP or a lost connection "
+    "leave it running, and this command prints one line saying so: use "
+    "`vox call status` to check it and `vox call stop` to end it. Ctrl-C while "
+    "the call is being placed hangs it up; SIGTERM or SIGHUP then leave it "
+    "to voxd."
+)
 
 
 @final
@@ -60,7 +82,7 @@ class VoiceCallCli:
     @classmethod
     def build_app(cls) -> typer.Typer:
         """Build a Typer group for the call lifecycle commands."""
-        app = typer.Typer(help="Place or manage a Vox call.")
+        app = typer.Typer(help=_HELP)
         cli = cls()
         app.callback(invoke_without_command=True)(cli.call)
         app.command("teardown")(cli.teardown)
@@ -76,13 +98,14 @@ class VoiceCallCli:
         aec: _AecOpt = False,
         brief: _BriefOpt = None,
         no_brief: _NoBriefOpt = False,
+        max_duration: _MaxDurationOpt = None,
     ) -> None:
         """Start voxd's call (mic, or --script audio) and follow it to its end."""
         if ctx.invoked_subcommand is None:
             VoiceCall().start(
                 VoiceCallOptions.from_flags(
                     script, headset=headset, aec=aec, brief=brief, no_brief=no_brief
-                )
+                ).limited(max_duration)
             )
         else:
             self._reject_call_only_options(
@@ -92,6 +115,7 @@ class VoiceCallCli:
                     "--aec": aec,
                     "--brief": brief is not None,
                     "--no-brief": no_brief,
+                    "--max-duration": max_duration is not None,
                 }
             )
 

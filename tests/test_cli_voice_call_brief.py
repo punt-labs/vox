@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from typer.testing import CliRunner, Result
 
-from punt_vox.client_errors import VoxdProtocolError
+from punt_vox.client_errors import VoxdRejectionError
 from punt_vox.commands.call import CallCli
 from punt_vox.daemon_control import DaemonControl
 
@@ -162,7 +162,7 @@ def test_a_missing_brief_file_is_a_usage_error(tmp_path: Path) -> None:
 def test_a_daemon_refusal_of_the_brief_prints_plainly_and_exits_one(
     tmp_path: Path,
 ) -> None:
-    refusal = VoxdProtocolError('brief: question "db" has no ask')
+    refusal = VoxdRejectionError('brief: question "db" has no ask')
     voxd = _Voxd(refusal)
     result = _call(voxd, "--headset", "--brief", str(_brief_file(tmp_path)))
     assert result.exit_code == 1
@@ -199,7 +199,7 @@ def test_the_brief_notice_is_not_printed_when_voxd_never_took_the_brief(
 def test_the_brief_notice_is_not_printed_when_voxd_refuses_the_start(
     tmp_path: Path,
 ) -> None:
-    voxd = _Voxd(VoxdProtocolError("brief: too long"))
+    voxd = _Voxd(VoxdRejectionError("brief: too long"))
     result = _call(voxd, "--headset", "--brief", str(_brief_file(tmp_path)))
     assert "bytes" not in result.output
 

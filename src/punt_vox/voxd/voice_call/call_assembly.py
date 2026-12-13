@@ -12,6 +12,7 @@ from punt_vox.voxd.voice_call.handoff import Handoff
 from punt_vox.voxd.voice_call.handoff_file import HandoffFile
 from punt_vox.voxd.voice_call.handoff_tool import HandoffTool
 from punt_vox.voxd.voice_call.lookup.tools import ResearchTools
+from punt_vox.voxd.voice_call.return_brief import ReturnBrief
 from punt_vox.voxd.voice_call.speaker import AgentSpeaker
 
 if TYPE_CHECKING:
@@ -21,6 +22,7 @@ if TYPE_CHECKING:
     from punt_vox.voxd.playback import PlaybackQueue
     from punt_vox.voxd.voice_call.brief import CallBrief
     from punt_vox.voxd.voice_call.call import Opener
+    from punt_vox.voxd.voice_call.call_context import CallContext
     from punt_vox.voxd.voice_call.call_trace import CallTrace
     from punt_vox.voxd.voice_call.contracts import (
         CallInput,
@@ -28,7 +30,6 @@ if TYPE_CHECKING:
         WorkerControl,
     )
     from punt_vox.voxd.voice_call.progress import ProgressEvents
-    from punt_vox.voxd.voice_call.return_brief import ReturnBrief
     from punt_vox.voxd.voice_call.session_history import SessionHistory
 
 __all__ = ["CallAssembly"]
@@ -82,6 +83,15 @@ class CallAssembly:
             ValueError: When the call left none, or the file is unreadable.
         """
         return HandoffFile.read(self._trace_dir, call_id.hex)
+
+    def returning(self, brief: CallBrief | None, context: CallContext) -> ReturnBrief:
+        """Return what the call tells the caller on its return, and saves on leaving.
+
+        ``brief`` is None for a call started without one.
+        """
+        return ReturnBrief(
+            self._trace_dir / "departure.json", brief=brief, session=context.block
+        )
 
     def call(
         self,

@@ -13,6 +13,7 @@ import pytest
 
 from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.voice_call.active_call import ActiveCall
+from punt_vox.voxd.voice_call.call_ending import CallEnding
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -25,7 +26,7 @@ _LOGGER = "punt_vox.voxd.call_line"
 def active_call(task: asyncio.Task[None]) -> ActiveCall:
     """Return a call handle over ``task``; the line only reads its liveness."""
     call = cast("VoiceAgentCall", object())
-    return ActiveCall(uuid4(), call, task, Path("trace"), "plain")
+    return ActiveCall(uuid4(), call, CallEnding(call, task), Path("trace"), "plain")
 
 
 @asynccontextmanager
