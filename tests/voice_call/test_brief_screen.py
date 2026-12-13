@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from punt_vox.voxd.voice_call.brief_screen import BriefScreen
@@ -90,6 +92,61 @@ def test_screening_work_grows_in_proportion_to_the_input_not_its_square(
     large = _instructions(unit * (_SMALL * _GROWTH // len(unit)))
     assert large < small * _MAX_RATIO, (
         f"{_GROWTH}x the input took {large / small:.1f}x the instructions "
+        f"(linear is about {_LINEAR_RATIO}x, quadratic {_QUADRATIC_RATIO}x)"
+    )
+
+
+# The regex engine's work is one C call the instruction count cannot see, so a
+# backtracking pattern (the ReDoS risk of screening untrusted text) is caught by
+# a clock, made hard to trip by noise: the thread's CPU time, which a busy
+# host's scheduler does not inflate, the best of many alternating runs per
+# size, a ratio ceiling above linear's 4x that only a blowup reaches, and an
+# absolute ceiling roughly 20x the slowest measured time.
+_REGEX_RUNS = 9
+_REGEX_MAX_RATIO = 12
+_REGEX_MAX_SECONDS = 1.5
+_ADVERSARIAL_UNITS = [
+    "p",
+    "a1",
+    "eyJ",
+    "sk-",
+    "sk_",
+    "hf_",
+    "gh",
+    "xox",
+    "Bearer ",
+    "Basic ",
+    "a://",
+    "://a:",
+    "-----BEGIN ",
+    "password=",
+    '"token": "',
+    "a.",
+    "eyJ.",
+    "A1/",
+]
+
+
+def _best_seconds(small: str, large: str) -> tuple[float, float]:
+    """Time both inputs on alternating runs; a slow moment then hits both alike."""
+    BriefScreen.kind(small)  # Warm up: the first call pays for lazy setup.
+    best = [float("inf"), float("inf")]
+    for _ in range(_REGEX_RUNS):
+        for index, text in enumerate((small, large)):
+            started = time.thread_time()
+            BriefScreen.kind(text)
+            best[index] = min(best[index], time.thread_time() - started)
+    return best[0], best[1]
+
+
+@pytest.mark.parametrize("unit", _ADVERSARIAL_UNITS)
+def test_no_screening_pattern_backtracks_catastrophically(unit: str) -> None:
+    small, large = _best_seconds(
+        unit * (_SMALL // len(unit)), unit * (_SMALL * _GROWTH // len(unit))
+    )
+    assert large < _REGEX_MAX_SECONDS, f"{large:.2f}s for {unit!r} repeated"
+    assert large < small * _REGEX_MAX_RATIO, (
+        f"{_GROWTH}x the input of {unit!r} took {large / small:.1f}x as long "
         f"(linear is about {_LINEAR_RATIO}x, quadratic {_QUADRATIC_RATIO}x)"
     )
 
