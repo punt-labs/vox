@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import shutil
 import threading
 from logging.handlers import BufferingHandler
 from typing import TYPE_CHECKING, NoReturn
@@ -30,7 +31,9 @@ if TYPE_CHECKING:
 
     from mcp_types import CallToolResult
 
-pytestmark = pytest.mark.asyncio
+# Every test runs in a repository where vox is on; one that wants it off says so
+# through ``dormant_repo``.
+pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("enabled_repo")]
 
 
 async def _call(name: str, arguments: dict[str, object]) -> CallToolResult:
@@ -50,11 +53,10 @@ def _text(result: CallToolResult) -> str:
 
 
 @pytest.fixture
-def dormant_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def dormant_repo(enabled_repo: Path) -> Path:
     """Run the server from a git repository where vox was never enabled."""
-    (tmp_path / ".git").mkdir()
-    monkeypatch.chdir(tmp_path)
-    return tmp_path
+    shutil.rmtree(enabled_repo / ".punt-labs")
+    return enabled_repo
 
 
 @pytest.mark.usefixtures("dormant_repo")
@@ -120,9 +122,9 @@ def vox_level() -> str:
 
 @pytest.fixture
 def vox_log(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, vox_level: str
+    enabled_repo: Path, monkeypatch: pytest.MonkeyPatch, vox_level: str
 ) -> Iterator[Path]:
-    """Configure the MCP client's logging, outside any repository, and yield vox.log."""
+    """Configure the MCP client's logging in the enabled repo and yield vox.log."""
     root, fastmcp_logger = logging.getLogger(), logging.getLogger("fastmcp")
     saved = (root.handlers[:], root.level, fastmcp_logger.handlers[:])
     propagate, fastmcp_level = fastmcp_logger.propagate, fastmcp_logger.level
@@ -130,7 +132,7 @@ def vox_log(
     monkeypatch.setattr(
         ConfigStore, "resolve_log_level", classmethod(lambda cls: vox_level)
     )
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.chdir(enabled_repo)
     logging_config.configure_client_logging(role="mcp")
     yield paths.log_dir() / "vox.log"
     for handler in root.handlers:
