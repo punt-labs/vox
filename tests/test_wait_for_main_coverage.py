@@ -12,6 +12,7 @@ import os
 import stat
 import subprocess
 from pathlib import Path
+from typing import cast
 
 import pytest
 import yaml
@@ -101,9 +102,12 @@ def test_gh_failure_falls_back_without_failing(tmp_path: Path) -> None:
     assert "could not query" in result.stdout + result.stderr
 
 
-def _steps() -> list[dict[str, object]]:
+type _Step = dict[str, str | int | bool]
+
+
+def _steps() -> list[_Step]:
     workflow = yaml.safe_load(WORKFLOW.read_text())
-    return workflow["jobs"]["test"]["steps"]
+    return cast("list[_Step]", workflow["jobs"]["test"]["steps"])
 
 
 def test_workflow_waits_before_restoring_the_baseline() -> None:
@@ -115,20 +119,23 @@ def test_workflow_waits_before_restoring_the_baseline() -> None:
     assert wait < restore < measure
 
 
-def _step(name: str) -> dict[str, object]:
+def _step(name: str) -> _Step:
     return next(s for s in _steps() if s.get("name") == name)
 
 
 def test_workflow_wait_step_is_best_effort_and_bounded() -> None:
     step = _step("Wait for main's coverage baseline")
+    timeout = step["timeout-minutes"]
 
     assert step["continue-on-error"] is True
-    assert step["timeout-minutes"] >= 15
+    assert isinstance(timeout, int)
+    assert timeout >= 15
     assert "wait-for-main-coverage.sh" in str(step["run"])
     assert step["if"] == _step("Restore exact merge-base coverage")["if"]
 
 
 def test_workflow_can_read_actions() -> None:
-    permissions = yaml.safe_load(WORKFLOW.read_text())["permissions"]
+    workflow = yaml.safe_load(WORKFLOW.read_text())
+    permissions = cast("dict[str, str]", workflow["permissions"])
 
     assert permissions["actions"] == "read"
