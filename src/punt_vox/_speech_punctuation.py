@@ -5,10 +5,12 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from punt_vox._currency_grammar import UNITS
 from punt_vox._currency_speech import CurrencySpeech
 
 _VARIATION_SELECTOR_RE = re.compile(r"[\uFE00-\uFE0F\U000E0100-\U000E01EF]")
 _FILE_PATH_RE = re.compile(r"^[~/.]?/")
+_SIGNS = frozenset(UNITS)
 _PROSODY_PUNCTUATION = frozenset(".,?!:;\u2014\u2013")
 _SYMBOL_NAME_RE = re.compile(
     r"(.*[-/,])?(_*[A-Z](?=#)|\w*[^\W\d_](?=\+\+))(#|\+\+)([\W_]*)"
@@ -40,6 +42,7 @@ class SpeechPunctuation:
             joined, name, mark, raw_suffix = named.groups(default="")
             return f"{joined}{name} {_SPOKEN_MARKS[mark]}", cls._prosody(raw_suffix)
         core, raw_suffix = cls._split_trailing(cls._spell_percent(core_candidate))
+        core, raw_suffix = cls._keep_dashed_amount_sign(core, raw_suffix)
         return CurrencySpeech.speak_prose(core), cls._prosody(raw_suffix)
 
     @staticmethod
@@ -56,6 +59,17 @@ class SpeechPunctuation:
             ).replace("%", " percent"),
             core_candidate,
         )
+
+    @staticmethod
+    def _keep_dashed_amount_sign(core: str, raw_suffix: str) -> tuple[str, str]:
+        """Keep a sign that closes a number in a dashed word the money pass left.
+
+        A path such as ``a/b\u20145\u20ac`` keeps its amount literal, so the sign
+        is not a stray symbol to strip: dropping it would leave a bare ``5``.
+        """
+        if "\u2014" in core and core[-1:].isdigit() and raw_suffix[:1] in _SIGNS:
+            return core + raw_suffix[0], raw_suffix[1:]
+        return core, raw_suffix
 
     @staticmethod
     def _prosody(raw_suffix: str) -> str:

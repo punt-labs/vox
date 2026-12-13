@@ -74,6 +74,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/punt_vox/_currency_dashed_word.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.86,
+    "max_complexity": 3.0,
+    "avg_complexity": 1.71,
+    "module_size": 53.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/punt_vox/_currency_gap.py": {
     "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
@@ -88,14 +98,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/_currency_grammar.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 1.25,
     "max_complexity": 3.0,
     "avg_complexity": 2.0,
-    "module_size": 58.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 59.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -114,14 +121,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/_currency_phrase.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.2,
+    "avg_params": 1.17,
     "max_complexity": 5.0,
-    "avg_complexity": 3.2,
-    "module_size": 52.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "avg_complexity": 3.0,
+    "module_size": 56.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -154,10 +158,10 @@
   },
   "src/punt_vox/_currency_suffix.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.0,
+    "avg_params": 1.2,
     "max_complexity": 3.0,
-    "avg_complexity": 1.75,
-    "module_size": 71.0,
+    "avg_complexity": 1.8,
+    "module_size": 52.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -267,14 +271,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/_speech_punctuation.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.0,
+    "avg_params": 1.17,
     "max_complexity": 5.0,
-    "avg_complexity": 2.0,
-    "module_size": 51.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "avg_complexity": 2.33,
+    "module_size": 59.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

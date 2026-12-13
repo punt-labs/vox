@@ -40,6 +40,7 @@ class CurrencyGrammar:
 
     CODE_AMOUNT = re.compile(CurrencyPatterns.code_amount(_SYMBOLS))
     HORIZONTAL_GAP = re.compile(r"[^\S\r\n\v\f\x1c-\x1e\x85\u2028\u2029]+")
+    SPACED_SCALE = rf"{HORIZONTAL_GAP.pattern}(?i:{_WRITTEN_SCALES})"
 
     @classmethod
     def spaced_prose_pattern(cls, text: str) -> re.Pattern[str]:

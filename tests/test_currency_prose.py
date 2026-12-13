@@ -12,8 +12,8 @@ from punt_vox._link_labels import VIBE_TAG_RE
         ("(+5¥), \u2212.5£.", "(+¥5), \u2212£.5."),
         ("₹5 5₹ 5₩ 5₽", "₹5 ₹5 ₩5 ₽5"),
         ("€1,50 1,50€ ,50€ /tmp/5€", "€1,50 €1,50 ,50€ /tmp/5€"),
-        ("5k€ 5€/month 5€-10€", "5k€ 5€/month 5€-10€"),
-        ("/tmp/price—5€—final.csv a/b—5€", "/tmp/price—5€—final.csv a/b—5€"),
+        ("5k€ 5€/month 5€-10€", "5k€ €5/month 5€-10€"),
+        ("/tmp/price—5€—final.csv a/b—5€", "/tmp/price—5€—final.csv a/b—€5"),
     ],
 )
 def test_prefix_suffix_amounts(prose: str, expected: str) -> None:
@@ -45,7 +45,7 @@ def test_scale_join_preserves_amount_boundaries(spaced: str, attached: str) -> N
         ("12.50$—ok", "$12.50—ok"),
         ("x—5€ ok", "x—€5 ok"),
         ("5€—", "€5—"),
-        ("a/b—5€—c", "a/b—5€—c"),
+        ("a/b—5€—c", "a/b—€5—c"),
     ],
 )
 def test_trailing_sign_beside_em_dash(prose: str, expected: str) -> None:
