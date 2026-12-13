@@ -36,10 +36,14 @@ nearby commit. A cache miss reruns that base serially with the current coverage 
 missing or invalid reports fail closed. Main publishes the baseline only after
 successful coverage, at the end of its Test run (about 14 minutes). A PR whose
 merge base's main run is still in progress when its own head coverage finishes
-waits for that run (`scripts/wait-for-main-coverage.sh`, at most 15 minutes,
-polling every 20 seconds) and then restores the baseline; the wait never skips
-the comparison. Only a miss after the wait (main's run failed, or the cache was
-evicted) re-measures the base. Cold apt setup or that re-measure can exceed the
+polls for the exact cache key (`scripts/wait-for-main-coverage.sh`, every 20
+seconds) and restores the baseline as soon as it exists; it stops early when
+main's run is no longer going. The wait is at most 15 minutes and is also capped
+by the job's remaining time less 16 minutes reserved for the serial re-measure
+and publish steps (`WAIT_RESERVE_S`); the test job alone holds `actions: read`
+for the cache and run queries. The wait never skips the comparison. Only a miss
+after the wait (main's run failed, or the cache was evicted) re-measures the
+base. Cold apt setup or that re-measure can exceed the
 normal CI budget; the test job has a 40-minute safety timeout to accommodate
 both apt's 17-minute ceiling and the measured 14-minute serial fallback. A
 re-measure on a slow runner took more than 30 minutes (run 49047232791: 90%
