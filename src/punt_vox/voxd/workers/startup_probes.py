@@ -7,8 +7,6 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from contextvars import ContextVar, copy_context
 from typing import TYPE_CHECKING, ClassVar, final
 
-from punt_vox.service.lifecycle import DaemonLifecycle
-
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
@@ -23,12 +21,12 @@ _DEADLINE = ContextVar("worker_startup_deadline", default=float("inf"))
 # Probing the recorded workers shares one short budget; a probe that has not
 # settled leaves its record alone.
 _RECOVERY_BUDGET_S = 1.8
-# Recovery plus cleanup must leave the daemon's start deadline most of its
-# time for binding and serving, so cleanup gets at most half of what recovery
-# leaves, and never more than 5 s.
-_CLEANUP_BUDGET_S = min(
-    5.0, (DaemonLifecycle.START_DEADLINE_S - _RECOVERY_BUDGET_S) / 2
-)
+# Removing orphans gets its own fixed budget: every second it takes delays
+# voxd binding its port. 4.1 s is half of what recovery leaves of a 10 s
+# start, so recovery plus cleanup (5.9 s) still fits a 10 s start; it does not
+# grow with the lifecycle's start deadline, which is sized for a slow launchd
+# relaunch, not for tmux.
+_CLEANUP_BUDGET_S = 4.1
 # Removing one orphan is five dependent tmux round trips (list-sessions,
 # show-environment, has-session, display-message, kill-session) and the wait
 # for its pane to exit, which draws on the same budget through timeout().

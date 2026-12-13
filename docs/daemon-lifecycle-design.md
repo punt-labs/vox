@@ -123,7 +123,7 @@ class PortProbeError(RuntimeError):          # fuser/lsof/ps missing, failed or 
 | `main_pid` | `systemctl show -p MainPID --value voxd`; `0` → `None` | `LaunchctlAgent.pid()` (new): `pid = N` from `launchctl print gui/<uid>/<label>`; absent → `None`; malformed → raise |
 | `installed_bind` | parse `Environment="VOXD_BIND=…"` from the unit file (mode 644, world-readable), undoing `%%` | `plistlib` read of `EnvironmentVariables.VOXD_BIND` from the plist |
 | `request_stop` | `PrivilegedRun(["systemctl", "stop", "voxd"])` (§3.3) | `LaunchctlAgent.bootout()`, which now raises `LaunchctlError` when the job was loaded and bootout exits non-zero; translated to `BackendCommandError` |
-| `request_start` | `PrivilegedRun(["systemctl", "start", "voxd"])` | `LaunchctlAgent.start()`; `LaunchctlError` → `BackendCommandError` |
+| `request_start` | `PrivilegedRun(["systemctl", "start", "voxd"])` | `LaunchctlAgent.bootstrap()` (RunAtLoad launches voxd; no kickstart); `LaunchctlError` → `BackendCommandError` |
 
 A backend command's exit code never decides the outcome by itself. After
 any non-zero exit, `DaemonLifecycle` observes the state again. If the
@@ -451,8 +451,12 @@ A backend command's exit code is never trusted on its own.
   `already_stopped`. Both mean (a)–(d) held, so no new process is launched
   while the old one is alive.
 
-Deadlines are `ClassVar`s on `DaemonLifecycle`: `STOP_DEADLINE_S = 10.0`
-and `START_DEADLINE_S = 10.0`, polling every 0.2 s. A poll returns the
+Deadlines are `ClassVar`s on `DaemonLifecycle`: `STOP_DEADLINE_S = 45.0`
+(above the 30 s a live call gets to drain, plus teardown) and
+`START_DEADLINE_S`, which is `HealthVerifier.LAUNCH_DEADLINE_S = 60.0`, the
+same wait install gives a freshly launched voxd (vox.log on macOS shows up
+to 31 s between `voxd stopped` and `voxd starting`), polling every 0.2 s.
+A poll returns the
 moment its condition holds. The escalation keeps the existing 5 s SIGTERM
 grace, then a 2 s SIGKILL wait.
 

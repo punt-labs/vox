@@ -2,7 +2,6 @@
 
 import pytest
 
-from punt_vox.service.lifecycle import DaemonLifecycle
 from punt_vox.voxd.workers.startup_probes import StartupProbes
 
 
@@ -16,11 +15,21 @@ def test_startup_command_budget_propagates_and_resets() -> None:
     assert StartupProbes.timeout(15.0) == 15.0
 
 
-def test_recovery_and_cleanup_leave_the_daemon_start_deadline_a_margin() -> None:
+def test_recovery_and_cleanup_fit_a_ten_second_start_with_a_margin() -> None:
     startup = StartupProbes.RECOVERY_BUDGET_S + StartupProbes.CLEANUP_BUDGET_S
 
-    assert startup <= DaemonLifecycle.START_DEADLINE_S * 0.75
+    assert startup <= 10.0 * 0.75  # fits a 10 s start with margin
     assert StartupProbes.CLEANUP_BUDGET_S <= 5.0
+
+
+def test_worker_startup_budgets_do_not_follow_the_daemon_start_deadline() -> None:
+    """The worker budgets are their own values, not a share of the start wait.
+
+    Raising the daemon's start deadline to cover a slow launchd relaunch must
+    not lengthen how long a hung tmux delays voxd's startup.
+    """
+    assert pytest.approx(4.1) == StartupProbes.CLEANUP_BUDGET_S
+    assert pytest.approx(4.1 / 6) == StartupProbes.COMMAND_S
 
 
 def test_a_command_limit_fits_every_round_trip_of_one_orphan_removal() -> None:
