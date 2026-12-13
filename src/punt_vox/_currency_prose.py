@@ -6,7 +6,7 @@ import re
 from typing import final
 
 from punt_vox._currency_gap import AmountGap
-from punt_vox._currency_suffix import SuffixCurrency
+from punt_vox._currency_moved import MovedSigns
 
 
 @final
@@ -22,7 +22,7 @@ class ProseCurrency:
     ) -> str:
         """Move trailing signs, join written scales, and keep tagged amounts apart."""
         tag_pattern = cls._tag_pattern(tag)
-        moved = SuffixCurrency.move_signs(prose, tag_pattern)
+        moved = MovedSigns(prose, tag_pattern).text()
         return AmountGap.respace(moved, tag_pattern)
 
     @staticmethod

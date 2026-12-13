@@ -33,6 +33,12 @@ class DashedPiece:
     OPENING_MARKS = "_(\\[{\"'\\u2018\\u201c\\u00ab*"
     CLOSING_MARKS = "_)\\]}\"'\\u2019\\u201d\\u00bb*.,?!:;"
 
+    @classmethod
+    def is_path(cls, piece: str) -> bool:
+        """Report whether *piece* is a path once its opening wrappers are skipped."""
+        wrappers = next(_LEADING_WRAPPERS.finditer(piece))
+        return cls.PATH.match(piece, wrappers.end()) is not None
+
 
 @final
 class DashedWords:
@@ -90,7 +96,7 @@ class DashedWords:
         start = len(_LEADING_WRAPPERS.findall(word)[0])
         rest = word[start:]
         pieces = rest.split(EM_DASH)
-        if any(map(DashedPiece.PATH.match, pieces)):
+        if any(map(DashedPiece.is_path, pieces)):
             return 0
         ends = (end.start() for end in _PIECE_END.finditer(rest))
         return start + next(compress(ends, map(blocks, pieces)), len(rest))

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import itertools
 import re
+from unittest import mock
 
 import pytest
 
+from punt_vox._currency_suffix import SuffixCurrency
 from punt_vox.normalize import SpeechText
 
 _RAW_SIGN_BEFORE_DIGIT = re.compile(r"[€$£¥₹₩₽]\d")
@@ -197,3 +199,78 @@ def test_every_sign_is_spoken_or_left_as_written(expressive: bool) -> None:
         - len(_SPOKEN_UNITS.findall(word))
     ]
     assert lost == []
+
+
+def _keep_signs(prose: str, _tag_pattern: str) -> str:
+    return prose
+
+
+def _unmoved(text: str, *, expressive: bool) -> str:
+    """Speak *text* with the sign mover switched off: the behavior to fall back to."""
+    with mock.patch.object(SuffixCurrency, "move_signs", _keep_signs):
+        return _speak(text, expressive=expressive)
+
+
+@pytest.mark.parametrize("expressive", [False, True])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "5-10€—20€",
+        "20€—$TBD—2€",
+        "5€/année—2€",
+        "x—(/tmp/price)—5€",
+    ],
+)
+def test_a_word_whose_moved_sign_stays_unspoken_is_left_as_it_was(
+    text: str, expressive: bool
+) -> None:
+    assert _speak(text, expressive=expressive) == _unmoved(text, expressive=expressive)
+
+
+@pytest.mark.parametrize("expressive", [False, True])
+def test_a_spaced_scale_before_a_dash_leaves_no_raw_moved_sign(
+    expressive: bool,
+) -> None:
+    assert not _RAW_SIGN_BEFORE_DIGIT.search(
+        _speak("5 million€—2€", expressive=expressive)
+    )
+
+
+_EXOTIC_PIECES = (
+    "5€",
+    "5-10€",
+    "$TBD",
+    "5 million€",
+    "5€/année",
+    "5€/année",
+    "(/tmp/price)",
+    "[pause]",
+    "20€",
+    "$5/month",
+    "foo@bar",
+    "id:ref",
+    "a/b",
+    "wait",
+)
+
+
+def _exotic_words() -> list[str]:
+    """Every pair and triple of pieces, and every 11th chain of four."""
+    quads = itertools.islice(itertools.product(_EXOTIC_PIECES, repeat=4), 0, None, 11)
+    chains = itertools.chain(
+        itertools.product(_EXOTIC_PIECES, repeat=2),
+        itertools.product(_EXOTIC_PIECES, repeat=3),
+        quads,
+    )
+    return ["—".join(chain) for chain in chains]
+
+
+@pytest.mark.parametrize("expressive", [False, True])
+def test_a_moved_sign_is_never_left_unspoken_in_any_chain(expressive: bool) -> None:
+    worse = [
+        word
+        for word in _exotic_words()
+        if len(_RAW_SIGN_BEFORE_DIGIT.findall(_speak(word, expressive=expressive)))
+        > len(_RAW_SIGN_BEFORE_DIGIT.findall(_unmoved(word, expressive=expressive)))
+    ]
+    assert worse == []
