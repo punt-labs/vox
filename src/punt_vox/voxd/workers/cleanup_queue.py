@@ -23,11 +23,10 @@ class WorkerCleanupQueue:
     six git calls, each under a deadline) never holds another worker's
     harness cleanup, and a stop reply waiting on that cleanup stays inside
     its budget. One job per worker is active at a time. A request for a
-    worker whose job is still running is declined, since that job settles
-    every debt marked while it runs; but the lane remembers the request and
-    runs the worker's job once more when the active one ends, so a request
-    that lands between the job's last check and the worker's release is
-    never dropped.
+    worker whose job is still running is declined; the lane remembers the
+    request and runs the worker's job once more when the active one ends, so
+    a request that lands while the job runs, or between its last check and
+    the worker's release, is never dropped.
     """
 
     __slots__ = ("_active", "_closed", "_lock", "_rerun", "_threads")

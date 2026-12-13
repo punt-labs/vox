@@ -144,11 +144,12 @@ class WorkerRetirement:
         self.schedule(observed.id)
 
     def _cleanup(self, worker_id: str, *, withhold_discard: bool) -> None:
-        """Settle the debts owed when this job starts, and only those.
+        """Settle the debts owed when this job starts, minus a withheld discard.
 
-        A stop that marks a further debt while this job runs has its request
-        rerun by the queue as a job of its own once this one ends. That keeps
-        a reply waiting on this job bound to the work it was queued for: a
+        A job that withholds the discard settles harness cleanup only. A stop
+        that marks a further debt while this job runs has its request rerun
+        by the queue as a job of its own once this one ends. That keeps a
+        reply waiting on this job bound to the work it was queued for: a
         harness cleanup never grows into a discard of up to six git calls.
 
         The discard a job ran is irreversible, so the record is the only
@@ -157,8 +158,8 @@ class WorkerRetirement:
         """
         try:
             record = self._inventory.get(worker_id)
-            if self._settlement.owed(record):
-                seen = WorkerDiscard.withheld(record) if withhold_discard else record
+            seen = WorkerDiscard.withheld(record) if withhold_discard else record
+            if self._settlement.owed(seen):
                 self._checkpoint(worker_id, self._settlement.settle(seen))
         except (OSError, ValueError) as exc:
             logger.warning(

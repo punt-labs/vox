@@ -43,6 +43,8 @@ class WorkerDiscard:
         Settlement folds back only the markers of the debts it ran, so the
         discard markers stripped here stay as they are on the live record.
         """
+        if cls.queued(record):
+            logger.debug("Worker %s discard withheld from a prompt job", record.id)
         return cls.MARKERS.strip(record)
 
     @staticmethod

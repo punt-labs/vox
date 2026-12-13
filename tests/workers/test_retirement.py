@@ -459,11 +459,13 @@ async def test_a_second_stop_on_the_same_worker_never_grows_the_awaited_job(
             cleanup_release.set()
             async with asyncio.timeout(1):
                 reply = await first
-            assert not discard_release.is_set()
+            held = dict(reply["last_report"])
         finally:
             cleanup_release.set()
             discard_release.set()
-    assert "cleanup_pending" not in reply["last_report"]
+    assert "cleanup_pending" not in held
+    assert held["discard_pending"] is True
+    assert "worktree_discarded" not in held
     _settled(registry)
     assert registry.list()[0].last_report["worktree_discarded"] is True
 
