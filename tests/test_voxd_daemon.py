@@ -37,8 +37,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     import pytest
-    from punt_lux import CallbackHandler, EventHandler, LuxClient
-    from punt_lux.hub_client import ConnectHandler
+    from punt_lux.client import LuxClient
+    from punt_lux.client.hub_client import CallbackHandler, ConnectHandler, EventHandler
 
     from punt_vox.voxd.music_player.hub_ports import HubListener
     from punt_vox.voxd.programs.part import Part

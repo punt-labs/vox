@@ -13,7 +13,7 @@ from collections.abc import Hashable
 from typing import cast
 
 import pytest
-from punt_lux import RenderRequest
+from punt_lux.wire.operations import RenderRequest
 
 from punt_vox.lux_common.scene_patch import ElementPatch, ScenePatchSet, SceneTree
 

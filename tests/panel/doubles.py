@@ -18,8 +18,8 @@ import logging
 import threading
 from typing import TYPE_CHECKING, Literal, cast, final
 
-from punt_lux import HubUnavailableError
-from punt_lux.operations import Ok
+from punt_lux.client.rest_transport import HubUnavailableError
+from punt_lux.wire.operations import Ok
 
 from punt_vox.client_errors import VoxdProtocolError
 from punt_vox.lux_common import MenuEntry
@@ -31,9 +31,13 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
     import pytest
-    from punt_lux import RenderRequest, SceneShown
-    from punt_lux.hub_client import CallbackHandler, ConnectHandler, EventHandler
-    from punt_lux.operations import OpError, UpdateRequest
+    from punt_lux.client.hub_client import CallbackHandler, ConnectHandler, EventHandler
+    from punt_lux.wire.operations import (
+        OpError,
+        RenderRequest,
+        SceneShown,
+        UpdateRequest,
+    )
 
     from punt_vox.panel.ports import HubListener
 

@@ -30,7 +30,7 @@ from punt_vox.voxd.music_player.track_count_cache import TrackCountCache
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from punt_lux import RenderRequest
+    from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.voxd.programs.catalog import Album
 

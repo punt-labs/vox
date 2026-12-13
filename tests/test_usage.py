@@ -18,8 +18,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import typer
-from mcp.server.fastmcp import FastMCP
-from mcp.types import TextContent
+from fastmcp.server.middleware import MiddlewareContext
+from fastmcp.tools import ToolResult
+from mcp_types import CallToolRequestParams, TextContent
 from opentelemetry.sdk.metrics.export import MetricExporter
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from punt_observe.telemetry import EnumAttr, SchemaRegistry, TelemetryConfig
@@ -30,6 +31,7 @@ from typer.testing import CliRunner
 from punt_vox import hooks, server, usage
 from punt_vox.__main__ import app
 from punt_vox.providers.local_play import EspeakDirectPlayer, SayDirectPlayer
+from punt_vox.server_call_gate import MicCallGate
 from punt_vox.types import AudioProviderId
 from punt_vox.types_synthesis import SynthesisSpec
 from punt_vox.voxd.call_line import CallLine
@@ -38,6 +40,30 @@ from punt_vox.voxd.synthesis import SynthesisPipeline
 if TYPE_CHECKING:
     from opentelemetry.sdk.trace import ReadableSpan
     from opentelemetry.sdk.trace.export import SpanExportResult
+
+
+async def _through_gate(reply: ToolResult | Exception) -> ToolResult:
+    """Run a ``mic:status`` call through ``MicCallGate``, the tool answering *reply*.
+
+    The rest of the chain is the boundary the gate wraps, so a stand-in for it
+    either returns *reply* or raises it.
+    """
+
+    async def call_next(
+        context: MiddlewareContext[CallToolRequestParams],
+    ) -> ToolResult:
+        assert context.message.name == "status"
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    context = MiddlewareContext(message=CallToolRequestParams(name="status"))
+    return await MicCallGate().on_call_tool(context, call_next)
+
+
+def _text_reply(text: str) -> ToolResult:
+    """Return a tool reply carrying *text* the way a string-returning tool does."""
+    return ToolResult(content=text, structured_content={"result": text})
 
 
 class AlternateExporter(InMemorySpanExporter):
@@ -196,16 +222,13 @@ def test_hook_error_signal(captured: InMemorySpanExporter, tmp_path: Path) -> No
 @pytest.mark.parametrize("failed", [False, True])
 async def test_mcp_signal(captured: InMemorySpanExporter, failed: bool) -> None:
     error = ValueError("private operation failure")
-    operation = AsyncMock(return_value={"result": "unchanged"})
+    reply = _text_reply("unchanged")
     if failed:
-        operation.side_effect = error
-    with patch.object(FastMCP, "call_tool", operation):
-        if failed:
-            with pytest.raises(ValueError) as raised:
-                await server.mcp.call_tool("status", {})
-            assert raised.value is error
-        else:
-            assert await server.mcp.call_tool("status", {}) == {"result": "unchanged"}
+        with pytest.raises(ValueError) as raised:
+            await _through_gate(error)
+        assert raised.value is error
+    else:
+        assert await _through_gate(reply) is reply
     [span] = _spans(captured, "vox.mcp.tool")
     assert span.attributes == {
         "tool": "status",
@@ -304,19 +327,25 @@ async def test_direct_subprocess_error_signal(
 @pytest.mark.parametrize(
     ("reply", "outcome"),
     [
-        ([TextContent(type="text", text='{"error":"private failure"}')], "error"),
-        ({"error": "private failure"}, "error"),
-        (([], {"error": "private failure"}), "error"),
-        ([TextContent(type="text", text="not json")], "ok"),
-        ([TextContent(type="text", text='{"status":"ok"}')], "ok"),
-        ([], "ok"),
+        (_text_reply('{"error":"private failure"}'), "error"),
+        (
+            ToolResult(
+                content=[
+                    TextContent(type="text", text="not json"),
+                    TextContent(type="text", text='{"error":"private failure"}'),
+                ]
+            ),
+            "error",
+        ),
+        (_text_reply("not json"), "ok"),
+        (_text_reply('{"status":"ok"}'), "ok"),
+        (ToolResult(content=[]), "ok"),
     ],
 )
 async def test_mcp_handled_error_signal(
-    captured: InMemorySpanExporter, reply: object, outcome: str
+    captured: InMemorySpanExporter, reply: ToolResult, outcome: str
 ) -> None:
-    with patch.object(FastMCP, "call_tool", AsyncMock(return_value=reply)):
-        assert await server.mcp.call_tool("status", {}) is reply
+    assert await _through_gate(reply) is reply
     [span] = _spans(captured, "vox.mcp.tool")
     assert span.attributes is not None
     assert span.attributes["outcome"] == outcome
@@ -421,7 +450,7 @@ def test_registry_enums_are_derived() -> None:
             if c.name and not c.name.startswith("_")
         },
         ("vox.mcp.tool", "tool"): {
-            tool.name for tool in server.mcp._tool_manager.list_tools()
+            tool.name for tool in asyncio.run(server.mcp.list_tools())
         },
         ("vox.daemon.synthesize", "provider"): set(map(str, AudioProviderId)),
     }
@@ -521,8 +550,8 @@ async def test_export_failure_preserves_tool_result(
         )
     )
     monkeypatch.setattr(usage, "_usage", observer)
-    with patch.object(FastMCP, "call_tool", AsyncMock(return_value={"ok": True})):
-        assert await server.mcp.call_tool("status", {}) == {"ok": True}
+    reply = _text_reply('{"ok": true}')
+    assert await _through_gate(reply) is reply
     observer.shutdown()
     assert exporter.attempts == 1
 

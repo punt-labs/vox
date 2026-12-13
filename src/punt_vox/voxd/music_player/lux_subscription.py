@@ -34,8 +34,7 @@ from punt_vox.voxd.music_player.wire import MusicTopic
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from punt_lux import CallbackHandler, EventHandler
-    from punt_lux.hub_client import ConnectHandler
+    from punt_lux.client.hub_client import CallbackHandler, ConnectHandler, EventHandler
 
     from punt_vox.voxd.music_player.command_ports import ProgramSeam
     from punt_vox.voxd.music_player.hub_ports import HubListener, MenuRegistrar

@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import typer
+from fastmcp.utilities.logging import configure_logging as configure_fastmcp_logging
 from punt_observe import logging as shared_logging
 
 from punt_vox import hooks, logging_config, mcp_lifecycle, server
@@ -82,6 +83,50 @@ def test_boot_daemon_role(configured: MagicMock) -> None:
     ):
         boot.DaemonBoot._prepare_logging_and_config()
     assert configured.call_args.args == ("vox", "daemon")
+
+
+@pytest.fixture
+def fastmcp_logger() -> Iterator[logging.Logger]:
+    """Give fastmcp's logger the stderr handlers its import installs; restore it."""
+    logger = logging.getLogger("fastmcp")
+    handlers, propagate, level = logger.handlers[:], logger.propagate, logger.level
+    configure_fastmcp_logging()
+    yield logger
+    logger.handlers[:] = handlers
+    logger.propagate = propagate
+    logger.setLevel(level)
+
+
+def _routed_to_vox_log(
+    logger: logging.Logger,
+) -> tuple[list[logging.Handler], bool, int]:
+    return logger.handlers, logger.propagate, logger.level
+
+
+@pytest.mark.usefixtures("configured")
+def test_the_mcp_server_routes_fastmcp_into_vox_log(
+    fastmcp_logger: logging.Logger,
+) -> None:
+    with (
+        patch.object(server, "_find_config_dir", return_value=None),
+        patch.object(server.mcp, "run"),
+        patch.object(server, "_session"),
+    ):
+        mcp_lifecycle.McpLifecycle().run()
+    assert _routed_to_vox_log(fastmcp_logger) == ([], True, logging.NOTSET)
+
+
+@pytest.mark.usefixtures("configured")
+def test_voxd_boot_routes_fastmcp_into_vox_log(
+    fastmcp_logger: logging.Logger,
+) -> None:
+    with (
+        patch.object(boot, "ensure_user_dirs"),
+        patch.object(DaemonConfig, "for_user"),
+        patch.object(boot, "CrashLogger"),
+    ):
+        boot.DaemonBoot._prepare_logging_and_config()
+    assert _routed_to_vox_log(fastmcp_logger) == ([], True, logging.NOTSET)
 
 
 @pytest.fixture

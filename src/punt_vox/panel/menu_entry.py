@@ -21,14 +21,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from punt_lux import OpError
+from punt_lux.wire.operations import OpError
 
 if TYPE_CHECKING:
     import logging
     from collections.abc import Callable
 
-    from punt_lux import LuxClient
-    from punt_lux.operations import Ok
+    from punt_lux.client import LuxClient
+    from punt_lux.wire.operations import Ok
 
     from punt_vox.panel.panel_guard import PanelGuard
     from punt_vox.panel.service import VoxPanelService
