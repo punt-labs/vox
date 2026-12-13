@@ -660,7 +660,7 @@ wheels = [
 
 [[package]]
 name = "elevenlabs"
-version = "2.80.0"
+version = "2.82.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
@@ -670,9 +670,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/54/84/16412d6358f0842a7b875b5a328e8f81b4f7afe4e0e86cdda69d9da82c3a/elevenlabs-2.80.0.tar.gz", hash = "sha256:99ee4cfc25b9fcf2aeeb68cd0e5fb49912ed84ff454509cd1f5fd849e2c8be26", size = 1146261, upload-time = "2026-11-24T13:32:55.357Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9f/66/1d7aaa72bf7b69bcc38f3077d1ca29e84370bed74a336c059c57f89bc9d6/elevenlabs-2.82.0.tar.gz", hash = "sha256:126f04e57632ef823a0240a24308797b46b51ac1d2bfce258c1fdd16f4c6905e", size = 1221319, upload-time = "2026-12-08T12:11:04.834Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/be/ba/690e3a98dfffb184535071991b4af094b3454e6fbbcc6311d68ceb89a0d6/elevenlabs-2.80.0-py3-none-any.whl", hash = "sha256:aad9c3d321c6af6070cc326f31c933c507fa3c6b09a44c235143b5741a5cb295", size = 2855583, upload-time = "2026-11-24T13:32:53.86Z" },
+    { url = "https://files.pythonhosted.org/packages/21/e1/1f6febb6aee99fce3433a893ae4fb2e51c5adb48e13408d0d7c4a53dad77/elevenlabs-2.82.0-py3-none-any.whl", hash = "sha256:cf7f1db5583147099634d267e1c1dc3fe2e69549e58dc449d4e20a6d3c594d50", size = 3069433, upload-time = "2026-12-08T12:11:02.84Z" },
 ]
 
 [[package]]
