@@ -12,14 +12,17 @@
 #
 # Each poll asks, in this order:
 #   1. Is the exact cache key present (`gh cache list --key`)? Yes: stop now.
-#      The key, not a workflow status, is the signal.
-#   2. Is main's push Test run for the SHA registered and going? Only the
-#      run's `test` JOB saves the baseline, so the decision follows that job:
-#      keep waiting while it is queued or in progress, stop at once when it
-#      completed without success (roundtrip/packaging may still be running, but
-#      no baseline will come), and allow a short grace when it succeeded but
-#      the key is not visible yet. No run registered yet (the same-second race
-#      this wait exists for) is retried for WAIT_NONE_GRACE_S (default 60).
+#      The key, not a workflow status, is the signal. The listing covers every
+#      ref, so the restore that follows can still miss; it decides.
+#   2. Is main's push Test run for the SHA registered? Only the run's `test`
+#      JOB saves the baseline, so the decision follows that job: keep waiting
+#      while it is queued or in progress, stop at once when it completed
+#      without success (roundtrip/packaging may still be running, but no
+#      baseline will come) or when the run has no job named `test`, and allow
+#      a short grace when it succeeded but the key is not listed yet, whether
+#      or not the rest of the run has finished. No run registered yet (the
+#      same-second race this wait exists for) is retried for the same grace,
+#      WAIT_NONE_GRACE_S (default 60).
 #
 # Usage: wait-for-main-coverage.sh SHA [MAX_WAIT_SECONDS] [POLL_SECONDS]
 #
@@ -32,11 +35,12 @@
 # script does not wait at all.
 #
 # Outcome: every exit prints a line, and a ::warning:: unless the baseline was
-# found, and appends one line to $GITHUB_STEP_SUMMARY. Exit 0 for every outcome
-# but a failed gh query (exit 1, so the step shows as failed; the workflow's
-# continue-on-error keeps the job going). It only delays the restore, which
-# still decides hit or miss, so the coverage gate is never weakened -- a miss
-# re-measures the base.
+# found, and appends one line to $GITHUB_STEP_SUMMARY (a summary that cannot be
+# written is a warning, never a failure). Exit 0 for every outcome but a failed
+# gh query or temp-file setup (exit 1, so the step shows as failed; the
+# workflow's continue-on-error keeps the job going) and a signal (143). It only
+# delays the restore, which still decides hit or miss, so the coverage gate is
+# never weakened -- a miss re-measures the base.
 #
 # Needs `gh` with GH_TOKEN (actions: read) and GH_REPO. Uses no timeout(1):
 # stock macOS has none, and the tests run there too.
@@ -57,10 +61,34 @@ report() {
     echo "::warning::${message}"
   fi
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-    echo "- baseline wait for \`${sha:0:12}\`: **${outcome}** - ${message}" \
-      >>"$GITHUB_STEP_SUMMARY"
+    if ! { echo "- baseline wait for \`${sha:0:12}\`: **${outcome}** - ${message}" \
+      >>"$GITHUB_STEP_SUMMARY"; } 2>/dev/null; then
+      echo "::warning::could not write step summary"
+    fi
   fi
 }
+
+work_out=""
+work_err=""
+child_pid=""
+watchdog_pid=""
+cleanup() {
+  if [ -n "$watchdog_pid" ]; then
+    kill "$watchdog_pid" 2>/dev/null || true
+  fi
+  if [ -n "$child_pid" ]; then
+    kill "$child_pid" 2>/dev/null || true
+  fi
+  if [ -n "$work_out$work_err" ]; then
+    rm -f "$work_out" "$work_err"
+  fi
+}
+on_signal() {
+  report interrupted "interrupted by a signal while waiting for ${sha}'s baseline; not waiting"
+  exit 143
+}
+trap cleanup EXIT
+trap on_signal TERM INT
 
 set_vars=0
 for name in WAIT_JOB_START WAIT_JOB_LIMIT_S WAIT_RESERVE_S; do
@@ -83,44 +111,53 @@ elif [ "$set_vars" -ne 0 ]; then
   exit 0
 fi
 
+if ! work_out=$(mktemp) || ! work_err=$(mktemp); then
+  report query-error "could not create temporary files for ${sha}; not waiting"
+  exit 1
+fi
+
 deadline=$((SECONDS + max_wait))
 
-# bounded SECONDS CMD...: run CMD, killed when it outlives SECONDS. Prints its
-# stdout; its stderr only on failure. Output goes through files so a killed
-# command's orphaned children cannot hold this script's pipes open.
-bounded() {
-  local secs=$1 out err pid killer rc=0
-  shift
-  out=$(mktemp)
-  err=$(mktemp)
-  "$@" >"$out" 2>"$err" &
-  pid=$!
-  (
-    sleep "$secs"
-    kill "$pid" 2>/dev/null
-  ) >/dev/null 2>&1 &
-  killer=$!
-  wait "$pid" || rc=$?
-  kill "$killer" 2>/dev/null || true
-  wait "$killer" 2>/dev/null || true
-  cat "$out"
-  if [ "$rc" -ne 0 ]; then
-    cat "$err" >&2
+# gh_bounded ARGS...: run gh with a watchdog that kills it at the wait
+# deadline (at least 1 s out). Runs in this shell, not a command substitution,
+# so a signal interrupts the wait at once. Output goes through files so a
+# killed command's orphaned children cannot hold this script's pipes open. On
+# return gh_out holds stdout; stderr is printed only on failure.
+gh_out=""
+gh_bounded() {
+  local secs=$((deadline - SECONDS)) rc=0
+  if [ "$secs" -lt 1 ]; then
+    secs=1
   fi
-  rm -f "$out" "$err"
+  gh "$@" >"$work_out" 2>"$work_err" &
+  child_pid=$!
+  (
+    sleeper=""
+    trap 'kill "$sleeper" 2>/dev/null; exit 0' TERM
+    sleep "$secs" &
+    sleeper=$!
+    wait "$sleeper" && kill "$child_pid" 2>/dev/null
+  ) >/dev/null 2>&1 &
+  watchdog_pid=$!
+  wait "$child_pid" || rc=$?
+  kill "$watchdog_pid" 2>/dev/null || true
+  wait "$watchdog_pid" 2>/dev/null || true
+  child_pid=""
+  watchdog_pid=""
+  gh_out=$(cat "$work_out")
+  if [ "$rc" -ne 0 ]; then
+    cat "$work_err" >&2
+  fi
   return "$rc"
 }
 
-# gh_bounded ARGS...: gh, killed at the wait deadline (at least 1 s).
-gh_bounded() {
-  local remaining=$((deadline - SECONDS))
-  if [ "$remaining" -lt 1 ]; then
-    remaining=1
-  fi
-  bounded "$remaining" gh "$@"
-}
-
+# A failed query is an error, unless the watchdog fired at the wait deadline:
+# running out of time is the normal end of a wait.
 query_failed() {
+  if [ "$SECONDS" -ge "$deadline" ]; then
+    report gave-up:deadline "${sha}'s coverage baseline still absent after ${max_wait}s; not waiting longer"
+    exit 0
+  fi
   report query-error "could not query ${1} for ${sha}; not waiting"
   exit 1
 }
@@ -132,19 +169,20 @@ while true; do
     report gave-up:deadline "${sha}'s coverage baseline still absent after ${max_wait}s; not waiting longer"
     exit 0
   fi
-  if ! cached=$(gh_bounded cache list --key "coverage-baseline-${sha}" \
-    --limit 1 --json key --jq 'length'); then
+  if ! gh_bounded cache list --key "coverage-baseline-${sha}" \
+    --limit 1 --json key --jq 'length'; then
     query_failed "the Actions cache"
   fi
-  if [ "$cached" != "0" ]; then
-    report hit "coverage baseline is cached for ${sha}; not waiting"
+  if [ "$gh_out" != "0" ]; then
+    report hit "coverage baseline is cached for ${sha} (listed for any ref, so the restore may still miss); not waiting"
     exit 0
   fi
-  if ! run_info=$(gh_bounded run list --workflow test.yml --event push \
+  if ! gh_bounded run list --workflow test.yml --event push \
     --branch main --commit "$sha" --limit 1 --json databaseId,status \
-    --jq 'if length == 0 then "none" else "\(.[0].databaseId) \(.[0].status)" end'); then
+    --jq 'if length == 0 then "none" else "\(.[0].databaseId) \(.[0].status)" end'; then
     query_failed "main's Test run"
   fi
+  run_info=$gh_out
   if [ "$run_info" = none ]; then
     if [ -z "$none_since" ]; then
       none_since=$SECONDS
@@ -158,16 +196,23 @@ while true; do
     none_since=""
     run_id=${run_info%% *}
     run_status=${run_info#* }
+    # A completed run is judged by its test job too: the job may have saved
+    # the baseline a moment before the key is listed.
     case "$run_status" in
-      queued | in_progress | waiting | pending | requested) ;;
+      queued | in_progress | waiting | pending | requested | completed) ;;
       *)
         report "gave-up:run-${run_status}" "main's Test run for ${sha} is ${run_status} and left no baseline; not waiting"
         exit 0
         ;;
     esac
-    if ! job_info=$(gh_bounded run view "$run_id" --json jobs \
-      --jq '[.jobs[] | select(.name == "test")] | if length == 0 then "none" else "\(.[0].status) \(.[0].conclusion)" end'); then
+    if ! gh_bounded run view "$run_id" --json jobs \
+      --jq '[.jobs[] | select(.name == "test")] | if length == 0 then "none" else "\(.[0].status) \(.[0].conclusion)" end'; then
       query_failed "main's test job"
+    fi
+    job_info=$gh_out
+    if [ "$job_info" = none ]; then
+      report gave-up:no-test-job "main's Test run for ${sha} has no job named test, so no baseline will be saved; not waiting"
+      exit 0
     fi
     job_status=${job_info%% *}
     job_conclusion=${job_info#* }
@@ -198,5 +243,9 @@ while true; do
     nap=$remaining
   fi
   echo "${state} (${sha:0:12}); waiting for its coverage baseline (${nap}s)"
-  sleep "$nap"
+  # Background sleep + wait, so a signal ends the wait at once.
+  sleep "$nap" &
+  child_pid=$!
+  wait "$child_pid" || true
+  child_pid=""
 done
