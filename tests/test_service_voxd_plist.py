@@ -10,7 +10,9 @@ from unittest.mock import patch
 import pytest
 
 from punt_vox.service.backend import BackendCommandError
+from punt_vox.service.lifecycle import DaemonLifecycle
 from punt_vox.service.voxd_plist import VoxdPlist
+from punt_vox.voxd.voice_call.handlers import _SHUTDOWN_END_TIMEOUT_S
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -248,6 +250,18 @@ def test_path_reports_where_the_plist_lives(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 # The plist is well-formed XML, and its bind reads back
 # ---------------------------------------------------------------------------
+
+
+def test_launchd_waits_longer_than_a_call_needs_to_drain_before_it_kills_voxd(
+    tmp_path: Path,
+) -> None:
+    """launchd's default 20 s ExitTimeOut would kill voxd mid play-out."""
+    data = plistlib.loads(_plist(tmp_path).content().encode())
+    assert data["ExitTimeOut"] > _SHUTDOWN_END_TIMEOUT_S
+
+
+def test_daemon_stop_waits_longer_than_a_call_needs_to_drain() -> None:
+    assert DaemonLifecycle.STOP_DEADLINE_S > _SHUTDOWN_END_TIMEOUT_S
 
 
 @pytest.mark.parametrize("bind", ["", "10.0.0.5"])

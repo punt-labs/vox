@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+from concurrent.futures import CancelledError
 from typing import TYPE_CHECKING, ClassVar, Final, Self, final
 
 from punt_vox.paths import calls_dir
@@ -29,16 +31,24 @@ if TYPE_CHECKING:
 __all__ = ["CallHandlers"]
 
 _CONNECT_TIMEOUT_S: Final = 30.0  # Provisioning the agent and the handshake.
+# Playing out the last reply, closing the speaker and saving the trace. The
+# service managers wait longer than this before they kill voxd (launchd's
+# ExitTimeOut in the plist, the daemon stop deadline), or the drain is cut off.
+_SHUTDOWN_END_TIMEOUT_S: Final = 30.0
+
+logger = logging.getLogger(__name__)
 
 
 @final
 class CallHandlers:
     """Start, stop and report the daemon's one voice call."""
 
-    __slots__ = ("_active", "_launcher", "_line", "_lock")
+    __slots__ = ("_active", "_closed", "_launcher", "_line", "_lock", "_loop")
     _launcher: CallLauncher
     _line: CallLine
     _active: ActiveCall | None  # None before the first call.
+    _loop: asyncio.AbstractEventLoop | None  # None before the first call.
+    _closed: bool  # True once the daemon began stopping.
     _lock: asyncio.Lock
     ROUTES: ClassVar[tuple[str, ...]] = (
         "call_start",
@@ -54,6 +64,7 @@ class CallHandlers:
         """Route the call RPCs to ``launcher``'s calls, reporting each on ``line``."""
         self = super().__new__(cls)
         self._launcher, self._active, self._lock = launcher, None, asyncio.Lock()
+        self._loop, self._closed = None, False
         self._line = line
         return self
 
@@ -102,6 +113,45 @@ class CallHandlers:
             return
         await reply.send({"type": "call_result", "result": status})
 
+    def end_for_shutdown(self) -> None:
+        """End a live call, with the daemon stopping as its reason.
+
+        Runs on a thread while the daemon's loop is still up, so the end line
+        and the trace summary are written before the daemon exits. No call
+        starts after this, and it never raises: the rest of the daemon's
+        shutdown must still run whatever became of the call.
+        """
+        self._closed = True
+        loop = self._loop
+        if loop is None:
+            return
+        ending = asyncio.run_coroutine_threadsafe(self._end_on_loop(), loop)
+        try:
+            ending.result(_SHUTDOWN_END_TIMEOUT_S)
+        except TimeoutError:
+            # Stop waiting for good: left running, the ending would keep
+            # cancelling the call behind the teardown of the playback it uses.
+            ending.cancel()
+            logger.warning(
+                "Call %s did not end within %.1f s of the daemon stopping;"
+                " its ending was cancelled",
+                self._status().get("call_id", "-"),
+                _SHUTDOWN_END_TIMEOUT_S,
+            )
+        except (RuntimeError, ValueError, OSError, CancelledError):
+            # The daemon's shutdown boundary: nothing may escape.
+            logger.exception(
+                "Ending call %s for the daemon stopping failed",
+                self._status().get("call_id", "-"),
+            )
+
+    async def _end_on_loop(self) -> None:
+        """Wait out a launch in flight, then end the call it registered."""
+        async with self._lock:
+            active = self._active
+            if active is not None and active.running:
+                await active.cancel(reason="daemon-shutdown")
+
     def _status(self) -> dict[str, object]:
         return self._active.status() if self._active is not None else {"state": "idle"}
 
@@ -129,6 +179,11 @@ class CallHandlers:
         return active.status()
 
     async def _launch(self, msg: dict[str, object]) -> ActiveCall:
+        # The loop is recorded before the shutdown check: shutdown sets its
+        # flag first and then reads the loop, so one of the two sees the other.
+        self._loop = asyncio.get_running_loop()
+        if self._closed:
+            raise ValueError("voxd is shutting down; no call can start")
         self._require_idle()
         call_id = CallId.for_start(msg)
         self._active = await self._launcher.launch(call_id, msg)

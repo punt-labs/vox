@@ -47,6 +47,8 @@ _TEMPLATE = textwrap.dedent("""\
         <true/>
         <key>KeepAlive</key>
         <true/>
+        <key>ExitTimeOut</key>
+        <integer>45</integer>
     </dict>
     </plist>
 """)

@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from collections.abc import Coroutine
 
     from punt_vox.commands.voice_call_control import CallControl
+    from punt_vox.commands.voice_call_detach import CallDetach
     from punt_vox.commands.voice_call_status import CallStatusView
 
 __all__ = ["CallFollower"]
@@ -24,7 +25,7 @@ __all__ = ["CallFollower"]
 
 @final
 class CallFollower:
-    """Show a started call's live status line; hang it up when left unwatched."""
+    """Show a started call's live status line; leave the call running if unwatched."""
 
     __slots__ = ("_control", "_poll_s")
     _control: CallControl
@@ -36,25 +37,6 @@ class CallFollower:
         self._control = control
         self._poll_s = poll_s
         return self
-
-    def until_end(self, started: CallStatusView) -> CallStatusView:
-        """Follow *started* to its end and return its last status.
-
-        Ctrl-C hangs the call up. Losing voxd's status hangs it up too, rather
-        than leave it running with nobody watching it.
-
-        Raises:
-            typer.Exit: Exit 1 when the status is lost or the hangup does not
-                take; 130 when a second Ctrl-C interrupts the hangup.
-        """
-        try:
-            return self.run(self._follow(started))
-        except KeyboardInterrupt:
-            return self.hang_up(started.call_id)
-        except (VoxdConnectionError, VoxdProtocolError) as exc:
-            typer.echo(f"Lost the call's status, hanging up: {exc}", err=True)
-            self.finish(self.hang_up(started.call_id))
-            raise typer.Exit(1) from None
 
     @staticmethod
     def run[T](work: Coroutine[object, object, T]) -> T:
@@ -89,18 +71,22 @@ class CallFollower:
         if view.failed:
             raise typer.Exit(1)
 
-    async def _follow(self, view: CallStatusView) -> CallStatusView:
+    async def follow(self, view: CallStatusView, detach: CallDetach) -> CallStatusView:
         """Poll ``call_status``, echoing the status line each time it changes.
 
         Following stops at this call's end, or when voxd reports a different
-        call (another client started one after this one ended).
+        call (another client started one after this one ended). Each status
+        read is kept on *detach*, so a signal while the handoff seals still
+        knows the call had ended.
         """
         self._show(view.line())
+        detach.saw(view)
         while view.running:
             await asyncio.sleep(self._poll_s)
             polled = await self._control.request("status")
             if polled.call_id != view.call_id:
                 break
+            detach.saw(polled)
             if polled.line() != view.line():
                 self._show(polled.line())
             view = polled

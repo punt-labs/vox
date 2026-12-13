@@ -37,6 +37,14 @@ class LogText:
         return named + cls.notes(exc)
 
     @classmethod
+    def status_text(cls, exc: BaseException) -> str:
+        """Render *exc* for a status reply: its text, else its type, then its notes.
+
+        The notes carry what cleanup could not do, so the caller must see them.
+        """
+        return (str(exc) or type(exc).__name__) + cls.notes(exc)
+
+    @classmethod
     def notes(cls, exc: BaseException) -> str:
         """Render the notes added to *exc*, each in brackets, each made safe."""
         return "".join(
