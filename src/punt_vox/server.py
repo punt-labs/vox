@@ -25,6 +25,7 @@ from punt_vox.logging_config import configure_client_logging
 from punt_vox.server_audio_tools import RecTool
 from punt_vox.server_call_gate import MicCallGate
 from punt_vox.server_enablement import EnablementTool
+from punt_vox.server_input_error import CallerInputError
 from punt_vox.server_modes import ModeTools
 from punt_vox.server_music_tool import MusicTool
 from punt_vox.server_status import StatusTool
@@ -416,7 +417,7 @@ def unmute(
         JSON string with synthesis results.
 
     Raises:
-        ValueError: The synthesis settings or segment batch are malformed.
+        CallerInputError: The synthesis settings or segment batch are malformed.
     """
     _session.refresh_from_config()
 
@@ -431,19 +432,19 @@ def unmute(
         speaker_boost=speaker_boost,
         vibe_tags=vibe_tags,
     )
-    spec.validate()
-
     # ephemeral is accepted for callers but voxd cleans up internally today.
     _ = ephemeral
 
     # Normalize input: text -> single segment. Validate BEFORE the vibe write
     # so an error path (missing text/segments) does not leave the session
     # holding new vibe tags the caller never got to synthesize under.
-    if segments is None:
-        if text is None:
-            return _error("Provide text or segments.")
-        segments = [SegmentBatch.text_segment(text)]
-    batch = SegmentBatch(segments)
+    with CallerInputError.raised_for(usage.McpTool.unmute.value):
+        spec.validate()
+        if segments is None:
+            if text is None:
+                return _error("Provide text or segments.")
+            segments = [SegmentBatch.text_segment(text)]
+        batch = SegmentBatch(segments)
 
     # Fill defaults BEFORE mutating session vibe: an F1 refusal
     # (no provider) or F7 refusal (provider-alien model) must leave the

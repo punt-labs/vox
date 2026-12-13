@@ -316,3 +316,38 @@ async def test_two_calls_run_one_at_a_time() -> None:
             client.call_tool_mcp("meet", {}), client.call_tool_mcp("meet", {})
         )
     assert [_text(reply) for reply in replies] == ["alone", "alone"]
+
+
+# Calls whose own checks reject a caller's value, each carrying CALLER-SENTINEL.
+_REJECTED_INPUT = {
+    "unmute-setting": ("unmute", {"text": "hi", "stability": 7.25}, "got 7.25"),
+    "unmute-segment": (
+        "unmute",
+        {"segments": [{"text": "hi", "CALLER-SENTINEL": "x"}]},
+        "CALLER-SENTINEL",
+    ),
+    "rec-segment": (
+        "rec",
+        {"subcommand": "new", "segments": [{"text": "hi", "CALLER-SENTINEL": "x"}]},
+        "CALLER-SENTINEL",
+    ),
+}
+
+
+@pytest.mark.parametrize("vox_level", ["info", "debug"])
+@pytest.mark.parametrize("case", list(_REJECTED_INPUT))
+async def test_a_rejected_caller_value_stays_out_of_vox_log(
+    vox_log: Path, case: str
+) -> None:
+    name, arguments, sentinel = _REJECTED_INPUT[case]
+    await _call(name, arguments)
+    assert vox_log.read_text().count(sentinel) == 0, vox_log.read_text()
+
+
+@pytest.mark.parametrize("case", list(_REJECTED_INPUT))
+async def test_a_rejected_caller_value_reaches_the_caller(
+    vox_log: Path, case: str
+) -> None:
+    name, arguments, sentinel = _REJECTED_INPUT[case]
+    result = await _call(name, arguments)
+    assert sentinel in _text(result)

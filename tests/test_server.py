@@ -45,6 +45,7 @@ from punt_vox.server import (
     unmute,
     vibe,
 )
+from punt_vox.server_input_error import CallerInputError
 from punt_vox.server_music_tool import MusicSubcommand
 from punt_vox.types import VoiceNotFoundError
 from punt_vox.types_programs import ProgramName, ProgramStatus
@@ -595,8 +596,8 @@ class TestUnmute:
         assert "not running" in result["error"]
 
     def test_voice_settings_validation(self) -> None:
-        """Invalid voice settings raise ValueError."""
-        with pytest.raises(ValueError, match="stability"):
+        """Invalid voice settings are the caller's error, naming the setting."""
+        with pytest.raises(CallerInputError, match="stability"):
             unmute(text="Hello", stability=1.5)
 
     @pytest.mark.parametrize("rate", [0, -10])
@@ -608,7 +609,7 @@ class TestUnmute:
         monkeypatch.setattr("punt_vox.server._voxd_client", lambda: mock_client)
 
         with pytest.raises(
-            ValueError, match=f"rate must be greater than 0, got {rate}"
+            CallerInputError, match=f"rate must be greater than 0, got {rate}"
         ):
             unmute(text="Hello", rate=rate)
 

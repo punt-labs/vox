@@ -13,6 +13,7 @@ from fastmcp.tools import ToolResult
 from punt_vox import usage
 from punt_vox.logging_config import reapply_client_log_level
 from punt_vox.server_enablement import EnablementTool
+from punt_vox.server_input_error import CallerInputError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -104,13 +105,15 @@ class MicCallGate(Middleware):
         tool's own exception reaches here wrapped in a ``ToolError`` whose message
         opens with that same phrase, and fastmcp has already logged it with its
         traceback, so only the others are logged here. Their message is fastmcp's
-        own text, not the caller's.
+        own text, not the caller's. A ``CallerInputError`` quotes the caller's
+        value, so it is never logged here either.
         """
         name = context.message.name
         try:
             return await call_next(context)
         except ToolError as exc:
-            if not str(exc).startswith(f"Error calling tool {name!r}"):
+            is_wrapped = str(exc).startswith(f"Error calling tool {name!r}")
+            if not (is_wrapped or isinstance(exc, CallerInputError)):
                 logger.error("mic:%s failed: %s: %s", name, type(exc).__name__, exc)
             raise
 
