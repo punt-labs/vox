@@ -6,7 +6,7 @@ import re
 from typing import final
 
 from punt_vox._currency_amount import CurrencyAmount
-from punt_vox._currency_dashed_word import PATH_PIECE
+from punt_vox._currency_dashed_word import DashedPiece
 from punt_vox._currency_grammar import UNITS, CurrencyGrammar
 
 _OPENING = re.compile(r"[_(\[{\"'\u2018\u201c\u00ab*]*")
@@ -14,7 +14,7 @@ _CLOSING = re.compile(r"[_)\]}\"'\u2019\u201d\u00bb*.,?!:;]*\Z")
 _PROSODY = frozenset(".,?!:;")
 # A path, URL, or code piece before an em dash makes the rest of the token
 # part of it, so money after it stays literal.
-_LITERAL_PIECE = re.compile(rf"[:@{''.join(UNITS)}]")
+_SIGN_PIECE = re.compile(rf"[{''.join(UNITS)}]")
 # A possessive after a unit that already ends in "s" is spoken as the plural
 # alone ("$5's worth" reads "5 dollars worth"); every other phrase keeps it.
 _SIBILANT_PLURALS = frozenset(
@@ -55,7 +55,9 @@ class CurrencyPhrase:
     @staticmethod
     def _is_literal(piece: str) -> bool:
         """Report a path, URL or code piece, which keeps the money after it literal."""
-        return PATH_PIECE.match(piece) is not None or bool(_LITERAL_PIECE.search(piece))
+        return DashedPiece.LITERAL.match(piece) is not None or bool(
+            _SIGN_PIECE.search(piece)
+        )
 
     @staticmethod
     def _amount(pattern: re.Pattern[str], piece: str) -> re.Match[str] | None:

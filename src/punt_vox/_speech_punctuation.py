@@ -5,12 +5,18 @@ from __future__ import annotations
 import re
 import unicodedata
 
-from punt_vox._currency_grammar import UNITS
+from punt_vox._currency_dashed_word import EM_DASH, DashedPiece
+from punt_vox._currency_grammar import UNITS, CurrencyGrammar
 from punt_vox._currency_speech import CurrencySpeech
 
 _VARIATION_SELECTOR_RE = re.compile(r"[\uFE00-\uFE0F\U000E0100-\U000E01EF]")
 _FILE_PATH_RE = re.compile(r"^[~/.]?/")
 _SIGNS = frozenset(UNITS)
+# A piece that is literal, or holds a trailing sign that stays put, leaves the
+# amounts after it as written.
+_BLOCKING_PIECE = re.compile(
+    rf"{DashedPiece.LITERAL.pattern}|.*?{CurrencyGrammar.SIGN_AFTER_AMOUNT.pattern}"
+)
 _PROSODY_PUNCTUATION = frozenset(".,?!:;\u2014\u2013")
 _SYMBOL_NAME_RE = re.compile(
     r"(.*[-/,])?(_*[A-Z](?=#)|\w*[^\W\d_](?=\+\+))(#|\+\+)([\W_]*)"
@@ -62,12 +68,17 @@ class SpeechPunctuation:
 
     @staticmethod
     def _keep_dashed_amount_sign(core: str, raw_suffix: str) -> tuple[str, str]:
-        """Keep a sign that closes a number in a dashed word the money pass left.
+        """Keep a sign that closes a number after a literal piece of a dashed word.
 
-        A path such as ``a/b\u20145\u20ac`` keeps its amount literal, so the sign
-        is not a stray symbol to strip: dropping it would leave a bare ``5``.
+        A path or code piece before the dash keeps the amount as written, so the
+        sign is not a stray symbol to strip: dropping it would leave a bare number.
         """
-        if "\u2014" in core and core[-1:].isdigit() and raw_suffix[:1] in _SIGNS:
+        *before, last = core.split(EM_DASH)
+        if (
+            last[-1:].isdigit()
+            and raw_suffix[:1] in _SIGNS
+            and any(map(_BLOCKING_PIECE.match, before))
+        ):
             return core + raw_suffix[0], raw_suffix[1:]
         return core, raw_suffix
 

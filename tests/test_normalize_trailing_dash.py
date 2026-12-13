@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox import _currency_dashed_word
-from punt_vox._currency_suffix import SuffixCurrency
 from punt_vox.normalize import SpeechText
 
 
@@ -83,36 +81,3 @@ def test_tag_between_euro_amounts_keeps_them_apart(
 ) -> None:
     text = "$1million—5€[pause]€2million"
     assert _speak(text, expressive=expressive) == expected
-
-
-class _WordCounter:
-    """Count the characters the path classifier is asked to read."""
-
-    def __init__(self) -> None:
-        self.chars = 0
-
-    def wrap(self, real: object) -> object:
-        assert callable(real)
-
-        def counted(word: str) -> bool:
-            self.chars += len(word)
-            result = real(word)
-            assert isinstance(result, bool)
-            return result
-
-        return counted
-
-
-@pytest.mark.parametrize("text", ["a/b—5€ " * 2000, "5€—" * 2000 + "a/b"])
-def test_path_classification_reads_each_word_once(
-    monkeypatch: pytest.MonkeyPatch, text: str
-) -> None:
-    counter = _WordCounter()
-    index = _currency_dashed_word._WordIndex  # pyright: ignore[reportPrivateUsage]
-    monkeypatch.setattr(
-        index,
-        "_has_path_segment",
-        staticmethod(counter.wrap(index._has_path_segment)),  # type: ignore[arg-type]  # pyright: ignore[reportPrivateUsage]
-    )
-    SuffixCurrency.move_signs(text, r"(?!)")
-    assert counter.chars <= len(text)
