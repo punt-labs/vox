@@ -6,8 +6,10 @@ checks (input validation, output schema) run as they do for Claude Code.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import threading
 from logging.handlers import BufferingHandler
 from typing import TYPE_CHECKING, NoReturn
 
@@ -23,7 +25,7 @@ from punt_vox.server_call_gate import MicCallGate
 from punt_vox.server_enablement import EnablementTool
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
     from pathlib import Path
 
     from mcp_types import CallToolResult
@@ -290,3 +292,27 @@ async def test_other_fastmcp_debug_records_still_reach_vox_log(vox_log: Path) ->
     async with Client(mcp) as client:
         await client.list_tools()
     assert "Handler called: list_tools" in vox_log.read_text()
+
+
+def _meeting_tool(barrier: threading.Barrier) -> Callable[[], str]:
+    """Return a sync tool that answers whether another call reached it meanwhile."""
+
+    def meet() -> str:
+        """Wait briefly at the barrier: a second call inside the wait meets this one."""
+        try:
+            barrier.wait(timeout=0.5)
+        except threading.BrokenBarrierError:
+            return "alone"
+        return "met"
+
+    return meet
+
+
+async def test_two_calls_run_one_at_a_time() -> None:
+    server = FastMCP("gated", middleware=[MicCallGate()])
+    server.tool(_meeting_tool(threading.Barrier(2)), name="meet")
+    async with Client(server) as client:
+        replies = await asyncio.gather(
+            client.call_tool_mcp("meet", {}), client.call_tool_mcp("meet", {})
+        )
+    assert [_text(reply) for reply in replies] == ["alone", "alone"]

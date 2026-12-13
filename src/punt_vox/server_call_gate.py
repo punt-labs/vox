@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from typing import TYPE_CHECKING, final, override
+from typing import TYPE_CHECKING, Self, final, override
 
 from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware import Middleware
@@ -45,12 +46,35 @@ class MicCallGate(Middleware):
     refuses after the tool ran. fastmcp logs a failing tool with its traceback and
     an argument its model rejects, and the mcp request runner logs, with its
     traceback, any exception that escapes the gate.
+
+    Calls run one at a time. fastmcp runs a synchronous tool on a worker thread,
+    so without the gate's lock two calls would share the session at once: a
+    ``mic:notify`` reading the speak setting while a ``mic:speak`` writes it could
+    overwrite the caller's explicit choice. The tools stay on the worker threads,
+    so a long call never stalls the event loop; they just never overlap.
     """
 
-    __slots__ = ()
+    __slots__ = ("_lock",)
+
+    _lock: asyncio.Lock
+
+    def __new__(cls) -> Self:
+        """Create a gate whose calls run one at a time."""
+        self = super().__new__(cls)
+        self._lock = asyncio.Lock()
+        return self
 
     @override
     async def on_call_tool(
+        self,
+        context: MiddlewareContext[CallToolRequestParams],
+        call_next: CallNext[CallToolRequestParams, ToolResult],
+    ) -> ToolResult:
+        """Wait for the call before, then admit this call and run it."""
+        async with self._lock:
+            return await self._call(context, call_next)
+
+    async def _call(
         self,
         context: MiddlewareContext[CallToolRequestParams],
         call_next: CallNext[CallToolRequestParams, ToolResult],
