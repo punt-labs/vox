@@ -58,6 +58,10 @@ class WorkerRecords:
             json.dumps(WorkerRecordCodec.encode(record), indent=2) + "\n", mode=0o600
         )
 
+    def delete(self, worker_id: str) -> None:
+        """Remove a worker's record; a record already gone is not an error."""
+        (self._root / f"{UUID(worker_id)}.json").unlink(missing_ok=True)
+
     @staticmethod
     def _read(path: Path) -> WorkerRecord:
         record = WorkerRecordCodec.decode(json.loads(path.read_text()))

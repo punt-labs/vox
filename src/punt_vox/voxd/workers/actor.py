@@ -107,6 +107,38 @@ class WorkerActor:
                 self._store.release_worker(worker_id)
         return WorkerRecordCodec.public(await self._settled(record, cleanup))
 
+    async def retire(self, worker_id: str) -> WorkerPayload:
+        """Remove a finished worker's worktree and branch and clear its record.
+
+        The discard runs git, so the reply waits for it off the lock, as a
+        stop waits for its cleanup. The record is cleared under the lock again.
+        """
+        job = await self._queue_retire(worker_id)
+        await self._await_job(job)
+        async with self._lock:
+            record = await asyncio.to_thread(
+                self._registry.finishing.conclude, worker_id
+            )
+        return WorkerRecordCodec.public(record)
+
+    async def _queue_retire(
+        self, worker_id: str
+    ) -> Future[None] | None:  # PY-TS-14: no job means nothing to wait on.
+        """Queue the discard under the lock and close the worker's hook context."""
+        async with self._lock:
+            job = await asyncio.to_thread(self._registry.finishing.request, worker_id)
+            if self._store is not None:
+                self._store.release_worker(worker_id)
+        return job
+
+    @staticmethod
+    async def _await_job(
+        job: Future[None] | None,  # PY-TS-14: no job means nothing to wait on.
+    ) -> None:
+        """Wait for a cleanup job without letting a cancelled reply abort it."""
+        if job is not None:
+            await asyncio.shield(asyncio.wrap_future(job))
+
     async def _settled(
         self,
         record: WorkerRecord,

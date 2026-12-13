@@ -32,6 +32,7 @@ class WorkerHandlers:
         "worker_start",
         "worker_list",
         "worker_stop",
+        "worker_retire",
         "worker_steer",
     )
 
@@ -74,6 +75,9 @@ class WorkerHandlers:
     async def _stop(self, msg: dict[str, object]) -> WorkerPayload:
         return await self._actor.stop(parse_required_str(msg, "worker_id"))
 
+    async def _retire(self, msg: dict[str, object]) -> WorkerPayload:
+        return await self._actor.retire(parse_required_str(msg, "worker_id"))
+
     async def _list(self, _msg: dict[str, object]) -> list[WorkerPayload]:
         return await self._actor.workers()
 
@@ -81,6 +85,7 @@ class WorkerHandlers:
         operations: dict[str, Callable[[dict[str, object]], Awaitable[object]]] = {
             "worker_start": self._start,
             "worker_stop": self._stop,
+            "worker_retire": self._retire,
             "worker_list": self._list,
             "worker_steer": self._actor.steer_request,
         }

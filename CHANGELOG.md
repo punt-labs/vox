@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `vox worker retire <worker-id>` (RPC `worker_retire`) retires a finished
+  worker: it removes the worker's worktree and its `vox-worker/` branch, then
+  clears its record from the registry and from disk. A stop keeps both; retire
+  is the explicit step that discards them. A worker that is still running is
+  refused (stop it first), and a worktree with uncommitted changes or a failed
+  discard stays registered with the reason, so a later retire retries it.
+
 ### Security
 
 - The locked `filelock`, a transitive dependency, moves from 4.2.12 to 4.5.2.

@@ -39,6 +39,8 @@ class WorkerDeadlines:
         RESOLVE + LOCK_WAIT + CREATE + PROVIDER_START + ENV_DELIVERY + REPLY_MARGIN
     )
     CONTROL: Final = 30
+    # A retire waits for a discard: up to six git calls of 20 s each.
+    RETIRE: Final = 6 * 20 + REPLY_MARGIN
 
     @classmethod
     def start_phases(cls) -> tuple[int, ...]:
@@ -54,4 +56,5 @@ class WorkerDeadlines:
     @classmethod
     def budget(cls, operation: str) -> int:
         """Return the client budget for one worker RPC."""
-        return cls.START if operation == "start" else cls.CONTROL
+        budgets = {"start": cls.START, "retire": cls.RETIRE}
+        return budgets.get(operation, cls.CONTROL)

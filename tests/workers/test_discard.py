@@ -16,7 +16,7 @@ from punt_vox.voxd.workers.policy import WorkerRepoPolicy
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.voxd.workers.model import WorkerRecord
+    from punt_vox.voxd.workers.model import WorkerRecord, WorkerState
 
 
 def _discarded(record: WorkerRecord) -> WorkerRecord:
@@ -120,3 +120,32 @@ def test_run_records_an_unexpected_policy_error_with_its_traceback(
     [warning] = caplog.records
     assert base.id in warning.getMessage()
     assert warning.exc_info is not None
+
+
+def test_request_queues_a_finished_worker_that_never_failed_a_launch(
+    tmp_path: Path,
+) -> None:
+    stopped = replace(_record(tmp_path), state="stopped")
+    assert WorkerDiscard.queued(WorkerDiscard.request(stopped))
+
+
+@pytest.mark.parametrize("state", ["starting", "ready"])
+def test_request_refuses_a_worker_that_is_still_running(
+    tmp_path: Path, state: WorkerState
+) -> None:
+    running = replace(_record(tmp_path), state=state)
+    with pytest.raises(ValueError, match="stop it first"):
+        WorkerDiscard.request(running)
+
+
+def test_request_refuses_a_worker_that_still_owes_its_pane_stop(
+    tmp_path: Path,
+) -> None:
+    exited = _record(tmp_path).retire()
+    with pytest.raises(ValueError, match="stop it first"):
+        WorkerDiscard.request(exited)
+
+
+def test_request_leaves_an_already_discarded_worker_unqueued(tmp_path: Path) -> None:
+    done = _discarded(replace(_record(tmp_path), state="stopped"))
+    assert not WorkerDiscard.queued(WorkerDiscard.request(done))

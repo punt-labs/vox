@@ -56,6 +56,11 @@ class WorkerCli:
         WorkerCli._run("stop", worker_id=worker_id)
 
     @staticmethod
+    def retire(worker_id: str) -> None:
+        """Remove a finished worker's worktree and branch and clear its record."""
+        WorkerCli._run("retire", worker_id=worker_id)
+
+    @staticmethod
     def steer(
         worker_id: str,
         words: str,
@@ -81,6 +86,7 @@ class WorkerCli:
         app.command("start")(WorkerCli.start)
         app.command("list")(WorkerCli.list_workers)
         app.command("stop")(WorkerCli.stop)
+        app.command("retire")(WorkerCli.retire)
         app.command("steer")(WorkerCli.steer)
         WorkerReposCli.register(app)
         return app

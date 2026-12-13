@@ -570,6 +570,7 @@ adapters = [
     "punt_vox.voxd.workers.darwin_process_table",
     "punt_vox.voxd.workers.discard",
     "punt_vox.voxd.workers.environment",
+    "punt_vox.voxd.workers.finished",
     "punt_vox.voxd.workers.git_failure",
     "punt_vox.voxd.workers.handlers",
     "punt_vox.voxd.workers.hook_reports",

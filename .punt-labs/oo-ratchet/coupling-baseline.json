@@ -1924,12 +1924,26 @@
     "max_lcom": 0.19,
     "avg_lcom": 0.19
   },
+  "src/punt_vox/server_call_gate.py": {
+    "efferent_coupling": 4.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.833,
+    "avg_lcom": 0.833
+  },
   "src/punt_vox/server_enablement.py": {
     "efferent_coupling": 3.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 1.0,
     "avg_lcom": 1.0
+  },
+  "src/punt_vox/server_input_error.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
   },
   "src/punt_vox/server_modes.py": {
     "efferent_coupling": 2.0,
@@ -1961,6 +1975,13 @@
   },
   "src/punt_vox/server_music_transport.py": {
     "efferent_coupling": 1.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.333,
+    "avg_lcom": 0.333
+  },
+  "src/punt_vox/server_status.py": {
+    "efferent_coupling": 8.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.333,
@@ -4994,8 +5015,8 @@
     "efferent_coupling": 4.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.4,
-    "avg_lcom": 0.4
+    "max_lcom": 0.333,
+    "avg_lcom": 0.333
   },
   "src/punt_vox/voxd/workers/allowlist.py": {
     "efferent_coupling": 1.0,
@@ -5123,6 +5144,13 @@
     "max_lcom": 0.167,
     "avg_lcom": 0.167
   },
+  "src/punt_vox/voxd/workers/finished.py": {
+    "efferent_coupling": 1.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.6,
+    "avg_lcom": 0.6
+  },
   "src/punt_vox/voxd/workers/git_failure.py": {
     "efferent_coupling": 0.0,
     "public_names": 2.0,
@@ -5134,8 +5162,8 @@
     "efferent_coupling": 4.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.286,
-    "avg_lcom": 0.286
+    "max_lcom": 0.25,
+    "avg_lcom": 0.25
   },
   "src/punt_vox/voxd/workers/hook_reports.py": {
     "efferent_coupling": 3.0,
@@ -5155,8 +5183,8 @@
     "efferent_coupling": 1.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.575,
-    "avg_lcom": 0.575
+    "max_lcom": 0.526,
+    "avg_lcom": 0.526
   },
   "src/punt_vox/voxd/workers/lifecycle.py": {
     "efferent_coupling": 5.0,
@@ -5222,11 +5250,11 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/voxd/workers/registry.py": {
-    "efferent_coupling": 10.0,
+    "efferent_coupling": 9.0,
     "public_names": 2.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.199,
-    "avg_lcom": 0.199
+    "max_lcom": 0.183,
+    "avg_lcom": 0.183
   },
   "src/punt_vox/voxd/workers/retirement.py": {
     "efferent_coupling": 4.0,

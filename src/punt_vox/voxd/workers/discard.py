@@ -48,6 +48,39 @@ class WorkerDiscard:
         return cls.MARKERS.strip(record)
 
     @staticmethod
+    def done(record: WorkerRecord) -> bool:
+        """Check whether the worktree and branch are gone."""
+        return record.last_report.get("worktree_discarded") is True
+
+    @classmethod
+    def refusal(cls, record: WorkerRecord) -> str:
+        """Say why a discard left the worktree in place."""
+        for key in ("discard_skipped", "discard_error"):
+            if key in record.last_report:
+                return str(record.last_report[key])
+        return "the discard has not run yet"
+
+    @classmethod
+    def request(cls, record: WorkerRecord) -> WorkerRecord:
+        """Queue the discard of a finished worker, whatever ended its launch.
+
+        Finished means the provider is confirmed gone: the worker is
+        ``stopped`` or ``exited`` and owes no pane stop. A worker that is
+        still running, or whose pane stop is still owed, is refused so the
+        checkout is never deleted under a live session.
+        """
+        if not cls.finished(record):
+            raise ValueError(f"Worker {record.id} is still running; stop it first")
+        return record if cls.done(record) else cls._queue(record)
+
+    @staticmethod
+    def finished(record: WorkerRecord) -> bool:
+        """Check that the provider is confirmed gone and no pane stop is owed."""
+        return record.state in ("stopped", "exited") and (
+            record.last_report.get("pane_stop_pending") is not True
+        )
+
+    @staticmethod
     def queued(record: WorkerRecord) -> bool:
         """Check whether a discard is waiting for the cleanup thread."""
         return record.last_report.get("discard_pending") is True
