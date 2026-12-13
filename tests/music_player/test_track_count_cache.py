@@ -33,7 +33,7 @@ from punt_vox.voxd.music_player.track_count_cache import TrackCountCache
 from punt_vox.voxd.programs.album_id import AlbumId
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import AsyncIterator, Callable
 
     from punt_vox.voxd.programs.catalog import Album
 
@@ -184,6 +184,19 @@ class TestSerializedRefreshTimeout:
     on its own after a short, bounded sleep -- it is never left blocked
     forever, only long enough to prove it is orphaned rather than awaited.
     """
+
+    @pytest.fixture(autouse=True)
+    async def _end_leftover_tasks(self) -> AsyncIterator[None]:
+        """Cancel the resumed refresh a test leaves pending when its loop closes.
+
+        A read that frees up after its test body ended schedules a resumed
+        refresh; left running, the loop destroys it mid-flight.
+        """
+        yield
+        leftovers = asyncio.all_tasks() - {asyncio.current_task()}
+        for task in leftovers:
+            task.cancel()
+        await asyncio.gather(*leftovers, return_exceptions=True)
 
     async def test_a_stuck_refresh_times_out_and_the_caller_is_not_blocked(
         self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch
