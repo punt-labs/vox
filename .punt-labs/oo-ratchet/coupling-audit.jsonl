@@ -1413,3 +1413,5 @@
 {"ts":"2026-12-13T15:41:05Z","commit":"1a851336","source":null,"files_scored":774,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-13T15:41:19Z","commit":"1a851336","source":null,"files_scored":774,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-13T15:55:57Z","commit":"d2eb44fb","source":null,"files_scored":774,"files_improved":2,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/voxd/workers/branch_status.py":{"efferent_coupling":[2.0,3.0]},"src/punt_vox/voxd/workers/registry.py":{"efferent_coupling":[9.0,10.0]}}}
+{"ts":"2026-12-13T16:12:48Z","commit":"fb537160","source":null,"files_scored":774,"files_improved":1,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{"src/punt_vox/voxd/workers/branch_status.py":{"efferent_coupling":[3.0,2.0]}}}
+{"ts":"2026-12-13T16:13:23Z","commit":"fb537160","source":null,"files_scored":774,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/rooted_git.py":{"max_lcom":[0.643,0.583],"avg_lcom":[0.643,0.583]}}}

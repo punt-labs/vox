@@ -35,8 +35,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   initialized submodules and a locked one. The reflog is read whole, from the
   project's own administrative entry, so detached commits count even when the
   checkout directory is gone. A refusal is recorded under its own marker, so
-  a later ordinary stop never turns it into an automatic discard, and a
-  pending discard is run only by a job of the mode that asked for it. Without
+  a later ordinary stop never turns it into an automatic discard (a failed
+  retire is recorded the same way), and a pending discard is run only by a
+  job of the mode that asked for it; a restart drops a person's pending
+  request. A failed launch's directory with no index is debris only when
+  every file in it is empty or identical, in content and mode, to what the
+  branch tracks; any other file, or a directory that is its own repository,
+  refuses. Relative `gitdir` links are resolved. Sparse-checkout files absent
+  from disk are not edits, but a skip-worktree file whose content, mode or
+  type differs is. The history is checked in one call. A branch checked
+  out in any worktree is never deleted, the worker's own branch is never the
+  comparison target, and a forced retire with the repository gone deletes only
+  a directory that is still the worker's own checkout. Without
   `--force` the removal is a plain `git worktree remove`; work written after
   the check keeps the worktree: after a failed removal nothing else is
   deleted, and the branch goes only if it is still at the commit the check

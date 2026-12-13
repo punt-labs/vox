@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import stat
 from pathlib import Path
 from typing import NamedTuple, final
 
 from punt_vox.rooted_git import RootedGit
-from punt_vox.types_worker_deadlines import WorkerDeadlines
 from punt_vox.voxd.workers.unsaved_work import UnsavedWork
 
 
@@ -74,20 +74,59 @@ class BranchStatus:
 
     @staticmethod
     def _foreign_files(project: Path, worktree: Path, branch: str) -> list[str]:
-        """List the files of an unindexed checkout that its branch never tracked."""
+        """List the files of an unindexed checkout that the launch did not write.
+
+        A file is the launch's only when the branch's start tracks that name
+        with the same content and mode, or when it is empty. A tracked name
+        holding other content is someone's edit.
+        """
         if not worktree.is_dir():
             return []
+        if (worktree / ".git").is_dir():
+            return [".git"]
         start = "HEAD"
         if BranchStatus.has_branch(project, branch):
             start = f"refs/heads/{branch}"
-        listing = RootedGit(project).output("ls-tree", "-r", "--name-only", "-z", start)
-        tracked = set(listing.split("\0"))
-        found = (
+        git = RootedGit(project)
+        tracked = BranchStatus._tracked_blobs(git, start)
+        return sorted(
             path.relative_to(worktree).as_posix()
-            for path in worktree.rglob("*")
-            if not path.is_dir() and path.relative_to(worktree).parts[0] != ".git"
+            for path in BranchStatus._files_in(worktree)
+            if not BranchStatus._launch_wrote(git, tracked, worktree, path)
         )
-        return sorted(name for name in found if name not in tracked)
+
+    @staticmethod
+    def _tracked_blobs(git: RootedGit, start: str) -> dict[str, tuple[str, str]]:
+        """Map each file the commit tracks to its mode and blob id."""
+        tracked: dict[str, tuple[str, str]] = {}
+        for entry in filter(None, git.output("ls-tree", "-r", "-z", start).split("\0")):
+            meta, name = entry.split("\t", 1)
+            mode, _kind, blob = meta.split()
+            tracked[name] = (mode, blob)
+        return tracked
+
+    @staticmethod
+    def _files_in(worktree: Path) -> list[Path]:
+        """List every file and symlink under the directory, but not git's own."""
+        return [
+            path
+            for path in worktree.rglob("*")
+            if (path.is_symlink() or not path.is_dir())
+            and path.relative_to(worktree).parts[0] != ".git"
+        ]
+
+    @staticmethod
+    def _launch_wrote(
+        git: RootedGit,
+        tracked: dict[str, tuple[str, str]],
+        worktree: Path,
+        path: Path,
+    ) -> bool:
+        """Check that the file is empty or exactly what the branch tracks there."""
+        name = path.relative_to(worktree).as_posix()
+        if not path.is_symlink() and path.stat().st_size == 0:
+            return True
+        return tracked.get(name) == BranchStatus._disk_blob(git, path)
 
     @classmethod
     def _launch_state(
@@ -110,6 +149,7 @@ class BranchStatus:
                     "discard them"
                 )
             return False, ()
+        cls._verify_owner(project, worktree)
         lines = cls._status(RootedGit(worktree))
         ignored = tuple(line[3:] for line in lines if line.startswith("!! "))
         return len(lines) > len(ignored), ignored
@@ -190,12 +230,27 @@ class BranchStatus:
 
     @staticmethod
     def _differs(git: RootedGit, worktree: Path, path: str) -> bool:
-        """Check whether the file on disk holds anything but the staged content."""
+        """Check whether the file on disk is anything but what the index holds.
+
+        Content, executable bit and file type all count: a file replaced by a
+        symlink with the same text is a different file.
+        """
         found = worktree / path
         if not found.exists() and not found.is_symlink():
             return False
-        staged = git.output("ls-files", "-s", "-z", "--", path).split()[1]
-        return git.output("hash-object", "--", path).strip() != staged
+        mode, staged = git.output("ls-files", "-s", "-z", "--", path).split()[:2]
+        return BranchStatus._disk_blob(git, found) != (mode, staged)
+
+    @staticmethod
+    def _disk_blob(git: RootedGit, found: Path) -> tuple[str, str]:
+        """Return the mode and blob id git would record for the file as it is."""
+        if found.is_symlink():
+            target = str(found.readlink())
+            blob = git.output("hash-object", "--stdin", stdin=target).strip()
+            return "120000", blob
+        executable = found.stat().st_mode & stat.S_IXUSR
+        blob = git.output("hash-object", "--no-filters", "--", str(found)).strip()
+        return ("100755" if executable else "100644"), blob
 
     @staticmethod
     def _verify_owner(project: Path, worktree: Path) -> None:
@@ -271,7 +326,7 @@ class BranchStatus:
         Raises:
             ValueError: If the repository has no default branch to compare.
         """
-        refs = cls._default_refs(project)
+        refs = cls._default_refs(project, branch)
         tips = cls.history(project, worktree, branch, launched=launched).commits
         base = refs[0].removeprefix("refs/heads/").removeprefix("refs/remotes/")
         return cls._unmerged(project, tips, refs), base
@@ -337,22 +392,18 @@ class BranchStatus:
 
     @staticmethod
     def _unmerged(project: Path, tips: tuple[str, ...], refs: tuple[str, ...]) -> int:
-        """Count the distinct commits of *tips* the default branch lacks."""
-        size = WorkerDeadlines.HISTORY_BATCH
-        if len(tips) > size * WorkerDeadlines.HISTORY_BATCHES:
-            raise ValueError(
-                f"its history names {len(tips)} commits, too many to check in "
-                "time; retire it with --force to discard it"
-            )
-        git = RootedGit(project)
-        lacking: set[str] = set()
-        for start in range(0, len(tips), size):
-            batch = tips[start : start + size]
-            lacking.update(git.output("rev-list", *batch, "--not", *refs).split())
-        return len(lacking)
+        """Count the distinct commits of *tips* the default branch lacks.
+
+        The commits go to git on its input, so a long reflog is one call and
+        never an argument list near the operating system's limit.
+        """
+        wanted = "".join(f"{tip}\n" for tip in tips)
+        held = "".join(f"^{ref}\n" for ref in refs)
+        found = RootedGit(project).output("rev-list", "--stdin", stdin=wanted + held)
+        return len(set(found.split()))
 
     @staticmethod
-    def _default_refs(project: Path) -> tuple[str, ...]:
+    def _default_refs(project: Path, branch: str) -> tuple[str, ...]:
         """Name the one default branch: origin's HEAD target, else the checked out.
 
         Both the remote-tracking ref and its local twin count as holding a
@@ -362,17 +413,19 @@ class BranchStatus:
         merged.
         """
         git = RootedGit(project)
+        own = {f"refs/heads/{branch}", f"refs/remotes/origin/{branch}"}
         refs = tuple(
             name
             for name in BranchStatus._default_names(git)
             if name.startswith("refs/")
+            and name not in own
             and git.says("rev-parse", "--verify", "--quiet", f"{name}^{{commit}}")
         )
         if not refs:
             raise ValueError(
                 "the repository has no default branch to compare with (its HEAD is "
-                "detached and origin has no HEAD); check out a branch, or retire "
-                "with --force"
+                "detached or on the worker's own branch, and origin has no HEAD); "
+                "check out the default branch, or retire with --force"
             )
         return refs
 

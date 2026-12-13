@@ -9,6 +9,7 @@ from uuid import uuid4
 
 import pytest
 
+from punt_vox.voxd.workers.branch_status import BranchStatus
 from punt_vox.voxd.workers.git_failure import WorktreeInUseError
 from punt_vox.voxd.workers.worktrees import WorkerWorktrees
 
@@ -280,3 +281,176 @@ def test_discard_keeps_edits_in_a_worktree_linked_by_a_relative_path(
     with pytest.raises(WorktreeInUseError):
         WorkerWorktrees().discard(repo, worktree, worker_id)
     assert (worktree / "README.md").read_text() == "edited\n"
+
+
+def _unindexed_launch(repo: Path, tmp_path: Path) -> tuple[Path, str]:
+    (repo / "a.txt").write_text("orig\n")
+    _git(repo, "add", "a.txt")
+    _git(repo, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "a")
+    worker_id = str(uuid4())
+    worktree = tmp_path / "workers" / worker_id / "worktree"
+    _git(repo, "branch", f"vox-worker/{worker_id}")
+    worktree.mkdir(parents=True)
+    return worktree, worker_id
+
+
+def test_an_unindexed_failed_launch_keeps_a_tracked_file_the_user_edited(
+    repo: Path, tmp_path: Path
+) -> None:
+    worktree, worker_id = _unindexed_launch(repo, tmp_path)
+    (worktree / "a.txt").write_text("USER EDIT\n")
+
+    with pytest.raises(ValueError, match="holds files"):
+        WorkerWorktrees().discard(repo, worktree, worker_id, launched=False)
+
+    assert (worktree / "a.txt").read_text() == "USER EDIT\n"
+
+
+def test_an_unindexed_failed_launch_with_the_branchs_own_files_is_debris(
+    repo: Path, tmp_path: Path
+) -> None:
+    worktree, worker_id = _unindexed_launch(repo, tmp_path)
+    (worktree / "a.txt").write_text("orig\n")
+
+    WorkerWorktrees().discard(repo, worktree, worker_id, launched=False)
+
+    assert not worktree.exists()
+
+
+def test_a_failed_launch_directory_that_is_its_own_repository_is_kept(
+    repo: Path, tmp_path: Path
+) -> None:
+    worktree, worker_id = _unindexed_launch(repo, tmp_path)
+    _git(worktree, "init", "-q")
+
+    with pytest.raises(ValueError, match="holds files"):
+        WorkerWorktrees().discard(repo, worktree, worker_id, launched=False)
+
+    assert (worktree / ".git").is_dir()
+
+
+def _checkout_of(repo: Path, tmp_path: Path) -> tuple[Path, str]:
+    (repo / "a.txt").write_text("orig\n")
+    (repo / "b.txt").write_text("orig\n")
+    _git(repo, "add", "a.txt", "b.txt")
+    _git(repo, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "a")
+    worker_id = str(uuid4())
+    worktree = tmp_path / "workers" / worker_id / "worktree"
+    WorkerWorktrees().create(repo, worktree, f"vox-worker/{worker_id}")
+    return worktree, worker_id
+
+
+def _origin_is_main(repo: Path) -> None:
+    _git(repo, "update-ref", "refs/remotes/origin/main", "refs/heads/main")
+    _git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+
+
+def test_a_branch_checked_out_in_the_project_is_not_deleted(
+    repo: Path, tmp_path: Path
+) -> None:
+    _origin_is_main(repo)
+    branch = "vox-worker/other"
+    _git(repo, "branch", branch)
+    tip = _git(repo, "rev-parse", branch)
+    _git(repo, "checkout", "-q", branch)
+    worktree = tmp_path / "workers" / "x" / "worktree"
+
+    with pytest.raises(WorktreeInUseError, match="checked out"):
+        WorkerWorktrees()._delete_branch(repo, worktree, branch, tip=tip, force=False)
+
+    assert _git(repo, "branch", "--list", branch)
+
+
+def test_the_comparison_never_excludes_the_branch_being_checked(
+    repo: Path, tmp_path: Path
+) -> None:
+    worktree, worker_id = _checkout_of(repo, tmp_path)
+    branch = f"vox-worker/{worker_id}"
+    (worktree / "w.txt").write_text("work\n")
+    _git(worktree, "add", "w.txt")
+    _git(
+        worktree, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "w"
+    )
+    _git(worktree, "checkout", "-q", "--detach")
+    _git(repo, "checkout", "-q", branch)
+
+    with pytest.raises(ValueError, match="default branch"):
+        BranchStatus.commits_ahead(repo, worktree, branch)
+
+
+def test_a_forced_discard_without_a_repository_keeps_a_repurposed_directory(
+    tmp_path: Path,
+) -> None:
+    worker_id = str(uuid4())
+    worktree = tmp_path / "workers" / worker_id / "worktree"
+    worktree.mkdir(parents=True)
+    (worktree / "keep.txt").write_text("someone's\n")
+
+    with pytest.raises(ValueError, match="not a checkout"):
+        WorkerWorktrees().discard(
+            tmp_path / "gone", worktree, worker_id, force=True, launched=True
+        )
+
+    assert (worktree / "keep.txt").exists()
+
+
+def test_a_forced_discard_without_a_repository_keeps_what_a_symlink_points_to(
+    tmp_path: Path,
+) -> None:
+    worker_id = str(uuid4())
+    elsewhere = tmp_path / "elsewhere"
+    (elsewhere / "worktree").mkdir(parents=True)
+    (elsewhere / "worktree" / "keep.txt").write_text("not the worker's\n")
+    (tmp_path / "workers").mkdir()
+    (tmp_path / "workers" / worker_id).symlink_to(elsewhere)
+
+    with pytest.raises(ValueError, match="not the worker's own worktree"):
+        WorkerWorktrees().discard(
+            tmp_path / "gone",
+            tmp_path / "workers" / worker_id / "worktree",
+            worker_id,
+            force=True,
+            launched=True,
+        )
+
+    assert (elsewhere / "worktree" / "keep.txt").exists()
+
+
+def test_a_forced_discard_without_a_repository_removes_its_own_checkout(
+    tmp_path: Path,
+) -> None:
+    worker_id = str(uuid4())
+    project = tmp_path / "gone"
+    worktree = tmp_path / "workers" / worker_id / "worktree"
+    worktree.mkdir(parents=True)
+    (worktree / ".git").write_text(f"gitdir: {project}/.git/worktrees/x\n")
+    (worktree / "w.txt").write_text("work\n")
+
+    WorkerWorktrees().discard(project, worktree, worker_id, force=True, launched=True)
+
+    assert not worktree.exists()
+
+
+def test_a_skip_worktree_file_with_a_changed_mode_is_an_edit(
+    repo: Path, tmp_path: Path
+) -> None:
+    worktree, _ = _checkout_of(repo, tmp_path)
+    _git(worktree, "update-index", "--skip-worktree", "a.txt")
+    (worktree / "a.txt").chmod(0o755)
+
+    dirty, _ignored = BranchStatus.checkout_state(repo, worktree)
+
+    assert dirty
+
+
+def test_a_skip_worktree_file_replaced_by_a_symlink_is_an_edit(
+    repo: Path, tmp_path: Path
+) -> None:
+    worktree, _ = _checkout_of(repo, tmp_path)
+    _git(worktree, "update-index", "--skip-worktree", "a.txt")
+    (worktree / "a.txt").unlink()
+    (worktree / "a.txt").symlink_to("b.txt")
+
+    dirty, _ignored = BranchStatus.checkout_state(repo, worktree)
+
+    assert dirty

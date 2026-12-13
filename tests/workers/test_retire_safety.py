@@ -28,6 +28,7 @@ from punt_vox.voxd.workers.consent import DiscardMode
 from punt_vox.voxd.workers.discard import WorkerDiscard
 from punt_vox.voxd.workers.finished import FinishedWorkers
 from punt_vox.voxd.workers.git_failure import DiscardError, WorktreeInUseError
+from punt_vox.voxd.workers.model import WorkerRecord
 from punt_vox.voxd.workers.registry import WorkerRegistry
 from punt_vox.voxd.workers.unsaved_work import UnsavedWork
 from punt_vox.voxd.workers.worktrees import WorkerWorktrees
@@ -1201,39 +1202,38 @@ def test_a_skip_worktree_file_with_other_content_than_the_index_is_refused(
     registry.shutdown()
 
 
-def _detached_commits(tree: Path, branch: str, count: int) -> None:
-    _git(tree, "checkout", "-q", "--detach")
-    for number in range(count):
-        _commit(tree, f"d{number}.txt")
-    _git(tree, "update-ref", "refs/heads/main", _git(tree, "rev-parse", "HEAD"))
-    _git(tree, "checkout", "-q", branch)
-
-
-def test_a_history_too_long_to_check_in_time_is_refused(tmp_path: Path) -> None:
-    registry, worker = _finished(tmp_path)
+def _tracked_a_txt(
+    project: Path, registry: WorkerRegistry, worker: WorkerRecord
+) -> Path:
     tree = Path(worker.worktree)
-    _git(tree, "checkout", "-q", "--detach")
-    for number in range(4):
-        _commit(tree, f"d{number}.txt")
-    _git(tree, "checkout", "-q", worker.branch)
-
-    with (
-        patch.object(WorkerDeadlines, "HISTORY_BATCH", 1),
-        patch.object(WorkerDeadlines, "HISTORY_BATCHES", 2),
-        pytest.raises(ValueError, match="too many to check"),
-    ):
-        registry.finishing.retire(worker.id)
-
-    assert Path(worker.worktree).is_dir()
-    registry.shutdown()
+    (tree / "a.txt").write_text("orig\n")
+    _git(tree, "add", "a.txt")
+    _git(tree, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "a")
+    _git(project, "merge", "-q", "--ff-only", worker.branch)
+    _failed_launch(registry, worker.id)
+    return tree
 
 
-def test_the_budget_holds_when_the_history_needs_several_batches(
+def test_a_failed_launch_directory_that_is_its_own_repository_is_kept(
     tmp_path: Path,
 ) -> None:
     registry, worker = _finished(tmp_path)
-    tree = Path(worker.worktree)
-    _detached_commits(tree, worker.branch, 4)
+    tree = _tracked_a_txt(tmp_path, registry, worker)
+    (tree / "a.txt").unlink()
+    _git(tmp_path, "worktree", "remove", "--force", str(tree))
+    tree.mkdir()
+    _git(tree, "init", "-q")
+
+    with pytest.raises(ValueError, match=r"not a worktree|git cannot read|own repo"):
+        registry.finishing.retire(worker.id)
+
+    assert (tree / ".git").is_dir()
+    registry.shutdown()
+
+
+def test_a_long_merged_history_is_checked_in_one_git_call(tmp_path: Path) -> None:
+    registry, _worker = _finished(tmp_path)
+    sha = _git(tmp_path, "rev-parse", "refs/heads/main")
     calls: list[list[str]] = []
     real = subprocess.run
 
@@ -1242,13 +1242,11 @@ def test_the_budget_holds_when_the_history_needs_several_batches(
             calls.append(list(argv))
         return real(argv, *args, **kwargs)  # type: ignore[call-overload]
 
-    with (
-        patch.object(WorkerDeadlines, "HISTORY_BATCH", 2),
-        patch.object(subprocess, "run", counting),
-    ):
-        registry.finishing.retire(worker.id)
+    with patch.object(subprocess, "run", counting):
+        unmerged = BranchStatus._unmerged(tmp_path, (sha,) * 1500, ("refs/heads/main",))
 
-    assert len(calls) <= WorkerDeadlines.RETIRE_GIT_CALLS, calls
+    assert unmerged == 0
+    assert len([c for c in calls if "rev-list" in c]) == 1
     registry.shutdown()
 
 

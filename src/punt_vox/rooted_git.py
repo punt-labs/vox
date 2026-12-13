@@ -121,14 +121,14 @@ class RootedGit:
             raise self._failure(args, done.stderr)
         return done.stdout
 
-    def output(self, *args: str) -> str:
-        """Return what ``git *args`` printed.
+    def output(self, *args: str, stdin: str = "") -> str:
+        """Return what ``git *args`` printed, with *stdin* given on its input.
 
         Raises:
             GitError: Git exited non-zero, did not finish in time, or is not
                 installed.
         """
-        done = self._run(args)
+        done = self._run(args, stdin) if stdin else self._run(args)
         if done.returncode != 0:
             raise self._failure(args, done.stderr)
         return done.stdout
@@ -141,8 +141,10 @@ class RootedGit:
         """
         return self._root / self.output("rev-parse", "--git-path", name).strip()
 
-    def _run(self, args: tuple[str, ...]) -> subprocess.CompletedProcess[str]:
-        """Run ``git *args`` in the root and return the finished process."""
+    def _run(
+        self, args: tuple[str, ...], stdin: str = ""
+    ) -> subprocess.CompletedProcess[str]:
+        """Run ``git *args`` in the root with *stdin* on its input."""
         git = shutil.which("git")
         if git is None:
             raise self._failure(args, "git executable not found on PATH")
@@ -152,6 +154,7 @@ class RootedGit:
                 capture_output=True,
                 check=False,
                 env=self._environment(),
+                input=os.fsencode(stdin),
                 timeout=_ANSWER_WITHIN_SECONDS,
             )
         except subprocess.TimeoutExpired as exc:

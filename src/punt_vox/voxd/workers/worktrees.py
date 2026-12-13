@@ -319,6 +319,7 @@ class WorkerWorktrees:
             project,
             worktree,
         )
+        self._require_own_checkout(project, worktree)
         existed = worktree.exists()
         self._remove_tree(worktree, force=True)
         self._remove_empty_parent(worktree)
@@ -326,6 +327,40 @@ class WorkerWorktrees:
             self._tree_said(worktree, existed=existed),
             f"branch not deleted: the repository at {project} is gone",
         ]
+
+    @staticmethod
+    def _require_own_checkout(project: Path, worktree: Path) -> None:
+        """Refuse unless the path is still the worker's own checkout.
+
+        With the repository gone nothing else says what the directory is, and
+        a path that was repurposed, or whose parent is a symlink now, must
+        not be deleted even when forced: its own ``.git`` link has to point
+        into the recorded project, or the directory has to be empty.
+        """
+        owner = worktree.parent
+        if (
+            worktree.resolve() != owner.resolve() / worktree.name
+            or owner.resolve() != owner.parent.resolve() / owner.name
+        ):
+            raise ValueError(f"not the worker's own worktree: {worktree}")
+        if worktree.exists() and any(worktree.iterdir()):
+            WorkerWorktrees._require_link_into(project, worktree)
+
+    @staticmethod
+    def _require_link_into(project: Path, worktree: Path) -> None:
+        """Refuse a non-empty directory whose ``.git`` link leaves the project."""
+        link = worktree / ".git"
+        if not link.is_file() or not link.read_text().startswith("gitdir:"):
+            raise ValueError(
+                f"the directory at {worktree} is not a checkout of {project}; "
+                "kept even with --force"
+            )
+        target = link.read_text().removeprefix("gitdir:").strip()
+        if not (worktree / target).resolve().is_relative_to(project.resolve()):
+            raise ValueError(
+                f"the checkout at {worktree} belongs to another repository; "
+                "kept even with --force"
+            )
 
     def _unregister(self, project: Path, worktree: Path, *, force: bool) -> None:
         if not self._registered(project, worktree):
@@ -383,6 +418,7 @@ class WorkerWorktrees:
         if force and not tip:
             self._git(project, "branch", "-D", branch)
             return f"branch deleted: {branch}"
+        self._refuse_checked_out(project, branch)
         ahead, base = BranchStatus.commits_ahead(project, worktree, branch)
         if ahead:
             raise WorktreeInUseError(
@@ -397,6 +433,14 @@ class WorkerWorktrees:
     def _remove_empty_parent(worktree: Path) -> None:
         if worktree.parent.is_dir() and not any(worktree.parent.iterdir()):
             worktree.parent.rmdir()
+
+    def _refuse_checked_out(self, project: Path, branch: str) -> None:
+        """Raise when any worktree, the project's own included, is on *branch*."""
+        listing = self._git(project, "worktree", "list", "--porcelain")
+        if f"branch refs/heads/{branch}\n" in listing + "\n":
+            raise WorktreeInUseError(
+                f"branch {branch} is checked out in another worktree; kept"
+            )
 
     def _registered(self, project: Path, worktree: Path) -> bool:
         listing = self._git(project, "worktree", "list", "--porcelain")
