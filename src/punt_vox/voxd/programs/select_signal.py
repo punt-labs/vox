@@ -14,6 +14,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
+from punt_vox.voxd.programs.source_projection import SourceProjection
+
 if TYPE_CHECKING:
     from punt_vox.voxd.programs.active_context import ActiveContext, ActiveSelection
     from punt_vox.voxd.programs.control_channel import ControlChannel
@@ -42,6 +44,13 @@ class SwitchSelection:
     def interrupts(self) -> bool:
         """A switch stops whatever was playing at once and begins the replay."""
         return True
+
+    @property
+    def projection(self) -> SourceProjection:
+        """Return the active source this switch leaves, spanning its albums."""
+        return SourceProjection(
+            is_active=True, locators=self.playback.selection.locators
+        )
 
     def apply(self, _source: PlaybackSource, /) -> bool:
         """Retarget the channel and context to the seeded replay Selection.

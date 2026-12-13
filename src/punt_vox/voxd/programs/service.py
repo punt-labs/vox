@@ -41,7 +41,7 @@ from punt_vox.voxd.programs.status_projection import StatusProjection
 from punt_vox.voxd.programs.suspension import PlaybackSuspension
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Callable, Coroutine, Generator
     from pathlib import Path
 
     from punt_vox.types_programs.prompts import PromptSet
@@ -142,21 +142,17 @@ class ProgramService:
 
     # -- daemon lifecycle --------------------------------------------------
 
-    async def serve_control(self) -> None:
-        """Run the sole control-channel writer for the daemon's lifetime."""
-        await self._channel.serve()
+    def lifetime_jobs(
+        self,
+    ) -> tuple[Callable[[], Coroutine[object, object, None]], ...]:
+        """Return the coroutine functions the daemon runs for its whole lifetime.
 
-    async def run_playback(self) -> None:
-        """Run the playback loop for the daemon's lifetime."""
-        await self._loop.run()
-
-    async def run_player_supervisor(self) -> None:
-        """Run the mpv supervisor for the daemon's lifetime (spawn/connect/restart).
-
-        Cancelling this task on shutdown drives the supervisor's graceful teardown
-        (quit then hard-kill), so the one mpv process leaves no orphan.
+        In start order: the sole control-channel writer, the mpv supervisor
+        (spawn, connect, restart; cancelling it on shutdown drives its graceful
+        teardown, quit then hard-kill, so the one mpv leaves no orphan), and
+        the playback loop, which waits on the supervisor before any load.
         """
-        await self._supervisor.run()
+        return (self._channel.serve, self._supervisor.run, self._loop.run)
 
     async def run_once(self) -> None:
         """Apply exactly one queued command -- the test seam for the writer."""
@@ -204,15 +200,9 @@ class ProgramService:
 
         An album a creation is writing into is protected, so removing it cannot
         pull the directory out from under a track being made; so is every album
-        the playing selection spans.
+        the playing selection spans or a posted switch is about to play.
         """
-        playing = self._channel.source
-        spanned: frozenset[str] = (
-            playing.selection.locators
-            if isinstance(playing, SelectionPlayback) and not playing.is_off
-            else frozenset()
-        )
-        return spanned | self._creator.locators()
+        return self._channel.backing_locators() | self._creator.locators()
 
     def held(self, locator: str) -> int:
         """Return how many of the album's tracks creations are making now."""

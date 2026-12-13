@@ -8,11 +8,12 @@ from punt_vox.voxd.programs.control_queue import ControlQueue
 from punt_vox.voxd.programs.idle_playback import IdlePlayback
 from punt_vox.voxd.programs.playback_signal import Rotate, StepBack, StepForward
 from punt_vox.voxd.programs.select_signal import SwitchSelection
+from punt_vox.voxd.programs.step_admission import StepAdmission
 
 
 async def test_only_pending_starts_admit_steps_while_off() -> None:
     idle = IdlePlayback()
-    queue = ControlQueue()
+    queue = ControlQueue(StepAdmission())
     rotate = Rotate()
     first = create_autospec(SwitchSelection, instance=True)
     second = create_autospec(SwitchSelection, instance=True)

@@ -1924,12 +1924,26 @@
     "max_lcom": 0.19,
     "avg_lcom": 0.19
   },
+  "src/punt_vox/server_call_gate.py": {
+    "efferent_coupling": 4.0,
+    "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.833,
+    "avg_lcom": 0.833
+  },
   "src/punt_vox/server_enablement.py": {
     "efferent_coupling": 3.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 1.0,
     "avg_lcom": 1.0
+  },
+  "src/punt_vox/server_input_error.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
   },
   "src/punt_vox/server_modes.py": {
     "efferent_coupling": 2.0,
@@ -1961,6 +1975,13 @@
   },
   "src/punt_vox/server_music_transport.py": {
     "efferent_coupling": 1.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.333,
+    "avg_lcom": 0.333
+  },
+  "src/punt_vox/server_status.py": {
+    "efferent_coupling": 8.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.333,
@@ -3542,11 +3563,11 @@
     "avg_lcom": 1.0
   },
   "src/punt_vox/voxd/programs/control_channel.py": {
-    "efferent_coupling": 2.0,
+    "efferent_coupling": 4.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.628,
-    "avg_lcom": 0.628
+    "max_lcom": 0.615,
+    "avg_lcom": 0.615
   },
   "src/punt_vox/voxd/programs/control_queue.py": {
     "efferent_coupling": 1.0,
@@ -3703,7 +3724,7 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/voxd/programs/lifecycle_signal.py": {
-    "efferent_coupling": 0.0,
+    "efferent_coupling": 1.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -3899,7 +3920,7 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/voxd/programs/select_signal.py": {
-    "efferent_coupling": 0.0,
+    "efferent_coupling": 1.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
@@ -3930,12 +3951,19 @@
     "efferent_coupling": 22.0,
     "public_names": 1.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.656,
-    "avg_lcom": 0.656
+    "max_lcom": 0.613,
+    "avg_lcom": 0.613
   },
   "src/punt_vox/voxd/programs/sleeper.py": {
     "efferent_coupling": 0.0,
     "public_names": 2.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
+  },
+  "src/punt_vox/voxd/programs/source_projection.py": {
+    "efferent_coupling": 0.0,
+    "public_names": 1.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0

@@ -175,8 +175,8 @@ class MusicLibrary:
         album = self._require(album_id)
         if album.locator in blocked:
             msg = (
-                f"album {album_id.value} is playing or being made; stop playback"
-                " or wait for its tracks to finish, then remove it"
+                f"album {album_id.value} is playing, about to play, or being made;"
+                " stop playback or wait for its tracks to finish, then remove it"
             )
             raise ValueError(msg)
         self._store.delete(album.locator)
