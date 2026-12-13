@@ -80,6 +80,31 @@ class _FakeGh:
         return [c for c in self._log.read_text().splitlines() if c.startswith(prefix)]
 
 
+def _script_env(
+    tmp_path: Path,
+    *,
+    path: str | None = None,
+    summary: bool = True,
+    extra_env: dict[str, str] | None = None,
+) -> dict[str, str]:
+    """The environment for one script run: ambient minus everything it reads.
+
+    The CI test job exports WAIT_JOB_START (and sets GITHUB_STEP_SUMMARY) for
+    its own baseline wait; pytest inherits them. A run must see only what the
+    test passes, so every WAIT_* variable and the step summary are dropped.
+    """
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith("WAIT_") and key != "GITHUB_STEP_SUMMARY"
+    }
+    env["PATH"] = path or f"{tmp_path}:{os.environ['PATH']}"
+    if summary:
+        env["GITHUB_STEP_SUMMARY"] = str(tmp_path / "summary.md")
+    env.update(extra_env or {})
+    return env
+
+
 def _run(
     tmp_path: Path,
     max_wait: int = 5,
@@ -88,11 +113,7 @@ def _run(
     path: str | None = None,
     summary: bool = True,
 ) -> subprocess.CompletedProcess[str]:
-    env = {**os.environ, "PATH": path or f"{tmp_path}:{os.environ['PATH']}"}
-    env.pop("GITHUB_STEP_SUMMARY", None)
-    if summary:
-        env["GITHUB_STEP_SUMMARY"] = str(tmp_path / "summary.md")
-    env.update(extra_env or {})
+    env = _script_env(tmp_path, path=path, summary=summary, extra_env=extra_env)
     bash = shutil.which("bash", path=env["PATH"]) or "bash"
     return subprocess.run(
         [bash, str(SCRIPT), SHA, str(max_wait), str(poll)],
@@ -106,6 +127,25 @@ def _run(
 def _summary(tmp_path: Path) -> str:
     path = tmp_path / "summary.md"
     return path.read_text() if path.exists() else ""
+
+
+@pytest.mark.subprocess
+def test_the_jobs_own_wait_variables_do_not_leak_into_a_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # What the CI test job exports for its own baseline wait.
+    ambient_summary = tmp_path / "ambient-summary.md"
+    monkeypatch.setenv("WAIT_JOB_START", "1797131250")
+    monkeypatch.setenv("WAIT_NONE_GRACE_S", "999")
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(ambient_summary))
+    _FakeGh(tmp_path, runs=["77 in_progress"], caches=["1"])
+
+    result = _run(tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    assert "baseline is cached" in result.stdout
+    assert "incomplete job time budget" not in result.stdout
+    assert not ambient_summary.exists()
 
 
 @pytest.mark.subprocess
@@ -454,7 +494,7 @@ def test_the_watchdog_sleep_is_reaped_when_the_call_finishes_first(
     tmp_path: Path,
 ) -> None:
     _FakeGh(tmp_path, runs=["77 in_progress"], caches=["1"])
-    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"}
+    env = _script_env(tmp_path)
     # Its own session: the script and everything it starts share one process
     # group whose id is the script's pid, so only our own processes are seen.
     proc = subprocess.Popen(
@@ -482,11 +522,9 @@ def test_the_watchdog_sleep_is_reaped_when_the_call_finishes_first(
 @pytest.mark.subprocess
 def test_sigterm_reports_interrupted_and_cleans_up(tmp_path: Path) -> None:
     _FakeGh(tmp_path, runs=["77 in_progress"], caches=["0"], hang_s=40)
-    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"}
-    env["GITHUB_STEP_SUMMARY"] = str(tmp_path / "summary.md")
     scratch = tmp_path / "scratch"
     scratch.mkdir()
-    env["TMPDIR"] = str(scratch)
+    env = _script_env(tmp_path, extra_env={"TMPDIR": str(scratch)})
 
     proc = subprocess.Popen(
         ["bash", str(SCRIPT), SHA, "100", "1"],
