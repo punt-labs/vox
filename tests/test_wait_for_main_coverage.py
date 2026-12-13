@@ -10,6 +10,7 @@ re-measure it must still be able to afford) runs out.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import signal
@@ -435,11 +436,17 @@ def test_an_unwritable_step_summary_warns_and_does_not_fail_a_hit(
     assert "::warning::could not write step summary" in result.stdout
 
 
-def _stray_sleeps(marker: str) -> list[str]:
+def _leftovers(pgid: int) -> list[str]:
+    """Command lines of the processes still in process group `pgid`."""
     ps = subprocess.run(
-        ["ps", "-eo", "args"], capture_output=True, text=True, check=True
+        ["ps", "-eo", "pgid=,args="], capture_output=True, text=True, check=True
     ).stdout
-    return [line for line in ps.splitlines() if line.strip().startswith(marker)]
+    found: list[str] = []
+    for line in ps.splitlines():
+        group, _, args = line.strip().partition(" ")
+        if group == str(pgid):
+            found.append(args.strip())
+    return found
 
 
 @pytest.mark.subprocess
@@ -447,17 +454,29 @@ def test_the_watchdog_sleep_is_reaped_when_the_call_finishes_first(
     tmp_path: Path,
 ) -> None:
     _FakeGh(tmp_path, runs=["77 in_progress"], caches=["1"])
-
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"}
+    # Its own session: the script and everything it starts share one process
+    # group whose id is the script's pid, so only our own processes are seen.
+    proc = subprocess.Popen(
+        ["bash", str(SCRIPT), SHA, "3571", "1"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=env,
+        start_new_session=True,
+    )
     try:
-        # remaining at the first gh call is 3571 s, or 3570 if a second ticked.
-        result = _run(tmp_path, max_wait=3571)
+        stdout, stderr = proc.communicate(timeout=30)
         time.sleep(0.5)
-        stray = _stray_sleeps("sleep 357")
+        leftovers = _leftovers(proc.pid)
     finally:
-        subprocess.run(["pkill", "-f", "^sleep 357"], check=False)
+        # Signals only the group this test started.
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)
 
-    assert result.returncode == 0, result.stderr
-    assert stray == []
+    assert proc.returncode == 0, stderr
+    assert "baseline is cached" in stdout
+    assert leftovers == []
 
 
 @pytest.mark.subprocess
