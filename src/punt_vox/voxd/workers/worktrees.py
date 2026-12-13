@@ -22,6 +22,8 @@ from punt_vox.voxd.workers.git_failure import (
     GitFailure,
     WorktreeInUseError,
 )
+from punt_vox.voxd.workers.own_checkout import OwnCheckout
+from punt_vox.voxd.workers.unsaved_work import UnsavedWork
 
 if TYPE_CHECKING:
     from punt_vox.voxd.workers.model import WorkerRecord
@@ -186,13 +188,16 @@ class WorkerWorktrees:
             The steps that ran, each saying what was removed or already gone.
         """
         branch = self._own_branch(worktree, worker_id)
-        if force and not (project / ".git").exists():
-            return self._discard_without_repository(project, worktree)
-        seen = (
-            None
-            if force
-            else self._refuse_unsaved(project, worktree, branch, launched=launched)
-        )
+        if force:
+            OwnCheckout.require(project, worktree, launched=launched)
+            if not (project / ".git").exists():
+                return self._discard_without_repository(project, worktree)
+            seen = None
+        else:
+            # What git says of the directory is the better reason to give;
+            # the ownership check still runs before anything is removed.
+            seen = self._refuse_unsaved(project, worktree, branch, launched=launched)
+            OwnCheckout.require(project, worktree, launched=launched)
         # Without force, git itself refuses to remove a tree that changed
         # since the check, and nothing is deleted behind its back.
         return self._discard_steps(
@@ -224,11 +229,18 @@ class WorkerWorktrees:
         """
         self._refuse_changed(project, worktree, branch, seen, force=force)
         existed = worktree.exists()
+        done: list[str] = []
         failures = self._remove_checkout(project, worktree, force=force)
-        if failures and not force:
+        if not worktree.exists():
+            done.append(self._tree_said(worktree, existed=existed))
+        elif failures:
+            # The directory is still there: git's entry and the branch that
+            # name it stay, in force mode too.
+            failures.args = tuple(done)
             raise failures
-        failures.attempt("admin", lambda: self._remove_admin_entry(project, worktree))
-        done = [] if failures else [self._tree_said(worktree, existed=existed)]
+        failures.attempt(
+            "admin", lambda: done.extend(self._remove_admin_entry(project, worktree))
+        )
         tip = seen.branch if seen is not None else ""
         failures.attempt(
             "branch",
@@ -258,8 +270,8 @@ class WorkerWorktrees:
             failures.attempt("rmtree", lambda: self._remove_tree(worktree, force=force))
         return failures
 
-    @staticmethod
     def _refuse_changed(
+        self,
         project: Path,
         worktree: Path,
         branch: str,
@@ -267,19 +279,39 @@ class WorkerWorktrees:
         *,
         force: bool,
     ) -> None:
-        """Refuse a locked checkout, or one whose history moved since the check."""
+        """Refuse before anything is removed, if removing would now lose work.
+
+        A locked checkout, a branch some other worktree has checked out, a
+        history that moved since the check, and files that appeared since
+        (git's own removal ignores the ignored ones) all keep everything.
+        """
         admin = None if force else BranchStatus.admin_entry(project, worktree)
         if admin is not None and (admin / "locked").exists():
             raise WorktreeInUseError(
                 f"the worktree {worktree} is locked; unlock it, or retire it "
                 "with --force"
             )
-        if seen is not None and (
-            BranchStatus.history(project, worktree, branch, launched=not force) != seen
-        ):
+        self._refuse_checked_out(project, worktree, branch)
+        if seen is not None:
+            WorkerWorktrees._refuse_moved(
+                project, worktree, branch, seen, launched=not force
+            )
+
+    @staticmethod
+    def _refuse_moved(
+        project: Path, worktree: Path, branch: str, seen: Tips, *, launched: bool
+    ) -> None:
+        """Refuse when the history or the checkout's files changed since the check."""
+        if BranchStatus.history(project, worktree, branch, launched=launched) != seen:
             raise WorktreeInUseError(
                 f"the history of {branch} changed since the check; kept"
             )
+        dirty, ignored = BranchStatus.edits(
+            project, worktree, branch, launched=launched
+        )
+        if dirty or ignored:
+            found = UnsavedWork(0, dirty, "", ignored).found()
+            raise WorktreeInUseError(f"it gained {found} since the check; kept")
 
     @staticmethod
     def _tree_said(worktree: Path, *, existed: bool) -> str:
@@ -319,7 +351,6 @@ class WorkerWorktrees:
             project,
             worktree,
         )
-        self._require_own_checkout(project, worktree)
         existed = worktree.exists()
         self._remove_tree(worktree, force=True)
         self._remove_empty_parent(worktree)
@@ -327,40 +358,6 @@ class WorkerWorktrees:
             self._tree_said(worktree, existed=existed),
             f"branch not deleted: the repository at {project} is gone",
         ]
-
-    @staticmethod
-    def _require_own_checkout(project: Path, worktree: Path) -> None:
-        """Refuse unless the path is still the worker's own checkout.
-
-        With the repository gone nothing else says what the directory is, and
-        a path that was repurposed, or whose parent is a symlink now, must
-        not be deleted even when forced: its own ``.git`` link has to point
-        into the recorded project, or the directory has to be empty.
-        """
-        owner = worktree.parent
-        if (
-            worktree.resolve() != owner.resolve() / worktree.name
-            or owner.resolve() != owner.parent.resolve() / owner.name
-        ):
-            raise ValueError(f"not the worker's own worktree: {worktree}")
-        if worktree.exists() and any(worktree.iterdir()):
-            WorkerWorktrees._require_link_into(project, worktree)
-
-    @staticmethod
-    def _require_link_into(project: Path, worktree: Path) -> None:
-        """Refuse a non-empty directory whose ``.git`` link leaves the project."""
-        link = worktree / ".git"
-        if not link.is_file() or not link.read_text().startswith("gitdir:"):
-            raise ValueError(
-                f"the directory at {worktree} is not a checkout of {project}; "
-                "kept even with --force"
-            )
-        target = link.read_text().removeprefix("gitdir:").strip()
-        if not (worktree / target).resolve().is_relative_to(project.resolve()):
-            raise ValueError(
-                f"the checkout at {worktree} belongs to another repository; "
-                "kept even with --force"
-            )
 
     def _unregister(self, project: Path, worktree: Path, *, force: bool) -> None:
         if not self._registered(project, worktree):
@@ -389,7 +386,7 @@ class WorkerWorktrees:
             )
         shutil.rmtree(worktree)
 
-    def _remove_admin_entry(self, project: Path, worktree: Path) -> None:
+    def _remove_admin_entry(self, project: Path, worktree: Path) -> list[str]:
         """Drop this worker's own ``.git/worktrees`` entry when git would not.
 
         An add killed at the deadline can leave the directory without its
@@ -399,10 +396,12 @@ class WorkerWorktrees:
         other entries.
         """
         if not self._registered(project, worktree):
-            return
+            return []
         admin = BranchStatus.admin_entry(project, worktree)
-        if admin is not None:
-            shutil.rmtree(admin)
+        if admin is None:
+            return []
+        shutil.rmtree(admin)
+        return [f"git entry removed: {admin.name}"]
 
     def _delete_branch(
         self, project: Path, worktree: Path, branch: str, *, tip: str, force: bool
@@ -418,7 +417,7 @@ class WorkerWorktrees:
         if force and not tip:
             self._git(project, "branch", "-D", branch)
             return f"branch deleted: {branch}"
-        self._refuse_checked_out(project, branch)
+        self._refuse_checked_out(project, worktree, branch)
         ahead, base = BranchStatus.commits_ahead(project, worktree, branch)
         if ahead:
             raise WorktreeInUseError(
@@ -434,13 +433,21 @@ class WorkerWorktrees:
         if worktree.parent.is_dir() and not any(worktree.parent.iterdir()):
             worktree.parent.rmdir()
 
-    def _refuse_checked_out(self, project: Path, branch: str) -> None:
-        """Raise when any worktree, the project's own included, is on *branch*."""
+    def _refuse_checked_out(self, project: Path, worktree: Path, branch: str) -> None:
+        """Raise when a worktree other than this one is on *branch*.
+
+        The project's own checkout counts; the worker's own worktree does not,
+        since its removal is what the discard is about.
+        """
+        own = {str(worktree), str(worktree.resolve())}
         listing = self._git(project, "worktree", "list", "--porcelain")
-        if f"branch refs/heads/{branch}\n" in listing + "\n":
-            raise WorktreeInUseError(
-                f"branch {branch} is checked out in another worktree; kept"
-            )
+        for block in listing.split("\n\n"):
+            lines = block.splitlines()
+            where = lines[0].removeprefix("worktree ") if lines else ""
+            if f"branch refs/heads/{branch}" in lines and where not in own:
+                raise WorktreeInUseError(
+                    f"branch {branch} is checked out in {where}; kept"
+                )
 
     def _registered(self, project: Path, worktree: Path) -> bool:
         listing = self._git(project, "worktree", "list", "--porcelain")

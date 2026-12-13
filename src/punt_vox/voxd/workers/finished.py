@@ -149,11 +149,4 @@ class FinishedWorkers:
         """
         if record.state not in ("stopped", "exited"):
             return None
-        return FinishedWorkers._unsaved(record)
-
-    @staticmethod
-    def _unsaved(record: WorkerRecord) -> UnsavedWork:
-        """Ask git what the worker's branch and checkout hold unmerged."""
-        return BranchStatus.unsaved(
-            Path(record.project), Path(record.worktree), record.branch
-        )
+        return BranchStatus.branch_unmerged(Path(record.project), record.branch)

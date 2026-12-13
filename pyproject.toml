@@ -586,6 +586,8 @@ adapters = [
     "punt_vox.voxd.workers.records",
     "punt_vox.voxd.workers.recovery",
     "punt_vox.voxd.workers.registry",
+    "punt_vox.voxd.workers.disk_files",
+    "punt_vox.voxd.workers.own_checkout",
     "punt_vox.voxd.workers.retire_desk",
     "punt_vox.voxd.workers.retirement",
     "punt_vox.voxd.workers.settlement",

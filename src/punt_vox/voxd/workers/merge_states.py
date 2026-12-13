@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import subprocess
+from collections import Counter
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import TYPE_CHECKING, ClassVar, Final, Self, final
 
@@ -38,6 +39,8 @@ class MergeStates:
         max_workers=_PROBE_THREADS, thread_name_prefix="vox-merge-state"
     )
     _started: ClassVar[dict[str, Future[UnsavedWork | str]]] = {}
+    # How many listings are waiting on each worker's probe right now.
+    _waiting: ClassVar[Counter[str]] = Counter()
 
     __slots__ = ("_budget", "_probes")
     _budget: float
@@ -62,19 +65,29 @@ class MergeStates:
             record.id: cls._running(finishing, record)
             for record in filter(cls._finished, records)
         }
-        await cls._wait(list(probes.values()), budget)
+        cls._waiting.update(probes.keys())
+        try:
+            await cls._wait(list(probes.values()), budget)
+        finally:
+            cls._release(probes)
         return cls(budget, probes)
 
     @staticmethod
     async def _wait(probes: list[Future[UnsavedWork | str]], budget: float) -> None:
-        """Wait for the probes up to *budget*, then cancel those not yet started."""
-        if not probes:
-            return
-        await asyncio.wait(
-            [asyncio.wrap_future(probe) for probe in probes], timeout=budget
-        )
-        for probe in probes:
-            probe.cancel()
+        """Wait for the probes up to *budget*."""
+        if probes:
+            await asyncio.wait(
+                [asyncio.wrap_future(probe) for probe in probes], timeout=budget
+            )
+
+    @classmethod
+    def _release(cls, probes: dict[str, Future[UnsavedWork | str]]) -> None:
+        """Stop waiting; cancel a probe not yet started only if no one else waits."""
+        cls._waiting.subtract(probes.keys())
+        for worker_id, probe in probes.items():
+            if cls._waiting[worker_id] <= 0:
+                del cls._waiting[worker_id]
+                probe.cancel()
 
     @classmethod
     def _running(

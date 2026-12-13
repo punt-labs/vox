@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import stat
 from pathlib import Path
 from typing import NamedTuple, final
 
 from punt_vox.rooted_git import RootedGit
+from punt_vox.voxd.workers.disk_files import DiskFiles
 from punt_vox.voxd.workers.unsaved_work import UnsavedWork
 
 
@@ -49,13 +49,37 @@ class BranchStatus:
         populating is its debris. Commits, edits and ignored files still
         count whatever ended the launch.
         """
-        dirty, ignored = (
-            cls.checkout_state(project, worktree)
-            if launched
-            else cls._launch_state(project, worktree, branch)
-        )
+        dirty, ignored = cls.edits(project, worktree, branch, launched=launched)
         commits, base = cls.commits_ahead(project, worktree, branch, launched=launched)
         return UnsavedWork(commits, dirty, base, ignored)
+
+    @classmethod
+    def edits(
+        cls, project: Path, worktree: Path, branch: str, *, launched: bool = True
+    ) -> tuple[bool, tuple[str, ...]]:
+        """Say whether the checkout holds edits, and which ignored files."""
+        if launched:
+            return cls.checkout_state(project, worktree)
+        return cls._launch_state(project, worktree, branch)
+
+    @classmethod
+    def branch_unmerged(cls, project: Path, branch: str) -> UnsavedWork:
+        """Count the commits of the branch alone that the default branch lacks.
+
+        What a listing shows of a branch says nothing of the checkout or its
+        detached history, so neither is read.
+
+        Raises:
+            ValueError: If git cannot answer, or no default branch exists.
+        """
+        git = RootedGit(project)
+        tip = git.reply("rev-parse", "--verify", "--quiet", f"refs/heads/{branch}")
+        if not tip.strip():
+            return UnsavedWork(0, dirty=False, base="")
+        refs = cls._default_refs(project, branch)
+        base = refs[0].removeprefix("refs/heads/").removeprefix("refs/remotes/")
+        commits = cls._unmerged(project, (tip.strip(),), refs)
+        return UnsavedWork(commits, dirty=False, base=base)
 
     @classmethod
     def _holds_unknown(
@@ -74,12 +98,7 @@ class BranchStatus:
 
     @staticmethod
     def _foreign_files(project: Path, worktree: Path, branch: str) -> list[str]:
-        """List the files of an unindexed checkout that the launch did not write.
-
-        A file is the launch's only when the branch's start tracks that name
-        with the same content and mode, or when it is empty. A tracked name
-        holding other content is someone's edit.
-        """
+        """List the files of an unindexed checkout that the launch did not write."""
         if not worktree.is_dir():
             return []
         if (worktree / ".git").is_dir():
@@ -87,46 +106,7 @@ class BranchStatus:
         start = "HEAD"
         if BranchStatus.has_branch(project, branch):
             start = f"refs/heads/{branch}"
-        git = RootedGit(project)
-        tracked = BranchStatus._tracked_blobs(git, start)
-        return sorted(
-            path.relative_to(worktree).as_posix()
-            for path in BranchStatus._files_in(worktree)
-            if not BranchStatus._launch_wrote(git, tracked, worktree, path)
-        )
-
-    @staticmethod
-    def _tracked_blobs(git: RootedGit, start: str) -> dict[str, tuple[str, str]]:
-        """Map each file the commit tracks to its mode and blob id."""
-        tracked: dict[str, tuple[str, str]] = {}
-        for entry in filter(None, git.output("ls-tree", "-r", "-z", start).split("\0")):
-            meta, name = entry.split("\t", 1)
-            mode, _kind, blob = meta.split()
-            tracked[name] = (mode, blob)
-        return tracked
-
-    @staticmethod
-    def _files_in(worktree: Path) -> list[Path]:
-        """List every file and symlink under the directory, but not git's own."""
-        return [
-            path
-            for path in worktree.rglob("*")
-            if (path.is_symlink() or not path.is_dir())
-            and path.relative_to(worktree).parts[0] != ".git"
-        ]
-
-    @staticmethod
-    def _launch_wrote(
-        git: RootedGit,
-        tracked: dict[str, tuple[str, str]],
-        worktree: Path,
-        path: Path,
-    ) -> bool:
-        """Check that the file is empty or exactly what the branch tracks there."""
-        name = path.relative_to(worktree).as_posix()
-        if not path.is_symlink() and path.stat().st_size == 0:
-            return True
-        return tracked.get(name) == BranchStatus._disk_blob(git, path)
+        return DiskFiles.foreign(RootedGit(project), worktree, start)
 
     @classmethod
     def _launch_state(
@@ -149,10 +129,7 @@ class BranchStatus:
                     "discard them"
                 )
             return False, ()
-        cls._verify_owner(project, worktree)
-        lines = cls._status(RootedGit(worktree))
-        ignored = tuple(line[3:] for line in lines if line.startswith("!! "))
-        return len(lines) > len(ignored), ignored
+        return cls.checkout_state(project, worktree)
 
     @classmethod
     def checkout_state(
@@ -186,7 +163,9 @@ class BranchStatus:
         git = RootedGit(worktree)
         lines = cls._status(git)
         ignored = tuple(line[3:] for line in lines if line.startswith("!! "))
-        return len(lines) > len(ignored) or cls._hides_edits(git, worktree), ignored
+        return len(lines) > len(ignored) or DiskFiles.hides_edits(
+            git, worktree
+        ), ignored
 
     @staticmethod
     def _without_index(worktree: Path) -> tuple[bool, tuple[str, ...]]:
@@ -212,45 +191,6 @@ class BranchStatus:
             "--ignore-submodules=none",
             "--ignored",
         ).splitlines()
-
-    @classmethod
-    def _hides_edits(cls, git: RootedGit, worktree: Path) -> bool:
-        """Check for files told to look unchanged whose content is not the index's.
-
-        ``assume-unchanged`` and ``skip-worktree`` keep their edits out of
-        status. A skip-worktree file absent from disk (outside a sparse
-        checkout's cone) hides nothing.
-        """
-        for entry in git.output("ls-files", "-v", "-z").split("\0"):
-            if entry[:1].islower() or (
-                entry[:1] == "S" and cls._differs(git, worktree, entry[2:])
-            ):
-                return True
-        return False
-
-    @staticmethod
-    def _differs(git: RootedGit, worktree: Path, path: str) -> bool:
-        """Check whether the file on disk is anything but what the index holds.
-
-        Content, executable bit and file type all count: a file replaced by a
-        symlink with the same text is a different file.
-        """
-        found = worktree / path
-        if not found.exists() and not found.is_symlink():
-            return False
-        mode, staged = git.output("ls-files", "-s", "-z", "--", path).split()[:2]
-        return BranchStatus._disk_blob(git, found) != (mode, staged)
-
-    @staticmethod
-    def _disk_blob(git: RootedGit, found: Path) -> tuple[str, str]:
-        """Return the mode and blob id git would record for the file as it is."""
-        if found.is_symlink():
-            target = str(found.readlink())
-            blob = git.output("hash-object", "--stdin", stdin=target).strip()
-            return "120000", blob
-        executable = found.stat().st_mode & stat.S_IXUSR
-        blob = git.output("hash-object", "--no-filters", "--", str(found)).strip()
-        return ("100755" if executable else "100644"), blob
 
     @staticmethod
     def _verify_owner(project: Path, worktree: Path) -> None:
@@ -326,6 +266,8 @@ class BranchStatus:
         Raises:
             ValueError: If the repository has no default branch to compare.
         """
+        if not RootedGit(project).output("for-each-ref", "--count=1", "refs/").strip():
+            return 0, ""  # A repository with no commit has nothing to protect.
         refs = cls._default_refs(project, branch)
         tips = cls.history(project, worktree, branch, launched=launched).commits
         base = refs[0].removeprefix("refs/heads/").removeprefix("refs/remotes/")
@@ -414,12 +356,20 @@ class BranchStatus:
         """
         git = RootedGit(project)
         own = {f"refs/heads/{branch}", f"refs/remotes/origin/{branch}"}
-        refs = tuple(
-            name
-            for name in BranchStatus._default_names(git)
-            if name.startswith("refs/")
-            and name not in own
-            and git.says("rev-parse", "--verify", "--quiet", f"{name}^{{commit}}")
+
+        def resolving(names: tuple[str, ...]) -> tuple[str, ...]:
+            return tuple(
+                name
+                for name in names
+                if name.startswith("refs/")
+                and name not in own
+                and git.says("rev-parse", "--verify", "--quiet", f"{name}^{{commit}}")
+            )
+
+        # A symbolic origin/HEAD left dangling by an upstream rename names
+        # nothing; the checked out branch stands in then, not before.
+        refs = resolving(BranchStatus._origin_names(git)) or resolving(
+            (git.reply("symbolic-ref", "--quiet", "HEAD").strip(),)
         )
         if not refs:
             raise ValueError(
@@ -430,9 +380,9 @@ class BranchStatus:
         return refs
 
     @staticmethod
-    def _default_names(git: RootedGit) -> tuple[str, ...]:
-        """List the qualified names the default branch goes by, unverified."""
+    def _origin_names(git: RootedGit) -> tuple[str, ...]:
+        """List the names origin's HEAD target goes by, unverified."""
         head = git.reply("symbolic-ref", "--quiet", "refs/remotes/origin/HEAD").strip()
         if head:
             return head, head.replace("refs/remotes/origin/", "refs/heads/", 1)
-        return (git.reply("symbolic-ref", "--quiet", "HEAD").strip(),)
+        return ()
