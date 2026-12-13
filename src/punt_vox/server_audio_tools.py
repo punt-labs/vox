@@ -23,7 +23,9 @@ from typing import TYPE_CHECKING, ClassVar, Literal, Protocol, Self, final
 
 from websockets.exceptions import WebSocketException
 
+from punt_vox import usage
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.server_input_error import CallerInputError
 from punt_vox.session_spec import SessionSpec
 from punt_vox.synthesis_batch import SegmentBatch
 from punt_vox.types_synthesis import SynthesisSpec
@@ -221,11 +223,12 @@ class RecTool:
         except ValueError as exc:
             return _error(str(exc))
         segments = args.segments
-        if segments is None:
-            if args.text is None:
-                return _error("Provide text or segments.")
-            segments = [SegmentBatch.text_segment(args.text)]
-        batch = SegmentBatch(segments)
+        with CallerInputError.raised_for(usage.McpTool.rec.value):
+            if segments is None:
+                if args.text is None:
+                    return _error("Provide text or segments.")
+                segments = [SegmentBatch.text_segment(args.text)]
+            batch = SegmentBatch(segments)
         if args.name is not None and len(segments) > 1:
             return _error("name only supported for single-segment calls")
 

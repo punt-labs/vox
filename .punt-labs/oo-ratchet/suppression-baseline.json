@@ -1,10 +1,10 @@
 {
-  "total": 170,
+  "total": 169,
   "by_category": {
     "noqa": 25,
     "type_ignore": 2,
     "pylint_disable": 0,
-    "pyright_ignore": 50,
+    "pyright_ignore": 49,
     "file_level": 10,
     "per_file_ignores": 83
   },
@@ -65,7 +65,6 @@
     },
     "src/punt_vox/server.py": {
       "noqa": 3,
-      "pyright_ignore": 1,
       "per_file_ignores": 2
     },
     "src/punt_vox/server_audio_tools.py": {
@@ -224,5 +223,5 @@
       "per_file_ignores": 2
     }
   },
-  "updated_at": "2026-12-09T09:13:06Z"
+  "updated_at": "2026-12-12T21:21:06Z"
 }

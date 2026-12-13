@@ -16,7 +16,8 @@ import logging
 from dataclasses import replace
 from typing import TYPE_CHECKING, cast, final
 
-from punt_lux import HubUnavailableError, LuxClient, OpError, RenderRequest, SceneShown
+from punt_lux.client.rest_transport import HubUnavailableError
+from punt_lux.wire.operations import OpError, RenderRequest, SceneShown
 
 from punt_vox.voxd.music_player.album_display import AlbumDisplay
 from punt_vox.voxd.music_player.album_roster import AlbumRoster
@@ -28,7 +29,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     import pytest
-    from punt_lux.operations import UpdateRequest
+    from punt_lux.client import LuxClient
+    from punt_lux.wire.operations import UpdateRequest
 
     from punt_vox.types_programs.status import ProgramStatus
     from punt_vox.voxd.programs.catalog import Album

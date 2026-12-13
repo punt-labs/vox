@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from punt_lux.applets import AppletIdentity
 from punt_lux.applets.claim import NoClaim, SessionClaim
 from punt_lux.applets.watch import NoSession, SessionWatch
-from punt_lux.connection_identity import connection_for
+from punt_lux.kernel.connection_identity import ConnectionSeed
 
 from punt_vox.panel.applet import VoxPanelApplet
 from punt_vox.panel.leg import VoxPanelLeg
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     import pytest
-    from punt_lux.domain.hub.client_identity import ClientIdentity
+    from punt_lux.wire.model.client_identity import ClientIdentity
 
 
 # A synthetic pid that will not collide with any live process during the test
@@ -38,14 +38,12 @@ _SESSION_PID = 987654
 def _isolate_claim_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Redirect ``SessionClaim``'s pid-file directory into *tmp_path*.
 
-    ``SessionClaim.__new__`` opens a file at
-    ``$TMPDIR/<program>-<session_pid>.pid``; keeping that file inside the
-    test's own tmp directory means the suite never litters ``/tmp`` and never
+    ``SessionClaim.for_session`` opens a file under Lux's private session
+    store in the home directory; pointing the home at the test's own tmp
+    directory means the suite never writes into the real store and never
     races a real applet that happens to be using the same synthetic pid.
     """
-    monkeypatch.setattr(
-        "punt_lux.applets.claim.tempfile.gettempdir", lambda: str(tmp_path)
-    )
+    monkeypatch.setenv("HOME", str(tmp_path))
 
 
 def _isolate_config_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -142,15 +140,16 @@ class TestLegFor:
         ``"vox-pannel"`` and not some other program constant a future
         refactor might quietly wire in. A distinctness-only assertion would
         pass those false-negatives green, since a mis-spelled token still
-        differs from ``lux-beads``. It also pins ``connection_for``'s
+        differs from ``lux-beads``. It also pins ``ConnectionSeed``'s
         collapse-when-agreeing invariant: two identical declarations must
         resolve to one ``ConnectionId``, which is the property the whole
         Hub-connection design rests on.
         """
         panel_identity = self._identity_from_leg(monkeypatch, tmp_path)
         expected = AppletIdentity.for_session("vox-panel", _SESSION_PID).client
-        assert connection_for(panel_identity.model_dump()) == connection_for(
-            expected.model_dump()
+        assert (
+            ConnectionSeed(panel_identity.model_dump()).connection_id
+            == ConnectionSeed(expected.model_dump()).connection_id
         )
 
     def test_owns_a_hub_connection_distinct_from_the_beads_applet(
@@ -158,9 +157,9 @@ class TestLegFor:
     ) -> None:
         """The vox-panel and lux-beads identities for one session resolve apart.
 
-        Both applets are ``kind="applet"``, declared against the same repo,
-        with no agent handle -- so three of the four fields
-        ``connection_for`` seeds its hash from agree. The fourth is the
+        Both applets are ``kind="applet"``, declared on the same machine
+        against the same repo, with no agent handle -- so four of the five
+        fields ``ConnectionSeed`` hashes agree. The fifth is the
         name, which must carry the program token. If it does not, the two
         identities hash to one ``ConnectionId`` and the second applet to
         connect silently takes the first's Hub connection over: the
@@ -171,6 +170,7 @@ class TestLegFor:
         """
         panel_identity = self._identity_from_leg(monkeypatch, tmp_path)
         beads_identity = AppletIdentity.for_session("lux-beads", _SESSION_PID).client
-        assert connection_for(panel_identity.model_dump()) != connection_for(
-            beads_identity.model_dump()
+        assert (
+            ConnectionSeed(panel_identity.model_dump()).connection_id
+            != ConnectionSeed(beads_identity.model_dump()).connection_id
         )

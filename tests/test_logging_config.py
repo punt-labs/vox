@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
+from fastmcp.utilities.logging import configure_logging as configure_fastmcp_logging
 from punt_observe import logging as shared_logging
 from punt_observe.logging import AtomicAppendLog, LoggingSetupError
 from punt_observe.logging.handler import PrivateFileHandler
@@ -20,6 +21,7 @@ from punt_vox.config import ConfigStore
 from punt_vox.voxd import DaemonHealth, PlaybackQueue
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from multiprocessing.synchronize import Barrier
 
 
@@ -240,3 +242,67 @@ def test_redaction_and_suppression() -> None:
     contents = (paths.log_dir() / "vox.log").read_text()
     assert "suppressed marker" not in contents
     assert "secret-marker" not in contents
+
+
+@pytest.fixture
+def fastmcp_logger() -> Iterator[logging.Logger]:
+    """Yield fastmcp's logger as its import leaves it, and restore it afterwards."""
+    logger = logging.getLogger("fastmcp")
+    handlers, propagate, level = logger.handlers[:], logger.propagate, logger.level
+    configure_fastmcp_logging()
+    yield logger
+    logger.handlers[:] = handlers
+    logger.propagate = propagate
+    logger.setLevel(level)
+
+
+@pytest.mark.parametrize(
+    "configure",
+    [
+        logging_config.configure_daemon_logging,
+        lambda: logging_config.configure_client_logging(role="mcp"),
+    ],
+    ids=["daemon", "client"],
+)
+def test_fastmcp_records_reach_the_private_file(
+    fastmcp_logger: logging.Logger, configure: Callable[[], None]
+) -> None:
+    configure()
+    fastmcp_logger.getChild("server").error("fastmcp marker")
+    assert "fastmcp.server: fastmcp marker" in (paths.log_dir() / "vox.log").read_text()
+
+
+@pytest.mark.parametrize(
+    "configure",
+    [
+        logging_config.configure_daemon_logging,
+        lambda: logging_config.configure_client_logging(role="mcp"),
+    ],
+    ids=["daemon", "client"],
+)
+def test_fastmcp_keeps_no_stderr_handler(
+    fastmcp_logger: logging.Logger, configure: Callable[[], None]
+) -> None:
+    configure()
+    assert fastmcp_logger.handlers == []
+
+
+@pytest.mark.parametrize(
+    "configure",
+    [
+        logging_config.configure_daemon_logging,
+        lambda: logging_config.configure_client_logging(role="mcp"),
+    ],
+    ids=["daemon", "client"],
+)
+def test_fastmcp_debug_records_follow_the_vox_level(
+    fastmcp_logger: logging.Logger,
+    configure: Callable[[], None],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        ConfigStore, "resolve_log_level", classmethod(lambda cls: "debug")
+    )
+    configure()
+    fastmcp_logger.getChild("server").debug("fastmcp debug marker")
+    assert "fastmcp debug marker" in (paths.log_dir() / "vox.log").read_text()

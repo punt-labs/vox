@@ -28,7 +28,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
-from punt_lux import MarkdownElement, TextElement
+from punt_lux.wire.model import MarkdownElement, TextElement
 
 from punt_vox.voxd.music_player.album_names import AlbumNames
 
