@@ -394,7 +394,7 @@ class TestTaskLifecycle:
         await asyncio.sleep(0)  # the done callback closes the stream
         path = Path(str(active.status()["trace"]))
         rows = [json.loads(line) for line in path.read_text().splitlines()]
-        assert [row["type"] for row in rows] == ["ping"]
+        assert [row["type"] for row in rows] == ["ping", "call_end"]
         with pytest.raises(ValueError, match="closed file"):
             trace.record("in", "ping", {"event_id": 2})
 

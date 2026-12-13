@@ -23,6 +23,7 @@ from _lifecycle_fakes import (
 
 from punt_vox.service.backend import PortProbeError
 from punt_vox.service.clock import Poll
+from punt_vox.service.lifecycle import DaemonLifecycle
 from punt_vox.service.lifecycle_report import LifecycleOutcome as Outcome
 from punt_vox.service.port_file_cleanup import PortFileCleanup
 from punt_vox.service.termination import Termination
@@ -168,7 +169,10 @@ def test_s8_timeout_backend_stays_active() -> None:
     world.run_unit(100)
     report = lifecycle(world).stop()
     assert report.outcome is Outcome.TIMEOUT
-    assert "voxd.service is still active after 10s" in report.detail
+    assert (
+        f"voxd.service is still active after {DaemonLifecycle.STOP_DEADLINE_S:g}s"
+        in report.detail
+    )
     assert_p5_no_signal(world, 100)
     assert_p1_one_outcome(report)
 
@@ -398,7 +402,7 @@ def test_stop_overruled_refusal_is_carried_into_the_detail() -> None:
 
 
 def test_terminate_is_bounded_by_the_remaining_deadline() -> None:
-    """Escalating at t=4 gives the kill at most the 6 s that remain."""
+    """Escalating 6 s before the deadline gives the kill at most the 6 s that remain."""
     world = FakeWorld()
     main = world.run_unit(100, on_port=False)
     world.spawn(200, survives=True)
@@ -410,7 +414,7 @@ def test_terminate_is_bounded_by_the_remaining_deadline() -> None:
         world.unit_active = False
         world.mainpid = None
 
-    clock.at(4.0, manager_stops)
+    clock.at(DaemonLifecycle.STOP_DEADLINE_S - 6.0, manager_stops)
     report = lifecycle(world, clock).stop()
     assert report.outcome is Outcome.TIMEOUT
     assert world.budgets
@@ -596,7 +600,7 @@ def test_stopped_report_runs_no_probe(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _sigterm_only_at_the_deadline(world: FakeWorld) -> FakeClock:
-    """The manager lets go at 9.3 s, leaving well under the 1 s kill floor."""
+    """The manager lets go 0.7 s before the deadline: under the 1 s kill floor."""
     main = world.run_unit(100, on_port=False)
     world.stop_takes_effect = False
     clock = FakeClock()
@@ -606,7 +610,7 @@ def _sigterm_only_at_the_deadline(world: FakeWorld) -> FakeClock:
         world.unit_active = False
         world.mainpid = None
 
-    clock.at(9.3, manager_stops)
+    clock.at(DaemonLifecycle.STOP_DEADLINE_S - 0.7, manager_stops)
     return clock
 
 
@@ -743,7 +747,7 @@ def test_late_holder_given_sigterm_only_and_gone_next_tick_is_killed() -> None:
         world.mainpid = None
         world.spawn(250, slow_exit=True)
 
-    clock.at(9.3, manager_stops_and_a_voxd_binds)
+    clock.at(DaemonLifecycle.STOP_DEADLINE_S - 0.7, manager_stops_and_a_voxd_binds)
     report = lifecycle(world, clock).stop()
     assert world.budgets
     assert world.budgets[0] < 1.0
