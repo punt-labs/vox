@@ -23,6 +23,7 @@ from punt_vox.voxd.workers.worktrees import WorkerWorktrees
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from concurrent.futures import Future
     from pathlib import Path
 
     from punt_vox.voxd.workers.model import WorkerRecord
@@ -464,6 +465,42 @@ async def test_a_second_stop_on_the_same_worker_never_grows_the_awaited_job(
     assert not discarding.is_set() or reply["last_report"].get("discard_pending")
     _settled(registry)
     assert registry.list()[0].last_report["worktree_discarded"] is True
+
+
+async def test_a_stop_marked_between_queueing_and_replying_still_awaits_cleanup(
+    tmp_path: Path,
+) -> None:
+    """Whether a reply waits is decided from the record the job was queued for.
+
+    A second stop marks the discard pending after the first stop's cleanup
+    job is queued but before the first stop decides whether to wait on it.
+    Deciding from a fresh read of the record withheld the job and replied
+    with the record still reporting ``cleanup_pending``.
+    """
+    provider = FakeWorkerProvider()
+    registry = _registry(tmp_path, provider, MagicMock(spec=WorkerWorktrees))
+    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    original = WorkerRetirement.schedule
+
+    def schedule_then_mark_discard(
+        self: WorkerRetirement, worker_id: str
+    ) -> Future[None] | None:
+        job = original(self, worker_id)
+        registry.hook_records.update(
+            worker_id,
+            lambda r: replace(
+                r, last_report={**r.last_report, "discard_pending": True}
+            ),
+        )
+        return job
+
+    actor = WorkerActor(registry)
+    with patch.object(WorkerRetirement, "schedule", schedule_then_mark_discard):
+        async with asyncio.timeout(5):
+            reply = await actor.stop(worker.id)
+    assert "cleanup_pending" not in reply["last_report"]
+    _settled(registry)
+    registry.shutdown()
 
 
 def test_failed_settlement_save_never_overwrites_a_concurrent_stop(

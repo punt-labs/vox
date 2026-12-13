@@ -77,11 +77,14 @@ class WorkerRetirement:
         calls at 20 s each, against a client budget of seconds, so its job is
         queued but withheld: the record reports ``discard_pending`` and the
         outcome lands on it once the queue has run the discard.
+
+        The decision reads the record before the job is queued. A stop that
+        marks a discard after that point is rerun as a job of its own, so it
+        never turns the job this reply awaits into a withheld one.
         """
+        is_prompt = self._settlement.prompt(self._inventory.get(worker_id))
         job = self.schedule(worker_id)
-        if self._settlement.prompt(self._inventory.get(worker_id)):
-            return job
-        return None
+        return job if is_prompt else None
 
     def cleanup_idle(self) -> bool:
         """Check whether all scheduled cleanup has settled."""
