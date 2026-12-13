@@ -49,6 +49,8 @@ def _probe(answer: HealthStatus | None, miss: Exception | None = None) -> MagicM
     probe = MagicMock()
     probe.wait_up.return_value = answer
     probe.health_miss.return_value = miss
+    # As DaemonProbe after a wait whose requests went out unanswered.
+    probe.health_outcome = "asked"
     probe.target = HealthTarget("")
     probe.poll = Poll(FakeClock())
     return probe
@@ -184,7 +186,7 @@ def test_a_unit_confirmed_too_late_to_ask_is_not_called_unreachable() -> None:
         return status
 
     probe.wait_up.side_effect = serving
-    probe.health_asked = False  # as DaemonProbe after a wait that asked nothing
+    probe.health_outcome = "unasked"  # as DaemonProbe after a wait that asked nothing
 
     def active_at_59_6(within_s: float) -> QueryAnswer:
         clock.advance(min(within_s, 0.1))
@@ -221,6 +223,28 @@ def test_a_lookup_that_eats_the_tail_is_not_called_unreachable(
         HealthVerifier(_backend(), probe).verify()
     assert "never became reachable" not in str(info.value)
     assert "ran out" in str(info.value)
+
+
+def test_a_voxd_never_seen_on_the_port_is_reported_not_found(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every look, with time left, found no voxd: not found, naming the reason.
+
+    The probe looked again and again and voxd was never there, so the wait
+    did not merely run out.
+    """
+    monkeypatch.setattr(HealthVerifier, "LAUNCH_DEADLINE_S", 2.0)
+    mgr = MagicMock()
+    mgr.within.return_value = mgr
+    mgr.find_pid_on_port.return_value = []
+    probe = DaemonProbe(mgr, lambda: HealthTarget(""), Poll(FakeClock()))
+    with pytest.raises(ServiceHealthError) as info:
+        HealthVerifier(_backend(), probe).verify()
+    message = str(info.value)
+    assert "voxd was not found serving 127.0.0.1:8421 within the 2s wait" in message
+    assert "no visible voxd process holds port 8421" in message
+    assert "ran out" not in message
+    assert "never became reachable" not in message
 
 
 def test_both_phases_share_one_absolute_deadline() -> None:

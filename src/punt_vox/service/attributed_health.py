@@ -13,7 +13,7 @@ from the request's own bound, and the request gets what is left.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Self, final
+from typing import TYPE_CHECKING, Literal, Self, final
 
 from punt_vox.service.backend import PortProbeError
 from punt_vox.service.health import DaemonNotUpError
@@ -28,6 +28,9 @@ if TYPE_CHECKING:
     from punt_vox.types_health import HealthStatus
 
 __all__ = ["AttributedHealth"]
+
+# What a health wait found short of an answer; see DaemonProbe.health_outcome.
+type WaitOutcome = Literal["asked", "refused", "unasked"]
 
 
 @final
@@ -58,13 +61,31 @@ class AttributedHealth:
         return self._miss
 
     @property
-    def sent(self) -> bool:
-        """Return True when :meth:`ask` sent the request, answered or not.
+    def finding(self) -> WaitOutcome:
+        """Return what :meth:`ask` found about voxd; read it after :meth:`ask`.
 
-        Read after :meth:`ask`: it sent nothing when no holder was visible or
-        the re-check before the send refused it (a :class:`NotAskedError`).
+        "asked": the request went out, answered or not. "refused": nothing
+        was sent and more than a request's floor was left, so the gate saw
+        voxd absent (none on the port, one that left it or holds no
+        listener, no published token). "unasked": the bound caused the
+        refusal -- the re-check spent it, or left no time for the holder
+        check -- which says nothing about voxd.
         """
-        return bool(self._holders) and not isinstance(self._miss, NotAskedError)
+        if self._holders and not isinstance(self._miss, NotAskedError):
+            return "asked"
+        if self._bound.remaining() > HealthRequest.MIN_S:
+            return "refused"
+        return "unasked"
+
+    def miss_over(self, earlier: Exception | None) -> Exception | None:
+        """Return the miss a wait reports after this request, given *earlier*.
+
+        A miss that observed voxd is the latest word and replaces *earlier*;
+        one the bound caused is kept only when there was no *earlier* miss.
+        """
+        if self.finding == "unasked":
+            return earlier or self._miss
+        return self._miss
 
     def ask(self) -> HealthStatus | None:
         """Return voxd's health, or ``None`` with :attr:`miss` set."""

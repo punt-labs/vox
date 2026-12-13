@@ -280,7 +280,7 @@ def test_a_lookup_that_fails_with_time_left_under_the_floor_still_raises() -> No
 
 
 def test_wait_up_records_whether_it_sent_a_health_request() -> None:
-    """``health_asked`` is True only when a request went out in this wait."""
+    """``health_outcome`` is "asked" only when a request went out in this wait."""
     clock = FakeClock()
     mgr = MagicMock()
     mgr.within.return_value = mgr
@@ -292,7 +292,7 @@ def test_wait_up_records_whether_it_sent_a_health_request() -> None:
     mgr.find_pid_on_port.side_effect = cut
     probe = DaemonProbe(mgr, lambda: MagicMock(), Poll(clock))
     assert probe.wait_up(2.0) is None
-    assert probe.health_asked is False
+    assert probe.health_outcome == "unasked"
 
     asked = _fast_holders(MagicMock())
     asked.within.return_value = asked
@@ -300,7 +300,44 @@ def test_wait_up_records_whether_it_sent_a_health_request() -> None:
     target.client.return_value.health.side_effect = VoxdConnectionError("refused")
     probe = DaemonProbe(asked, lambda: target, Poll(FakeClock()))
     assert probe.wait_up(1.0) is None
-    assert probe.health_asked is True
+    assert probe.health_outcome == "asked"
+
+
+def test_a_wait_that_never_sees_voxd_on_the_port_is_refused_not_unasked() -> None:
+    """Every look, with time left, found no voxd: the gate refused, time did not."""
+    mgr = MagicMock()
+    mgr.within.return_value = mgr
+    mgr.find_pid_on_port.return_value = []
+    target = MagicMock()
+    probe = DaemonProbe(mgr, lambda: target, Poll(FakeClock()))
+    assert probe.wait_up(2.0) is None
+    assert probe.health_outcome == "refused"
+    assert "no visible voxd process holds port" in str(probe.health_miss())
+    target.client.assert_not_called()
+
+
+def test_a_re_check_cut_by_the_deadline_keeps_the_earlier_real_miss() -> None:
+    """A budget-spent re-check never replaces voxd's own refusal as the reason."""
+    clock = FakeClock()
+    mgr = _fast_holders(MagicMock())
+    mgr.within.return_value = mgr
+    lookups = [0]
+
+    def lookup(port: int) -> list[int]:
+        lookups[0] += 1
+        if lookups[0] == 4:  # step 2's re-check leaves less than the floor
+            clock.advance(2.5)
+        return [42]
+
+    mgr.find_pid_on_port.side_effect = lookup
+    refused = VoxdConnectionError("refused")
+    target = MagicMock()
+    target.client.return_value.health.side_effect = refused
+    probe = DaemonProbe(mgr, lambda: target, Poll(clock))
+    assert probe.wait_up(3.0) is None
+    assert lookups[0] >= 4
+    assert probe.health_miss() is refused
+    assert probe.health_outcome == "asked"
 
 
 def test_wait_up_takes_no_late_reply_after_a_slow_holder_lookup() -> None:

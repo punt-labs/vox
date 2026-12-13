@@ -624,12 +624,15 @@ def test_install_health_poll_without_run_file_builds_no_client(
     _fake_backend(monkeypatch, LaunchdBackend)
     _visible_voxd(monkeypatch)
     monkeypatch.setenv("VOXD_TOKEN", "stray-shell-token")
+    # Room for several poll steps, so the token gate itself is reached and
+    # refuses, rather than the wait ending before any step could run.
+    monkeypatch.setattr(HealthVerifier, "LAUNCH_DEADLINE_S", 1.5)
     captured = _clients(monkeypatch, _OK)
 
-    # No token, so no request went out: voxd was never asked.
-    with pytest.raises(SystemExit, match="ran out before voxd could be asked"):
+    with pytest.raises(SystemExit, match="voxd was not found serving") as info:
         ServiceInstaller().install()
 
+    assert "serve.token is absent" in str(info.value)
     assert captured == []
 
 
@@ -642,15 +645,16 @@ def test_install_health_poll_sends_no_token_without_a_visible_voxd(
     _on(monkeypatch, "macos")
     _fake_backend(monkeypatch, LaunchdBackend)
     monkeypatch.setattr(DaemonProbe, "voxd_processes", lambda self: frozenset())
-    # Above the request floor (HealthRequest.MIN_S): below it no poll step asks.
-    monkeypatch.setattr(HealthVerifier, "LAUNCH_DEADLINE_S", 0.6)
+    # Room for several poll steps: each one looks, with time left, and finds
+    # no voxd on the port.
+    monkeypatch.setattr(HealthVerifier, "LAUNCH_DEADLINE_S", 1.5)
     _write_run_token(fake_home, "run-token")
     captured = _clients(monkeypatch, _OK)
 
-    # No request went out, so the report says voxd was never asked.
-    with pytest.raises(SystemExit, match="ran out before voxd could be asked"):
+    with pytest.raises(SystemExit, match="voxd was not found serving") as info:
         ServiceInstaller().install()
 
+    assert "no visible voxd process holds port 8421" in str(info.value)
     assert captured == []
 
 

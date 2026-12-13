@@ -64,6 +64,27 @@ class HealthVerifier:
     # wait reports failure for a daemon that is about to serve.
     LAUNCH_DEADLINE_S: ClassVar[float] = 60.0
 
+    # The headline for a wait that ended without an answer, keyed by what the
+    # probe found (DaemonProbe.health_outcome). Only a sent request can show
+    # voxd unreachable; a refused gate with time left means voxd was looked
+    # for and not found; a wait that ran out asked nothing and knows nothing.
+    _UNANSWERED: ClassVar[Mapping[str, str]] = {
+        "asked": (
+            "voxd registered but never became reachable within {wait} on "
+            "{where}{cause}. Service: {service}. Check the daemon logs in {logs}."
+        ),
+        "refused": (
+            "voxd was not found serving {where} within the {wait} wait: no "
+            "health request could be sent{cause}. Service: {service}. Check "
+            "the daemon logs in {logs}."
+        ),
+        "unasked": (
+            "the {wait} verification wait ran out before voxd could be asked "
+            "for health{cause}, so whether voxd serves on {where} is unknown. "
+            "Service: {service}. Run `vox daemon status`."
+        ),
+    }
+
     _backend: InstallableBackend
     _probe: DaemonProbe
 
@@ -154,25 +175,15 @@ class HealthVerifier:
     def _unreachable(self, miss: Exception | None) -> str:
         """Return why voxd was not confirmed serving, naming the last failure.
 
-        The probe says whether the wait sent voxd any health request. When it
-        sent none -- the manager confirmed the unit too late, or the holder
-        lookups used up the rest -- voxd was never asked: the wait ran out,
-        and whether voxd serves is unknown, not unreachable.
+        The headline follows what the probe found: a request that went out
+        unanswered, a gate that refused every look made with time left, or a
+        wait that ran out before voxd could be asked.
         """
         target = self._probe.target
-        where = f"{target.host}:{target.port}"
-        service = self._backend.service_path
-        cause = "" if miss is None else f" (last error: {miss})"
-        if not self._probe.health_asked:
-            return (
-                f"the {self.LAUNCH_DEADLINE_S:.0f}s verification wait ran out "
-                f"before voxd could be asked for health{cause}, so whether voxd "
-                f"serves on {where} is unknown. Service: {service}. "
-                "Run `vox daemon status`."
-            )
-        return (
-            f"voxd registered but never became reachable within "
-            f"{self.LAUNCH_DEADLINE_S:.0f}s on {where}{cause}. "
-            f"Service: {service}. Check the daemon logs in "
-            f"{_paths_log_dir()}."
+        return self._UNANSWERED[self._probe.health_outcome].format(
+            wait=f"{self.LAUNCH_DEADLINE_S:.0f}s",
+            where=f"{target.host}:{target.port}",
+            cause="" if miss is None else f" (last error: {miss})",
+            service=self._backend.service_path,
+            logs=_paths_log_dir(),
         )

@@ -44,6 +44,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
+    from punt_vox.service.attributed_health import WaitOutcome
     from punt_vox.service.backend import ProcessHandle, ServiceBackend
     from punt_vox.service.process_identity import ProcessIdentity
     from punt_vox.types_health import HealthStatus
@@ -55,20 +56,23 @@ __all__ = ["DaemonProbe"]
 class DaemonProbe:
     """The real :class:`~punt_vox.service.backend.LifecycleProbe`."""
 
-    __slots__ = ("_asked", "_deadline", "_miss", "_poll", "_process_mgr", "_target")
+    __slots__ = ("_deadline", "_miss", "_outcome", "_poll", "_process_mgr", "_target")
 
     _CONNECT_TIMEOUT_S: ClassVar[float] = 0.5
     # The holder check's own slice of a request's bound. It never reaches
     # into the request's floor, so a slow per-pid lsof cannot stop the
     # request from going out.
     HOLDER_CHECK_S: ClassVar[float] = 0.5
+    # The order a wait's outcome only ever climbs: once a request has gone
+    # out the wait was "asked", whatever later steps find.
+    _RANK: ClassVar[tuple[WaitOutcome, ...]] = ("unasked", "refused", "asked")
 
     _process_mgr: ProcessManager
     _target: Callable[[], HealthTarget]
     _poll: Poll
     _miss: Exception | None
     _deadline: Deadline
-    _asked: bool
+    _outcome: WaitOutcome
 
     def __new__(
         cls,
@@ -85,7 +89,7 @@ class DaemonProbe:
         self._poll = poll
         self._miss = None
         self._deadline = Deadline.never()
-        self._asked = False
+        self._outcome = "unasked"
         return self
 
     @classmethod
@@ -272,14 +276,18 @@ class DaemonProbe:
         return self._miss
 
     @property
-    def health_asked(self) -> bool:
-        """Return True when the last :meth:`wait_up` sent voxd a health request.
+    def health_outcome(self) -> WaitOutcome:
+        """Return what the last :meth:`wait_up` found, short of an answer.
 
-        False means voxd was never asked -- the wait ran out in the holder
-        lookups or before a request's floor -- so a missing answer says
-        nothing about whether voxd serves.
+        ``"asked"``: at least one health request went out. ``"refused"``: none
+        did, and a look made with time left found no voxd it could attribute
+        and ask (none on the port, one that left it or holds no listener, no
+        published token) -- :meth:`health_miss` names why. ``"unasked"``:
+        none did, and no look was refused with time left -- the wait ran out
+        in the holder lookups or before a request's floor, so whether voxd
+        serves is unknown.
         """
-        return self._asked
+        return self._outcome
 
     def wait_up(self, deadline_s: float) -> HealthStatus | None:
         """Poll gated health until voxd answers; ``None`` if it never does.
@@ -287,11 +295,11 @@ class DaemonProbe:
         Each step -- holder lookup, re-attribution and request -- is bounded
         by what is left of *deadline_s*. The last sliver, below a request's
         floor, is not spent on a request that could only time out: the last
-        real miss stays as :meth:`health_miss`, and :attr:`health_asked`
-        says whether any request went out.
+        real miss stays as :meth:`health_miss`, and :attr:`health_outcome`
+        says what the wait found.
         """
         self._miss = None
-        self._asked = False
+        self._outcome = "unasked"
         return self._poll.first(self._ask_with, deadline_s)
 
     def _ask_with(self, left: float) -> HealthStatus | None:
@@ -316,8 +324,7 @@ class DaemonProbe:
     def _ask_inside(self, bound: Deadline) -> HealthStatus | None:
         """Look up the holders and ask them, each step on a probe cut to *bound*.
 
-        The outcome -- the miss, and whether the request went out -- is
-        recorded here, on the wait's own probe.
+        The outcome is recorded here, on the wait's own probe.
         """
         bounded = self.within(bound)
         holders = bounded.voxd_processes()
@@ -325,8 +332,13 @@ class DaemonProbe:
             return None
         request = AttributedHealth(holders, bounded, bound)
         health = request.ask()
-        self._miss = request.miss
-        self._asked = self._asked or request.sent
+        # A refusal the bound caused says nothing about voxd: it never
+        # replaces an earlier real miss, and leaves the outcome as it was.
+        self._miss = request.miss_over(self._miss)
+        rank = self._RANK
+        self._outcome = rank[
+            max(rank.index(self._outcome), rank.index(request.finding))
+        ]
         return health
 
     def _cut_short(self, exc: PortProbeError, bound: Deadline) -> None:
