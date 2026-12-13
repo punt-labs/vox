@@ -31,9 +31,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   waits for a job parked behind a busy cleanup lane. The check also refuses
   edits hidden by `assume-unchanged` or `skip-worktree`, commits reachable only
   from the `HEAD` reflog, a checkout with files and no git index, and a
-  checkout that does not belong to the registered repository. Without
+  checkout that does not belong to the registered repository, one with
+  initialized submodules and a locked one. The reflog is read whole, from the
+  project's own administrative entry, so detached commits count even when the
+  checkout directory is gone. A refusal is recorded under its own marker, so
+  a later ordinary stop never turns it into an automatic discard, and a
+  pending discard is run only by a job of the mode that asked for it. Without
   `--force` the removal is a plain `git worktree remove`; work written after
-  the check keeps the worktree. A cancelled reply still clears the record, and
+  the check keeps the worktree: after a failed removal nothing else is
+  deleted, and the branch goes only if it is still at the commit the check
+  saw. A cancelled reply still clears the record, and
   a failed harness cleanup keeps it. A step that fails keeps the record
   registered with the reason and the steps that did run, so a later retire
   retries.

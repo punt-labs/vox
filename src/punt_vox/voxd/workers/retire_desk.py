@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import TYPE_CHECKING, Self, final
 from weakref import WeakValueDictionary
 
@@ -10,6 +11,10 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from punt_vox.voxd.workers.types import RetireReport
+
+__all__ = ["RetireDesk"]
+
+logger = logging.getLogger(__name__)
 
 
 @final
@@ -56,5 +61,10 @@ class RetireDesk:
     def _reap(self, task: asyncio.Task[RetireReport]) -> None:
         """Forget a finished retire and read its outcome, so none goes unretrieved."""
         self._tasks.discard(task)
-        if not task.cancelled():
-            task.exception()
+        if task.cancelled():
+            return
+        failure = task.exception()
+        if failure is not None and not isinstance(failure, ValueError):
+            # A refusal reaches its caller; anything else may have no caller
+            # left (a cancelled reply), so the log is its only trace.
+            logger.warning("A retire ended in %r", failure, exc_info=failure)

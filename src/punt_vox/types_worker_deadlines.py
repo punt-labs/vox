@@ -46,7 +46,7 @@ class WorkerDeadlines:
     # ownership check), the removal (list, remove, admin entry) and the
     # branch deletion with its own commit re-check. A test counts the calls a
     # real retire makes and fails when the code outgrows this number.
-    RETIRE_GIT_CALLS: Final = 20
+    RETIRE_GIT_CALLS: Final = 32
     # A retire waits for the cleanup job, so its budget is every one of those
     # calls running to its bound, plus the reply margin.
     RETIRE: Final = RETIRE_GIT_CALLS * GIT_CALL + REPLY_MARGIN

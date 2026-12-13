@@ -206,7 +206,7 @@ is owed again on a later stop. The free type is prefixed so its names cannot
 collide with B keywords under ProB.
 
 \begin{zed}
-  Discard ::= dNone | dPending | dSkipped | dError | dDone
+  Discard ::= dNone | dPending | dSkipped | dError | dRefused | dDone
 \end{zed}
 
 \begin{schema}{WorkerDiscards}
@@ -257,12 +257,14 @@ and the record says why. Neither branch runs git.
 \begin{schema}{DiscardComplete}
   \Delta WorkerDiscards \\
   worker? : WORKER \\
+  unsaved? : \power WORKER \\
   outcome? : Discard \\
   result? : REPORT
 \where
   worker? \in \dom discard \\
   discard~worker? = dPending \\
   outcome? \in \{dDone, dError, dSkipped\} \\
+  outcome? = dDone \implies worker? \notin unsaved? \\
   discard' = discard \oplus \{worker? \mapsto outcome?\} \\
   report' = report \oplus \{worker? \mapsto result?\} \\
   phase' = phase \\
@@ -272,10 +274,13 @@ and the record says why. Neither branch runs git.
 \end{schema}
 
 The cleanup queue runs a pending discard and records done, the error, or
-skipped when the checkout holds edits made since the launch failed (the
-operator's work is kept and a later stop owes the discard again), folding
-only the discard markers onto a record that may carry a later worker
-report. A pending discard already has a stopped phase and a stopped
+skipped when the checkout holds unsaved work: commits the default branch
+lacks, edits, or git-ignored files (the person's work is kept and a later
+stop owes the discard again). \textit{unsaved?} is what the job finds when
+it runs, and an automatic discard never lands as done over it, whatever
+ended the launch: only a checkout git never populated reads as debris. The
+queue folds only the discard markers onto a record that may carry a later
+worker report. A pending discard already has a stopped phase and a stopped
 provider, so done never contradicts the state invariant.
 
 \begin{schema}{DiscardRetryOnStopOfStarting}
@@ -366,6 +371,14 @@ one parked retire.
   \dom parked \subseteq \dom running
 \end{schema}
 
+The pending mark names the mode of the request it belongs to, and only a
+job of that mode runs it, so a stop's job that reads the record after a
+retire asked never runs the retire's discard on its own terms, and a stop's
+job that ends late never folds its outcome over a retire's pending mark. A
+retire's refusal is recorded as \textit{dRefused}, a marker no stop retries
+(\textit{DiscardRetryOnStopOfStopped} reads only skipped and failed), so a
+refusal is never converted into an automatic discard.
+
 A lane may outlive the record it ran for: a parked job that starts after the
 record was forgotten finds no worker and does nothing, so the lanes are not
 tied to the discards.
@@ -415,11 +428,11 @@ any client saw earlier, and the consent it reads is the running job's own.
 \where
   worker? \in \dom running \\
   discard~worker? = dPending \\
-  outcome? \in \{dDone, dError, dSkipped\} \\
+  outcome? \in \{dDone, dError, dRefused\} \\
   outcome? = dDone \implies
     (running~worker? = cForce \lor worker? \notin unsaved?) \\
   (worker? \in unsaved? \land running~worker? \neq cForce) \implies
-    outcome? = dSkipped \\
+    outcome? = dRefused \\
   discard' = discard \oplus \{worker? \mapsto outcome?\} \\
   report' = report \oplus \{worker? \mapsto result?\} \\
   running' = running \\

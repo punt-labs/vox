@@ -33,6 +33,7 @@ class WorkerDiscard:
         "discard_pending",
         "discard_skipped",
         "discard_error",
+        "retire_skipped",
         "worktree_discarded",
         "discard_steps",
     )
@@ -60,20 +61,30 @@ class WorkerDiscard:
     @classmethod
     def refusal(cls, record: WorkerRecord) -> str:
         """Say why a discard left the worktree in place."""
-        for key in ("discard_skipped", "discard_error"):
+        for key in (
+            "discard_skipped",
+            "discard_error",
+            "retire_skipped",
+        ):
             if key in record.last_report:
-                return f"{record.last_report[key]}{cls._done(record)}"
+                return f"{record.last_report[key]}{cls.steps_done(record)}"
         return "the discard has not run yet"
 
     @staticmethod
-    def _done(record: WorkerRecord) -> str:
+    def steps_done(record: WorkerRecord) -> str:
         """Name the steps a failed discard did finish, if any."""
         steps = cast("list[object]", record.last_report.get("discard_steps", []))
         return f" (done: {'; '.join(map(str, steps))})" if steps else ""
 
     @classmethod
-    def request(cls, record: WorkerRecord) -> WorkerRecord:
+    def request(
+        cls, record: WorkerRecord, mode: DiscardMode = DiscardMode.AUTOMATIC
+    ) -> WorkerRecord:
         """Queue the discard of a finished worker, whatever ended its launch.
+
+        The pending marker names the mode of the request it belongs to, and
+        only a job of that mode runs it: a stop's job that reads the record
+        after a retire asked never runs the retire's discard on its own terms.
 
         Finished means the provider is confirmed gone: the worker is
         ``stopped`` or ``exited`` and owes no pane stop. A worker that is
@@ -81,7 +92,7 @@ class WorkerDiscard:
         checkout is never deleted under a live session.
         """
         cls.ensure_finished(record)
-        return record if cls.done(record) else cls._queue(record)
+        return record if cls.done(record) else cls._queue(record, mode)
 
     @classmethod
     def ensure_finished(cls, record: WorkerRecord) -> None:
@@ -99,7 +110,12 @@ class WorkerDiscard:
     @staticmethod
     def queued(record: WorkerRecord) -> bool:
         """Check whether a discard is waiting for the cleanup thread."""
-        return record.last_report.get("discard_pending") is True
+        return "discard_pending" in record.last_report
+
+    @classmethod
+    def owed_to(cls, record: WorkerRecord, mode: DiscardMode) -> bool:
+        """Check whether the queued discard is the one a job of *mode* asked for."""
+        return record.last_report.get("discard_pending") == cls._token(mode)
 
     @classmethod
     def mark(cls, record: WorkerRecord) -> WorkerRecord:
@@ -137,10 +153,26 @@ class WorkerDiscard:
         """
         return record.retire()
 
+    @staticmethod
+    def _token(mode: DiscardMode) -> bool | str:
+        """Name who asked: an automatic request is plain ``True``."""
+        return True if mode is DiscardMode.AUTOMATIC else mode.name
+
     @classmethod
-    def _queue(cls, record: WorkerRecord) -> WorkerRecord:
-        """Replace every discard marker with the one that says it is owed."""
-        return cls.MARKERS.replace(record, {"discard_pending": True})
+    def _queue(
+        cls, record: WorkerRecord, mode: DiscardMode = DiscardMode.AUTOMATIC
+    ) -> WorkerRecord:
+        """Replace every discard marker with the one that says it is owed.
+
+        A person's pending request is never taken over by an automatic one.
+        """
+        asked = record.last_report.get("discard_pending")
+        if mode is DiscardMode.AUTOMATIC and asked in (
+            DiscardMode.RETIRE.name,
+            DiscardMode.FORCE.name,
+        ):
+            return record
+        return cls.MARKERS.replace(record, {"discard_pending": cls._token(mode)})
 
     @classmethod
     def run(

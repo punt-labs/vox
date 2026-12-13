@@ -3,14 +3,21 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Final, final
+from typing import Final, NamedTuple, final
 
 from punt_vox.rooted_git import RootedGit
 from punt_vox.voxd.workers.unsaved_work import UnsavedWork
 
-# The newest HEAD reflog entries read for commits nothing else holds; the
-# argument list stays far below the OS limit.
-_REFLOG_DEPTH: Final = 200
+# Commits named to one ``git rev-list`` call, so a long reflog is read whole
+# while the argument list stays far below the OS limit.
+_BATCH: Final = 200
+
+
+class Tips(NamedTuple):
+    """The branch's tip and every commit its worktree's history could hold."""
+
+    branch: str
+    commits: tuple[str, ...]
 
 
 @final
@@ -36,30 +43,32 @@ class BranchStatus:
         )
 
     @classmethod
-    def unsaved(cls, project: Path, worktree: Path, branch: str) -> UnsavedWork:
-        """Report what retiring a worker would discard that no default branch has."""
-        dirty, ignored = cls.checkout_state(project, worktree)
+    def unsaved(
+        cls, project: Path, worktree: Path, branch: str, *, launched: bool = True
+    ) -> UnsavedWork:
+        """Report what retiring a worker would discard that no default branch has.
+
+        A launch that failed ran no worker, so a checkout git never finished
+        populating is its debris. Commits, edits and ignored files still
+        count whatever ended the launch.
+        """
+        dirty, ignored = (
+            cls.checkout_state(project, worktree)
+            if launched
+            else cls._launch_state(worktree)
+        )
         commits, base = cls.commits_ahead(project, worktree, branch)
         return UnsavedWork(commits, dirty, base, ignored)
 
     @classmethod
-    def edited(cls, worktree: Path) -> bool:
-        """Say whether a launch that never ran left edits in its checkout.
-
-        A launch killed at its deadline leaves a directory git never
-        populated, with or without a ``.git`` link; nobody's work is in it,
-        so a missing or unreadable index reads clean. Only a failed launch
-        asks this; a worker that ran is asked :meth:`unsaved`.
-        """
-        pointer = worktree / ".git"
-        gitdir = cls._gitdir(pointer)
+    def _launch_state(cls, worktree: Path) -> tuple[bool, tuple[str, ...]]:
+        """Read a failed launch's checkout: a missing or unindexed one is debris."""
+        gitdir = cls._gitdir(worktree / ".git")
         if gitdir is None or not (gitdir / "index").exists():
-            return False
-        return bool(
-            RootedGit(worktree)
-            .output("status", "--porcelain", "--untracked-files=normal")
-            .strip()
-        )
+            return False, ()
+        lines = cls._status(RootedGit(worktree))
+        ignored = tuple(line[3:] for line in lines if line.startswith("!! "))
+        return len(lines) > len(ignored), ignored
 
     @classmethod
     def checkout_state(
@@ -82,6 +91,12 @@ class BranchStatus:
         if gitdir is None:
             return False, ()
         cls._verify_owner(project, worktree)
+        if (gitdir / "modules").is_dir() and any((gitdir / "modules").iterdir()):
+            raise ValueError(
+                f"the worktree {worktree} has initialized submodules, whose "
+                "commits and edits git cannot report here and plain removal "
+                "refuses; retire it with --force to discard them"
+            )
         if not (gitdir / "index").exists():
             return cls._without_index(worktree)
         git = RootedGit(worktree)
@@ -201,33 +216,67 @@ class BranchStatus:
             ValueError: If the repository has no default branch to compare.
         """
         refs = cls._default_refs(project)
-        root, tips = cls._tips(project, worktree, branch)
+        tips = cls.history(project, worktree, branch).commits
         base = refs[0].removeprefix("refs/heads/").removeprefix("refs/remotes/")
-        if not tips:
-            return 0, base
-        counted = RootedGit(root).output("rev-list", "--count", *tips, "--not", *refs)
-        return int(counted), base
+        return cls._unmerged(project, tips, refs), base
 
     @classmethod
-    def _tips(
-        cls, project: Path, worktree: Path, branch: str
-    ) -> tuple[Path, list[str]]:
-        """Pick where to ask and which commits could hold the worker's work."""
-        tips = [f"refs/heads/{branch}"] if cls.has_branch(project, branch) else []
-        if not (worktree / ".git").exists() or not cls._gitdir(worktree / ".git"):
-            return project, tips
-        # A commit made on a detached HEAD and left behind by checking a
-        # branch out again is reachable from the HEAD reflog alone, which
-        # goes with the worktree's administrative entry.
-        return worktree, [*tips, "HEAD", *cls._reflog(worktree)]
+    def history(cls, project: Path, worktree: Path, branch: str) -> Tips:
+        """List every commit that could hold the worker's work.
+
+        The branch's tip and what the worktree's own ``HEAD`` and its whole
+        reflog name: a commit made on a detached ``HEAD`` and left behind by
+        checking a branch out again is reachable from the reflog alone. Git
+        keeps both in the project's administrative entry, so they are read
+        from there, whether or not the checkout directory is still in place.
+
+        Raises:
+            ValueError: If git cannot read the entry that exists.
+        """
+        git = RootedGit(project)
+        tip = git.reply("rev-parse", "--verify", "--quiet", f"refs/heads/{branch}")
+        admin = cls.admin_entry(project, worktree)
+        if admin is None:
+            return Tips(tip.strip(), tuple(filter(None, [tip.strip()])))
+        where = f"--git-dir={admin}"
+        head = git.reply(where, "rev-parse", "--verify", "--quiet", "HEAD")
+        logged = git.output(where, "reflog", "show", "--format=%H", "HEAD")
+        found = dict.fromkeys(
+            filter(None, [tip.strip(), head.strip(), *logged.split()])
+        )
+        return Tips(tip.strip(), tuple(found))
+
+    @classmethod
+    def admin_entry(
+        cls, project: Path, worktree: Path
+    ) -> Path | None:  # PY-TS-14: None when git holds no entry for this checkout.
+        """Find the project's own administrative entry for this worktree.
+
+        Only the entry whose ``gitdir`` names this checkout counts, never
+        another worktree's.
+        """
+        common = Path(
+            RootedGit(project).output("rev-parse", "--git-common-dir").strip()
+        )
+        entries = (project / common / "worktrees").resolve()
+        if not entries.is_dir():
+            return None
+        wanted = {worktree / ".git", worktree.resolve() / ".git"}
+        for entry in entries.iterdir():
+            link = entry / "gitdir"
+            if link.is_file() and (entry / link.read_text().strip()) in wanted:
+                return entry
+        return None
 
     @staticmethod
-    def _reflog(worktree: Path) -> list[str]:
-        """List the commits this worktree's ``HEAD`` has pointed at, newest first."""
-        shown = RootedGit(worktree).output(
-            "reflog", "show", "--format=%H", f"-n{_REFLOG_DEPTH}", "HEAD"
-        )
-        return list(dict.fromkeys(shown.split()))
+    def _unmerged(project: Path, tips: tuple[str, ...], refs: tuple[str, ...]) -> int:
+        """Count the distinct commits of *tips* the default branch lacks."""
+        git = RootedGit(project)
+        lacking: set[str] = set()
+        for start in range(0, len(tips), _BATCH):
+            batch = tips[start : start + _BATCH]
+            lacking.update(git.output("rev-list", *batch, "--not", *refs).split())
+        return len(lacking)
 
     @staticmethod
     def _default_refs(project: Path) -> tuple[str, ...]:
@@ -247,7 +296,11 @@ class BranchStatus:
             and git.says("rev-parse", "--verify", "--quiet", f"{name}^{{commit}}")
         )
         if not refs:
-            raise ValueError("the repository has no default branch to compare with")
+            raise ValueError(
+                "the repository has no default branch to compare with (its HEAD is "
+                "detached and origin has no HEAD); check out a branch, or retire "
+                "with --force"
+            )
         return refs
 
     @staticmethod

@@ -27,9 +27,19 @@ class DiscardMode(Enum):
     #: ``retire --force``: the person chose to discard unsaved work too.
     FORCE = auto()
 
-    def ran(self, report: Mapping[str, object]) -> bool:
+    @property
+    def skipped_marker(self) -> str:
+        """Name the report marker that records a refusal.
+
+        A person's refusal is not debt an ordinary stop may collect: it has
+        its own marker, which no automatic retry reads.
+        """
+        return "discard_skipped" if self is DiscardMode.AUTOMATIC else "retire_skipped"
+
+    @staticmethod
+    def ran(mode: DiscardMode, report: Mapping[str, object]) -> bool:
         """Say whether the worker ran, given its last report.
 
         Only an automatic discard treats a failed launch as debris.
         """
-        return self is not DiscardMode.AUTOMATIC or "launch_error" not in report
+        return mode is not DiscardMode.AUTOMATIC or "launch_error" not in report

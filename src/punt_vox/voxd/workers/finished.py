@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
@@ -18,6 +19,10 @@ if TYPE_CHECKING:
     from punt_vox.voxd.workers.model import WorkerRecord
     from punt_vox.voxd.workers.retirement import WorkerRetirement
     from punt_vox.voxd.workers.unsaved_work import UnsavedWork
+
+__all__ = ["FinishedWorkers"]
+
+logger = logging.getLogger(__name__)
 
 
 @final
@@ -69,14 +74,16 @@ class FinishedWorkers:
         """
         record = self._settle_owed_stop(worker_id)
         WorkerDiscard.ensure_finished(record)
-        self._inventory.update(worker_id, WorkerDiscard.request)
+        self._inventory.update(worker_id, lambda r: WorkerDiscard.request(r, mode))
         return self._retirement.schedule(worker_id, mode=mode)
 
-    def conclude(self, worker_id: str) -> WorkerRecord:
+    def conclude(self, worker_id: str, *, force: bool = False) -> WorkerRecord:
         """Clear the record of a worker whose discard landed, else say why not.
 
         A harness cleanup that failed keeps the record too: the retry that
-        would clear it needs the record. A parked job that runs after the
+        would clear it needs the record. A harness missing from the catalog
+        can never clean up, so ``--force`` clears the record anyway and logs
+        the trust entry it leaves behind. A parked job that runs after the
         record is gone finds no worker and does nothing.
         """
         record = self._inventory.get(worker_id)
@@ -84,13 +91,34 @@ class FinishedWorkers:
             raise ValueError(
                 f"Worker {worker_id} kept: {WorkerDiscard.refusal(record)}"
             )
-        if WorkerCleanup.pending(record):
-            raise ValueError(
-                f"Worker {worker_id} kept: harness cleanup did not finish "
-                f"({record.last_report.get('cleanup_error', 'pending')}); "
-                "retire it again to retry"
-            )
+        if WorkerCleanup.pending(record) and not self._forgiven(record, force=force):
+            raise ValueError(self._cleanup_refusal(record))
         return self._inventory.forget(worker_id)
+
+    @staticmethod
+    def _forgiven(record: WorkerRecord, *, force: bool) -> bool:
+        """Check whether ``--force`` clears a harness that can never clean up."""
+        if not force or record.last_report.get("cleanup_error") != "KeyError":
+            return False
+        logger.warning(
+            "Worker %s cleared though harness %s is unknown: its trust entry "
+            "for %s stays",
+            record.id,
+            record.harness,
+            record.worktree,
+        )
+        return True
+
+    @staticmethod
+    def _cleanup_refusal(record: WorkerRecord) -> str:
+        """Say why a failed harness cleanup keeps the record, and what ran."""
+        failure = record.last_report.get("cleanup_error", "pending")
+        hint = ", or retire it with --force" if failure == "KeyError" else ""
+        return (
+            f"Worker {record.id} kept: harness cleanup did not finish "
+            f"({failure}){WorkerDiscard.steps_done(record)}; "
+            f"retire it again to retry{hint}"
+        )
 
     def retire(self, worker_id: str, *, force: bool = False) -> WorkerRecord:
         """Remove a finished worker's worktree and branch and clear its record."""
@@ -99,7 +127,7 @@ class FinishedWorkers:
         )
         if job is not None:
             job.result()
-        return self.conclude(worker_id)
+        return self.conclude(worker_id, force=force)
 
     def _settle_owed_stop(self, worker_id: str) -> WorkerRecord:
         """Settle the pane stop a terminal worker owes; leave a live one alone."""

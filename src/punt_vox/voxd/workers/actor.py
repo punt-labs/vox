@@ -16,6 +16,7 @@ from punt_vox.voxd.workers.retire_desk import RetireDesk
 from punt_vox.voxd.workers.steering import WorkerSteering
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable
     from concurrent.futures import Future
 
     from punt_vox.voxd.hook_context_store import HookContextStore
@@ -137,11 +138,23 @@ class WorkerActor:
             await self._await_job(job)
             async with self._lock:
                 record = await asyncio.to_thread(
-                    self._registry.finishing.conclude, worker_id
+                    self._registry.finishing.conclude, worker_id, force=force
                 )
             return WorkerRecordCodec.retired(record)
 
-        return await self._desk.run(worker_id, retire_in_turn)
+        return await self._named(worker_id, self._desk.run(worker_id, retire_in_turn))
+
+    @staticmethod
+    async def _named(worker_id: str, retire: Awaitable[RetireReport]) -> RetireReport:
+        """Say a missing worker may be one an earlier retire already cleared."""
+        try:
+            return await retire
+        except ValueError as exc:
+            if str(exc).startswith("no such worker"):
+                raise ValueError(
+                    f"no such worker {worker_id} (already retired, or never started)"
+                ) from exc
+            raise
 
     @staticmethod
     async def _await_job(

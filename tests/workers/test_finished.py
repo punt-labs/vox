@@ -122,7 +122,7 @@ def test_retire_keeps_the_record_when_the_worktree_has_changes(
 
     [survivor] = registry.list()
     assert survivor.id == worker.id
-    assert survivor.last_report["discard_skipped"] == held
+    assert survivor.last_report["retire_skipped"] == held
     registry.shutdown()
 
 

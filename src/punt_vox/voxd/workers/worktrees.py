@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, ClassVar, Final, final
 from uuid import UUID
 
 from punt_vox.types_worker_deadlines import WorkerDeadlines
-from punt_vox.voxd.workers.branch_status import BranchStatus
+from punt_vox.voxd.workers.branch_status import BranchStatus, Tips
 from punt_vox.voxd.workers.consent import DiscardMode
 from punt_vox.voxd.workers.git_failure import (
     DiscardError,
@@ -141,11 +141,11 @@ class WorkerWorktrees:
                 Path(record.worktree),
                 record.id,
                 force=mode is DiscardMode.FORCE,
-                launched=mode.ran(record.last_report),
+                launched=DiscardMode.ran(mode, record.last_report),
             )
         except WorktreeInUseError as exc:
             logger.warning("Worker %s worktree kept: %s", record.id, exc)
-            note = {"discard_skipped": str(exc)}
+            note = {mode.skipped_marker: str(exc)}
         except (ValueError, DiscardError) as exc:
             # ValueError: a guard refused before any step ran.
             detail = exc if isinstance(exc, DiscardError) else GitFailure(exc)
@@ -176,7 +176,8 @@ class WorkerWorktrees:
         repository is never pruned, since that would drop another checkout
         whose directory is away for a moment. Every step runs even when an
         earlier one failed, and the failures are raised together as
-        :class:`DiscardError`.
+        :class:`DiscardError`. An unforced discard whose directory is still
+        there after a failed removal stops: git's entry and the branch stay.
 
         A launch that failed (*launched* false) ran no worker, so only edits
         made since keep the checkout; its half-made directory is debris.
@@ -187,12 +188,15 @@ class WorkerWorktrees:
         branch = self._own_branch(worktree, worker_id)
         if force and not (project / ".git").exists():
             return self._discard_without_repository(project, worktree)
-        if not force:
-            self._refuse_unsaved(project, worktree, branch, launched=launched)
+        seen = (
+            None
+            if force
+            else self._refuse_unsaved(project, worktree, branch, launched=launched)
+        )
         # Without force, git itself refuses to remove a tree that changed
         # since the check, and nothing is deleted behind its back.
         return self._discard_steps(
-            project, worktree, branch, force=force or not launched
+            project, worktree, branch, force=force or not launched, seen=seen
         )
 
     @staticmethod
@@ -204,21 +208,32 @@ class WorkerWorktrees:
         return f"vox-worker/{owner}"
 
     def _discard_steps(
-        self, project: Path, worktree: Path, branch: str, *, force: bool
+        self,
+        project: Path,
+        worktree: Path,
+        branch: str,
+        *,
+        force: bool,
+        seen: Tips | None,  # PY-TS-14: None when nothing was checked, a forced run.
     ) -> list[str]:
-        """Run every step, then report what ran or raise what failed."""
+        """Run the steps, then report what ran or raise what failed.
+
+        Without force the steps stop at the first failure that leaves the
+        directory in place: git's entry and the branch that name it stay, so
+        nothing is orphaned.
+        """
+        self._refuse_changed(project, worktree, branch, seen, force=force)
         existed = worktree.exists()
-        failures = DiscardError()
-        failures.attempt(
-            "remove", lambda: self._unregister(project, worktree, force=force)
-        )
-        failures.attempt("rmtree", lambda: self._remove_tree(worktree, force=force))
+        failures = self._remove_checkout(project, worktree, force=force)
+        if failures and not force:
+            raise failures
         failures.attempt("admin", lambda: self._remove_admin_entry(project, worktree))
         done = [] if failures else [self._tree_said(worktree, existed=existed)]
+        tip = seen.branch if seen is not None else ""
         failures.attempt(
             "branch",
             lambda: done.append(
-                self._delete_branch(project, worktree, branch, force=force)
+                self._delete_branch(project, worktree, branch, tip=tip, force=force)
             ),
         )
         failures.attempt("rmdir", lambda: self._remove_empty_parent(worktree))
@@ -226,6 +241,43 @@ class WorkerWorktrees:
             failures.args = tuple(done)
             raise failures
         return done
+
+    def _remove_checkout(
+        self, project: Path, worktree: Path, *, force: bool
+    ) -> DiscardError:
+        """Unregister the worktree and delete its directory, collecting failures.
+
+        Unforced, a failed unregistering stops here: the directory is never
+        deleted behind git's refusal.
+        """
+        failures = DiscardError()
+        failures.attempt(
+            "remove", lambda: self._unregister(project, worktree, force=force)
+        )
+        if not (failures and not force):
+            failures.attempt("rmtree", lambda: self._remove_tree(worktree, force=force))
+        return failures
+
+    @staticmethod
+    def _refuse_changed(
+        project: Path,
+        worktree: Path,
+        branch: str,
+        seen: Tips | None,  # PY-TS-14: None only when nothing was checked.
+        *,
+        force: bool,
+    ) -> None:
+        """Refuse a locked checkout, or one whose history moved since the check."""
+        admin = None if force else BranchStatus.admin_entry(project, worktree)
+        if admin is not None and (admin / "locked").exists():
+            raise WorktreeInUseError(
+                f"the worktree {worktree} is locked; unlock it, or retire it "
+                "with --force"
+            )
+        if seen is not None and BranchStatus.history(project, worktree, branch) != seen:
+            raise WorktreeInUseError(
+                f"the history of {branch} changed since the check; kept"
+            )
 
     @staticmethod
     def _tree_said(worktree: Path, *, existed: bool) -> str:
@@ -239,25 +291,20 @@ class WorkerWorktrees:
     @staticmethod
     def _refuse_unsaved(
         project: Path, worktree: Path, branch: str, *, launched: bool
-    ) -> None:
+    ) -> Tips:
         """Raise when work nobody saved sits in the checkout or on the branch.
 
         Work someone left is theirs now; a stop stays non-destructive and the
-        discard waits for ``--force``.
+        discard waits for ``--force``. Returns the history the check saw, so
+        the removal can tell whether it changed since.
         """
-        if launched:
-            unsaved = BranchStatus.unsaved(project, worktree, branch)
-            found = unsaved.found() if unsaved.present else ""
-        else:
-            found = (
-                "uncommitted changes in its worktree"
-                if BranchStatus.edited(worktree)
-                else ""
-            )
-        if found:
+        seen = BranchStatus.history(project, worktree, branch)
+        unsaved = BranchStatus.unsaved(project, worktree, branch, launched=launched)
+        if unsaved.present:
             raise WorktreeInUseError(
-                f"it holds {found}; retire it with --force to discard them"
+                f"it holds {unsaved.found()}; retire it with --force to discard them"
             )
+        return seen
 
     def _discard_without_repository(self, project: Path, worktree: Path) -> list[str]:
         """Clear a forced retire whose project repository no longer exists.
@@ -334,18 +381,27 @@ class WorkerWorktrees:
         return admin if admin.is_dir() else None
 
     def _delete_branch(
-        self, project: Path, worktree: Path, branch: str, *, force: bool
+        self, project: Path, worktree: Path, branch: str, *, tip: str, force: bool
     ) -> str:
-        """Delete the branch unless a commit reached it since the first check."""
+        """Delete the branch unless a commit reached it since the first check.
+
+        Unforced, the branch goes only if it is still at the commit the check
+        saw: git deletes it compare-and-swap, so a commit that lands between
+        the merged check and the delete is never lost.
+        """
         if not BranchStatus.has_branch(project, branch):
             return f"branch already absent: {branch}"
-        if not force:
-            ahead, base = BranchStatus.commits_ahead(project, worktree, branch)
-            if ahead:
-                raise WorktreeInUseError(
-                    f"branch {branch} has {ahead} commit(s) not in {base}; kept"
-                )
-        self._git(project, "branch", "-D", branch)
+        if force and not tip:
+            self._git(project, "branch", "-D", branch)
+            return f"branch deleted: {branch}"
+        ahead, base = BranchStatus.commits_ahead(project, worktree, branch)
+        if ahead:
+            raise WorktreeInUseError(
+                f"branch {branch} has {ahead} commit(s) not in {base}; kept"
+            )
+        if not tip:
+            raise WorktreeInUseError(f"branch {branch} appeared after the check; kept")
+        self._git(project, "update-ref", "-d", f"refs/heads/{branch}", tip)
         return f"branch deleted: {branch}"
 
     @staticmethod
