@@ -465,10 +465,11 @@ def test_doctor_reports_effective_state_and_refresh_remediation(
     monkeypatch.setattr(GuideStamp, "for_packaged_asset", lambda: GuideStamp(packaged))
 
     rows = GuideCheck().run()
-    assert len(rows) == 2
+    assert len(rows) == 3
     assert "enabled_local" in rows[0].message
     assert ".punt-labs/local/vox/enabled" in rows[0].message
     assert "vox enable --refresh" in rows[1].message
+    assert "import line: present in CLAUDE.local.md" in rows[2].message
 
 
 # ---------------------------------------------------------------------------

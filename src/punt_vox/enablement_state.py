@@ -97,6 +97,32 @@ class EnablementState:
             deciding_file=None,
         )
 
+    @classmethod
+    def audited_scopes(cls, repo_root: Path) -> tuple[EnablementScope, ...]:
+        """Return the scopes whose own marker is on, as Punt Kit audits them.
+
+        Unlike :meth:`resolve`, which picks one winner, both scopes can be
+        on: the shared scope when its ``enabled`` marker is and the repository
+        is not opted out, the personal scope when its own ``enabled`` marker is
+        and no ``disabled`` marker turns it off. A symlinked marker is absent,
+        as it is for :meth:`resolve`.
+        """
+        shared_dir = repo_root / _SHARED_DIR
+        if cls._is_regular_file(shared_dir / "opt-out"):
+            return ()
+        is_on: dict[EnablementScope, bool] = {
+            "project": cls._is_regular_file(shared_dir / "enabled"),
+            "local": cls._personal_on(repo_root / _LOCAL_DIR),
+        }
+        return tuple(scope for scope, on in is_on.items() if on)
+
+    @classmethod
+    def _personal_on(cls, local_dir: Path) -> bool:
+        """Return whether the personal scope's own markers turn it on."""
+        return cls._is_regular_file(local_dir / "enabled") and not (
+            cls._is_regular_file(local_dir / "disabled")
+        )
+
     @staticmethod
     def _is_regular_file(path: Path) -> bool:
         """Return whether *path* is an existing regular file; a symlink is absent."""

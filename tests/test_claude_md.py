@@ -72,13 +72,13 @@ def test_no_trailing_whitespace_and_separated_from_last_line(tmp_path: Path) -> 
     assert host.read_text(encoding="utf-8") == f"last line no newline\n{_REPO}\n"
 
 
-def test_is_registered_reflects_presence(tmp_path: Path) -> None:
+def test_occurrences_reflect_presence(tmp_path: Path) -> None:
     writer = _writer(tmp_path)
-    assert writer.is_registered() is False
+    assert (writer.occurrences() > 0) is False
     writer.register()
-    assert writer.is_registered() is True
+    assert (writer.occurrences() > 0) is True
     writer.prune()
-    assert writer.is_registered() is False
+    assert (writer.occurrences() > 0) is False
 
 
 # ---------------------------------------------------------------------------
@@ -134,7 +134,7 @@ def test_fenced_line_is_not_matched_or_pruned(tmp_path: Path) -> None:
     host.write_text(fenced, encoding="utf-8")
     writer = _writer(tmp_path)
     # The only occurrence is fenced, so it is invisible to the writer.
-    assert writer.is_registered() is False
+    assert (writer.occurrences() > 0) is False
     assert writer.prune() is False
     assert host.read_text(encoding="utf-8") == fenced
     # register appends a real top-level line, leaving the inert fenced copy.
@@ -149,7 +149,7 @@ def test_indented_line_is_not_matched_or_pruned(tmp_path: Path) -> None:
     indented = f"# doc\n\n    {_REPO}\n"
     host.write_text(indented, encoding="utf-8")
     writer = _writer(tmp_path)
-    assert writer.is_registered() is False
+    assert (writer.occurrences() > 0) is False
     assert writer.prune() is False
     assert writer.register() is True
     assert host.read_text(encoding="utf-8") == f"{indented}{_REPO}\n"
@@ -162,7 +162,7 @@ def test_import_after_a_dangling_opener_is_inert(tmp_path: Path) -> None:
     text = f"# rules\n\n```text\ndangling\n{_REPO}\n"
     host.write_text(text, encoding="utf-8")
     writer = _writer(tmp_path)
-    assert writer.is_registered() is False
+    assert (writer.occurrences() > 0) is False
     assert writer.prune() is False
     assert host.read_text(encoding="utf-8") == text
 
@@ -233,7 +233,7 @@ def test_crlf_host_is_matched_and_pruned(tmp_path: Path) -> None:
     host = tmp_path / "CLAUDE.md"
     host.write_bytes(f"# rules\r\n{_REPO}\r\n".encode())
     writer = _writer(tmp_path)
-    assert writer.is_registered() is True
+    assert (writer.occurrences() > 0) is True
     assert writer.register() is False
     assert writer.prune() is True
     assert host.read_bytes() == b"# rules\r\n"
@@ -458,6 +458,13 @@ def test_construction_accepts_a_lone_at_line(tmp_path: Path, good_line: str) -> 
 def test_canonical_repo_line_is_accepted(tmp_path: Path) -> None:
     writer = ClaudeMdImport(tmp_path / "CLAUDE.md", _REPO)
     assert writer.import_line == _REPO
+
+
+def test_occurrences_counts_top_level_copies_only(tmp_path: Path) -> None:
+    host = tmp_path / "CLAUDE.md"
+    line = "@.punt-labs/vox/CLAUDE.md"
+    host.write_text(f"{line}\n```\n{line}\n```\n{line}\n", encoding="utf-8")
+    assert ClaudeMdImport(host, line).occurrences() == 2
 
 
 # ---------------------------------------------------------------------------

@@ -75,7 +75,7 @@ def test_enable_reaches_enabled(tmp_path: Path) -> None:
     assert _marker_present(tmp_path)
     assert _import_count(tmp_path) == 1
     host_rules = (tmp_path / "CLAUDE.md").read_text(encoding="utf-8").splitlines()
-    assert enablement.import_line in host_rules
+    assert enablement.import_writer.import_line in host_rules
 
 
 _LOCAL_IGNORE = ".punt-labs/**/*.local.*"

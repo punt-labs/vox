@@ -19,6 +19,7 @@ from starlette.websockets import WebSocket
 from test_workers import FakeWorkerProvider, _registry
 from websockets.asyncio.server import serve
 
+from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.hook_context_store import HookContextStore
 from punt_vox.voxd.pcm_loss import DeviceLoss
 from punt_vox.voxd.voice_agent import Conversation
@@ -35,6 +36,7 @@ from punt_vox.voxd.voice_call.return_brief import ReturnBrief
 from punt_vox.voxd.voice_call.seed import CallSeed
 from punt_vox.voxd.voice_call.speaker import AgentSpeaker
 from punt_vox.voxd.workers.claude import ClaudeProfile
+from punt_vox.voxd.workers.cleanup_handlers import CleanupHandlers
 from punt_vox.voxd.workers.records import WorkerRecords
 from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
 from punt_vox.voxd.workers.wiring import WorkerSubsystem
@@ -121,6 +123,7 @@ def _handlers(
     projects: ProjectAllowlist | None = None,  # None: ``workers`` is the allowlist.
     connector: AgentConnector | None = None,  # None: ElevenLabs from the env key.
     opener: Opener = _LOOPBACK,
+    line: CallLine | None = None,  # None: a line nothing else listens to.
 ) -> CallHandlers:
     """Build handlers over a launcher wired to the test's fakes."""
     services = CallServices(
@@ -137,7 +140,7 @@ def _handlers(
         trace_dir=trace_dir,
         opener=opener,
     )
-    return CallHandlers(launcher)
+    return CallHandlers(launcher, line if line is not None else CallLine())
 
 
 async def _rpc(handlers: CallHandlers, msg: dict[str, object]) -> dict[str, object]:
@@ -637,7 +640,7 @@ async def test_return_call_opens_with_recovered_worker_result(
         patch.object(TmuxWorkerProvider, "status", return_value=True) as status,
         patch.object(ClaudeProfile, "cleanup", side_effect=hold_cleanup),
     ):
-        actor = WorkerSubsystem.recover(HookContextStore(), policy)
+        actor = WorkerSubsystem.recover(HookContextStore(), policy, CleanupHandlers())
         status.return_value = not exits_before_call
         try:
             async with serve(peer, "127.0.0.1", 0) as server:

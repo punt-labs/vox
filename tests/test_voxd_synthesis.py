@@ -24,6 +24,7 @@ from punt_vox.providers.openai import OpenAIProvider
 from punt_vox.types import SynthesisRequest
 from punt_vox.types_synthesis import SynthesisSpec
 from punt_vox.voxd.api_key_env import ApiKeyEnv
+from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.speech_preparation import SpeechPreparation
 from punt_vox.voxd.synthesis import SynthesisPipeline
@@ -262,6 +263,7 @@ class TestTryDirectPlay:
                 pipeline.try_direct_play(
                     "hello",
                     _default_spec(),
+                    admission=CallLine().admit(),
                     record_result=_record_result(results),
                 )
             )
@@ -322,6 +324,7 @@ class TestTryDirectPlay:
                 pipeline.try_direct_play(
                     "hello",
                     _default_spec(),
+                    admission=CallLine().admit(),
                     record_result=_record_result(results),
                 )
             )
@@ -354,7 +357,10 @@ class TestTryDirectPlay:
         ):
             asyncio.run(
                 pipeline.try_direct_play(
-                    "hello", spec, record_result=_record_result(results)
+                    "hello",
+                    spec,
+                    admission=CallLine().admit(),
+                    record_result=_record_result(results),
                 )
             )
 
@@ -384,6 +390,7 @@ class TestTryDirectPlay:
                     pipeline.try_direct_play(
                         "hello",
                         _default_spec(),
+                        admission=CallLine().admit(),
                         record_result=_record_result(results),
                     )
                 )
@@ -411,6 +418,7 @@ class TestTryDirectPlay:
                     pipeline.try_direct_play(
                         "hello",
                         _default_spec(provider="elevenlabs", api_key="secret"),
+                        admission=CallLine().admit(),
                         record_result=_record_result(results),
                     )
                 )
@@ -519,11 +527,13 @@ class TestDirectPlaySerialization:
                     pipeline.try_direct_play(
                         "one",
                         _default_spec(),
+                        admission=CallLine().admit(),
                         record_result=_record_result(results),
                     ),
                     pipeline.try_direct_play(
                         "two",
                         _default_spec(),
+                        admission=CallLine().admit(),
                         record_result=_record_result(results),
                     ),
                 )

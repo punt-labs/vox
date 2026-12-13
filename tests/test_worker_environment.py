@@ -13,8 +13,8 @@ from uuid import uuid4
 import pytest
 
 from punt_vox.voxd.workers.bootstrap import WorkerBootstrap
+from punt_vox.voxd.workers.broker_reaper import BrokerReaper
 from punt_vox.voxd.workers.environment import WorkerEnvironment
-from punt_vox.voxd.workers.reaper import WorkerReaper
 
 
 def test_environment_socket_is_private_single_use_and_removed() -> None:
@@ -50,7 +50,7 @@ def test_startup_reaps_only_its_private_broker() -> None:
                 raise ProcessLookupError
 
         with patch("os.kill", side_effect=signal_owner):
-            WorkerReaper.reap_brokers(namespace)
+            BrokerReaper.run(namespace)
         assert not abandoned.address.parent.exists()
         assert shared.address.is_socket()
         assert invalid_owner.address.is_socket()
@@ -74,7 +74,7 @@ def test_broker_reaper_does_not_delete_a_regular_file_in_place_of_socket() -> No
         address.write_text("not a socket")
 
         with patch("os.kill", side_effect=ProcessLookupError):
-            WorkerReaper.reap_brokers(namespace)
+            BrokerReaper.run(namespace)
 
         assert address.read_text() == "not a socket"
     finally:

@@ -14,6 +14,7 @@ import pytest
 from conftest import _get_valid_mp3_bytes  # pyright: ignore[reportPrivateUsage]
 
 from punt_vox.voxd import _PLAYBACK_TIMEOUT_DEFAULT_S
+from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.playback import PlaybackItem, PlaybackQueue
 from punt_vox.voxd.playback_result import PlaybackResult
 
@@ -32,7 +33,7 @@ class TestConsumerResilience:
         bad = tmp_path / "bad.mp3"
         good = tmp_path / "good.mp3"
 
-        async def fake_play(self: PlaybackQueue, path: Path) -> None:
+        async def fake_play(self: PlaybackQueue, path: Path, **_kw: object) -> None:
             if path.name == "bad.mp3":
                 raise RuntimeError("boom")
             # A clean, real-duration success for the following item.
@@ -48,12 +49,20 @@ class TestConsumerResilience:
             fut_good: asyncio.Future[PlaybackResult] = loop.create_future()
             await pq.enqueue(
                 PlaybackItem(
-                    path=bad, request_id="1", notify=asyncio.Event(), outcome=fut_bad
+                    path=bad,
+                    request_id="1",
+                    notify=asyncio.Event(),
+                    admission=CallLine().admit(),
+                    outcome=fut_bad,
                 )
             )
             await pq.enqueue(
                 PlaybackItem(
-                    path=good, request_id="2", notify=asyncio.Event(), outcome=fut_good
+                    path=good,
+                    request_id="2",
+                    notify=asyncio.Event(),
+                    admission=CallLine().admit(),
+                    outcome=fut_good,
                 )
             )
             try:
@@ -119,6 +128,7 @@ class TestConsumerResilience:
                     path=active,
                     request_id="1",
                     notify=asyncio.Event(),
+                    admission=CallLine().admit(),
                     outcome=outcome,
                     discard=active.unlink,
                 )
@@ -130,6 +140,7 @@ class TestConsumerResilience:
                     path=pending,
                     request_id="2",
                     notify=pending_done,
+                    admission=CallLine().admit(),
                     discard=pending.unlink,
                 )
             )

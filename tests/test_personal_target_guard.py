@@ -792,3 +792,35 @@ def test_a_link_resolving_to_another_spelling_of_the_repo_is_accepted_here_too(
     monkeypatch.setattr(Path, "resolve", resolve)
 
     PersonalTargetGuard(repo).verify(host)
+
+
+@pytest.mark.subprocess
+def test_refuse_unfixable_accepts_an_untracked_path_it_would_cover(
+    tmp_path: Path,
+) -> None:
+    _git(tmp_path, "init", "--quiet")
+    target = tmp_path / "CLAUDE.local.md"
+    PersonalTargetGuard(tmp_path).refuse_unfixable(target)
+    assert (
+        not (tmp_path / ".git" / "info" / "exclude")
+        .read_text(encoding="utf-8")
+        .count("CLAUDE.local.md")
+    )
+
+
+@pytest.mark.subprocess
+def test_refuse_unfixable_refuses_a_gitignore_negation(tmp_path: Path) -> None:
+    _git(tmp_path, "init", "--quiet")
+    (tmp_path / ".gitignore").write_text("!CLAUDE.local.md\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="outranks info/exclude"):
+        PersonalTargetGuard(tmp_path).refuse_unfixable(tmp_path / "CLAUDE.local.md")
+
+
+@pytest.mark.subprocess
+def test_refuse_unfixable_refuses_a_tracked_path(tmp_path: Path) -> None:
+    _git(tmp_path, "init", "--quiet")
+    tracked = tmp_path / "CLAUDE.local.md"
+    tracked.write_text("x\n", encoding="utf-8")
+    _git(tmp_path, "add", "-f", "CLAUDE.local.md")
+    with pytest.raises(ValueError, match="is tracked in git"):
+        PersonalTargetGuard(tmp_path).refuse_unfixable(tracked)

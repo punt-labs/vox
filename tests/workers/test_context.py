@@ -13,6 +13,7 @@ from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 from punt_vox.voxd.daemon import build_app
 from punt_vox.voxd.hook_context_store import HookContextStore
 from punt_vox.voxd.workers.actor import WorkerActor
+from punt_vox.voxd.workers.cleanup_handlers import CleanupHandlers
 from punt_vox.voxd.workers.reaper import WorkerReaper
 from punt_vox.voxd.workers.records import WorkerRecords
 from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
@@ -30,7 +31,9 @@ def test_worker_records_load_once_during_recovery() -> None:
         patch.object(WorkerRecords, "load", return_value=[]) as load,
         patch.object(WorkerReaper, "run"),
     ):
-        WorkerSubsystem.recover(HookContextStore(), WorkerSubsystem.policy())
+        WorkerSubsystem.recover(
+            HookContextStore(), WorkerSubsystem.policy(), CleanupHandlers()
+        )
         load.assert_called_once_with(strict=False)
 
 

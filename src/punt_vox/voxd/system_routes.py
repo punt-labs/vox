@@ -15,6 +15,7 @@ from punt_vox.voxd.mic_probe import MicProbeHandler
 from punt_vox.voxd.system_handlers import ChimeHandler, HealthHandler, VoicesHandler
 
 if TYPE_CHECKING:
+    from punt_vox.voxd.call_line import CallLine
     from punt_vox.voxd.health import DaemonHealth
     from punt_vox.voxd.output_health import OutputHealth
     from punt_vox.voxd.playback import PlaybackQueue
@@ -33,6 +34,7 @@ class SystemRoutes:
     def build(
         *,
         playback: PlaybackQueue,
+        call_line: CallLine,
         health: DaemonHealth,
         output_health: OutputHealth | None = None,  # absent in a bare build
     ) -> dict[str, MessageHandler]:
@@ -42,6 +44,7 @@ class SystemRoutes:
                 chimes=ChimeResolver(),
                 chime_dedup=ChimeDedup(),
                 playback=playback,
+                call_line=call_line,
             ),
             "voices": VoicesHandler(),
             "health": HealthHandler(health=health, output_health=output_health),
