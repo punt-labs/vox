@@ -842,6 +842,7 @@ domain = [
     "punt_vox.voxd.programs.retry_machine",
     "punt_vox.voxd.programs.rotate_policy",
     "punt_vox.voxd.programs.select_signal",
+    "punt_vox.voxd.programs.source_projection",
     "punt_vox.voxd.programs.selection",
     "punt_vox.voxd.programs.sleeper",
     "punt_vox.voxd.programs.state",

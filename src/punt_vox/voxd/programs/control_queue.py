@@ -5,11 +5,10 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.voxd.programs.step_admission import StepAdmission
-
 if TYPE_CHECKING:
     from punt_vox.voxd.programs.control_signal import ControlSignal
     from punt_vox.voxd.programs.playback_source import PlaybackSource
+    from punt_vox.voxd.programs.step_admission import StepAdmission
 
 __all__ = ["ControlQueue"]
 
@@ -22,11 +21,11 @@ class ControlQueue:
     _admission: StepAdmission
     _queue: asyncio.Queue[ControlSignal]
 
-    def __new__(cls) -> Self:
-        """Create an empty queue with no pending source changes."""
+    def __new__(cls, admission: StepAdmission) -> Self:
+        """Create an empty queue that records its source changes in ``admission``."""
         self = super().__new__(cls)
         self._queue = asyncio.Queue()
-        self._admission = StepAdmission()
+        self._admission = admission
         return self
 
     @staticmethod
