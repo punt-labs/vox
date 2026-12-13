@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, ClassVar, Literal, Protocol, Self, final
 
 from websockets.exceptions import WebSocketException
 
+from punt_vox import usage
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.server_input_error import CallerInputError
 from punt_vox.session_spec import SessionSpec
@@ -222,7 +223,7 @@ class RecTool:
         except ValueError as exc:
             return _error(str(exc))
         segments = args.segments
-        with CallerInputError.raised_for("rec"):
+        with CallerInputError.raised_for(usage.McpTool.rec.value):
             if segments is None:
                 if args.text is None:
                     return _error("Provide text or segments.")
