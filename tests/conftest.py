@@ -278,6 +278,42 @@ def _repo_free_base() -> Path:
 
 
 @pytest.fixture
+def enabled_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Run from a git repository where vox is enabled for the project.
+
+    The enablement lookup walks up from the cwd to the nearest ``.git``. A test
+    that runs from the real checkout, or from a ``tmp_path`` beneath it, reads
+    the developer's own ``.punt-labs/local/vox/disabled`` marker. A repository
+    of the test's own, with the project marker, makes the answer the same on
+    every machine. A test that needs vox off removes the marker and says so.
+    """
+    repo = tmp_path / "enabled-repo"
+    (repo / ".git").mkdir(parents=True)
+    marker = repo / ".punt-labs" / "vox" / "enabled"
+    marker.parent.mkdir(parents=True)
+    marker.touch()
+    monkeypatch.chdir(repo)
+    return repo
+
+
+@pytest.fixture
+def lux_home(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """Point ``HOME`` at a private directory Lux accepts as a claim home.
+
+    Lux refuses to put its session claims under a home whose ancestors are
+    writable by others, and a ``tmp_path`` beneath a developer's checkout often
+    is. The system temp root is the one place that holds on every machine, so
+    the home is minted there, never beside the checkout.
+    """
+    home = Path(tempfile.mkdtemp(prefix="vox-lux-home-", dir=Path("/tmp").resolve()))
+    monkeypatch.setenv("HOME", str(home))
+    try:
+        yield home
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+
+
+@pytest.fixture
 def no_config_dir() -> Iterator[Path]:
     """Yield a temp dir guaranteed to have no ``.punt-labs/vox`` ancestor.
 
