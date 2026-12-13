@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-import time
+import json
+import subprocess
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass
 
 import pytest
 
@@ -68,28 +72,61 @@ def test_ordinary_text_passes_the_added_shapes(text: str) -> None:
     assert _kind(text) is None
 
 
+@dataclass(frozen=True, slots=True)
+class _Case:
+    """An input that grows with ``size`` and what the screen should call it."""
+
+    name: str
+    build: Callable[[int], str]
+    expected: str | None
+
+    @classmethod
+    def repeating(cls, unit: str, expected: str | None = None) -> _Case:
+        """Return the case of ``unit`` repeated to ``size`` characters."""
+        return cls(unit, lambda size: unit * (size // len(unit)), expected)
+
+
 # Four times the input costs about four times the work in linear time and
-# sixteen times in quadratic time. Work is counted in Python bytecode
-# instructions, which no load on the host changes, so a ratio of eight lies
-# between the two by a factor of two each way.
+# sixteen times in quadratic time. Python-level work (the loops, joins and
+# generator expressions of the screen, not the regex engine) is counted in
+# bytecode instructions, which no load on the host changes, so a ratio of eight
+# lies between the two by a factor of two each way.
 _SMALL = 12_500
 _GROWTH = 4
 _LINEAR_RATIO = 4
 _QUADRATIC_RATIO = 16
 _MAX_RATIO = 8
 
+_PYTHON_LEVEL_CASES = [
+    # The run checks: a long run, one joined across separators, a base64 run.
+    _Case.repeating("p"),
+    _Case.repeating("a1", "a long random string"),
+    _Case.repeating("Ab1-", "a long random string"),
+    _Case.repeating("A1/", "a secret key"),
+    # _Jwt: many short runs joined by dots, none long enough to be a token.
+    _Case.repeating("eyJ."),
+    _Case.repeating("a.b."),
+    _Case.repeating("eyJ"),
+    # _UrlPassword: a hit whose scheme check walks left over ``size`` characters.
+    _Case("scheme", lambda size: "a" * size + "://u:p@h", "a password in a URL"),
+    _Case.repeating("a://"),
+    _Case.repeating("://u:p@", "a password in a URL"),
+    _Case.repeating("sk-"),
+    _Case.repeating("Bearer "),
+]
+
 
 def _instructions(text: str) -> int:
     return WorkMeter.measure(lambda: BriefScreen.kind(text))
 
 
-@pytest.mark.parametrize("unit", ["p", "a1", "eyJ", "sk-", "Bearer ", "a://"])
-def test_screening_work_grows_in_proportion_to_the_input_not_its_square(
-    unit: str,
+@pytest.mark.parametrize("case", _PYTHON_LEVEL_CASES, ids=lambda case: case.name)
+def test_python_level_screening_work_grows_in_proportion_to_the_input_not_its_square(
+    case: _Case,
 ) -> None:
-    BriefScreen.kind(unit)  # Warm up: the first call pays for lazy setup.
-    small = _instructions(unit * (_SMALL // len(unit)))
-    large = _instructions(unit * (_SMALL * _GROWTH // len(unit)))
+    BriefScreen.kind(case.build(_SMALL))  # Warm up: lazy setup is paid once.
+    small = _instructions(case.build(_SMALL))
+    large = _instructions(case.build(_SMALL * _GROWTH))
     assert large < small * _MAX_RATIO, (
         f"{_GROWTH}x the input took {large / small:.1f}x the instructions "
         f"(linear is about {_LINEAR_RATIO}x, quadratic {_QUADRATIC_RATIO}x)"
@@ -101,52 +138,110 @@ def test_screening_work_grows_in_proportion_to_the_input_not_its_square(
 # a clock, made hard to trip by noise: the thread's CPU time, which a busy
 # host's scheduler does not inflate, the best of many alternating runs per
 # size, a ratio ceiling above linear's 4x that only a blowup reaches, and an
-# absolute ceiling roughly 20x the slowest measured time.
+# absolute ceiling far above the slowest measured time (tens of milliseconds).
+# A catastrophic pattern would hold the interpreter in one C call, so each case
+# is timed in a child process that the test abandons after a hard bound.
 _REGEX_RUNS = 9
 _REGEX_MAX_RATIO = 12
 _REGEX_MAX_SECONDS = 1.5
-_ADVERSARIAL_UNITS = [
-    "p",
-    "a1",
-    "eyJ",
-    "sk-",
-    "sk_",
-    "hf_",
-    "gh",
-    "xox",
-    "Bearer ",
-    "Basic ",
-    "a://",
-    "://a:",
-    "-----BEGIN ",
-    "password=",
-    '"token": "',
-    "a.",
-    "eyJ.",
-    "A1/",
+_REGEX_HARD_BOUND_SECONDS = 20
+
+
+def _no_match(unit: str) -> _Case:
+    return _Case.repeating(unit, None)
+
+
+# A case whose ``expected`` is ``None`` must screen as ordinary text: text the
+# screen names is answered at once and never makes the engine backtrack. Units
+# sit one character short of their pattern's shape, so every candidate the
+# engine starts fails after reading nearly all of it.
+_REGEX_CASES = [
+    _no_match("p"),
+    _no_match("sk-" + "a" * 15 + " "),
+    _no_match("sk_" + "a" * 19 + " "),
+    _no_match("sk_live_" + "a" * 9 + " "),
+    _no_match("hf_" + "a" * 29 + " "),
+    _no_match("ghp_" + "a" * 19 + " "),
+    _no_match("github_pat_" + "a" * 19 + " "),
+    _no_match("glpat-" + "a" * 19 + " "),
+    _no_match("xoxb-" + "a" * 9 + " "),
+    _no_match("AKIA" + "A" * 15 + " "),
+    _no_match("AIza" + "a" * 29 + " "),
+    _no_match("lin_api_" + "a" * 19 + " "),
+    _no_match("Bearer " + "a" * 19 + " "),
+    _no_match("Basic " + "a" * 15 + " "),
+    _no_match("a://"),
+    _no_match("://a:"),
+    _no_match("-----BEGIN "),
+    _no_match("password=ab "),
+    _no_match("token: ab "),
+    _no_match("password"),
+    _no_match("token"),
+    _no_match("eyJ."),
+    _no_match("a."),
+    # One candidate whose body grows with the input.
+    _Case("private key body", lambda size: "-----BEGIN " + "A" * size, None),
+    _Case("private key words", lambda size: "-----BEGIN " + "A " * (size // 2), None),
+    _Case("url userinfo", lambda size: "://" + "a" * size + ":" + "b" * size, None),
+    _Case("url colons", lambda size: "://" + "a:" * (size // 2), None),
+    _Case("url scheme", lambda size: "a" * size + "://u:p@h", "a password in a URL"),
+    _Case("bearer body", lambda size: "Bearer " + "a" * size, "a bearer token"),
+    _Case("assignment gap", lambda size: "password" + " " * size + "x", None),
 ]
 
+# Run in the child: read both texts, time the screen on each, report the kind.
+_TIMING_SCRIPT = """
+import json, sys, time
+from punt_vox.voxd.voice_call.brief_screen import BriefScreen
 
-def _best_seconds(small: str, large: str) -> tuple[float, float]:
-    """Time both inputs on alternating runs; a slow moment then hits both alike."""
-    BriefScreen.kind(small)  # Warm up: the first call pays for lazy setup.
-    best = [float("inf"), float("inf")]
-    for _ in range(_REGEX_RUNS):
-        for index, text in enumerate((small, large)):
-            started = time.thread_time()
-            BriefScreen.kind(text)
-            best[index] = min(best[index], time.thread_time() - started)
-    return best[0], best[1]
+job = json.load(sys.stdin)
+small, large = job["small"], job["large"]
+kind = BriefScreen.kind(small)
+best = [float("inf"), float("inf")]
+for _ in range(job["runs"]):
+    for index, text in enumerate((small, large)):
+        started = time.thread_time()
+        BriefScreen.kind(text)
+        best[index] = min(best[index], time.thread_time() - started)
+print(json.dumps({"small": best[0], "large": best[1], "kind": kind}))
+"""
 
 
-@pytest.mark.parametrize("unit", _ADVERSARIAL_UNITS)
-def test_no_screening_pattern_backtracks_catastrophically(unit: str) -> None:
-    small, large = _best_seconds(
-        unit * (_SMALL // len(unit)), unit * (_SMALL * _GROWTH // len(unit))
-    )
-    assert large < _REGEX_MAX_SECONDS, f"{large:.2f}s for {unit!r} repeated"
+def _timed_in_child(case: _Case) -> dict[str, float | str | None]:
+    """Return the best CPU seconds and the kind for ``case``, or fail on a hang."""
+    job = {
+        "small": case.build(_SMALL),
+        "large": case.build(_SMALL * _GROWTH),
+        "runs": _REGEX_RUNS,
+    }
+    try:
+        done = subprocess.run(
+            [sys.executable, "-I", "-c", _TIMING_SCRIPT],
+            input=json.dumps(job),
+            capture_output=True,
+            text=True,
+            timeout=_REGEX_HARD_BOUND_SECONDS,
+            check=True,
+        )
+    except subprocess.TimeoutExpired:
+        pytest.fail(
+            f"screening {case.name!r} took over {_REGEX_HARD_BOUND_SECONDS}s: "
+            "a pattern is backtracking catastrophically"
+        )
+    result: dict[str, float | str | None] = json.loads(done.stdout)
+    return result
+
+
+@pytest.mark.parametrize("case", _REGEX_CASES, ids=lambda case: case.name)
+def test_no_screening_pattern_backtracks_catastrophically(case: _Case) -> None:
+    result = _timed_in_child(case)
+    small, large = result["small"], result["large"]
+    assert isinstance(small, float)
+    assert isinstance(large, float)
+    assert result["kind"] == case.expected, f"{case.name!r} screened as {result}"
+    assert large < _REGEX_MAX_SECONDS, f"{large:.2f}s for {case.name!r}"
     assert large < small * _REGEX_MAX_RATIO, (
-        f"{_GROWTH}x the input of {unit!r} took {large / small:.1f}x as long "
+        f"{_GROWTH}x the input of {case.name!r} took {large / small:.1f}x as long "
         f"(linear is about {_LINEAR_RATIO}x, quadratic {_QUADRATIC_RATIO}x)"
     )
 
