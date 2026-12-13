@@ -483,7 +483,11 @@ class TestSystemDepsSkipped:
 
     @staticmethod
     def _failing_daemon_vox() -> str:
-        """A ``vox`` whose daemon install fails after registering the unit."""
+        """A ``vox`` whose daemon install fails after registering the unit.
+
+        ``daemon status`` exits 1, as the real command does for any voxd that
+        does not answer.
+        """
         return (
             'printf "vox %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
             'case "$*" in\n'
@@ -494,7 +498,8 @@ class TestSystemDepsSkipped:
             '    printf "status-env host=%s port=%s token=%s bind=%s\\n" '
             '"${VOXD_HOST-unset}" "${VOXD_PORT-unset}" "${VOXD_TOKEN-unset}" '
             '"${VOXD_BIND-unset}" >> "$VOX_TEST_LOG"\n'
-            '    echo "voxd registered but not serving" ;;\n'
+            '    echo "voxd registered but not serving"\n'
+            "    exit 1 ;;\n"
             "esac\nexit 0\n"
         )
 
@@ -520,6 +525,58 @@ class TestSystemDepsSkipped:
         assert "is not installed" not in daemon_part
         assert "CLI is ready" not in result.stdout
         assert "is ready!" not in result.stdout
+
+    def test_daemon_that_answers_is_not_reported_failed(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        # `vox daemon install` gave up waiting, but voxd answers when asked:
+        # the run reports one verdict for the daemon, the one status gives,
+        # never "failed" beside "running".
+        self._bare_path(tmp_path)
+        vox = (
+            'printf "vox %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
+            'case "$*" in\n'
+            '  "daemon install")\n'
+            '    echo "vox daemon install failed: voxd never answered" >&2\n'
+            "    exit 1 ;;\n"
+            '  "daemon status")\n'
+            '    echo "Daemon: ok on port 8421" ;;\n'
+            "esac\nexit 0\n"
+        )
+        self._stub(tmp_path, "vox", vox)
+        result = sandbox.run(system_path=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "NOT ready" not in result.stdout
+        assert "failed" not in result.stdout
+        assert "vox daemon running" in result.stdout
+        assert "is ready!" in result.stdout
+
+    def test_daemon_that_comes_up_during_setup_is_not_left_not_ready(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        # Down at the install step, answering by the summary: the summary
+        # states the reading 'vox doctor' just printed, not the stale one.
+        self._bare_path(tmp_path)
+        seen = tmp_path / "status-asked"
+        vox = (
+            'printf "vox %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
+            'case "$*" in\n'
+            '  "daemon install")\n'
+            '    echo "vox daemon install failed: voxd never answered" >&2\n'
+            "    exit 1 ;;\n"
+            '  "daemon status")\n'
+            f'    if [ -e "{seen}" ]; then echo "Daemon: ok on port 8421"; exit 0; fi\n'
+            f'    : > "{seen}"\n'
+            '    echo "Daemon: not running (port 8421 is free)"\n'
+            "    exit 1 ;;\n"
+            "esac\nexit 0\n"
+        )
+        self._stub(tmp_path, "vox", vox)
+        result = sandbox.run(system_path=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "NOT ready" not in result.stdout
+        assert "it came up after the install step reported it down" in result.stdout
+        assert "is ready!" in result.stdout
 
     def test_status_check_ignores_a_remote_daemon_in_the_environment(
         self, sandbox: InstallSandbox, tmp_path: Path

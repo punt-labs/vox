@@ -1,7 +1,7 @@
 """Boundary tests for punt_vox.service.launchctl -- the launchctl subprocess.
 
 These tests mock the ``launchctl`` subprocess (``print``/``bootout``/
-``bootstrap``/``kickstart``) and exercise the race that leaves voxd down on a
+``bootstrap``) and exercise the race that leaves voxd down on a
 first ``vox daemon restart``:
 
 * happy path -- clean domain, bootstrap succeeds first try;
@@ -64,7 +64,6 @@ def fast_bound(monkeypatch: pytest.MonkeyPatch) -> None:
 def _dispatch(
     print_rc: int,
     bootstrap_rcs: list[int],
-    kickstart_rc: int = 0,
     bootout_rc: int = 0,
 ) -> Callable[..., subprocess.CompletedProcess[str]]:
     """Return a subprocess.run side_effect keyed on the launchctl verb.
@@ -85,8 +84,6 @@ def _dispatch(
             return _completed(bootout_rc)
         if verb == "bootstrap":
             return _completed(remaining.pop(0) if remaining else 0, "boot error")
-        if verb == "kickstart":
-            return _completed(kickstart_rc, "kick error")
         raise AssertionError(f"unexpected launchctl verb: {verb}")
 
     return _side_effect
@@ -290,29 +287,35 @@ def test_bootstrap_raises_on_non_io_error(
 
 
 # ---------------------------------------------------------------------------
-# start / kickstart
+# bring-up: bootstrap alone launches the RunAtLoad job
 # ---------------------------------------------------------------------------
 
 
 @patch("punt_vox.service.launchctl_query.subprocess.run")
-def test_start_bootstraps_then_kickstarts(
+def test_bootstrap_after_a_stop_succeeds_when_a_kickstart_would_block(
     mock_run: MagicMock, agent: LaunchctlAgent
 ) -> None:
-    """start brings the job up: bootstrap then kickstart, both succeeding."""
-    mock_run.side_effect = _dispatch(print_rc=113, bootstrap_rcs=[0], kickstart_rc=0)
-    agent.start()
+    """Bring-up right after a stop succeeds although launchd holds a kickstart.
+
+    Measured on macOS: after a fresh bootstrap the RunAtLoad job is already
+    running, and ``kickstart -k`` blocks for launchd's 10 s minimum runtime
+    before it relaunches -- past the 10 s launchctl bound. Bring-up must not
+    depend on that call: the bootstrap alone launches voxd.
+    """
+    plain = _dispatch(print_rc=113, bootstrap_rcs=[0])
+
+    def kickstart_blocks(
+        argv: list[str], **kwargs: object
+    ) -> subprocess.CompletedProcess[str]:
+        if argv[1] == "kickstart":
+            raise subprocess.TimeoutExpired(argv, 10.0)
+        return plain(argv, **kwargs)
+
+    mock_run.side_effect = kickstart_blocks
+    agent.bootstrap()
     verbs = [_verb(c) for c in mock_run.call_args_list]
     assert verbs.count("bootstrap") == 1
-    assert verbs.count("kickstart") == 1
-    assert verbs.index("bootstrap") < verbs.index("kickstart")
-
-
-@patch("punt_vox.service.launchctl_query.subprocess.run")
-def test_kickstart_failure_raises(mock_run: MagicMock, agent: LaunchctlAgent) -> None:
-    """A failed kickstart surfaces as LaunchctlError so start() reports it."""
-    mock_run.side_effect = _dispatch(print_rc=113, bootstrap_rcs=[0], kickstart_rc=1)
-    with pytest.raises(LaunchctlError, match="kickstart"):
-        agent.start()
+    assert "kickstart" not in verbs
 
 
 # ---------------------------------------------------------------------------
@@ -346,7 +349,7 @@ def test_every_launchctl_call_has_a_timeout(
     mock_run: MagicMock, agent: LaunchctlAgent
 ) -> None:
     mock_run.side_effect = _dispatch(print_rc=113, bootstrap_rcs=[0])
-    agent.start()
+    agent.bootstrap()
     agent.bootout()
     assert all(c.kwargs.get("timeout") for c in mock_run.call_args_list)
 

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
+from punt_vox.service.health_verify import HealthVerifier
 from punt_vox.service.lifecycle_report import LifecycleOutcome
 from punt_vox.service.lifecycle_start import StartVerb
 from punt_vox.service.lifecycle_status import StatusCheck
@@ -35,7 +36,8 @@ class DaemonLifecycle:
 
     # Above the 30 s a live call gets to drain when voxd stops, plus teardown.
     STOP_DEADLINE_S: ClassVar[float] = 45.0
-    START_DEADLINE_S: ClassVar[float] = 10.0
+    # A freshly launched voxd gets as long to answer as install gives it.
+    START_DEADLINE_S: ClassVar[float] = HealthVerifier.LAUNCH_DEADLINE_S
     # The whole of ``status`` -- port and process probes, the listener
     # check, and one health request -- finishes within this: a snapshot, not
     # a wait for voxd.

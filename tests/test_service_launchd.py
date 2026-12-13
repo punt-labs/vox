@@ -26,7 +26,7 @@ def _backend_with_mock_agent(
 
     launchd.py's contract after the LaunchctlAgent extraction is "author the
     plist, then delegate every launchctl call to the agent" -- including the
-    lifecycle verbs (bootout/bootstrap/kickstart) and the status probe. These
+    lifecycle verbs (bootout/bootstrap) and the status probe. These
     tests verify that delegation; the agent's own subprocess behavior
     (bootout/bootstrap race handling, the list probe) is covered in
     test_service_launchctl.py.
@@ -197,10 +197,10 @@ def test_launchd_request_start_failure_is_backend_command_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     be, agent = _backend_with_mock_agent(monkeypatch, tmp_path / "p.plist")
-    agent.start.side_effect = LaunchctlError("bootstrap failed (exit 5)")
+    agent.bootstrap.side_effect = LaunchctlError("bootstrap failed (exit 5)")
     with pytest.raises(BackendCommandError, match="launchctl bootstrap"):
         be.request_start()
-    agent.start.assert_called_once_with()
+    agent.bootstrap.assert_called_once_with()
 
 
 @pytest.mark.parametrize(
@@ -252,7 +252,7 @@ def test_launchd_install_writes_plist_and_starts(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """install authors the plist, then delegates bring-up to agent.start()."""
+    """install authors the plist, then delegates bring-up to agent.bootstrap()."""
     agents_dir = tmp_path / "Library" / "LaunchAgents"
     plist = agents_dir / "com.punt-labs.voxd.plist"
     monkeypatch.setattr("punt_vox.service.launchd._LAUNCHD_DIR", agents_dir)
@@ -261,7 +261,7 @@ def test_launchd_install_writes_plist_and_starts(
     be.install("someone")
 
     assert plist.exists()
-    agent.start.assert_called_once_with()
+    agent.bootstrap.assert_called_once_with()
 
 
 def test_launchd_reinstall_over_stale_agent_is_idempotent(
@@ -280,7 +280,7 @@ def test_launchd_reinstall_over_stale_agent_is_idempotent(
     be.request_stop()
     be.install("someone")
 
-    assert agent.start.call_count == 2
+    assert agent.bootstrap.call_count == 2
     assert agent.bootout.call_count == 1
     assert plist.exists()
 
@@ -353,7 +353,7 @@ def test_launchd_install_failure_is_backend_command_error(
     be, agent = _backend_with_mock_agent(
         monkeypatch, agents_dir / "com.punt-labs.voxd.plist"
     )
-    agent.start.side_effect = LaunchctlError("bootstrap failed (exit 5)")
+    agent.bootstrap.side_effect = LaunchctlError("bootstrap failed (exit 5)")
     with pytest.raises(BackendCommandError, match="bootstrap failed"):
         be.install("someone")
 
@@ -381,7 +381,7 @@ def test_launchd_install_unwritable_plist_is_backend_command_error(
     be, agent = _backend_with_mock_agent(monkeypatch, blocker / "p.plist")
     with pytest.raises(BackendCommandError, match=r"p\.plist"):
         be.install("someone")
-    agent.start.assert_not_called()
+    agent.bootstrap.assert_not_called()
 
 
 def test_launchd_is_active_within_hands_the_budget_to_launchctl(

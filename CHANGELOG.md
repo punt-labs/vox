@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `vox daemon install` and `vox daemon start` on macOS no longer report a failure while voxd starts fine. After launching voxd, vox used to restart it straight away with `launchctl kickstart -k`; launchd held that restart for 10 seconds, vox gave up at 10 seconds, and the install printed "Install failed" for a daemon that came up moments later. vox now launches voxd once, and waits up to 60 seconds for it to answer before reporting failure (vox.log showed launches taking up to 31 seconds). A real failure still exits non-zero and names the launchctl step that failed.
+- `install.sh` no longer prints "failed" and "running" for the same daemon. When `vox daemon install` gives up but voxd answers, the installer reports it running; a daemon that comes up during plugin setup is read again before the final summary.
+
 ## [5.2.0] - 2026-12-13
 
 ### Security

@@ -315,24 +315,38 @@ else
   info "Installing vox daemon..."
 fi
 _vox_path="$(command -v "$BINARY")"
+
+# Read this machine's daemon into _daemon_state; succeed only when voxd
+# answers ('vox daemon status' exits 0 only then). The install targets this
+# machine, so a caller's VOXD_HOST/PORT/TOKEN/BIND -- which would show a
+# healthy remote daemon -- is unset. Only stdout carries the reading; stderr
+# (logging advisories) stays visible.
+_daemon_answers() {
+  _daemon_rc=0
+  _daemon_reading="$( (unset VOXD_HOST VOXD_PORT VOXD_TOKEN VOXD_BIND; "$_vox_path" daemon status) )" || _daemon_rc=$?
+  _daemon_state="$(printf '%s\n' "$_daemon_reading" | awk 'NF { print; exit }')"
+  [ -n "$_daemon_state" ] || _daemon_state="unknown"
+  return "$_daemon_rc"
+}
+
 # The command ran, so its own error and `vox daemon status` -- not the
 # package-install policy -- say what happened. Output is kept to quote it.
+# The run gives one verdict for the daemon: a voxd that answers is running,
+# whatever the install command concluded while it waited, so a "failed" is
+# never printed beside the "running" that 'vox doctor' prints below.
 _daemon_failed=0
 _daemon_err=""
 _daemon_state=""
 if _daemon_out="$("$_vox_path" daemon install 2>&1)"; then
   [ -z "$_daemon_out" ] || printf '%s\n' "$_daemon_out"
   ok "vox daemon installed"
+elif _daemon_answers; then
+  ok "vox daemon running ($_daemon_state); it answered after 'vox daemon install' stopped waiting"
 else
   [ -z "$_daemon_out" ] || printf '%s\n' "$_daemon_out"
   _daemon_failed=1
   _daemon_err="$(printf '%s\n' "$_daemon_out" | awk 'NF { last = $0 } END { print last }')"
   [ -n "$_daemon_err" ] || _daemon_err="no error output"
-  # The install targets this machine, so ask about this machine's daemon: a
-  # caller's VOXD_HOST/PORT/TOKEN/BIND would show a healthy remote one instead.
-  # Only stdout carries the reading; stderr (logging advisories) stays visible.
-  _daemon_state="$( (unset VOXD_HOST VOXD_PORT VOXD_TOKEN VOXD_BIND; "$_vox_path" daemon status) | awk 'NF { print; exit }')" || true
-  [ -n "$_daemon_state" ] || _daemon_state="unknown"
   warn "vox daemon install failed: $_daemon_err"
   warn "daemon state ('vox daemon status'): $_daemon_state"
   # Say how to retry now, before plugin setup can exit the script.
@@ -418,6 +432,14 @@ printf '\n'
 # What the run could not do is repeated here, after the long output above.
 if [ "$_mpv_skipped" -eq 1 ]; then
   warn "mpv was NOT installed; program audio will not work until you install mpv >= $MPV_MIN_VERSION"
+fi
+
+# A daemon that failed above is read again: the banner states what status
+# says now, the same reading 'vox doctor' just printed, not one taken before
+# plugin setup.
+if [ "$_daemon_failed" -eq 1 ] && _daemon_answers; then
+  _daemon_failed=0
+  ok "vox daemon running ($_daemon_state); it came up after the install step reported it down"
 fi
 
 if [ "$_daemon_failed" -eq 1 ]; then
