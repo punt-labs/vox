@@ -7,8 +7,8 @@ import threading
 from typing import TYPE_CHECKING, cast, final
 
 import pytest
-from punt_lux import HubUnavailableError, OpError
-from punt_lux.operations import Ok
+from punt_lux.client.rest_transport import HubUnavailableError
+from punt_lux.wire.operations import Ok, OpError
 
 from punt_vox.client_errors import (
     VoxdConnectionError,
@@ -29,10 +29,10 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from punt_lux import LuxClient, RenderRequest, SceneShown
     from punt_lux.applets import ClickLatency
-    from punt_lux.hub_client import CallbackHandler, ConnectHandler, EventHandler
-    from punt_lux.operations import UpdateRequest
+    from punt_lux.client import LuxClient
+    from punt_lux.client.hub_client import CallbackHandler, ConnectHandler, EventHandler
+    from punt_lux.wire.operations import RenderRequest, SceneShown, UpdateRequest
 
     from punt_vox.client import SynthesizeResult
     from punt_vox.config import VoxConfig

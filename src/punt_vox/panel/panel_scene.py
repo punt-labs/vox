@@ -27,8 +27,8 @@ import json
 from dataclasses import dataclass, field
 from typing import ClassVar, final
 
-from punt_lux import RenderRequest, SeparatorElement, TextElement
-from punt_lux.operations.models import FrameSpec
+from punt_lux.wire.model import SeparatorElement, TextElement
+from punt_lux.wire.operations import FrameSpec, RenderRequest
 
 from punt_vox.models import MODEL_TABLE
 from punt_vox.panel.model_control import ModelControl

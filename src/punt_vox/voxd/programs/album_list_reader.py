@@ -7,6 +7,7 @@ import logging
 from threading import Event
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.voxd.programs.creation_overlay import CreationOverlay
 from punt_vox.voxd.programs.types import AlbumListRow, ListRead
 from punt_vox.voxd.programs.unreadable_log import UnreadableLog
 
@@ -39,8 +40,13 @@ class AlbumListReader:
         await self._slot.acquire()
         stopped = Event()
         try:
+            albums = service.catalog_albums()
+            # Looked at before the read and again after it: a creation that
+            # begins or ends during the read must not leave an idle album beside
+            # a track count that predates its last tracks.
+            overlays = {a.locator: CreationOverlay(service, a) for a in albums}
             work = asyncio.get_running_loop().run_in_executor(
-                None, self._read_snapshot, service.catalog_albums(), stopped
+                None, self._read_snapshot, albums, stopped
             )
         except BaseException:
             self._slot.release()
@@ -52,7 +58,7 @@ class AlbumListReader:
             stopped.set()
             work.add_done_callback(self._report_abandoned_failure)
             raise
-        return self._current_rows(service, reads, self._unreadable_log)
+        return self._current_rows(service, reads, overlays, self._unreadable_log)
 
     def _release_slot(self, _: asyncio.Future[list[ListRead]]) -> None:
         self._slot.release()
@@ -113,12 +119,17 @@ class AlbumListReader:
 
     @classmethod
     def _current_rows(
-        cls, service: ProgramService, reads: list[ListRead], seen: UnreadableLog
+        cls,
+        service: ProgramService,
+        reads: list[ListRead],
+        overlays: dict[str, CreationOverlay],
+        seen: UnreadableLog,
     ) -> list[AlbumListRow]:
         """Skip removed or replaced albums and report faults for current entries.
 
-        Runs on the loop, where the creations' memory of unrecorded tracks
-        lives: those are not in any manifest, so they join each row here.
+        Runs on the loop. The creations' memory of unrecorded tracks is not in
+        any manifest, so it joins each row from the overlay taken before the read
+        and one taken now (see :class:`CreationOverlay`).
         """
         rows: list[AlbumListRow] = []
         for album, row in reads:
@@ -129,27 +140,9 @@ class AlbumListReader:
                 row = cls._unreadable(album, row)
             else:
                 seen.clear(album.locator)
-            cls._overlay_creation(service, album, row)
+            CreationOverlay(service, album).apply(row, overlays[album.locator])
             rows.append(row)
         return rows
-
-    @staticmethod
-    def _overlay_creation(
-        service: ProgramService, album: Album, row: AlbumListRow
-    ) -> None:
-        """Fill the creation fields from the daemon's live memory of the album.
-
-        Read in one go on the loop, where the creations run, so the counts agree
-        with each other. ``unmade`` counts only what a creation of this daemon
-        left unmade: an album made any other way (``music new``) has none, and a
-        track that finishes is never counted unmade.
-        """
-        locator = album.locator
-        why = service.unmade(locator)
-        row["making"] = service.held(locator) > 0
-        row["unmade"] = len(why)
-        row["last_unmade"] = why[max(why)] if why else None
-        row["unrecorded"] = [track.describe() for track in service.unrecorded(locator)]
 
     @staticmethod
     def _unreadable(album: Album, error: str) -> AlbumListRow:

@@ -6,14 +6,14 @@ import logging
 from typing import TYPE_CHECKING, cast
 
 import pytest
-from punt_lux import HubUnavailableError
+from punt_lux.client.rest_transport import HubUnavailableError
 
 from panel.doubles import FAILURE_TEXT, PANEL_LOGGER, FakeService
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.panel.panel_guard import PanelGuard
 
 if TYPE_CHECKING:
-    from punt_lux import LuxClient
+    from punt_lux.client import LuxClient
 
     from punt_vox.panel.service import VoxPanelService
 

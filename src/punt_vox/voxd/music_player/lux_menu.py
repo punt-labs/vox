@@ -12,7 +12,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from punt_lux import HubUnavailableError, OpError
+from punt_lux.client.rest_transport import HubUnavailableError
+from punt_lux.wire.operations import OpError
 
 from punt_vox.lux_common import HubOutageLog, MenuEntry
 from punt_vox.voxd.music_player.lux_fault_boundary import LuxFaultBoundary
@@ -21,7 +22,7 @@ from punt_vox.voxd.music_player.lux_trace import LuxTrace
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_lux import LuxClient
+    from punt_lux.client import LuxClient
 
 __all__ = ["LuxMenuRegistrar"]
 

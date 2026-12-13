@@ -32,7 +32,7 @@ from punt_vox.voxd.music_player.single_flight import SingleFlightRefresh
 from punt_vox.voxd.music_player.track_count_cache import TrackCountCache
 
 if TYPE_CHECKING:
-    from punt_lux import RenderRequest
+    from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.voxd.music_player.ports import PlayerService, ScenePublisher
     from punt_vox.voxd.programs.album_id import AlbumId

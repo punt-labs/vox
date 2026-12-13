@@ -13,14 +13,19 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from punt_lux import ClientIdentity, LuxClient
-from punt_lux.hub_paths import HubPaths
+from punt_lux.client import LuxClient
+from punt_lux.kernel.hub_paths import HubPaths
+from punt_lux.wire.model.client_identity import ClientIdentity
 
 from punt_vox.voxd.music_player.lux_trace import LuxTrace
 
 if TYPE_CHECKING:
-    from punt_lux import CallbackHandler, EventHandler
-    from punt_lux.hub_client import ConnectHandler, LuxHubClient
+    from punt_lux.client.hub_client import (
+        CallbackHandler,
+        ConnectHandler,
+        EventHandler,
+        LuxHubClient,
+    )
 
 __all__ = ["VoxLuxClients"]
 

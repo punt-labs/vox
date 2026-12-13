@@ -1,6 +1,6 @@
 """FastMCP schema introspection tests for the three switch tools.
 
-Each ``@mcp.tool()`` builds its ``inputSchema`` from the Python signature;
+Each registered tool builds its input schema from the Python signature;
 these tests read the emitted schema and assert:
 
 * ``mic:model.inputSchema.properties.name`` is optional and typed as string.
@@ -19,7 +19,7 @@ from __future__ import annotations
 from typing import Any, cast
 
 import pytest
-from mcp.server.fastmcp.exceptions import ToolError
+from fastmcp.exceptions import ToolError
 
 
 @pytest.mark.asyncio
@@ -28,7 +28,7 @@ async def test_model_schema_name_is_optional_string() -> None:
     import punt_vox.server as srv
 
     tools = await srv.mcp.list_tools()
-    schema = next(t for t in tools if t.name == "model").inputSchema
+    schema = next(t for t in tools if t.name == "model").parameters
     properties = cast("dict[str, Any]", schema["properties"])
     assert set(properties) == {"name"}
     assert schema.get("required", []) == []
@@ -45,7 +45,7 @@ async def test_provider_schema_name_is_closed_enum() -> None:
     import punt_vox.server as srv
 
     tools = await srv.mcp.list_tools()
-    schema = next(t for t in tools if t.name == "provider").inputSchema
+    schema = next(t for t in tools if t.name == "provider").parameters
     properties = cast("dict[str, Any]", schema["properties"])
     assert set(properties) == {"name"}
     assert schema.get("required", []) == []
@@ -59,7 +59,7 @@ async def test_voice_schema_name_is_optional_string_with_no_enum() -> None:
     import punt_vox.server as srv
 
     tools = await srv.mcp.list_tools()
-    schema = next(t for t in tools if t.name == "voice").inputSchema
+    schema = next(t for t in tools if t.name == "voice").parameters
     properties = cast("dict[str, Any]", schema["properties"])
     assert set(properties) == {"name"}
     assert schema.get("required", []) == []
@@ -79,7 +79,7 @@ async def test_unmute_schema_does_not_expose_provider_or_model() -> None:
     import punt_vox.server as srv
 
     tools = await srv.mcp.list_tools()
-    schema = next(t for t in tools if t.name == "unmute").inputSchema
+    schema = next(t for t in tools if t.name == "unmute").parameters
     properties = cast("dict[str, Any]", schema["properties"])
     assert "provider" not in properties
     assert "model" not in properties
@@ -91,9 +91,30 @@ async def test_notify_schema_does_not_expose_voice() -> None:
     import punt_vox.server as srv
 
     tools = await srv.mcp.list_tools()
-    schema = next(t for t in tools if t.name == "notify").inputSchema
+    schema = next(t for t in tools if t.name == "notify").parameters
     properties = cast("dict[str, Any]", schema["properties"])
     assert "voice" not in properties
+
+
+@pytest.mark.asyncio
+async def test_a_tool_description_keeps_its_returns_section() -> None:
+    import punt_vox.server as srv
+
+    tools = await srv.mcp.list_tools()
+    description = next(t for t in tools if t.name == "notify").description or ""
+    assert "Returns:" in description
+
+
+@pytest.mark.asyncio
+async def test_a_parameter_takes_its_description_from_the_args_section() -> None:
+    import punt_vox.server as srv
+
+    tools = await srv.mcp.list_tools()
+    schema = next(t for t in tools if t.name == "notify").parameters
+    mode = cast("dict[str, Any]", schema["properties"])["mode"]
+    assert (
+        mode["description"] == '"y" (on) or "c" (continuous, adds real-time signals).'
+    )
 
 
 @pytest.mark.asyncio
@@ -102,7 +123,7 @@ async def test_speak_schema_does_not_expose_voice() -> None:
     import punt_vox.server as srv
 
     tools = await srv.mcp.list_tools()
-    schema = next(t for t in tools if t.name == "speak").inputSchema
+    schema = next(t for t in tools if t.name == "speak").parameters
     properties = cast("dict[str, Any]", schema["properties"])
     assert "voice" not in properties
 
@@ -114,8 +135,8 @@ async def test_undeclared_kwarg_is_rejected_by_name(tool_name: str) -> None:
 
     FastMCP's Pydantic argument model strips any key the tool schema does not
     declare, so absent a guard the caller receives a success envelope while the
-    intended write never lands. The vox-owned ``_LoggingFastMCP`` wraps
-    ``call_tool`` to name the offending key back at the caller -- verified here
+    intended write never lands. The vox-owned ``MicCallGate`` middleware
+    names the offending key back at the caller -- verified here
     by asserting both the rejection AND that the message identifies ``voice``.
     """
     import punt_vox.server as srv
