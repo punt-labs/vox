@@ -10,6 +10,7 @@ must hold no tracked file and no other repository.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.gitignore_entry import VoxGitignore
@@ -20,7 +21,6 @@ from punt_vox.tracked_paths import TrackedPaths, TrackedSpellingError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
-    from pathlib import Path
 
 __all__ = ["PersonalTargetGuard"]
 
@@ -97,6 +97,46 @@ class PersonalTargetGuard:
             # git that cannot answer -- the run refuses, so its rules go too.
             writer.withdraw()
             raise
+
+    def refuse_unfixable(self, *targets: Path) -> None:
+        """Raise ``ValueError`` for what :meth:`verify` would refuse; write nothing.
+
+        That is a target that is tracked, resolves outside the repository, or
+        stays exposed after the standard rules are added to ``info/exclude``,
+        which a rule in a file that outranks it (a ``.gitignore`` negation)
+        decides. The index is read afresh.
+        """
+        self._snapshot = TrackedPaths(self._git)
+        for target in targets:
+            for rel in self._candidates(target):
+                if not self._is_rel_ignored(rel) and self._is_reincluded(rel):
+                    msg = (
+                        f"refusing personal-scope operation on {target}: a rule "
+                        "that outranks info/exclude re-includes it"
+                    )
+                    raise ValueError(msg)
+
+    def _is_reincluded(self, rel: Path) -> bool:
+        """Return whether a negation in a file outranking ``info/exclude`` wins.
+
+        Adding a rule to ``info/exclude`` cannot ignore such a path, as a
+        negation in the repository's own ``.gitignore`` files takes precedence.
+        """
+        answer = self._git.reply(
+            "check-ignore", "-v", "-n", "--no-index", "--", self._own(rel)
+        )
+        head = answer.partition("\t")[0]
+        source, _, rest = head.partition(":")
+        pattern = rest.partition(":")[2]
+        if not source or not pattern.startswith("!"):
+            return False
+        origin = Path(source)
+        located = origin if origin.is_absolute() else self._git.root / origin
+        root = self._git.root.resolve()
+        resolved = located.resolve()
+        return (
+            resolved.is_relative_to(root) and resolved != self.exclude_file().resolve()
+        )
 
     def _exposed(self, targets: tuple[Path, ...]) -> tuple[Path, ...]:
         """Return the targets no ignore rule covers, refusing one none can fix."""

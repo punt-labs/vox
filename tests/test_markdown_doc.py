@@ -21,21 +21,21 @@ def _doc(text: str) -> MarkdownDoc:
 
 def test_empty_document_contains_nothing() -> None:
     doc = _doc("")
-    assert doc.contains(_VOX) is False
+    assert (doc.occurrences(_VOX) > 0) is False
     assert doc.without(_VOX) == ""
 
 
 def test_top_level_line_is_found_and_removed() -> None:
     text = f"# rules\n\n{_VOX}\n"
     doc = _doc(text)
-    assert doc.contains(_VOX) is True
+    assert (doc.occurrences(_VOX) > 0) is True
     assert doc.without(_VOX) == "# rules\n\n"
 
 
 def test_absent_line_is_a_no_op() -> None:
     text = "# rules\n\nkeep me\n"
     doc = _doc(text)
-    assert doc.contains(_VOX) is False
+    assert (doc.occurrences(_VOX) > 0) is False
     assert doc.without(_VOX) == text
 
 
@@ -43,7 +43,7 @@ def test_every_top_level_occurrence_is_removed() -> None:
     # A duplicate (a racing writer could leave one) collapses to zero.
     text = f"{_VOX}\n# rules\n{_VOX}\n"
     doc = _doc(text)
-    assert doc.contains(_VOX) is True
+    assert (doc.occurrences(_VOX) > 0) is True
     assert doc.without(_VOX) == "# rules\n"
 
 
@@ -51,7 +51,7 @@ def test_match_is_terminator_insensitive() -> None:
     # A CRLF and a lone-CR host still match the terminator-free canonical string.
     for terminator in ("\r\n", "\r"):
         doc = _doc(f"# rules{terminator}{_VOX}{terminator}")
-        assert doc.contains(_VOX) is True
+        assert (doc.occurrences(_VOX) > 0) is True
         assert doc.without(_VOX) == f"# rules{terminator}"
 
 
@@ -63,7 +63,7 @@ def test_match_is_terminator_insensitive() -> None:
 def test_backtick_fenced_line_is_not_top_level() -> None:
     text = f"# rules\n\n```\n{_VOX}\n```\n"
     doc = _doc(text)
-    assert doc.contains(_VOX) is False
+    assert (doc.occurrences(_VOX) > 0) is False
     # An inert fenced copy is left byte-for-byte.
     assert doc.without(_VOX) == text
 
@@ -71,21 +71,21 @@ def test_backtick_fenced_line_is_not_top_level() -> None:
 def test_tilde_fenced_line_is_not_top_level() -> None:
     text = f"# rules\n\n~~~\n{_VOX}\n~~~\n"
     doc = _doc(text)
-    assert doc.contains(_VOX) is False
+    assert (doc.occurrences(_VOX) > 0) is False
     assert doc.without(_VOX) == text
 
 
 def test_info_string_opens_a_fence() -> None:
     text = f"# rules\n\n```markdown\n{_VOX}\n```\n"
     doc = _doc(text)
-    assert doc.contains(_VOX) is False
+    assert (doc.occurrences(_VOX) > 0) is False
 
 
 def test_mismatched_inner_delimiter_is_content_not_a_close() -> None:
     # A ~~~ inside a ``` block does not close it; the import stays fenced.
     text = f"```\n~~~\n{_VOX}\n```\n"
     doc = _doc(text)
-    assert doc.contains(_VOX) is False
+    assert (doc.occurrences(_VOX) > 0) is False
 
 
 def test_shorter_inner_delimiter_is_content_not_a_close() -> None:
@@ -93,7 +93,7 @@ def test_shorter_inner_delimiter_is_content_not_a_close() -> None:
     # so the import between them is still fenced (inert).
     text = f"````\n```\n{_VOX}\n````\n"
     doc = _doc(text)
-    assert doc.contains(_VOX) is False
+    assert (doc.occurrences(_VOX) > 0) is False
 
 
 def test_longer_close_delimiter_matches_shorter_open() -> None:
@@ -101,7 +101,7 @@ def test_longer_close_delimiter_matches_shorter_open() -> None:
     # so a top-level import after the close is found.
     text = f"```\ncode\n````\n{_VOX}\n"
     doc = _doc(text)
-    assert doc.contains(_VOX) is True
+    assert (doc.occurrences(_VOX) > 0) is True
 
 
 # ---------------------------------------------------------------------------
@@ -112,7 +112,7 @@ def test_longer_close_delimiter_matches_shorter_open() -> None:
 def test_import_after_an_unterminated_opener_is_fenced() -> None:
     text = f"# rules\n\n```text\nnot closed\n{_VOX}\n"
     doc = _doc(text)
-    assert doc.contains(_VOX) is False
+    assert (doc.occurrences(_VOX) > 0) is False
     assert doc.without(_VOX) == text
     with pytest.raises(ValueError, match="unclosed code fence"):
         doc.with_appended(_VOX)
@@ -121,18 +121,18 @@ def test_import_after_an_unterminated_opener_is_fenced() -> None:
 def test_import_before_an_unterminated_opener_stays_top_level() -> None:
     text = f"{_VOX}\n```\nopen\n{_VOX}\n"
     doc = _doc(text)
-    assert doc.contains(_VOX) is True
+    assert (doc.occurrences(_VOX) > 0) is True
     assert doc.without(_VOX) == f"```\nopen\n{_VOX}\n"
 
 
 def test_a_mismatched_inner_delimiter_leaves_the_fence_open() -> None:
     doc = _doc(f"```\none\n~~~\ntwo\n{_VOX}\n")
-    assert doc.contains(_VOX) is False
+    assert (doc.occurrences(_VOX) > 0) is False
 
 
 def test_an_inline_triple_backtick_span_is_not_a_fence() -> None:
     doc = _doc(f"```example``` inline\n{_VOX}\n")
-    assert doc.contains(_VOX) is True
+    assert (doc.occurrences(_VOX) > 0) is True
     assert doc.with_appended(_VOX).endswith(f"{_VOX}\n{_VOX}\n")
 
 
@@ -149,14 +149,14 @@ def test_a_balanced_document_appends_after_its_fence() -> None:
 def test_four_space_indented_line_is_not_top_level() -> None:
     text = f"# rules\n\n    {_VOX}\n"
     doc = _doc(text)
-    assert doc.contains(_VOX) is False
+    assert (doc.occurrences(_VOX) > 0) is False
     assert doc.without(_VOX) == text
 
 
 def test_tab_indented_line_is_not_top_level() -> None:
     text = f"# rules\n\n\t{_VOX}\n"
     doc = _doc(text)
-    assert doc.contains(_VOX) is False
+    assert (doc.occurrences(_VOX) > 0) is False
 
 
 def test_three_space_indent_is_still_top_level() -> None:
@@ -166,7 +166,7 @@ def test_three_space_indent_is_still_top_level() -> None:
     # The stored line has three leading spaces, so it is not equal net of
     # terminator to the bare canonical string -- an indented import is not the
     # canonical line. It is top-level but does not match the bare string.
-    assert doc.contains(f"   {_VOX}") is True
+    assert (doc.occurrences(f"   {_VOX}") > 0) is True
 
 
 def test_indented_fence_delimiter_does_not_open_a_block() -> None:
@@ -174,7 +174,7 @@ def test_indented_fence_delimiter_does_not_open_a_block() -> None:
     # following column-0 import stays top-level.
     text = f"    ```\n{_VOX}\n"
     doc = _doc(text)
-    assert doc.contains(_VOX) is True
+    assert (doc.occurrences(_VOX) > 0) is True
 
 
 @pytest.mark.parametrize("tail", ["\t", "\u00a0"])
@@ -182,17 +182,17 @@ def test_only_spaces_may_follow_a_closing_run(tail: str) -> None:
     # Claude Code's lexer closes a block on trailing spaces only, so a tab or a
     # non-breaking space after the run leaves the block open through EOF.
     doc = _doc(f"~~~\n~~~{tail}\n{_VOX}\n")
-    assert doc.contains(_VOX) is False
+    assert (doc.occurrences(_VOX) > 0) is False
     with pytest.raises(ValueError, match="unclosed"):
         doc.with_appended(_VOX)
-    assert _doc(f"~~~\n~~~  \n{_VOX}\n").contains(_VOX) is True
+    assert (_doc(f"~~~\n~~~  \n{_VOX}\n").occurrences(_VOX) > 0) is True
 
 
 def test_an_info_tagged_fence_line_does_not_close_a_block() -> None:
     # An info string is valid on an opener only, so ```python inside a block is
     # content; the bare ``` below closes it and nothing is left open.
     doc = _doc(f"```\n```python\n{_VOX}\n```\n")
-    assert doc.contains(_VOX) is False
+    assert (doc.occurrences(_VOX) > 0) is False
     doc.with_appended(_VOX)
 
 
