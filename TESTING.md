@@ -34,9 +34,16 @@ direct-import heuristic, not a substitute for the full pre-push suite.
 PR coverage compares against the exact merge-base SHA's cached report, never a
 nearby commit. A cache miss reruns that base serially with the current coverage harness;
 missing or invalid reports fail closed. Main publishes the baseline only after
-successful coverage. Cold apt setup or a baseline cache miss can exceed the
+successful coverage, at the end of its Test run (about 14 minutes). A PR whose
+merge base's main run is still in progress when its own head coverage finishes
+waits for that run (`scripts/wait-for-main-coverage.sh`, at most 15 minutes,
+polling every 20 seconds) and then restores the baseline; the wait never skips
+the comparison. Only a miss after the wait (main's run failed, or the cache was
+evicted) re-measures the base. Cold apt setup or that re-measure can exceed the
 normal CI budget; the test job has a 40-minute safety timeout to accommodate
-both apt's 17-minute ceiling and the measured 14-minute serial fallback.
+both apt's 17-minute ceiling and the measured 14-minute serial fallback. A
+re-measure on a slow runner took more than 30 minutes (run 49047232791: 90%
+done at the limit), which is why the wait exists.
 
 Initial measurements on an 8-vCPU Linux VM: default tier 587.38s serial versus
 34.51s with auto workers (64.78s with four); slow/subprocess 31.77s serial versus

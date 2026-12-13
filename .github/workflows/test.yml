@@ -8,6 +8,9 @@ on:
 
 permissions:
   contents: read
+  # The coverage-baseline wait asks whether main's Test run for the merge base
+  # is still in progress (gh run list).
+  actions: read
 
 env:
   # ffmpeg (pydub's codec backend), espeak-ng (the Linux provider), and
@@ -26,6 +29,9 @@ jobs:
     runs-on: ubuntu-latest
     # Normally under 10m. A cold miss can need apt's 17m ceiling, a ~14m
     # serial base measurement, and head coverage plus build/sync overhead.
+    # A PR that starts while main's run for its merge base is still going
+    # waits for main's saved baseline instead of re-measuring (see the
+    # "Wait for main's coverage baseline" step).
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -406,6 +412,23 @@ jobs:
           PY
           mkdir -p "$RUNNER_TEMP/vox-coverage-head"
           cp coverage.json "$RUNNER_TEMP/vox-coverage-head/coverage.json"
+      # Main saves coverage-baseline-<sha> only at the end of its own Test run
+      # (~14 min). A PR brought up to date in the same minute reaches the
+      # restore below first, misses, and re-measures the base serially: 30+
+      # min on a slow runner, past the 40-minute job limit (run 49047232791).
+      # While main's run for the merge base is in progress, wait for it
+      # (bounded to 15 min, polling 20 s); the restore then hits. The wait
+      # never skips the gate: if the baseline is still absent the restore
+      # misses and the base is measured as before.
+      - name: Wait for main's coverage baseline
+        if: github.event_name == 'pull_request' && steps.coverage-base.outputs.reuse == 'true'
+        timeout-minutes: 17
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BASE: ${{ steps.coverage-base.outputs.sha }}
+        run: scripts/wait-for-main-coverage.sh "$BASE" 900 20
       - name: Restore exact merge-base coverage
         if: github.event_name == 'pull_request' && steps.coverage-base.outputs.reuse == 'true'
         id: coverage-restore
