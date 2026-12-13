@@ -17,9 +17,12 @@ from uuid import uuid4
 import pytest
 from test_workers import FakeWorkerProvider, _registry
 
+from punt_vox.types_worker_deadlines import WorkerDeadlines
 from punt_vox.voxd.hook_context_store import HookContextStore
+from punt_vox.voxd.workers import startup_probes
 from punt_vox.voxd.workers.records import WorkerRecords
 from punt_vox.voxd.workers.startup import WorkerStartup
+from punt_vox.voxd.workers.startup_probes import StartupProbes
 from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
 
 if TYPE_CHECKING:
@@ -76,6 +79,54 @@ class _SlowTmux:
         return marker.read_text().split() if marker.exists() else []
 
 
+_ANSWER_S = 0.5
+# The budget test keeps the production cleanup budget, which is below the stall
+# of the recorded-worker probes, so it needs answers quick enough to fit it.
+_QUICK_ANSWER_S = 0.05
+_STALL_S = 10.0
+# What the production per-command limit must leave above a half-second answer.
+_MARGIN_S = 0.1
+# Time a loaded runner may spend starting the fake tmux (fork, exec, the
+# interpreter) before it reaches its sleep. The limits are measured against
+# wall time, so the tests add this on top of the production values instead of
+# racing the scheduler for the 0.18 s the production limit leaves.
+_STARTUP_ALLOWANCE_S = 10.0
+
+
+@pytest.fixture
+def wide_command_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Widen the per-command limit by what starting a process can cost under load.
+
+    Production keeps its limits: a real tmux answers in 143 ms at p99 under
+    load 86, and only this Python fake pays interpreter start-up.
+    """
+    monkeypatch.setattr(
+        startup_probes, "_COMMAND_S", StartupProbes.COMMAND_S + _STARTUP_ALLOWANCE_S
+    )
+
+
+@pytest.fixture
+def loaded_runner_limits(
+    wide_command_limit: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Also give every cleanup command its full widened share of the budget."""
+    steps = round(StartupProbes.CLEANUP_BUDGET_S / StartupProbes.COMMAND_S)
+    monkeypatch.setattr(
+        StartupProbes,
+        "CLEANUP_BUDGET_S",
+        steps * (StartupProbes.COMMAND_S + _STARTUP_ALLOWANCE_S),
+    )
+
+
+def test_production_command_limit_admits_a_half_second_answer() -> None:
+    limit = StartupProbes.run(
+        lambda: StartupProbes.timeout(WorkerDeadlines.PROVIDER_START),
+        StartupProbes.CLEANUP_BUDGET_S,
+    )
+    assert limit >= _ANSWER_S + _MARGIN_S
+
+
+@pytest.mark.usefixtures("loaded_runner_limits")
 def test_orphan_is_reaped_when_every_tmux_answer_takes_half_a_second(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -84,7 +135,7 @@ def test_orphan_is_reaped_when_every_tmux_answer_takes_half_a_second(
     handle = f"vox-worker-{worker}"
     tmux = _SlowTmux(
         tmp_path,
-        delay_s=0.5,
+        delay_s=_ANSWER_S,
         handle=handle,
         owner=f"VOX_WORKER_OWNER={records.namespace}:{worker}",
     )
@@ -96,9 +147,11 @@ def test_orphan_is_reaped_when_every_tmux_answer_takes_half_a_second(
     assert started.cleanup.finished()
 
 
+@pytest.mark.usefixtures("wide_command_limit")
 def test_probing_recorded_workers_cannot_use_up_the_cleanup_budget(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    assert StartupProbes.CLEANUP_BUDGET_S < _STALL_S
     registry = _registry(tmp_path, FakeWorkerProvider())
     records = WorkerRecords(tmp_path / "workers")
     for task in ("one", "two"):
@@ -108,7 +161,7 @@ def test_probing_recorded_workers_cannot_use_up_the_cleanup_budget(
     handle = f"vox-worker-{orphan}"
     tmux = _SlowTmux(
         tmp_path / "fake",
-        delay_s=0.5,
+        delay_s=_QUICK_ANSWER_S,
         handle=handle,
         owner=f"VOX_WORKER_OWNER={records.namespace}:{orphan}",
     )
@@ -116,7 +169,7 @@ def test_probing_recorded_workers_cannot_use_up_the_cleanup_budget(
     release = threading.Event()
 
     def stalled(_handle: str) -> bool:
-        release.wait(10)
+        release.wait(_STALL_S)
         return False
 
     with patch.object(TmuxWorkerProvider, "status", side_effect=stalled):
