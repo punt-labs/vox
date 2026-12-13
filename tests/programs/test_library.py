@@ -291,7 +291,8 @@ class TestModelAlignment:
         await fx.service.run_once()
 
         with pytest.raises(
-            ValueError, match="is playing or being made; stop playback or wait"
+            ValueError,
+            match="is playing, about to play, or being made; stop playback or wait",
         ):
             fx.library.remove(
                 AlbumId("a3f1c9"), blocked=fx.service.active_backing_locators()

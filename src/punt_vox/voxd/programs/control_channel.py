@@ -27,6 +27,8 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.voxd.programs.control_queue import ControlQueue
 from punt_vox.voxd.programs.guard import GuardViolationError
+from punt_vox.voxd.programs.selection_playback import SelectionPlayback
+from punt_vox.voxd.programs.step_admission import StepAdmission
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -48,6 +50,7 @@ class ControlChannel:
     """
 
     __slots__ = (
+        "_admission",
         "_changed",
         "_changes",
         "_interrupt",
@@ -55,6 +58,7 @@ class ControlChannel:
         "_source",
     )
     _source: PlaybackSource
+    _admission: StepAdmission
     _queue: ControlQueue
     _changed: asyncio.Event
     _interrupt: asyncio.Event
@@ -64,7 +68,10 @@ class ControlChannel:
         """Create a control channel."""
         self = super().__new__(cls)
         self._source = source
-        self._queue = ControlQueue()
+        # The channel keeps the admission it hands the queue, so it can say which
+        # albums posted-but-unapplied switches will play.
+        self._admission = StepAdmission()
+        self._queue = ControlQueue(self._admission)
         self._changed = asyncio.Event()
         self._interrupt = asyncio.Event()
         self._changes = None
@@ -78,6 +85,21 @@ class ControlChannel:
     def source(self) -> PlaybackSource:
         """Return the active source this channel is the sole writer to."""
         return self._source
+
+    def backing_locators(self) -> frozenset[str]:
+        """Return the albums the playing selection spans or a posted switch will play.
+
+        A switch is posted before the writer applies it, so until then the
+        source is still the old one; a remove landing in that window would
+        delete what the switch is about to play.
+        """
+        source = self._source
+        spanned: frozenset[str] = (
+            source.selection.locators
+            if isinstance(source, SelectionPlayback) and not source.is_off
+            else frozenset()
+        )
+        return spanned | self._admission.pending_locators
 
     def apply_transport(self, action: Callable[[], None]) -> bool:
         """Apply and publish an in-place transport action on an active source.

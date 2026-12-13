@@ -41,3 +41,8 @@ class TrackEnd:
     def crashed(self) -> bool:
         """Whether mpv crashed under the load (synthetic ``crashed`` reason, I6)."""
         return not self.interrupted and self.reason is EndFileReason.CRASHED
+
+    @property
+    def leaves_cursor(self) -> bool:
+        """Whether the loop must not advance: a crash replays, an interrupt yields."""
+        return self.interrupted or self.crashed
