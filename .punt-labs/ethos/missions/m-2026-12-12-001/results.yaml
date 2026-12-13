@@ -1,0 +1,323 @@
+results:
+    - mission: m-2026-12-12-001
+      round: 1
+      created_at: "2026-12-12T21:25:25Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 2
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 30
+          removed: 85
+        - path: .punt-labs/oo-ratchet/suppression-audit.jsonl
+          added: 1
+          removed: 0
+        - path: .punt-labs/oo-ratchet/suppression-baseline.json
+          added: 3
+          removed: 4
+        - path: pyproject.toml
+          added: 13
+          removed: 13
+        - path: src/punt_vox/lux_common/live_scene.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/lux_common/menu_entry.py
+          added: 2
+          removed: 2
+        - path: src/punt_vox/lux_common/scene_patch.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/lux_common/scene_push.py
+          added: 3
+          removed: 3
+        - path: src/punt_vox/panel/applet.py
+          added: 4
+          removed: 4
+        - path: src/punt_vox/panel/leg.py
+          added: 2
+          removed: 2
+        - path: src/punt_vox/panel/menu_entry.py
+          added: 3
+          removed: 3
+        - path: src/punt_vox/panel/panel_guard.py
+          added: 2
+          removed: 2
+        - path: src/punt_vox/panel/panel_push.py
+          added: 2
+          removed: 1
+        - path: src/punt_vox/panel/panel_runner.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/panel/panel_scene.py
+          added: 2
+          removed: 2
+        - path: src/punt_vox/panel/service.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/server.py
+          added: 50
+          removed: 184
+        - path: src/punt_vox/server_call_gate.py
+          added: 87
+          removed: 0
+        - path: src/punt_vox/server_enablement.py
+          added: 7
+          removed: 6
+        - path: src/punt_vox/server_status.py
+          added: 164
+          removed: 0
+        - path: src/punt_vox/voxd/music_player/album_table.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/voxd/music_player/hub_ports.py
+          added: 2
+          removed: 2
+        - path: src/punt_vox/voxd/music_player/lux_clients.py
+          added: 9
+          removed: 4
+        - path: src/punt_vox/voxd/music_player/lux_menu.py
+          added: 3
+          removed: 2
+        - path: src/punt_vox/voxd/music_player/lux_receive_retry.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/voxd/music_player/lux_scene_publisher.py
+          added: 3
+          removed: 2
+        - path: src/punt_vox/voxd/music_player/lux_subscription.py
+          added: 1
+          removed: 2
+        - path: src/punt_vox/voxd/music_player/now_playing_block.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/voxd/music_player/player.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/voxd/music_player/ports.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/voxd/music_player/scene.py
+          added: 2
+          removed: 1
+        - path: src/punt_vox/voxd/music_player/scene_mailbox.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/voxd/voice_call/lookup/docs_lookup.py
+          added: 1
+          removed: 1
+        - path: tests/music_player/test_composition.py
+          added: 4
+          removed: 10
+        - path: tests/music_player/test_hub_ports.py
+          added: 2
+          removed: 2
+        - path: tests/music_player/test_lux_clients.py
+          added: 62
+          removed: 5
+        - path: tests/music_player/test_lux_menu.py
+          added: 6
+          removed: 3
+        - path: tests/music_player/test_lux_receive_retry.py
+          added: 1
+          removed: 1
+        - path: tests/music_player/test_lux_scene_publisher.py
+          added: 4
+          removed: 2
+        - path: tests/music_player/test_lux_subscription.py
+          added: 3
+          removed: 3
+        - path: tests/music_player/test_player.py
+          added: 1
+          removed: 1
+        - path: tests/music_player/test_presenter_ports.py
+          added: 2
+          removed: 2
+        - path: tests/music_player/test_scene.py
+          added: 1
+          removed: 1
+        - path: tests/music_player/test_scene_mailbox.py
+          added: 1
+          removed: 1
+        - path: tests/panel/conftest.py
+          added: 2
+          removed: 2
+        - path: tests/panel/doubles.py
+          added: 9
+          removed: 5
+        - path: tests/panel/test_applet.py
+          added: 16
+          removed: 16
+        - path: tests/panel/test_leg.py
+          added: 3
+          removed: 2
+        - path: tests/panel/test_menu_entry.py
+          added: 1
+          removed: 1
+        - path: tests/panel/test_panel_guard.py
+          added: 2
+          removed: 2
+        - path: tests/panel/test_panel_push.py
+          added: 4
+          removed: 2
+        - path: tests/panel/test_panel_runner.py
+          added: 2
+          removed: 2
+        - path: tests/panel/test_runner_service_seam.py
+          added: 5
+          removed: 5
+        - path: tests/panel/test_service.py
+          added: 5
+          removed: 5
+        - path: tests/test_enable_disable_standard.py
+          added: 11
+          removed: 4
+        - path: tests/test_lux_common/test_live_scene.py
+          added: 1
+          removed: 2
+        - path: tests/test_lux_common/test_menu_entry.py
+          added: 3
+          removed: 3
+        - path: tests/test_lux_common/test_menu_frame_contract.py
+          added: 8
+          removed: 8
+        - path: tests/test_lux_common/test_scene_patch.py
+          added: 1
+          removed: 1
+        - path: tests/test_lux_common/test_scene_push.py
+          added: 4
+          removed: 2
+        - path: tests/test_ratchet_workflow.py
+          added: 1
+          removed: 1
+        - path: tests/test_server.py
+          added: 24
+          removed: 24
+        - path: tests/test_server_call_gate.py
+          added: 92
+          removed: 0
+        - path: tests/test_server_status.py
+          added: 72
+          removed: 0
+        - path: tests/test_switches_schema.py
+          added: 10
+          removed: 10
+        - path: tests/test_switches_surface_parity.py
+          added: 2
+          removed: 1
+        - path: tests/test_usage.py
+          added: 52
+          removed: 23
+        - path: tests/test_voxd_daemon.py
+          added: 2
+          removed: 2
+        - path: typings/punt_lux/hub/menu_frames.pyi
+          added: 15
+          removed: 0
+        - path: uv.lock
+          added: 134
+          removed: 153
+      evidence:
+        - name: 'PL-2136 failing on punt-lux 0.33.1 (a1564fcd, --runxfail): ModuleNotFoundError: No module named ''punt_lux.kernel''; 1 failed'
+          status: pass
+        - name: 'PL-2136 passing on punt-lux 0.35.0 (f1bb2687): tests/music_player/test_lux_clients.py -k machine or host: 3 passed, 5 deselected'
+          status: pass
+        - name: 'make test: 13675 passed, 8 skipped'
+          status: pass
+        - name: 'make type: mypy no issues in 1461 files; pyright 0 errors (24 existing sounddevice warnings)'
+          status: pass
+        - name: 'make lint: all checks passed'
+          status: pass
+        - name: 'check-oo, check-coupling, check-suppressions, check-layers, check-design, check-goal: all PASS'
+          status: pass
+        - name: 'make test-call-e2e: 34 passed'
+          status: pass
+        - name: 'mic surface vs 0.33.1 server: 11 tool names, descriptions and output schemas identical'
+          status: pass
+        - name: 'make docs: fails only on CLAUDE.local.md MD041 (gitignored personal file outside the write set)'
+          status: fail
+      open_questions:
+        - make docs lints the gitignored personal CLAUDE.local.md (one @-import line, MD041). Not in the write set; the operator's file to fix or the Makefile glob to exclude.
+        - 'fastmcp 4 changed three error texts not under vox''s control: validation errors read ''1 validation error for call[notify] ...'', a tool exception reads "Error calling tool ''unmute'': ...", an unknown tool reads "Unknown tool: ''nope''". plugin/hooks/suppress-output.sh only checks the shape, not the text.'
+      prose: |
+        Commits: a1564fcd (failing PL-2136 test), f1bb2687 (pin bump, Lux import
+        moves, fastmcp 4 port, StatusTool extraction; one commit because the hook
+        type-checks the whole tree), 9d2ab335 (test typing), 10e3d276 (pyright stub
+        for punt_lux.hub.menu_frames, which 0.35 ships without py.typed), 8d046a27
+        (suppressions allowance 170 -> 169).
+        voxd adds no host code: ClientIdentity.host defaults to the machine name.
+        Every mic tool registers its full docstring as its description, so
+        fastmcp 4 does not strip the Args/Returns/Example sections. The dormant
+        reply now carries structured content; under mcp 1.x a real session
+        rejected it. The cyclopts dependency-metadata override stays because
+        fastmcp-slim 4.2.9's server extra still requires cyclopts.
+    - mission: m-2026-12-12-001
+      round: 2
+      created_at: "2026-12-12T22:10:35Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 2
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 7
+          removed: 7
+        - path: src/punt_vox/logging_config.py
+          added: 23
+          removed: 0
+        - path: src/punt_vox/server.py
+          added: 5
+          removed: 4
+        - path: src/punt_vox/server_call_gate.py
+          added: 47
+          removed: 16
+        - path: src/punt_vox/voxd/voice_call/lookup/docs_lookup.py
+          added: 16
+          removed: 1
+        - path: tests/test_logging_config.py
+          added: 44
+          removed: 0
+        - path: tests/test_server_call_gate.py
+          added: 67
+          removed: 2
+        - path: tests/test_switches_schema.py
+          added: 21
+          removed: 0
+        - path: tests/voice_call/test_research.py
+          added: 94
+          removed: 0
+      evidence:
+        - name: 'fix 1 tests failed before the fix: 4 logging_config (fastmcp marker absent from vox.log; RichHandlers left on the fastmcp logger), 2 call gate (no ''mic:boom failed''; no ''mic:speak refused'' line)'
+          status: pass
+        - name: 'fix 1 after: tests/test_logging_config.py + tests/test_server_call_gate.py 38 passed (commit 06ea6df5)'
+          status: pass
+        - name: 'fix 2 tests failed before the fix: 429 and 503 escaped as mcp.MCPError, a stream HTTPStatusError escaped as httpx2.HTTPStatusError, a JSON-RPC error escaped as MCPError; 4 failed'
+          status: pass
+        - name: 'fix 2 after: tests/voice_call/test_research.py 59 passed (commit 6aec7606)'
+          status: pass
+        - name: 'fix 3: comment corrected; returns-section test fails with description= removed, Args-schema test passes either way; 10 passed as committed (commit 74023c74)'
+          status: pass
+        - name: 'nice make -k check exit 0: lint pass, mypy 1461 files clean, pyright 0 errors, 13689 passed 8 skipped, check-oo PASS, coupling PASS, suppressions 169 PASS, layers PASS, design neutral, goal within allowances'
+          status: pass
+        - name: 'nice make test-call-e2e: 34 passed'
+          status: pass
+      prose: |
+        Round 2 commits: 06ea6df5 (fastmcp records and gate outcomes reach
+        vox.log), 6aec7606 (DeepWiki MCPError and HTTPStatusError become the
+        spoken failure), 74023c74 (registration comment corrected).
+        logging_config gains one step, _adopt_fastmcp_logger, called by both
+        configure_daemon_logging and configure_client_logging: it removes the
+        handlers fastmcp installs at import and turns propagation back on.
+        MicCallGate logs "mic:<tool> refused: <reason>" at WARNING for its own
+        UndeclaredArgumentError (new ToolError subclass), fastmcp
+        ValidationError and NotFoundError, and "mic:<tool> failed" with the
+        traceback for any other exception; both re-raise unchanged, so the
+        reply text is fastmcp 4's own. No mic tool name, argument or reply
+        changed. The 429/503 path arrives as MCPError at initialize, not as an
+        HTTPStatusError; the HTTPStatusError test drives the client's
+        documented passthrough with a stand-in client, the same way the
+        existing timeout test does.

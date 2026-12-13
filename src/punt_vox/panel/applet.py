@@ -83,10 +83,10 @@ class VoxPanelApplet:
         The program token rides in front of the pid so ``AppletIdentity``
         derives a name that distinguishes ``vox-panel`` from any sibling
         applet the session also spawns (``lux-beads`` first among them).
-        Without it, ``punt_lux.connection_identity.connection_for`` seeds
-        its hash from four fields two programs in one repository would
-        agree on, and the second to connect silently takes the first's
-        Hub connection over.
+        Without it, two programs in one repository on one machine agree on
+        every field ``punt_lux.kernel.connection_identity.ConnectionSeed``
+        hashes, and the second to connect silently takes the first's Hub
+        connection over.
         """
         identity = AppletIdentity.for_session(_PROGRAM, session_pid)
         store = RepoConfig(durable_only=True)

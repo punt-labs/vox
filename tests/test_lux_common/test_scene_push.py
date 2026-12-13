@@ -9,14 +9,16 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, cast, final
 
-from punt_lux import HubUnavailableError, LuxClient, OpError, RenderRequest, SceneShown
+from punt_lux.client.rest_transport import HubUnavailableError
+from punt_lux.wire.operations import OpError, RenderRequest, SceneShown
 
 from punt_vox.lux_common.scene_patch import ElementPatch, ScenePatchSet
 from punt_vox.lux_common.scene_push import InstallScene, NoPush, PatchScene
 
 if TYPE_CHECKING:
     import pytest
-    from punt_lux.operations import UpdateRequest
+    from punt_lux.client import LuxClient
+    from punt_lux.wire.operations import UpdateRequest
 
 
 def _scene() -> RenderRequest:

@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
 if TYPE_CHECKING:
-    from punt_lux import RenderRequest
+    from punt_lux.wire.operations import RenderRequest
 
 __all__ = ["SceneDelivery", "SceneMailbox"]
 

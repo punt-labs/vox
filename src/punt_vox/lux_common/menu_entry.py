@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
 if TYPE_CHECKING:
-    from punt_lux import LuxClient, OpError
-    from punt_lux.operations import Ok
+    from punt_lux.client import LuxClient
+    from punt_lux.wire.operations import Ok, OpError
 
 __all__ = ["MenuEntry"]
 

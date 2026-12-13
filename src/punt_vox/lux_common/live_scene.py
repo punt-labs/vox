@@ -28,7 +28,7 @@ from punt_vox.lux_common.scene_patch import SceneTree
 from punt_vox.lux_common.scene_push import InstallScene, NoPush, PatchScene
 
 if TYPE_CHECKING:
-    from punt_lux import RenderRequest
+    from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.lux_common.scene_push import ScenePush
 

@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     import logging
     from collections.abc import Callable, Mapping
 
-    from punt_lux import LuxClient
+    from punt_lux.client import LuxClient
 
     from punt_vox.panel.panel_guard import PanelGuard
     from punt_vox.panel.service import VoxPanelService

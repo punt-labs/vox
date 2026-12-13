@@ -13,8 +13,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
-    from punt_lux import CallbackHandler, EventHandler, LuxClient
-    from punt_lux.hub_client import ConnectHandler
+    from punt_lux.client import LuxClient
+    from punt_lux.client.hub_client import CallbackHandler, ConnectHandler, EventHandler
 
     from punt_vox.lux_common import MenuEntry
 

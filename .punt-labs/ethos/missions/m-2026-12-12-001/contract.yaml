@@ -1,0 +1,40 @@
+mission_id: m-2026-12-12-001
+status: closed
+type: implement
+created_at: "2026-12-12T20:36:29Z"
+updated_at: "2026-12-12T23:55:56Z"
+closed_at: "2026-12-12T23:55:56Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: mdm
+    pinned_at: "2026-12-12T20:36:29Z"
+    hash: cfb39e35cedde7372a1f0b92ae7c2d4b25a2db5ec0c3e44760ce00d094133a04
+inputs: {}
+write_set:
+    - pyproject.toml
+    - uv.lock
+    - src/
+    - tests/
+    - typings/
+    - .punt-labs/oo-ratchet/
+success_criteria:
+    - 'Move vox from punt-lux 0.33.1 to punt-lux 0.35.0, the latest release (Linear PL-1366, with PL-1267 and PL-2136). punt-lux 0.35.0 requires fastmcp>=4.2,<5 and mcp>=2.3,<3 and mcp-types>=2.3,<3, so the pin bump and the port of vox''s MCP server off mcp.server.fastmcp onto standalone fastmcp 4 land together in this mission. Read the 0.35.0 wheel for the real import paths; do not trust any list of moved paths. No compatibility shims, aliases or try/except import fallbacks: every caller moves to the new path and the old path is gone.'
+    - 'FIRST COMMIT, within 30 minutes: a test that fails on the current code and proves PL-2136. Two voxd Lux identities that differ only in the machine they run on must get two different Lux connection ids, so each keeps its own vox.music scene and its own Music menu callbacks. Build the identities the way src/punt_vox/voxd/music_player/lux_clients.py builds them (through the vox class, not by hand), and assert on the connection id Lux derives (punt_lux ConnectionSeed in 0.35). Record the failing output in the commit message. It may fail at import on 0.33.1; that is an acceptable failure and must be recorded as such.'
+    - After the upgrade the PL-2136 test passes. voxd declares its own machine name as its Lux host; if 0.35 defaults ClientIdentity.host to the local machine name, vox relies on that default and adds no code of its own, and the test proves the declared host reaches the connection id.
+    - The MCP server (src/punt_vox/server.py, mcp_lifecycle.py and anything else importing mcp.server.fastmcp) runs on standalone fastmcp 4. Keep every mic tool name, argument and output unchanged. Keep the Dependabot security floors stated in pyproject.toml comments accurate. Revisit the cyclopts [[tool.uv.dependency-metadata]] override and remove it if fastmcp 4 no longer needs it.
+    - 'Gates: every commit passes the commit hook; full make check is green at handoff (lint, both type checkers, tests, check-oo, check-coupling, check-suppressions, check-layers, check-design, check-goal). The OO ratchet must show at least one genuine improvement on a touched file; scoped rebaseline only with a one-line reason per entry. Test count never goes down. Also run make test-call-e2e at handoff.'
+    - 'This machine allows ONE heavy job at a time: run every build, uv sync, test and make target under nice, one after another, never two at once. Do not start a vox daemon, a call, or any audio; do not run make install. Do not create branches, push, or open PRs; commit locally on the current branch (jim/pl-1366-adopt-punt-lux-035). One commit per logical step, never more than 30 minutes of work uncommitted.'
+    - Submit a result listing files changed, the failing and passing output of the PL-2136 test, and the final make check and make test-call-e2e output summaries. If fastmcp 4 or lux 0.35 forces a change to a user-visible mic tool behavior, stop and submit an escalate result naming it instead of choosing.
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 2
+round_decisions:
+    version: 1
+    entries:
+        - id: b0c11a81028c820d5919046d9b8c1ced
+          round: 1
+          created_at: "2026-12-12T21:39:52Z"
+          author: claude
+          recommendation: continue

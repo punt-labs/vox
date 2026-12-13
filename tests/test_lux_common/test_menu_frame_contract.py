@@ -12,13 +12,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast, final
 
 from panel.doubles import PANEL_LOGGER
-from punt_lux import LuxClient, OpError
 from punt_lux.client.callback import CallbackAccessor
-from punt_lux.domain.hub.menu_frames import MenuFrames
-from punt_lux.domain.ids import ConnectionId
-from punt_lux.operations import Ok
-from punt_lux.operations.models.callback_fields import CallbackFields
-from punt_lux.operations.models.callbacks import RegisterCallbackRequest
+from punt_lux.hub.menu_frames import MenuFrames
+from punt_lux.kernel.connection_id import ConnectionId
+from punt_lux.wire.operations import Ok, OpError
+from punt_lux.wire.operations.callback_fields import CallbackFields
+from punt_lux.wire.operations.callbacks import RegisterCallbackRequest
 
 from punt_vox.lux_common import MenuEntry
 from punt_vox.panel.menu_entry import PanelMenuEntry
@@ -32,9 +31,10 @@ from punt_vox.voxd.music_player.scene import AlbumListScene
 from punt_vox.voxd.music_player.track_count_cache import TrackCountCache
 
 if TYPE_CHECKING:
-    from punt_lux import RenderRequest
+    from punt_lux.client import LuxClient
     from punt_lux.client._rest_transport import _RestTransport
-    from punt_lux.domain.hub.client_identity import ClientIdentity
+    from punt_lux.wire.model.client_identity import ClientIdentity
+    from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.panel.ports import PanelDaemonClient, SettingsStore
 

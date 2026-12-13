@@ -11,10 +11,12 @@ from unittest.mock import MagicMock
 import pytest
 from _git_sandbox import break_head, git_failure, init_repo
 from _program_fakes import FakeProgramGateway
-from mcp.shared.memory import create_connected_server_and_client_session
-from mcp.types import TextContent
+from fastmcp import Client
+from mcp_types import TextContent
 
 if TYPE_CHECKING:
+    from fastmcp.tools import ToolResult
+
     from punt_vox.types_provider import ProviderStatusPayload
 
 import punt_vox.server
@@ -43,6 +45,7 @@ from punt_vox.server import (
     unmute,
     vibe,
 )
+from punt_vox.server_input_error import CallerInputError
 from punt_vox.server_music_tool import MusicSubcommand
 from punt_vox.types import VoiceNotFoundError
 from punt_vox.types_programs import ProgramName, ProgramStatus
@@ -593,8 +596,8 @@ class TestUnmute:
         assert "not running" in result["error"]
 
     def test_voice_settings_validation(self) -> None:
-        """Invalid voice settings raise ValueError."""
-        with pytest.raises(ValueError, match="stability"):
+        """Invalid voice settings are the caller's error, naming the setting."""
+        with pytest.raises(CallerInputError, match="stability"):
             unmute(text="Hello", stability=1.5)
 
     @pytest.mark.parametrize("rate", [0, -10])
@@ -606,7 +609,7 @@ class TestUnmute:
         monkeypatch.setattr("punt_vox.server._voxd_client", lambda: mock_client)
 
         with pytest.raises(
-            ValueError, match=f"rate must be greater than 0, got {rate}"
+            CallerInputError, match=f"rate must be greater than 0, got {rate}"
         ):
             unmute(text="Hello", rate=rate)
 
@@ -721,15 +724,13 @@ class TestMcpSegmentValidation:
         if tool == "rec":
             arguments = {**arguments, "subcommand": "new"}
 
-        async with create_connected_server_and_client_session(
-            punt_vox.server.mcp
-        ) as session:
-            result = await session.call_tool(tool, arguments)
+        async with Client(punt_vox.server.mcp) as session:
+            result = await session.call_tool_mcp(tool, arguments)
 
-        assert result.isError, result.content
+        assert result.is_error, result.content
         assert isinstance(result.content[0], TextContent)
         assert result.content[0].text.startswith(
-            f"Error executing tool {tool}: {message}"
+            f"Error calling tool {tool!r}: {message}"
         )
         client_factory.assert_not_called()
 
@@ -856,15 +857,11 @@ class TestVibeToolMusicHint:
 # ---------------------------------------------------------------------------
 
 
-def _text_of(result: object) -> str:
-    """Return the first text block of a ``call_tool`` result, whatever its shape."""
-    if isinstance(result, TextContent):
-        return result.text
-    if isinstance(result, list | tuple):
-        for part in cast("list[object]", result):
-            if text := _text_of(part):
-                return text
-    return ""
+def _text_of(result: ToolResult) -> str:
+    """Return the first text block of a ``call_tool`` result."""
+    return next(
+        (part.text for part in result.content if isinstance(part, TextContent)), ""
+    )
 
 
 def _enabled_repo(root: Path) -> Path:
@@ -1072,7 +1069,7 @@ class TestNotifySchemaRejectsOff:
         import punt_vox.server as srv
 
         tools = await srv.mcp.list_tools()
-        schema = next(t for t in tools if t.name == "notify").inputSchema
+        schema = next(t for t in tools if t.name == "notify").parameters
         assert schema["properties"]["mode"]["enum"] == ["y", "c"]
 
     @pytest.mark.asyncio
@@ -2419,7 +2416,7 @@ class TestRefreshIntegrationWithTools:
 
 
 class TestPerToolLogging:
-    """The FastMCP subclass logs one ``mic:<tool>`` line per invocation."""
+    """The ``MicCallGate`` middleware logs one ``mic:<tool>`` line per invocation."""
 
     @pytest.mark.asyncio
     async def test_call_tool_logs_named_line_and_preserves_schema(
@@ -2427,8 +2424,8 @@ class TestPerToolLogging:
     ) -> None:
         """A tool call logs ``mic:<name>`` and the tool schema is unchanged.
 
-        Goes through ``call_tool`` -- the native FastMCP choke point -- so this
-        would catch a decorator that FastMCP unwraps and bypasses.
+        Goes through ``call_tool``, which runs the middleware chain, so this
+        would catch a gate that a tool call bypasses.
         """
         import logging
 
@@ -2440,12 +2437,13 @@ class TestPerToolLogging:
         # single `rec` tool + the `enablement` tool. mic:who is retired; its
         # list capability lives on ``mic:voice`` no-arg.
         assert len(tools) == 11  # schema intact, no tool lost to wrapping
-        with caplog.at_level(logging.INFO, logger="punt_vox.server"):
+        with caplog.at_level(logging.INFO, logger="punt_vox.server_call_gate"):
             await srv.mcp.call_tool("status", {})
         named = [
             r.getMessage()
             for r in caplog.records
-            if r.name == "punt_vox.server" and r.getMessage().startswith("mic:")
+            if r.name == "punt_vox.server_call_gate"
+            and r.getMessage().startswith("mic:")
         ]
         assert named == ["mic:status"]
 
@@ -2455,9 +2453,12 @@ class TestPerToolLogging:
     ) -> None:
         """Every tool call re-applies the effective level, so vox log takes hold."""
         import punt_vox.server as srv
+        import punt_vox.server_call_gate as gate
 
         calls: list[bool] = []
-        monkeypatch.setattr(srv, "reapply_client_log_level", lambda: calls.append(True))
+        monkeypatch.setattr(
+            gate, "reapply_client_log_level", lambda: calls.append(True)
+        )
         await srv.mcp.call_tool("status", {})
         assert calls == [True]
 

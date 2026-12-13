@@ -10,13 +10,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from punt_lux.hub_client import LuxHubClient
+from punt_lux.client.hub_client import LuxHubClient
 
 from punt_vox.voxd.music_player.hub_ports import HubListener, MenuRegistrar
 from punt_vox.voxd.music_player.lux_menu import LuxMenuRegistrar
 
 if TYPE_CHECKING:
-    from punt_lux import LuxClient
+    from punt_lux.client import LuxClient
 
 # Annotated as the port, so mypy and pyright check the class against its seam.
 # The class, not an instance: a hub client would dial luxd on construction.

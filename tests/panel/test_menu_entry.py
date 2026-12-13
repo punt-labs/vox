@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from punt_lux import OpError
+from punt_lux.wire.operations import OpError
 
 from panel.doubles import PANEL_LOGGER, FakeRest, FakeService, panel_records
 
