@@ -610,6 +610,55 @@ class TestRemoveProtection:
         assert not (tmp_path / "programs" / locator).exists()
 
 
+class TestRemoveRacesPendingSwitch:
+    """``remove`` must refuse an album a posted-but-unapplied switch will play.
+
+    ``replay_album`` posts a switch to the single writer; until the writer
+    applies it the channel's source is still the old one. A remove landing in
+    that gap would delete the directory the switch is about to play.
+    """
+
+    async def test_album_of_a_pending_switch_is_protected(self, tmp_path: Path) -> None:
+        locator = seed_album(tmp_path / "programs", 1, 2, album_id="c1c1c1")
+        service = _service(tmp_path)
+        service.replay_album(AlbumId("c1c1c1"))  # posted, writer has not run
+        assert service.active_backing_locators() == frozenset({locator})
+
+    async def test_remove_is_refused_before_the_switch_is_applied(
+        self, tmp_path: Path
+    ) -> None:
+        locator = seed_album(tmp_path / "programs", 1, 2, album_id="c1c1c1")
+        service = _service(tmp_path)
+        service.replay_album(AlbumId("c1c1c1"))
+        library = _library(tmp_path, service)
+        with pytest.raises(ValueError, match="is playing"):
+            library.remove(AlbumId("c1c1c1"), blocked=service.active_backing_locators())
+        assert (tmp_path / "programs" / locator).exists()
+
+    async def test_pending_stop_does_not_protect_the_old_album(
+        self, tmp_path: Path
+    ) -> None:
+        seed_album(tmp_path / "programs", 1, 2, album_id="c1c1c1")
+        service = _service(tmp_path)
+        service.replay_album(AlbumId("c1c1c1"))
+        await service.run_once()
+        service.stop()  # a queued stop frees nothing until applied
+        assert service.active_backing_locators() != frozenset()
+        await service.run_once()
+        assert service.active_backing_locators() == frozenset()
+
+    async def test_protection_ends_once_the_pending_switch_is_stopped(
+        self, tmp_path: Path
+    ) -> None:
+        seed_album(tmp_path / "programs", 1, 2, album_id="c1c1c1")
+        service = _service(tmp_path)
+        service.replay_album(AlbumId("c1c1c1"))
+        service.stop()
+        await service.run_once()
+        await service.run_once()
+        assert service.active_backing_locators() == frozenset()
+
+
 class TestPlaybackThatRanOut:
     """A cursor emptied because its albums vanished is off, like a stopped one."""
 

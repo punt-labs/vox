@@ -11,6 +11,7 @@ from punt_vox.voxd.programs.select_signal import SwitchSelection
 
 if TYPE_CHECKING:
     from punt_vox.voxd.programs.control_signal import ControlSignal
+    from punt_vox.voxd.programs.source_projection import SourceProjection
 
 __all__ = ["StepAdmission"]
 
@@ -21,25 +22,36 @@ _SOURCE_CHANGES = (SwitchSelection, TurnOff)
 class StepAdmission:
     """Keep only the start and stop projections of admitted commands."""
 
-    __slots__ = ("_queued_active",)
-    _queued_active: deque[bool]
+    __slots__ = ("_queued",)
+    _queued: deque[SourceProjection]
 
     def __new__(cls) -> Self:
         """Start with no pending start or stop."""
         self = super().__new__(cls)
-        self._queued_active = deque()
+        self._queued = deque()
         return self
+
+    @property
+    def pending_locators(self) -> frozenset[str]:
+        """Return the albums every queued, unapplied switch will play.
+
+        A switch is posted before the writer applies it, so for that window
+        the channel's source is still the old one. Every queued switch counts,
+        not only the last: an earlier one still starts playing before a later
+        one displaces it.
+        """
+        return frozenset[str]().union(*(p.locators for p in self._queued))
 
     def admit(self, signal: ControlSignal, *, active: bool) -> bool:
         """Record an admitted source change, or refuse a step projected off."""
-        tail_active = self._queued_active[-1] if self._queued_active else active
+        tail_active = self._queued[-1].is_active if self._queued else active
         if isinstance(signal, (StepBack, StepForward)) and not tail_active:
             return False
         if isinstance(signal, _SOURCE_CHANGES):
-            self._queued_active.append(not isinstance(signal, TurnOff))
+            self._queued.append(signal.projection)
         return True
 
     def consume(self, signal: ControlSignal) -> None:
         """Remove the oldest projection when its signal leaves the FIFO."""
         if isinstance(signal, _SOURCE_CHANGES):
-            self._queued_active.popleft()
+            self._queued.popleft()

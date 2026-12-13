@@ -22,11 +22,11 @@ class ControlQueue:
     _admission: StepAdmission
     _queue: asyncio.Queue[ControlSignal]
 
-    def __new__(cls) -> Self:
-        """Create an empty queue with no pending source changes."""
+    def __new__(cls, admission: StepAdmission) -> Self:
+        """Create an empty queue that records its source changes in ``admission``."""
         self = super().__new__(cls)
         self._queue = asyncio.Queue()
-        self._admission = StepAdmission()
+        self._admission = admission
         return self
 
     @staticmethod

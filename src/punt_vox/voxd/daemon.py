@@ -144,12 +144,10 @@ class VoxDaemon:
         producers = BackgroundTasks()
         consumer = BackgroundTasks()
         consumer.start(self._playback.consumer)
-        producers.start(service.serve_control)
         # The mpv supervisor spawns the one program-tier process and keeps it up;
-        # the loop waits on it before any load. Its cancellation on shutdown drives
-        # the graceful mpv teardown (quit then hard-kill).
-        producers.start(service.run_player_supervisor)
-        producers.start(service.run_playback)
+        # the loop waits on it before any load.
+        for job in service.lifetime_jobs():
+            producers.start(job)
         producers.start(music.run)
         logger.info("Playback, control, loop, mpv supervisor, scene tasks started")
         try:
