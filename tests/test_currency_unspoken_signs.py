@@ -165,7 +165,9 @@ _PIECES = (
     "x​12€",
 )
 _SIGNS = re.compile(r"[€$£¥₹₩₽]")
-_SPOKEN_UNITS = re.compile(r"\b(?:euros?|dollars?|pounds?)\b", re.IGNORECASE)
+_SPOKEN_UNITS = re.compile(
+    r"\b(?:euros?|dollars?|pounds?|yen|rupees?|won|rubles?|roubles?)\b", re.IGNORECASE
+)
 
 
 def _dashed_words() -> list[str]:
@@ -241,28 +243,36 @@ _EXOTIC_PIECES = (
     "5-10€",
     "$TBD",
     "5 million€",
-    "5€/année",
     "5€/année",
     "(/tmp/price)",
     "[pause]",
-    "20€",
+    "5€[sighs]",
+    "[sighs]7€",
+    "2.5¥%[sighs]",
+    "foo[pause]20€",
+    "/usr/bin",
     "$5/month",
     "foo@bar",
     "id:ref",
-    "a/b",
     "wait",
 )
 
 
 def _exotic_words() -> list[str]:
-    """Every pair and triple of pieces, and every 11th chain of four."""
-    quads = itertools.islice(itertools.product(_EXOTIC_PIECES, repeat=4), 0, None, 11)
+    """Every pair and triple of pieces, and every 37th chain of four."""
+    quads = itertools.islice(itertools.product(_EXOTIC_PIECES, repeat=4), 0, None, 37)
     chains = itertools.chain(
         itertools.product(_EXOTIC_PIECES, repeat=2),
         itertools.product(_EXOTIC_PIECES, repeat=3),
         quads,
     )
     return ["—".join(chain) for chain in chains]
+
+
+def _lost_signs(text: str, out: str) -> int:
+    """Count the signs of *text* that *out* neither speaks nor keeps."""
+    kept = len(_SIGNS.findall(out)) + len(_SPOKEN_UNITS.findall(out))
+    return len(_SIGNS.findall(text)) - kept
 
 
 @pytest.mark.parametrize("expressive", [False, True])
@@ -274,3 +284,92 @@ def test_a_moved_sign_is_never_left_unspoken_in_any_chain(expressive: bool) -> N
         > len(_RAW_SIGN_BEFORE_DIGIT.findall(_unmoved(word, expressive=expressive)))
     ]
     assert worse == []
+
+
+@pytest.mark.parametrize("expressive", [False, True])
+def test_moving_signs_never_loses_one_the_unmoved_word_kept(expressive: bool) -> None:
+    worse = [
+        word
+        for word in _exotic_words()
+        # A spaced scale starts in the token before the dashed word that holds its
+        # sign, so the word-by-word check never renders the two together.
+        if "million€" not in word
+        if _lost_signs(word, _speak(word, expressive=expressive))
+        > _lost_signs(word, _unmoved(word, expressive=expressive))
+    ]
+    assert worse == []
+
+
+@pytest.mark.parametrize(
+    ("text", "plain", "expressive"),
+    [
+        (
+            "5€[sighs]—7€ today",
+            "5 euros 7 euros today",
+            "5 euros [sighs] 7 euros today",
+        ),
+        (
+            "I paid 5€[sighs]—7€ more",
+            "I paid 5 euros 7 euros more",
+            "I paid 5 euros [sighs] 7 euros more",
+        ),
+        (
+            "5€.[sighs]—7€ more",
+            "5 euros. 7 euros more",
+            "5 euros. [sighs] 7 euros more",
+        ),
+        (
+            "5€,[sighs]—7€ today",
+            "5 euros, 7 euros today",
+            "5 euros, [sighs] 7 euros today",
+        ),
+        (
+            "5€[excited]—7€ more",
+            "5 euros 7 euros more",
+            "5 euros [excited] 7 euros more",
+        ),
+        (
+            "0.99¥:[sighs]—7$ ok",
+            "0.99 yen: 7 dollars ok",
+            "0.99 yen: [sighs] 7 dollars ok",
+        ),
+        ("5£[sighs]—/usr/bin", "5 pounds /usr/bin", "5 pounds [sighs] /usr/bin"),
+        ("5£)[sighs]—(/usr/bin", "5 pounds /usr/bin", "5 pounds [sighs] /usr/bin"),
+        ("2.5¥%[sighs]—x", "2.5 yen x", "2.5 yen [sighs] x"),
+        (
+            "3.50€%[sighs]—3.50%",
+            "3 euros and 50 cents 3.50 percent",
+            "3 euros and 50 cents [sighs] 3.50 percent",
+        ),
+        (
+            "5€—€10—foo[pause]20€",
+            "5 euros—10 euros—foo 20 euros",
+            "5 euros—10 euros—foo [pause] 20 euros",
+        ),
+    ],
+)
+def test_a_tag_after_an_amount_restarts_the_word(
+    text: str, plain: str, expressive: str
+) -> None:
+    assert (_speak(text), _speak(text, expressive=True)) == (plain, expressive)
+
+
+def test_a_code_piece_before_an_amount_leaves_its_sign_where_it_was() -> None:
+    assert _speak("x—`c`:—12€") == "x—`c`:—12€"
+
+
+@pytest.mark.parametrize(
+    ("text", "spoken"),
+    [
+        ("1.234,56-1.234,56€ euros", "1,234.56 to 1,234.56 euros"),
+        ("5€ euros", "5 euros"),
+        ("5€/month", "5 euros per month"),
+        ("5$'s worth", "5 dollars worth"),
+        ("about 5 million€ total", "about 5 million euros total"),
+        ("5€ Million euros", "5 Million euros"),
+    ],
+)
+def test_a_trailing_sign_converts_in_text_with_no_em_dash(
+    text: str, spoken: str
+) -> None:
+    assert _speak(text) == spoken

@@ -69,8 +69,8 @@ class CurrencyGrammar:
     def _word_pattern(cls, text: str) -> str:
         """Match letters and any combining marks found in the input."""
         if not text.isascii() and (marks := cls._combining_marks(text)):
-            return rf"{_LETTER}(?:{_LETTER}|[{marks}])*"
-        return rf"{_LETTER}+"
+            return rf"{_LETTER}(?:{_LETTER}|[{marks}])*+"
+        return rf"{_LETTER}++"
 
     @staticmethod
     def _combining_marks(text: str) -> str:

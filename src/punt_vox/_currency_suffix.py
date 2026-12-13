@@ -18,7 +18,7 @@ _LETTER = (
     "(?:[^\\W\\d_]|[\\u0300-\\u036f\\u1ab0-\\u1aff\\u1dc0-\\u1dff\\u20d0-\\u20ff])"
 )
 # Slash-joined units after the sign, as in 5€/month, then an optional possessive.
-_RATE = f"(?:/{_LETTER}+)*(?:['\\u2019][sS])?"
+_RATE = f"(?:/{_LETTER}++)*(?:['\\u2019][sS])?"
 # Marks that may close an amount before an em dash and still let it be spoken.
 _CLOSING_MARKS = f"[{DashedPiece.CLOSING_MARKS}]*"
 _OPENING_MARKS = re.compile(f"[{DashedPiece.OPENING_MARKS}]*")
@@ -37,8 +37,17 @@ def _named_unit(symbol: str) -> str:
     )
 
 
-# Moving the sign before an amount that names its unit would say the unit twice.
+def _own_unit(symbol: str) -> str:
+    """Match the unit word right after its own sign, as in the euros of 5€ euros."""
+    unit = "|".join(UNITS[symbol])
+    return rf"(?<={re.escape(symbol)}){_GAP}(?i:{unit})\b(?!['\u2019]\w)"
+
+
+# Moving the sign before an amount that names its unit would say the unit twice,
+# so the unit is consumed: the moved sign speaks it. A unit after a written scale
+# is left alone, and the sign stays.
 _NAMED_UNIT = "(?:" + "|".join(map(_named_unit, UNITS)) + ")"
+_OWN_UNIT = "(?P<unit>" + "|".join(map(_own_unit, UNITS)) + ")"
 _PREFIX_RANGE = CurrencyGrammar.spaced_prose_pattern("")
 
 
@@ -64,11 +73,11 @@ class SuffixCurrency:
     def move_signs(cls, prose: str, tag_pattern: str) -> str:
         """Move suffix signs at prose and tag boundaries."""
         boundary = rf"(?P<boundary>(?<![^\s{EM_DASH}])|{tag_pattern})"
-        words = DashedWords(prose, cls.blocks)
+        words = DashedWords(prose, cls.blocks, tag_pattern)
         return re.sub(
-            rf"{boundary}{cls.amount_pattern(_SYMBOLS)}{_NAMED_UNIT}"
+            rf"{boundary}{cls.amount_pattern(_SYMBOLS)}(?:{_OWN_UNIT}|{_NAMED_UNIT})"
             rf"(?:(?P<before_tag>{_RATE}{_TRAILING_PUNCTUATION})"
-            rf"(?=(?:{tag_pattern})+(?:\w|[.,]\d))"
+            rf"(?=(?:{tag_pattern})+(?:\w|[.,]\d|{EM_DASH}))"
             rf"|(?={_RATE}(?:{_TRAILING_PUNCTUATION}(?:(?!\S)|{tag_pattern})"
             rf"|{_CLOSING_MARKS}{EM_DASH})))",
             partial(cls._prefix_amount, words),
@@ -90,7 +99,14 @@ class SuffixCurrency:
         leading = match.expand(r"\g<boundary>\g<leading>")
         before_tag = match["before_tag"]
         trailing = "" if before_tag is None else f"{before_tag} "
-        return f"{leading}{cls._prefix_form(match)}{trailing}"
+        gap = cls._tag_gap(match)
+        return f"{gap}{leading}{cls._prefix_form(match)}{trailing}"
+
+    @staticmethod
+    def _tag_gap(match: re.Match[str]) -> str:
+        """Return a space when a tag deleted before a prefix sign would glue words."""
+        before = match.string[max(match.start() - 1, 0) : match.start()]
+        return " " if match["boundary"] and before.strip() else ""
 
     @staticmethod
     def _prefix_form(match: re.Match[str]) -> str:

@@ -3,17 +3,56 @@
 from __future__ import annotations
 
 import re
-from typing import Self, final
+from collections import Counter
+from functools import lru_cache
+from typing import NamedTuple, Self, final
 
 from punt_vox._currency_dashed_word import EM_DASH
 from punt_vox._currency_gap import AmountGap
+from punt_vox._currency_grammar import UNITS
 from punt_vox._currency_suffix import SuffixCurrency
 from punt_vox._link_labels import VIBE_TAG_RE
 from punt_vox._speech_punctuation import SpeechPunctuation
 
-_UNSPOKEN_SIGN = re.compile(r"[€$£¥₹₩₽]\d")
+_SIGN = re.compile(f"[{''.join(UNITS)}]")
+_UNIT_WORD = re.compile(
+    r"\b(?:"
+    + "|".join(re.escape(word) for words in UNITS.values() for word in words)
+    + r")\b",
+    re.IGNORECASE,
+)
+# A sign the renderer left in front of its digits, as in €20.
+_RAW_PREFIX = re.compile(f"[{''.join(UNITS)}]\\d[\\d.,]*")
 _WORD = re.compile(r"\S+")
 _NEXT = re.compile(r"\s*\S+")
+
+
+class _Rendering(NamedTuple):
+    """What a rendering did with the currency signs of its input."""
+
+    raw: Counter[str]  # amounts left with a prefix sign, as written
+    lost: int  # signs neither spoken nor kept
+
+
+@lru_cache(maxsize=4096)
+def _renderings(text: str, tag_pattern: str) -> tuple[_Rendering, _Rendering]:
+    """Render *text* with its tags split, and with its tags deleted."""
+    text = AmountGap.respace(text, tag_pattern)
+    split, deleted = (
+        _rendering(variant)
+        for variant in (VIBE_TAG_RE.sub(" ", text), VIBE_TAG_RE.sub("", text))
+    )
+    return split, deleted
+
+
+def _rendering(text: str) -> _Rendering:
+    spoken = " ".join(
+        core + suffix for core, suffix in map(SpeechPunctuation.split, text.split())
+    )
+    kept = len(_SIGN.findall(spoken)) + len(_UNIT_WORD.findall(spoken))
+    return _Rendering(
+        Counter(_RAW_PREFIX.findall(spoken)), len(_SIGN.findall(text)) - kept
+    )
 
 
 @final
@@ -21,9 +60,9 @@ class MovedSigns:
     """Prose whose trailing signs move, each dashed word verified by the renderer.
 
     The mover predicts what the renderer will do. Rendering the moved word proves
-    it: a sign still before a digit that the unmoved word did not show means the
-    prediction was wrong, so that word stays exactly as written. Text between such
-    words moves as usual.
+    it: if the moved word shows an amount with a raw prefix sign that the unmoved
+    word did not, or loses a sign the unmoved word kept, the prediction was wrong
+    and that word stays exactly as written. Text between such words moves as usual.
     """
 
     __slots__ = ("_prose", "_tag")
@@ -52,7 +91,7 @@ class MovedSigns:
         return SuffixCurrency.move_signs(prose, self._tag)
 
     def _is_worse(self, word: re.Match[str]) -> bool:
-        """Report whether moving signs in a dashed word leaves more unspoken.
+        """Report whether moving signs in a dashed word renders it worse.
 
         The next token is included: a spaced scale ("5 million€") moves its sign
         across the boundary.
@@ -68,23 +107,7 @@ class MovedSigns:
         return following.end() if following else word.end()
 
     def _renders_worse(self, before: str, after: str) -> bool:
-        now = self._unspoken(after)
-        return any(now) and any(
-            n > t for n, t in zip(now, self._unspoken(before), strict=True)
+        pairs = zip(
+            _renderings(after, self._tag), _renderings(before, self._tag), strict=True
         )
-
-    def _unspoken(self, text: str) -> tuple[int, int]:
-        """Count the signs left before a digit when *text* is rendered.
-
-        The renderer splits a word at a tag when expressive and deletes the tag
-        when not; canonicalization runs before that choice, so count both.
-        """
-        text = AmountGap.respace(text, self._tag)
-        spaced, deleted = (
-            sum(
-                len(_UNSPOKEN_SIGN.findall(core + suffix))
-                for core, suffix in map(SpeechPunctuation.split, variant.split())
-            )
-            for variant in (VIBE_TAG_RE.sub(" ", text), VIBE_TAG_RE.sub("", text))
-        )
-        return spaced, deleted
+        return any(now.raw - was.raw or now.lost > was.lost for now, was in pairs)

@@ -90,8 +90,33 @@ def test_each_word_is_classified_once(
 
 def test_a_text_with_no_em_dash_is_never_indexed() -> None:
     text = "pay 5€ now " * 1000
-    words = DashedWords(text, SuffixCurrency.blocks)
-    match = re.search(r"5€", text)
+    words = DashedWords(text, SuffixCurrency.blocks, r"(?!)")
+    match = re.search(r"(?P<boundary>)5€", text)
     assert match is not None
     assert not words.is_joined(match)
     assert words._spans == ()  # pyright: ignore[reportPrivateUsage]
+
+
+def _is_literal(text: str, tag_pattern: str = r"(?!)") -> bool:
+    words = DashedWords(text, SuffixCurrency.blocks, tag_pattern)
+    match = re.search(r"(?P<boundary>(?<![^\s—])|\[\w+\])(?P<amount>\d+€)\Z", text)
+    assert match is not None
+    return words.is_literal(match)
+
+
+@pytest.mark.parametrize(
+    ("text", "literal"),
+    [
+        ("x—(/tmp/price)—5€", True),
+        ("x—:—5€", True),
+        ("id:ref—7€", True),
+        ("id:ref[sighs]—7€", False),
+        ("5€[sighs]—7€", False),
+        ("5€[sighs]7€", False),
+        ("foo—[pause]5€", False),
+    ],
+)
+def test_a_tag_ends_a_word_so_a_piece_before_it_blocks_nothing_after(
+    text: str, literal: bool
+) -> None:
+    assert _is_literal(text, r"\[\w+\]") is literal
