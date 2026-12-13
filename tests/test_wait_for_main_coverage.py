@@ -3,13 +3,15 @@
 A PR that reaches its baseline restore while main's Test run for the merge
 base is still going used to miss the cache and re-measure the base serially,
 which outran the 40-minute job limit. The wait script holds the restore back
-until the baseline's cache entry exists, main's run stops, or the job's time
-budget (less the serial re-measure it must still be able to afford) runs out.
+until the baseline's cache entry exists, main's `test` job (the only job that
+saves the baseline) stops, or the job's time budget (less the serial
+re-measure it must still be able to afford) runs out.
 """
 
 from __future__ import annotations
 
 import os
+import shutil
 import stat
 import subprocess
 import time
@@ -26,7 +28,11 @@ SHA = "9237f17a3dc045adf8e2ddb2ee83d7d7d95124eb"
 
 
 class _FakeGh:
-    """A `gh` on PATH: `cache list` and `run list` each pop a queued answer."""
+    """A `gh` on PATH: each subcommand pops a queued answer, last one repeats.
+
+    `cache list` answers 0 or 1; `run list` answers "<id> <status>" or "none";
+    `run view` answers "<job status> <job conclusion>" for the `test` job.
+    """
 
     def __init__(
         self,
@@ -34,20 +40,29 @@ class _FakeGh:
         *,
         runs: list[str],
         caches: list[str],
+        jobs: list[str] | None = None,
         fail: bool = False,
         hang_s: int = 0,
     ) -> None:
-        self._dir = bin_dir
         self._log = bin_dir / "calls.log"
-        (bin_dir / "runs").write_text("\n".join(runs) + "\n")
-        (bin_dir / "caches").write_text("\n".join(caches) + "\n")
+        for name, answers in (
+            ("runs", runs),
+            ("caches", caches),
+            ("jobs", jobs or ["in_progress "]),
+        ):
+            (bin_dir / name).write_text("\n".join(answers) + "\n")
         gh = bin_dir / "gh"
         gh.write_text(
             "#!/usr/bin/env bash\n"
             f'echo "$*" >> "{self._log}"\n'
             + ("exit 1\n" if fail else "")
             + (f"sleep {hang_s}\n" if hang_s else "")
-            + 'case "$1" in cache) q=caches ;; run) q=runs ;; *) exit 2 ;; esac\n'
+            + 'case "$1 $2" in\n'
+            + "  'cache list') q=caches ;;\n"
+            + "  'run list') q=runs ;;\n"
+            + "  'run view') q=jobs ;;\n"
+            + "  *) exit 2 ;;\n"
+            + "esac\n"
             + f'f="{bin_dir}/$q"\n'
             + 'first=$(head -n 1 "$f")\n'
             + 'if [ "$(wc -l < "$f")" -gt 1 ]; then\n'
@@ -57,11 +72,10 @@ class _FakeGh:
         )
         gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
 
-    def calls(self, kind: str | None = None) -> list[str]:
+    def calls(self, prefix: str = "") -> list[str]:
         if not self._log.exists():
             return []
-        lines = self._log.read_text().splitlines()
-        return [c for c in lines if kind is None or c.startswith(kind)]
+        return [c for c in self._log.read_text().splitlines() if c.startswith(prefix)]
 
 
 def _run(
@@ -69,11 +83,14 @@ def _run(
     max_wait: int = 5,
     poll: int = 0,
     extra_env: dict[str, str] | None = None,
+    path: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"}
+    env = {**os.environ, "PATH": path or f"{tmp_path}:{os.environ['PATH']}"}
+    env["GITHUB_STEP_SUMMARY"] = str(tmp_path / "summary.md")
     env.update(extra_env or {})
+    bash = shutil.which("bash", path=env["PATH"]) or "bash"
     return subprocess.run(
-        [str(SCRIPT), SHA, str(max_wait), str(poll)],
+        [bash, str(SCRIPT), SHA, str(max_wait), str(poll)],
         capture_output=True,
         text=True,
         env=env,
@@ -81,11 +98,16 @@ def _run(
     )
 
 
+def _summary(tmp_path: Path) -> str:
+    path = tmp_path / "summary.md"
+    return path.read_text() if path.exists() else ""
+
+
 @pytest.mark.subprocess
 def test_the_cache_entry_ends_the_wait_even_while_main_is_still_running(
     tmp_path: Path,
 ) -> None:
-    gh = _FakeGh(tmp_path, runs=["in_progress"], caches=["0", "0", "1"])
+    gh = _FakeGh(tmp_path, runs=["77 in_progress"], caches=["0", "0", "1"])
 
     result = _run(tmp_path)
 
@@ -93,78 +115,216 @@ def test_the_cache_entry_ends_the_wait_even_while_main_is_still_running(
     assert len(gh.calls("cache")) == 3
     assert "baseline is cached" in result.stdout
     assert f"--key coverage-baseline-{SHA}" in gh.calls("cache")[0]
+    assert "**hit**" in _summary(tmp_path)
+    assert "::warning::" not in result.stdout
 
 
 @pytest.mark.subprocess
-def test_waits_while_main_runs_and_the_cache_is_absent(tmp_path: Path) -> None:
+def test_waits_while_main_runs_its_test_job_and_the_cache_is_absent(
+    tmp_path: Path,
+) -> None:
     gh = _FakeGh(
-        tmp_path, runs=["in_progress", "in_progress", "completed"], caches=["0"]
+        tmp_path,
+        runs=["77 in_progress"],
+        jobs=["queued ", "in_progress ", "in_progress "],
+        caches=["0", "0", "0", "1"],
     )
 
     result = _run(tmp_path)
 
     assert result.returncode == 0, result.stderr
-    assert len(gh.calls("run")) == 3
+    assert len(gh.calls("run view")) == 3
     assert "waiting for its coverage baseline" in result.stdout
-    assert "completed; not waiting" in result.stdout
-    run_call = gh.calls("run")[0]
+    run_call = gh.calls("run list")[0]
     for flag in (f"--commit {SHA}", "--branch main", "--event push"):
         assert flag in run_call
+    assert "run view 77" in gh.calls("run view")[0]
 
 
 @pytest.mark.subprocess
-@pytest.mark.parametrize("status", ["completed", "none"])
-def test_does_not_wait_when_no_run_is_in_progress(tmp_path: Path, status: str) -> None:
-    gh = _FakeGh(tmp_path, runs=[status], caches=["0"])
+@pytest.mark.parametrize("conclusion", ["failure", "cancelled", "timed_out"])
+def test_a_failed_test_job_ends_the_wait_at_once(
+    tmp_path: Path, conclusion: str
+) -> None:
+    # The run is still going (roundtrip, packaging) but the job that saves the
+    # baseline is over without success: no baseline will ever appear.
+    gh = _FakeGh(
+        tmp_path,
+        runs=["77 in_progress"],
+        jobs=[f"completed {conclusion}"],
+        caches=["0"],
+    )
+    started = time.monotonic()
+
+    result = _run(tmp_path, max_wait=500, poll=100)
+
+    assert result.returncode == 0, result.stderr
+    assert time.monotonic() - started < 10
+    assert len(gh.calls("cache")) == 1
+    assert len(gh.calls("run list")) == 1
+    assert len(gh.calls("run view")) == 1
+    assert "::warning::" in result.stdout
+    assert conclusion in result.stdout
+    assert "gave-up:test-job-" in _summary(tmp_path)
+
+
+@pytest.mark.subprocess
+def test_a_successful_test_job_without_the_cache_gives_up_after_the_grace(
+    tmp_path: Path,
+) -> None:
+    gh = _FakeGh(
+        tmp_path, runs=["77 in_progress"], jobs=["completed success"], caches=["0"]
+    )
+
+    result = _run(tmp_path, extra_env={"WAIT_NONE_GRACE_S": "0"})
+
+    assert result.returncode == 0, result.stderr
+    assert len(gh.calls("run view")) == 1
+    assert "::warning::" in result.stdout
+    assert "gave-up:no-cache-after-success" in _summary(tmp_path)
+
+
+@pytest.mark.subprocess
+@pytest.mark.parametrize("status", ["completed", "cancelled"])
+def test_a_finished_run_without_the_cache_gives_up_with_a_warning(
+    tmp_path: Path, status: str
+) -> None:
+    gh = _FakeGh(tmp_path, runs=[f"77 {status}"], caches=["0"])
 
     result = _run(tmp_path)
 
     assert result.returncode == 0, result.stderr
-    assert len(gh.calls("run")) == 1
+    assert gh.calls("run view") == []
+    assert "::warning::" in result.stdout
+    assert f"gave-up:run-{status}" in _summary(tmp_path)
+
+
+@pytest.mark.subprocess
+def test_a_run_not_yet_registered_is_retried_before_giving_up(
+    tmp_path: Path,
+) -> None:
+    gh = _FakeGh(
+        tmp_path,
+        runs=["none", "none", "77 in_progress"],
+        jobs=["in_progress "],
+        caches=["0", "0", "0", "1"],
+    )
+
+    result = _run(tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    assert len(gh.calls("run list")) == 3
+    assert "baseline is cached" in result.stdout
+
+
+@pytest.mark.subprocess
+def test_no_run_for_the_whole_grace_gives_up_with_a_warning(tmp_path: Path) -> None:
+    gh = _FakeGh(tmp_path, runs=["none"], caches=["0"])
+
+    result = _run(tmp_path, extra_env={"WAIT_NONE_GRACE_S": "0"})
+
+    assert result.returncode == 0, result.stderr
+    assert len(gh.calls("run list")) == 1
+    assert "::warning::" in result.stdout
+    assert "gave-up:no-run" in _summary(tmp_path)
 
 
 @pytest.mark.subprocess
 def test_wait_is_bounded(tmp_path: Path) -> None:
-    _FakeGh(tmp_path, runs=["in_progress"], caches=["0"])
+    _FakeGh(tmp_path, runs=["77 in_progress"], caches=["0"])
 
     result = _run(tmp_path, max_wait=0)
 
     assert result.returncode == 0, result.stderr
-    assert "not waiting longer" in result.stdout + result.stderr
+    assert "not waiting longer" in result.stdout
+    assert "::warning::" in result.stdout
+    assert "gave-up:deadline" in _summary(tmp_path)
 
 
 @pytest.mark.subprocess
-def test_gh_failure_falls_back_without_failing(tmp_path: Path) -> None:
-    _FakeGh(tmp_path, runs=["in_progress"], caches=["0"], fail=True)
+def test_a_gh_error_is_a_visible_warning_and_fails_the_step(tmp_path: Path) -> None:
+    _FakeGh(tmp_path, runs=["77 in_progress"], caches=["0"], fail=True)
 
     result = _run(tmp_path)
 
-    assert result.returncode == 0, result.stderr
-    assert "could not query" in result.stdout + result.stderr
+    assert result.returncode == 1
+    assert "::warning::" in result.stdout
+    assert "could not query" in result.stdout
+    assert "query-error" in _summary(tmp_path)
 
 
 @pytest.mark.subprocess
 def test_last_sleep_is_cut_to_the_time_left(tmp_path: Path) -> None:
-    _FakeGh(tmp_path, runs=["in_progress"], caches=["0"])
+    _FakeGh(tmp_path, runs=["77 in_progress"], caches=["0"])
     started = time.monotonic()
 
     result = _run(tmp_path, max_wait=2, poll=40)
 
     assert result.returncode == 0, result.stderr
     assert time.monotonic() - started < 15
-    assert "not waiting longer" in result.stdout + result.stderr
+    assert "not waiting longer" in result.stdout
 
 
 @pytest.mark.subprocess
 def test_a_hung_gh_call_is_cut_at_the_deadline(tmp_path: Path) -> None:
-    _FakeGh(tmp_path, runs=["in_progress"], caches=["0"], hang_s=40)
+    _FakeGh(tmp_path, runs=["77 in_progress"], caches=["0"], hang_s=40)
     started = time.monotonic()
 
     result = _run(tmp_path, max_wait=2, poll=1)
 
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == 1
     assert time.monotonic() - started < 15
-    assert "could not query" in result.stdout + result.stderr
+    assert "could not query" in result.stdout
+
+
+def _tool_path(tmp_path: Path) -> str:
+    """A PATH holding the fake gh and the tools the script needs, no timeout."""
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for name in (
+        "bash",
+        "env",
+        "date",
+        "sleep",
+        "mktemp",
+        "cat",
+        "rm",
+        "head",
+        "tail",
+        "wc",
+        "mv",
+        "kill",
+    ):
+        found = shutil.which(name)
+        if found and not (tools / name).exists():
+            (tools / name).symlink_to(found)
+    gh = tmp_path / "gh"
+    (tools / "gh").symlink_to(gh)
+    assert shutil.which("timeout", path=str(tools)) is None
+    assert shutil.which("gtimeout", path=str(tools)) is None
+    return str(tools)
+
+
+@pytest.mark.subprocess
+def test_works_without_a_timeout_binary(tmp_path: Path) -> None:
+    _FakeGh(tmp_path, runs=["77 in_progress"], caches=["0", "1"])
+
+    result = _run(tmp_path, path=_tool_path(tmp_path))
+
+    assert result.returncode == 0, result.stderr
+    assert "baseline is cached" in result.stdout
+
+
+@pytest.mark.subprocess
+def test_a_hung_gh_is_cut_without_a_timeout_binary(tmp_path: Path) -> None:
+    _FakeGh(tmp_path, runs=["77 in_progress"], caches=["0"], hang_s=40)
+    started = time.monotonic()
+
+    result = _run(tmp_path, max_wait=2, poll=1, path=_tool_path(tmp_path))
+
+    assert result.returncode == 1
+    assert time.monotonic() - started < 15
+    assert "could not query" in result.stdout
 
 
 def _budget_env(elapsed_s: int, limit_s: int, reserve_s: int) -> dict[str, str]:
@@ -180,7 +340,7 @@ def test_wait_is_capped_by_the_job_time_left_after_the_fallback_reserve(
     tmp_path: Path,
 ) -> None:
     # 2400 s limit, 2380 s used, 17 s reserved for the re-measure: 3 s to wait.
-    _FakeGh(tmp_path, runs=["in_progress"], caches=["0"])
+    _FakeGh(tmp_path, runs=["77 in_progress"], caches=["0"])
     started = time.monotonic()
 
     result = _run(
@@ -189,18 +349,46 @@ def test_wait_is_capped_by_the_job_time_left_after_the_fallback_reserve(
 
     assert result.returncode == 0, result.stderr
     assert time.monotonic() - started < 15
-    assert "not waiting longer" in result.stdout + result.stderr
+    assert "not waiting longer" in result.stdout
 
 
 @pytest.mark.subprocess
 def test_no_wait_when_the_job_cannot_afford_the_fallback(tmp_path: Path) -> None:
-    gh = _FakeGh(tmp_path, runs=["in_progress"], caches=["0"])
+    gh = _FakeGh(tmp_path, runs=["77 in_progress"], caches=["0"])
 
     result = _run(tmp_path, extra_env=_budget_env(1500, 2400, 960))
 
     assert result.returncode == 0, result.stderr
     assert gh.calls() == []
-    assert "no time budget left" in result.stdout + result.stderr
+    assert "no time budget left" in result.stdout
+    assert "::warning::" in result.stdout
+    assert "no-budget" in _summary(tmp_path)
+
+
+@pytest.mark.subprocess
+@pytest.mark.parametrize(
+    "present",
+    [
+        ("WAIT_JOB_START",),
+        ("WAIT_JOB_LIMIT_S",),
+        ("WAIT_RESERVE_S",),
+        ("WAIT_JOB_START", "WAIT_JOB_LIMIT_S"),
+        ("WAIT_JOB_LIMIT_S", "WAIT_RESERVE_S"),
+    ],
+)
+def test_a_partial_budget_configuration_is_refused_not_ignored(
+    tmp_path: Path, present: tuple[str, ...]
+) -> None:
+    gh = _FakeGh(tmp_path, runs=["77 in_progress"], caches=["0"])
+    full = _budget_env(0, 2400, 960)
+
+    result = _run(tmp_path, extra_env={k: full[k] for k in present})
+
+    assert result.returncode == 0, result.stderr
+    assert gh.calls() == []
+    assert "::warning::" in result.stdout
+    assert "incomplete job time budget" in result.stdout
+    assert "no-budget" in _summary(tmp_path)
 
 
 type _Step = dict[str, str | int | bool | dict[str, str]]
@@ -210,9 +398,13 @@ def _workflow() -> dict[str, object]:
     return cast("dict[str, object]", yaml.safe_load(WORKFLOW.read_text()))
 
 
-def _steps() -> list[_Step]:
+def _test_job() -> dict[str, object]:
     jobs = cast("dict[str, dict[str, object]]", _workflow()["jobs"])
-    return cast("list[_Step]", jobs["test"]["steps"])
+    return jobs["test"]
+
+
+def _steps() -> list[_Step]:
+    return cast("list[_Step]", _test_job()["steps"])
 
 
 def _step(name: str) -> _Step:
@@ -242,11 +434,12 @@ def test_workflow_wait_step_is_best_effort_and_bounded() -> None:
 def test_workflow_budgets_the_wait_from_the_jobs_own_start() -> None:
     first = _steps()[0]
     env = cast("dict[str, str]", _step("Wait for main's coverage baseline")["env"])
+    job_timeout = cast("int", _test_job()["timeout-minutes"])
 
     assert first["name"] == "Record job start"
     assert "WAIT_JOB_START" in str(first["run"])
     assert "GITHUB_ENV" in str(first["run"])
-    assert env["WAIT_JOB_LIMIT_S"] == "2400"
+    assert int(env["WAIT_JOB_LIMIT_S"]) == job_timeout * 60
     assert int(env["WAIT_RESERVE_S"]) >= 840
 
 

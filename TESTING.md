@@ -37,8 +37,13 @@ missing or invalid reports fail closed. Main publishes the baseline only after
 successful coverage, at the end of its Test run (about 14 minutes). A PR whose
 merge base's main run is still in progress when its own head coverage finishes
 polls for the exact cache key (`scripts/wait-for-main-coverage.sh`, every 20
-seconds) and restores the baseline as soon as it exists; it stops early when
-main's run is no longer going. The wait is at most 15 minutes and is also capped
+seconds) and restores the baseline as soon as it exists. It keeps waiting only
+while main's `test` job (the one job that saves the baseline) is queued or in
+progress, and stops at once when that job ended without success, even if
+roundtrip or packaging is still running. A run not yet registered is retried for
+60 seconds. Every outcome is printed as a warning (except a hit) and written to
+the step summary; a failed `gh` query fails the step, which `continue-on-error`
+absorbs. The script uses no `timeout` binary, so it runs on macOS. The wait is at most 15 minutes and is also capped
 by the job's remaining time less 16 minutes reserved for the serial re-measure
 and publish steps (`WAIT_RESERVE_S`); the test job alone holds `actions: read`
 for the cache and run queries. The wait never skips the comparison. Only a miss
