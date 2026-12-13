@@ -58,15 +58,24 @@ class WorkerRetirement:
         self._release = release
 
     def schedule(
-        self, worker_id: str
+        self,
+        worker_id: str,
+        *,
+        withhold_discard: bool = False,
     ) -> Future[None] | None:  # PY-TS-14: no future without a newly queued job.
-        """Queue terminal cleanup without waiting for a config file lease."""
+        """Queue terminal cleanup without waiting for a config file lease.
+
+        A job that withholds the discard settles harness cleanup only.
+        """
         record = self._inventory.get(worker_id)
         if record.state not in ("exited", "stopped") or not self._settlement.owed(
             record
         ):
             return None
-        return self._executor.submit(worker_id, lambda: self._cleanup(worker_id))
+        return self._executor.submit(
+            worker_id,
+            lambda: self._cleanup(worker_id, withhold_discard=withhold_discard),
+        )
 
     def schedule_prompt(
         self, worker_id: str
@@ -77,11 +86,15 @@ class WorkerRetirement:
         calls at 20 s each, against a client budget of seconds, so its job is
         queued but withheld: the record reports ``discard_pending`` and the
         outcome lands on it once the queue has run the discard.
+
+        The decision is read once, before the job is queued, and a prompt job
+        is bound to it: it settles harness cleanup only, so a discard marked
+        afterwards waits for the rerun its own stop queues and never grows the
+        job this reply awaits.
         """
-        job = self.schedule(worker_id)
-        if self._settlement.prompt(self._inventory.get(worker_id)):
-            return job
-        return None
+        is_prompt = self._settlement.prompt(self._inventory.get(worker_id))
+        job = self.schedule(worker_id, withhold_discard=is_prompt)
+        return job if is_prompt else None
 
     def cleanup_idle(self) -> bool:
         """Check whether all scheduled cleanup has settled."""
@@ -130,12 +143,13 @@ class WorkerRetirement:
         self._release(observed.id)
         self.schedule(observed.id)
 
-    def _cleanup(self, worker_id: str) -> None:
-        """Settle the debts owed when this job starts, and only those.
+    def _cleanup(self, worker_id: str, *, withhold_discard: bool) -> None:
+        """Settle the debts owed when this job starts, minus a withheld discard.
 
-        A stop that marks a further debt while this job runs has its request
-        rerun by the queue as a job of its own once this one ends. That keeps
-        a reply waiting on this job bound to the work it was queued for: a
+        A job that withholds the discard settles harness cleanup only. A stop
+        that marks a further debt while this job runs has its request rerun
+        by the queue as a job of its own once this one ends. That keeps a
+        reply waiting on this job bound to the work it was queued for: a
         harness cleanup never grows into a discard of up to six git calls.
 
         The discard a job ran is irreversible, so the record is the only
@@ -144,8 +158,9 @@ class WorkerRetirement:
         """
         try:
             record = self._inventory.get(worker_id)
-            if self._settlement.owed(record):
-                self._checkpoint(worker_id, self._settlement.settle(record))
+            seen = WorkerDiscard.withheld(record) if withhold_discard else record
+            if self._settlement.owed(seen):
+                self._checkpoint(worker_id, self._settlement.settle(seen))
         except (OSError, ValueError) as exc:
             logger.warning(
                 "Worker %s settlement outcome not saved: %s", worker_id, GitFailure(exc)

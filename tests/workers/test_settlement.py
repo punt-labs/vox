@@ -77,6 +77,21 @@ def test_settle_runs_the_discard_when_queued(tmp_path: Path) -> None:
     assert not WorkerDiscard.queued(settled.result)
 
 
+def test_a_job_that_withholds_the_discard_leaves_it_queued(tmp_path: Path) -> None:
+    """Settling the withheld view runs harness cleanup and never the discard."""
+    base = _record(tmp_path).retire()
+    owed_both = replace(
+        base,
+        state="stopped",
+        last_report={**base.last_report, "discard_pending": True},
+    )
+    policy = Mock(spec=WorkerRepoPolicy)
+    settled = _settlement(policy).settle(WorkerDiscard.withheld(owed_both))
+    assert not WorkerCleanup.pending(settled.result)
+    policy.discard_recorded.assert_not_called()
+    assert WorkerDiscard.queued(settled.fold(owed_both))
+
+
 def test_fold_writes_back_only_the_markers_of_the_debts_that_ran(
     tmp_path: Path,
 ) -> None:
