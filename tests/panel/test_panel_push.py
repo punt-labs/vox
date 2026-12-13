@@ -15,12 +15,14 @@ import logging
 from typing import TYPE_CHECKING, cast, final
 
 import pytest
-from punt_lux import HubUnavailableError, LuxClient, OpError, RenderRequest, SceneShown
+from punt_lux.client.rest_transport import HubUnavailableError
+from punt_lux.wire.operations import OpError, RenderRequest, SceneShown
 
 from punt_vox.panel.panel_push import PanelPush
 
 if TYPE_CHECKING:
-    from punt_lux.operations import UpdateRequest
+    from punt_lux.client import LuxClient
+    from punt_lux.wire.operations import UpdateRequest
 
 
 def _scene(content: str = "") -> RenderRequest:

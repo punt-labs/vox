@@ -17,8 +17,7 @@ import time
 from typing import TYPE_CHECKING, cast, final
 from unittest.mock import MagicMock
 
-from punt_lux import OpError, SceneShown
-from punt_lux.operations import Ok
+from punt_lux.wire.operations import Ok, OpError, SceneShown
 
 from punt_vox.types_programs.status import ProgramStatus
 from punt_vox.voxd.music_player import composition
@@ -30,14 +29,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     import pytest
-    from punt_lux import (
-        CallbackHandler,
-        EventHandler,
-        LuxClient,
-        RenderRequest,
-    )
-    from punt_lux.hub_client import ConnectHandler
-    from punt_lux.operations import UpdateRequest
+    from punt_lux.client import LuxClient
+    from punt_lux.client.hub_client import CallbackHandler, ConnectHandler, EventHandler
+    from punt_lux.wire.operations import RenderRequest, UpdateRequest
 
     from punt_vox.voxd.music_player.hub_ports import HubListener
     from punt_vox.voxd.music_player.lux_scene_publisher import LuxScenePublisher

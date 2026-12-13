@@ -12,8 +12,6 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Literal, Self, final
 
-from mcp.types import TextContent
-
 from punt_vox.enablement import RepoEnablement
 from punt_vox.enablement_state import (
     EffectiveEnablement,
@@ -125,14 +123,18 @@ class EnablementTool:
         return enablement.disable(opt_out=opt_out)
 
     @staticmethod
-    def dormant_content(name: str) -> list[TextContent] | None:
-        """Return a dormant content reply when vox is off in the current repo."""
+    def dormant_reply(name: str) -> str | None:
+        """Return the JSON reply for tool *name* when vox is off in the current repo.
+
+        ``None`` is the contract for "vox is on here (or this tool answers even
+        when it is off)": the caller runs the tool as usual.
+        """
         if name in ("enablement", "status"):
             return None
         state = EnablementState.resolve_cwd()
         if state is None or state.on:
             return None
-        payload = json.dumps(
+        return json.dumps(
             {
                 "error": (
                     f"vox is off in this repository ({state.status}); "
@@ -143,7 +145,6 @@ class EnablementTool:
                 "deciding_file": EnablementTool._deciding_file(state),
             }
         )
-        return [TextContent(type="text", text=payload)]
 
     @staticmethod
     def status_fields() -> dict[str, object]:

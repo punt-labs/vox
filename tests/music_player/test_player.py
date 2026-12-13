@@ -26,7 +26,7 @@ from punt_vox.voxd.programs.album_id import AlbumId
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_lux import RenderRequest
+    from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.voxd.programs.catalog import Album
 

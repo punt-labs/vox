@@ -27,7 +27,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from punt_lux import HubUnavailableError
+from punt_lux.client.rest_transport import HubUnavailableError
 
 from punt_vox.lux_common import LiveScene
 from punt_vox.lux_common.scene_push import NoPush
@@ -38,7 +38,8 @@ from punt_vox.voxd.music_player.scene_mailbox import SceneMailbox
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_lux import LuxClient, RenderRequest
+    from punt_lux.client import LuxClient
+    from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.lux_common import ScenePush
     from punt_vox.voxd.music_player.scene_mailbox import SceneDelivery

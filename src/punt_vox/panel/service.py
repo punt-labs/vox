@@ -43,8 +43,8 @@ from punt_vox.panel.voice_preview import VoicePreview
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from punt_lux import LuxClient
     from punt_lux.applets import ClickLatency
+    from punt_lux.client import LuxClient
 
     from punt_vox.panel.ports import PanelDaemonClient, SettingsStore
 

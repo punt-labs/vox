@@ -20,7 +20,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager, contextmanager
 from typing import TYPE_CHECKING, Self, final
 
-from punt_lux import HubUnavailableError
+from punt_lux.client.rest_transport import HubUnavailableError
 
 from punt_vox.client_errors import VoxdProtocolError
 from punt_vox.lux_common.hub_outage_log import HubOutageLog
@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     import logging
     from collections.abc import AsyncGenerator, Callable, Generator
 
-    from punt_lux import LuxClient
+    from punt_lux.client import LuxClient
 
     from punt_vox.panel.service import VoxPanelService
 

@@ -32,6 +32,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- vox requires punt-lux 0.35, fastmcp 4 and mcp 2. voxd's Lux identity now
+  names the machine it runs on, so voxds on two machines sharing one Lux hub
+  each keep their own Music window and receive only their own Music menu
+  clicks. Every machine that runs a Lux hub needs Lux 0.35 or later. (PL-1366,
+  PL-1267, PL-2136)
+- The MCP server runs on standalone fastmcp 4. Mic tool names, arguments,
+  descriptions and replies are unchanged, but fastmcp words its errors
+  differently: a failing tool reports `Error calling tool 'unmute': ...`, a bad
+  argument value `1 validation error for call[notify] ...`, and an unknown tool
+  `Unknown tool: 'name'`.
+- fastmcp's log records, including a failing tool's traceback, now go to
+  `vox.log` at vox's configured level instead of a stderr that MCP and voxd
+  processes discard. A refused mic call logs one line naming the tool and the
+  error class, never the caller's argument values.
+
 - Enable and disable refuse a symlink at `.claude`, `.punt-labs`, the settings
   file or `.gitignore` even when it stays inside the repository. A dotfile
   manager such as stow or chezmoi that links `.claude` into the repo is
@@ -160,6 +175,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- When vox is off in a repository, a mic tool's reply is accepted by MCP
+  clients; before, a client rejected it for carrying no structured output.
+- A voice-call documentation lookup that DeepWiki answers with an HTTP error or
+  a protocol error is spoken as the lookup failure, and `vox.log` records the
+  error class and code, never the upstream text.
 - Disabling, purging and withdrawing a rule no longer delete through a symlinked
   `.punt-labs` or `.git/info`: removals go through directory descriptors that
   never follow a link. A new shared file (`CLAUDE.md`, `.claude/settings.json`,

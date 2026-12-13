@@ -1,0 +1,40 @@
+schema_version: 1
+branch_head: 964e85fe719235318e7d3d5e01a1452277a1d588
+base: 8516350da6028ebc8bc42b32b2b85b4da0d49ec9
+missions:
+    - m-2026-12-12-001
+associations:
+    - mission: m-2026-12-12-001
+      delegation: d-2026-12-12-010
+records:
+    - path: .punt-labs/ethos/missions/m-2026-12-12-001/contract.yaml
+      sha256: baa330881b310d97acf3d78c4d76ccfe97c8881f9255fbbeb65cb48b708f407f
+    - path: .punt-labs/ethos/missions/m-2026-12-12-001/corrections.yaml
+      sha256: 39e075cfb43c7d8a2e609ddf789b64d4a4c09dc0cadb2a1dd1c729163c71c959
+    - path: .punt-labs/ethos/missions/m-2026-12-12-001/delegations/d-2026-12-12-010/record.yaml
+      sha256: 80499a5dbb6679ef3a9acc3e6cdaa356fea5376ae7fec16745ba33bcb49bf0ca
+    - path: .punt-labs/ethos/missions/m-2026-12-12-001/results.yaml
+      sha256: 90cb2ab24ab431922629b153a18f501c2e50ed97a7e76930e1c220e6451dfe57
+summaries:
+    - mission: m-2026-12-12-001
+      sha256: 34c4771c3b4b44171a7e015fe2c9daa8be0605d2a4defdbedf15f98dc38b4574
+sources:
+    - path: src/punt_vox/server_audio_tools.py
+      blob: a6c512a38fa509e6c084fe20a8d1389f9682da36
+      ranges:
+        - start: 26
+          end: 26
+          candidates: []
+          evidence:
+            commit: 964e85fe719235318e7d3d5e01a1452277a1d588
+            path: src/punt_vox/server_audio_tools.py
+            line: 26
+          unknown: branch trailers do not establish one selected mission/delegation tuple
+        - start: 226
+          end: 226
+          candidates: []
+          evidence:
+            commit: 964e85fe719235318e7d3d5e01a1452277a1d588
+            path: src/punt_vox/server_audio_tools.py
+            line: 226
+          unknown: branch trailers do not establish one selected mission/delegation tuple

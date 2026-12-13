@@ -17,7 +17,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, ClassVar, final
 
-from punt_lux import RenderRequest, SeparatorElement, TextElement
+from punt_lux.wire.model import SeparatorElement, TextElement
+from punt_lux.wire.operations import RenderRequest
 
 from punt_vox.voxd.music_player.album_table import AlbumTable
 from punt_vox.voxd.music_player.now_playing_block import NowPlayingBlock

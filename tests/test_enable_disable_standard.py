@@ -36,6 +36,8 @@ from _vox_repos import (
     parent_with_submodule_at,
     repo_with_tracked_local_state,
 )
+from fastmcp import Client
+from mcp_types import TextContent
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
@@ -571,10 +573,15 @@ async def test_mcp_tools_dormant_when_repo_is_off(
     _point_repo(monkeypatch, repo)
 
     # Repo is absent (off): calling a normal tool like `voice` returns dormant JSON.
-    raw = await mcp.call_tool("voice", {})
-    assert isinstance(raw, list)
-    assert len(raw) == 1
-    payload = json.loads(getattr(raw[0], "text", ""))
+    # The call goes through a real MCP client session, which checks the reply
+    # against the tool's declared output schema.
+    async with Client(mcp) as client:
+        raw = await client.call_tool_mcp("voice", {})
+    assert not raw.is_error, raw.content
+    [block] = raw.content
+    assert isinstance(block, TextContent)
+    payload = json.loads(block.text)
+    assert raw.structured_content == {"result": block.text}
     assert payload["enabled"] is False
     assert payload["status"] == "absent"
     assert "vox enable" in payload["error"]

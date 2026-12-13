@@ -23,8 +23,7 @@ property is pinned by exactly one test of the same name:
 from __future__ import annotations
 
 import pytest
-from punt_lux import RenderRequest
-from punt_lux.operations.models import FrameSpec
+from punt_lux.wire.operations import FrameSpec, RenderRequest
 
 from punt_vox.lux_common.live_scene import LiveScene
 from punt_vox.lux_common.scene_push import InstallScene, NoPush, PatchScene
