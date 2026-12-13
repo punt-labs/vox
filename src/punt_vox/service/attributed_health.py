@@ -57,6 +57,15 @@ class AttributedHealth:
         """Return why no answer came; ``None`` after an answer."""
         return self._miss
 
+    @property
+    def sent(self) -> bool:
+        """Return True when :meth:`ask` sent the request, answered or not.
+
+        Read after :meth:`ask`: it sent nothing when no holder was visible or
+        the re-check before the send refused it (a :class:`NotAskedError`).
+        """
+        return bool(self._holders) and not isinstance(self._miss, NotAskedError)
+
     def ask(self) -> HealthStatus | None:
         """Return voxd's health, or ``None`` with :attr:`miss` set."""
         if not self._holders:

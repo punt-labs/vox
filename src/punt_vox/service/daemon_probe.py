@@ -55,7 +55,7 @@ __all__ = ["DaemonProbe"]
 class DaemonProbe:
     """The real :class:`~punt_vox.service.backend.LifecycleProbe`."""
 
-    __slots__ = ("_deadline", "_miss", "_poll", "_process_mgr", "_target")
+    __slots__ = ("_asked", "_deadline", "_miss", "_poll", "_process_mgr", "_target")
 
     _CONNECT_TIMEOUT_S: ClassVar[float] = 0.5
     # The holder check's own slice of a request's bound. It never reaches
@@ -68,6 +68,7 @@ class DaemonProbe:
     _poll: Poll
     _miss: Exception | None
     _deadline: Deadline
+    _asked: bool
 
     def __new__(
         cls,
@@ -84,6 +85,7 @@ class DaemonProbe:
         self._poll = poll
         self._miss = None
         self._deadline = Deadline.never()
+        self._asked = False
         return self
 
     @classmethod
@@ -269,47 +271,71 @@ class DaemonProbe:
         """Return the last health failure; ``None`` when none has failed."""
         return self._miss
 
+    @property
+    def health_asked(self) -> bool:
+        """Return True when the last :meth:`wait_up` sent voxd a health request.
+
+        False means voxd was never asked -- the wait ran out in the holder
+        lookups or before a request's floor -- so a missing answer says
+        nothing about whether voxd serves.
+        """
+        return self._asked
+
     def wait_up(self, deadline_s: float) -> HealthStatus | None:
         """Poll gated health until voxd answers; ``None`` if it never does.
 
-        Each request is bounded by what is left of *deadline_s*. The last
-        sliver, below a request's floor, is not spent on a request that could
-        only time out: the last real miss stays as :meth:`health_miss`.
+        Each step -- holder lookup, re-attribution and request -- is bounded
+        by what is left of *deadline_s*. The last sliver, below a request's
+        floor, is not spent on a request that could only time out: the last
+        real miss stays as :meth:`health_miss`, and :attr:`health_asked`
+        says whether any request went out.
         """
+        self._miss = None
+        self._asked = False
         return self._poll.first(self._ask_with, deadline_s)
 
     def _ask_with(self, left: float) -> HealthStatus | None:
         """One poll step: ask the visible voxd when *left* is worth a request.
 
-        The holder lookup and the request share *left*: the lookup is bounded
-        by it, and the request gets only what the lookup left, so no reply
-        that arrives after the wait's deadline is accepted. A lookup that
-        leaves less than a request's floor ends the step with no answer, and
-        so does one the wait's end cut short; a lookup that failed with time
-        still left raises ``PortProbeError`` as before.
+        The holder lookup, the re-attribution before the send and the request
+        all run inside one deadline of *left* seconds, on a probe bounded by
+        it, so no step outlasts the wait and no reply after its end counts.
+        A step the deadline cut short is no answer: it keeps the miss an
+        earlier step recorded. A lookup that failed while time was left
+        raises ``PortProbeError``.
         """
         if left < HealthRequest.MIN_S:
             return None
         bound = Deadline(self._poll.now, left)
-        holders = self._holders_within(bound)
-        remaining = bound.remaining()
-        if holders is None or remaining < HealthRequest.MIN_S:
-            return None
-        return self.health(holders, remaining)
-
-    def _holders_within(self, bound: Deadline) -> frozenset[ProcessHandle] | None:
-        """Return the port's voxd holders, looked up inside *bound*.
-
-        ``None`` -- recorded as the miss -- when the end of *bound* cut the
-        lookup short: the wait ran out, which is no answer, not a failure.
-
-        Raises:
-            PortProbeError: If the lookup failed with time still left.
-        """
         try:
-            return self.within(bound).voxd_processes()
+            return self._ask_inside(bound)
         except PortProbeError as exc:
-            if bound.remaining() >= HealthRequest.MIN_S:
-                raise
-            self._miss = exc
+            self._cut_short(exc, bound)
             return None
+
+    def _ask_inside(self, bound: Deadline) -> HealthStatus | None:
+        """Look up the holders and ask them, each step on a probe cut to *bound*.
+
+        The outcome -- the miss, and whether the request went out -- is
+        recorded here, on the wait's own probe.
+        """
+        bounded = self.within(bound)
+        holders = bounded.voxd_processes()
+        if bound.remaining() < HealthRequest.MIN_S:
+            return None
+        request = AttributedHealth(holders, bounded, bound)
+        health = request.ask()
+        self._miss = request.miss
+        self._asked = self._asked or request.sent
+        return health
+
+    def _cut_short(self, exc: PortProbeError, bound: Deadline) -> None:
+        """Record a lookup *bound* cut off; re-raise one that failed with time left.
+
+        A cut lookup is no answer, so it never replaces a real miss an
+        earlier step recorded (a hung voxd's timeout stays the reason).
+        """
+        if bound.remaining() > 0.0:
+            raise exc
+        if self._miss is None:
+            self._miss = exc

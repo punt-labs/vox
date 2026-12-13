@@ -626,7 +626,8 @@ def test_install_health_poll_without_run_file_builds_no_client(
     monkeypatch.setenv("VOXD_TOKEN", "stray-shell-token")
     captured = _clients(monkeypatch, _OK)
 
-    with pytest.raises(SystemExit, match="never became reachable"):
+    # No token, so no request went out: voxd was never asked.
+    with pytest.raises(SystemExit, match="ran out before voxd could be asked"):
         ServiceInstaller().install()
 
     assert captured == []
@@ -646,7 +647,8 @@ def test_install_health_poll_sends_no_token_without_a_visible_voxd(
     _write_run_token(fake_home, "run-token")
     captured = _clients(monkeypatch, _OK)
 
-    with pytest.raises(SystemExit, match="never became reachable"):
+    # No request went out, so the report says voxd was never asked.
+    with pytest.raises(SystemExit, match="ran out before voxd could be asked"):
         ServiceInstaller().install()
 
     assert captured == []

@@ -17,7 +17,6 @@ from punt_vox.paths import log_dir as _paths_log_dir
 from punt_vox.service.backend import PortProbeError
 from punt_vox.service.daemon_probe import DaemonProbe
 from punt_vox.service.deadline import Deadline
-from punt_vox.service.health_request import HealthRequest
 from punt_vox.service.listen_address import ListenAddress
 from punt_vox.service.process import DEFAULT_PORT
 from punt_vox.service.voxd_bind import VoxdBind
@@ -125,12 +124,11 @@ class HealthVerifier:
         )
         if not active.holds:
             raise ServiceHealthError(self._inactive(active))
-        left = bound.remaining()
-        status = self._probe.wait_up(left)
+        status = self._probe.wait_up(bound.remaining())
         if status is not None:
             return status
         miss = self._probe.health_miss()
-        raise ServiceHealthError(self._unreachable(miss, left)) from miss
+        raise ServiceHealthError(self._unreachable(miss)) from miss
 
     def _inactive(self, answer: QueryAnswer) -> str:
         """Return the never-active message: a hung manager, or a unit not running."""
@@ -153,24 +151,25 @@ class HealthVerifier:
             f"{seen}. Service: {service}. Check the daemon logs in {_paths_log_dir()}."
         )
 
-    def _unreachable(self, miss: Exception | None, left: float) -> str:
+    def _unreachable(self, miss: Exception | None) -> str:
         """Return why voxd was not confirmed serving, naming the last failure.
 
-        *left* is what the manager poll left of the wait. Below one health
-        request's floor no request was sent, so voxd was never asked: the
-        wait ran out, and whether voxd serves is unknown, not unreachable.
+        The probe says whether the wait sent voxd any health request. When it
+        sent none -- the manager confirmed the unit too late, or the holder
+        lookups used up the rest -- voxd was never asked: the wait ran out,
+        and whether voxd serves is unknown, not unreachable.
         """
         target = self._probe.target
         where = f"{target.host}:{target.port}"
         service = self._backend.service_path
-        if left < HealthRequest.MIN_S:
-            return (
-                f"the {self.LAUNCH_DEADLINE_S:.0f}s verification wait ran out: the "
-                f"service manager confirmed voxd active with {left:.1f}s left, too "
-                f"little for one health request, so whether voxd serves on {where} "
-                f"is unknown. Service: {service}. Run `vox daemon status`."
-            )
         cause = "" if miss is None else f" (last error: {miss})"
+        if not self._probe.health_asked:
+            return (
+                f"the {self.LAUNCH_DEADLINE_S:.0f}s verification wait ran out "
+                f"before voxd could be asked for health{cause}, so whether voxd "
+                f"serves on {where} is unknown. Service: {service}. "
+                "Run `vox daemon status`."
+            )
         return (
             f"voxd registered but never became reachable within "
             f"{self.LAUNCH_DEADLINE_S:.0f}s on {where}{cause}. "

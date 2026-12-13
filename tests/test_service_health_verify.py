@@ -184,6 +184,7 @@ def test_a_unit_confirmed_too_late_to_ask_is_not_called_unreachable() -> None:
         return status
 
     probe.wait_up.side_effect = serving
+    probe.health_asked = False  # as DaemonProbe after a wait that asked nothing
 
     def active_at_59_6(within_s: float) -> QueryAnswer:
         clock.advance(min(within_s, 0.1))
@@ -196,6 +197,30 @@ def test_a_unit_confirmed_too_late_to_ask_is_not_called_unreachable() -> None:
     assert "never became reachable" not in str(info.value)
     assert "ran out" in str(info.value)
     assert asked == []
+
+
+def test_a_lookup_that_eats_the_tail_is_not_called_unreachable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The holder lookup uses up the wait, so no health request ever goes out.
+
+    voxd was never asked: the wait ran out, whether voxd serves is unknown.
+    """
+    monkeypatch.setattr(HealthVerifier, "LAUNCH_DEADLINE_S", 2.0)
+    clock = FakeClock()
+    mgr = MagicMock()
+    mgr.within.return_value = mgr
+
+    def cut(port: int) -> list[int]:
+        clock.advance(10.0)
+        raise PortProbeError("cannot run lsof: the 2s deadline passed")
+
+    mgr.find_pid_on_port.side_effect = cut
+    probe = DaemonProbe(mgr, lambda: HealthTarget(""), Poll(clock))
+    with pytest.raises(ServiceHealthError) as info:
+        HealthVerifier(_backend(), probe).verify()
+    assert "never became reachable" not in str(info.value)
+    assert "ran out" in str(info.value)
 
 
 def test_both_phases_share_one_absolute_deadline() -> None:
