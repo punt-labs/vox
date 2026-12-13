@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
 from punt_lux.applets import AppletIdentity
 from punt_lux.applets.claim import NoClaim, SessionClaim
 from punt_lux.applets.watch import NoSession, SessionWatch
@@ -25,7 +26,6 @@ from punt_vox.panel.topics import PanelTopic
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import pytest
     from punt_lux.wire.model.client_identity import ClientIdentity
 
 
@@ -33,17 +33,6 @@ if TYPE_CHECKING:
 # run; SessionClaim opens (but does not lock) a file named after it, and using
 # a distinctive number keeps the artefact easy to spot if it ever leaks.
 _SESSION_PID = 987654
-
-
-def _isolate_claim_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Redirect ``SessionClaim``'s pid-file directory into *tmp_path*.
-
-    ``SessionClaim.for_session`` opens a file under Lux's private session
-    store in the home directory; pointing the home at the test's own tmp
-    directory means the suite never writes into the real store and never
-    races a real applet that happens to be using the same synthetic pid.
-    """
-    monkeypatch.setenv("HOME", str(tmp_path))
 
 
 def _isolate_config_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -64,11 +53,9 @@ def _isolate_config_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
 
 
 class TestForSession:
-    def test_binds_a_session_claim_a_leg_and_a_session_watch(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
+    @pytest.mark.usefixtures("lux_home")
+    def test_binds_a_session_claim_a_leg_and_a_session_watch(self) -> None:
         """A pid-bearing invocation wires the pid-specific claim and watch."""
-        _isolate_claim_dir(monkeypatch, tmp_path)
         applet = VoxPanelApplet.for_session(_SESSION_PID)
         program = applet._program
         assert isinstance(program._claim, SessionClaim)
@@ -77,11 +64,9 @@ class TestForSession:
 
 
 class TestUnattended:
-    def test_binds_the_null_claim_and_the_null_session(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
+    @pytest.mark.usefixtures("lux_home")
+    def test_binds_the_null_claim_and_the_null_session(self) -> None:
         """A hand-run invocation has no session, so its claim and watch are null."""
-        _isolate_claim_dir(monkeypatch, tmp_path)
         applet = VoxPanelApplet.unattended()
         program = applet._program
         assert isinstance(program._claim, NoClaim)
