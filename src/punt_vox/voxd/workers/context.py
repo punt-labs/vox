@@ -50,17 +50,24 @@ class WorkerContext:
         # The allowlist needs only the policy, so it stays live when the
         # worker actor fails to recover: an operator can still fix the policy.
         allowlist = AllowlistHandlers(policy).handlers()
+        cleanup = WorkerSubsystem.cleanup()
         try:
-            actor = WorkerSubsystem.recover(store, policy)
+            actor = WorkerSubsystem.recover(store, policy, cleanup)
         except Exception:
             logger.exception("Worker startup recovery failed")
-            return {**WorkerContext._degraded(store), **allowlist}
+            cleanup.recovery_failed()
+            return {
+                **WorkerContext._degraded(store),
+                **allowlist,
+                **cleanup.handlers(),
+            }
         if lifetime is not None:
             lifetime.callback(actor.shutdown)
         events = ProgressEvents()
         return {
             **WorkerHandlers(actor).handlers(store, events),
             **allowlist,
+            **cleanup.handlers(),
             **CallHandlers.compose(
                 CallServices(actor, policy, playback, store),
                 progress=events,

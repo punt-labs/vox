@@ -36,6 +36,7 @@ from punt_vox.voxd.voice_call.return_brief import ReturnBrief
 from punt_vox.voxd.voice_call.seed import CallSeed
 from punt_vox.voxd.voice_call.speaker import AgentSpeaker
 from punt_vox.voxd.workers.claude import ClaudeProfile
+from punt_vox.voxd.workers.cleanup_handlers import CleanupHandlers
 from punt_vox.voxd.workers.records import WorkerRecords
 from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
 from punt_vox.voxd.workers.wiring import WorkerSubsystem
@@ -639,7 +640,7 @@ async def test_return_call_opens_with_recovered_worker_result(
         patch.object(TmuxWorkerProvider, "status", return_value=True) as status,
         patch.object(ClaudeProfile, "cleanup", side_effect=hold_cleanup),
     ):
-        actor = WorkerSubsystem.recover(HookContextStore(), policy)
+        actor = WorkerSubsystem.recover(HookContextStore(), policy, CleanupHandlers())
         status.return_value = not exits_before_call
         try:
             async with serve(peer, "127.0.0.1", 0) as server:

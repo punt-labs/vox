@@ -9,6 +9,7 @@ import time
 from typing import Self, final
 
 from punt_vox.voxd.workers.darwin_process_table import DarwinProcessTable
+from punt_vox.voxd.workers.pane_exit_timeout import PaneExitTimeoutError
 from punt_vox.voxd.workers.startup_probes import StartupProbes
 
 # Seconds between process-table scans while a member of the group is still live.
@@ -35,7 +36,7 @@ class PaneProcessGroup:
         deadline = time.monotonic() + StartupProbes.timeout(3)
         while not self._exited(deadline):
             if time.monotonic() >= deadline:
-                raise RuntimeError("Worker pane did not exit after stop")
+                raise PaneExitTimeoutError("Worker pane did not exit after stop")
             time.sleep(0.01)
 
     def _exited(self, deadline: float) -> bool:

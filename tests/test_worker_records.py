@@ -11,6 +11,7 @@ from uuid import uuid4
 import pytest
 from test_workers import FakeWorkerProvider, _registry
 
+from punt_vox.voxd.workers.broker_reaper import BrokerReaper
 from punt_vox.voxd.workers.reaper import WorkerReaper
 from punt_vox.voxd.workers.records import WorkerRecords
 from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
@@ -73,9 +74,7 @@ def test_startup_runs_other_reaper_when_tmux_is_unavailable(
     records = WorkerRecords(tmp_path / "workers")
     with (
         patch("punt_vox.voxd.workers.reaper.WorkerCommand.run", side_effect=OSError),
-        patch.object(
-            WorkerReaper, "reap_brokers", side_effect=PermissionError
-        ) as brokers,
+        patch.object(BrokerReaper, "run", side_effect=PermissionError) as brokers,
     ):
         WorkerReaper.run(records, TmuxWorkerProvider())
     brokers.assert_called_once_with(records.namespace)
