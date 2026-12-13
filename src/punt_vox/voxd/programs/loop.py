@@ -150,9 +150,14 @@ class ProgramLoop:
             await self._skip_unplayable(target)
             return
         self._health.clear()
-        # The playing part's identity is namespaced ``<album>/<file>``, so one line
-        # answers "is it playing, and what" from vox.log.
-        logger.info("track started: %s (part %d)", target.identity, target.index)
+        # The part's identity is namespaced ``<album>/<file>``. One line per load,
+        # with the pause state: a paused load is loaded, not audible.
+        logger.info(
+            "track loaded: %s (part %d, paused=%s)",
+            target.identity,
+            target.index,
+            self._suspension.is_paused,
+        )
         end = await self._race.settle(handle)
         await self._finish(target, end)
 
@@ -176,8 +181,6 @@ class ProgramLoop:
         advance -- the next source decides. A clean or bad-file end advances -- a
         bad file is recorded observably first, never a silent skip.
         """
-        # A crash or interrupt leaves the cursor for ``_step`` to act on; a buffered
-        # eof under pause must not advance.
         if end.leaves_cursor or self._suspension.is_paused:
             return
         if end.faulted:

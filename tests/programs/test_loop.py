@@ -106,19 +106,39 @@ class _Harness:
         await _stop(self._loop, self._serve)
 
 
-class TestTrackStartIsLogged:
-    async def test_each_started_track_logs_one_info_line_naming_album_and_part(
+class TestTrackLoadIsLogged:
+    async def test_each_load_logs_one_info_line_naming_album_and_part(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
         with caplog.at_level(logging.INFO, logger="punt_vox.voxd.programs.loop"):
             harness = _Harness(_playback([Part("id001", 1)]))
             await harness.player.wait_for(1)
             await harness.stop()
-        started = [r for r in caplog.records if "track started" in r.getMessage()]
-        assert len(started) == 1
-        assert started[0].levelno == logging.INFO
-        assert "album" in started[0].getMessage()
-        assert "id001" in started[0].getMessage()
+        loaded = [r for r in caplog.records if "track loaded" in r.getMessage()]
+        assert len(loaded) == 1
+        assert loaded[0].levelno == logging.INFO
+        assert "album" in loaded[0].getMessage()
+        assert "id001" in loaded[0].getMessage()
+        assert "paused=False" in loaded[0].getMessage()
+
+    async def test_a_load_while_paused_says_paused(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level(logging.INFO, logger="punt_vox.voxd.programs.loop"):
+            harness = _Harness(_playback([Part("id001", 1)]))
+            await harness.player.wait_for(1)
+            harness.suspension.pause()
+            await _settle()
+            # A buffered eof under pause reloads the same part, paused.
+            harness.player.handles[0].finish(EndFileReason.EOF)
+            await harness.player.wait_for(2)
+            await _settle()
+            await harness.stop()
+        loaded = [
+            r.getMessage() for r in caplog.records if "track loaded" in r.getMessage()
+        ]
+        assert len(loaded) == 2
+        assert "paused=True" in loaded[1]
 
 
 class TestAutoAdvance:
