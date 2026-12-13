@@ -340,6 +340,47 @@ def test_a_re_check_cut_by_the_deadline_keeps_the_earlier_real_miss() -> None:
     assert probe.health_outcome == "asked"
 
 
+def _holder_check_times_out_after(mgr: MagicMock, answered: int) -> None:
+    """Let *mgr*'s first *answered* holder checks pass; the rest time out."""
+    calls = [0]
+
+    def holds(pid: int, host: str, port: int) -> bool:
+        calls[0] += 1
+        if calls[0] > answered:
+            raise PortProbeError("cannot run lsof: timed out after 0.5 seconds")
+        return True
+
+    mgr.holds_port.side_effect = holds
+
+
+def test_a_holder_check_timeout_with_time_left_keeps_the_earlier_real_miss() -> None:
+    """A probe tool failure is not an observation of voxd, whatever time is left."""
+    mgr = _fast_holders(MagicMock())
+    mgr.within.return_value = mgr
+    _holder_check_times_out_after(mgr, answered=1)
+    refused = VoxdConnectionError("refused")
+    target = MagicMock()
+    target.client.return_value.health.side_effect = refused
+    probe = DaemonProbe(mgr, lambda: target, Poll(FakeClock()))
+    assert probe.wait_up(2.0) is None
+    assert mgr.holds_port.call_count > 1
+    assert probe.health_miss() is refused
+    assert probe.health_outcome == "asked"
+
+
+def test_holder_checks_that_always_time_out_leave_the_wait_unasked() -> None:
+    """voxd is on the port but vox cannot check it: unknown, not absent."""
+    mgr = _fast_holders(MagicMock())
+    mgr.within.return_value = mgr
+    _holder_check_times_out_after(mgr, answered=0)
+    target = MagicMock()
+    probe = DaemonProbe(mgr, lambda: target, Poll(FakeClock()))
+    assert probe.wait_up(2.0) is None
+    assert probe.health_outcome == "unasked"
+    assert "cannot tell whether" in str(probe.health_miss())
+    target.client.assert_not_called()
+
+
 def test_wait_up_takes_no_late_reply_after_a_slow_holder_lookup() -> None:
     """A slow holder lookup at the tail of the wait leaves no room past it.
 

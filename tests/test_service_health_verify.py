@@ -247,6 +247,30 @@ def test_a_voxd_never_seen_on_the_port_is_reported_not_found(
     assert "never became reachable" not in message
 
 
+def test_holder_checks_that_always_time_out_are_reported_unknown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """voxd sits on the port but its holder check never completes.
+
+    The probe could not tell, so the wait ran out and whether voxd serves is
+    unknown; it was not found absent.
+    """
+    monkeypatch.setattr(HealthVerifier, "LAUNCH_DEADLINE_S", 2.0)
+    mgr = MagicMock()
+    mgr.within.return_value = mgr
+    mgr.find_pid_on_port.return_value = [42]
+    mgr.open_voxd.return_value = MagicMock(pid=42)
+    mgr.holds_port.side_effect = PortProbeError(
+        "cannot run lsof: timed out after 0.5 seconds"
+    )
+    probe = DaemonProbe(mgr, lambda: HealthTarget(""), Poll(FakeClock()))
+    with pytest.raises(ServiceHealthError) as info:
+        HealthVerifier(_backend(), probe).verify()
+    message = str(info.value)
+    assert "ran out before voxd could be asked" in message
+    assert "not found serving" not in message
+
+
 def test_both_phases_share_one_absolute_deadline() -> None:
     """The health poll gets exactly what the manager poll left of the 60 s."""
     clock = FakeClock()
