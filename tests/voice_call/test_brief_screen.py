@@ -102,17 +102,15 @@ _PYTHON_LEVEL_CASES = [
     _Case.repeating("p"),
     _Case.repeating("a1", "a long random string"),
     _Case.repeating("Ab1-", "a long random string"),
-    _Case.repeating("A1/", "a secret key"),
+    _Case.repeating("aB1/", "a secret key"),
     # _Jwt: many short runs joined by dots, none long enough to be a token.
     _Case.repeating("eyJ."),
     _Case.repeating("a.b."),
     _Case.repeating("eyJ"),
     # _UrlPassword: a hit whose scheme check walks left over ``size`` characters.
     _Case("scheme", lambda size: "a" * size + "://u:p@h", "a password in a URL"),
-    _Case.repeating("a://"),
-    _Case.repeating("://u:p@", "a password in a URL"),
-    _Case.repeating("sk-"),
-    _Case.repeating("Bearer "),
+    # A hit with no scheme letter to its left: the walk runs and finds nothing.
+    _Case.repeating("://u:p@"),
 ]
 
 
@@ -124,7 +122,8 @@ def _instructions(text: str) -> int:
 def test_python_level_screening_work_grows_in_proportion_to_the_input_not_its_square(
     case: _Case,
 ) -> None:
-    BriefScreen.kind(case.build(_SMALL))  # Warm up: lazy setup is paid once.
+    # The case must reach the path it names, so its kind is checked first.
+    assert BriefScreen.kind(case.build(_SMALL)) == case.expected
     small = _instructions(case.build(_SMALL))
     large = _instructions(case.build(_SMALL * _GROWTH))
     assert large < small * _MAX_RATIO, (
