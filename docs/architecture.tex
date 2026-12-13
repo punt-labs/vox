@@ -446,7 +446,10 @@ The two platforms differ in whether \texttt{sudo} is needed at all:
     root-owned LaunchDaemon.  Both \texttt{install} and \texttt{uninstall}
     are fully sudo-free: \texttt{mkdir -p \~{}/Library/LaunchAgents},
     write the plist, free the port, then \texttt{launchctl bootstrap
-    gui/<uid>} and \texttt{launchctl kickstart}.  The move fixed a 7x
+    gui/<uid>}, which launches voxd because the plist sets
+    \texttt{RunAtLoad}.  There is no \texttt{kickstart -k} after it: it
+    would kill the voxd launchd just spawned and hold the relaunch for
+    launchd's 10\,s minimum runtime.  The move fixed a 7x
     synthesis slowdown --- LaunchDaemons run at background QoS with CPU
     demotion and I/O deprioritization; LaunchAgents run at user QoS.
     The plist drops \texttt{UserName} (invalid for agents) and adds
