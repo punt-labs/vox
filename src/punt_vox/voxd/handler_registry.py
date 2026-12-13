@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.cache import cache_clear, cache_status
 from punt_vox.logging_config import apply_log_level
 from punt_vox.voxd.cache_handlers import CacheHandler
-from punt_vox.voxd.dedup import OnceDedup
+from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.log_level_handler import LogLevelHandler
 from punt_vox.voxd.provider_status_handler import ProviderStatusHandler
 from punt_vox.voxd.recording_handlers import RecordingHandlers
@@ -65,20 +65,21 @@ class HandlerRegistry:
         | None = None,  # PY-TS-14: standalone builds lack a lifespan.
     ) -> dict[str, MessageHandler]:
         """Return the canonical handler dispatch table."""
+        # One line for the whole table: the call reports on it, chimes and speech ask.
+        line = CallLine()
         return {
-            "synthesize": SynthesizeHandler(
-                synthesis=self._synthesis,
-                playback=self._playback,
-                once_dedup=OnceDedup(),
+            "synthesize": SynthesizeHandler.standard(
+                synthesis=self._synthesis, playback=self._playback, call_line=line
             ),
             **RecordingHandlers.build(
-                self._synthesis, self._playback, self._programs.library
+                self._synthesis, self._playback, self._programs.library, line
             ),
             "cache_status": CacheHandler.status(cache_status),
             "cache_clear": CacheHandler.clear(cache_clear),
             "set_log_level": LogLevelHandler(apply_log_level),
             **SystemRoutes.build(
                 playback=self._playback,
+                call_line=line,
                 health=self._health,
                 output_health=self._programs.output_health,
             ),
@@ -87,6 +88,7 @@ class HandlerRegistry:
                 self._playback,
                 lifetime,
                 hold_music=self._programs.service.hold_music_for_call,
+                call_line=line,
             ),
             **self._programs.handlers(),
         }

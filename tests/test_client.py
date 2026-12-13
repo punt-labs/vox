@@ -485,6 +485,77 @@ class TestVoxClientChime:
         assert mock_ws.recv.call_count == 1
 
     @pytest.mark.asyncio
+    async def test_chime_dropped_by_a_call_reports_it(self) -> None:
+        mock_ws = _make_mock_ws()
+        mock_ws.recv = AsyncMock(
+            side_effect=[
+                json.dumps({"type": "done", "id": "", "dropped": "voice_call"}),
+            ]
+        )
+        client = VoxClient(port=8421, token="tok")
+        client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
+
+        result = await client.chime("done")
+
+        assert result.dropped == "voice_call"
+
+    @pytest.mark.asyncio
+    async def test_chime_that_played_reports_no_drop(self) -> None:
+        mock_ws = _make_mock_ws()
+        mock_ws.recv = AsyncMock(
+            side_effect=[json.dumps({"type": "playing", "id": "chime:done"})]
+        )
+        client = VoxClient(port=8421, token="tok")
+        client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
+
+        assert (await client.chime("done")).dropped is None
+
+    @pytest.mark.asyncio
+    async def test_a_queued_chime_returns_at_once_as_accepted_not_played(self) -> None:
+        mock_ws = _make_mock_ws()
+        mock_ws.recv = AsyncMock(
+            side_effect=[json.dumps({"type": "queued", "id": "chime:done"})]
+        )
+        client = VoxClient(port=8421, token="tok")
+        client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
+
+        result = await client.chime("done")
+
+        assert result.queued
+        assert mock_ws.recv.call_count == 1
+
+    @pytest.mark.asyncio
+    async def test_a_queued_synthesis_returns_at_once_as_accepted_not_spoken(
+        self,
+    ) -> None:
+        mock_ws = _make_mock_ws()
+        mock_ws.recv = AsyncMock(
+            side_effect=[json.dumps({"type": "queued", "id": "r", "cached": False})]
+        )
+        client = VoxClient(port=8421, token="tok")
+        client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
+
+        result = await client.synthesize("hello")
+
+        assert result.queued
+        assert mock_ws.recv.call_count == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("bad_type", [["done"], {"done": True}, 7, None])
+    async def test_a_response_type_that_is_not_text_is_a_protocol_error(
+        self, bad_type: object
+    ) -> None:
+        mock_ws = _make_mock_ws()
+        mock_ws.recv = AsyncMock(
+            side_effect=[json.dumps({"type": bad_type, "id": "chime:done"})]
+        )
+        client = VoxClient(port=8421, token="tok")
+        client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
+
+        with pytest.raises(VoxdProtocolError, match="type"):
+            await client.chime("done")
+
+    @pytest.mark.asyncio
     async def test_chime_error_raises(self) -> None:
         mock_ws = _make_mock_ws()
         mock_ws.recv = AsyncMock(
@@ -793,6 +864,37 @@ class TestVoxClientPlayFetch:
         assert sent["type"] == "play"
         assert sent["ref"] == "a1b2c3.mp3"
         assert mock_ws.recv.await_count == 2  # did not return at 'playing'
+
+    @pytest.mark.asyncio
+    async def test_play_dropped_by_a_call_reports_it(self) -> None:
+        """A recording a voice call kept from playing is not reported as played."""
+        mock_ws = _make_mock_ws()
+        mock_ws.recv = AsyncMock(
+            side_effect=[
+                json.dumps({"type": "playing", "id": "p1"}),
+                json.dumps({"type": "done", "id": "p1", "dropped": "voice_call"}),
+            ]
+        )
+        client = VoxClient(port=8421, token="tok")
+        client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
+
+        result = await client.play("a1b2c3.mp3")
+
+        assert result.dropped == "voice_call"
+
+    @pytest.mark.asyncio
+    async def test_play_that_finished_reports_no_drop(self) -> None:
+        mock_ws = _make_mock_ws()
+        mock_ws.recv = AsyncMock(
+            side_effect=[
+                json.dumps({"type": "playing", "id": "p1"}),
+                json.dumps({"type": "done", "id": "p1"}),
+            ]
+        )
+        client = VoxClient(port=8421, token="tok")
+        client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
+
+        assert (await client.play("a1b2c3.mp3")).dropped is None
 
     @pytest.mark.asyncio
     async def test_play_host_failure_raises(self) -> None:

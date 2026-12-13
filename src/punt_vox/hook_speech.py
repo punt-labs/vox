@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Self
 
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.client_play_result import PlayResult
 from punt_vox.session_spec import SessionSpec
 from punt_vox.types_synthesis import SynthesisSpec
 from punt_vox.types_synthesis_errors import (
@@ -45,7 +46,8 @@ class HookSpeech:
         is logged as a WARNING in ``vox.log`` and no audio plays -- the F1
         contract in ``docs/provider-authority.md`` §4. ``VoxdConnectionError``
         and ``VoxdProtocolError`` are still caught so a missing daemon never
-        crashes a hook either.
+        crashes a hook either. Speech a live voice call dropped is a WARNING
+        too, since the hook went quiet.
         """
         try:
             spec = SessionSpec(config).fill(SynthesisSpec(rate=90))
@@ -58,13 +60,27 @@ class HookSpeech:
             self._logger.warning("hook speech skipped: %s", exc)
             return
         try:
-            self._client().synthesize(text, spec)
+            result = self._client().synthesize(text, spec)
         except (VoxdConnectionError, VoxdProtocolError):
             self._logger.warning("voxd not running, skipping speech")
+            return
+        self._report_drop("speech", result.dropped)
 
-    def chime(self, signal: str) -> None:
-        """Play the chime *signal* via voxd, surviving a missing daemon."""
+    def chime(self, signal: str) -> PlayResult:
+        """Play the chime *signal* via voxd, surviving a missing daemon.
+
+        Return what became of it: a chime a live voice call dropped carries
+        ``dropped``; one that never reached a daemon reports none.
+        """
         try:
-            self._client().chime(signal)
+            result = self._client().chime(signal)
         except (VoxdConnectionError, VoxdProtocolError):
             self._logger.warning("voxd not running, skipping chime")
+            return PlayResult()
+        self._report_drop(f"chime {signal}", result.dropped)
+        return result
+
+    def _report_drop(self, what: str, dropped: str | None) -> None:
+        """Log at WARNING that a voice call kept *what* from playing, if it did."""
+        if dropped is not None:
+            self._logger.warning("hook %s dropped by %s", what, dropped)

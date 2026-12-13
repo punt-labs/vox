@@ -15,6 +15,7 @@ from elevenlabs.core import ApiError
 from starlette.websockets import WebSocketDisconnect
 
 from punt_vox.providers.elevenlabs import ElevenLabsProvider
+from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.chimes import ChimeResolver
 from punt_vox.voxd.dedup import ChimeDedup
 from punt_vox.voxd.health import DaemonHealth
@@ -51,8 +52,8 @@ class TestChimeInfoBudget:
     ) -> Iterator[PlaybackQueue]:
         """A PlaybackQueue whose consumer runs but plays no real audio."""
 
-        async def _noop(_self: PlaybackQueue, _path: Path) -> None:
-            return None
+        async def _noop(self: PlaybackQueue, path: Path, **_kw: object) -> None:
+            self.record_result(path=path, rc=0, elapsed=1.0, stderr="")
 
         monkeypatch.setattr(PlaybackQueue, "play_audio", _noop)
         yield PlaybackQueue()
@@ -63,7 +64,10 @@ class TestChimeInfoBudget:
     ) -> None:
         pb = _silent_playback
         handler = ChimeHandler(
-            chimes=ChimeResolver(), chime_dedup=ChimeDedup(), playback=pb
+            chimes=ChimeResolver(),
+            chime_dedup=ChimeDedup(),
+            playback=pb,
+            call_line=CallLine(),
         )
         consumer = asyncio.create_task(pb.consumer())
         ws = _CollectingWs()
@@ -94,8 +98,10 @@ class TestChimeInfoBudget:
         """A duplicate chime is a DEBUG no-op, not an INFO line."""
         pb = _silent_playback
         dedup = ChimeDedup()
-        dedup.should_play("done")  # first call arms the dedup window
-        handler = ChimeHandler(chimes=ChimeResolver(), chime_dedup=dedup, playback=pb)
+        dedup.reserve("done")  # first call arms the dedup window
+        handler = ChimeHandler(
+            chimes=ChimeResolver(), chime_dedup=dedup, playback=pb, call_line=CallLine()
+        )
         ws = _CollectingWs()
         with caplog.at_level(logging.INFO, logger="punt_vox.voxd"):
             await handler({"signal": "done"}, cast("WebSocket", ws))
@@ -129,7 +135,10 @@ class TestChimeReply:
         client asked for a chime that does not exist) and never enqueues.
         """
         handler = ChimeHandler(
-            chimes=ChimeResolver(), chime_dedup=ChimeDedup(), playback=PlaybackQueue()
+            chimes=ChimeResolver(),
+            chime_dedup=ChimeDedup(),
+            playback=PlaybackQueue(),
+            call_line=CallLine(),
         )
         ws = _CollectingWs()
         with caplog.at_level(logging.DEBUG, logger="punt_vox"):
@@ -159,7 +168,10 @@ class TestChimeReply:
         router's broad guard. Reaching the end without an exception is the check.
         """
         await ChimeHandler(
-            chimes=ChimeResolver(), chime_dedup=ChimeDedup(), playback=PlaybackQueue()
+            chimes=ChimeResolver(),
+            chime_dedup=ChimeDedup(),
+            playback=PlaybackQueue(),
+            call_line=CallLine(),
         )({"id": "c1", "signal": "no-such-chime"}, cast("WebSocket", _GoneWs()))
 
     @pytest.mark.asyncio
@@ -174,8 +186,9 @@ class TestChimeReply:
         """
         played: list[Path] = []
 
-        async def _record(_self: PlaybackQueue, path: Path) -> None:
+        async def _record(self: PlaybackQueue, path: Path, **_kw: object) -> None:
             played.append(path)
+            self.record_result(path=path, rc=0, elapsed=1.0, stderr="")
 
         monkeypatch.setattr(PlaybackQueue, "play_audio", _record)
         pb = PlaybackQueue()
@@ -183,7 +196,10 @@ class TestChimeReply:
         try:
             await asyncio.wait_for(
                 ChimeHandler(
-                    chimes=ChimeResolver(), chime_dedup=ChimeDedup(), playback=pb
+                    chimes=ChimeResolver(),
+                    chime_dedup=ChimeDedup(),
+                    playback=pb,
+                    call_line=CallLine(),
                 )({"signal": "done"}, cast("WebSocket", _GoneWs())),
                 timeout=5.0,
             )
