@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, final
 from fastmcp.exceptions import ToolError
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
 __all__ = ["CallerInputError"]
 
@@ -29,7 +29,7 @@ class CallerInputError(ToolError):
 
     @classmethod
     @contextmanager
-    def raised_for(cls, tool: str) -> Iterator[None]:
+    def raised_for(cls, tool: str) -> Generator[None]:
         """Turn a ``ValueError`` raised inside the block into this error for *tool*."""
         try:
             yield
