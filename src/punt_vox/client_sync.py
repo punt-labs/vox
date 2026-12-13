@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any, Self
 from punt_vox.client import (
     AlbumExport,
     CacheStatus,
+    PlayResult,
     RecordingSummary,
     RecordResult,
     SynthesizeResult,
@@ -175,8 +176,8 @@ class VoxClientSync:
             lambda c: c.synthesize(text, spec, once=once, timeout=timeout)
         )
 
-    def chime(self, signal: str) -> None:
-        """Play a bundled chime asset.
+    def chime(self, signal: str) -> PlayResult:
+        """Play a bundled chime asset; the result says whether a call dropped it.
 
         Raises:
             VoxdConnectionError: If the daemon is unreachable or the connection is lost.
@@ -184,7 +185,7 @@ class VoxClientSync:
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        self._drive(lambda c: c.chime(signal))
+        return self._drive(lambda c: c.chime(signal))
 
     def record(
         self,
@@ -207,8 +208,10 @@ class VoxClientSync:
         """
         return self._drive(lambda c: c.record(text, spec, name=name))
 
-    def play(self, ref: str) -> None:
+    def play(self, ref: str) -> PlayResult:
         """Play a stored recording on the daemon host by its store reference.
+
+        The result says whether a live voice call kept it from playing.
 
         Raises:
             VoxdConnectionError: If the daemon is unreachable or the connection is lost.
@@ -216,7 +219,7 @@ class VoxClientSync:
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        self._drive(lambda c: c.play(ref))
+        return self._drive(lambda c: c.play(ref))
 
     def fetch(self, ref: str) -> bytes:
         """Return a stored recording's bytes by its store reference.

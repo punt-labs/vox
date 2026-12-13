@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 
     from starlette.websockets import WebSocket
 
+    from punt_vox.voxd.call_line import CallLine
     from punt_vox.voxd.types import MessageHandler
     from punt_vox.voxd.voice_call.call_services import CallServices
     from punt_vox.voxd.voice_call.progress import ProgressEvents
@@ -34,8 +35,9 @@ _CONNECT_TIMEOUT_S: Final = 30.0  # Provisioning the agent and the handshake.
 class CallHandlers:
     """Start, stop and report the daemon's one voice call."""
 
-    __slots__ = ("_active", "_launcher", "_lock")
+    __slots__ = ("_active", "_launcher", "_line", "_lock")
     _launcher: CallLauncher
+    _line: CallLine
     _active: ActiveCall | None  # None before the first call.
     _lock: asyncio.Lock
     ROUTES: ClassVar[tuple[str, ...]] = (
@@ -48,10 +50,11 @@ class CallHandlers:
         "call_handoff",
     )
 
-    def __new__(cls, launcher: CallLauncher) -> Self:
-        """Route the call RPCs to ``launcher``'s calls."""
+    def __new__(cls, launcher: CallLauncher, line: CallLine) -> Self:
+        """Route the call RPCs to ``launcher``'s calls, reporting each on ``line``."""
         self = super().__new__(cls)
         self._launcher, self._active, self._lock = launcher, None, asyncio.Lock()
+        self._line = line
         return self
 
     @classmethod
@@ -61,6 +64,7 @@ class CallHandlers:
         *,
         progress: ProgressEvents,
         hold_music: Callable[[], AbstractContextManager[None]],
+        line: CallLine,
     ) -> Self:
         """Wire the production handlers: ElevenLabs from the env key, user paths."""
         launcher = CallLauncher(
@@ -71,7 +75,7 @@ class CallHandlers:
             trace_dir=calls_dir(),
             opener=Conversation.open,
         )
-        return cls(launcher)
+        return cls(launcher, line)
 
     def handlers(self) -> dict[str, MessageHandler]:
         """Expose the call lifecycle RPCs."""
@@ -128,6 +132,7 @@ class CallHandlers:
         self._require_idle()
         call_id = CallId.for_start(msg)
         self._active = await self._launcher.launch(call_id, msg)
+        self._line.attach(self._active)
         return self._active
 
     async def _stop(self, call_id: UUID | None) -> dict[str, object]:

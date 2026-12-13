@@ -11,6 +11,7 @@ from uuid import uuid4
 import pytest
 from starlette.websockets import WebSocket
 
+from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.workers.command import WorkerCommand
 from punt_vox.voxd.workers.context import WorkerContext
@@ -230,7 +231,9 @@ async def test_orphan_scan_failure_keeps_worker_and_call_handlers_available(
         ) as scan,
         ExitStack() as lifetime,
     ):
-        handlers = WorkerContext.handlers(PlaybackQueue(), lifetime)
+        handlers = WorkerContext.handlers(
+            PlaybackQueue(), lifetime, call_line=CallLine()
+        )
         ws = AsyncMock(spec=WebSocket)
         await handlers["worker_list"]({"type": "worker_list", "id": "w"}, ws)
         assert ws.send_json.call_args.args[0] == {

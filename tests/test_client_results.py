@@ -65,6 +65,22 @@ class TestSynthesizeResult:
 
         assert result.warning == warning
 
+    def test_dropped_frame_says_the_text_was_not_spoken(self) -> None:
+        result = SynthesizeResult.from_terminal(
+            "r3", {"type": "done", "dropped": "voice_call"}
+        )
+        assert result.dropped == "voice_call"
+        assert result.drop_fields() == {
+            "spoken": False,
+            "dropped": "voice_call",
+            "message": "not spoken: a voice call took the output",
+        }
+
+    def test_a_spoken_frame_has_no_drop_fields(self) -> None:
+        result = SynthesizeResult.from_terminal("r4", {"cached": True})
+        assert result.dropped is None
+        assert result.drop_fields() == {}
+
     def test_deduped_frame_carries_its_window(self) -> None:
         result = SynthesizeResult.from_terminal(
             "r2", {"deduped": True, "original_played_at": 1.5}
@@ -72,3 +88,9 @@ class TestSynthesizeResult:
         assert result == SynthesizeResult(
             "r2", deduped=True, original_played_at=1.5, ttl_seconds_remaining=None
         )
+
+
+def test_a_queued_frame_says_accepted_not_spoken() -> None:
+    result = SynthesizeResult.from_terminal("r5", {"type": "queued", "cached": False})
+    assert result.queued
+    assert result.outcome_fields() == {"queued": True}

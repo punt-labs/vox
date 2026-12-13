@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
+from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.play_handler import PlayHandler
 from punt_vox.voxd.playback import PlaybackItem
 from punt_vox.voxd.playback_result import PlaybackResult
@@ -74,7 +75,9 @@ class TestPlayHandler:
         ws, sent = _capturing_ws()
 
         msg: dict[str, object] = {"type": "play", "id": "p1", "ref": "a1b2c3.mp3"}
-        asyncio.run(PlayHandler(playback=playback, store=store)(msg, ws))
+        asyncio.run(
+            PlayHandler(playback=playback, store=store, call_line=CallLine())(msg, ws)
+        )
 
         playback.enqueue.assert_awaited_once()
         item = playback.enqueue.await_args.args[0]
@@ -101,7 +104,11 @@ class TestPlayHandler:
 
         msg: dict[str, object] = {"type": "play", "id": "p1", "ref": "a1b2c3.mp3"}
         with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
-            asyncio.run(PlayHandler(playback=playback, store=store)(msg, ws))
+            asyncio.run(
+                PlayHandler(playback=playback, store=store, call_line=CallLine())(
+                    msg, ws
+                )
+            )
 
         assert [p["type"] for p in sent] == ["playing", "error"]
         # The wire carries the rc/elapsed verdict plus path-free stderr; this
@@ -139,7 +146,9 @@ class TestPlayHandler:
         ws, sent = _capturing_ws()
 
         msg: dict[str, object] = {"type": "play", "id": "p1", "ref": "a1b2c3.mp3"}
-        asyncio.run(PlayHandler(playback=playback, store=store)(msg, ws))
+        asyncio.run(
+            PlayHandler(playback=playback, store=store, call_line=CallLine())(msg, ws)
+        )
 
         message = str(sent[-1]["message"])
         assert "recordings/a1b2c3.mp3" in message  # in-jail token relativized
@@ -163,7 +172,11 @@ class TestPlayHandler:
 
         msg: dict[str, object] = {"type": "play", "id": "p1", "ref": "a1b2c3.mp3"}
         with caplog.at_level(logging.ERROR, logger="punt_vox.voxd.wire_reply"):
-            asyncio.run(PlayHandler(playback=playback, store=store)(msg, ws))
+            asyncio.run(
+                PlayHandler(playback=playback, store=store, call_line=CallLine())(
+                    msg, ws
+                )
+            )
 
         # The wire carries the rc/elapsed verdict (no stderr here); the raw
         # "played nothing" detail is logged.
@@ -177,7 +190,9 @@ class TestPlayHandler:
         ws, sent = _capturing_ws()
 
         msg: dict[str, object] = {"type": "play", "id": "p1", "ref": "/etc/passwd"}
-        asyncio.run(PlayHandler(playback=playback, store=store)(msg, ws))
+        asyncio.run(
+            PlayHandler(playback=playback, store=store, call_line=CallLine())(msg, ws)
+        )
 
         assert sent[-1]["type"] == "error"
         assert "absolute" in str(sent[-1]["message"])
@@ -189,7 +204,9 @@ class TestPlayHandler:
         ws, sent = _capturing_ws()
 
         msg: dict[str, object] = {"type": "play", "id": "p1", "ref": "../../etc/x"}
-        asyncio.run(PlayHandler(playback=playback, store=store)(msg, ws))
+        asyncio.run(
+            PlayHandler(playback=playback, store=store, call_line=CallLine())(msg, ws)
+        )
 
         assert sent[-1]["type"] == "error"
         playback.enqueue.assert_not_awaited()
@@ -200,7 +217,9 @@ class TestPlayHandler:
         ws, sent = _capturing_ws()
 
         msg: dict[str, object] = {"type": "play", "id": "p1"}
-        asyncio.run(PlayHandler(playback=playback, store=store)(msg, ws))
+        asyncio.run(
+            PlayHandler(playback=playback, store=store, call_line=CallLine())(msg, ws)
+        )
 
         assert sent[-1]["type"] == "error"
         assert "requires a ref" in str(sent[-1]["message"])
@@ -213,7 +232,9 @@ class TestPlayHandler:
         ws, sent = _capturing_ws()
 
         msg: dict[str, object] = {"type": "play", "id": "p1", "ref": 123}
-        asyncio.run(PlayHandler(playback=playback, store=store)(msg, ws))
+        asyncio.run(
+            PlayHandler(playback=playback, store=store, call_line=CallLine())(msg, ws)
+        )
 
         assert sent[-1]["type"] == "error"
         assert "must be a string" in str(sent[-1]["message"])
@@ -227,7 +248,9 @@ class TestPlayHandler:
         ws, sent = _capturing_ws()
 
         msg: dict[str, object] = {"type": "play", "id": "p1", "ref": "nope.mp3"}
-        asyncio.run(PlayHandler(playback=playback, store=store)(msg, ws))
+        asyncio.run(
+            PlayHandler(playback=playback, store=store, call_line=CallLine())(msg, ws)
+        )
 
         assert sent[-1]["type"] == "error"
         assert "no recording" in str(sent[-1]["message"])
@@ -250,7 +273,9 @@ class TestPlayHandler:
 
         msg: dict[str, object] = {"type": "play", "id": "p1", "ref": "a1b2c3.mp3"}
         # Must not raise -- a normal disconnect is a quiet end-of-request.
-        asyncio.run(PlayHandler(playback=playback, store=store)(msg, ws))
+        asyncio.run(
+            PlayHandler(playback=playback, store=store, call_line=CallLine())(msg, ws)
+        )
         playback.enqueue.assert_awaited_once()
 
     def test_unknown_recording_logs_warning(
@@ -264,7 +289,11 @@ class TestPlayHandler:
 
         msg: dict[str, object] = {"type": "play", "id": "p7", "ref": "nope.mp3"}
         with caplog.at_level(logging.WARNING):
-            asyncio.run(PlayHandler(playback=playback, store=store)(msg, ws))
+            asyncio.run(
+                PlayHandler(playback=playback, store=store, call_line=CallLine())(
+                    msg, ws
+                )
+            )
 
         warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
         assert len(warnings) == 1
@@ -283,7 +312,11 @@ class TestPlayHandler:
 
         msg: dict[str, object] = {"type": "play", "id": "p1", "ref": "a1b2c3.mp3"}
         with caplog.at_level(logging.INFO):
-            asyncio.run(PlayHandler(playback=playback, store=store)(msg, ws))
+            asyncio.run(
+                PlayHandler(playback=playback, store=store, call_line=CallLine())(
+                    msg, ws
+                )
+            )
 
         assert any(
             r.levelno == logging.INFO and "Play:" in r.getMessage()
