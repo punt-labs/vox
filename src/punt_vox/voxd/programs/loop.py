@@ -136,8 +136,11 @@ class ProgramLoop:
         """
         self._channel.interrupt.clear()
         await self._player.await_ready()
+        # Read once: a pause landing during mpv's reply must not change what the
+        # log says this load was given.
+        paused = self._suspension.is_paused
         try:
-            handle = await self._player.play(target, paused=self._suspension.is_paused)
+            handle = await self._player.play(target, paused=paused)
         except OSError as exc:  # ConnectionError/TimeoutError are OSError subclasses
             await self._back_off_load(target, exc)
             return
@@ -150,6 +153,14 @@ class ProgramLoop:
             await self._skip_unplayable(target)
             return
         self._health.clear()
+        # The part's identity is namespaced ``<album>/<file>``. One line per load,
+        # with the pause state: a paused load is loaded, not audible.
+        logger.info(
+            "track loaded: %s (part %d, paused=%s)",
+            target.identity,
+            target.index,
+            paused,
+        )
         end = await self._race.settle(handle)
         await self._finish(target, end)
 
@@ -173,12 +184,8 @@ class ProgramLoop:
         advance -- the next source decides. A clean or bad-file end advances -- a
         bad file is recorded observably first, never a silent skip.
         """
-        if end.crashed:
-            return  # cursor unmoved; _step replays the current part once mpv is up
-        if self._suspension.is_paused:
-            return  # a buffered eof under pause must not advance
-        if end.interrupted:
-            return  # skip / off / switch; _step plays the new source or idles mpv
+        if end.leaves_cursor or self._suspension.is_paused:
+            return
         if end.faulted:
             await self._note_error_fault(target)
         await self._advance_after(target)
