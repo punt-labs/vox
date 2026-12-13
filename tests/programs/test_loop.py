@@ -33,7 +33,7 @@ from punt_vox.voxd.programs.selection import Selection
 from punt_vox.voxd.programs.selection_playback import SelectionPlayback
 from punt_vox.voxd.programs.suspension import PlaybackSuspension
 
-from ._mpv_fakes import FakePlayer
+from ._mpv_fakes import FakePlayer, FakePlayHandle
 from .conftest import AvoidRepeatPolicy, FakeSleeper, GrowingShelf
 
 if TYPE_CHECKING:
@@ -106,6 +106,39 @@ class _Harness:
         await _stop(self._loop, self._serve)
 
 
+@final
+class _PausingPlayer:
+    """A player whose ``play`` pauses the suspension while mpv answers the load."""
+
+    __slots__ = ("_inner", "suspension")
+    _inner: FakePlayer
+    suspension: PlaybackSuspension | None
+
+    def __new__(cls, inner: FakePlayer) -> Self:
+        self = super().__new__(cls)
+        self._inner = inner
+        self.suspension = None
+        return self
+
+    async def await_ready(self) -> None:
+        await self._inner.await_ready()
+
+    async def play(self, part: Part, *, paused: bool) -> FakePlayHandle:
+        handle = await self._inner.play(part, paused=paused)
+        if self.suspension is not None:
+            self.suspension.pause()  # after the flag was passed, before play returns
+        return handle
+
+    def pause(self) -> None:
+        self._inner.pause()
+
+    def resume(self) -> None:
+        self._inner.resume()
+
+    def stop(self) -> None:
+        self._inner.stop()
+
+
 class TestTrackLoadIsLogged:
     async def test_each_load_logs_one_info_line_naming_album_and_part(
         self, caplog: pytest.LogCaptureFixture
@@ -120,6 +153,27 @@ class TestTrackLoadIsLogged:
         assert "album" in loaded[0].getMessage()
         assert "id001" in loaded[0].getMessage()
         assert "paused=False" in loaded[0].getMessage()
+
+    async def test_a_pause_during_the_load_does_not_change_the_logged_flag(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        inner = FakePlayer()
+        player = _PausingPlayer(inner)
+        channel = ControlChannel(_playback([Part("id001", 1)]))
+        suspension = PlaybackSuspension(player)
+        player.suspension = suspension
+        loop = ProgramLoop(channel, player, FakeSleeper(), PlaybackHealth(), suspension)
+        with caplog.at_level(logging.INFO, logger="punt_vox.voxd.programs.loop"):
+            serve = asyncio.create_task(channel.serve())
+            run = asyncio.create_task(loop.run())
+            await inner.wait_for(1)
+            await _settle()
+            await _stop(run, serve)
+        assert inner.paused_flags[0] is False  # the flag play() was given
+        loaded = [
+            r.getMessage() for r in caplog.records if "track loaded" in r.getMessage()
+        ]
+        assert "paused=False" in loaded[0]
 
     async def test_a_load_while_paused_says_paused(
         self, caplog: pytest.LogCaptureFixture

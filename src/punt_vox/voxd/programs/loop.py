@@ -136,8 +136,11 @@ class ProgramLoop:
         """
         self._channel.interrupt.clear()
         await self._player.await_ready()
+        # Read once: a pause landing during mpv's reply must not change what the
+        # log says this load was given.
+        paused = self._suspension.is_paused
         try:
-            handle = await self._player.play(target, paused=self._suspension.is_paused)
+            handle = await self._player.play(target, paused=paused)
         except OSError as exc:  # ConnectionError/TimeoutError are OSError subclasses
             await self._back_off_load(target, exc)
             return
@@ -156,7 +159,7 @@ class ProgramLoop:
             "track loaded: %s (part %d, paused=%s)",
             target.identity,
             target.index,
-            self._suspension.is_paused,
+            paused,
         )
         end = await self._race.settle(handle)
         await self._finish(target, end)
