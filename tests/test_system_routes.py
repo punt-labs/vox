@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Self, cast, final
 
 import pytest
 
+from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.health import DaemonHealth
 from punt_vox.voxd.mic_probe import MicProbeHandler
 from punt_vox.voxd.playback import PlaybackQueue
@@ -21,7 +22,9 @@ if TYPE_CHECKING:
 def test_build_returns_the_four_system_routes() -> None:
     playback = PlaybackQueue()
     routes = SystemRoutes.build(
-        playback=playback, health=DaemonHealth(playback, lambda: 0, 0)
+        playback=playback,
+        call_line=CallLine(),
+        health=DaemonHealth(playback, lambda: 0, 0),
     )
 
     assert set(routes) == {"chime", "voices", "health", "mic_probe"}
@@ -59,6 +62,7 @@ async def test_the_health_route_carries_the_output_health_probe() -> None:
     playback = PlaybackQueue()
     routes = SystemRoutes.build(
         playback=playback,
+        call_line=CallLine(),
         health=DaemonHealth(playback, lambda: 0, 0),
         output_health=cast("OutputHealth", _OutputHealth()),
     )

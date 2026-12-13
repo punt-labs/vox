@@ -22,7 +22,9 @@ from punt_vox.voxd.wire_reply import WireReply
 if TYPE_CHECKING:
     from starlette.websockets import WebSocket
 
+    from punt_vox.voxd.call_line import CallLine
     from punt_vox.voxd.output_health import OutputHealth
+    from punt_vox.voxd.turn import TurnState
 
 __all__ = ["ChimeHandler", "HealthHandler", "VoicesHandler"]
 
@@ -33,11 +35,13 @@ class ChimeHandler(MessageHandler):
     """Handle 'chime' messages: play a bundled chime sound."""
 
     __slots__ = (
+        "_call_line",
         "_chime_dedup",
         "_chimes",
         "_playback",
     )
 
+    _call_line: CallLine
     _chime_dedup: ChimeDedup
     _chimes: ChimeResolver
     _playback: PlaybackQueue
@@ -48,9 +52,11 @@ class ChimeHandler(MessageHandler):
         chimes: ChimeResolver,
         chime_dedup: ChimeDedup,
         playback: PlaybackQueue,
+        call_line: CallLine,
     ) -> Self:
-        """Create a chime handler."""
+        """Create a chime handler that yields to a live call on ``call_line``."""
         self = super().__new__(cls)
+        self._call_line = call_line
         self._chimes = chimes
         self._chime_dedup = chime_dedup
         self._playback = playback
@@ -65,19 +71,58 @@ class ChimeHandler(MessageHandler):
             await reply.error(f"unknown chime: {signal}")
             return
 
-        if not self._chime_dedup.should_play(signal):
+        admission = self._call_line.admit()
+        if admission.declined("chime", signal):
+            await reply.send(self._call_line.declined_reply())
+            return
+
+        reserved_at = self._chime_dedup.reserve(signal)
+        if reserved_at is None:
             logger.debug("Dedup: skipping duplicate chime %s", signal)
             await reply.send({"type": "done"})
             return
 
-        logger.info("played chime: %s", signal)
         done_event = asyncio.Event()
-        await self._playback.enqueue(
-            PlaybackItem(path=path, request_id=f"chime:{signal}", notify=done_event)
+        item = PlaybackItem(
+            path=path,
+            request_id=f"chime:{signal}",
+            notify=done_event,
+            admission=admission,
         )
-        await reply.send({"type": "playing"})
-        await done_event.wait()
+        await self._playback.enqueue(item)
+        state = await self._acknowledge(reply, item)
+        if item.turn.outcome == "failed":
+            self._chime_dedup.forget(signal, reserved_at)
+            await reply.fault(SafeFault.opaque(f"chime {signal} did not play"))
+            return
+        if item.turn.outcome == "dropped":
+            await self._report_drop(reply, signal, reserved_at, state)
+            return
+        logger.info("played chime: %s", signal)
         await reply.send({"type": "done"})
+
+    @staticmethod
+    async def _acknowledge(reply: WireReply, item: PlaybackItem) -> TurnState:
+        """Tell the client how its chime stands, then wait for the item to settle.
+
+        A call may begin while the chime waits behind other audio, so the client
+        hears "playing" once the chime holds the output, and "queued" if its
+        time budget ran out first. A drop gets no acknowledgement.
+        """
+        state = await item.turn.wait("chime", item.admission)
+        if state not in ("dropped", "failed"):
+            await reply.send({"type": "playing" if state == "held" else "queued"})
+            await item.notify.wait()
+        return state
+
+    async def _report_drop(
+        self, reply: WireReply, signal: str, reserved_at: float, state: TurnState
+    ) -> None:
+        """Release the dedup window of a chime nobody heard, and tell the client."""
+        self._chime_dedup.forget(signal, reserved_at)
+        if state == "pending":
+            logger.warning("chime %s was queued, then dropped by a call", signal)
+        await reply.send(self._call_line.declined_reply())
 
 
 class VoicesHandler(MessageHandler):

@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 
     from starlette.websockets import WebSocket
 
+    from punt_vox.voxd.call_line import CallLine
     from punt_vox.voxd.playback import PlaybackQueue
     from punt_vox.voxd.types import MessageHandler
 
@@ -41,6 +42,7 @@ class WorkerContext:
         | None = None,  # PY-TS-14: standalone handlers lack a lifespan.
         *,
         hold_music: Callable[[], AbstractContextManager[None]] = nullcontext,
+        call_line: CallLine,
     ) -> dict[str, MessageHandler]:
         """Wire ingestion, workers and calls with one store and one worker actor."""
         store = HookContextStore()
@@ -70,6 +72,7 @@ class WorkerContext:
                 CallServices(actor, policy, playback, store),
                 progress=events,
                 hold_music=hold_music,
+                line=call_line,
             ).handlers(),
         }
 

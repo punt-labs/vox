@@ -18,6 +18,7 @@ from conversation_mode._mic_fakes import fake_sounddevice
 from starlette.websockets import WebSocket
 from websockets.asyncio.server import serve
 
+from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.voice_agent.session import Conversation
 from punt_vox.voxd.voice_call.agent_operations import AgentOperations
 from punt_vox.voxd.voice_call.call_services import CallServices
@@ -126,7 +127,7 @@ def _handlers(
         trace_dir=trace_dir,
         opener=_LOOPBACK,
     )
-    return CallHandlers(launcher)
+    return CallHandlers(launcher, CallLine())
 
 
 async def _rpc(handlers: CallHandlers, msg: dict[str, object]) -> dict[str, object]:

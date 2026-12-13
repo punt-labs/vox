@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 @pytest.fixture
 def router(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> WebSocketRouter:
     monkeypatch.setattr(recording_handlers, "recordings_dir", lambda: tmp_path)
-    handlers = RecordingHandlers.build(Mock(), Mock(), Mock())
+    handlers = RecordingHandlers.build(Mock(), Mock(), Mock(), Mock())
     return WebSocketRouter(handlers=handlers, auth_token=None)
 
 

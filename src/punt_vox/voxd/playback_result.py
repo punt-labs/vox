@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -35,6 +36,12 @@ class PlaybackResult:
     elapsed_s: float
     stderr: str
     ts: float
+    dropped: bool = False  # True: a voice call took the output, so nothing played.
+
+    @classmethod
+    def dropped_by_call(cls, path: Path, reason: str) -> PlaybackResult:
+        """Return the outcome of an item a voice call kept from playing."""
+        return cls(path, -1, 0.0, reason, time.time(), dropped=True)
 
     @staticmethod
     def truncate_stderr(text: str) -> str:

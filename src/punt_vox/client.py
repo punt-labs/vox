@@ -27,6 +27,7 @@ from punt_vox.album_export import AlbumExport as AlbumExport, ExportManifest
 from punt_vox.client_errors import (
     VoxdProtocolError,
 )
+from punt_vox.client_play_result import PlayResult as PlayResult
 from punt_vox.client_recordings import RecordingListing
 from punt_vox.client_results import (
     CacheStatus as CacheStatus,
@@ -214,8 +215,11 @@ class VoxClient:
             request_id, responses[-1] if responses else {}
         )
 
-    async def chime(self, signal: str) -> None:
+    async def chime(self, signal: str) -> PlayResult:
         """Play a bundled chime asset.
+
+        Returns:
+            Whether a live voice call dropped the chime.
 
         Raises:
             VoxdConnectionError: If the daemon is unreachable or the connection is lost.
@@ -224,9 +228,10 @@ class VoxClient:
                 validation, or the response deadline expires.
         """
         msg: dict[str, object] = {"type": "chime", "signal": signal}
-        await self._transport.send_and_drain(
+        responses = await self._transport.send_and_drain(
             msg, timeout=_TIMEOUT_SHORT, terminal_type="done", early_terminal="playing"
         )
+        return PlayResult.from_terminal(responses[-1] if responses else {})
 
     async def record(
         self,
@@ -271,7 +276,7 @@ class VoxClient:
         )
         return RecordResult.from_audio(responses[-1] if responses else {})
 
-    async def play(self, ref: str) -> None:
+    async def play(self, ref: str) -> PlayResult:
         """Play a stored recording on the daemon host by its store reference.
 
         *ref* is a bare store name (never a path). The daemon resolves it inside
@@ -291,15 +296,19 @@ class VoxClient:
             VoxdRejectionError: If the daemon rejects the request.
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
+
+        Returns:
+            Whether a live voice call kept the recording from playing.
         """
         msg: dict[str, object] = {
             "type": "play",
             "id": uuid.uuid4().hex[:12],
             "ref": ref,
         }
-        await self._transport.send_and_drain(
+        responses = await self._transport.send_and_drain(
             msg, timeout=_TIMEOUT_PLAYBACK, terminal_type="done"
         )
+        return PlayResult.from_terminal(responses[-1] if responses else {})
 
     async def fetch(self, ref: str) -> bytes:
         """Return a stored recording's bytes, reassembled from the chunked stream.
