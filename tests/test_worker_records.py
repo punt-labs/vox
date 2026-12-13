@@ -19,9 +19,9 @@ from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
 
 def test_unknown_worker_controls_are_clear(tmp_path: Path) -> None:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    with pytest.raises(ValueError, match=r"^no worker missing$"):
+    with pytest.raises(ValueError, match=r"^no such worker missing$"):
         registry.stop("missing")
-    with pytest.raises(ValueError, match=r"^no worker missing$"):
+    with pytest.raises(ValueError, match=r"^no such worker missing$"):
         registry.steer("missing", "hello")
 
 

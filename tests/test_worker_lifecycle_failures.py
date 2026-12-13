@@ -402,7 +402,9 @@ def test_failed_launch_discards_its_worktree_in_the_background(
     worktrees = MagicMock(spec=WorkerWorktrees)
     release = Event()
 
-    def blocking_discard(project: Path, worktree: Path, worker_id: str) -> None:
+    def blocking_discard(
+        project: Path, worktree: Path, worker_id: str, *, force: bool = False
+    ) -> None:
         if not release.wait(2):
             raise TimeoutError("discard ran before the launch error returned")
 
@@ -444,7 +446,7 @@ def test_later_stop_retries_a_skipped_discard(tmp_path: Path) -> None:
     assert not any(k.startswith("discard_") for k in retried.last_report)
     assert retried.last_report["worktree_discarded"] is True
     worktrees.discard.assert_called_once_with(
-        Path(skipped.project), Path(skipped.worktree), skipped.id
+        Path(skipped.project), Path(skipped.worktree), skipped.id, force=False
     )
 
 
@@ -539,5 +541,5 @@ def test_a_restart_that_retires_a_launch_whose_discard_was_skipped_queues_it(
     assert done.last_report["worktree_discarded"] is True
     assert not any(k.startswith("discard_") for k in done.last_report)
     worktrees.discard.assert_called_once_with(
-        Path(skipped.project), Path(skipped.worktree), skipped.id
+        Path(skipped.project), Path(skipped.worktree), skipped.id, force=False
     )

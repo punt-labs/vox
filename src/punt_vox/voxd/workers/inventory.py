@@ -80,7 +80,7 @@ class WorkerInventory:
         try:
             return self._workers[worker_id]
         except KeyError:
-            raise ValueError(f"no worker {worker_id}") from None
+            raise ValueError(f"no such worker {worker_id}") from None
 
     def save(self, record: WorkerRecord) -> WorkerRecord:
         """Persist a changed record before exposing it to other operations.

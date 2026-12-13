@@ -327,6 +327,63 @@ Either way the queue then takes \textit{DiscardComplete}. A stop of a
 starting worker whose provider refuses again leaves the discard skipped
 and the checkout in place.
 
+\section{Retiring a finished worker}
+
+A stop keeps the worker's checkout, branch and record. Retiring is the
+explicit request that removes all three. It has two transitions. The request
+queues the discard of a finished worker, and is refused when git reports unsaved
+work (commits the default branch lacks, or uncommitted edits) unless the person
+forces it. The record is forgotten only by a second transition, after the
+discard has landed as done; a discard that skipped or failed leaves the record
+registered with its outcome, so a retire never half-removes a worker. The
+consent type is prefixed so its names cannot collide with B keywords under ProB.
+
+\begin{zed}
+  Consent ::= cForce | cNone
+\end{zed}
+
+\begin{schema}{RequestRetire}
+  \Delta WorkerDiscards \\
+  worker? : WORKER \\
+  unsaved? : \power WORKER \\
+  consent? : Consent
+\where
+  worker? \in \dom discard \\
+  phase~worker? \in \{exited, stopped\} \\
+  worker? \in providerStopped \\
+  worker? \in unsaved? \implies consent? = cForce \\
+  discard~worker? \neq dDone \implies
+    discard' = discard \oplus \{worker? \mapsto dPending\} \\
+  discard~worker? = dDone \implies discard' = discard \\
+  phase' = phase \\
+  report' = report \\
+  readySeen' = readySeen \\
+  pending' = pending \\
+  providerStopped' = providerStopped
+\end{schema}
+
+\begin{schema}{ForgetRetired}
+  \Delta WorkerDiscards \\
+  worker? : WORKER
+\where
+  worker? \in \dom discard \\
+  discard~worker? = dDone \\
+  discard' = \{worker?\} \ndres discard \\
+  phase' = \{worker?\} \ndres phase \\
+  report' = \{worker?\} \ndres report \\
+  readySeen' = readySeen \setminus \{worker?\} \\
+  pending' = pending \setminus \{worker?\} \\
+  providerStopped' = providerStopped \setminus \{worker?\}
+\end{schema}
+
+Named invariants checked by implementation tests are:
+\textbf{retire refuses a running worker} (the request requires a terminal
+phase and a confirmed provider stop), \textbf{retire refuses unsaved work
+unless forced}, and \textbf{forget only after done} (the record leaves the
+registry only once the discard outcome is done, so a failed step keeps the
+record). A retired worker is then unknown, and every control on it is refused
+by the unknown identity invariant.
+
 \section{Steering state and invariants}
 
 Steering observes input or a pending dialog's next hook, not turn completion.

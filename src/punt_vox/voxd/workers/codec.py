@@ -6,7 +6,7 @@ from copy import deepcopy
 from typing import cast, final
 
 from punt_vox.voxd.workers.model import WorkerRecord
-from punt_vox.voxd.workers.types import WorkerPayload
+from punt_vox.voxd.workers.types import RetireReport, StoredWorker, WorkerPayload
 
 __all__ = ["WorkerPayload", "WorkerRecordCodec"]
 
@@ -23,6 +23,18 @@ class WorkerRecordCodec:
         payload = cls.encode(record)
         payload["last_report"].pop("tool_history_checkpoint", None)
         return payload
+
+    @staticmethod
+    def retired(record: WorkerRecord) -> RetireReport:
+        """Name each thing a completed retire removed."""
+        return {
+            "id": record.id,
+            "steps": [
+                f"worktree removed: {record.worktree}",
+                f"branch deleted: {record.branch}",
+                "registry record cleared",
+            ],
+        }
 
     @staticmethod
     def encode(record: WorkerRecord) -> WorkerPayload:
@@ -50,11 +62,11 @@ class WorkerRecordCodec:
         if (
             not all(
                 isinstance(fields.get(key), str)
-                for key in WorkerPayload.__required_keys__ - {"last_report"}
+                for key in StoredWorker.__required_keys__ - {"last_report"}
             )
             or fields.get("state") not in ("starting", "ready", "exited", "stopped")
             or not isinstance(fields.get("last_report"), dict)
         ):
             raise ValueError("Invalid worker record")
-        payload = {key: fields[key] for key in WorkerPayload.__required_keys__}
-        return WorkerRecord(**cast("WorkerPayload", payload))
+        payload = {key: fields[key] for key in StoredWorker.__required_keys__}
+        return WorkerRecord(**cast("StoredWorker", payload))

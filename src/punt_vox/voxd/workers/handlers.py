@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from punt_vox.voxd.types import MessageHandler
     from punt_vox.voxd.voice_call.progress import ProgressEvents
     from punt_vox.voxd.workers.registry import WorkerRegistry
-    from punt_vox.voxd.workers.types import WorkerPayload
+    from punt_vox.voxd.workers.types import RetireReport, WorkerPayload
 
 
 @final
@@ -75,8 +75,10 @@ class WorkerHandlers:
     async def _stop(self, msg: dict[str, object]) -> WorkerPayload:
         return await self._actor.stop(parse_required_str(msg, "worker_id"))
 
-    async def _retire(self, msg: dict[str, object]) -> WorkerPayload:
-        return await self._actor.retire(parse_required_str(msg, "worker_id"))
+    async def _retire(self, msg: dict[str, object]) -> RetireReport:
+        return await self._actor.retire(
+            parse_required_str(msg, "worker_id"), force=msg.get("force") is True
+        )
 
     async def _list(self, _msg: dict[str, object]) -> list[WorkerPayload]:
         return await self._actor.workers()

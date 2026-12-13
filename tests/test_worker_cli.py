@@ -44,7 +44,16 @@ def test_relative_worker_project_is_resolved_in_the_callers_directory(
         ),
         (["worker", "list"], "list", {}),
         (["worker", "stop", "worker-id"], "stop", {"worker_id": "worker-id"}),
-        (["worker", "retire", "worker-id"], "retire", {"worker_id": "worker-id"}),
+        (
+            ["worker", "retire", "worker-id"],
+            "retire",
+            {"worker_id": "worker-id", "force": False},
+        ),
+        (
+            ["worker", "retire", "worker-id", "--force"],
+            "retire",
+            {"worker_id": "worker-id", "force": True},
+        ),
         (
             ["worker", "steer", "worker-id", " literal ", "--urgent"],
             "steer",

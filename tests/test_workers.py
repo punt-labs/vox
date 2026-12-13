@@ -141,6 +141,7 @@ def _fake_policy(
     policy.resolve.return_value = tmp_path
     policy.create.side_effect = create
     policy.discard_recorded.side_effect = discard_recorded
+
     return policy
 
 

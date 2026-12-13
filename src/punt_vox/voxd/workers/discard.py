@@ -31,6 +31,7 @@ class WorkerDiscard:
     MARKERS: ClassVar[ReportMarkers] = ReportMarkers(
         "discard_pending", "discard_skipped", "discard_error", "worktree_discarded"
     )
+    _FORCE: ClassVar[ReportMarkers] = ReportMarkers("discard_forced")
     _UNSETTLED: ClassVar[ReportMarkers] = ReportMarkers(
         "discard_skipped", "discard_error"
     )
@@ -60,8 +61,23 @@ class WorkerDiscard:
                 return str(record.last_report[key])
         return "the discard has not run yet"
 
+    @staticmethod
+    def forced(record: WorkerRecord) -> bool:
+        """Check whether the person asked to discard unsaved work as well."""
+        return record.last_report.get("discard_forced") is True
+
     @classmethod
-    def request(cls, record: WorkerRecord) -> WorkerRecord:
+    def unforce(cls, record: WorkerRecord) -> WorkerRecord:
+        """Drop a force request once its attempt ended without discarding."""
+        return cls._forcing(record, force=False)
+
+    @classmethod
+    def _forcing(cls, record: WorkerRecord, *, force: bool) -> WorkerRecord:
+        """Set or clear the force request; it is not a settlement marker."""
+        return cls._FORCE.replace(record, {"discard_forced": True} if force else {})
+
+    @classmethod
+    def request(cls, record: WorkerRecord, *, force: bool = False) -> WorkerRecord:
         """Queue the discard of a finished worker, whatever ended its launch.
 
         Finished means the provider is confirmed gone: the worker is
@@ -69,9 +85,18 @@ class WorkerDiscard:
         still running, or whose pane stop is still owed, is refused so the
         checkout is never deleted under a live session.
         """
+        cls.ensure_finished(record)
+        return (
+            record
+            if cls.done(record)
+            else cls._forcing(cls._queue(record), force=force)
+        )
+
+    @classmethod
+    def ensure_finished(cls, record: WorkerRecord) -> None:
+        """Refuse a worker that is still running or owes its pane stop."""
         if not cls.finished(record):
             raise ValueError(f"Worker {record.id} is still running; stop it first")
-        return record if cls.done(record) else cls._queue(record)
 
     @staticmethod
     def finished(record: WorkerRecord) -> bool:

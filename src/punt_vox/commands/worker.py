@@ -56,9 +56,19 @@ class WorkerCli:
         WorkerCli._run("stop", worker_id=worker_id)
 
     @staticmethod
-    def retire(worker_id: str) -> None:
-        """Remove a finished worker's worktree and branch and clear its record."""
-        WorkerCli._run("retire", worker_id=worker_id)
+    def retire(
+        worker_id: str,
+        *,
+        force: Annotated[
+            bool, typer.Option(help="Discard unmerged commits and uncommitted changes.")
+        ] = False,
+    ) -> None:
+        """Remove a finished worker's worktree and branch and clear its record.
+
+        Refuses a running worker, and one whose branch has commits the default
+        branch lacks or whose worktree has uncommitted changes, unless forced.
+        """
+        WorkerCli._run("retire", worker_id=worker_id, force=force)
 
     @staticmethod
     def steer(

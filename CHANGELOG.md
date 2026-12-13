@@ -11,10 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `vox worker retire <worker-id>` (RPC `worker_retire`) retires a finished
   worker: it removes the worker's worktree and its `vox-worker/` branch, then
-  clears its record from the registry and from disk. A stop keeps both; retire
-  is the explicit step that discards them. A worker that is still running is
-  refused (stop it first), and a worktree with uncommitted changes or a failed
-  discard stays registered with the reason, so a later retire retries it.
+  clears its record from the registry and from disk, and reports each step. A
+  stop keeps all three; retire is the explicit step that discards them. It
+  refuses a worker that is still running, and a worker whose branch holds
+  commits the repository's default branch lacks or whose worktree has
+  uncommitted changes, naming which; `--force` discards them knowingly. A step
+  that fails keeps the record registered with the reason, so a later retire
+  retries. `vox worker list` now shows `branch_merged` and `unmerged_commits`
+  for each finished worker, so a person can see what is safe to retire. A
+  squash-merged branch counts as unmerged: its commits never reached the
+  default branch. An unknown worker is now reported as `no such worker`.
 
 ### Security
 

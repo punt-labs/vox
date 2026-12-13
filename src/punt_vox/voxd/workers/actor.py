@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.types_worker_deadlines import WorkerDeadlines
 from punt_vox.voxd.workers.codec import WorkerRecordCodec
+from punt_vox.voxd.workers.git_failure import GitFailure
 from punt_vox.voxd.workers.hooks import WorkerHooks
 from punt_vox.voxd.workers.steering import WorkerSteering
 
@@ -17,10 +19,12 @@ if TYPE_CHECKING:
 
     from punt_vox.voxd.hook_context_store import HookContextStore
     from punt_vox.voxd.voice_call.progress import ProgressEvents
+    from punt_vox.voxd.workers.finished import FinishedWorkers
     from punt_vox.voxd.workers.model import WorkerRecord
     from punt_vox.voxd.workers.registry import WorkerRegistry
     from punt_vox.voxd.workers.steering_types import DecisionChoice, SteerReceipt
-    from punt_vox.voxd.workers.types import WorkerPayload
+    from punt_vox.voxd.workers.types import RetireReport, WorkerPayload
+    from punt_vox.voxd.workers.unsaved_work import UnsavedWork
 
 logger = logging.getLogger(__name__)
 
@@ -107,26 +111,30 @@ class WorkerActor:
                 self._store.release_worker(worker_id)
         return WorkerRecordCodec.public(await self._settled(record, cleanup))
 
-    async def retire(self, worker_id: str) -> WorkerPayload:
+    async def retire(self, worker_id: str, *, force: bool = False) -> RetireReport:
         """Remove a finished worker's worktree and branch and clear its record.
+
+        Unmerged commits or uncommitted changes refuse it unless *force*.
 
         The discard runs git, so the reply waits for it off the lock, as a
         stop waits for its cleanup. The record is cleared under the lock again.
         """
-        job = await self._queue_retire(worker_id)
+        job = await self._queue_retire(worker_id, force=force)
         await self._await_job(job)
         async with self._lock:
             record = await asyncio.to_thread(
                 self._registry.finishing.conclude, worker_id
             )
-        return WorkerRecordCodec.public(record)
+        return WorkerRecordCodec.retired(record)
 
     async def _queue_retire(
-        self, worker_id: str
+        self, worker_id: str, *, force: bool
     ) -> Future[None] | None:  # PY-TS-14: no job means nothing to wait on.
         """Queue the discard under the lock and close the worker's hook context."""
         async with self._lock:
-            job = await asyncio.to_thread(self._registry.finishing.request, worker_id)
+            job = await asyncio.to_thread(
+                self._registry.finishing.request, worker_id, force=force
+            )
             if self._store is not None:
                 self._store.release_worker(worker_id)
         return job
@@ -158,7 +166,44 @@ class WorkerActor:
         """Reconcile and return every known worker."""
         async with self._lock:
             records = await asyncio.to_thread(self._registry.list)
-        return [WorkerRecordCodec.public(record) for record in records]
+        return await asyncio.to_thread(self._listed, records)
+
+    def _listed(self, records: list[WorkerRecord]) -> list[WorkerPayload]:
+        """Add each finished worker's merge state, off the lock; git may be slow."""
+        finishing = self._registry.finishing
+        return [
+            self._annotated(
+                WorkerRecordCodec.public(r), self._merge_state(finishing, r)
+            )
+            for r in records
+        ]
+
+    @staticmethod
+    def _merge_state(
+        finishing: FinishedWorkers, record: WorkerRecord
+    ) -> UnsavedWork | None:  # PY-TS-14: None is a running worker or unreadable git.
+        """Ask for a worker's merge state; a repository git cannot read is logged.
+
+        That one listing entry goes without the state; the listing answers.
+        """
+        try:
+            return finishing.merge_state(record)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            logger.warning(
+                "Worker %s merge state unavailable: %s", record.id, GitFailure(exc)
+            )
+            return None
+
+    @staticmethod
+    def _annotated(
+        payload: WorkerPayload,
+        unsaved: UnsavedWork | None,  # PY-TS-14: None is a running worker or no git.
+    ) -> WorkerPayload:
+        """Say whether a finished worker's branch is merged, and how far behind."""
+        if unsaved is not None:
+            payload["branch_merged"] = unsaved.merged
+            payload["unmerged_commits"] = unsaved.commits
+        return payload
 
     async def steer(
         self,

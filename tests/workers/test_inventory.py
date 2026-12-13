@@ -177,7 +177,7 @@ def test_forget_drops_the_worker_from_memory_and_disk(tmp_path: Path) -> None:
 
     assert inventory.registered() == []
     assert not (tmp_path / "workers" / f"{worker.id}.json").exists()
-    with pytest.raises(ValueError, match="no worker"):
+    with pytest.raises(ValueError, match="no such worker"):
         inventory.get(worker.id)
     registry.shutdown()
 

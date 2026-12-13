@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING, ClassVar, Final, final
 from uuid import UUID
 
 from punt_vox.types_worker_deadlines import WorkerDeadlines
+from punt_vox.voxd.workers.branch_status import BranchStatus
+from punt_vox.voxd.workers.discard import WorkerDiscard
 from punt_vox.voxd.workers.git_failure import (
     DiscardError,
     GitFailure,
@@ -128,7 +130,12 @@ class WorkerWorktrees:
         """
         note: dict[str, object] = {"worktree_discarded": True}
         try:
-            self.discard(Path(record.project), Path(record.worktree), record.id)
+            self.discard(
+                Path(record.project),
+                Path(record.worktree),
+                record.id,
+                force=WorkerDiscard.forced(record),
+            )
         except WorktreeInUseError as exc:
             logger.warning("Worker %s worktree kept: %s", record.id, exc)
             note = {"discard_skipped": "worktree has changes"}
@@ -139,7 +146,9 @@ class WorkerWorktrees:
             note = {"discard_error": str(detail)}
         return replace(record, last_report={**record.last_report, **note})
 
-    def discard(self, project: Path, worktree: Path, worker_id: str) -> None:
+    def discard(
+        self, project: Path, worktree: Path, worker_id: str, *, force: bool = False
+    ) -> None:
         """Remove only this worker's own worktree and its vox-worker branch.
 
         A launch that failed left nothing of value, unlike a stop. The path
@@ -154,7 +163,7 @@ class WorkerWorktrees:
         owner = str(UUID(worker_id))
         if worktree.name != _WORKTREE_LEAF or worktree.parent.name != owner:
             raise ValueError(f"not the worker's own worktree: {worktree}")
-        if self._has_changes(worktree):
+        if not force and BranchStatus.has_changes(worktree):
             # A checkout someone edited after the launch failed is their
             # work now; stop stays non-destructive and the discard waits.
             raise WorktreeInUseError(worktree)
@@ -215,7 +224,7 @@ class WorkerWorktrees:
         return admin if admin.is_dir() else None
 
     def _delete_branch(self, project: Path, branch: str) -> None:
-        if self._has_branch(project, branch):
+        if BranchStatus.has_branch(project, branch):
             self._git(project, "branch", "-D", branch)
 
     @staticmethod
@@ -223,61 +232,11 @@ class WorkerWorktrees:
         if worktree.parent.is_dir() and not any(worktree.parent.iterdir()):
             worktree.parent.rmdir()
 
-    def _has_changes(self, worktree: Path) -> bool:
-        """Say whether the checkout holds edits the launch did not make.
-
-        A kill at the deadline can land after git wrote the ``.git`` pointer
-        and before its first index write; status then lists every tracked
-        file as deleted. A checkout with no index is the launch's debris,
-        never anyone's work, so it is discarded like an empty directory.
-        """
-        pointer = worktree / ".git"
-        if not pointer.exists() or not self._index_written(pointer):
-            return False
-        return bool(self._git(worktree, "status", "--porcelain").strip())
-
-    @staticmethod
-    def _index_written(pointer: Path) -> bool:
-        """Say whether git finished populating the checkout behind *pointer*."""
-        if pointer.is_dir():
-            return (pointer / "index").exists()
-        gitdir = pointer.read_text().removeprefix("gitdir:").strip()
-        # worktree.useRelativePaths writes the link relative to the checkout.
-        return (pointer.parent / gitdir / "index").exists()
-
     def _registered(self, project: Path, worktree: Path) -> bool:
         listing = self._git(project, "worktree", "list", "--porcelain")
         return f"worktree {worktree.resolve()}\n" in listing or (
             f"worktree {worktree}\n" in listing
         )
-
-    @staticmethod
-    def _has_branch(project: Path, branch: str) -> bool:
-        """Probe the branch: exit 1 is absent; any other failure is an error.
-
-        Reading a broken probe as absent would leave the branch behind while
-        the record still said the discard succeeded.
-        """
-        probe = subprocess.run(
-            [
-                "git",
-                "-C",
-                str(project),
-                "show-ref",
-                "--verify",
-                "--quiet",
-                f"refs/heads/{branch}",
-            ],
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=20,
-        )
-        if probe.returncode not in (0, 1):
-            raise subprocess.CalledProcessError(
-                probe.returncode, probe.args, probe.stdout, probe.stderr
-            )
-        return probe.returncode == 0
 
     @staticmethod
     def _git(project: Path, *args: str) -> str:

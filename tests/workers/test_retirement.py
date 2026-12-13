@@ -257,7 +257,9 @@ async def test_stop_returns_before_a_retried_discard_runs(tmp_path: Path) -> Non
     assert failed.last_report["discard_error"] == "rmtree: OSError: busy"
     release = Event()
 
-    def blocking_discard(project: Path, worktree: Path, worker_id: str) -> None:
+    def blocking_discard(
+        project: Path, worktree: Path, worker_id: str, *, force: bool = False
+    ) -> None:
         assert release.wait(3)
 
     worktrees.discard.side_effect = blocking_discard
@@ -361,7 +363,9 @@ async def test_another_workers_discard_does_not_delay_a_stop(tmp_path: Path) -> 
     worktrees = MagicMock(spec=WorkerWorktrees)
     discarding, release = Event(), Event()
 
-    def blocking_discard(project: Path, worktree: Path, worker_id: str) -> None:
+    def blocking_discard(
+        project: Path, worktree: Path, worker_id: str, *, force: bool = False
+    ) -> None:
         discarding.set()
         assert release.wait(5)
 
@@ -429,7 +433,9 @@ async def test_a_second_stop_on_the_same_worker_never_grows_the_awaited_job(
     worktrees = MagicMock(spec=WorkerWorktrees)
     discarding, discard_release = Event(), Event()
 
-    def blocking_discard(project: Path, worktree: Path, worker_id: str) -> None:
+    def blocking_discard(
+        project: Path, worktree: Path, worker_id: str, *, force: bool = False
+    ) -> None:
         discarding.set()
         assert discard_release.wait(5)
 
