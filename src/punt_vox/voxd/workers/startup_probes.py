@@ -21,11 +21,10 @@ _DEADLINE = ContextVar("worker_startup_deadline", default=float("inf"))
 # Probing the recorded workers shares one short budget; a probe that has not
 # settled leaves its record alone.
 _RECOVERY_BUDGET_S = 1.8
-# Removing orphans gets its own fixed budget: every second it takes delays
-# voxd binding its port. 4.1 s is half of what recovery leaves of a 10 s
-# start, so recovery plus cleanup (5.9 s) still fits a 10 s start; it does not
-# grow with the lifecycle's start deadline, which is sized for a slow launchd
-# relaunch, not for tmux.
+# Removing orphans gets its own fixed budget. Every second of recovery plus
+# cleanup delays voxd binding its port, so together they stay under 6 s
+# (1.8 + 4.1 = 5.9). The budget does not follow the lifecycle's start
+# deadline, which is sized for a slow launchd relaunch, not for tmux.
 _CLEANUP_BUDGET_S = 4.1
 # Removing one orphan is five dependent tmux round trips (list-sessions,
 # show-environment, has-session, display-message, kill-session) and the wait

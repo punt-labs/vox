@@ -15,10 +15,11 @@ def test_startup_command_budget_propagates_and_resets() -> None:
     assert StartupProbes.timeout(15.0) == 15.0
 
 
-def test_recovery_and_cleanup_fit_a_ten_second_start_with_a_margin() -> None:
+def test_recovery_and_cleanup_delay_voxd_binding_its_port_under_six_seconds() -> None:
+    """Every second of recovery plus cleanup delays voxd binding its port."""
     startup = StartupProbes.RECOVERY_BUDGET_S + StartupProbes.CLEANUP_BUDGET_S
 
-    assert startup <= 10.0 * 0.75  # fits a 10 s start with margin
+    assert startup < 6.0
     assert StartupProbes.CLEANUP_BUDGET_S <= 5.0
 
 
