@@ -21,7 +21,7 @@ import logging
 import os
 import threading
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -186,17 +186,33 @@ class TestSerializedRefreshTimeout:
     """
 
     @pytest.fixture(autouse=True)
-    async def _end_leftover_tasks(self) -> AsyncIterator[None]:
-        """Cancel the resumed refresh a test leaves pending when its loop closes.
+    async def _end_leftover_tasks(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> AsyncIterator[None]:
+        """Close every cache a test built, then end the tasks it left pending.
 
         A read that frees up after its test body ended schedules a resumed
-        refresh; left running, the loop destroys it mid-flight.
+        refresh from the worker's idle callback; left running, the loop
+        destroys it mid-flight. Closing a cache silences that callback, so
+        nothing new is scheduled while the leftovers are cancelled.
         """
+        built: list[TrackCountCache] = []
+        build = cast("Callable[..., TrackCountCache]", TrackCountCache.__new__)
+
+        def _recording_new(
+            cls: type[TrackCountCache], *args: object
+        ) -> TrackCountCache:
+            built.append(cache := build(cls, *args))
+            return cache
+
+        monkeypatch.setattr(TrackCountCache, "__new__", _recording_new)
         yield
-        leftovers = asyncio.all_tasks() - {asyncio.current_task()}
-        for task in leftovers:
-            task.cancel()
-        await asyncio.gather(*leftovers, return_exceptions=True)
+        for cache in built:
+            cache.close()
+        while leftovers := asyncio.all_tasks() - {asyncio.current_task()}:
+            for task in leftovers:
+                task.cancel()
+            await asyncio.gather(*leftovers, return_exceptions=True)
 
     async def test_a_stuck_refresh_times_out_and_the_caller_is_not_blocked(
         self, album_of: AlbumFactory, monkeypatch: pytest.MonkeyPatch

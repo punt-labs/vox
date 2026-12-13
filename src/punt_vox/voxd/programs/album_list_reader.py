@@ -41,8 +41,9 @@ class AlbumListReader:
         stopped = Event()
         try:
             albums = service.catalog_albums()
-            # Before the read, so a creation that ends during it cannot leave an
-            # idle album beside a track count that predates its last tracks.
+            # Looked at before the read and again after it: a creation that
+            # begins or ends during the read must not leave an idle album beside
+            # a track count that predates its last tracks.
             overlays = {a.locator: CreationOverlay(service, a) for a in albums}
             work = asyncio.get_running_loop().run_in_executor(
                 None, self._read_snapshot, albums, stopped
@@ -127,7 +128,8 @@ class AlbumListReader:
         """Skip removed or replaced albums and report faults for current entries.
 
         Runs on the loop. The creations' memory of unrecorded tracks is not in
-        any manifest, so it joins each row from the overlay taken before the read.
+        any manifest, so it joins each row from the overlay taken before the read
+        and one taken now (see :class:`CreationOverlay`).
         """
         rows: list[AlbumListRow] = []
         for album, row in reads:
@@ -138,7 +140,7 @@ class AlbumListReader:
                 row = cls._unreadable(album, row)
             else:
                 seen.clear(album.locator)
-            overlays[album.locator].apply(row)
+            CreationOverlay(service, album).apply(row, overlays[album.locator])
             rows.append(row)
         return rows
 

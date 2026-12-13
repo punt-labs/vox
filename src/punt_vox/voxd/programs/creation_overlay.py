@@ -14,13 +14,21 @@ __all__ = ["CreationOverlay"]
 
 @final
 class CreationOverlay:
-    """The creation fields of one album's list row, read in one go on the loop.
+    """The creation state of one album, read in one go on the loop.
 
-    The overlay is taken before the manifest is read, never after. A creation
-    records a track and only then releases it, so an album the overlay reports
-    as not being made has every track in the manifest read that follows. Taken
-    after the read, the overlay could report an idle album beside a track count
-    that predates the creation's last tracks.
+    A list row pairs a manifest read, made off the loop, with two overlays: one
+    taken before the read and one after. Both are needed. A creation records a
+    track and only then releases it, so an album idle in the overlay taken
+    before the read has every track in the manifest read that follows. But a
+    creation can also begin, or end, while the manifest is read.
+
+    The album is making if it was making at either look, or if what the
+    creations remember about it changed between them (a track left unmade or
+    recovered): its manifest count may then predate that change. The tracks
+    left unmade and the tracks unrecorded are the later look's, because a retry
+    that recorded a track before the read already counts it in the manifest.
+    A creation that begins and ends between the looks without leaving or
+    clearing anything is not seen; the next listing is complete.
 
     ``unmade`` counts only what a creation of this daemon left unmade: an album
     made any other way (``music new``) has none, and a track that finishes is
@@ -41,9 +49,16 @@ class CreationOverlay:
         self._unrecorded = [t.describe() for t in service.unrecorded(locator)]
         return self
 
-    def apply(self, row: AlbumListRow) -> None:
-        """Fill the creation fields of ``row``."""
-        row["making"] = self._making
+    def apply(self, row: AlbumListRow, earlier: CreationOverlay) -> None:
+        """Fill the creation fields of ``row``; ``self`` is the later look."""
+        row["making"] = self._is_making_since(earlier)
         row["unmade"] = len(self._unmade)
-        row["last_unmade"] = self._unmade[max(self._unmade)] if self._unmade else None
+        # No unmade track is the healthy state, not a missing value.
+        row["last_unmade"] = max(self._unmade.items(), default=(0, None))[1]
         row["unrecorded"] = list(self._unrecorded)
+
+    def _is_making_since(self, earlier: CreationOverlay) -> bool:
+        """Return whether the album was making at either look or changed between."""
+        then = (earlier._unmade, earlier._unrecorded)
+        changed = then != (self._unmade, self._unrecorded)
+        return any((self._making, earlier._making, changed))
