@@ -17,6 +17,11 @@ _MINOR_UNITS = {"$": ("cent", "cents"), "€": ("cent", "cents"), "£": ("penny"
 class CurrencyAmount:
     """Render one amount with its scale, minor units, or unsigned range end."""
 
+    @staticmethod
+    def minor_unit_words() -> tuple[str, ...]:
+        """Return every spoken name of a minor unit, such as cents and pence."""
+        return tuple(word for words in _MINOR_UNITS.values() for word in words)
+
     @classmethod
     def speak(cls, match: re.Match[str], prefix: str = "") -> str:
         """Speak the main or endpoint amount in the matched expression."""

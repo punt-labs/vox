@@ -40,6 +40,10 @@ class CurrencyGrammar:
 
     CODE_AMOUNT = re.compile(CurrencyPatterns.code_amount(_SYMBOLS))
     HORIZONTAL_GAP = re.compile(r"[^\S\r\n\v\f\x1c-\x1e\x85\u2028\u2029]+")
+    WRITTEN_SCALES = _WRITTEN_SCALES
+    SPACED_SCALE = rf"{HORIZONTAL_GAP.pattern}(?i:{_WRITTEN_SCALES})"
+    # A sign right after a number or a written scale is a trailing sign.
+    SIGN_AFTER_AMOUNT = re.compile(rf"(?:\d|(?i:{_WRITTEN_SCALES}))[{_SYMBOLS}]")
 
     @classmethod
     def spaced_prose_pattern(cls, text: str) -> re.Pattern[str]:
@@ -65,8 +69,8 @@ class CurrencyGrammar:
     def _word_pattern(cls, text: str) -> str:
         """Match letters and any combining marks found in the input."""
         if not text.isascii() and (marks := cls._combining_marks(text)):
-            return rf"{_LETTER}(?:{_LETTER}|[{marks}])*"
-        return rf"{_LETTER}+"
+            return rf"{_LETTER}(?:{_LETTER}|[{marks}])*+"
+        return rf"{_LETTER}++"
 
     @staticmethod
     def _combining_marks(text: str) -> str:
