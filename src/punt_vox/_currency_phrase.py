@@ -9,8 +9,8 @@ from punt_vox._currency_amount import CurrencyAmount
 from punt_vox._currency_dashed_word import DashedPiece
 from punt_vox._currency_grammar import UNITS, CurrencyGrammar
 
-_OPENING = re.compile(r"[_(\[{\"'\u2018\u201c\u00ab*]*")
-_CLOSING = re.compile(r"[_)\]}\"'\u2019\u201d\u00bb*.,?!:;]*\Z")
+_OPENING = re.compile(f"[{DashedPiece.OPENING_MARKS}]*")
+_CLOSING = re.compile(f"[{DashedPiece.CLOSING_MARKS}]*\\Z")
 _PROSODY = frozenset(".,?!:;")
 # A path, URL, or code piece before an em dash makes the rest of the token
 # part of it, so money after it stays literal.

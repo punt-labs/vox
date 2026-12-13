@@ -36,7 +36,7 @@ def test_a_sign_that_cannot_convert_is_left_where_it_was(text: str) -> None:
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("wait—5€ Million euros", "wait—5 Million euros"),
+        ("wait—5€ Million euros", "wait—5€ Million euros"),
         ("5 million€ euros", "5 million euros"),
         ("x—5€—/", "x—5 euros—"),
         ("5€/", "5 euros"),
@@ -65,6 +65,73 @@ def test_wrappers_ranges_rates_and_code_pieces(text: str, expected: str) -> None
     assert _speak(text) == expected
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("The 5€ won by Anna", "The 5 euros won by Anna"),
+        ("She bet 5$ won the race", "She bet 5 dollars won the race"),
+        ("5€ pounds of flour", "5 euros pounds of flour"),
+        ("It cost 5€ dollar-for-dollar", "It cost 5 euros dollar-for-dollar"),
+        ("5€—5€ won", "5 euros—5 euros won"),
+        ("5€ euros", "5 euros"),
+        ("5$ dollars", "5 dollars"),
+        ("5€ won\u2019t cover it", "5 euros won\u2019t cover it"),
+        ("5€ won't cover it", "5 euros won't cover it"),
+        ("5€:—2€", "5 euros:—2 euros"),
+        ("x—#5€—y", "x—#5€—y"),
+    ],
+)
+def test_only_the_signs_own_unit_word_blocks_the_move(text: str, expected: str) -> None:
+    assert _speak(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "5€/month—/tmp/x",
+        "5€/month—https://x.y",
+        "5€.—/tmp/x",
+        "5€—/tmp/x",
+    ],
+)
+def test_a_path_after_a_rate_or_closing_mark_keeps_the_word_literal(
+    text: str,
+) -> None:
+    assert _speak(text) == text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "x—​12€",
+        "x—‍12€",
+        "x—­12€",
+        "x—﻿12€",
+        "x—5€́",
+        "é—́5£",
+    ],
+)
+@pytest.mark.parametrize("expressive", [False, True])
+def test_invisible_and_combining_marks_never_leave_a_raw_moved_sign(
+    text: str, expressive: bool
+) -> None:
+    out = _speak(text, expressive=expressive)
+    assert out == text or not re.search(r"[€$£][^\w\s]*\d", out)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("5€—x:6€", "5 euros—x:6€"),
+        ("a—5€—x:6€", "a—5 euros—x:6€"),
+    ],
+)
+def test_a_spoken_piece_does_not_block_the_literal_after_it(
+    text: str, expected: str
+) -> None:
+    assert _speak(text) == expected
+
+
 def test_a_tag_inside_a_path_word_never_moves_the_sign() -> None:
     text = "/tmp/price—part[pause]5€—final.csv"
     assert "€5" not in _speak(text)
@@ -90,7 +157,13 @@ _PIECES = (
     "~",
     "wait",
     "[pause]",
+    "5€ won",
+    "5$ pounds",
+    "5€ dollar",
+    "x​12€",
 )
+_SIGNS = re.compile(r"[€$£¥₹₩₽]")
+_SPOKEN_UNITS = re.compile(r"\b(?:euros?|dollars?|pounds?)\b", re.IGNORECASE)
 
 
 def _dashed_words() -> list[str]:
@@ -107,3 +180,20 @@ def test_no_trailing_sign_is_moved_and_left_unspoken(expressive: bool) -> None:
         if _RAW_SIGN_BEFORE_DIGIT.search(out := _speak(word, expressive=expressive))
     ]
     assert raw == []
+
+
+@pytest.mark.parametrize("expressive", [False, True])
+def test_every_sign_is_spoken_or_left_as_written(expressive: bool) -> None:
+    # A sign that was spoken became one unit word; one that stayed is still there.
+    # A spaced scale after a literal piece is split into tokens before its sign is
+    # seen, so it is outside this invariant.
+    lost = [
+        word
+        for word in _dashed_words()
+        if "million€" not in word
+        if len(_SIGNS.findall(word))
+        != len(_SIGNS.findall(out := _speak(word, expressive=expressive)))
+        + len(_SPOKEN_UNITS.findall(out))
+        - len(_SPOKEN_UNITS.findall(word))
+    ]
+    assert lost == []

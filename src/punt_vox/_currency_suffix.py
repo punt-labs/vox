@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import re
-from functools import cache
+import unicodedata
+from functools import cache, partial
 from typing import final
 
-from punt_vox._currency_dashed_word import EM_DASH, DashedWord
+from punt_vox._currency_dashed_word import EM_DASH, DashedPiece, DashedWords
 from punt_vox._currency_grammar import UNITS, CurrencyGrammar
 from punt_vox._currency_patterns import CurrencyPatterns
 
@@ -19,14 +20,25 @@ _LETTER = (
 # Slash-joined units after the sign, as in 5€/month, then an optional possessive.
 _RATE = f"(?:/{_LETTER}+)*(?:['\\u2019][sS])?"
 # Marks that may close an amount before an em dash and still let it be spoken.
-_CLOSING_MARKS = "[_)\\]}\"'\\u2019\\u201d\\u00bb*.,?!:;]*"
-_UNIT_WORDS = "|".join(word for pair in UNITS.values() for word in pair)
-# A unit word that already follows the sign makes moving it say the unit twice.
-_NAMED_UNIT = (
-    rf"(?!{CurrencyGrammar.HORIZONTAL_GAP.pattern}"
-    rf"(?:(?i:{CurrencyGrammar.WRITTEN_SCALES}){CurrencyGrammar.HORIZONTAL_GAP.pattern})?"
-    rf"(?i:{_UNIT_WORDS})\b)"
-)
+_CLOSING_MARKS = f"[{DashedPiece.CLOSING_MARKS}]*"
+_OPENING_MARKS = re.compile(f"[{DashedPiece.OPENING_MARKS}]*")
+_INVISIBLE = frozenset({"Cf", "Mn"})
+_TAIL = re.compile(rf"[^\s{EM_DASH}]*")
+_GAP = CurrencyGrammar.HORIZONTAL_GAP.pattern
+
+
+def _named_unit(symbol: str) -> str:
+    """Refuse a sign whose own unit word follows it, as in 5€ euros."""
+    unit = "|".join(UNITS[symbol])
+    return (
+        rf"(?<={re.escape(symbol)})"
+        rf"(?!{_GAP}(?:(?i:{CurrencyGrammar.WRITTEN_SCALES}){_GAP})?"
+        rf"(?i:{unit})\b(?!['\u2019]\w))"
+    )
+
+
+# Moving the sign before an amount that names its unit would say the unit twice.
+_NAMED_UNIT = "(?:" + "|".join(map(_named_unit, UNITS)) + ")"
 _PREFIX_RANGE = CurrencyGrammar.spaced_prose_pattern("")
 
 
@@ -52,19 +64,28 @@ class SuffixCurrency:
     def move_signs(cls, prose: str, tag_pattern: str) -> str:
         """Move suffix signs at prose and tag boundaries."""
         boundary = rf"(?P<boundary>(?<![^\s{EM_DASH}])|{tag_pattern})"
+        words = DashedWords(prose, cls.blocks)
         return re.sub(
             rf"{boundary}{cls.amount_pattern(_SYMBOLS)}{_NAMED_UNIT}"
             rf"(?:(?P<before_tag>{_RATE}{_TRAILING_PUNCTUATION})"
             rf"(?=(?:{tag_pattern})+(?:\w|[.,]\d))"
             rf"|(?={_RATE}(?:{_TRAILING_PUNCTUATION}(?:(?!\S)|{tag_pattern})"
             rf"|{_CLOSING_MARKS}{EM_DASH})))",
-            cls._prefix_amount,
+            partial(cls._prefix_amount, words),
             prose,
         )
 
     @classmethod
-    def _prefix_amount(cls, match: re.Match[str]) -> str:
-        if cls._keeps_place(match):
+    def blocks(cls, piece: str) -> bool:
+        """Report a piece that leaves the amounts after it as written."""
+        if cls._is_spoken(piece):
+            return False
+        literal = DashedPiece.LITERAL.match(piece) is not None
+        return literal or CurrencyGrammar.SIGN_AFTER_AMOUNT.search(piece) is not None
+
+    @classmethod
+    def _prefix_amount(cls, words: DashedWords, match: re.Match[str]) -> str:
+        if cls._keeps_place(words, match):
             return match[0]
         leading = match.expand(r"\g<boundary>\g<leading>")
         before_tag = match["before_tag"]
@@ -76,10 +97,15 @@ class SuffixCurrency:
         return match.expand(r"\g<sign>\g<symbol>\g<amount>\g<range_end>\g<scale>")
 
     @classmethod
-    def _keeps_place(cls, match: re.Match[str]) -> bool:
-        """Report a match that is not a prefix amount once its sign moves."""
-        literal = DashedWord.around(match, cls._is_unspoken).is_literal
-        return literal or cls._is_foreign_range(match)
+    def _keeps_place(cls, words: DashedWords, match: re.Match[str]) -> bool:
+        """Report a match whose sign must stay where it is.
+
+        A word joined by em dashes is rendered piece by piece, so its sign moves
+        only when the moved piece is one the renderer will speak.
+        """
+        if words.is_literal(match) or cls._is_foreign_range(match):
+            return True
+        return words.is_joined(match) and not cls._is_renderable(match)
 
     @classmethod
     def _is_foreign_range(cls, match: re.Match[str]) -> bool:
@@ -88,12 +114,21 @@ class SuffixCurrency:
             return False
         return _PREFIX_RANGE.fullmatch(cls._prefix_form(match)) is None
 
+    @staticmethod
+    def _is_renderable(match: re.Match[str]) -> bool:
+        """Report wrappers the renderer strips, with no hidden marks beside the sign."""
+        tail = next(_TAIL.finditer(match.string, match.end()))[0]
+        marks = (match["before_tag"] or "") + tail
+        hidden = any(unicodedata.category(mark) in _INVISIBLE for mark in marks)
+        return _OPENING_MARKS.fullmatch(match["leading"]) is not None and not hidden
+
     @classmethod
-    def _is_unspoken(cls, piece: str) -> bool:
-        """Report a piece whose trailing sign stays put, so it blocks what follows."""
+    def _is_spoken(cls, piece: str) -> bool:
+        """Report a piece the renderer speaks whole once its sign has moved."""
+        amount = cls._spoken_piece().fullmatch(piece)
         return (
-            CurrencyGrammar.SIGN_AFTER_AMOUNT.search(piece) is not None
-            and cls._spoken_piece().fullmatch(piece) is None
+            amount is not None
+            and _OPENING_MARKS.fullmatch(amount["leading"]) is not None
         )
 
     @classmethod

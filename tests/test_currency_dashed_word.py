@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-import time
+import re
 from collections.abc import Callable
 
 import pytest
 
-from punt_vox import _currency_dashed_word
-from punt_vox._currency_dashed_word import DashedPiece
+from punt_vox._currency_dashed_word import DashedPiece, DashedWords
 from punt_vox._currency_suffix import SuffixCurrency
-
-_WordIndex = _currency_dashed_word._WordIndex  # pyright: ignore[reportPrivateUsage]
 
 
 @pytest.mark.parametrize(
@@ -49,8 +46,8 @@ def test_prose_pieces_are_not_literal(piece: str) -> None:
     ],
 )
 def test_literal_offset(word: str, offset: int) -> None:
-    literal_offset = _WordIndex._literal_offset  # pyright: ignore[reportPrivateUsage]
-    assert literal_offset(word, lambda _piece: False) == offset
+    literal_offset = DashedWords._literal_offset  # pyright: ignore[reportPrivateUsage]
+    assert literal_offset(word, SuffixCurrency.blocks) == offset
 
 
 class _Reads:
@@ -71,23 +68,30 @@ class _Reads:
 
 @pytest.mark.parametrize(
     ("text", "words"),
-    [("a/b—5€ " * 2000, 2000), ("5€—" * 2000 + "a/b", 1)],
+    [
+        ("a/b—5€ " * 2000, 2000),
+        ("5€—" * 2000 + "a/b", 1),
+        ("—" * 40000, 0),
+        ("x" + "—" * 40000, 0),
+        ("5€—" * 10000, 1),
+        ("id:ref—5€—" * 5000, 1),
+    ],
 )
 def test_each_word_is_classified_once(
     monkeypatch: pytest.MonkeyPatch, text: str, words: int
 ) -> None:
     reads = _Reads()
-    real = _WordIndex._literal_offset  # pyright: ignore[reportPrivateUsage]
-    monkeypatch.setattr(_WordIndex, "_literal_offset", reads.wrap(real))
+    real = DashedWords._literal_offset  # pyright: ignore[reportPrivateUsage]
+    monkeypatch.setattr(DashedWords, "_literal_offset", reads.wrap(real))
     SuffixCurrency.move_signs(text, r"(?!)")
-    assert (reads.calls, reads.chars) == (words, len(text.replace(" ", "")))
+    chars = len(text.replace(" ", "")) if words else 0
+    assert (reads.calls, reads.chars) == (words, chars)
 
 
-@pytest.mark.parametrize(
-    "text",
-    ["—" * 40000, "x" + "—" * 40000, "5€—" * 10000, "id:ref—5€—" * 5000],
-)
-def test_long_dash_runs_and_amount_lists_take_linear_time(text: str) -> None:
-    start = time.perf_counter()
-    SuffixCurrency.move_signs(text, r"(?!)")
-    assert time.perf_counter() - start < 3
+def test_a_text_with_no_em_dash_is_never_indexed() -> None:
+    text = "pay 5€ now " * 1000
+    words = DashedWords(text, SuffixCurrency.blocks)
+    match = re.search(r"5€", text)
+    assert match is not None
+    assert not words.is_joined(match)
+    assert words._spans == ()  # pyright: ignore[reportPrivateUsage]
