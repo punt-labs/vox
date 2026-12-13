@@ -1,44 +1,35 @@
-"""Hold, in memory only, the forced discards that were asked for and not yet run."""
+"""Say what authority one queued discard job carries."""
 
 from __future__ import annotations
 
-from threading import Lock
-from typing import Self, final
+from enum import Enum, auto, unique
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 
-@final
-class DiscardConsent:
-    """Consent to discard unsaved work, spent by the one job that runs for it.
+@unique
+class DiscardMode(Enum):
+    """What the person behind a discard job asked for.
 
-    It is never written to a worker's record. A request that never ran, or a
-    daemon that restarted, therefore cannot leave a forced discard waiting for
-    the next ordinary stop.
+    The mode is a field of the queued job and nothing else: it is never
+    stored on a worker's record or keyed by worker id, so it dies with the
+    job whether the job ran, failed to start or was dropped, and a later
+    request cannot inherit it.
     """
 
-    __slots__ = ("_armed", "_lock")
-    _armed: set[str]
-    _lock: Lock
+    #: A stop's own cleanup. A failed launch's half-made directory is debris;
+    #: any other worker's unsaved work keeps it.
+    AUTOMATIC = auto()
+    #: ``retire`` without ``--force``: unsaved work keeps the worktree, always.
+    RETIRE = auto()
+    #: ``retire --force``: the person chose to discard unsaved work too.
+    FORCE = auto()
 
-    def __new__(cls) -> Self:
-        """Start with no consent given."""
-        self = super().__new__(cls)
-        self._armed = set()
-        self._lock = Lock()
-        return self
+    def ran(self, report: Mapping[str, object]) -> bool:
+        """Say whether the worker ran, given its last report.
 
-    def arm(self, worker_id: str) -> None:
-        """Let the next job that runs for the worker discard unsaved work."""
-        with self._lock:
-            self._armed.add(worker_id)
-
-    def disarm(self, worker_id: str) -> None:
-        """Withdraw consent for a request no job will ever run."""
-        with self._lock:
-            self._armed.discard(worker_id)
-
-    def spend(self, worker_id: str) -> bool:
-        """Take the worker's consent, if given: a job spends it when it starts."""
-        with self._lock:
-            held = worker_id in self._armed
-            self._armed.discard(worker_id)
-            return held
+        Only an automatic discard treats a failed launch as debris.
+        """
+        return self is not DiscardMode.AUTOMATIC or "launch_error" not in report

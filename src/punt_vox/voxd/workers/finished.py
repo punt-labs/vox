@@ -6,6 +6,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.voxd.workers.branch_status import BranchStatus
+from punt_vox.voxd.workers.cleanup import WorkerCleanup
+from punt_vox.voxd.workers.consent import DiscardMode
 from punt_vox.voxd.workers.discard import WorkerDiscard
 
 if TYPE_CHECKING:
@@ -47,7 +49,7 @@ class FinishedWorkers:
         return self
 
     def request(
-        self, worker_id: str, *, force: bool = False
+        self, worker_id: str, *, mode: DiscardMode = DiscardMode.RETIRE
     ) -> Future[None] | None:  # PY-TS-14: None means nothing was left to queue.
         """Queue the discard of a finished worker; refuse one still running.
 
@@ -60,30 +62,53 @@ class FinishedWorkers:
         The cleanup job decides whether the work may go: it reads the branch,
         the worktree's ``HEAD`` and the checkout when it runs, right before
         it deletes anything, so nothing the client saw earlier can go stale
-        and nothing depends on the client staying connected. Unless *force*,
-        unmerged commits, uncommitted changes or git-ignored files keep the
-        worktree, and the record says which.
+        and nothing depends on the client staying connected. Unless *mode*
+        is forcing, unmerged commits, uncommitted changes or git-ignored
+        files keep the worktree, and the record says which. The mode rides
+        with the queued job and nowhere else.
         """
-        record = self._inventory.update(worker_id, self._owed_stop)
+        record = self._settle_owed_stop(worker_id)
         WorkerDiscard.ensure_finished(record)
         self._inventory.update(worker_id, WorkerDiscard.request)
-        return self._retirement.schedule(worker_id, force=force)
+        return self._retirement.schedule(worker_id, mode=mode)
 
     def conclude(self, worker_id: str) -> WorkerRecord:
-        """Clear the record of a worker whose discard landed, else say why not."""
+        """Clear the record of a worker whose discard landed, else say why not.
+
+        A harness cleanup that failed keeps the record too: the retry that
+        would clear it needs the record. A parked job that runs after the
+        record is gone finds no worker and does nothing.
+        """
         record = self._inventory.get(worker_id)
         if not WorkerDiscard.done(record):
             raise ValueError(
                 f"Worker {worker_id} kept: {WorkerDiscard.refusal(record)}"
             )
+        if WorkerCleanup.pending(record):
+            raise ValueError(
+                f"Worker {worker_id} kept: harness cleanup did not finish "
+                f"({record.last_report.get('cleanup_error', 'pending')}); "
+                "retire it again to retry"
+            )
         return self._inventory.forget(worker_id)
 
     def retire(self, worker_id: str, *, force: bool = False) -> WorkerRecord:
         """Remove a finished worker's worktree and branch and clear its record."""
-        job = self.request(worker_id, force=force)
+        job = self.request(
+            worker_id, mode=DiscardMode.FORCE if force else DiscardMode.RETIRE
+        )
         if job is not None:
             job.result()
         return self.conclude(worker_id)
+
+    def _settle_owed_stop(self, worker_id: str) -> WorkerRecord:
+        """Settle the pane stop a terminal worker owes; leave a live one alone."""
+        return self._inventory.update(
+            worker_id,
+            lambda r: (
+                self._lifecycle.terminate(r) if r.state in ("stopped", "exited") else r
+            ),
+        )
 
     @staticmethod
     def merge_state(
@@ -104,9 +129,3 @@ class FinishedWorkers:
         return BranchStatus.unsaved(
             Path(record.project), Path(record.worktree), record.branch
         )
-
-    def _owed_stop(self, record: WorkerRecord) -> WorkerRecord:
-        """Settle the pane stop a terminal worker owes; leave a live one alone."""
-        if record.state in ("stopped", "exited"):
-            return self._lifecycle.terminate(record)
-        return record

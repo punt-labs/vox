@@ -5,7 +5,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import subprocess
-from typing import TYPE_CHECKING, Self, final
+from concurrent.futures import Future, ThreadPoolExecutor
+from typing import TYPE_CHECKING, ClassVar, Final, Self, final
 
 from punt_vox.voxd.workers.git_failure import GitFailure
 from punt_vox.voxd.workers.unsaved_work import UnsavedWork
@@ -17,6 +18,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# Four git probes at a time, whatever the number of workers or listings.
+_PROBE_THREADS: Final = 4
+
 
 @final
 class MergeStates:
@@ -24,15 +28,23 @@ class MergeStates:
 
     Records that need no git, the running workers, are never probed. A probe
     still running when the budget ends lists as unknown: the listing answers
-    on time, and the reason says so.
+    on time, and the reason says so. The probes share one small pool, a probe
+    still running is reused by the next listing instead of starting another,
+    and one that has not started when the budget ends is cancelled, so a hung
+    git never piles up work behind it.
     """
+
+    _POOL: ClassVar[ThreadPoolExecutor] = ThreadPoolExecutor(
+        max_workers=_PROBE_THREADS, thread_name_prefix="vox-merge-state"
+    )
+    _started: ClassVar[dict[str, Future[UnsavedWork | str]]] = {}
 
     __slots__ = ("_budget", "_probes")
     _budget: float
-    _probes: dict[str, asyncio.Task[UnsavedWork | str]]
+    _probes: dict[str, Future[UnsavedWork | str]]
 
     def __new__(
-        cls, budget: float, probes: dict[str, asyncio.Task[UnsavedWork | str]]
+        cls, budget: float, probes: dict[str, Future[UnsavedWork | str]]
     ) -> Self:
         """Bind the probes started and the budget they shared."""
         self = super().__new__(cls)
@@ -45,15 +57,35 @@ class MergeStates:
         cls, finishing: FinishedWorkers, records: list[WorkerRecord], budget: float
     ) -> Self:
         """Start one probe per finished worker and wait for them all, up to *budget*."""
+        cls._started = {k: f for k, f in cls._started.items() if not f.done()}
         probes = {
-            record.id: asyncio.ensure_future(
-                asyncio.to_thread(cls._ask, finishing, record)
-            )
+            record.id: cls._running(finishing, record)
             for record in filter(cls._finished, records)
         }
-        if probes:
-            await asyncio.wait(probes.values(), timeout=budget)
+        await cls._wait(list(probes.values()), budget)
         return cls(budget, probes)
+
+    @staticmethod
+    async def _wait(probes: list[Future[UnsavedWork | str]], budget: float) -> None:
+        """Wait for the probes up to *budget*, then cancel those not yet started."""
+        if not probes:
+            return
+        await asyncio.wait(
+            [asyncio.wrap_future(probe) for probe in probes], timeout=budget
+        )
+        for probe in probes:
+            probe.cancel()
+
+    @classmethod
+    def _running(
+        cls, finishing: FinishedWorkers, record: WorkerRecord
+    ) -> Future[UnsavedWork | str]:
+        """Reuse the worker's probe if git is still answering it, else start one."""
+        probe = cls._started.get(record.id)
+        if probe is None:
+            probe = cls._POOL.submit(cls._ask, finishing, record)
+            cls._started[record.id] = probe
+        return probe
 
     def annotate(self, payload: WorkerPayload) -> WorkerPayload:
         """Say whether the worker's branch is merged, or why that is unknown."""
@@ -69,9 +101,9 @@ class MergeStates:
             payload["merge_state_error"] = state
         return payload
 
-    def _state(self, probe: asyncio.Task[UnsavedWork | str]) -> UnsavedWork | str:
+    def _state(self, probe: Future[UnsavedWork | str]) -> UnsavedWork | str:
         """Read a finished probe, or say that git did not answer in time."""
-        if probe.done():
+        if probe.done() and not probe.cancelled():
             return probe.result()
         return f"git did not answer within {self._budget:g} s"
 

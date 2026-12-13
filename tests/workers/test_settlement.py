@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 
 from punt_vox.voxd.workers.cleanup import WorkerCleanup
+from punt_vox.voxd.workers.consent import DiscardMode
 from punt_vox.voxd.workers.discard import WorkerDiscard
 from punt_vox.voxd.workers.policy import WorkerRepoPolicy
 from punt_vox.voxd.workers.settlement import SettledDebts, WorkerSettlement
@@ -19,7 +20,9 @@ if TYPE_CHECKING:
     from punt_vox.voxd.workers.model import WorkerRecord
 
 
-def _discarded(record: WorkerRecord, *, force: bool = False) -> WorkerRecord:
+def _discarded(
+    record: WorkerRecord, *, mode: DiscardMode = DiscardMode.AUTOMATIC
+) -> WorkerRecord:
     """A policy double's outcome: the discard ran and succeeded."""
     return replace(
         record, last_report={**record.last_report, "worktree_discarded": True}

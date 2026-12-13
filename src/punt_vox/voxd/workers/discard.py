@@ -6,6 +6,7 @@ import logging
 import subprocess
 from typing import TYPE_CHECKING, ClassVar, cast, final
 
+from punt_vox.voxd.workers.consent import DiscardMode
 from punt_vox.voxd.workers.git_failure import GitFailure
 from punt_vox.voxd.workers.markers import ReportMarkers
 
@@ -143,7 +144,11 @@ class WorkerDiscard:
 
     @classmethod
     def run(
-        cls, record: WorkerRecord, policy: WorkerRepoPolicy, *, force: bool = False
+        cls,
+        record: WorkerRecord,
+        policy: WorkerRepoPolicy,
+        *,
+        mode: DiscardMode = DiscardMode.AUTOMATIC,
     ) -> WorkerRecord:
         """Discard the worktree and replace the pending marker with the outcome.
 
@@ -155,7 +160,7 @@ class WorkerDiscard:
         (TypeError, KeyError) escapes by design and fails the job.
         """
         try:
-            return policy.discard_recorded(cls.MARKERS.strip(record), force=force)
+            return policy.discard_recorded(cls.MARKERS.strip(record), mode=mode)
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
             failure = GitFailure(exc)
             logger.warning(

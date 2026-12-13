@@ -155,7 +155,7 @@ def test_discard_removes_a_worktree_still_locked_from_its_creation(
         branch,
         str(worktree),
     )
-    WorkerWorktrees().discard(repo, worktree, worker_id)
+    WorkerWorktrees().discard(repo, worktree, worker_id, launched=False)
     assert not worktree.exists()
     assert not _is_listed(repo, worktree)
     probe = subprocess.run(
@@ -246,7 +246,7 @@ def test_discard_removes_a_checkout_git_never_finished_populating(
     gitdir = (worktree / ".git").read_text().removeprefix("gitdir:").strip()
     (Path(gitdir) / "index").unlink()
     assert "D  README.md" in _git(worktree, "status", "--porcelain")
-    WorkerWorktrees().discard(repo, worktree, worker_id)
+    WorkerWorktrees().discard(repo, worktree, worker_id, launched=False)
     assert not worktree.exists()
     assert not _is_listed(repo, worktree)
     assert _git(repo, "branch", "--list", branch) == ""

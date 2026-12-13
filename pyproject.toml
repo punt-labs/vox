@@ -586,6 +586,7 @@ adapters = [
     "punt_vox.voxd.workers.records",
     "punt_vox.voxd.workers.recovery",
     "punt_vox.voxd.workers.registry",
+    "punt_vox.voxd.workers.retire_desk",
     "punt_vox.voxd.workers.retirement",
     "punt_vox.voxd.workers.settlement",
     "punt_vox.voxd.workers.startup",

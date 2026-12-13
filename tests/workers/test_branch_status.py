@@ -88,10 +88,11 @@ def test_a_repository_whose_head_names_no_branch_has_no_default(
 
 @pytest.mark.subprocess
 def test_a_missing_or_empty_directory_is_clean(tmp_path: Path) -> None:
-    assert BranchStatus.checkout_state(tmp_path / "gone") == (False, ())
+    project = tmp_path
+    assert BranchStatus.checkout_state(project, tmp_path / "gone") == (False, ())
     empty = tmp_path / "empty"
     empty.mkdir()
-    assert BranchStatus.checkout_state(empty) == (False, ())
+    assert BranchStatus.checkout_state(tmp_path, empty) == (False, ())
 
 
 @pytest.mark.subprocess
@@ -100,7 +101,7 @@ def test_a_directory_with_files_and_no_git_link_is_an_error(tmp_path: Path) -> N
     held.mkdir()
     (held / "mine.txt").write_text("x")
     with pytest.raises(ValueError, match="holds files git cannot read"):
-        BranchStatus.checkout_state(held)
+        BranchStatus.checkout_state(tmp_path, held)
 
 
 @pytest.mark.subprocess
@@ -110,6 +111,6 @@ def test_ignored_files_are_listed_apart_from_edits(repo: Path, tmp_path: Path) -
     _git(repo, *_IDENT, "commit", "-q", "-m", "ignore")
     tree = _worktree(repo, tmp_path)
     (tree / "run.log").write_text("x")
-    assert BranchStatus.checkout_state(tree) == (False, ("run.log",))
+    assert BranchStatus.checkout_state(repo, tree) == (False, ("run.log",))
     (tree / "edit.txt").write_text("x")
-    assert BranchStatus.checkout_state(tree) == (True, ("run.log",))
+    assert BranchStatus.checkout_state(repo, tree) == (True, ("run.log",))

@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import time
 from concurrent.futures import Future
+from dataclasses import dataclass
 from threading import Lock, Thread
 from typing import TYPE_CHECKING, Self, final
 
@@ -13,6 +14,38 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 _DRAIN_S = 0.25
+
+
+@dataclass(frozen=True, slots=True)
+class _Parked:
+    """The request waiting behind a worker's running job, and who waits on it."""
+
+    operation: Callable[[], None]
+    job: Future[None]
+    joined: bool
+
+    @staticmethod
+    def park(
+        lane: dict[str, _Parked],
+        worker_id: str,
+        operation: Callable[[], None],
+        *,
+        join: bool,
+    ) -> Future[None] | None:  # PY-TS-14: None when nobody joins the parked job.
+        """Park the request behind the worker's running job; joiners share a future."""
+        base = lane.get(worker_id, _Parked(operation, Future(), join))
+        lane[worker_id] = parked = base.with_request(operation, join=join)
+        return parked.job if join else None
+
+    def with_request(self, operation: Callable[[], None], *, join: bool) -> _Parked:
+        """Fold in a later request: the latest runs, but nobody waiting is lost.
+
+        A request someone waits on is never replaced by one nobody waits on,
+        so a retire parked behind a stop keeps the retire's own operation.
+        """
+        if self.joined and not join:
+            return self
+        return _Parked(operation, self.job, self.joined or join)
 
 
 @final
@@ -34,7 +67,7 @@ class WorkerCleanupQueue:
     _active: set[str]
     _closed: bool
     _lock: Lock
-    _rerun: dict[str, tuple[Callable[[], None], Future[None]]]
+    _rerun: dict[str, _Parked]
     _threads: dict[str, Thread]
 
     def __new__(cls) -> Self:
@@ -72,10 +105,7 @@ class WorkerCleanupQueue:
             if self._closed:
                 return None
             if worker_id in self._active:
-                # Parked behind the running job; joiners share one future.
-                _, job = self._rerun.get(worker_id, (operation, Future()))
-                self._rerun[worker_id] = (operation, job)
-                return job if join else None
+                return _Parked.park(self._rerun, worker_id, operation, join=join)
             self._active.add(worker_id)
             return self._start(worker_id, operation, Future())
 
@@ -130,9 +160,7 @@ class WorkerCleanupQueue:
                 if rerun is not None:
                     self._hand_off(worker_id, rerun)
 
-    def _hand_off(
-        self, worker_id: str, rerun: tuple[Callable[[], None], Future[None]]
-    ) -> None:
+    def _hand_off(self, worker_id: str, rerun: _Parked) -> None:
         """Start the detached rerun, or drop it if the queue closed meanwhile.
 
         shutdown snapshots the lanes it drains under the lock; a rerun that
@@ -143,10 +171,10 @@ class WorkerCleanupQueue:
         """
         with self._lock:
             if self._closed:
-                self._dropped(worker_id, rerun[1])
+                self._dropped(worker_id, rerun.job)
                 self._release(worker_id)
             else:
-                self._start(worker_id, *rerun)
+                self._start(worker_id, rerun.operation, rerun.job)
 
     @staticmethod
     def _attempt(
@@ -162,9 +190,7 @@ class WorkerCleanupQueue:
 
     def _detach(
         self, worker_id: str
-    ) -> (
-        tuple[Callable[[], None], Future[None]] | None
-    ):  # PY-TS-14: None releases the worker.
+    ) -> _Parked | None:  # PY-TS-14: None releases the worker.
         """Take the worker's parked rerun, or release the worker; under the lock."""
         with self._lock:
             rerun = self._take_rerun(worker_id)
@@ -174,9 +200,7 @@ class WorkerCleanupQueue:
 
     def _take_rerun(
         self, worker_id: str
-    ) -> (
-        tuple[Callable[[], None], Future[None]] | None
-    ):  # PY-TS-14: None when nothing is parked.
+    ) -> _Parked | None:  # PY-TS-14: None when nothing is parked.
         """Pop the worker's parked rerun; the lock is held."""
         return self._rerun.pop(worker_id, None)
 
@@ -220,8 +244,8 @@ class WorkerCleanupQueue:
         """Refuse new work, drop reruns and allow running jobs a short grace period."""
         with self._lock:
             self._closed = True
-            for worker_id, (_, job) in self._rerun.items():
-                self._dropped(worker_id, job)
+            for worker_id, parked in self._rerun.items():
+                self._dropped(worker_id, parked.job)
             self._rerun.clear()
             threads = list(self._threads.values())
         deadline = time.monotonic() + _DRAIN_S

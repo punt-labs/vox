@@ -16,6 +16,7 @@ from uuid import UUID
 
 from punt_vox.types_worker_deadlines import WorkerDeadlines
 from punt_vox.voxd.workers.branch_status import BranchStatus
+from punt_vox.voxd.workers.consent import DiscardMode
 from punt_vox.voxd.workers.git_failure import (
     DiscardError,
     GitFailure,
@@ -120,7 +121,7 @@ class WorkerWorktrees:
         )
 
     def discard_recorded(
-        self, record: WorkerRecord, *, force: bool = False
+        self, record: WorkerRecord, *, mode: DiscardMode = DiscardMode.AUTOMATIC
     ) -> WorkerRecord:
         """Discard a worker's worktree and note the outcome on its record.
 
@@ -128,6 +129,10 @@ class WorkerWorktrees:
         paths scrubbed, and recorded as ``discard_error``; the steps that did
         run stay on the record as ``discard_steps`` so a partial discard is
         reported as one. The error is not raised: the caller reads the record.
+
+        Only the automatic discard of a failed launch is lenient: that launch
+        ran no worker, so its half-made directory is debris. A retire, forced
+        or not, always runs the full check.
         """
         note: dict[str, object] = {"worktree_discarded": True}
         try:
@@ -135,8 +140,8 @@ class WorkerWorktrees:
                 Path(record.project),
                 Path(record.worktree),
                 record.id,
-                force=force,
-                launched="launch_error" not in record.last_report,
+                force=mode is DiscardMode.FORCE,
+                launched=mode.ran(record.last_report),
             )
         except WorktreeInUseError as exc:
             logger.warning("Worker %s worktree kept: %s", record.id, exc)
@@ -184,6 +189,8 @@ class WorkerWorktrees:
             return self._discard_without_repository(project, worktree)
         if not force:
             self._refuse_unsaved(project, worktree, branch, launched=launched)
+        # Without force, git itself refuses to remove a tree that changed
+        # since the check, and nothing is deleted behind its back.
         return self._discard_steps(
             project, worktree, branch, force=force or not launched
         )
@@ -202,8 +209,10 @@ class WorkerWorktrees:
         """Run every step, then report what ran or raise what failed."""
         existed = worktree.exists()
         failures = DiscardError()
-        failures.attempt("remove", lambda: self._unregister(project, worktree))
-        failures.attempt("rmtree", lambda: self._remove_tree(worktree))
+        failures.attempt(
+            "remove", lambda: self._unregister(project, worktree, force=force)
+        )
+        failures.attempt("rmtree", lambda: self._remove_tree(worktree, force=force))
         failures.attempt("admin", lambda: self._remove_admin_entry(project, worktree))
         done = [] if failures else [self._tree_said(worktree, existed=existed)]
         failures.attempt(
@@ -262,14 +271,14 @@ class WorkerWorktrees:
             worktree,
         )
         existed = worktree.exists()
-        self._remove_tree(worktree)
+        self._remove_tree(worktree, force=True)
         self._remove_empty_parent(worktree)
         return [
             self._tree_said(worktree, existed=existed),
             f"branch not deleted: the repository at {project} is gone",
         ]
 
-    def _unregister(self, project: Path, worktree: Path) -> None:
+    def _unregister(self, project: Path, worktree: Path, *, force: bool) -> None:
         if not self._registered(project, worktree):
             return
         if worktree.is_dir() and not (worktree / ".git").exists():
@@ -279,12 +288,22 @@ class WorkerWorktrees:
             return
         # Two --force: git locks a worktree ("initializing") while adding
         # it, and a run killed at the deadline leaves that lock in place.
-        self._git(project, "worktree", "remove", "--force", "--force", str(worktree))
+        # Only a discard that may lose work asks for them; a plain remove
+        # refuses a tree with modified or untracked files.
+        flags = ("--force", "--force") if force else ()
+        self._git(project, "worktree", "remove", *flags, str(worktree))
 
     @staticmethod
-    def _remove_tree(worktree: Path) -> None:
-        if worktree.exists():
-            shutil.rmtree(worktree)
+    def _remove_tree(worktree: Path, *, force: bool) -> None:
+        """Delete what is left of the directory, but never files nobody saved."""
+        if not worktree.exists():
+            return
+        if not force and any(entry.name != ".git" for entry in worktree.iterdir()):
+            raise WorktreeInUseError(
+                f"the worktree {worktree} still holds files; kept, retire it "
+                "with --force to discard them"
+            )
+        shutil.rmtree(worktree)
 
     def _remove_admin_entry(self, project: Path, worktree: Path) -> None:
         """Drop this worker's own ``.git/worktrees`` entry when git would not.

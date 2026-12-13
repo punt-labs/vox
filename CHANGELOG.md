@@ -21,12 +21,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   git-ignored files such as `.env` or a scratch `.tmp/`, naming which. The
   default branch is origin's `HEAD` target, else the branch the repository has
   checked out; with neither the retire refuses. `--force` discards the work
-  knowingly, and also clears a worker whose repository is gone. Force is held
-  in memory and spent by the one job that runs for it, so a failed retire, a
-  cancelled client or a restarted daemon never leaves a forced discard for the
-  next ordinary stop. A retire that arrives while the worker's cleanup lane is
-  busy waits for the parked job. A step that fails keeps the record registered
-  with the reason and the steps that did run, so a later retire retries.
+  knowingly, and also clears a worker whose repository is gone. The consent
+  is a field of the queued job, never a property of the worker: it dies with
+  its job, so a failed retire, a cancelled client, a thread that cannot start
+  or a restarted daemon never leaves a forced discard for the next ordinary
+  stop. Retire always runs the full check, a failed launch included; only a
+  stop's own automatic discard treats a failed launch as debris. Retires of one
+  worker run one at a time, each answered by its own request, and a retire
+  waits for a job parked behind a busy cleanup lane. The check also refuses
+  edits hidden by `assume-unchanged` or `skip-worktree`, commits reachable only
+  from the `HEAD` reflog, a checkout with files and no git index, and a
+  checkout that does not belong to the registered repository. Without
+  `--force` the removal is a plain `git worktree remove`; work written after
+  the check keeps the worktree. A cancelled reply still clears the record, and
+  a failed harness cleanup keeps it. A step that fails keeps the record
+  registered with the reason and the steps that did run, so a later retire
+  retries.
   `vox worker list` shows `branch_merged` and `unmerged_commits` for each
   finished worker, and `branch_merged: null` with `merge_state_error` when git
   cannot answer within the listing budget. A squash-merged branch counts as

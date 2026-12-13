@@ -39,10 +39,17 @@ class WorkerDeadlines:
         RESOLVE + LOCK_WAIT + CREATE + PROVIDER_START + ENV_DELIVERY + REPLY_MARGIN
     )
     CONTROL: Final = 30
-    # A retire waits for the cleanup job, which checks the work first (default
-    # branch, branch and HEAD count, status: up to eight git calls) and then
-    # discards it (up to six), each call bounded at 20 s.
-    RETIRE: Final = (8 + 6) * 20 + REPLY_MARGIN
+    # Every git call of a worker's worktree code is bounded at this.
+    GIT_CALL: Final = 20
+    # The most git calls one retire makes: the check (default branch, branch
+    # and HEAD commit count with the HEAD reflog, status and index flags, the
+    # ownership check), the removal (list, remove, admin entry) and the
+    # branch deletion with its own commit re-check. A test counts the calls a
+    # real retire makes and fails when the code outgrows this number.
+    RETIRE_GIT_CALLS: Final = 20
+    # A retire waits for the cleanup job, so its budget is every one of those
+    # calls running to its bound, plus the reply margin.
+    RETIRE: Final = RETIRE_GIT_CALLS * GIT_CALL + REPLY_MARGIN
     # All the merge-state probes of one listing share this; a probe still
     # running then lists as unknown so the reply fits the control budget.
     LISTING_GIT: Final = 10

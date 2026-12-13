@@ -6,9 +6,12 @@ guard against hide behind mocked git.
 
 from __future__ import annotations
 
+import asyncio
 import shutil
+import subprocess
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -18,9 +21,12 @@ from test_workers import FakeWorkerProvider, _registry
 
 from punt_vox.types_worker_deadlines import WorkerDeadlines
 from punt_vox.voxd.workers.actor import WorkerActor
+from punt_vox.voxd.workers.cleanup_queue import WorkerCleanupQueue
+from punt_vox.voxd.workers.consent import DiscardMode
 from punt_vox.voxd.workers.discard import WorkerDiscard
 from punt_vox.voxd.workers.finished import FinishedWorkers
 from punt_vox.voxd.workers.git_failure import DiscardError
+from punt_vox.voxd.workers.registry import WorkerRegistry
 from punt_vox.voxd.workers.worktrees import WorkerWorktrees
 
 pytestmark = pytest.mark.subprocess
@@ -198,7 +204,7 @@ def test_force_is_spent_by_its_attempt_and_never_reaches_a_later_stop(
     (Path(worker.worktree) / "precious.txt").write_text("edit\n")
     calls: list[bool] = []
     with patch.object(WorkerWorktrees, "discard", _flaky_first_discard(calls)):
-        job = registry.finishing.request(worker.id, force=True)
+        job = registry.finishing.request(worker.id, mode=DiscardMode.FORCE)
         assert job is not None
         job.result()
         # The client went away here: conclude never ran.
@@ -218,7 +224,7 @@ def test_a_forced_request_that_never_ran_is_not_run_forced_after_a_restart(
     registry, worker = _finished(tmp_path)
     (Path(worker.worktree) / "precious.txt").write_text("edit\n")
     registry.shutdown()  # the daemon dies before the queued job runs
-    assert registry.finishing.request(worker.id, force=True) is None
+    assert registry.finishing.request(worker.id, mode=DiscardMode.FORCE) is None
 
     restarted = _registry(tmp_path, FakeWorkerProvider(), WorkerWorktrees())
     deadline = time.monotonic() + 5
@@ -238,10 +244,12 @@ def test_work_added_after_the_retire_was_admitted_refuses_the_discard(
     go = threading.Event()
     real = WorkerDiscard.run
 
-    def paused(record: object, policy: object, *, force: bool = False) -> object:
+    def paused(
+        record: object, policy: object, *, mode: DiscardMode = DiscardMode.AUTOMATIC
+    ) -> object:
         reached.set()
         assert go.wait(5)
-        return real(record, policy, force=force)  # type: ignore[arg-type]
+        return real(record, policy, mode=mode)  # type: ignore[arg-type]
 
     with patch.object(WorkerDiscard, "run", paused):
         job = registry.finishing.request(worker.id)
@@ -265,8 +273,8 @@ def test_a_commit_that_lands_after_the_worktree_went_keeps_the_branch(
     registry, worker = _finished(tmp_path)
     real = WorkerWorktrees._remove_tree
 
-    def remove_then_commit(worktree: Path) -> None:
-        real(worktree)
+    def remove_then_commit(worktree: Path, *, force: bool) -> None:
+        real(worktree, force=force)
         tree = _git(tmp_path, "rev-parse", f"{worker.branch}^{{tree}}")
         sha = _git(
             tmp_path, *_IDENT, "commit-tree", tree, "-p", worker.branch, "-m", "late"
@@ -300,7 +308,7 @@ def test_force_waits_for_the_cleanup_job_parked_behind_a_running_one(
     assert queue.submit(worker.id, hold) is not None
     assert running.wait(5)
 
-    job = registry.finishing.request(worker.id, force=True)
+    job = registry.finishing.request(worker.id, mode=DiscardMode.FORCE)
     registry.request_stop(worker.id)  # an ordinary stop lands on the same lane
     assert job is not None
     assert not job.done()
@@ -415,5 +423,317 @@ async def test_a_slow_probe_cannot_hold_the_listing_past_its_budget(
     registry.shutdown()
 
 
-def test_the_retire_budget_covers_the_checks_that_run_before_the_discard() -> None:
-    assert WorkerDeadlines.RETIRE >= (8 + 6) * 20
+def _hold_lane(
+    registry: WorkerRegistry, worker_id: str
+) -> tuple[threading.Event, WorkerCleanupQueue]:
+    """Keep a worker's cleanup lane busy; return the release and the lane."""
+    running = threading.Event()
+    release = threading.Event()
+
+    def hold() -> None:
+        running.set()
+        assert release.wait(5)
+
+    queue = registry._retirement._executor
+    assert queue.submit(worker_id, hold) is not None
+    assert running.wait(5)
+    return release, queue
+
+
+def test_a_failed_launch_record_with_a_commit_is_refused_without_force(
+    tmp_path: Path,
+) -> None:
+    registry, worker = _finished(tmp_path)
+    _commit(Path(worker.worktree))
+    registry._inventory.update(
+        worker.id,
+        lambda r: replace(r, last_report={**r.last_report, "launch_error": "x"}),
+    )
+
+    with pytest.raises(ValueError, match="1 commit not in main"):
+        registry.finishing.retire(worker.id)
+
+    assert _kept(worker.worktree, "work.txt")
+    assert _git(tmp_path, "branch", "--list", worker.branch)
+    registry.shutdown()
+
+
+def test_an_unforced_retire_waits_for_the_job_parked_behind_a_running_one(
+    tmp_path: Path,
+) -> None:
+    registry, worker = _finished(tmp_path)
+    release, _queue = _hold_lane(registry, worker.id)
+
+    job = registry.finishing.request(worker.id)
+    assert job is not None
+    assert not job.done()
+    release.set()
+    job.result()
+    registry.finishing.conclude(worker.id)
+
+    assert not Path(worker.worktree).exists()
+    assert registry.list() == []
+    registry.shutdown()
+
+
+def test_a_stop_parked_behind_a_retire_never_replaces_the_retire(
+    tmp_path: Path,
+) -> None:
+    registry, worker = _finished(tmp_path)
+    release, queue = _hold_lane(registry, worker.id)
+    ran: list[str] = []
+
+    joined = queue.submit(worker.id, lambda: ran.append("retire"), join=True)
+    assert queue.submit(worker.id, lambda: ran.append("stop")) is None
+    release.set()
+    assert joined is not None
+    joined.result()
+
+    assert ran == ["retire"]
+    registry.shutdown()
+
+
+def test_a_forced_retire_whose_thread_cannot_start_leaves_no_force_behind(
+    tmp_path: Path,
+) -> None:
+    registry, worker = _finished(tmp_path)
+    (Path(worker.worktree) / "precious.txt").write_text("edit\n")
+    real = threading.Thread.start
+    refused: list[bool] = []
+
+    def start(self: threading.Thread) -> None:
+        if self.name.startswith("vox-cleanup-") and not refused:
+            refused.append(True)
+            raise RuntimeError("can't start new thread")
+        real(self)
+
+    with patch.object(threading.Thread, "start", start):
+        with pytest.raises(RuntimeError, match="can't start"):
+            registry.finishing.retire(worker.id, force=True)
+        assert _kept(worker.worktree, "precious.txt")
+        with pytest.raises(ValueError, match="uncommitted changes"):
+            registry.finishing.retire(worker.id)
+
+    assert _kept(worker.worktree, "precious.txt")
+    registry.shutdown()
+
+
+async def test_simultaneous_retires_each_get_their_own_outcome(
+    tmp_path: Path,
+) -> None:
+    registry, worker = _finished(tmp_path)
+    (Path(worker.worktree) / "precious.txt").write_text("edit\n")
+    actor = WorkerActor(registry)
+
+    first = asyncio.ensure_future(actor.retire(worker.id))
+    forced = asyncio.ensure_future(actor.retire(worker.id, force=True))
+    third = asyncio.ensure_future(actor.retire(worker.id))
+    outcomes = await asyncio.gather(first, forced, third, return_exceptions=True)
+
+    assert isinstance(outcomes[0], ValueError)
+    assert "uncommitted changes" in str(outcomes[0])
+    assert isinstance(outcomes[1], dict)
+    assert isinstance(outcomes[2], ValueError)
+    assert "no such worker" in str(outcomes[2])
+    assert not Path(worker.worktree).exists()
+    registry.shutdown()
+
+
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+def test_an_edit_hidden_from_status_still_refuses_the_retire(
+    tmp_path: Path, flag: str
+) -> None:
+    registry, worker = _finished(tmp_path)
+    tree = Path(worker.worktree)
+    _commit(tree, "tracked.txt")
+    _git(tmp_path, "merge", "-q", worker.branch)
+    _git(tree, "update-index", flag, "tracked.txt")
+    (tree / "tracked.txt").write_text("hidden edit\n")
+    assert _git(tree, "status", "--porcelain") == ""
+
+    with pytest.raises(ValueError, match="uncommitted changes"):
+        registry.finishing.retire(worker.id)
+
+    assert (tree / "tracked.txt").read_text() == "hidden edit\n"
+    registry.shutdown()
+
+
+def test_a_commit_left_only_in_the_head_reflog_refuses_the_retire(
+    tmp_path: Path,
+) -> None:
+    registry, worker = _finished(tmp_path)
+    tree = Path(worker.worktree)
+    _git(tree, "checkout", "-q", "--detach")
+    _commit(tree, "lost.txt")
+    _git(tree, "checkout", "-q", worker.branch)
+
+    with pytest.raises(ValueError, match="1 commit not in main"):
+        registry.finishing.retire(worker.id)
+
+    assert _git(tmp_path, "branch", "--list", worker.branch)
+    registry.shutdown()
+
+
+def test_a_checkout_with_files_and_no_index_is_unknown_not_clean(
+    tmp_path: Path,
+) -> None:
+    registry, worker = _finished(tmp_path)
+    tree = Path(worker.worktree)
+    (tree / "edit.txt").write_text("precious\n")
+    gitdir = (tree / ".git").read_text().removeprefix("gitdir:").strip()
+    (Path(gitdir) / "index").unlink()
+
+    with pytest.raises(ValueError, match="holds files and no git index"):
+        registry.finishing.retire(worker.id)
+
+    assert _kept(worker.worktree, "edit.txt")
+    registry.shutdown()
+
+
+def test_a_checkout_linked_to_another_repository_is_not_trusted(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "repo").mkdir()
+    registry, worker = _finished(tmp_path / "repo")
+    tree = Path(worker.worktree)
+    other = tmp_path / "other"
+    other.mkdir()
+    _git(other, "init", "-q", "-b", "main")
+    _git(other, *_IDENT, "commit", "-q", "--allow-empty", "-m", "root")
+    elsewhere = tmp_path / "elsewhere"
+    _git(other, "worktree", "add", "-q", "-b", "e", str(elsewhere))
+    (tree / "edit.txt").write_text("precious\n")
+    (tree / ".git").write_text((elsewhere / ".git").read_text())
+
+    with pytest.raises(ValueError, match="not a worktree of"):
+        registry.finishing.retire(worker.id)
+
+    assert _kept(worker.worktree, "edit.txt")
+    registry.shutdown()
+
+
+def test_work_written_after_the_check_survives_the_unforced_removal(
+    tmp_path: Path,
+) -> None:
+    registry, worker = _finished(tmp_path)
+    real = WorkerWorktrees._unregister
+
+    def write_then_remove(
+        self: WorkerWorktrees, project: Path, worktree: Path, *, force: bool
+    ) -> None:
+        (worktree / "late.txt").write_text("written after the check\n")
+        real(self, project, worktree, force=force)
+
+    with (
+        patch.object(WorkerWorktrees, "_unregister", write_then_remove),
+        pytest.raises(ValueError, match=r"kept|late"),
+    ):
+        registry.finishing.retire(worker.id)
+
+    assert _kept(worker.worktree, "late.txt")
+    registry.shutdown()
+
+
+def test_a_tag_named_like_the_default_branch_does_not_make_work_look_merged(
+    tmp_path: Path,
+) -> None:
+    registry, worker = _finished(tmp_path)
+    tree = Path(worker.worktree)
+    _commit(tree)
+    _git(tmp_path, "tag", "-f", "main", worker.branch)
+
+    with pytest.raises(ValueError, match="1 commit not in main"):
+        registry.finishing.retire(worker.id)
+
+    assert _git(tmp_path, "branch", "--list", worker.branch)
+    registry.shutdown()
+
+
+async def test_a_cancelled_reply_still_clears_the_record_of_a_deleted_worktree(
+    tmp_path: Path,
+) -> None:
+    registry, worker = _finished(tmp_path)
+    release, _queue = _hold_lane(registry, worker.id)
+    actor = WorkerActor(registry)
+
+    reply = asyncio.ensure_future(actor.retire(worker.id))
+    await asyncio.sleep(0.2)
+    reply.cancel()
+    release.set()
+    deadline = time.monotonic() + 5
+    while registry.list() and time.monotonic() < deadline:
+        await asyncio.sleep(0.05)
+
+    assert registry.list() == []
+    assert not Path(worker.worktree).exists()
+    registry.shutdown()
+
+
+def test_a_failed_harness_cleanup_keeps_the_record(tmp_path: Path) -> None:
+    registry, worker = _finished(tmp_path)
+    registry._inventory.update(
+        worker.id,
+        lambda r: replace(
+            r,
+            last_report={
+                **r.last_report,
+                "worktree_discarded": True,
+                "cleanup_error": "OSError",
+            },
+        ),
+    )
+
+    with pytest.raises(ValueError, match="harness cleanup did not finish"):
+        registry.finishing.conclude(worker.id)
+
+    assert [w.id for w in registry.list()] == [worker.id]
+    registry.shutdown()
+
+
+async def test_unfinished_probes_are_reused_not_piled_up(tmp_path: Path) -> None:
+    registry, _worker = _finished(tmp_path)
+    release = threading.Event()
+    started: list[str] = []
+
+    def slow(record: object) -> None:
+        started.append("probe")
+        release.wait(5)
+
+    with (
+        patch.object(FinishedWorkers, "merge_state", staticmethod(slow)),
+        patch.object(WorkerDeadlines, "LISTING_GIT", 0.1),
+    ):
+        actor = WorkerActor(registry)
+        await actor.workers()
+        await actor.workers()
+        await actor.workers()
+    release.set()
+
+    assert started == ["probe"]
+    registry.shutdown()
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_the_retire_budget_covers_the_git_calls_a_real_retire_makes(
+    tmp_path: Path, force: bool
+) -> None:
+    registry, worker = _finished(tmp_path)
+    tree = Path(worker.worktree)
+    _git(tree, "checkout", "-q", "--detach")
+    _commit(tree, "d.txt")
+    _git(tmp_path, "update-ref", "refs/heads/main", _git(tree, "rev-parse", "HEAD"))
+    _git(tree, "checkout", "-q", worker.branch)
+    calls: list[list[str]] = []
+    real = subprocess.run
+
+    def counting(argv: list[str], *args: object, **kwargs: object) -> object:
+        if "git" in Path(argv[0]).name:
+            calls.append(list(argv))
+        return real(argv, *args, **kwargs)  # type: ignore[call-overload]
+
+    with patch.object(subprocess, "run", counting):
+        registry.finishing.retire(worker.id, force=force)
+
+    assert len(calls) <= WorkerDeadlines.RETIRE_GIT_CALLS, calls
+    assert len(calls) * WorkerDeadlines.GIT_CALL <= WorkerDeadlines.RETIRE
+    registry.shutdown()

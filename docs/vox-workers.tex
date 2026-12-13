@@ -341,35 +341,41 @@ the record registered with its outcome, so a retire never half-removes a
 worker. The consent type is prefixed so its names cannot collide with B
 keywords under ProB.
 
-Consent to discard unsaved work is held in memory by the cleanup queue, in
-\textit{armed}, and the cleanup job that runs for the worker spends it. It is
-never written to the record, so a request that never ran, or a daemon that
-restarted, cannot leave a forced discard waiting for the next ordinary stop.
-A request that arrives while a cleanup job already runs for the worker is
-\textit{parked} behind it: the worker's lane runs one more job when the
-running one ends, and every requester waits on that parked job.
+Consent to discard unsaved work belongs to the queued job and to nothing
+else. Each request carries its own \textit{Consent}, the lane's running job
+and its parked job each keep the consent they were queued with, and the
+consent disappears with its job whether the job ran, failed to start or was
+dropped. It is never keyed by worker, never written to the record and never
+inherited by a later request, so one caller's force cannot reach another's
+job, and a stop's own discard (an automatic job) is never authorized by a
+retire's force. A request that arrives while a cleanup job already runs for
+the worker is \textit{parked} behind it: the worker's lane runs one more job
+when the running one ends, and the requester waits on that parked job. The
+actor lets one retire at a time into a worker's lane, so a worker has at most
+one parked retire.
 
 \begin{zed}
-  Consent ::= cForce | cNone \\
-  Lane ::= laneRunning | laneParked
+  Consent ::= cForce | cNone
 \end{zed}
 
 \begin{schema}{RetireLanes}
   WorkerDiscards \\
-  lane : WORKER \pfun Lane \\
-  armed : \power WORKER
+  running : WORKER \pfun Consent \\
+  parked : WORKER \pfun Consent
 \where
-  \dom lane \subseteq \dom discard \\
-  armed \subseteq \dom discard \\
-  \forall w : armed @ discard~w = dPending
+  \dom parked \subseteq \dom running
 \end{schema}
+
+A lane may outlive the record it ran for: a parked job that starts after the
+record was forgotten finds no worker and does nothing, so the lanes are not
+tied to the discards.
 
 \begin{schema}{InitRetireLanes}
   RetireLanes
 \where
   InitWorkerDiscards \\
-  lane = \emptyset \\
-  armed = \emptyset
+  running = \emptyset \\
+  parked = \emptyset
 \end{schema}
 
 \begin{schema}{RequestRetire}
@@ -380,17 +386,15 @@ running one ends, and every requester waits on that parked job.
   worker? \in \dom discard \\
   phase~worker? \in \{exited, stopped\} \\
   worker? \in providerStopped \\
+  worker? \notin \dom parked \\
   discard~worker? \neq dDone \implies
     discard' = discard \oplus \{worker? \mapsto dPending\} \\
   discard~worker? = dDone \implies discard' = discard \\
-  discard~worker? \neq dDone \land worker? \in \dom lane \implies
-    lane' = lane \oplus \{worker? \mapsto laneParked\} \\
-  discard~worker? \neq dDone \land worker? \notin \dom lane \implies
-    lane' = lane \oplus \{worker? \mapsto laneRunning\} \\
-  discard~worker? = dDone \implies lane' = lane \\
-  consent? = cForce \land discard~worker? \neq dDone \implies
-    armed' = armed \cup \{worker?\} \\
-  consent? = cNone \lor discard~worker? = dDone \implies armed' = armed \\
+  discard~worker? \neq dDone \land worker? \in \dom running \implies
+    (parked' = parked \cup \{worker? \mapsto consent?\} \land running' = running) \\
+  discard~worker? \neq dDone \land worker? \notin \dom running \implies
+    (running' = running \cup \{worker? \mapsto consent?\} \land parked' = parked) \\
+  discard~worker? = dDone \implies (running' = running \land parked' = parked) \\
   phase' = phase \\
   report' = report \\
   readySeen' = readySeen \\
@@ -400,7 +404,7 @@ running one ends, and every requester waits on that parked job.
 
 The job that runs the discard is \textit{RunRetireDiscard}. The set
 \textit{unsaved?} is what the job's own checks find at that moment, not what
-any client saw earlier.
+any client saw earlier, and the consent it reads is the running job's own.
 
 \begin{schema}{RunRetireDiscard}
   \Delta RetireLanes \\
@@ -409,31 +413,43 @@ any client saw earlier.
   outcome? : Discard \\
   result? : REPORT
 \where
-  worker? \in \dom lane \\
+  worker? \in \dom running \\
   discard~worker? = dPending \\
   outcome? \in \{dDone, dError, dSkipped\} \\
-  outcome? = dDone \implies (worker? \in armed \lor worker? \notin unsaved?) \\
-  (worker? \in unsaved? \land worker? \notin armed) \implies outcome? = dSkipped \\
+  outcome? = dDone \implies
+    (running~worker? = cForce \lor worker? \notin unsaved?) \\
+  (worker? \in unsaved? \land running~worker? \neq cForce) \implies
+    outcome? = dSkipped \\
   discard' = discard \oplus \{worker? \mapsto outcome?\} \\
   report' = report \oplus \{worker? \mapsto result?\} \\
-  armed' = armed \setminus \{worker?\} \\
-  lane' = lane \\
+  running' = running \\
+  parked' = parked \\
   phase' = phase \\
   readySeen' = readySeen \\
   pending' = pending \\
   providerStopped' = providerStopped
 \end{schema}
 
+When the running job ends, a parked job takes the lane with the consent it was
+queued with. The parked request's own pending mark survives the ending job's
+outcome, so the promoted job retries a discard that skipped or failed; a
+discard that landed leaves the promoted job nothing to run.
+
 \begin{schema}{EndCleanupJob}
   \Delta RetireLanes \\
   worker? : WORKER
 \where
-  worker? \in \dom lane \\
-  lane~worker? = laneParked \implies
-    lane' = lane \oplus \{worker? \mapsto laneRunning\} \\
-  lane~worker? = laneRunning \implies lane' = \{worker?\} \ndres lane \\
-  discard' = discard \\
-  armed' = armed \\
+  worker? \in \dom running \\
+  worker? \in \dom parked \implies
+    (running' = running \oplus \{worker? \mapsto parked~worker?\} \land
+      parked' = \{worker?\} \ndres parked) \\
+  worker? \notin \dom parked \implies
+    (running' = \{worker?\} \ndres running \land parked' = parked) \\
+  (worker? \in \dom parked \land worker? \in \dom discard \land
+    discard~worker? \neq dDone) \implies
+    discard' = discard \oplus \{worker? \mapsto dPending\} \\
+  (worker? \notin \dom parked \lor worker? \notin \dom discard \lor
+    discard~worker? = dDone) \implies discard' = discard \\
   phase' = phase \\
   report' = report \\
   readySeen' = readySeen \\
@@ -447,29 +463,29 @@ any client saw earlier.
 \where
   worker? \in \dom discard \\
   discard~worker? = dDone \\
-  worker? \notin \dom lane \\
+  worker? \notin pending \\
   discard' = \{worker?\} \ndres discard \\
   phase' = \{worker?\} \ndres phase \\
   report' = \{worker?\} \ndres report \\
   readySeen' = readySeen \setminus \{worker?\} \\
   pending' = pending \setminus \{worker?\} \\
   providerStopped' = providerStopped \setminus \{worker?\} \\
-  lane' = lane \\
-  armed' = armed \setminus \{worker?\}
+  running' = running \\
+  parked' = parked
 \end{schema}
 
 Named invariants checked by implementation tests are:
 \textbf{retire refuses a running worker} (the request requires a terminal
 phase and a confirmed provider stop), \textbf{retire refuses unsaved work
 unless forced} (the job's own check, at the moment it deletes, never the
-request's), \textbf{force is spent only by its run} (no transition but
-RunRetireDiscard removes a worker from armed, so a force parked behind a
-running job survives until the parked job runs, and a later ordinary stop
-runs unforced), and \textbf{forget only after done and idle} (the record
-leaves the registry only once the discard outcome is done and no cleanup job
-is running or parked for the worker, so a failed step keeps the record). A
-retired worker is then unknown, and every control on it is refused by the
-unknown identity invariant.
+request's), \textbf{consent dies with its job} (it is a field of the queued
+job: nothing but a job's own run reads it, and no later request, ordinary
+stop or restart inherits it), \textbf{forget only after done and harness
+cleanup settled} (the record leaves the registry only once the discard
+outcome is done and no harness cleanup is pending, so a failed step or a
+failed cleanup keeps the record for the retry), and \textbf{a job that
+outlives its record does nothing}. A retired worker is then unknown, and every
+control on it is refused by the unknown identity invariant.
 
 \section{Steering state and invariants}
 

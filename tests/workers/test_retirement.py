@@ -14,6 +14,7 @@ from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 from punt_vox.voxd.hook_context_store import HookContextStore
 from punt_vox.voxd.workers.actor import WorkerActor
 from punt_vox.voxd.workers.cleanup_queue import WorkerCleanupQueue
+from punt_vox.voxd.workers.consent import DiscardMode
 from punt_vox.voxd.workers.git_failure import DiscardError
 from punt_vox.voxd.workers.inventory import WorkerInventory
 from punt_vox.voxd.workers.policy import WorkerRepoPolicy
@@ -413,7 +414,9 @@ def test_unsaved_settlement_outcome_still_reaches_memory(tmp_path: Path) -> None
     inventory = WorkerInventory(WorkerRecords(tmp_path / "workers"))
     inventory.restore([record])
 
-    def discarded(current: WorkerRecord, *, force: bool = False) -> WorkerRecord:
+    def discarded(
+        current: WorkerRecord, *, mode: DiscardMode = DiscardMode.AUTOMATIC
+    ) -> WorkerRecord:
         return replace(
             current, last_report={**current.last_report, "worktree_discarded": True}
         )
@@ -511,9 +514,11 @@ async def test_a_stop_marked_between_queueing_and_replying_still_awaits_cleanup(
     run_job: Callable[..., None] = WorkerRetirement._cleanup
     submit = WorkerCleanupQueue.submit
 
-    def held_job(self: WorkerRetirement, worker_id: str, **debts: object) -> None:
+    def held_job(
+        self: WorkerRetirement, worker_id: str, *args: object, **debts: object
+    ) -> None:
         assert job_may_start.wait(5)
-        run_job(self, worker_id, **debts)
+        run_job(self, worker_id, *args, **debts)
 
     def submit_then_mark_discard(
         self: WorkerCleanupQueue,
@@ -567,7 +572,9 @@ def test_failed_settlement_save_never_overwrites_a_concurrent_stop(
     inventory = WorkerInventory(WorkerRecords(tmp_path / "workers"))
     inventory.restore([record])
 
-    def discarded(current: WorkerRecord, *, force: bool = False) -> WorkerRecord:
+    def discarded(
+        current: WorkerRecord, *, mode: DiscardMode = DiscardMode.AUTOMATIC
+    ) -> WorkerRecord:
         return replace(
             current, last_report={**current.last_report, "worktree_discarded": True}
         )

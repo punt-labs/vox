@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.voxd.workers.cleanup import WorkerCleanup
+from punt_vox.voxd.workers.consent import DiscardMode
 from punt_vox.voxd.workers.discard import WorkerDiscard
 
 if TYPE_CHECKING:
@@ -81,16 +82,18 @@ class WorkerSettlement:
         """
         return not WorkerDiscard.queued(record)
 
-    def settle(self, record: WorkerRecord, *, force: bool = False) -> SettledDebts:
+    def settle(
+        self, record: WorkerRecord, *, mode: DiscardMode = DiscardMode.AUTOMATIC
+    ) -> SettledDebts:
         """Run whichever of harness cleanup and worktree discard is owed.
 
-        *force* lets the discard remove unsaved work; it is this call's alone.
+        *mode* is what the job's requester allowed the discard to do.
         """
         ran: list[ReportMarkers] = []
         if WorkerCleanup.pending(record):
             record = WorkerCleanup.run(record, self._profiles)
             ran.append(WorkerCleanup.MARKERS)
         if WorkerDiscard.queued(record):
-            record = WorkerDiscard.run(record, self._policy, force=force)
+            record = WorkerDiscard.run(record, self._policy, mode=mode)
             ran.append(WorkerDiscard.MARKERS)
         return SettledDebts(record, tuple(ran))
