@@ -51,7 +51,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from typing import IO
 
-    from punt_vox.client import RecordingSummary, RecordResult
+    from punt_vox.client import PlayResult, RecordingSummary, RecordResult
 
 __all__ = ["RecCli", "build_rec_app"]
 
@@ -68,8 +68,8 @@ class RecordGateway(Protocol):
         """Return the store's recordings (name + bytes)."""
         ...
 
-    def play(self, ref: str) -> None:
-        """Play recording *ref* on the daemon host."""
+    def play(self, ref: str) -> PlayResult:
+        """Play recording *ref* on the daemon host; say whether a call dropped it."""
         ...
 
     def get_into(self, ref: str, sink: IO[bytes]) -> int:
@@ -102,9 +102,9 @@ class ClientRecordGateway:
         """Return the store's recordings via the ``rec_list`` op."""
         return self._client.rec_list()
 
-    def play(self, ref: str) -> None:
+    def play(self, ref: str) -> PlayResult:
         """Play recording *ref* on the daemon host via the ``play`` op."""
-        self._client.play(ref)
+        return self._client.play(ref)
 
     def get_into(self, ref: str, sink: IO[bytes]) -> int:
         """Stream recording *ref* via the chunked ``fetch`` op."""
@@ -262,10 +262,8 @@ class RecCli:
     ) -> None:
         """Play recording *ref* on the daemon host."""
         self._flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
-        self._guard.run(lambda: self._gateway_factory().play(ref))
-        self._formatter.emit(
-            {"played": ref}, f"played store recording {ref} on the daemon host"
-        )
+        result = self._guard.run(lambda: self._gateway_factory().play(ref))
+        self._formatter.emit(result.played_fields(ref), result.shown(ref))
 
     def get(
         self,

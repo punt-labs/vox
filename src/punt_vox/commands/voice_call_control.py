@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import ClassVar, Literal, Self, final
 
-from punt_vox.client_errors import VoxdProtocolError
+from punt_vox.client_errors import VoxdProtocolError, VoxdRejectionError
 from punt_vox.commands.voice_call_status import CallStatusView
 from punt_vox.commands.voice_call_teardown import TeardownBudget
 from punt_vox.daemon_control import DaemonControl
@@ -59,7 +59,7 @@ class CallControl:
         except VoxdProtocolError as exc:
             if str(exc) != f"unknown message type: call_{operation}":
                 raise
-            raise VoxdProtocolError(
+            raise VoxdRejectionError(
                 "voxd does not support this call operation; upgrade or restart voxd"
             ) from exc
 

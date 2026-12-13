@@ -143,7 +143,10 @@ def test_a_host_link_inside_its_directory_is_written_through_and_kept(
     enablement.enable()
 
     assert (repo / host).is_symlink()
-    assert enablement.import_line in real.read_text(encoding="utf-8").splitlines()
+    assert (
+        enablement.import_writer.import_line
+        in real.read_text(encoding="utf-8").splitlines()
+    )
     assert (repo / f".{host}.punt-import.lock").exists()
     assert not (real.parent / f".{real.name}.punt-import.lock").exists()
 

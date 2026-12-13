@@ -48,7 +48,10 @@ class CallLog:
         """Log the end, however the call ended: hang-up, failure or cancel."""
         outcome, elapsed = self._outcome(), time.monotonic() - self._started
         note = LogText.reason(outcome.error_note)
-        ending = f"{outcome}, duration {elapsed:.1f} s{note}, trace {self._trace}"
+        ending = (
+            f"{outcome}, duration {elapsed:.1f} s{note}{outcome.reason_note},"
+            f" trace {self._trace}"
+        )
         logger.info("Call ended: %s", ending)
 
     @staticmethod

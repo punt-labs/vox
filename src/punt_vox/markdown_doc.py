@@ -18,7 +18,7 @@ class MarkdownDoc:
     """A Markdown document that knows which of its physical lines are top-level.
 
     :class:`~punt_vox.markdown_fence.CodeBlockMap` classifies the lines once at
-    construction; :meth:`contains` and :meth:`without` are the two queries the
+    construction; :meth:`occurrences` and :meth:`without` are the two queries the
     import writer needs, and :meth:`with_inserted` places a tool-owned import
     in sorted order among sibling tool imports (TED-13) while refusing to write
     into a fence that never closes (TED-14).
@@ -42,16 +42,16 @@ class MarkdownDoc:
         self._blocks = CodeBlockMap(self._lines)
         return self
 
-    def contains(self, import_line: str) -> bool:
-        r"""Return whether a top-level line equals *import_line* net of terminator.
+    def occurrences(self, import_line: str) -> int:
+        r"""Return how many top-level lines equal *import_line* net of terminator.
 
         The comparison strips each physical line's trailing ``\r``, ``\n``, or
         ``\r\n`` before matching, so a CRLF or lone-CR host still matches the
         terminator-free canonical string (\S2.4). A copy inside a code block is
-        not top-level and never matches.
+        not top-level and never counts.
         """
-        return any(
-            top and self._matches(line, import_line) for line, top in self._pairs()
+        return sum(
+            1 for line, top in self._pairs() if top and self._matches(line, import_line)
         )
 
     def without(self, import_line: str) -> str:

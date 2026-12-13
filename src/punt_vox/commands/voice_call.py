@@ -48,8 +48,8 @@ class VoiceCall:
 
         Raises:
             typer.Exit: Exit 1 when voxd refuses or the call fails; see
-                ``CallFollower.until_end`` for a lost status or an interrupt,
-                and ``CallFollower.hang_up`` for Ctrl-C while the call starts.
+                ``CallPlacement`` for a lost status or an interrupt, and
+                ``CallFollower.hang_up`` for Ctrl-C while the call starts.
         """
         follower = CallFollower(self._control, self._poll_s)
         fields = {**options.wire(), **CallSession.from_environment().wire()}

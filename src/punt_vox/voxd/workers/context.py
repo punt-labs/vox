@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 
     from starlette.websockets import WebSocket
 
+    from punt_vox.voxd.call_line import CallLine
     from punt_vox.voxd.playback import PlaybackQueue
     from punt_vox.voxd.types import MessageHandler
 
@@ -41,6 +42,7 @@ class WorkerContext:
         | None = None,  # PY-TS-14: standalone handlers lack a lifespan.
         *,
         hold_music: Callable[[], AbstractContextManager[None]] = nullcontext,
+        call_line: CallLine,
     ) -> dict[str, MessageHandler]:
         """Wire ingestion, workers and calls with one store and one worker actor."""
         store = HookContextStore()
@@ -48,22 +50,34 @@ class WorkerContext:
         # The allowlist needs only the policy, so it stays live when the
         # worker actor fails to recover: an operator can still fix the policy.
         allowlist = AllowlistHandlers(policy).handlers()
+        cleanup = WorkerSubsystem.cleanup()
         try:
-            actor = WorkerSubsystem.recover(store, policy)
+            actor = WorkerSubsystem.recover(store, policy, cleanup)
         except Exception:
             logger.exception("Worker startup recovery failed")
-            return {**WorkerContext._degraded(store), **allowlist}
+            cleanup.recovery_failed()
+            return {
+                **WorkerContext._degraded(store),
+                **allowlist,
+                **cleanup.handlers(),
+            }
+        events = ProgressEvents()
+        calls = CallHandlers.compose(
+            CallServices(actor, policy, playback, store),
+            progress=events,
+            hold_music=hold_music,
+            line=call_line,
+        )
         if lifetime is not None:
             lifetime.callback(actor.shutdown)
-        events = ProgressEvents()
+            # Registered second, so it runs first: the call ends while the
+            # workers it controls still exist.
+            lifetime.callback(calls.end_for_shutdown)
         return {
             **WorkerHandlers(actor).handlers(store, events),
             **allowlist,
-            **CallHandlers.compose(
-                CallServices(actor, policy, playback, store),
-                progress=events,
-                hold_music=hold_music,
-            ).handlers(),
+            **cleanup.handlers(),
+            **calls.handlers(),
         }
 
     @staticmethod

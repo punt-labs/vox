@@ -144,6 +144,15 @@ class TestEnded:
         (line,) = _messages(records)
         assert line.startswith("Call ended: ended by agent, 2 tool calls, duration ")
 
+    def test_a_call_the_daemon_ended_names_the_reason_before_the_trace(
+        self, records: pytest.LogCaptureFixture
+    ) -> None:
+        outcome = CallOutcome("ended", None, 0, CallEnd.CALLER, "max-duration")
+        with CallLog(_TRACE, lambda: outcome):
+            pass
+        (line,) = _messages(records)
+        assert line.endswith(f", reason max-duration, trace {_TRACE}")
+
     def test_one_tool_call_is_singular(self, records: pytest.LogCaptureFixture) -> None:
         with CallLog(_TRACE, lambda: CallOutcome("ended", None, 1)):
             pass

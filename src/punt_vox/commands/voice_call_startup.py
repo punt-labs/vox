@@ -2,20 +2,16 @@
 
 from __future__ import annotations
 
-import asyncio
 from typing import TYPE_CHECKING, Self, final
 from uuid import uuid4
 
 import typer
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
-from punt_vox.commands.voice_call_brief_guard import BriefGuard
-from punt_vox.commands.voice_call_context import ContextNotice
+from punt_vox.commands.voice_call_placement import CallPlacement
 
 if TYPE_CHECKING:
     from punt_vox.commands.voice_call_control import CallControl
     from punt_vox.commands.voice_call_follow import CallFollower
-    from punt_vox.commands.voice_call_status import CallStatusView
 
 __all__ = ["CallStartup"]
 
@@ -48,37 +44,4 @@ class CallStartup:
         """
         call_id = uuid4().hex
         typer.echo(f"call: {call_id}")
-        try:
-            started = self._begin({**fields, "call_id": call_id})
-        except KeyboardInterrupt:
-            # voxd may already be dialing the call this request asked for.
-            self._follower.finish(self._follower.hang_up(call_id))
-            return
-        if started.failed:
-            typer.echo("Call unavailable", err=True)
-            self._follower.finish(started)
-            return
-        notices = "\n".join(filter(None, (ContextNotice.of(fields, started), notice)))
-        self._follow(call_id, started, BriefGuard(fields), notices)
-
-    def _follow(
-        self, call_id: str, started: CallStatusView, guard: BriefGuard, notice: str
-    ) -> None:
-        """Follow an accepted start to its end, failing a brief voxd ignored."""
-        if guard.is_unbriefed(started):
-            guard.announce()
-            self._follower.finish(self._follower.hang_up(call_id))
-            raise typer.Exit(1)
-        if notice:
-            typer.echo(notice)
-        ended = self._follower.until_end(started)
-        self._follower.finish(ended)
-        guard.require(ended)
-
-    def _begin(self, fields: dict[str, object]) -> CallStatusView:
-        """Send the start request and surface a refusal without polling."""
-        try:
-            return asyncio.run(self._control.request("start_scoped", **fields))
-        except (VoxdConnectionError, VoxdProtocolError) as exc:
-            typer.echo(f"Call unavailable: {exc}", err=True)
-            raise typer.Exit(1) from None
+        CallPlacement(self._control, self._follower, call_id).run(fields, notice)

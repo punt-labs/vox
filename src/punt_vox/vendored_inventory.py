@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import ClassVar, Self, final
 
 from punt_vox.folded_name import FoldedName
+from punt_vox.vendored_collision import VendoredInventoryError
 
 __all__ = ["VendoredInventory"]
 
@@ -103,11 +104,11 @@ class VendoredInventory:
 
     @classmethod
     def _refuse_entry(cls, name: str, source: str) -> None:
-        """Raise ``ValueError`` unless *name* is a file the inventory may own."""
+        """Raise :class:`VendoredInventoryError` unless *name* may be owned."""
         reason = next((why for broken, why in cls._faults(name) if broken), "")
         if reason:
             msg = f"{source!r} lists {reason}; refusing to use it"
-            raise ValueError(msg)
+            raise VendoredInventoryError(msg)
 
     @classmethod
     def _faults(cls, name: str) -> tuple[tuple[bool, str], ...]:
