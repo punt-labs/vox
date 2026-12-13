@@ -106,6 +106,21 @@ class _Harness:
         await _stop(self._loop, self._serve)
 
 
+class TestTrackStartIsLogged:
+    async def test_each_started_track_logs_one_info_line_naming_album_and_part(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level(logging.INFO, logger="punt_vox.voxd.programs.loop"):
+            harness = _Harness(_playback([Part("id001", 1)]))
+            await harness.player.wait_for(1)
+            await harness.stop()
+        started = [r for r in caplog.records if "track started" in r.getMessage()]
+        assert len(started) == 1
+        assert started[0].levelno == logging.INFO
+        assert "album" in started[0].getMessage()
+        assert "id001" in started[0].getMessage()
+
+
 class TestAutoAdvance:
     async def test_part_end_advances_to_different_part(
         self, rotating: SelectionPlayback
