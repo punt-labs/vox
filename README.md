@@ -15,7 +15,7 @@ vox adds text-to-speech (TTS) and background music to Claude Code and to your ow
 ## Quick Start
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/vox/5644c72c/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/punt-labs/vox/9ab668df/install.sh | sh
 ```
 
 Restart Claude Code, then turn vox on for the current repository:
@@ -37,13 +37,13 @@ This installs the `vox` command without the Claude Code plugin, for use with ano
 Pass the flag:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/vox/5644c72c/install.sh | sh -s -- --no-plugin
+curl -fsSL https://raw.githubusercontent.com/punt-labs/vox/9ab668df/install.sh | sh -s -- --no-plugin
 ```
 
 Or set the environment variable, for places where passing arguments is awkward (CI templates, proxies):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/vox/5644c72c/install.sh | VOX_NO_PLUGIN=1 sh
+curl -fsSL https://raw.githubusercontent.com/punt-labs/vox/9ab668df/install.sh | VOX_NO_PLUGIN=1 sh
 ```
 
 `VOX_NO_PLUGIN` skips the plugin only when set to exactly `1`; any other value is ignored. The installer also skips the plugin when `claude` or `git` is not installed.
@@ -71,7 +71,7 @@ vox doctor
 <summary>Verify before running</summary>
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/vox/5644c72c/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/punt-labs/vox/9ab668df/install.sh -o install.sh
 ```
 
 ```bash
