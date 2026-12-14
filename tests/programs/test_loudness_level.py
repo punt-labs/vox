@@ -44,8 +44,9 @@ def _hanging_ffmpeg(directory: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 async def _pid(pid_file: Path) -> int:
-    while not pid_file.exists() or not pid_file.read_text():
-        await asyncio.sleep(0.01)
+    async with asyncio.timeout(10):
+        while not pid_file.exists() or not pid_file.read_text():
+            await asyncio.sleep(0.01)
     return int(pid_file.read_text())
 
 

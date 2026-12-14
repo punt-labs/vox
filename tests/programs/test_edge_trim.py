@@ -211,6 +211,32 @@ class TestEdgeTrim:
 
         assert AudioSegment.from_mp3(str(track)).duration_seconds >= 2.9
 
+    def test_a_level_change_alone_keeps_the_edges_unfaded(self, tmp_path: Path) -> None:
+        track = tmp_path / "t.mp3"
+        Sine(440).to_audio_segment(duration=2000, volume=-12.0).export(
+            str(track), format="mp3", bitrate="128k"
+        )
+
+        EdgeTrim().apply(track, gain_db=-6.0)
+
+        out = AudioSegment.from_mp3(str(track))
+        body = out[500:1500].max
+        assert out[:3].max > body / 2
+        assert out[len(out) - 3 :].max > body / 2
+
+    def test_an_unremovable_rewrite_keeps_the_original_track(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        track = _track(tmp_path / "t.mp3", lead_ms=2000, tone_ms=1500, tail_ms=2000)
+        before = track.read_bytes()
+        (tmp_path / ".t.mp3.trim").mkdir()
+
+        with caplog.at_level(logging.WARNING):
+            EdgeTrim().apply(track)
+
+        assert track.read_bytes() == before
+        assert any("t.mp3" in r.getMessage() for r in caplog.records)
+
     def test_leaves_an_undecodable_track_for_playback_to_skip(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:

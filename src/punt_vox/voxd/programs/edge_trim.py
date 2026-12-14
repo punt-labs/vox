@@ -17,6 +17,7 @@ the file level below which a fade plays as silence.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import shutil
 from typing import TYPE_CHECKING, Final, Self, final
@@ -94,7 +95,6 @@ class EdgeTrim:
             shutil.copymode(path, trimmed)
             trimmed.replace(path)
         except CouldntEncodeError as exc:
-            trimmed.unlink(missing_ok=True)
             logger.warning(
                 "could not re-encode %s (gain %+.1f dB not applied): %s",
                 path.name,
@@ -102,13 +102,17 @@ class EdgeTrim:
                 exc,
             )
         except OSError as exc:
-            trimmed.unlink(missing_ok=True)
             logger.warning(
                 "could not replace %s with its rewrite (gain %+.1f dB not applied): %s",
                 path.name,
                 gain_db,
                 exc,
             )
+        finally:
+            # Gone after a successful replace; a leftover that cannot be
+            # removed must not cost the intact original.
+            with contextlib.suppress(OSError):
+                trimmed.unlink(missing_ok=True)
 
     def _kept(self, audio: AudioSegment, gain_db: float) -> AudioSegment | None:
         """Return ``audio`` with the gain and without its dead air, or None.
@@ -122,8 +126,18 @@ class EdgeTrim:
         tail = self._silent_ms(leveled.reverse(), floor)
         if lead + tail >= len(leveled) or (lead + tail < _MIN_CUT_MS and not gain_db):
             return None
-        kept = leveled[lead : len(leveled) - tail]
-        return kept.fade_in(_FADE_MS).fade_out(_FADE_MS)
+        return self._faded(leveled[lead : len(leveled) - tail], lead, tail)
+
+    @staticmethod
+    def _faded(kept: AudioSegment, lead: int, tail: int) -> AudioSegment:
+        """Fade only the ends that were cut, so a cut does not click.
+
+        An end with sound right up to the boundary keeps its attack or its
+        final transient untouched.
+        """
+        if lead:
+            kept = kept.fade_in(_FADE_MS)
+        return kept.fade_out(_FADE_MS) if tail else kept
 
     @staticmethod
     def _silent_ms(audio: AudioSegment, floor: float) -> int:
