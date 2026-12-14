@@ -757,6 +757,7 @@ domain = [
     "punt_vox.bare_name",
     "punt_vox.catalog_gateway",
     "punt_vox.client_errors",
+    "punt_vox.install_incomplete",
     "punt_vox.doctor_result",
     "punt_vox.folded_name",
     "punt_vox.frontmatter_block",

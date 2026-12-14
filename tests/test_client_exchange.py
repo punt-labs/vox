@@ -21,6 +21,7 @@ from punt_vox.client_errors import (
     VoxdRejectionError,
 )
 from punt_vox.client_exchange import VoxdExchange
+from punt_vox.install_incomplete import VoxdIncompleteInstallError
 
 _VOICES: dict[str, object] = {"type": "voices", "provider": "polly"}
 
@@ -77,6 +78,20 @@ def test_a_daemon_error_reply_is_a_rejection() -> None:
     exchange, _ = _exchange({"type": "error", "message": "unknown provider"})
     with pytest.raises(VoxdRejectionError, match="unknown provider"):
         asyncio.run(exchange.reply(timeout=1))
+
+
+def test_an_incomplete_install_error_reply_has_its_own_type() -> None:
+    frame = {"type": "error", "message": "install broken", "incomplete_install": True}
+    exchange, _ = _exchange(frame)
+    with pytest.raises(VoxdIncompleteInstallError, match="install broken"):
+        asyncio.run(exchange.reply(timeout=1))
+
+
+def test_an_ordinary_error_reply_is_not_an_incomplete_install() -> None:
+    exchange, _ = _exchange({"type": "error", "message": "unknown provider"})
+    with pytest.raises(VoxdRejectionError) as caught:
+        asyncio.run(exchange.reply(timeout=1))
+    assert not isinstance(caught.value, VoxdIncompleteInstallError)
 
 
 def test_a_reply_that_is_not_json_is_a_protocol_error() -> None:

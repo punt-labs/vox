@@ -12,6 +12,7 @@ from punt_vox.client_errors import (
     VoxdRejectionError,
     VoxError,
 )
+from punt_vox.install_incomplete import VoxdIncompleteInstallError
 
 
 @pytest.mark.parametrize(
@@ -46,3 +47,8 @@ def test_a_rejected_handshake_is_never_a_refusal() -> None:
 def test_a_rejection_frame_is_a_protocol_error_not_a_connection_error() -> None:
     assert issubclass(VoxdRejectionError, VoxdProtocolError)
     assert not issubclass(VoxdRejectionError, VoxdConnectionError)
+
+
+def test_an_incomplete_install_is_a_rejection() -> None:
+    """Callers that render a rejection's reason keep rendering this one."""
+    assert issubclass(VoxdIncompleteInstallError, VoxdRejectionError)

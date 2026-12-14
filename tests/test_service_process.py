@@ -94,8 +94,8 @@ def test_voxd_exec_args_ignores_stale_voxd_on_path(
     )
 
 
-# The hint names the install install.sh performs: the call extra included.
-_REINSTALL = "uv tool install --force 'punt-vox[call]'"
+# A missing voxd means the install is broken; install.sh is the one repair.
+_REINSTALL = "the vox install is incomplete"
 
 
 def test_voxd_exec_args_missing_binary_raises(

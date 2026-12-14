@@ -9,6 +9,8 @@ from __future__ import annotations
 import importlib.metadata
 from pathlib import Path
 
+from punt_vox.install_incomplete import IncompleteInstall
+
 _STATE_DIR_NAME = ".punt-labs"
 _SUBDIR_NAME = "vox"
 
@@ -117,5 +119,5 @@ def installed_version() -> str:
         # found for {args[0]}" -- args[0] is a package NAME, not free text,
         # so raising it with a sentence mangles the message. RuntimeError
         # has no such contract; the hint reaches vox doctor / voxd startup verbatim.
-        msg = "punt-vox not installed -- run: uv tool install 'punt-vox[call]'"
+        msg = str(IncompleteInstall("the punt-vox package metadata"))
         raise RuntimeError(msg) from exc

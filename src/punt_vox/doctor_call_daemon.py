@@ -17,6 +17,7 @@ from punt_vox.client_errors import (
 )
 from punt_vox.doctor_daemon_answer import DaemonAnswer
 from punt_vox.doctor_result import OK, WARN, CheckResult
+from punt_vox.install_incomplete import VoxdIncompleteInstallError
 from punt_vox.types_mic import MicProbeReport
 
 __all__ = ["MicCaptureCheck", "WorkerReposCheck"]
@@ -43,14 +44,25 @@ class MicCaptureCheck:
         return super().__new__(cls)
 
     def run(self) -> CheckResult:
-        """Report signal, silence, no audio, an unopenable device, or no daemon."""
+        """Report signal, silence, no audio, an unopenable device, or no daemon.
+
+        A daemon whose install lacks sounddevice or PortAudio fails the check:
+        the standard install provides both, so their absence is a broken
+        install, not a device condition to warn about.
+        """
         answer = DaemonAnswer("mic", "probe", timeout=15)
         try:
             report = MicProbeReport.from_wire(answer.fetch())
+        except VoxdIncompleteInstallError as exc:
+            return CheckResult.fail(f"Microphone (voxd): {exc}")
         except (VoxdConnectionError, VoxdProtocolError) as exc:
             return self._warn(answer.reason(exc))
         except ValueError as exc:
             return self._warn(str(exc))
+        return self._row(report)
+
+    def _row(self, report: MicProbeReport) -> CheckResult:
+        """Return the row for a capture: signal passes, no audio or silence warns."""
         heard = (
             f"{report.device}, {report.sample_rate_hz} Hz, peak {report.peak}"
             f" over {report.samples} samples"

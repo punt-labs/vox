@@ -25,6 +25,7 @@ from punt_vox.client_errors import (
     VoxdRejectionError,
 )
 from punt_vox.client_fetch import FetchVerifier
+from punt_vox.install_incomplete import VoxdIncompleteInstallError
 
 if TYPE_CHECKING:
     from typing import IO
@@ -154,6 +155,8 @@ class VoxdExchange:
         Raises:
             VoxdProtocolError: If the frame is not a JSON object.
             VoxdRejectionError: If the frame is a daemon ``error`` reply.
+            VoxdIncompleteInstallError: If that reply says the daemon's
+                install lacks a part.
         """
         try:
             parsed: object = json.loads(str(raw))
@@ -163,5 +166,18 @@ class VoxdExchange:
             raise VoxdProtocolError("expected a JSON object from voxd")
         resp = cast("dict[str, object]", parsed)  # JSON object keys are always strings.
         if resp.get("type") == "error":
-            raise VoxdRejectionError(str(resp.get("message", "unknown error")))
+            raise VoxdExchange._rejection(resp)
         return resp
+
+    @staticmethod
+    # A decoded wire frame: field schemas depend on the operation.
+    def _rejection(frame: dict[str, object]) -> VoxdRejectionError:
+        """Return the rejection a daemon ``error`` *frame* carries.
+
+        A frame marked ``"incomplete_install": true`` says the daemon's
+        install lacks a part, and gets its own type.
+        """
+        reason = str(frame.get("message", "unknown error"))
+        if frame.get("incomplete_install") is True:
+            return VoxdIncompleteInstallError(reason)
+        return VoxdRejectionError(reason)

@@ -8,8 +8,9 @@ import os
 import platform
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Final, Self, assert_never
+from typing import TYPE_CHECKING, Self, assert_never
 
+from punt_vox.install_incomplete import IncompleteInstall
 from punt_vox.paths import (
     ensure_user_dirs as _paths_ensure_user_dirs,
     keys_env_file as _paths_keys_env_file,
@@ -48,12 +49,6 @@ class ServiceInstaller:
 
     __slots__ = ("_keys_writer", "_process_mgr")
 
-    # The install install.sh performs, `call` extra included, so a reinstall
-    # does not drop the vox call dependencies.
-    _REINSTALL_HINT: Final = (
-        "Reinstall punt-vox: uv tool install --force 'punt-vox[call]'."
-    )
-
     _keys_writer: KeysEnvWriter
     _process_mgr: ProcessManager
 
@@ -81,23 +76,21 @@ class ServiceInstaller:
     # Helpers
     # ------------------------------------------------------------------
 
-    @classmethod
-    def _voxd_exec_args(cls) -> list[str]:
+    @staticmethod
+    def _voxd_exec_args() -> list[str]:
         """Return the command to invoke ``voxd``.
 
         Resolves ``voxd`` relative to ``sys.executable`` so the systemd unit
         always runs the binary from the same distribution that provided
-        ``vox``.
+        ``vox``. A missing or unrunnable voxd is a broken install.
         """
         voxd_path = Path(sys.executable).parent / "voxd"
         if not voxd_path.is_file():
-            msg = f"voxd binary not found at {voxd_path}. {cls._REINSTALL_HINT}"
-            raise SystemExit(msg)
+            missing = IncompleteInstall("the voxd binary")
+            raise SystemExit(f"voxd binary not found at {voxd_path}: {missing}")
         if not os.access(voxd_path, os.X_OK):
-            msg = (
-                f"voxd at {voxd_path} exists but is not executable. "
-                f"{cls._REINSTALL_HINT}"
-            )
+            missing = IncompleteInstall("an executable voxd binary")
+            msg = f"voxd at {voxd_path} exists but is not executable: {missing}"
             raise SystemExit(msg)
         return [str(voxd_path), "--port", str(DEFAULT_PORT)]
 

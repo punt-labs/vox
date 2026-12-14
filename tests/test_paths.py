@@ -146,7 +146,11 @@ def test_installed_version_raises_on_missing_metadata() -> None:
             side_effect=importlib.metadata.PackageNotFoundError("punt-vox"),
         ),
         pytest.raises(
-            RuntimeError, match=re.escape("uv tool install 'punt-vox[call]'")
+            RuntimeError,
+            match=re.escape(
+                "the vox install is incomplete: the punt-vox package metadata "
+                "is missing; re-run install.sh"
+            ),
         ),
     ):
         installed_version()

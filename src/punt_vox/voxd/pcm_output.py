@@ -12,6 +12,8 @@ import asyncio
 from collections.abc import Buffer, Callable
 from typing import Protocol, Self, final
 
+from punt_vox.install_incomplete import IncompleteInstall
+
 __all__ = [
     "DeviceCall",
     "OutputCallback",
@@ -87,17 +89,16 @@ def sounddevice_output_stream(
 ) -> OutputStream:
     """Open the default PortAudio output device.
 
-    Imports ``sounddevice`` here, not at module scope: it is the optional
-    ``call`` extra, and every ``voxd`` start imports this module.
+    Imports ``sounddevice`` here, not at module scope, so a ``voxd`` whose
+    install lacks it or the PortAudio library still starts; the stream that
+    needs them names the missing part.
     """
     try:
         from sounddevice import CallbackStop, RawOutputStream
-    except (ImportError, OSError) as exc:
-        msg = (
-            "streaming playback needs the `call` extra and PortAudio: "
-            "install punt-vox[call] and libportaudio2"
-        )
-        raise RuntimeError(msg) from exc
+    except ImportError as exc:
+        raise RuntimeError(str(IncompleteInstall.sounddevice())) from exc
+    except OSError as exc:  # sounddevice could not load the PortAudio library
+        raise RuntimeError(str(IncompleteInstall.portaudio())) from exc
 
     def completing(outdata: Buffer, frames: int, time: object, status: object) -> None:
         # CallbackStop is PortAudio's paComplete: play the buffers already

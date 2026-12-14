@@ -19,6 +19,7 @@ import sys
 from collections.abc import Buffer, Callable
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.install_incomplete import IncompleteInstall
 from punt_vox.types_mic import MicProbeReport
 from punt_vox.voxd.conversation_mode.portaudio import PortAudio
 from punt_vox.voxd.conversation_mode.probe_backend import ProbeBackend
@@ -26,7 +27,7 @@ from punt_vox.voxd.types import MessageHandler
 from punt_vox.voxd.wire_reply import WireReply
 
 if TYPE_CHECKING:
-    from sounddevice import CallbackFlags
+    from sounddevice import CallbackFlags, PortAudioError
     from starlette.websockets import WebSocket
 
 __all__ = ["MicProbeError", "MicProbeHandler", "SoundDeviceCapture"]
@@ -43,6 +44,14 @@ class MicProbeError(RuntimeError):
     """The default input device could not be opened or read."""
 
 
+class MicProbeIncompleteInstallError(MicProbeError):
+    """voxd's install lacks sounddevice or the PortAudio library.
+
+    The standard install provides both, so the handler marks the error frame
+    ``incomplete_install`` and the doctor reports a failure, not a warning.
+    """
+
+
 @final
 class SoundDeviceCapture:
     """The real capture: one second from the current default input device.
@@ -54,8 +63,8 @@ class SoundDeviceCapture:
     report names is the one captured from and a call's refresh cannot
     terminate PortAudio under the probe. Only the input is resolved: a host
     with no usable default output still probes its microphone. ``sounddevice``
-    is imported inside the call: it is the optional ``call`` extra, and every
-    voxd start imports this module.
+    is imported inside the call, so a voxd whose install lacks it or PortAudio
+    still starts and answers the probe with the missing part.
     """
 
     __slots__ = ("_backend",)
@@ -71,25 +80,13 @@ class SoundDeviceCapture:
         """Record *seconds* from the default input device and summarise it.
 
         Raises:
-            MicProbeError: If the extra is absent or PortAudio will not
-                initialize, the backend has no default input device or
-                cannot describe it, or the device refuses the stream or
-                will not release it.
+            MicProbeIncompleteInstallError: If sounddevice is absent or cannot
+                load the PortAudio library.
+            MicProbeError: If PortAudio will not initialize, the backend has
+                no default input device or cannot describe it, or the device
+                refuses the stream or will not release it.
         """
-        # The import is a boundary: sounddevice initializes PortAudio as it
-        # imports and raises its own PortAudioError (an Exception, not an
-        # OSError) when that fails, before the class can be named here.
-        try:
-            from sounddevice import PortAudioError, sleep
-        except ImportError as exc:
-            msg = (
-                "microphone capture needs the `call` extra and PortAudio: "
-                "install punt-vox[call] and libportaudio2"
-            )
-            raise MicProbeError(msg) from exc
-        except Exception as exc:
-            raise MicProbeError(f"PortAudio could not initialize: {exc}") from exc
-
+        portaudio_error, sleep = self._load_sounddevice()
         blocks: list[bytes] = []
         overflows = 0
 
@@ -117,11 +114,36 @@ class SoundDeviceCapture:
         finally:
             try:
                 stream.__exit__(None, None, None)
-            except (OSError, PortAudioError) as exc:
+            except (OSError, portaudio_error) as exc:
                 raise MicProbeError(
                     f"cannot release input device {device.name}: {exc}"
                 ) from exc
         return self._summarise(device.name, b"".join(blocks), overflows)
+
+    @staticmethod
+    def _load_sounddevice() -> tuple[type[PortAudioError], Callable[[int], None]]:
+        """Import sounddevice, returning its error class and its ``sleep``.
+
+        Raises:
+            MicProbeIncompleteInstallError: If sounddevice is absent or cannot
+                load the PortAudio library.
+            MicProbeError: If PortAudio loads but will not initialize.
+        """
+        # The import is a boundary. sounddevice raises OSError when it cannot
+        # load the PortAudio library; once loaded, it initializes PortAudio
+        # and raises its own PortAudioError (an Exception, not an OSError)
+        # when that fails, before the class can be named here.
+        try:
+            from sounddevice import PortAudioError, sleep
+        except ImportError as exc:
+            msg = str(IncompleteInstall.sounddevice())
+            raise MicProbeIncompleteInstallError(msg) from exc
+        except OSError as exc:
+            msg = str(IncompleteInstall.portaudio())
+            raise MicProbeIncompleteInstallError(msg) from exc
+        except Exception as exc:
+            raise MicProbeError(f"PortAudio could not initialize: {exc}") from exc
+        return PortAudioError, sleep
 
     @staticmethod
     def _summarise(device: str, raw: bytes, overflows: int) -> MicProbeReport:
@@ -156,6 +178,12 @@ class MicProbeHandler(MessageHandler):
         reply = WireReply(websocket, str(msg.get("id", "")))
         try:
             report = await asyncio.to_thread(self._capture, _PROBE_SECONDS)
+        except MicProbeIncompleteInstallError as exc:
+            logger.error("mic probe failed: %s", exc)
+            await reply.send(
+                {"type": "error", "message": str(exc), "incomplete_install": True}
+            )
+            return
         except MicProbeError as exc:
             logger.warning("mic probe failed: %s", exc)
             await reply.send({"type": "error", "message": str(exc)})

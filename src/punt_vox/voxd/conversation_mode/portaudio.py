@@ -4,12 +4,11 @@
 by construction, so there is no macOS/Linux dispatch here the way
 ``providers/say.py`` vs. ``providers/espeak.py`` need one for playback: both
 platforms reach the same :class:`~sounddevice.RawInputStream` class, and
-PortAudio itself resolves to CoreAudio or ALSA underneath. PortAudio's C
-library is a separate runtime dependency from the Python package (Homebrew's
-``portaudio`` on macOS, ``libportaudio2`` on most Linux distributions) --
-the same shape as ``pydub``'s ffmpeg dependency, which this project already
-accepts. Every method imports it on demand, so a host without it fails only
-when a call opens the microphone.
+PortAudio itself resolves to CoreAudio or ALSA underneath. On macOS the
+sounddevice wheel carries PortAudio's C library; on Linux it loads the
+system's, which ``install.sh`` installs. Every method imports sounddevice on
+demand, so a voxd whose install lacks it fails only when a call opens the
+microphone.
 """
 
 from __future__ import annotations
