@@ -65,6 +65,9 @@ _STUBS: dict[str, str] = {
         "esac\n"
         "exit 0\n"
     ),
+    "espeak-ng": (
+        '#!/bin/sh\nprintf "espeak-ng %s\\n" "$*" >> "$VOX_TEST_LOG"\nexit 0\n'
+    ),
     "ssh": (
         "#!/bin/sh\n"
         'printf "ssh %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
@@ -188,6 +191,32 @@ class InstallSandbox:
         path.write_text(_STUBS["mpv"], encoding="utf-8")
         path.chmod(0o755)
 
+    def remove(self, name: str) -> None:
+        """Take the stub command ``name`` out of the sandbox."""
+        (self._bin / name).unlink()
+
+    def package_manager_providing(self, *tools: str, name: str = "apt-get") -> None:
+        """Stub *name* so installing a package named after a tool provides it.
+
+        The stub can only use builtins and symlinked tools, so a provided tool
+        is a pre-written stub that it copies into the sandbox ``bin``. An
+        install naming PortAudio makes PortAudio visible, as before.
+        """
+        pending = self._bin.parent / "pending"
+        pending.mkdir(exist_ok=True)
+        cp = shutil.which("cp")
+        assert cp is not None
+        if not (self._bin / "cp").exists():
+            (self._bin / "cp").symlink_to(cp)
+        body = f'printf "{name} %s\\n" "$*" >> "$VOX_TEST_LOG"\ncase "$*" in\n'
+        for tool in tools:
+            (pending / tool).write_text(_STUBS[tool], encoding="utf-8")
+            (pending / tool).chmod(0o755)
+            copy = f"cp '{pending}/{tool}' '{self._bin}/{tool}'"
+            body += f'  *install*" {tool}"*) {copy} ;;\n'
+        body += f"  *portaudio*) : > '{self._portaudio}' ;;\nesac\nexit 0\n"
+        self.stub(name, body)
+
     def run(
         self,
         *args: str,
@@ -262,20 +291,32 @@ class TestPluginInstallDefault:
         assert result.ran("uv tool install")
 
 
-def test_missing_git_only_skips_plugin(sandbox: InstallSandbox, tmp_path: Path) -> None:
-    commands = tmp_path / "bin"
-    (commands / "git").unlink()
-    for name in ("sh", "uname", "awk", "grep", "find", "mkdir"):
-        executable = shutil.which(name)
-        assert executable is not None
-        (commands / name).symlink_to(executable)
+def test_missing_git_is_installed_for_the_plugin(sandbox: InstallSandbox) -> None:
+    # The plugin needs git; with Claude Code present the installer installs
+    # git like any other system package rather than skipping the plugin.
+    sandbox.strip_to_base(uid="0")
+    sandbox.restore_mpv()
+    sandbox.remove("git")
+    sandbox.package_manager_providing("git")
     result = sandbox.run(system_path=False)
-    assert result.returncode == 0, result.stderr
-    assert "'git' not found" in result.stdout
-    assert result.ran("uv tool install")
-    assert result.ran("vox daemon install")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.ran("apt-get install -y git")
+    assert "git installed" in result.stdout
+    assert result.ran("claude plugin install vox@punt-labs")
+
+
+def test_missing_git_without_claude_is_not_installed(
+    sandbox: InstallSandbox,
+) -> None:
+    sandbox.strip_to_base(uid="0")
+    sandbox.restore_mpv()
+    sandbox.remove("git")
+    sandbox.remove("claude")
+    sandbox.package_manager_providing("git")
+    result = sandbox.run(system_path=False)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not result.ran("install -y git")
     assert not result.ran("claude plugin")
-    assert not result.ran("ssh ")
 
 
 def test_missing_claude_installs_the_cli_only(
@@ -304,14 +345,32 @@ class TestNoVariants:
         assert f"unknown option: {flag}" in result.stderr
         assert not result.ran("uv tool install")
 
-    @pytest.mark.parametrize("name", ["VOX_NO_PLUGIN", "VOX_NO_SYSTEM_DEPS"])
-    def test_an_old_opt_out_variable_changes_nothing(
-        self, sandbox: InstallSandbox, name: str
+    def test_the_old_plugin_opt_out_variable_changes_nothing(
+        self, sandbox: InstallSandbox
     ) -> None:
-        result = sandbox.run(extra_env={name: "1"})
+        result = sandbox.run(extra_env={"VOX_NO_PLUGIN": "1"})
         assert result.returncode == 0, result.stdout + result.stderr
         assert result.ran("claude plugin install vox@punt-labs")
-        assert name not in result.stdout
+        assert "VOX_NO_PLUGIN" not in result.stdout
+
+    def test_the_old_system_deps_opt_out_variable_changes_nothing(
+        self, sandbox: InstallSandbox
+    ) -> None:
+        # Every system package is missing, so the variable would have to
+        # suppress real installs for the old behavior to show.
+        sandbox.strip_to_base(uid="0")
+        sandbox.remove("espeak-ng")
+        sandbox.package_manager_providing("mpv", "espeak-ng")
+        result = sandbox.run(
+            system_path=False,
+            portaudio=False,
+            extra_env={"VOX_NO_SYSTEM_DEPS": "1"},
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.ran("apt-get install -y espeak-ng")
+        assert result.ran("apt-get install -y mpv")
+        assert result.ran("apt-get install -y libportaudio2")
+        assert "VOX_NO_SYSTEM_DEPS" not in result.stdout
 
     @pytest.mark.parametrize(
         "name", ["VOX_NO_PLUGIN", "VOX_NO_SYSTEM_DEPS", "--no-plugin"]
@@ -368,15 +427,39 @@ class TestMpvVersionGate:
         assert result.returncode == 0, result.stderr
         assert result.ran("uv tool install")
 
-    def test_too_old_mpv_fails_loudly_before_install(
+    def test_too_old_mpv_is_upgraded_and_fails_when_still_too_old(
         self, sandbox: InstallSandbox
     ) -> None:
-        result = sandbox.run(mpv_version="0.34.0")
+        sandbox.strip_to_base(uid="0")
+        sandbox.restore_mpv()
+        sandbox.package_manager_providing("mpv")
+        result = sandbox.run(system_path=False, mpv_version="0.34.0")
         assert result.returncode == 1
+        assert result.ran("apt-get install -y mpv")
         assert "too old" in result.stdout
         assert "0.35.0" in result.stdout
+        assert "newest mpv this system's package manager offers" in result.stdout
         # Hard-tier failure: it stops before the package install (Step 4).
         assert not result.ran("uv tool install")
+
+    def test_too_old_mpv_is_upgraded(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        sandbox.strip_to_base(uid="0")
+        sandbox.restore_mpv()
+        sandbox.package_manager_providing("mpv")
+        # The upgraded mpv reports a new enough version whatever the env says.
+        newer = tmp_path / "pending" / "mpv"
+        newer.write_text(
+            '#!/bin/sh\nprintf "mpv %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
+            'echo "mpv 0.38.0 Copyright (c) test build"\n',
+            encoding="utf-8",
+        )
+        result = sandbox.run(system_path=False, mpv_version="0.34.0")
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "Upgrading mpv 0.34.0" in result.stdout
+        assert "mpv 0.38.0 (>= 0.35.0)" in result.stdout
+        assert result.ran("uv tool install")
 
     def test_unreadable_mpv_version_fails_before_install(
         self, sandbox: InstallSandbox
@@ -697,7 +780,7 @@ class TestSystemDeps:
         sandbox.restore_mpv()
         sandbox.stub("vox", self._failing_daemon_vox())
         result = sandbox.run(system_path=False)
-        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.returncode == 1, result.stdout + result.stderr
         daemon_part = result.stdout[result.stdout.index("Installing vox daemon") :]
         # The command's own error and its real registration state are shown;
         # the package-install policy is not blamed for a command that ran.
@@ -730,7 +813,7 @@ class TestSystemDeps:
         )
         sandbox.stub("vox", vox)
         result = sandbox.run(system_path=False)
-        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.returncode == 1, result.stdout + result.stderr
         assert "launchctl bootout refused" in result.stdout
         assert "NOT ready" in result.stdout
         assert "is ready!" not in result.stdout
@@ -774,7 +857,7 @@ class TestSystemDeps:
         )
         sandbox.stub("vox", vox)
         result = sandbox.run(system_path=False)
-        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.returncode == 1, result.stdout + result.stderr
         assert "Daemon state: voxd registered but not serving" in result.stdout
         assert "Daemon state: warning: could not open private log" not in result.stdout
 
@@ -800,12 +883,15 @@ class TestSystemDeps:
         banner = result.stdout[result.stdout.index("NOT ready") :]
         assert f"{tmp_path}/bin/vox daemon install" in banner
 
-    def test_a_too_old_mpv_fails_the_version_gate(
+    def test_a_too_old_mpv_without_sudo_fails_naming_mpv(
         self, sandbox: InstallSandbox
     ) -> None:
-        result = sandbox.run(mpv_version="0.30.0")
+        sandbox.strip_to_base()
+        sandbox.restore_mpv()
+        result = sandbox.run(system_path=False, mpv_version="0.30.0")
         assert result.returncode == 1
-        assert "too old" in result.stdout
+        assert "Could not install mpv" in result.stdout
+        assert "sudo not found" in result.stdout
 
 
 class TestArgumentErrors:
@@ -825,3 +911,102 @@ class TestArgumentErrors:
         assert "Usage: install.sh\n" in result.stdout
         assert "It takes no options." in result.stdout
         assert not result.ran("uv tool install")
+
+
+class TestEverythingInstalledOrNamed:
+    """Every system package is installed, or the run fails saying why.
+
+    The installer never tells the user to install something themselves, and
+    it never reports ready when ``vox doctor`` failed.
+    """
+
+    def test_a_failed_doctor_is_not_ready(self, sandbox: InstallSandbox) -> None:
+        sandbox.stub(
+            "vox",
+            'printf "vox %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
+            'case "$*" in doctor) exit 1 ;; esac\nexit 0\n',
+        )
+        result = sandbox.run()
+        assert result.returncode == 1
+        assert "NOT ready" in result.stdout
+        assert "vox doctor" in result.stdout
+        assert "is ready!" not in result.stdout
+
+    def test_apt_lists_refresh_once_before_the_first_install(
+        self, sandbox: InstallSandbox
+    ) -> None:
+        # A fresh container has no package lists; mpv is the first install.
+        sandbox.strip_to_base(uid="0")
+        sandbox.package_manager_providing("mpv")
+        result = sandbox.run(system_path=False, portaudio=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.log.index("apt-get update") < result.log.index(
+            "apt-get install -y mpv"
+        )
+        assert result.log.count("apt-get update") == 1
+        assert result.ran("apt-get install -y libportaudio2")
+
+    def test_missing_espeak_ng_is_installed(self, sandbox: InstallSandbox) -> None:
+        sandbox.strip_to_base(uid="0")
+        sandbox.restore_mpv()
+        sandbox.remove("espeak-ng")
+        sandbox.package_manager_providing("espeak-ng")
+        result = sandbox.run(system_path=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.ran("apt-get install -y espeak-ng")
+        assert "espeak-ng installed" in result.stdout
+
+    def test_failed_espeak_ng_install_stops_the_run(
+        self, sandbox: InstallSandbox
+    ) -> None:
+        sandbox.strip_to_base(uid="0")
+        sandbox.restore_mpv()
+        sandbox.remove("espeak-ng")
+        sandbox.package_manager_providing()
+        result = sandbox.run(system_path=False)
+        assert result.returncode == 1
+        assert "Could not install espeak-ng" in result.stdout
+        assert not result.ran("uv tool install")
+
+    def test_macos_without_homebrew_names_it(self, sandbox: InstallSandbox) -> None:
+        sandbox.strip_to_base(os_name="Darwin")
+        result = sandbox.run(system_path=False)
+        assert result.returncode == 1
+        assert "Could not install mpv" in result.stdout
+        assert "Homebrew (brew) not found" in result.stdout
+        assert not result.ran("uv tool install")
+
+    def test_portaudio_detection_loads_the_library(
+        self, sandbox: InstallSandbox
+    ) -> None:
+        # A library the loader finds but cannot load fails sounddevice too.
+        sandbox.strip_to_base(uid="0")
+        sandbox.restore_mpv()
+        result = sandbox.run(system_path=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        (detect,) = [line for line in result.log.splitlines() if "find_library" in line]
+        assert "ctypes.CDLL(" in detect
+
+    def test_failed_pycache_cleanup_stops_the_run(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        sandbox.strip_to_base()
+        sandbox.restore_mpv()
+        sandbox.stub("sudo", 'printf "sudo %s\\n" "$*" >> "$VOX_TEST_LOG"\nexit 1\n')
+        (tmp_path / "xdg" / "uv" / "tools" / "punt-vox").mkdir(parents=True)
+        result = sandbox.run(system_path=False)
+        assert result.returncode == 1
+        assert "Could not remove the root-owned __pycache__" in result.stdout
+        assert not result.ran("uv tool install")
+
+    @pytest.mark.parametrize(
+        "phrase",
+        [
+            "manually",
+            "sudo apt-get install",
+            "install for offline",
+            "install it yourself",
+        ],
+    )
+    def test_installer_never_tells_the_user_to_install(self, phrase: str) -> None:
+        assert phrase not in _INSTALL_SH.read_text(encoding="utf-8").lower()

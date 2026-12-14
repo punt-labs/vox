@@ -30,9 +30,10 @@ BINARY="vox"
 # options.
 usage() {
   printf 'Usage: install.sh\n'
-  printf 'Installs vox: the CLI, the system packages it needs (mpv; PortAudio on\n'
-  printf 'Linux), the vox daemon, and the Claude Code plugin when the claude CLI\n'
-  printf 'is installed. It takes no options.\n'
+  printf 'Installs vox: the CLI, the system packages it needs (mpv; PortAudio and\n'
+  printf 'espeak-ng on Linux), the vox daemon, and the Claude Code plugin (with\n'
+  printf 'git, which it needs) when the claude CLI is installed.\n'
+  printf 'It takes no options.\n'
 }
 
 for arg in "$@"; do
@@ -42,28 +43,21 @@ for arg in "$@"; do
   esac
 done
 
-# Set when the plugin cannot be installed because a tool it needs (claude,
-# git) is absent; that is the host's state, not a choice.
+# Set when Claude Code is not installed: the plugin has nothing to install
+# into. That is the host's state, not a choice.
 SKIP_PLUGIN=0
 
 # --- Step 1: Prerequisites ---
 
 info "Checking prerequisites..."
 
-# Capability auto-skip: `claude` and `git` are needed only for the plugin.
-# Without either the CLI still installs for other harnesses.
+# Without Claude Code the CLI still installs for other harnesses. git, which
+# the plugin install needs, is installed with the system packages below.
 if command -v claude >/dev/null 2>&1; then
   ok "claude CLI found"
 else
   SKIP_PLUGIN=1
   warn "'claude' CLI not found -- installing the vox CLI only (no Claude Code plugin)"
-fi
-
-if command -v git >/dev/null 2>&1; then
-  ok "git found"
-else
-  SKIP_PLUGIN=1
-  warn "'git' not found -- installing the vox CLI only (no Claude Code plugin)"
 fi
 
 # --- Step 2: uv ---
@@ -111,6 +105,68 @@ if [ "$HAVE_PYTHON" = "0" ]; then
   PYTHON_FLAG="--python 3.13"
 fi
 
+# --- System packages ---
+#
+# Every system package vox needs is installed by this script; a package that
+# cannot be installed stops the run, naming the package and the reason.
+
+# Fail, naming what could not be installed and its packages ($1, $2), when
+# this host cannot install system packages: a non-root Linux user without
+# sudo. Root without sudo (a container) installs directly via _as_root, and
+# macOS installs through Homebrew, which needs no privilege.
+_require_privilege() {
+  if [ "$(uname -s)" != "Darwin" ] && [ "$(id -u)" != "0" ] \
+    && ! command -v sudo >/dev/null 2>&1; then
+    fail "Could not install $1 ($2): sudo not found, and this user is not root."
+  fi
+}
+
+# Run a privileged command: directly as root, through sudo otherwise.
+_as_root() {
+  if [ "$(id -u)" = "0" ]; then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+_APT_REFRESHED=0
+
+# Install one system package: $1 for apt-get, $2 for dnf, $3 for pacman, $4
+# for Homebrew. Runs inside an `if` condition, so `set -e` is suspended: a
+# failure returns non-zero with the reason in _why instead of aborting.
+# apt-get refreshes its package lists once, before its first install: a fresh
+# container ships with none, and an install cannot resolve a package without
+# them.
+_install_system_package() {
+  _why=""
+  case "$(uname -s)" in
+    Darwin)
+      if ! command -v brew >/dev/null 2>&1; then
+        _why="Homebrew (brew) not found"
+        return 1
+      fi
+      brew install "$4" || { _why="'brew install $4' failed"; return 1; }
+      ;;
+    *)
+      if command -v apt-get >/dev/null 2>&1; then
+        if [ "$_APT_REFRESHED" = "0" ]; then
+          _APT_REFRESHED=1
+          _as_root apt-get update || warn "apt-get update failed; installing with the existing package lists"
+        fi
+        _as_root apt-get install -y "$1" || { _why="'apt-get install -y $1' failed"; return 1; }
+      elif command -v dnf >/dev/null 2>&1; then
+        _as_root dnf install -y "$2" || { _why="'dnf install -y $2' failed"; return 1; }
+      elif command -v pacman >/dev/null 2>&1; then
+        _as_root pacman -S --noconfirm "$3" || { _why="'pacman -S --noconfirm $3' failed"; return 1; }
+      else
+        _why="no supported package manager (apt-get, dnf, pacman) found"
+        return 1
+      fi
+      ;;
+  esac
+}
+
 # --- Step 3b: System TTS (Linux only) ---
 if [ "$(uname -s)" = "Linux" ]; then
   info "Checking system TTS..."
@@ -119,8 +175,14 @@ if [ "$(uname -s)" = "Linux" ]; then
   elif command -v espeak >/dev/null 2>&1; then
     ok "espeak found (offline fallback)"
   else
-    warn "espeak-ng not found — install for offline TTS: sudo apt-get install espeak-ng"
-    warn "Without it, you'll need a cloud TTS provider (e.g. API key for ElevenLabs/OpenAI or AWS credentials for Polly)"
+    _require_privilege espeak-ng "apt, dnf or pacman: espeak-ng"
+    info "Installing espeak-ng (offline speech)..."
+    if ! _install_system_package espeak-ng espeak-ng espeak-ng espeak-ng; then
+      fail "Could not install espeak-ng (apt, dnf or pacman: espeak-ng): $_why."
+    elif ! command -v espeak-ng >/dev/null 2>&1; then
+      fail "Could not install espeak-ng: the package manager succeeded, but espeak-ng is still not on PATH."
+    fi
+    ok "espeak-ng installed (offline fallback)"
   fi
 fi
 
@@ -147,48 +209,6 @@ fi
 # punt-vox package is installed (Step 4), so it cannot import that tuple; the
 # value is mirrored here by hand -- bump both together.
 MPV_MIN_VERSION="0.35.0"
-
-# Fail, naming what could not be installed and its packages ($1, $2), when
-# this host cannot install system packages: a non-root Linux user without
-# sudo. Root without sudo (a container) installs directly via _as_root, and
-# macOS installs through Homebrew, which needs no privilege.
-_require_privilege() {
-  if [ "$(uname -s)" != "Darwin" ] && [ "$(id -u)" != "0" ] \
-    && ! command -v sudo >/dev/null 2>&1; then
-    fail "Could not install $1 ($2): sudo not found, and this user is not root."
-  fi
-}
-
-# Run a privileged command: directly as root, through sudo otherwise.
-_as_root() {
-  if [ "$(id -u)" = "0" ]; then
-    "$@"
-  else
-    sudo "$@"
-  fi
-}
-
-# Runs inside an `if` condition, so `set -e` is suspended: a failed package
-# manager returns non-zero to the caller instead of aborting the script.
-_install_mpv() {
-  case "$(uname -s)" in
-    Darwin)
-      command -v brew >/dev/null 2>&1 || return 1
-      brew install mpv
-      ;;
-    *)
-      if command -v apt-get >/dev/null 2>&1; then
-        _as_root apt-get install -y mpv
-      elif command -v dnf >/dev/null 2>&1; then
-        _as_root dnf install -y mpv
-      elif command -v pacman >/dev/null 2>&1; then
-        _as_root pacman -S --noconfirm mpv
-      else
-        return 1
-      fi
-      ;;
-  esac
-}
 
 # Echo the "<major>.<minor>.<patch>" token from `mpv --version` (patch
 # defaulting to 0), or nothing when no version token is present. Mirrors
@@ -217,39 +237,46 @@ _mpv_version_key() {
   printf '%d\n' "$(( _vk_major * 1000000 + _vk_minor * 1000 + _vk_patch ))"
 }
 
-# Per-platform upgrade hint for a too-old mpv, naming the same channels
-# doctor.py `_MPV_HINTS` uses, phrased as an upgrade.
-_mpv_upgrade_hint() {
-  case "$(uname -s)" in
-    Darwin) printf 'brew upgrade mpv' ;;
-    Linux)  printf 'upgrade via your package manager (apt/dnf/pacman); an older LTS may need a backports/PPA build' ;;
-    *)      printf 'see https://mpv.io/installation/' ;;
-  esac
+# Succeed when the installed mpv is older than MPV_MIN_VERSION.
+_mpv_too_old() {
+  [ "$(_mpv_version_key "$_mpv_detected")" -lt "$(_mpv_version_key "$MPV_MIN_VERSION")" ]
 }
 
+_MPV_PACKAGES="macOS: brew mpv; apt, dnf or pacman: mpv"
 info "Checking mpv (program audio player)..."
 if command -v mpv >/dev/null 2>&1; then
   ok "mpv found"
 else
-  _require_privilege mpv "macOS: brew mpv; apt, dnf or pacman: mpv"
+  _require_privilege mpv "$_MPV_PACKAGES"
   info "Installing mpv..."
-  if _install_mpv && command -v mpv >/dev/null 2>&1; then
-    ok "mpv installed"
-  else
-    fail "Could not install mpv. Install it manually (macOS: brew install mpv; Linux: apt/dnf/pacman install mpv), then re-run. mpv is required for program audio."
+  if ! _install_system_package mpv mpv mpv mpv; then
+    fail "Could not install mpv ($_MPV_PACKAGES): $_why. mpv is required for program audio."
+  elif ! command -v mpv >/dev/null 2>&1; then
+    fail "Could not install mpv ($_MPV_PACKAGES): the package manager succeeded, but mpv is still not on PATH. mpv is required for program audio."
   fi
+  ok "mpv installed"
 fi
 
 # Version gate -- runs for both an already-present and a just-installed mpv, so
-# neither path can pass the installer while failing `vox doctor`.
+# neither path can pass the installer while failing `vox doctor`. A too-old mpv
+# is upgraded through the package manager (each one's install command takes
+# the newest version it offers); the run fails only when that is still too old.
 _mpv_detected="$(_mpv_detected_version)"
 if [ -z "$_mpv_detected" ]; then
-  fail "mpv is present but 'mpv --version' is unreadable. Verify it reports a version >= $MPV_MIN_VERSION, then re-run. mpv is required for program audio."
-elif [ "$(_mpv_version_key "$_mpv_detected")" -lt "$(_mpv_version_key "$MPV_MIN_VERSION")" ]; then
-  fail "mpv $_mpv_detected is too old — program audio needs >= $MPV_MIN_VERSION. Upgrade it ($(_mpv_upgrade_hint)), then re-run. mpv is required for program audio."
-else
-  ok "mpv $_mpv_detected (>= $MPV_MIN_VERSION)"
+  fail "mpv is present but its version is unreadable ('mpv --version' names none), so the installer cannot confirm it is >= $MPV_MIN_VERSION. mpv is required for program audio."
 fi
+if _mpv_too_old; then
+  _require_privilege mpv "$_MPV_PACKAGES"
+  info "Upgrading mpv $_mpv_detected (program audio needs >= $MPV_MIN_VERSION)..."
+  if ! _install_system_package mpv mpv mpv mpv; then
+    fail "mpv $_mpv_detected is too old (program audio needs >= $MPV_MIN_VERSION), and the upgrade failed ($_MPV_PACKAGES): $_why. mpv is required for program audio."
+  fi
+  _mpv_detected="$(_mpv_detected_version)"
+  if [ -z "$_mpv_detected" ] || _mpv_too_old; then
+    fail "mpv ${_mpv_detected:-(unreadable version)} is too old (program audio needs >= $MPV_MIN_VERSION), and it is the newest mpv this system's package manager offers. mpv is required for program audio."
+  fi
+fi
+ok "mpv $_mpv_detected (>= $MPV_MIN_VERSION)"
 
 # --- Step 3d: PortAudio (Linux only) ---
 #
@@ -263,8 +290,10 @@ fi
 # `vox doctor` reports microphone capture as unavailable. Installed at the same
 # tier as mpv: the install fails when it cannot be made present.
 
-# Succeed when PortAudio can be found the way sounddevice finds it: python3
-# asks ctypes.util.find_library, the exact call sounddevice makes. Without
+# Succeed when PortAudio can be found and loaded the way sounddevice does it:
+# python3 asks ctypes.util.find_library, the exact call sounddevice makes, and
+# loads the result, so a library the loader lists but cannot load (a broken or
+# wrong-architecture file) counts as missing. Without
 # python3 (uv installs its own Python in Step 3), fall back to the dynamic
 # loader's cache; ldconfig lives in /sbin on distros that keep it off a normal
 # user's PATH. python3 runs isolated (-I): the installer runs in whatever
@@ -272,7 +301,7 @@ fi
 # and run.
 _portaudio_present() {
   if command -v python3 >/dev/null 2>&1; then
-    python3 -I -c "import ctypes.util,sys; sys.exit(ctypes.util.find_library('portaudio') is None)"
+    python3 -I -c "import ctypes, ctypes.util, sys; p = ctypes.util.find_library('portaudio'); sys.exit(p is None or not ctypes.CDLL(p))"
     return
   fi
   for _ldc in ldconfig /sbin/ldconfig /usr/sbin/ldconfig; do
@@ -284,24 +313,6 @@ _portaudio_present() {
   return 1
 }
 
-# Runs inside an `if` condition, so `set -e` is suspended: a failed package
-# manager returns non-zero to the caller instead of aborting the script.
-# apt-get refreshes its package lists first: a fresh container ships with
-# none, and the install cannot resolve the package without them.
-_install_portaudio() {
-  if command -v apt-get >/dev/null 2>&1; then
-    _as_root apt-get update || warn "apt-get update failed; trying the install with the existing package lists"
-    _as_root apt-get install -y libportaudio2
-  elif command -v dnf >/dev/null 2>&1; then
-    _as_root dnf install -y portaudio
-  elif command -v pacman >/dev/null 2>&1; then
-    _as_root pacman -S --noconfirm portaudio
-  else
-    warn "no supported package manager (apt-get, dnf, pacman) found"
-    return 1
-  fi
-}
-
 _PORTAUDIO_PACKAGES="apt: libportaudio2; dnf or pacman: portaudio"
 if [ "$(uname -s)" = "Linux" ]; then
   info "Checking PortAudio (microphone and streaming audio for vox call)..."
@@ -310,11 +321,31 @@ if [ "$(uname -s)" = "Linux" ]; then
   else
     _require_privilege PortAudio "$_PORTAUDIO_PACKAGES"
     info "Installing PortAudio..."
-    if _install_portaudio && _portaudio_present; then
-      ok "PortAudio installed"
-    else
-      fail "Could not install PortAudio. Install it manually ($_PORTAUDIO_PACKAGES), then re-run. vox call needs it."
+    if ! _install_system_package libportaudio2 portaudio portaudio ""; then
+      fail "Could not install PortAudio ($_PORTAUDIO_PACKAGES): $_why. vox call needs it."
+    elif ! _portaudio_present; then
+      fail "Could not install PortAudio ($_PORTAUDIO_PACKAGES): the package manager succeeded, but PortAudio still cannot be loaded. vox call needs it."
     fi
+    ok "PortAudio installed"
+  fi
+fi
+
+# --- Step 3e: git (for the Claude Code plugin) ---
+#
+# `claude plugin install` clones the marketplace with git.
+if [ "$SKIP_PLUGIN" = "0" ]; then
+  info "Checking git (for the Claude Code plugin)..."
+  if command -v git >/dev/null 2>&1; then
+    ok "git found"
+  else
+    _require_privilege git "macOS: brew git; apt, dnf or pacman: git"
+    info "Installing git..."
+    if ! _install_system_package git git git git; then
+      fail "Could not install git (macOS: brew git; apt, dnf or pacman: git): $_why. The Claude Code plugin install needs it."
+    elif ! command -v git >/dev/null 2>&1; then
+      fail "Could not install git: the package manager succeeded, but git is still not on PATH."
+    fi
+    ok "git installed"
   fi
 fi
 
@@ -332,7 +363,8 @@ if [ -d "$_uv_tools" ] && [ -n "$(find "$_uv_tools" -name __pycache__ -user root
   if [ "$(id -u)" != "0" ] && ! command -v sudo >/dev/null 2>&1; then
     fail "Could not remove the root-owned __pycache__ under $_uv_tools: sudo not found, and this user is not root."
   fi
-  _as_root find "$_uv_tools" -name __pycache__ -user root -exec rm -rf {} + 2>/dev/null || true
+  _as_root find "$_uv_tools" -name __pycache__ -user root -exec rm -rf {} + \
+    || fail "Could not remove the root-owned __pycache__ under $_uv_tools; uv cannot reinstall over it."
 fi
 
 # The `call` extra (sounddevice) is part of every standard install: without it
@@ -388,7 +420,7 @@ fi
 
 # --- Steps 6-8: Claude Code plugin ---
 #
-# Skipped as a unit when SKIP_PLUGIN=1 (claude or git is not installed, Step
+# Skipped as a unit when SKIP_PLUGIN=1 (Claude Code is not installed, Step
 # 1). The scope is exactly the marketplace-register + plugin-install steps.
 
 if [ "$SKIP_PLUGIN" = "0" ]; then
@@ -447,7 +479,8 @@ fi
 
 info "Verifying installation..."
 printf '\n'
-"$BINARY" doctor || true
+_doctor_failed=0
+"$BINARY" doctor || _doctor_failed=1
 printf '\n'
 
 # --- Done ---
@@ -468,6 +501,12 @@ if [ "$_daemon_failed" -eq 1 ]; then
     printf 'Fix the error above, then run:\n'
     printf '  %s daemon install\n\n' "$_vox_path"
   fi
+  exit 1
+elif [ "$_doctor_failed" -eq 1 ]; then
+  printf '%b%b%s is installed but NOT ready: '"'"'vox doctor'"'"' reported a failure.%b\n\n' "$YELLOW" "$BOLD" "$BINARY" "$NC"
+  printf 'The failed check is marked above. Run this installer again; if the same\n'
+  printf 'check fails, its line names what is wrong.\n\n'
+  exit 1
 elif [ "$SKIP_PLUGIN" = "0" ]; then
   printf '%b%b%s is ready!%b\n\n' "$GREEN" "$BOLD" "$PLUGIN_NAME" "$NC"
   printf 'Restart Claude Code, then:\n'
