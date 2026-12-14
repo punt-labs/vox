@@ -33,6 +33,9 @@ _MISSING = (
 async def test_a_mic_call_without_sounddevice_answers_an_incomplete_install(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # A mic call checks for the key before it opens the microphone; with a
+    # key present, only the missing sounddevice can refuse it.
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "test-key")
     monkeypatch.setitem(sys.modules, "sounddevice", None)  # import raises
     handlers = _handlers(FakeWorkers(), FakePlayback(), tmp_path / "calls")
     call_id = str(uuid4())
