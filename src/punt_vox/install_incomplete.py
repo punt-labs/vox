@@ -31,23 +31,32 @@ class VoxdIncompleteInstallError(VoxdRejectionError):
 class IncompleteInstall:
     """A part of the standard install is missing; ``str()`` is the user's message."""
 
-    __slots__ = ("_missing",)
+    __slots__ = ("_missing", "_module")
     _missing: str
+    # The import name whose ModuleNotFoundError means the part is absent;
+    # empty for a part that is not a Python module.
+    _module: str
+    # sounddevice's exact text when ctypes.util.find_library finds no PortAudio.
+    _LIBRARY_NOT_FOUND: ClassVar[str] = "PortAudio library not found"
     # An absolute path; group 1 is its last component.
     _PATH: ClassVar[re.Pattern[str]] = re.compile(
         r"(?<![\w.])(?:/[^\s/:'\"]+)*/([^\s/:'\"]+)"
     )
 
-    def __new__(cls, missing: str) -> Self:
-        """Name the *missing* part, phrased to follow "the ... is missing"."""
+    def __new__(cls, missing: str, module: str = "") -> Self:
+        """Name the *missing* part, phrased to follow "the ... is missing".
+
+        *module* is the part's import name, when it is a Python module.
+        """
         self = super().__new__(cls)
         self._missing = missing
+        self._module = module
         return self
 
     @classmethod
     def sounddevice(cls) -> Self:
         """Return the message for ``import sounddevice`` raising ImportError."""
-        return cls("the sounddevice package")
+        return cls("the sounddevice package", "sounddevice")
 
     @classmethod
     def portaudio(cls) -> Self:
@@ -71,14 +80,22 @@ class IncompleteInstall:
     def __str__(self) -> str:
         return self._message("is missing", "")
 
-    @staticmethod
-    def _absent(cause: BaseException) -> bool:
-        """Return whether *cause* says the part is absent, not broken."""
+    def _absent(self, cause: BaseException) -> bool:
+        """Return whether *cause* says the part itself is absent, not broken.
+
+        A missing dependency of a present part reads much like a missing
+        part: the dependency's ModuleNotFoundError names another module, and
+        macOS's loader says "image not found" of PortAudio's own dependency.
+        Only the part's own module name, or sounddevice's exact text for no
+        PortAudio, means the part is absent.
+        """
         if isinstance(cause, ImportError):
-            # A missing module, not one that is present and fails to import.
-            return isinstance(cause, ModuleNotFoundError)
-        # sounddevice's own text when find_library finds no PortAudio.
-        return "not found" in str(cause)
+            return self._module_absent(cause)
+        return str(cause) == self._LIBRARY_NOT_FOUND
+
+    def _module_absent(self, cause: ImportError) -> bool:
+        """Return whether *cause* is the part's own module not being found."""
+        return isinstance(cause, ModuleNotFoundError) and cause.name == self._module
 
     def _message(self, state: str, detail: str) -> str:
         return (
@@ -87,4 +104,4 @@ class IncompleteInstall:
         )
 
     def __repr__(self) -> str:
-        return f"IncompleteInstall({self._missing!r})"
+        return f"IncompleteInstall({self._missing!r}, {self._module!r})"

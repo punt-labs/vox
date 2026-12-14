@@ -45,9 +45,28 @@ def test_a_library_that_fails_to_load_is_not_called_missing() -> None:
 
 
 def test_a_package_that_is_not_installed_is_missing() -> None:
-    cause = ModuleNotFoundError("No module named 'sounddevice'")
+    cause = ModuleNotFoundError("No module named 'sounddevice'", name="sounddevice")
     assert "the sounddevice package is missing" in (
         IncompleteInstall.sounddevice().because(cause)
+    )
+
+
+def test_a_missing_dependency_of_the_package_is_not_called_missing() -> None:
+    # sounddevice is installed; a module it imports is not.
+    cause = ModuleNotFoundError("No module named '_cffi_backend'", name="_cffi_backend")
+    assert "the sounddevice package could not be loaded" in (
+        IncompleteInstall.sounddevice().because(cause)
+    )
+
+
+def test_a_macos_dependency_not_found_is_not_called_missing() -> None:
+    # dyld says "not found" of PortAudio's own dependency, not of PortAudio.
+    cause = OSError(
+        "dlopen(libportaudio.dylib, 0x0006): Library not loaded: libfoo.dylib;"
+        " image not found"
+    )
+    assert "the PortAudio library could not be loaded" in (
+        IncompleteInstall.portaudio().because(cause)
     )
 
 
