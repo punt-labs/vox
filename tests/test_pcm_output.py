@@ -15,6 +15,7 @@ from punt_vox.voxd.pcm_output import (
     StreamCompleted,
     sounddevice_output_stream,
 )
+from punt_vox.voxd.sounddevice_import import IncompleteInstallError
 
 if TYPE_CHECKING:
     from collections.abc import Buffer
@@ -109,7 +110,7 @@ class TestSounddeviceOutputStream:
     ) -> None:
         monkeypatch.setitem(sys.modules, "sounddevice", None)
 
-        with pytest.raises(RuntimeError) as caught:
+        with pytest.raises(IncompleteInstallError) as caught:
             sounddevice_output_stream(
                 samplerate=16_000,
                 blocksize=320,
@@ -129,7 +130,7 @@ class TestSounddeviceOutputStream:
         monkeypatch.delitem(sys.modules, "sounddevice", raising=False)
         monkeypatch.setattr(sys, "meta_path", [_RefusingSounddevice(), *sys.meta_path])
 
-        with pytest.raises(RuntimeError) as caught:
+        with pytest.raises(IncompleteInstallError) as caught:
             sounddevice_output_stream(
                 samplerate=16_000,
                 blocksize=320,

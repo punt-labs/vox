@@ -19,10 +19,10 @@ import sys
 from collections.abc import Buffer, Callable
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.install_incomplete import IncompleteInstall
 from punt_vox.types_mic import MicProbeReport
 from punt_vox.voxd.conversation_mode.portaudio import PortAudio
 from punt_vox.voxd.conversation_mode.probe_backend import ProbeBackend
+from punt_vox.voxd.sounddevice_import import IncompleteInstallError, SoundDeviceImport
 from punt_vox.voxd.types import MessageHandler
 from punt_vox.voxd.wire_reply import WireReply
 
@@ -42,14 +42,6 @@ type MicCapture = Callable[[float], MicProbeReport]
 
 class MicProbeError(RuntimeError):
     """The default input device could not be opened or read."""
-
-
-class MicProbeIncompleteInstallError(MicProbeError):
-    """voxd's install lacks sounddevice or the PortAudio library.
-
-    The standard install provides both, so the handler marks the error frame
-    ``incomplete_install`` and the doctor reports a failure, not a warning.
-    """
 
 
 @final
@@ -80,8 +72,9 @@ class SoundDeviceCapture:
         """Record *seconds* from the default input device and summarise it.
 
         Raises:
-            MicProbeIncompleteInstallError: If sounddevice is absent or cannot
-                load the PortAudio library.
+            IncompleteInstallError: If sounddevice is absent or cannot load
+                the PortAudio library; the handler marks its frame
+                ``incomplete_install`` so the doctor reports a failure.
             MicProbeError: If PortAudio will not initialize, the backend has
                 no default input device or cannot describe it, or the device
                 refuses the stream or will not release it.
@@ -125,22 +118,19 @@ class SoundDeviceCapture:
         """Import sounddevice, returning its error class and its ``sleep``.
 
         Raises:
-            MicProbeIncompleteInstallError: If sounddevice is absent or cannot
-                load the PortAudio library.
+            IncompleteInstallError: If sounddevice is absent or cannot load
+                the PortAudio library.
             MicProbeError: If PortAudio loads but will not initialize.
         """
-        # The import is a boundary. sounddevice raises OSError when it cannot
-        # load the PortAudio library; once loaded, it initializes PortAudio
-        # and raises its own PortAudioError (an Exception, not an OSError)
-        # when that fails, before the class can be named here.
+        # The import is a boundary. Once the library loads, sounddevice
+        # initializes PortAudio and raises its own PortAudioError (an
+        # Exception, not an OSError) when that fails, before the class can be
+        # named here: the host's device stack, not a missing part.
         try:
-            from sounddevice import PortAudioError, sleep
-        except ImportError as exc:
-            msg = str(IncompleteInstall.sounddevice())
-            raise MicProbeIncompleteInstallError(msg) from exc
-        except OSError as exc:
-            msg = str(IncompleteInstall.portaudio())
-            raise MicProbeIncompleteInstallError(msg) from exc
+            with SoundDeviceImport():
+                from sounddevice import PortAudioError, sleep
+        except IncompleteInstallError:
+            raise
         except Exception as exc:
             raise MicProbeError(f"PortAudio could not initialize: {exc}") from exc
         return PortAudioError, sleep
@@ -178,11 +168,8 @@ class MicProbeHandler(MessageHandler):
         reply = WireReply(websocket, str(msg.get("id", "")))
         try:
             report = await asyncio.to_thread(self._capture, _PROBE_SECONDS)
-        except MicProbeIncompleteInstallError as exc:
-            logger.error("mic probe failed: %s", exc)
-            await reply.send(
-                {"type": "error", "message": str(exc), "incomplete_install": True}
-            )
+        except IncompleteInstallError as exc:
+            await reply.refuse(exc)
             return
         except MicProbeError as exc:
             logger.warning("mic probe failed: %s", exc)

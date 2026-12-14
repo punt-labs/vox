@@ -20,6 +20,7 @@ from punt_vox.voxd.conversation_mode.device_pair import DevicePair
 from punt_vox.voxd.conversation_mode.device_table import DeviceTable
 from punt_vox.voxd.conversation_mode.input_device import InputDevice
 from punt_vox.voxd.conversation_mode.output_device import OutputDevice
+from punt_vox.voxd.sounddevice_import import SoundDeviceImport
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -81,9 +82,13 @@ class PortAudio:
         """Re-read *table*, converting PortAudio's refusal to OSError.
 
         Raises:
+            IncompleteInstallError: When the install lacks sounddevice or the
+                PortAudio library (an :class:`OSError`, so the caller releases
+                the call ID on it as on any refusal).
             OSError: When PortAudio refuses to re-read its device table.
         """
-        from sounddevice import PortAudioError
+        with SoundDeviceImport():
+            from sounddevice import PortAudioError
 
         try:
             table.refresh()
@@ -106,7 +111,8 @@ class PortAudio:
                 one with no name, a non-positive sample rate, or a name
                 that cannot be decoded.
         """
-        from sounddevice import PortAudioError, query_devices
+        with SoundDeviceImport():
+            from sounddevice import PortAudioError, query_devices
 
         try:
             return PortAudio._reported(query_devices(kind="input"))
@@ -123,7 +129,8 @@ class PortAudio:
             OSError: When PortAudio has no default output device, or reports
                 one with no name.
         """
-        from sounddevice import PortAudioError, query_devices
+        with SoundDeviceImport():
+            from sounddevice import PortAudioError, query_devices
 
         try:
             return PortAudio._reported_output(query_devices(kind="output"))

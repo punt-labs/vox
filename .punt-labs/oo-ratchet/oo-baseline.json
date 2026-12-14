@@ -4838,7 +4838,7 @@
     "avg_params": 1.6,
     "max_complexity": 3.0,
     "avg_complexity": 1.8,
-    "module_size": 115.0,
+    "module_size": 119.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5190,8 +5190,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 1.71,
     "max_complexity": 4.0,
-    "avg_complexity": 2.71,
-    "module_size": 115.0,
+    "avg_complexity": 2.57,
+    "module_size": 108.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5673,8 +5673,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 1.25,
     "max_complexity": 4.0,
-    "avg_complexity": 1.5,
-    "module_size": 94.0,
+    "avg_complexity": 1.33,
+    "module_size": 90.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6842,6 +6842,16 @@
     "module_size": 79.0,
     "classes_per_module": 1.0,
     "class_to_func_ratio": 1.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/voxd/sounddevice_import.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.5,
+    "max_complexity": 4.0,
+    "avg_complexity": 2.5,
+    "module_size": 23.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -8325,14 +8335,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/wire_reply.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
     "max_complexity": 2.0,
-    "avg_complexity": 1.29,
-    "module_size": 48.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "avg_complexity": 1.38,
+    "module_size": 56.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

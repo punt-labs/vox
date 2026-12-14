@@ -109,7 +109,7 @@ class CallHandlers:
                 case _:
                     status = self._status()
         except (ValueError, OSError, ConvAIError) as exc:
-            await reply.error(str(exc))
+            await reply.refuse(exc)
             return
         await reply.send({"type": "call_result", "result": status})
 

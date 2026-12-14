@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from starlette.websockets import WebSocketDisconnect
 
+from punt_vox.voxd.sounddevice_import import IncompleteInstallError
 from punt_vox.voxd.wire_fault import SafeFault
 from punt_vox.voxd.wire_reply import WireReply
 
@@ -55,6 +56,34 @@ class TestSend:
         ws, sent = _capturing_ws()
         asyncio.run(WireReply(ws, "real").send({"type": "x", "id": "forged"}))
         assert sent[-1]["id"] == "real"
+
+
+class TestRefuse:
+    """refuse marks an incomplete install and rejects everything else."""
+
+    def test_an_incomplete_install_is_marked_and_logged(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.ERROR, logger="punt_vox.voxd.wire_reply")
+        ws, sent = _capturing_ws()
+        missing = IncompleteInstallError("the PortAudio library is missing")
+        asyncio.run(WireReply(ws, "r1").refuse(missing))
+        assert sent == [
+            {
+                "type": "error",
+                "message": "the PortAudio library is missing",
+                "incomplete_install": True,
+                "id": "r1",
+            }
+        ]
+        assert [r.getMessage() for r in _errors(caplog)] == [
+            "incomplete install id='r1': the PortAudio library is missing"
+        ]
+
+    def test_any_other_refusal_is_a_plain_error(self) -> None:
+        ws, sent = _capturing_ws()
+        asyncio.run(WireReply(ws, "r1").refuse(OSError("device busy")))
+        assert sent == [{"type": "error", "message": "device busy", "id": "r1"}]
 
 
 class TestErrorLogging:

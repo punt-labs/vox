@@ -1,0 +1,56 @@
+"""A mic call on an install without sounddevice or PortAudio says so and frees its ID.
+
+The standard install carries both, so their absence is an incomplete install:
+``call_start`` answers an error frame marked ``incomplete_install`` that names
+the missing part, and the call ID the request named is released for a retry
+rather than refused later as already used.
+"""
+
+from __future__ import annotations
+
+import sys
+from typing import TYPE_CHECKING
+from uuid import uuid4
+
+import pytest
+
+from .fakes import FakePlayback, FakeWorkers
+from .test_call import _handlers, _rpc
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+pytestmark = pytest.mark.asyncio
+
+_MISSING = (
+    "the vox install is incomplete: the sounddevice package is missing;"
+    " re-run install.sh"
+)
+
+
+async def test_a_mic_call_without_sounddevice_answers_an_incomplete_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(sys.modules, "sounddevice", None)  # import raises
+    handlers = _handlers(FakeWorkers(), FakePlayback(), tmp_path / "calls")
+    call_id = str(uuid4())
+    request: dict[str, object] = {
+        "type": "call_start",
+        "echo_control": "headset",
+        "call_id": call_id,
+    }
+
+    first = await _rpc(handlers, request)
+    retry = await _rpc(handlers, request)  # the ID was given back, not spent
+
+    expected = {
+        "type": "error",
+        "message": _MISSING,
+        "incomplete_install": True,
+        "id": "r",
+    }
+    assert first == expected
+    assert retry == expected
+    assert list((tmp_path / "calls").iterdir()) == []
+    status = await _rpc(handlers, {"type": "call_status"})
+    assert status["result"] == {"state": "idle"}

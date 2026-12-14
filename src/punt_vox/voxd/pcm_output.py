@@ -12,7 +12,7 @@ import asyncio
 from collections.abc import Buffer, Callable
 from typing import Protocol, Self, final
 
-from punt_vox.install_incomplete import IncompleteInstall
+from punt_vox.voxd.sounddevice_import import SoundDeviceImport
 
 __all__ = [
     "DeviceCall",
@@ -93,12 +93,8 @@ def sounddevice_output_stream(
     install lacks it or the PortAudio library still starts; the stream that
     needs them names the missing part.
     """
-    try:
+    with SoundDeviceImport():
         from sounddevice import CallbackStop, RawOutputStream
-    except ImportError as exc:
-        raise RuntimeError(str(IncompleteInstall.sounddevice())) from exc
-    except OSError as exc:  # sounddevice could not load the PortAudio library
-        raise RuntimeError(str(IncompleteInstall.portaudio())) from exc
 
     def completing(outdata: Buffer, frames: int, time: object, status: object) -> None:
         # CallbackStop is PortAudio's paComplete: play the buffers already
