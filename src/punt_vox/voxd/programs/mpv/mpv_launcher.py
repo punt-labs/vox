@@ -9,7 +9,7 @@ decides *when* to launch and what to do on failure; the launcher only knows
 and socket detail confined here.
 
 The reduced program volume lives here too: the tier plays under speech and
-chimes, so mpv starts at ``_MUSIC_VOLUME`` -- the music half of the two-tier
+chimes, so mpv starts at ``MUSIC_VOLUME`` -- the music half of the two-tier
 static rebalance.
 """
 
@@ -20,6 +20,7 @@ import logging
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.voxd.programs.mpv.mpv_client import MpvClient
+from punt_vox.voxd.programs.music_volume import MUSIC_VOLUME
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -32,7 +33,6 @@ __all__ = ["MpvLauncher"]
 logger = logging.getLogger(__name__)
 
 _MPV_BINARY = "mpv"
-_MUSIC_VOLUME = 60  # the reduced program volume so speech and chimes overlay music
 _CONNECT_ATTEMPTS = 50
 _CONNECT_DELAY = 0.1
 
@@ -95,7 +95,7 @@ class MpvLauncher:
             # dir). loadfile then plays only the contained local file it is given.
             "--ytdl=no",
             "--load-scripts=no",
-            f"--volume={_MUSIC_VOLUME}",
+            f"--volume={MUSIC_VOLUME.percent}",
             "--gapless-audio=yes",
             "--terminal=no",
             "--msg-level=all=warn",

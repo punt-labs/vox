@@ -1,19 +1,25 @@
 """PlaylistMusic -- the production playlist producer, composed in one place.
 
 The daemon's composition root asks for the producer here instead of wiring
-the ElevenLabs provider, the edge trim, and the length policy itself, so the
-music recipe lives beside the Programs package that consumes it.
+the ElevenLabs provider, the loudness level, the edge trim, and the length
+policy itself, so the music recipe lives beside the Programs package that
+consumes it. The levels check finishes its live tracks with the same
+``PlaylistMusic.finished`` recipe, so it measures what voxd plays.
 """
 
 from __future__ import annotations
 
 import os
-from typing import final
+from typing import TYPE_CHECKING, final
 
 from punt_vox.provider_credentials import ProviderCredentials
 from punt_vox.providers.elevenlabs_music import ElevenLabsMusicProvider
 from punt_vox.voxd.programs.edge_trim import EdgeTrim, EdgeTrimmedMusic
 from punt_vox.voxd.programs.music_producer import LengthPolicy, MusicProducer
+from punt_vox.voxd.programs.music_volume import MUSIC_VOLUME
+
+if TYPE_CHECKING:
+    from punt_vox.types import MusicProvider
 
 __all__ = ["PlaylistMusic"]
 
@@ -25,8 +31,13 @@ class PlaylistMusic:
     __slots__ = ()
 
     @staticmethod
+    def finished(music: MusicProvider) -> MusicProvider:
+        """Wrap ``music`` so each track is leveled, then trimmed as it is heard."""
+        return EdgeTrimmedMusic(music, EdgeTrim(MUSIC_VOLUME.silence_floor_dbfs))
+
+    @staticmethod
     def producer() -> MusicProducer:
-        """Return ElevenLabs music, trimmed of edge silence, at varied lengths.
+        """Return ElevenLabs music, leveled and trimmed, at varied lengths.
 
         The key is read here, from the variable the readiness gate names, and
         passed explicitly. Boot calls this after the keys file is loaded and
@@ -36,4 +47,4 @@ class PlaylistMusic:
         """
         key_var = ProviderCredentials().api_key_env_vars()["elevenlabs"]
         music = ElevenLabsMusicProvider(api_key=os.environ.get(key_var))
-        return MusicProducer(EdgeTrimmedMusic(music, EdgeTrim()), LengthPolicy())
+        return MusicProducer(PlaylistMusic.finished(music), LengthPolicy())

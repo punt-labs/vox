@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import os
 import stat
+from array import array
 from pathlib import Path
-from typing import TYPE_CHECKING, final
+from typing import final
 
+import pytest
+from levels import meter
 from mutagen.id3 import ID3
 from pydub.exceptions import CouldntEncodeError
 from pydub.generators import Sine
@@ -14,12 +17,11 @@ from pydub.silence import detect_leading_silence
 
 from punt_vox._audio import AudioSegment
 from punt_vox.voxd.programs.edge_trim import EdgeTrim, EdgeTrimmedMusic
+from punt_vox.voxd.programs.loudness_level import LoudnessTarget
 from punt_vox.voxd.programs.music_producer import LengthPolicy, MusicProducer
+from punt_vox.voxd.programs.music_volume import MUSIC_VOLUME
 from punt_vox.voxd.programs.part_tags import PartTags
 from punt_vox.voxd.programs.producer import PartSpec
-
-if TYPE_CHECKING:
-    import pytest
 
 
 def _track(path: Path, lead_ms: int, tone_ms: int, tail_ms: int) -> Path:
@@ -69,6 +71,62 @@ class TestEdgeTrimmedMusic:
         assert ID3(target)["TIT2"].text == ["calm"]
 
 
+class TestEdgeTrimLevels:
+    async def test_a_quiet_and_a_loud_track_come_out_at_the_same_loudness(
+        self, tmp_path: Path
+    ) -> None:
+        quiet, loud = tmp_path / "quiet.mp3", tmp_path / "loud.mp3"
+        Sine(440).to_audio_segment(duration=4000, volume=-30.0).export(
+            str(quiet), format="mp3"
+        )
+        Sine(440).to_audio_segment(duration=4000, volume=-3.0).export(
+            str(loud), format="mp3"
+        )
+
+        level = LoudnessTarget()
+        EdgeTrim().apply(quiet, await level.gain_for(quiet))
+        EdgeTrim().apply(loud, await level.gain_for(loud))
+
+        assert meter.loudness(quiet).integrated_lufs == pytest.approx(-18.0, abs=1.0)
+        assert meter.loudness(loud).integrated_lufs == pytest.approx(-18.0, abs=1.0)
+
+    async def test_the_gain_stops_at_the_peak_ceiling(self, tmp_path: Path) -> None:
+        # Ten spikes a second near full scale over silence: very quiet on
+        # average, so the target asks for a large gain that would clip.
+        samples = array("h", bytes(2 * 44100 * 4))
+        for start in range(0, len(samples), 4410):
+            samples[start] = 26000
+        track = tmp_path / "peaky.mp3"
+        AudioSegment(
+            data=samples.tobytes(), sample_width=2, frame_rate=44100, channels=1
+        ).export(str(track), format="mp3", bitrate="128k")
+
+        EdgeTrim(silence_dbfs=-90.0).apply(
+            track, await LoudnessTarget().gain_for(track)
+        )
+
+        level = meter.loudness(track)
+        assert level.true_peak_dbtp <= -0.5
+        assert level.integrated_lufs < -23.0
+
+    async def test_silence_is_judged_after_the_gain(self, tmp_path: Path) -> None:
+        """A quiet track is raised before its edges are judged, so it stays whole.
+
+        At -40 and -45 dBFS the whole file is under the playback floor; judged
+        before the gain it would be all silence. Raised about 25 dB, it plays.
+        """
+        body = Sine(440).to_audio_segment(duration=1500, volume=-40.0)
+        tail = Sine(440).to_audio_segment(duration=1500, volume=-45.0)
+        track = tmp_path / "t.mp3"
+        (body + tail).export(str(track), format="mp3")
+
+        gain_db = await LoudnessTarget().gain_for(track)
+        EdgeTrim(MUSIC_VOLUME.silence_floor_dbfs).apply(track, gain_db)
+
+        assert AudioSegment.from_mp3(str(track)).duration_seconds >= 2.9
+        assert meter.loudness(track).integrated_lufs == pytest.approx(-18.0, abs=1.0)
+
+
 class TestEdgeTrim:
     def test_cuts_leading_and_trailing_silence(self, tmp_path: Path) -> None:
         track = _track(tmp_path / "t.mp3", lead_ms=2000, tone_ms=1500, tail_ms=4000)
@@ -80,7 +138,9 @@ class TestEdgeTrim:
         assert tail <= 60
         assert 1.4 <= AudioSegment.from_mp3(str(track)).duration_seconds <= 1.6
 
-    def test_leaves_a_track_without_dead_air_untouched(self, tmp_path: Path) -> None:
+    def test_leaves_a_track_without_dead_air_or_gain_untouched(
+        self, tmp_path: Path
+    ) -> None:
         track = _track(tmp_path / "t.mp3", lead_ms=0, tone_ms=1500, tail_ms=0)
         before = track.read_bytes()
 
@@ -107,6 +167,30 @@ class TestEdgeTrim:
         (intro + body).export(str(track), format="mp3")
 
         EdgeTrim().apply(track)
+
+        assert AudioSegment.from_mp3(str(track)).duration_seconds >= 1.9
+
+    def test_a_tail_heard_below_the_silence_floor_is_cut(self, tmp_path: Path) -> None:
+        """A fade at -45 dBFS is above the file floor but plays below -50 dB."""
+        body = Sine(440).to_audio_segment(duration=1500, volume=-12.0)
+        fade = Sine(440).to_audio_segment(duration=1500, volume=-45.0)
+        track = tmp_path / "t.mp3"
+        (body + fade).export(str(track), format="mp3")
+
+        EdgeTrim(MUSIC_VOLUME.silence_floor_dbfs).apply(track)
+
+        assert AudioSegment.from_mp3(str(track)).duration_seconds <= 1.6
+
+    def test_the_playback_floor_keeps_a_soft_intro_heard_above_it(
+        self, tmp_path: Path
+    ) -> None:
+        """An intro at -30 dBFS plays above -50 dB: it is music, and stays."""
+        intro = Sine(220).to_audio_segment(duration=1000, volume=-30.0)
+        body = Sine(440).to_audio_segment(duration=1000, volume=-12.0)
+        track = tmp_path / "t.mp3"
+        (intro + body).export(str(track), format="mp3")
+
+        EdgeTrim(MUSIC_VOLUME.silence_floor_dbfs).apply(track)
 
         assert AudioSegment.from_mp3(str(track)).duration_seconds >= 1.9
 
