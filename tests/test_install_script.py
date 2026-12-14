@@ -71,6 +71,17 @@ _STUBS: dict[str, str] = {
         "exit 0\n"
     ),
     "vox": '#!/bin/sh\nprintf "vox %s\\n" "$*" >> "$VOX_TEST_LOG"\nexit 0\n',
+    # `ldconfig -p` lists the PortAudio library while the file named by
+    # VOX_TEST_PORTAUDIO exists; a package-manager stub creates it to model
+    # an install. The sandbox creates it by default (PortAudio present).
+    "ldconfig": (
+        "#!/bin/sh\n"
+        'printf "ldconfig %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
+        'if [ -e "$VOX_TEST_PORTAUDIO" ]; then\n'
+        '  echo "	libportaudio.so.2 (libc6,x86-64) => /usr/lib/libportaudio.so.2"\n'
+        "fi\n"
+        "exit 0\n"
+    ),
 }
 
 
@@ -100,6 +111,7 @@ class InstallSandbox:
     _work: Path
     _xdg: Path
     _log: Path
+    _portaudio: Path
 
     def __new__(cls, root: Path) -> InstallSandbox:
         self = super().__new__(cls)
@@ -107,6 +119,7 @@ class InstallSandbox:
         self._work = root / "work"
         self._xdg = root / "xdg"
         self._log = root / "invocations.log"
+        self._portaudio = root / "portaudio-installed"
         for directory in (self._bin, self._work, self._xdg):
             directory.mkdir(parents=True, exist_ok=True)
         self._write_stubs()
@@ -117,17 +130,55 @@ class InstallSandbox:
         """The directory ``install.sh`` runs in (also its ``HOME``)."""
         return self._work
 
+    @property
+    def portaudio(self) -> Path:
+        """The marker whose presence makes the stub ``ldconfig`` list PortAudio."""
+        return self._portaudio
+
     def _write_stubs(self) -> None:
         for name, body in _STUBS.items():
             path = self._bin / name
             path.write_text(body, encoding="utf-8")
             path.chmod(0o755)
 
+    def stub(self, name: str, body: str) -> None:
+        """Write a ``/bin/sh`` stub called ``name`` running ``body``."""
+        path = self._bin / name
+        path.write_text(f"#!/bin/sh\n{body}", encoding="utf-8")
+        path.chmod(0o755)
+
+    def strip_to_base(self, uid: str = "1000", os_name: str = "Linux") -> None:
+        """Leave only base tools in the sandbox: no mpv, no sudo.
+
+        ``uname`` and ``id`` are stubs so the result does not depend on the
+        host OS or the user running the tests.
+        """
+        (self._bin / "mpv").unlink()
+        for name in ("sh", "awk", "grep", "mkdir"):
+            executable = shutil.which(name)
+            assert executable is not None
+            (self._bin / name).symlink_to(executable)
+        self.stub("uname", f"echo {os_name}\n")
+        self.stub("id", f"echo {uid}\n")
+        # A root-owned __pycache__ is reported for any `-user root` probe, so
+        # the cleanup step runs; every other call finds nothing.
+        self.stub(
+            "find",
+            'case "$*" in\n  *"-user root"*) echo "$1/x" ;;\nesac\nexit 0\n',
+        )
+
+    def restore_mpv(self) -> None:
+        """Put the stub ``mpv`` back after :meth:`strip_to_base` removed it."""
+        path = self._bin / "mpv"
+        path.write_text(_STUBS["mpv"], encoding="utf-8")
+        path.chmod(0o755)
+
     def run(
         self,
         *args: str,
         no_plugin_env: str | None = None,
         mpv_version: str = "0.38.0",
+        portaudio: bool = True,
         system_path: bool = True,
         no_system_deps: str | None = None,
         extra_env: dict[str, str] | None = None,
@@ -143,11 +194,17 @@ class InstallSandbox:
         dirs, and ``XDG_DATA_HOME`` points at an empty temp tree so the
         root-owned-``__pycache__`` cleanup (which would ``sudo``) never fires.
         ``system_path=False`` restricts command discovery to the sandbox alone.
+        ``portaudio=False`` starts the run with the stub ``ldconfig`` listing
+        no PortAudio library.
         ``no_system_deps`` sets ``VOX_NO_SYSTEM_DEPS`` to the given value;
         ``extra_env`` adds further variables to the script's environment.
         """
         if self._log.exists():
             self._log.unlink()
+        if portaudio:
+            self._portaudio.touch()
+        elif self._portaudio.exists():
+            self._portaudio.unlink()
         env = {
             "PATH": (
                 f"{self._bin}:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -157,6 +214,7 @@ class InstallSandbox:
             "HOME": str(self._work),
             "XDG_DATA_HOME": str(self._xdg),
             "VOX_TEST_LOG": str(self._log),
+            "VOX_TEST_PORTAUDIO": str(self._portaudio),
             "MPV_FAKE_VERSION": mpv_version,
             "TERM": "dumb",
         }
@@ -351,6 +409,105 @@ class TestMpvVersionGate:
         assert not result.ran("uv tool install")
 
 
+class TestCallExtraInstalled:
+    """The standard install carries everything ``vox call`` needs.
+
+    ``sounddevice`` ships in the ``call`` extra, so a bare ``punt-vox`` install
+    leaves ``vox doctor`` reporting microphone capture as unavailable.
+    """
+
+    def test_installs_the_call_extra(self, sandbox: InstallSandbox) -> None:
+        result = sandbox.run()
+        assert result.returncode == 0, result.stdout + result.stderr
+        (install,) = [
+            line for line in result.log.splitlines() if "uv tool install" in line
+        ]
+        assert "punt-vox[call]==" in install
+
+
+class TestPortAudioProvisioning:
+    """Linux installs PortAudio the way it installs mpv.
+
+    ``sounddevice`` binds the PortAudio C library. Its macOS wheel bundles
+    the library; on Linux it loads the system's ``libportaudio.so.2``, found
+    through ``ldconfig``.
+    """
+
+    @staticmethod
+    def _apt_get(sandbox: InstallSandbox, *, succeeds: bool = True) -> None:
+        body = 'printf "apt-get %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
+        if succeeds:
+            marker = sandbox.portaudio
+            body += f"case \"$*\" in *libportaudio2*) : > '{marker}' ;; esac\n"
+        else:
+            body += "exit 100\n"
+        sandbox.stub("apt-get", body)
+
+    def test_present_portaudio_is_not_installed(self, sandbox: InstallSandbox) -> None:
+        sandbox.strip_to_base(uid="0")
+        sandbox.restore_mpv()
+        self._apt_get(sandbox)
+        result = sandbox.run(system_path=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "PortAudio found" in result.stdout
+        assert not result.ran("apt-get")
+
+    def test_missing_portaudio_is_installed_with_apt(
+        self, sandbox: InstallSandbox
+    ) -> None:
+        sandbox.strip_to_base(uid="0")
+        sandbox.restore_mpv()
+        self._apt_get(sandbox)
+        result = sandbox.run(system_path=False, portaudio=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.ran("apt-get install -y libportaudio2")
+        assert "PortAudio installed" in result.stdout
+        assert result.log.index("apt-get install -y libportaudio2") < result.log.index(
+            "uv tool install"
+        )
+
+    def test_failed_portaudio_install_stops_before_the_package(
+        self, sandbox: InstallSandbox
+    ) -> None:
+        sandbox.strip_to_base(uid="0")
+        sandbox.restore_mpv()
+        self._apt_get(sandbox, succeeds=False)
+        result = sandbox.run(system_path=False, portaudio=False)
+        assert result.returncode == 1
+        assert "Could not install PortAudio" in result.stdout
+        assert "libportaudio2" in result.stdout
+        assert not result.ran("uv tool install")
+
+    def test_opt_out_skips_portaudio_and_repeats_the_warning(
+        self, sandbox: InstallSandbox
+    ) -> None:
+        sandbox.strip_to_base()
+        sandbox.restore_mpv()
+        sandbox.stub("sudo", 'printf "sudo %s\\n" "$*" >> "$VOX_TEST_LOG"\n')
+        result = sandbox.run(system_path=False, portaudio=False, no_system_deps="1")
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "skipped PortAudio install (VOX_NO_SYSTEM_DEPS=1)" in result.stdout
+        assert not result.ran("sudo ")
+        assert result.ran("uv tool install")
+        text = "PortAudio was NOT installed; vox call will not work"
+        assert result.stdout.index(text) > result.stdout.index("Verifying installation")
+
+    def test_missing_sudo_skips_portaudio(self, sandbox: InstallSandbox) -> None:
+        sandbox.strip_to_base()
+        sandbox.restore_mpv()
+        result = sandbox.run(system_path=False, portaudio=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "skipped PortAudio install (sudo not found)" in result.stdout
+
+    def test_macos_needs_no_portaudio_step(self, sandbox: InstallSandbox) -> None:
+        sandbox.strip_to_base(os_name="Darwin")
+        sandbox.restore_mpv()
+        result = sandbox.run(system_path=False, portaudio=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert not result.ran("ldconfig")
+        assert "PortAudio" not in result.stdout
+
+
 class TestNoLegacyConfigMigration:
     """The installer carries no migration code: a legacy ``.vox/`` is left alone."""
 
@@ -380,38 +537,10 @@ class TestSystemDepsSkipped:
     the final banner, and still installs the CLI, exiting 0.
     """
 
-    @staticmethod
-    def _stub(root: Path, name: str, body: str) -> None:
-        path = root / "bin" / name
-        path.write_text(f"#!/bin/sh\n{body}", encoding="utf-8")
-        path.chmod(0o755)
-
-    def _bare_path(self, root: Path, uid: str = "1000") -> None:
-        """Leave only base tools in the sandbox: no mpv, no sudo.
-
-        ``uname`` and ``id`` are stubs so the result does not depend on the
-        host OS or the user running the tests.
-        """
-        commands = root / "bin"
-        (commands / "mpv").unlink()
-        for name in ("sh", "awk", "grep", "mkdir"):
-            executable = shutil.which(name)
-            assert executable is not None
-            (commands / name).symlink_to(executable)
-        self._stub(root, "uname", "echo Linux\n")
-        self._stub(root, "id", f"echo {uid}\n")
-        # A root-owned __pycache__ is reported for any `-user root` probe, so
-        # the cleanup step runs; every other call finds nothing.
-        self._stub(
-            root,
-            "find",
-            'case "$*" in\n  *"-user root"*) echo "$1/x" ;;\nesac\nexit 0\n',
-        )
-
     def test_missing_sudo_skips_mpv_and_exits_zero(
-        self, sandbox: InstallSandbox, tmp_path: Path
+        self, sandbox: InstallSandbox
     ) -> None:
-        self._bare_path(tmp_path)
+        sandbox.strip_to_base()
         result = sandbox.run(system_path=False)
         assert result.returncode == 0, result.stdout + result.stderr
         assert "skipped mpv" in result.stdout
@@ -420,9 +549,9 @@ class TestSystemDepsSkipped:
         assert result.ran("vox daemon install")
 
     def test_skipped_mpv_is_repeated_after_the_install_steps(
-        self, sandbox: InstallSandbox, tmp_path: Path
+        self, sandbox: InstallSandbox
     ) -> None:
-        self._bare_path(tmp_path)
+        sandbox.strip_to_base()
         result = sandbox.run(system_path=False)
         text = "mpv was NOT installed; program audio will not work"
         assert "until you install mpv >= 0.35.0" in result.stdout
@@ -430,10 +559,10 @@ class TestSystemDepsSkipped:
         assert result.stdout.index(text) < result.stdout.index("is ready!")
 
     def test_env_opt_out_skips_mpv_without_calling_sudo(
-        self, sandbox: InstallSandbox, tmp_path: Path
+        self, sandbox: InstallSandbox
     ) -> None:
-        self._bare_path(tmp_path)
-        self._stub(tmp_path, "sudo", 'printf "sudo %s\\n" "$*" >> "$VOX_TEST_LOG"\n')
+        sandbox.strip_to_base()
+        sandbox.stub("sudo", 'printf "sudo %s\\n" "$*" >> "$VOX_TEST_LOG"\n')
         result = sandbox.run(system_path=False, no_system_deps="1")
         assert result.returncode == 0, result.stdout + result.stderr
         assert "skipped mpv" in result.stdout
@@ -444,8 +573,8 @@ class TestSystemDepsSkipped:
     def test_env_opt_out_skips_the_pycache_cleanup_sudo(
         self, sandbox: InstallSandbox, tmp_path: Path
     ) -> None:
-        self._bare_path(tmp_path)
-        self._stub(tmp_path, "sudo", 'printf "sudo %s\\n" "$*" >> "$VOX_TEST_LOG"\n')
+        sandbox.strip_to_base()
+        sandbox.stub("sudo", 'printf "sudo %s\\n" "$*" >> "$VOX_TEST_LOG"\n')
         (tmp_path / "xdg" / "uv" / "tools" / "punt-vox").mkdir(parents=True)
         result = sandbox.run(system_path=False, no_system_deps="1")
         assert result.returncode == 0, result.stdout + result.stderr
@@ -459,7 +588,7 @@ class TestSystemDepsSkipped:
         # A checkout or pytest base temp with a space must not break the stub.
         root = tmp_path / directory
         sandbox = InstallSandbox(root)
-        self._bare_path(root, uid="0")
+        sandbox.strip_to_base(uid="0")
         # The apt-get stub can only use builtins and symlinked tools, so the
         # mpv it "installs" is a pre-written executable that it copies in.
         pending = root / "pending"
@@ -469,8 +598,7 @@ class TestSystemDepsSkipped:
         cp = shutil.which("cp")
         assert cp is not None
         (root / "bin" / "cp").symlink_to(cp)
-        self._stub(
-            root,
+        sandbox.stub(
             "apt-get",
             'printf "apt-get %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
             f"cp '{pending}/mpv' '{root}/bin/mpv'\n",
@@ -502,11 +630,10 @@ class TestSystemDepsSkipped:
     def test_failed_daemon_install_reports_its_own_error_and_state(
         self,
         sandbox: InstallSandbox,
-        tmp_path: Path,
         no_system_deps: str | None,
     ) -> None:
-        self._bare_path(tmp_path)
-        self._stub(tmp_path, "vox", self._failing_daemon_vox())
+        sandbox.strip_to_base()
+        sandbox.stub("vox", self._failing_daemon_vox())
         result = sandbox.run(system_path=False, no_system_deps=no_system_deps)
         assert result.returncode == 0, result.stdout + result.stderr
         daemon_part = result.stdout[result.stdout.index("Installing vox daemon") :]
@@ -522,13 +649,13 @@ class TestSystemDepsSkipped:
         assert "is ready!" not in result.stdout
 
     def test_failed_install_is_reported_even_when_an_old_daemon_answers(
-        self, sandbox: InstallSandbox, tmp_path: Path
+        self, sandbox: InstallSandbox
     ) -> None:
         # `vox daemon install` can fail before it stops the previous voxd
         # (preflight, the keys write, a refused bootout); that old voxd still
         # answers `vox daemon status`. The installer reports install's own
         # result, never "ready" on the strength of a daemon that answers.
-        self._bare_path(tmp_path)
+        sandbox.strip_to_base()
         vox = (
             'printf "vox %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
             'case "$*" in\n'
@@ -539,7 +666,7 @@ class TestSystemDepsSkipped:
             '    echo "Daemon: ok on port 8421" ;;\n'
             "esac\nexit 0\n"
         )
-        self._stub(tmp_path, "vox", vox)
+        sandbox.stub("vox", vox)
         result = sandbox.run(system_path=False)
         assert result.returncode == 0, result.stdout + result.stderr
         assert "launchctl bootout refused" in result.stdout
@@ -548,11 +675,11 @@ class TestSystemDepsSkipped:
         assert "CLI is ready" not in result.stdout
 
     def test_status_check_ignores_a_remote_daemon_in_the_environment(
-        self, sandbox: InstallSandbox, tmp_path: Path
+        self, sandbox: InstallSandbox
     ) -> None:
         # A healthy remote daemon must not be shown for a failed local install.
-        self._bare_path(tmp_path)
-        self._stub(tmp_path, "vox", self._failing_daemon_vox())
+        sandbox.strip_to_base()
+        sandbox.stub("vox", self._failing_daemon_vox())
         remote = {
             "VOXD_HOST": "remote.example",
             "VOXD_PORT": "9999",
@@ -564,11 +691,11 @@ class TestSystemDepsSkipped:
         assert result.ran("status-env host=unset port=unset token=unset bind=unset")
 
     def test_logging_advisory_on_stderr_does_not_replace_daemon_state(
-        self, sandbox: InstallSandbox, tmp_path: Path
+        self, sandbox: InstallSandbox
     ) -> None:
         # A stderr warning from `daemon status` must not be taken as the state,
         # even when the status command exits nonzero after printing its reading.
-        self._bare_path(tmp_path)
+        sandbox.strip_to_base()
         vox = (
             'printf "vox %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
             'case "$*" in\n'
@@ -581,7 +708,7 @@ class TestSystemDepsSkipped:
             "    exit 1 ;;\n"
             "esac\nexit 0\n"
         )
-        self._stub(tmp_path, "vox", vox)
+        sandbox.stub("vox", vox)
         result = sandbox.run(system_path=False)
         assert result.returncode == 0, result.stdout + result.stderr
         assert "Daemon state: voxd registered but not serving" in result.stdout
@@ -591,8 +718,8 @@ class TestSystemDepsSkipped:
         self, sandbox: InstallSandbox, tmp_path: Path
     ) -> None:
         # The daemon installer refuses UID 0, so the same command fails again.
-        self._bare_path(tmp_path, uid="0")
-        self._stub(tmp_path, "vox", self._failing_daemon_vox())
+        sandbox.strip_to_base(uid="0")
+        sandbox.stub("vox", self._failing_daemon_vox())
         result = sandbox.run(system_path=False, no_system_deps="1")
         banner = result.stdout[result.stdout.index("NOT ready") :]
         assert "normal user" in banner
@@ -601,17 +728,17 @@ class TestSystemDepsSkipped:
     def test_non_root_is_told_to_rerun_daemon_install(
         self, sandbox: InstallSandbox, tmp_path: Path
     ) -> None:
-        self._bare_path(tmp_path)
-        self._stub(tmp_path, "vox", self._failing_daemon_vox())
+        sandbox.strip_to_base()
+        sandbox.stub("vox", self._failing_daemon_vox())
         result = sandbox.run(system_path=False)
         banner = result.stdout[result.stdout.index("NOT ready") :]
         assert f"{tmp_path}/bin/vox daemon install" in banner
 
     def test_daemon_install_still_runs_with_the_opt_out(
-        self, sandbox: InstallSandbox, tmp_path: Path
+        self, sandbox: InstallSandbox
     ) -> None:
         # VOX_NO_SYSTEM_DEPS covers system packages only, not the daemon.
-        self._bare_path(tmp_path)
+        sandbox.strip_to_base()
         result = sandbox.run(system_path=False, no_system_deps="1")
         assert result.ran("vox daemon install")
 

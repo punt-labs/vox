@@ -36,8 +36,9 @@ usage() {
   printf '                (equivalent to VOX_NO_PLUGIN=1).\n'
   printf 'Environment:\n'
   printf '  VOX_NO_SYSTEM_DEPS=1   Skip system package installs (mpv via apt, dnf,\n'
-  printf '                         pacman or brew) and the sudo cleanup of root-owned\n'
-  printf '                         __pycache__; a missing mpv is reported, not\n'
+  printf '                         pacman or brew; PortAudio via apt, dnf or pacman)\n'
+  printf '                         and the sudo cleanup of root-owned __pycache__; a\n'
+  printf '                         missing mpv or PortAudio is reported, not\n'
   printf '                         installed. Linux without sudo does the same.\n'
   printf '                         It covers packages only: '"'"'vox daemon install'"'"' still runs\n'
   printf '                         and may prompt for sudo.\n'
@@ -276,6 +277,64 @@ else
   ok "mpv $_mpv_detected (>= $MPV_MIN_VERSION)"
 fi
 
+# --- Step 3d: PortAudio (Linux only) ---
+#
+# `vox call` captures the microphone and streams agent audio through
+# sounddevice, which the `call` extra installs (Step 4) and which binds the
+# PortAudio C library. sounddevice's macOS wheel carries its own copy of
+# PortAudio (`_sounddevice_data/portaudio-binaries/libportaudio.dylib`), so
+# macOS needs nothing here. On Linux sounddevice loads the system's
+# `libportaudio.so.2`, found the way ctypes finds it: through `ldconfig -p`.
+# Without it `import sounddevice` raises "PortAudio library not found" and
+# `vox doctor` reports microphone capture as unavailable. Installed at the same
+# tier as mpv: hard failure when it cannot be made present, a reported skip
+# under VOX_NO_SYSTEM_DEPS=1 or a non-root user without sudo.
+
+# Succeed when the dynamic loader's cache lists libportaudio. ldconfig lives in
+# /sbin on distros that keep it off a normal user's PATH.
+_portaudio_present() {
+  for _ldc in ldconfig /sbin/ldconfig /usr/sbin/ldconfig; do
+    if command -v "$_ldc" >/dev/null 2>&1; then
+      "$_ldc" -p 2>/dev/null | grep -q 'libportaudio\.so'
+      return
+    fi
+  done
+  return 1
+}
+
+# Runs inside an `if` condition, so `set -e` is suspended: a failed package
+# manager returns non-zero to the caller instead of aborting the script.
+_install_portaudio() {
+  if command -v apt-get >/dev/null 2>&1; then
+    _as_root apt-get install -y libportaudio2
+  elif command -v dnf >/dev/null 2>&1; then
+    _as_root dnf install -y portaudio
+  elif command -v pacman >/dev/null 2>&1; then
+    _as_root pacman -S --noconfirm portaudio
+  else
+    return 1
+  fi
+}
+
+_PORTAUDIO_PACKAGES="apt: libportaudio2; dnf or pacman: portaudio"
+_portaudio_skipped=0
+if [ "$(uname -s)" = "Linux" ]; then
+  info "Checking PortAudio (microphone and streaming audio for vox call)..."
+  if _portaudio_present; then
+    ok "PortAudio found"
+  elif [ -n "$(_system_deps_skip_reason)" ]; then
+    warn "skipped PortAudio install ($(_system_deps_skip_reason)); install it yourself ($_PORTAUDIO_PACKAGES) -- vox call needs it, and 'vox doctor' reports it until then"
+    _portaudio_skipped=1
+  else
+    info "Installing PortAudio..."
+    if _install_portaudio && _portaudio_present; then
+      ok "PortAudio installed"
+    else
+      fail "Could not install PortAudio. Install it manually ($_PORTAUDIO_PACKAGES), then re-run. vox call needs it."
+    fi
+  fi
+fi
+
 # --- Step 4: Install vox CLI ---
 
 info "Installing $PACKAGE..."
@@ -294,8 +353,10 @@ if [ -d "$_uv_tools" ] && [ -n "$(find "$_uv_tools" -name __pycache__ -user root
   fi
 fi
 
+# The `call` extra (sounddevice) is part of every standard install: without it
+# `vox call` cannot capture the microphone and `vox doctor` reports it.
 # shellcheck disable=SC2086
-uv tool install --force $PYTHON_FLAG "$PACKAGE==$VERSION" || fail "Failed to install $PACKAGE==$VERSION"
+uv tool install --force $PYTHON_FLAG "${PACKAGE}[call]==$VERSION" || fail "Failed to install ${PACKAGE}[call]==$VERSION"
 ok "$PACKAGE installed"
 
 if ! command -v "$BINARY" >/dev/null 2>&1; then
@@ -418,6 +479,9 @@ printf '\n'
 # What the run could not do is repeated here, after the long output above.
 if [ "$_mpv_skipped" -eq 1 ]; then
   warn "mpv was NOT installed; program audio will not work until you install mpv >= $MPV_MIN_VERSION"
+fi
+if [ "$_portaudio_skipped" -eq 1 ]; then
+  warn "PortAudio was NOT installed; vox call will not work until you install it ($_PORTAUDIO_PACKAGES)"
 fi
 
 if [ "$_daemon_failed" -eq 1 ]; then
