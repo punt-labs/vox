@@ -11,7 +11,7 @@ from pydub import AudioSegment
 from roundtrip import backends
 from roundtrip.backends import transcriber
 from roundtrip.oracle import assert_transcript, decode, word_error_rate
-from roundtrip.test_live import LIVE_THRESHOLD, require_credentials
+from roundtrip.test_live import LIVE_THRESHOLD, live_limit, require_credentials
 
 
 def test_model_cache_survives_hermetic_home(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -60,16 +60,27 @@ def test_empty_reference_is_rejected() -> None:
 
 
 @pytest.mark.parametrize(
-    ("count", "dropped", "rejected"), [(10, 0, False), (20, 1, False), (10, 1, True)]
+    ("count", "dropped", "rejected"),
+    [
+        (10, 0, False),
+        (10, 1, False),  # one misheard word passes on the shortest passage
+        (15, 1, False),  # the identifiers sentence: "results" for "result"
+        (10, 2, True),
+        (15, 2, True),
+        (40, 2, False),  # longer passages keep the 5% limit
+        (40, 3, True),
+    ],
 )
 def test_live_wer_limit(count: int, dropped: int, rejected: bool) -> None:
     reference = " ".join(["word"] * count)
     actual = " ".join(["word"] * (count - dropped))
     if rejected:
-        with pytest.raises(AssertionError, match=r"WER=0\.100 > 0\.050"):
-            assert_transcript(reference, actual, LIVE_THRESHOLD)
+        with pytest.raises(AssertionError, match=r"WER=0\.\d+ > 0\.\d+"):
+            assert_transcript(reference, actual, live_limit(reference))
     else:
-        assert assert_transcript(reference, actual, LIVE_THRESHOLD) == dropped / count
+        assert assert_transcript(reference, actual, live_limit(reference)) == (
+            dropped / count
+        )
 
 
 def test_silent_audio_is_rejected(tmp_path: Path) -> None:
