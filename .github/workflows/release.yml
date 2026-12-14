@@ -92,28 +92,37 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
+      # install.sh provisions PortAudio on Linux; the runner needs it too, or
+      # sounddevice (the `call` extra) cannot load.
+      - name: Install PortAudio
+        run: |
+          sudo timeout -k 10 60 apt-get update --error-on=any
+          sudo timeout -k 10 90 apt-get install -y libportaudio2
+      # The same package install.sh installs: punt-vox with the `call` extra.
       - name: Install from TestPyPI
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           MAX_ATTEMPTS=10
           WAIT_SECONDS=60
           for attempt in $(seq 1 $MAX_ATTEMPTS); do
-            echo "Attempt $attempt/$MAX_ATTEMPTS: installing punt-vox==$VERSION from TestPyPI..."
+            echo "Attempt $attempt/$MAX_ATTEMPTS: installing punt-vox[call]==$VERSION from TestPyPI..."
             if uv pip install --system --refresh \
               --index-url https://test.pypi.org/simple/ \
               --extra-index-url https://pypi.org/simple/ \
               --index-strategy unsafe-best-match \
-              "punt-vox==$VERSION"; then
-              echo "Successfully installed punt-vox==$VERSION"
+              "punt-vox[call]==$VERSION"; then
+              echo "Successfully installed punt-vox[call]==$VERSION"
               exit 0
             fi
             echo "Attempt $attempt failed, waiting ${WAIT_SECONDS}s..."
             sleep $WAIT_SECONDS
           done
-          echo "Failed to install punt-vox==$VERSION after $MAX_ATTEMPTS attempts"
+          echo "Failed to install punt-vox[call]==$VERSION after $MAX_ATTEMPTS attempts"
           exit 1
       - name: Verify CLI
         run: vox --help
+      - name: Verify vox call dependencies
+        run: python -c "import sounddevice; print(sounddevice.get_portaudio_version())"
 
   pypi:
     needs: test-install
