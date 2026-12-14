@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.3.0] - 2026-12-13
+
 ### Changed
 
 - `install.sh` has one form, which installs everything: the `--no-plugin` flag and the `VOX_NO_PLUGIN` and `VOX_NO_SYSTEM_DEPS` variables are gone, and an argument other than `--help` exits 2. The plugin step is skipped only when Claude Code (`claude`) is not installed; a missing `git` is installed. On Linux a missing `espeak-ng` is installed, instead of a warning telling you to install it. A missing `ffmpeg`, which `vox doctor` requires and Linux mpv packages do not bring, is installed (`ffmpeg-free` with dnf). A too-old mpv is upgraded through the package manager, and the install fails, naming the mpv on `PATH` and its version, only when that mpv is still older than 0.35.0 afterwards. apt refreshes its package lists once, before the first install, so a fresh Debian or Ubuntu container installs mpv. A package that cannot be installed stops the install with the package and the reason (no package manager, no Homebrew on macOS, `sudo` missing for a non-root user, or the install command's failure), never an instruction to install it yourself. A PortAudio library that is found but cannot be loaded counts as missing.
