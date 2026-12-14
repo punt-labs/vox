@@ -71,9 +71,23 @@ _STUBS: dict[str, str] = {
         "exit 0\n"
     ),
     "vox": '#!/bin/sh\nprintf "vox %s\\n" "$*" >> "$VOX_TEST_LOG"\nexit 0\n',
+    # install.sh asks python3 how ctypes finds PortAudio, so the stub answers
+    # `find_library('portaudio')` from the VOX_TEST_PORTAUDIO marker (see
+    # ldconfig below) and reports 3.13 to the version probe.
+    "python3": (
+        "#!/bin/sh\n"
+        'printf "python3 %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
+        'case "$*" in\n'
+        '  *find_library*) [ -e "$VOX_TEST_PORTAUDIO" ]; exit ;;\n'
+        "  *major*) echo 3 ;;\n"
+        "  *minor*) echo 13 ;;\n"
+        "esac\n"
+        "exit 0\n"
+    ),
     # `ldconfig -p` lists the PortAudio library while the file named by
     # VOX_TEST_PORTAUDIO exists; a package-manager stub creates it to model
-    # an install. The sandbox creates it by default (PortAudio present).
+    # an install. The sandbox creates it by default (PortAudio present). It is
+    # the fallback detector when python3 is absent.
     "ldconfig": (
         "#!/bin/sh\n"
         'printf "ldconfig %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
@@ -434,14 +448,29 @@ class TestPortAudioProvisioning:
     """
 
     @staticmethod
-    def _apt_get(sandbox: InstallSandbox, *, succeeds: bool = True) -> None:
-        body = 'printf "apt-get %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
-        if succeeds:
-            marker = sandbox.portaudio
-            body += f"case \"$*\" in *libportaudio2*) : > '{marker}' ;; esac\n"
-        else:
+    def _package_manager(
+        sandbox: InstallSandbox,
+        name: str = "apt-get",
+        *,
+        succeeds: bool = True,
+        provides: bool = True,
+    ) -> None:
+        """Stub *name*: it logs, and an install naming PortAudio provides it.
+
+        ``succeeds=False`` makes every call fail; ``provides=False`` makes the
+        install succeed without the library becoming visible to the loader.
+        """
+        body = f'printf "{name} %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
+        if not succeeds:
             body += "exit 100\n"
-        sandbox.stub("apt-get", body)
+        elif provides:
+            marker = sandbox.portaudio
+            body += f"case \"$*\" in *portaudio*) : > '{marker}' ;; esac\n"
+        sandbox.stub(name, body)
+
+    @classmethod
+    def _apt_get(cls, sandbox: InstallSandbox, *, succeeds: bool = True) -> None:
+        cls._package_manager(sandbox, succeeds=succeeds)
 
     def test_present_portaudio_is_not_installed(self, sandbox: InstallSandbox) -> None:
         sandbox.strip_to_base(uid="0")
@@ -477,6 +506,82 @@ class TestPortAudioProvisioning:
         assert "Could not install PortAudio" in result.stdout
         assert "libportaudio2" in result.stdout
         assert not result.ran("uv tool install")
+
+    def test_apt_refreshes_its_package_lists_first(
+        self, sandbox: InstallSandbox
+    ) -> None:
+        # A fresh container has empty lists; the install fails without them.
+        sandbox.strip_to_base(uid="0")
+        sandbox.restore_mpv()
+        self._apt_get(sandbox)
+        result = sandbox.run(system_path=False, portaudio=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.log.index("apt-get update") < result.log.index(
+            "apt-get install -y libportaudio2"
+        )
+
+    @pytest.mark.parametrize(
+        ("manager", "command"),
+        [
+            ("dnf", "dnf install -y portaudio"),
+            ("pacman", "pacman -S --noconfirm portaudio"),
+        ],
+    )
+    def test_missing_portaudio_is_installed_with_other_managers(
+        self, sandbox: InstallSandbox, manager: str, command: str
+    ) -> None:
+        sandbox.strip_to_base(uid="0")
+        sandbox.restore_mpv()
+        self._package_manager(sandbox, manager)
+        result = sandbox.run(system_path=False, portaudio=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.ran(command)
+        assert "PortAudio installed" in result.stdout
+
+    def test_no_package_manager_is_named(self, sandbox: InstallSandbox) -> None:
+        sandbox.strip_to_base(uid="0")
+        sandbox.restore_mpv()
+        result = sandbox.run(system_path=False, portaudio=False)
+        assert result.returncode == 1
+        assert "no supported package manager (apt-get, dnf, pacman) found" in (
+            result.stdout
+        )
+        assert not result.ran("uv tool install")
+
+    def test_an_install_the_loader_still_cannot_find_fails(
+        self, sandbox: InstallSandbox
+    ) -> None:
+        sandbox.strip_to_base(uid="0")
+        sandbox.restore_mpv()
+        self._package_manager(sandbox, provides=False)
+        result = sandbox.run(system_path=False, portaudio=False)
+        assert result.returncode == 1
+        assert result.ran("apt-get install -y libportaudio2")
+        assert "Could not install PortAudio" in result.stdout
+        assert not result.ran("uv tool install")
+
+    def test_detection_asks_python_how_ctypes_finds_portaudio(
+        self, sandbox: InstallSandbox
+    ) -> None:
+        # sounddevice loads PortAudio through ctypes.util.find_library, so
+        # the installer asks the same question rather than reading ldconfig.
+        sandbox.strip_to_base(uid="0")
+        sandbox.restore_mpv()
+        result = sandbox.run(system_path=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.ran("find_library('portaudio')")
+        assert not result.ran("ldconfig")
+
+    def test_ldconfig_is_the_fallback_without_python3(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        sandbox.strip_to_base(uid="0")
+        sandbox.restore_mpv()
+        (tmp_path / "bin" / "python3").unlink()
+        result = sandbox.run(system_path=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "PortAudio found" in result.stdout
+        assert result.ran("ldconfig -p")
 
     def test_opt_out_skips_portaudio_and_repeats_the_warning(
         self, sandbox: InstallSandbox

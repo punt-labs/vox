@@ -284,15 +284,22 @@ fi
 # PortAudio C library. sounddevice's macOS wheel carries its own copy of
 # PortAudio (`_sounddevice_data/portaudio-binaries/libportaudio.dylib`), so
 # macOS needs nothing here. On Linux sounddevice loads the system's
-# `libportaudio.so.2`, found the way ctypes finds it: through `ldconfig -p`.
+# `libportaudio.so.2` through `ctypes.util.find_library('portaudio')`.
 # Without it `import sounddevice` raises "PortAudio library not found" and
 # `vox doctor` reports microphone capture as unavailable. Installed at the same
 # tier as mpv: hard failure when it cannot be made present, a reported skip
 # under VOX_NO_SYSTEM_DEPS=1 or a non-root user without sudo.
 
-# Succeed when the dynamic loader's cache lists libportaudio. ldconfig lives in
-# /sbin on distros that keep it off a normal user's PATH.
+# Succeed when PortAudio can be found the way sounddevice finds it: python3
+# asks ctypes.util.find_library, the exact call sounddevice makes. Without
+# python3 (uv installs its own Python in Step 3), fall back to the dynamic
+# loader's cache; ldconfig lives in /sbin on distros that keep it off a normal
+# user's PATH.
 _portaudio_present() {
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c "import ctypes.util,sys; sys.exit(ctypes.util.find_library('portaudio') is None)"
+    return
+  fi
   for _ldc in ldconfig /sbin/ldconfig /usr/sbin/ldconfig; do
     if command -v "$_ldc" >/dev/null 2>&1; then
       "$_ldc" -p 2>/dev/null | grep -q 'libportaudio\.so'
@@ -304,14 +311,18 @@ _portaudio_present() {
 
 # Runs inside an `if` condition, so `set -e` is suspended: a failed package
 # manager returns non-zero to the caller instead of aborting the script.
+# apt-get refreshes its package lists first: a fresh container ships with
+# none, and the install cannot resolve the package without them.
 _install_portaudio() {
   if command -v apt-get >/dev/null 2>&1; then
+    _as_root apt-get update || warn "apt-get update failed; trying the install with the existing package lists"
     _as_root apt-get install -y libportaudio2
   elif command -v dnf >/dev/null 2>&1; then
     _as_root dnf install -y portaudio
   elif command -v pacman >/dev/null 2>&1; then
     _as_root pacman -S --noconfirm portaudio
   else
+    warn "no supported package manager (apt-get, dnf, pacman) found"
     return 1
   fi
 }
