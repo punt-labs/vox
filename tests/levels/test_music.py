@@ -13,8 +13,8 @@ from levels import meter
 from levels.transition import Transition
 from punt_vox.providers.elevenlabs_music import ElevenLabsMusicProvider
 from punt_vox.voxd.chimes import ChimeResolver
-from punt_vox.voxd.programs.edge_trim import EdgeTrim, EdgeTrimmedMusic
-from punt_vox.voxd.programs.mpv.mpv_launcher import _MUSIC_VOLUME
+from punt_vox.voxd.programs.music_volume import MUSIC_VOLUME
+from punt_vox.voxd.programs.playlist_music import PlaylistMusic
 
 pytestmark = [pytest.mark.levels, pytest.mark.integration]
 
@@ -38,7 +38,7 @@ def tracks(tmp_path_factory: pytest.TempPathFactory) -> list[Path]:
             pytest.fail(reason)
         pytest.skip(reason)
     folder = tmp_path_factory.mktemp("music")
-    provider = EdgeTrimmedMusic(ElevenLabsMusicProvider(), EdgeTrim())
+    provider = PlaylistMusic.finished(ElevenLabsMusicProvider())
 
     async def generate() -> list[Path]:
         return list(
@@ -77,13 +77,15 @@ def test_track_signal(tracks: list[Path], index: int) -> None:
 
 def test_track_change_is_smooth(tracks: list[Path], tmp_path: Path) -> None:
     first, second = tracks
-    change = Transition.between(first, second, tmp_path / "rendered.wav", _MUSIC_VOLUME)
+    change = Transition.between(
+        first, second, tmp_path / "rendered.wav", MUSIC_VOLUME.percent
+    )
     print(f"transition: gap {change.gap():.2f}s, jump {change.jump():.1f} LU")
     change.assert_smooth()
 
 
 def test_chimes_sit_above_music(tracks: list[Path], tmp_path: Path) -> None:
-    played = meter.render(tracks[:1], tmp_path / "played.wav", _MUSIC_VOLUME)
+    played = meter.render(tracks[:1], tmp_path / "played.wav", MUSIC_VOLUME.percent)
     music = meter.loudness(played).integrated_lufs
     for signal in ("done", "prompt"):
         path = ChimeResolver().resolve(signal)

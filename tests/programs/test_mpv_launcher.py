@@ -13,8 +13,8 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.voxd.programs.mpv import mpv_launcher as launcher_mod
 from punt_vox.voxd.programs.mpv.mpv_launcher import MpvLauncher
+from punt_vox.voxd.programs.music_volume import MUSIC_VOLUME
 
 from .conftest import FakeSleeper
 
@@ -68,10 +68,10 @@ def _noop() -> None:
 
 def test_startup_flags_set_the_reduced_music_volume() -> None:
     # The program tier plays under speech/chimes, so mpv starts at the reduced
-    # _MUSIC_VOLUME (60) -- the music half of the two-tier static rebalance.
+    # MUSIC_VOLUME (60) -- the music half of the two-tier static rebalance.
     flags = MpvLauncher(_SOCK, FakeSleeper())._flags()
 
-    assert f"--volume={launcher_mod._MUSIC_VOLUME}" in flags
+    assert f"--volume={MUSIC_VOLUME.percent}" in flags
     assert "--volume=60" in flags
 
 

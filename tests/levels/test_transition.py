@@ -8,7 +8,7 @@ import pytest
 
 from levels import meter
 from levels.transition import Transition
-from punt_vox.voxd.programs.mpv.mpv_launcher import _MUSIC_VOLUME
+from punt_vox.voxd.programs.music_volume import MUSIC_VOLUME
 
 pytestmark = pytest.mark.levels
 
@@ -23,7 +23,9 @@ def track(tmp_path: Path, name: str, gain_db: float, tail: float = 0.0) -> Path:
 
 
 def transition(tmp_path: Path, first: Path, second: Path) -> Transition:
-    return Transition.between(first, second, tmp_path / "rendered.wav", _MUSIC_VOLUME)
+    return Transition.between(
+        first, second, tmp_path / "rendered.wav", MUSIC_VOLUME.percent
+    )
 
 
 def test_matched_gapless_tracks_pass(tmp_path: Path) -> None:
@@ -48,7 +50,7 @@ def test_loudness_jump_between_tracks_fails(tmp_path: Path) -> None:
 
 def test_render_applies_music_volume(tmp_path: Path) -> None:
     source = track(tmp_path, "a", -12)
-    rendered = meter.render([source], tmp_path / "rendered.wav", _MUSIC_VOLUME)
+    rendered = meter.render([source], tmp_path / "rendered.wav", MUSIC_VOLUME.percent)
     drop = (
         meter.loudness(source).integrated_lufs
         - meter.loudness(rendered).integrated_lufs

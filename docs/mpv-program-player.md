@@ -122,7 +122,7 @@ mpv --idle=yes \
 - `--input-ipc-server=<path>` — the JSON IPC socket under the run directory.
 - `--no-config` — ignore `~/.config/mpv`, so no user keybindings, scripts or
   profiles change behaviour.
-- `--volume=60` — `_MUSIC_VOLUME`, so speech and chimes at 80 sit over the
+- `--volume=60` — `MUSIC_VOLUME`, so speech and chimes at 80 sit over the
   music (§5).
 - `--gapless-audio=yes` — mpv's default, stated for intent.
 - `--terminal=no --msg-level=all=warn` — quiet and non-interactive.
