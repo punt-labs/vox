@@ -68,6 +68,7 @@ _STUBS: dict[str, str] = {
     "espeak-ng": (
         '#!/bin/sh\nprintf "espeak-ng %s\\n" "$*" >> "$VOX_TEST_LOG"\nexit 0\n'
     ),
+    "ffmpeg": '#!/bin/sh\nprintf "ffmpeg %s\\n" "$*" >> "$VOX_TEST_LOG"\nexit 0\n',
     "ssh": (
         "#!/bin/sh\n"
         'printf "ssh %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
@@ -966,6 +967,37 @@ class TestEverythingInstalledOrNamed:
         result = sandbox.run(system_path=False)
         assert result.returncode == 1
         assert "Could not install espeak-ng" in result.stdout
+        assert not result.ran("uv tool install")
+
+    def test_missing_ffmpeg_is_installed(self, sandbox: InstallSandbox) -> None:
+        # vox doctor requires ffmpeg, and Linux mpv packages do not pull it in.
+        sandbox.strip_to_base(uid="0")
+        sandbox.restore_mpv()
+        sandbox.remove("ffmpeg")
+        sandbox.package_manager_providing("ffmpeg")
+        result = sandbox.run(system_path=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.ran("apt-get install -y ffmpeg")
+        assert "ffmpeg installed" in result.stdout
+
+    def test_dnf_installs_fedoras_ffmpeg_package(self, sandbox: InstallSandbox) -> None:
+        # Fedora's base repositories ship ffmpeg as ffmpeg-free.
+        sandbox.strip_to_base(uid="0")
+        sandbox.restore_mpv()
+        sandbox.remove("ffmpeg")
+        sandbox.package_manager_providing("ffmpeg", name="dnf")
+        result = sandbox.run(system_path=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.ran("dnf install -y ffmpeg-free")
+
+    def test_failed_ffmpeg_install_stops_the_run(self, sandbox: InstallSandbox) -> None:
+        sandbox.strip_to_base(uid="0")
+        sandbox.restore_mpv()
+        sandbox.remove("ffmpeg")
+        sandbox.package_manager_providing()
+        result = sandbox.run(system_path=False)
+        assert result.returncode == 1
+        assert "Could not install ffmpeg" in result.stdout
         assert not result.ran("uv tool install")
 
     def test_macos_without_homebrew_names_it(self, sandbox: InstallSandbox) -> None:

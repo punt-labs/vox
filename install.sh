@@ -25,14 +25,14 @@ BINARY="vox"
 # --- Arguments ---
 #
 # There is one install and it installs everything: the CLI with the `call`
-# extra, the system packages vox needs (mpv; PortAudio on Linux), the daemon,
-# and the Claude Code plugin when Claude Code is installed. It takes no
-# options.
+# extra, the system packages vox needs (ffmpeg and mpv; PortAudio and
+# espeak-ng on Linux), the daemon, and the Claude Code plugin when Claude Code
+# is installed. It takes no options.
 usage() {
   printf 'Usage: install.sh\n'
-  printf 'Installs vox: the CLI, the system packages it needs (mpv; PortAudio and\n'
-  printf 'espeak-ng on Linux), the vox daemon, and the Claude Code plugin (with\n'
-  printf 'git, which it needs) when the claude CLI is installed.\n'
+  printf 'Installs vox: the CLI, the system packages it needs (ffmpeg and mpv;\n'
+  printf 'PortAudio and espeak-ng on Linux), the vox daemon, and the Claude Code\n'
+  printf 'plugin (with git, which it needs) when the claude CLI is installed.\n'
   printf 'It takes no options.\n'
 }
 
@@ -277,6 +277,27 @@ if _mpv_too_old; then
   fi
 fi
 ok "mpv $_mpv_detected (>= $MPV_MIN_VERSION)"
+
+# --- Step 3c2: ffmpeg ---
+#
+# pydub hands every audio merge and conversion to the ffmpeg command, and
+# `vox doctor` fails without it. Homebrew's mpv pulls ffmpeg in on macOS;
+# Linux mpv packages depend on the libav libraries, not the ffmpeg command.
+# Fedora's base repositories ship it as ffmpeg-free.
+_FFMPEG_PACKAGES="macOS: brew ffmpeg; apt or pacman: ffmpeg; dnf: ffmpeg-free"
+info "Checking ffmpeg..."
+if command -v ffmpeg >/dev/null 2>&1; then
+  ok "ffmpeg found"
+else
+  _require_privilege ffmpeg "$_FFMPEG_PACKAGES"
+  info "Installing ffmpeg..."
+  if ! _install_system_package ffmpeg ffmpeg-free ffmpeg ffmpeg; then
+    fail "Could not install ffmpeg ($_FFMPEG_PACKAGES): $_why. vox needs it to convert audio."
+  elif ! command -v ffmpeg >/dev/null 2>&1; then
+    fail "Could not install ffmpeg ($_FFMPEG_PACKAGES): the package manager succeeded, but ffmpeg is still not on PATH."
+  fi
+  ok "ffmpeg installed"
+fi
 
 # --- Step 3d: PortAudio (Linux only) ---
 #
