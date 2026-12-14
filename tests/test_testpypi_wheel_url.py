@@ -72,6 +72,16 @@ def test_a_wheel_of_another_version_is_refused() -> None:
         wheel.url_from(_release(_wheel(other)))
 
 
+@pytest.mark.parametrize("url", ["", "http://files.example/x.whl"])
+def test_a_wheel_without_an_https_url_is_refused(url: str) -> None:
+    # An empty or plain-HTTP address would reach uv as the install target.
+    entry = _wheel()
+    entry["url"] = url
+    wheel = _MODULE.ReleaseWheel("5.2.1")
+    with pytest.raises(_MODULE.WheelLookupError, match="no https URL"):
+        wheel.url_from(_release(entry))
+
+
 def test_a_malformed_answer_is_refused() -> None:
     wheel = _MODULE.ReleaseWheel("5.2.1")
     with pytest.raises(_MODULE.WheelLookupError, match="no 'urls' list"):

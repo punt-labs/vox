@@ -59,7 +59,15 @@ class ReleaseWheel:
                 f"{filename!r}, which names version {found}"
             )
             raise WheelLookupError(msg)
-        return str(wheel.get("url", ""))
+        return self._https_url(wheel, filename)
+
+    def _https_url(self, wheel: dict[str, object], filename: str) -> str:
+        """Return the wheel entry's https URL, or raise when it has none."""
+        url = wheel.get("url")
+        if isinstance(url, str) and url.startswith("https://"):
+            return url
+        msg = f"TestPyPI's wheel {filename!r} has no https URL (url: {url!r})"
+        raise WheelLookupError(msg)
 
     def _files(self, release: object) -> list[object]:
         """Return the answer's file list, or raise when it has none."""
