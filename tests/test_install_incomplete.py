@@ -14,6 +14,7 @@ import pytest
 from punt_vox.install_incomplete import IncompleteInstall
 
 _SRC = Path(__file__).resolve().parent.parent / "src" / "punt_vox"
+_PYPROJECT = _SRC.parent.parent / "pyproject.toml"
 
 
 def test_the_message_names_what_is_missing_and_the_repair() -> None:
@@ -55,3 +56,21 @@ def test_no_source_string_tells_the_user_to_install_a_part(hand_install: str) ->
         if hand_install in text
     ]
     assert hits == []
+
+
+def _call_extra_comment() -> str:
+    """Return the comment block directly above the ``call`` extra."""
+    lines = _PYPROJECT.read_text(encoding="utf-8").splitlines()
+    end = next(i for i, line in enumerate(lines) if line.startswith("call = ["))
+    start = end
+    while start > 0 and lines[start - 1].startswith("#"):
+        start -= 1
+    return "\n".join(lines[start:end])
+
+
+def test_the_call_extra_comment_says_the_standard_install_carries_it() -> None:
+    comment = _call_extra_comment()
+    assert "install.sh" in comment
+    assert "PortAudio" in comment
+    for stale in ("pip install", "uv sync --extra", "nothing `install.sh` provisions"):
+        assert stale not in comment
