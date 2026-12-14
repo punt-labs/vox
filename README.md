@@ -15,7 +15,7 @@ vox adds text-to-speech (TTS) and background music to Claude Code and to your ow
 ## Quick Start
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/vox/9ab668df/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/punt-labs/vox/45a7d10d/install.sh | sh
 ```
 
 Restart Claude Code, then turn vox on for the current repository:
