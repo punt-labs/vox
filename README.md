@@ -30,72 +30,6 @@ Ask for a spoken summary of what just happened:
 /vox:recap
 ```
 
-### CLI-Only Install (No Claude Code Plugin)
-
-This installs the `vox` command without the Claude Code plugin, for use with another coding assistant (Codex, Cursor), a plain terminal, or a Claude Code setup where plugins are blocked. The command, the audio daemon, its directories and sample content still install; only the marketplace and plugin steps are skipped. Turn a repository on with `vox enable`.
-
-Pass the flag:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/vox/9ab668df/install.sh | sh -s -- --no-plugin
-```
-
-Or set the environment variable, for places where passing arguments is awkward (CI templates, proxies):
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/vox/9ab668df/install.sh | VOX_NO_PLUGIN=1 sh
-```
-
-`VOX_NO_PLUGIN` skips the plugin only when set to exactly `1`; any other value is ignored. The installer also skips the plugin when `claude` or `git` is not installed.
-
-Set `VOX_NO_SYSTEM_DEPS=1` to stop the installer from installing system packages (it installs mpv that way, and PortAudio on Linux) and from running `sudo` for the root-owned `__pycache__` cleanup. A missing mpv or PortAudio is then reported, not installed. The installer does the same on Linux when `sudo` is not available and you are not root. The variable covers system packages only: `vox daemon install` still runs and may prompt for `sudo`. It applies to the installer revision that contains it; the pinned `install.sh` URLs above fetch an earlier revision, which ignores it.
-
-<details>
-<summary>Manual install (if you already have uv)</summary>
-
-```bash
-uv tool install "punt-vox[call]"
-```
-
-The `call` extra carries `sounddevice`, which `vox call` uses for the microphone and streaming playback. On macOS the `sounddevice` wheel includes PortAudio. On Linux, install the PortAudio library and mpv yourself, as the installer script would:
-
-```bash
-sudo apt-get install -y libportaudio2 mpv   # Debian, Ubuntu
-sudo dnf install -y portaudio mpv           # Fedora
-sudo pacman -S --needed portaudio mpv       # Arch
-```
-
-```bash
-vox install
-```
-
-```bash
-vox doctor
-```
-
-</details>
-
-<details>
-<summary>Verify before running</summary>
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/punt-labs/vox/9ab668df/install.sh -o install.sh
-```
-
-```bash
-shasum -a 256 install.sh
-```
-
-```bash
-cat install.sh
-```
-
-```bash
-sh install.sh
-```
-
-</details>
-
 ## Features
 
 - **Spoken notifications** --- a spoken summary when a task finishes, a chime when Claude needs input
@@ -502,17 +436,7 @@ Provider API keys (`ELEVENLABS_API_KEY`, `OPENAI_API_KEY`, `AWS_*`) belong in `~
 
 ### Upgrading
 
-Reinstalling replaces the installed package, but it does **not** restart the running `voxd` daemon, which keeps running the old version. Upgrade, then restart the daemon:
-
-```bash
-uv tool install --force "punt-vox[call]"
-```
-
-Use this rather than `uv tool upgrade punt-vox`: the installer pins the exact version it installs, and `uv tool upgrade` keeps that pin.
-
-```bash
-vox daemon restart
-```
+Run the install command again. It installs the new version and restarts the daemon.
 
 Run `vox daemon restart` as your normal user; it refuses to run as root. On Linux it runs `sudo -n systemctl …` and asks for your password once, only when a terminal is attached. `restart` is `vox daemon stop` followed by `vox daemon start`. `stop` succeeds only when the service is inactive, nothing holds port 8421, and every `voxd` process it found has exited. `start` succeeds only when the service's process answers the authenticated health check with the installed version. Each run prints one outcome (`stopped`, `started`, `restarted`, `already running`, `timeout`, …) and names any process it had to signal; use `--json` for scripts. On failure it points you to `~/.punt-labs/vox/logs/vox.log`.
 
@@ -624,17 +548,8 @@ As the daemon user, sign in to Claude Code and install and enable the
 [Vox plugin](#quick-start) in the Claude Code configuration workers use.
 Its hooks report when a worker is ready and send progress back to the call.
 
-Calls play audio and capture the microphone through the `call` extra's
-`sounddevice` package, which the standard install includes. Scripted calls
-still play replies, so they need it too. On Linux, `sounddevice` loads the
-system PortAudio library, which the installer script installs
-(`libportaudio2` with apt, `portaudio` with dnf or pacman); on macOS the
-`sounddevice` wheel includes PortAudio. An install made without the extra
-gets it with:
-
-```bash
-uv tool install --force "punt-vox[call]"
-```
+The install command installs everything calls need: the microphone and
+audio playback libraries come with it.
 
 To let Vox start workers, allowlist the Git repository on the machine that
 runs the daemon:
