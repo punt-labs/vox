@@ -32,11 +32,11 @@ album; the album playing now keeps playing. When `list` shows a finished
 track in the new album, `play <album_id>` switches to it. When music is off,
 a vibe change only sets the speaking mood.
 
-**You author the prompts, with the `music-create` skill.** vox is a pipe to
+**You author the prompts, with the `music-create-dev` skill.** vox is a pipe to
 ElevenLabs; it never decides what a genre sounds like. On `on` you pass the
 `music` tool a `base_prompt` plus exactly 12 `variations` (one per track),
 plus a `title` only when the user named one; voxd makes track `i` from
-`base_prompt` + `variations[i]`. The `music-create` skill writes those
+`base_prompt` + `variations[i]`. The `music-create-dev` skill writes those
 strings: it holds the authoring rules and one template per genre, and asks
 the user only for what the request and the session mood leave open. Always
 write the prompts. Without the skill, two rules still hold:
@@ -89,7 +89,7 @@ Parse `$ARGUMENTS`:
 
 ### `on` (with optional `--title ...` and `style ...`)
 
-1. Run the `music-create` skill. It reads the style words after `on style`,
+1. Run the `music-create-dev` skill. It reads the style words after `on style`,
    the `--title` value and the session vibe, asks for anything missing in one
    round, and makes the single `music` call with `subcommand="on"`, `style`,
    `base_prompt` and the 12 `variations`, adding `title` only when the user

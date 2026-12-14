@@ -91,3 +91,15 @@ def test_a_failed_session_reports_its_error_without_the_api_key() -> None:
     assert "exit 1" in report
     assert "sk-x" not in report
     assert "[redacted]" in report
+
+
+def test_a_long_stderr_does_not_push_out_the_reason() -> None:
+    run = subprocess.CompletedProcess(
+        ["claude"],
+        1,
+        stdout=json.dumps({**_DONE, "is_error": True, "result": "invalid x-api-key"}),
+        stderr="noise line\n" * 200,
+    )
+    with pytest.raises(pytest.fail.Exception) as failure:
+        ClaudeSession(run, "sk-test").verified_cost(_TOOL)
+    assert "invalid x-api-key" in str(failure.value)

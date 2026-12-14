@@ -9,9 +9,12 @@ a ``*-dev`` copy of each command and skill that names the ``vox-dev`` tools;
 ``scripts/release-plugin.sh`` deletes those copies for the tag and
 ``scripts/restore-dev-plugin.sh`` brings them back.
 
-Each copy must be its source with only the namespace (and, for a skill, its
-name) changed, so a copy never drifts from the command it stands in for.
-Regenerate a copy by applying the same substitutions to its source.
+A dev command must also run the dev copy of a skill: ``/music on`` hands the
+``music`` call to the ``music-create`` skill, and the skill holds the tool
+grant. Each copy is its source with only the tool namespace, the skill names
+and (for a skill) its own name changed, so a copy never drifts from the
+command it stands in for. Regenerate a copy by applying the same
+substitutions to its source.
 """
 
 from __future__ import annotations
@@ -26,17 +29,19 @@ _SKILLS = _PLUGIN / "skills"
 _PROD_TOOLS = "mcp__plugin_vox_mic__"
 _DEV_TOOLS = "mcp__plugin_vox-dev_mic__"
 
-
-def _dev_text(source: str) -> str:
-    return source.replace(_PROD_TOOLS, _DEV_TOOLS)
-
-
 _PROD_COMMANDS = sorted(
     p for p in _COMMANDS.glob("*.md") if not p.stem.endswith("-dev")
 )
 _PROD_SKILLS = sorted(
     p for p in _SKILLS.iterdir() if p.is_dir() and not p.name.endswith("-dev")
 )
+
+
+def _dev_text(source: str) -> str:
+    text = source.replace(_PROD_TOOLS, _DEV_TOOLS)
+    for skill in _PROD_SKILLS:
+        text = text.replace(f"`{skill.name}`", f"`{skill.name}-dev`")
+    return text
 
 
 def test_the_plugin_has_commands_and_skills_to_check() -> None:
@@ -63,8 +68,22 @@ def test_each_skill_has_a_dev_copy_naming_the_dev_tools(skill: Path) -> None:
     assert copy.read_text() == expected
 
 
-def test_no_dev_copy_names_a_production_tool() -> None:
+def test_every_dev_copy_has_a_source() -> None:
+    """A copy whose command or skill was removed would linger as a stale command."""
+    commands = {p.name for p in _COMMANDS.glob("*-dev.md")}
+    skills = {p.name for p in _SKILLS.glob("*-dev") if p.is_dir()}
+    assert commands == {f"{p.stem}-dev.md" for p in _PROD_COMMANDS}
+    assert skills == {f"{p.name}-dev" for p in _PROD_SKILLS}
+
+
+def test_no_dev_copy_names_a_production_tool_or_skill() -> None:
     copies = [*_COMMANDS.glob("*-dev.md"), *_SKILLS.glob("*-dev/SKILL.md")]
     assert copies
-    offenders = [p.name for p in copies if _PROD_TOOLS in p.read_text()]
+    production = [_PROD_TOOLS, *(f"`{skill.name}`" for skill in _PROD_SKILLS)]
+    offenders = [
+        f"{p.name}: {name}"
+        for p in copies
+        for name in production
+        if name in p.read_text()
+    ]
     assert offenders == []

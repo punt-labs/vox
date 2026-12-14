@@ -96,10 +96,9 @@ class ClaudeSession:
         ]
 
     def _fail(self, detail: str) -> None:
-        diagnostic = self._redact(f"{detail}\n{self._run.stderr}").strip()
-        pytest.fail(
-            f"Claude Code failed (exit {self._run.returncode}): {diagnostic[-1500:]}"
-        )
+        # Only stderr is cut: the reason must survive a long stderr.
+        diagnostic = self._redact(f"{detail}\n{self._run.stderr[-1500:]}").strip()
+        pytest.fail(f"Claude Code failed (exit {self._run.returncode}): {diagnostic}")
 
     def _redact(self, text: str) -> str:
         return text.replace(self._api_key, "[redacted]")
