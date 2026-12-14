@@ -19,6 +19,7 @@ installer never touches the user's ``~/.claude/CLAUDE.md`` or a user-scope
 
 from __future__ import annotations
 
+import ipaddress
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -875,6 +876,34 @@ class TestSystemDeps:
         assert result.ran(
             f"doctor-env dir={home} host=unset port=unset token=unset bind=unset"
         )
+
+    @pytest.mark.parametrize(
+        "bind",
+        [str(ipaddress.IPv4Address(0)), str(ipaddress.IPv4Address("127.0.0.1"))],
+    )
+    def test_doctor_reaches_a_loopback_reachable_bind_on_127_0_0_1(
+        self, sandbox: InstallSandbox, bind: str
+    ) -> None:
+        # The remote-setup guide installs with VOXD_BIND=0.0.0.0, which voxd
+        # also serves on 127.0.0.1, so doctor's default local address reaches
+        # the daemon this run installed.
+        sandbox.strip_to_base()
+        sandbox.restore_mpv()
+        sandbox.stub(
+            "vox",
+            'printf "vox %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
+            'case "$*" in\n'
+            "  doctor)\n"
+            '    printf "doctor-env host=%s bind=%s\\n" '
+            '"${VOXD_HOST-unset}" "${VOXD_BIND-unset}" >> "$VOX_TEST_LOG" ;;\n'
+            "esac\nexit 0\n",
+        )
+        result = sandbox.run(
+            system_path=False,
+            extra_env={"VOXD_BIND": bind, "VOXD_HOST": "remote.example"},
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.ran("doctor-env host=unset bind=unset\n")
 
     def test_doctor_runs_when_home_cannot_be_entered(
         self, sandbox: InstallSandbox, tmp_path: Path
