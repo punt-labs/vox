@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The standard install now includes everything `vox call` needs, so `vox doctor` no longer reports microphone capture as unavailable after a fresh install. `install.sh` installs `punt-vox[call]` (the `call` extra carries `sounddevice`) instead of bare `punt-vox`. On Linux it also installs the PortAudio library that `sounddevice` loads (`libportaudio2` with apt, `portaudio` with dnf or pacman), the same way it installs mpv: the install stops if PortAudio cannot be installed, and `VOX_NO_SYSTEM_DEPS=1` or a non-root user without `sudo` skips it with a warning that is repeated at the end. macOS needs no step, because the `sounddevice` wheel includes PortAudio. The release's TestPyPI check installs `punt-vox[call]` and imports `sounddevice`. The README's install and upgrade commands, and vox's reinstall hints, name `punt-vox[call]`. The README's upgrade command is now `uv tool install --force "punt-vox[call]"`: `install.sh` pins the exact version, and `uv tool upgrade` keeps that pin.
+
 ## [5.2.1] - 2026-12-13
 
 ### Fixed
