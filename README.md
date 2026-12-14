@@ -57,7 +57,13 @@ Set `VOX_NO_SYSTEM_DEPS=1` to stop the installer from installing system packages
 uv tool install "punt-vox[call]"
 ```
 
-The `call` extra carries `sounddevice`, which `vox call` uses for the microphone and streaming playback. On Linux it also needs the PortAudio library (`libportaudio2` with apt, `portaudio` with dnf or pacman); the installer script installs it. On macOS the `sounddevice` wheel includes PortAudio.
+The `call` extra carries `sounddevice`, which `vox call` uses for the microphone and streaming playback. On macOS the `sounddevice` wheel includes PortAudio. On Linux, install the PortAudio library and mpv yourself, as the installer script would:
+
+```bash
+sudo apt-get install -y libportaudio2 mpv   # Debian, Ubuntu
+sudo dnf install -y portaudio mpv           # Fedora
+sudo pacman -S --needed portaudio mpv       # Arch
+```
 
 ```bash
 vox install
