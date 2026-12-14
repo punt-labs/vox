@@ -103,3 +103,17 @@ def test_a_long_stderr_does_not_push_out_the_reason() -> None:
     with pytest.raises(pytest.fail.Exception) as failure:
         ClaudeSession(run, "sk-test").verified_cost(_TOOL)
     assert "invalid x-api-key" in str(failure.value)
+
+
+def test_the_key_is_redacted_even_where_stderr_is_cut() -> None:
+    key = "sk-ant-0123456789abcdef"
+    # The cut keeps stderr's last 1500 characters; put the key across it.
+    stderr = f"{key}{'x' * (1500 - len(key) // 2)}"
+    run = subprocess.CompletedProcess(
+        ["claude"], 1, stdout=json.dumps({**_DONE, "is_error": True}), stderr=stderr
+    )
+    with pytest.raises(pytest.fail.Exception) as failure:
+        ClaudeSession(run, key).verified_cost(_TOOL)
+    kept = key[len(stderr) - 1500 :]  # the key's tail that survives the cut
+    assert kept
+    assert kept not in str(failure.value)

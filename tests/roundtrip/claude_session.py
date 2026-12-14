@@ -96,8 +96,10 @@ class ClaudeSession:
         ]
 
     def _fail(self, detail: str) -> None:
-        # Only stderr is cut: the reason must survive a long stderr.
-        diagnostic = self._redact(f"{detail}\n{self._run.stderr[-1500:]}").strip()
+        # Only stderr is cut, so the reason survives a long stderr; it is
+        # redacted before the cut, which could split the key past matching.
+        stderr = self._redact(self._run.stderr)[-1500:]
+        diagnostic = self._redact(f"{detail}\n{stderr}").strip()
         pytest.fail(f"Claude Code failed (exit {self._run.returncode}): {diagnostic}")
 
     def _redact(self, text: str) -> str:
