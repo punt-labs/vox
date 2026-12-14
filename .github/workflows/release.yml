@@ -99,11 +99,16 @@ jobs:
         with:
           python-version: "3.13"
       # install.sh provisions PortAudio on Linux; the runner needs it too, or
-      # sounddevice (the `call` extra) cannot load.
-      - name: Install PortAudio
+      # sounddevice (the `call` extra) cannot load. Importing sounddevice
+      # initializes PortAudio, and Ubuntu's PortAudio refuses to initialize
+      # when no PulseAudio server answers, as on a runner with no audio. A
+      # user's desktop runs one; the runner gets its own, which plays nowhere.
+      - name: Install PortAudio and an audio server
         run: |
           sudo timeout -k 10 60 apt-get update --error-on=any
-          sudo timeout -k 10 90 apt-get install -y libportaudio2
+          sudo timeout -k 10 90 apt-get install -y libportaudio2 pulseaudio
+      - name: Start PulseAudio
+        run: pulseaudio --start --exit-idle-time=-1
       # The same package install.sh installs: punt-vox with the `call` extra.
       # Only the punt-vox wheel comes from TestPyPI, by its exact URL from the
       # JSON API; every dependency resolves from PyPI, the only index. Anyone
