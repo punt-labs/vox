@@ -15,6 +15,7 @@ from punt_vox.voxd.pcm_output import (
     StreamCompleted,
     sounddevice_output_stream,
 )
+from punt_vox.voxd.sounddevice_import import IncompleteInstallError
 
 if TYPE_CHECKING:
     from collections.abc import Buffer
@@ -104,12 +105,12 @@ class TestSounddeviceOutputStream:
             wrapped(bytearray(640), 320, None, None)
         assert blocks == [320, 320]
 
-    def test_missing_call_extra_names_the_fix(
+    def test_missing_sounddevice_says_the_install_is_incomplete(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setitem(sys.modules, "sounddevice", None)
 
-        with pytest.raises(RuntimeError, match=r"punt-vox\[call\]") as caught:
+        with pytest.raises(IncompleteInstallError) as caught:
             sounddevice_output_stream(
                 samplerate=16_000,
                 blocksize=320,
@@ -117,6 +118,38 @@ class TestSounddeviceOutputStream:
                 finished_callback=_finished,
             )
         assert isinstance(caught.value.__cause__, ImportError)
+        message = str(caught.value)
+        assert "the vox install is incomplete" in message
+        assert "the sounddevice package is missing" in message
+        assert "re-run install.sh" in message
+        assert "punt-vox[call]" not in message
+
+    def test_portaudio_that_will_not_load_says_the_install_is_incomplete(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delitem(sys.modules, "sounddevice", raising=False)
+        monkeypatch.setattr(sys, "meta_path", [_RefusingSounddevice(), *sys.meta_path])
+
+        with pytest.raises(IncompleteInstallError) as caught:
+            sounddevice_output_stream(
+                samplerate=16_000,
+                blocksize=320,
+                callback=_callback,
+                finished_callback=_finished,
+            )
+        assert isinstance(caught.value.__cause__, OSError)
+        message = str(caught.value)
+        assert "the PortAudio library is missing" in message
+        assert "re-run install.sh" in message
+        assert "libportaudio2" not in message
+
+
+class _RefusingSounddevice:
+    """A meta-path finder that fails ``import sounddevice`` as a missing PortAudio."""
+
+    def find_spec(self, name: str, *_args: object) -> None:
+        if name == "sounddevice":
+            raise OSError("PortAudio library not found")
 
 
 def _fail() -> None:

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Self
 from punt_vox.log_sanitize import SANITIZER
 from punt_vox.voxd._parse import safe_send
 from punt_vox.voxd.rejection_reason import RejectionReason
+from punt_vox.voxd.sounddevice_import import IncompleteInstallError
 from punt_vox.voxd.wire_fault import SafeFault
 
 if TYPE_CHECKING:
@@ -76,6 +77,30 @@ class WireReply:
         reason = RejectionReason.for_exception(message).value
         logger.warning("rejected op id=%r: %s", self._request_id, reason)
         return await self.send({"type": "error", "message": str(message)})
+
+    async def refuse(self, exc: Exception) -> bool:
+        """Answer a refused request: an incomplete install, else a rejection.
+
+        The standard install carries every part voxd imports, so a missing one
+        (an :class:`IncompleteInstallError`) is neither the client's doing nor
+        a device condition: it is audited at ERROR and its frame is marked
+        ``incomplete_install``, so a client (``vox doctor``, ``vox call``)
+        reports a failure naming the missing part rather than a warning about
+        the device. Its message names the part and the loader's reason with
+        file names only (:meth:`IncompleteInstall.because` drops directories),
+        and never caller input; the log also records the traceback and the
+        chained cause with its full paths (a dlopen failure, say). It is an
+        :class:`OSError`, so a handler that catches ``OSError`` hands it here
+        with the rest; every other refusal is a rejection (:meth:`error`).
+        """
+        if not isinstance(exc, IncompleteInstallError):
+            return await self.error(str(exc))
+        logger.error(
+            "incomplete install id=%r: %s", self._request_id, exc, exc_info=exc
+        )
+        return await self.send(
+            {"type": "error", "message": str(exc), "incomplete_install": True}
+        )
 
     async def fault(self, fault: SafeFault) -> bool:
         """Audit a server-side OPERATIONAL failure at ERROR and send a safe frame.

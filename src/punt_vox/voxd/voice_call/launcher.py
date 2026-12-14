@@ -82,7 +82,9 @@ class CallLauncher:
         Raises:
             ValueError: When the script, echo declaration, time limit, session ID or
                 brief is unusable, or the call ID was already used.
-            OSError: When the trace directory cannot be prepared.
+            OSError: When the trace directory cannot be prepared, the
+                microphone cannot be opened, or the call's audio output cannot
+                be loaded (an IncompleteInstallError).
             ConvAIError: When the agent cannot be provisioned.
         """
         # A bad brief refuses the call before anything is opened or dialled.

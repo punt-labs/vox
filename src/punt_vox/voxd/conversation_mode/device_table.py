@@ -31,6 +31,7 @@ import threading
 from typing import ClassVar, Literal, Self, final
 
 from punt_vox.voxd.log_text import LogText
+from punt_vox.voxd.sounddevice_import import SoundDeviceImport
 
 __all__ = ["DeviceTable", "Reservation"]
 
@@ -106,7 +107,8 @@ class DeviceTable:
                 return False
             # sounddevice exposes no public re-enumeration; these two wrap
             # Pa_Terminate and Pa_Initialize and are declared in the stub.
-            from sounddevice import _initialize, _terminate
+            with SoundDeviceImport():
+                from sounddevice import _initialize, _terminate
 
             if self._initialized:
                 _terminate()
@@ -131,7 +133,8 @@ class DeviceTable:
         so the count is reported as unavailable instead; a default whose
         own name cannot be decoded is reported as undescribable.
         """
-        from sounddevice import PortAudioError, query_devices
+        with SoundDeviceImport():
+            from sounddevice import PortAudioError, query_devices
 
         def default(kind: Literal["input", "output"]) -> str:
             try:

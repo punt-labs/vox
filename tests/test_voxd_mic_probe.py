@@ -111,13 +111,45 @@ async def test_unopenable_device_crosses_as_an_error_frame() -> None:
 
 
 @pytest.mark.asyncio
-async def test_missing_call_extra_names_the_fix(
+async def test_missing_sounddevice_is_an_incomplete_install_frame(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Without sounddevice the default capture names the extra instead of crashing."""
+    """Without sounddevice the install is broken: the frame says so and the fix."""
     monkeypatch.setitem(sys.modules, "sounddevice", None)
-    with pytest.raises(MicProbeError, match=r"punt-vox\[call\]"):
-        SoundDeviceCapture()(0.01)
+    ws = _CollectingWs()
+    await MicProbeHandler(capture=SoundDeviceCapture(_RecordingBackend([])))(
+        {"type": "mic_probe", "id": "m7"}, cast("WebSocket", ws)
+    )
+
+    (frame,) = ws.sent
+    assert frame["type"] == "error"
+    assert frame["incomplete_install"] is True
+    message = str(frame["message"])
+    assert "the vox install is incomplete" in message
+    assert "the sounddevice package is missing" in message
+    assert "re-run install.sh" in message
+    assert "punt-vox[call]" not in message
+
+
+@pytest.mark.asyncio
+async def test_portaudio_that_will_not_load_is_an_incomplete_install_frame(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """sounddevice raises OSError when it cannot load the PortAudio library."""
+    monkeypatch.delitem(sys.modules, "sounddevice", raising=False)
+    finder = _RefusingFinder(OSError("PortAudio library not found"))
+    monkeypatch.setattr(sys, "meta_path", [finder, *sys.meta_path])
+    ws = _CollectingWs()
+    await MicProbeHandler(capture=SoundDeviceCapture(_RecordingBackend([])))(
+        {"type": "mic_probe", "id": "m8"}, cast("WebSocket", ws)
+    )
+
+    (frame,) = ws.sent
+    assert frame["incomplete_install"] is True
+    message = str(frame["message"])
+    assert "the PortAudio library is missing" in message
+    assert "re-run install.sh" in message
+    assert "libportaudio2" not in message
 
 
 class _RecordingStream:
@@ -471,6 +503,8 @@ async def test_an_import_that_fails_to_initialize_portaudio_is_an_error_frame(
     assert frame["id"] == "m6"
     assert "no host API" in str(frame["message"])
     assert "punt-vox[call]" not in str(frame["message"])
+    # PortAudio loaded but found no audio host: a device problem, not the install.
+    assert "incomplete_install" not in frame
 
 
 def test_a_teardown_error_through_the_real_adapter_is_a_mic_probe_error(

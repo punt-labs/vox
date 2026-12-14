@@ -13,6 +13,7 @@ import logging
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.voxd.log_text import LogText
+from punt_vox.voxd.sounddevice_import import SoundDeviceImport
 
 if TYPE_CHECKING:
     # Type-only: the name is declared in ``typings/sounddevice/__init__.pyi``
@@ -105,7 +106,8 @@ class InputDevice:
                 has no input channels, rejects the sample rate, will not
                 start, or its index now names another device.
         """
-        from sounddevice import PortAudioError, RawInputStream
+        with SoundDeviceImport():
+            from sounddevice import PortAudioError, RawInputStream
 
         bound = {} if self._index is None else {"device": self._index}
         try:
@@ -132,7 +134,8 @@ class InputDevice:
             OSError: When the device at this index now differs in name or
                 rate, or cannot be described.
         """
-        from sounddevice import PortAudioError, query_devices
+        with SoundDeviceImport():
+            from sounddevice import PortAudioError, query_devices
 
         if self._index is None:
             return
@@ -156,7 +159,8 @@ class InputDevice:
         Raises:
             OSError: When PortAudio will not start the stream.
         """
-        from sounddevice import PortAudioError
+        with SoundDeviceImport():
+            from sounddevice import PortAudioError
 
         try:
             return stream.__enter__()
@@ -173,7 +177,8 @@ class InputDevice:
         Raises:
             OSError: When PortAudio refuses to stop or to close the stream.
         """
-        from sounddevice import PortAudioError
+        with SoundDeviceImport():
+            from sounddevice import PortAudioError
 
         first: PortAudioError | None = None  # None: the stop succeeded.
         try:
@@ -223,7 +228,8 @@ class InputDevice:
         PortAudio error, from the close, would replace it, so that one is a
         warning only, and it names the device whose stream stayed open.
         """
-        from sounddevice import PortAudioError
+        with SoundDeviceImport():
+            from sounddevice import PortAudioError
 
         try:
             stream.close()

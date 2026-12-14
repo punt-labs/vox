@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, assert_never
 
+from punt_vox.install_incomplete import IncompleteInstall
 from punt_vox.paths import (
     ensure_user_dirs as _paths_ensure_user_dirs,
     keys_env_file as _paths_keys_env_file,
@@ -81,20 +82,15 @@ class ServiceInstaller:
 
         Resolves ``voxd`` relative to ``sys.executable`` so the systemd unit
         always runs the binary from the same distribution that provided
-        ``vox``.
+        ``vox``. A missing or unrunnable voxd is a broken install.
         """
         voxd_path = Path(sys.executable).parent / "voxd"
         if not voxd_path.is_file():
-            msg = (
-                f"voxd binary not found at {voxd_path}. "
-                "Reinstall punt-vox (uv tool install punt-vox or pip install punt-vox)."
-            )
-            raise SystemExit(msg)
+            missing = IncompleteInstall("the voxd binary")
+            raise SystemExit(f"voxd binary not found at {voxd_path}: {missing}")
         if not os.access(voxd_path, os.X_OK):
-            msg = (
-                f"voxd at {voxd_path} exists but is not executable. "
-                "Reinstall punt-vox (uv tool install punt-vox or pip install punt-vox)."
-            )
+            missing = IncompleteInstall("an executable voxd binary")
+            msg = f"voxd at {voxd_path} exists but is not executable: {missing}"
             raise SystemExit(msg)
         return [str(voxd_path), "--port", str(DEFAULT_PORT)]
 

@@ -14,6 +14,7 @@ from punt_vox.client_errors import (
 )
 from punt_vox.daemon_control import DaemonControl
 from punt_vox.doctor_call_daemon import MicCaptureCheck, WorkerReposCheck
+from punt_vox.install_incomplete import VoxdIncompleteInstallError
 from punt_vox.types_mic import MicProbeReport
 
 
@@ -123,6 +124,23 @@ def test_mic_check_warns_when_the_daemon_cannot_answer(
     assert not result.required
     assert result.message.startswith("Microphone (voxd):")
     assert expected in result.message
+
+
+def test_mic_check_fails_when_the_install_is_incomplete() -> None:
+    """A daemon without sounddevice or PortAudio is a broken install, not a warning."""
+    error = VoxdIncompleteInstallError(
+        "the vox install is incomplete: the PortAudio library is missing; "
+        "re-run install.sh"
+    )
+    with patch.object(DaemonControl, "request", side_effect=error):
+        result = MicCaptureCheck().run()
+
+    assert result.symbol == "✗"
+    assert result.status_kind == "fail"
+    assert result.required
+    assert result.message.startswith("Microphone (voxd):")
+    assert "the PortAudio library is missing" in result.message
+    assert "re-run install.sh" in result.message
 
 
 def test_mic_check_never_captures_in_the_doctor_process(

@@ -9,8 +9,17 @@ tests inject an in-memory device and voxd injects
 from __future__ import annotations
 
 import asyncio
+import importlib
+import logging
 from collections.abc import Buffer, Callable
 from typing import Protocol, Self, final
+
+from punt_vox.voxd.sounddevice_import import (
+    IncompleteInstallError,
+    SoundDeviceImport,
+)
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "DeviceCall",
@@ -19,6 +28,7 @@ __all__ = [
     "OutputStream",
     "OutputStreamFactory",
     "StreamCompleted",
+    "require_loadable",
     "sounddevice_output_stream",
 ]
 
@@ -87,17 +97,12 @@ def sounddevice_output_stream(
 ) -> OutputStream:
     """Open the default PortAudio output device.
 
-    Imports ``sounddevice`` here, not at module scope: it is the optional
-    ``call`` extra, and every ``voxd`` start imports this module.
+    Imports ``sounddevice`` here, not at module scope, so a ``voxd`` whose
+    install lacks it or the PortAudio library still starts; the stream that
+    needs them names the missing part.
     """
-    try:
+    with SoundDeviceImport():
         from sounddevice import CallbackStop, RawOutputStream
-    except (ImportError, OSError) as exc:
-        msg = (
-            "streaming playback needs the `call` extra and PortAudio: "
-            "install punt-vox[call] and libportaudio2"
-        )
-        raise RuntimeError(msg) from exc
 
     def completing(outdata: Buffer, frames: int, time: object, status: object) -> None:
         # CallbackStop is PortAudio's paComplete: play the buffers already
@@ -116,6 +121,37 @@ def sounddevice_output_stream(
         callback=completing,
         finished_callback=finished_callback,
     )
+
+
+def require_loadable(factory: OutputStreamFactory) -> None:
+    """Load what *factory* needs to open a stream, without opening one.
+
+    :func:`sounddevice_output_stream` needs ``sounddevice`` and the PortAudio
+    library; any other factory (the silent device, a test's) needs neither.
+
+    Raises:
+        IncompleteInstallError: When the sounddevice package or the PortAudio
+            library cannot be loaded.
+        OSError: When PortAudio loads but will not initialize: the host's
+            device stack refused, which every caller answers as a refused
+            device.
+    """
+    if factory is not sounddevice_output_stream:
+        return
+    # The import is a boundary. Once the library loads, sounddevice
+    # initializes PortAudio and raises its own PortAudioError (an Exception,
+    # not an OSError) when that fails, before the class can be named here.
+    # The catch is broad for that reason, so the traceback goes to vox.log:
+    # a cause other than the device stack is found there, not in the reply.
+    try:
+        with SoundDeviceImport():
+            importlib.import_module("sounddevice")
+    except IncompleteInstallError:
+        raise
+    except Exception as exc:
+        error = OSError(f"PortAudio could not initialize: {exc}")
+        logger.error("%s", error, exc_info=exc)
+        raise error from exc
 
 
 @final

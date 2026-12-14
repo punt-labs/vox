@@ -86,14 +86,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# PortAudio (the C library sounddevice binds) is a separate runtime
-# dependency this project does not otherwise need -- Homebrew's
-# ``portaudio`` on macOS, ``libportaudio2`` on most Linux distributions,
-# nothing `install.sh` provisions today. A hard top-level dependency here
-# would make every `vox` invocation -- `vox say`, `vox status`, every
-# hook -- fail on a host without it installed, even though only
-# `vox call` (the live, microphone-capture path) needs it. Install
-# with `pip install punt-vox[call]` / `uv sync --extra call`.
+# The standard install always includes this extra: install.sh installs
+# `punt-vox[call]`, and on Linux it also installs PortAudio, the C library
+# sounddevice binds (sounddevice's macOS wheel carries its own copy). It
+# stays an extra so the package metadata keeps sounddevice off the import
+# path of every other command; voxd imports it lazily, and a missing
+# sounddevice or PortAudio is reported as an incomplete install.
 call = ["sounddevice>=0.5.6"]
 
 [project.urls]
@@ -445,6 +443,7 @@ adapters = [
     "punt_vox.voxd.port_file",
     "punt_vox.voxd.record_store",
     "punt_vox.voxd.record_target",
+    "punt_vox.voxd.sounddevice_import",
     "punt_vox.voxd.synthesis_cache",
     "punt_vox.voxd.voice_agent",
     "punt_vox.voxd.voice_agent.*",
@@ -762,6 +761,7 @@ domain = [
     "punt_vox.frontmatter_block",
     "punt_vox.hook_envelope",
     "punt_vox.hook_payload",
+    "punt_vox.install_incomplete",
     "punt_vox.log_sanitize",
     "punt_vox.logging_role",
     "punt_vox.markdown_doc",

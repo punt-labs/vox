@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import importlib.abc
+import importlib.machinery
 import io
 import logging
 import os
 import re
 import shutil
+import sys
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
@@ -102,6 +105,41 @@ JOANNA = VoiceConfig(voice_id="Joanna", language_code="en-US", engine="neural")
 HANS = VoiceConfig(voice_id="Hans", language_code="de-DE", engine="standard")
 TATYANA = VoiceConfig(voice_id="Tatyana", language_code="ru-RU", engine="standard")
 SEOYEON = VoiceConfig(voice_id="Seoyeon", language_code="ko-KR", engine="neural")
+
+
+class PortAudioInitError(Exception):
+    """Stands in for sounddevice's PortAudioError: an Exception, not OSError."""
+
+
+@final
+class _UninitializablePortAudio(importlib.abc.MetaPathFinder, importlib.abc.Loader):
+    """Import ``sounddevice`` as a host whose PortAudio loads but will not start.
+
+    sounddevice initializes PortAudio while it is imported and raises its own
+    PortAudioError when that fails, so the import itself raises it.
+    """
+
+    def find_spec(
+        self,
+        fullname: str,
+        path: object,  # the import system's search path, unused here
+        target: object = None,  # the import system's module, unused here
+    ) -> importlib.machinery.ModuleSpec | None:  # None: not sounddevice
+        del path, target
+        if fullname != "sounddevice":
+            return None
+        return importlib.machinery.ModuleSpec(fullname, self)
+
+    def exec_module(self, module: object) -> None:
+        del module
+        raise PortAudioInitError("Error querying host APIs [PaErrorCode -9999]")
+
+
+@pytest.fixture
+def uninitializable_portaudio(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make ``import sounddevice`` fail as PortAudio initialization does."""
+    monkeypatch.delitem(sys.modules, "sounddevice", raising=False)
+    monkeypatch.setattr(sys, "meta_path", [_UninitializablePortAudio(), *sys.meta_path])
 
 
 @pytest.fixture

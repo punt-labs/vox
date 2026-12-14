@@ -15,6 +15,7 @@ import pytest
 
 from punt_vox.voxd.conversation_mode.audio_chunk import AudioChunk
 from punt_vox.voxd.pcm_output import OutputDeviceLostError
+from punt_vox.voxd.sounddevice_import import SoundDeviceImport
 from punt_vox.voxd.voice_agent import Conversation
 from punt_vox.voxd.voice_agent.contracts import SessionOptions
 from punt_vox.voxd.voice_agent.events import (
@@ -295,6 +296,29 @@ async def test_an_unexpected_failure_is_logged_and_reported(
     assert call.status()["state"] == "failed"
     assert "agent_id" in str(call.status()["error"])
     assert "Voice call failed" in caplog.text
+
+
+async def test_an_incomplete_install_mid_call_is_logged_as_an_error(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # A broken install is not a device condition: the operator must see it in
+    # vox.log with its cause, not only as the call's failed status.
+    message = (
+        "the vox install is incomplete: the PortAudio library is missing"
+        " (PortAudio library not found); re-run install.sh"
+    )
+
+    async def broken() -> tuple[str, SessionOptions]:
+        with SoundDeviceImport():
+            raise OSError("PortAudio library not found")
+
+    call = _call(_Peer([]))
+    await call.run(broken)
+    assert call.status()["state"] == "failed"
+    assert message in str(call.status()["error"])
+    errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert [r.getMessage() for r in errors] == [message]
+    assert errors[0].exc_info is not None
 
 
 async def test_a_live_call_logs_its_conversation_id(
