@@ -294,10 +294,12 @@ fi
 # asks ctypes.util.find_library, the exact call sounddevice makes. Without
 # python3 (uv installs its own Python in Step 3), fall back to the dynamic
 # loader's cache; ldconfig lives in /sbin on distros that keep it off a normal
-# user's PATH.
+# user's PATH. python3 runs isolated (-I): the installer runs in whatever
+# directory the user is in, and without -I a ctypes.py there would be imported
+# and run.
 _portaudio_present() {
   if command -v python3 >/dev/null 2>&1; then
-    python3 -c "import ctypes.util,sys; sys.exit(ctypes.util.find_library('portaudio') is None)"
+    python3 -I -c "import ctypes.util,sys; sys.exit(ctypes.util.find_library('portaudio') is None)"
     return
   fi
   for _ldc in ldconfig /sbin/ldconfig /usr/sbin/ldconfig; do

@@ -572,6 +572,16 @@ class TestPortAudioProvisioning:
         assert result.ran("find_library('portaudio')")
         assert not result.ran("ldconfig")
 
+    def test_detection_runs_python_isolated(self, sandbox: InstallSandbox) -> None:
+        # install.sh runs in the user's current directory; without -I a
+        # ctypes.py planted there would be imported and run as the user.
+        sandbox.strip_to_base(uid="0")
+        sandbox.restore_mpv()
+        result = sandbox.run(system_path=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        (detect,) = [line for line in result.log.splitlines() if "find_library" in line]
+        assert detect.startswith("python3 -I -c ")
+
     def test_ldconfig_is_the_fallback_without_python3(
         self, sandbox: InstallSandbox, tmp_path: Path
     ) -> None:
