@@ -34,6 +34,7 @@ class CallAudio:
         Raises:
             IncompleteInstallError: When the PortAudio output's sounddevice
                 package or PortAudio library cannot be loaded.
+            OSError: When PortAudio loads but will not initialize.
         """
         output = CallOverrides.pcm_output(sounddevice_output_stream)
         await asyncio.to_thread(require_loadable, output)

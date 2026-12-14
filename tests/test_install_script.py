@@ -876,6 +876,27 @@ class TestSystemDeps:
             f"doctor-env dir={home} host=unset port=unset token=unset bind=unset"
         )
 
+    def test_doctor_runs_when_home_cannot_be_entered(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        # A HOME that cannot be entered must not read as a doctor failure:
+        # doctor still runs, from /, and its own result decides.
+        sandbox.strip_to_base()
+        sandbox.restore_mpv()
+        sandbox.stub(
+            "vox",
+            'printf "vox %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
+            'case "$*" in\n'
+            '  doctor) printf "doctor-dir=%s\\n" "$PWD" >> "$VOX_TEST_LOG" ;;\n'
+            "esac\nexit 0\n",
+        )
+        result = sandbox.run(
+            system_path=False, extra_env={"HOME": str(tmp_path / "gone")}
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.ran("doctor-dir=/\n")
+        assert "NOT ready" not in result.stdout
+
     def test_logging_advisory_on_stderr_does_not_replace_daemon_state(
         self, sandbox: InstallSandbox
     ) -> None:

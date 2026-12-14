@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import logging
 from collections.abc import Buffer, Callable
 from typing import Protocol, Self, final
 
@@ -17,6 +18,8 @@ from punt_vox.voxd.sounddevice_import import (
     IncompleteInstallError,
     SoundDeviceImport,
 )
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "DeviceCall",
@@ -138,13 +141,17 @@ def require_loadable(factory: OutputStreamFactory) -> None:
     # The import is a boundary. Once the library loads, sounddevice
     # initializes PortAudio and raises its own PortAudioError (an Exception,
     # not an OSError) when that fails, before the class can be named here.
+    # The catch is broad for that reason, so the traceback goes to vox.log:
+    # a cause other than the device stack is found there, not in the reply.
     try:
         with SoundDeviceImport():
             importlib.import_module("sounddevice")
     except IncompleteInstallError:
         raise
     except Exception as exc:
-        raise OSError(f"PortAudio could not initialize: {exc}") from exc
+        error = OSError(f"PortAudio could not initialize: {exc}")
+        logger.error("%s", error, exc_info=exc)
+        raise error from exc
 
 
 @final

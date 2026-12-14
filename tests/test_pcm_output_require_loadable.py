@@ -8,6 +8,7 @@ message, rather than failing at the agent's first word.
 
 from __future__ import annotations
 
+import logging
 import sys
 
 import pytest
@@ -33,6 +34,21 @@ def test_a_portaudio_that_will_not_start_is_a_device_refusal() -> None:
         require_loadable(sounddevice_output_stream)
     assert not isinstance(caught.value, IncompleteInstallError)
     assert "PaErrorCode -9999" in str(caught.value)
+
+
+@pytest.mark.usefixtures("uninitializable_portaudio")
+def test_a_portaudio_that_will_not_start_is_logged_with_its_cause(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # The client sees a refused device; vox.log keeps the traceback, so a
+    # cause that is not the device stack can still be found.
+    with pytest.raises(OSError):
+        require_loadable(sounddevice_output_stream)
+    errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert [r.getMessage() for r in errors] == [
+        "PortAudio could not initialize: Error querying host APIs [PaErrorCode -9999]"
+    ]
+    assert errors[0].exc_info is not None
 
 
 def test_another_output_needs_no_sounddevice(

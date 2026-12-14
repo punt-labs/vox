@@ -501,10 +501,15 @@ fi
 info "Verifying installation..."
 printf '\n'
 # doctor judges what this run installed: the local daemon, never one that a
-# caller's VOXD_* settings name, and from $HOME, so the repo the user ran the
-# installer in (whose guide checks this installer cannot fix) plays no part.
+# caller's VOXD_* settings name. It runs from $HOME (or /, when $HOME cannot be
+# entered), not the directory the user ran the installer in, whose repo guide
+# checks this installer cannot fix.
 _doctor_failed=0
-(cd "$HOME" && unset VOXD_HOST VOXD_PORT VOXD_TOKEN VOXD_BIND && "$BINARY" doctor) || _doctor_failed=1
+(
+  cd "$HOME" 2>/dev/null || cd /
+  unset VOXD_HOST VOXD_PORT VOXD_TOKEN VOXD_BIND
+  "$BINARY" doctor
+) || _doctor_failed=1
 printf '\n'
 
 # --- Done ---
