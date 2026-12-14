@@ -158,7 +158,8 @@ class LoudnessTarget:
     async def gain_for(self, path: Path) -> float:
         """Return the gain, in dB, that levels ``path``; 0.0 when none is needed.
 
-        A correction under half a decibel is inaudible and returns 0.0. A track
+        A correction under half a decibel is inaudible and returns 0.0, unless
+        it is the cut that keeps the true peak under the ceiling. A track
         ffmpeg cannot measure also returns 0.0, with a warning naming the cause:
         the track still plays at the level it was made, and its edges are still
         trimmed.
@@ -169,4 +170,5 @@ class LoudnessTarget:
             logger.warning("could not measure the loudness of %s: %s", path.name, exc)
             return 0.0
         gain = loudness.gain_to(self._target_lufs, self._ceiling_dbtp)
-        return gain if abs(gain) >= _MIN_GAIN_DB else 0.0
+        needed = loudness.true_peak_dbtp > self._ceiling_dbtp
+        return gain if needed or abs(gain) >= _MIN_GAIN_DB else 0.0

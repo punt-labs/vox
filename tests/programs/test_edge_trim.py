@@ -195,6 +195,22 @@ class TestEdgeTrim:
 
         assert AudioSegment.from_mp3(str(track)).duration_seconds >= 1.9
 
+    def test_an_intro_whose_peaks_play_above_the_floor_is_kept(
+        self, tmp_path: Path
+    ) -> None:
+        # A sine's RMS sits 3 dB under its peak: at a -40 dBFS floor, a -38.5
+        # dBFS-peak intro (RMS -41.5) is heard above the floor and stays.
+        intro = Sine(440).to_audio_segment(duration=1000, volume=-38.5)
+        body = Sine(440).to_audio_segment(duration=2000, volume=-6.0)
+        track = tmp_path / "t.mp3"
+        (intro + body + AudioSegment.silent(duration=500)).export(
+            str(track), format="mp3", bitrate="128k"
+        )
+
+        EdgeTrim(silence_dbfs=-40.0).apply(track)
+
+        assert AudioSegment.from_mp3(str(track)).duration_seconds >= 2.9
+
     def test_leaves_an_undecodable_track_for_playback_to_skip(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
@@ -263,12 +279,10 @@ class TestEdgeTrim:
         track = _track(tmp_path / "t.mp3", lead_ms=500, tone_ms=5, tail_ms=495)
         before = track.read_bytes()
 
-        def _past_middle(*_: object, **__: object) -> int:
+        def _past_middle(*_: object) -> int:
             return 600
 
-        monkeypatch.setattr(
-            "punt_vox.voxd.programs.edge_trim.detect_leading_silence", _past_middle
-        )
+        monkeypatch.setattr(EdgeTrim, "_silent_ms", _past_middle)
 
         EdgeTrim().apply(track)
 

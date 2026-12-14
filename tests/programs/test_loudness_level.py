@@ -149,6 +149,18 @@ class TestLoudnessTarget:
         warnings = [r.getMessage() for r in caplog.records]
         assert any("could not measure" in m and "ffmpeg exited" in m for m in warnings)
 
+    async def test_a_small_cut_to_meet_the_peak_ceiling_is_applied(
+        self, tmp_path: Path
+    ) -> None:
+        track = _tone(tmp_path / "t.mp3", -20.0)
+        measured = await TrackLoudness.measure(track)
+        target = LoudnessTarget(
+            target_lufs=measured.integrated_lufs,
+            ceiling_dbtp=measured.true_peak_dbtp - 0.3,
+        )
+
+        assert await target.gain_for(track) == pytest.approx(-0.3, abs=0.01)
+
     async def test_an_all_silent_track_needs_no_gain(self, tmp_path: Path) -> None:
         track = tmp_path / "t.mp3"
         AudioSegment.silent(duration=1000).export(str(track), format="mp3")

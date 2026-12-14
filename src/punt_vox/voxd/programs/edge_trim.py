@@ -22,7 +22,6 @@ import shutil
 from typing import TYPE_CHECKING, Final, Self, final
 
 from pydub.exceptions import CouldntDecodeError, CouldntEncodeError
-from pydub.silence import detect_leading_silence
 
 from punt_vox._audio import AudioSegment
 from punt_vox.voxd.programs.loudness_level import LoudnessTarget
@@ -118,18 +117,27 @@ class EdgeTrim:
         needs neither a gain nor a cut worth a re-encode.
         """
         leveled = audio.apply_gain(gain_db)
-        lead = detect_leading_silence(
-            leveled, silence_threshold=self._silence_dbfs, chunk_size=_CHUNK_MS
-        )
-        tail = detect_leading_silence(
-            leveled.reverse(),
-            silence_threshold=self._silence_dbfs,
-            chunk_size=_CHUNK_MS,
-        )
+        floor = leveled.max_possible_amplitude * 10 ** (self._silence_dbfs / 20)
+        lead = self._silent_ms(leveled, floor)
+        tail = self._silent_ms(leveled.reverse(), floor)
         if lead + tail >= len(leveled) or (lead + tail < _MIN_CUT_MS and not gain_db):
             return None
         kept = leveled[lead : len(leveled) - tail]
         return kept.fade_in(_FADE_MS).fade_out(_FADE_MS)
+
+    @staticmethod
+    def _silent_ms(audio: AudioSegment, floor: float) -> int:
+        """Milliseconds at the start of ``audio`` with no sample above ``floor``.
+
+        ``floor`` is a sample amplitude. A chunk counts as sound when its peak
+        crosses it, as ffmpeg's silencedetect judges it, not its average: a
+        soft passage whose RMS is a few dB under the floor still has peaks the
+        listener hears.
+        """
+        for start in range(0, len(audio), _CHUNK_MS):
+            if audio[start : start + _CHUNK_MS].max > floor:
+                return start
+        return len(audio)
 
 
 @final
