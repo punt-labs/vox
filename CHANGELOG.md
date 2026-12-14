@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.3.1] - 2026-12-14
+
 ### Fixed
 
 - Every generated music track now plays at the same loudness. ElevenLabs returns each track at whatever level the model produced, and two tracks of one album have measured 6.5 LU apart, an audible jump at the track change. voxd measures each track as it is made (ITU-R BS.1770, through ffmpeg) and applies one gain to bring it to -18 LUFS, never lifting its true peak above -1 dBTP. A track ffmpeg cannot measure keeps its level, and voxd logs why. The gain and the edge trim are applied together, so a track is re-encoded once.
