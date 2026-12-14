@@ -28,12 +28,45 @@ def test_the_call_parts_have_their_own_names() -> None:
     assert "the PortAudio library is missing" in str(IncompleteInstall.portaudio())
 
 
-def test_a_cause_is_named_before_the_repair() -> None:
-    cause = OSError("libasound.so.2: cannot open shared object file")
+def test_a_library_that_is_not_found_is_missing() -> None:
+    cause = OSError("PortAudio library not found")
     assert IncompleteInstall.portaudio().because(cause) == (
         "the vox install is incomplete: the PortAudio library is missing"
+        " (PortAudio library not found); re-run install.sh"
+    )
+
+
+def test_a_library_that_fails_to_load_is_not_called_missing() -> None:
+    cause = OSError("libasound.so.2: cannot open shared object file")
+    assert IncompleteInstall.portaudio().because(cause) == (
+        "the vox install is incomplete: the PortAudio library could not be loaded"
         " (libasound.so.2: cannot open shared object file); re-run install.sh"
     )
+
+
+def test_a_package_that_is_not_installed_is_missing() -> None:
+    cause = ModuleNotFoundError("No module named 'sounddevice'")
+    assert "the sounddevice package is missing" in (
+        IncompleteInstall.sounddevice().because(cause)
+    )
+
+
+def test_a_package_that_fails_to_import_is_not_called_missing() -> None:
+    cause = ImportError("cannot import name 'ffi' from '_sounddevice'")
+    assert "the sounddevice package could not be loaded" in (
+        IncompleteInstall.sounddevice().because(cause)
+    )
+
+
+def test_the_cause_carries_file_names_not_directories() -> None:
+    # The message crosses the wire to any client; the host's directory layout
+    # stays in voxd's log, where the chained exception is recorded.
+    cause = OSError(
+        "/usr/lib/x86_64-linux-gnu/libportaudio.so.2: undefined symbol: snd_pcm_open"
+    )
+    message = IncompleteInstall.portaudio().because(cause)
+    assert "/usr/lib" not in message
+    assert "(libportaudio.so.2: undefined symbol: snd_pcm_open)" in message
 
 
 def _string_literals() -> list[tuple[Path, str]]:

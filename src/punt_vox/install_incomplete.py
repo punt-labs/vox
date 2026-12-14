@@ -9,7 +9,8 @@ hand.
 
 from __future__ import annotations
 
-from typing import Self, final
+import re
+from typing import ClassVar, Self, final
 
 from punt_vox.client_errors import VoxdRejectionError
 
@@ -32,6 +33,10 @@ class IncompleteInstall:
 
     __slots__ = ("_missing",)
     _missing: str
+    # An absolute path; group 1 is its last component.
+    _PATH: ClassVar[re.Pattern[str]] = re.compile(
+        r"(?<![\w.])(?:/[^\s/:'\"]+)*/([^\s/:'\"]+)"
+    )
 
     def __new__(cls, missing: str) -> Self:
         """Name the *missing* part, phrased to follow "the ... is missing"."""
@@ -54,17 +59,30 @@ class IncompleteInstall:
 
         A part can be present yet fail to load -- a PortAudio library whose
         dependency (``libasound``) is absent fails its dlopen -- and only the
-        underlying error tells the two apart, so the doctor row and vox.log
-        must carry it.
+        underlying error tells the two apart, so the message says "could not
+        be loaded" for such a cause and carries its text. The text keeps file
+        names but drops directories: the message crosses the wire to any
+        client, and the full cause stays chained in voxd's log.
         """
-        return self._message(f" ({cause})")
+        text = self._PATH.sub(r"\1", str(cause))
+        state = "is missing" if self._absent(cause) else "could not be loaded"
+        return self._message(state, f" ({text})")
 
     def __str__(self) -> str:
-        return self._message("")
+        return self._message("is missing", "")
 
-    def _message(self, detail: str) -> str:
+    @staticmethod
+    def _absent(cause: BaseException) -> bool:
+        """Return whether *cause* says the part is absent, not broken."""
+        if isinstance(cause, ImportError):
+            # A missing module, not one that is present and fails to import.
+            return isinstance(cause, ModuleNotFoundError)
+        # sounddevice's own text when find_library finds no PortAudio.
+        return "not found" in str(cause)
+
+    def _message(self, state: str, detail: str) -> str:
         return (
-            f"the vox install is incomplete: {self._missing} is missing{detail}; "
+            f"the vox install is incomplete: {self._missing} {state}{detail}; "
             "re-run install.sh"
         )
 

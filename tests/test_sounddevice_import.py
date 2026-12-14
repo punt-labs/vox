@@ -31,7 +31,7 @@ class TestSoundDeviceImport:
         ):
             raise OSError(cause)
         assert str(caught.value) == (
-            "the vox install is incomplete: the PortAudio library is missing"
+            "the vox install is incomplete: the PortAudio library could not be loaded"
             f" ({cause}); re-run install.sh"
         )
 

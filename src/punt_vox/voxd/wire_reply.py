@@ -86,9 +86,10 @@ class WireReply:
         a device condition: it is audited at ERROR and its frame is marked
         ``incomplete_install``, so a client (``vox doctor``, ``vox call``)
         reports a failure naming the missing part rather than a warning about
-        the device. Its message names a package or library, never a path or
-        caller input, so it reaches the log verbatim, with the traceback and
-        its chained cause (a dlopen failure, say). It is an
+        the device. Its message names the part and the loader's reason with
+        file names only (:meth:`IncompleteInstall.because` drops directories),
+        and never caller input; the log also records the traceback and the
+        chained cause with its full paths (a dlopen failure, say). It is an
         :class:`OSError`, so a handler that catches ``OSError`` hands it here
         with the rest; every other refusal is a rejection (:meth:`error`).
         """
