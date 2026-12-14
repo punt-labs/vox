@@ -23,8 +23,8 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.asyncio
 
 _MISSING = (
-    "the vox install is incomplete: the sounddevice package is missing;"
-    " re-run install.sh"
+    "the vox install is incomplete: the sounddevice package is missing"
+    " (import of sounddevice halted; None in sys.modules); re-run install.sh"
 )
 
 

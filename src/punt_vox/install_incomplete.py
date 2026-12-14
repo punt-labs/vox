@@ -49,9 +49,22 @@ class IncompleteInstall:
         """Return the message for sounddevice failing to load PortAudio (OSError)."""
         return cls("the PortAudio library")
 
+    def because(self, cause: BaseException) -> str:
+        """Return the message with *cause*'s own text before the repair.
+
+        A part can be present yet fail to load -- a PortAudio library whose
+        dependency (``libasound``) is absent fails its dlopen -- and only the
+        underlying error tells the two apart, so the doctor row and vox.log
+        must carry it.
+        """
+        return self._message(f" ({cause})")
+
     def __str__(self) -> str:
+        return self._message("")
+
+    def _message(self, detail: str) -> str:
         return (
-            f"the vox install is incomplete: {self._missing} is missing; "
+            f"the vox install is incomplete: {self._missing} is missing{detail}; "
             "re-run install.sh"
         )
 

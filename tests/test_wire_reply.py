@@ -80,6 +80,22 @@ class TestRefuse:
             "incomplete install id='r1': the PortAudio library is missing"
         ]
 
+    def test_an_incomplete_install_logs_its_traceback(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """vox.log keeps the chained cause, such as a dlopen failure."""
+        caplog.set_level(logging.ERROR, logger="punt_vox.voxd.wire_reply")
+        ws, _sent = _capturing_ws()
+        try:
+            raise IncompleteInstallError("the PortAudio library is missing") from (
+                OSError("libasound.so.2: cannot open shared object file")
+            )
+        except IncompleteInstallError as missing:
+            asyncio.run(WireReply(ws, "r1").refuse(missing))
+        (record,) = _errors(caplog)
+        assert record.exc_info is not None
+        assert "libasound.so.2" in caplog.text
+
     def test_any_other_refusal_is_a_plain_error(self) -> None:
         ws, sent = _capturing_ws()
         asyncio.run(WireReply(ws, "r1").refuse(OSError("device busy")))

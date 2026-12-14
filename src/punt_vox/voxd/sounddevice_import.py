@@ -57,6 +57,11 @@ class SoundDeviceImport:
     ) -> None:
         """Re-raise a failed import as the incomplete install it is.
 
+        The import's own error text rides in the message and the original
+        exception stays chained as ``__cause__``, so a library that is present
+        but fails to load (a missing dependency of PortAudio) is told apart
+        from one that is absent.
+
         Raises:
             IncompleteInstallError: When the import raised :class:`ImportError`
                 (no sounddevice package) or :class:`OSError` (no PortAudio
@@ -64,6 +69,9 @@ class SoundDeviceImport:
         """
         del exc_type, tb
         if isinstance(exc, ImportError):
-            raise IncompleteInstallError(str(IncompleteInstall.sounddevice())) from exc
-        if isinstance(exc, OSError) and not isinstance(exc, IncompleteInstallError):
-            raise IncompleteInstallError(str(IncompleteInstall.portaudio())) from exc
+            missing = IncompleteInstall.sounddevice()
+        elif isinstance(exc, OSError) and not isinstance(exc, IncompleteInstallError):
+            missing = IncompleteInstall.portaudio()
+        else:
+            return
+        raise IncompleteInstallError(missing.because(exc)) from exc

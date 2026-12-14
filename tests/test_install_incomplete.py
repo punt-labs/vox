@@ -27,6 +27,14 @@ def test_the_call_parts_have_their_own_names() -> None:
     assert "the PortAudio library is missing" in str(IncompleteInstall.portaudio())
 
 
+def test_a_cause_is_named_before_the_repair() -> None:
+    cause = OSError("libasound.so.2: cannot open shared object file")
+    assert IncompleteInstall.portaudio().because(cause) == (
+        "the vox install is incomplete: the PortAudio library is missing"
+        " (libasound.so.2: cannot open shared object file); re-run install.sh"
+    )
+
+
 def _string_literals() -> list[tuple[Path, str]]:
     found: list[tuple[Path, str]] = []
     for path in sorted(_SRC.rglob("*.py")):

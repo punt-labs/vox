@@ -22,6 +22,33 @@ class TestSoundDeviceImport:
         ):
             raise OSError("PortAudio library not found")
 
+    def test_the_loader_s_own_cause_is_kept_in_the_message(self) -> None:
+        """A library that is present but cannot load names why, before the advice."""
+        cause = "libasound.so.2: cannot open shared object file"
+        with (
+            pytest.raises(IncompleteInstallError) as caught,
+            SoundDeviceImport(),
+        ):
+            raise OSError(cause)
+        assert str(caught.value) == (
+            "the vox install is incomplete: the PortAudio library is missing"
+            f" ({cause}); re-run install.sh"
+        )
+
+    def test_the_import_s_cause_is_kept_in_the_message(self) -> None:
+        with (
+            pytest.raises(IncompleteInstallError) as caught,
+            SoundDeviceImport(),
+        ):
+            raise ModuleNotFoundError("No module named '_cffi_backend'")
+        assert "(No module named '_cffi_backend'); re-run" in str(caught.value)
+
+    def test_the_original_error_stays_chained(self) -> None:
+        original = OSError("PortAudio library not found")
+        with pytest.raises(IncompleteInstallError) as caught, SoundDeviceImport():
+            raise original
+        assert caught.value.__cause__ is original
+
     def test_the_error_is_an_oserror_callers_already_catch(self) -> None:
         with pytest.raises(OSError), SoundDeviceImport():
             raise OSError("PortAudio library not found")

@@ -87,13 +87,16 @@ class WireReply:
         ``incomplete_install``, so a client (``vox doctor``, ``vox call``)
         reports a failure naming the missing part rather than a warning about
         the device. Its message names a package or library, never a path or
-        caller input, so it reaches the log verbatim. It is an
+        caller input, so it reaches the log verbatim, with the traceback and
+        its chained cause (a dlopen failure, say). It is an
         :class:`OSError`, so a handler that catches ``OSError`` hands it here
         with the rest; every other refusal is a rejection (:meth:`error`).
         """
         if not isinstance(exc, IncompleteInstallError):
             return await self.error(str(exc))
-        logger.error("incomplete install id=%r: %s", self._request_id, exc)
+        logger.error(
+            "incomplete install id=%r: %s", self._request_id, exc, exc_info=exc
+        )
         return await self.send(
             {"type": "error", "message": str(exc), "incomplete_install": True}
         )
