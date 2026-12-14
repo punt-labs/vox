@@ -46,6 +46,9 @@ scoped NOPASSWD, mixed NOPASSWD, and password-only sudoers alike (§3.3).
 
 ### 2.1 Where the lifecycle code lives
 
+This table describes the pre-change code. The current `HealthTarget.client()`
+reads the daemon token through `RunFiles.token()`.
+
 | Module | What it does today | Defect relevant to this bead |
 |---|---|---|
 | `service/systemd.py` `SystemdBackend.stop()` (lines 125–133) | `sudo systemctl stop voxd`, `check=False`, logs "Stopped" | **Silent failure.** A wrong password, a sudoers refusal, or a systemctl error all log "Stopped" and return. |
