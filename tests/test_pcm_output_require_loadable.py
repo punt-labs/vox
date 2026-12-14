@@ -25,6 +25,16 @@ def test_the_portaudio_output_without_sounddevice_is_an_incomplete_install(
         require_loadable(sounddevice_output_stream)
 
 
+@pytest.mark.usefixtures("uninitializable_portaudio")
+def test_a_portaudio_that_will_not_start_is_a_device_refusal() -> None:
+    # The library loaded, so the install is complete; the host's device stack
+    # refused. An OSError is what every caller answers as a refused device.
+    with pytest.raises(OSError, match="PortAudio could not initialize") as caught:
+        require_loadable(sounddevice_output_stream)
+    assert not isinstance(caught.value, IncompleteInstallError)
+    assert "PaErrorCode -9999" in str(caught.value)
+
+
 def test_another_output_needs_no_sounddevice(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -58,6 +58,30 @@ async def test_a_mic_call_without_sounddevice_answers_an_incomplete_install(
     assert status["result"] == {"state": "idle"}
 
 
+@pytest.mark.usefixtures("uninitializable_portaudio")
+async def test_a_call_whose_portaudio_will_not_start_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # PortAudio loads but its initialization fails: the caller still gets a
+    # reply, a device refusal, and nothing is reserved.
+    monkeypatch.delenv(PCM_OUTPUT_ENV)  # the PortAudio output, as in production
+    pcm = tmp_path / "in.pcm"
+    pcm.write_bytes(bytes(640))
+    handlers = _handlers(FakeWorkers(), FakePlayback(), tmp_path / "calls")
+    request: dict[str, object] = {
+        "type": "call_start",
+        "script": [{"pcm_path": str(pcm)}],
+        "call_id": str(uuid4()),
+    }
+
+    reply = await _rpc(handlers, request)
+
+    assert reply["type"] == "error"
+    assert "PortAudio could not initialize" in str(reply["message"])
+    assert "incomplete_install" not in reply
+    assert not any((tmp_path / "calls").glob("*"))  # nothing reserved
+
+
 async def test_a_scripted_call_checks_its_output_before_dialling(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

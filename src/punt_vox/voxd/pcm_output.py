@@ -13,7 +13,10 @@ import importlib
 from collections.abc import Buffer, Callable
 from typing import Protocol, Self, final
 
-from punt_vox.voxd.sounddevice_import import SoundDeviceImport
+from punt_vox.voxd.sounddevice_import import (
+    IncompleteInstallError,
+    SoundDeviceImport,
+)
 
 __all__ = [
     "DeviceCall",
@@ -126,10 +129,22 @@ def require_loadable(factory: OutputStreamFactory) -> None:
     Raises:
         IncompleteInstallError: When the sounddevice package or the PortAudio
             library cannot be loaded.
+        OSError: When PortAudio loads but will not initialize: the host's
+            device stack refused, which every caller answers as a refused
+            device.
     """
-    if factory is sounddevice_output_stream:
+    if factory is not sounddevice_output_stream:
+        return
+    # The import is a boundary. Once the library loads, sounddevice
+    # initializes PortAudio and raises its own PortAudioError (an Exception,
+    # not an OSError) when that fails, before the class can be named here.
+    try:
         with SoundDeviceImport():
             importlib.import_module("sounddevice")
+    except IncompleteInstallError:
+        raise
+    except Exception as exc:
+        raise OSError(f"PortAudio could not initialize: {exc}") from exc
 
 
 @final
