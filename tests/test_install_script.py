@@ -439,7 +439,13 @@ class TestMpvVersionGate:
         assert result.ran("apt-get install -y mpv")
         assert "too old" in result.stdout
         assert "0.35.0" in result.stdout
-        assert "newest mpv this system's package manager offers" in result.stdout
+        # The installer knows only that the mpv on PATH is still old, not why:
+        # it names that binary, and claims nothing about what is available.
+        assert (
+            f"the mpv on PATH ({result.home.parent / 'bin' / 'mpv'})" in result.stdout
+        )
+        assert "is still 0.34.0 after the package manager ran" in result.stdout
+        assert "newest" not in result.stdout
         # Hard-tier failure: it stops before the package install (Step 4).
         assert not result.ran("uv tool install")
 
@@ -836,6 +842,39 @@ class TestSystemDeps:
         result = sandbox.run(system_path=False, extra_env=remote)
         assert result.ran("vox daemon status")
         assert result.ran("status-env host=unset port=unset token=unset bind=unset")
+
+    def test_doctor_checks_the_local_install_from_home(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        # The gate judges what this run installed: the local daemon, not one a
+        # VOXD_* setting names, and no repo the user happens to be standing in
+        # (doctor checks an enabled repo's guide, which install.sh cannot fix).
+        sandbox.strip_to_base()
+        sandbox.restore_mpv()
+        sandbox.stub(
+            "vox",
+            'printf "vox %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
+            'case "$*" in\n'
+            "  doctor)\n"
+            '    printf "doctor-env dir=%s host=%s port=%s token=%s bind=%s\\n" '
+            '"$PWD" "${VOXD_HOST-unset}" "${VOXD_PORT-unset}" '
+            '"${VOXD_TOKEN-unset}" "${VOXD_BIND-unset}" >> "$VOX_TEST_LOG" ;;\n'
+            "esac\nexit 0\n",
+        )
+        home = tmp_path / "home"
+        home.mkdir()
+        remote = {
+            "HOME": str(home),
+            "VOXD_HOST": "remote.example",
+            "VOXD_PORT": "9999",
+            "VOXD_TOKEN": "secret",
+            "VOXD_BIND": "192.0.2.1",
+        }
+        result = sandbox.run(system_path=False, extra_env=remote)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.ran(
+            f"doctor-env dir={home} host=unset port=unset token=unset bind=unset"
+        )
 
     def test_logging_advisory_on_stderr_does_not_replace_daemon_state(
         self, sandbox: InstallSandbox

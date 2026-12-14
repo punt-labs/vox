@@ -273,7 +273,7 @@ if _mpv_too_old; then
   fi
   _mpv_detected="$(_mpv_detected_version)"
   if [ -z "$_mpv_detected" ] || _mpv_too_old; then
-    fail "mpv ${_mpv_detected:-(unreadable version)} is too old (program audio needs >= $MPV_MIN_VERSION), and it is the newest mpv this system's package manager offers. mpv is required for program audio."
+    fail "the mpv on PATH ($(command -v mpv)) is still ${_mpv_detected:-an unreadable version} after the package manager ran: too old, program audio needs >= $MPV_MIN_VERSION. mpv is required for program audio."
   fi
 fi
 ok "mpv $_mpv_detected (>= $MPV_MIN_VERSION)"
@@ -500,8 +500,11 @@ fi
 
 info "Verifying installation..."
 printf '\n'
+# doctor judges what this run installed: the local daemon, never one that a
+# caller's VOXD_* settings name, and from $HOME, so the repo the user ran the
+# installer in (whose guide checks this installer cannot fix) plays no part.
 _doctor_failed=0
-"$BINARY" doctor || _doctor_failed=1
+(cd "$HOME" && unset VOXD_HOST VOXD_PORT VOXD_TOKEN VOXD_BIND && "$BINARY" doctor) || _doctor_failed=1
 printf '\n'
 
 # --- Done ---
