@@ -88,6 +88,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # Only the wheel-lookup script; the package itself comes from TestPyPI.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/testpypi_wheel_url.py
+          sparse-checkout-cone-mode: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -102,8 +108,9 @@ jobs:
       # Only the punt-vox wheel comes from TestPyPI, by its exact URL from the
       # JSON API; every dependency resolves from PyPI, the only index. Anyone
       # can upload any name to TestPyPI, so resolving dependencies there could
-      # install a squatted sounddevice. A 404 until the upload propagates is
-      # retried like a failed install.
+      # install a squatted sounddevice. scripts/testpypi_wheel_url.py refuses
+      # a release with no wheel or a wheel of another version, naming it. A
+      # 404 until the upload propagates is retried like a failed install.
       - name: Install from TestPyPI
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
@@ -111,7 +118,7 @@ jobs:
           WAIT_SECONDS=60
           for attempt in $(seq 1 $MAX_ATTEMPTS); do
             echo "Attempt $attempt/$MAX_ATTEMPTS: installing punt-vox[call]==$VERSION from TestPyPI..."
-            if WHEEL_URL="$(python -I -c 'import json, sys, urllib.request; url = f"https://test.pypi.org/pypi/punt-vox/{sys.argv[1]}/json"; files = json.load(urllib.request.urlopen(url, timeout=30))["urls"]; print(next(f["url"] for f in files if f["packagetype"] == "bdist_wheel"))' "$VERSION")" \
+            if WHEEL_URL="$(python -I scripts/testpypi_wheel_url.py "$VERSION")" \
               && uv pip install --system --refresh \
                 --default-index https://pypi.org/simple/ \
                 "punt-vox[call] @ ${WHEEL_URL}"; then

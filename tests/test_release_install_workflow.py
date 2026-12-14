@@ -38,7 +38,7 @@ def test_only_punt_vox_comes_from_testpypi() -> None:
     TestPyPI's JSON API and installs it with PyPI as the only index.
     """
     runs = _test_install_runs()
-    assert "https://test.pypi.org/pypi/punt-vox/" in runs
+    assert 'python -I scripts/testpypi_wheel_url.py "$VERSION"' in runs
     assert "--default-index https://pypi.org/simple/" in runs
     assert "test.pypi.org/simple" not in runs
     assert "--extra-index-url" not in runs
