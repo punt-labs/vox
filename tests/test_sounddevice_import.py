@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
+
 import pytest
 
 from punt_vox.voxd.sounddevice_import import IncompleteInstallError, SoundDeviceImport
@@ -65,3 +68,57 @@ class TestSoundDeviceImport:
         with SoundDeviceImport() as block:
             pass
         assert isinstance(block, SoundDeviceImport)
+
+
+_SRC = Path(__file__).resolve().parent.parent / "src" / "punt_vox"
+
+
+class _UnwrappedImports(ast.NodeVisitor):
+    """Collect runtime ``from sounddevice import`` outside SoundDeviceImport."""
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+        self._wrapped = 0
+        self.found: list[str] = []
+
+    def visit_If(self, node: ast.If) -> None:
+        # ``if TYPE_CHECKING:`` imports never run.
+        if isinstance(node.test, ast.Name) and node.test.id == "TYPE_CHECKING":
+            for child in node.orelse:
+                self.visit(child)
+            return
+        self.generic_visit(node)
+
+    def visit_With(self, node: ast.With) -> None:
+        wraps = any(
+            isinstance(item.context_expr, ast.Call)
+            and isinstance(item.context_expr.func, ast.Name)
+            and item.context_expr.func.id == "SoundDeviceImport"
+            for item in node.items
+        )
+        self._wrapped += wraps
+        self.generic_visit(node)
+        self._wrapped -= wraps
+
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        if node.module == "sounddevice" and not self._wrapped:
+            self.found.append(f"{self._path.relative_to(_SRC)}:{node.lineno}")
+
+    def visit_Import(self, node: ast.Import) -> None:
+        named = any(alias.name == "sounddevice" for alias in node.names)
+        if named and not self._wrapped:
+            self.found.append(f"{self._path.relative_to(_SRC)}:{node.lineno}")
+
+
+def test_every_runtime_sounddevice_import_is_wrapped() -> None:
+    """A missing sounddevice or PortAudio is an incomplete install everywhere.
+
+    An unwrapped import would surface the raw ImportError or OSError as a
+    device error, and the client would not be told to re-run install.sh.
+    """
+    unwrapped: list[str] = []
+    for path in sorted(_SRC.rglob("*.py")):
+        visitor = _UnwrappedImports(path)
+        visitor.visit(ast.parse(path.read_text(encoding="utf-8")))
+        unwrapped.extend(visitor.found)
+    assert unwrapped == []
