@@ -180,9 +180,9 @@ class DaemonCli:
     ) -> None:
         """Stop voxd, then start it, and verify the new wheel is serving.
 
-        Use this after ``uv tool upgrade punt-vox`` so the running daemon
-        picks up the new wheel: an upgrade replaces the on-disk binary but
-        does not cycle the long-running voxd process. Runs as your normal
+        Use this after reinstalling or upgrading punt-vox so the running
+        daemon picks up the new wheel: an upgrade replaces the on-disk binary
+        but does not cycle the long-running voxd process. Runs as your normal
         user, NOT under ``sudo``.
         """
         self._flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)

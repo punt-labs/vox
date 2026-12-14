@@ -145,7 +145,9 @@ def test_installed_version_raises_on_missing_metadata() -> None:
             "version",
             side_effect=importlib.metadata.PackageNotFoundError("punt-vox"),
         ),
-        pytest.raises(RuntimeError, match="uv tool install punt-vox"),
+        pytest.raises(
+            RuntimeError, match=re.escape("uv tool install 'punt-vox[call]'")
+        ),
     ):
         installed_version()
 

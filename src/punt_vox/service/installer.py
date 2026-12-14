@@ -8,7 +8,7 @@ import os
 import platform
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Self, assert_never
+from typing import TYPE_CHECKING, Final, Self, assert_never
 
 from punt_vox.paths import (
     ensure_user_dirs as _paths_ensure_user_dirs,
@@ -48,6 +48,12 @@ class ServiceInstaller:
 
     __slots__ = ("_keys_writer", "_process_mgr")
 
+    # The install install.sh performs, `call` extra included, so a reinstall
+    # does not drop the vox call dependencies.
+    _REINSTALL_HINT: Final = (
+        "Reinstall punt-vox: uv tool install --force 'punt-vox[call]'."
+    )
+
     _keys_writer: KeysEnvWriter
     _process_mgr: ProcessManager
 
@@ -75,8 +81,8 @@ class ServiceInstaller:
     # Helpers
     # ------------------------------------------------------------------
 
-    @staticmethod
-    def _voxd_exec_args() -> list[str]:
+    @classmethod
+    def _voxd_exec_args(cls) -> list[str]:
         """Return the command to invoke ``voxd``.
 
         Resolves ``voxd`` relative to ``sys.executable`` so the systemd unit
@@ -85,15 +91,12 @@ class ServiceInstaller:
         """
         voxd_path = Path(sys.executable).parent / "voxd"
         if not voxd_path.is_file():
-            msg = (
-                f"voxd binary not found at {voxd_path}. "
-                "Reinstall punt-vox (uv tool install punt-vox or pip install punt-vox)."
-            )
+            msg = f"voxd binary not found at {voxd_path}. {cls._REINSTALL_HINT}"
             raise SystemExit(msg)
         if not os.access(voxd_path, os.X_OK):
             msg = (
                 f"voxd at {voxd_path} exists but is not executable. "
-                "Reinstall punt-vox (uv tool install punt-vox or pip install punt-vox)."
+                f"{cls._REINSTALL_HINT}"
             )
             raise SystemExit(msg)
         return [str(voxd_path), "--port", str(DEFAULT_PORT)]

@@ -94,6 +94,10 @@ def test_voxd_exec_args_ignores_stale_voxd_on_path(
     )
 
 
+# The hint names the install install.sh performs: the call extra included.
+_REINSTALL = "uv tool install --force 'punt-vox[call]'"
+
+
 def test_voxd_exec_args_missing_binary_raises(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -106,8 +110,9 @@ def test_voxd_exec_args_missing_binary_raises(
     fake_python.chmod(0o755)
 
     monkeypatch.setattr("punt_vox.service.installer.sys.executable", str(fake_python))
-    with pytest.raises(SystemExit, match="voxd binary not found"):
+    with pytest.raises(SystemExit, match="voxd binary not found") as raised:
         ServiceInstaller._voxd_exec_args()
+    assert _REINSTALL in str(raised.value)
 
 
 def test_voxd_exec_args_rejects_non_executable(
@@ -125,8 +130,9 @@ def test_voxd_exec_args_rejects_non_executable(
     voxd.chmod(0o644)
 
     monkeypatch.setattr("punt_vox.service.installer.sys.executable", str(fake_python))
-    with pytest.raises(SystemExit, match="not executable"):
+    with pytest.raises(SystemExit, match="not executable") as raised:
         ServiceInstaller._voxd_exec_args()
+    assert _REINSTALL in str(raised.value)
 
 
 def test_voxd_exec_args_rejects_directory(
@@ -142,8 +148,9 @@ def test_voxd_exec_args_rejects_directory(
     (bin_dir / "voxd").mkdir()
 
     monkeypatch.setattr("punt_vox.service.installer.sys.executable", str(fake_python))
-    with pytest.raises(SystemExit, match="voxd binary not found"):
+    with pytest.raises(SystemExit, match="voxd binary not found") as raised:
         ServiceInstaller._voxd_exec_args()
+    assert _REINSTALL in str(raised.value)
 
 
 # ---------------------------------------------------------------------------

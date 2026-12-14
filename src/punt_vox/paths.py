@@ -117,5 +117,5 @@ def installed_version() -> str:
         # found for {args[0]}" -- args[0] is a package NAME, not free text,
         # so raising it with a sentence mangles the message. RuntimeError
         # has no such contract; the hint reaches vox doctor / voxd startup verbatim.
-        msg = "punt-vox not installed as a package -- run 'uv tool install punt-vox'"
+        msg = "punt-vox not installed -- run: uv tool install 'punt-vox[call]'"
         raise RuntimeError(msg) from exc
