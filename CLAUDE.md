@@ -299,7 +299,7 @@ Use `/punt:auto release [version=X.Y.Z]`. Vox is a CLI + Plugin Hybrid — relea
 The plugin uses dev/prod namespace isolation. Working tree has `"name": "vox-dev"` in `plugin/.claude-plugin/plugin.json`.
 
 ```bash
-uv tool install --force --editable .        # Editable install (vox binary = working tree)
+uv tool install --force --editable ".[call]"   # Editable install with every feature (vox binary = working tree)
 claude --plugin-dir plugin                  # Load dev plugin as vox-dev alongside prod vox
 ```
 
