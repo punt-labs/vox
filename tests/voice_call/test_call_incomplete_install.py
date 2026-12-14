@@ -14,6 +14,8 @@ from uuid import uuid4
 
 import pytest
 
+from punt_vox.voxd.voice_agent.call_overrides import PCM_OUTPUT_ENV
+
 from .fakes import FakePlayback, FakeWorkers
 from .test_call import _handlers, _rpc
 
@@ -54,3 +56,33 @@ async def test_a_mic_call_without_sounddevice_answers_an_incomplete_install(
     assert list((tmp_path / "calls").iterdir()) == []
     status = await _rpc(handlers, {"type": "call_status"})
     assert status["result"] == {"state": "idle"}
+
+
+async def test_a_scripted_call_checks_its_output_before_dialling(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A scripted call opens no microphone, but plays the agent through
+    # sounddevice; an install without it refuses the call undialled.
+    monkeypatch.delenv(PCM_OUTPUT_ENV)  # the PortAudio output, as in production
+    monkeypatch.setitem(sys.modules, "sounddevice", None)  # import raises
+    pcm = tmp_path / "in.pcm"
+    pcm.write_bytes(bytes(640))
+    handlers = _handlers(FakeWorkers(), FakePlayback(), tmp_path / "calls")
+    request: dict[str, object] = {
+        "type": "call_start",
+        "script": [{"pcm_path": str(pcm)}],
+        "call_id": str(uuid4()),
+    }
+
+    first = await _rpc(handlers, request)
+    retry = await _rpc(handlers, request)  # the ID was given back, not spent
+
+    expected = {
+        "type": "error",
+        "message": _MISSING,
+        "incomplete_install": True,
+        "id": "r",
+    }
+    assert first == expected
+    assert retry == expected
+    assert not any((tmp_path / "calls").glob("*"))  # nothing reserved

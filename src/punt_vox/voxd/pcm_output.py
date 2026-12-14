@@ -9,6 +9,7 @@ tests inject an in-memory device and voxd injects
 from __future__ import annotations
 
 import asyncio
+import importlib
 from collections.abc import Buffer, Callable
 from typing import Protocol, Self, final
 
@@ -21,6 +22,7 @@ __all__ = [
     "OutputStream",
     "OutputStreamFactory",
     "StreamCompleted",
+    "require_loadable",
     "sounddevice_output_stream",
 ]
 
@@ -113,6 +115,21 @@ def sounddevice_output_stream(
         callback=completing,
         finished_callback=finished_callback,
     )
+
+
+def require_loadable(factory: OutputStreamFactory) -> None:
+    """Load what *factory* needs to open a stream, without opening one.
+
+    :func:`sounddevice_output_stream` needs ``sounddevice`` and the PortAudio
+    library; any other factory (the silent device, a test's) needs neither.
+
+    Raises:
+        IncompleteInstallError: When the sounddevice package or the PortAudio
+            library cannot be loaded.
+    """
+    if factory is sounddevice_output_stream:
+        with SoundDeviceImport():
+            importlib.import_module("sounddevice")
 
 
 @final

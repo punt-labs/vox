@@ -5665,10 +5665,10 @@
   },
   "src/punt_vox/voxd/pcm_output.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.25,
+    "avg_params": 1.23,
     "max_complexity": 4.0,
-    "avg_complexity": 1.33,
-    "module_size": 90.0,
+    "avg_complexity": 1.38,
+    "module_size": 96.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7416,14 +7416,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/voice_call/call_audio.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
     "max_complexity": 2.0,
     "avg_complexity": 2.0,
-    "module_size": 17.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 21.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

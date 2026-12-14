@@ -4,7 +4,18 @@ from __future__ import annotations
 
 import pytest
 
+from punt_vox.voxd.voice_agent.call_overrides import PCM_OUTPUT_ENV
 from punt_vox.voxd.voice_call.brief_screen import BriefScreen
+
+
+@pytest.fixture(autouse=True)
+def silent_output(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Play calls through the silent device, as the call_e2e daemon does.
+
+    The launcher refuses a call whose output cannot load, and a test host may
+    have no PortAudio. A test about that refusal unsets the switch itself.
+    """
+    monkeypatch.setenv(PCM_OUTPUT_ENV, "silent")
 
 
 @pytest.fixture
