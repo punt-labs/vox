@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+5.3.0 and 5.3.1 were tagged but never published to PyPI; this release is the first to carry their changes.
+
+### Fixed
+
+- The release's TestPyPI install check starts a PulseAudio server before it imports `sounddevice`. Importing `sounddevice` initializes PortAudio, and Ubuntu's PortAudio refuses to initialize when no PulseAudio server answers, so on a runner with no audio the check failed and blocked the PyPI publish.
+
 ## [5.3.1] - 2026-12-14
 
 ### Fixed
