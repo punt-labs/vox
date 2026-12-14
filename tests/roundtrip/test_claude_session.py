@@ -117,3 +117,19 @@ def test_the_key_is_redacted_even_where_stderr_is_cut() -> None:
     kept = key[len(stderr) - 1500 :]  # the key's tail that survives the cut
     assert kept
     assert kept not in str(failure.value)
+
+
+def test_the_key_is_redacted_even_where_the_reply_is_cut() -> None:
+    key = "sk-ant-0123456789abcdef"
+    # The report keeps the reply's last 1000 characters; put the key across it.
+    reply = f"{key}{'y' * (1000 - len(key) // 2)}"
+    run = _run(
+        _init("connected", [_TOOL]),
+        _assistant({"type": "text", "text": reply}),
+        _DONE,
+    )
+    with pytest.raises(pytest.fail.Exception) as failure:
+        ClaudeSession(run, key).verified_cost(_TOOL)
+    kept = key[len(reply) - 1000 :]
+    assert kept
+    assert kept not in str(failure.value)

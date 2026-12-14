@@ -56,22 +56,14 @@ git -C "$REPO_ROOT" checkout "${RELEASE_PREP_COMMIT}^" -- "$PLUGIN_JSON"
 #
 # plugin/skills is restored the same way: release-plugin.sh removes the
 # <name>-dev/ skill copies along with the dev commands.
-restored_dirs=()
+#
+# `git checkout <commit> -- <path>` writes the index as well as the working
+# tree, so each restore below is staged as it happens, and a failure stops the
+# script under `set -e`. Nothing else is added: a `git add <dir>` here would
+# also stage any untracked draft that happens to sit in that directory.
 for dir in "$COMMANDS_DIR" "$SKILLS_DIR"; do
   tree="$(git -C "$REPO_ROOT" ls-tree -d "${RELEASE_PREP_COMMIT}^" -- "$dir" || true)"
   if [[ -n "$tree" ]]; then
     git -C "$REPO_ROOT" checkout "${RELEASE_PREP_COMMIT}^" -- "$dir"
-    restored_dirs+=("$dir")
   fi
 done
-
-git -C "$REPO_ROOT" add "$PLUGIN_JSON"
-# Staged only when something was actually restored, and UNGUARDED. The add used
-# to run unconditionally behind `2>/dev/null || true`, which had to be tolerant
-# because the common case was a directory that had never been touched -- and
-# that tolerance also swallowed a genuine failure to stage the commands just
-# restored, producing a "restore dev plugin state" commit carrying none of them
-# and reporting success. Now the only add that runs is one that must succeed.
-if [[ ${#restored_dirs[@]} -gt 0 ]]; then
-  git -C "$REPO_ROOT" add "${restored_dirs[@]}"
-fi

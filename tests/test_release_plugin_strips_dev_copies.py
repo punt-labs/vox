@@ -89,3 +89,14 @@ def test_the_restore_brings_every_dev_copy_back(tmp_path: Path) -> None:
     for path in _DEV_FILES:
         assert (repo / path).read_text() == "dev\n"
         assert path in staged
+
+
+def test_the_restore_does_not_stage_an_untracked_draft(tmp_path: Path) -> None:
+    repo = _dev_repo(tmp_path)
+    _run(repo, "release-plugin.sh")
+    draft = repo / "plugin" / "skills" / "draft" / "SKILL.md"
+    draft.parent.mkdir()
+    draft.write_text("work in progress\n")
+    _run(repo, "restore-dev-plugin.sh")
+    staged = _git(repo, "diff", "--cached", "--name-only").split()
+    assert "plugin/skills/draft/SKILL.md" not in staged

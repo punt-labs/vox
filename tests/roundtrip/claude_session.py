@@ -73,10 +73,13 @@ class ClaudeSession:
             "absent",
         )
         offered = tool in cast("list[str]", init.get("tools", []))
-        replies = " ".join(
-            str(block.get("text"))
-            for block in self._blocks()
-            if block.get("type") == "text"
+        # Redacted before the cut below, which could split the key past matching.
+        replies = self._redact(
+            " ".join(
+                str(block.get("text"))
+                for block in self._blocks()
+                if block.get("type") == "text"
+            )
         )
         return (
             f"Claude must call {tool} once; it called {calls}. "

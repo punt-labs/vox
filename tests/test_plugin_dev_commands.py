@@ -19,11 +19,21 @@ substitutions to its source.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
 
 _PLUGIN = Path(__file__).parent.parent / "plugin"
+# The release prep renames the plugin vox and deletes every copy; its release
+# PR runs these tests, so the copies are required only in the dev state.
+_RELEASED = (
+    json.loads((_PLUGIN / ".claude-plugin" / "plugin.json").read_text())["name"]
+    == "vox"
+)
+dev_state_only = pytest.mark.skipif(
+    _RELEASED, reason="release state: the -dev copies are removed for the tag"
+)
 _COMMANDS = _PLUGIN / "commands"
 _SKILLS = _PLUGIN / "skills"
 _PROD_TOOLS = "mcp__plugin_vox_mic__"
@@ -49,6 +59,7 @@ def test_the_plugin_has_commands_and_skills_to_check() -> None:
     assert _PROD_SKILLS
 
 
+@dev_state_only
 @pytest.mark.parametrize("command", _PROD_COMMANDS, ids=lambda p: p.stem)
 def test_each_command_has_a_dev_copy_naming_the_dev_tools(command: Path) -> None:
     copy = command.with_name(f"{command.stem}-dev.md")
@@ -56,6 +67,7 @@ def test_each_command_has_a_dev_copy_naming_the_dev_tools(command: Path) -> None
     assert copy.read_text() == _dev_text(command.read_text())
 
 
+@dev_state_only
 @pytest.mark.parametrize("skill", _PROD_SKILLS, ids=lambda p: p.name)
 def test_each_skill_has_a_dev_copy_naming_the_dev_tools(skill: Path) -> None:
     copy = skill.with_name(f"{skill.name}-dev") / "SKILL.md"
@@ -68,6 +80,7 @@ def test_each_skill_has_a_dev_copy_naming_the_dev_tools(skill: Path) -> None:
     assert copy.read_text() == expected
 
 
+@dev_state_only
 def test_every_dev_copy_has_a_source() -> None:
     """A copy whose command or skill was removed would linger as a stale command."""
     commands = {p.name for p in _COMMANDS.glob("*-dev.md")}
@@ -76,6 +89,7 @@ def test_every_dev_copy_has_a_source() -> None:
     assert skills == {f"{p.name}-dev" for p in _PROD_SKILLS}
 
 
+@dev_state_only
 def test_no_dev_copy_names_a_production_tool_or_skill() -> None:
     copies = [*_COMMANDS.glob("*-dev.md"), *_SKILLS.glob("*-dev/SKILL.md")]
     assert copies
@@ -87,3 +101,9 @@ def test_no_dev_copy_names_a_production_tool_or_skill() -> None:
         if name in p.read_text()
     ]
     assert offenders == []
+
+
+@pytest.mark.skipif(not _RELEASED, reason="dev state: the -dev copies belong here")
+def test_the_released_plugin_carries_no_dev_copy() -> None:
+    copies = [*_COMMANDS.glob("*-dev.md"), *_SKILLS.glob("*-dev")]
+    assert [p.name for p in copies] == []
