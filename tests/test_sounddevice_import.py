@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import logging
 from pathlib import Path
 
 import pytest
@@ -68,6 +69,26 @@ class TestSoundDeviceImport:
         with SoundDeviceImport() as block:
             pass
         assert isinstance(block, SoundDeviceImport)
+
+    def test_the_conversion_is_logged_as_an_error_with_its_cause(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with pytest.raises(IncompleteInstallError), SoundDeviceImport():
+            raise OSError("PortAudio library not found")
+        errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+        message = (
+            "the vox install is incomplete: the PortAudio library is missing"
+            " (PortAudio library not found); re-run install.sh"
+        )
+        assert [r.getMessage() for r in errors] == [message]
+        assert errors[0].exc_info is not None
+
+    def test_a_successful_import_logs_nothing(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with SoundDeviceImport():
+            pass
+        assert caplog.records == []
 
 
 _SRC = Path(__file__).resolve().parent.parent / "src" / "punt_vox"

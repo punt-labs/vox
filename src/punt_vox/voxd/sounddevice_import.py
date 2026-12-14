@@ -18,6 +18,7 @@ and the install is complete.
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.install_incomplete import IncompleteInstall
@@ -26,6 +27,8 @@ if TYPE_CHECKING:
     from types import TracebackType
 
 __all__ = ["IncompleteInstallError", "SoundDeviceImport"]
+
+logger = logging.getLogger(__name__)
 
 
 class IncompleteInstallError(OSError):
@@ -60,7 +63,10 @@ class SoundDeviceImport:
         The import's own error text rides in the message and the original
         exception stays chained as ``__cause__``, so a library that is present
         but fails to load (a missing dependency of PortAudio) is told apart
-        from one that is absent.
+        from one that is absent. The conversion is logged at ERROR with the
+        original traceback here, where every one is made, so vox.log records
+        it whichever caller meets it: a refused call, a call already live,
+        the microphone probe.
 
         Raises:
             IncompleteInstallError: When the import raised :class:`ImportError`
@@ -74,4 +80,6 @@ class SoundDeviceImport:
             missing = IncompleteInstall.portaudio()
         else:
             return
-        raise IncompleteInstallError(missing.because(exc)) from exc
+        error = IncompleteInstallError(missing.because(exc))
+        logger.error("%s", error, exc_info=exc)
+        raise error from exc
