@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import stat
 from array import array
@@ -195,17 +196,25 @@ class TestEdgeTrim:
         assert AudioSegment.from_mp3(str(track)).duration_seconds >= 1.9
 
     def test_leaves_an_undecodable_track_for_playback_to_skip(
-        self, tmp_path: Path
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
         track = tmp_path / "t.mp3"
         track.write_bytes(b"not audio")
 
-        EdgeTrim().apply(track)
+        with caplog.at_level(logging.WARNING):
+            EdgeTrim().apply(track, gain_db=4.0)
 
         assert track.read_bytes() == b"not audio"
+        assert any(
+            "could not decode t.mp3" in r.getMessage() and "+4.0 dB" in r.getMessage()
+            for r in caplog.records
+        )
 
     def test_an_encoder_failure_keeps_the_original_track(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
     ) -> None:
         track = _track(tmp_path / "t.mp3", lead_ms=2000, tone_ms=1500, tail_ms=2000)
         before = track.read_bytes()
@@ -216,10 +225,37 @@ class TestEdgeTrim:
 
         monkeypatch.setattr(AudioSegment, "export", _fail)
 
-        EdgeTrim().apply(track)
+        with caplog.at_level(logging.WARNING):
+            EdgeTrim().apply(track, gain_db=-3.0)
 
         assert track.read_bytes() == before
         assert list(tmp_path.iterdir()) == [track]
+        assert any(
+            "could not re-encode t.mp3" in r.getMessage()
+            and "-3.0 dB" in r.getMessage()
+            for r in caplog.records
+        )
+
+    def test_a_failed_replace_keeps_the_original_and_removes_the_rewrite(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        track = _track(tmp_path / "t.mp3", lead_ms=2000, tone_ms=1500, tail_ms=2000)
+        before = track.read_bytes()
+
+        def _refuse(*_: object) -> None:
+            raise PermissionError("read-only directory")
+
+        monkeypatch.setattr("punt_vox.voxd.programs.edge_trim.shutil.copymode", _refuse)
+
+        with caplog.at_level(logging.WARNING):
+            EdgeTrim().apply(track)
+
+        assert track.read_bytes() == before
+        assert list(tmp_path.iterdir()) == [track]
+        assert any("could not replace t.mp3" in r.getMessage() for r in caplog.records)
 
     def test_edges_that_overlap_keep_the_original_track(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

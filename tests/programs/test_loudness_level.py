@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import math
+import os
+import sys
 from typing import TYPE_CHECKING
 
 import pytest
@@ -22,6 +25,37 @@ _REPORT = """[Parsed_loudnorm_0 @ 0x1]
 \t"input_lra" : "1.20"
 }
 """
+
+
+def _hanging_ffmpeg(directory: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Put an ``ffmpeg`` first on PATH that never finishes; return its PID file."""
+    directory.mkdir()
+    pid_file = directory / "ffmpeg.pid"
+    fake = directory / "ffmpeg"
+    fake.write_text(
+        f"#!{sys.executable}\n"
+        "import os, time\n"
+        f"open({str(pid_file)!r}, 'w').write(str(os.getpid()))\n"
+        "time.sleep(60)\n"
+    )
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{directory}:{os.environ['PATH']}")
+    return pid_file
+
+
+async def _pid(pid_file: Path) -> int:
+    while not pid_file.exists() or not pid_file.read_text():
+        await asyncio.sleep(0.01)
+    return int(pid_file.read_text())
+
+
+def _reaped(pid: int) -> bool:
+    """True once ``pid`` is gone: killed and waited for, not a running process."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False
 
 
 def _tone(path: Path, volume_dbfs: float) -> Path:
@@ -56,6 +90,32 @@ class TestTrackLoudness:
         measured = (await TrackLoudness.measure(track)).integrated_lufs
 
         assert measured == pytest.approx(meter.loudness(track).integrated_lufs, abs=0.5)
+
+    async def test_a_cancelled_measurement_reaps_ffmpeg(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        pid_file = _hanging_ffmpeg(tmp_path / "bin", monkeypatch)
+        task = asyncio.create_task(TrackLoudness.measure(tmp_path / "t.mp3"))
+        pid = await _pid(pid_file)
+
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+        assert _reaped(pid)
+
+    async def test_a_timed_out_measurement_reaps_ffmpeg(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        pid_file = _hanging_ffmpeg(tmp_path / "bin", monkeypatch)
+        monkeypatch.setattr(
+            "punt_vox.voxd.programs.loudness_level._MEASURE_TIMEOUT_S", 1.0
+        )
+
+        with pytest.raises(TimeoutError):
+            await TrackLoudness.measure(tmp_path / "t.mp3")
+
+        assert _reaped(await _pid(pid_file))
 
     def test_the_gain_reaches_the_target(self) -> None:
         assert TrackLoudness(-24.0, -10.0).gain_to(-18.0, -1.0) == 6.0

@@ -73,11 +73,14 @@ class TrackLoudness:
         )
         try:
             _, raw = await asyncio.wait_for(process.communicate(), _MEASURE_TIMEOUT_S)
-        except TimeoutError:
-            with contextlib.suppress(ProcessLookupError):
-                process.kill()
-            await process.wait()
-            raise
+        finally:
+            # A timeout or a cancelled creation must not leave ffmpeg decoding
+            # a track nobody waits for; the wait is shielded so a cancellation
+            # still reaps it.
+            if process.returncode is None:
+                with contextlib.suppress(ProcessLookupError):
+                    process.kill()
+                await asyncio.shield(process.wait())
         stderr = raw.decode("utf-8", errors="replace")
         if process.returncode != 0:
             last = stderr.strip().splitlines()[-1:] or ["no output"]

@@ -17,6 +17,7 @@ the file level below which a fade plays as silence.
 from __future__ import annotations
 
 import asyncio
+import logging
 import shutil
 from typing import TYPE_CHECKING, Final, Self, final
 
@@ -32,6 +33,8 @@ if TYPE_CHECKING:
     from punt_vox.types import MusicProvider
 
 __all__ = ["EdgeTrim", "EdgeTrimmedMusic"]
+
+logger = logging.getLogger(__name__)
 
 # The -50 dBFS floor the nightly levels check uses for silence.
 _SILENCE_DBFS: Final = -50.0
@@ -65,24 +68,48 @@ class EdgeTrim:
 
         An all-silent track is left as is: there is no sound to keep. So is one
         that does not decode, for the playback loop to skip as a bad file, and
-        one the encoder fails on: the rewrite is written beside the track and
-        only replaces it once it is complete.
+        one that cannot be rewritten: the rewrite is written beside the track
+        and only replaces it once it is complete. Each of those failures loses
+        the gain, so each is logged with it.
         """
         try:
             audio = AudioSegment.from_mp3(str(path))
-        except CouldntDecodeError:
+        except (CouldntDecodeError, OSError) as exc:
+            logger.warning(
+                "could not decode %s (gain %+.1f dB not applied): %s",
+                path.name,
+                gain_db,
+                exc,
+            )
             return
         kept = self._kept(audio, gain_db)
-        if kept is None:
-            return
+        if kept is not None:
+            self._rewrite(path, kept, gain_db)
+
+    @staticmethod
+    def _rewrite(path: Path, kept: AudioSegment, gain_db: float) -> None:
+        """Replace ``path`` with ``kept``, or leave it whole and log why."""
         trimmed = path.with_name(f".{path.name}.trim")
         try:
             kept.export(str(trimmed), format="mp3", bitrate=_BITRATE)
-        except CouldntEncodeError:
+            shutil.copymode(path, trimmed)
+            trimmed.replace(path)
+        except CouldntEncodeError as exc:
             trimmed.unlink(missing_ok=True)
-            return
-        shutil.copymode(path, trimmed)
-        trimmed.replace(path)
+            logger.warning(
+                "could not re-encode %s (gain %+.1f dB not applied): %s",
+                path.name,
+                gain_db,
+                exc,
+            )
+        except OSError as exc:
+            trimmed.unlink(missing_ok=True)
+            logger.warning(
+                "could not replace %s with its rewrite (gain %+.1f dB not applied): %s",
+                path.name,
+                gain_db,
+                exc,
+            )
 
     def _kept(self, audio: AudioSegment, gain_db: float) -> AudioSegment | None:
         """Return ``audio`` with the gain and without its dead air, or None.
