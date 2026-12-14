@@ -25,8 +25,24 @@ def _test_install_runs() -> str:
 
 def test_testpypi_install_includes_the_call_extra() -> None:
     runs = _test_install_runs()
-    assert '"punt-vox[call]==$VERSION"' in runs
+    assert '"punt-vox[call] @ ${WHEEL_URL}"' in runs
     assert '"punt-vox==$VERSION"' not in runs
+
+
+def test_only_punt_vox_comes_from_testpypi() -> None:
+    """Every dependency resolves from PyPI; TestPyPI supplies punt-vox alone.
+
+    Anyone can upload any name to TestPyPI, so resolving dependencies there
+    (``--extra-index-url`` with ``unsafe-best-match``) could install a
+    squatted ``sounddevice``. The job takes the release wheel's URL from
+    TestPyPI's JSON API and installs it with PyPI as the only index.
+    """
+    runs = _test_install_runs()
+    assert "https://test.pypi.org/pypi/punt-vox/" in runs
+    assert "--default-index https://pypi.org/simple/" in runs
+    assert "test.pypi.org/simple" not in runs
+    assert "--extra-index-url" not in runs
+    assert "unsafe-best-match" not in runs
 
 
 def test_testpypi_install_proves_sounddevice_loads_portaudio() -> None:

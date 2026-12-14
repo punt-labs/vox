@@ -99,6 +99,11 @@ jobs:
           sudo timeout -k 10 60 apt-get update --error-on=any
           sudo timeout -k 10 90 apt-get install -y libportaudio2
       # The same package install.sh installs: punt-vox with the `call` extra.
+      # Only the punt-vox wheel comes from TestPyPI, by its exact URL from the
+      # JSON API; every dependency resolves from PyPI, the only index. Anyone
+      # can upload any name to TestPyPI, so resolving dependencies there could
+      # install a squatted sounddevice. A 404 until the upload propagates is
+      # retried like a failed install.
       - name: Install from TestPyPI
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
@@ -106,11 +111,10 @@ jobs:
           WAIT_SECONDS=60
           for attempt in $(seq 1 $MAX_ATTEMPTS); do
             echo "Attempt $attempt/$MAX_ATTEMPTS: installing punt-vox[call]==$VERSION from TestPyPI..."
-            if uv pip install --system --refresh \
-              --index-url https://test.pypi.org/simple/ \
-              --extra-index-url https://pypi.org/simple/ \
-              --index-strategy unsafe-best-match \
-              "punt-vox[call]==$VERSION"; then
+            if WHEEL_URL="$(python -I -c 'import json, sys, urllib.request; url = f"https://test.pypi.org/pypi/punt-vox/{sys.argv[1]}/json"; files = json.load(urllib.request.urlopen(url, timeout=30))["urls"]; print(next(f["url"] for f in files if f["packagetype"] == "bdist_wheel"))' "$VERSION")" \
+              && uv pip install --system --refresh \
+                --default-index https://pypi.org/simple/ \
+                "punt-vox[call] @ ${WHEEL_URL}"; then
               echo "Successfully installed punt-vox[call]==$VERSION"
               exit 0
             fi
