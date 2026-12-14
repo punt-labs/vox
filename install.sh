@@ -22,44 +22,29 @@ PACKAGE="punt-vox"
 VERSION="5.2.1"
 BINARY="vox"
 
-# --- Argument parsing: --no-plugin / VOX_NO_PLUGIN (install-cli-only.md) ---
+# --- Arguments ---
 #
-# `--no-plugin` (or VOX_NO_PLUGIN=1) installs the harness-neutral CLI and skips
-# ONLY the Claude Code marketplace-register + plugin-install steps. Every other
-# step -- binary, PATH, daemon, tool dirs, and seed -- runs unchanged. Both
-# forms work over `curl ... | sh`:
-#   curl ... | sh -s -- --no-plugin      (flag)
-#   curl ... | VOX_NO_PLUGIN=1 sh        (env)
+# There is one install and it installs everything: the CLI with the `call`
+# extra, the system packages vox needs (mpv; PortAudio on Linux), the daemon,
+# and the Claude Code plugin when Claude Code is installed. It takes no
+# options.
 usage() {
-  printf 'Usage: install.sh [--no-plugin]\n'
-  printf '  --no-plugin   Install the vox CLI without the Claude Code plugin\n'
-  printf '                (equivalent to VOX_NO_PLUGIN=1).\n'
-  printf 'Environment:\n'
-  printf '  VOX_NO_SYSTEM_DEPS=1   Skip system package installs (mpv via apt, dnf,\n'
-  printf '                         pacman or brew; PortAudio via apt, dnf or pacman)\n'
-  printf '                         and the sudo cleanup of root-owned __pycache__; a\n'
-  printf '                         missing mpv or PortAudio is reported, not\n'
-  printf '                         installed. Linux without sudo does the same.\n'
-  printf '                         It covers packages only: '"'"'vox daemon install'"'"' still runs\n'
-  printf '                         and may prompt for sudo.\n'
+  printf 'Usage: install.sh\n'
+  printf 'Installs vox: the CLI, the system packages it needs (mpv; PortAudio on\n'
+  printf 'Linux), the vox daemon, and the Claude Code plugin when the claude CLI\n'
+  printf 'is installed. It takes no options.\n'
 }
-
-# Skip resolution is a single boolean, OR-combined from the flag, the env var,
-# and capability-absence (Step 1). VOX_NO_PLUGIN skips only when set to exactly
-# "1"; any other value -- empty, "0", "true", "yes" -- is ignored, matching the
-# installer's internal 0/1 convention.
-SKIP_PLUGIN=0
-if [ "${VOX_NO_PLUGIN:-}" = "1" ]; then
-  SKIP_PLUGIN=1
-fi
 
 for arg in "$@"; do
   case "$arg" in
-    --no-plugin) SKIP_PLUGIN=1 ;;
-    -h|--help)   usage; exit 0 ;;
-    *)           printf 'install.sh: unknown option: %s\n' "$arg" >&2; usage >&2; exit 2 ;;
+    -h|--help) usage; exit 0 ;;
+    *)         printf 'install.sh: unknown option: %s\n' "$arg" >&2; usage >&2; exit 2 ;;
   esac
 done
+
+# Set when the plugin cannot be installed because a tool it needs (claude,
+# git) is absent; that is the host's state, not a choice.
+SKIP_PLUGIN=0
 
 # --- Step 1: Prerequisites ---
 
@@ -67,7 +52,6 @@ info "Checking prerequisites..."
 
 # Capability auto-skip: `claude` and `git` are needed only for the plugin.
 # Without either the CLI still installs for other harnesses.
-# This OR-combines with the explicit --no-plugin / VOX_NO_PLUGIN request.
 if command -v claude >/dev/null 2>&1; then
   ok "claude CLI found"
 else
@@ -164,17 +148,14 @@ fi
 # value is mirrored here by hand -- bump both together.
 MPV_MIN_VERSION="0.35.0"
 
-# Print why system package installs (apt/dnf/pacman via sudo, brew) must not
-# run here, or nothing when they may. VOX_NO_SYSTEM_DEPS=1 is the explicit
-# opt-out for locked-down hosts; a non-root Linux user without sudo cannot
-# install packages at all, and a failing `sudo` there would abort a CLI-only
-# install. Root without sudo (a container) installs directly via _as_root.
-_system_deps_skip_reason() {
-  if [ "${VOX_NO_SYSTEM_DEPS:-}" = "1" ]; then
-    printf 'VOX_NO_SYSTEM_DEPS=1'
-  elif [ "$(uname -s)" != "Darwin" ] && [ "$(id -u)" != "0" ] \
+# Fail, naming what could not be installed and its packages ($1, $2), when
+# this host cannot install system packages: a non-root Linux user without
+# sudo. Root without sudo (a container) installs directly via _as_root, and
+# macOS installs through Homebrew, which needs no privilege.
+_require_privilege() {
+  if [ "$(uname -s)" != "Darwin" ] && [ "$(id -u)" != "0" ] \
     && ! command -v sudo >/dev/null 2>&1; then
-    printf 'sudo not found'
+    fail "Could not install $1 ($2): sudo not found, and this user is not root."
   fi
 }
 
@@ -247,13 +228,10 @@ _mpv_upgrade_hint() {
 }
 
 info "Checking mpv (program audio player)..."
-_mpv_skipped=0
 if command -v mpv >/dev/null 2>&1; then
   ok "mpv found"
-elif [ -n "$(_system_deps_skip_reason)" ]; then
-  warn "skipped mpv install ($(_system_deps_skip_reason)); install mpv >= $MPV_MIN_VERSION yourself -- program audio needs it, and 'vox doctor' reports it until then"
-  _mpv_skipped=1
 else
+  _require_privilege mpv "macOS: brew mpv; apt, dnf or pacman: mpv"
   info "Installing mpv..."
   if _install_mpv && command -v mpv >/dev/null 2>&1; then
     ok "mpv installed"
@@ -263,13 +241,9 @@ else
 fi
 
 # Version gate -- runs for both an already-present and a just-installed mpv, so
-# neither path can pass the installer while failing `vox doctor`. A skipped
-# install has no mpv to gate; the warning above names the requirement.
-_mpv_detected=""
-[ "$_mpv_skipped" -eq 1 ] || _mpv_detected="$(_mpv_detected_version)"
-if [ "$_mpv_skipped" -eq 1 ]; then
-  :
-elif [ -z "$_mpv_detected" ]; then
+# neither path can pass the installer while failing `vox doctor`.
+_mpv_detected="$(_mpv_detected_version)"
+if [ -z "$_mpv_detected" ]; then
   fail "mpv is present but 'mpv --version' is unreadable. Verify it reports a version >= $MPV_MIN_VERSION, then re-run. mpv is required for program audio."
 elif [ "$(_mpv_version_key "$_mpv_detected")" -lt "$(_mpv_version_key "$MPV_MIN_VERSION")" ]; then
   fail "mpv $_mpv_detected is too old — program audio needs >= $MPV_MIN_VERSION. Upgrade it ($(_mpv_upgrade_hint)), then re-run. mpv is required for program audio."
@@ -287,8 +261,7 @@ fi
 # `libportaudio.so.2` through `ctypes.util.find_library('portaudio')`.
 # Without it `import sounddevice` raises "PortAudio library not found" and
 # `vox doctor` reports microphone capture as unavailable. Installed at the same
-# tier as mpv: hard failure when it cannot be made present, a reported skip
-# under VOX_NO_SYSTEM_DEPS=1 or a non-root user without sudo.
+# tier as mpv: the install fails when it cannot be made present.
 
 # Succeed when PortAudio can be found the way sounddevice finds it: python3
 # asks ctypes.util.find_library, the exact call sounddevice makes. Without
@@ -330,15 +303,12 @@ _install_portaudio() {
 }
 
 _PORTAUDIO_PACKAGES="apt: libportaudio2; dnf or pacman: portaudio"
-_portaudio_skipped=0
 if [ "$(uname -s)" = "Linux" ]; then
   info "Checking PortAudio (microphone and streaming audio for vox call)..."
   if _portaudio_present; then
     ok "PortAudio found"
-  elif [ -n "$(_system_deps_skip_reason)" ]; then
-    warn "skipped PortAudio install ($(_system_deps_skip_reason)); install it yourself ($_PORTAUDIO_PACKAGES) -- vox call needs it, and 'vox doctor' reports it until then"
-    _portaudio_skipped=1
   else
+    _require_privilege PortAudio "$_PORTAUDIO_PACKAGES"
     info "Installing PortAudio..."
     if _install_portaudio && _portaudio_present; then
       ok "PortAudio installed"
@@ -356,14 +326,13 @@ info "Installing $PACKAGE..."
 # flows (pre-sudo-scoping refactor). Without this, uv tool install fails
 # with Permission denied on Linux upgrades from those older versions.
 _uv_tools="${XDG_DATA_HOME:-$HOME/.local/share}/uv/tools/$PACKAGE"
-# Needs privileges, so it follows the system-deps skip rule: with
-# VOX_NO_SYSTEM_DEPS=1 (or no sudo) it never calls sudo.
+# Needs privileges: a non-root user without sudo cannot remove root-owned
+# files, and the install below would fail on them, so the run stops here.
 if [ -d "$_uv_tools" ] && [ -n "$(find "$_uv_tools" -name __pycache__ -user root -print -quit 2>/dev/null)" ]; then
-  if [ -n "$(_system_deps_skip_reason)" ]; then
-    warn "skipped root-owned __pycache__ cleanup ($(_system_deps_skip_reason)); if the install below fails with Permission denied, remove $_uv_tools yourself"
-  else
-    _as_root find "$_uv_tools" -name __pycache__ -user root -exec rm -rf {} + 2>/dev/null || true
+  if [ "$(id -u)" != "0" ] && ! command -v sudo >/dev/null 2>&1; then
+    fail "Could not remove the root-owned __pycache__ under $_uv_tools: sudo not found, and this user is not root."
   fi
+  _as_root find "$_uv_tools" -name __pycache__ -user root -exec rm -rf {} + 2>/dev/null || true
 fi
 
 # The `call` extra (sounddevice) is part of every standard install: without it
@@ -419,9 +388,8 @@ fi
 
 # --- Steps 6-8: Claude Code plugin ---
 #
-# Skipped as a unit when SKIP_PLUGIN=1 (--no-plugin, VOX_NO_PLUGIN=1, or the
-# claude/git capability auto-skip from Step 1). The scope is exactly the
-# marketplace-register + plugin-install steps.
+# Skipped as a unit when SKIP_PLUGIN=1 (claude or git is not installed, Step
+# 1). The scope is exactly the marketplace-register + plugin-install steps.
 
 if [ "$SKIP_PLUGIN" = "0" ]; then
   # --- Step 6: Register marketplace ---
@@ -484,18 +452,7 @@ printf '\n'
 
 # --- Done ---
 #
-# The final message is gated on the skip boolean, not on the reason for it, so
-# the capability auto-skip and the explicit --no-plugin print the same
-# CLI-only block -- and neither prints "Restart Claude Code" when no plugin was
-# installed.
-
-# What the run could not do is repeated here, after the long output above.
-if [ "$_mpv_skipped" -eq 1 ]; then
-  warn "mpv was NOT installed; program audio will not work until you install mpv >= $MPV_MIN_VERSION"
-fi
-if [ "$_portaudio_skipped" -eq 1 ]; then
-  warn "PortAudio was NOT installed; vox call will not work until you install it ($_PORTAUDIO_PACKAGES)"
-fi
+# Without a plugin the final message never says "Restart Claude Code".
 
 if [ "$_daemon_failed" -eq 1 ]; then
   printf '%b%b%s is installed but NOT ready: '"'"'vox daemon install'"'"' failed.%b\n\n' "$YELLOW" "$BOLD" "$BINARY" "$NC"
@@ -522,5 +479,5 @@ else
   printf '  vox say "Build finished"   # speak text through the daemon\n'
   printf '  vox enable                 # turn vox on for a repo\n'
   printf '  vox doctor                 # check providers and daemon\n\n'
-  printf 'To add the Claude Code plugin later, re-run this installer without --no-plugin.\n\n'
+  printf 'To add the Claude Code plugin later, install Claude Code and re-run this installer.\n\n'
 fi

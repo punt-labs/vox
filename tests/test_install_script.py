@@ -1,4 +1,4 @@
-"""End-to-end behavioural tests for ``install.sh`` skip resolution.
+"""End-to-end behavioural tests for ``install.sh``.
 
 ``install.sh`` cannot be unit-tested in-process, so these tests run the real
 script under a sandboxed ``PATH`` of stub executables that log their argv. The
@@ -6,14 +6,15 @@ stubs make every external command (``uv``, ``claude``, ``git``, ``ssh``,
 ``vox``) succeed without touching the network or the real system, so the test
 observes exactly which steps ran.
 
-The invariant under test (install-cli-only.md): ``--no-plugin`` and
-``VOX_NO_PLUGIN=1`` skip ONLY the marketplace-register + plugin-install steps
-(the ``claude plugin ...`` calls); the binary install and daemon always run. An
-unknown flag exits 2; the default (no flag) installs the plugin.
+There is one install and it installs everything: it takes no options and has
+no opt-outs. The plugin steps (the ``claude plugin ...`` calls) are skipped
+only when ``claude`` or ``git`` is absent; the binary install and daemon always
+run. A host that cannot install a system package vox needs fails the install,
+naming the packages. Any argument but ``--help`` exits 2.
 
 vox's agent guide is repo-scoped: only ``vox enable`` deposits it. The
-installer, in every mode, never touches the user's ``~/.claude/CLAUDE.md`` or
-a user-scope ``~/.punt-labs/vox/CLAUDE.md``.
+installer never touches the user's ``~/.claude/CLAUDE.md`` or a user-scope
+``~/.punt-labs/vox/CLAUDE.md``.
 """
 
 from __future__ import annotations
@@ -190,17 +191,14 @@ class InstallSandbox:
     def run(
         self,
         *args: str,
-        no_plugin_env: str | None = None,
         mpv_version: str = "0.38.0",
         portaudio: bool = True,
         system_path: bool = True,
-        no_system_deps: str | None = None,
         extra_env: dict[str, str] | None = None,
     ) -> InstallRun:
         """Run ``install.sh`` with ``args`` under the sandbox, return the result.
 
-        ``no_plugin_env`` sets ``VOX_NO_PLUGIN`` to the given value; ``None``
-        leaves it unset. ``mpv_version`` is the version the stub ``mpv``
+        ``mpv_version`` is the version the stub ``mpv``
         reports from ``--version`` (default a value well above the pinned
         minimum so the version gate passes); an empty string makes the stub
         emit a build line with no version token, exercising the unreadable
@@ -210,7 +208,6 @@ class InstallSandbox:
         ``system_path=False`` restricts command discovery to the sandbox alone.
         ``portaudio=False`` starts the run with the stub ``ldconfig`` listing
         no PortAudio library.
-        ``no_system_deps`` sets ``VOX_NO_SYSTEM_DEPS`` to the given value;
         ``extra_env`` adds further variables to the script's environment.
         """
         if self._log.exists():
@@ -232,10 +229,6 @@ class InstallSandbox:
             "MPV_FAKE_VERSION": mpv_version,
             "TERM": "dumb",
         }
-        if no_plugin_env is not None:
-            env["VOX_NO_PLUGIN"] = no_plugin_env
-        if no_system_deps is not None:
-            env["VOX_NO_SYSTEM_DEPS"] = no_system_deps
         env.update(extra_env or {})
         proc = subprocess.run(
             ["sh", str(_INSTALL_SH), *args],
@@ -269,65 +262,14 @@ class TestPluginInstallDefault:
         assert result.ran("uv tool install")
 
 
-class TestNoPluginFlag:
-    """``--no-plugin`` skips only the marketplace + plugin-install steps."""
-
-    def test_flag_skips_plugin_steps(self, sandbox: InstallSandbox) -> None:
-        result = sandbox.run("--no-plugin")
-        assert result.returncode == 0, result.stderr
-        assert not result.ran("claude plugin install")
-        assert not result.ran("claude plugin marketplace")
-
-    def test_flag_still_installs_cli_and_daemon(self, sandbox: InstallSandbox) -> None:
-        # The whole point: a --no-plugin box still gets a working CLI and daemon.
-        result = sandbox.run("--no-plugin")
-        assert result.ran("uv tool install")
-        assert result.ran("vox daemon install")
-
-    def test_flag_message_is_cli_only(self, sandbox: InstallSandbox) -> None:
-        result = sandbox.run("--no-plugin")
-        assert "vox CLI is ready" in result.stdout
-        assert "Restart Claude Code" not in result.stdout
-
-
-class TestNoPluginEnv:
-    """``VOX_NO_PLUGIN`` honours the flag semantics, but only for exactly ``1``."""
-
-    def test_env_one_skips_plugin(self, sandbox: InstallSandbox) -> None:
-        result = sandbox.run(no_plugin_env="1")
-        assert result.returncode == 0, result.stderr
-        assert not result.ran("claude plugin install")
-        assert result.ran("uv tool install")
-
-    def test_env_non_one_value_is_ignored(self, sandbox: InstallSandbox) -> None:
-        # Any value other than exactly "1" installs the plugin (default path).
-        result = sandbox.run(no_plugin_env="true")
-        assert result.returncode == 0, result.stderr
-        assert result.ran("claude plugin install vox@punt-labs")
-
-
-# Every install mode: (positional args, VOX_NO_PLUGIN value).
-_INSTALL_MODES = pytest.mark.parametrize(
-    ("args", "no_plugin_env"),
-    [((), None), (("--no-plugin",), None), ((), "1")],
-    ids=["plugin", "no-plugin-flag", "no-plugin-env"],
-)
-
-
-@_INSTALL_MODES
-def test_missing_git_only_skips_plugin(
-    sandbox: InstallSandbox,
-    tmp_path: Path,
-    args: tuple[str, ...],
-    no_plugin_env: str | None,
-) -> None:
+def test_missing_git_only_skips_plugin(sandbox: InstallSandbox, tmp_path: Path) -> None:
     commands = tmp_path / "bin"
     (commands / "git").unlink()
     for name in ("sh", "uname", "awk", "grep", "find", "mkdir"):
         executable = shutil.which(name)
         assert executable is not None
         (commands / name).symlink_to(executable)
-    result = sandbox.run(*args, no_plugin_env=no_plugin_env, system_path=False)
+    result = sandbox.run(system_path=False)
     assert result.returncode == 0, result.stderr
     assert "'git' not found" in result.stdout
     assert result.ran("uv tool install")
@@ -336,42 +278,66 @@ def test_missing_git_only_skips_plugin(
     assert not result.ran("ssh ")
 
 
+def test_missing_claude_installs_the_cli_only(
+    sandbox: InstallSandbox, tmp_path: Path
+) -> None:
+    (tmp_path / "bin" / "claude").unlink()
+    result = sandbox.run()
+    assert result.returncode == 0, result.stderr
+    assert "'claude' CLI not found" in result.stdout
+    assert result.ran("uv tool install")
+    assert result.ran("vox daemon install")
+    assert "vox CLI is ready" in result.stdout
+    assert "Restart Claude Code" not in result.stdout
+    assert "install Claude Code and re-run this installer" in result.stdout
+
+
+class TestNoVariants:
+    """There is one install: no flag or variable changes what it installs."""
+
+    @pytest.mark.parametrize("flag", ["--no-plugin", "--cli-only"])
+    def test_a_variant_flag_is_an_unknown_option(
+        self, sandbox: InstallSandbox, flag: str
+    ) -> None:
+        result = sandbox.run(flag)
+        assert result.returncode == 2
+        assert f"unknown option: {flag}" in result.stderr
+        assert not result.ran("uv tool install")
+
+    @pytest.mark.parametrize("name", ["VOX_NO_PLUGIN", "VOX_NO_SYSTEM_DEPS"])
+    def test_an_old_opt_out_variable_changes_nothing(
+        self, sandbox: InstallSandbox, name: str
+    ) -> None:
+        result = sandbox.run(extra_env={name: "1"})
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.ran("claude plugin install vox@punt-labs")
+        assert name not in result.stdout
+
+    @pytest.mark.parametrize(
+        "name", ["VOX_NO_PLUGIN", "VOX_NO_SYSTEM_DEPS", "--no-plugin"]
+    )
+    def test_installer_text_names_no_variant(self, name: str) -> None:
+        assert name not in _INSTALL_SH.read_text(encoding="utf-8")
+
+
 class TestNoUserScopeGuide:
-    """The installer never registers a user-scope guide, in any mode.
+    """The installer never registers a user-scope guide.
 
     The agent guide is deposited per repo by ``vox enable``; a user-scope
     ``@``-import would load vox guidance into every session, enabled or not.
     """
 
-    @_INSTALL_MODES
-    def test_never_invokes_register_guidance(
-        self,
-        sandbox: InstallSandbox,
-        args: tuple[str, ...],
-        no_plugin_env: str | None,  # None leaves VOX_NO_PLUGIN unset
-    ) -> None:
-        result = sandbox.run(*args, no_plugin_env=no_plugin_env)
+    def test_never_invokes_register_guidance(self, sandbox: InstallSandbox) -> None:
+        result = sandbox.run()
         assert result.returncode == 0, result.stderr
         assert not result.ran("register-guidance")
 
-    @_INSTALL_MODES
-    def test_never_writes_user_claude_md(
-        self,
-        sandbox: InstallSandbox,
-        args: tuple[str, ...],
-        no_plugin_env: str | None,  # None leaves VOX_NO_PLUGIN unset
-    ) -> None:
-        result = sandbox.run(*args, no_plugin_env=no_plugin_env)
+    def test_never_writes_user_claude_md(self, sandbox: InstallSandbox) -> None:
+        result = sandbox.run()
         assert not result.wrote_home_file(".claude/CLAUDE.md")
 
-    @_INSTALL_MODES
-    def test_never_writes_user_scope_vox_guide(
-        self,
-        sandbox: InstallSandbox,
-        args: tuple[str, ...],
-        no_plugin_env: str | None,  # None leaves VOX_NO_PLUGIN unset
-    ) -> None:
-        result = sandbox.run(*args, no_plugin_env=no_plugin_env)
+    def test_never_writes_user_scope_vox_guide(self, sandbox: InstallSandbox) -> None:
+        result = sandbox.run()
         assert not result.wrote_home_file(".punt-labs/vox/CLAUDE.md")
 
     def test_installer_text_never_names_register_guidance(self) -> None:
@@ -593,26 +559,18 @@ class TestPortAudioProvisioning:
         assert "PortAudio found" in result.stdout
         assert result.ran("ldconfig -p")
 
-    def test_opt_out_skips_portaudio_and_repeats_the_warning(
+    def test_missing_sudo_fails_naming_the_packages(
         self, sandbox: InstallSandbox
     ) -> None:
         sandbox.strip_to_base()
         sandbox.restore_mpv()
-        sandbox.stub("sudo", 'printf "sudo %s\\n" "$*" >> "$VOX_TEST_LOG"\n')
-        result = sandbox.run(system_path=False, portaudio=False, no_system_deps="1")
-        assert result.returncode == 0, result.stdout + result.stderr
-        assert "skipped PortAudio install (VOX_NO_SYSTEM_DEPS=1)" in result.stdout
-        assert not result.ran("sudo ")
-        assert result.ran("uv tool install")
-        text = "PortAudio was NOT installed; vox call will not work"
-        assert result.stdout.index(text) > result.stdout.index("Verifying installation")
-
-    def test_missing_sudo_skips_portaudio(self, sandbox: InstallSandbox) -> None:
-        sandbox.strip_to_base()
-        sandbox.restore_mpv()
         result = sandbox.run(system_path=False, portaudio=False)
-        assert result.returncode == 0, result.stdout + result.stderr
-        assert "skipped PortAudio install (sudo not found)" in result.stdout
+        assert result.returncode == 1
+        assert (
+            "Could not install PortAudio (apt: libportaudio2; dnf or pacman:"
+            " portaudio): sudo not found, and this user is not root."
+        ) in result.stdout
+        assert not result.ran("uv tool install")
 
     def test_macos_needs_no_portaudio_step(self, sandbox: InstallSandbox) -> None:
         sandbox.strip_to_base(os_name="Darwin")
@@ -644,57 +602,48 @@ class TestNoLegacyConfigMigration:
         assert "_migrate_legacy_config" not in _INSTALL_SH.read_text(encoding="utf-8")
 
 
-class TestSystemDepsSkipped:
-    """System package installs are skipped, not fatal, where they cannot run.
+class TestSystemDeps:
+    """System packages vox needs are installed, or the install fails naming them.
 
-    Without ``sudo`` (or with ``VOX_NO_SYSTEM_DEPS=1``) the installer must not
-    shell out to a package manager. It names what it skipped, repeats it before
-    the final banner, and still installs the CLI, exiting 0.
+    A non-root Linux user without ``sudo`` cannot install packages, so the
+    installer stops with the packages it could not install; nothing is skipped
+    and the CLI is not installed half-provisioned.
     """
 
-    def test_missing_sudo_skips_mpv_and_exits_zero(
-        self, sandbox: InstallSandbox
-    ) -> None:
+    def test_missing_sudo_fails_naming_mpv(self, sandbox: InstallSandbox) -> None:
         sandbox.strip_to_base()
         result = sandbox.run(system_path=False)
-        assert result.returncode == 0, result.stdout + result.stderr
-        assert "skipped mpv" in result.stdout
-        assert "sudo not found" in result.stdout
-        assert result.ran("uv tool install")
-        assert result.ran("vox daemon install")
+        assert result.returncode == 1
+        assert (
+            "Could not install mpv (macOS: brew mpv; apt, dnf or pacman: mpv):"
+            " sudo not found, and this user is not root."
+        ) in result.stdout
+        assert not result.ran("uv tool install")
+        assert not result.ran("vox daemon install")
 
-    def test_skipped_mpv_is_repeated_after_the_install_steps(
-        self, sandbox: InstallSandbox
-    ) -> None:
-        sandbox.strip_to_base()
-        result = sandbox.run(system_path=False)
-        text = "mpv was NOT installed; program audio will not work"
-        assert "until you install mpv >= 0.35.0" in result.stdout
-        assert result.stdout.index(text) > result.stdout.index("Verifying installation")
-        assert result.stdout.index(text) < result.stdout.index("is ready!")
-
-    def test_env_opt_out_skips_mpv_without_calling_sudo(
-        self, sandbox: InstallSandbox
-    ) -> None:
-        sandbox.strip_to_base()
-        sandbox.stub("sudo", 'printf "sudo %s\\n" "$*" >> "$VOX_TEST_LOG"\n')
-        result = sandbox.run(system_path=False, no_system_deps="1")
-        assert result.returncode == 0, result.stdout + result.stderr
-        assert "skipped mpv" in result.stdout
-        assert "VOX_NO_SYSTEM_DEPS=1" in result.stdout
-        assert not result.ran("sudo ")
-        assert result.ran("uv tool install")
-
-    def test_env_opt_out_skips_the_pycache_cleanup_sudo(
+    def test_missing_sudo_with_root_owned_pycache_fails(
         self, sandbox: InstallSandbox, tmp_path: Path
     ) -> None:
         sandbox.strip_to_base()
+        sandbox.restore_mpv()
+        (tmp_path / "xdg" / "uv" / "tools" / "punt-vox").mkdir(parents=True)
+        result = sandbox.run(system_path=False)
+        assert result.returncode == 1
+        assert "Could not remove the root-owned __pycache__" in result.stdout
+        assert "sudo not found, and this user is not root" in result.stdout
+        assert not result.ran("uv tool install")
+
+    def test_sudo_cleans_a_root_owned_pycache(
+        self, sandbox: InstallSandbox, tmp_path: Path
+    ) -> None:
+        sandbox.strip_to_base()
+        sandbox.restore_mpv()
         sandbox.stub("sudo", 'printf "sudo %s\\n" "$*" >> "$VOX_TEST_LOG"\n')
         (tmp_path / "xdg" / "uv" / "tools" / "punt-vox").mkdir(parents=True)
-        result = sandbox.run(system_path=False, no_system_deps="1")
+        result = sandbox.run(system_path=False)
         assert result.returncode == 0, result.stdout + result.stderr
-        assert "skipped root-owned __pycache__ cleanup" in result.stdout
-        assert not result.ran("sudo ")
+        assert result.ran("sudo find")
+        assert result.ran("uv tool install")
 
     @pytest.mark.parametrize("directory", ["plain", "with space"])
     def test_root_without_sudo_installs_mpv_directly(
@@ -741,22 +690,19 @@ class TestSystemDepsSkipped:
             "esac\nexit 0\n"
         )
 
-    @pytest.mark.parametrize("no_system_deps", [None, "1"])
     def test_failed_daemon_install_reports_its_own_error_and_state(
-        self,
-        sandbox: InstallSandbox,
-        no_system_deps: str | None,
+        self, sandbox: InstallSandbox
     ) -> None:
         sandbox.strip_to_base()
+        sandbox.restore_mpv()
         sandbox.stub("vox", self._failing_daemon_vox())
-        result = sandbox.run(system_path=False, no_system_deps=no_system_deps)
+        result = sandbox.run(system_path=False)
         assert result.returncode == 0, result.stdout + result.stderr
         daemon_part = result.stdout[result.stdout.index("Installing vox daemon") :]
         # The command's own error and its real registration state are shown;
         # the package-install policy is not blamed for a command that ran.
         assert "health check timed out" in daemon_part
         assert "voxd registered but not serving" in daemon_part
-        assert "VOX_NO_SYSTEM_DEPS" not in daemon_part
         assert "sudo not found" not in daemon_part
         assert "NOT ready" in daemon_part
         assert "is not installed" not in daemon_part
@@ -771,6 +717,7 @@ class TestSystemDepsSkipped:
         # answers `vox daemon status`. The installer reports install's own
         # result, never "ready" on the strength of a daemon that answers.
         sandbox.strip_to_base()
+        sandbox.restore_mpv()
         vox = (
             'printf "vox %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
             'case "$*" in\n'
@@ -794,6 +741,7 @@ class TestSystemDepsSkipped:
     ) -> None:
         # A healthy remote daemon must not be shown for a failed local install.
         sandbox.strip_to_base()
+        sandbox.restore_mpv()
         sandbox.stub("vox", self._failing_daemon_vox())
         remote = {
             "VOXD_HOST": "remote.example",
@@ -811,6 +759,7 @@ class TestSystemDepsSkipped:
         # A stderr warning from `daemon status` must not be taken as the state,
         # even when the status command exits nonzero after printing its reading.
         sandbox.strip_to_base()
+        sandbox.restore_mpv()
         vox = (
             'printf "vox %s\\n" "$*" >> "$VOX_TEST_LOG"\n'
             'case "$*" in\n'
@@ -834,8 +783,9 @@ class TestSystemDepsSkipped:
     ) -> None:
         # The daemon installer refuses UID 0, so the same command fails again.
         sandbox.strip_to_base(uid="0")
+        sandbox.restore_mpv()
         sandbox.stub("vox", self._failing_daemon_vox())
-        result = sandbox.run(system_path=False, no_system_deps="1")
+        result = sandbox.run(system_path=False)
         banner = result.stdout[result.stdout.index("NOT ready") :]
         assert "normal user" in banner
         assert f"{tmp_path}/bin/vox daemon install" not in banner
@@ -844,26 +794,18 @@ class TestSystemDepsSkipped:
         self, sandbox: InstallSandbox, tmp_path: Path
     ) -> None:
         sandbox.strip_to_base()
+        sandbox.restore_mpv()
         sandbox.stub("vox", self._failing_daemon_vox())
         result = sandbox.run(system_path=False)
         banner = result.stdout[result.stdout.index("NOT ready") :]
         assert f"{tmp_path}/bin/vox daemon install" in banner
 
-    def test_daemon_install_still_runs_with_the_opt_out(
+    def test_a_too_old_mpv_fails_the_version_gate(
         self, sandbox: InstallSandbox
     ) -> None:
-        # VOX_NO_SYSTEM_DEPS covers system packages only, not the daemon.
-        sandbox.strip_to_base()
-        result = sandbox.run(system_path=False, no_system_deps="1")
-        assert result.ran("vox daemon install")
-
-    def test_opt_out_leaves_an_installed_mpv_version_gate_intact(
-        self, sandbox: InstallSandbox
-    ) -> None:
-        result = sandbox.run(mpv_version="0.30.0", no_system_deps="1")
+        result = sandbox.run(mpv_version="0.30.0")
         assert result.returncode == 1
         assert "too old" in result.stdout
-        assert "skipped mpv" not in result.stdout
 
 
 class TestArgumentErrors:
@@ -880,9 +822,6 @@ class TestArgumentErrors:
     def test_help_exits_zero(self, sandbox: InstallSandbox) -> None:
         result = sandbox.run("--help")
         assert result.returncode == 0
-        assert "Usage:" in result.stdout
-        assert "VOX_NO_SYSTEM_DEPS=1" in result.stdout
-        # The scope is system package installs only; the daemon install runs.
-        assert "'vox daemon install' still runs" in result.stdout
-        assert "may prompt for sudo" in result.stdout
-        assert "never run" not in result.stdout.lower()
+        assert "Usage: install.sh\n" in result.stdout
+        assert "It takes no options." in result.stdout
+        assert not result.ran("uv tool install")

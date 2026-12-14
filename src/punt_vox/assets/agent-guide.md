@@ -177,7 +177,8 @@ Catalog verbs (address a saved album by the id `list` prints):
 
 ## Driving vox from the CLI (no plugin)
 
-When the `mic` tools are absent — a `--no-plugin` install — reach the same
+When the `mic` tools are absent — Claude Code was not installed when vox was,
+or the harness is not Claude Code — reach the same
 engine by shelling out to the `vox` command. This section is always present, so
 a plugin-less agent can drive vox with no MCP surface at all.
 
