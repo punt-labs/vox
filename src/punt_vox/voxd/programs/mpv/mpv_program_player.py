@@ -140,7 +140,16 @@ class MpvProgramPlayer:
             client.write_command(MpvCommand.set_pause(paused=paused))
             return await client.request(MpvCommand.loadfile(path))
         except OSError as exc:
-            raise ConnectionError(SafeText.scrub(str(exc))) from exc
+            raise ConnectionError(MpvProgramPlayer._reason(exc)) from exc
+
+    @staticmethod
+    def _reason(exc: OSError) -> str:
+        """Return *exc*'s message without host paths, or its type when it has none.
+
+        ``TimeoutError()`` from a stuck mpv carries no message, and status must
+        still say what went wrong.
+        """
+        return SafeText.scrub(str(exc) or type(exc).__name__)
 
     def _require_client(self) -> MpvClient:
         """Return the ready connection, or raise so the loop backs off and retries."""

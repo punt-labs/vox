@@ -93,6 +93,26 @@ class _BrokenPipeClient:
 
 
 @final
+class _StuckClient:
+    """A live-client double whose ``loadfile`` request times out, wordless."""
+
+    __slots__ = ()
+
+    @property
+    def is_ready(self) -> bool:
+        return True
+
+    def write_command(self, command: MpvCommand) -> None:
+        return None
+
+    async def request(self, command: MpvCommand) -> MpvResponse:
+        raise TimeoutError
+
+    def arm_ended(self) -> asyncio.Future[EndFileReason]:
+        return asyncio.get_running_loop().create_future()
+
+
+@final
 class _StaleEofClient:
     """A live-client double where a stale ``end-file`` lands during the loadfile.
 
@@ -261,6 +281,13 @@ async def test_unresolvable_part_raises_without_the_host_path() -> None:
         await player.play(_part(), paused=False)
     assert "Permission denied" in str(caught.value)
     assert "/home/someone" not in str(caught.value)
+
+
+async def test_wordless_timeout_names_its_cause() -> None:
+    # TimeoutError() has no message; status must still say what went wrong.
+    client = cast("_LiveClient", _StuckClient())
+    with pytest.raises(ConnectionError, match=r"^TimeoutError$"):
+        await _player(client).play(_part(), paused=False)
 
 
 async def test_rejection_reason_raises_without_the_host_path() -> None:
