@@ -28,3 +28,4 @@
 {"ts":"2026-12-15T16:47:32Z","commit":"d70e4193","source":null,"modules_scanned":786,"violations":89,"verdict":"pass","added":[],"removed":["punt_vox.hook_context_projection -> json"]}
 {"ts":"2026-12-15T16:48:27Z","commit":"e0ab8ca9","source":null,"modules_scanned":786,"violations":88,"verdict":"pass","added":[],"removed":["punt_vox.voxd.programs.producer -> pathlib"]}
 {"ts":"2026-12-15T16:49:21Z","commit":"4de968d6","source":null,"modules_scanned":786,"violations":87,"verdict":"pass","added":[],"removed":["punt_vox.service.keys_env_report -> pathlib"]}
+{"ts":"2026-12-15T16:50:19Z","commit":"418b650f","source":null,"modules_scanned":786,"violations":86,"verdict":"pass","added":[],"removed":["punt_vox.types -> pathlib"]}

@@ -84,9 +84,6 @@
   "punt_vox.settings_document": [
     "json"
   ],
-  "punt_vox.types": [
-    "pathlib"
-  ],
   "punt_vox.types_audio": [
     "pathlib"
   ],
