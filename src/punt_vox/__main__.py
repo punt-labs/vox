@@ -505,17 +505,17 @@ def install() -> None:
     typer.echo("  \u2713 plugin installed")
 
     # Step 2: daemon service (best-effort — not available in CI/containers)
-    # SystemExit: service.detect_platform() raises on unsupported platforms.
+    # SystemExit: ServiceInstaller.detect_platform() raises on unsupported platforms.
     # OSError/CalledProcessError: subprocess and filesystem failures during install.
     # LaunchctlError: macOS bring-up (bootstrap) fails on a GUI-less host.
     # ServiceHealthError: voxd registered but never answered health (silent-down).
     typer.echo("[2/2] Registering vox daemon...")
-    from punt_vox.service import install as svc_install
     from punt_vox.service.health_verify import ServiceHealthError
+    from punt_vox.service.installer import ServiceInstaller
     from punt_vox.service.launchctl_query import LaunchctlError
 
     try:
-        msg = svc_install()
+        msg = ServiceInstaller().install()
         typer.echo(f"  \u2713 {msg}")
     except (
         SystemExit,

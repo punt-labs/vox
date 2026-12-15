@@ -1486,3 +1486,4 @@
 {"ts":"2026-12-15T20:15:13Z","commit":"8345975b","source":null,"files_scored":794,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-15T20:19:46Z","commit":"8345975b","source":null,"files_scored":794,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-15T20:22:20Z","commit":"e83cdf02","source":null,"files_scored":794,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/voxd/__init__.py":{"public_names":[4.0,0.0]}}}
+{"ts":"2026-12-15T20:27:21Z","commit":"8856636b","source":null,"files_scored":794,"files_improved":2,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/cli_daemon.py":{"efferent_coupling":[5.0,6.0]},"src/punt_vox/service/__init__.py":{"efferent_coupling":[3.0,0.0],"public_names":[6.0,0.0]}}}

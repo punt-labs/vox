@@ -3010,7 +3010,10 @@ class TestInstallCommand:
         with (
             patch(f"{_CLI}.shutil.which", return_value="/usr/bin/claude"),
             patch(f"{_CLI}.subprocess.run") as mock_run,
-            patch("punt_vox.service.install", return_value="voxd running"),
+            patch(
+                "punt_vox.service.installer.ServiceInstaller.install",
+                return_value="voxd running",
+            ),
         ):
             mock_run.return_value = MagicMock(returncode=0)
             result = runner.invoke(app, ["install"])
@@ -3056,7 +3059,7 @@ class TestInstallCommand:
             patch(f"{_CLI}.shutil.which", return_value="/usr/bin/claude"),
             patch(f"{_CLI}.subprocess.run") as mock_run,
             patch(
-                "punt_vox.service.install",
+                "punt_vox.service.installer.ServiceInstaller.install",
                 side_effect=LaunchctlError("bootstrap failed: 5"),
             ),
         ):
@@ -3071,7 +3074,7 @@ class TestInstallCommand:
         """Registered-but-not-serving daemon skips gracefully, exit 0.
 
         launchctl/systemctl accepts the job but voxd never answers its health
-        poll (bad env, broken binary, port contention), so ``svc_install``
+        poll (bad env, broken binary, port contention), so the install
         raises ``ServiceHealthError``. Like the bring-up path, the best-effort
         marketplace install must still succeed rather than propagate a
         traceback. ``vox daemon install`` (a separate command) still fails
@@ -3084,7 +3087,7 @@ class TestInstallCommand:
             patch(f"{_CLI}.shutil.which", return_value="/usr/bin/claude"),
             patch(f"{_CLI}.subprocess.run") as mock_run,
             patch(
-                "punt_vox.service.install",
+                "punt_vox.service.installer.ServiceInstaller.install",
                 side_effect=ServiceHealthError("never became reachable within 5s"),
             ),
         ):
@@ -3172,7 +3175,10 @@ def _invoke_cli_with_plugin(args: list[str]) -> None:
     with (
         patch(f"{_CLI}.shutil.which", return_value="/usr/bin/claude"),
         patch(f"{_CLI}.subprocess.run") as mock_run,
-        patch("punt_vox.service.install", return_value="voxd running"),
+        patch(
+            "punt_vox.service.installer.ServiceInstaller.install",
+            return_value="voxd running",
+        ),
     ):
         mock_run.return_value = MagicMock(returncode=0)
         result = CliRunner().invoke(app, args)
@@ -4244,16 +4250,17 @@ class TestDaemonLifecycleCommands:
         rotate: bool,
     ) -> None:
         """``--rotate-keys`` is the only way install replaces a stored key."""
-        with patch(f"{_CLI_DAEMON}.svc_install", return_value="ok") as svc:
+        with patch(f"{_CLI_DAEMON}.ServiceInstaller") as installer:
+            installer.return_value.install.return_value = "ok"
             result = CliRunner().invoke(app, ["daemon", "install", *argv])
         assert result.exit_code == 0
-        svc.assert_called_once_with(rotate_keys=rotate)
+        installer.return_value.install.assert_called_once_with(rotate_keys=rotate)
 
     @pytest.mark.parametrize(
         ("verb", "key", "target"),
         [
-            ("install", "installed", "svc_install"),
-            ("uninstall", "uninstalled", "svc_uninstall"),
+            ("install", "installed", "install"),
+            ("uninstall", "uninstalled", "uninstall"),
         ],
     )
     def test_install_failure_json_is_a_payload_not_a_traceback(
@@ -4261,7 +4268,8 @@ class TestDaemonLifecycleCommands:
     ) -> None:
         """A failed install/uninstall emits ``{key: false, reason}``."""
         failure = SystemExit("vox daemon install failed: launchctl bootstrap")
-        with patch(f"{_CLI_DAEMON}.{target}", side_effect=failure):
+        with patch(f"{_CLI_DAEMON}.ServiceInstaller") as installer:
+            getattr(installer.return_value, target).side_effect = failure
             result = CliRunner().invoke(app, ["daemon", verb, "--json"])
         assert result.exit_code == 1
         payload = json.loads(result.output)
@@ -4271,15 +4279,16 @@ class TestDaemonLifecycleCommands:
     @pytest.mark.parametrize(
         ("verb", "key", "target"),
         [
-            ("install", "installed", "svc_install"),
-            ("uninstall", "uninstalled", "svc_uninstall"),
+            ("install", "installed", "install"),
+            ("uninstall", "uninstalled", "uninstall"),
         ],
     )
     def test_install_success_json_reports_the_message(
         self, verb: str, key: str, target: str
     ) -> None:
         """A successful install/uninstall emits ``{key: true, message}``."""
-        with patch(f"{_CLI_DAEMON}.{target}", return_value="voxd done"):
+        with patch(f"{_CLI_DAEMON}.ServiceInstaller") as installer:
+            getattr(installer.return_value, target).return_value = "voxd done"
             result = CliRunner().invoke(app, ["daemon", verb, "--json"])
         assert result.exit_code == 0
         assert json.loads(result.output) == {key: True, "message": "voxd done"}

@@ -7,8 +7,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from punt_vox.service import DEFAULT_PORT
 from punt_vox.service.backend import BackendCommandError
+from punt_vox.service.process import DEFAULT_PORT
 from punt_vox.service.systemd_unit import SystemdUnit
 
 

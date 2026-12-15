@@ -24,12 +24,9 @@ import typer
 
 from punt_vox.client_errors import VoxdRefusedError, VoxError
 from punt_vox.client_sync import VoxClientSync
-from punt_vox.service import (
-    DaemonLifecycle,
-    install as svc_install,
-    uninstall as svc_uninstall,
-)
 from punt_vox.service.daemon_status import DaemonState, DaemonStatus
+from punt_vox.service.installer import ServiceInstaller
+from punt_vox.service.lifecycle import DaemonLifecycle
 from punt_vox.service.lifecycle_report import LifecycleRefusedError
 
 if TYPE_CHECKING:
@@ -119,7 +116,9 @@ class DaemonCli:
         """
         self._flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
         self._service(
-            lambda: svc_install(rotate_keys=rotate_keys), "installed", "Install"
+            lambda: ServiceInstaller().install(rotate_keys=rotate_keys),
+            "installed",
+            "Install",
         )
 
     def uninstall(
@@ -137,7 +136,7 @@ class DaemonCli:
         prompts once for your sudo password to touch the systemd unit.
         """
         self._flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
-        self._service(svc_uninstall, "uninstalled", "Uninstall")
+        self._service(ServiceInstaller().uninstall, "uninstalled", "Uninstall")
 
     def start(
         self,
