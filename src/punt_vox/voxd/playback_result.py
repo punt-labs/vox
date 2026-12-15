@@ -1,14 +1,14 @@
-"""The outcome of one file playback, and how it crosses the wire."""
+"""The outcome of one file playback."""
 
 from __future__ import annotations
 
 import logging
 import time
 from dataclasses import dataclass
-from pathlib import Path
+from typing import TYPE_CHECKING
 
-from punt_vox.voxd.data_root_boundary import relativize_to_data_root
-from punt_vox.voxd.wire_text import SafeText
+if TYPE_CHECKING:
+    from pathlib import Path
 
 __all__ = [
     "MAX_STDERR_LEN",
@@ -70,35 +70,6 @@ class PlaybackResult:
         else:
             base = f"played nothing (elapsed {self.elapsed_s:.3f}s)"
         return f"{base}: {self.stderr}" if self.stderr else base
-
-    def wire_failure_detail(self) -> str:
-        """Prefix-free failure reason for the client frame.
-
-        The raw :meth:`failure_detail` with its host paths stripped: the rc and
-        elapsed verdict carry no path, so they pass through, while an in-jail
-        stderr token relativizes and an out-of-jail one strips via
-        :class:`SafeText`. The client learns why playback failed without seeing
-        an absolute prefix; the raw text stays in the host-local log.
-        """
-        return SafeText.of(self.failure_detail()).text
-
-    def to_health_dict(self) -> dict[str, object]:
-        """Serialize for the authenticated health payload with no host paths.
-
-        ``file`` is an in-jail recording or album path, so it crosses relativized
-        to its data root (``recordings/foo.mp3``) -- or ``None`` if it resolves
-        out of jail. ``stderr`` echoes absolute player paths, so its in-jail
-        tokens relativize and its out-of-jail ones strip via :class:`SafeText`.
-        ``rc``, ``elapsed_s``, and ``ts`` are service verdicts and cross as-is.
-        """
-        rel = relativize_to_data_root(self.path)
-        return {
-            "file": None if rel is None else str(rel.path),
-            "rc": self.rc,
-            "elapsed_s": self.elapsed_s,
-            "stderr": SafeText.of(self.stderr).text,
-            "ts": self.ts,
-        }
 
     def log_outcome(
         self, *, size: int, cmd: list[str], env_snapshot: dict[str, str]

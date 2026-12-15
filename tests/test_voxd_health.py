@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, cast
 
 from punt_vox.voxd import DaemonHealth, PlaybackQueue
 from punt_vox.voxd.playback_result import PlaybackResult
+from punt_vox.voxd.playback_wire import PlaybackWire
 
 if TYPE_CHECKING:
     import pytest
@@ -142,7 +143,9 @@ class TestHealthPayloadFull:
             )
         )
         payload = health.full_payload()
-        assert payload["last_playback"] == playback.last_result.to_health_dict()  # type: ignore[union-attr]
+        result = playback.last_result
+        assert result is not None
+        assert payload["last_playback"] == PlaybackWire(result).health_dict()
 
 
 class TestHealthPayloadMinimal:

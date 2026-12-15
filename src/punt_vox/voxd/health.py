@@ -12,6 +12,7 @@ from typing import Self
 from punt_vox.logging_config import daemon_log_level
 from punt_vox.paths import installed_version
 from punt_vox.voxd.playback import PlaybackQueue
+from punt_vox.voxd.playback_wire import PlaybackWire
 
 
 class DaemonHealth:
@@ -93,7 +94,7 @@ class DaemonHealth:
         payload = self.minimal_payload()
         result = self._playback.last_result
         payload.update(
-            last_playback=result.to_health_dict() if result else None,
+            last_playback=PlaybackWire(result).health_dict() if result else None,
             pid=os.getpid(),
             daemon_version=self._daemon_version,
             log_level=daemon_log_level(),

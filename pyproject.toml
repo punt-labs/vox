@@ -667,6 +667,7 @@ adapters = [
     "punt_vox.voxd.hook_context_handlers",
     "punt_vox.voxd.log_level_handler",
     "punt_vox.voxd.play_handler",
+    "punt_vox.voxd.playback_wire",
     "punt_vox.voxd.provider_status_handler",
     "punt_vox.voxd.rec_handlers",
     "punt_vox.voxd.rec_list_handler",
@@ -1003,7 +1004,7 @@ precision = 2
 # a change raises one, which a reviewer must read.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
-allow = 67
+allow = 64
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"

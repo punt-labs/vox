@@ -92,11 +92,6 @@
     "punt_vox.voxd.pcm_stream",
     "punt_vox.voxd.voice_agent.call_overrides"
   ],
-  "punt_vox.voxd.playback_result": [
-    "pathlib",
-    "punt_vox.voxd.data_root_boundary",
-    "punt_vox.voxd.wire_text"
-  ],
   "punt_vox.voxd.programs.active_context": [
     "punt_vox.voxd.containment"
   ],
