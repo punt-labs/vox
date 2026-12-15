@@ -295,6 +295,10 @@ async def test_rejection_reason_raises_without_the_host_path() -> None:
     with pytest.raises(ConnectionError) as caught:
         await _player(client).play(_part(), paused=False)
     assert str(caught.value) == "mpv rejected loadfile: cannot open <path>"
+    # The raw reply rides the cause chain, which reaches only the host-local log.
+    assert str(caught.value.__cause__) == (
+        f"mpv rejected loadfile: cannot open {_HOST_SOCKET}"
+    )
 
 
 async def test_stale_eof_during_loadfile_does_not_finish_the_new_track() -> None:

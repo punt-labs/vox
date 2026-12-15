@@ -1,6 +1,6 @@
 """The structural :class:`SessionState` protocol read by :class:`SessionSpec`.
 
-Extracted into its own module so both :class:`~punt_vox.config.VoxConfig`
+Extracted into its own module so both :class:`~punt_vox.types_vox_config.VoxConfig`
 (the on-disk snapshot hooks and the CLI read) and
 :class:`~punt_vox.server.SessionConfig` (the in-memory MCP session that a
 tool may have mutated) satisfy it without inheritance, and so callers who
@@ -19,7 +19,7 @@ __all__ = ["SessionState"]
 class SessionState(Protocol):
     """The state fields a :class:`~punt_vox.session_spec.SessionSpec` reads.
 
-    Structural so :class:`~punt_vox.config.VoxConfig` (dataclass attributes)
+    Structural so :class:`~punt_vox.types_vox_config.VoxConfig` (dataclass attributes)
     and :class:`~punt_vox.server.SessionConfig` (properties) both satisfy it
     without an inheritance relationship neither of them wants.
     """

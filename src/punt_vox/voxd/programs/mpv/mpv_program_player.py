@@ -99,15 +99,17 @@ class MpvProgramPlayer:
         starts, so no genuine end is missed in the window.
 
         Raises:
-            ConnectionError: If mpv is not ready, rejects the load command, or the
-                connection fails. Its message has every host path stripped, so the
-                loop may put it on the wire as given.
+            ConnectionError: If mpv is not ready, rejects the load command, the
+                connection fails, or the host cannot open the part file. Its
+                message has every host path stripped, so the loop may put it on
+                the wire as given; the raw detail is its ``__cause__``.
         """
         client = self._require_client()
         response = await self._load(client, self._directory, part, paused=paused)
         if not response.ok:
-            msg = f"mpv rejected loadfile: {response.error}"
-            raise ConnectionError(SafeText.scrub(msg))
+            # The raw reply rides the cause, which only the host-local log shows.
+            raw = ConnectionError(f"mpv rejected loadfile: {response.error}")
+            raise ConnectionError(SafeText.scrub(str(raw))) from raw
         return MpvPlayHandle(client.arm_ended())
 
     def pause(self) -> None:

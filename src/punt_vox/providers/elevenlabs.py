@@ -30,9 +30,8 @@ logger = logging.getLogger(__name__)
 __all__ = ["ElevenLabsProvider"]
 
 # Default model. State (or an explicit ``model=`` kwarg) is the sole
-# authority; the earlier ``TTS_MODEL`` env-var probe was removed to
-# close the state-vs-env substitution one field over from the
-# provider case (design §3.9). ExpressiveTags owns the default because
+# authority: no environment variable may substitute a model for the one
+# the user's state names. ExpressiveTags owns the default because
 # it is also the model that decides whether bracket tags are kept.
 # Users wanting a different model set it in ``vox.md``.
 _DEFAULT_MODEL = ExpressiveTags.ELEVENLABS_DEFAULT_MODEL

@@ -237,7 +237,7 @@ def test_notices_come_in_key_order() -> None:
     assert [n.key for n in merge.notices] == ["AWS_PROFILE", "OPENAI_API_KEY"]
 
 
-def test_over_text_parses_the_stored_file() -> None:
+def test_catalog_merge_parses_the_stored_file() -> None:
     text = "# header\nAWS_PROFILE=dev\nOPENAI_API_KEY=sk-old\n"
     merge = _CATALOG.merge(text, {"TTS_PROVIDER": "say"})
     assert merge.merged == {
@@ -247,7 +247,7 @@ def test_over_text_parses_the_stored_file() -> None:
     }
 
 
-def test_over_text_passes_rotate_through() -> None:
+def test_catalog_merge_passes_rotate_through() -> None:
     text = "OPENAI_API_KEY=sk-old\n"
     merge = _CATALOG.merge(text, {"OPENAI_API_KEY": "sk-new"}, rotate=True)
     assert merge.merged == {"OPENAI_API_KEY": "sk-new"}
