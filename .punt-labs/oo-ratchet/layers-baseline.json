@@ -192,11 +192,6 @@
     "punt_vox.voxd.programs.mpv.mpv_program_player",
     "punt_vox.voxd.programs.mpv.mpv_supervisor"
   ],
-  "punt_vox.voxd.programs.status_projection": [
-    "punt_vox.voxd.programs.control_channel",
-    "punt_vox.voxd.programs.mpv.mpv_supervisor",
-    "punt_vox.voxd.programs.selection_playback"
-  ],
   "punt_vox.voxd.programs.store": [
     "punt_vox.voxd.programs.manifest"
   ],

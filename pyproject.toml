@@ -862,6 +862,7 @@ domain = [
     "punt_vox.voxd.programs.sleeper",
     "punt_vox.voxd.programs.state",
     "punt_vox.voxd.programs.status_projection",
+    "punt_vox.voxd.programs.status_sources",
     "punt_vox.voxd.programs.store",
     "punt_vox.voxd.programs.store_errors",
     "punt_vox.voxd.programs.suspension",
@@ -999,7 +1000,7 @@ precision = 2
 # a change raises one, which a reviewer must read.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
-allow = 106
+allow = 103
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
