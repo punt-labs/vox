@@ -7,6 +7,7 @@ import platform
 from pathlib import Path
 from typing import ClassVar, Self, final
 
+from punt_vox.doctor_desktop import DesktopCheck
 from punt_vox.keys import parse_keys_env
 from punt_vox.paths import keys_env_file
 from punt_vox.provider_credentials import ProviderCredentials
@@ -90,6 +91,11 @@ class DesktopInstaller:
             )
             raise ValueError(msg)
         return root / cls._APP_DIR / cls._CONFIG_FILE
+
+    @classmethod
+    def check(cls) -> DesktopCheck:
+        """Return the doctor check of the config at :meth:`config_path`."""
+        return DesktopCheck(cls.config_path)
 
     @classmethod
     def _xdg_config_home(cls) -> Path:

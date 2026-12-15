@@ -12,10 +12,10 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Self, cast, final
 
-from punt_vox.desktop_install import DesktopInstaller
 from punt_vox.doctor_result import OK, OPTIONAL, CheckResult
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 __all__ = ["DesktopCheck"]
@@ -25,20 +25,23 @@ __all__ = ["DesktopCheck"]
 class DesktopCheck:
     """Verdict for Claude Desktop: config present or not, vox registered or not.
 
-    Stateless past the imports, like :class:`~punt_vox.doctor_mpv.MpvCheck`:
-    the config location is asked of :class:`DesktopInstaller` on every run.
+    The config location is asked of *locate* on every run, so a host whose
+    location changes between runs is checked where the config is now.
     """
 
-    __slots__ = ()
+    __slots__ = ("_locate",)
+    _locate: Callable[[], Path]
 
-    def __new__(cls) -> Self:
-        """Create a desktop check."""
-        return super().__new__(cls)
+    def __new__(cls, locate: Callable[[], Path]) -> Self:
+        """Create a check of the config *locate* names, or refuses to name."""
+        self = super().__new__(cls)
+        self._locate = locate
+        return self
 
     def run(self) -> list[CheckResult]:
         """Return the config row and the registration row.
 
-        ``config_path`` is a *partial* function: it names the file only on the
+        The locator is a *partial* function: it names the file only on the
         platforms vox has verified Claude Desktop's location for, and raises
         for the rest rather than guessing one. Every other sub-check still has
         an answer on such a host, so the refusal degrades to a single optional
@@ -48,7 +51,7 @@ class DesktopCheck:
         whose ``SystemExit`` Typer renders as one clean line.
         """
         try:
-            config_path = DesktopInstaller.config_path()
+            config_path = self._locate()
         except ValueError as exc:
             return [CheckResult.of(OPTIONAL, f"Claude Desktop: {exc}", required=False)]
 

@@ -23,8 +23,8 @@ from punt_vox.client_errors import (
     VoxdRefusedError,
 )
 from punt_vox.client_sync import VoxClientSync
+from punt_vox.desktop_install import DesktopInstaller
 from punt_vox.doctor_call import CallChecks
-from punt_vox.doctor_desktop import DesktopCheck
 from punt_vox.doctor_guide import GuideCheck
 from punt_vox.doctor_mpv import MpvCheck
 from punt_vox.doctor_output import OutputDirCheck
@@ -304,7 +304,7 @@ class DoctorCheck:
         The check lives in :class:`~punt_vox.doctor_desktop.DesktopCheck`;
         ``doctor`` holds the run_all schedule and delegates the verdict there.
         """
-        return DesktopCheck().run()
+        return DesktopInstaller.check().run()
 
     def check_deposited_guide(self) -> list[CheckResult]:
         """Check the per-repo deposited guide against the packaged asset.

@@ -33,9 +33,6 @@
     "punt_vox.repo_spellings",
     "punt_vox.worker_client"
   ],
-  "punt_vox.doctor_desktop": [
-    "punt_vox.desktop_install"
-  ],
   "punt_vox.doctor_guide": [
     "punt_vox.dirs",
     "punt_vox.enablement_state",

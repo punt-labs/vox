@@ -51,3 +51,4 @@
 {"ts":"2026-12-15T20:44:03Z","commit":"3ddc2260","source":null,"modules_scanned":796,"violations":54,"verdict":"pass","added":[],"removed":["punt_vox.voxd.synthesis_result -> pathlib"]}
 {"ts":"2026-12-15T20:48:46Z","commit":"54a66b68","source":null,"modules_scanned":796,"violations":53,"verdict":"pass","added":[],"removed":["punt_vox.voxd.music_player -> punt_vox.voxd.music_player.composition"]}
 {"ts":"2026-12-15T20:59:12Z","commit":"71afc1cf","source":null,"modules_scanned":798,"violations":52,"verdict":"pass","added":[],"removed":["punt_vox.voxd.voice_call.handlers -> punt_vox.voxd.voice_call.launcher"]}
+{"ts":"2026-12-15T21:16:14Z","commit":"1df567b8","source":null,"modules_scanned":798,"violations":51,"verdict":"pass","added":[],"removed":["punt_vox.doctor_desktop -> punt_vox.desktop_install"]}

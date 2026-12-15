@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
+from punt_vox.desktop_install import DesktopInstaller
 from punt_vox.doctor_desktop import DesktopCheck
 
 if TYPE_CHECKING:
@@ -19,11 +20,7 @@ if TYPE_CHECKING:
 
 
 def _run_against(config: Path) -> list[str]:
-    with patch(
-        "punt_vox.desktop_install.DesktopInstaller.config_path",
-        return_value=config,
-    ):
-        return [result.message for result in DesktopCheck().run()]
+    return [result.message for result in DesktopCheck(lambda: config).run()]
 
 
 def test_a_config_whose_top_level_is_a_list_could_not_be_read(
@@ -44,10 +41,26 @@ def test_a_config_that_is_not_utf8_could_not_be_read(tmp_path: Path) -> None:
 
 
 def test_a_missing_config_is_two_optional_rows(tmp_path: Path) -> None:
-    with patch(
-        "punt_vox.desktop_install.DesktopInstaller.config_path",
-        return_value=tmp_path / "absent.json",
-    ):
-        results = DesktopCheck().run()
+    absent = tmp_path / "absent.json"
+    results = DesktopCheck(lambda: absent).run()
     assert [r.required for r in results] == [False, False]
     assert results[1].message.endswith("(run 'vox desktop install')")
+
+
+def test_a_locator_that_refuses_is_one_optional_row() -> None:
+    def refuse() -> Path:
+        msg = "no verified location on this platform"
+        raise ValueError(msg)
+
+    results = DesktopCheck(refuse).run()
+    assert [(r.message, r.required) for r in results] == [
+        ("Claude Desktop: no verified location on this platform", False)
+    ]
+
+
+def test_the_installer_checks_the_config_at_its_own_location(tmp_path: Path) -> None:
+    config = tmp_path / "config.json"
+    config.write_text('{"mcpServers": {"vox": {}}}', encoding="utf-8")
+    with patch.object(DesktopInstaller, "config_path", return_value=config):
+        results = DesktopInstaller.check().run()
+    assert results[1].message == "Claude Desktop MCP: registered"
