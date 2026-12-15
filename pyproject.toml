@@ -391,6 +391,7 @@ adapters = [
     "punt_vox.file_identity",
     "punt_vox.frontmatter",
     "punt_vox.guide_stamp",
+    "punt_vox.doctor_guide_files",
     "punt_vox.host_link",
     "punt_vox.keys",
     "punt_vox.logging_config",
@@ -758,6 +759,7 @@ application = [
     "punt_vox.voxd.programs.creation.part_attempts",
 ]
 domain = [
+    "punt_vox.enablement_reading",
     "punt_vox._audio",
     "punt_vox._code_currency",
     "punt_vox._inline_code",
@@ -1012,7 +1014,7 @@ precision = 2
 # a change raises one, which a reviewer must read.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
-allow = 31
+allow = 28
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"

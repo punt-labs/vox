@@ -2639,7 +2639,7 @@ class TestDoctorCommand:
             patch.object(DaemonControl, "request", side_effect=self._daemon_answer),
             # Isolate the config-path helper from the real filesystem.
             patch("punt_vox.desktop_install.Path.home", return_value=tmp_path),
-            patch("punt_vox.doctor_guide.find_repo_root", return_value=None),
+            patch("punt_vox.doctor_guide_files.find_repo_root", return_value=None),
         ):
             worker_path.return_value.is_dir.return_value = False
             return runner.invoke(app, args)
@@ -2841,7 +2841,7 @@ class TestDoctorCommand:
             patch(f"{_doc}.platform.system", return_value="Darwin"),
             patch(f"{_mpv}.platform.system", return_value="Darwin"),
             patch("punt_vox.desktop_install.Path.home", return_value=tmp_path),
-            patch("punt_vox.doctor_guide.find_repo_root", return_value=None),
+            patch("punt_vox.doctor_guide_files.find_repo_root", return_value=None),
         ):
             result = runner.invoke(app, ["--json", "doctor"])
 
@@ -2921,7 +2921,7 @@ class TestDoctorCommand:
             patch(f"{_doc}.platform.system", return_value="Darwin"),
             patch(f"{_mpv}.platform.system", return_value="Darwin"),
             patch("punt_vox.desktop_install.Path.home", return_value=tmp_path),
-            patch("punt_vox.doctor_guide.find_repo_root", return_value=None),
+            patch("punt_vox.doctor_guide_files.find_repo_root", return_value=None),
         ):
             result = runner.invoke(app, ["--json", "doctor"])
 
@@ -2987,7 +2987,7 @@ class TestDoctorCommand:
             patch(f"{_doc}.platform.system", return_value="Darwin"),
             patch(f"{_mpv}.platform.system", return_value="Darwin"),
             patch("punt_vox.desktop_install.Path.home", return_value=tmp_path),
-            patch("punt_vox.doctor_guide.find_repo_root", return_value=None),
+            patch("punt_vox.doctor_guide_files.find_repo_root", return_value=None),
         ):
             result = runner.invoke(app, ["--json", "doctor"])
 

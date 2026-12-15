@@ -63,3 +63,5 @@
 {"ts":"2026-12-15T23:20:32Z","commit":"8df7de27","source":null,"modules_scanned":807,"violations":33,"verdict":"pass","added":[],"removed":["punt_vox.commands.worker_repos -> punt_vox.repo_spellings"]}
 {"ts":"2026-12-15T23:27:45Z","commit":"8dbdaf5f","source":null,"modules_scanned":808,"violations":31,"verdict":"pass","added":[],"removed":["punt_vox.vibe_command -> punt_vox.config_writer","punt_vox.vibe_command -> punt_vox.vibe_trace"]}
 {"ts":"2026-12-15T23:30:06Z","commit":"8dbdaf5f","source":null,"modules_scanned":809,"violations":31,"verdict":"pass","added":[],"removed":[]}
+{"ts":"2026-12-15T23:36:53Z","commit":"78ca5bf9","source":null,"modules_scanned":810,"violations":28,"verdict":"pass","added":[],"removed":["punt_vox.doctor_guide -> punt_vox.dirs","punt_vox.doctor_guide -> punt_vox.enablement_state","punt_vox.doctor_guide -> punt_vox.guide_stamp"]}
+{"ts":"2026-12-15T23:38:09Z","commit":"78ca5bf9","source":null,"modules_scanned":811,"violations":28,"verdict":"pass","added":[],"removed":[]}

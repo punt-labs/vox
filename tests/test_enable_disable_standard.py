@@ -44,7 +44,7 @@ from punt_vox.__main__ import app
 from punt_vox.claude_md import ClaudeMdImport
 from punt_vox.config import ConfigStore
 from punt_vox.deposited_files import DepositedGuide
-from punt_vox.doctor_guide import GuideCheck
+from punt_vox.doctor_guide_files import GuideFiles
 from punt_vox.enablement import RepoEnablement
 from punt_vox.enablement_state import EnablementScope, EnablementState
 from punt_vox.gitignore_entry import VoxGitignore
@@ -80,7 +80,7 @@ def _point_repo(monkeypatch: pytest.MonkeyPatch, repo: Path) -> None:
 
     monkeypatch.setattr("punt_vox.enablement.find_repo_root", _fake_root)
     monkeypatch.setattr("punt_vox.enablement_state.find_repo_root", _fake_root)
-    monkeypatch.setattr("punt_vox.doctor_guide.find_repo_root", _fake_root)
+    monkeypatch.setattr("punt_vox.doctor_guide_files.find_repo_root", _fake_root)
 
 
 # ---------------------------------------------------------------------------
@@ -466,7 +466,7 @@ def test_doctor_reports_effective_state_and_refresh_remediation(
     packaged.write_text("# current\n", encoding="utf-8")
     monkeypatch.setattr(GuideStamp, "for_packaged_asset", lambda: GuideStamp(packaged))
 
-    rows = GuideCheck().run()
+    rows = GuideFiles.check()
     assert len(rows) == 3
     assert "enabled_local" in rows[0].message
     assert ".punt-labs/local/vox/enabled" in rows[0].message
@@ -769,7 +769,7 @@ def test_doctor_reports_shared_guide_still_loads_when_locally_disabled(
     RepoEnablement.for_repo(repo, scope="local").disable()
 
     monkeypatch.chdir(repo)
-    results = GuideCheck().run()
+    results = GuideFiles.check()
     messages = [r.message for r in results]
     assert any("shared guide still loads" in m for m in messages)
 
