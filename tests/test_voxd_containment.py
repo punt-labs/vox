@@ -126,3 +126,22 @@ class TestRegularFileSize:
     ) -> None:
         with pytest.raises(ValueError):
             root.regular_file_size(hostile)
+
+    def test_a_traversal_name_never_reaches_lstat(
+        self, root: ContainmentRoot, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # "../outside.mp3" is a path lstat would happily stat, so only the name
+        # gate can raise here; a stat that ran first would be recorded.
+        (root.root.parent / "outside.mp3").write_bytes(b"secret")
+        root.root.mkdir()
+        statted: list[Path] = []
+        real_lstat = Path.lstat
+
+        def recording_lstat(path: Path) -> object:
+            statted.append(path)
+            return real_lstat(path)
+
+        monkeypatch.setattr(Path, "lstat", recording_lstat)
+        with pytest.raises(ValueError):
+            root.regular_file_size("../outside.mp3")
+        assert statted == []
