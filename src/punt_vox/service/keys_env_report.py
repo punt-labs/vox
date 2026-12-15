@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
-from typing import final
+from typing import TYPE_CHECKING, final
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 # A skipped credential leaves its provider unusable; a setting has a stand-in.
 _NO_CREDENTIAL = "nothing stored, so its provider has no credential"

@@ -81,9 +81,6 @@
     "pathlib",
     "punt_vox.keys"
   ],
-  "punt_vox.service.keys_env_report": [
-    "pathlib"
-  ],
   "punt_vox.settings_document": [
     "json"
   ],
