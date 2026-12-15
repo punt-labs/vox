@@ -61,6 +61,9 @@ class TestInJailTokens:
             "a.mp3 failed; see /home/jane/vox.log",
             "a.mp3' failed, also '/home/jane/x",
             "a.mp3 then /Users/Jane Doe/Music/b.mp3",
+            "a b/x,/home/jane/y.mp3",
+            "a b/x(/srv/data/y.mp3",
+            "a b/x/home/jane/y.mp3",
         ],
     )
     def test_quoted_span_holding_a_host_path_is_redacted(
@@ -70,6 +73,16 @@ class TestInJailTokens:
         state, _output = roots
         safe = SafeText.of(f'error: "{state}/{tail}" here').text
         assert safe == 'error: "<path>" here'
+        bare = SafeText.of(f"error: {state}/{tail} here").text
+        assert "jane" not in bare
+        assert "/srv" not in bare
+
+    def test_bare_in_jail_name_with_a_space_relativized(
+        self, roots: tuple[Path, Path]
+    ) -> None:
+        state, _output = roots
+        safe = SafeText.of(f"cannot open {state}/my album/x-1_b.mp3: busy").text
+        assert safe == "cannot open my album/x-1_b.mp3: busy"
 
     def test_quoted_in_jail_name_with_a_space_relativized(
         self, roots: tuple[Path, Path]

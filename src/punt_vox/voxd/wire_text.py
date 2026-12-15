@@ -70,9 +70,11 @@ _ABSOLUTE_PATH = re.compile(
     rf"|/{_NAME}(?:/{_NAME})*/[^\s'\"]+"
 )
 
-# What a relativized span must not hold: a quote, or a slash that opens a word
-# (an absolute path that rode in after the in-jail start).
-_UNSAFE_RELATIVE = re.compile(r"['\"]|(?:^|\s)/")
+# What a relativized span must not hold, failing closed: a quote; a slash after
+# anything but a name character (letter, digit, ".", "-", "_"), which is where a
+# host path that rode in after the in-jail start begins (" /home", ",/srv"); or
+# a Users or home directory glued on ("x/home/jane").
+_UNSAFE_RELATIVE = re.compile(r"['\"]|(?:^|[^\w.\-])/|/(?:[Uu]sers|home)/")
 
 _REDACTED = "<path>"
 
