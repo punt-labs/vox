@@ -28,8 +28,6 @@ from punt_vox.voxd.programs.idle_playback import IdlePlayback
 from punt_vox.voxd.programs.last_played import LastPlayed
 from punt_vox.voxd.programs.lifecycle_signal import TurnOff
 from punt_vox.voxd.programs.loop import ProgramLoop
-from punt_vox.voxd.programs.mpv.mpv_program_player import MpvProgramPlayer
-from punt_vox.voxd.programs.mpv.mpv_supervisor import MpvSupervisor
 from punt_vox.voxd.programs.nothing_to_play import NothingToPlay
 from punt_vox.voxd.programs.playback_health import PlaybackHealth
 from punt_vox.voxd.programs.playback_signal import StepBack, StepForward
@@ -49,6 +47,8 @@ if TYPE_CHECKING:
     from punt_vox.voxd.programs.creation import Creations, CreationStart
     from punt_vox.voxd.programs.creation.unrecorded_track import UnrecordedTrack
     from punt_vox.voxd.programs.part import Part
+    from punt_vox.voxd.programs.part_location import PartLocation
+    from punt_vox.voxd.programs.playback_engine import PlaybackEngine
     from punt_vox.voxd.programs.sleeper import Sleeper
     from punt_vox.voxd.programs.store import ProgramStore
 
@@ -67,12 +67,12 @@ class ProgramService:
         "_channel",
         "_context",
         "_creator",
+        "_engine",
         "_health",
         "_last_played",
         "_loop",
         "_projection",
         "_root",
-        "_supervisor",
         "_suspension",
     )
     _root: Path
@@ -84,7 +84,7 @@ class ProgramService:
     _loop: ProgramLoop
     _changes: ChangeSignal
     _suspension: PlaybackSuspension
-    _supervisor: MpvSupervisor
+    _engine: PlaybackEngine
     _last_played: LastPlayed
     _projection: StatusProjection
 
@@ -94,9 +94,9 @@ class ProgramService:
         store: ProgramStore,
         root: Path,
         sleeper: Sleeper,
-        mpv_socket: Path,
+        engine: PlaybackEngine,
     ) -> Self:
-        """Create a program service."""
+        """Create a program service that plays through *engine*."""
         self = super().__new__(cls)
         self._root = root
         self._catalog = Catalog(store.scan())
@@ -104,11 +104,11 @@ class ProgramService:
         self._context = ActiveContext()
         self._channel = ControlChannel(IdlePlayback())
         self._health = PlaybackHealth()
-        # The one persistent mpv process: the supervisor owns its lifecycle, the
-        # derived player drives it, and the loop owns every loadfile. The service
-        # resolves each Part's path via ``locate`` (it is the PlayerDirectory).
-        self._supervisor = MpvSupervisor(mpv_socket, sleeper)
-        player = MpvProgramPlayer(self._supervisor, self)
+        # The engine's player drives its process, and the loop owns every load.
+        # The service resolves each Part's path via ``locate`` (it is the
+        # PlayerDirectory).
+        self._engine = engine
+        player = engine.player(self)
         # The suspension holds the effective pause and delegates click-free
         # pause/resume to the player; the service drives it and reports paused.
         self._suspension = PlaybackSuspension(player)
@@ -124,9 +124,7 @@ class ProgramService:
         # A removed album takes its creation bookkeeping with it.
         self._changes.subscribe(self._creator)
         self._last_played = LastPlayed()
-        self._projection = StatusProjection(
-            self._channel, self._supervisor, self._health
-        )
+        self._projection = StatusProjection(self._channel, self._engine, self._health)
         return self
 
     @property
@@ -136,8 +134,8 @@ class ProgramService:
 
     # -- injected seam (PlayerDirectory) -------------------------------------
 
-    def locate(self, part: Part) -> Path:
-        """Return the on-disk path of ``part`` for the active source (the player)."""
+    def locate(self, part: Part) -> PartLocation:
+        """Return where the active source keeps ``part`` (the player's seam)."""
         return self._context.locate(part)
 
     # -- daemon lifecycle --------------------------------------------------
@@ -152,7 +150,7 @@ class ProgramService:
         teardown, quit then hard-kill, so the one mpv leaves no orphan), and
         the playback loop, which waits on the supervisor before any load.
         """
-        return (self._channel.serve, self._supervisor.run, self._loop.run)
+        return (self._channel.serve, self._engine.run, self._loop.run)
 
     async def run_once(self) -> None:
         """Apply exactly one queued command -- the test seam for the writer."""

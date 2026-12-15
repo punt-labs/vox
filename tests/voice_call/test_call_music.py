@@ -18,7 +18,9 @@ from punt_vox.voxd.handler_registry import HandlerRegistry
 from punt_vox.voxd.health import DaemonHealth
 from punt_vox.voxd.music_player.player_view import PlayerView
 from punt_vox.voxd.music_player.transport_row import TransportRow
+from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.playback import PlaybackQueue
+from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
 from punt_vox.voxd.programs.mpv.mpv_program_player import MpvProgramPlayer
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
 from punt_vox.voxd.synthesis import SynthesisPipeline
@@ -60,14 +62,17 @@ async def test_call_music_lifecycle(
     pcm.write_bytes(bytes(640))
     seed_album(tmp_path, 1)
     programs = ProgramSubsystem(
-        tmp_path, QuietProducer(), tmp_path / "mpv.sock", DaemonSettings
+        tmp_path,
+        QuietProducer(),
+        MpvEngine.production(tmp_path / "mpv.sock"),
+        DaemonSettings,
     )
     playback = PlaybackQueue()
     workers = FakeWorkers()
     monkeypatch.setattr(WorkerSubsystem, "recover", Mock(return_value=workers))
     monkeypatch.setattr(WorkerSubsystem, "policy", Mock(return_value=workers))
     monkeypatch.setattr(WorkerHandlers, "handlers", Mock(return_value={}))
-    monkeypatch.setattr("punt_vox.voxd.voice_call.handlers.calls_dir", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.voxd.call_composition.calls_dir", lambda: tmp_path)
     monkeypatch.setattr(AgentOperations, "prepare", AsyncMock())
     pause_player = Mock()
     resume_player = Mock(side_effect=resumed.set)
@@ -107,7 +112,9 @@ async def test_call_music_lifecycle(
 
         monkeypatch.setattr(AgentOperations, "connection", dial)
         routes = HandlerRegistry(
-            synthesis=SynthesisPipeline(playback_mutex=playback.mutex),
+            synthesis=SynthesisPipeline(
+                discards=OutputDiscard, playback_mutex=playback.mutex
+            ),
             playback=playback,
             programs=programs,
             health=DaemonHealth(playback, lambda: 0, 0),

@@ -10,6 +10,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Self
 
 from punt_vox.voxd._parse import parse_present_str
+from punt_vox.voxd.outcome_discard import OutcomeDiscard
 from punt_vox.voxd.speech_request import SpeechRequest
 from punt_vox.voxd.synthesis import SynthesisPipeline
 from punt_vox.voxd.types import MessageHandler
@@ -122,17 +123,18 @@ class RecordHandler(MessageHandler):
                 name=name,
             ),
         )
+        discard = OutcomeDiscard(outcome)
         try:
             write = await asyncio.shield(work)
         except asyncio.CancelledError:
-            work.add_done_callback(outcome.discard_after)
+            work.add_done_callback(discard)
             raise
         except Exception as exc:
-            outcome.discard()
+            discard.now()
             # Any place() failure (not just OSError) must reach the already-ack'd
             # client as an error frame -- otherwise it waits out the full timeout.
             logger.exception("Record write failed for id=%r", req.request_id)
             await req.fault(exc)
             return None
-        outcome.discard()
+        discard.now()
         return write

@@ -101,7 +101,7 @@ Repository = "https://github.com/punt-labs/vox"
 
 [project.scripts]
 vox = "punt_vox.__main__:app"
-voxd = "punt_vox.voxd:entrypoint"
+voxd = "punt_vox.voxd.daemon:entrypoint"
 vox-panel = "punt_vox.panel.applet:app"
 
 # The release's PyPI check installs exactly what install.sh installs, and
@@ -350,8 +350,10 @@ entry = [
     "punt_vox.hooks",
     "punt_vox.mcp_lifecycle",
     "punt_vox.voxd.boot",
+    "punt_vox.voxd.app_factory",
     "punt_vox.voxd.daemon",
     "punt_vox.voxd.handler_registry",
+    "punt_vox.voxd.call_composition",
     "punt_vox.voxd.programs.wiring",
     "punt_vox.voxd.voice_call.launcher",
     "punt_vox.voxd.music_player.composition",
@@ -442,6 +444,8 @@ adapters = [
     "punt_vox.voxd.music_player",
     "punt_vox.voxd.music_player.*",
     "punt_vox.voxd.output_discard",
+    "punt_vox.voxd.escaped_error",
+    "punt_vox.voxd.outcome_discard",
     "punt_vox.voxd.path_status",
     "punt_vox.voxd.pcm_output",
     "punt_vox.voxd.pcm_silent",
@@ -497,6 +501,7 @@ adapters = [
     "punt_vox.voxd.voice_call.cursor_file",
     "punt_vox.voxd.voice_call.departure_cursor",
     "punt_vox.voxd.voice_call.handlers",
+    "punt_vox.voxd.voice_call.call_launch",
     "punt_vox.voxd.voice_call.handoff",
     "punt_vox.voxd.voice_call.handoff_file",
     "punt_vox.voxd.voice_call.handoff_report",
@@ -846,6 +851,7 @@ domain = [
     "punt_vox.voxd.programs.lifecycle_signal",
     "punt_vox.voxd.programs.music_volume",
     "punt_vox.voxd.programs.part",
+    "punt_vox.voxd.programs.part_location",
     "punt_vox.voxd.programs.part_sizes",
     "punt_vox.voxd.programs.part_tags",
     "punt_vox.voxd.programs.playback_health",
@@ -854,6 +860,7 @@ domain = [
     "punt_vox.voxd.programs.playback_source",
     "punt_vox.voxd.programs.player",
     "punt_vox.voxd.programs.player_directory",
+    "punt_vox.voxd.programs.playback_engine",
     "punt_vox.voxd.programs.producer",
     "punt_vox.voxd.programs.producer_errors",
     "punt_vox.voxd.programs.program",
@@ -1004,11 +1011,11 @@ precision = 2
 # a change raises one, which a reviewer must read.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
-allow = 62
+allow = 47
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 66
+allow = 62
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"
@@ -1016,11 +1023,11 @@ allow = 4
 
 [tool.oo-ratchet.goal.coupling]
 mode = "enforce"
-allow = 123
+allow = 122
 
 [tool.oo-ratchet.goal.suppressions]
 mode = "enforce"
-allow = 165
+allow = 164
 
 [tool.oo-ratchet.goal.design-advisory]
 allow = 162

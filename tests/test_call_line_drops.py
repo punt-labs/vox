@@ -19,6 +19,7 @@ from punt_vox.types_synthesis import SynthesisSpec
 from punt_vox.voxd.call_line import Admission, CallDroppedError, CallLine
 from punt_vox.voxd.chimes import ChimeResolver
 from punt_vox.voxd.dedup import ChimeDedup, OnceDedup
+from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.play_handler import PlayHandler
 from punt_vox.voxd.playback import PlaybackItem, PlaybackQueue
 from punt_vox.voxd.synthesis import SynthesisPipeline
@@ -189,7 +190,7 @@ async def test_direct_play_admitted_before_a_call_does_not_play_after_it() -> No
     line = CallLine()
     admission = line.admit()
     await ended_call(line)
-    pipeline = SynthesisPipeline(playback_mutex=asyncio.Lock())
+    pipeline = SynthesisPipeline(discards=OutputDiscard, playback_mutex=asyncio.Lock())
     result = await pipeline.try_direct_play(
         "hello",
         SynthesisSpec(provider="espeak"),
@@ -271,7 +272,7 @@ async def test_direct_play_admitted_before_a_call_is_dropped_without_waiting() -
     admission = line.admit()
     await ended_call(line)
     mutex = asyncio.Lock()
-    pipeline = SynthesisPipeline(playback_mutex=mutex)
+    pipeline = SynthesisPipeline(discards=OutputDiscard, playback_mutex=mutex)
     async with mutex:  # Another utterance holds the output; waiting would stall.
         result = await asyncio.wait_for(
             pipeline.try_direct_play(

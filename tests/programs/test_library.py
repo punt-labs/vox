@@ -18,14 +18,18 @@ import pytest
 
 from punt_vox.types_programs import Format
 from punt_vox.types_programs.mode import Mode
+from punt_vox.voxd.containment import ContainmentRoot
+from punt_vox.voxd.programs.album_export_reader import AlbumExportReader
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.album_manifest import ManifestDraft
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
 from punt_vox.voxd.programs.catalog import Catalog
 from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.voxd.programs.library import MusicLibrary
+from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
 from punt_vox.voxd.programs.part import Part, PartStatus
 from punt_vox.voxd.programs.part_entry import PartEntry
+from punt_vox.voxd.programs.part_location import PartLocation
 from punt_vox.voxd.programs.producer import PartSpec
 from punt_vox.voxd.programs.producer_errors import (
     ProducerBadInputError,
@@ -119,8 +123,13 @@ class _Fx(NamedTuple):
 def _fx(tmp_path: Path, producer: Producer | None = None) -> _Fx:
     root = tmp_path / "programs"
     store = FilesystemProgramStore(root)
+    sleeper = FakeSleeper()
     service = ProgramService(
-        make_creations(QuietProducer()), store, root, FakeSleeper(), root / "mpv.sock"
+        make_creations(QuietProducer()),
+        store,
+        root,
+        sleeper,
+        MpvEngine(root / "mpv.sock", sleeper),
     )
     library = MusicLibrary(service.catalog, store, root, producer or QuietProducer())
     return _Fx(library, service, root)
@@ -324,7 +333,7 @@ class TestManifestAndResolve:
     async def test_manifest_lists_parts_with_bytes(self, tmp_path: Path) -> None:
         fx = _fx(tmp_path)
         album_id = await fx.library.new("a prompt", name="pads")
-        contents = await fx.library.manifest(album_id)
+        contents = await AlbumExportReader.export(fx.library, album_id)
         assert contents.name.endswith(album_id.value)
         assert [p.name for p in contents.parts] == ["001.mp3"]
         assert contents.parts[0].byte_count > 0
@@ -332,12 +341,14 @@ class TestManifestAndResolve:
     async def test_unknown_album_id_is_a_clean_error(self, tmp_path: Path) -> None:
         fx = _fx(tmp_path)
         with pytest.raises(ValueError, match="no album named"):
-            await fx.library.manifest(AlbumId("abcdef"))
+            await AlbumExportReader.export(fx.library, AlbumId("abcdef"))
 
-    async def test_resolve_part_contains_within_album(self, tmp_path: Path) -> None:
+    async def test_part_file_contains_within_album(self, tmp_path: Path) -> None:
         fx = _fx(tmp_path)
         album_id = await fx.library.new("a prompt", name=None)
-        resolved = fx.library.resolve_part(album_id, "001.mp3")
+        resolved = ContainmentRoot.part_file(
+            fx.library.locate_part(album_id, "001.mp3")
+        )
         album = fx.service.catalog.by_id(album_id)
         assert album is not None
         # Resolved as an immediate child (no ``.resolve()`` follow), so a symlink
@@ -345,12 +356,12 @@ class TestManifestAndResolve:
         assert resolved == fx.root / album.locator / "001.mp3"
         assert resolved.read_bytes()  # a real regular file, streamable
 
-    async def test_resolve_part_rejects_symlink_without_following(
+    async def test_part_file_rejects_symlink_without_following(
         self, tmp_path: Path
     ) -> None:
         """A part that is a symlink is refused -- its target is never served.
 
-        Mirrors ``PartFile.measured`` rejecting a symlink: ``resolve_part`` must
+        Mirrors ``PartFile.measured`` rejecting a symlink: ``part_file`` must
         not follow a symlinked part to whatever it points at, even an in-root
         file, because the store's no-symlink invariant forbids symlink parts.
         """
@@ -362,30 +373,43 @@ class TestManifestAndResolve:
         secret.write_bytes(b"x" * 4096)
         (fx.root / album.locator / "link.mp3").symlink_to(secret)
         with pytest.raises(ValueError, match="no part name"):
-            fx.library.resolve_part(album_id, "link.mp3")
+            ContainmentRoot.part_file(fx.library.locate_part(album_id, "link.mp3"))
 
-    async def test_resolve_part_missing_is_a_clean_error(self, tmp_path: Path) -> None:
+    async def test_part_file_missing_is_a_clean_error(self, tmp_path: Path) -> None:
         """A well-formed but absent part is the clean not-found, not a probe."""
         fx = _fx(tmp_path)
         album_id = await fx.library.new("a prompt", name=None)
         with pytest.raises(ValueError, match="no part name"):
-            fx.library.resolve_part(album_id, "999.mp3")
+            ContainmentRoot.part_file(fx.library.locate_part(album_id, "999.mp3"))
 
     @pytest.mark.parametrize("hostile", _HOSTILE_PARTS)
-    async def test_resolve_part_rejects_hostile_names(
+    async def test_part_file_rejects_hostile_names(
         self, tmp_path: Path, hostile: str
     ) -> None:
         """A part-name escape is refused inside the resolved album dir (F2)."""
         fx = _fx(tmp_path)
         album_id = await fx.library.new("a prompt", name=None)
         with pytest.raises(ValueError):
-            fx.library.resolve_part(album_id, hostile)
+            ContainmentRoot.part_file(fx.library.locate_part(album_id, hostile))
 
-    def test_resolve_part_unknown_album_rejected(self, tmp_path: Path) -> None:
+    async def test_locate_part_names_the_album_dir_and_the_untrusted_name(
+        self, tmp_path: Path
+    ) -> None:
+        """The library names where a part lives; it does not check the name."""
+        fx = _fx(tmp_path)
+        album_id = await fx.library.new("a prompt", name=None)
+        album = fx.library.album(album_id)
+        location = fx.library.locate_part(album_id, "../escape")
+        assert location == PartLocation(fx.root / album.locator, "../escape")
+        assert fx.library.album_dir(album) == fx.root / album.locator
+
+    def test_part_file_unknown_album_rejected(self, tmp_path: Path) -> None:
         """An id with no catalog entry is a clean error, never a filesystem probe."""
         fx = _fx(tmp_path)
         with pytest.raises(ValueError, match="no album named"):
-            fx.library.resolve_part(AlbumId("abcdef"), "001.mp3")
+            ContainmentRoot.part_file(
+                fx.library.locate_part(AlbumId("abcdef"), "001.mp3")
+            )
 
 
 class TestRemove:
@@ -545,12 +569,12 @@ class TestManifestContainment:
         _seed_hostile_manifest(tmp_path / "programs", identity)
         fx = _fx(tmp_path)  # scans the seeded album into the shared catalog
         with pytest.raises(ValueError):
-            await fx.library.manifest(AlbumId("cccccc"))
+            await AlbumExportReader.export(fx.library, AlbumId("cccccc"))
 
     async def test_manifest_lists_a_normal_part(self, tmp_path: Path) -> None:
         """A well-formed manifest still lists its parts with byte counts."""
         fx = _fx(tmp_path)
         album_id = await fx.library.new("a prompt", name="clean")
-        contents = await fx.library.manifest(album_id)
+        contents = await AlbumExportReader.export(fx.library, album_id)
         assert [p.name for p in contents.parts] == ["001.mp3"]
         assert contents.parts[0].byte_count > 0

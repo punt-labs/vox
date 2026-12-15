@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from unittest.mock import AsyncMock, patch
 
 from starlette.websockets import WebSocket
 
 from punt_vox.types_worker_cleanup import CleanupReport
+from punt_vox.voxd.call_composition import CallComposition
 from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.workers.cleanup_handlers import CleanupHandlers
-from punt_vox.voxd.workers.context import WorkerContext
 from punt_vox.voxd.workers.wiring import WorkerSubsystem
 
 
@@ -52,7 +53,9 @@ def test_wire_round_trip_keeps_the_problems() -> None:
 
 async def test_cleanup_route_stays_live_when_worker_recovery_fails() -> None:
     with patch.object(WorkerSubsystem, "recover", side_effect=RuntimeError("tmux")):
-        routes = WorkerContext.handlers(PlaybackQueue(), call_line=CallLine())
+        routes = CallComposition.routes(
+            PlaybackQueue(), hold_music=nullcontext, call_line=CallLine()
+        )
     websocket = AsyncMock(spec=WebSocket)
 
     await routes["worker_cleanup"]({"type": "worker_cleanup", "id": "c"}, websocket)

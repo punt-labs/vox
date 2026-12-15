@@ -1,0 +1,76 @@
+"""Tests for ``PlaybackEngine`` -- the contract the program service plays through."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Self
+
+from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
+from punt_vox.voxd.programs.playback_engine import PlaybackEngine
+from punt_vox.voxd.programs.service import ProgramService
+
+from .conftest import FakeSleeper, QuietProducer, make_creations
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from punt_vox.types_programs.playback_fault import PlaybackFault
+    from punt_vox.voxd.programs.player import Player
+    from punt_vox.voxd.programs.player_directory import PlayerDirectory
+
+
+class _RecordingEngine:
+    """An engine that hands out a real mpv player and records what it was asked."""
+
+    __slots__ = ("_inner", "directories", "runs")
+    _inner: MpvEngine
+    directories: list[PlayerDirectory]
+    runs: int
+
+    def __new__(cls, socket: Path) -> Self:
+        self = super().__new__(cls)
+        self._inner = MpvEngine(socket, FakeSleeper())
+        self.directories = []
+        self.runs = 0
+        return self
+
+    def player(self, directory: PlayerDirectory) -> Player:
+        self.directories.append(directory)
+        return self._inner.player(directory)
+
+    # None is the documented "healthy" contract.
+    @property
+    def fault(self) -> PlaybackFault | None:
+        return None
+
+    async def run(self) -> None:
+        self.runs += 1
+
+
+def _service(root: Path, engine: PlaybackEngine) -> ProgramService:
+    return ProgramService(
+        make_creations(QuietProducer()),
+        FilesystemProgramStore(root),
+        root,
+        FakeSleeper(),
+        engine,
+    )
+
+
+def test_the_production_engine_meets_the_contract(tmp_path: Path) -> None:
+    engine: PlaybackEngine = MpvEngine.production(tmp_path / "mpv.sock")
+    assert engine.fault is None
+
+
+def test_the_service_asks_the_engine_for_a_player_over_itself(tmp_path: Path) -> None:
+    engine = _RecordingEngine(tmp_path / "mpv.sock")
+    service = _service(tmp_path, engine)
+    assert engine.directories == [service]
+
+
+async def test_the_service_runs_the_engine_for_its_lifetime(tmp_path: Path) -> None:
+    engine = _RecordingEngine(tmp_path / "mpv.sock")
+    jobs = _service(tmp_path, engine).lifetime_jobs()
+    assert engine.run in jobs
+    await engine.run()
+    assert engine.runs == 1

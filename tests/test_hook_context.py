@@ -20,7 +20,7 @@ from punt_vox.commands.call import CallCli
 from punt_vox.hook_context_client import HookContextClient
 from punt_vox.hook_context_relay import HookContextCommand, HookContextRelay, main
 from punt_vox.hook_sequence import HookSequence
-from punt_vox.voxd.daemon import build_app
+from punt_vox.voxd.app_factory import DaemonApp
 from punt_vox.voxd.hook_context_store import HookContextStore
 
 
@@ -528,7 +528,7 @@ def test_open_failure_outlives_rolling_tool_results() -> None:
 
 def test_daemon_rpc_refuses_ledger_and_shares_store_across_connections() -> None:
     """The production dispatch entries share only live, per-daemon state."""
-    with TestClient(build_app()) as client:
+    with TestClient(DaemonApp.build()) as client:
         with client.websocket_connect("/ws") as ws:
             ws.send_json(
                 {
@@ -675,7 +675,7 @@ def test_daemon_rpc_rejects_invalid_hook_requests(
 ) -> None:
     """Invalid events and absent sessions produce request-scoped errors."""
     with (
-        TestClient(build_app()) as client,
+        TestClient(DaemonApp.build()) as client,
         client.websocket_connect("/ws") as ws,
     ):
         ws.send_json({**rpc, "id": "rejected"})

@@ -7,26 +7,19 @@ import logging
 from concurrent.futures import CancelledError
 from typing import TYPE_CHECKING, ClassVar, Final, Self, final
 
-from punt_vox.paths import calls_dir
 from punt_vox.voxd.voice_agent.fault import ConvAIError
-from punt_vox.voxd.voice_agent.session import Conversation
 from punt_vox.voxd.voice_call.active_call import ActiveCall
-from punt_vox.voxd.voice_call.agent_operations import AgentOperations
 from punt_vox.voxd.voice_call.call_id import CallId
-from punt_vox.voxd.voice_call.launcher import CallLauncher
 from punt_vox.voxd.wire_reply import WireReply
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-    from contextlib import AbstractContextManager
     from uuid import UUID
 
     from starlette.websockets import WebSocket
 
     from punt_vox.voxd.call_line import CallLine
     from punt_vox.voxd.types import MessageHandler
-    from punt_vox.voxd.voice_call.call_services import CallServices
-    from punt_vox.voxd.voice_call.progress import ProgressEvents
+    from punt_vox.voxd.voice_call.call_launch import CallLaunch
 
 __all__ = ["CallHandlers"]
 
@@ -44,7 +37,7 @@ class CallHandlers:
     """Start, stop and report the daemon's one voice call."""
 
     __slots__ = ("_active", "_closed", "_launcher", "_line", "_lock", "_loop")
-    _launcher: CallLauncher
+    _launcher: CallLaunch
     _line: CallLine
     _active: ActiveCall | None  # None before the first call.
     _loop: asyncio.AbstractEventLoop | None  # None before the first call.
@@ -60,33 +53,13 @@ class CallHandlers:
         "call_handoff",
     )
 
-    def __new__(cls, launcher: CallLauncher, line: CallLine) -> Self:
+    def __new__(cls, launcher: CallLaunch, line: CallLine) -> Self:
         """Route the call RPCs to ``launcher``'s calls, reporting each on ``line``."""
         self = super().__new__(cls)
         self._launcher, self._active, self._lock = launcher, None, asyncio.Lock()
         self._loop, self._closed = None, False
         self._line = line
         return self
-
-    @classmethod
-    def compose(
-        cls,
-        services: CallServices,
-        *,
-        progress: ProgressEvents,
-        hold_music: Callable[[], AbstractContextManager[None]],
-        line: CallLine,
-    ) -> Self:
-        """Wire the production handlers: ElevenLabs from the env key, user paths."""
-        launcher = CallLauncher(
-            services,
-            AgentOperations(None),
-            progress=progress,
-            hold_music=hold_music,
-            trace_dir=calls_dir(),
-            opener=Conversation.open,
-        )
-        return cls(launcher, line)
 
     def handlers(self) -> dict[str, MessageHandler]:
         """Expose the call lifecycle RPCs."""

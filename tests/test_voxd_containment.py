@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from punt_vox.voxd.containment import ContainmentRoot
+from punt_vox.voxd.programs.part_location import PartLocation
 
 # Hostile names no store may ever turn into a path outside its root.
 _HOSTILE = [
@@ -145,3 +146,28 @@ class TestRegularFileSize:
         with pytest.raises(ValueError):
             root.regular_file_size("../outside.mp3")
         assert statted == []
+
+
+class TestPartFile:
+    """A part location is opened only as a regular file inside its album."""
+
+    def test_an_album_root_names_part_names(self, tmp_path: Path) -> None:
+        root = ContainmentRoot.for_album(tmp_path)
+        assert root.root == tmp_path
+        with pytest.raises(ValueError, match="part name"):
+            root.resolve("../escape")
+
+    def test_a_regular_part_file_is_returned(self, tmp_path: Path) -> None:
+        (tmp_path / "001.mp3").write_bytes(b"x")
+        found = ContainmentRoot.part_file(PartLocation(tmp_path, "001.mp3"))
+        assert found == tmp_path / "001.mp3"
+
+    def test_an_escaping_part_name_is_refused(self, tmp_path: Path) -> None:
+        with pytest.raises(ValueError, match="part name"):
+            ContainmentRoot.part_file(PartLocation(tmp_path, "../001.mp3"))
+
+    def test_a_symlinked_part_is_refused(self, tmp_path: Path) -> None:
+        (tmp_path / "real.mp3").write_bytes(b"x")
+        (tmp_path / "link.mp3").symlink_to(tmp_path / "real.mp3")
+        with pytest.raises(ValueError, match="part name"):
+            ContainmentRoot.part_file(PartLocation(tmp_path, "link.mp3"))

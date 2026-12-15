@@ -35,6 +35,7 @@ from punt_vox.server_call_gate import MicCallGate
 from punt_vox.types import AudioProviderId
 from punt_vox.types_synthesis import SynthesisSpec
 from punt_vox.voxd.call_line import CallLine
+from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.synthesis import SynthesisPipeline
 
 if TYPE_CHECKING:
@@ -251,7 +252,7 @@ async def test_direct_speech_signal(
     failed: bool,
     exit_code: int | None,
 ) -> None:
-    pipeline = SynthesisPipeline(playback_mutex=asyncio.Lock())
+    pipeline = SynthesisPipeline(discards=OutputDiscard, playback_mutex=asyncio.Lock())
     error = OSError("private direct playback failure")
     operation = AsyncMock(return_value=exit_code, side_effect=error if failed else None)
     with patch.object(SynthesisPipeline, "_run_direct_play", operation):
@@ -300,7 +301,7 @@ async def test_direct_subprocess_error_signal(
         side_effect=error,
     )
     record_result = MagicMock()
-    pipeline = SynthesisPipeline(playback_mutex=asyncio.Lock())
+    pipeline = SynthesisPipeline(discards=OutputDiscard, playback_mutex=asyncio.Lock())
     with (
         patch("punt_vox.voxd.synthesis.get_provider", return_value=player),
         patch("punt_vox.providers.local_play.subprocess.run", operation),
@@ -368,7 +369,7 @@ async def test_synthesis_signals(
 ) -> None:
     source = tmp_path / "source.mp3"
     source.write_bytes(b"audio")
-    pipeline = SynthesisPipeline(playback_mutex=asyncio.Lock())
+    pipeline = SynthesisPipeline(discards=OutputDiscard, playback_mutex=asyncio.Lock())
     with (
         patch("punt_vox.cache.CACHE_DIR", tmp_path / "cache"),
         patch("punt_vox.voxd.synthesis.get_provider"),
@@ -402,7 +403,7 @@ async def test_synthesis_signals(
 async def test_synthesis_failure(
     captured: InMemorySpanExporter, tmp_path: Path
 ) -> None:
-    pipeline = SynthesisPipeline(playback_mutex=asyncio.Lock())
+    pipeline = SynthesisPipeline(discards=OutputDiscard, playback_mutex=asyncio.Lock())
     error = ValueError("private provider error")
     with (
         patch("punt_vox.cache.CACHE_DIR", tmp_path / "cache"),

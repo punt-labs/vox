@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
+    from punt_vox.voxd.programs.playback_engine import PlaybackEngine
     from punt_vox.voxd.programs.producer import Producer
     from punt_vox.voxd.types import MessageHandler
 
@@ -46,7 +47,7 @@ class ProgramSubsystem:
         cls,
         root: Path,
         producer: Producer,
-        mpv_socket: Path,
+        engine: PlaybackEngine,
         settings: Callable[[], DaemonSettings],
     ) -> Self:
         """Create a program subsystem; ``settings`` is read as each creation starts."""
@@ -57,20 +58,20 @@ class ProgramSubsystem:
         creations = Creations(
             producer, sleeper, lambda: settings().parts_at_once, SafeText.scrub
         )
-        self._service = ProgramService(creations, store, root, sleeper, mpv_socket)
+        self._service = ProgramService(creations, store, root, sleeper, engine)
         # The library shares the service's one catalog and store, so an authored
         # album is instantly listable/playable and a removed one vanishes.
         self._library = MusicLibrary(self._service.catalog, store, root, producer)
         return self
 
     @classmethod
-    def production(cls, root: Path, mpv_socket: Path) -> Self:
+    def production(cls, root: Path, engine: PlaybackEngine) -> Self:
         """Build the daemon's subsystem: the playlist producer, installed settings.
 
         The settings file is re-read as each creation starts, so a changed
         ``parts_at_once`` applies to the next ``music on`` without a restart.
         """
-        return cls(root, PlaylistMusic.producer(), mpv_socket, DaemonSettings.installed)
+        return cls(root, PlaylistMusic.producer(), engine, DaemonSettings.installed)
 
     @property
     def service(self) -> ProgramService:

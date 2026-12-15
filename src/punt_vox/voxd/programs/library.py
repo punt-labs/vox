@@ -17,13 +17,12 @@ from __future__ import annotations
 import contextlib
 from typing import TYPE_CHECKING, Final, Self, final
 
-from punt_vox.voxd.containment import ContainmentRoot
-from punt_vox.voxd.programs.album_export_reader import AlbumExportReader
 from punt_vox.voxd.programs.album_manifest import ManifestDraft
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
 from punt_vox.voxd.programs.catalog import Album
 from punt_vox.voxd.programs.part import PartStatus
 from punt_vox.voxd.programs.part_entry import PartEntry
+from punt_vox.voxd.programs.part_location import PartLocation
 from punt_vox.voxd.programs.part_tags import PartTags
 from punt_vox.voxd.programs.producer import PartSpec
 from punt_vox.voxd.programs.producer_errors import (
@@ -35,7 +34,6 @@ from punt_vox.voxd.programs.producer_errors import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.voxd.programs.album_contents import AlbumContents
     from punt_vox.voxd.programs.album_id import AlbumId
     from punt_vox.voxd.programs.album_reservation import AlbumReservation
     from punt_vox.voxd.programs.catalog import Catalog
@@ -48,7 +46,6 @@ __all__ = ["MusicLibrary"]
 # under one neutral tag so the whole authored-track set groups together in
 # ``music list`` without colliding with a generated vibe pool.
 _AUTHORED_TAG: Final = "custom"
-_PART_LABEL: Final = "part name"
 
 
 @final
@@ -131,36 +128,21 @@ class MusicLibrary:
         with self.reserve(prompt, name) as reservation:
             return await self.produce(reservation)
 
-    async def manifest(self, album_id: AlbumId) -> AlbumContents:
-        """Return the album's on-disk name and ready parts, resolved by catalog id.
+    def album_dir(self, album: Album) -> Path:
+        """Return the directory that holds *album*'s manifest and parts."""
+        return self._root / album.locator
 
-        The id is a catalog key, never a path; the per-part containment (a corrupt
-        manifest entry can never stat outside the album dir) lives on ``AlbumContents``.
-        Missing part files are listed, so surviving parts stay exportable.
-        Catalog lookups stay on the loop; disk reads run in a worker.
+    def locate_part(self, album_id: AlbumId, part_name: str) -> PartLocation:
+        """Return where the catalog album keeps *part_name*, still unchecked.
 
-        Raises:
-            ValueError: If the album is missing or a part path is unsafe.
-            OSError: If the manifest or part files cannot be read.
-            AlbumNotFoundError: If a catalogued manifest disappeared out of band.
-        """
-        album = self._require(album_id)
-        root = ContainmentRoot(self._root / album.locator, _PART_LABEL)
-        return await AlbumExportReader.read(album, root, self._require)
-
-    def resolve_part(self, album_id: AlbumId, part_name: str) -> Path:
-        """Resolve one album part to a contained regular file, never a symlink.
-
-        Validates ``part_name`` inside the catalog-resolved album dir, requiring a
-        non-symlink regular file (design F2, ``contained_regular_file``).
+        The album directory comes from the catalog and is trusted; *part_name*
+        comes from the caller, so whoever opens the file checks that it stays
+        inside the directory and is a regular file.
 
         Raises:
-            ValueError: If the album or part is missing, or the path is unsafe.
-            OSError: If the part cannot be inspected.
+            ValueError: If the catalog holds no such album.
         """
-        album = self._require(album_id)
-        album_dir = self._root / album.locator
-        return ContainmentRoot(album_dir, _PART_LABEL).contained_regular_file(part_name)
+        return PartLocation(self._root / self.album(album_id).locator, part_name)
 
     def remove(self, album_id: AlbumId, *, blocked: frozenset[str]) -> None:
         """Delete a catalog album, refusing one whose parts back the active source.
@@ -172,7 +154,7 @@ class MusicLibrary:
         Raises:
             ValueError: If the album is protected from deletion.
         """
-        album = self._require(album_id)
+        album = self.album(album_id)
         if album.locator in blocked:
             msg = (
                 f"album {album_id.value} is playing, about to play, or being made;"
@@ -230,8 +212,12 @@ class MusicLibrary:
         with contextlib.suppress(OSError, LookupError):
             self._store.delete(locator)
 
-    def _require(self, album_id: AlbumId) -> Album:
-        """Return the catalog album for ``album_id`` or raise the clean not-found."""
+    def album(self, album_id: AlbumId) -> Album:
+        """Return the catalog album for ``album_id`` or raise the clean not-found.
+
+        Raises:
+            ValueError: If the catalog holds no such album.
+        """
         album = self._catalog.by_id(album_id)
         if album is None:
             raise ValueError(f"no album named {album_id.value!r}")

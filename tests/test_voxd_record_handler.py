@@ -18,6 +18,8 @@ from starlette.websockets import WebSocketDisconnect
 from punt_vox import cache
 from punt_vox.types_caller_errors import CaBundleError
 from punt_vox.types_provider_errors import ProviderAuthError, UnknownProviderError
+from punt_vox.voxd.outcome_discard import OutcomeDiscard
+from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.record_handler import RecordHandler
 from punt_vox.voxd.record_store import RecordStore, RecordWrite
 from punt_vox.voxd.synthesis import SynthesisPipeline
@@ -134,7 +136,7 @@ async def test_cache_hit_record_survives_eviction_during_cancellation(
     resume = threading.Event()
     place = RecordStore.place
     discarded = asyncio.Event()
-    discard = SynthesisOutcome.discard
+    discard = OutcomeDiscard.now
 
     def delayed_place(
         self: RecordStore, *, source: Path, text: str, name: str | None
@@ -148,14 +150,17 @@ async def test_cache_hit_record_survives_eviction_during_cancellation(
 
     monkeypatch.setattr(RecordStore, "place", delayed_place)
 
-    def mark_discarded(outcome: SynthesisOutcome) -> None:
-        discard(outcome)
+    def mark_discarded(outcome_discard: OutcomeDiscard) -> None:
+        discard(outcome_discard)
         discarded.set()
 
-    monkeypatch.setattr(SynthesisOutcome, "discard", mark_discarded)
+    monkeypatch.setattr(OutcomeDiscard, "now", mark_discarded)
     ws, sent = _capturing_ws()
     handler = RecordHandler(
-        synthesis=SynthesisPipeline(playback_mutex=asyncio.Lock()), store=store
+        synthesis=SynthesisPipeline(
+            discards=OutputDiscard, playback_mutex=asyncio.Lock()
+        ),
+        store=store,
     )
     request = asyncio.create_task(
         handler(
@@ -188,7 +193,10 @@ async def test_cache_hit_record_survives_eviction_during_cancellation(
     recording = store.root / "queued.mp3"
     if write_fails:
         assert not recording.exists()
-        assert "Abandoned recording write failed: record store denied" in caplog.text
+        assert (
+            "Abandoned recording write failed: OSError: record store denied"
+            in caplog.text
+        )
     else:
         assert recording.read_bytes() == b"audio"
         assert recording.stat().st_mode & 0o777 == 0o600
@@ -314,7 +322,7 @@ class TestRecordHandler:
         """After a client vanishes mid-record, a NEW connection still works."""
         from starlette.testclient import TestClient
 
-        from punt_vox.voxd import build_app
+        from punt_vox.voxd.app_factory import DaemonApp
         from punt_vox.voxd.synthesis import SynthesisPipeline
 
         async def fake_synth(
@@ -326,7 +334,7 @@ class TestRecordHandler:
 
         monkeypatch.setattr(SynthesisPipeline, "synthesize_to_file", fake_synth)
 
-        app = build_app()
+        app = DaemonApp.build()
         with TestClient(app) as client:
             with client.websocket_connect("/ws") as ws1:
                 ws1.send_json({"type": "record", "id": "r1", "text": "hi"})
@@ -480,7 +488,10 @@ class TestRecordHandler:
         store = _store(tmp_path)
         ws, sent = _capturing_ws()
         handler = RecordHandler(
-            synthesis=SynthesisPipeline(playback_mutex=asyncio.Lock()), store=store
+            synthesis=SynthesisPipeline(
+                discards=OutputDiscard, playback_mutex=asyncio.Lock()
+            ),
+            store=store,
         )
         cache_lookup = MagicMock(side_effect=AssertionError("unexpected cache lookup"))
         provider_factory = MagicMock(

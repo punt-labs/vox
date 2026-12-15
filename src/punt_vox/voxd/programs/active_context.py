@@ -1,7 +1,7 @@
 """The backing context of the one active playback source -- where its parts live.
 
-The daemon plays a single :class:`ActiveSelection` at a time. It resolves a
-Part to its on-disk ``Path`` through :meth:`locate`, so the player asks the
+The daemon plays a single :class:`ActiveSelection` at a time. It names a
+Part's album directory and file through :meth:`locate`, so the player asks the
 context, not the source, where a track lives. The mutable
 :class:`ActiveContext` is the one slot the single control-channel writer swaps,
 so the player never sees a half-swapped context.
@@ -9,10 +9,10 @@ so the player never sees a half-swapped context.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Final, Self, final
+from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.types_programs.identifiers import ProgramName
-from punt_vox.voxd.containment import ContainmentRoot
+from punt_vox.voxd.programs.part_location import PartLocation
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -21,8 +21,6 @@ if TYPE_CHECKING:
     from punt_vox.voxd.programs.selection import Selection
 
 __all__ = ["ActiveContext", "ActiveSelection"]
-
-_PART_LABEL: Final = "part name"
 
 
 @final
@@ -47,26 +45,21 @@ class ActiveSelection:
         self._label = label
         return self
 
-    def locate(self, part: Part) -> Path:
-        """Return ``part``'s contained regular file in its album directory (F2).
+    def locate(self, part: Part) -> PartLocation:
+        """Return ``part``'s album directory and its manifest file name.
 
-        The file identity is untrusted (the manifest ``file`` field); it is
-        resolved through the shared :class:`ContainmentRoot` gate, so a symlink,
-        a directory, an absent name, or one escaping the album directory raises
-        ``ValueError`` before the path can reach ``loadfile`` -- the same refusal
-        the ``music get`` fetch path applies.
+        The album directory comes from the catalog locator and is trusted. The
+        file name is the manifest ``file`` field and is not: the player checks
+        it is a regular file inside the album directory before ``loadfile``.
 
         Raises:
-            ValueError: If the part is absent, not regular, a symlink, or outside its
-                album.
+            ValueError: If the part is not in the selection.
         """
-        # The album directory (from the catalog locator) is trusted; the identity
-        # is the manifest ``file`` field and is gated here, at play time.
         for selected in self._selection:
             if selected.playable == part:
-                album_dir = self._root / selected.locator
-                gate = ContainmentRoot(album_dir, _PART_LABEL)
-                return gate.contained_regular_file(selected.part.identity)
+                return PartLocation(
+                    self._root / selected.locator, selected.part.identity
+                )
         msg = f"part {part.identity!r} is not in the selection"
         raise ValueError(msg)
 
@@ -112,12 +105,12 @@ class ActiveContext:
         """Drop the active context back to idle (a replay Selection's ``off``)."""
         self._current = None
 
-    def locate(self, part: Part) -> Path:
-        """Return the active source's on-disk path for ``part`` (the player's seam).
+    def locate(self, part: Part) -> PartLocation:
+        """Return where the active source keeps ``part`` (the player's seam).
 
         Raises:
-            ValueError: If the part is absent, not regular, a symlink, or outside its
-                album.
+            RuntimeError: If no source is active.
+            ValueError: If the part is not in the active selection.
         """
         return self._require().locate(part)
 

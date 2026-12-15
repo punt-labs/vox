@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Self
 
 from punt_vox.voxd._parse import parse_optional_str
 from punt_vox.voxd.chunked_fetch import ChunkedTransfer
+from punt_vox.voxd.containment import ContainmentRoot
 from punt_vox.voxd.fetch_digest import FetchDigest
 from punt_vox.voxd.path_status import PathStatus
 from punt_vox.voxd.programs.album_id import AlbumId
@@ -86,7 +87,8 @@ class FetchHandler(MessageHandler):
             part = parse_optional_str(msg, "part")
             if not part:
                 raise ValueError("fetch of an album requires a part")
-            return self._music.resolve_part(AlbumId(album), part), part
+            location = self._music.locate_part(AlbumId(album), part)
+            return ContainmentRoot.part_file(location), part
         return self._resolve_recording(msg)
 
     def _resolve_recording(self, msg: dict[str, object]) -> tuple[Path, str]:

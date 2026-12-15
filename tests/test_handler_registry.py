@@ -9,7 +9,9 @@ from punt_vox.voxd.daemon_settings import DaemonSettings
 from punt_vox.voxd.handler_registry import HandlerRegistry
 from punt_vox.voxd.health import DaemonHealth
 from punt_vox.voxd.mic_probe import MicProbeHandler
+from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.playback import PlaybackQueue
+from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
 from punt_vox.voxd.synthesis import SynthesisPipeline
 from punt_vox.voxd.workers.handlers import WorkerHandlers
@@ -19,11 +21,16 @@ def test_build_routes_the_mic_probe(tmp_path: Path) -> None:
     """The daemon answers ``mic_probe`` so doctor never captures locally."""
     playback = PlaybackQueue()
     programs = ProgramSubsystem(
-        tmp_path / "programs", Mock(), tmp_path / "mpv.sock", DaemonSettings
+        tmp_path / "programs",
+        Mock(),
+        MpvEngine.production(tmp_path / "mpv.sock"),
+        DaemonSettings,
     )
     with patch.object(WorkerHandlers, "handlers", Mock(return_value={})):
         routes = HandlerRegistry(
-            synthesis=SynthesisPipeline(playback_mutex=playback.mutex),
+            synthesis=SynthesisPipeline(
+                discards=OutputDiscard, playback_mutex=playback.mutex
+            ),
             playback=playback,
             programs=programs,
             health=DaemonHealth(playback, lambda: 0, 0),

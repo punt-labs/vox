@@ -11,12 +11,11 @@ from unittest.mock import MagicMock, patch
 import pytest
 from _lifecycle_fakes import FakeClock
 
-from punt_vox.service import DEFAULT_PORT
 from punt_vox.service.backend import PortProbeError
 from punt_vox.service.deadline import Deadline
 from punt_vox.service.installer import ServiceInstaller
 from punt_vox.service.port_file_cleanup import PortFileCleanup
-from punt_vox.service.process import ProcessManager
+from punt_vox.service.process import DEFAULT_PORT, ProcessManager
 from punt_vox.service.stale_port_file import StalePortFile
 from punt_vox.service.termination import Termination
 from punt_vox.voxd.port_file import PortFile

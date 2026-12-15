@@ -32,6 +32,7 @@ from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
 from punt_vox.voxd.programs.catalog import Album
 from punt_vox.voxd.programs.creation import Creations
 from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
 from punt_vox.voxd.programs.part import PartStatus
 from punt_vox.voxd.programs.part_entry import PartEntry
 from punt_vox.voxd.programs.producer import PartSpec, Producer
@@ -357,15 +358,16 @@ def make_service(root: Path, creations: Creations | None = None) -> ProgramServi
 
     ``creations`` defaults to a registry over a :class:`QuietProducer`; a test
     that must await or cancel the creations it starts passes its own. The mpv
-    supervisor is built but never run in these tests (its ``run`` is not
+    engine is built but never run in these tests (its ``run`` is not
     started), so no real mpv is spawned; the socket path is a scratch locator.
     """
+    sleeper = FakeSleeper()
     return ProgramService(
         creations or make_creations(QuietProducer()),
         FilesystemProgramStore(root),
         root,
-        FakeSleeper(),
-        root / "mpv.sock",
+        sleeper,
+        MpvEngine(root / "mpv.sock", sleeper),
     )
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
 from threading import Event
@@ -21,6 +22,7 @@ from punt_vox.client_errors import (
 )
 from punt_vox.hook_context_client import HookContextClient
 from punt_vox.hook_context_relay import HookContextRelay, main
+from punt_vox.voxd.call_composition import CallComposition
 from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.hook_context_handlers import HookContextHandlers
 from punt_vox.voxd.hook_context_store import HookContextStore
@@ -33,7 +35,6 @@ from punt_vox.voxd.voice_call.return_brief import ReturnBrief
 from punt_vox.voxd.workers.actor import WorkerActor
 from punt_vox.voxd.workers.claude import ClaudeProfile
 from punt_vox.voxd.workers.cleanup_handlers import CleanupHandlers
-from punt_vox.voxd.workers.context import WorkerContext
 from punt_vox.voxd.workers.handlers import WorkerHandlers
 from punt_vox.voxd.workers.records import WorkerRecords
 from punt_vox.voxd.workers.recovery import WorkerRecovery
@@ -1141,7 +1142,9 @@ async def test_delivered_session_start_is_durable_without_list(tmp_path: Path) -
             patch("punt_vox.voxd.workers.wiring.WorkerRegistry", return_value=registry),
             patch("punt_vox.voxd.workers.wiring.user_state_dir", return_value=tmp_path),
         ):
-            handlers = WorkerContext.handlers(PlaybackQueue(), call_line=CallLine())
+            handlers = CallComposition.routes(
+                PlaybackQueue(), hold_music=nullcontext, call_line=CallLine()
+            )
         socket = AsyncMock()
         await handlers["hook_event"](
             {

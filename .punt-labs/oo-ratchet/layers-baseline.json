@@ -33,9 +33,6 @@
     "punt_vox.repo_spellings",
     "punt_vox.worker_client"
   ],
-  "punt_vox.doctor_desktop": [
-    "punt_vox.desktop_install"
-  ],
   "punt_vox.doctor_guide": [
     "punt_vox.dirs",
     "punt_vox.enablement_state",
@@ -53,11 +50,6 @@
   "punt_vox.hook_envelope": [
     "pathlib"
   ],
-  "punt_vox.service": [
-    "punt_vox.service.installer",
-    "punt_vox.service.lifecycle",
-    "punt_vox.service.process"
-  ],
   "punt_vox.settings_document": [
     "json"
   ],
@@ -72,17 +64,10 @@
     "punt_vox.config_writer",
     "punt_vox.vibe_trace"
   ],
-  "punt_vox.voxd": [
-    "punt_vox.voxd.daemon",
-    "punt_vox.voxd.health"
-  ],
   "punt_vox.voxd.hook_context_store": [
     "punt_vox.voxd.hook_session_context",
     "punt_vox.voxd.hook_sessions",
     "punt_vox.voxd.hook_snapshot"
-  ],
-  "punt_vox.voxd.music_player": [
-    "punt_vox.voxd.music_player.composition"
   ],
   "punt_vox.voxd.playback": [
     "punt_vox.voxd.audio_context",
@@ -92,35 +77,15 @@
     "punt_vox.voxd.pcm_stream",
     "punt_vox.voxd.voice_agent.call_overrides"
   ],
-  "punt_vox.voxd.programs.active_context": [
-    "punt_vox.voxd.containment"
-  ],
-  "punt_vox.voxd.programs.library": [
-    "punt_vox.voxd.containment",
-    "punt_vox.voxd.programs.album_export_reader"
-  ],
   "punt_vox.voxd.programs.playlist_music": [
     "punt_vox.providers.elevenlabs_music",
     "punt_vox.voxd.programs.edge_trim",
     "punt_vox.voxd.programs.music_producer"
-  ],
-  "punt_vox.voxd.programs.service": [
-    "punt_vox.voxd.programs.mpv.mpv_program_player",
-    "punt_vox.voxd.programs.mpv.mpv_supervisor"
   ],
   "punt_vox.voxd.synthesis": [
     "punt_vox.providers",
     "punt_vox.usage",
     "punt_vox.voxd.api_key_env",
     "punt_vox.voxd.synthesis_cache"
-  ],
-  "punt_vox.voxd.synthesis_result": [
-    "pathlib"
-  ],
-  "punt_vox.voxd.temp_synthesis": [
-    "punt_vox.voxd.output_discard"
-  ],
-  "punt_vox.voxd.voice_call.handlers": [
-    "punt_vox.voxd.voice_call.launcher"
   ]
 }

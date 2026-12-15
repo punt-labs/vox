@@ -23,7 +23,6 @@ from punt_vox.voxd.handler_registry import HandlerRegistry
 from punt_vox.voxd.health import DaemonHealth
 from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.router import WebSocketRouter
-from punt_vox.voxd.synthesis import SynthesisPipeline
 
 logger = logging.getLogger(__name__)
 
@@ -92,7 +91,7 @@ class DaemonBoot:
         playback = PlaybackQueue()
         auth_token = config.read_or_create_token()
         programs = VoxDaemon.build_programs()
-        synthesis = SynthesisPipeline(playback_mutex=playback.mutex)
+        synthesis = VoxDaemon.build_synthesis(playback)
 
         # Health needs the router's client_count and the router needs health, so
         # the count is read through a lambda that resolves after both exist.
@@ -110,7 +109,6 @@ class DaemonBoot:
         return VoxDaemon(
             config=config,
             playback=playback,
-            synthesis=synthesis,
             programs=programs,
             health=health,
             router=router,

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from importlib.metadata import entry_points
 from typing import TYPE_CHECKING, Self, final
 
 import httpx
@@ -22,15 +23,15 @@ from punt_vox.types_programs.mode import Mode
 from punt_vox.types_programs.prompts import PromptSet
 from punt_vox.voxd.background_tasks import BackgroundTasks
 from punt_vox.voxd.config import DaemonConfig
-from punt_vox.voxd.daemon import VoxDaemon
+from punt_vox.voxd.daemon import VoxDaemon, entrypoint
 from punt_vox.voxd.daemon_settings import DaemonSettings
 from punt_vox.voxd.health import DaemonHealth
 from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.port_file import PortFile
 from punt_vox.voxd.programs.album_id import AlbumId
+from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
 from punt_vox.voxd.router import WebSocketRouter
-from punt_vox.voxd.synthesis import SynthesisPipeline
 from punt_vox.voxd.system_handlers import HealthHandler
 
 if TYPE_CHECKING:
@@ -117,11 +118,10 @@ def _daemon(tmp_path: Path, lux: _CountingLux | None = None) -> VoxDaemon:
     run_dir.mkdir()
     config = DaemonConfig(run_dir=run_dir, config_dir=tmp_path, log_dir=tmp_path)
     playback = PlaybackQueue()
-    synthesis = SynthesisPipeline(playback_mutex=playback.mutex)
     programs = ProgramSubsystem(
         tmp_path / "programs",
         _BlockingProducer(),
-        tmp_path / "mpv.sock",
+        MpvEngine.production(tmp_path / "mpv.sock"),
         DaemonSettings,
     )
     health = DaemonHealth(playback, lambda: 0, 0)
@@ -131,7 +131,6 @@ def _daemon(tmp_path: Path, lux: _CountingLux | None = None) -> VoxDaemon:
     return VoxDaemon(
         config=config,
         playback=playback,
-        synthesis=synthesis,
         programs=programs,
         health=health,
         router=router,
@@ -352,3 +351,11 @@ async def test_lifespan_logs_a_port_file_cleanup_failure(
     assert "serve.port" in failures[0].getMessage()
     assert failures[0].exc_info is not None
     assert "run directory vanished" in str(failures[0].exc_info[1])
+
+
+def test_voxd_console_script_runs_the_daemon_entrypoint() -> None:
+    """The installed ``voxd`` command loads the daemon module's entrypoint."""
+    (script,) = entry_points(group="console_scripts", name="voxd")
+
+    assert script.value == "punt_vox.voxd.daemon:entrypoint"
+    assert script.load() is entrypoint

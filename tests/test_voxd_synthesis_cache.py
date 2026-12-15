@@ -14,6 +14,7 @@ import pytest
 
 from punt_vox.cache import CacheKey
 from punt_vox.types_synthesis import SynthesisSpec
+from punt_vox.voxd.outcome_discard import OutcomeDiscard
 from punt_vox.voxd.synthesis_cache import SynthesisCache
 from punt_vox.voxd.synthesis_result import SynthesisOutcome
 
@@ -29,7 +30,7 @@ async def test_cancelled_cache_store_keeps_audio_until_worker_finishes(
     loop = asyncio.get_running_loop()
     started, discarded = asyncio.Event(), asyncio.Event()
     resume = threading.Event()
-    discard_after = SynthesisOutcome.discard_after
+    discard_after = OutcomeDiscard.__call__
 
     def delayed_put(_key: CacheKey, path: Path) -> Path:
         loop.call_soon_threadsafe(started.set)
@@ -39,15 +40,13 @@ async def test_cancelled_cache_store_keeps_audio_until_worker_finishes(
             raise OSError("cache write denied")
         return path
 
-    def discard_output(
-        result: SynthesisOutcome, work: asyncio.Future[Path], *, operation: str
-    ) -> None:
-        discard_after(result, work, operation=operation)
+    def discard_output(discard: OutcomeDiscard, work: asyncio.Future[Path]) -> None:
+        discard_after(discard, work)
         discarded.set()
 
     with (
         patch("punt_vox.voxd.synthesis_cache.cache_put", delayed_put),
-        patch.object(SynthesisOutcome, "discard_after", discard_output),
+        patch.object(OutcomeDiscard, "__call__", discard_output),
     ):
         store = asyncio.create_task(lookup.store(output))
         try:
@@ -60,7 +59,9 @@ async def test_cancelled_cache_store_keeps_audio_until_worker_finishes(
             resume.set()
         await asyncio.wait_for(discarded.wait(), timeout=5)
     assert not source.exists()
-    assert ("Abandoned cache write failed: cache write denied" in caplog.text) is fails
+    assert (
+        "Abandoned cache write failed: OSError: cache write denied" in caplog.text
+    ) is fails
 
 
 @pytest.mark.parametrize("result", ["success", "error", "evicted"])
@@ -128,7 +129,9 @@ async def test_cancelled_cache_copy_is_released(
         if message.startswith("Abandoned cache copy failed:")
     ]
     assert warnings == (
-        ["Abandoned cache copy failed: cache copy denied"] if result == "error" else []
+        ["Abandoned cache copy failed: OSError: cache copy denied"]
+        if result == "error"
+        else []
     )
 
 
@@ -179,7 +182,7 @@ class TestSynthesisCache:
             assert outcome.path.read_bytes() == b"audio"
             assert outcome.cached is True
         finally:
-            outcome.discard()
+            OutcomeDiscard(outcome).now()
         assert path.read_bytes() == b"audio"
 
     async def test_empty_entry_is_a_miss(self, tmp_path: Path) -> None:
@@ -262,7 +265,7 @@ class TestSynthesisCache:
             assert outcome.path != stored
             assert outcome.path.read_bytes() == b"audio"
         finally:
-            outcome.discard()
+            OutcomeDiscard(outcome).now()
 
     async def test_store_empty_source_is_a_miss(self, tmp_path: Path) -> None:
         lookup = SynthesisCache.for_request("hello", SynthesisSpec(), 5)

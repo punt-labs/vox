@@ -16,8 +16,11 @@ import pytest
 
 from punt_vox.types_programs.mpv_event import EndFileReason, MpvArg, MpvResponse
 from punt_vox.voxd.programs.mpv.mpv_program_player import MpvProgramPlayer
+from punt_vox.voxd.programs.part_location import PartLocation
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from punt_vox.types_programs.mpv_event import MpvCommand
     from punt_vox.voxd.programs.mpv.mpv_supervisor import MpvSupervisor
     from punt_vox.voxd.programs.part import Part
@@ -25,7 +28,6 @@ if TYPE_CHECKING:
 
 from punt_vox.voxd.programs.part import Part as _Part
 
-_PATH = Path("/m/1.mp3")
 _HOST_SOCKET = "/home/someone/private/mpv.sock"
 
 
@@ -177,12 +179,34 @@ class _FakeSupervisor:
 
 @final
 class _FakeDirectory:
-    """A PlayerDirectory double resolving every Part to one fixed path."""
+    """A PlayerDirectory double locating every Part at one file."""
 
-    __slots__ = ()
+    __slots__ = ("_track",)
+    _track: Path
 
-    def locate(self, _part: Part) -> Path:
-        return _PATH
+    def __new__(cls, track: Path) -> Self:
+        self = super().__new__(cls)
+        self._track = track
+        return self
+
+    def locate(self, _part: Part) -> PartLocation:
+        return PartLocation(self._track.parent, self._track.name)
+
+
+@final
+class _LocatedDirectory:
+    """A PlayerDirectory double answering one given location."""
+
+    __slots__ = ("_location",)
+    _location: PartLocation
+
+    def __new__(cls, location: PartLocation) -> Self:
+        self = super().__new__(cls)
+        self._location = location
+        return self
+
+    def locate(self, _part: Part) -> PartLocation:
+        return self._location
 
 
 @final
@@ -191,44 +215,69 @@ class _UnreadableDirectory:
 
     __slots__ = ()
 
-    def locate(self, _part: Part) -> Path:
+    def locate(self, _part: Part) -> PartLocation:
         msg = f"[Errno 13] Permission denied: '{_HOST_SOCKET}'"
         raise PermissionError(msg)
 
 
-def _player(
-    client: _LiveClient | None, directory: object | None = None
-) -> MpvProgramPlayer:
-    supervisor = cast("MpvSupervisor", _FakeSupervisor(client))
-    located = cast("PlayerDirectory", directory or _FakeDirectory())
-    return MpvProgramPlayer(supervisor, located)
+type _PlayerFactory = Callable[..., MpvProgramPlayer]
+
+
+@pytest.fixture
+def track(tmp_path: Path) -> Path:
+    """Return a real regular file inside an album directory."""
+    album = tmp_path / "album"
+    album.mkdir()
+    (album / "1.mp3").write_bytes(b"audio")
+    return album / "1.mp3"
+
+
+@pytest.fixture
+def make_player(track: Path) -> _PlayerFactory:
+    """Return a factory for a player whose directory locates ``track`` by default."""
+
+    def build(
+        client: _LiveClient | None,
+        directory: object | None = None,  # PY-TS-14: None locates ``track``.
+    ) -> MpvProgramPlayer:
+        supervisor = cast("MpvSupervisor", _FakeSupervisor(client))
+        located = cast("PlayerDirectory", directory or _FakeDirectory(track))
+        return MpvProgramPlayer(supervisor, located)
+
+    return build
 
 
 def _part() -> Part:
     return _Part("id1", 1)
 
 
-async def test_play_sets_pause_false_then_loadfiles() -> None:
+async def test_play_sets_pause_false_then_loadfiles(
+    make_player: _PlayerFactory, track: Path
+) -> None:
     client = _RecordingClient()
-    await _player(client).play(_part(), paused=False)
+    await make_player(client).play(_part(), paused=False)
     assert client.commands == [
         ("set_property", "pause", False),
-        ("loadfile", str(_PATH), "replace"),
+        ("loadfile", str(track), "replace"),
     ]
 
 
-async def test_paused_play_sets_pause_true_before_loadfile() -> None:
+async def test_paused_play_sets_pause_true_before_loadfile(
+    make_player: _PlayerFactory, track: Path
+) -> None:
     # I6 / Fork B: a reload while paused sets the global pause property before the
     # load, so recovery (crash-while-paused, prev/next-while-paused) stays paused.
     client = _RecordingClient()
-    await _player(client).play(_part(), paused=True)
+    await make_player(client).play(_part(), paused=True)
     assert client.commands[0] == ("set_property", "pause", True)
-    assert client.commands[1] == ("loadfile", str(_PATH), "replace")
+    assert client.commands[1] == ("loadfile", str(track), "replace")
 
 
-async def test_pause_resume_stop_issue_their_commands() -> None:
+async def test_pause_resume_stop_issue_their_commands(
+    make_player: _PlayerFactory,
+) -> None:
     client = _RecordingClient()
-    player = _player(client)
+    player = make_player(client)
     player.pause()
     player.resume()
     player.stop()
@@ -239,61 +288,71 @@ async def test_pause_resume_stop_issue_their_commands() -> None:
     ]
 
 
-async def test_controls_are_dropped_when_not_ready() -> None:
+async def test_controls_are_dropped_when_not_ready(make_player: _PlayerFactory) -> None:
     # I1: no command is issued into a not-ready connection; the flag/recovery carry
     # the intent instead, so a crash mid-pause never wedges the caller.
-    player = _player(None)
+    player = make_player(None)
     player.pause()
     player.resume()
     player.stop()  # nothing to assert but a client -- there is none, so no raise
 
 
-async def test_play_when_not_ready_raises_so_the_loop_backs_off() -> None:
+async def test_play_when_not_ready_raises_so_the_loop_backs_off(
+    make_player: _PlayerFactory,
+) -> None:
     with pytest.raises(ConnectionError):
-        await _player(None).play(_part(), paused=False)
+        await make_player(None).play(_part(), paused=False)
 
 
-async def test_rejected_loadfile_raises_so_the_loop_backs_off() -> None:
+async def test_rejected_loadfile_raises_so_the_loop_backs_off(
+    make_player: _PlayerFactory,
+) -> None:
     # A command-level rejection (error != "success") emits no end-file; discarding
     # the reply would wedge the loop forever while status reports healthy. The
     # player raises ConnectionError so the loop routes into _back_off_load.
     client = _RecordingClient(reply_error="unknown command")
     with pytest.raises(ConnectionError, match="mpv rejected loadfile: unknown command"):
-        await _player(client).play(_part(), paused=False)
+        await make_player(client).play(_part(), paused=False)
 
 
-async def test_transport_failure_raises_without_the_host_path() -> None:
+async def test_transport_failure_raises_without_the_host_path(
+    make_player: _PlayerFactory,
+) -> None:
     # The loop puts the error's text into status, which crosses the wire, so
     # the player strips every host path before raising.
     client = cast("_LiveClient", _BrokenPipeClient())
     with pytest.raises(ConnectionError) as caught:
-        await _player(client).play(_part(), paused=False)
+        await make_player(client).play(_part(), paused=False)
     assert "Broken pipe" in str(caught.value)
     assert _HOST_SOCKET not in str(caught.value)
     assert "/home/someone" not in str(caught.value)
 
 
-async def test_unresolvable_part_raises_without_the_host_path() -> None:
+async def test_unresolvable_part_raises_without_the_host_path(
+    make_player: _PlayerFactory,
+) -> None:
     # Resolving the part's file can fail on the host (permissions, a symlink
     # loop); that OSError reaches status through the loop too.
-    player = _player(_RecordingClient(), _UnreadableDirectory())
+    player = make_player(_RecordingClient(), _UnreadableDirectory())
     with pytest.raises(ConnectionError) as caught:
         await player.play(_part(), paused=False)
     assert "Permission denied" in str(caught.value)
     assert "/home/someone" not in str(caught.value)
 
 
-async def test_wordless_timeout_names_its_cause() -> None:
+async def test_wordless_timeout_names_its_cause(make_player: _PlayerFactory) -> None:
     # TimeoutError() has no message; status must still say what went wrong.
     client = cast("_LiveClient", _StuckClient())
     with pytest.raises(ConnectionError, match=r"^TimeoutError$"):
-        await _player(client).play(_part(), paused=False)
+        await make_player(client).play(_part(), paused=False)
 
 
-async def test_rejection_reason_raises_without_the_host_path() -> None:
+async def test_rejection_reason_raises_without_the_host_path(
+    make_player: _PlayerFactory,
+) -> None:
     client = _RecordingClient(reply_error=f"cannot open {_HOST_SOCKET}")
     with pytest.raises(ConnectionError) as caught:
-        await _player(client).play(_part(), paused=False)
+        await make_player(client).play(_part(), paused=False)
     assert str(caught.value) == "mpv rejected loadfile: cannot open <path>"
     # The raw reply rides the cause chain, which reaches only the host-local log.
     assert str(caught.value.__cause__) == (
@@ -301,7 +360,9 @@ async def test_rejection_reason_raises_without_the_host_path() -> None:
     )
 
 
-async def test_stale_eof_during_loadfile_does_not_finish_the_new_track() -> None:
+async def test_stale_eof_during_loadfile_does_not_finish_the_new_track(
+    make_player: _PlayerFactory,
+) -> None:
     # An end-file eof from the still-playing previous part can land while the new
     # track's loadfile is in flight. The player must arm the new track's future
     # only after the load is acknowledged, so the stale eof resolves the PRIOR
@@ -309,7 +370,7 @@ async def test_stale_eof_during_loadfile_does_not_finish_the_new_track() -> None
     # the new part as already ended and skips past it after a next/prev near end.
     client = _StaleEofClient()
     previous = client.arm_ended()  # the previous part's still-armed future
-    handle = await _player(client).play(_part(), paused=False)
+    handle = await make_player(client).play(_part(), paused=False)
 
     assert previous.done()  # the stale eof resolved the prior load, not the new one
     new_future = client.current
@@ -320,3 +381,30 @@ async def test_stale_eof_during_loadfile_does_not_finish_the_new_track() -> None
     # The handle awaits exactly that fresh future -- the new track ends on its own.
     new_future.set_result(EndFileReason.ERROR)
     assert await asyncio.wait_for(handle.ended(), 1.0) is EndFileReason.ERROR
+
+
+async def test_a_symlinked_part_is_refused_before_loadfile(
+    make_player: _PlayerFactory, tmp_path: Path
+) -> None:
+    # The manifest file name is untrusted: a part whose file is a symlink out of
+    # the album is refused, so a crafted saved album cannot redirect loadfile.
+    album = tmp_path / "linked"
+    album.mkdir()
+    (tmp_path / "outside.mp3").write_bytes(b"outside")
+    (album / "1.mp3").symlink_to(tmp_path / "outside.mp3")
+    client = _RecordingClient()
+    player = make_player(client, _FakeDirectory(album / "1.mp3"))
+    with pytest.raises(ValueError, match="part name"):
+        await player.play(_part(), paused=False)
+    assert client.commands == []
+
+
+async def test_a_name_escaping_the_album_is_refused_before_loadfile(
+    make_player: _PlayerFactory, tmp_path: Path
+) -> None:
+    (tmp_path / "x.mp3").write_bytes(b"outside")
+    client = _RecordingClient()
+    escaping = _LocatedDirectory(PartLocation(tmp_path / "album", "../x.mp3"))
+    with pytest.raises(ValueError, match="part name"):
+        await make_player(client, escaping).play(_part(), paused=False)
+    assert client.commands == []

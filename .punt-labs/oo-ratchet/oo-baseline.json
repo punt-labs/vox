@@ -436,7 +436,7 @@
     "avg_params": 1.93,
     "max_complexity": 3.0,
     "avg_complexity": 1.67,
-    "module_size": 165.0,
+    "module_size": 164.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1350,10 +1350,10 @@
   },
   "src/punt_vox/desktop_install.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.44,
+    "avg_params": 0.4,
     "max_complexity": 4.0,
-    "avg_complexity": 2.11,
-    "module_size": 98.0,
+    "avg_complexity": 2.0,
+    "module_size": 102.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1382,14 +1382,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/doctor.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 0.31,
     "max_complexity": 5.0,
     "avg_complexity": 2.56,
     "module_size": 190.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1474,14 +1471,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/doctor_desktop.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.25,
+    "avg_params": 0.5,
     "max_complexity": 5.0,
     "avg_complexity": 2.5,
-    "module_size": 51.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 54.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3281,14 +3275,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/service/__init__.py": {
-    "method_ratio": 0.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.33,
-    "max_complexity": 1.0,
-    "avg_complexity": 1.0,
-    "module_size": 22.0,
-    "classes_per_module": 0.0,
-    "class_to_func_ratio": 0.0,
+    "avg_params": 0.0,
+    "max_complexity": 0.0,
+    "avg_complexity": 0.0,
+    "module_size": 2.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4497,14 +4488,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/__init__.py": {
-    "method_ratio": 0.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.0,
-    "max_complexity": 2.0,
-    "avg_complexity": 2.0,
-    "module_size": 27.0,
-    "classes_per_module": 0.0,
-    "class_to_func_ratio": 0.0,
+    "avg_params": 0.0,
+    "max_complexity": 0.0,
+    "avg_complexity": 0.0,
+    "module_size": 2.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4528,6 +4516,16 @@
     "max_complexity": 4.0,
     "avg_complexity": 2.67,
     "module_size": 37.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/voxd/app_factory.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 2.0,
+    "max_complexity": 3.0,
+    "avg_complexity": 2.0,
+    "module_size": 40.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4572,14 +4570,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/boot.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 0.75,
     "max_complexity": 2.0,
     "avg_complexity": 1.25,
-    "module_size": 75.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 73.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4606,6 +4601,16 @@
     "module_size": 11.0,
     "classes_per_module": 0.0,
     "class_to_func_ratio": 1.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/voxd/call_composition.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.75,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 55.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4657,8 +4662,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
     "max_complexity": 2.0,
-    "avg_complexity": 1.5,
-    "module_size": 38.0,
+    "avg_complexity": 1.38,
+    "module_size": 47.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4851,10 +4856,10 @@
   },
   "src/punt_vox/voxd/daemon.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.86,
-    "max_complexity": 6.0,
-    "avg_complexity": 1.57,
-    "module_size": 193.0,
+    "avg_params": 1.46,
+    "max_complexity": 3.0,
+    "avg_complexity": 1.23,
+    "module_size": 161.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4902,6 +4907,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/punt_vox/voxd/escaped_error.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.33,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 18.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/punt_vox/voxd/fetch_digest.py": {
     "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
@@ -4920,7 +4935,7 @@
     "avg_params": 1.5,
     "max_complexity": 3.0,
     "avg_complexity": 2.5,
-    "module_size": 56.0,
+    "module_size": 58.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5155,14 +5170,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/music_player/__init__.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 0.0,
     "max_complexity": 0.0,
     "avg_complexity": 0.0,
-    "module_size": 4.0,
-    "classes_per_module": 0.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 2.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5549,15 +5561,22 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
-  "src/punt_vox/voxd/output_discard.py": {
-    "method_ratio": 1.0,
+  "src/punt_vox/voxd/outcome_discard.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.5,
+    "avg_params": 0.75,
     "max_complexity": 3.0,
-    "avg_complexity": 1.33,
-    "module_size": 42.0,
-    "classes_per_module": 2.0,
-    "class_to_func_ratio": 1.0,
+    "avg_complexity": 1.75,
+    "module_size": 37.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/voxd/output_discard.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.67,
+    "max_complexity": 3.0,
+    "avg_complexity": 1.67,
+    "module_size": 26.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5770,7 +5789,7 @@
     "avg_params": 0.55,
     "max_complexity": 3.0,
     "avg_complexity": 1.36,
-    "module_size": 60.0,
+    "module_size": 59.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5806,14 +5825,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/programs/album_export_reader.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 2.5,
+    "avg_params": 2.33,
     "max_complexity": 2.0,
-    "avg_complexity": 2.0,
-    "module_size": 34.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "avg_complexity": 1.67,
+    "module_size": 40.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6167,20 +6183,17 @@
     "avg_params": 1.82,
     "max_complexity": 4.0,
     "avg_complexity": 1.64,
-    "module_size": 120.0,
+    "module_size": 113.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/programs/library_handlers.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 1.67,
     "max_complexity": 5.0,
     "avg_complexity": 2.33,
-    "module_size": 80.0,
-    "classes_per_module": 3.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 81.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6248,6 +6261,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/punt_vox/voxd/programs/mpv/mpv_engine.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.67,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 31.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/punt_vox/voxd/programs/mpv/mpv_launcher.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 0.75,
@@ -6276,7 +6299,7 @@
     "avg_params": 0.92,
     "max_complexity": 2.0,
     "avg_complexity": 1.42,
-    "module_size": 73.0,
+    "module_size": 74.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6364,6 +6387,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/punt_vox/voxd/programs/part_location.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.0,
+    "max_complexity": 0.0,
+    "avg_complexity": 0.0,
+    "module_size": 11.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/punt_vox/voxd/programs/part_sizes.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
@@ -6383,6 +6416,16 @@
     "module_size": 26.0,
     "classes_per_module": 0.0,
     "class_to_func_ratio": 1.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/voxd/programs/playback_engine.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.33,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 15.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6444,14 +6487,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/programs/player_directory.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
     "module_size": 9.0,
-    "classes_per_module": 0.0,
-    "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6551,7 +6591,7 @@
     "avg_params": 0.78,
     "max_complexity": 5.0,
     "avg_complexity": 1.39,
-    "module_size": 193.0,
+    "module_size": 191.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6720,7 +6760,7 @@
     "avg_params": 1.0,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 55.0,
+    "module_size": 56.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6760,7 +6800,7 @@
     "avg_params": 2.2,
     "max_complexity": 3.0,
     "avg_complexity": 2.4,
-    "module_size": 89.0,
+    "module_size": 91.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6892,10 +6932,10 @@
   },
   "src/punt_vox/voxd/synthesis.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.5,
+    "avg_params": 1.67,
     "max_complexity": 5.0,
     "avg_complexity": 2.83,
-    "module_size": 112.0,
+    "module_size": 121.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6912,10 +6952,10 @@
   },
   "src/punt_vox/voxd/synthesis_result.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.0,
-    "max_complexity": 3.0,
-    "avg_complexity": 2.5,
-    "module_size": 24.0,
+    "avg_params": 0.0,
+    "max_complexity": 0.0,
+    "avg_complexity": 0.0,
+    "module_size": 10.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6925,7 +6965,7 @@
     "avg_params": 3.0,
     "max_complexity": 4.0,
     "avg_complexity": 2.89,
-    "module_size": 154.0,
+    "module_size": 155.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6951,14 +6991,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/temp_synthesis.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.33,
+    "avg_params": 1.67,
     "max_complexity": 3.0,
     "avg_complexity": 2.33,
-    "module_size": 55.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 58.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7466,6 +7503,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/punt_vox/voxd/voice_call/call_launch.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.0,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 13.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/punt_vox/voxd/voice_call/call_limit.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 0.75,
@@ -7696,10 +7743,10 @@
   },
   "src/punt_vox/voxd/voice_call/handlers.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.92,
+    "avg_params": 0.67,
     "max_complexity": 7.0,
-    "avg_complexity": 2.38,
-    "module_size": 149.0,
+    "avg_complexity": 2.5,
+    "module_size": 124.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -8533,7 +8580,7 @@
     "avg_params": 2.33,
     "max_complexity": 3.0,
     "avg_complexity": 1.67,
-    "module_size": 75.0,
+    "module_size": 71.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
