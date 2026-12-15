@@ -192,10 +192,6 @@
   "punt_vox.voxd.programs.store": [
     "punt_vox.voxd.programs.manifest"
   ],
-  "punt_vox.voxd.rejection_reason": [
-    "punt_vox.providers.ca_bundle",
-    "punt_vox.providers.provider_faults"
-  ],
   "punt_vox.voxd.speech_preparation": [
     "punt_vox.providers.caller_errors",
     "punt_vox.providers.elevenlabs"

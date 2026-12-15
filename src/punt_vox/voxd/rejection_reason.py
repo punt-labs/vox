@@ -3,15 +3,26 @@
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import ClassVar, Protocol, runtime_checkable
 
-from punt_vox.providers.ca_bundle import CaBundleError
-from punt_vox.providers.provider_faults import ProviderConfigError
 from punt_vox.types_errors import VoiceNotFoundError
 from punt_vox.types_provider_errors import (
     ProviderAuthError,
     ProviderUnavailableError,
     UnknownProviderError,
 )
+
+
+@runtime_checkable
+class _CodedRejection(Protocol):
+    """An error that names its own audit code, so it is classified unimported.
+
+    The provider configuration faults (a CA bundle that cannot verify, a
+    request httpx will not send) carry ``rejection_code``; reading it keeps
+    this domain vocabulary free of any import from the provider layer.
+    """
+
+    rejection_code: ClassVar[str]
 
 
 class RejectionReason(StrEnum):
@@ -27,10 +38,27 @@ class RejectionReason(StrEnum):
 
     @classmethod
     def for_exception(cls, cause: str | Exception) -> RejectionReason:
-        """Classify by exception type without inspecting its message."""
+        """Classify by exception type without inspecting its message.
+
+        Raises:
+            ValueError: If an error names a code outside this vocabulary.
+        """
+        # The four domain errors are matched by type; the provider
+        # configuration faults name their own code (see _CodedRejection).
         for exception_type, reason in _REASONS:
             if isinstance(cause, exception_type):
                 return reason
+        return cls._self_coded(cause)
+
+    @classmethod
+    def _self_coded(cls, cause: str | Exception) -> RejectionReason:
+        """Return the code an error names for itself, else an invalid request.
+
+        Raises:
+            ValueError: If the error names a code outside this vocabulary.
+        """
+        if isinstance(cause, _CodedRejection):
+            return cls(cause.rejection_code)
         return cls.INVALID_REQUEST
 
 
@@ -39,6 +67,4 @@ _REASONS = (
     (ProviderAuthError, RejectionReason.PROVIDER_AUTH),
     (UnknownProviderError, RejectionReason.UNKNOWN_PROVIDER),
     (VoiceNotFoundError, RejectionReason.VOICE_NOT_FOUND),
-    (CaBundleError, RejectionReason.CA_BUNDLE),
-    (ProviderConfigError, RejectionReason.PROVIDER_CONFIG),
 )
