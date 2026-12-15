@@ -115,9 +115,7 @@
     "punt_vox.voxd.synthesis_cache"
   ],
   "punt_vox.voxd.synthesis_result": [
-    "pathlib",
-    "shutil",
-    "tempfile"
+    "pathlib"
   ],
   "punt_vox.voxd.temp_synthesis": [
     "punt_vox.voxd.output_discard"
