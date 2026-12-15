@@ -2,10 +2,6 @@
   "punt_vox._audio": [
     "pathlib"
   ],
-  "punt_vox.commands._result": [
-    "punt_vox.client_sync",
-    "punt_vox.repo_config"
-  ],
   "punt_vox.commands.call": [
     "punt_vox.cli_io",
     "punt_vox.output_formatter"
@@ -62,13 +58,6 @@
     "punt_vox.service.lifecycle",
     "punt_vox.service.process"
   ],
-  "punt_vox.service.key_admission": [
-    "punt_vox.keys"
-  ],
-  "punt_vox.service.keys_env_merge": [
-    "pathlib",
-    "punt_vox.keys"
-  ],
   "punt_vox.settings_document": [
     "json"
   ],
@@ -87,15 +76,6 @@
     "punt_vox.voxd.daemon",
     "punt_vox.voxd.health"
   ],
-  "punt_vox.voxd.chunked_fetch": [
-    "punt_vox.voxd.wire_reply"
-  ],
-  "punt_vox.voxd.direct_play": [
-    "punt_vox.providers.espeak",
-    "punt_vox.providers.local_play",
-    "punt_vox.providers.say",
-    "punt_vox.voxd.api_key_env"
-  ],
   "punt_vox.voxd.hook_context_store": [
     "punt_vox.voxd.hook_session_context",
     "punt_vox.voxd.hook_sessions",
@@ -112,20 +92,12 @@
     "punt_vox.voxd.pcm_stream",
     "punt_vox.voxd.voice_agent.call_overrides"
   ],
-  "punt_vox.voxd.playback_result": [
-    "pathlib",
-    "punt_vox.voxd.data_root_boundary",
-    "punt_vox.voxd.wire_text"
-  ],
   "punt_vox.voxd.programs.active_context": [
     "punt_vox.voxd.containment"
   ],
   "punt_vox.voxd.programs.library": [
     "punt_vox.voxd.containment",
     "punt_vox.voxd.programs.album_export_reader"
-  ],
-  "punt_vox.voxd.programs.loop": [
-    "punt_vox.voxd.wire_text"
   ],
   "punt_vox.voxd.programs.playlist_music": [
     "punt_vox.providers.elevenlabs_music",
@@ -136,10 +108,6 @@
     "punt_vox.voxd.programs.mpv.mpv_program_player",
     "punt_vox.voxd.programs.mpv.mpv_supervisor"
   ],
-  "punt_vox.voxd.speech_preparation": [
-    "punt_vox.providers.caller_errors",
-    "punt_vox.providers.elevenlabs"
-  ],
   "punt_vox.voxd.synthesis": [
     "punt_vox.providers",
     "punt_vox.usage",
@@ -147,9 +115,7 @@
     "punt_vox.voxd.synthesis_cache"
   ],
   "punt_vox.voxd.synthesis_result": [
-    "pathlib",
-    "shutil",
-    "tempfile"
+    "pathlib"
   ],
   "punt_vox.voxd.temp_synthesis": [
     "punt_vox.voxd.output_discard"

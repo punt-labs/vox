@@ -16,11 +16,11 @@ from punt_vox.core import (
     split_text,
 )
 from punt_vox.providers.api_key import MalformedApiKeyError
-from punt_vox.providers.ca_bundle import CaBundleError
 from punt_vox.providers.openai import OpenAIProvider
 from punt_vox.providers.provider_faults import ProviderTransportError
 from punt_vox.providers.provider_refusal import ProviderRefusalError
 from punt_vox.types import SynthesisRequest, VoiceNotFoundError
+from punt_vox.types_caller_errors import CaBundleError
 from punt_vox.types_provider_errors import ProviderUnavailableError
 
 

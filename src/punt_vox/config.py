@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import logging
 import uuid
-from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
@@ -19,8 +18,10 @@ from punt_vox.config_values import ConfigValues
 from punt_vox.dirs import (
     DEFAULT_CONFIG_DIR,
     find_config_dir,
+    find_repo_name,
     find_repo_root,
     resolve_config_dir,
+    writable_config_dir,
 )
 from punt_vox.enablement_state import EnablementState
 from punt_vox.frontmatter import Frontmatter
@@ -28,6 +29,7 @@ from punt_vox.main_checkout_config import MainCheckoutConfig
 from punt_vox.paths import config_dir as _global_config_dir
 from punt_vox.settings_problems import SettingsProblems
 from punt_vox.tracked_config import TrackedConfig
+from punt_vox.types_vox_config import VoxConfig
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -42,7 +44,6 @@ __all__ = [
     "PERSONAL_KEYS",
     "ConfigStore",
     "SpeakMode",
-    "VoxConfig",
     "find_config_dir",
 ]
 
@@ -74,78 +75,6 @@ ALLOWED_CONFIG_KEYS: frozenset[str] = DURABLE_KEYS | PERSONAL_KEYS | EPHEMERAL_K
 
 DURABLE_FILENAME = "vox.md"
 EPHEMERAL_FILENAME = "vox.local.md"
-
-
-@dataclass(frozen=True, slots=True)
-class VoxConfig:
-    """Snapshot of all config fields from vox.md + vox.local.md."""
-
-    notify: str  # "y" | "c" | "n"
-    speak: str  # "y" | "n"
-    vibe_mode: str  # "auto" | "manual" | "off"
-    voice: str | None
-    provider: str | None
-    model: str | None
-    vibe: str | None
-    vibe_tags: str | None
-    log_level: str = "info"  # "info" | "debug" -- the quiet default is info
-    vibe_nudge_turns: int = 0
-    repo_name: str | None = None
-
-    @classmethod
-    def from_fields(
-        cls,
-        fields: dict[str, str],
-        *,
-        repo_name: str | None,
-        source: Path,
-    ) -> Self:
-        """Build a config from a raw field dict, applying validation and defaults.
-
-        *source* names the file a present-but-invalid ``vibe_mode`` came from,
-        so the warning points at the offending config rather than a bare value.
-        """
-        # ConfigStore.read has already dropped invalid values, layer by layer.
-        notify = fields.get("notify", "n")
-        speak = fields.get("speak", "y")
-
-        # Warn before defaulting because auto can enable unwanted nudges.
-        vibe_mode = fields.get("vibe_mode", "auto")
-        if vibe_mode not in ("auto", "manual", "off"):
-            logger.warning(
-                "Invalid vibe_mode %r in %s, using 'auto'", vibe_mode, source
-            )
-            vibe_mode = "auto"
-
-        # An absent or unrecognised log_level is the quiet default; only "debug"
-        # raises verbosity, so a garbled value never accidentally silences INFO.
-        log_level = fields.get("log_level", "info").lower()
-        if log_level not in ("info", "debug"):
-            log_level = "info"
-
-        return cls(
-            notify=notify,
-            speak=speak,
-            vibe_mode=vibe_mode,
-            voice=fields.get("voice"),
-            provider=fields.get("provider"),
-            model=fields.get("model"),
-            vibe=fields.get("vibe"),
-            vibe_tags=fields.get("vibe_tags"),
-            log_level=log_level,
-            vibe_nudge_turns=cls._parse_int(fields.get("vibe_nudge_turns")),
-            repo_name=repo_name,
-        )
-
-    @staticmethod
-    def _parse_int(raw: str | None) -> int:
-        """Return *raw* as a non-negative int, defaulting to 0 on absence or garbage."""
-        if raw is None:
-            return 0
-        try:
-            return max(0, int(raw))
-        except ValueError:
-            return 0
 
 
 class SpeakMode:
@@ -343,7 +272,7 @@ class ConfigStore:
             fields["notify"] = "y"
 
         return VoxConfig.from_fields(
-            fields, repo_name=self._repo_name, source=self._ephemeral.path
+            fields, repo_name=self._repo_name, source=str(self._ephemeral.path)
         )
 
     @classmethod
@@ -426,6 +355,39 @@ class ConfigStore:
                 merged, ConfigValues.valid(own, local_keys, self._ephemeral.path)
             )
         return merged
+
+    @staticmethod
+    def repo_name_at(cwd: Path | None) -> str | None:
+        """Return the repository's name for the session's cwd, from any worktree.
+
+        The same resolver names the repo in the log and in the spoken phrase.  A
+        cwd with no repo, or one whose git metadata cannot be read, gives no name.
+        """
+        if cwd is None:
+            return None
+        try:
+            return find_repo_name(cwd)
+        except (OSError, ValueError) as exc:
+            logger.debug("repo name unavailable: %s", type(exc).__name__)
+            return None
+
+    @classmethod
+    def nudge_write_dir(cls, config_dir: Path, cwd: Path | None) -> Path | None:
+        """Return where the cadence counter is written: never the shared global dir.
+
+        Reads may fall back to the per-user global config, but a write there would
+        change the counter for every repo that falls back to it.  ``None`` when the
+        checkout's own dir cannot be prepared: the counter is skipped and the rest
+        of the hook still runs, because a hook must never crash on a config path
+        error.
+        """
+        if config_dir != cls.global_dir():
+            return config_dir
+        try:
+            return writable_config_dir(cwd)
+        except (OSError, UnicodeDecodeError) as exc:
+            logger.warning("hook: no writable config dir for cwd %s: %s", cwd, exc)
+            return None
 
     @classmethod
     def global_dir(cls) -> Path:

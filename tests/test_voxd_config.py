@@ -396,9 +396,9 @@ class TestSearchKey:
         assert ExaSearch.from_environment() is not None
 
     def test_the_installer_snapshots_the_search_key_from_the_environment(self) -> None:
-        from punt_vox.service.keys_env_merge import KeysEnvMerge
+        from punt_vox.service.keys_env_catalog import KeysEnvCatalog
 
-        merged = KeysEnvMerge.over_text("", {"EXA_API_KEY": " exa-key "}).merged
+        merged = KeysEnvCatalog().merge("", {"EXA_API_KEY": " exa-key "}).merged
 
         assert merged["EXA_API_KEY"] == "exa-key"
 

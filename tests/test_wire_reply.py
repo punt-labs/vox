@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from starlette.websockets import WebSocketDisconnect
 
-from punt_vox.providers.provider_faults import ProviderConfigError
+from punt_vox.types_caller_errors import ProviderConfigError
 from punt_vox.voxd.sounddevice_import import IncompleteInstallError
 from punt_vox.voxd.wire_fault import SafeFault
 from punt_vox.voxd.wire_reply import WireReply

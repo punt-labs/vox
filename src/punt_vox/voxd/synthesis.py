@@ -138,7 +138,6 @@ class SynthesisPipeline:
             request = SpeechPreparation.audio_request(text, spec)
             with usage.span("daemon", provider_name, text=text, cached=False):
                 invocation = DirectPlayInvocation(
-                    provider_name,
                     ApiKeyEnv(provider_name, spec.api_key),
                     _factory,
                     request,

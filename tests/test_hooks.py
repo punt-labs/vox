@@ -12,14 +12,13 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from punt_vox.client_errors import VoxdConnectionError
-from punt_vox.config import ConfigStore, VoxConfig
+from punt_vox.config import ConfigStore
 from punt_vox.dirs import find_config_dir
 from punt_vox.hook_payload import NotificationPayload, StopPayload
 from punt_vox.hooks import (
     _chime_via_voxd,  # pyright: ignore[reportPrivateUsage]
     _pick_notification_phrase,  # pyright: ignore[reportPrivateUsage]
     _read_hook_input,  # pyright: ignore[reportPrivateUsage]
-    _repo_name_from_cwd,  # pyright: ignore[reportPrivateUsage]
     _speak_phrase,  # pyright: ignore[reportPrivateUsage]
     _with_repo_name,  # pyright: ignore[reportPrivateUsage]
     handle_notification,
@@ -41,6 +40,7 @@ from punt_vox.quips import (
     SUBAGENT_START_PHRASES,
     SUBAGENT_STOP_PHRASES,
 )
+from punt_vox.types_vox_config import VoxConfig
 from punt_vox.vibe_nudge import DEFAULT_THRESHOLD, VIBE_NUDGE_REMINDER
 
 # ---------------------------------------------------------------------------
@@ -1138,33 +1138,33 @@ class TestChimeViaVoxdWait:
 
 
 # ---------------------------------------------------------------------------
-# _repo_name_from_cwd / _with_repo_name — git-root override
+# ConfigStore.repo_name_at / _with_repo_name — git-root override
 # ---------------------------------------------------------------------------
 
 
 class TestRepoNameFromCwd:
     def test_none_cwd_returns_none(self) -> None:
-        assert _repo_name_from_cwd(None) is None
+        assert ConfigStore.repo_name_at(None) is None
 
     def test_returns_repo_name_from_git_root(self, tmp_path: Path) -> None:
         repo = tmp_path / "my-repo"
         repo.mkdir()
         (repo / ".git").mkdir()
-        assert _repo_name_from_cwd(repo) == "my-repo"
+        assert ConfigStore.repo_name_at(repo) == "my-repo"
 
     def test_walks_up_to_git_root(self, tmp_path: Path) -> None:
         repo = tmp_path / "my-repo"
         subdir = repo / "src" / "pkg"
         subdir.mkdir(parents=True)
         (repo / ".git").mkdir()
-        assert _repo_name_from_cwd(subdir) == "my-repo"
+        assert ConfigStore.repo_name_at(subdir) == "my-repo"
 
     def test_no_git_root_returns_none(self, tmp_path: Path) -> None:
         isolated = tmp_path / "no-git"
         isolated.mkdir()
         # May find a real .git above tmp_path on the host; only assert
         # None when truly isolated.
-        result = _repo_name_from_cwd(isolated)
+        result = ConfigStore.repo_name_at(isolated)
         if result is not None:
             assert not Path(result).is_relative_to(isolated)
 

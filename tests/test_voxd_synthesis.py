@@ -14,6 +14,7 @@ import threading
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -21,10 +22,11 @@ from conftest import _get_valid_mp3_bytes  # pyright: ignore[reportPrivateUsage]
 
 from punt_vox.normalize import SpeechText
 from punt_vox.providers.openai import OpenAIProvider
-from punt_vox.types import SynthesisRequest
+from punt_vox.types import AudioRequest, SynthesisRequest, TTSProvider
 from punt_vox.types_synthesis import SynthesisSpec
 from punt_vox.voxd.api_key_env import ApiKeyEnv
 from punt_vox.voxd.call_line import CallLine
+from punt_vox.voxd.direct_play import DirectPlayInvocation
 from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.speech_preparation import SpeechPreparation
 from punt_vox.voxd.synthesis import SynthesisPipeline
@@ -433,7 +435,7 @@ class TestDirectPlayProtocol:
 
     def test_polly_is_not_direct_play(self) -> None:
         from punt_vox.providers.polly import PollyProvider
-        from punt_vox.types import DirectPlayProvider
+        from punt_vox.types_direct_play import DirectPlayProvider
 
         with patch("punt_vox.providers.polly.boto3.client"):
             provider = PollyProvider()
@@ -441,7 +443,7 @@ class TestDirectPlayProtocol:
 
     def test_openai_is_not_direct_play(self) -> None:
         from punt_vox.providers.openai import OpenAIProvider
-        from punt_vox.types import DirectPlayProvider
+        from punt_vox.types_direct_play import DirectPlayProvider
 
         with patch.dict("os.environ", {"OPENAI_API_KEY": "sk-test"}):
             provider = OpenAIProvider()
@@ -449,7 +451,7 @@ class TestDirectPlayProtocol:
 
     def test_elevenlabs_is_not_direct_play(self) -> None:
         from punt_vox.providers.elevenlabs import ElevenLabsProvider
-        from punt_vox.types import DirectPlayProvider
+        from punt_vox.types_direct_play import DirectPlayProvider
 
         with patch.dict("os.environ", {"ELEVENLABS_API_KEY": "test"}):
             provider = ElevenLabsProvider()
@@ -458,7 +460,7 @@ class TestDirectPlayProtocol:
     def test_espeak_provider_is_not_direct_play(self) -> None:
         """EspeakProvider is not a DirectPlayProvider."""
         from punt_vox.providers.espeak import EspeakProvider
-        from punt_vox.types import DirectPlayProvider
+        from punt_vox.types_direct_play import DirectPlayProvider
 
         with patch(
             "punt_vox.providers.espeak._find_espeak_binary",
@@ -467,26 +469,25 @@ class TestDirectPlayProtocol:
             provider = EspeakProvider()
         assert not isinstance(provider, DirectPlayProvider)
 
-    def test_espeak_direct_player_is_direct_play(self) -> None:
+    def test_espeak_provider_hands_out_its_direct_player(self) -> None:
         from punt_vox.providers.espeak import EspeakProvider
         from punt_vox.providers.local_play import EspeakDirectPlayer
-        from punt_vox.types import DirectPlayProvider
+        from punt_vox.types_direct_play import DirectPlayProvider, DirectPlaySource
 
         with patch(
             "punt_vox.providers.espeak._find_espeak_binary",
             return_value="/usr/bin/espeak-ng",
         ):
             provider = EspeakProvider()
-        player = EspeakDirectPlayer(
-            binary=provider._binary,  # pyright: ignore[reportPrivateUsage]
-            voices=provider._voices,  # pyright: ignore[reportPrivateUsage]
-        )
+        assert isinstance(provider, DirectPlaySource)
+        player = provider.direct_player()
+        assert isinstance(player, EspeakDirectPlayer)
         assert isinstance(player, DirectPlayProvider)
 
-    def test_say_direct_player_is_direct_play(self) -> None:
+    def test_say_provider_hands_out_its_direct_player(self) -> None:
         from punt_vox.providers.local_play import SayDirectPlayer
         from punt_vox.providers.say import SayProvider
-        from punt_vox.types import DirectPlayProvider
+        from punt_vox.types_direct_play import DirectPlayProvider, DirectPlaySource
 
         with (
             patch("punt_vox.providers.say.platform") as mock_platform,
@@ -495,8 +496,50 @@ class TestDirectPlayProtocol:
             mock_platform.system.return_value = "Darwin"
             mock_shutil.which.return_value = "/usr/bin/say"
             provider = SayProvider()
-        player = SayDirectPlayer(voices=provider._voices)  # pyright: ignore[reportPrivateUsage]
+        assert isinstance(provider, DirectPlaySource)
+        player = provider.direct_player()
+        assert isinstance(player, SayDirectPlayer)
         assert isinstance(player, DirectPlayProvider)
+
+    def test_cloud_provider_is_not_a_direct_play_source(self) -> None:
+        from punt_vox.types_direct_play import DirectPlaySource
+
+        with patch.dict("os.environ", {"OPENAI_API_KEY": "sk-test"}):
+            provider = OpenAIProvider()
+        assert not isinstance(provider, DirectPlaySource)
+
+    def test_invocation_plays_through_the_sources_player(self) -> None:
+        request = AudioRequest(text="hello")
+        played: list[AudioRequest] = []
+
+        class Player:
+            def play_directly(self, request: AudioRequest) -> int:
+                played.append(request)
+                return 7
+
+        class Source:
+            def direct_player(self) -> Player:
+                return Player()
+
+        invocation = DirectPlayInvocation(
+            ApiKeyEnv("espeak", None),
+            cast("Callable[[], TTSProvider]", Source),
+            request,
+        )
+        assert invocation.run() == 7
+        assert played == [request]
+
+    def test_invocation_opts_out_for_a_file_only_provider(self) -> None:
+        class FileOnly:
+            def synthesize(self) -> None:
+                raise AssertionError("direct play must not synthesize")
+
+        invocation = DirectPlayInvocation(
+            ApiKeyEnv("polly", None),
+            cast("Callable[[], TTSProvider]", FileOnly),
+            AudioRequest(text="hi"),
+        )
+        assert invocation.run() is None
 
 
 class TestDirectPlaySerialization:
@@ -557,7 +600,6 @@ class TestApiKeyPassthroughIntegration:
         """Return a stub TTSProvider class that records the observed api key."""
         from punt_vox.types import (
             AudioProviderId,
-            AudioRequest,
             AudioResult,
             HealthCheck,
         )
@@ -723,7 +765,6 @@ class TestCacheApiKeyBypass:
         """Stub provider that appends to ``calls`` on every construction."""
         from punt_vox.types import (
             AudioProviderId,
-            AudioRequest,
             AudioResult,
             HealthCheck,
         )

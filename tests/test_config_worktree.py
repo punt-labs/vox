@@ -17,9 +17,10 @@ import pytest
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
-from punt_vox.config import PERSONAL_KEYS, ConfigStore, VoxConfig
+from punt_vox.config import PERSONAL_KEYS, ConfigStore
 from punt_vox.dirs import find_config_dir, writable_config_dir
 from punt_vox.nudge_hook import NudgeHook
+from punt_vox.types_vox_config import VoxConfig
 
 _TRACKED = '---\nnotify: "y"\nspeak: "y"\n---\n'
 
@@ -798,7 +799,7 @@ def test_a_config_path_error_in_the_nudge_write_dir_never_stops_the_hook(
     def refuse(_cwd: Path | None = None) -> Path:
         raise error
 
-    monkeypatch.setattr(hooks, "writable_config_dir", refuse)
+    monkeypatch.setattr("punt_vox.config.writable_config_dir", refuse)
     spoken: list[object] = []
 
     def speak(*args: object, **_kwargs: object) -> None:

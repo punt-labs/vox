@@ -1,12 +1,14 @@
-"""Tests for punt_vox.providers.caller_errors -- the closed verbatim set."""
+"""Tests for punt_vox.types_caller_errors -- the closed verbatim set."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.providers.ca_bundle import CaBundleError
-from punt_vox.providers.caller_errors import CALLER_ERRORS
-from punt_vox.providers.provider_faults import ProviderConfigError
+from punt_vox.types_caller_errors import (
+    CALLER_ERRORS,
+    CaBundleError,
+    ProviderConfigError,
+)
 from punt_vox.types_errors import VoiceNotFoundError
 from punt_vox.types_provider_errors import (
     ProviderAuthError,
@@ -39,3 +41,9 @@ def test_a_ca_bundle_error_is_a_caller_error() -> None:
 def test_a_provider_config_error_is_a_caller_error() -> None:
     """A proxy or base URL httpx refuses is host configuration, like the bundle."""
     assert isinstance(ProviderConfigError("provider request ..."), CALLER_ERRORS)
+
+
+def test_each_host_configuration_error_carries_its_audit_code() -> None:
+    """The audit records classify a rejection by code, not by importing providers."""
+    assert CaBundleError.rejection_code == "ca_bundle"
+    assert ProviderConfigError.rejection_code == "provider_config"

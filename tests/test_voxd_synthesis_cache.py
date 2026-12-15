@@ -76,8 +76,8 @@ async def test_cancelled_cache_copy_is_released(
         loop.create_future()
     )
     copy = shutil.copyfileobj
-    copy_cached = SynthesisOutcome._copy_cached  # pyright: ignore[reportPrivateUsage]
-    collect = SynthesisOutcome._discard_unclaimed  # pyright: ignore[reportPrivateUsage]
+    copy_cached = SynthesisCache._copy_cached  # pyright: ignore[reportPrivateUsage]
+    collect = SynthesisCache._discard_unclaimed  # pyright: ignore[reportPrivateUsage]
 
     def wait_for_cancel(path: Path) -> None:
         loop.call_soon_threadsafe(started.set_result, path)
@@ -100,11 +100,11 @@ async def test_cancelled_cache_copy_is_released(
         collected.set_result(work)
 
     with (
-        patch("punt_vox.voxd.synthesis_result.shutil.copyfileobj", delayed_copy),
-        patch.object(SynthesisOutcome, "_discard_unclaimed", collect_outcome),
-        patch.object(SynthesisOutcome, "_copy_cached", copy_after_eviction),
+        patch("punt_vox.voxd.synthesis_cache.shutil.copyfileobj", delayed_copy),
+        patch.object(SynthesisCache, "_discard_unclaimed", collect_outcome),
+        patch.object(SynthesisCache, "_copy_cached", copy_after_eviction),
     ):
-        request = asyncio.create_task(SynthesisOutcome.from_cache(cached))
+        request = asyncio.create_task(SynthesisCache.snapshot(cached))
         try:
             in_progress = await asyncio.wait_for(started, timeout=2)
             request.cancel()
@@ -150,11 +150,11 @@ async def test_snapshot_errors_leave_no_temp_audio(
 
     with (
         patch(
-            "punt_vox.voxd.synthesis_result.tempfile.NamedTemporaryFile", failing_temp
+            "punt_vox.voxd.synthesis_cache.tempfile.NamedTemporaryFile", failing_temp
         ),
         pytest.raises(OSError, match=r"cannot (open|close) temp audio"),
     ):
-        await SynthesisOutcome.from_cache(cached)
+        await SynthesisCache.snapshot(cached)
 
     assert list(tmp_path.iterdir()) == [cached]
     assert cached.read_bytes() == b"audio"

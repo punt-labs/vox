@@ -29,16 +29,17 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import TYPE_CHECKING, ClassVar, Final, Literal, Self, final
+from typing import TYPE_CHECKING, Final, Literal, Self, final
 
 from punt_vox.log_sanitize import SANITIZER
+from punt_vox.types_caller_errors import CaBundleError
 
 if TYPE_CHECKING:
     import ssl
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["CaBundle", "CaBundleError", "TrustDefault"]
+__all__ = ["CaBundle", "TrustDefault"]
 
 _CA_FILE_VAR: Final = "SSL_CERT_FILE"
 _CA_DIR_VAR: Final = "SSL_CERT_DIR"
@@ -61,19 +62,6 @@ _DEFAULT_ANCHORS: Final[dict[TrustDefault, str]] = {
 # Keyed by int | None: a hand-built error may carry no verify_code at all.
 _ADDRESS_MISMATCH: Final[dict[int | None, str]] = {62: "host", 64: "IP address"}
 _OUTSIDE_VALIDITY: Final = frozenset({9, 10})  # not yet valid, expired
-
-
-class CaBundleError(ValueError):
-    """TLS verification of the provider's certificate failed.
-
-    A ``ValueError`` because it is a configuration fault, not a transient I/O
-    one: retrying with the same environment fails the same way, and the wire
-    reply routes a ``ValueError`` message to the caller verbatim.
-    """
-
-    # The daemon's audit records classify a rejection by this code, so the
-    # provider layer never has to be imported to recognise one.
-    rejection_code: ClassVar[str] = "ca_bundle"
 
 
 @final

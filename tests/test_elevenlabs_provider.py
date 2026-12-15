@@ -15,7 +15,6 @@ import httpx
 import pytest
 from elevenlabs.core import ApiError
 
-from punt_vox.providers.ca_bundle import CaBundleError
 from punt_vox.providers.elevenlabs import ElevenLabsProvider
 from punt_vox.providers.elevenlabs_catalog import ElevenLabsCatalog
 from punt_vox.providers.elevenlabs_catalog_entry import (
@@ -24,6 +23,7 @@ from punt_vox.providers.elevenlabs_catalog_entry import (
 from punt_vox.providers.provider_faults import ProviderTransportError
 from punt_vox.providers.provider_status import ProviderStatusError
 from punt_vox.types import SynthesisRequest, VoiceNotFoundError
+from punt_vox.types_caller_errors import CaBundleError
 from punt_vox.types_provider_errors import ProviderAuthError
 
 if TYPE_CHECKING:

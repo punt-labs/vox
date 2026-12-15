@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.voxd.fetch_digest import FetchDigest, MeasuredFile
-    from punt_vox.voxd.wire_reply import WireReply
+    from punt_vox.voxd.reply_channel import ReplyChannel
 
 __all__ = ["ChunkedTransfer"]
 
@@ -37,10 +37,10 @@ class ChunkedTransfer:
 
     __slots__ = ("_digest", "_reply")
 
-    _reply: WireReply
+    _reply: ReplyChannel
     _digest: FetchDigest
 
-    def __new__(cls, reply: WireReply, digest: FetchDigest) -> Self:
+    def __new__(cls, reply: ReplyChannel, digest: FetchDigest) -> Self:
         """Create a chunked transfer."""
         self = super().__new__(cls)
         self._reply = reply

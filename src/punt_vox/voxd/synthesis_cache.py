@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import shutil
+import tempfile
 from pathlib import Path
 from typing import Self
 
@@ -77,13 +79,58 @@ class SynthesisCache:
         if not self._anonymous:
             return None
         cached = await asyncio.to_thread(cache_get, self._key)
-        if (
-            cached is None
-            or (outcome := await SynthesisOutcome.from_cache(cached)) is None
-        ):
+        if cached is None or (outcome := await self.snapshot(cached)) is None:
             return None
         logger.info(
             "served %d chars from cache",
             self._chars_in,
         )
         return outcome
+
+    @classmethod
+    async def snapshot(cls, cached_path: Path) -> SynthesisOutcome | None:
+        """Copy a cache hit to consumer-owned temp audio, off the event loop.
+
+        Return ``None`` when the entry was evicted before it could be opened: a
+        miss, not a fault. A cancelled caller cannot stop the worker thread, so
+        the copy it finishes is removed once it is done.
+        """
+        work = asyncio.get_running_loop().run_in_executor(
+            None, cls._copy_cached, cached_path
+        )
+        try:
+            return await asyncio.shield(work)
+        except asyncio.CancelledError:
+            work.add_done_callback(cls._discard_unclaimed)
+            raise
+
+    @staticmethod
+    def _copy_cached(cached_path: Path) -> SynthesisOutcome | None:
+        """Snapshot a cache hit, or treat eviction before open as a miss."""
+        try:
+            source = cached_path.open("rb")
+        except FileNotFoundError:
+            return None
+        outcome = None
+        try:
+            with (
+                source,
+                tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as dest,
+            ):
+                outcome = SynthesisOutcome(path=Path(dest.name), cached=True)
+                shutil.copyfileobj(source, dest)
+        except BaseException:
+            if outcome is not None:
+                outcome.discard()
+            raise
+        return outcome
+
+    @staticmethod
+    def _discard_unclaimed(work: asyncio.Future[SynthesisOutcome | None]) -> None:
+        """Collect the result of a cache copy whose requester was cancelled."""
+        if work.cancelled():
+            return
+        if (exc := work.exception()) is not None:
+            logger.warning("Abandoned cache copy failed: %s", exc)
+        elif (outcome := work.result()) is not None:
+            outcome.discard()

@@ -7,8 +7,8 @@ import traceback
 import pytest
 
 from punt_vox.providers.api_key import ApiKeyCheck, MalformedApiKeyError
-from punt_vox.providers.caller_errors import CALLER_ERRORS
-from punt_vox.providers.provider_faults import PERMANENT_ERRORS, ProviderConfigError
+from punt_vox.providers.provider_faults import PERMANENT_ERRORS
+from punt_vox.types_caller_errors import CALLER_ERRORS, ProviderConfigError
 from punt_vox.types_provider_errors import ProviderUnavailableError
 
 _KEY = "SECRETKEY123"

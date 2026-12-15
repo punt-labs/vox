@@ -15,6 +15,7 @@ from typing import Self
 from punt_vox.normalize import strip_vibe_tags
 from punt_vox.output import OutputResolver
 from punt_vox.providers.convert import ffmpeg_to_mp3, rate_to_wpm
+from punt_vox.providers.local_play import SayDirectPlayer
 from punt_vox.providers.voice_resolver import VoiceResolver
 from punt_vox.types import (
     AudioProviderId,
@@ -128,6 +129,10 @@ class SayProvider(TTSProvider):
     def supports_expressive_tags(self) -> bool:
         """Return whether the selected model supports expressive tags."""
         return False
+
+    def direct_player(self) -> SayDirectPlayer:
+        """Return a ``say`` player that shares this provider's voices."""
+        return SayDirectPlayer(voices=self._voices)
 
     def generate_audio(self, request: SynthesisRequest) -> SynthesisResult:
         """Synthesize the request into its resolved output path."""

@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from punt_vox.providers.ca_bundle import CaBundleError
 from punt_vox.providers.provider_faults import (
     PERMANENT_ERRORS,
     TRANSPORT_ERRORS,
-    ProviderConfigError,
     ProviderTransportError,
     UnsendableHeaderError,
 )
+from punt_vox.types_caller_errors import CaBundleError, ProviderConfigError
 from punt_vox.types_provider_errors import ProviderAuthError, ProviderUnavailableError
 
 

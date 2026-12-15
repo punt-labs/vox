@@ -8,8 +8,8 @@ from unittest.mock import MagicMock
 
 from punt_vox.client import PlayResult, SynthesizeResult
 from punt_vox.client_errors import VoxdConnectionError
-from punt_vox.config import VoxConfig
 from punt_vox.hook_speech import HookSpeech
+from punt_vox.types_vox_config import VoxConfig
 
 if TYPE_CHECKING:
     import pytest

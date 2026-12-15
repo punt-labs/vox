@@ -6,8 +6,9 @@ import functools
 from typing import Final
 
 from punt_vox.normalize import SpeechText
-from punt_vox.providers.caller_errors import CALLER_ERRORS
 from punt_vox.types import AudioProviderId, AudioRequest, SynthesisSpec
+from punt_vox.types_caller_errors import CALLER_ERRORS
+from punt_vox.types_expressive_tags import ExpressiveTags
 
 __all__ = ["SYNTHESIS_REJECTIONS", "EmptyNormalizedTextError", "SpeechPreparation"]
 
@@ -38,19 +39,9 @@ class SpeechPreparation:
 
         Pure lookup: does NOT construct the provider or touch any SDK client,
         so it can run before voxd enters the env-mutation lock that the real
-        synthesize path needs. ElevenLabs is the only provider whose answer
-        depends on the model -- all others return False unconditionally.
-
-        The ``ElevenLabsProvider`` import is deferred inside the method so
-        voxd does not eagerly load the ElevenLabs SDK at module import time
-        on systems whose users only ever run espeak/say. Mirrors the lazy
-        pattern in :mod:`punt_vox.providers`.
+        synthesize path needs.
         """
-        if provider_name == "elevenlabs":
-            from punt_vox.providers.elevenlabs import ElevenLabsProvider
-
-            return ElevenLabsProvider.model_supports_expressive_tags(model)
-        return False
+        return ExpressiveTags(provider_name, model).supported()
 
     @staticmethod
     def audio_request(text: str, spec: SynthesisSpec) -> AudioRequest:

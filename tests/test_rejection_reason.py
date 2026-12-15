@@ -9,11 +9,8 @@ import pytest
 
 import punt_vox
 from punt_vox.providers.api_key import MalformedApiKeyError
-from punt_vox.providers.ca_bundle import CaBundleError
-from punt_vox.providers.provider_faults import (
-    ProviderConfigError,
-    UnsendableHeaderError,
-)
+from punt_vox.providers.provider_faults import UnsendableHeaderError
+from punt_vox.types_caller_errors import CaBundleError, ProviderConfigError
 from punt_vox.types_errors import VoiceNotFoundError
 from punt_vox.types_provider_errors import (
     ProviderAuthError,
@@ -68,8 +65,8 @@ def test_every_declared_rejection_code_is_in_the_vocabulary() -> None:
         for code in _DECLARED.findall(path.read_text(encoding="utf-8"))
     }
     assert {
-        ("ca_bundle.py", "ca_bundle"),
-        ("provider_faults.py", "provider_config"),
+        ("types_caller_errors.py", "ca_bundle"),
+        ("types_caller_errors.py", "provider_config"),
     } <= declared
     for _name, code in declared:
         RejectionReason(code)

@@ -5,19 +5,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Self, final
 
-from punt_vox.keys import HEADER_CARRIED_KEY_NAMES
 from punt_vox.service.key_value_policy import ValuePolicy
 
-# Values sent as HTTP header content (HEADER_CARRIED_KEY_NAMES) must be
-# printable non-space ASCII, which also rejects a pasted smart quote. The AWS
-# secret key only signs and never goes on the wire. The region does reach the
-# wire, as part of the endpoint host name, but botocore validates it against its
-# own host-label pattern before building a request, so it, the secret key, and
-# the plain settings (profile, provider) need only stay on their own line.
-_POLICIES = dict.fromkeys(HEADER_CARRIED_KEY_NAMES, ValuePolicy.header_safe())
+_HEADER_POLICY = ValuePolicy.header_safe()
 _SETTING_POLICY = ValuePolicy.printable()
-_CREDENTIALS = HEADER_CARRIED_KEY_NAMES | {"AWS_SECRET_ACCESS_KEY"}
 _EMPTY = "empty in the environment"
+# Names whose values sign requests but never go on the wire.
+_SIGN_ONLY = frozenset({"AWS_SECRET_ACCESS_KEY"})
 _AWS_PAIR = frozenset({"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"})
 AWS_SIGNING_KEYS = frozenset(
     {"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"}
@@ -28,29 +22,62 @@ AWS_SIGNING_KEYS = frozenset(
 class KeyAdmission:
     """Whether a stripped environment value may go into ``keys.env``, and why not.
 
+    Built from the names ``keys.env`` may hold and the subset whose values travel
+    as HTTP header content; the caller owns both sets, so these rules carry no
+    provider knowledge of their own.
+
     An empty value is never written, so a failed secret lookup exporting
     ``KEY=""`` cannot wipe a working credential; nor is a value its
     :class:`ValuePolicy` refuses, which stops any line break smuggling extra
-    ``key=value`` lines into the file.
+    ``key=value`` lines into the file. Header-carried values must be printable
+    non-space ASCII, which also rejects a pasted smart quote. The AWS secret key
+    only signs and never goes on the wire. The region does reach the wire, as
+    part of the endpoint host name, but botocore validates it against its own
+    host-label pattern before building a request, so it, the secret key, and
+    the plain settings (profile, provider) need only stay on their own line.
     """
 
-    __slots__ = ()
+    __slots__ = ("_policies",)
 
-    @staticmethod
-    def refusal(key: str, value: str) -> str | None:
+    # One entry per name keys.env may hold: header-carried names map to the
+    # header-safe policy, the rest to the printable one.
+    _policies: dict[str, ValuePolicy]
+
+    def __new__(cls, names: frozenset[str], header_carried: frozenset[str]) -> Self:
+        """Admit values for *names*; those in *header_carried* go on the wire."""
+        if not header_carried <= names:
+            stray = sorted(header_carried - names)
+            msg = f"header-carried names outside the key names: {stray}"
+            raise ValueError(msg)
+        self = super().__new__(cls)
+        self._policies = {
+            key: _HEADER_POLICY if key in header_carried else _SETTING_POLICY
+            for key in names
+        }
+        return self
+
+    def taken(self, env: Mapping[str, str]) -> dict[str, str]:
+        """Return the stripped *env* values of the names ``keys.env`` may hold."""
+        return {key: env[key].strip() for key in self._policies.keys() & env.keys()}
+
+    def refusal(self, key: str, value: str) -> str | None:
         """Return why *value* is not written for *key*; ``None`` means write it."""
         if not value:
             return _EMPTY
-        refusal = _POLICIES.get(key, _SETTING_POLICY).refusal(value)
+        refusal = self._policies.get(key, _SETTING_POLICY).refusal(value)
         return None if refusal is None else f"refused: {refusal}"
 
-    @staticmethod
-    def replaces(stored: Mapping[str, str], key: str, value: str) -> bool:
-        """Return whether writable *value* would replace a *stored* credential."""
+    def replaces(self, stored: Mapping[str, str], key: str, value: str) -> bool:
+        """Return whether writable *value* would replace a *stored* credential.
+
+        A credential is a header-carried value or the AWS secret key, which signs
+        but never goes on the wire.
+        """
+        credential = self._policies.get(key) is _HEADER_POLICY or key in _SIGN_ONLY
         return (
-            key in _CREDENTIALS
+            credential
             and stored.get(key, value) != value
-            and KeyAdmission.refusal(key, value) is None
+            and self.refusal(key, value) is None
         )
 
 
@@ -64,14 +91,21 @@ class AwsCredentials:
     a whole new pair from the shell.
     """
 
-    __slots__ = ("_stored", "_taken")
+    __slots__ = ("_admission", "_stored", "_taken")
 
+    _admission: KeyAdmission
     _stored: dict[str, str]
     _taken: dict[str, str]
 
-    def __new__(cls, stored: Mapping[str, str], taken: Mapping[str, str]) -> Self:
+    def __new__(
+        cls,
+        admission: KeyAdmission,
+        stored: Mapping[str, str],
+        taken: Mapping[str, str],
+    ) -> Self:
         """Create the AWS credentials of a merge of *taken* onto *stored*."""
         self = super().__new__(cls)
+        self._admission = admission
         self._stored = {k: v for k, v in stored.items() if k in AWS_SIGNING_KEYS}
         self._taken = {k: v for k, v in taken.items() if k in AWS_SIGNING_KEYS}
         return self
@@ -89,7 +123,7 @@ class AwsCredentials:
     def unpaired(self) -> bool:
         """Return whether a stored set has no whole writable shell pair."""
         return bool(self._stored) and any(
-            KeyAdmission.refusal(k, self._taken.get(k, "")) for k in _AWS_PAIR
+            self._admission.refusal(k, self._taken.get(k, "")) for k in _AWS_PAIR
         )
 
     def stale(self, merged: Mapping[str, str]) -> tuple[str, ...]:

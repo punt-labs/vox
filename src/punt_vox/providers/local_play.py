@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING, Self
 
 from punt_vox.normalize import strip_vibe_tags
 from punt_vox.providers.convert import rate_to_wpm
-from punt_vox.types import AudioRequest, DirectPlayProvider
+from punt_vox.types import AudioRequest
+from punt_vox.types_direct_play import DirectPlayProvider
 
 if TYPE_CHECKING:
     from punt_vox.providers.espeak import EspeakVoiceConfig

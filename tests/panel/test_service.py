@@ -35,8 +35,8 @@ if TYPE_CHECKING:
     from punt_lux.wire.operations import RenderRequest, SceneShown, UpdateRequest
 
     from punt_vox.client import SynthesizeResult
-    from punt_vox.config import VoxConfig
     from punt_vox.panel.ports import HubListener
+    from punt_vox.types_vox_config import VoxConfig
 
 
 @final
@@ -204,7 +204,7 @@ def _config(
     path; a test that specifically means to exercise the unset-provider
     branch overrides with ``provider=None``.
     """
-    from punt_vox.config import VoxConfig
+    from punt_vox.types_vox_config import VoxConfig
 
     return VoxConfig(
         notify="y",

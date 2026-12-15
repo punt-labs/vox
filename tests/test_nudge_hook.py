@@ -9,8 +9,9 @@ from unittest.mock import patch
 
 import pytest
 
-from punt_vox.config import ConfigStore, VoxConfig
+from punt_vox.config import ConfigStore
 from punt_vox.nudge_hook import NudgeHook
+from punt_vox.types_vox_config import VoxConfig
 from punt_vox.vibe_nudge import DEFAULT_THRESHOLD, VIBE_NUDGE_REMINDER
 
 

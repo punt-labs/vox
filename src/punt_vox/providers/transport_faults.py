@@ -29,12 +29,12 @@ from typing import Final, Self, final
 import httpx
 import httpx2
 
-from punt_vox.providers.ca_bundle import CaBundle, CaBundleError, TrustDefault
+from punt_vox.providers.ca_bundle import CaBundle, TrustDefault
 from punt_vox.providers.provider_faults import (
-    ProviderConfigError,
     ProviderTransportError,
     UnsendableHeaderError,
 )
+from punt_vox.types_caller_errors import CaBundleError, ProviderConfigError
 
 logger = logging.getLogger(__name__)
 

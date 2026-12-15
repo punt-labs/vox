@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Self
 
 from punt_vox.voxd._parse import parse_optional_str
 from punt_vox.voxd.playback import PlaybackItem
+from punt_vox.voxd.playback_wire import PlaybackWire
 from punt_vox.voxd.types import MessageHandler
 from punt_vox.voxd.wire_fault import SafeFault
 from punt_vox.voxd.wire_reply import WireReply
@@ -113,11 +114,11 @@ class PlayHandler(MessageHandler):
         # it routes through fault (the ERROR "operation failed" audit) rather than
         # a bare error frame the log would blame on the client. The wire carries
         # the rc/elapsed verdict with player-stderr paths relativized/stripped
-        # (wire_failure_detail); the raw failure_detail -- absolute paths and all
-        # -- stays in the host-local log.
+        # (PlaybackWire.failure_detail); the raw failure_detail -- absolute
+        # paths and all -- stays in the host-local log.
         await reply.fault(
             SafeFault(
-                f"playback failed: {result.wire_failure_detail()}",
+                f"playback failed: {PlaybackWire(result).failure_detail()}",
                 f"playback failed: {result.failure_detail()}",
             )
         )
