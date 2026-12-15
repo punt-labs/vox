@@ -422,6 +422,7 @@ adapters = [
     "punt_vox.service.daemon_process",
     "punt_vox.service.health",
     "punt_vox.service.keys_env",
+    "punt_vox.service.keys_env_catalog",
     "punt_vox.service.launchctl",
     "punt_vox.service.launchctl_query",
     "punt_vox.service.launchd",
@@ -1001,7 +1002,7 @@ precision = 2
 # a change raises one, which a reviewer must read.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
-allow = 72
+allow = 70
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
