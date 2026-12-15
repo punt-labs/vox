@@ -18,7 +18,9 @@ import pytest
 from starlette.websockets import WebSocket
 
 from punt_vox.client_errors import VoxdProtocolError
+from punt_vox.commands.worker_requests import WorkerRequests
 from punt_vox.config import ConfigStore
+from punt_vox.daemon_control import DaemonControl
 from punt_vox.process_env import ProcessEnv
 from punt_vox.voxd.hook_context_store import HookContextStore
 from punt_vox.voxd.workers.actor import WorkerActor
@@ -36,7 +38,6 @@ from punt_vox.voxd.workers.steering_types import DecisionChoice
 from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
 from punt_vox.voxd.workers.trust import ClaudeTrust
 from punt_vox.voxd.workers.worktrees import WorkerWorktrees
-from punt_vox.worker_client import WorkerClient
 
 
 class FakeWorkerProvider:
@@ -369,7 +370,7 @@ async def test_worker_client_roundtrip_and_error() -> None:
 
     transport.send_and_recv.side_effect = reply
     with patch("punt_vox.daemon_control.VoxdTransport", return_value=transport):
-        assert await WorkerClient.request("list") == []
+        assert await WorkerRequests(DaemonControl("worker")).request("list") == []
         transport.close.assert_awaited_once()
         transport.send_and_recv.side_effect = None
         transport.send_and_recv.return_value = {
@@ -377,7 +378,9 @@ async def test_worker_client_roundtrip_and_error() -> None:
             "message": "not allowlisted",
         }
         with pytest.raises(VoxdProtocolError, match="not allowlisted"):
-            await WorkerClient.request("start", project="/bad", task="edit")
+            await WorkerRequests(DaemonControl("worker")).request(
+                "start", project="/bad", task="edit"
+            )
 
 
 def test_record_rejects_invalid_identity(tmp_path: Path) -> None:

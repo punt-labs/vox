@@ -13,6 +13,8 @@ import pytest
 from starlette.websockets import WebSocket
 from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 
+from punt_vox.commands.worker_requests import WorkerRequests
+from punt_vox.daemon_control import DaemonControl
 from punt_vox.voxd.hook_context_store import HookContextStore
 from punt_vox.voxd.voice_call.boss_tools import BossTools
 from punt_vox.voxd.workers.actor import WorkerActor
@@ -23,7 +25,6 @@ from punt_vox.voxd.workers.registry import WorkerRegistry
 from punt_vox.voxd.workers.steering import WorkerSteering
 from punt_vox.voxd.workers.steering_types import DecisionChoice
 from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
-from punt_vox.worker_client import WorkerClient
 
 if TYPE_CHECKING:
     from punt_vox.voxd.workers.contracts import HarnessProfile
@@ -621,7 +622,7 @@ async def test_client_preserves_boolean() -> None:
 
     transport.send_and_recv.side_effect = reply
     with patch("punt_vox.daemon_control.VoxdTransport", return_value=transport):
-        assert await WorkerClient.request(
+        assert await WorkerRequests(DaemonControl("worker")).request(
             "steer", worker_id="w", words="literal", urgent=True
         ) == {"heard": False}
     assert transport.send_and_recv.call_args.args[0]["urgent"] is True

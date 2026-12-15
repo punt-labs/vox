@@ -31,6 +31,7 @@ from punt_vox.client_errors import (
     VoxdRejectionError,
 )
 from punt_vox.client_results import RecordResult, SynthesizeResult
+from punt_vox.commands.worker_requests import WorkerRequests
 from punt_vox.config import ConfigStore
 from punt_vox.config_lock import ConfigLock
 from punt_vox.daemon_control import DaemonControl
@@ -2393,8 +2394,9 @@ class TestStatusCommand:
         """Workers: is the daemon's allowlist, by last path segment."""
         mock_client_cls.return_value.health.return_value = HealthStatus.from_wire({})
         repos = ["/srv/lux", "/srv/vox-demo"]
-        with patch(
-            "punt_vox.worker_client.WorkerClient.request",
+        with patch.object(
+            WorkerRequests,
+            "request",
             new_callable=AsyncMock,
             return_value=repos,
         ) as request:
@@ -2413,8 +2415,9 @@ class TestStatusCommand:
         self, mock_client_cls: MagicMock
     ) -> None:
         mock_client_cls.return_value.health.return_value = HealthStatus.from_wire({})
-        with patch(
-            "punt_vox.worker_client.WorkerClient.request",
+        with patch.object(
+            WorkerRequests,
+            "request",
             new_callable=AsyncMock,
             return_value=[],
         ):
@@ -2436,8 +2439,9 @@ class TestStatusCommand:
         ConfigStore(ConfigStore.global_dir()).write_field(
             "worker_repos", repr(["/srv/vox-demo"])
         )
-        with patch(
-            "punt_vox.worker_client.WorkerClient.request",
+        with patch.object(
+            WorkerRequests,
+            "request",
             new_callable=AsyncMock,
             side_effect=VoxdConnectionError("refused"),
         ):
@@ -2456,8 +2460,9 @@ class TestStatusCommand:
     ) -> None:
         """A daemon refusal is an error, never an empty allowlist."""
         mock_client_cls.return_value.health.return_value = HealthStatus.from_wire({})
-        with patch(
-            "punt_vox.worker_client.WorkerClient.request",
+        with patch.object(
+            WorkerRequests,
+            "request",
             new_callable=AsyncMock,
             side_effect=VoxdProtocolError(
                 "worker_repos must be a list of repository paths"
@@ -2482,8 +2487,9 @@ class TestStatusCommand:
     ) -> None:
         """M8: whatever the daemon answers short of a list is the error line."""
         mock_client_cls.return_value.health.return_value = HealthStatus.from_wire({})
-        with patch(
-            "punt_vox.worker_client.WorkerClient.request",
+        with patch.object(
+            WorkerRequests,
+            "request",
             new_callable=AsyncMock,
             side_effect=[VoxdProtocolError("vox.md: Permission denied"), "/a"],
         ):

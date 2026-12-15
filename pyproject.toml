@@ -568,7 +568,6 @@ adapters = [
     "punt_vox.repo_spellings",
     "punt_vox.rooted_git",
     "punt_vox.tracked_paths",
-    "punt_vox.worker_client",
     "punt_vox.voxd.workers.actor",
     "punt_vox.voxd.workers.allowlist",
     "punt_vox.voxd.workers.bootstrap",
@@ -1012,7 +1011,7 @@ precision = 2
 # a change raises one, which a reviewer must read.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
-allow = 36
+allow = 34
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"

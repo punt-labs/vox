@@ -2,16 +2,15 @@
 
 from __future__ import annotations
 
-import asyncio
-import json
 from pathlib import Path
-from typing import Annotated, final
+from typing import TYPE_CHECKING, Annotated, Self, final
 
 import typer
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.repo_spellings import RepoSpellings
-from punt_vox.worker_client import WorkerClient
+
+if TYPE_CHECKING:
+    from punt_vox.commands.worker_reply import WorkerReply
 
 JsonFlag = Annotated[bool, typer.Option("--json", help="Print a JSON array.")]
 
@@ -20,22 +19,14 @@ JsonFlag = Annotated[bool, typer.Option("--json", help="Print a JSON array.")]
 class WorkerReposCli:
     """Print the daemon's allowlist, one path per line or as a JSON array."""
 
-    __slots__ = ()
+    __slots__ = ("_reply",)
+    _reply: WorkerReply
 
-    @staticmethod
-    def _paths(operation: str, *, as_json: bool, **fields: str) -> None:
-        try:
-            paths = WorkerClient.paths(
-                asyncio.run(WorkerClient.request(operation, **fields))
-            )
-        except (VoxdConnectionError, VoxdProtocolError) as exc:
-            typer.echo(f"vox: worker {operation}: {exc}", err=True)
-            raise typer.Exit(1) from None
-        if as_json:
-            typer.echo(json.dumps(paths))
-            return
-        for path in paths:
-            typer.echo(path)
+    def __new__(cls, reply: WorkerReply) -> Self:
+        """Ask voxd for the allowlist and print it through *reply*."""
+        self = super().__new__(cls)
+        self._reply = reply
+        return self
 
     @staticmethod
     def _present(operation: str, path: str) -> str:
@@ -57,18 +48,16 @@ class WorkerReposCli:
         except (RuntimeError, OSError):
             return None
 
-    @staticmethod
-    def allow(path: str, *, as_json: JsonFlag = False) -> None:
+    def allow(self, path: str, *, as_json: JsonFlag = False) -> None:
         """Allow workers in a repository; PATH must be a git top level."""
         typed = WorkerReposCli._present("allow", path)
         resolved = WorkerReposCli._resolved(typed)
         if resolved is None:
             typer.echo(f"vox: worker allow: cannot resolve PATH: {typed}", err=True)
             raise typer.Exit(1)
-        WorkerReposCli._paths("allow", as_json=as_json, project=resolved)
+        self._reply.show_paths("allow", as_json=as_json, project=resolved)
 
-    @staticmethod
-    def disallow(path: str, *, as_json: JsonFlag = False) -> None:
+    def disallow(self, path: str, *, as_json: JsonFlag = False) -> None:
         """Remove a repository from the worker allowlist.
 
         PATH is resolved the way allow resolved it, so the spelling that
@@ -83,16 +72,8 @@ class WorkerReposCli:
         named = (
             RepoSpellings(typed) if resolved is None else RepoSpellings(resolved, typed)
         )
-        WorkerReposCli._paths("disallow", as_json=as_json, **named.fields())
+        self._reply.show_paths("disallow", as_json=as_json, **named.fields())
 
-    @staticmethod
-    def repos(*, as_json: JsonFlag = False) -> None:
+    def repos(self, *, as_json: JsonFlag = False) -> None:
         """List the repositories workers may start in, one per line."""
-        WorkerReposCli._paths("repos", as_json=as_json)
-
-    @staticmethod
-    def register(app: typer.Typer) -> None:
-        """Attach the three allowlist commands to the worker group."""
-        app.command("allow")(WorkerReposCli.allow)
-        app.command("disallow")(WorkerReposCli.disallow)
-        app.command("repos")(WorkerReposCli.repos)
+        self._reply.show_paths("repos", as_json=as_json)
