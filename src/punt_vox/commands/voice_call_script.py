@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
-from typing import Required, Self, TypedDict, cast, final
+from typing import TYPE_CHECKING, Required, Self, TypedDict, cast, final
 
 import typer
 
-from punt_vox.option_file import OptionFile
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from punt_vox.commands.option_files import OptionFiles
 
 __all__ = ["ScriptTurn", "VoiceCallScript"]
 
@@ -39,14 +41,14 @@ class VoiceCallScript:
         return self
 
     @classmethod
-    def read(cls, path: Path) -> Self:
-        """Parse *path*, resolving each turn's ``pcm_path`` against its directory.
+    def read(cls, path: Path, files: OptionFiles) -> Self:
+        """Parse *path* (opened by *files*), resolving each ``pcm_path`` beside it.
 
         Raises:
             typer.BadParameter: If the file is unreadable or not UTF-8, or a
                 line is not a turn.
         """
-        lines = OptionFile(path, "--script").text().splitlines()
+        lines = files(path, "--script").text().splitlines()
         base = path.resolve().parent
         turns = tuple(
             cls._turn(base, number, line)

@@ -9,10 +9,11 @@ from typing import TYPE_CHECKING, Self, cast, final
 import typer
 
 from punt_vox.commands.voice_call_brief_access import BriefAccess
-from punt_vox.option_file import OptionFile
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from punt_vox.commands.option_files import OptionFiles
 
 __all__ = ["VoiceCallBrief"]
 
@@ -36,8 +37,8 @@ class VoiceCallBrief:
         return self
 
     @classmethod
-    def read(cls, source: Path) -> Self:
-        """Parse the brief at *source*, or on standard input when it is ``-``.
+    def read(cls, source: Path, files: OptionFiles) -> Self:
+        """Parse the brief at *source* (opened by *files*), or stdin for ``-``.
 
         Raises:
             typer.BadParameter: If the text is unreadable, empty, not JSON, or
@@ -47,7 +48,7 @@ class VoiceCallBrief:
             text = sys.stdin.read()
         else:
             BriefAccess(source).require_private()
-            text = OptionFile(source, "--brief").text()
+            text = files(source, "--brief").text()
         if not text.strip():
             raise typer.BadParameter("the brief is empty", param_hint="--brief")
         try:
