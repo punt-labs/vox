@@ -32,12 +32,17 @@ __all__ = ["SafeText"]
 #
 # 1. A quoted path. An OSError repr quotes its filename, so everything up to the
 #    closing quote is path, spaces included ("'/Users/j/My Music/a.mp3'"), and a
-#    bytes filename (b'...') too. Any quote may open one, even a closing quote
-#    after a word: a quotation followed by slashed text then loses that text,
-#    which is the safe way to be wrong.
-# 2. A bare path through a Users or home directory, wherever it sits: under
-#    macOS's System Volumes Data, WSL's mnt c or a var home, and past doubled
-#    slashes or "./". The home directory name may hold up to three
+#    bytes filename (b'...') too. A span runs to the quote that opened it, so a
+#    double-quoted name may hold an apostrophe ("/home/Jane O'Connor/...") and a
+#    single-quoted one a double quote; only when no such quote closes it does
+#    either quote end it. Any quote may open one, even a closing quote after a
+#    word: a quotation followed by slashed text then loses that text, which is
+#    the safe way to be wrong.
+# 2. A bare path through a Users or home directory where home directories live:
+#    at the start of the path, or under macOS's System Volumes Data, WSL's mnt
+#    drive or var, past doubled slashes or "./". A users or home segment deeper
+#    in some other path (an API route) is not a home directory and gets rule 3.
+#    The home directory name may hold up to three
 #    words joined by spaces ("/Users/Jane Doe/..."); it is the segment that names
 #    the user. The words hold no ":", ";", "(", ")", "," or ".", and a slash must
 #    follow them, so the error text after a path that ends at a home directory
@@ -49,8 +54,10 @@ __all__ = ["SafeText"]
 #    the words after it ("...a.mp3: Invalid data", "for read/write") are kept. The
 #    two-segment floor leaves a prose word with one slash ("and/or") alone.
 _ABSOLUTE_PATH = re.compile(
-    r"(?<=['\"])/[^'\"\n]*/[^'\"\n]*(?=['\"])"
-    r"|(?:/[^\s'\"/]+)*?/+(?:[Uu]sers|home)/+(?:\./+)*"
+    r"(?<=\")/[^\"\n]*/[^\"\n]*(?=\")"
+    r"|(?<=')/[^'\n]*/[^'\n]*(?=')"
+    r"|(?<=['\"])/[^'\"\n]*/[^'\"\n]*(?=['\"])"
+    r"|(?:/System/Volumes/Data|/mnt/[A-Za-z]|/var)?/+(?:[Uu]sers|home)/+(?:\./+)*"
     r"[^\s'\"/:;(),.]+(?:[ \u00a0]+[^\s'\"/:;(),.]+){0,2}/[^\s'\"]+"
     r"|/[^\s'\"/]+(?:/[^\s'\"]+)+"
 )

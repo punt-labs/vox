@@ -142,6 +142,14 @@ class TestOutOfJailTokens:
             ),
             ("bad entry a'/x y/z' here", "bad entry a'<path>' here"),
             (
+                '[Errno 2] No such file: "/home/Jane O\'Connor/My Music/a.mp3"',
+                '[Errno 2] No such file: "<path>"',
+            ),
+            (
+                "stat failed: '/Users/Ann \"AJ\" Lee/Music/a.mp3'",
+                "stat failed: '<path>'",
+            ),
+            (
                 "[Errno 2] No such file: b'/Volumes/My Drive/x y/a.mp3'",
                 "[Errno 2] No such file: b'<path>'",
             ),
@@ -236,6 +244,14 @@ class TestProseAfterAPath:
             (
                 "path /home/jane read-only; Track 3/12 failed",
                 "path <path> read-only; Track 3/12 failed",
+            ),
+            (
+                "GET /api/users/list returned HTTP/1.1 403 Forbidden",
+                "GET <path> returned HTTP/1.1 403 Forbidden",
+            ),
+            (
+                "GET /api/home/feed returned HTTP/1.1 500 Internal Error",
+                "GET <path> returned HTTP/1.1 500 Internal Error",
             ),
             (
                 "GET /api/users/list failed for user bob in team/x",
