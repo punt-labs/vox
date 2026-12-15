@@ -119,6 +119,16 @@ def test_the_key_is_redacted_even_where_stderr_is_cut() -> None:
     assert kept not in str(failure.value)
 
 
+def test_a_malformed_stream_is_reported_as_a_bounded_excerpt() -> None:
+    stdout = "not json\n" + "z" * 5000 + "TAIL"
+    run = subprocess.CompletedProcess(["claude"], 1, stdout=stdout, stderr="")
+    with pytest.raises(pytest.fail.Exception) as failure:
+        ClaudeSession(run, "sk-test").verified_cost(_TOOL)
+    report = str(failure.value)
+    assert "TAIL" in report
+    assert len(report) < 2000
+
+
 def test_the_key_is_redacted_even_where_the_reply_is_cut() -> None:
     key = "sk-ant-0123456789abcdef"
     # The report keeps the reply's last 1000 characters; put the key across it.

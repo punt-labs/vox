@@ -44,7 +44,8 @@ class ClaudeSession:
     def verified_cost(self, tool: str) -> float:
         """Return the cost of a successful run that called ``tool`` once."""
         if self._events is None:
-            self._fail(self._run.stdout)
+            # A malformed stream is the whole transcript: report its tail.
+            self._fail(self._redact(self._run.stdout)[-1500:])
         result = self._of_type("result")
         if (
             self._run.returncode != 0
