@@ -2,9 +2,6 @@
   "punt_vox._audio": [
     "pathlib"
   ],
-  "punt_vox.commands.worker_repos": [
-    "punt_vox.repo_spellings"
-  ],
   "punt_vox.doctor_guide": [
     "punt_vox.dirs",
     "punt_vox.enablement_state",

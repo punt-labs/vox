@@ -46,15 +46,6 @@ def test_a_spelling_equal_to_the_resolved_path_is_not_offered_twice() -> None:
     assert named.resolved == "/repo"
 
 
-def test_wire_fields_carry_the_spelling_only_when_it_differs() -> None:
-    assert RepoSpellings("/repo", "repo").fields() == {
-        "project": "/repo",
-        "spelling": "repo",
-    }
-    assert RepoSpellings("/repo", "/repo").fields() == {"project": "/repo"}
-    assert RepoSpellings("/repo").fields() == {"project": "/repo"}
-
-
 def test_a_spelling_that_cannot_expand_matches_by_text_alone() -> None:
     """A ``~user`` spelling for an unknown account has no resolved form.
 

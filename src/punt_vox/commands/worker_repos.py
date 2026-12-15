@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Self, final
 
 import typer
 
-from punt_vox.repo_spellings import RepoSpellings
+from punt_vox.commands.repo_path import RepoPath
 
 if TYPE_CHECKING:
     from punt_vox.commands.worker_reply import WorkerReply
@@ -29,50 +28,32 @@ class WorkerReposCli:
         return self
 
     @staticmethod
-    def _present(operation: str, path: str) -> str:
-        """Refuse a blank PATH by name: resolved, it would name the cwd."""
-        if not path.strip():
-            typer.echo(f"vox: worker {operation}: PATH must not be blank", err=True)
-            raise typer.Exit(2)
-        return path
-
-    @staticmethod
-    def _resolved(path: str) -> str | None:  # None: the client cannot resolve it.
-        """Resolve PATH in the caller's directory, or ``None`` when that fails.
-
-        ``~user`` for an unknown account, or a path resolution the filesystem
-        refuses, has no resolved form on this host.
-        """
+    def _path(operation: str, typed: str) -> RepoPath:
+        """Return PATH as typed, or exit 2 naming why it is not one."""
         try:
-            return str(Path(path).expanduser().resolve())
-        except (RuntimeError, OSError):
-            return None
+            return RepoPath(typed)
+        except ValueError as exc:
+            typer.echo(f"vox: worker {operation}: {exc}", err=True)
+            raise typer.Exit(2) from None
 
     def allow(self, path: str, *, as_json: JsonFlag = False) -> None:
         """Allow workers in a repository; PATH must be a git top level."""
-        typed = WorkerReposCli._present("allow", path)
-        resolved = WorkerReposCli._resolved(typed)
-        if resolved is None:
-            typer.echo(f"vox: worker allow: cannot resolve PATH: {typed}", err=True)
-            raise typer.Exit(1)
-        self._reply.show_paths("allow", as_json=as_json, project=resolved)
+        try:
+            fields = self._path("allow", path).allow_fields()
+        except ValueError as exc:
+            typer.echo(f"vox: worker allow: {exc}", err=True)
+            raise typer.Exit(1) from None
+        self._reply.show_paths("allow", as_json=as_json, **fields)
 
     def disallow(self, path: str, *, as_json: JsonFlag = False) -> None:
         """Remove a repository from the worker allowlist.
 
         PATH is resolved the way allow resolved it, so the spelling that
-        allowed a repository disallows it. The spelling as typed rides along
-        when it differs, so a stored entry that does not resolve (one written
-        by hand) can still be removed by typing it exactly.
+        allowed a repository disallows it; the spelling as typed rides along
+        when it differs.
         """
-        typed = WorkerReposCli._present("disallow", path)
-        resolved = WorkerReposCli._resolved(typed)
-        # No resolved form: the typed text is the only spelling the daemon
-        # can match, so it goes as the project itself.
-        named = (
-            RepoSpellings(typed) if resolved is None else RepoSpellings(resolved, typed)
-        )
-        self._reply.show_paths("disallow", as_json=as_json, **named.fields())
+        fields = self._path("disallow", path).disallow_fields()
+        self._reply.show_paths("disallow", as_json=as_json, **fields)
 
     def repos(self, *, as_json: JsonFlag = False) -> None:
         """List the repositories workers may start in, one per line."""
