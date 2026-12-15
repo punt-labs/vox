@@ -78,23 +78,25 @@ _TEARDOWN_HELP = "Delete the managed ElevenLabs agent and tools when no call is 
 class VoiceCallCli:
     """Bound Typer entry points that hand each verb to :class:`VoiceCall`."""
 
-    __slots__ = ("_flags",)
+    __slots__ = ("_call", "_flags")
+    _call: VoiceCall
     _flags: VoiceCallFlags
 
-    def __new__(cls, files: OptionFiles) -> Self:
-        """Create the voice call verbs, reading option files through *files*."""
+    def __new__(cls, files: OptionFiles, call: VoiceCall) -> Self:
+        """Create the verbs over *call*, reading option files through *files*."""
         self = super().__new__(cls)
+        self._call = call
         self._flags = VoiceCallFlags(files)
         return self
 
     @classmethod
-    def build_app(cls, files: OptionFiles) -> typer.Typer:
+    def build_app(cls, files: OptionFiles, call: VoiceCall) -> typer.Typer:
         """Build a Typer group for the call lifecycle commands."""
         app = typer.Typer(help=_HELP)
-        cli = cls(files)
+        cli = cls(files, call)
         app.callback(invoke_without_command=True)(cli.call)
-        app.command("teardown", help=_TEARDOWN_HELP)(VoiceCall().teardown)
-        app.command("stop")(VoiceCall().stop)
+        app.command("teardown", help=_TEARDOWN_HELP)(call.teardown)
+        app.command("stop")(call.stop)
         return app
 
     def call(
@@ -110,7 +112,7 @@ class VoiceCallCli:
     ) -> None:
         """Start voxd's call (mic, or --script audio) and follow it to its end."""
         if ctx.invoked_subcommand is None:
-            VoiceCall().start(
+            self._call.start(
                 self._flags.options(
                     script, headset=headset, aec=aec, brief=brief, no_brief=no_brief
                 ).limited(max_duration)

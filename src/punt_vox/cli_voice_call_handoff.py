@@ -35,13 +35,17 @@ _Quiet = Annotated[
 class HandoffCli:
     """Read one call's handoff from voxd, waiting while the call still runs."""
 
-    __slots__ = ("_flags", "_formatter")
+    __slots__ = ("_control", "_flags", "_formatter")
+    _control: CallControl
     _flags: OutputFlags
     _formatter: OutputFormatter
 
-    def __new__(cls, output: tuple[OutputFormatter, OutputFlags] | None) -> Self:
-        """Use the root's output pair, or create a pair for a standalone group."""
+    def __new__(
+        cls, output: tuple[OutputFormatter, OutputFlags] | None, control: CallControl
+    ) -> Self:
+        """Read handoffs through *control*; use the root's output pair, or a new one."""
         self = super().__new__(cls)
+        self._control = control
         if output is None:
             formatter = OutputFormatter()
             output = (formatter, OutputFlags(formatter))
@@ -71,7 +75,7 @@ class HandoffCli:
 
     def _read(self, call_id: str) -> tuple[object, HandoffView]:
         try:
-            payload = asyncio.run(self._sealed(CallControl(), call_id))
+            payload = asyncio.run(self._sealed(self._control, call_id))
             return payload, HandoffView(payload)
         except (VoxdConnectionError, VoxdProtocolError) as exc:
             self._formatter.error(str(exc), f"Call unavailable: {exc}")

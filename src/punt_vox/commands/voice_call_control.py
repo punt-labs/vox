@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from typing import ClassVar, Literal, Self, final
+from typing import TYPE_CHECKING, ClassVar, Literal, Self, final
 
 from punt_vox.client_errors import VoxdProtocolError, VoxdRejectionError
 from punt_vox.commands.voice_call_status import CallStatusView
 from punt_vox.commands.voice_call_teardown import TeardownBudget
-from punt_vox.daemon_control import DaemonControl
+
+if TYPE_CHECKING:
+    from punt_vox.commands.daemon_rpc import DaemonRpc
 
 __all__ = ["CallControl"]
 
@@ -26,13 +28,13 @@ class CallControl:
     """
 
     __slots__ = ("_rpc",)
-    _rpc: DaemonControl
+    _rpc: DaemonRpc
     _TIMEOUTS: ClassVar = {"start_scoped": 60.0, "status": 30.0, "stop_scoped": 30.0}
 
-    def __new__(cls) -> Self:
-        """Bind the call RPC family."""
+    def __new__(cls, rpc: DaemonRpc) -> Self:
+        """Send call operations through *rpc*, bound to the ``call`` family."""
         self = super().__new__(cls)
-        self._rpc = DaemonControl("call")
+        self._rpc = rpc
         return self
 
     async def request(

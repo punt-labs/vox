@@ -27,13 +27,17 @@ _Quiet = Annotated[
 class CallStatusCli:
     """Read one daemon status snapshot and format it for the CLI."""
 
-    __slots__ = ("_flags", "_formatter")
+    __slots__ = ("_call", "_flags", "_formatter")
+    _call: VoiceCall
     _flags: OutputFlags
     _formatter: OutputFormatter
 
-    def __new__(cls, output: tuple[OutputFormatter, OutputFlags] | None) -> Self:
-        """Use the root's output pair, or create a pair for a standalone group."""
+    def __new__(
+        cls, output: tuple[OutputFormatter, OutputFlags] | None, call: VoiceCall
+    ) -> Self:
+        """Read *call*'s status; use the root's output pair, or a new pair."""
         self = super().__new__(cls)
+        self._call = call
         if output is None:
             formatter = OutputFormatter()
             output = (formatter, OutputFlags(formatter))
@@ -50,7 +54,7 @@ class CallStatusCli:
         """Show voxd's call: state, tool calls, transcript so far."""
         self._flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
         try:
-            payload = VoiceCall().status_snapshot()
+            payload = self._call.status_snapshot()
             view = CallStatusView(payload)
         except (VoxdConnectionError, VoxdProtocolError) as exc:
             self._formatter.error(str(exc), f"Call unavailable: {exc}")

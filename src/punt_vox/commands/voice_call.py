@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING, Self, final
 import typer
 
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
-from punt_vox.commands.voice_call_control import CallControl
 from punt_vox.commands.voice_call_follow import CallFollower
 from punt_vox.commands.voice_call_session import CallSession
 from punt_vox.commands.voice_call_startup import CallStartup
@@ -21,6 +20,7 @@ from punt_vox.commands.voice_call_startup import CallStartup
 if TYPE_CHECKING:
     from collections.abc import Coroutine
 
+    from punt_vox.commands.voice_call_control import CallControl
     from punt_vox.commands.voice_call_options import VoiceCallOptions
 
 __all__ = ["VoiceCall"]
@@ -36,10 +36,10 @@ class VoiceCall:
     _control: CallControl
     _poll_s: float
 
-    def __new__(cls, poll_s: float = _POLL_INTERVAL_S) -> Self:
-        """Bind the ``call_*`` RPC family; *poll_s* paces the live status line."""
+    def __new__(cls, control: CallControl, poll_s: float = _POLL_INTERVAL_S) -> Self:
+        """Drive the call through *control*; *poll_s* paces the live status line."""
         self = super().__new__(cls)
-        self._control = CallControl()
+        self._control = control
         self._poll_s = poll_s
         return self
 
