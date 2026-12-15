@@ -43,3 +43,5 @@
 {"ts":"2026-12-15T18:49:36Z","commit":"8a6e468a","source":null,"modules_scanned":792,"violations":67,"verdict":"pass","added":[],"removed":["punt_vox.voxd.chunked_fetch -> punt_vox.voxd.wire_reply"]}
 {"ts":"2026-12-15T18:53:24Z","commit":"a03e29c4","source":null,"modules_scanned":793,"violations":64,"verdict":"pass","added":[],"removed":["punt_vox.voxd.playback_result -> pathlib","punt_vox.voxd.playback_result -> punt_vox.voxd.data_root_boundary","punt_vox.voxd.playback_result -> punt_vox.voxd.wire_text"]}
 {"ts":"2026-12-15T18:57:04Z","commit":"8fb13eef","source":null,"modules_scanned":793,"violations":62,"verdict":"pass","added":[],"removed":["punt_vox.voxd.synthesis_result -> shutil","punt_vox.voxd.synthesis_result -> tempfile"]}
+{"ts":"2026-12-15T20:03:50Z","commit":"8345975b","source":null,"modules_scanned":793,"violations":61,"verdict":"pass","added":[],"removed":["punt_vox.voxd.temp_synthesis -> punt_vox.voxd.output_discard"]}
+{"ts":"2026-12-15T20:15:28Z","commit":"8345975b","source":null,"modules_scanned":794,"violations":61,"verdict":"pass","added":[],"removed":[]}

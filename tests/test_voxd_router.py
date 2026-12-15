@@ -15,6 +15,7 @@ from punt_vox.voxd.chimes import ChimeResolver
 from punt_vox.voxd.daemon_settings import DaemonSettings
 from punt_vox.voxd.dedup import ChimeDedup, OnceDedup
 from punt_vox.voxd.health import DaemonHealth
+from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
 from punt_vox.voxd.record_handler import RecordHandler
@@ -58,7 +59,7 @@ def _make_router(
 
     pb = PlaybackQueue()
     hl = DaemonHealth(pb, lambda: 0, 0)
-    syn = SynthesisPipeline(playback_mutex=pb.mutex)
+    syn = SynthesisPipeline(discards=OutputDiscard, playback_mutex=pb.mutex)
     programs = ProgramSubsystem(
         default_output_dir() / "programs",
         _UnusedProducer(),

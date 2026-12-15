@@ -18,6 +18,7 @@ from starlette.websockets import WebSocketDisconnect
 from punt_vox import cache
 from punt_vox.types_caller_errors import CaBundleError
 from punt_vox.types_provider_errors import ProviderAuthError, UnknownProviderError
+from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.record_handler import RecordHandler
 from punt_vox.voxd.record_store import RecordStore, RecordWrite
 from punt_vox.voxd.synthesis import SynthesisPipeline
@@ -155,7 +156,10 @@ async def test_cache_hit_record_survives_eviction_during_cancellation(
     monkeypatch.setattr(SynthesisOutcome, "discard", mark_discarded)
     ws, sent = _capturing_ws()
     handler = RecordHandler(
-        synthesis=SynthesisPipeline(playback_mutex=asyncio.Lock()), store=store
+        synthesis=SynthesisPipeline(
+            discards=OutputDiscard, playback_mutex=asyncio.Lock()
+        ),
+        store=store,
     )
     request = asyncio.create_task(
         handler(
@@ -314,7 +318,7 @@ class TestRecordHandler:
         """After a client vanishes mid-record, a NEW connection still works."""
         from starlette.testclient import TestClient
 
-        from punt_vox.voxd import build_app
+        from punt_vox.voxd.app_factory import DaemonApp
         from punt_vox.voxd.synthesis import SynthesisPipeline
 
         async def fake_synth(
@@ -326,7 +330,7 @@ class TestRecordHandler:
 
         monkeypatch.setattr(SynthesisPipeline, "synthesize_to_file", fake_synth)
 
-        app = build_app()
+        app = DaemonApp.build()
         with TestClient(app) as client:
             with client.websocket_connect("/ws") as ws1:
                 ws1.send_json({"type": "record", "id": "r1", "text": "hi"})
@@ -480,7 +484,10 @@ class TestRecordHandler:
         store = _store(tmp_path)
         ws, sent = _capturing_ws()
         handler = RecordHandler(
-            synthesis=SynthesisPipeline(playback_mutex=asyncio.Lock()), store=store
+            synthesis=SynthesisPipeline(
+                discards=OutputDiscard, playback_mutex=asyncio.Lock()
+            ),
+            store=store,
         )
         cache_lookup = MagicMock(side_effect=AssertionError("unexpected cache lookup"))
         provider_factory = MagicMock(

@@ -186,11 +186,11 @@ class TestHealthPayloadMinimal:
 
         from starlette.testclient import TestClient
 
-        from punt_vox.voxd import build_app
+        from punt_vox.voxd.app_factory import DaemonApp
 
         health = _make_health()
         health.set_daemon_version("1.2.3-fingerprint-sentinel")
-        app = build_app(health=health)
+        app = DaemonApp.build(health=health)
 
         with TestClient(app) as client:
             response = client.get("/health")
@@ -203,7 +203,7 @@ class TestHealthPayloadMinimal:
 
         from starlette.testclient import TestClient
 
-        from punt_vox.voxd import build_app
+        from punt_vox.voxd.app_factory import DaemonApp
 
         playback = PlaybackQueue()
         playback.set_last_result(
@@ -216,7 +216,7 @@ class TestHealthPayloadMinimal:
             )
         )
         health = DaemonHealth(playback, lambda: 0, 0)
-        app = build_app(playback=playback, health=health)
+        app = DaemonApp.build(playback=playback, health=health)
 
         with TestClient(app) as client:
             response = client.get("/health")

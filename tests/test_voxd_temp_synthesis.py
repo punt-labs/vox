@@ -15,6 +15,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.temp_synthesis import TempFileSynthesis
 
 if TYPE_CHECKING:
@@ -43,7 +44,7 @@ def _synthesis_running(
     """Return a synthesis whose client runs *synthesize* in the worker thread."""
     with patch("punt_vox.voxd.temp_synthesis.TTSClient") as client_cls:
         client_cls.return_value.synthesize.side_effect = synthesize
-        return TempFileSynthesis(MagicMock(), MagicMock(voice=voice), 5)
+        return TempFileSynthesis(MagicMock(), MagicMock(voice=voice), 5, OutputDiscard)
 
 
 class _UnprintableError(Exception):

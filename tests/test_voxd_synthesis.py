@@ -27,6 +27,7 @@ from punt_vox.types_synthesis import SynthesisSpec
 from punt_vox.voxd.api_key_env import ApiKeyEnv
 from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.direct_play import DirectPlayInvocation
+from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.speech_preparation import SpeechPreparation
 from punt_vox.voxd.synthesis import SynthesisPipeline
@@ -171,7 +172,9 @@ def test_cache_isolates_synthesis_settings(
     tmp_path: Path, changed: SynthesisSpec
 ) -> None:
     async def drive() -> None:
-        pipeline = SynthesisPipeline(playback_mutex=asyncio.Lock())
+        pipeline = SynthesisPipeline(
+            discards=OutputDiscard, playback_mutex=asyncio.Lock()
+        )
         source = tmp_path / "synthesized.mp3"
         source.write_bytes(b"rate=90")
         with (
@@ -224,7 +227,9 @@ def _default_spec(**overrides: object) -> SynthesisSpec:
 
 def _make_pipeline() -> SynthesisPipeline:
     """Build a SynthesisPipeline with a fresh PlaybackQueue mutex."""
-    return SynthesisPipeline(playback_mutex=PlaybackQueue().mutex)
+    return SynthesisPipeline(
+        discards=OutputDiscard, playback_mutex=PlaybackQueue().mutex
+    )
 
 
 def _record_result(results: list[dict[str, object]]) -> Callable[..., None]:
@@ -654,7 +659,7 @@ class TestApiKeyPassthroughIntegration:
         """Send a record message over a real WebSocket and return the response."""
         from starlette.testclient import TestClient
 
-        from punt_vox.voxd import build_app
+        from punt_vox.voxd.app_factory import DaemonApp
 
         stub_provider_cls = self._build_stub_provider(observed)
 
@@ -681,7 +686,7 @@ class TestApiKeyPassthroughIntegration:
         monkeypatch.setattr("punt_vox.voxd.synthesis_cache.cache_get", _cache_miss)
         monkeypatch.setattr("punt_vox.voxd.synthesis_cache.cache_put", _cache_noop)
 
-        app = build_app()
+        app = DaemonApp.build()
 
         with tempfile.TemporaryDirectory() as out_dir:
             msg: dict[str, object] = {
@@ -821,7 +826,7 @@ class TestCacheApiKeyBypass:
         """Send a ``record`` message over a real WebSocket."""
         from starlette.testclient import TestClient
 
-        from punt_vox.voxd import build_app
+        from punt_vox.voxd.app_factory import DaemonApp
 
         provider_cls = self._build_counting_provider(calls)
 
@@ -836,7 +841,7 @@ class TestCacheApiKeyBypass:
 
         monkeypatch.setattr("punt_vox.voxd.synthesis.get_provider", fake_get_provider)
 
-        app = build_app()
+        app = DaemonApp.build()
 
         with tempfile.TemporaryDirectory() as out_dir:
             msg: dict[str, object] = {

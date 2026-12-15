@@ -8,7 +8,7 @@ import importlib
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.daemon import build_app, entrypoint
+    from punt_vox.voxd.daemon import entrypoint
     from punt_vox.voxd.health import DaemonHealth
     from punt_vox.voxd.playback import _PLAYBACK_TIMEOUT_DEFAULT_S, PlaybackQueue
 
@@ -16,7 +16,6 @@ __all__ = [
     "_PLAYBACK_TIMEOUT_DEFAULT_S",
     "DaemonHealth",
     "PlaybackQueue",
-    "build_app",
     "entrypoint",
 ]
 
@@ -25,7 +24,6 @@ __all__ = [
 # drags in the whole daemon -- Starlette, pydub, and the provider SDKs -- so a
 # thin client can name those types without paying the daemon's import cost.
 _LAZY = {
-    "build_app": "punt_vox.voxd.daemon",
     "entrypoint": "punt_vox.voxd.daemon",
     "DaemonHealth": "punt_vox.voxd.health",
     "PlaybackQueue": "punt_vox.voxd.playback",

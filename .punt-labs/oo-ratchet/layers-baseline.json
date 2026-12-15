@@ -117,9 +117,6 @@
   "punt_vox.voxd.synthesis_result": [
     "pathlib"
   ],
-  "punt_vox.voxd.temp_synthesis": [
-    "punt_vox.voxd.output_discard"
-  ],
   "punt_vox.voxd.voice_call.handlers": [
     "punt_vox.voxd.voice_call.launcher"
   ]

@@ -14,7 +14,10 @@ from typing import TYPE_CHECKING, Self
 if TYPE_CHECKING:
     from starlette.requests import Request
 
+    from punt_vox.voxd.health import DaemonHealth
     from punt_vox.voxd.music_player.hub_ports import LuxClientFactory
+    from punt_vox.voxd.playback import PlaybackQueue
+    from punt_vox.voxd.router import WebSocketRouter
 
 import typer
 from starlette.applications import Starlette
@@ -23,13 +26,10 @@ from starlette.routing import Route, WebSocketRoute
 
 from punt_vox.voxd.background_tasks import BackgroundTasks
 from punt_vox.voxd.config import DaemonConfig, _install_token_redact_filter, _run_dir
-from punt_vox.voxd.handler_registry import HandlerRegistry
-from punt_vox.voxd.health import DaemonHealth
 from punt_vox.voxd.music_player import MusicPlayerSubsystem
-from punt_vox.voxd.playback import PlaybackQueue
+from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.port_file import PortFile
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
-from punt_vox.voxd.router import WebSocketRouter
 from punt_vox.voxd.server import DaemonServer
 from punt_vox.voxd.synthesis import SynthesisPipeline
 
@@ -42,7 +42,6 @@ __all__ = [
     "DEFAULT_HOST",
     "DEFAULT_PORT",
     "VoxDaemon",
-    "build_app",
     "cli",
     "entrypoint",
 ]
@@ -59,7 +58,6 @@ class VoxDaemon:
         "_port_file",
         "_programs",
         "_router",
-        "_synthesis",
         "_worker_lifetime",
     )
 
@@ -68,7 +66,6 @@ class VoxDaemon:
     _playback: PlaybackQueue
     _programs: ProgramSubsystem
     _router: WebSocketRouter
-    _synthesis: SynthesisPipeline
     _lux_clients: LuxClientFactory | None
     _port_file: PortFile
     _worker_lifetime: ExitStack
@@ -77,7 +74,6 @@ class VoxDaemon:
         cls,
         config: DaemonConfig,
         playback: PlaybackQueue,
-        synthesis: SynthesisPipeline,
         programs: ProgramSubsystem,
         health: DaemonHealth,
         router: WebSocketRouter,
@@ -95,7 +91,6 @@ class VoxDaemon:
         self = super().__new__(cls)
         self._config = config
         self._playback = playback
-        self._synthesis = synthesis
         self._programs = programs
         self._health = health
         self._router = router
@@ -108,7 +103,7 @@ class VoxDaemon:
 
     def build_app(self) -> Starlette:
         """Build the Starlette ASGI application with lifespan management."""
-        return VoxDaemon._starlette(
+        return VoxDaemon.starlette(
             health=self._health,
             router=self._router,
             lifespan=self._lifespan,
@@ -185,6 +180,16 @@ class VoxDaemon:
         return default_output_dir()
 
     @staticmethod
+    def build_synthesis(playback: PlaybackQueue) -> SynthesisPipeline:
+        """Build the synthesis pipeline that shares *playback*'s mutex.
+
+        The pipeline is handed the adapter that removes a cancelled request's
+        output once its worker thread finishes; the pipeline itself never
+        names it.
+        """
+        return SynthesisPipeline(discards=OutputDiscard, playback_mutex=playback.mutex)
+
+    @staticmethod
     def build_programs() -> ProgramSubsystem:
         """Build the Programs subsystem with the production producer and settings.
 
@@ -208,7 +213,7 @@ class VoxDaemon:
         return _handler
 
     @staticmethod
-    def _starlette(
+    def starlette(
         *,
         health: DaemonHealth,
         router: WebSocketRouter,
@@ -228,48 +233,8 @@ class VoxDaemon:
         """Console script entry point -- invokes the typer CLI."""
         cli()
 
-    @staticmethod
-    def create_app(
-        *,
-        playback: PlaybackQueue | None = None,
-        programs: ProgramSubsystem | None = None,
-        health: DaemonHealth | None = None,
-        synthesis: SynthesisPipeline | None = None,
-        router: WebSocketRouter | None = None,
-        auth_token: str | None = None,
-    ) -> Starlette:
-        """Build the Starlette ASGI app for tests.
 
-        Accepts pre-constructed subsystems. Creates defaults for anything
-        not provided, wiring them together as the real daemon would.
-        """
-        pb = playback or PlaybackQueue()
-        syn = synthesis or SynthesisPipeline(playback_mutex=pb.mutex)
-        progs = programs or VoxDaemon.build_programs()
-        hlth = health or DaemonHealth(pb, lambda: 0, 0)
-        lifetime = ExitStack()
-
-        if router is None:
-            handlers = HandlerRegistry(
-                synthesis=syn,
-                playback=pb,
-                programs=progs,
-                health=hlth,
-            ).build(lifetime)
-            router = WebSocketRouter(handlers=handlers, auth_token=auth_token)
-
-        @asynccontextmanager
-        async def close_workers(_app: Starlette) -> AsyncGenerator[None]:
-            try:
-                yield
-            finally:
-                await asyncio.to_thread(lifetime.close)
-
-        return VoxDaemon._starlette(health=hlth, router=router, lifespan=close_workers)
-
-
-# Public module API: the voxd console-script entrypoint and app factory.
-build_app = VoxDaemon.create_app
+# Public module API: the voxd console-script entrypoint.
 entrypoint = VoxDaemon.entrypoint
 
 

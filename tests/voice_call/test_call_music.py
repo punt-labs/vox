@@ -18,6 +18,7 @@ from punt_vox.voxd.handler_registry import HandlerRegistry
 from punt_vox.voxd.health import DaemonHealth
 from punt_vox.voxd.music_player.player_view import PlayerView
 from punt_vox.voxd.music_player.transport_row import TransportRow
+from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.programs.mpv.mpv_program_player import MpvProgramPlayer
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
@@ -107,7 +108,9 @@ async def test_call_music_lifecycle(
 
         monkeypatch.setattr(AgentOperations, "connection", dial)
         routes = HandlerRegistry(
-            synthesis=SynthesisPipeline(playback_mutex=playback.mutex),
+            synthesis=SynthesisPipeline(
+                discards=OutputDiscard, playback_mutex=playback.mutex
+            ),
             playback=playback,
             programs=programs,
             health=DaemonHealth(playback, lambda: 0, 0),

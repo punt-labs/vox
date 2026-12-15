@@ -350,6 +350,7 @@ entry = [
     "punt_vox.hooks",
     "punt_vox.mcp_lifecycle",
     "punt_vox.voxd.boot",
+    "punt_vox.voxd.app_factory",
     "punt_vox.voxd.daemon",
     "punt_vox.voxd.handler_registry",
     "punt_vox.voxd.programs.wiring",
@@ -1004,11 +1005,11 @@ precision = 2
 # a change raises one, which a reviewer must read.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
-allow = 62
+allow = 61
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 66
+allow = 64
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"
@@ -1016,7 +1017,7 @@ allow = 4
 
 [tool.oo-ratchet.goal.coupling]
 mode = "enforce"
-allow = 123
+allow = 122
 
 [tool.oo-ratchet.goal.suppressions]
 mode = "enforce"

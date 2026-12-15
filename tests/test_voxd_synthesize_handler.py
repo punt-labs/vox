@@ -25,6 +25,7 @@ from punt_vox.types_provider_errors import (
 )
 from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.dedup import OnceDedup
+from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.playback import PlaybackItem, PlaybackQueue
 from punt_vox.voxd.synthesis import SynthesisPipeline
 from punt_vox.voxd.synthesis_result import SynthesisOutcome
@@ -39,7 +40,9 @@ def _make_synthesize_handler(
 ) -> SynthesizeHandler:
     """Build a SynthesizeHandler for testing."""
     pb = playback or PlaybackQueue()
-    syn = synthesis or SynthesisPipeline(playback_mutex=pb.mutex)
+    syn = synthesis or SynthesisPipeline(
+        discards=OutputDiscard, playback_mutex=pb.mutex
+    )
     od = once_dedup or OnceDedup()
     return SynthesizeHandler(
         synthesis=syn, playback=pb, once_dedup=od, call_line=CallLine()

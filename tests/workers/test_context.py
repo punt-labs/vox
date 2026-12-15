@@ -10,7 +10,7 @@ from unittest.mock import patch
 from starlette.testclient import TestClient
 from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 
-from punt_vox.voxd.daemon import build_app
+from punt_vox.voxd.app_factory import DaemonApp
 from punt_vox.voxd.hook_context_store import HookContextStore
 from punt_vox.voxd.workers.actor import WorkerActor
 from punt_vox.voxd.workers.cleanup_handlers import CleanupHandlers
@@ -65,7 +65,7 @@ def test_daemon_shutdown_is_bounded_and_leaves_unfinished_cleanup_pending(
         patch.object(WorkerSubsystem, "recover", return_value=WorkerActor(registry)),
     ):
         try:
-            with TestClient(build_app()):
+            with TestClient(DaemonApp.build()):
                 registry.list()
                 assert all(event.wait(1) for event in started.values())
                 before_shutdown = time.monotonic()
@@ -88,7 +88,7 @@ def test_worker_recovery_failure_keeps_health_playback_and_ordinary_hooks(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     with patch.object(WorkerRecords, "load", side_effect=OSError("disk unavailable")):
-        app = build_app()
+        app = DaemonApp.build()
     _rpc_health(app)
     with TestClient(app).websocket_connect("/ws") as websocket:
         for request, expected in (
@@ -138,7 +138,7 @@ async def test_daemon_starts_within_budget_despite_multiple_stalled_probes(
     ):
         try:
             async with asyncio.timeout(2.5):
-                app = await asyncio.to_thread(build_app)
+                app = await asyncio.to_thread(DaemonApp.build)
                 assert status.call_count == 2
                 await asyncio.to_thread(_rpc_health, app)
         finally:

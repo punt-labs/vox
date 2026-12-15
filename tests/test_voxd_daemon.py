@@ -30,7 +30,6 @@ from punt_vox.voxd.port_file import PortFile
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
 from punt_vox.voxd.router import WebSocketRouter
-from punt_vox.voxd.synthesis import SynthesisPipeline
 from punt_vox.voxd.system_handlers import HealthHandler
 
 if TYPE_CHECKING:
@@ -117,7 +116,6 @@ def _daemon(tmp_path: Path, lux: _CountingLux | None = None) -> VoxDaemon:
     run_dir.mkdir()
     config = DaemonConfig(run_dir=run_dir, config_dir=tmp_path, log_dir=tmp_path)
     playback = PlaybackQueue()
-    synthesis = SynthesisPipeline(playback_mutex=playback.mutex)
     programs = ProgramSubsystem(
         tmp_path / "programs",
         _BlockingProducer(),
@@ -131,7 +129,6 @@ def _daemon(tmp_path: Path, lux: _CountingLux | None = None) -> VoxDaemon:
     return VoxDaemon(
         config=config,
         playback=playback,
-        synthesis=synthesis,
         programs=programs,
         health=health,
         router=router,

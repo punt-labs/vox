@@ -8,10 +8,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core import TTSClient
-from punt_vox.voxd.output_discard import OutputDiscard
 
 if TYPE_CHECKING:
-    from punt_vox.types import AudioRequest, TTSProvider
+    from collections.abc import Callable
+
+    from punt_vox.types import AudioRequest, AudioResult, TTSProvider
 
 __all__ = ["TempFileSynthesis"]
 
@@ -28,8 +29,12 @@ class TempFileSynthesis:
     after the cancel lands.
     """
 
-    __slots__ = ("_chars_in", "_client", "_request")
+    __slots__ = ("_chars_in", "_client", "_discards", "_request")
     _client: TTSClient
+    # Builds the done-callback that removes an abandoned output once its worker
+    # thread finishes. The composition root supplies it, so this application
+    # module never names the adapter that touches the file system after a cancel.
+    _discards: Callable[[Path], Callable[[asyncio.Future[AudioResult]], object]]
     _request: AudioRequest
     # The caller's text length, before normalization: what an operator sent.
     _chars_in: int
@@ -39,10 +44,12 @@ class TempFileSynthesis:
         provider: TTSProvider,
         request: AudioRequest,
         chars_in: int,
+        discards: Callable[[Path], Callable[[asyncio.Future[AudioResult]], object]],
     ) -> Self:
         """Create a temp file synthesis."""
         self = super().__new__(cls)
         self._client = TTSClient(provider)
+        self._discards = discards
         self._request = request
         self._chars_in = chars_in
         return self
@@ -60,7 +67,7 @@ class TempFileSynthesis:
             await asyncio.shield(work)
             self._require_nonempty(output_path)
         except asyncio.CancelledError:
-            work.add_done_callback(OutputDiscard(output_path))
+            work.add_done_callback(self._discards(output_path))
             raise
         except BaseException:
             output_path.unlink(missing_ok=True)

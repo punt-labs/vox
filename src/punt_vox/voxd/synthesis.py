@@ -21,6 +21,9 @@ from punt_vox.voxd.synthesis_result import SynthesisOutcome
 from punt_vox.voxd.temp_synthesis import TempFileSynthesis
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
+    from punt_vox.types import AudioResult
     from punt_vox.voxd.call_line import Admission
 
 __all__ = [
@@ -49,14 +52,25 @@ _LOCAL_PROVIDERS: frozenset[str] = frozenset({"espeak", "say"})
 class SynthesisPipeline:
     """Coordinate TTS synthesis, caching, and direct-play dispatch."""
 
-    __slots__ = ("_env_lock", "_playback_mutex")
+    __slots__ = ("_discards", "_env_lock", "_playback_mutex")
 
+    _discards: Callable[[Path], Callable[[asyncio.Future[AudioResult]], object]]
     _env_lock: asyncio.Lock
     _playback_mutex: asyncio.Lock
 
-    def __new__(cls, *, playback_mutex: asyncio.Lock) -> Self:
-        """Create a synthesis pipeline."""
+    def __new__(
+        cls,
+        *,
+        playback_mutex: asyncio.Lock,
+        discards: Callable[[Path], Callable[[asyncio.Future[AudioResult]], object]],
+    ) -> Self:
+        """Create a synthesis pipeline.
+
+        *discards* builds the callback that removes a cancelled request's output
+        once its worker thread finishes.
+        """
         self = super().__new__(cls)
+        self._discards = discards
         self._env_lock = asyncio.Lock()
         self._playback_mutex = playback_mutex
         return self
@@ -97,7 +111,9 @@ class SynthesisPipeline:
                     return cached
                 with ApiKeyEnv(name, spec.api_key).applied(), ExitStack() as unclaimed:
                     provider = get_provider(name, model=spec.model)
-                    temp = TempFileSynthesis(provider, request, len(text))
+                    temp = TempFileSynthesis(
+                        provider, request, len(text), self._discards
+                    )
                     outcome = SynthesisOutcome(path=await temp.run(), cached=False)
                     suffix = ", cached" if await lookup.store(outcome) else ""
                     unclaimed.callback(outcome.discard)

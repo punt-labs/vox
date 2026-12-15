@@ -1480,3 +1480,8 @@
 {"ts":"2026-12-15T19:53:00Z","commit":"29c72439","source":null,"files_scored":793,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-15T19:53:29Z","commit":"29c72439","source":null,"files_scored":793,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-15T19:58:09Z","commit":"7b04b369","source":null,"files_scored":793,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-15T20:04:10Z","commit":"8345975b","source":null,"files_scored":793,"files_improved":0,"files_regressed":3,"verdict":"fail","reason":null,"deltas":{}}
+{"ts":"2026-12-15T20:10:40Z","commit":"8345975b","source":null,"files_scored":793,"files_improved":4,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/voxd/__init__.py":{"public_names":[5.0,4.0]},"src/punt_vox/voxd/boot.py":{"efferent_coupling":[10.0,9.0]},"src/punt_vox/voxd/daemon.py":{"efferent_coupling":[11.0,8.0],"public_names":[6.0,5.0]},"src/punt_vox/voxd/temp_synthesis.py":{"efferent_coupling":[2.0,1.0]}}}
+{"ts":"2026-12-15T20:14:20Z","commit":"8345975b","source":null,"files_scored":794,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{},"backfilled":["src/punt_vox/voxd/app_factory.py"]}
+{"ts":"2026-12-15T20:15:13Z","commit":"8345975b","source":null,"files_scored":794,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-15T20:19:46Z","commit":"8345975b","source":null,"files_scored":794,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
