@@ -857,6 +857,7 @@ domain = [
     "punt_vox.voxd.programs.rotate_policy",
     "punt_vox.voxd.programs.select_signal",
     "punt_vox.voxd.programs.source_projection",
+    "punt_vox.voxd.programs.source_slot",
     "punt_vox.voxd.programs.selection",
     "punt_vox.voxd.programs.sleeper",
     "punt_vox.voxd.programs.state",
@@ -998,23 +999,23 @@ precision = 2
 # a change raises one, which a reviewer must read.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
-allow = 116
+allow = 108
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 75
+allow = 67
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"
-allow = 5
+allow = 4
 
 [tool.oo-ratchet.goal.coupling]
 mode = "enforce"
-allow = 127
+allow = 124
 
 [tool.oo-ratchet.goal.suppressions]
 mode = "enforce"
-allow = 169
+allow = 168
 
 [tool.oo-ratchet.goal.design-advisory]
 allow = 162

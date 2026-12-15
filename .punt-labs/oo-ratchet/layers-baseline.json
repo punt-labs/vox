@@ -177,9 +177,6 @@
     "punt_vox.voxd.programs.album_export_reader",
     "punt_vox.voxd.programs.manifest"
   ],
-  "punt_vox.voxd.programs.lifecycle_signal": [
-    "punt_vox.voxd.programs.control_channel"
-  ],
   "punt_vox.voxd.programs.loop": [
     "punt_vox.voxd.wire_text"
   ],
