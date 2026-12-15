@@ -20,6 +20,7 @@ from punt_vox.types import (
     SynthesisResult,
     TTSProvider,
 )
+from punt_vox.types_expressive_tags import ExpressiveTags
 
 if TYPE_CHECKING:
     from punt_vox.providers.elevenlabs_client import ElevenLabs
@@ -31,12 +32,10 @@ __all__ = ["ElevenLabsProvider"]
 # Default model. State (or an explicit ``model=`` kwarg) is the sole
 # authority; the earlier ``TTS_MODEL`` env-var probe was removed to
 # close the state-vs-env substitution one field over from the
-# provider case (design §3.9). eleven_v3 is the highest-quality
-# multilingual model and the only one that interprets bracket-style
-# expressive tags ([whisper], [serious]) natively; other models
-# strip the tags before synthesis. Users wanting a different model
-# set it in ``vox.md``.
-_DEFAULT_MODEL = "eleven_v3"
+# provider case (design §3.9). ExpressiveTags owns the default because
+# it is also the model that decides whether bracket tags are kept.
+# Users wanting a different model set it in ``vox.md``.
+_DEFAULT_MODEL = ExpressiveTags.ELEVENLABS_DEFAULT_MODEL
 
 # Character limits per model (from ElevenLabs docs).
 _MODEL_CHAR_LIMITS: dict[str, int] = {
@@ -95,34 +94,18 @@ class ElevenLabsProvider(TTSProvider):
     def _char_limit(self) -> int:
         return _MODEL_CHAR_LIMITS.get(self._model, _DEFAULT_CHAR_LIMIT)
 
-    # Models that interpret bracket-style expressive tags natively.
-    # eleven_v3 treats bracket tags like [alert] and [serious] as
-    # expressive cues — it does not speak them as literal words.
-    # Note: the ElevenLabs Model API's `can_use_style` refers to the
-    # style voice-settings slider (a float 0-1), not bracket tags.
-    # eleven_v3 reports can_use_style=False yet interprets bracket
-    # tags. No API property exists for bracket-tag support.
-    _EXPRESSIVE_MODELS: frozenset[str] = frozenset({"eleven_v3"})
-
     @property
     def supports_expressive_tags(self) -> bool:
         """Return whether the selected model supports expressive tags."""
-        return self._model in self._EXPRESSIVE_MODELS
+        return ExpressiveTags(self.name, self._model).supported()
 
     @classmethod
     def model_supports_expressive_tags(cls, model: str | None) -> bool:
-        """Return whether the given model interprets expressive tags natively.
+        """Return whether *model*, or the default when unset, reads expressive tags.
 
-        Resolves the model the same way the constructor does (explicit
-        param, else :data:`_DEFAULT_MODEL`) and checks membership in
-        the expressive set. Returns True for ``eleven_v3``, which
-        treats bracket tags like ``[alert]`` as expressive cues. Pure:
-        does not construct the provider or touch the ElevenLabs SDK.
-        The ``TTS_MODEL`` env-var branch was removed in the same
-        change as the constructor's, for the same reason (design §3.9).
+        Pure: does not construct the provider or touch the ElevenLabs SDK.
         """
-        effective = model or _DEFAULT_MODEL
-        return effective in cls._EXPRESSIVE_MODELS
+        return ExpressiveTags("elevenlabs", model).supported()
 
     def generate_audio(self, request: SynthesisRequest) -> SynthesisResult:
         """Synthesize the request into its resolved output path."""

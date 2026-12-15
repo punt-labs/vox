@@ -131,8 +131,7 @@
     "punt_vox.voxd.programs.mpv.mpv_supervisor"
   ],
   "punt_vox.voxd.speech_preparation": [
-    "punt_vox.providers.caller_errors",
-    "punt_vox.providers.elevenlabs"
+    "punt_vox.providers.caller_errors"
   ],
   "punt_vox.voxd.synthesis": [
     "punt_vox.providers",
