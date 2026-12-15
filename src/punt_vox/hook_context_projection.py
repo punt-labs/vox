@@ -103,9 +103,11 @@ class HookText:
                     ),
                     tail=True,
                 )
-        return (
-            cls.clip(JsonObject.literal(value), tail=True) if value is not None else ""
-        )
+        if value is None:
+            return ""
+        # The dict narrowing above leaves pyright an unknown-keyed dict; any
+        # JSON value renders here, so the argument is plain object.
+        return cls.clip(JsonObject.literal(cast("object", value)), tail=True)
 
 
 @dataclass(frozen=True, slots=True)
