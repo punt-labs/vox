@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import pytest
 
 from punt_vox.types_programs import Format, PartRef, ProgramName, Reason
@@ -45,6 +47,11 @@ class TestProgramName:
     def test_path_separator_rejected(self, bad: str) -> None:
         with pytest.raises(ValueError, match="path separators"):
             ProgramName(bad)
+
+    @pytest.mark.parametrize("sep", [s for s in (os.sep, os.altsep) if s])
+    def test_this_hosts_separators_are_rejected(self, sep: str) -> None:
+        with pytest.raises(ValueError, match="path separators"):
+            ProgramName(f"a{sep}b")
 
     @pytest.mark.parametrize("dotted", [".", ".."])
     def test_dot_component_rejected(self, dotted: str) -> None:

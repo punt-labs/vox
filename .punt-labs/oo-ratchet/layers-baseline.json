@@ -106,9 +106,6 @@
     "pathlib",
     "typer"
   ],
-  "punt_vox.types_programs.identifiers": [
-    "os"
-  ],
   "punt_vox.types_programs.wire": [
     "json"
   ],
