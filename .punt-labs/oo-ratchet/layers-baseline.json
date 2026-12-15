@@ -88,7 +88,6 @@
     "punt_vox.voxd.health"
   ],
   "punt_vox.voxd.chunked_fetch": [
-    "punt_vox.voxd.wire_fault",
     "punt_vox.voxd.wire_reply"
   ],
   "punt_vox.voxd.direct_play": [

@@ -32,3 +32,4 @@
 {"ts":"2026-12-15T16:52:46Z","commit":"9ed349be","source":null,"modules_scanned":786,"violations":85,"verdict":"pass","added":[],"removed":["punt_vox.types_audio -> pathlib"]}
 {"ts":"2026-12-15T17:11:19Z","commit":"62974a34","source":null,"modules_scanned":786,"violations":84,"verdict":"pass","added":[],"removed":["punt_vox.hook_payload -> pathlib"]}
 {"ts":"2026-12-15T17:12:24Z","commit":"718de9fa","source":null,"modules_scanned":787,"violations":81,"verdict":"pass","added":[],"removed":["punt_vox.commands.provider -> punt_vox.server_switches","punt_vox.panel.click_target -> punt_vox.server_switches","punt_vox.panel.panel_scene -> punt_vox.server_switches"]}
+{"ts":"2026-12-15T17:18:15Z","commit":"f71beb61","source":null,"modules_scanned":787,"violations":80,"verdict":"pass","added":[],"removed":["punt_vox.voxd.chunked_fetch -> punt_vox.voxd.wire_fault"]}

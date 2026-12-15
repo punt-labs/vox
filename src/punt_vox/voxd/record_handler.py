@@ -13,7 +13,6 @@ from punt_vox.voxd._parse import parse_present_str
 from punt_vox.voxd.speech_request import SpeechRequest
 from punt_vox.voxd.synthesis import SynthesisPipeline
 from punt_vox.voxd.types import MessageHandler
-from punt_vox.voxd.wire_fault import SafeFault
 from punt_vox.voxd.wire_reply import WireReply
 
 if TYPE_CHECKING:
@@ -133,7 +132,7 @@ class RecordHandler(MessageHandler):
             # Any place() failure (not just OSError) must reach the already-ack'd
             # client as an error frame -- otherwise it waits out the full timeout.
             logger.exception("Record write failed for id=%r", req.request_id)
-            await req.fault(SafeFault.from_exception(exc))
+            await req.fault(exc)
             return None
         outcome.discard()
         return write

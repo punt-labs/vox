@@ -6,7 +6,6 @@ import asyncio
 from operator import attrgetter
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.voxd.wire_fault import SafeFault
 from punt_vox.voxd.wire_reply import WireReply
 
 if TYPE_CHECKING:
@@ -39,7 +38,7 @@ class RecListHandler:
         try:
             entries = await self._snapshot()
         except OSError as exc:
-            await reply.fault(SafeFault.from_exception(exc))
+            await reply.fault(exc)
             return
         await self._stream(reply, entries)
 

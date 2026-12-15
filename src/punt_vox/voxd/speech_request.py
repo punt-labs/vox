@@ -132,7 +132,7 @@ class SpeechRequest:
         if isinstance(result, SYNTHESIS_REJECTIONS):
             await self._wire.error(result)
         elif isinstance(result, Exception):
-            await self.fault(SafeFault.from_exception(result))
+            await self.fault(result)
         else:
             await self.fault(SafeFault.opaque(f"play_directly failed with rc={result}"))
 
@@ -168,7 +168,7 @@ class SpeechRequest:
             }
         )
 
-    async def fault(self, fault: SafeFault) -> None:
+    async def fault(self, fault: SafeFault | BaseException) -> None:
         """Audit a server-side OPERATIONAL failure and send a prefix-free frame.
 
         A failed synthesis or a nonzero direct-play exit is a daemon-side fault,

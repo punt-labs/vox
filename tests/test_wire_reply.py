@@ -248,6 +248,19 @@ class TestFaultLogging:
         assert delivered is False
         assert _errors(caplog)
 
+    def test_an_exception_crosses_as_its_safe_fault(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A caught exception is made a SafeFault: raw detail logged, not sent."""
+        ws, sent = _capturing_ws()
+        exc = OSError(13, "Permission denied", "/Users/someone/secret.mp3")
+        with caplog.at_level(logging.ERROR):
+            asyncio.run(WireReply(ws, "r1").fault(exc))
+        expected = SafeFault.from_exception(exc).wire_message
+        assert sent[-1] == {"id": "r1", "type": "error", "message": expected}
+        assert "/Users/someone" not in str(sent[-1]["message"])
+        assert "/Users/someone/secret.mp3" in _errors(caplog)[-1].getMessage()
+
 
 class TestRejectOrFault:
     """reject_or_fault routes ValueError to error, LookupError/OSError to fault."""

@@ -20,8 +20,6 @@ import base64
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.voxd.wire_fault import SafeFault
-
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -121,4 +119,4 @@ class ChunkedTransfer:
 
     async def _fault(self, exc: OSError) -> None:
         """Audit a failed read and send a terminal error without exposing paths."""
-        await self._reply.fault(SafeFault.from_exception(exc))
+        await self._reply.fault(exc)

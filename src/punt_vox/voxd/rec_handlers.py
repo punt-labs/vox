@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.voxd._parse import parse_optional_str
-from punt_vox.voxd.wire_fault import SafeFault
 from punt_vox.voxd.wire_reply import WireReply
 
 if TYPE_CHECKING:
@@ -70,4 +69,4 @@ class RecRemoveHandler:
             case ValueError() | FileNotFoundError(filename=None):
                 await reply.error(exc)
             case _:
-                await reply.fault(SafeFault.from_exception(exc))
+                await reply.fault(exc)
