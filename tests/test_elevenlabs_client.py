@@ -13,15 +13,15 @@ import pytest
 from elevenlabs.core import ApiError, ParsingError
 
 from punt_vox.providers.api_key import MalformedApiKeyError
-from punt_vox.providers.ca_bundle import CaBundleError
-from punt_vox.providers.caller_errors import CALLER_ERRORS
 from punt_vox.providers.elevenlabs_client import ElevenLabsClient
-from punt_vox.providers.provider_faults import (
-    ProviderConfigError,
-    ProviderTransportError,
-)
+from punt_vox.providers.provider_faults import ProviderTransportError
 from punt_vox.providers.provider_refusal import ProviderRefusalError
 from punt_vox.providers.provider_status import ProviderStatusError
+from punt_vox.types_caller_errors import (
+    CALLER_ERRORS,
+    CaBundleError,
+    ProviderConfigError,
+)
 from punt_vox.types_provider_errors import ProviderAuthError, ProviderUnavailableError
 
 if TYPE_CHECKING:

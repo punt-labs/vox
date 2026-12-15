@@ -8,15 +8,14 @@ fault -- imports the types without the classifier and its SDK imports.
 
 from __future__ import annotations
 
-from typing import ClassVar, Final
+from typing import Final
 
-from punt_vox.providers.ca_bundle import CaBundleError
+from punt_vox.types_caller_errors import CaBundleError, ProviderConfigError
 from punt_vox.types_provider_errors import ProviderAuthError, ProviderUnavailableError
 
 __all__ = [
     "PERMANENT_ERRORS",
     "TRANSPORT_ERRORS",
-    "ProviderConfigError",
     "ProviderTransportError",
     "UnsendableHeaderError",
 ]
@@ -28,19 +27,6 @@ class ProviderTransportError(ConnectionError):
     A ``ConnectionError`` so a caller that already treats ``OSError`` as a
     transient network fault needs no new case.
     """
-
-
-class ProviderConfigError(ValueError):
-    """A provider request cannot be sent as the host configured it.
-
-    A ``ValueError`` for the reason :class:`CaBundleError` is one: retrying with
-    the same environment fails the same way, and the wire reply routes the
-    message -- which names the fault and where to look -- to the caller verbatim.
-    """
-
-    # Inherited by every subclass: the daemon's audit records classify each
-    # by this code without importing the provider layer.
-    rejection_code: ClassVar[str] = "provider_config"
 
 
 class UnsendableHeaderError(ProviderConfigError):

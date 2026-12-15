@@ -17,10 +17,10 @@ from elevenlabs.types import (
     SpeechToTextWordResponseModel,
 )
 
-from punt_vox.providers.ca_bundle import CaBundleError
 from punt_vox.providers.elevenlabs_stt import ElevenLabsSTTProvider
 from punt_vox.providers.provider_faults import ProviderTransportError
 from punt_vox.providers.provider_status import ProviderStatusError
+from punt_vox.types_caller_errors import CaBundleError
 from punt_vox.types_provider_errors import ProviderAuthError
 from punt_vox.voxd.conversation_mode.audio_chunk import AudioChunk
 from punt_vox.voxd.conversation_mode.stt_provider import TranscriptEvent

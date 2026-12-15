@@ -130,9 +130,6 @@
     "punt_vox.voxd.programs.mpv.mpv_program_player",
     "punt_vox.voxd.programs.mpv.mpv_supervisor"
   ],
-  "punt_vox.voxd.speech_preparation": [
-    "punt_vox.providers.caller_errors"
-  ],
   "punt_vox.voxd.synthesis": [
     "punt_vox.providers",
     "punt_vox.usage",

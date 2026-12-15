@@ -16,8 +16,8 @@ from typing import Self, final
 
 from punt_vox.provider_credential_requirements import ApiKeyRequirement
 from punt_vox.provider_credentials import ProviderCredentials
-from punt_vox.providers.provider_faults import ProviderConfigError
 from punt_vox.types import HealthCheck
+from punt_vox.types_caller_errors import ProviderConfigError
 from punt_vox.types_provider_errors import ProviderUnavailableError
 
 __all__ = ["ApiKeyCheck", "MalformedApiKeyError"]

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.providers.caller_errors import CALLER_ERRORS
 from punt_vox.providers.provider_refusal import ProviderRefusalError
+from punt_vox.types_caller_errors import CALLER_ERRORS
 from punt_vox.types_provider_errors import ProviderAuthError
 
 

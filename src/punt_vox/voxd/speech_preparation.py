@@ -6,8 +6,8 @@ import functools
 from typing import Final
 
 from punt_vox.normalize import SpeechText
-from punt_vox.providers.caller_errors import CALLER_ERRORS
 from punt_vox.types import AudioProviderId, AudioRequest, SynthesisSpec
+from punt_vox.types_caller_errors import CALLER_ERRORS
 from punt_vox.types_expressive_tags import ExpressiveTags
 
 __all__ = ["SYNTHESIS_REJECTIONS", "EmptyNormalizedTextError", "SpeechPreparation"]

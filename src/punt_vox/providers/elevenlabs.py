@@ -12,7 +12,6 @@ from punt_vox.output import OutputResolver
 from punt_vox.providers.chunked import chunked_synthesize
 from punt_vox.providers.elevenlabs_catalog import ElevenLabsCatalog
 from punt_vox.providers.elevenlabs_client import ElevenLabsClient, VoiceSettings
-from punt_vox.providers.provider_faults import ProviderConfigError
 from punt_vox.types import (
     AudioProviderId,
     HealthCheck,
@@ -20,6 +19,7 @@ from punt_vox.types import (
     SynthesisResult,
     TTSProvider,
 )
+from punt_vox.types_caller_errors import ProviderConfigError
 from punt_vox.types_expressive_tags import ExpressiveTags
 
 if TYPE_CHECKING:
