@@ -13,9 +13,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.voxd.programs.album_manifest import ManifestDraft
 from punt_vox.voxd.programs.album_tags import AlbumTags, TagQuery
 from punt_vox.voxd.programs.catalog import Album
-from punt_vox.voxd.programs.manifest import ManifestDraft
 
 if TYPE_CHECKING:
     from punt_vox.voxd.programs.album_tags import PromptFingerprint

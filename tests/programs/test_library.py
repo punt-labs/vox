@@ -19,11 +19,11 @@ import pytest
 from punt_vox.types_programs import Format
 from punt_vox.types_programs.mode import Mode
 from punt_vox.voxd.programs.album_id import AlbumId
+from punt_vox.voxd.programs.album_manifest import ManifestDraft
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
 from punt_vox.voxd.programs.catalog import Catalog
 from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.voxd.programs.library import MusicLibrary
-from punt_vox.voxd.programs.manifest import ManifestDraft
 from punt_vox.voxd.programs.part import Part, PartStatus
 from punt_vox.voxd.programs.part_entry import PartEntry
 from punt_vox.voxd.programs.producer import PartSpec
@@ -39,8 +39,8 @@ from .conftest import FakeSleeper, QuietProducer, make_creations, seed_album
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from punt_vox.voxd.programs.album_manifest import AlbumManifest
     from punt_vox.voxd.programs.catalog import Album
-    from punt_vox.voxd.programs.manifest import AlbumManifest
     from punt_vox.voxd.programs.producer import Producer
     from punt_vox.voxd.programs.store import PartStore, ProgramStore
 

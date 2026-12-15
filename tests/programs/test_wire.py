@@ -76,3 +76,15 @@ class TestOptional:
 
     def test_opt_str_absent(self) -> None:
         assert JsonObject.parse("{}", "d").opt_str("n") is None
+
+
+class TestPretty:
+    def test_pretty_round_trips_through_parse(self) -> None:
+        text = JsonObject({"name": "Café", "n": 2}, "d").pretty()
+        assert JsonObject.parse(text, "d").require_str("name") == "Café"
+
+    def test_pretty_keeps_non_ascii_as_written(self) -> None:
+        assert "Café" in JsonObject({"name": "Café"}, "d").pretty()
+
+    def test_pretty_indents_by_two(self) -> None:
+        assert JsonObject({"n": 1}, "d").pretty() == '{\n  "n": 1\n}'

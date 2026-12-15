@@ -163,16 +163,9 @@
   "punt_vox.voxd.programs.active_context": [
     "punt_vox.voxd.containment"
   ],
-  "punt_vox.voxd.programs.album_binder": [
-    "punt_vox.voxd.programs.manifest"
-  ],
-  "punt_vox.voxd.programs.catalog": [
-    "punt_vox.voxd.programs.manifest"
-  ],
   "punt_vox.voxd.programs.library": [
     "punt_vox.voxd.containment",
-    "punt_vox.voxd.programs.album_export_reader",
-    "punt_vox.voxd.programs.manifest"
+    "punt_vox.voxd.programs.album_export_reader"
   ],
   "punt_vox.voxd.programs.loop": [
     "punt_vox.voxd.wire_text"
@@ -188,9 +181,6 @@
   "punt_vox.voxd.programs.service": [
     "punt_vox.voxd.programs.mpv.mpv_program_player",
     "punt_vox.voxd.programs.mpv.mpv_supervisor"
-  ],
-  "punt_vox.voxd.programs.store": [
-    "punt_vox.voxd.programs.manifest"
   ],
   "punt_vox.voxd.speech_preparation": [
     "punt_vox.providers.caller_errors",

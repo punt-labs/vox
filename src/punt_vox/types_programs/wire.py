@@ -53,6 +53,13 @@ class JsonObject:
             raise ValueError(msg)
         return cls(cast("dict[str, object]", value), where)
 
+    def pretty(self) -> str:
+        """Return the object as indented JSON, non-ASCII text kept as written.
+
+        The inverse of :meth:`parse`, so a record written here reads back equal.
+        """
+        return json.dumps(self._data, indent=2, ensure_ascii=False)
+
     def require_str(self, field: str) -> str:
         """Return a required string field, raising if absent or wrong-typed.
 

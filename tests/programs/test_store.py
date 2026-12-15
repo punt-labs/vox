@@ -14,13 +14,13 @@ import pytest
 from punt_vox.atomic_file import AtomicFile
 from punt_vox.voxd.programs import Part
 from punt_vox.voxd.programs.album_id import AlbumId
+from punt_vox.voxd.programs.album_manifest import ManifestDraft
 from punt_vox.voxd.programs.album_manifest_file import _MAX_MANIFEST_BYTES
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
 from punt_vox.voxd.programs.filesystem_store import (
     FilesystemPartStore,
     FilesystemProgramStore,
 )
-from punt_vox.voxd.programs.manifest import ManifestDraft
 from punt_vox.voxd.programs.part import PartStatus
 from punt_vox.voxd.programs.part_entry import PartEntry
 from punt_vox.voxd.programs.store import PartStore, ProgramStore

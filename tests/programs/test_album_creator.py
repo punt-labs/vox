@@ -20,8 +20,8 @@ from .creation_fakes import GatedProducer
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from punt_vox.voxd.programs.album_manifest import AlbumManifest, ManifestDraft
     from punt_vox.voxd.programs.catalog import Album
-    from punt_vox.voxd.programs.manifest import AlbumManifest, ManifestDraft
     from punt_vox.voxd.programs.part import Part
     from punt_vox.voxd.programs.part_entry import PartEntry
     from punt_vox.voxd.programs.store import PartStore

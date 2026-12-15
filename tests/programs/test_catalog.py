@@ -14,10 +14,10 @@ from datetime import UTC, datetime, timedelta
 from punt_vox.types_programs import Format
 from punt_vox.voxd.programs import PartStatus
 from punt_vox.voxd.programs.album_id import AlbumId
+from punt_vox.voxd.programs.album_manifest import AlbumManifest, ManifestDraft
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint, TagQuery
 from punt_vox.voxd.programs.catalog import Album, Catalog
 from punt_vox.voxd.programs.change_signal import ChangeSignal
-from punt_vox.voxd.programs.manifest import AlbumManifest
 from punt_vox.voxd.programs.part_entry import PartEntry
 
 from .conftest import InMemoryProgramStore
@@ -38,15 +38,17 @@ def _album(
     ready: int = 2,
 ) -> Album:
     manifest = AlbumManifest(
-        album_id=AlbumId(album_id),
-        fmt=Format.PLAYLIST,
-        tags=AlbumTags(style=style, vibe=vibe, name=name),
-        created=created,
-        fingerprint=fingerprint,
-        parts=tuple(
-            PartEntry(index=i, file=f"{i:03d}.mp3", status=PartStatus.READY)
-            for i in range(1, ready + 1)
+        ManifestDraft(
+            album_id=AlbumId(album_id),
+            fmt=Format.PLAYLIST,
+            tags=AlbumTags(style=style, vibe=vibe, name=name),
+            fingerprint=fingerprint,
+            parts=tuple(
+                PartEntry(index=i, file=f"{i:03d}.mp3", status=PartStatus.READY)
+                for i in range(1, ready + 1)
+            ),
         ),
+        created,
     )
     # Wire the album to a live in-memory store so ready_parts/select read from
     # the store, not a frozen snapshot -- one store per album, each keyed by

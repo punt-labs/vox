@@ -18,9 +18,9 @@ from punt_vox.types_programs.identifiers import ProgramName
 from punt_vox.types_programs.status import ProgramStatus
 from punt_vox.types_programs.status_views import NowPlaying
 from punt_vox.voxd.programs.album_id import AlbumId
+from punt_vox.voxd.programs.album_manifest import AlbumManifest, ManifestDraft
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
 from punt_vox.voxd.programs.catalog import Album
-from punt_vox.voxd.programs.manifest import AlbumManifest, ManifestDraft
 from punt_vox.voxd.programs.part import Part, PartStatus
 from punt_vox.voxd.programs.part_entry import PartEntry
 from punt_vox.voxd.programs.store import PartStore, ProgramStore
@@ -66,15 +66,17 @@ def make_album(
     store's deleted-album contract, anything else is a real fault.
     """
     manifest = AlbumManifest(
-        album_id=AlbumId(album_id),
-        fmt=Format.PLAYLIST,
-        tags=AlbumTags(style="techno", vibe="ambient", name=name),
-        created=_EPOCH,
-        fingerprint=_FINGERPRINT,
-        parts=tuple(
-            PartEntry(index=i, file=f"{i:03d}.mp3", status=PartStatus.READY)
-            for i in range(1, tracks + 1)
+        ManifestDraft(
+            album_id=AlbumId(album_id),
+            fmt=Format.PLAYLIST,
+            tags=AlbumTags(style="techno", vibe="ambient", name=name),
+            fingerprint=_FINGERPRINT,
+            parts=tuple(
+                PartEntry(index=i, file=f"{i:03d}.mp3", status=PartStatus.READY)
+                for i in range(1, tracks + 1)
+            ),
         ),
+        _EPOCH,
     )
     locator = f"{manifest.tags.slug()}-{manifest.id.value}"
     ready = tracks if on_disk is None else on_disk

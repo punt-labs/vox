@@ -19,9 +19,9 @@ from punt_vox.voxd.programs.album_reservation import NameReservations
 from punt_vox.voxd.programs.album_tag_matches import AlbumTagMatches
 
 if TYPE_CHECKING:
+    from punt_vox.voxd.programs.album_manifest import AlbumManifest
     from punt_vox.voxd.programs.album_tags import PromptFingerprint, TagQuery
     from punt_vox.voxd.programs.change_signal import ChangeSignal
-    from punt_vox.voxd.programs.manifest import AlbumManifest
     from punt_vox.voxd.programs.part import Part
     from punt_vox.voxd.programs.selection import Selection
     from punt_vox.voxd.programs.store import ProgramStore

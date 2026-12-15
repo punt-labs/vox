@@ -27,11 +27,11 @@ from punt_vox.voxd.programs import (
     Part,
 )
 from punt_vox.voxd.programs.album_id import AlbumId
+from punt_vox.voxd.programs.album_manifest import AlbumManifest, ManifestDraft
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
 from punt_vox.voxd.programs.catalog import Album
 from punt_vox.voxd.programs.creation import Creations
 from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
-from punt_vox.voxd.programs.manifest import AlbumManifest, ManifestDraft
 from punt_vox.voxd.programs.part import PartStatus
 from punt_vox.voxd.programs.part_entry import PartEntry
 from punt_vox.voxd.programs.producer import PartSpec, Producer
@@ -183,12 +183,14 @@ def make_manifest(
 ) -> AlbumManifest:
     """Build a playlist manifest with ready Parts at ``indices``."""
     return AlbumManifest(
-        album_id=AlbumId(album_id),
-        fmt=Format.PLAYLIST,
-        tags=AlbumTags(style=style, vibe=vibe, name=name),
-        created=created,
-        fingerprint=fingerprint,
-        parts=tuple(ready_entry(i) for i in indices),
+        ManifestDraft(
+            album_id=AlbumId(album_id),
+            fmt=Format.PLAYLIST,
+            tags=AlbumTags(style=style, vibe=vibe, name=name),
+            fingerprint=fingerprint,
+            parts=tuple(ready_entry(i) for i in indices),
+        ),
+        created,
     )
 
 

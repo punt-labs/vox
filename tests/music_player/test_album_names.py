@@ -16,9 +16,9 @@ import pytest
 from punt_vox.types_programs.format import Format
 from punt_vox.voxd.music_player.album_names import AlbumNames
 from punt_vox.voxd.programs.album_id import AlbumId
+from punt_vox.voxd.programs.album_manifest import AlbumManifest, ManifestDraft
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
 from punt_vox.voxd.programs.catalog import Album
-from punt_vox.voxd.programs.manifest import AlbumManifest, ManifestDraft
 from punt_vox.voxd.programs.part import PartStatus
 from punt_vox.voxd.programs.part_entry import PartEntry
 from punt_vox.voxd.programs.store import PartStore, ProgramStore
@@ -48,12 +48,14 @@ class _NullStore(ProgramStore):
 def _album(album_id: str, *, style: str, vibe: str, name: str | None) -> Album:
     """Build a catalog Album carrying explicit ``(style, vibe, name)`` tags."""
     manifest = AlbumManifest(
-        album_id=AlbumId(album_id),
-        fmt=Format.PLAYLIST,
-        tags=AlbumTags(style=style, vibe=vibe, name=name),
-        created=_EPOCH,
-        fingerprint=_FINGERPRINT,
-        parts=(PartEntry(index=1, file="001.mp3", status=PartStatus.READY),),
+        ManifestDraft(
+            album_id=AlbumId(album_id),
+            fmt=Format.PLAYLIST,
+            tags=AlbumTags(style=style, vibe=vibe, name=name),
+            fingerprint=_FINGERPRINT,
+            parts=(PartEntry(index=1, file="001.mp3", status=PartStatus.READY),),
+        ),
+        _EPOCH,
     )
     return Album(manifest, f"{manifest.tags.slug()}-{album_id}", _NullStore())
 
