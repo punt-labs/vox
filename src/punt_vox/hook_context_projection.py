@@ -92,22 +92,31 @@ class HookText:
         """Prefer shell output text and compact other tool results."""
         if isinstance(value, str):
             return cls.clip(value, tail=True)
-        if isinstance(value, dict):
-            values = cast("dict[str, object]", value)
-            if "stdout" in values or "stderr" in values:
-                return cls.clip(
-                    "\n".join(
-                        part
-                        for field in ("stdout", "stderr")
-                        if (part := cls.clip(values.get(field), tail=True))
-                    ),
-                    tail=True,
-                )
+        if streams := cls._streams(value):
+            return cls.clip(
+                "\n".join(
+                    part
+                    for field in ("stdout", "stderr")
+                    if (part := cls.clip(streams.get(field), tail=True))
+                ),
+                tail=True,
+            )
         if value is None:
             return ""
-        # The dict narrowing above leaves pyright an unknown-keyed dict; any
-        # JSON value renders here, so the argument is plain object.
-        return cls.clip(JsonObject.literal(cast("object", value)), tail=True)
+        return cls.clip(JsonObject.literal(value), tail=True)
+
+    @staticmethod
+    def _streams(value: object) -> dict[str, object]:
+        """Return *value* when it is a dict with shell output, else an empty dict.
+
+        A shell result always holds ``stdout`` or ``stderr``, so it is never
+        empty, and an empty dict reads as "not shell output". Narrowing here
+        keeps ``result``'s own *value* a plain object for the JSON fallback.
+        """
+        if not isinstance(value, dict):
+            return {}
+        fields = cast("dict[str, object]", value)
+        return fields if "stdout" in fields or "stderr" in fields else {}
 
 
 @dataclass(frozen=True, slots=True)
