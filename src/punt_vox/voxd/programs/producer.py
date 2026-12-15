@@ -14,11 +14,13 @@ fails no track -- every track would meet it -- and stops the creation.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Protocol, final
+from typing import TYPE_CHECKING, Protocol, final
 
 from punt_vox.voxd.programs.part import Part
 from punt_vox.voxd.programs.part_tags import PartTags
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 __all__ = ["PartSpec", "Producer"]
 
