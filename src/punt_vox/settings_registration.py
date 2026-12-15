@@ -159,7 +159,7 @@ class SettingsRegistration:
             if changed:
                 directory.replace_text(
                     self._path.name,
-                    SettingsJson(self._path).encode(document),
+                    SettingsJson.encode(document),
                     new_file_mode=NewFileMode.for_path(self._path),
                 )
             return changed

@@ -43,8 +43,9 @@ class SettingsJson:
             raise ValueError(msg) from exc
         return SettingsDocument.from_wire(parsed, self._origin)
 
-    def encode(self, document: SettingsDocument) -> str:
-        """Return *document* serialized as the file's new text."""
+    @staticmethod
+    def encode(document: SettingsDocument) -> str:
+        """Return *document* serialized as the file's new text; no origin needed."""
         return json.dumps(document.payload(), indent=2) + "\n"
 
     def __repr__(self) -> str:

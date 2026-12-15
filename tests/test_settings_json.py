@@ -42,7 +42,7 @@ def test_encode_round_trips_with_a_trailing_newline() -> None:
     document = SettingsDocument.from_wire({"keep": 1}, _ORIGIN)
     document.set_rules("allow", ["b"])
 
-    text = SettingsJson(_ORIGIN).encode(document)
+    text = SettingsJson.encode(document)
 
     assert text.endswith("}\n")
     assert json.loads(text) == {"keep": 1, "permissions": {"allow": ["b"]}}
