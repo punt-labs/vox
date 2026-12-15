@@ -24,3 +24,15 @@ def test_never_renders_the_repr() -> None:
 
 def test_repr_names_only_the_type() -> None:
     assert repr(EscapedError(KeyError("sk-secret"))) == "EscapedError(KeyError)"
+
+
+def test_an_unprintable_message_still_names_the_type() -> None:
+    """A raising ``__str__`` keeps the record: the type, a placeholder, no repr."""
+
+    class _UnprintableError(Exception):
+        def __str__(self) -> str:
+            raise RuntimeError("cannot render")
+
+    rendered = str(EscapedError(_UnprintableError("sk-secret")))
+    assert rendered.endswith("_UnprintableError: <exception str() failed>")
+    assert "sk-secret" not in rendered

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import traceback
 from typing import Self, final
 
 from punt_vox.log_sanitize import SANITIZER
@@ -14,10 +15,12 @@ class EscapedError:
     """Render an exception as ``Type: message`` on one line, only when logged.
 
     Never the repr: an encoding error's repr quotes the value it could not
-    encode, which can be the API key. The message is escaped onto one line
-    because it can carry caller text, such as a voice name, and a raw newline
-    there would forge a log record. ``str()`` runs at format time, inside
-    logging, whose error handler absorbs an exception whose ``__str__`` raises.
+    encode, which can be the API key. The rendering is escaped onto one line
+    because the message can carry caller text, such as a voice name, and a raw
+    newline there would forge a log record. ``traceback`` does the rendering,
+    so an exception whose ``__str__`` raises still logs its type, with
+    ``<exception str() failed>`` in place of the message, instead of losing
+    the record.
     """
 
     __slots__ = ("_error",)
@@ -30,7 +33,8 @@ class EscapedError:
         return self
 
     def __str__(self) -> str:
-        return f"{type(self._error).__name__}: {SANITIZER.escape(str(self._error))}"
+        rendered = "".join(traceback.format_exception_only(self._error))
+        return SANITIZER.escape(rendered.rstrip("\n"))
 
     def __repr__(self) -> str:
         return f"EscapedError({type(self._error).__name__})"

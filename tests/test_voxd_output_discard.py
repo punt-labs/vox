@@ -73,18 +73,15 @@ def test_unprintable_failure_with_logging_off_still_removes_the_file(
     assert not output.exists()
 
 
-def test_unprintable_failure_with_logging_on_still_removes_the_file(
+def test_unprintable_failure_is_logged_by_type_and_removes_the_file(
     output: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """pytest's capture handler re-raises a formatting error that a production
-    handler would absorb; the file goes before that error leaves the callback."""
-    with (
-        caplog.at_level(logging.DEBUG, logger=_LOGGER),
-        pytest.raises(RuntimeError, match="cannot be rendered"),
-    ):
+    """A raising ``__str__`` keeps the record: its type and a placeholder."""
+    with caplog.at_level(logging.DEBUG, logger=_LOGGER):
         _discard_settled(output, lambda done: done.set_exception(_UnprintableError()))
 
     assert not output.exists()
+    assert "_UnprintableError: <exception str() failed>" in caplog.text
 
 
 def test_failure_message_is_escaped_onto_one_line(

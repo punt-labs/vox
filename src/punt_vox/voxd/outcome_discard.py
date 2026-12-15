@@ -45,7 +45,9 @@ class OutcomeDiscard:
         try:
             path.unlink(missing_ok=True)
         except OSError as exc:
-            logger.warning("Could not remove synthesized audio %s: %s", path, exc)
+            logger.warning(
+                "Could not remove synthesized audio %s: %s", path, EscapedError(exc)
+            )
 
     def __call__[T](self, work: asyncio.Future[T]) -> None:
         """Remove the audio once ``work`` is done, even if its caller cancelled."""
