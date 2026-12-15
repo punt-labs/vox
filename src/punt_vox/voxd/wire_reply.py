@@ -102,8 +102,11 @@ class WireReply:
             {"type": "error", "message": str(exc), "incomplete_install": True}
         )
 
-    async def fault(self, fault: SafeFault) -> bool:
+    async def fault(self, fault: SafeFault | BaseException) -> bool:
         """Audit a server-side OPERATIONAL failure at ERROR and send a safe frame.
+
+        An exception is first made a :class:`SafeFault` from its own fields, so a
+        caller passes what it caught and never builds the fault itself.
 
         A fault is a daemon-side error -- synthesis failed, a store write failed
         -- as opposed to :meth:`error`, which records a rejected client request.
@@ -119,6 +122,8 @@ class WireReply:
         for log injection and written to the host-local vox.log alone, and logged
         even when the peer has gone.
         """
+        if isinstance(fault, BaseException):
+            fault = SafeFault.from_exception(fault)
         logger.error(
             "operation failed id=%r: %s",
             self._request_id,
@@ -147,7 +152,7 @@ class WireReply:
         explicitly instead of using this helper.
         """
         if isinstance(exc, UnicodeDecodeError | LookupError | OSError):
-            return await self.fault(SafeFault.from_exception(exc))
+            return await self.fault(exc)
         return await self.error(exc)
 
     @staticmethod

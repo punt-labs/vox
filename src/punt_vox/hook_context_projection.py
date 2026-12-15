@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import json
 from dataclasses import dataclass
 from string import hexdigits
 from typing import TypedDict, cast
+
+from punt_vox.types_programs.wire import JsonObject
 
 HOOK_TOOL_EVENTS = frozenset({"PreToolUse", "PostToolUse", "PostToolUseFailure"})
 
@@ -42,9 +43,8 @@ class HookToolSubject:
     ) -> str:
         """Hash canonical tool input, keying the hash if it contains secrets."""
         raw = payload.get("tool_input")
-        canonical = json.dumps(
-            raw if isinstance(raw, dict) else {}, ensure_ascii=True, sort_keys=True
-        ).encode("ascii")
+        fields = cast("dict[str, object]", raw) if isinstance(raw, dict) else {}
+        canonical = JsonObject(fields, "tool input").canonical().encode("ascii")
         if key is not None:
             return hmac.digest(key, canonical, "sha256").hex()
         return hashlib.sha256(canonical).hexdigest()
@@ -92,22 +92,31 @@ class HookText:
         """Prefer shell output text and compact other tool results."""
         if isinstance(value, str):
             return cls.clip(value, tail=True)
-        if isinstance(value, dict):
-            values = cast("dict[str, object]", value)
-            if "stdout" in values or "stderr" in values:
-                return cls.clip(
-                    "\n".join(
-                        part
-                        for field in ("stdout", "stderr")
-                        if (part := cls.clip(values.get(field), tail=True))
-                    ),
-                    tail=True,
-                )
-        return (
-            cls.clip(json.dumps(value, ensure_ascii=True), tail=True)
-            if value is not None
-            else ""
-        )
+        if streams := cls._streams(value):
+            return cls.clip(
+                "\n".join(
+                    part
+                    for field in ("stdout", "stderr")
+                    if (part := cls.clip(streams.get(field), tail=True))
+                ),
+                tail=True,
+            )
+        if value is None:
+            return ""
+        return cls.clip(JsonObject.literal(value), tail=True)
+
+    @staticmethod
+    def _streams(value: object) -> dict[str, object]:
+        """Return *value* when it is a dict with shell output, else an empty dict.
+
+        A shell result always holds ``stdout`` or ``stderr``, so it is never
+        empty, and an empty dict reads as "not shell output". Narrowing here
+        keeps ``result``'s own *value* a plain object for the JSON fallback.
+        """
+        if not isinstance(value, dict):
+            return {}
+        fields = cast("dict[str, object]", value)
+        return fields if "stdout" in fields or "stderr" in fields else {}
 
 
 @dataclass(frozen=True, slots=True)

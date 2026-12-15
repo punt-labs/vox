@@ -37,7 +37,7 @@ from punt_vox.panel.provider_control import ProviderControl
 from punt_vox.panel.radio_control import MIC_MODE_SPEC, NOTIFY_SPEC
 from punt_vox.panel.topics import PanelTopic
 from punt_vox.panel.voice_control import VoiceControl
-from punt_vox.server_switches import PROVIDER_NAMES
+from punt_vox.types_provider_names import PROVIDER_NAMES
 
 __all__ = ["PanelScene"]
 

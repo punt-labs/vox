@@ -3,7 +3,7 @@
 Mirrors :class:`~punt_vox.panel.voice_control.VoiceControl` in shape: a
 dataclass that projects a fixed list plus the current selection onto a combo
 element ready to render. The provider list is the closed enum
-:data:`~punt_vox.server_switches.PROVIDER_NAMES` (§3.2): adding a provider is
+:data:`~punt_vox.types_provider_names.PROVIDER_NAMES` (§3.2): adding a provider is
 a code change, never a runtime discovery, so the panel embeds the same
 static list the MCP tool exposes.
 

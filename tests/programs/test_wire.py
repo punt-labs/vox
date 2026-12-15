@@ -97,3 +97,23 @@ class TestCompact:
     def test_compact_round_trips_through_parse(self) -> None:
         text = JsonObject({"path": "a\nb", "n": 2}, "d").compact()
         assert JsonObject.parse(text, "d").require_str("path") == "a\nb"
+
+
+class TestLiteral:
+    def test_literal_quotes_and_escapes_a_quote(self) -> None:
+        assert JsonObject.literal('say "hi"') == '"say \\"hi\\""'
+
+    def test_literal_escapes_a_newline(self) -> None:
+        assert JsonObject.literal("a\nb") == '"a\\nb"'
+
+    def test_literal_renders_any_json_value(self) -> None:
+        assert JsonObject.literal([1, "é"]) == '[1, "\\u00e9"]'
+
+
+class TestCanonical:
+    def test_canonical_ignores_key_order(self) -> None:
+        first = JsonObject({"b": 1, "a": 2}, "d").canonical()
+        assert first == JsonObject({"a": 2, "b": 1}, "d").canonical()
+
+    def test_canonical_is_ascii(self) -> None:
+        assert JsonObject({"name": "Café"}, "d").canonical() == '{"name": "Caf\\u00e9"}'

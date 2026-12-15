@@ -13,9 +13,6 @@
   "punt_vox.commands.call_context": [
     "punt_vox.hook_context_client"
   ],
-  "punt_vox.commands.provider": [
-    "punt_vox.server_switches"
-  ],
   "punt_vox.commands.voice_call_brief": [
     "punt_vox.option_file"
   ],
@@ -57,26 +54,8 @@
     "punt_vox.personal_target_guard",
     "punt_vox.settings_registration"
   ],
-  "punt_vox.hook_context_projection": [
-    "json"
-  ],
   "punt_vox.hook_envelope": [
     "pathlib"
-  ],
-  "punt_vox.hook_payload": [
-    "pathlib"
-  ],
-  "punt_vox.music_faults": [
-    "json"
-  ],
-  "punt_vox.music_hint": [
-    "json"
-  ],
-  "punt_vox.panel.click_target": [
-    "punt_vox.server_switches"
-  ],
-  "punt_vox.panel.panel_scene": [
-    "punt_vox.server_switches"
   ],
   "punt_vox.service": [
     "punt_vox.service.installer",
@@ -90,17 +69,8 @@
     "pathlib",
     "punt_vox.keys"
   ],
-  "punt_vox.service.keys_env_report": [
-    "pathlib"
-  ],
   "punt_vox.settings_document": [
     "json"
-  ],
-  "punt_vox.types": [
-    "pathlib"
-  ],
-  "punt_vox.types_audio": [
-    "pathlib"
   ],
   "punt_vox.types_cli_options": [
     "pathlib",
@@ -118,7 +88,6 @@
     "punt_vox.voxd.health"
   ],
   "punt_vox.voxd.chunked_fetch": [
-    "punt_vox.voxd.wire_fault",
     "punt_vox.voxd.wire_reply"
   ],
   "punt_vox.voxd.direct_play": [
@@ -162,9 +131,6 @@
     "punt_vox.providers.elevenlabs_music",
     "punt_vox.voxd.programs.edge_trim",
     "punt_vox.voxd.programs.music_producer"
-  ],
-  "punt_vox.voxd.programs.producer": [
-    "pathlib"
   ],
   "punt_vox.voxd.programs.service": [
     "punt_vox.voxd.programs.mpv.mpv_program_player",

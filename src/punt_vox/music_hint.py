@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from typing import Self, final
 
 from punt_vox.types_programs.status import ProgramStatus
+from punt_vox.types_programs.wire import JsonObject
 
 __all__ = ["MusicHint"]
 
@@ -59,9 +59,9 @@ class MusicHint:
     @property
     def directive(self) -> str:
         """Return the imperative create-then-play instruction, naming the style."""
-        # json.dumps escapes every value so no raw quote breaks the prose or the call.
-        style = json.dumps(self._style)
-        mood = json.dumps(self._mood or _UNKNOWN_MOOD)
+        # A JSON literal escapes every value, so no raw quote breaks the call.
+        style = JsonObject.literal(self._style)
+        mood = JsonObject.literal(self._mood or _UNKNOWN_MOOD)
         return (
             f"Music is playing (style={style}). Author 12 rich {style} x {mood} "
             f'prompts and call music(subcommand="on", style={style}, '

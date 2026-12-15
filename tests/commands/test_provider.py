@@ -12,7 +12,7 @@ from unittest.mock import MagicMock
 
 from punt_vox.commands import Ctx, provider
 from punt_vox.config import ConfigStore
-from punt_vox.server_switches import PROVIDER_NAMES
+from punt_vox.types_provider_names import PROVIDER_NAMES
 
 
 def _ctx(tmp_path: Path, voices: list[str] | None = None) -> Ctx:

@@ -12,8 +12,8 @@ from typing import Self, final
 
 from punt_vox.cascade import Cascade, RosterError
 from punt_vox.commands._result import CommandResult, Ctx, SwitchList
-from punt_vox.server_switches import PROVIDER_NAMES
 from punt_vox.types_errors import ConfigValueError
+from punt_vox.types_provider_names import PROVIDER_NAMES
 
 
 @final

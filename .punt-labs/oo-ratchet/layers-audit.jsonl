@@ -23,3 +23,13 @@
 {"ts":"2026-12-15T15:45:38Z","commit":"597ce98e","source":null,"modules_scanned":786,"violations":94,"verdict":"pass","added":[],"removed":["punt_vox.types_programs.mpv_event -> json"]}
 {"ts":"2026-12-15T15:49:45Z","commit":"be814d92","source":null,"modules_scanned":786,"violations":93,"verdict":"pass","added":[],"removed":["punt_vox.bare_name -> pathlib"]}
 {"ts":"2026-12-15T15:53:48Z","commit":"595f711f","source":null,"modules_scanned":786,"violations":92,"verdict":"pass","added":[],"removed":["punt_vox.types_programs.identifiers -> os"]}
+{"ts":"2026-12-15T16:44:33Z","commit":"5f6a67f9","source":null,"modules_scanned":786,"violations":91,"verdict":"pass","added":[],"removed":["punt_vox.music_faults -> json"]}
+{"ts":"2026-12-15T16:46:10Z","commit":"1f3a169c","source":null,"modules_scanned":786,"violations":90,"verdict":"pass","added":[],"removed":["punt_vox.music_hint -> json"]}
+{"ts":"2026-12-15T16:47:32Z","commit":"d70e4193","source":null,"modules_scanned":786,"violations":89,"verdict":"pass","added":[],"removed":["punt_vox.hook_context_projection -> json"]}
+{"ts":"2026-12-15T16:48:27Z","commit":"e0ab8ca9","source":null,"modules_scanned":786,"violations":88,"verdict":"pass","added":[],"removed":["punt_vox.voxd.programs.producer -> pathlib"]}
+{"ts":"2026-12-15T16:49:21Z","commit":"4de968d6","source":null,"modules_scanned":786,"violations":87,"verdict":"pass","added":[],"removed":["punt_vox.service.keys_env_report -> pathlib"]}
+{"ts":"2026-12-15T16:50:19Z","commit":"418b650f","source":null,"modules_scanned":786,"violations":86,"verdict":"pass","added":[],"removed":["punt_vox.types -> pathlib"]}
+{"ts":"2026-12-15T16:52:46Z","commit":"9ed349be","source":null,"modules_scanned":786,"violations":85,"verdict":"pass","added":[],"removed":["punt_vox.types_audio -> pathlib"]}
+{"ts":"2026-12-15T17:11:19Z","commit":"62974a34","source":null,"modules_scanned":786,"violations":84,"verdict":"pass","added":[],"removed":["punt_vox.hook_payload -> pathlib"]}
+{"ts":"2026-12-15T17:12:24Z","commit":"718de9fa","source":null,"modules_scanned":787,"violations":81,"verdict":"pass","added":[],"removed":["punt_vox.commands.provider -> punt_vox.server_switches","punt_vox.panel.click_target -> punt_vox.server_switches","punt_vox.panel.panel_scene -> punt_vox.server_switches"]}
+{"ts":"2026-12-15T17:18:15Z","commit":"f71beb61","source":null,"modules_scanned":787,"violations":80,"verdict":"pass","added":[],"removed":["punt_vox.voxd.chunked_fetch -> punt_vox.voxd.wire_fault"]}

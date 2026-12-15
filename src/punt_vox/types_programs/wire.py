@@ -53,6 +53,19 @@ class JsonObject:
             raise ValueError(msg)
         return cls(cast("dict[str, object]", value), where)
 
+    @staticmethod
+    def literal(value: object) -> str:
+        """Return *value* as one line of ASCII JSON, every quote and control escaped."""
+        return json.dumps(value)
+
+    def canonical(self) -> str:
+        """Return the object as ASCII JSON with sorted keys, equal for equal data.
+
+        Key order and non-ASCII spelling never change the text, so a hash of it
+        names the data and not the order it arrived in.
+        """
+        return json.dumps(self._data, ensure_ascii=True, sort_keys=True)
+
     def pretty(self) -> str:
         """Return the object as indented JSON, non-ASCII text kept as written.
 

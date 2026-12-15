@@ -21,7 +21,6 @@ from punt_vox.voxd.fetch_digest import FetchDigest
 from punt_vox.voxd.path_status import PathStatus
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.types import MessageHandler
-from punt_vox.voxd.wire_fault import SafeFault
 from punt_vox.voxd.wire_reply import WireReply
 
 if TYPE_CHECKING:
@@ -71,7 +70,7 @@ class FetchHandler(MessageHandler):
             # then puts the cause on the audit line too (and relativizes an
             # in-jail store path), never leaving the failure silent.
             logger.exception("fetch op failed id=%r", reply.request_id)
-            await reply.fault(SafeFault.from_exception(exc))
+            await reply.fault(exc)
             return
         await ChunkedTransfer(reply, self._digest).stream(path, label)
 

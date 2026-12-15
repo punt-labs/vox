@@ -13,12 +13,12 @@ failure shape is shared, because only the failure shape must be identical.
 
 from __future__ import annotations
 
-import json
 from typing import Self, final
 
 from websockets.exceptions import WebSocketException
 
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.types_programs.wire import JsonObject
 
 __all__ = ["DAEMON_ERRORS", "MusicFault"]
 
@@ -60,4 +60,4 @@ class MusicFault:
 
     def render(self) -> str:
         """Return the JSON text -- the one shape every music failure takes."""
-        return json.dumps({"error": self._message})
+        return JsonObject({"error": self._message}, "music fault").compact()
