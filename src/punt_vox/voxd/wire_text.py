@@ -25,10 +25,18 @@ from punt_vox.voxd.data_root_boundary import relativize_to_data_root
 
 __all__ = ["SafeText"]
 
-# A host path, tried as three alternatives in order. Nothing anchors where a path
-# may start, so one glued to a word ("at/home/...") or opened by any punctuation
-# ("file:///", a backtick, "<") is still caught: erring toward stripping is the
-# safe direction here.
+# A directory name that holds spaces: up to four words joined by spaces, none
+# holding a quote, a slash or ":;(),". It counts only when a slash follows it.
+_SPACED_NAME = r"[^\s'\"/:;(),]+(?:[ \u00a0]+[^\s'\"/:;(),]+){1,3}"
+
+# One directory name: spaced, or a single word.
+_NAME = rf"(?:{_SPACED_NAME}|[^\s'\"/]+)"
+
+# A host path, tried as alternatives in order. Nothing anchors where a path may
+# start, so one glued to a word ("at/home/...") or opened by any punctuation
+# ("file:///", a backtick, "<") is still caught. Erring toward stripping is the
+# safe direction at this boundary: a path left in leaks a username, while words
+# hidden after a path only cost readability.
 #
 # 1. A quoted path. An OSError repr quotes its filename, so everything up to the
 #    closing quote is path, spaces included ("'/Users/j/My Music/a.mp3'"), and a
@@ -36,31 +44,35 @@ __all__ = ["SafeText"]
 #    double-quoted name may hold an apostrophe ("/home/Jane O'Connor/...") and a
 #    single-quoted one a double quote; only when no such quote closes it does
 #    either quote end it. Any quote may open one, even a closing quote after a
-#    word: a quotation followed by slashed text then loses that text, which is
-#    the safe way to be wrong.
-# 2. A bare path through a Users or home directory where home directories live:
-#    at the start of the path, or under macOS's System Volumes Data, WSL's mnt
-#    drive or var, past doubled slashes or "./". A users or home segment deeper
-#    in some other path (an API route) is not a home directory and gets rule 3.
-#    The home directory name may hold up to three
-#    words joined by spaces ("/Users/Jane Doe/..."); it is the segment that names
-#    the user. The words hold no ":", ";", "(", ")", "," or ".", and a slash must
-#    follow them, so the error text after a path that ends at a home directory
-#    ("/var/home/jane: Is a directory", "/data/home/build is missing and/or
-#    corrupt") is kept. Three short words and a slash right after a home
-#    directory ("/Users/jane for read/write") still read as a name, which is the
-#    safe way to be wrong.
-# 3. Any other absolute path of >= 2 segments. Its segments stop at whitespace, so
-#    the words after it ("...a.mp3: Invalid data", "for read/write") are kept. The
-#    two-segment floor leaves a prose word with one slash ("and/or") alone.
+#    word, so a quotation followed by slashed text loses that text.
+# 2. A bare path through a Users or home directory, wherever it sits in the
+#    path, past doubled slashes or "./". A lower-case users directory (macOS
+#    ignores case) counts only at the start of the path or under macOS's System
+#    Volumes Data, WSL's mnt drive or var, so an API route's users segment falls
+#    to rule 3.
+# 3. Any other absolute path of >= 2 segments.
+#
+# In rules 2 and 3 every directory name before the last may hold spaces
+# (_SPACED_NAME: "/Volumes/My Drive/...", "/Users/Jane Doe/..."); the last name
+# stops at whitespace. So the words after a path are kept when punctuation ends
+# the path ("...a.mp3: Invalid data", "/var/home/jane: Is a directory") or no
+# slash follows them within four words ("/data/home/build is missing and/or
+# corrupt"). Words a slash does follow within four ("/tmp/x for read/write")
+# read as a directory name and are hidden. The two-segment floor leaves a prose
+# word with one slash ("and/or") alone.
 _ABSOLUTE_PATH = re.compile(
     r"(?<=\")/[^\"\n]*/[^\"\n]*(?=\")"
     r"|(?<=')/[^'\n]*/[^'\n]*(?=')"
     r"|(?<=['\"])/[^'\"\n]*/[^'\"\n]*(?=['\"])"
-    r"|(?:/System/Volumes/Data|/mnt/[A-Za-z]|/var)?/+(?:[Uu]sers|home)/+(?:\./+)*"
-    r"[^\s'\"/:;(),.]+(?:[ \u00a0]+[^\s'\"/:;(),.]+){0,2}/[^\s'\"]+"
-    r"|/[^\s'\"/]+(?:/[^\s'\"]+)+"
+    r"|(?:(?:/[^\s'\"/]+)*?/+(?:Users|home)"
+    r"|(?:/System/Volumes/Data|/mnt/[A-Za-z]|/var)?/+users)/+(?:\./+)*"
+    rf"{_NAME}(?:/{_NAME})*/[^\s'\"]+"
+    rf"|/{_NAME}(?:/{_NAME})*/[^\s'\"]+"
 )
+
+# What a relativized span must not hold: a quote, or a slash that opens a word
+# (an absolute path that rode in after the in-jail start).
+_UNSAFE_RELATIVE = re.compile(r"['\"]|(?:^|\s)/")
 
 _REDACTED = "<path>"
 
@@ -113,10 +125,22 @@ class SafeText:
     def __str__(self) -> str:
         return self._text
 
+    @classmethod
+    def _rewrite_token(cls, match: re.Match[str]) -> str:
+        """Return an in-jail token's relative form, else the redaction marker.
+
+        A quoted span runs to its closing quote, so one that starts in the jail can
+        carry a later host path ("<state>/a.mp3 failed; see /home/j/x") or another
+        quotation. Relativizing it would hand that path to the client, so a
+        relative form holding a quote or a rooted slash is redacted whole.
+        """
+        text = cls._relative(match.group())
+        return _REDACTED if _UNSAFE_RELATIVE.search(text) else text
+
     @staticmethod
-    def _rewrite_token(match: re.Match[str]) -> str:
-        """Return an in-jail token's relative form, else the redaction marker."""
-        rel = relativize_to_data_root(match.group())
+    def _relative(token: str) -> str:
+        """Return *token*'s path relative to its data root, else the marker."""
+        rel = relativize_to_data_root(token)
         return _REDACTED if rel is None else str(rel.path)
 
     @staticmethod

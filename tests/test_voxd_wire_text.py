@@ -55,6 +55,29 @@ class TestInJailTokens:
         assert "/" in safe  # the relative path keeps its inner separators
         assert not any(part.startswith(str(state)) for part in safe.split())
 
+    @pytest.mark.parametrize(
+        "tail",
+        [
+            "a.mp3 failed; see /home/jane/vox.log",
+            "a.mp3' failed, also '/home/jane/x",
+            "a.mp3 then /Users/Jane Doe/Music/b.mp3",
+        ],
+    )
+    def test_quoted_span_holding_a_host_path_is_redacted(
+        self, roots: tuple[Path, Path], tail: str
+    ) -> None:
+        """An in-jail start does not carry a host path later in the span out."""
+        state, _output = roots
+        safe = SafeText.of(f'error: "{state}/{tail}" here').text
+        assert safe == 'error: "<path>" here'
+
+    def test_quoted_in_jail_name_with_a_space_relativized(
+        self, roots: tuple[Path, Path]
+    ) -> None:
+        state, _output = roots
+        safe = SafeText.of(f"cannot open '{state}/recordings/my song.mp3'").text
+        assert safe == "cannot open 'recordings/my song.mp3'"
+
 
 class TestOutOfJailTokens:
     """An out-of-jail path token is stripped to a redaction placeholder."""
@@ -119,6 +142,13 @@ class TestOutOfJailTokens:
             "/System/Volumes/Data/Users/Jane Doe/Music/a.mp3: No such file",
             "/mnt/c/Users/Jane Doe/Music/a.mp3: No such file",
             "/var/home/Jane Doe/Music/a.mp3: No such file",
+            "/srv/x/Users/Jane Doe/Music/a.mp3: No such file",
+            "/media/Jane Doe/a.mp3: No such file",
+            "/Volumes/Jane Doe Drive/x/a.mp3: No such file",
+            "/Users/Mary Ann Doe Smith/a.mp3: No such file",
+            "/Users/J. R. Doe/a.mp3: No such file",
+            "/home/build/Jane Doe/a.mp3: No such file",
+            "/data/home/Jane Doe/Music/a.mp3: No such file",
             "/users/Jane Doe/Music/a.mp3: No such file",
             "/Users//Jane Doe/Music/a.mp3: No such file",
             "/Users/./Jane Doe/a.mp3: No such file",
@@ -190,11 +220,6 @@ class TestProseAfterAPath:
     @pytest.mark.parametrize(
         ("raw", "safe"),
         [
-            ("cannot open /tmp/x for read/write", "cannot open <path> for read/write"),
-            (
-                "Permission denied: /var/log/a.log and/or retry",
-                "Permission denied: <path> and/or retry",
-            ),
             (
                 "failed at /Users/jane/a.mp3, also the read/write lock",
                 "failed at <path> also the read/write lock",
@@ -226,16 +251,8 @@ class TestProseAfterAPath:
                 "ffplay: <path> No such file or directory, see docs/audio",
             ),
             (
-                "voxd cannot open /opt/users/vox.sock for read/write",
-                "voxd cannot open <path> for read/write",
-            ),
-            (
                 "music dir /mnt/data/home/jane is full; free space then retry 3/12",
                 "music dir <path> is full; free space then retry 3/12",
-            ),
-            (
-                "failed: /data/home/build is missing and/or corrupt",
-                "failed: <path> is missing and/or corrupt",
             ),
             (
                 "/var/home/jane\tTab separated err/code",
@@ -246,20 +263,8 @@ class TestProseAfterAPath:
                 "path <path> read-only; Track 3/12 failed",
             ),
             (
-                "GET /api/users/list returned HTTP/1.1 403 Forbidden",
-                "GET <path> returned HTTP/1.1 403 Forbidden",
-            ),
-            (
-                "GET /api/home/feed returned HTTP/1.1 500 Internal Error",
-                "GET <path> returned HTTP/1.1 500 Internal Error",
-            ),
-            (
                 "GET /api/users/list failed for user bob in team/x",
                 "GET <path> failed for user bob in team/x",
-            ),
-            (
-                "GET /api/users/list returned 404 and/or timed out",
-                "GET <path> returned 404 and/or timed out",
             ),
             (
                 "/v1/users/me failed: quota exceeded for this key, retry later/never",
@@ -271,6 +276,53 @@ class TestProseAfterAPath:
         self, roots: tuple[Path, Path], raw: str, safe: str
     ) -> None:
         assert SafeText.of(raw).text == safe
+
+    @pytest.mark.parametrize(
+        ("raw", "safe"),
+        [
+            (
+                "cannot open /tmp/x for read/write",
+                "cannot open <path>",
+            ),
+            (
+                "Permission denied: /var/log/a.log and/or retry",
+                "Permission denied: <path> retry",
+            ),
+            (
+                "voxd cannot open /opt/users/vox.sock for read/write",
+                "voxd cannot open <path>",
+            ),
+            (
+                "failed: /data/home/build is missing and/or corrupt",
+                "failed: <path> corrupt",
+            ),
+            (
+                "GET /api/users/list returned HTTP/1.1 403 Forbidden",
+                "GET <path> 403 Forbidden",
+            ),
+            (
+                "GET /api/users/list returned 404 and/or timed out",
+                "GET <path> timed out",
+            ),
+        ],
+    )
+    def test_words_a_slash_follows_within_four_are_hidden(
+        self, roots: tuple[Path, Path], raw: str, safe: str
+    ) -> None:
+        """Words a slash follows read as a spaced directory name and are hidden.
+
+        A directory name may hold spaces ("/Volumes/My Drive/..."), and no pattern
+        can tell it from prose followed by a slash, so this prose goes too: hiding
+        words costs readability, a kept name leaks a user.
+        """
+        assert SafeText.of(raw).text == safe
+
+    def test_home_segment_inside_a_route_over_redacts(
+        self, roots: tuple[Path, Path]
+    ) -> None:
+        """A home segment deep in any path may be a home: hiding prose is safer."""
+        raw = "GET /api/home/feed returned HTTP/1.1 500 Internal Error"
+        assert SafeText.of(raw).text == "GET <path> 500 Internal Error"
 
     def test_in_jail_path_before_slashed_prose_relativized(
         self, roots: tuple[Path, Path]
