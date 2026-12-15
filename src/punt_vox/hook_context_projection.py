@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import json
 from dataclasses import dataclass
 from string import hexdigits
 from typing import TypedDict, cast
+
+from punt_vox.types_programs.wire import JsonObject
 
 HOOK_TOOL_EVENTS = frozenset({"PreToolUse", "PostToolUse", "PostToolUseFailure"})
 
@@ -42,9 +43,8 @@ class HookToolSubject:
     ) -> str:
         """Hash canonical tool input, keying the hash if it contains secrets."""
         raw = payload.get("tool_input")
-        canonical = json.dumps(
-            raw if isinstance(raw, dict) else {}, ensure_ascii=True, sort_keys=True
-        ).encode("ascii")
+        fields = cast("dict[str, object]", raw) if isinstance(raw, dict) else {}
+        canonical = JsonObject(fields, "tool input").canonical().encode("ascii")
         if key is not None:
             return hmac.digest(key, canonical, "sha256").hex()
         return hashlib.sha256(canonical).hexdigest()
@@ -104,9 +104,7 @@ class HookText:
                     tail=True,
                 )
         return (
-            cls.clip(json.dumps(value, ensure_ascii=True), tail=True)
-            if value is not None
-            else ""
+            cls.clip(JsonObject.literal(value), tail=True) if value is not None else ""
         )
 
 

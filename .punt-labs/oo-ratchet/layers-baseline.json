@@ -57,9 +57,6 @@
     "punt_vox.personal_target_guard",
     "punt_vox.settings_registration"
   ],
-  "punt_vox.hook_context_projection": [
-    "json"
-  ],
   "punt_vox.hook_envelope": [
     "pathlib"
   ],
