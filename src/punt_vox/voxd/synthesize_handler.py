@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Self
 from punt_vox.voxd._parse import parse_optional_int
 from punt_vox.voxd.call_line import CallDroppedError, CallLine
 from punt_vox.voxd.dedup import OnceDedup
+from punt_vox.voxd.outcome_discard import OutcomeDiscard
 from punt_vox.voxd.playback import PlaybackItem, PlaybackQueue
 from punt_vox.voxd.speech_reply import SpeechReply
 from punt_vox.voxd.speech_request import SpeechRequest
@@ -158,7 +159,7 @@ class SynthesizeHandler(MessageHandler):
             request_id=req.request_id,
             notify=asyncio.Event(),
             admission=admission,
-            discard=outcome.discard,
+            discard=OutcomeDiscard(outcome).now,
             on_failure=reservation.pop_all().close,
         )
         try:

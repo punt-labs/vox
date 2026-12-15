@@ -27,6 +27,7 @@ from punt_vox.types_synthesis import SynthesisSpec
 from punt_vox.voxd.api_key_env import ApiKeyEnv
 from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.direct_play import DirectPlayInvocation
+from punt_vox.voxd.outcome_discard import OutcomeDiscard
 from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.speech_preparation import SpeechPreparation
@@ -1335,7 +1336,7 @@ class TestSynthesizeCacheObservability:
             assert synth_calls == ["hello"]
         finally:
             for outcome in outcomes:
-                outcome.discard()
+                OutcomeDiscard(outcome).now()
 
     def test_different_voice_is_a_miss(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

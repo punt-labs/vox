@@ -11,6 +11,7 @@ from typing import Self
 
 from punt_vox.cache import CacheKey, cache_get, cache_put
 from punt_vox.types_synthesis import SynthesisSpec
+from punt_vox.voxd.outcome_discard import OutcomeDiscard
 from punt_vox.voxd.synthesis_result import SynthesisOutcome
 
 logger = logging.getLogger(__name__)
@@ -66,12 +67,10 @@ class SynthesisCache:
         try:
             return await asyncio.shield(work)
         except asyncio.CancelledError:
-            work.add_done_callback(
-                lambda done: output.discard_after(done, operation="cache write")
-            )
+            work.add_done_callback(OutcomeDiscard(output, operation="cache write"))
             raise
         except Exception:
-            output.discard()
+            OutcomeDiscard(output).now()
             raise
 
     async def outcome(self) -> SynthesisOutcome | None:
@@ -121,7 +120,7 @@ class SynthesisCache:
                 shutil.copyfileobj(source, dest)
         except BaseException:
             if outcome is not None:
-                outcome.discard()
+                OutcomeDiscard(outcome).now()
             raise
         return outcome
 
@@ -133,4 +132,4 @@ class SynthesisCache:
         if (exc := work.exception()) is not None:
             logger.warning("Abandoned cache copy failed: %s", exc)
         elif (outcome := work.result()) is not None:
-            outcome.discard()
+            OutcomeDiscard(outcome).now()

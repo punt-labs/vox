@@ -6,7 +6,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Callable
-from contextlib import ExitStack, nullcontext
+from contextlib import nullcontext
 from typing import TYPE_CHECKING, Self
 
 from punt_vox import usage
@@ -109,16 +109,15 @@ class SynthesisPipeline:
             with usage.span("daemon", name, text=text, cached=cached is not None):
                 if cached is not None:
                     return cached
-                with ApiKeyEnv(name, spec.api_key).applied(), ExitStack() as unclaimed:
+                with ApiKeyEnv(name, spec.api_key).applied():
                     provider = get_provider(name, model=spec.model)
                     temp = TempFileSynthesis(
                         provider, request, len(text), self._discards
                     )
                     outcome = SynthesisOutcome(path=await temp.run(), cached=False)
+                    # ``store`` removes the audio itself when it fails or is cancelled.
                     suffix = ", cached" if await lookup.store(outcome) else ""
-                    unclaimed.callback(outcome.discard)
                     logger.info("synthesized %d chars%s", len(text), suffix)
-                    unclaimed.pop_all()
                     return outcome
 
     async def try_direct_play(

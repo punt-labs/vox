@@ -18,6 +18,7 @@ from starlette.websockets import WebSocketDisconnect
 from punt_vox import cache
 from punt_vox.types_caller_errors import CaBundleError
 from punt_vox.types_provider_errors import ProviderAuthError, UnknownProviderError
+from punt_vox.voxd.outcome_discard import OutcomeDiscard
 from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.record_handler import RecordHandler
 from punt_vox.voxd.record_store import RecordStore, RecordWrite
@@ -135,7 +136,7 @@ async def test_cache_hit_record_survives_eviction_during_cancellation(
     resume = threading.Event()
     place = RecordStore.place
     discarded = asyncio.Event()
-    discard = SynthesisOutcome.discard
+    discard = OutcomeDiscard.now
 
     def delayed_place(
         self: RecordStore, *, source: Path, text: str, name: str | None
@@ -149,11 +150,11 @@ async def test_cache_hit_record_survives_eviction_during_cancellation(
 
     monkeypatch.setattr(RecordStore, "place", delayed_place)
 
-    def mark_discarded(outcome: SynthesisOutcome) -> None:
-        discard(outcome)
+    def mark_discarded(outcome_discard: OutcomeDiscard) -> None:
+        discard(outcome_discard)
         discarded.set()
 
-    monkeypatch.setattr(SynthesisOutcome, "discard", mark_discarded)
+    monkeypatch.setattr(OutcomeDiscard, "now", mark_discarded)
     ws, sent = _capturing_ws()
     handler = RecordHandler(
         synthesis=SynthesisPipeline(

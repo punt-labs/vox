@@ -102,9 +102,6 @@
     "punt_vox.voxd.api_key_env",
     "punt_vox.voxd.synthesis_cache"
   ],
-  "punt_vox.voxd.synthesis_result": [
-    "pathlib"
-  ],
   "punt_vox.voxd.voice_call.handlers": [
     "punt_vox.voxd.voice_call.launcher"
   ]
