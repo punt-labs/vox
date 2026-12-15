@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from importlib.metadata import entry_points
 from typing import TYPE_CHECKING, Self, final
 
 import httpx
@@ -22,7 +23,7 @@ from punt_vox.types_programs.mode import Mode
 from punt_vox.types_programs.prompts import PromptSet
 from punt_vox.voxd.background_tasks import BackgroundTasks
 from punt_vox.voxd.config import DaemonConfig
-from punt_vox.voxd.daemon import VoxDaemon
+from punt_vox.voxd.daemon import VoxDaemon, entrypoint
 from punt_vox.voxd.daemon_settings import DaemonSettings
 from punt_vox.voxd.health import DaemonHealth
 from punt_vox.voxd.playback import PlaybackQueue
@@ -349,3 +350,11 @@ async def test_lifespan_logs_a_port_file_cleanup_failure(
     assert "serve.port" in failures[0].getMessage()
     assert failures[0].exc_info is not None
     assert "run directory vanished" in str(failures[0].exc_info[1])
+
+
+def test_voxd_console_script_runs_the_daemon_entrypoint() -> None:
+    """The installed ``voxd`` command loads the daemon module's entrypoint."""
+    (script,) = entry_points(group="console_scripts", name="voxd")
+
+    assert script.value == "punt_vox.voxd.daemon:entrypoint"
+    assert script.load() is entrypoint

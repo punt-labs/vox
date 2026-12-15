@@ -1485,3 +1485,4 @@
 {"ts":"2026-12-15T20:14:20Z","commit":"8345975b","source":null,"files_scored":794,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{},"backfilled":["src/punt_vox/voxd/app_factory.py"]}
 {"ts":"2026-12-15T20:15:13Z","commit":"8345975b","source":null,"files_scored":794,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-15T20:19:46Z","commit":"8345975b","source":null,"files_scored":794,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-15T20:22:20Z","commit":"e83cdf02","source":null,"files_scored":794,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/voxd/__init__.py":{"public_names":[4.0,0.0]}}}

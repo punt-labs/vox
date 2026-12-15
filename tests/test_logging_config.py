@@ -18,7 +18,8 @@ from punt_observe.logging.handler import PrivateFileHandler
 
 from punt_vox import logging_config, paths
 from punt_vox.config import ConfigStore
-from punt_vox.voxd import DaemonHealth, PlaybackQueue
+from punt_vox.voxd.health import DaemonHealth
+from punt_vox.voxd.playback import PlaybackQueue
 
 if TYPE_CHECKING:
     from collections.abc import Callable

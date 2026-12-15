@@ -72,10 +72,6 @@
     "punt_vox.config_writer",
     "punt_vox.vibe_trace"
   ],
-  "punt_vox.voxd": [
-    "punt_vox.voxd.daemon",
-    "punt_vox.voxd.health"
-  ],
   "punt_vox.voxd.hook_context_store": [
     "punt_vox.voxd.hook_session_context",
     "punt_vox.voxd.hook_sessions",

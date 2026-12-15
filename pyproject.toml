@@ -101,7 +101,7 @@ Repository = "https://github.com/punt-labs/vox"
 
 [project.scripts]
 vox = "punt_vox.__main__:app"
-voxd = "punt_vox.voxd:entrypoint"
+voxd = "punt_vox.voxd.daemon:entrypoint"
 vox-panel = "punt_vox.panel.applet:app"
 
 # The release's PyPI check installs exactly what install.sh installs, and
@@ -1005,7 +1005,7 @@ precision = 2
 # a change raises one, which a reviewer must read.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
-allow = 61
+allow = 59
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
@@ -1021,7 +1021,7 @@ allow = 122
 
 [tool.oo-ratchet.goal.suppressions]
 mode = "enforce"
-allow = 165
+allow = 164
 
 [tool.oo-ratchet.goal.design-advisory]
 allow = 162
