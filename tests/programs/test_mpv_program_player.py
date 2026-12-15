@@ -165,10 +165,23 @@ class _FakeDirectory:
         return _PATH
 
 
-def _player(client: _LiveClient | None) -> MpvProgramPlayer:
+@final
+class _UnreadableDirectory:
+    """A PlayerDirectory double whose path resolution fails on the host."""
+
+    __slots__ = ()
+
+    def locate(self, _part: Part) -> Path:
+        msg = f"[Errno 13] Permission denied: '{_HOST_SOCKET}'"
+        raise PermissionError(msg)
+
+
+def _player(
+    client: _LiveClient | None, directory: object | None = None
+) -> MpvProgramPlayer:
     supervisor = cast("MpvSupervisor", _FakeSupervisor(client))
-    directory = cast("PlayerDirectory", _FakeDirectory())
-    return MpvProgramPlayer(supervisor, directory)
+    located = cast("PlayerDirectory", directory or _FakeDirectory())
+    return MpvProgramPlayer(supervisor, located)
 
 
 def _part() -> Part:
@@ -237,6 +250,16 @@ async def test_transport_failure_raises_without_the_host_path() -> None:
         await _player(client).play(_part(), paused=False)
     assert "Broken pipe" in str(caught.value)
     assert _HOST_SOCKET not in str(caught.value)
+    assert "/home/someone" not in str(caught.value)
+
+
+async def test_unresolvable_part_raises_without_the_host_path() -> None:
+    # Resolving the part's file can fail on the host (permissions, a symlink
+    # loop); that OSError reaches status through the loop too.
+    player = _player(_RecordingClient(), _UnreadableDirectory())
+    with pytest.raises(ConnectionError) as caught:
+        await player.play(_part(), paused=False)
+    assert "Permission denied" in str(caught.value)
     assert "/home/someone" not in str(caught.value)
 
 

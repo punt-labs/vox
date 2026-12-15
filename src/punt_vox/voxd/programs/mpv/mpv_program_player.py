@@ -104,12 +104,7 @@ class MpvProgramPlayer:
                 loop may put it on the wire as given.
         """
         client = self._require_client()
-        # ``locate`` gates the Part path through the shared containment check: an
-        # untrusted manifest file field that is a symlink or escapes the album
-        # directory raises ``ValueError`` here, before ``loadfile`` -- the loop
-        # treats that refusal like a bad file (skip), so no crafted path loads.
-        path = str(self._directory.locate(part))
-        response = await self._load(client, path, paused=paused)
+        response = await self._load(client, self._directory, part, paused=paused)
         if not response.ok:
             msg = f"mpv rejected loadfile: {response.error}"
             raise ConnectionError(SafeText.scrub(msg))
@@ -128,9 +123,20 @@ class MpvProgramPlayer:
         self._send_control(MpvCommand.stop())
 
     @staticmethod
-    async def _load(client: MpvClient, path: str, *, paused: bool) -> MpvResponse:
-        """Set the pause state and send ``loadfile``, stripping paths from a fault."""
+    async def _load(
+        client: MpvClient, directory: PlayerDirectory, part: Part, *, paused: bool
+    ) -> MpvResponse:
+        """Locate ``part``, set the pause state and send ``loadfile``.
+
+        Any ``OSError`` on the way -- resolving the file on the host or talking to
+        mpv -- is raised as ``ConnectionError`` with every host path stripped.
+        """
         try:
+            # ``locate`` gates the Part path through the shared containment check:
+            # an untrusted manifest file field that is a symlink or escapes the
+            # album directory raises ``ValueError`` before ``loadfile`` -- the loop
+            # treats that refusal like a bad file (skip), so no crafted path loads.
+            path = str(directory.locate(part))
             client.write_command(MpvCommand.set_pause(paused=paused))
             return await client.request(MpvCommand.loadfile(path))
         except OSError as exc:
