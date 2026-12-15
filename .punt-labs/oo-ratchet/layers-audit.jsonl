@@ -67,3 +67,4 @@
 {"ts":"2026-12-15T23:38:09Z","commit":"78ca5bf9","source":null,"modules_scanned":811,"violations":28,"verdict":"pass","added":[],"removed":[]}
 {"ts":"2026-12-15T23:42:37Z","commit":"d6e7e786","source":null,"modules_scanned":811,"violations":28,"verdict":"pass","added":[],"removed":[]}
 {"ts":"2026-12-15T23:43:44Z","commit":"d6e7e786","source":null,"modules_scanned":811,"violations":27,"verdict":"pass","added":[],"removed":["punt_vox._audio -> pathlib"]}
+{"ts":"2026-12-15T23:50:59Z","commit":"e6253579","source":null,"modules_scanned":811,"violations":25,"verdict":"pass","added":[],"removed":["punt_vox.types_cli_options -> pathlib","punt_vox.types_cli_options -> typer"]}

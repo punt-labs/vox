@@ -8,7 +8,7 @@ import pytest
 from _cli_introspect import command_opts, option_help
 from typer.models import OptionInfo
 
-from punt_vox.types_cli_options import LanguageOpt, RateOpt
+from punt_vox.cli_options import LanguageOpt, RateOpt
 
 
 @pytest.mark.parametrize(

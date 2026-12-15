@@ -28,12 +28,7 @@ import typer
 from punt_vox.bare_name import BareName
 from punt_vox.cli_guard import GATEWAY_ERRORS, CliGuard
 from punt_vox.cli_io import OutputFlags
-from punt_vox.cli_synthesis import CliSynthesis
-from punt_vox.client_errors import FetchWriteError
-from punt_vox.client_sync import VoxClientSync
-from punt_vox.output_formatter import OutputFormatter
-from punt_vox.recording_download import RecordingDownload
-from punt_vox.types_cli_options import (
+from punt_vox.cli_options import (
     FromOpt,
     LanguageOpt,
     ModelOpt,
@@ -45,6 +40,11 @@ from punt_vox.types_cli_options import (
     StyleOpt,
     VoiceOpt,
 )
+from punt_vox.cli_synthesis import CliSynthesis
+from punt_vox.client_errors import FetchWriteError
+from punt_vox.client_sync import VoxClientSync
+from punt_vox.output_formatter import OutputFormatter
+from punt_vox.recording_download import RecordingDownload
 from punt_vox.types_synthesis import SynthesisSpec
 
 if TYPE_CHECKING:
