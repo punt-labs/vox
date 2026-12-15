@@ -9,8 +9,9 @@ length-capped so a runaway blob cannot bloat a reply. The raw text stays with th
 caller for the host-local ``vox.log``.
 
 A path token is an absolute POSIX path of two or more segments
-(``/Users/name/foo``); a single-segment ``a/b`` word (``and/or``) is not a host
-path and passes through untouched. Erring toward stripping is the safe direction
+(``/Users/name/foo``), starting a token; a directory name may hold spaces
+(``/Users/Jane Doe/foo``). A slash inside a word (``and/or``) is not a host path
+and passes through untouched. Erring toward stripping is the safe direction
 at a trust boundary: an unrecognized absolute path is redacted, never emitted.
 """
 
@@ -23,10 +24,16 @@ from punt_vox.voxd.data_root_boundary import relativize_to_data_root
 
 __all__ = ["SafeText"]
 
-# An absolute path of >= 2 segments: a leading "/", a first segment of non-space,
-# non-quote, non-slash chars, then one or more "/segment" runs. The two-segment
+# An absolute path of >= 2 segments. It starts a token -- at the text's start or
+# after whitespace, a quote, "(", "[", "=", ":" or "," -- so the slash inside a
+# prose word ("and/or") never opens one. Every segment but the last may hold
+# single spaces, because a home directory may ("/Users/Jane Doe/..."): a segment
+# that a "/" follows is still path. The last segment stops at whitespace, so the
+# prose after a bare path ("...a.mp3: Invalid data") is kept. The two-segment
 # floor protects readable "a/b" words (a username leak is always multi-segment).
-_ABSOLUTE_PATH = re.compile(r"/[^\s'\"/]+(?:/[^\s'\"]+)+")
+_ABSOLUTE_PATH = re.compile(
+    r"(?<![^\s'\"(\[=:,])/(?:[^\s'\"/]+(?: [^\s'\"/]+)*/)+[^\s'\"/][^\s'\"]*"
+)
 
 _REDACTED = "<path>"
 

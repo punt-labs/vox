@@ -72,6 +72,20 @@ class TestOutOfJailTokens:
         assert "/opt/homebrew/bin/afplay" not in safe
         assert "<path>" in safe
 
+    def test_home_with_a_space_redacted_when_quoted(
+        self, roots: tuple[Path, Path]
+    ) -> None:
+        """An ``OSError`` repr quotes the path; no word of the home dir survives."""
+        raw = "[Errno 13] Permission denied: '/Users/Jane Doe/Music/vox/a.mp3'"
+        assert SafeText.of(raw).text == "[Errno 13] Permission denied: '<path>'"
+
+    def test_home_with_a_space_redacted_unquoted(
+        self, roots: tuple[Path, Path]
+    ) -> None:
+        """Player stderr names the path bare; the prose after it is kept."""
+        raw = "/Users/Jane Doe/Music/a.mp3: Invalid data found"
+        assert SafeText.of(raw).text == "<path> Invalid data found"
+
 
 class TestNonPathText:
     """Non-path text -- and single-segment words with a slash -- pass through."""
@@ -83,6 +97,13 @@ class TestNonPathText:
     def test_and_or_word_not_mangled(self, roots: tuple[Path, Path]) -> None:
         """A single-segment ``a/b`` word is not an absolute host path."""
         raw = "retry and/or give up after 3 attempts"
+        assert SafeText.of(raw).text == raw
+
+    def test_slashed_words_across_spaces_not_mangled(
+        self, roots: tuple[Path, Path]
+    ) -> None:
+        """Words joined by a slash are not a path, even with another slash later."""
+        raw = "retry and/or wait for the read/write lock"
         assert SafeText.of(raw).text == raw
 
 
