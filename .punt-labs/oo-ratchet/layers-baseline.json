@@ -112,9 +112,6 @@
   "punt_vox.types_programs.identifiers": [
     "os"
   ],
-  "punt_vox.types_programs.mpv_event": [
-    "json"
-  ],
   "punt_vox.types_programs.wire": [
     "json"
   ],

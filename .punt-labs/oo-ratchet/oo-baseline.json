@@ -4180,14 +4180,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/types_programs/mpv_event.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 0.62,
     "max_complexity": 2.0,
     "avg_complexity": 1.12,
-    "module_size": 61.0,
-    "classes_per_module": 0.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 63.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4257,10 +4254,10 @@
   },
   "src/punt_vox/types_programs/wire.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.19,
+    "avg_params": 1.12,
     "max_complexity": 5.0,
-    "avg_complexity": 1.94,
-    "module_size": 80.0,
+    "avg_complexity": 1.88,
+    "module_size": 82.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

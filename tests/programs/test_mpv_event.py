@@ -69,6 +69,10 @@ class TestMpvCommand:
             "request_id": 7,
         }
 
+    def test_a_newline_in_a_path_stays_inside_one_frame(self) -> None:
+        frame = MpvCommand.loadfile("/m/a\nb.mp3").framed(1)
+        assert frame.count(b"\n") == 1
+
 
 class TestMpvResponse:
     def test_ok_only_when_error_is_success(self) -> None:

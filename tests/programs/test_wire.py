@@ -88,3 +88,12 @@ class TestPretty:
 
     def test_pretty_indents_by_two(self) -> None:
         assert JsonObject({"n": 1}, "d").pretty() == '{\n  "n": 1\n}'
+
+
+class TestCompact:
+    def test_compact_is_one_line_even_with_a_newline_in_a_value(self) -> None:
+        assert "\n" not in JsonObject({"path": "a\nb"}, "d").compact()
+
+    def test_compact_round_trips_through_parse(self) -> None:
+        text = JsonObject({"path": "a\nb", "n": 2}, "d").compact()
+        assert JsonObject.parse(text, "d").require_str("path") == "a\nb"
