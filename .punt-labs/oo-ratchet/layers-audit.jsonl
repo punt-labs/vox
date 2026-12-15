@@ -30,3 +30,4 @@
 {"ts":"2026-12-15T16:49:21Z","commit":"4de968d6","source":null,"modules_scanned":786,"violations":87,"verdict":"pass","added":[],"removed":["punt_vox.service.keys_env_report -> pathlib"]}
 {"ts":"2026-12-15T16:50:19Z","commit":"418b650f","source":null,"modules_scanned":786,"violations":86,"verdict":"pass","added":[],"removed":["punt_vox.types -> pathlib"]}
 {"ts":"2026-12-15T16:52:46Z","commit":"9ed349be","source":null,"modules_scanned":786,"violations":85,"verdict":"pass","added":[],"removed":["punt_vox.types_audio -> pathlib"]}
+{"ts":"2026-12-15T17:11:19Z","commit":"62974a34","source":null,"modules_scanned":786,"violations":84,"verdict":"pass","added":[],"removed":["punt_vox.hook_payload -> pathlib"]}

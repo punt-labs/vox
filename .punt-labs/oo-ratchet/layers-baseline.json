@@ -60,9 +60,6 @@
   "punt_vox.hook_envelope": [
     "pathlib"
   ],
-  "punt_vox.hook_payload": [
-    "pathlib"
-  ],
   "punt_vox.panel.click_target": [
     "punt_vox.server_switches"
   ],
