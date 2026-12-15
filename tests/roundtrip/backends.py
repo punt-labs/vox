@@ -66,13 +66,16 @@ def load_whisper() -> WhisperModel:
 
 
 async def whisper_transcript(model: WhisperModel, path: Path) -> str:
+    # vad_filter drops non-speech before decoding. Without it Whisper invents
+    # words for silence: " You" for silence alone, and whole sentences after
+    # speech that ends in a pause (test_silence_is_transcribed_as_nothing).
     segments, _ = model.transcribe(
         str(path),
         language="en",
         beam_size=5,
         temperature=0.0,
         condition_on_previous_text=False,
-        vad_filter=False,
+        vad_filter=True,
     )
     return " ".join(segment.text for segment in segments)
 

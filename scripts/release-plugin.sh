@@ -14,6 +14,9 @@ PLUGIN_JSON="${REPO_ROOT}/plugin/.claude-plugin/plugin.json"
 # release prep had stopped stripping dev commands from the shipped surface and
 # `find` errored on a directory that no longer exists.
 COMMANDS_DIR="${REPO_ROOT}/plugin/commands"
+# Each skill has a <name>-dev/ copy beside it, removed for the tag like the
+# dev commands.
+SKILLS_DIR="${REPO_ROOT}/plugin/skills"
 # `find` on a missing directory writes to stderr and exits non-zero, but inside
 # the process substitution below that status is discarded: dev_files would stay
 # empty, the script would report "No -dev commands found" and go on to commit a
@@ -47,19 +50,24 @@ d['name'] = '${prod_name}'
 p.write_text(json.dumps(d, indent=2) + '\n')
 "
 
-# Remove -dev commands
+# Remove the -dev commands and the -dev skill directories.
 dev_files=()
 while IFS= read -r -d '' f; do
   dev_files+=("$f")
 done < <(find "$COMMANDS_DIR" -name '*-dev.md' -print0)
+if [[ -d "$SKILLS_DIR" ]]; then
+  while IFS= read -r -d '' f; do
+    dev_files+=("$f")
+  done < <(find "$SKILLS_DIR" -mindepth 1 -maxdepth 1 -type d -name '*-dev' -print0)
+fi
 
 if [[ ${#dev_files[@]} -eq 0 ]]; then
-  echo "No -dev commands found — name swap only"
+  echo "No -dev commands or skills found — name swap only"
 else
   for f in "${dev_files[@]}"; do
     echo "Removing: $(basename "$f")"
   done
-  git -C "$REPO_ROOT" rm "${dev_files[@]}"
+  git -C "$REPO_ROOT" rm -r -q "${dev_files[@]}"
 fi
 
 git -C "$REPO_ROOT" add "$PLUGIN_JSON"

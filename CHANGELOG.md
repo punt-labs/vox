@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The development plugin's commands and music-create skill call the development plugin's own tools. Each command and skill has a `-dev` copy naming the `mcp__plugin_vox-dev_mic__*` tools, as the plugin standard requires; before, a command loaded from the working tree was allowed the installed plugin's tools instead. The release removes the copies from the tagged plugin and restores them afterwards.
+- The Whisper speech checks filter out non-speech before transcribing. Without the filter, Whisper invented words for silence (" You" for silence alone, a whole sentence after speech ending in a pause), which failed a release's live check on correct speech.
+- When the agent check sees no vox tool call, its failure now names the plugin's MCP server status at session start, whether the tool was offered to the model, and what the model said.
+
 ## [5.3.2] - 2026-12-14
 
 5.3.0 and 5.3.1 were tagged but never published to PyPI; this release is the first to carry their changes.
