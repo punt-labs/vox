@@ -435,10 +435,10 @@ class TestLibraryFaultClassification:
     ) -> None:
         library = _library(tmp_path / "programs")
 
-        async def vanished(_self: MusicLibrary, _album_id: object) -> object:
+        def vanished(_self: MusicLibrary, _album_id: object) -> object:
             raise LookupError("album dir vanished mid-op")
 
-        monkeypatch.setattr(MusicLibrary, "manifest", vanished)
+        monkeypatch.setattr(MusicLibrary, "album", vanished)
         ws, sent = _capturing_ws()
         msg: dict[str, object] = {"id": "m9", "album": "a3f1c9"}
         with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):

@@ -77,10 +77,6 @@
     "punt_vox.voxd.pcm_stream",
     "punt_vox.voxd.voice_agent.call_overrides"
   ],
-  "punt_vox.voxd.programs.library": [
-    "punt_vox.voxd.containment",
-    "punt_vox.voxd.programs.album_export_reader"
-  ],
   "punt_vox.voxd.programs.playlist_music": [
     "punt_vox.providers.elevenlabs_music",
     "punt_vox.voxd.programs.edge_trim",

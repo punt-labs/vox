@@ -19,6 +19,7 @@ import pytest
 
 from punt_vox.voxd.fetch_handler import FetchHandler
 from punt_vox.voxd.path_status import PathStatus
+from punt_vox.voxd.programs.album_export_reader import AlbumExportReader
 from punt_vox.voxd.programs.catalog import Catalog
 from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.voxd.programs.library import MusicLibrary
@@ -244,7 +245,7 @@ class TestMusicPartFetch:
         """
         handler, _, lib = _handler(tmp_path)
         aid = asyncio.run(lib.new("a prompt", None))
-        album = asyncio.run(lib.manifest(aid))
+        album = asyncio.run(AlbumExportReader.export(lib, aid))
         secret = tmp_path / "secret.bin"
         secret.write_bytes(b"top-secret-bytes")
         (tmp_path / "programs" / album.name / "link.mp3").symlink_to(secret)

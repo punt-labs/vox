@@ -17,12 +17,17 @@ from __future__ import annotations
 
 import stat
 from pathlib import Path
-from typing import Self, final
+from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.bare_name import BareName
 from punt_vox.voxd.path_status import PathStatus
 
+if TYPE_CHECKING:
+    from punt_vox.voxd.programs.part_location import PartLocation
+
 __all__ = ["ContainmentRoot"]
+
+_PART_LABEL: Final = "part name"
 
 
 @final
@@ -45,6 +50,21 @@ class ContainmentRoot:
         self._root = root
         self._label = label
         return self
+
+    @classmethod
+    def for_album(cls, album_dir: Path) -> Self:
+        """Return the root that admits only part names inside *album_dir*."""
+        return cls(album_dir, _PART_LABEL)
+
+    @classmethod
+    def part_file(cls, location: PartLocation) -> Path:
+        """Return *location*'s file once it is a regular file inside its album.
+
+        Raises:
+            ValueError: If the name is unsafe, absent, a symlink or not a file.
+            OSError: If the file cannot be inspected.
+        """
+        return cls.for_album(location.album_dir).contained_regular_file(location.file)
 
     @property
     def root(self) -> Path:

@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.types_programs.prompts import PromptSet
 from punt_vox.voxd._parse import parse_optional_str
+from punt_vox.voxd.programs.album_export_reader import AlbumExportReader
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.wire_reply import WireReply
 
@@ -101,7 +102,7 @@ class MusicManifestHandler:
             if not album:
                 await reply.error("music get requires an album")
                 return
-            contents = await self._library.manifest(AlbumId(album))
+            contents = await AlbumExportReader.export(self._library, AlbumId(album))
         except _LIBRARY_FAILURES as exc:
             await reply.reject_or_fault(exc)
             return

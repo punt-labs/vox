@@ -139,9 +139,7 @@ class MpvProgramPlayer:
             # or escapes the album directory raises ``ValueError`` before
             # ``loadfile`` -- the loop treats that refusal like a bad file (skip),
             # so no crafted path loads.
-            location = directory.locate(part)
-            gate = ContainmentRoot(location.album_dir, "part name")
-            path = str(gate.contained_regular_file(location.file))
+            path = str(ContainmentRoot.part_file(directory.locate(part)))
             client.write_command(MpvCommand.set_pause(paused=paused))
             return await client.request(MpvCommand.loadfile(path))
         except OSError as exc:
