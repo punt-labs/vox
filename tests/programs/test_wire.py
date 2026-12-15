@@ -97,3 +97,11 @@ class TestCompact:
     def test_compact_round_trips_through_parse(self) -> None:
         text = JsonObject({"path": "a\nb", "n": 2}, "d").compact()
         assert JsonObject.parse(text, "d").require_str("path") == "a\nb"
+
+
+class TestLiteral:
+    def test_literal_quotes_and_escapes_a_quote(self) -> None:
+        assert JsonObject.literal('say "hi"') == '"say \\"hi\\""'
+
+    def test_literal_escapes_a_newline(self) -> None:
+        assert JsonObject.literal("a\nb") == '"a\\nb"'

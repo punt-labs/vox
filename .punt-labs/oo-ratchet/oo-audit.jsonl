@@ -4178,3 +4178,4 @@
 {"ts":"2026-12-15T15:49:41Z","commit":"be814d92","source":null,"files_scored":786,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{},"removed":[]}
 {"ts":"2026-12-15T15:53:44Z","commit":"595f711f","source":null,"files_scored":786,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/types_programs/identifiers.py":{"module_size":[104.0,101.0]}},"removed":[]}
 {"ts":"2026-12-15T16:44:40Z","commit":"5f6a67f9","source":null,"files_scored":786,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{},"removed":[]}
+{"ts":"2026-12-15T16:46:12Z","commit":"1f3a169c","source":null,"files_scored":786,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/types_programs/wire.py":{"avg_params":[1.12,1.11],"avg_complexity":[1.88,1.83],"module_size":[82.0,85.0]}},"removed":[]}

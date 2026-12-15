@@ -53,6 +53,11 @@ class JsonObject:
             raise ValueError(msg)
         return cls(cast("dict[str, object]", value), where)
 
+    @staticmethod
+    def literal(text: str) -> str:
+        """Return *text* as a quoted JSON string, every quote and control escaped."""
+        return json.dumps(text)
+
     def pretty(self) -> str:
         """Return the object as indented JSON, non-ASCII text kept as written.
 
