@@ -68,7 +68,7 @@ async def test_call_music_lifecycle(
     monkeypatch.setattr(WorkerSubsystem, "recover", Mock(return_value=workers))
     monkeypatch.setattr(WorkerSubsystem, "policy", Mock(return_value=workers))
     monkeypatch.setattr(WorkerHandlers, "handlers", Mock(return_value={}))
-    monkeypatch.setattr("punt_vox.voxd.voice_call.handlers.calls_dir", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.voxd.call_composition.calls_dir", lambda: tmp_path)
     monkeypatch.setattr(AgentOperations, "prepare", AsyncMock())
     pause_player = Mock()
     resume_player = Mock(side_effect=resumed.set)

@@ -7,13 +7,13 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.cache import cache_clear, cache_status
 from punt_vox.logging_config import apply_log_level
 from punt_vox.voxd.cache_handlers import CacheHandler
+from punt_vox.voxd.call_composition import CallComposition
 from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.log_level_handler import LogLevelHandler
 from punt_vox.voxd.provider_status_handler import ProviderStatusHandler
 from punt_vox.voxd.recording_handlers import RecordingHandlers
 from punt_vox.voxd.synthesize_handler import SynthesizeHandler
 from punt_vox.voxd.system_routes import SystemRoutes
-from punt_vox.voxd.workers.context import WorkerContext
 
 if TYPE_CHECKING:
     from contextlib import ExitStack
@@ -84,7 +84,7 @@ class HandlerRegistry:
                 output_health=self._programs.output_health,
             ),
             "provider_status": ProviderStatusHandler(env_lock=self._synthesis.env_lock),
-            **WorkerContext.handlers(
+            **CallComposition.routes(
                 self._playback,
                 lifetime,
                 hold_music=self._programs.service.hold_music_for_call,

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from contextlib import nullcontext
 from typing import TYPE_CHECKING, final
 
 from punt_vox.voxd.hook_context_handlers import HookContextHandlers
@@ -18,13 +17,14 @@ from punt_vox.voxd.workers.wiring import WorkerSubsystem
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from contextlib import AbstractContextManager, ExitStack
+    from contextlib import ExitStack
 
     from starlette.websockets import WebSocket
 
     from punt_vox.voxd.call_line import CallLine
     from punt_vox.voxd.playback import PlaybackQueue
     from punt_vox.voxd.types import MessageHandler
+    from punt_vox.voxd.voice_call.call_launch import CallLaunch
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +41,7 @@ class WorkerContext:
         lifetime: ExitStack
         | None = None,  # PY-TS-14: standalone handlers lack a lifespan.
         *,
-        hold_music: Callable[[], AbstractContextManager[None]] = nullcontext,
+        launchers: Callable[[CallServices, ProgressEvents], CallLaunch],
         call_line: CallLine,
     ) -> dict[str, MessageHandler]:
         """Wire ingestion, workers and calls with one store and one worker actor."""
@@ -62,12 +62,8 @@ class WorkerContext:
                 **cleanup.handlers(),
             }
         events = ProgressEvents()
-        calls = CallHandlers.compose(
-            CallServices(actor, policy, playback, store),
-            progress=events,
-            hold_music=hold_music,
-            line=call_line,
-        )
+        services = CallServices(actor, policy, playback, store)
+        calls = CallHandlers(launchers(services, events), call_line)
         if lifetime is not None:
             lifetime.callback(actor.shutdown)
             # Registered second, so it runs first: the call ends while the

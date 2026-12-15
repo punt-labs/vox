@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import subprocess
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
@@ -11,10 +11,10 @@ from uuid import uuid4
 import pytest
 from starlette.websockets import WebSocket
 
+from punt_vox.voxd.call_composition import CallComposition
 from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.workers.command import WorkerCommand
-from punt_vox.voxd.workers.context import WorkerContext
 from punt_vox.voxd.workers.pane_process_group import PaneProcessGroup
 from punt_vox.voxd.workers.records import WorkerRecords
 
@@ -231,8 +231,8 @@ async def test_orphan_scan_failure_keeps_worker_and_call_handlers_available(
         ) as scan,
         ExitStack() as lifetime,
     ):
-        handlers = WorkerContext.handlers(
-            PlaybackQueue(), lifetime, call_line=CallLine()
+        handlers = CallComposition.routes(
+            PlaybackQueue(), lifetime, hold_music=nullcontext, call_line=CallLine()
         )
         ws = AsyncMock(spec=WebSocket)
         await handlers["worker_list"]({"type": "worker_list", "id": "w"}, ws)
