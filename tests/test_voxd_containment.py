@@ -100,3 +100,29 @@ class TestLabelAndContainment:
         root = ContainmentRoot(album, "part name")
         with pytest.raises(ValueError, match="escapes"):
             root.resolve("evil.mp3")
+
+
+class TestRegularFileSize:
+    """Sizing a child keeps absence distinct from a corrupt entry."""
+
+    def test_sizes_a_regular_file(self, root: ContainmentRoot) -> None:
+        root.root.mkdir()
+        (root.root / "001.mp3").write_bytes(b"audio")
+        assert root.regular_file_size("001.mp3") == 5
+
+    def test_an_absent_file_is_not_found(self, root: ContainmentRoot) -> None:
+        root.root.mkdir()
+        with pytest.raises(FileNotFoundError):
+            root.regular_file_size("001.mp3")
+
+    def test_a_directory_is_refused(self, root: ContainmentRoot) -> None:
+        (root.root / "001.mp3").mkdir(parents=True)
+        with pytest.raises(ValueError, match="not a regular file"):
+            root.regular_file_size("001.mp3")
+
+    @pytest.mark.parametrize("hostile", _HOSTILE)
+    def test_a_hostile_name_is_refused_before_any_stat(
+        self, root: ContainmentRoot, hostile: str
+    ) -> None:
+        with pytest.raises(ValueError):
+            root.regular_file_size(hostile)

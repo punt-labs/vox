@@ -166,9 +166,6 @@
   "punt_vox.voxd.programs.album_binder": [
     "punt_vox.voxd.programs.manifest"
   ],
-  "punt_vox.voxd.programs.album_contents": [
-    "punt_vox.voxd.containment"
-  ],
   "punt_vox.voxd.programs.catalog": [
     "punt_vox.voxd.programs.manifest"
   ],

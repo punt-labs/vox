@@ -843,6 +843,7 @@ domain = [
     "punt_vox.voxd.programs.lifecycle_signal",
     "punt_vox.voxd.programs.music_volume",
     "punt_vox.voxd.programs.part",
+    "punt_vox.voxd.programs.part_sizes",
     "punt_vox.voxd.programs.part_tags",
     "punt_vox.voxd.programs.playback_health",
     "punt_vox.voxd.programs.playback_policy",
@@ -1000,7 +1001,7 @@ precision = 2
 # a change raises one, which a reviewer must read.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
-allow = 103
+allow = 102
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
