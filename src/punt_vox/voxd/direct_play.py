@@ -7,11 +7,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from punt_vox.providers.espeak import EspeakProvider
-from punt_vox.providers.local_play import EspeakDirectPlayer, SayDirectPlayer
-from punt_vox.providers.say import SayProvider
-from punt_vox.types import AudioRequest, DirectPlayProvider, TTSProvider
-from punt_vox.voxd.api_key_env import ApiKeyEnv
+from punt_vox.types import AudioRequest, TTSProvider
+from punt_vox.types_direct_play import DirectPlayProvider, DirectPlaySource, KeyScope
 
 logger = logging.getLogger(__name__)
 
@@ -20,8 +17,7 @@ logger = logging.getLogger(__name__)
 class DirectPlayInvocation:
     """Construct and invoke a direct player inside its provider environment."""
 
-    provider_name: str
-    key_env: ApiKeyEnv
+    key_env: KeyScope
     provider_factory: Callable[[], TTSProvider]
     request: AudioRequest
 
@@ -31,17 +27,10 @@ class DirectPlayInvocation:
             return self._play()
 
     def _play(self) -> int | None:
-        """Dispatch to the direct player supported by this provider."""
+        """Dispatch to the direct player this provider offers, if any."""
         provider = self.provider_factory()
-        if self.provider_name == "say" and isinstance(provider, SayProvider):
-            player = SayDirectPlayer(voices=provider._voices)  # pyright: ignore[reportPrivateUsage]
-            return player.play_directly(self.request)
-        if self.provider_name == "espeak" and isinstance(provider, EspeakProvider):
-            espeak_player = EspeakDirectPlayer(
-                binary=provider._binary,  # pyright: ignore[reportPrivateUsage]
-                voices=provider._voices,  # pyright: ignore[reportPrivateUsage]
-            )
-            return espeak_player.play_directly(self.request)
+        if isinstance(provider, DirectPlaySource):
+            return provider.direct_player().play_directly(self.request)
         if isinstance(provider, DirectPlayProvider):
             return provider.play_directly(self.request)
         return None

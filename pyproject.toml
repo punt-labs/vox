@@ -1001,7 +1001,7 @@ precision = 2
 # a change raises one, which a reviewer must read.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
-allow = 80
+allow = 76
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
@@ -1017,7 +1017,7 @@ allow = 123
 
 [tool.oo-ratchet.goal.suppressions]
 mode = "enforce"
-allow = 168
+allow = 165
 
 [tool.oo-ratchet.goal.design-advisory]
 allow = 162

@@ -90,12 +90,6 @@
   "punt_vox.voxd.chunked_fetch": [
     "punt_vox.voxd.wire_reply"
   ],
-  "punt_vox.voxd.direct_play": [
-    "punt_vox.providers.espeak",
-    "punt_vox.providers.local_play",
-    "punt_vox.providers.say",
-    "punt_vox.voxd.api_key_env"
-  ],
   "punt_vox.voxd.hook_context_store": [
     "punt_vox.voxd.hook_session_context",
     "punt_vox.voxd.hook_sessions",
