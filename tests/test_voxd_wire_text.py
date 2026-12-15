@@ -123,7 +123,6 @@ class TestOutOfJailTokens:
             "/Users//Jane Doe/Music/a.mp3: No such file",
             "/Users/./Jane Doe/a.mp3: No such file",
             "/Users/Jane\u00a0Doe/Music/a.mp3: No such file",
-            "/Users/Jane\tDoe/Music/a.mp3: No such file",
         ],
     )
     def test_home_name_with_a_space_anywhere_in_the_path_redacted(
@@ -133,6 +132,28 @@ class TestOutOfJailTokens:
         safe = SafeText.of(raw).text
         assert "Doe" not in safe
         assert safe.endswith("No such file")
+
+    @pytest.mark.parametrize(
+        ("raw", "safe"),
+        [
+            (
+                "[Errno 2] No such file: b'/Users/Jane Doe/My Music/a.mp3'",
+                "[Errno 2] No such file: b'<path>'",
+            ),
+            ("bad entry a'/x y/z' here", "bad entry a'<path>' here"),
+            (
+                "[Errno 2] No such file: b'/Volumes/My Drive/x y/a.mp3'",
+                "[Errno 2] No such file: b'<path>'",
+            ),
+            ("cannot open rb'/srv/a b/c d.mp3'", "cannot open rb'<path>'"),
+            ('opened r"/srv/a b/c d.mp3" ok', 'opened r"<path>" ok'),
+        ],
+    )
+    def test_string_prefix_before_a_quote_still_opens_a_path(
+        self, roots: tuple[Path, Path], raw: str, safe: str
+    ) -> None:
+        """A bytes or raw repr (b'...', rb'...') quotes its path like a str one."""
+        assert SafeText.of(raw).text == safe
 
 
 class TestNonPathText:
@@ -145,19 +166,6 @@ class TestNonPathText:
     def test_and_or_word_not_mangled(self, roots: tuple[Path, Path]) -> None:
         """A single-segment ``a/b`` word is not an absolute host path."""
         raw = "retry and/or give up after 3 attempts"
-        assert SafeText.of(raw).text == raw
-
-    @pytest.mark.parametrize(
-        "raw",
-        [
-            'options "a"/b and c/d" given',
-            "mode 'rw'/read or write/append' unsupported",
-        ],
-    )
-    def test_closing_quote_before_a_slash_opens_no_path(
-        self, roots: tuple[Path, Path], raw: str
-    ) -> None:
-        """A quote after a word closes a quotation; it does not open a path."""
         assert SafeText.of(raw).text == raw
 
     def test_slashed_words_across_spaces_not_mangled(
@@ -186,6 +194,60 @@ class TestProseAfterAPath:
             (
                 "/Users/Jane/Music/a.mp3: use read/write mode",
                 "<path> use read/write mode",
+            ),
+            (
+                (
+                    "ls: cannot access /System/Volumes/Data/Users/jane: Operation not"
+                    " permitted (TCC read/write)"
+                ),
+                "ls: cannot access <path> Operation not permitted (TCC read/write)",
+            ),
+            (
+                "[Errno 13] Permission denied: /var/home/jane (check read/write bits)",
+                "[Errno 13] Permission denied: <path> (check read/write bits)",
+            ),
+            (
+                (
+                    "mpv: /var/home/jane: Is a directory; expected a file or URL like"
+                    " https://x/y"
+                ),
+                "mpv: <path> Is a directory; expected a file or URL like https:/<path>",
+            ),
+            (
+                "ffplay: /srv/HOME/shared: No such file or directory, see docs/audio",
+                "ffplay: <path> No such file or directory, see docs/audio",
+            ),
+            (
+                "voxd cannot open /opt/users/vox.sock for read/write",
+                "voxd cannot open <path> for read/write",
+            ),
+            (
+                "music dir /mnt/data/home/jane is full; free space then retry 3/12",
+                "music dir <path> is full; free space then retry 3/12",
+            ),
+            (
+                "failed: /data/home/build is missing and/or corrupt",
+                "failed: <path> is missing and/or corrupt",
+            ),
+            (
+                "/var/home/jane\tTab separated err/code",
+                "<path>\tTab separated err/code",
+            ),
+            (
+                "path /home/jane read-only; Track 3/12 failed",
+                "path <path> read-only; Track 3/12 failed",
+            ),
+            (
+                "GET /api/users/list failed for user bob in team/x",
+                "GET <path> failed for user bob in team/x",
+            ),
+            (
+                "GET /api/users/list returned 404 and/or timed out",
+                "GET <path> returned 404 and/or timed out",
+            ),
+            (
+                "/v1/users/me failed: quota exceeded for this key, retry later/never",
+                "<path> failed: quota exceeded for this key, retry later/never",
             ),
         ],
     )

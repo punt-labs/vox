@@ -31,22 +31,27 @@ __all__ = ["SafeText"]
 # safe direction here.
 #
 # 1. A quoted path. An OSError repr quotes its filename, so everything up to the
-#    closing quote is path, spaces included ("'/Users/j/My Music/a.mp3'"). A quote
-#    right after a word closes a quotation ('"a"/b') and opens nothing.
-# 2. A bare path through a Users or home directory, matched in any case and
-#    wherever it sits ("/System/Volumes/Data/Users/...", "/mnt/c/Users/...",
-#    "/var/home/..."), past doubled slashes or "./". The home directory name may
-#    hold any whitespace but a newline ("/Users/Jane Doe/..."); it is the segment
-#    that names the user. Only that one segment may, so prose after the path is
-#    kept. A bare home directory with slashed prose after it ("/Users/jane for
-#    read/write") loses that prose too, which is the safe way to be wrong.
+#    closing quote is path, spaces included ("'/Users/j/My Music/a.mp3'"), and a
+#    bytes filename (b'...') too. Any quote may open one, even a closing quote
+#    after a word: a quotation followed by slashed text then loses that text,
+#    which is the safe way to be wrong.
+# 2. A bare path through a Users or home directory, wherever it sits: under
+#    macOS's System Volumes Data, WSL's mnt c or a var home, and past doubled
+#    slashes or "./". The home directory name may hold up to three
+#    words joined by spaces ("/Users/Jane Doe/..."); it is the segment that names
+#    the user. The words hold no ":", ";", "(", ")", "," or ".", and a slash must
+#    follow them, so the error text after a path that ends at a home directory
+#    ("/var/home/jane: Is a directory", "/data/home/build is missing and/or
+#    corrupt") is kept. Three short words and a slash right after a home
+#    directory ("/Users/jane for read/write") still read as a name, which is the
+#    safe way to be wrong.
 # 3. Any other absolute path of >= 2 segments. Its segments stop at whitespace, so
 #    the words after it ("...a.mp3: Invalid data", "for read/write") are kept. The
 #    two-segment floor leaves a prose word with one slash ("and/or") alone.
 _ABSOLUTE_PATH = re.compile(
-    r"(?<=['\"])(?<!\w['\"])/[^'\"\n]*/[^'\"\n]*(?=['\"])"
-    r"|(?:/[^\s'\"/]+)*?/+(?i:users|home)/+(?:\./+)*"
-    r"[^\s'\"/]+(?:[^\S\n]+[^\s'\"/]+)*/[^\s'\"]+"
+    r"(?<=['\"])/[^'\"\n]*/[^'\"\n]*(?=['\"])"
+    r"|(?:/[^\s'\"/]+)*?/+(?:[Uu]sers|home)/+(?:\./+)*"
+    r"[^\s'\"/:;(),.]+(?:[ \u00a0]+[^\s'\"/:;(),.]+){0,2}/[^\s'\"]+"
     r"|/[^\s'\"/]+(?:/[^\s'\"]+)+"
 )
 
