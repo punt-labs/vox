@@ -26,7 +26,7 @@ from starlette.routing import Route, WebSocketRoute
 
 from punt_vox.voxd.background_tasks import BackgroundTasks
 from punt_vox.voxd.config import DaemonConfig, _install_token_redact_filter, _run_dir
-from punt_vox.voxd.music_player import MusicPlayerSubsystem
+from punt_vox.voxd.music_player.composition import MusicPlayerSubsystem
 from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.port_file import PortFile
 from punt_vox.voxd.programs.wiring import ProgramSubsystem

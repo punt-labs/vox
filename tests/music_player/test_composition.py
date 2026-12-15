@@ -20,6 +20,7 @@ from unittest.mock import MagicMock
 from punt_lux.wire.operations import Ok, OpError, SceneShown
 
 from punt_vox.types_programs.status import ProgramStatus
+from punt_vox.voxd import music_player
 from punt_vox.voxd.music_player import composition
 from punt_vox.voxd.music_player.composition import MusicPlayerSubsystem
 from punt_vox.voxd.music_player.player import MusicPlayer
@@ -485,3 +486,11 @@ async def test_shutdown_cancellation_releases_the_track_count_worker(
     await asyncio.gather(task, return_exceptions=True)
 
     close.assert_called_once_with()
+
+
+def test_the_package_re_exports_nothing() -> None:
+    # The daemon (entry ring) reaches the composition root through its own
+    # module, so the package's __init__ binds neither facade nor subsystem.
+    assert music_player.__all__ == []
+    assert "MusicPlayerSubsystem" not in vars(music_player)
+    assert "MusicPlayer" not in vars(music_player)

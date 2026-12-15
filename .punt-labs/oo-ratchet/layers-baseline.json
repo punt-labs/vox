@@ -72,9 +72,6 @@
     "punt_vox.voxd.hook_sessions",
     "punt_vox.voxd.hook_snapshot"
   ],
-  "punt_vox.voxd.music_player": [
-    "punt_vox.voxd.music_player.composition"
-  ],
   "punt_vox.voxd.playback": [
     "punt_vox.voxd.audio_context",
     "punt_vox.voxd.conversation_mode.counted_output",
