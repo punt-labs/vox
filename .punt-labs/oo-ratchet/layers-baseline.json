@@ -1,7 +1,4 @@
 {
-  "punt_vox._audio": [
-    "pathlib"
-  ],
   "punt_vox.enablement": [
     "punt_vox.claude_md",
     "punt_vox.deposited_files",
