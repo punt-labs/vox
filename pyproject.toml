@@ -814,6 +814,7 @@ domain = [
     "punt_vox.voxd.playback_result",
     "punt_vox.voxd.rejection_reason",
     "punt_vox.voxd.synthesis_result",
+    "punt_vox.voxd.reply_channel",
     "punt_vox.voxd.types",
     "punt_vox.voxd.conversation_mode.audio_chunk",
     "punt_vox.voxd.conversation_mode.stt_provider",
@@ -1002,7 +1003,7 @@ precision = 2
 # a change raises one, which a reviewer must read.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
-allow = 68
+allow = 67
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"

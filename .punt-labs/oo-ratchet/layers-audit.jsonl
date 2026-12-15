@@ -40,3 +40,4 @@
 {"ts":"2026-12-15T18:33:38Z","commit":"3f9092ae","source":null,"modules_scanned":791,"violations":70,"verdict":"pass","added":[],"removed":["punt_vox.service.key_admission -> punt_vox.keys","punt_vox.service.keys_env_merge -> punt_vox.keys"]}
 {"ts":"2026-12-15T18:34:57Z","commit":"72d5ae04","source":null,"modules_scanned":791,"violations":69,"verdict":"pass","added":[],"removed":["punt_vox.service.keys_env_merge -> pathlib"]}
 {"ts":"2026-12-15T18:40:31Z","commit":"4362f0e7","source":null,"modules_scanned":791,"violations":68,"verdict":"pass","added":[],"removed":["punt_vox.voxd.programs.loop -> punt_vox.voxd.wire_text"]}
+{"ts":"2026-12-15T18:49:36Z","commit":"8a6e468a","source":null,"modules_scanned":792,"violations":67,"verdict":"pass","added":[],"removed":["punt_vox.voxd.chunked_fetch -> punt_vox.voxd.wire_reply"]}

@@ -1468,3 +1468,4 @@
 {"ts":"2026-12-15T18:35:01Z","commit":"72d5ae04","source":null,"files_scored":791,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-15T18:40:35Z","commit":"4362f0e7","source":null,"files_scored":791,"files_improved":2,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/voxd/programs/loop.py":{"efferent_coupling":[4.0,3.0]},"src/punt_vox/voxd/programs/mpv/mpv_program_player.py":{"efferent_coupling":[1.0,2.0]}}}
 {"ts":"2026-12-15T18:45:45Z","commit":"e0ebf75f","source":null,"files_scored":791,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-15T18:49:40Z","commit":"8a6e468a","source":null,"files_scored":792,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{},"backfilled":["src/punt_vox/voxd/reply_channel.py"]}

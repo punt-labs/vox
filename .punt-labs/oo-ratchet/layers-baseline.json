@@ -76,9 +76,6 @@
     "punt_vox.voxd.daemon",
     "punt_vox.voxd.health"
   ],
-  "punt_vox.voxd.chunked_fetch": [
-    "punt_vox.voxd.wire_reply"
-  ],
   "punt_vox.voxd.hook_context_store": [
     "punt_vox.voxd.hook_session_context",
     "punt_vox.voxd.hook_sessions",
