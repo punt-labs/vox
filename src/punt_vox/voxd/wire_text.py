@@ -31,18 +31,22 @@ __all__ = ["SafeText"]
 # safe direction here.
 #
 # 1. A quoted path. An OSError repr quotes its filename, so everything up to the
-#    closing quote is path, spaces included ("'/Users/j/My Music/a.mp3'").
-# 2. A bare path under /Users or /home. The home directory name may hold spaces
-#    ("/Users/Jane Doe/..."); it is the segment that names the user. Only that one
-#    segment may, so prose after the path is kept. A bare home directory with
-#    slashed prose after it ("/Users/jane for read/write") loses that prose too,
-#    which is the safe way to be wrong.
+#    closing quote is path, spaces included ("'/Users/j/My Music/a.mp3'"). A quote
+#    right after a word closes a quotation ('"a"/b') and opens nothing.
+# 2. A bare path through a Users or home directory, matched in any case and
+#    wherever it sits ("/System/Volumes/Data/Users/...", "/mnt/c/Users/...",
+#    "/var/home/..."), past doubled slashes or "./". The home directory name may
+#    hold any whitespace but a newline ("/Users/Jane Doe/..."); it is the segment
+#    that names the user. Only that one segment may, so prose after the path is
+#    kept. A bare home directory with slashed prose after it ("/Users/jane for
+#    read/write") loses that prose too, which is the safe way to be wrong.
 # 3. Any other absolute path of >= 2 segments. Its segments stop at whitespace, so
 #    the words after it ("...a.mp3: Invalid data", "for read/write") are kept. The
 #    two-segment floor leaves a prose word with one slash ("and/or") alone.
 _ABSOLUTE_PATH = re.compile(
-    r"(?<=['\"])/[^'\"\n]*/[^'\"\n]*(?=['\"])"
-    r"|/(?:Users|home)/[^\s'\"/]+(?: +[^\s'\"/]+)*/[^\s'\"]+"
+    r"(?<=['\"])(?<!\w['\"])/[^'\"\n]*/[^'\"\n]*(?=['\"])"
+    r"|(?:/[^\s'\"/]+)*?/+(?i:users|home)/+(?:\./+)*"
+    r"[^\s'\"/]+(?:[^\S\n]+[^\s'\"/]+)*/[^\s'\"]+"
     r"|/[^\s'\"/]+(?:/[^\s'\"]+)+"
 )
 

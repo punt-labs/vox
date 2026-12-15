@@ -113,6 +113,27 @@ class TestOutOfJailTokens:
         """A path is redacted whatever precedes it, quoted or glued to a word."""
         assert "someone" not in SafeText.of(raw).text
 
+    @pytest.mark.parametrize(
+        "raw",
+        [
+            "/System/Volumes/Data/Users/Jane Doe/Music/a.mp3: No such file",
+            "/mnt/c/Users/Jane Doe/Music/a.mp3: No such file",
+            "/var/home/Jane Doe/Music/a.mp3: No such file",
+            "/users/Jane Doe/Music/a.mp3: No such file",
+            "/Users//Jane Doe/Music/a.mp3: No such file",
+            "/Users/./Jane Doe/a.mp3: No such file",
+            "/Users/Jane\u00a0Doe/Music/a.mp3: No such file",
+            "/Users/Jane\tDoe/Music/a.mp3: No such file",
+        ],
+    )
+    def test_home_name_with_a_space_anywhere_in_the_path_redacted(
+        self, roots: tuple[Path, Path], raw: str
+    ) -> None:
+        """A home directory deeper in the path, or oddly separated, still hides."""
+        safe = SafeText.of(raw).text
+        assert "Doe" not in safe
+        assert safe.endswith("No such file")
+
 
 class TestNonPathText:
     """Non-path text -- and single-segment words with a slash -- pass through."""
@@ -124,6 +145,19 @@ class TestNonPathText:
     def test_and_or_word_not_mangled(self, roots: tuple[Path, Path]) -> None:
         """A single-segment ``a/b`` word is not an absolute host path."""
         raw = "retry and/or give up after 3 attempts"
+        assert SafeText.of(raw).text == raw
+
+    @pytest.mark.parametrize(
+        "raw",
+        [
+            'options "a"/b and c/d" given',
+            "mode 'rw'/read or write/append' unsupported",
+        ],
+    )
+    def test_closing_quote_before_a_slash_opens_no_path(
+        self, roots: tuple[Path, Path], raw: str
+    ) -> None:
+        """A quote after a word closes a quotation; it does not open a path."""
         assert SafeText.of(raw).text == raw
 
     def test_slashed_words_across_spaces_not_mangled(
