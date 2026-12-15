@@ -267,12 +267,3 @@ class DaemonConfig:
             return int(port_file.read_text().strip())
         except (FileNotFoundError, ValueError, OSError):
             return None
-
-    @classmethod
-    def read_token_file(cls, run_dir: Path) -> str | None:
-        """Read the daemon auth token.  Return None if missing."""
-        token_file = run_dir / "serve.token"
-        try:
-            return token_file.read_text().strip()
-        except (FileNotFoundError, OSError):
-            return None
