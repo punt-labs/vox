@@ -13,9 +13,6 @@
   "punt_vox.commands.call_context": [
     "punt_vox.hook_context_client"
   ],
-  "punt_vox.commands.provider": [
-    "punt_vox.server_switches"
-  ],
   "punt_vox.commands.voice_call_brief": [
     "punt_vox.option_file"
   ],
@@ -59,12 +56,6 @@
   ],
   "punt_vox.hook_envelope": [
     "pathlib"
-  ],
-  "punt_vox.panel.click_target": [
-    "punt_vox.server_switches"
-  ],
-  "punt_vox.panel.panel_scene": [
-    "punt_vox.server_switches"
   ],
   "punt_vox.service": [
     "punt_vox.service.installer",

@@ -4186,3 +4186,4 @@
 {"ts":"2026-12-15T16:52:27Z","commit":"418b650f","source":null,"files_scored":786,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/types.py":{"module_size":[134.0,135.0]}},"removed":[]}
 {"ts":"2026-12-15T17:10:57Z","commit":"9ed349be","source":null,"files_scored":786,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{},"removed":[]}
 {"ts":"2026-12-15T17:11:33Z","commit":"62974a34","source":null,"files_scored":786,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/hook_payload.py":{"module_size":[66.0,68.0]}},"removed":[]}
+{"ts":"2026-12-15T17:14:15Z","commit":"718de9fa","source":null,"files_scored":787,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/server_switches.py":{"module_size":[188.0,179.0]}},"removed":[],"backfilled":["src/punt_vox/types_provider_names.py"]}

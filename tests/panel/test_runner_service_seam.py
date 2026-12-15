@@ -38,7 +38,7 @@ from punt_vox.panel.panel_push import PanelPush
 from punt_vox.panel.panel_runner import PanelRunner
 from punt_vox.panel.service import VoxPanelService
 from punt_vox.panel.topics import PanelTopic
-from punt_vox.server_switches import PROVIDER_NAMES
+from punt_vox.types_provider_names import PROVIDER_NAMES
 
 if TYPE_CHECKING:
     from collections.abc import Callable

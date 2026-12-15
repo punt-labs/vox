@@ -14,11 +14,12 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import TYPE_CHECKING, Final, Literal, Self, final
+from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.cascade import Cascade, RosterError
 from punt_vox.config_writer import ConfigWriter
 from punt_vox.models import MODEL_TABLE, resolve_model
+from punt_vox.types_provider_names import PROVIDER_NAMES, ProviderName
 from punt_vox.types_synthesis import SynthesisSpec
 from punt_vox.types_synthesis_errors import ProviderNotConfiguredError
 from punt_vox.voice_roster import VoiceRoster
@@ -32,28 +33,12 @@ if TYPE_CHECKING:
     from punt_vox.server import SessionConfig
 
 __all__ = [
-    "PROVIDER_NAMES",
     "ModelTool",
-    "ProviderName",
     "ProviderTool",
     "VoiceTool",
 ]
 
 logger = logging.getLogger(__name__)
-
-
-# The closed provider enum (§3.2). Adding a provider is a code change, not a
-# discovery-at-runtime -- so the Literal narrows the ``mic:provider`` schema
-# and FastMCP rejects an unknown name before dispatch.
-ProviderName = Literal["elevenlabs", "openai", "polly", "say", "espeak"]
-
-PROVIDER_NAMES: Final[tuple[ProviderName, ...]] = (
-    "elevenlabs",
-    "openai",
-    "polly",
-    "say",
-    "espeak",
-)
 
 
 def _error(message: str) -> str:

@@ -224,7 +224,7 @@ def _openai_index() -> int:
     One past its position in the enum: every non-empty combo is rendered
     with a leading ``(none)`` entry, so the real choices start at 1.
     """
-    from punt_vox.server_switches import PROVIDER_NAMES
+    from punt_vox.types_provider_names import PROVIDER_NAMES
 
     return PROVIDER_NAMES.index("openai") + 1
 
