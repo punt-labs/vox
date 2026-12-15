@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The development plugin's commands and music-create skill call the development plugin's own tools. Each command and skill has a `-dev` copy naming the `mcp__plugin_vox-dev_mic__*` tools, as the plugin standard requires; before, a command loaded from the working tree was allowed the installed plugin's tools instead. The release removes the copies from the tagged plugin and restores them afterwards.
 - The Whisper speech checks filter out non-speech before transcribing. Without the filter, Whisper invented words for silence (" You" for silence alone, a whole sentence after speech ending in a pause), which failed a release's live check on correct speech.
 - When the agent check sees no vox tool call, its failure now names the plugin's MCP server status at session start, whether the tool was offered to the model, and what the model said.
+- The agent check no longer fails when vox's MCP server starts slowly. `claude -p` did not wait for a plugin's MCP server before the first turn, so on a cold CI runner the vox tool was not yet offered and the model ended the session without calling it. The check now sets `CLAUDE_CODE_MCP_STARTUP_WAIT_MS` so the first turn waits for the server, and its budget is $0.10, since a cold first run went past $0.05 after making its call.
 
 ## [5.3.2] - 2026-12-14
 
