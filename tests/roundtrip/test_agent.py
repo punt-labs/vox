@@ -116,7 +116,9 @@ async def test_agent_plugin_roundtrip(
             "--max-turns",
             "2",
             "--max-budget-usd",
-            "0.05",
+            # A run that made its one call has measured $0.015-0.022, but a
+            # cold first run went past $0.05 after the call and failed.
+            "0.10",
             "--no-session-persistence",
             "--output-format",
             "stream-json",
@@ -138,6 +140,11 @@ async def test_agent_plugin_roundtrip(
             "ANTHROPIC_API_KEY": api_key,
             "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
             "ENABLE_TOOL_SEARCH": "false",
+            # claude -p does not wait for a plugin's MCP server before the
+            # first turn. On a cold runner vox's server is still pending then,
+            # its tool is not offered, and the model ends the session without
+            # calling it. This makes the first turn wait for the server.
+            "CLAUDE_CODE_MCP_STARTUP_WAIT_MS": "30000",
         },
         capture_output=True,
         text=True,
