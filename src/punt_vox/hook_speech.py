@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from logging import Logger
 
     from punt_vox.client_sync import VoxClientSync
-    from punt_vox.config import VoxConfig
+    from punt_vox.types_vox_config import VoxConfig
 
 
 class HookSpeech:

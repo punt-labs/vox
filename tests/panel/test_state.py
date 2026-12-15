@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, final
 from punt_vox.panel.state import PanelState
 
 if TYPE_CHECKING:
-    from punt_vox.config import VoxConfig
+    from punt_vox.types_vox_config import VoxConfig
     from punt_vox.voice_target import VoiceTarget
 
 
@@ -44,7 +44,7 @@ class _FakeClient:
 
 
 def _config(provider: str | None = None, model: str | None = None) -> VoxConfig:
-    from punt_vox.config import VoxConfig
+    from punt_vox.types_vox_config import VoxConfig
 
     return VoxConfig(
         notify="y",

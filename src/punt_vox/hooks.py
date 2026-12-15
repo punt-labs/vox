@@ -33,8 +33,7 @@ import typer
 
 from punt_vox import usage
 from punt_vox.client_sync import VoxClientSync
-from punt_vox.config import ConfigStore, VoxConfig
-from punt_vox.dirs import find_repo_name, writable_config_dir
+from punt_vox.config import ConfigStore
 from punt_vox.hook_cli import LOG_DIR_COMMAND, HookCli
 from punt_vox.hook_envelope import HookEnvelope
 from punt_vox.hook_log_context import HookLogContext
@@ -54,6 +53,7 @@ from punt_vox.quips import (
     SUBAGENT_START_PHRASES,
     SUBAGENT_STOP_PHRASES,
 )
+from punt_vox.types_vox_config import VoxConfig
 
 logger = logging.getLogger(__name__)
 
@@ -137,24 +137,9 @@ def _emit(output: dict[str, object]) -> None:
 # Repo name resolution from session cwd
 
 
-def _repo_name_from_cwd(cwd: Path | None) -> str | None:
-    """Return the repository's name for the session's cwd, from any worktree.
-
-    The same resolver names the repo in the log and in the spoken phrase.  A
-    cwd with no repo, or one whose git metadata cannot be read, gives no name.
-    """
-    if cwd is None:
-        return None
-    try:
-        return find_repo_name(cwd)
-    except (OSError, ValueError) as exc:
-        logger.debug("repo name unavailable: %s", type(exc).__name__)
-        return None
-
-
 def _with_repo_name(config: VoxConfig, cwd: Path | None) -> VoxConfig:
     """Override config.repo_name from session cwd when config was inherited."""
-    repo_name = _repo_name_from_cwd(cwd)
+    repo_name = ConfigStore.repo_name_at(cwd)
     if repo_name and repo_name != config.repo_name:
         return dataclasses.replace(config, repo_name=repo_name)
     return config
@@ -429,23 +414,6 @@ def handle_session_end(config: VoxConfig, config_dir: Path | None) -> None:
 # CLI commands
 
 
-def _nudge_write_dir(config_dir: Path, cwd: Path | None) -> Path | None:
-    """Return where the cadence counter is written: never the shared global dir.
-
-    Reads may fall back to the per-user global config, but a write there would
-    change the counter for every repo that falls back to it.  ``None`` when the
-    checkout's own dir cannot be prepared: the counter is skipped and the rest of
-    the hook still runs, because a hook must never crash on a config path error.
-    """
-    if config_dir != ConfigStore.global_dir():
-        return config_dir
-    try:
-        return writable_config_dir(cwd)
-    except (OSError, UnicodeDecodeError) as exc:
-        logger.warning("hook: no writable config dir for cwd %s: %s", cwd, exc)
-        return None
-
-
 def _resolve_continuous_config() -> tuple[VoxConfig, Path, Path | None] | None:
     """Read stdin, resolve the session's repo config from its cwd.
 
@@ -490,7 +458,7 @@ def vibe_nudge_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
         return
     config, config_dir, cwd = resolved
     with usage.span("hook", "vibe-nudge"):
-        result = handle_vibe_nudge(config, _nudge_write_dir(config_dir, cwd))
+        result = handle_vibe_nudge(config, ConfigStore.nudge_write_dir(config_dir, cwd))
         if result is not None:
             _emit(result)
 
@@ -553,7 +521,7 @@ def session_end_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
         return
     config, config_dir, cwd = resolved
     with usage.span("hook", "session-end"):
-        handle_session_end(config, _nudge_write_dir(config_dir, cwd))
+        handle_session_end(config, ConfigStore.nudge_write_dir(config_dir, cwd))
 
 
 @hook_app.command("_chime", hidden=True)

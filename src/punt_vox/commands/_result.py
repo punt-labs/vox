@@ -12,8 +12,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self
 
 if TYPE_CHECKING:
-    from punt_vox.client_sync import VoxClientSync
-    from punt_vox.repo_config import CommandStore
+    from punt_vox.types_vox_config import CommandStore
+    from punt_vox.voice_target import RosterClient
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,12 +56,12 @@ class Ctx:
     Attributes:
         store: The per-repo config reader/writer. Commands read the current
             provider/voice/model from it and write updates back.
-        client: The daemon-facing client. Used by commands that reach voxd
-            (e.g. ``voice`` needs the provider's voice roster).
+        client: The daemon read commands make: ``voice``, ``model`` and
+            ``provider`` list the provider's voice roster through it.
     """
 
     store: CommandStore
-    client: VoxClientSync
+    client: RosterClient
 
 
 @dataclass(frozen=True, slots=True)

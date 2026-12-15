@@ -2,10 +2,6 @@
   "punt_vox._audio": [
     "pathlib"
   ],
-  "punt_vox.commands._result": [
-    "punt_vox.client_sync",
-    "punt_vox.repo_config"
-  ],
   "punt_vox.commands.call": [
     "punt_vox.cli_io",
     "punt_vox.output_formatter"

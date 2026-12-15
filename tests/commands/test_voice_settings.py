@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from punt_vox.commands.voice_settings import VoiceSettings
-from punt_vox.config import VoxConfig
+from punt_vox.types_vox_config import VoxConfig
 
 
 def _config() -> VoxConfig:

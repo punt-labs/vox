@@ -31,7 +31,7 @@ from punt_lux.wire.operations import Ok, OpError
 from panel.doubles import PANEL_LOGGER
 from punt_vox.client_errors import VoxdConnectionError, VoxdRejectionError
 from punt_vox.client_sync import VoxClientSync
-from punt_vox.config import ConfigStore, VoxConfig
+from punt_vox.config import ConfigStore
 from punt_vox.panel.panel_guard import PanelGuard
 from punt_vox.panel.panel_notice import PanelNotice
 from punt_vox.panel.panel_push import PanelPush
@@ -39,6 +39,7 @@ from punt_vox.panel.panel_runner import PanelRunner
 from punt_vox.panel.service import VoxPanelService
 from punt_vox.panel.topics import PanelTopic
 from punt_vox.types_provider_names import PROVIDER_NAMES
+from punt_vox.types_vox_config import VoxConfig
 
 if TYPE_CHECKING:
     from collections.abc import Callable

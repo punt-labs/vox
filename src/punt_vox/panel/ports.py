@@ -22,8 +22,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.client import SynthesizeResult
-    from punt_vox.config import VoxConfig
     from punt_vox.types_synthesis import SynthesisSpec
+    from punt_vox.types_vox_config import VoxConfig
 
 __all__ = [
     "HubListener",
