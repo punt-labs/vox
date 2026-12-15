@@ -1447,3 +1447,4 @@
 {"ts":"2026-12-15T15:45:35Z","commit":"597ce98e","source":null,"files_scored":786,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/types_programs/wire.py":{"max_lcom":[0.615,0.59],"avg_lcom":[0.615,0.59]}}}
 {"ts":"2026-12-15T15:49:42Z","commit":"be814d92","source":null,"files_scored":786,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-15T15:53:45Z","commit":"595f711f","source":null,"files_scored":786,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-15T16:44:42Z","commit":"5f6a67f9","source":null,"files_scored":786,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/music_faults.py":{"efferent_coupling":[1.0,2.0]}}}

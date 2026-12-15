@@ -66,9 +66,6 @@
   "punt_vox.hook_payload": [
     "pathlib"
   ],
-  "punt_vox.music_faults": [
-    "json"
-  ],
   "punt_vox.music_hint": [
     "json"
   ],
