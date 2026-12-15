@@ -33,6 +33,7 @@ from punt_vox.types_programs import ProgramName, ProgramStatus
 from punt_vox.types_programs.control import ProgramSummary
 from punt_vox.types_programs.status_views import NowPlaying
 from punt_vox.vibe_command import MusicPreference
+from punt_vox.vibe_trace import VibeTraceLog
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -120,7 +121,7 @@ def _tool(
         lambda: program,
         cast("Callable[[], CatalogGateway]", lambda: cat),
         cast("Callable[[], MusicSession]", _FakeSession),
-        MusicPreference,
+        lambda: MusicPreference(VibeTraceLog.default()),
     )
 
 

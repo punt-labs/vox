@@ -14,25 +14,21 @@ names the wrong genre.
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, Self, final
 
 from websockets.exceptions import WebSocketException
 
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
-from punt_vox.config_writer import ConfigWriter
 from punt_vox.music_hint import MusicHint
 from punt_vox.program_gateway import ProgramGateway
 from punt_vox.vibe import VibeChange
-from punt_vox.vibe_trace import VibeTraceLog
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     # Annotation-only: the daemon Program types are named in signatures but never
     # constructed or type-tested here, so they carry no runtime dependency.
     from punt_vox.types_programs import CommandOutcome, ProgramStatus
     from punt_vox.types_programs.control import CatalogRead, SelectionRequest
+    from punt_vox.vibe_ports import TraceLog, VibeConfig
 
 __all__ = ["MusicPreference", "VibeCommand", "VibeSession"]
 
@@ -47,19 +43,33 @@ class MusicPreference:
     names the wrong genre: every playback change updates it. A replay adopts
     the selection's style (or clears for a style-less union radio) and a stop
     clears it; starting a creation plays nothing and leaves it alone.
+
+    It owns the session's vibe-trace sink: every playback change and every
+    vibe set is proved by one line there.
     """
 
     __slots__ = ("_style", "_trace")
 
     _style: str | None
-    _trace: VibeTraceLog
+    _trace: TraceLog
 
-    def __new__(cls, style: str | None = None) -> Self:
-        """Create a music preference."""
+    def __new__(cls, trace: TraceLog, style: str | None = None) -> Self:
+        """Create a music preference that proves its changes in *trace*."""
         self = super().__new__(cls)
         self._style = style
-        self._trace = VibeTraceLog.default()
+        self._trace = trace
         return self
+
+    def vibe_set(self, line: str, fault: str | None) -> None:
+        """Trace a vibe set: *line* plus the style playing, after any status *fault*.
+
+        *fault* is why the daemon's status could not be read; ``None`` when it
+        was, which is the contract. The style named is the one this register
+        holds, the genre a hint would name.
+        """
+        if fault is not None:
+            self._trace.record(f"vibe set: status unavailable, no hint: {fault}")
+        self._trace.record(f"{line} style={self._style or '-'}")
 
     @property
     def style(self) -> str | None:
@@ -154,28 +164,26 @@ class VibeSession(Protocol):
 class VibeCommand:
     """Apply a vibe change to the session and enrich the reply with a music hint."""
 
-    __slots__ = ("_config", "_gateway", "_pref", "_session", "_trace")
+    __slots__ = ("_config", "_gateway", "_pref", "_session")
 
     _session: VibeSession
     _gateway: ProgramGateway
-    _config: ConfigWriter
+    _config: VibeConfig
     _pref: MusicPreference
-    _trace: VibeTraceLog
 
     def __new__(
         cls,
         session: VibeSession,
         gateway: ProgramGateway,
-        config_dir_finder: Callable[[], Path],
+        config: VibeConfig,
         pref: MusicPreference,
     ) -> Self:
-        """Create a vibe command; the config directory is resolved at write time."""
+        """Create a vibe command that writes through *config*, traces via *pref*."""
         self = super().__new__(cls)
         self._session = session
         self._gateway = gateway
-        self._config = ConfigWriter(config_dir_finder)
+        self._config = config
         self._pref = pref
-        self._trace = VibeTraceLog.default()
         return self
 
     def apply(self, mood: str | None, tags: str | None, mode: str | None) -> str:
@@ -206,7 +214,11 @@ class VibeCommand:
         daemon that is down fails safe to "no hint": the mood still persisted, and
         a Program retune is never a side effect of setting the session mood.
         """
-        status = self._read_status()
+        fault = None  # Why the status read failed; None when it succeeded.
+        try:
+            status: ProgramStatus | None = self._gateway.status()
+        except _DAEMON_ERRORS as exc:
+            status, fault = None, str(exc)
         style, vibe = self._pref.style, self._session.vibe
         hint = None if status is None else MusicHint.for_status(status, vibe, style)
         if hint is not None:
@@ -215,19 +227,12 @@ class VibeCommand:
         # failed (never a false "false" masking a daemon outage as music-off), else
         # the audible gate; hint_emitted stays false unless a known style is playing.
         music_playing = "unknown" if status is None else str(status.is_playing).lower()
-        self._trace.record(
+        self._pref.vibe_set(
             f"vibe set mood={vibe or '-'} "
             f"mode={self._session.vibe_mode} music_playing={music_playing} "
-            f"hint_emitted={str(hint is not None).lower()} style={style or '-'}"
+            f"hint_emitted={str(hint is not None).lower()}",
+            fault,
         )
-
-    def _read_status(self) -> ProgramStatus | None:
-        """Return the daemon's Program status, or ``None`` when it is unreachable."""
-        try:
-            return self._gateway.status()
-        except _DAEMON_ERRORS as exc:
-            self._trace.record(f"vibe set: status unavailable, no hint: {exc}")
-            return None
 
     @staticmethod
     def _error(message: str) -> str:

@@ -723,6 +723,7 @@ application = [
     "punt_vox.provider_credentials",
     "punt_vox.synthesis_batch",
     "punt_vox.vibe_command",
+    "punt_vox.vibe_ports",
     "punt_vox.vendored_ports",
     "punt_vox.service",
     "punt_vox.voxd",
@@ -1011,7 +1012,7 @@ precision = 2
 # a change raises one, which a reviewer must read.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
-allow = 33
+allow = 31
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"

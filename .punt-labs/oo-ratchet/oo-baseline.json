@@ -3186,7 +3186,7 @@
     "avg_params": 1.03,
     "max_complexity": 5.0,
     "avg_complexity": 1.63,
-    "module_size": 297.0,
+    "module_size": 296.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3300,6 +3300,16 @@
     "max_complexity": 9.0,
     "avg_complexity": 3.75,
     "module_size": 179.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/server_vibe.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 2.33,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 31.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4447,10 +4457,10 @@
   },
   "src/punt_vox/vibe_command.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.24,
+    "avg_params": 1.41,
     "max_complexity": 6.0,
-    "avg_complexity": 1.94,
-    "module_size": 131.0,
+    "avg_complexity": 2.0,
+    "module_size": 129.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4464,6 +4474,16 @@
     "module_size": 36.0,
     "classes_per_module": 1.0,
     "class_to_func_ratio": 1.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/vibe_ports.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.83,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 20.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

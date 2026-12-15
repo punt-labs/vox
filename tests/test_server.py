@@ -181,9 +181,10 @@ def _fresh_session(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignore[
     """
     import punt_vox.server as srv
     from punt_vox.vibe_command import MusicPreference
+    from punt_vox.vibe_trace import VibeTraceLog
 
     monkeypatch.setattr(srv, "_session", SessionConfig(_provider="elevenlabs"))
-    monkeypatch.setattr(srv, "_music_pref", MusicPreference())
+    monkeypatch.setattr(srv, "_music_pref", MusicPreference(VibeTraceLog.default()))
     monkeypatch.setattr(
         SessionConfig, "refresh_from_config", MagicMock(return_value=None)
     )
@@ -1446,12 +1447,13 @@ class TestMusicTool:
         """music on plays nothing: the vibe-hint style stays; a trace is written."""
         import punt_vox.server as srv
         from punt_vox.vibe_command import MusicPreference
+        from punt_vox.vibe_trace import VibeTraceLog
 
         _install_fake(monkeypatch, FakeProgramGateway())
         # Redirect the durable sink, then rebuild the session's pref so its
         # default() resolves to the temp log the test greps.
         monkeypatch.setattr("punt_vox.vibe_trace.log_dir", lambda: tmp_path)
-        monkeypatch.setattr(srv, "_music_pref", MusicPreference())
+        monkeypatch.setattr(srv, "_music_pref", MusicPreference(VibeTraceLog.default()))
 
         music(mode="on", style="jazz")
 

@@ -24,6 +24,7 @@ from punt_vox.types_programs.control import ProgramSummary
 from punt_vox.types_programs.prompts import POOL_SIZE, PromptSet
 from punt_vox.types_programs.status_views import NowPlaying
 from punt_vox.vibe_command import MusicPreference
+from punt_vox.vibe_trace import VibeTraceLog
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -99,7 +100,7 @@ def _tool(
         lambda: prog,
         cast("Callable[[], CatalogGateway]", lambda: cat),
         cast("Callable[[], MusicSession]", lambda: ses),
-        (lambda: pref) if pref is not None else MusicPreference,
+        (lambda: pref) if pref is not None else _fresh_pref,
     )
 
 
@@ -248,7 +249,7 @@ def test_play_no_argument_without_history_errors_and_lists() -> None:
 def test_play_named_style_never_reads_the_catalog() -> None:
     """A style named with no id needs no lookup: the catalog is not fetched."""
     program = FakeProgramGateway(catalog_error="catalog down")
-    pref = MusicPreference("techno")
+    pref = MusicPreference(VibeTraceLog.default(), "techno")
 
     result = json.loads(
         _tool(program=program, pref=pref).dispatch("play", style="klezmer")
@@ -266,7 +267,7 @@ def test_play_lookup_failure_clears_the_stored_style() -> None:
     next vibe change re-pool to the wrong one; an unknown style means no hint.
     """
     program = FakeProgramGateway(catalog_error="catalog down")
-    pref = MusicPreference("techno")
+    pref = MusicPreference(VibeTraceLog.default(), "techno")
 
     result = json.loads(
         _tool(program=program, pref=pref).dispatch("play", album_id="a3f1c9")
@@ -309,7 +310,7 @@ def test_play_spanning_several_genres_clears_the_stored_style() -> None:
             ),
         )
     )
-    pref = MusicPreference("techno")
+    pref = MusicPreference(VibeTraceLog.default(), "techno")
 
     result = json.loads(_tool(program=program, pref=pref).dispatch("play", vibe="calm"))
 
@@ -532,3 +533,8 @@ def test_blank_style_on_reaches_the_daemon_as_none() -> None:
 
     request = program.calls[0].request
     assert request is not None and request.style is None
+
+
+def _fresh_pref() -> MusicPreference:
+    """Return a new preference over the hermetic vibe trace, as each call reads one."""
+    return MusicPreference(VibeTraceLog.default())

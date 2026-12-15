@@ -61,3 +61,5 @@
 {"ts":"2026-12-15T22:34:44Z","commit":"a691a0b8","source":null,"modules_scanned":805,"violations":36,"verdict":"pass","added":[],"removed":["punt_vox.commands.voice_call_control -> punt_vox.daemon_control"]}
 {"ts":"2026-12-15T22:41:41Z","commit":"e6795e31","source":null,"modules_scanned":805,"violations":34,"verdict":"pass","added":[],"removed":["punt_vox.commands.worker -> punt_vox.worker_client","punt_vox.commands.worker_repos -> punt_vox.worker_client"]}
 {"ts":"2026-12-15T23:20:32Z","commit":"8df7de27","source":null,"modules_scanned":807,"violations":33,"verdict":"pass","added":[],"removed":["punt_vox.commands.worker_repos -> punt_vox.repo_spellings"]}
+{"ts":"2026-12-15T23:27:45Z","commit":"8dbdaf5f","source":null,"modules_scanned":808,"violations":31,"verdict":"pass","added":[],"removed":["punt_vox.vibe_command -> punt_vox.config_writer","punt_vox.vibe_command -> punt_vox.vibe_trace"]}
+{"ts":"2026-12-15T23:30:06Z","commit":"8dbdaf5f","source":null,"modules_scanned":809,"violations":31,"verdict":"pass","added":[],"removed":[]}
