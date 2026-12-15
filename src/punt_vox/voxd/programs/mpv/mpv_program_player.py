@@ -23,11 +23,12 @@ import contextlib
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.types_programs.mpv_event import MpvCommand
+from punt_vox.voxd.wire_text import SafeText
 
 if TYPE_CHECKING:
     import asyncio
 
-    from punt_vox.types_programs.mpv_event import EndFileReason
+    from punt_vox.types_programs.mpv_event import EndFileReason, MpvResponse
     from punt_vox.voxd.programs.mpv.mpv_client import MpvClient
     from punt_vox.voxd.programs.mpv.mpv_supervisor import MpvSupervisor
     from punt_vox.voxd.programs.part import Part
@@ -98,7 +99,9 @@ class MpvProgramPlayer:
         starts, so no genuine end is missed in the window.
 
         Raises:
-            ConnectionError: If mpv rejects the load command.
+            ConnectionError: If mpv is not ready, rejects the load command, or the
+                connection fails. Its message has every host path stripped, so the
+                loop may put it on the wire as given.
         """
         client = self._require_client()
         # ``locate`` gates the Part path through the shared containment check: an
@@ -106,11 +109,10 @@ class MpvProgramPlayer:
         # directory raises ``ValueError`` here, before ``loadfile`` -- the loop
         # treats that refusal like a bad file (skip), so no crafted path loads.
         path = str(self._directory.locate(part))
-        client.write_command(MpvCommand.set_pause(paused=paused))
-        response = await client.request(MpvCommand.loadfile(path))
+        response = await self._load(client, path, paused=paused)
         if not response.ok:
             msg = f"mpv rejected loadfile: {response.error}"
-            raise ConnectionError(msg)
+            raise ConnectionError(SafeText.scrub(msg))
         return MpvPlayHandle(client.arm_ended())
 
     def pause(self) -> None:
@@ -124,6 +126,15 @@ class MpvProgramPlayer:
     def stop(self) -> None:
         """Unload the current file, returning mpv to idle; dropped when not ready."""
         self._send_control(MpvCommand.stop())
+
+    @staticmethod
+    async def _load(client: MpvClient, path: str, *, paused: bool) -> MpvResponse:
+        """Set the pause state and send ``loadfile``, stripping paths from a fault."""
+        try:
+            client.write_command(MpvCommand.set_pause(paused=paused))
+            return await client.request(MpvCommand.loadfile(path))
+        except OSError as exc:
+            raise ConnectionError(SafeText.scrub(str(exc))) from exc
 
     def _require_client(self) -> MpvClient:
         """Return the ready connection, or raise so the loop backs off and retries."""

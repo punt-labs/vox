@@ -28,7 +28,6 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.types_programs.playback_fault import PlaybackFaultKind
 from punt_vox.voxd.programs.interrupt_race import InterruptRace
 from punt_vox.voxd.programs.playback_signal import Rotate
-from punt_vox.voxd.wire_text import SafeText
 
 if TYPE_CHECKING:
     from punt_vox.voxd.programs.control_channel import ControlChannel
@@ -193,12 +192,13 @@ class ProgramLoop:
     async def _back_off_load(self, target: Part, exc: Exception) -> None:
         """Record a load mpv would not accept observably, then pause so it cannot spin.
 
-        The status-surfaced reason is :class:`SafeText`-sanitized so a host path
-        never crosses the wire; the raw exception rides ``exc_info`` to the log.
+        The player strips host paths from the reason it raises (see
+        :meth:`Player.play`), so it goes to status as given; the exception rides
+        ``exc_info`` to the log.
         The supervisor's process-level fault is the authoritative surface -- this
         per-part note keeps the loop's own retry observable and bounded.
         """
-        reason = SafeText.of(str(exc)).text
+        reason = str(exc)
         self._health.record(
             target,
             f"mpv did not accept the load: {reason}",

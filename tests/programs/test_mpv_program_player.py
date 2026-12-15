@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 from punt_vox.voxd.programs.part import Part as _Part
 
 _PATH = Path("/m/1.mp3")
+_HOST_SOCKET = "/home/someone/private/mpv.sock"
 
 
 class _LiveClient(Protocol):
@@ -65,6 +66,27 @@ class _RecordingClient:
     async def request(self, command: MpvCommand) -> MpvResponse:
         self.commands.append(command.args)
         return MpvResponse(request_id=1, error=self._reply_error)
+
+    def arm_ended(self) -> asyncio.Future[EndFileReason]:
+        return asyncio.get_running_loop().create_future()
+
+
+@final
+class _BrokenPipeClient:
+    """A live-client double whose ``loadfile`` request fails in transport."""
+
+    __slots__ = ()
+
+    @property
+    def is_ready(self) -> bool:
+        return True
+
+    def write_command(self, command: MpvCommand) -> None:
+        return None
+
+    async def request(self, command: MpvCommand) -> MpvResponse:
+        msg = f"[Errno 32] Broken pipe: '{_HOST_SOCKET}'"
+        raise BrokenPipeError(msg)
 
     def arm_ended(self) -> asyncio.Future[EndFileReason]:
         return asyncio.get_running_loop().create_future()
@@ -205,6 +227,24 @@ async def test_rejected_loadfile_raises_so_the_loop_backs_off() -> None:
     client = _RecordingClient(reply_error="unknown command")
     with pytest.raises(ConnectionError, match="mpv rejected loadfile: unknown command"):
         await _player(client).play(_part(), paused=False)
+
+
+async def test_transport_failure_raises_without_the_host_path() -> None:
+    # The loop puts the error's text into status, which crosses the wire, so
+    # the player strips every host path before raising.
+    client = cast("_LiveClient", _BrokenPipeClient())
+    with pytest.raises(ConnectionError) as caught:
+        await _player(client).play(_part(), paused=False)
+    assert "Broken pipe" in str(caught.value)
+    assert _HOST_SOCKET not in str(caught.value)
+    assert "/home/someone" not in str(caught.value)
+
+
+async def test_rejection_reason_raises_without_the_host_path() -> None:
+    client = _RecordingClient(reply_error=f"cannot open {_HOST_SOCKET}")
+    with pytest.raises(ConnectionError) as caught:
+        await _player(client).play(_part(), paused=False)
+    assert str(caught.value) == "mpv rejected loadfile: cannot open <path>"
 
 
 async def test_stale_eof_during_loadfile_does_not_finish_the_new_track() -> None:
