@@ -58,9 +58,6 @@
     "punt_vox.service.lifecycle",
     "punt_vox.service.process"
   ],
-  "punt_vox.service.keys_env_merge": [
-    "pathlib"
-  ],
   "punt_vox.settings_document": [
     "json"
   ],

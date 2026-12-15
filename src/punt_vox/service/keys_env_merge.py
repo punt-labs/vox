@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from pathlib import Path
-from typing import Self, final
+from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.service.key_admission import AwsCredentials, KeyAdmission
 from punt_vox.service.keys_env_report import KeyNotice, KeysEnvReport
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from pathlib import Path
 
 _DIFFERS = "the environment's value differs (--rotate-keys replaces it)"
 _AWS_DIFFERS = "the stored AWS key pair differs (--rotate-keys replaces it)"
