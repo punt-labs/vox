@@ -126,7 +126,7 @@ class ProviderStatusHandler:
         try:
             requested = parse_optional_str(msg, "provider")
         except ValueError as exc:
-            await reply.error(str(exc))
+            await reply.error(exc)
             return
         if not isinstance(verify, bool):
             await reply.error("field 'verify' must be a boolean")

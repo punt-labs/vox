@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from starlette.websockets import WebSocketDisconnect
 
+from punt_vox.providers.provider_faults import ProviderConfigError
 from punt_vox.voxd.sounddevice_import import IncompleteInstallError
 from punt_vox.voxd.wire_fault import SafeFault
 from punt_vox.voxd.wire_reply import WireReply
@@ -100,6 +101,17 @@ class TestRefuse:
         ws, sent = _capturing_ws()
         asyncio.run(WireReply(ws, "r1").refuse(OSError("device busy")))
         assert sent == [{"type": "error", "message": "device busy", "id": "r1"}]
+
+    def test_refusal_audits_the_exception_type_not_its_text(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        ws, sent = _capturing_ws()
+        with caplog.at_level(logging.WARNING):
+            asyncio.run(WireReply(ws, "r1").refuse(ProviderConfigError("bad header")))
+        assert _warnings(caplog)[-1].getMessage() == (
+            "rejected op id='r1': provider_config"
+        )
+        assert sent == [{"type": "error", "message": "bad header", "id": "r1"}]
 
 
 class TestErrorLogging:

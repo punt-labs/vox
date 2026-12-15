@@ -68,6 +68,6 @@ class RecRemoveHandler:
         """
         match exc:
             case ValueError() | FileNotFoundError(filename=None):
-                await reply.error(str(exc))
+                await reply.error(exc)
             case _:
                 await reply.fault(SafeFault.from_exception(exc))

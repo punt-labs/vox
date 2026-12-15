@@ -60,7 +60,7 @@ class FetchHandler(MessageHandler):
         try:
             path, label = self._resolve_existing(msg)
         except ValueError as exc:
-            await reply.error(str(exc))
+            await reply.error(exc)
             return
         except OSError as exc:
             # A stat fault (EACCES/EIO) on the already-contained path is a

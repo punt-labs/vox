@@ -49,3 +49,17 @@ def test_a_config_error_subclass_keeps_the_config_code(cause: Exception) -> None
 @pytest.mark.parametrize("cause", ["a plain message", ValueError("bad request")])
 def test_anything_else_is_an_invalid_request(cause: str | Exception) -> None:
     assert RejectionReason.for_exception(cause) == RejectionReason.INVALID_REQUEST
+
+
+def _coded_classes(root: type[BaseException]) -> list[type[BaseException]]:
+    found = [root] if "rejection_code" in vars(root) else []
+    for sub in root.__subclasses__():
+        found.extend(_coded_classes(sub))
+    return found
+
+
+def test_every_declared_rejection_code_is_in_the_vocabulary() -> None:
+    coded = _coded_classes(BaseException)
+    assert {CaBundleError, ProviderConfigError} <= set(coded)
+    for cls in coded:
+        RejectionReason(vars(cls)["rejection_code"])

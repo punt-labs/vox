@@ -57,7 +57,7 @@ class WorkerHooks:
                 msg.get("hook_event_name"),
             )
         except (OSError, ValueError, RuntimeError) as exc:
-            await reply.error(str(exc))
+            await reply.error(exc)
             return
         await reply.send(
             {
