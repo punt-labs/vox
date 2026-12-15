@@ -71,5 +71,6 @@ def test_the_service_asks_the_engine_for_a_player_over_itself(tmp_path: Path) ->
 async def test_the_service_runs_the_engine_for_its_lifetime(tmp_path: Path) -> None:
     engine = _RecordingEngine(tmp_path / "mpv.sock")
     jobs = _service(tmp_path, engine).lifetime_jobs()
-    await jobs[1]()
+    assert engine.run in jobs
+    await engine.run()
     assert engine.runs == 1
