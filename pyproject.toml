@@ -104,6 +104,11 @@ vox = "punt_vox.__main__:app"
 voxd = "punt_vox.voxd:entrypoint"
 vox-panel = "punt_vox.panel.applet:app"
 
+# The release's PyPI check installs exactly what install.sh installs, and
+# restores the editable install with it.
+[tool.punt-kit.release]
+install-extras = ["call"]
+
 [dependency-groups]
 roundtrip = ["faster-whisper==1.2.1", "av<19"]
 

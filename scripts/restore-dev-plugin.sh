@@ -21,6 +21,7 @@ PLUGIN_JSON="${REPO_ROOT}/plugin/.claude-plugin/plugin.json"
 # Mirrors release-plugin.sh: the dev commands are the *-dev.md files inside the
 # plugin's own commands/ directory, not project-local .claude/commands/.
 COMMANDS_DIR="plugin/commands"
+SKILLS_DIR="plugin/skills"
 
 # Preflight: abort if repo has uncommitted changes
 if [[ -n "$(git -C "$REPO_ROOT" status --porcelain -uno)" ]]; then
@@ -52,20 +53,17 @@ git -C "$REPO_ROOT" checkout "${RELEASE_PREP_COMMIT}^" -- "$PLUGIN_JSON"
 # The tree listing is captured and tested for content, not piped to `grep -q`: under
 # pipefail grep exits at the first match and can SIGPIPE git. A git failure still
 # reads as "no commands directory", as the pipeline did.
-commands_tree="$(git -C "$REPO_ROOT" ls-tree -d "${RELEASE_PREP_COMMIT}^" -- "$COMMANDS_DIR" || true)"
-restored=false
-if [[ -n "$commands_tree" ]]; then
-  git -C "$REPO_ROOT" checkout "${RELEASE_PREP_COMMIT}^" -- "$COMMANDS_DIR"
-  restored=true
-fi
-
-git -C "$REPO_ROOT" add "$PLUGIN_JSON"
-# Staged only when something was actually restored, and UNGUARDED. The add used
-# to run unconditionally behind `2>/dev/null || true`, which had to be tolerant
-# because the common case was a directory that had never been touched -- and
-# that tolerance also swallowed a genuine failure to stage the commands just
-# restored, producing a "restore dev plugin state" commit carrying none of them
-# and reporting success. Now the only add that runs is one that must succeed.
-if [[ "$restored" == true ]]; then
-  git -C "$REPO_ROOT" add "$COMMANDS_DIR"
-fi
+#
+# plugin/skills is restored the same way: release-plugin.sh removes the
+# <name>-dev/ skill copies along with the dev commands.
+#
+# `git checkout <commit> -- <path>` writes the index as well as the working
+# tree, so each restore below is staged as it happens, and a failure stops the
+# script under `set -e`. Nothing else is added: a `git add <dir>` here would
+# also stage any untracked draft that happens to sit in that directory.
+for dir in "$COMMANDS_DIR" "$SKILLS_DIR"; do
+  tree="$(git -C "$REPO_ROOT" ls-tree -d "${RELEASE_PREP_COMMIT}^" -- "$dir" || true)"
+  if [[ -n "$tree" ]]; then
+    git -C "$REPO_ROOT" checkout "${RELEASE_PREP_COMMIT}^" -- "$dir"
+  fi
+done

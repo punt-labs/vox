@@ -15,6 +15,7 @@ import pytest
 
 from punt_vox.paths import recordings_dir, run_dir
 from roundtrip.backends import load_whisper, whisper_transcript
+from roundtrip.claude_session import ClaudeSession
 from roundtrip.oracle import THRESHOLD, assert_transcript, decode
 
 pytestmark = [pytest.mark.agent, pytest.mark.roundtrip]
@@ -86,41 +87,6 @@ def vox_daemon(tmp_path: Path) -> Iterator[dict[str, str]]:
                 daemon.kill()
 
 
-def verify_claude_session(
-    result: subprocess.CompletedProcess[str], tool: str, api_key: str
-) -> float:
-    try:
-        events = [json.loads(line) for line in result.stdout.splitlines()]
-    except json.JSONDecodeError:
-        detail = result.stdout
-    else:
-        session = next(
-            (event for event in reversed(events) if event["type"] == "result"), None
-        )
-        if (
-            result.returncode == 0
-            and session is not None
-            and session.get("subtype") == "success"
-            and not session["is_error"]
-        ):
-            tool_calls = [
-                block["name"]
-                for event in events
-                if event["type"] == "assistant"
-                for block in event["message"]["content"]
-                if block["type"] == "tool_use"
-            ]
-            assert tool_calls == [tool], "Claude must call the vox recording tool once"
-            return float(session["total_cost_usd"])
-        detail = (
-            session.get("result") or session.get("subtype", "unknown error")
-            if session is not None
-            else "missing final result"
-        )
-    diagnostic = f"{detail}\n{result.stderr}".replace(api_key, "[redacted]").strip()
-    pytest.fail(f"Claude Code failed (exit {result.returncode}): {diagnostic[-1500:]}")
-
-
 async def test_agent_plugin_roundtrip(
     claude: str, vox_daemon: dict[str, str], tmp_path: Path
 ) -> None:
@@ -178,7 +144,7 @@ async def test_agent_plugin_roundtrip(
         timeout=90,
         check=False,
     )
-    cost = verify_claude_session(result, tool, api_key)
+    cost = ClaudeSession(result, api_key).verified_cost(tool)
     path = recordings_dir() / _RECORDING
     assert path.is_file(), "Claude did not create a recording via the vox plugin"
     decode(path)

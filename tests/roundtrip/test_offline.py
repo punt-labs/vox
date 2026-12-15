@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from pydub import AudioSegment
 
 from punt_vox.core import split_text
 from punt_vox.normalize import normalize_for_speech
@@ -108,3 +109,19 @@ async def test_wrong_speech_is_rejected(
     )
     with pytest.raises(AssertionError, match="WER="):
         assert_transcript(expected, actual, THRESHOLD)
+
+
+async def test_silence_is_transcribed_as_nothing(
+    tmp_path: Path, whisper_model: WhisperModel
+) -> None:
+    """Whisper must not invent words for silence.
+
+    Without voice-activity filtering, small.en hears " You" in 3, 8 and 15
+    seconds of silence, and on speech followed by silence it appends words
+    nobody spoke: a v5.3.2 release run failed the live ElevenLabs passage at
+    WER .108 when it added "For more information, please visit www.fema.gov."
+    Silence costs no provider call, so this pins the transcriber, not a voice.
+    """
+    path = tmp_path / "silence.wav"
+    AudioSegment.silent(duration=8000, frame_rate=16000).export(str(path), format="wav")
+    assert await whisper_transcript(whisper_model, path) == ""
