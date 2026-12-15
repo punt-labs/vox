@@ -263,7 +263,7 @@ tests/
     test_selection_playback.py, test_select_handler.py, test_select_signal.py
     test_catalog.py, test_library.py, test_library_handlers.py, test_store.py
     test_album_contents.py, test_album_id.py, test_album_tags.py
-    test_manifest.py, test_part.py, test_part_tags.py, test_format.py
+    test_album_manifest.py, test_part.py, test_part_tags.py, test_format.py
     test_control_channel.py, test_control_signal.py, test_change_signal.py
     test_switch_signal.py, test_interrupt_race.py, test_suspension.py
     test_active_context.py, test_status.py, test_wire.py, test_wiring.py
