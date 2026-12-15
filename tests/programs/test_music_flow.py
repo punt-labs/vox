@@ -16,6 +16,7 @@ import pytest
 
 from punt_vox.voxd.daemon_settings import DaemonSettings
 from punt_vox.voxd.programs import wiring
+from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
 
 from .conftest import FakeSleeper
@@ -101,7 +102,9 @@ def _no_real_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _subsystem(root: Path, producer: Producer) -> ProgramSubsystem:
-    return ProgramSubsystem(root, producer, root / "mpv.sock", DaemonSettings)
+    return ProgramSubsystem(
+        root, producer, MpvEngine.production(root / "mpv.sock"), DaemonSettings
+    )
 
 
 async def test_an_outage_is_visible_then_recovered_then_played(tmp_path: Path) -> None:

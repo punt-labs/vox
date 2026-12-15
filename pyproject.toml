@@ -859,6 +859,7 @@ domain = [
     "punt_vox.voxd.programs.playback_source",
     "punt_vox.voxd.programs.player",
     "punt_vox.voxd.programs.player_directory",
+    "punt_vox.voxd.programs.playback_engine",
     "punt_vox.voxd.programs.producer",
     "punt_vox.voxd.programs.producer_errors",
     "punt_vox.voxd.programs.program",
@@ -1009,11 +1010,11 @@ precision = 2
 # a change raises one, which a reviewer must read.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
-allow = 51
+allow = 49
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 63
+allow = 62
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"

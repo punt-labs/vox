@@ -86,10 +86,6 @@
     "punt_vox.voxd.programs.edge_trim",
     "punt_vox.voxd.programs.music_producer"
   ],
-  "punt_vox.voxd.programs.service": [
-    "punt_vox.voxd.programs.mpv.mpv_program_player",
-    "punt_vox.voxd.programs.mpv.mpv_supervisor"
-  ],
   "punt_vox.voxd.synthesis": [
     "punt_vox.providers",
     "punt_vox.usage",

@@ -29,6 +29,7 @@ from punt_vox.voxd.config import DaemonConfig, _install_token_redact_filter, _ru
 from punt_vox.voxd.music_player.composition import MusicPlayerSubsystem
 from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.port_file import PortFile
+from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
 from punt_vox.voxd.server import DaemonServer
 from punt_vox.voxd.synthesis import SynthesisPipeline
@@ -198,7 +199,7 @@ class VoxDaemon:
         the daemon uses.
         """
         return ProgramSubsystem.production(
-            VoxDaemon._programs_root(), _run_dir() / "mpv.sock"
+            VoxDaemon._programs_root(), MpvEngine.production(_run_dir() / "mpv.sock")
         )
 
     @staticmethod

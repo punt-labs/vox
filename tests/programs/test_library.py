@@ -24,6 +24,7 @@ from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
 from punt_vox.voxd.programs.catalog import Catalog
 from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.voxd.programs.library import MusicLibrary
+from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
 from punt_vox.voxd.programs.part import Part, PartStatus
 from punt_vox.voxd.programs.part_entry import PartEntry
 from punt_vox.voxd.programs.producer import PartSpec
@@ -119,8 +120,13 @@ class _Fx(NamedTuple):
 def _fx(tmp_path: Path, producer: Producer | None = None) -> _Fx:
     root = tmp_path / "programs"
     store = FilesystemProgramStore(root)
+    sleeper = FakeSleeper()
     service = ProgramService(
-        make_creations(QuietProducer()), store, root, FakeSleeper(), root / "mpv.sock"
+        make_creations(QuietProducer()),
+        store,
+        root,
+        sleeper,
+        MpvEngine(root / "mpv.sock", sleeper),
     )
     library = MusicLibrary(service.catalog, store, root, producer or QuietProducer())
     return _Fx(library, service, root)

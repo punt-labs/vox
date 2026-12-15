@@ -17,6 +17,7 @@ from punt_vox.voxd.dedup import ChimeDedup, OnceDedup
 from punt_vox.voxd.health import DaemonHealth
 from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.playback import PlaybackQueue
+from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
 from punt_vox.voxd.record_handler import RecordHandler
 from punt_vox.voxd.router import WebSocketRouter
@@ -63,7 +64,7 @@ def _make_router(
     programs = ProgramSubsystem(
         default_output_dir() / "programs",
         _UnusedProducer(),
-        default_output_dir() / "mpv.sock",
+        MpvEngine.production(default_output_dir() / "mpv.sock"),
         DaemonSettings,
     )
 

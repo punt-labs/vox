@@ -52,3 +52,4 @@
 {"ts":"2026-12-15T20:48:46Z","commit":"54a66b68","source":null,"modules_scanned":796,"violations":53,"verdict":"pass","added":[],"removed":["punt_vox.voxd.music_player -> punt_vox.voxd.music_player.composition"]}
 {"ts":"2026-12-15T20:59:12Z","commit":"71afc1cf","source":null,"modules_scanned":798,"violations":52,"verdict":"pass","added":[],"removed":["punt_vox.voxd.voice_call.handlers -> punt_vox.voxd.voice_call.launcher"]}
 {"ts":"2026-12-15T21:16:14Z","commit":"1df567b8","source":null,"modules_scanned":798,"violations":51,"verdict":"pass","added":[],"removed":["punt_vox.doctor_desktop -> punt_vox.desktop_install"]}
+{"ts":"2026-12-15T21:25:10Z","commit":"b3796f8a","source":null,"modules_scanned":800,"violations":49,"verdict":"pass","added":[],"removed":["punt_vox.voxd.programs.service -> punt_vox.voxd.programs.mpv.mpv_program_player","punt_vox.voxd.programs.service -> punt_vox.voxd.programs.mpv.mpv_supervisor"]}

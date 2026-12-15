@@ -29,6 +29,7 @@ from punt_vox.voxd.health import DaemonHealth
 from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.port_file import PortFile
 from punt_vox.voxd.programs.album_id import AlbumId
+from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
 from punt_vox.voxd.router import WebSocketRouter
 from punt_vox.voxd.system_handlers import HealthHandler
@@ -120,7 +121,7 @@ def _daemon(tmp_path: Path, lux: _CountingLux | None = None) -> VoxDaemon:
     programs = ProgramSubsystem(
         tmp_path / "programs",
         _BlockingProducer(),
-        tmp_path / "mpv.sock",
+        MpvEngine.production(tmp_path / "mpv.sock"),
         DaemonSettings,
     )
     health = DaemonHealth(playback, lambda: 0, 0)
