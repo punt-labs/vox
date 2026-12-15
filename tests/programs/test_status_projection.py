@@ -5,8 +5,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from punt_vox.types_programs.playback_fault import PlaybackFaultKind
+from punt_vox.types_programs.status import ProgramStatus
 from punt_vox.voxd.programs.active_context import ActiveSelection
 from punt_vox.voxd.programs.control_channel import ControlChannel
+from punt_vox.voxd.programs.idle_playback import IdlePlayback
 from punt_vox.voxd.programs.mpv.mpv_supervisor import MpvSupervisor
 from punt_vox.voxd.programs.part import Part
 from punt_vox.voxd.programs.playback_health import PlaybackHealth
@@ -25,8 +27,6 @@ from .conftest import (
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    from punt_vox.types_programs.status import ProgramStatus
 
 
 def _status(tmp_path: Path, shelf: GrowingShelf, *, empty: bool) -> ProgramStatus:
@@ -119,6 +119,18 @@ class TestStoppedSelection:
         source.rotate()
         store.failure = OSError(5, "Input/output error")
         assert source.read_fault is None
+
+
+class TestIdleSource:
+    def test_the_idle_source_projects_idle(self, tmp_path: Path) -> None:
+        projection = StatusProjection(
+            ControlChannel(IdlePlayback()),
+            MpvSupervisor(tmp_path / "mpv.sock", FakeSleeper()),
+            PlaybackHealth(),
+        )
+        selection = Selection.from_albums([("album-a", (Part("001.mp3", 1),))])
+        status = projection.of(ActiveSelection(tmp_path, selection, "radio"))
+        assert status == ProgramStatus.idle()
 
 
 class TestPlayingSelection:

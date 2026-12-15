@@ -9,9 +9,9 @@ from punt_vox.voxd.programs.source_projection import SourceProjection
 
 if TYPE_CHECKING:
     from punt_vox.voxd.programs.active_context import ActiveContext
-    from punt_vox.voxd.programs.control_channel import ControlChannel
     from punt_vox.voxd.programs.idle_playback import IdlePlayback
     from punt_vox.voxd.programs.playback_source import PlaybackSource
+    from punt_vox.voxd.programs.source_slot import SourceSlot
 
 __all__ = ["TurnOff"]
 
@@ -25,7 +25,7 @@ class TurnOff:
     on, because nothing here knows of creation.
     """
 
-    channel: ControlChannel
+    channel: SourceSlot
     context: ActiveContext
     idle: IdlePlayback
 

@@ -15,6 +15,7 @@ enforced in exactly one place and unit-testable without a socket.
 
 from __future__ import annotations
 
+import stat
 from pathlib import Path
 from typing import Self, final
 
@@ -102,3 +103,23 @@ class ContainmentRoot:
         if not PathStatus.of(child, follow_symlinks=False).is_regular_file:
             raise ValueError(f"no {self._label} {name!r}")
         return child
+
+    def regular_file_size(self, name: str) -> int:
+        """Return the byte count of the direct child ``name``, a regular file.
+
+        The same bare-name gate runs before the no-follow ``lstat``, so a corrupt
+        or hostile name can never stat a file outside the root. Unlike
+        :meth:`contained_regular_file`, absence is kept distinct: an absent child
+        raises ``FileNotFoundError``, so a caller can tell a file deleted out of
+        band from a corrupt entry. A symlink or directory never leaks the size of
+        whatever it targets.
+
+        Raises:
+            ValueError: If the name is unsafe or the child is not a regular file.
+            FileNotFoundError: If the child does not exist.
+            OSError: If the child cannot be inspected for another reason.
+        """
+        info = (self._root / BareName(name, self._label).value).lstat()
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError(f"{self._label} {name!r} is not a regular file")
+        return info.st_size

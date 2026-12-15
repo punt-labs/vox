@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import TYPE_CHECKING, Final, Literal, Self, final
+from typing import TYPE_CHECKING, ClassVar, Final, Literal, Self, final
 
 from punt_vox.log_sanitize import SANITIZER
 
@@ -70,6 +70,10 @@ class CaBundleError(ValueError):
     one: retrying with the same environment fails the same way, and the wire
     reply routes a ``ValueError`` message to the caller verbatim.
     """
+
+    # The daemon's audit records classify a rejection by this code, so the
+    # provider layer never has to be imported to recognise one.
+    rejection_code: ClassVar[str] = "ca_bundle"
 
 
 @final

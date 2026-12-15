@@ -12,6 +12,7 @@ from punt_vox.voxd.programs.rotate_policy import RotatePolicy
 from punt_vox.voxd.programs.select_signal import SwitchSelection
 from punt_vox.voxd.programs.selection import Selection
 from punt_vox.voxd.programs.selection_playback import SelectionPlayback
+from punt_vox.voxd.programs.source_projection import SourceProjection
 
 
 def _selection() -> Selection:
@@ -50,6 +51,17 @@ class TestSwitchSelection:
         assert channel.source is playback
         assert context.current is active
         assert channel.source.playing is not None  # begins at the first track
+
+    def test_projection_spans_the_selected_albums(self) -> None:
+        projection = SwitchSelection(
+            _idle_channel(),
+            ActiveContext(),
+            _replay(),
+            ActiveSelection(Path("/music"), _selection(), "radio"),
+        ).projection
+        assert projection == SourceProjection(
+            is_active=True, locators=frozenset({"album-a"})
+        )
 
     def test_switch_leaves_the_idle_source(self) -> None:
         channel = _idle_channel()

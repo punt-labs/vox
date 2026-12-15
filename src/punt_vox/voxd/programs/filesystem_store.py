@@ -22,9 +22,9 @@ from punt_vox.types_programs.identifiers import ProgramName
 from punt_vox.types_programs.wire import JsonObject
 from punt_vox.voxd.containment import ContainmentRoot
 from punt_vox.voxd.path_status import PathStatus
+from punt_vox.voxd.programs.album_manifest import AlbumManifest, ManifestDraft
 from punt_vox.voxd.programs.album_manifest_file import AlbumManifestFile
 from punt_vox.voxd.programs.catalog import Album
-from punt_vox.voxd.programs.manifest import AlbumManifest, ManifestDraft
 from punt_vox.voxd.programs.part_entry import PartEntry
 
 if TYPE_CHECKING:

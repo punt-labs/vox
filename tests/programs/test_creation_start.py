@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+from punt_vox.voxd.programs.album_manifest import AlbumManifest
 from punt_vox.voxd.programs.album_tags import AlbumTags
 from punt_vox.voxd.programs.creation import AlbumTally, CreationStart
-from punt_vox.voxd.programs.manifest import AlbumManifest
 from punt_vox.voxd.programs.part import PartStatus
 from punt_vox.voxd.programs.part_entry import PartEntry
 

@@ -24,7 +24,7 @@ from .conftest import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.voxd.programs.manifest import ManifestDraft
+    from punt_vox.voxd.programs.album_manifest import ManifestDraft
     from punt_vox.voxd.programs.store import PartStore
 
 

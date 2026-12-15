@@ -19,9 +19,9 @@ from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.voxd.containment import ContainmentRoot
 from punt_vox.voxd.programs.album_export_reader import AlbumExportReader
+from punt_vox.voxd.programs.album_manifest import ManifestDraft
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
 from punt_vox.voxd.programs.catalog import Album
-from punt_vox.voxd.programs.manifest import ManifestDraft
 from punt_vox.voxd.programs.part import PartStatus
 from punt_vox.voxd.programs.part_entry import PartEntry
 from punt_vox.voxd.programs.part_tags import PartTags

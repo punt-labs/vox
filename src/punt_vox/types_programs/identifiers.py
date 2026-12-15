@@ -7,16 +7,15 @@ across the domain.
 
 from __future__ import annotations
 
-import os
 from typing import Self
 
 from punt_vox.types_programs.format import Format
 
 __all__ = ["PartRef", "ProgramName", "Reason"]
 
-_SEPARATORS = frozenset(
-    sep for sep in ("/", "\\", os.sep, os.altsep) if sep is not None
-)
+# Both hosts' separators, as literals: ``os.sep`` and ``os.altsep`` are only ever
+# one of these, and a name refused on one host must be refused on every host.
+_SEPARATORS = frozenset({"/", "\\"})
 _DOT_COMPONENTS = frozenset({".", ".."})
 
 

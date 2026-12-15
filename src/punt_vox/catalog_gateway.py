@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
-    from punt_vox.album_export import AlbumExport
+    from punt_vox.types_export_result import ExportResult
     from punt_vox.types_programs.prompts import PromptSet
 
 __all__ = ["CatalogGateway"]
@@ -32,7 +32,7 @@ class CatalogGateway(Protocol):
         """
         ...
 
-    def get(self, album_id: str, dest_dir: str) -> AlbumExport:
+    def get(self, album_id: str, dest_dir: str) -> ExportResult:
         """Copy album *album_id* into *dest_dir*; return the export and its skips."""
         ...
 

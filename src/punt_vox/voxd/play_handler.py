@@ -65,7 +65,7 @@ class PlayHandler(MessageHandler):
                 return
             path = self._store.resolve_ref(ref)
         except ValueError as exc:
-            await reply.error(str(exc))
+            await reply.error(exc)
             return
         if not path.is_file():
             await reply.error(f"no recording named {ref!r}")

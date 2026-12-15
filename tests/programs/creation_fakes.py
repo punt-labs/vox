@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from punt_vox.voxd.programs.manifest import AlbumManifest
+    from punt_vox.voxd.programs.album_manifest import AlbumManifest
     from punt_vox.voxd.programs.part_entry import PartEntry
     from punt_vox.voxd.programs.producer import PartSpec
     from punt_vox.voxd.programs.store import PartStore

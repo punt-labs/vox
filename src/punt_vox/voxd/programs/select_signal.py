@@ -1,12 +1,12 @@
 """The ``SwitchSelection`` control signal -- retarget playback to a Selection.
 
 Playing a Selection (an album, a ``(style, vibe)`` pair, or a style/vibe union)
-replaces *which* source the daemon animates with a :class:`SelectionPlayback`.
-The swap is a :class:`ControlSignal` posted to the single
-:class:`ControlChannel` writer, so it is serialised with every other mutation.
-It touches no creation: a creation writing into the selected albums carries on,
-and playback reads its finished tracks from the catalog. The seeded
-:class:`SelectionPlayback` already begins at its first track.
+replaces *which* source the daemon animates with a cursor seeded over it. The
+swap is a :class:`ControlSignal` posted to the single writer that fills the
+:class:`SourceSlot`, so it is serialised with every other mutation. It touches
+no creation: a creation writing into the selected albums carries on, and
+playback reads its finished tracks from the catalog. The seeded cursor already
+begins at its first track.
 """
 
 from __future__ import annotations
@@ -18,9 +18,8 @@ from punt_vox.voxd.programs.source_projection import SourceProjection
 
 if TYPE_CHECKING:
     from punt_vox.voxd.programs.active_context import ActiveContext, ActiveSelection
-    from punt_vox.voxd.programs.control_channel import ControlChannel
     from punt_vox.voxd.programs.playback_source import PlaybackSource
-    from punt_vox.voxd.programs.selection_playback import SelectionPlayback
+    from punt_vox.voxd.programs.source_slot import SourceSlot
 
 __all__ = ["SwitchSelection"]
 
@@ -31,13 +30,13 @@ class SwitchSelection:
     """Retarget the daemon to a freshly seeded Selection.
 
     ``playback`` is the cursor over the resolved Selection; ``active`` is the
-    backing context that resolves each Part's opaque locator to a directory
-    under root.
+    backing context over the same Selection, which resolves each Part's opaque
+    locator to a directory under root and names the albums it spans.
     """
 
-    channel: ControlChannel
+    channel: SourceSlot
     context: ActiveContext
-    playback: SelectionPlayback
+    playback: PlaybackSource
     active: ActiveSelection
 
     @property
@@ -48,9 +47,7 @@ class SwitchSelection:
     @property
     def projection(self) -> SourceProjection:
         """Return the active source this switch leaves, spanning its albums."""
-        return SourceProjection(
-            is_active=True, locators=self.playback.selection.locators
-        )
+        return SourceProjection(is_active=True, locators=self.active.locators)
 
     def apply(self, _source: PlaybackSource, /) -> bool:
         """Retarget the channel and context to the seeded replay Selection.

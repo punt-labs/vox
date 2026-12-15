@@ -2,12 +2,6 @@
   "punt_vox._audio": [
     "pathlib"
   ],
-  "punt_vox.bare_name": [
-    "pathlib"
-  ],
-  "punt_vox.catalog_gateway": [
-    "punt_vox.album_export"
-  ],
   "punt_vox.commands._result": [
     "punt_vox.client_sync",
     "punt_vox.repo_config"
@@ -112,12 +106,6 @@
     "pathlib",
     "typer"
   ],
-  "punt_vox.types_programs.identifiers": [
-    "os"
-  ],
-  "punt_vox.types_programs.mpv_event": [
-    "json"
-  ],
   "punt_vox.types_programs.wire": [
     "json"
   ],
@@ -163,22 +151,9 @@
   "punt_vox.voxd.programs.active_context": [
     "punt_vox.voxd.containment"
   ],
-  "punt_vox.voxd.programs.album_binder": [
-    "punt_vox.voxd.programs.manifest"
-  ],
-  "punt_vox.voxd.programs.album_contents": [
-    "punt_vox.voxd.containment"
-  ],
-  "punt_vox.voxd.programs.catalog": [
-    "punt_vox.voxd.programs.manifest"
-  ],
   "punt_vox.voxd.programs.library": [
     "punt_vox.voxd.containment",
-    "punt_vox.voxd.programs.album_export_reader",
-    "punt_vox.voxd.programs.manifest"
-  ],
-  "punt_vox.voxd.programs.lifecycle_signal": [
-    "punt_vox.voxd.programs.control_channel"
+    "punt_vox.voxd.programs.album_export_reader"
   ],
   "punt_vox.voxd.programs.loop": [
     "punt_vox.voxd.wire_text"
@@ -191,25 +166,9 @@
   "punt_vox.voxd.programs.producer": [
     "pathlib"
   ],
-  "punt_vox.voxd.programs.select_signal": [
-    "punt_vox.voxd.programs.control_channel",
-    "punt_vox.voxd.programs.selection_playback"
-  ],
   "punt_vox.voxd.programs.service": [
     "punt_vox.voxd.programs.mpv.mpv_program_player",
     "punt_vox.voxd.programs.mpv.mpv_supervisor"
-  ],
-  "punt_vox.voxd.programs.status_projection": [
-    "punt_vox.voxd.programs.control_channel",
-    "punt_vox.voxd.programs.mpv.mpv_supervisor",
-    "punt_vox.voxd.programs.selection_playback"
-  ],
-  "punt_vox.voxd.programs.store": [
-    "punt_vox.voxd.programs.manifest"
-  ],
-  "punt_vox.voxd.rejection_reason": [
-    "punt_vox.providers.ca_bundle",
-    "punt_vox.providers.provider_faults"
   ],
   "punt_vox.voxd.speech_preparation": [
     "punt_vox.providers.caller_errors",

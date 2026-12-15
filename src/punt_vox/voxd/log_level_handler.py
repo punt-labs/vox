@@ -53,7 +53,7 @@ class LogLevelHandler:
         try:
             level = AuditFloorLevel.from_name(parse_present_str(msg, "level") or "")
         except ValueError as exc:
-            await reply.error(str(exc))
+            await reply.error(exc)
             return
         self._apply(level.numeric)
         logger.info("log level set to %s (clamped to the INFO audit floor)", level.name)

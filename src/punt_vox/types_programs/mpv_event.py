@@ -19,7 +19,6 @@ connection that uses them lives in ``voxd/programs/mpv/``.
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from typing import Self, final
 
@@ -78,8 +77,11 @@ class MpvCommand:
 
     def framed(self, request_id: int) -> bytes:
         """Return the newline-terminated JSON frame for the wire."""
-        payload = {"command": list(self.args), "request_id": request_id}
-        return (json.dumps(payload) + "\n").encode()
+        payload: dict[str, object] = {
+            "command": list(self.args),
+            "request_id": request_id,
+        }
+        return (JsonObject(payload, "mpv command").compact() + "\n").encode()
 
 
 @final

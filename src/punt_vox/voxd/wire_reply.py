@@ -94,7 +94,7 @@ class WireReply:
         with the rest; every other refusal is a rejection (:meth:`error`).
         """
         if not isinstance(exc, IncompleteInstallError):
-            return await self.error(str(exc))
+            return await self.error(exc)
         logger.error(
             "incomplete install id=%r: %s", self._request_id, exc, exc_info=exc
         )

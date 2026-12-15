@@ -18,7 +18,6 @@ client layer can import it without reaching into daemon code.
 from __future__ import annotations
 
 from collections.abc import Callable
-from pathlib import Path
 from typing import Final, Self, final
 
 __all__ = ["BareName"]
@@ -26,13 +25,18 @@ __all__ = ["BareName"]
 # Names that name the directory itself rather than a file in it.
 _DIR_TOKENS: Final = frozenset({".", ".."})
 
+# A name that starts at a filesystem root, on POSIX or Windows. Read as plain
+# text, never through ``pathlib``, so the gate cannot depend on the host's path
+# flavour; a Windows drive name ("C:\\x") still fails the separator test.
+_ROOTS: Final = ("/", "\\")
+
 # Structural rejections, first-match-raises, cheapest-first. ``not isprintable``
 # rejects an embedded newline, tab, or terminal escape a name would echo raw
 # into the operator's log or terminal -- a log/terminal-injection vector.
 _REJECTIONS: Final[tuple[tuple[Callable[[str], bool], str], ...]] = (
     (lambda c: not c, "must not be empty"),
     (lambda c: "\x00" in c, "must not contain a NUL byte"),
-    (lambda c: Path(c).is_absolute(), "must not be absolute"),
+    (lambda c: c.startswith(_ROOTS), "must not be absolute"),
     (lambda c: "/" in c or "\\" in c, "must not contain a path separator"),
     (lambda c: c in _DIR_TOKENS, "must be a filename, not '.' or '..'"),
     (lambda c: not c.isprintable(), "must not contain a non-printable character"),

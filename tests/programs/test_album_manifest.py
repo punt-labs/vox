@@ -12,8 +12,8 @@ from punt_vox.types_programs import Format
 from punt_vox.types_programs.wire import JsonObject
 from punt_vox.voxd.programs import Part, PartStatus
 from punt_vox.voxd.programs.album_id import AlbumId
+from punt_vox.voxd.programs.album_manifest import AlbumManifest, ManifestDraft
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
-from punt_vox.voxd.programs.manifest import AlbumManifest, ManifestDraft
 from punt_vox.voxd.programs.part_entry import PartEntry
 
 _CREATED = datetime(2026, 7, 8, 2, 14, 7, tzinfo=UTC)
@@ -27,12 +27,14 @@ def _obj(data: Mapping[str, object]) -> JsonObject:
 
 def _manifest(*entries: PartEntry, album_id: str = "a3f1c9") -> AlbumManifest:
     return AlbumManifest(
-        album_id=AlbumId(album_id),
-        fmt=Format.PLAYLIST,
-        tags=AlbumTags(style="trance", vibe="calm"),
-        created=_CREATED,
-        fingerprint=_FINGERPRINT,
-        parts=entries,
+        ManifestDraft(
+            album_id=AlbumId(album_id),
+            fmt=Format.PLAYLIST,
+            tags=AlbumTags(style="trance", vibe="calm"),
+            fingerprint=_FINGERPRINT,
+            parts=entries,
+        ),
+        _CREATED,
     )
 
 
@@ -114,12 +116,14 @@ class TestAlbumManifest:
 
     def test_json_round_trip_non_ascii(self) -> None:
         manifest = AlbumManifest(
-            album_id=AlbumId("1f9a30"),
-            fmt=Format.PLAYLIST,
-            tags=AlbumTags(style="lo-fi ♪", vibe="néon 夜"),
-            created=_CREATED,
-            fingerprint=_FINGERPRINT,
-            parts=(_READY,),
+            ManifestDraft(
+                album_id=AlbumId("1f9a30"),
+                fmt=Format.PLAYLIST,
+                tags=AlbumTags(style="lo-fi ♪", vibe="néon 夜"),
+                fingerprint=_FINGERPRINT,
+                parts=(_READY,),
+            ),
+            _CREATED,
         )
         restored = AlbumManifest.from_json(manifest.to_json())
         assert restored.tags.vibe == "néon 夜"
@@ -162,6 +166,21 @@ class TestManifestDraft:
         manifest = self._draft().stamped(_CREATED)
         assert manifest.created == _CREATED
         assert manifest.id == AlbumId("a3f1c9")
+
+    def test_a_manifest_keeps_no_trace_of_taken_names(self) -> None:
+        named = AlbumTags(style="trance", vibe="calm", name="night drive")
+        drafts = [
+            ManifestDraft(AlbumId("a3f1c9"), named, _FINGERPRINT, taken_names=taken)
+            for taken in (frozenset(), frozenset({"other album"}))
+        ]
+        first, second = (AlbumManifest(draft, _CREATED) for draft in drafts)
+        assert first == second
+
+    def test_a_manifest_orders_its_parts_by_index(self) -> None:
+        draft = ManifestDraft(
+            AlbumId("a3f1c9"), self._draft().tags, _FINGERPRINT, parts=(_FAILED, _READY)
+        )
+        assert AlbumManifest(draft, _CREATED).parts == (_READY, _FAILED)
 
 
 _NAME_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*-\d{8}-\d{4}$")

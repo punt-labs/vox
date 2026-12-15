@@ -468,7 +468,6 @@ adapters = [
     "punt_vox.voxd.programs.edge_trim",
     "punt_vox.voxd.programs.loudness_level",
     "punt_vox.voxd.programs.filesystem_store",
-    "punt_vox.voxd.programs.manifest",
     "punt_vox.voxd.programs.mode_transition_log",
     "punt_vox.voxd.programs.mpv",
     "punt_vox.voxd.programs.mpv.*",
@@ -826,6 +825,7 @@ domain = [
     "punt_vox.voxd.programs.active_context",
     "punt_vox.voxd.programs.album_contents",
     "punt_vox.voxd.programs.album_id",
+    "punt_vox.voxd.programs.album_manifest",
     "punt_vox.voxd.programs.album_reservation",
     "punt_vox.voxd.programs.album_tag_matches",
     "punt_vox.voxd.programs.album_tags",
@@ -843,6 +843,7 @@ domain = [
     "punt_vox.voxd.programs.lifecycle_signal",
     "punt_vox.voxd.programs.music_volume",
     "punt_vox.voxd.programs.part",
+    "punt_vox.voxd.programs.part_sizes",
     "punt_vox.voxd.programs.part_tags",
     "punt_vox.voxd.programs.playback_health",
     "punt_vox.voxd.programs.playback_policy",
@@ -857,10 +858,12 @@ domain = [
     "punt_vox.voxd.programs.rotate_policy",
     "punt_vox.voxd.programs.select_signal",
     "punt_vox.voxd.programs.source_projection",
+    "punt_vox.voxd.programs.source_slot",
     "punt_vox.voxd.programs.selection",
     "punt_vox.voxd.programs.sleeper",
     "punt_vox.voxd.programs.state",
     "punt_vox.voxd.programs.status_projection",
+    "punt_vox.voxd.programs.status_sources",
     "punt_vox.voxd.programs.store",
     "punt_vox.voxd.programs.store_errors",
     "punt_vox.voxd.programs.suspension",
@@ -998,23 +1001,23 @@ precision = 2
 # a change raises one, which a reviewer must read.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
-allow = 116
+allow = 92
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 75
+allow = 66
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"
-allow = 5
+allow = 4
 
 [tool.oo-ratchet.goal.coupling]
 mode = "enforce"
-allow = 127
+allow = 123
 
 [tool.oo-ratchet.goal.suppressions]
 mode = "enforce"
-allow = 169
+allow = 168
 
 [tool.oo-ratchet.goal.design-advisory]
 allow = 162

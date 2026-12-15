@@ -11,8 +11,7 @@ pre-``created`` record the store stamps and persists.
 
 from __future__ import annotations
 
-import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Self, final
 
@@ -33,39 +32,21 @@ __all__ = ["AlbumManifest", "ManifestDraft"]
 class AlbumManifest:
     """The persisted description of one album -- id, tags, timestamp, and Parts."""
 
-    __slots__ = (
-        "_created",
-        "_fingerprint",
-        "_format",
-        "_id",
-        "_parts",
-        "_tags",
-    )
-    _id: AlbumId
-    _format: Format
-    _tags: AlbumTags
+    __slots__ = ("_created", "_record")
+    _record: ManifestDraft
     _created: datetime
-    _fingerprint: PromptFingerprint
-    _parts: tuple[PartEntry, ...]
 
-    def __new__(
-        cls,
-        *,
-        album_id: AlbumId,
-        fmt: Format,
-        tags: AlbumTags,
-        created: datetime,
-        fingerprint: PromptFingerprint,
-        parts: tuple[PartEntry, ...],
-    ) -> Self:
-        """Create an album manifest."""
+    def __new__(cls, record: ManifestDraft, created: datetime) -> Self:
+        """Create the manifest of ``record`` stamped ``created``, tags as given.
+
+        The parts are kept in index order, and the draft's ``taken_names`` --
+        which only steers :meth:`ManifestDraft.stamped`'s auto-name -- is
+        dropped, so two manifests of the same album compare equal.
+        """
         self = super().__new__(cls)
-        self._id = album_id
-        self._format = fmt
-        self._tags = tags
+        parts = cls._sorted(record.parts)
+        self._record = replace(record, parts=parts, taken_names=frozenset())
         self._created = created
-        self._fingerprint = fingerprint
-        self._parts = cls._sorted(parts)
         return self
 
     @staticmethod
@@ -76,17 +57,17 @@ class AlbumManifest:
     @property
     def id(self) -> AlbumId:
         """Return the album's unique id."""
-        return self._id
+        return self._record.album_id
 
     @property
     def format(self) -> Format:
         """Return the Program format."""
-        return self._format
+        return self._record.fmt
 
     @property
     def tags(self) -> AlbumTags:
         """Return the album's queryable tags."""
-        return self._tags
+        return self._record.tags
 
     @property
     def created(self) -> datetime:
@@ -96,16 +77,16 @@ class AlbumManifest:
     @property
     def prompt_fingerprint(self) -> PromptFingerprint:
         """Return the fingerprint of the prompt-set that authored this album."""
-        return self._fingerprint
+        return self._record.fingerprint
 
     @property
     def parts(self) -> tuple[PartEntry, ...]:
         """Return every Part entry, ordered by intrinsic index."""
-        return self._parts
+        return self._record.parts
 
     def ready_parts(self) -> tuple[Part, ...]:
         """Return the domain Parts for the ready entries, ordered by index."""
-        return tuple(entry.as_part() for entry in self._parts if entry.is_ready)
+        return tuple(entry.as_part() for entry in self._record.parts if entry.is_ready)
 
     def resolve_part(self, ref: PartRef) -> Part:
         """Return the ready Part whose intrinsic index matches ``ref``, else raise.
@@ -122,35 +103,31 @@ class AlbumManifest:
             if part.index == ref.index:
                 return part
         available = ", ".join(str(part.index) for part in ready)
-        msg = f"album {self._id.value!r} has no part {ref.index}; ready: {available}"
+        album = self._record.album_id.value
+        msg = f"album {album!r} has no part {ref.index}; ready: {available}"
         raise ValueError(msg)
 
     def next_index(self) -> int:
         """Return the 1-based index the next recorded Part will take."""
-        return 1 + max((entry.index for entry in self._parts), default=0)
+        return 1 + max((entry.index for entry in self._record.parts), default=0)
 
     def with_part(self, entry: PartEntry) -> AlbumManifest:
         """Return a successor manifest with ``entry`` appended (re-sorted)."""
-        return AlbumManifest(
-            album_id=self._id,
-            fmt=self._format,
-            tags=self._tags,
-            created=self._created,
-            fingerprint=self._fingerprint,
-            parts=(*self._parts, entry),
-        )
+        record = replace(self._record, parts=(*self._record.parts, entry))
+        return AlbumManifest(record, self._created)
 
     def to_json(self) -> str:
         """Return the pretty-printed JSON serialization."""
-        record = {
-            "id": self._id.value,
-            "format": self._format.value,
-            "tags": self._tags.to_dict(),
+        record = self._record
+        wire: dict[str, object] = {
+            "id": record.album_id.value,
+            "format": record.fmt.value,
+            "tags": record.tags.to_dict(),
             "created": self._created.isoformat(),
-            "prompt_fingerprint": self._fingerprint.value,
-            "parts": [entry.to_dict() for entry in self._parts],
+            "prompt_fingerprint": record.fingerprint.value,
+            "parts": [entry.to_dict() for entry in record.parts],
         }
-        return json.dumps(record, indent=2, ensure_ascii=False)
+        return JsonObject(wire, "manifest").pretty()
 
     @classmethod
     def from_json(cls, text: str) -> Self:
@@ -174,17 +151,17 @@ class AlbumManifest:
             ValueError: If a supplied wire field is missing, malformed, or has the wrong
                 type.
         """
-        return cls(
+        record = ManifestDraft(
             album_id=AlbumId(obj.require_str("id")),
             fmt=Format(obj.require_str("format")),
             tags=AlbumTags.from_wire(obj.require_object("tags")),
-            created=datetime.fromisoformat(obj.require_str("created")),
             fingerprint=PromptFingerprint(obj.require_str("prompt_fingerprint")),
             parts=tuple(
                 PartEntry.from_wire(JsonObject.coerce(item, "manifest.parts"))
                 for item in obj.require_list("parts")
             ),
         )
+        return cls(record, datetime.fromisoformat(obj.require_str("created")))
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, AlbumManifest):
@@ -195,21 +172,11 @@ class AlbumManifest:
         return hash((AlbumManifest, *self._identity()))
 
     def __repr__(self) -> str:
-        return f"AlbumManifest(id={self._id!s}, parts={len(self._parts)})"
+        record = self._record
+        return f"AlbumManifest(id={record.album_id!s}, parts={len(record.parts)})"
 
-    def _identity(
-        self,
-    ) -> tuple[
-        AlbumId, Format, AlbumTags, datetime, PromptFingerprint, tuple[PartEntry, ...]
-    ]:
-        return (
-            self._id,
-            self._format,
-            self._tags,
-            self._created,
-            self._fingerprint,
-            self._parts,
-        )
+    def _identity(self) -> tuple[ManifestDraft, datetime]:
+        return (self._record, self._created)
 
 
 @final
@@ -245,11 +212,5 @@ class ManifestDraft:
         pool's auto-name -- disambiguated against ``taken_names`` -- here so a
         generated pool is never persisted nameless or with a colliding name.
         """
-        return AlbumManifest(
-            album_id=self.album_id,
-            fmt=self.fmt,
-            tags=self.tags.with_auto_name(created, self.taken_names),
-            created=created,
-            fingerprint=self.fingerprint,
-            parts=self.parts,
-        )
+        named = replace(self, tags=self.tags.with_auto_name(created, self.taken_names))
+        return AlbumManifest(named, created)

@@ -1,17 +1,17 @@
 {
-  "total": 169,
+  "total": 168,
   "by_category": {
     "noqa": 25,
     "type_ignore": 2,
     "pylint_disable": 0,
-    "pyright_ignore": 49,
+    "pyright_ignore": 48,
     "file_level": 10,
     "per_file_ignores": 83
   },
   "by_file": {
     "src/punt_vox/__main__.py": {
       "noqa": 5,
-      "pyright_ignore": 10,
+      "pyright_ignore": 9,
       "file_level": 1,
       "per_file_ignores": 4
     },
@@ -223,5 +223,5 @@
       "per_file_ignores": 2
     }
   },
-  "updated_at": "2026-12-12T21:21:06Z"
+  "updated_at": "2026-12-15T15:53:46Z"
 }
