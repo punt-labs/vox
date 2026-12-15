@@ -412,6 +412,7 @@ adapters = [
     "punt_vox.segment_array",
     "punt_vox.segment_file",
     "punt_vox.settings_registration",
+    "punt_vox.settings_json",
     "punt_vox.sibling_lock",
     "punt_vox.tool_owned_file",
     "punt_vox.usage",
@@ -1011,7 +1012,7 @@ precision = 2
 # a change raises one, which a reviewer must read.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
-allow = 47
+allow = 46
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"

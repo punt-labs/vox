@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from typing import TYPE_CHECKING, Any, Self, cast, final
 
 if TYPE_CHECKING:
@@ -35,27 +34,21 @@ class SettingsDocument:
         return self
 
     @classmethod
-    def parse(cls, text: str, origin: Path) -> Self:
-        """Return the document *text* holds; empty or blank text is ``{}``.
-
-        Raise ``ValueError`` naming *origin* when the text is not JSON or its
-        root is not a JSON object.
+    def from_wire(cls, parsed: object, origin: Path) -> Self:
+        """Return the document a decoded JSON value holds.
 
         Raises:
-            ValueError: If the text is not JSON, or its root is not an object.
+            ValueError: If the root is not a JSON object.
         """
-        if not text.strip():
-            return cls({}, origin)
-        try:
-            # The wire boundary: JSON deserialization yields object until narrowed.
-            parsed: object = json.loads(text)
-        except json.JSONDecodeError as exc:
-            msg = f"{origin}: settings file is not valid JSON ({exc})"
-            raise ValueError(msg) from exc
         if not isinstance(parsed, dict):
             msg = f"{origin}: settings root must be a JSON object"
             raise ValueError(msg)
         return cls(cast("dict[str, Any]", parsed), origin)
+
+    @classmethod
+    def empty(cls, origin: Path) -> Self:
+        """Return the document of an absent or blank settings file."""
+        return cls({}, origin)
 
     def rules(self, tier: str) -> list[str]:
         """Return the current ``permissions.<tier>`` entries as strings, else ``[]``.
@@ -90,9 +83,9 @@ class SettingsDocument:
             self._data["permissions"] = {}
         self._permissions()[tier] = rules
 
-    def dumps(self) -> str:
-        """Return the document serialized as the file's new text."""
-        return json.dumps(self._data, indent=2) + "\n"
+    def payload(self) -> dict[str, Any]:
+        """Return a shallow copy of the whole settings object, for encoding."""
+        return dict(self._data)
 
     def _permissions(self) -> dict[str, Any]:
         """Return the present ``permissions`` object, raising if it is not one."""

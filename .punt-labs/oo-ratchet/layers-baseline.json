@@ -50,9 +50,6 @@
   "punt_vox.hook_envelope": [
     "pathlib"
   ],
-  "punt_vox.settings_document": [
-    "json"
-  ],
   "punt_vox.types_cli_options": [
     "pathlib",
     "typer"
