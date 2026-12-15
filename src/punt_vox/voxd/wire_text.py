@@ -9,10 +9,11 @@ length-capped so a runaway blob cannot bloat a reply. The raw text stays with th
 caller for the host-local ``vox.log``.
 
 A path token is an absolute POSIX path of two or more segments
-(``/Users/name/foo``), starting a token; a directory name may hold spaces
-(``/Users/Jane Doe/foo``). A slash inside a word (``and/or``) is not a host path
-and passes through untouched. Erring toward stripping is the safe direction
-at a trust boundary: an unrecognized absolute path is redacted, never emitted.
+(``/Users/name/foo``), wherever it starts. A quoted path may hold spaces, and so
+may the home directory name in a bare one (``/Users/Jane Doe/foo``). A single
+slash inside a word (``and/or``) is not a host path and passes through
+untouched. Erring toward stripping is the safe direction at a trust boundary: an
+unrecognized absolute path is redacted, never emitted.
 """
 
 from __future__ import annotations
@@ -24,15 +25,25 @@ from punt_vox.voxd.data_root_boundary import relativize_to_data_root
 
 __all__ = ["SafeText"]
 
-# An absolute path of >= 2 segments. It starts a token -- at the text's start or
-# after whitespace, a quote, "(", "[", "=", ":" or "," -- so the slash inside a
-# prose word ("and/or") never opens one. Every segment but the last may hold
-# single spaces, because a home directory may ("/Users/Jane Doe/..."): a segment
-# that a "/" follows is still path. The last segment stops at whitespace, so the
-# prose after a bare path ("...a.mp3: Invalid data") is kept. The two-segment
-# floor protects readable "a/b" words (a username leak is always multi-segment).
+# A host path, tried as three alternatives in order. Nothing anchors where a path
+# may start, so one glued to a word ("at/home/...") or opened by any punctuation
+# ("file:///", a backtick, "<") is still caught: erring toward stripping is the
+# safe direction here.
+#
+# 1. A quoted path. An OSError repr quotes its filename, so everything up to the
+#    closing quote is path, spaces included ("'/Users/j/My Music/a.mp3'").
+# 2. A bare path under /Users or /home. The home directory name may hold spaces
+#    ("/Users/Jane Doe/..."); it is the segment that names the user. Only that one
+#    segment may, so prose after the path is kept. A bare home directory with
+#    slashed prose after it ("/Users/jane for read/write") loses that prose too,
+#    which is the safe way to be wrong.
+# 3. Any other absolute path of >= 2 segments. Its segments stop at whitespace, so
+#    the words after it ("...a.mp3: Invalid data", "for read/write") are kept. The
+#    two-segment floor leaves a prose word with one slash ("and/or") alone.
 _ABSOLUTE_PATH = re.compile(
-    r"(?<![^\s'\"(\[=:,])/(?:[^\s'\"/]+(?: [^\s'\"/]+)*/)+[^\s'\"/][^\s'\"]*"
+    r"(?<=['\"])/[^'\"\n]*/[^'\"\n]*(?=['\"])"
+    r"|/(?:Users|home)/[^\s'\"/]+(?: +[^\s'\"/]+)*/[^\s'\"]+"
+    r"|/[^\s'\"/]+(?:/[^\s'\"]+)+"
 )
 
 _REDACTED = "<path>"

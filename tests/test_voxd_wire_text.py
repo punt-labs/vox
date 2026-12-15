@@ -86,6 +86,33 @@ class TestOutOfJailTokens:
         raw = "/Users/Jane Doe/Music/a.mp3: Invalid data found"
         assert SafeText.of(raw).text == "<path> Invalid data found"
 
+    @pytest.mark.parametrize(
+        "raw",
+        [
+            "cannot open file:///Users/someone/Music/a.mp3",
+            "run `/Users/someone/.local/bin/ffplay` first",
+            "<path=/Users/someone/x.mp3>",
+            "{/Users/someone/x.mp3}",
+            "</Users/someone/x.mp3>",
+            "dir_/Users/someone/a",
+            "x2/Users/someone/a.mp3",
+            "café/Users/someone/a",
+            "mpv;/home/someone/a.mp3",
+            "pipe|/home/someone/a.mp3",
+            "-/home/someone/a.mp3",
+            "at/home/someone/a.mp3",
+            "cannot open /Users//someone/a.mp3",
+            "cannot open /home///someone//a.mp3",
+            "/Users/Jane  someone/Music/a.mp3",
+            "denied: '/Users/j/someone dir/a.mp3'",
+        ],
+    )
+    def test_path_after_any_non_word_char_redacted(
+        self, roots: tuple[Path, Path], raw: str
+    ) -> None:
+        """A path is redacted whatever precedes it, quoted or glued to a word."""
+        assert "someone" not in SafeText.of(raw).text
+
 
 class TestNonPathText:
     """Non-path text -- and single-segment words with a slash -- pass through."""
@@ -105,6 +132,40 @@ class TestNonPathText:
         """Words joined by a slash are not a path, even with another slash later."""
         raw = "retry and/or wait for the read/write lock"
         assert SafeText.of(raw).text == raw
+
+
+class TestProseAfterAPath:
+    """The prose after a bare path survives, slashed words included."""
+
+    @pytest.mark.parametrize(
+        ("raw", "safe"),
+        [
+            ("cannot open /tmp/x for read/write", "cannot open <path> for read/write"),
+            (
+                "Permission denied: /var/log/a.log and/or retry",
+                "Permission denied: <path> and/or retry",
+            ),
+            (
+                "failed at /Users/jane/a.mp3, also the read/write lock",
+                "failed at <path> also the read/write lock",
+            ),
+            (
+                "/Users/Jane/Music/a.mp3: use read/write mode",
+                "<path> use read/write mode",
+            ),
+        ],
+    )
+    def test_slashed_prose_after_a_path_kept(
+        self, roots: tuple[Path, Path], raw: str, safe: str
+    ) -> None:
+        assert SafeText.of(raw).text == safe
+
+    def test_in_jail_path_before_slashed_prose_relativized(
+        self, roots: tuple[Path, Path]
+    ) -> None:
+        state, _output = roots
+        raw = f"cannot open {state / 'recordings' / 'a.mp3'} for read/write"
+        assert SafeText.of(raw).text == "cannot open recordings/a.mp3 for read/write"
 
 
 class TestCap:

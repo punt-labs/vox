@@ -19,8 +19,9 @@ class KeysEnvCatalog:
     """The key names ``keys.env`` may hold, and the merge of a shell onto a file.
 
     The merge rules know no provider; this class hands them the names the
-    provider registry derives, so the file can hold no variable the daemon does
-    not read and omit none it does.
+    provider registry derives, so the shell contributes only variables the
+    daemon reads. An entry already in the file is kept, whatever its name: an
+    install rewrite carries an obsolete key forward rather than deleting it.
     """
 
     __slots__ = ("_admission",)
