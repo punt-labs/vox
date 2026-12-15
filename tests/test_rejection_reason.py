@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 import pytest
 
+import punt_vox
 from punt_vox.providers.api_key import MalformedApiKeyError
 from punt_vox.providers.ca_bundle import CaBundleError
 from punt_vox.providers.provider_faults import (
@@ -51,15 +55,21 @@ def test_anything_else_is_an_invalid_request(cause: str | Exception) -> None:
     assert RejectionReason.for_exception(cause) == RejectionReason.INVALID_REQUEST
 
 
-def _coded_classes(root: type[BaseException]) -> list[type[BaseException]]:
-    found = [root] if "rejection_code" in vars(root) else []
-    for sub in root.__subclasses__():
-        found.extend(_coded_classes(sub))
-    return found
+_SOURCE = Path(punt_vox.__file__).parent
+_DECLARED = re.compile(r"rejection_code: ClassVar\[str\] = \"([^\"]*)\"")
 
 
 def test_every_declared_rejection_code_is_in_the_vocabulary() -> None:
-    coded = _coded_classes(BaseException)
-    assert {CaBundleError, ProviderConfigError} <= set(coded)
-    for cls in coded:
-        RejectionReason(vars(cls)["rejection_code"])
+    # Scan the source text, not the loaded classes, so a module this test
+    # never imports cannot hide a code outside the vocabulary.
+    declared = {
+        (path.name, code)
+        for path in _SOURCE.rglob("*.py")
+        for code in _DECLARED.findall(path.read_text(encoding="utf-8"))
+    }
+    assert {
+        ("ca_bundle.py", "ca_bundle"),
+        ("provider_faults.py", "provider_config"),
+    } <= declared
+    for _name, code in declared:
+        RejectionReason(code)
