@@ -49,6 +49,7 @@ if TYPE_CHECKING:
     from punt_vox.voxd.programs.creation import Creations, CreationStart
     from punt_vox.voxd.programs.creation.unrecorded_track import UnrecordedTrack
     from punt_vox.voxd.programs.part import Part
+    from punt_vox.voxd.programs.part_location import PartLocation
     from punt_vox.voxd.programs.sleeper import Sleeper
     from punt_vox.voxd.programs.store import ProgramStore
 
@@ -136,8 +137,8 @@ class ProgramService:
 
     # -- injected seam (PlayerDirectory) -------------------------------------
 
-    def locate(self, part: Part) -> Path:
-        """Return the on-disk path of ``part`` for the active source (the player)."""
+    def locate(self, part: Part) -> PartLocation:
+        """Return where the active source keeps ``part`` (the player's seam)."""
         return self._context.locate(part)
 
     # -- daemon lifecycle --------------------------------------------------

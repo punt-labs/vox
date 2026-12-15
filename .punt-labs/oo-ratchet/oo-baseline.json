@@ -5771,7 +5771,7 @@
     "avg_params": 0.55,
     "max_complexity": 3.0,
     "avg_complexity": 1.36,
-    "module_size": 60.0,
+    "module_size": 59.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6277,7 +6277,7 @@
     "avg_params": 0.92,
     "max_complexity": 2.0,
     "avg_complexity": 1.42,
-    "module_size": 73.0,
+    "module_size": 76.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6365,6 +6365,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/punt_vox/voxd/programs/part_location.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.0,
+    "max_complexity": 0.0,
+    "avg_complexity": 0.0,
+    "module_size": 11.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/punt_vox/voxd/programs/part_sizes.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
@@ -6445,14 +6455,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/programs/player_directory.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
     "module_size": 9.0,
-    "classes_per_module": 0.0,
-    "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6552,7 +6559,7 @@
     "avg_params": 0.78,
     "max_complexity": 5.0,
     "avg_complexity": 1.39,
-    "module_size": 193.0,
+    "module_size": 194.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

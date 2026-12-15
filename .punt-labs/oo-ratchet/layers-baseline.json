@@ -83,9 +83,6 @@
     "punt_vox.voxd.pcm_stream",
     "punt_vox.voxd.voice_agent.call_overrides"
   ],
-  "punt_vox.voxd.programs.active_context": [
-    "punt_vox.voxd.containment"
-  ],
   "punt_vox.voxd.programs.library": [
     "punt_vox.voxd.containment",
     "punt_vox.voxd.programs.album_export_reader"
