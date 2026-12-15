@@ -343,7 +343,7 @@ class TestManifestAndResolve:
         with pytest.raises(ValueError, match="no album named"):
             await AlbumExportReader.export(fx.library, AlbumId("abcdef"))
 
-    async def test_resolve_part_contains_within_album(self, tmp_path: Path) -> None:
+    async def test_part_file_contains_within_album(self, tmp_path: Path) -> None:
         fx = _fx(tmp_path)
         album_id = await fx.library.new("a prompt", name=None)
         resolved = ContainmentRoot.part_file(
@@ -356,7 +356,7 @@ class TestManifestAndResolve:
         assert resolved == fx.root / album.locator / "001.mp3"
         assert resolved.read_bytes()  # a real regular file, streamable
 
-    async def test_resolve_part_rejects_symlink_without_following(
+    async def test_part_file_rejects_symlink_without_following(
         self, tmp_path: Path
     ) -> None:
         """A part that is a symlink is refused -- its target is never served.
@@ -375,7 +375,7 @@ class TestManifestAndResolve:
         with pytest.raises(ValueError, match="no part name"):
             ContainmentRoot.part_file(fx.library.locate_part(album_id, "link.mp3"))
 
-    async def test_resolve_part_missing_is_a_clean_error(self, tmp_path: Path) -> None:
+    async def test_part_file_missing_is_a_clean_error(self, tmp_path: Path) -> None:
         """A well-formed but absent part is the clean not-found, not a probe."""
         fx = _fx(tmp_path)
         album_id = await fx.library.new("a prompt", name=None)
@@ -383,7 +383,7 @@ class TestManifestAndResolve:
             ContainmentRoot.part_file(fx.library.locate_part(album_id, "999.mp3"))
 
     @pytest.mark.parametrize("hostile", _HOSTILE_PARTS)
-    async def test_resolve_part_rejects_hostile_names(
+    async def test_part_file_rejects_hostile_names(
         self, tmp_path: Path, hostile: str
     ) -> None:
         """A part-name escape is refused inside the resolved album dir (F2)."""
@@ -403,7 +403,7 @@ class TestManifestAndResolve:
         assert location == PartLocation(fx.root / album.locator, "../escape")
         assert fx.library.album_dir(album) == fx.root / album.locator
 
-    def test_resolve_part_unknown_album_rejected(self, tmp_path: Path) -> None:
+    def test_part_file_unknown_album_rejected(self, tmp_path: Path) -> None:
         """An id with no catalog entry is a clean error, never a filesystem probe."""
         fx = _fx(tmp_path)
         with pytest.raises(ValueError, match="no album named"):

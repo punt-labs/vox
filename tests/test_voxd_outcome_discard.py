@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -51,7 +52,7 @@ async def test_callback_removes_the_audio_and_logs_the_worker_failure(
     work.set_exception(OSError("disk full"))
     OutcomeDiscard(outcome, operation="cache write")(work)
     assert not outcome.path.exists()
-    assert "Abandoned cache write failed: disk full" in caplog.text
+    assert "Abandoned cache write failed: OSError: disk full" in caplog.text
 
 
 async def test_callback_after_a_cancelled_worker_logs_nothing(
@@ -63,3 +64,34 @@ async def test_callback_after_a_cancelled_worker_logs_nothing(
     OutcomeDiscard(outcome)(work)
     assert not outcome.path.exists()
     assert "Abandoned" not in caplog.text
+
+
+async def test_a_worker_failure_cannot_forge_a_log_line(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A newline in the failure message (caller text) stays on one record line."""
+    work: asyncio.Future[Path] = asyncio.get_running_loop().create_future()
+    work.set_exception(ValueError("no voice\nERROR forged record"))
+    OutcomeDiscard(_outcome(tmp_path))(work)
+    [record] = [r for r in caplog.records if "Abandoned" in r.getMessage()]
+    assert "\n" not in record.getMessage()
+    assert "forged record" in record.getMessage()
+
+
+async def test_a_raising_message_still_removes_the_audio(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An exception whose ``__str__`` raises never keeps the audio on disk."""
+
+    class _UnprintableError(Exception):
+        def __str__(self) -> str:
+            raise RuntimeError("cannot render")
+
+    outcome = _outcome(tmp_path)
+    work: asyncio.Future[Path] = asyncio.get_running_loop().create_future()
+    work.set_exception(_UnprintableError())
+    # Production logging absorbs the render error; pytest's handler re-raises
+    # it, so suppress it here and check the file went first.
+    with contextlib.suppress(RuntimeError):
+        OutcomeDiscard(outcome)(work)
+    assert not outcome.path.exists()

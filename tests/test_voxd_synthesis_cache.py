@@ -59,7 +59,9 @@ async def test_cancelled_cache_store_keeps_audio_until_worker_finishes(
             resume.set()
         await asyncio.wait_for(discarded.wait(), timeout=5)
     assert not source.exists()
-    assert ("Abandoned cache write failed: cache write denied" in caplog.text) is fails
+    assert (
+        "Abandoned cache write failed: OSError: cache write denied" in caplog.text
+    ) is fails
 
 
 @pytest.mark.parametrize("result", ["success", "error", "evicted"])
@@ -127,7 +129,9 @@ async def test_cancelled_cache_copy_is_released(
         if message.startswith("Abandoned cache copy failed:")
     ]
     assert warnings == (
-        ["Abandoned cache copy failed: cache copy denied"] if result == "error" else []
+        ["Abandoned cache copy failed: OSError: cache copy denied"]
+        if result == "error"
+        else []
     )
 
 

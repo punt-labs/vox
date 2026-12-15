@@ -444,6 +444,7 @@ adapters = [
     "punt_vox.voxd.music_player",
     "punt_vox.voxd.music_player.*",
     "punt_vox.voxd.output_discard",
+    "punt_vox.voxd.escaped_error",
     "punt_vox.voxd.outcome_discard",
     "punt_vox.voxd.path_status",
     "punt_vox.voxd.pcm_output",

@@ -193,7 +193,10 @@ async def test_cache_hit_record_survives_eviction_during_cancellation(
     recording = store.root / "queued.mp3"
     if write_fails:
         assert not recording.exists()
-        assert "Abandoned recording write failed: record store denied" in caplog.text
+        assert (
+            "Abandoned recording write failed: OSError: record store denied"
+            in caplog.text
+        )
     else:
         assert recording.read_bytes() == b"audio"
         assert recording.stat().st_mode & 0o777 == 0o600

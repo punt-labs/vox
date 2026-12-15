@@ -5,6 +5,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.voxd.escaped_error import EscapedError
+
 if TYPE_CHECKING:
     import asyncio
 
@@ -49,7 +51,9 @@ class OutcomeDiscard:
         """Remove the audio once ``work`` is done, even if its caller cancelled."""
         self.now()
         if not work.cancelled() and (exc := work.exception()) is not None:
-            logger.warning("Abandoned %s failed: %s", self._operation, exc)
+            logger.warning(
+                "Abandoned %s failed: %s", self._operation, EscapedError(exc)
+            )
 
     def __repr__(self) -> str:
         return f"OutcomeDiscard({self._outcome.path!s}, operation={self._operation!r})"
