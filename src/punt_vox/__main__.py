@@ -14,6 +14,7 @@ import typer
 
 from punt_vox import __version__, commands as cmds
 from punt_vox.api_key_resolver import ApiKeyResolver
+from punt_vox.cli_call import CallCli
 from punt_vox.cli_daemon import DaemonCli
 from punt_vox.cli_desktop import build_desktop_app
 from punt_vox.cli_enablement import build_enablement_commands
@@ -26,7 +27,6 @@ from punt_vox.cli_synthesis import CliSynthesis
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.client_sync import VoxClientSync
 from punt_vox.commands import CommandResult, Ctx
-from punt_vox.commands.call import CallCli
 from punt_vox.hooks import hook_app
 from punt_vox.output_formatter import OutputFormatter
 from punt_vox.repo_config import RepoConfig
@@ -610,7 +610,7 @@ app.add_typer(build_rec_app(_formatter, _flags), name="rec")
 
 
 # ---------------------------------------------------------------------------
-# call subcommand group (Conversation Mode; implementation in commands/call.py)
+# call subcommand group (Conversation Mode; implementation in cli_call.py)
 # ---------------------------------------------------------------------------
 
 app.add_typer(CallCli.build_app((_formatter, _flags)), name="call")

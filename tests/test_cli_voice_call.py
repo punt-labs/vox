@@ -15,13 +15,13 @@ import pytest
 from click import unstyle
 from typer.testing import CliRunner
 
+from punt_vox.cli_call import CallCli
 from punt_vox.client_errors import (
     VoxdConnectionError,
     VoxdProtocolError,
     VoxdRefusedError,
     VoxdRejectionError,
 )
-from punt_vox.commands.call import CallCli
 from punt_vox.commands.voice_call_detach import CallDetach, DetachSignalError
 from punt_vox.commands.voice_call_follow import CallFollower
 from punt_vox.commands.voice_call_seal import SealWait

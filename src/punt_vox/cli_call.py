@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
-from punt_vox.commands.call_context import CallContextCommand
+from punt_vox.cli_call_context import CallContextCommand
+from punt_vox.cli_voice_call_handoff import HandoffCli
+from punt_vox.cli_voice_call_status import CallStatusCli
 from punt_vox.commands.voice_call_cli import VoiceCallCli
-from punt_vox.commands.voice_call_handoff_cli import HandoffCli
-from punt_vox.commands.voice_call_status_cli import CallStatusCli
 
 if TYPE_CHECKING:
     import typer

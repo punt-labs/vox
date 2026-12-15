@@ -9,8 +9,8 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from typer.testing import CliRunner, Result
 
+from punt_vox.cli_call import CallCli
 from punt_vox.client_errors import VoxdRejectionError
-from punt_vox.commands.call import CallCli
 from punt_vox.daemon_control import DaemonControl
 
 runner = CliRunner(env={"COLUMNS": "200"})
