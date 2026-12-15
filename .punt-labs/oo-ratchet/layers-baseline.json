@@ -5,9 +5,6 @@
   "punt_vox.bare_name": [
     "pathlib"
   ],
-  "punt_vox.catalog_gateway": [
-    "punt_vox.album_export"
-  ],
   "punt_vox.commands._result": [
     "punt_vox.client_sync",
     "punt_vox.repo_config"
