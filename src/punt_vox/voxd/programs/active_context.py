@@ -75,6 +75,11 @@ class ActiveSelection:
         """Return the replay's display handle (the status surface)."""
         return ProgramName(self._label)
 
+    @property
+    def locators(self) -> frozenset[str]:
+        """Return the albums this selection spans."""
+        return self._selection.locators
+
 
 @final
 class ActiveContext:

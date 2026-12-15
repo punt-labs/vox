@@ -188,10 +188,6 @@
   "punt_vox.voxd.programs.producer": [
     "pathlib"
   ],
-  "punt_vox.voxd.programs.select_signal": [
-    "punt_vox.voxd.programs.control_channel",
-    "punt_vox.voxd.programs.selection_playback"
-  ],
   "punt_vox.voxd.programs.service": [
     "punt_vox.voxd.programs.mpv.mpv_program_player",
     "punt_vox.voxd.programs.mpv.mpv_supervisor"
