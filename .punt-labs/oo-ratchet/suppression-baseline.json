@@ -1,10 +1,10 @@
 {
-  "total": 168,
+  "total": 165,
   "by_category": {
     "noqa": 25,
     "type_ignore": 2,
     "pylint_disable": 0,
-    "pyright_ignore": 48,
+    "pyright_ignore": 45,
     "file_level": 10,
     "per_file_ignores": 83
   },
@@ -91,9 +91,6 @@
     "src/punt_vox/voxd/daemon.py": {
       "file_level": 1,
       "per_file_ignores": 1
-    },
-    "src/punt_vox/voxd/direct_play.py": {
-      "pyright_ignore": 3
     },
     "src/punt_vox/voxd/health.py": {
       "file_level": 1,
@@ -223,5 +220,5 @@
       "per_file_ignores": 2
     }
   },
-  "updated_at": "2026-12-15T15:53:46Z"
+  "updated_at": "2026-12-15T18:57:46Z"
 }
