@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
-from starlette.websockets import WebSocket  # noqa: TC002
+if TYPE_CHECKING:
+    from starlette.websockets import WebSocket
 
 __all__ = ["MessageHandler"]
 

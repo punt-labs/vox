@@ -7,14 +7,14 @@ import logging
 import signal
 import threading
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Self, final
+from typing import TYPE_CHECKING, Self, final, override
 
 import uvicorn
 
 from punt_vox.voxd.crash_logging import CrashLogger
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Generator
+    from collections.abc import Callable, Generator
     from socket import socket
 
     from starlette.applications import Starlette
@@ -30,21 +30,42 @@ _STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM)
 
 
 @final
+class _PublishingServer(uvicorn.Server):
+    """A uvicorn server that reports the port it bound once startup is done."""
+
+    _publish_port: Callable[[int], None]
+
+    def publish_to(self, publish_port: Callable[[int], None]) -> None:
+        """Send the bound port to *publish_port* when startup binds one."""
+        self._publish_port = publish_port
+
+    @override
+    async def startup(self, sockets: list[socket] | None = None) -> None:
+        await super().startup(sockets)
+        if self.should_exit or not self.servers or not self.servers[0].sockets:
+            logger.error("Server started but no bound sockets; shutting down")
+            # uvicorn's own stop request: serve() shuts down instead of looping.
+            self.handle_exit(signal.SIGTERM, None)
+            return
+        port = self.servers[0].sockets[0].getsockname()[1]
+        self._publish_port(port)
+        logger.info("voxd listening on http://%s:%d", self.config.host, port)
+
+
+@final
 class DaemonServer:
     """Serve voxd and notify its owner after the listening socket binds."""
 
-    __slots__ = ("_publish_port", "_server", "_startup")
+    __slots__ = ("_server",)
 
-    _publish_port: Callable[[int], None]
-    _server: uvicorn.Server
-    _startup: Callable[[list[socket] | None], Awaitable[None]]
+    _server: _PublishingServer
 
     def __new__(
         cls, app: Starlette, host: str, port: int, publish_port: Callable[[int], None]
     ) -> Self:
         """Configure the ASGI transport and its bind callback."""
         self = super().__new__(cls)
-        self._server = uvicorn.Server(
+        self._server = _PublishingServer(
             uvicorn.Config(
                 app,
                 host=host,
@@ -55,8 +76,7 @@ class DaemonServer:
                 ws_max_size=_WS_MAX_FRAME_BYTES,
             )
         )
-        self._publish_port = publish_port
-        self._startup = self._server.startup
+        self._server.publish_to(publish_port)
         return self
 
     async def serve(self) -> None:
@@ -65,10 +85,8 @@ class DaemonServer:
         # handler, the loop's default printer would otherwise write to nowhere.
         CrashLogger(logger).install_loop_handler(asyncio.get_running_loop())
         self._warn_if_exposed()
-        server = self._server
-        server.startup = self._startup_and_publish  # type: ignore[method-assign]
         with self._stop_signals_end_normally():
-            await server.serve()
+            await self._server.serve()
 
     def _warn_if_exposed(self) -> None:
         host = self._server.config.host
@@ -112,14 +130,3 @@ class DaemonServer:
         finally:
             for sig, handler in previous.items():
                 signal.signal(sig, handler)
-
-    async def _startup_and_publish(self, sockets: list[socket] | None = None) -> None:
-        await self._startup(sockets)
-        server = self._server
-        if server.should_exit or not server.servers or not server.servers[0].sockets:
-            logger.error("Server started but no bound sockets; shutting down")
-            server.should_exit = True
-            return
-        port = server.servers[0].sockets[0].getsockname()[1]
-        self._publish_port(port)
-        logger.info("voxd listening on http://%s:%d", server.config.host, port)

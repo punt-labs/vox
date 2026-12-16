@@ -40,6 +40,22 @@ async def test_no_port_published_when_startup_does_not_bind(
     assert "Server started but no bound sockets; shutting down" in caplog.text
 
 
+async def test_the_port_a_real_bind_chose_is_published_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Startup binds port 0 for real; the kernel's choice reaches the owner."""
+
+    async def main_loop(server: uvicorn.Server) -> None:
+        del server  # Return at once: shut down right after startup.
+
+    monkeypatch.setattr(uvicorn.Server, "main_loop", main_loop)
+    published: list[int] = []
+    await DaemonServer(Starlette(), "127.0.0.1", 0, published.append).serve()
+
+    assert len(published) == 1
+    assert published[0] > 0
+
+
 async def test_a_stop_signal_during_serve_ends_the_process_normally(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
