@@ -175,7 +175,7 @@ class TestTTSClientSynthesizePair:
         req2 = SynthesisRequest(text="stark", voice="hans")
         out = tmp_output_dir / "pair.mp3"
 
-        result = tts_client.synthesize_pair("strong", req1, "stark", req2, out, 500)
+        result = tts_client.synthesize_pair(req1, req2, out, 500)
 
         assert result.path == out
         assert result.path.exists()
@@ -187,10 +187,9 @@ class TestTTSClientSynthesizePair:
         req2 = SynthesisRequest(text="stark", voice="hans")
         out = tmp_output_dir / "pair.mp3"
 
-        result = tts_client.synthesize_pair("strong", req1, "stark", req2, out)
+        result = tts_client.synthesize_pair(req1, req2, out)
 
-        assert "strong" in result.text
-        assert "stark" in result.text
+        assert result.text == "strong | stark"
 
     def test_pair_calls_provider_twice(
         self,
@@ -202,7 +201,7 @@ class TestTTSClientSynthesizePair:
         req2 = SynthesisRequest(text="stark", voice="hans")
         out = tmp_output_dir / "pair.mp3"
 
-        tts_client.synthesize_pair("strong", req1, "stark", req2, out)
+        tts_client.synthesize_pair(req1, req2, out)
 
         assert mock_boto_client.synthesize_speech.call_count == 2
 

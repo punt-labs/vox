@@ -857,8 +857,8 @@
     "efferent_coupling": 2.0,
     "public_names": 3.0,
     "circular_imports": 0.0,
-    "max_lcom": 0.833,
-    "avg_lcom": 0.833
+    "max_lcom": 0.786,
+    "avg_lcom": 0.786
   },
   "src/punt_vox/daemon_control.py": {
     "efferent_coupling": 2.0,

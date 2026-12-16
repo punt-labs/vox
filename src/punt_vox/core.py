@@ -8,7 +8,7 @@ import tempfile
 from collections.abc import Callable, Iterable
 from functools import partial
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
 from punt_vox._audio import AudioSegment, MP3Assembly
 from punt_vox.types import (
@@ -116,8 +116,15 @@ class TTSClient:
     handles batching, pair stitching, and merging.
     """
 
-    def __init__(self, provider: TTSProvider) -> None:
+    __slots__ = ("_provider",)
+
+    _provider: TTSProvider
+
+    def __new__(cls, provider: TTSProvider) -> Self:
+        """Create a client that synthesizes through *provider*."""
+        self = super().__new__(cls)
         self._provider = provider
+        return self
 
     def synthesize(
         self, request: SynthesisRequest, output_path: Path
@@ -162,24 +169,22 @@ class TTSClient:
 
     def synthesize_pair(
         self,
-        text_1: str,
-        voice_1: SynthesisRequest,
-        text_2: str,
-        voice_2: SynthesisRequest,
+        first: SynthesisRequest,
+        second: SynthesisRequest,
         output_path: Path,
         pause_ms: int = 500,
     ) -> SynthesisResult:
-        """Synthesize two texts and stitch them with a pause.
+        """Synthesize two requests and stitch them with a pause.
 
-        Produces a single MP3: [text_1 audio] [pause] [text_2 audio].
+        Produces a single MP3: [first audio] [pause] [second audio].
         """
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
             path_1 = tmp_dir / "part1.mp3"
             path_2 = tmp_dir / "part2.mp3"
 
-            result_1 = self._provider.synthesize(voice_1, path_1)
-            result_2 = self._provider.synthesize(voice_2, path_2)
+            result_1 = self._provider.synthesize(first, path_1)
+            result_2 = self._provider.synthesize(second, path_2)
 
             stitch_audio([path_1, path_2], output_path, pause_ms)
 
@@ -187,7 +192,7 @@ class TTSClient:
         combined_voice = "+".join(voice_parts) if voice_parts else None
         return SynthesisResult(
             path=output_path,
-            text=f"{text_1} | {text_2}",
+            text=f"{first.text} | {second.text}",
             provider=result_1.provider,
             voice=combined_voice,
             language=result_1.language,
@@ -288,14 +293,7 @@ class TTSClient:
         pause_ms: int,
     ) -> Callable[[Path], SynthesisResult]:
         first, second = pair
-        return partial(
-            self.synthesize_pair,
-            first.text,
-            first,
-            second.text,
-            second,
-            pause_ms=pause_ms,
-        )
+        return partial(self.synthesize_pair, first, second, pause_ms=pause_ms)
 
 
 def stitch_audio(segments: list[Path], output_path: Path, pause_ms: int = 500) -> None:
