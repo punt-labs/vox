@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, final
 
 from punt_vox.enablement_state import EnablementState
 from punt_vox.enablement_status import EffectiveEnablement
@@ -46,6 +46,7 @@ def test_enable_answers_with_what_the_reader_reads(tmp_path: Path) -> None:
     assert state.status == "enabled_project"
 
 
+@final
 class _SentinelReader:
     """A reader that answers every repository with one fixed enablement."""
 

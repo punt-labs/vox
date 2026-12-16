@@ -1511,8 +1511,8 @@ class _RecordingBackend:
         return self
 
     @property
-    def calls(self) -> list[str]:
-        return self._calls
+    def calls(self) -> tuple[str, ...]:
+        return tuple(self._calls)
 
     def provider(self, name: str, model: str | None) -> TTSProvider:
         self._calls.append(f"provider:{name}")
