@@ -1566,5 +1566,12 @@ def test_direct_play_runs_through_the_injected_backend() -> None:
 
     assert rc == 0
     provider.play_directly.assert_called_once()
-    assert "provider:espeak" in backend.calls
-    assert "direct_result:0" in backend.calls
+    assert provider.play_directly.call_args.args[0].text == "hello"
+    assert results
+    assert results[0]["rc"] == 0
+    assert backend.calls == (
+        "span:espeak",
+        "key_scope:espeak",
+        "provider:espeak",
+        "direct_result:0",
+    )
