@@ -237,7 +237,7 @@ ignore = [
 "scripts/*" = ["T20", "S108", "S603", "S607", "PLC0415"]
 "tools/*" = ["T20", "S603", "S607", "C901", "PERF403", "SIM102", "N806", "C420"]
 "typings/*" = ["A002", "N818"]
-"src/punt_vox/__main__.py" = ["T20", "PLC0415", "S603", "C901"]
+"src/punt_vox/__main__.py" = ["PLC0415", "S603"]
 "src/punt_vox/doctor.py" = ["PLC0415", "C901"]
 "src/punt_vox/rooted_git.py" = ["S603"]
 "src/punt_vox/doctor_mpv.py" = ["S603"]
@@ -1050,7 +1050,7 @@ allow = 117
 
 [tool.oo-ratchet.goal.suppressions]
 mode = "enforce"
-allow = 161
+allow = 146
 
 [tool.oo-ratchet.goal.design-advisory]
 allow = 151

@@ -1,5 +1,4 @@
 """Typer CLI for punt-vox."""
-# pyright: reportUnusedFunction=false
 # Every @app.command function is referenced by typer at registration, not by name.
 
 from __future__ import annotations
@@ -101,10 +100,11 @@ TextArg = Annotated[
 
 
 @app.callback()
-def _callback(  # pyright: ignore[reportUnusedFunction]
-    json_output: JsonOutput = False,  # noqa: FBT002 -- typer CLI requires bool default
-    verbose: Verbose = False,  # noqa: FBT002 -- typer CLI requires bool default
-    quiet: Quiet = False,  # noqa: FBT002 -- typer CLI requires bool default
+def _callback(
+    *,
+    json_output: JsonOutput = False,
+    verbose: Verbose = False,
+    quiet: Quiet = False,
 ) -> None:
     """Text-to-speech CLI."""
     _flags.reset()
@@ -136,7 +136,7 @@ def _speak_segments(
 @app.command(
     cls=KeyedSpeechCommand, context_settings=KeyedSpeechCommand.context(_flags)
 )
-def say(  # pyright: ignore[reportUnusedFunction]
+def say(
     ctx: typer.Context,
     text: TextArg = None,
     from_file: FromOpt = None,
@@ -181,7 +181,7 @@ def say(  # pyright: ignore[reportUnusedFunction]
 
 
 @app.command("vibe")
-def vibe_cmd(  # pyright: ignore[reportUnusedFunction]
+def vibe_cmd(
     mood: Annotated[
         str,
         typer.Argument(
@@ -319,7 +319,7 @@ def _run(coro: Coroutine[object, object, CommandResult]) -> None:
 
 
 @app.command("model")
-def model_cmd(  # pyright: ignore[reportUnusedFunction]
+def model_cmd(
     name: _ModelName = None,
     *,
     json_output: JsonOutput = False,
@@ -337,7 +337,7 @@ def model_cmd(  # pyright: ignore[reportUnusedFunction]
 
 
 @app.command("provider")
-def provider_cmd(  # pyright: ignore[reportUnusedFunction]
+def provider_cmd(
     name: _ProviderName = None,
     *,
     json_output: JsonOutput = False,
@@ -357,7 +357,7 @@ def provider_cmd(  # pyright: ignore[reportUnusedFunction]
 
 
 @app.command("voice")
-def voice_cmd(  # pyright: ignore[reportUnusedFunction]
+def voice_cmd(
     name: _VoiceName = None,
     provider: ProviderOpt = None,
     *,
@@ -382,7 +382,7 @@ def voice_cmd(  # pyright: ignore[reportUnusedFunction]
 
 
 @app.command("version")
-def version_cmd(  # pyright: ignore[reportUnusedFunction]
+def version_cmd(
     *,
     json_output: JsonOutput = False,
     verbose: Verbose = False,
@@ -399,7 +399,7 @@ def version_cmd(  # pyright: ignore[reportUnusedFunction]
 
 
 @app.command("status")
-def status_cmd(  # pyright: ignore[reportUnusedFunction]
+def status_cmd(
     *,
     json_output: JsonOutput = False,
     verbose: Verbose = False,
@@ -416,7 +416,7 @@ def status_cmd(  # pyright: ignore[reportUnusedFunction]
 
 
 @app.command()
-def doctor(  # pyright: ignore[reportUnusedFunction]
+def doctor(
     *,
     json_output: JsonOutput = False,
     verbose: Verbose = False,
