@@ -61,15 +61,15 @@ class TestMode:
         assert context.mode == "fresh:no-goal"
 
 
-class TestShortId:
-    def test_it_is_the_first_eight_characters(self) -> None:
+class TestLogFields:
+    def test_they_are_the_mode_and_the_first_eight_characters(self) -> None:
         context = _context(
             {"session_id": "0123456789abc"}, **{"0123456789abc": snapshot()}
         )
-        assert context.short_id == "01234567"
+        assert context.log_fields == ("session", "01234567")
 
-    def test_it_is_a_dash_when_no_session_was_named(self) -> None:
-        assert _context({}).short_id == "-"
+    def test_the_session_is_a_dash_when_none_was_named(self) -> None:
+        assert _context({}).log_fields == ("fresh:no-session-id", "-")
 
 
 class TestLogging:

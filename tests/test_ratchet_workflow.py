@@ -31,10 +31,10 @@ GOAL_CHECKS = ("layers", "design", "oo", "coupling", "suppressions")
 # raise one only for an audited exception, in the same commit as the exception.
 ALLOWANCE_CEILING = {
     "layers": 1,
-    "design": 19,
+    "design": 18,
     "design-advisory": 153,
     "oo": 2,
-    "coupling": 118,
+    "coupling": 117,
     "suppressions": 164,
 }
 # Anything that would let a failing gate leave its step green.

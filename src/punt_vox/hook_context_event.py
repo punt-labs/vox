@@ -62,7 +62,7 @@ class HookIdentity:
             raise ValueError(msg)
         session = payload.get("session_id")
         event = payload.get("hook_event_name")
-        session = SessionId.require(session, "hook payload")
+        session = SessionId(session).require("hook payload")
         if not isinstance(event, str) or not event.strip() or len(event) > 64:
             msg = "hook payload requires a valid hook_event_name"
             raise ValueError(msg)
