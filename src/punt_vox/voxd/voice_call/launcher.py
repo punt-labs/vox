@@ -65,9 +65,7 @@ class CallLauncher:
         self = super().__new__(cls)
         self._services, self._operations = services, operations
         self._assembly = CallAssembly(
-            services.workers,
-            services.projects,
-            services.playback,
+            services,
             progress=progress,
             opener=opener,
             trace_dir=trace_dir,
