@@ -2,7 +2,7 @@
 
 The switches are test-only and production never sets them. The daemon
 validates all three once at boot, through :meth:`CallOverrides.check` as
-its playback queue is built, so a misconfigured environment stops the
+its playback host is built, so a misconfigured environment stops the
 daemon at start with the error naming the variable rather than running
 until the first call; it then reads each switch again per use, so a test
 sets them in the daemon's environment:
@@ -28,7 +28,7 @@ sets them in the daemon's environment:
   Unset or empty is the default device; any other value fails with a
   :class:`ValueError` naming the variable, so a misspelt switch never falls
   back to PortAudio and surfaces later as an open error that does not name
-  it. The playback queue reads it when no device was passed to it, because
+  it. The playback host reads it when no device was passed to it, because
   the default device is chosen there; a device a caller passes is kept.
 """
 
@@ -39,27 +39,19 @@ import os
 from typing import TYPE_CHECKING, Final, final
 from urllib.parse import urlsplit
 
-from punt_vox.voxd.pcm_output import OutputStreamFactory, sounddevice_output_stream
+from punt_vox.voxd.pcm_output import sounddevice_output_stream
 from punt_vox.voxd.pcm_silent import SilentOutputStream
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-__all__ = [
-    "LOOPBACK_HOSTS",
-    "LOOPBACK_ORIGINS",
-    "PLACEHOLDER_KEY",
-    "CallOverrides",
-]
+    from punt_vox.voxd.pcm_device import OutputStreamFactory
+
+__all__ = ["CallOverrides"]
 
 BASE_URL_ENV: Final = "VOX_CONVAI_BASE_URL"
 LOOPBACK_ENV: Final = "VOX_CALL_ALLOW_LOOPBACK"
 PCM_OUTPUT_ENV: Final = "VOX_PCM_OUTPUT"
-LOOPBACK_HOSTS: Final = frozenset({"127.0.0.1", "::1"})
-"""The literal loopback IPs both overrides accept; names never resolve here."""
-LOOPBACK_ORIGINS: Final = frozenset(("ws", host) for host in LOOPBACK_HOSTS)
-"""The plaintext socket origins ``VOX_CALL_ALLOW_LOOPBACK`` trusts."""
-PLACEHOLDER_KEY: Final = "test-override"
 _ORIGIN_SHAPES: Final = "http://127.0.0.1:<port> or http://[::1]:<port>"
 logger = logging.getLogger(__name__)
 
@@ -70,6 +62,13 @@ class CallOverrides:
 
     __slots__ = ()
 
+    LOOPBACK_HOSTS: Final = frozenset({"127.0.0.1", "::1"})
+    """The literal loopback IPs both overrides accept; names never resolve here."""
+    LOOPBACK_ORIGINS: Final = frozenset(("ws", host) for host in LOOPBACK_HOSTS)
+    """The plaintext socket origins ``VOX_CALL_ALLOW_LOOPBACK`` trusts."""
+    PLACEHOLDER_KEY: Final = "test-override"
+    """The API key sent to the loopback REST override instead of a real one."""
+
     @classmethod
     def check(
         cls,
@@ -77,7 +76,7 @@ class CallOverrides:
     ) -> OutputStreamFactory:
         """Validate every switch now and return the output device.
 
-        Called once at daemon boot, from the playback queue. A malformed
+        Called once at daemon boot, from the playback host. A malformed
         switch raises the same :class:`ValueError` its use would; the REST
         and loopback values are discarded here and read again per use. The
         device is *explicit* when the caller passed one, whatever the output
@@ -89,7 +88,7 @@ class CallOverrides:
             return cls.pcm_output(sounddevice_output_stream)
         if cls._pcm_switch():
             logger.debug(
-                "%s is set but the playback queue was given a device; keeping it",
+                "%s is set but the playback host was given a device; keeping it",
                 PCM_OUTPUT_ENV,
             )
         return explicit
@@ -109,7 +108,7 @@ class CallOverrides:
             "%s is set: ElevenLabs REST goes to loopback with the placeholder key",
             BASE_URL_ENV,
         )
-        return origin, PLACEHOLDER_KEY
+        return origin, cls.PLACEHOLDER_KEY
 
     @classmethod
     def registration_path(cls, default: Path) -> Path:
@@ -154,7 +153,10 @@ class CallOverrides:
         extra = ("@" in url.netloc, url.path, "?" in override, "#" in override)
         checks = (
             (url.scheme != "http", "the scheme is not http"),
-            (url.hostname not in LOOPBACK_HOSTS, "the host is not a loopback IP"),
+            (
+                url.hostname not in CallOverrides.LOOPBACK_HOSTS,
+                "the host is not a loopback IP",
+            ),
             (port is None, "the port is missing"),
             (any(extra), "it carries more than a scheme, host and port"),
         )

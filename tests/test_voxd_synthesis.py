@@ -36,6 +36,7 @@ from punt_vox.voxd.synthesis import SynthesisPipeline
 from punt_vox.voxd.synthesis_backend import SynthesisBackend
 from punt_vox.voxd.synthesis_cache import SynthesisCache
 from punt_vox.voxd.synthesis_result import SynthesisOutcome
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 
 
 @pytest.mark.asyncio
@@ -236,7 +237,7 @@ def _make_pipeline() -> SynthesisPipeline:
     return SynthesisPipeline(
         backend=SynthesisBackend(),
         discards=OutputDiscard,
-        playback_mutex=PlaybackQueue().mutex,
+        playback_mutex=PlaybackQueue(SystemPlaybackHost()).mutex,
     )
 
 
@@ -1551,7 +1552,7 @@ def test_direct_play_runs_through_the_injected_backend() -> None:
     pipeline = SynthesisPipeline(
         backend=backend,
         discards=OutputDiscard,
-        playback_mutex=PlaybackQueue().mutex,
+        playback_mutex=PlaybackQueue(SystemPlaybackHost()).mutex,
     )
     results: list[dict[str, object]] = []
 

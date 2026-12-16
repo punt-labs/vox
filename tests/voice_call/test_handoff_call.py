@@ -122,10 +122,8 @@ def _handlers(
     launcher = CallLauncher(
         services,
         AgentOperations(_Connector(url)),
-        progress=ProgressEvents(),
+        CallLauncher.Setup(trace_dir, _LOOPBACK, ProgressEvents()),
         hold_music=nullcontext,
-        trace_dir=trace_dir,
-        opener=_LOOPBACK,
     )
     return CallHandlers(launcher, CallLine())
 

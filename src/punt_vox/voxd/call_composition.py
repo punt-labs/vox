@@ -49,10 +49,8 @@ class ProductionLaunchers:
         return CallLauncher(
             services,
             AgentOperations(None),
-            progress=progress,
+            CallLauncher.Setup(calls_dir(), Conversation.open, progress),
             hold_music=self._hold_music,
-            trace_dir=calls_dir(),
-            opener=Conversation.open,
         )
 
     def __repr__(self) -> str:

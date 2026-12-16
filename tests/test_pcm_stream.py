@@ -22,16 +22,17 @@ from conversation_mode._fake_sounddevice import FakeSoundDevice
 from punt_vox.voxd import pcm_watch
 from punt_vox.voxd.conversation_mode.device_table import DeviceTable
 from punt_vox.voxd.pcm_audio import PCM_SAMPLE_RATE_HZ
+from punt_vox.voxd.pcm_device import OutputCallback
 from punt_vox.voxd.pcm_gap import FADE_FRAMES
 from punt_vox.voxd.pcm_loss import DeviceLoss
 from punt_vox.voxd.pcm_output import (
-    OutputCallback,
     OutputDeviceLostError,
     StreamCompleted,
     sounddevice_output_stream,
 )
 from punt_vox.voxd.pcm_stream import PcmStreamSink
 from punt_vox.voxd.playback import PlaybackQueue
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 
 BLOCK = 320
 OLD = b"\x11\x11"
@@ -837,7 +838,7 @@ class TestPcmStreamRaces:
 class TestPlaybackQueueOwnership:
     async def test_stream_holds_the_playback_mutex(self) -> None:
         device = FakeDevice()
-        playback = PlaybackQueue(device)
+        playback = PlaybackQueue(SystemPlaybackHost(device))
         async with playback.stream_pcm() as sink:
             assert playback.mutex.locked()
             sink.feed(ms_of(OLD, 20))
@@ -850,7 +851,7 @@ class TestPlaybackQueueOwnership:
         """Every block reached the device: the person heard the whole reply."""
         monkeypatch.setattr(pcm_watch, "PLAYOUT_WAIT_S", 0.05)
         device = FakeDevice()
-        playback = PlaybackQueue(device)
+        playback = PlaybackQueue(SystemPlaybackHost(device))
         async with playback.stream_pcm() as sink:
             sink.feed(ms_of(OLD, 20))
             sink.finish()
@@ -861,7 +862,7 @@ class TestPlaybackQueueOwnership:
         assert sink.note == DeviceLoss.UNCONFIRMED.message
 
     async def test_a_device_that_stopped_fails_the_exit_and_says_so(self) -> None:
-        playback = PlaybackQueue(device := FakeDevice())
+        playback = PlaybackQueue(SystemPlaybackHost(device := FakeDevice()))
         with pytest.raises(OutputDeviceLostError) as failed:
             async with playback.stream_pcm() as sink:
                 sink.feed(ms_of(OLD, 100))
@@ -874,7 +875,7 @@ class TestPlaybackQueueOwnership:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(pcm_watch, "STALL_WAIT_S", 0.01)
-        playback = PlaybackQueue(device := FakeDevice())
+        playback = PlaybackQueue(SystemPlaybackHost(device := FakeDevice()))
         with pytest.raises(OutputDeviceLostError) as failed:
             async with playback.stream_pcm() as sink:
                 sink.feed(ms_of(OLD, 100))
@@ -885,7 +886,7 @@ class TestPlaybackQueueOwnership:
         assert device.opened.closed
 
     async def test_a_release_error_does_not_replace_the_callers_error(self) -> None:
-        playback = PlaybackQueue(device := FakeDevice())
+        playback = PlaybackQueue(SystemPlaybackHost(device := FakeDevice()))
         with pytest.raises(RuntimeError, match="call dropped") as caller:
             async with playback.stream_pcm():
                 device.opened.abort_error = OSError("device unplugged")
@@ -894,7 +895,7 @@ class TestPlaybackQueueOwnership:
         assert device.opened.closed
 
     async def test_a_device_lost_before_a_barge_in_leaves_a_note(self) -> None:
-        playback = PlaybackQueue(device := FakeDevice())
+        playback = PlaybackQueue(SystemPlaybackHost(device := FakeDevice()))
         async with playback.stream_pcm() as sink:
             sink.feed(ms_of(OLD, 100))
             device.opened.finished_callback()  # the device dies mid-reply
@@ -907,7 +908,7 @@ class TestPlaybackQueueOwnership:
         """A barge-in is deliberate: the abandoned device is not a failure."""
         monkeypatch.setattr(pcm_watch, "PLAYOUT_WAIT_S", 0.05)
         device = FakeDevice()
-        playback = PlaybackQueue(device)
+        playback = PlaybackQueue(SystemPlaybackHost(device))
         async with playback.stream_pcm() as sink:
             sink.feed(ms_of(OLD, 60))
             device.opened.pull(1)
@@ -917,7 +918,7 @@ class TestPlaybackQueueOwnership:
         assert device.opened.aborted
 
     async def test_queued_playback_waits_behind_the_stream(self) -> None:
-        playback = PlaybackQueue(FakeDevice())
+        playback = PlaybackQueue(SystemPlaybackHost(FakeDevice()))
         order: list[str] = []
 
         async def chime() -> None:
@@ -933,7 +934,7 @@ class TestPlaybackQueueOwnership:
         assert order == ["stream", "chime"]
 
     async def test_stream_waits_for_playback_in_progress(self) -> None:
-        playback = PlaybackQueue(FakeDevice())
+        playback = PlaybackQueue(SystemPlaybackHost(FakeDevice()))
         async with playback.mutex:
             opening = asyncio.create_task(_enter_and_exit(playback))
             await asyncio.sleep(0.01)
@@ -942,7 +943,7 @@ class TestPlaybackQueueOwnership:
 
     async def test_device_is_released_when_the_caller_raises(self) -> None:
         device = FakeDevice()
-        playback = PlaybackQueue(device)
+        playback = PlaybackQueue(SystemPlaybackHost(device))
         with pytest.raises(RuntimeError):
             async with playback.stream_pcm():
                 raise RuntimeError("call dropped")
@@ -964,7 +965,9 @@ class TestOutputDeviceFollowsTheSystem:
             input_name="MacBook Air Microphone", output_name="MacBook Air Speakers"
         ).install(monkeypatch)
         fake.connect("J's AirPods #1")
-        playback = PlaybackQueue(sounddevice_output_stream, DeviceTable())
+        playback = PlaybackQueue(
+            SystemPlaybackHost(sounddevice_output_stream, DeviceTable())
+        )
         async with playback.stream_pcm():
             pass
         (stream,) = fake.streams
@@ -980,7 +983,7 @@ class TestOutputDeviceFollowsTheSystem:
         )
         table = DeviceTable()
         table.reserve()  # The call's microphone, counted by its backend.
-        playback = PlaybackQueue(sounddevice_output_stream, table)
+        playback = PlaybackQueue(SystemPlaybackHost(sounddevice_output_stream, table))
         async with playback.stream_pcm():
             assert fake.terminated == 0
             assert table.open_streams == 2

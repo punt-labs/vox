@@ -20,11 +20,12 @@ from punt_vox.voxd.playback import (
     PlaybackQueue,
 )
 from punt_vox.voxd.playback_result import PlaybackResult
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 
 
 def _make_playback_queue() -> PlaybackQueue:
     """Build a fresh PlaybackQueue for testing."""
-    return PlaybackQueue()
+    return PlaybackQueue(SystemPlaybackHost())
 
 
 class TestConsumerResilience:
@@ -45,7 +46,7 @@ class TestConsumerResilience:
         monkeypatch.setattr(PlaybackQueue, "play_audio", fake_play)
 
         async def _run() -> tuple[PlaybackResult, PlaybackResult]:
-            pq = PlaybackQueue()
+            pq = PlaybackQueue(SystemPlaybackHost())
             consumer = asyncio.create_task(pq.consumer())
             loop = asyncio.get_running_loop()
             fut_bad: asyncio.Future[PlaybackResult] = loop.create_future()
@@ -122,7 +123,7 @@ class TestConsumerResilience:
         )
 
         async def _run() -> PlaybackResult:
-            pq = PlaybackQueue()
+            pq = PlaybackQueue(SystemPlaybackHost())
             consumer = asyncio.create_task(pq.consumer())
             loop = asyncio.get_running_loop()
             outcome: asyncio.Future[PlaybackResult] = loop.create_future()

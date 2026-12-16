@@ -26,6 +26,7 @@ from punt_vox.voxd.system_handlers import (
     HealthHandler,
     VoicesHandler,
 )
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -56,7 +57,7 @@ class TestChimeInfoBudget:
             self.record_result(path=path, rc=0, elapsed=1.0, stderr="")
 
         monkeypatch.setattr(PlaybackQueue, "play_audio", _noop)
-        yield PlaybackQueue()
+        yield PlaybackQueue(SystemPlaybackHost())
 
     @pytest.mark.asyncio
     async def test_chime_emits_single_info(
@@ -137,7 +138,7 @@ class TestChimeReply:
         handler = ChimeHandler(
             chimes=ChimeResolver(),
             chime_dedup=ChimeDedup(),
-            playback=PlaybackQueue(),
+            playback=PlaybackQueue(SystemPlaybackHost()),
             call_line=CallLine(),
         )
         ws = _CollectingWs()
@@ -170,7 +171,7 @@ class TestChimeReply:
         await ChimeHandler(
             chimes=ChimeResolver(),
             chime_dedup=ChimeDedup(),
-            playback=PlaybackQueue(),
+            playback=PlaybackQueue(SystemPlaybackHost()),
             call_line=CallLine(),
         )({"id": "c1", "signal": "no-such-chime"}, cast("WebSocket", _GoneWs()))
 
@@ -191,7 +192,7 @@ class TestChimeReply:
             self.record_result(path=path, rc=0, elapsed=1.0, stderr="")
 
         monkeypatch.setattr(PlaybackQueue, "play_audio", _record)
-        pb = PlaybackQueue()
+        pb = PlaybackQueue(SystemPlaybackHost())
         consumer = asyncio.create_task(pb.consumer())
         try:
             await asyncio.wait_for(
@@ -221,12 +222,12 @@ class TestHealthReply:
         monkeypatch.setattr(
             "punt_vox.voxd.health.time", SimpleNamespace(monotonic=lambda: 0.0)
         )
-        return DaemonHealth(PlaybackQueue(), lambda: 0, 0)
+        return DaemonHealth(PlaybackQueue(SystemPlaybackHost()), lambda: 0, 0)
 
     @pytest.mark.asyncio
     async def test_health_reports_through_wire_reply(self) -> None:
         """A health request returns an id-stamped health payload."""
-        health = DaemonHealth(PlaybackQueue(), lambda: 0, 0)
+        health = DaemonHealth(PlaybackQueue(SystemPlaybackHost()), lambda: 0, 0)
         ws = _CollectingWs()
         await HealthHandler(health=health)({"id": "h1"}, cast("WebSocket", ws))
 
@@ -277,7 +278,7 @@ class TestHealthReply:
 
         Reaching the end of the call without an exception is the assertion.
         """
-        health = DaemonHealth(PlaybackQueue(), lambda: 0, 0)
+        health = DaemonHealth(PlaybackQueue(SystemPlaybackHost()), lambda: 0, 0)
         await HealthHandler(health=health)({"id": "h2"}, cast("WebSocket", _GoneWs()))
 
 

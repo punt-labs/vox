@@ -29,7 +29,7 @@ class CallAudio:
 
         Every call plays the agent, so an output that cannot load refuses the
         call first, before anything is reserved or dialled. The output is the
-        one ``PlaybackQueue()`` chose at boot, from the same switch.
+        one ``SystemPlaybackHost`` chose at boot, from the same switch.
 
         Raises:
             IncompleteInstallError: When the PortAudio output's sounddevice

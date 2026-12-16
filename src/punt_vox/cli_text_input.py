@@ -48,18 +48,27 @@ class TextInput:
             OSError: If standard input cannot be read.
         """
         if from_file is not None:
-            if text is not None:
-                raise typer.BadParameter("TEXT and --from are mutually exclusive.")
-            return SegmentFile(from_file).segments()
+            return self._file_segments(text, from_file)
         if self._should_read_stdin(text):
-            return [self._read_stdin()]
+            return [SpeechStdin(self._formatter).read()]
+        return [self._argument(text)]
+
+    @staticmethod
+    def _file_segments(text: str | None, from_file: Path) -> list[str]:
+        """Return the ``--from`` file's segments; TEXT must not be given too."""
+        if text is not None:
+            raise typer.BadParameter("TEXT and --from are mutually exclusive.")
+        return SegmentFile(from_file).segments()
+
+    def _argument(self, text: str | None) -> str:
+        """Return the TEXT argument, or report that no input was given and exit."""
         if text is None:
             self._formatter.error(
                 "provide TEXT argument, --from file, or piped stdin",
                 "Error: provide TEXT argument, --from file, or piped stdin.",
             )
             raise typer.Exit(code=1)
-        return [text]
+        return text
 
     @staticmethod
     def prepare_shared_stdin(
@@ -79,7 +88,3 @@ class TextInput:
         usage error rather than blocking on a terminal read.
         """
         return not sys.stdin.isatty() if text is None else text == "-"
-
-    def _read_stdin(self) -> str:
-        """Read speech stdin with the shared formatter."""
-        return SpeechStdin(self._formatter).read()

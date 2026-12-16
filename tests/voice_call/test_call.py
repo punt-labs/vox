@@ -58,7 +58,7 @@ if TYPE_CHECKING:
     from punt_vox.voxd.playback import PlaybackQueue
     from punt_vox.voxd.voice_agent.contracts import SessionOptions
     from punt_vox.voxd.voice_agent.trace import EventTrace
-    from punt_vox.voxd.voice_call.call import Opener
+    from punt_vox.voxd.voice_call.agent_link import Opener
     from punt_vox.voxd.voice_call.connector import AgentConnector
     from punt_vox.voxd.voice_call.contracts import ProjectAllowlist, WorkerControl
 
@@ -135,10 +135,8 @@ def _handlers(
     launcher = CallLauncher(
         services,
         AgentOperations(connector),
-        progress=ProgressEvents(),
+        CallLauncher.Setup(trace_dir, opener, ProgressEvents()),
         hold_music=nullcontext,
-        trace_dir=trace_dir,
-        opener=opener,
     )
     return CallHandlers(launcher, line if line is not None else CallLine())
 

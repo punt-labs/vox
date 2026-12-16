@@ -8,7 +8,7 @@ import pytest
 
 from punt_vox.voxd.voice_agent import ClientTool, ConvAIControl, ConvAIError
 from punt_vox.voxd.voice_agent.agent_body import AgentBody
-from punt_vox.voxd.voice_agent.call_overrides import LOOPBACK_HOSTS, PLACEHOLDER_KEY
+from punt_vox.voxd.voice_agent.call_overrides import CallOverrides
 from punt_vox.voxd.voice_agent.settings import AgentSettings
 
 _API = "https://api.elevenlabs.io"
@@ -110,7 +110,9 @@ def test_base_url_env_var_sends_rest_to_loopback_with_a_placeholder_key(
         ConvAIControl("sk-real-looking-key") as control,
     ):
         assert str(control._wire._http.base_url).rstrip("/") == override
-        assert control._wire._http.headers["xi-api-key"] == PLACEHOLDER_KEY
+        assert (
+            control._wire._http.headers["xi-api-key"] == CallOverrides.PLACEHOLDER_KEY
+        )
     assert "VOX_CONVAI_BASE_URL" in caplog.text
 
 
@@ -152,7 +154,7 @@ def test_an_invalid_base_url_env_var_fails_the_call_by_name(
 
 
 def test_loopback_hosts_are_literal_ips_only() -> None:
-    assert sorted(LOOPBACK_HOSTS) == ["127.0.0.1", "::1"]
+    assert sorted(CallOverrides.LOOPBACK_HOSTS) == ["127.0.0.1", "::1"]
 
 
 def test_the_agent_is_created_with_the_built_in_end_call_tool(

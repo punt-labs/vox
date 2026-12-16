@@ -371,6 +371,8 @@ adapters = [
     "punt_vox.cache",
     "punt_vox.claude_md",
     "punt_vox.client",
+    "punt_vox.usage_parser",
+    "punt_vox.json_request",
     "punt_vox.client_call",
     "punt_vox.client_driver",
     "punt_vox.client_catalog_gateway",
@@ -506,6 +508,7 @@ adapters = [
     "punt_vox.voxd.voice_call.call_services",
     "punt_vox.voxd.voice_call.call_task",
     "punt_vox.voxd.voice_call.caller_tools",
+    "punt_vox.voxd.voice_call.agent_link",
     "punt_vox.voxd.voice_call.connector",
     "punt_vox.voxd.voice_call.contracts",
     "punt_vox.voxd.voice_call.cursor_commit",
@@ -622,6 +625,7 @@ adapters = [
     "punt_vox.voxd.workers.wiring",
     "punt_vox.voxd.workers.worktrees",
     "punt_vox.voxd.audio_context",
+    "punt_vox.voxd.system_playback_host",
     "punt_vox.voxd.hook_decisions",
     "punt_vox.voxd.hook_input_history",
     "punt_vox.voxd.hook_prompt_text",
@@ -747,6 +751,7 @@ application = [
     "punt_vox.voxd.direct_play",
     "punt_vox.voxd.fetch_digest",
     "punt_vox.voxd.playback",
+    "punt_vox.voxd.playback_host",
     "punt_vox.voxd.turn",
     "punt_vox.voxd.speech_preparation",
     "punt_vox.voxd.synthesis",
@@ -840,6 +845,8 @@ domain = [
     "punt_vox.voxd.reply_channel",
     "punt_vox.voxd.types",
     "punt_vox.voxd.conversation_mode.audio_chunk",
+    "punt_vox.voxd.pcm_device",
+    "punt_vox.voxd.pcm_playing",
     "punt_vox.voxd.conversation_mode.stt_provider",
     "punt_vox.voxd.voice_call.call_id",
     "punt_vox.voxd.voice_call.call_outcome",
@@ -1027,11 +1034,11 @@ precision = 2
 # a change raises one, which a reviewer must read.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
-allow = 7
+allow = 1
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 46
+allow = 37
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"

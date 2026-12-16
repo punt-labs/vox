@@ -27,6 +27,7 @@ from punt_vox.voxd.synthesis_backend import SynthesisBackend
 from punt_vox.voxd.synthesis_result import SynthesisOutcome
 from punt_vox.voxd.synthesize_handler import SynthesizeHandler
 from punt_vox.voxd.system_handlers import ChimeHandler
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 from punt_vox.voxd.turn import ACK_S, Turn
 
 if TYPE_CHECKING:
@@ -70,7 +71,7 @@ class _Speaker:
 
 @pytest.fixture
 async def speaker(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[_Speaker]:
-    pq = PlaybackQueue()
+    pq = PlaybackQueue(SystemPlaybackHost())
     heard = _Speaker(pq)
 
     async def _play(
@@ -158,7 +159,7 @@ async def test_a_recording_played_during_a_call_is_dropped(speaker: _Speaker) ->
 def _speech(synthesis: SynthesisPipeline, line: CallLine) -> SynthesizeHandler:
     return SynthesizeHandler(
         synthesis=synthesis,
-        playback=PlaybackQueue(),
+        playback=PlaybackQueue(SystemPlaybackHost()),
         once_dedup=OnceDedup(),
         call_line=line,
     )
@@ -317,7 +318,7 @@ async def test_a_call_that_attaches_during_the_duration_probe_stops_the_player(
         admission=line.admit(),
         outcome=loop.create_future(),
     )
-    queue = PlaybackQueue()
+    queue = PlaybackQueue(SystemPlaybackHost())
     consumer = asyncio.create_task(queue.consumer())
     try:
         await queue.enqueue(item)
@@ -530,7 +531,7 @@ async def test_a_stale_item_costs_the_call_no_duration_probe(
         admission=admission,
         outcome=loop.create_future(),
     )
-    queue = PlaybackQueue()
+    queue = PlaybackQueue(SystemPlaybackHost())
     consumer = asyncio.create_task(queue.consumer())
     try:
         await queue.enqueue(item)

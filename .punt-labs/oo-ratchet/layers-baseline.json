@@ -1,13 +1,5 @@
 {
   "punt_vox.types_programs.wire": [
     "json"
-  ],
-  "punt_vox.voxd.playback": [
-    "punt_vox.voxd.audio_context",
-    "punt_vox.voxd.conversation_mode.counted_output",
-    "punt_vox.voxd.conversation_mode.device_table",
-    "punt_vox.voxd.pcm_output",
-    "punt_vox.voxd.pcm_stream",
-    "punt_vox.voxd.voice_agent.call_overrides"
   ]
 }

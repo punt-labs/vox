@@ -16,7 +16,7 @@ from punt_vox.voxd.conversation_mode.device_table import DeviceTable
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.voxd.pcm_output import OutputCallback
+    from punt_vox.voxd.pcm_device import OutputCallback
 
 
 @final

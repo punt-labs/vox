@@ -9,7 +9,7 @@ from punt_vox.voxd.pcm_output import OutputDeviceLostError
 from punt_vox.voxd.voice_call.utterance_breaks import UtteranceBreaks
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.pcm_stream import PcmStreamSink
+    from punt_vox.voxd.pcm_playing import PcmStream
     from punt_vox.voxd.playback import PlaybackQueue
     from punt_vox.voxd.voice_agent.events import Audio
 
@@ -41,7 +41,7 @@ class AgentSpeaker:
     _held: AsyncExitStack  # The playback mutex, from the first reply to hang-up.
     _owns: bool  # Whether ``_held`` holds the mutex now.
     _reply: AsyncExitStack  # The current reply's sink.
-    _sink: PcmStreamSink | None  # None between replies and after a cut.
+    _sink: PcmStream | None  # None between replies and after a cut.
     _cut: int  # The newest interrupted response; its audio is never played.
     _breaks: UtteranceBreaks
     _notes: list[str]  # Non-fatal device degradations, one per affected reply.

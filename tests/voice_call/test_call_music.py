@@ -25,6 +25,7 @@ from punt_vox.voxd.programs.mpv.mpv_program_player import MpvProgramPlayer
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
 from punt_vox.voxd.synthesis import SynthesisPipeline
 from punt_vox.voxd.synthesis_backend import SynthesisBackend
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 from punt_vox.voxd.voice_agent import Conversation
 from punt_vox.voxd.voice_agent.fault import ConvAIError
 from punt_vox.voxd.voice_call.agent_operations import AgentOperations
@@ -68,7 +69,7 @@ async def test_call_music_lifecycle(
         MpvEngine.production(tmp_path / "mpv.sock"),
         DaemonSettings,
     )
-    playback = PlaybackQueue()
+    playback = PlaybackQueue(SystemPlaybackHost())
     workers = FakeWorkers()
     monkeypatch.setattr(WorkerSubsystem, "recover", Mock(return_value=workers))
     monkeypatch.setattr(WorkerSubsystem, "policy", Mock(return_value=workers))

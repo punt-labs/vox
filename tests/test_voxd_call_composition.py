@@ -9,6 +9,7 @@ from unittest.mock import Mock
 from punt_vox.voxd.call_composition import CallComposition, ProductionLaunchers
 from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.playback import PlaybackQueue
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 from punt_vox.voxd.voice_call.handlers import CallHandlers
 from punt_vox.voxd.voice_call.launcher import CallLauncher
 from punt_vox.voxd.voice_call.progress import ProgressEvents
@@ -32,7 +33,9 @@ def test_the_factory_builds_a_production_launcher(
 
 def test_routes_carry_every_call_route() -> None:
     routes = CallComposition.routes(
-        PlaybackQueue(), hold_music=nullcontext, call_line=CallLine()
+        PlaybackQueue(SystemPlaybackHost()),
+        hold_music=nullcontext,
+        call_line=CallLine(),
     )
     assert set(CallHandlers.ROUTES) <= routes.keys()
 

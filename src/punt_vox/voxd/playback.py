@@ -14,18 +14,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
-from punt_vox.voxd.audio_context import AudioContext, AudioFile
 from punt_vox.voxd.call_line import CallDroppedError
-from punt_vox.voxd.conversation_mode.counted_output import CountedOutput
-from punt_vox.voxd.conversation_mode.device_table import DeviceTable
-from punt_vox.voxd.pcm_output import OutputStreamFactory
-from punt_vox.voxd.pcm_stream import PcmStreamSink
 from punt_vox.voxd.playback_result import PlaybackResult
 from punt_vox.voxd.turn import Turn
-from punt_vox.voxd.voice_agent.call_overrides import CallOverrides
 
 if TYPE_CHECKING:
     from punt_vox.voxd.call_line import Admission
+    from punt_vox.voxd.pcm_playing import PcmStream
+    from punt_vox.voxd.playback_host import PlaybackHost
 
 logger = logging.getLogger(__name__)
 
@@ -122,34 +118,20 @@ def _monotonic() -> float:
 class PlaybackQueue:
     """Own the playback queue, mutex, and last-result state for voxd."""
 
-    __slots__ = ("_last_result", "_mutex", "_output_stream", "_queue", "_table")
+    __slots__ = ("_host", "_last_result", "_mutex", "_queue")
 
+    _host: PlaybackHost
     _last_result: PlaybackResult | None
     _mutex: asyncio.Lock
-    _output_stream: OutputStreamFactory
     _queue: asyncio.Queue[PlaybackItem]
-    _table: DeviceTable
 
-    def __new__(
-        cls,
-        output_stream: OutputStreamFactory | None = None,  # None: the default.
-        table: DeviceTable | None = None,  # None: the process's shared table.
-    ) -> Self:
-        """Create a playback queue that opens PCM streams with *output_stream*.
-
-        The default is PortAudio, unless the test-only ``VOX_PCM_OUTPUT``
-        switch names the silent device; a device passed explicitly is kept
-        whatever the switch says. The queue is built once at daemon boot,
-        so this is where every test-only call switch is validated. Every
-        stream is opened through *table*, so it binds to the system's
-        current default output and is counted while open.
-        """
+    def __new__(cls, host: PlaybackHost) -> Self:
+        """Create a playback queue that plays files and streams PCM on *host*."""
         self = super().__new__(cls)
+        self._host = host
         self._queue = asyncio.Queue()
         self._mutex = asyncio.Lock()
         self._last_result = None
-        self._output_stream = CallOverrides.check(output_stream)
-        self._table = table if table is not None else DeviceTable.shared()
         return self
 
     # -- Properties ----------------------------------------------------------
@@ -176,9 +158,7 @@ class PlaybackQueue:
         await self._queue.put(item)
 
     @contextlib.asynccontextmanager
-    async def stream_pcm(
-        self, *, locked: bool = False
-    ) -> AsyncGenerator[PcmStreamSink]:
+    async def stream_pcm(self, *, locked: bool = False) -> AsyncGenerator[PcmStream]:
         """Own the audio output for one streamed utterance.
 
         Holds the playback mutex from open to close, so queued speech, chimes
@@ -190,15 +170,13 @@ class PlaybackQueue:
         device never confirmed raises :class:`OutputDeviceLostError` after
         the release; a flush or a caller's own error never does.
 
-        The stream opens on the device table's current defaults and is
-        counted on the table while open.
+        The stream opens on the host's current output device.
         """
         guard: contextlib.AbstractAsyncContextManager[object] = (
             contextlib.nullcontext() if locked else self._mutex
         )
         async with guard:
-            sink = PcmStreamSink(asyncio.get_running_loop())
-            await sink.open(CountedOutput(self._output_stream, self._table))
+            sink = await self._host.open_stream()
             try:
                 yield sink
             except BaseException as caller_error:
@@ -232,8 +210,8 @@ class PlaybackQueue:
         answers False the player never starts and :class:`CallDroppedError`
         is raised.
         """
-        cmd = AudioFile.player_command(path)
-        env_snapshot = AudioContext().snapshot()
+        cmd = self._host.player_command(path)
+        env_snapshot = self._host.environment()
 
         size = self._validate_file(path)
         if size is None:
@@ -284,7 +262,7 @@ class PlaybackQueue:
 
     async def _compute_timeout(self, path: Path) -> float:
         """Probe audio duration and return a padded timeout in seconds."""
-        duration = await AudioFile.duration(path)
+        duration = await self._host.duration(path)
         if duration is not None and math.isfinite(duration) and duration > 0:
             return max(
                 duration + _PLAYBACK_TIMEOUT_PADDING_S,

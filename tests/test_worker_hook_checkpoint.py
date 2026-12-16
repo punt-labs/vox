@@ -29,6 +29,7 @@ from punt_vox.voxd.hook_gaps import HookGaps
 from punt_vox.voxd.hook_sessions import HookContextStore
 from punt_vox.voxd.hook_snapshot import WorkerHookCheckpoint
 from punt_vox.voxd.playback import PlaybackQueue
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 from punt_vox.voxd.voice_call.greeting import CallGreeting
 from punt_vox.voxd.voice_call.progress import ProgressEvents
 from punt_vox.voxd.voice_call.return_brief import ReturnBrief
@@ -1144,7 +1145,9 @@ async def test_delivered_session_start_is_durable_without_list(tmp_path: Path) -
             patch("punt_vox.voxd.workers.wiring.user_state_dir", return_value=tmp_path),
         ):
             handlers = CallComposition.routes(
-                PlaybackQueue(), hold_music=nullcontext, call_line=CallLine()
+                PlaybackQueue(SystemPlaybackHost()),
+                hold_music=nullcontext,
+                call_line=CallLine(),
             )
         socket = AsyncMock()
         await handlers["hook_event"](

@@ -16,6 +16,7 @@ from punt_vox.voxd.chimes import ChimeResolver
 from punt_vox.voxd.dedup import ChimeDedup
 from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.system_handlers import ChimeHandler
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 
 from .fakes import FakePlayback, FakeWorkers
 from .test_call import _METADATA, _Connector, _handlers, _rpc
@@ -57,7 +58,7 @@ async def test_a_chime_is_dropped_between_call_start_and_stop_and_plays_after(
 
     pcm = tmp_path / "turn.pcm"
     pcm.write_bytes(bytes(640))
-    line, queue = CallLine(), PlaybackQueue()
+    line, queue = CallLine(), PlaybackQueue(SystemPlaybackHost())
     chime = ChimeHandler(
         chimes=ChimeResolver(),
         chime_dedup=ChimeDedup(),

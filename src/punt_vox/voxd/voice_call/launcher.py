@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.voxd.voice_call.active_call import ActiveCall
@@ -23,8 +24,8 @@ if TYPE_CHECKING:
     from uuid import UUID
 
     from punt_vox.voxd.voice_agent.contracts import SessionOptions
+    from punt_vox.voxd.voice_call.agent_link import Opener
     from punt_vox.voxd.voice_call.agent_operations import AgentOperations
-    from punt_vox.voxd.voice_call.call import Opener
     from punt_vox.voxd.voice_call.call_services import CallServices
     from punt_vox.voxd.voice_call.progress import ProgressEvents
     from punt_vox.voxd.voice_call.return_brief import ReturnBrief
@@ -35,6 +36,20 @@ __all__ = ["CallLauncher"]
 @final
 class CallLauncher:
     """Build a call's input, tools, speaker and trace, then start its task."""
+
+    @final
+    @dataclass(frozen=True, slots=True)
+    class Setup:
+        """What every call of this daemon starts with besides the shared services.
+
+        ``trace_dir`` holds each call's trace and handoff files, ``opener`` opens
+        the conversation with the agent, and ``progress`` is the worker progress
+        feed each call relays to its agent.
+        """
+
+        trace_dir: Path
+        opener: Opener
+        progress: ProgressEvents
 
     __slots__ = (
         "_assembly",
@@ -55,25 +70,21 @@ class CallLauncher:
         cls,
         services: CallServices,
         operations: AgentOperations,
+        setup: CallLauncher.Setup,
         *,
-        progress: ProgressEvents,
         hold_music: Callable[[], AbstractContextManager[None]],
-        trace_dir: Path,
-        opener: Opener,
     ) -> Self:
         """Bind what every call this daemon starts has in common."""
         self = super().__new__(cls)
         self._services, self._operations = services, operations
         self._assembly = CallAssembly(
-            services.workers,
-            services.projects,
-            services.playback,
-            progress=progress,
-            opener=opener,
-            trace_dir=trace_dir,
+            services,
+            progress=setup.progress,
+            opener=setup.opener,
+            trace_dir=setup.trace_dir,
         )
         self._retiring = set()
-        self._hold_music, self._trace_dir = hold_music, trace_dir
+        self._hold_music, self._trace_dir = hold_music, setup.trace_dir
         return self
 
     async def launch(self, call_id: UUID, msg: dict[str, object]) -> ActiveCall:
@@ -115,8 +126,7 @@ class CallLauncher:
             audio,
             trace,
             returning,
-            hold_music=self._hold_music,
-            dial=lambda: self._dial(returning),
+            CallTask.Connect(self._hold_music, lambda: self._dial(returning)),
         )
         limit.apply_to(body.ending)
         return ActiveCall(call_id, call, body.ending, trace.path, context.mode)

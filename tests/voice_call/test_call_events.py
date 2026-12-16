@@ -31,8 +31,10 @@ from punt_vox.voxd.voice_agent.events import (
 )
 from punt_vox.voxd.voice_agent.fault import ConvAIError
 from punt_vox.voxd.voice_agent.trace import EventTrace
+from punt_vox.voxd.voice_call.agent_link import AgentLink
 from punt_vox.voxd.voice_call.boss_tools import BossTools
 from punt_vox.voxd.voice_call.call import VoiceAgentCall
+from punt_vox.voxd.voice_call.handoff_tool import HandoffTool
 from punt_vox.voxd.voice_call.mic_input import MicInput
 from punt_vox.voxd.voice_call.progress import ProgressEvents
 from punt_vox.voxd.voice_call.speaker import AgentSpeaker
@@ -45,7 +47,7 @@ if TYPE_CHECKING:
 
     from punt_vox.voxd.conversation_mode.mic_audio_source import MicAudioSource
     from punt_vox.voxd.playback import PlaybackQueue
-    from punt_vox.voxd.voice_call.call import Opener
+    from punt_vox.voxd.voice_call.agent_link import Opener
     from punt_vox.voxd.voice_call.contracts import CallInput
 
 
@@ -136,8 +138,11 @@ def _call(
         BossTools(workers, workers),
         audio if audio is not None else _Silent(),
         speaker or AgentSpeaker(cast("PlaybackQueue", FakePlayback())),
-        trace=trace if trace is not None else MagicMock(spec=EventTrace),
-        opener=cast("Opener", opener),
+        link=AgentLink(
+            cast("Opener", opener),
+            trace if trace is not None else MagicMock(spec=EventTrace),
+            HandoffTool(None),
+        ),
         progress=ProgressEvents(),
     )
 
@@ -156,8 +161,7 @@ def _receipt_call(
         BossTools(workers, workers),
         _Silent(),
         AgentSpeaker(cast("PlaybackQueue", FakePlayback())),
-        trace=EventTrace(stream),
-        opener=Conversation.open,
+        link=AgentLink(Conversation.open, EventTrace(stream), HandoffTool(None)),
         progress=ProgressEvents(),
     )
     return call, workers, stream
@@ -234,8 +238,9 @@ async def test_reissued_steer_ids_share_a_prompt_but_not_the_next_prompt() -> No
         BossTools(workers, workers),
         _Silent(),
         AgentSpeaker(cast("PlaybackQueue", FakePlayback())),
-        trace=MagicMock(spec=EventTrace),
-        opener=Conversation.open,
+        link=AgentLink(
+            Conversation.open, MagicMock(spec=EventTrace), HandoffTool(None)
+        ),
         progress=ProgressEvents(),
     )
     conv = AsyncMock(spec=Conversation)
@@ -646,8 +651,9 @@ def _worker_call(events: list[object]) -> tuple[VoiceAgentCall, _Peer, FakeWorke
         BossTools(workers, workers),
         _Silent(),
         AgentSpeaker(cast("PlaybackQueue", FakePlayback())),
-        trace=MagicMock(spec=EventTrace),
-        opener=cast("Opener", opener),
+        link=AgentLink(
+            cast("Opener", opener), MagicMock(spec=EventTrace), HandoffTool(None)
+        ),
         progress=ProgressEvents(),
     )
     return call, peer, workers
@@ -673,8 +679,7 @@ async def test_a_steers_words_are_not_traced() -> None:
         BossTools(workers, workers),
         _Silent(),
         AgentSpeaker(cast("PlaybackQueue", FakePlayback())),
-        trace=EventTrace(stream),
-        opener=Conversation.open,
+        link=AgentLink(Conversation.open, EventTrace(stream), HandoffTool(None)),
         progress=ProgressEvents(),
     )
     await call._runner.answer(

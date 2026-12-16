@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Self, final
 
@@ -34,21 +35,20 @@ class CallTask:
     and trace summary carry it.
     """
 
-    __slots__ = (
-        "_audio",
-        "_call",
-        "_dial",
-        "_ending",
-        "_hold_music",
-        "_returning",
-        "_trace",
-    )
+    @final
+    @dataclass(frozen=True, slots=True)
+    class Connect:
+        """How the call reaches its agent: what plays meanwhile, and the dial."""
+
+        hold_music: Callable[[], AbstractContextManager[None]]
+        dial: Dial
+
+    __slots__ = ("_audio", "_call", "_connect", "_ending", "_returning", "_trace")
     _call: VoiceAgentCall
     _audio: CallInput
     _trace: CallTrace
     _returning: ReturnBrief
-    _hold_music: Callable[[], AbstractContextManager[None]]
-    _dial: Dial
+    _connect: CallTask.Connect
     _ending: CallEnding
 
     def __new__(
@@ -57,15 +57,12 @@ class CallTask:
         audio: CallInput,
         trace: CallTrace,
         returning: ReturnBrief,
-        *,
-        hold_music: Callable[[], AbstractContextManager[None]],
-        dial: Dial,
+        connect: CallTask.Connect,
     ) -> Self:
-        """Bind the call, its input, its trace and how it dials, and start it."""
+        """Bind the call, its input, its trace and how it connects, and start it."""
         self = super().__new__(cls)
         self._call, self._audio, self._trace = call, audio, trace
-        self._returning, self._hold_music = returning, hold_music
-        self._dial = dial
+        self._returning, self._connect = returning, connect
         task = asyncio.create_task(self._run())
         task.add_done_callback(self._finished)
         self._ending = CallEnding(call, task)
@@ -80,9 +77,9 @@ class CallTask:
         """Hold the call until it ends; a failure outside it is recorded and raised."""
         with CallLog(self._trace.path, self._ending.outcome):
             try:
-                with self._hold_music():
+                with self._connect.hold_music():
                     await self._call.run(
-                        self._dial,
+                        self._connect.dial,
                         self._returning.covered,
                         depart=partial(self._depart, self._returning),
                     )
