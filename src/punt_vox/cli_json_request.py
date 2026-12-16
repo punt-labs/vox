@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Self
 
 from typer.core import TyperGroup
 
-from punt_vox.cli_usage_parser import UsageParser
+from punt_vox.usage_parser import UsageParser
 
 if TYPE_CHECKING:
     from typer._click import Command, Context
