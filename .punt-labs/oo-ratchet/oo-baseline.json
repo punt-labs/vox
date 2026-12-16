@@ -549,9 +549,9 @@
   },
   "src/punt_vox/cli_music.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 2.47,
-    "max_complexity": 5.0,
-    "avg_complexity": 1.63,
+    "avg_params": 2.4,
+    "max_complexity": 4.0,
+    "avg_complexity": 1.6,
     "module_size": 235.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,

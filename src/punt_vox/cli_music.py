@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import sys
 from collections.abc import Callable, Mapping
-from typing import Annotated, NoReturn, Self, cast, final
+from typing import Annotated, Final, NoReturn, Self, cast, final
 
 import typer
 
@@ -58,6 +58,7 @@ class MusicCli:
     """
 
     __slots__ = ("_flags", "_formatter", "_gateway_factory", "_guard", "_vibe_source")
+    _INCOMPLETE_POOL: Final = "pool must have a non-empty base_prompt and 12 variations"
     _formatter: OutputFormatter
     _gateway_factory: Callable[[], ProgramGateway]
     _flags: OutputFlags
@@ -197,21 +198,25 @@ class MusicCli:
         renders a clean CLI error before any request is sent. A non-object
         payload (list/string/number) is rejected by ``from_wire`` itself.
         """
-        if not isinstance(payload, Mapping):
-            pool = PromptSet.from_wire(payload)
-        else:
-            mapping = cast("Mapping[str, object]", payload)
-            base = mapping.get("base_prompt")
-            if not (isinstance(base, str) and base.strip()):
-                detail = "pool must have a non-empty base_prompt and 12 variations"
-                raise ValueError(detail)
-            pool = PromptSet.from_wire(mapping)
+        MusicCli._require_base(payload)
+        pool = PromptSet.from_wire(payload)
         # A piped payload always carries prompts: from_wire only returns None for
-        # an absent base, which the base check above already rejected.
+        # an absent base, which _require_base already rejected.
         if pool is None:
-            detail = "pool must have a non-empty base_prompt and 12 variations"
-            raise ValueError(detail)
+            raise ValueError(MusicCli._INCOMPLETE_POOL)
         return pool
+
+    @staticmethod
+    def _require_base(payload: object) -> None:
+        """Raise when a piped object has no non-empty ``base_prompt``.
+
+        A non-object payload is left to ``from_wire``, which rejects it.
+        """
+        if not isinstance(payload, Mapping):
+            return
+        base = cast("Mapping[str, object]", payload).get("base_prompt")
+        if not (isinstance(base, str) and base.strip()):
+            raise ValueError(MusicCli._INCOMPLETE_POOL)
 
     def list_programs(
         self,
