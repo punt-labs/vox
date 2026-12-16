@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 import typer
 from typer.testing import CliRunner
@@ -10,6 +11,9 @@ from typer.testing import CliRunner
 from punt_vox.cli_io import OutputFlags
 from punt_vox.cli_output_command import OutputCommand
 from punt_vox.output_formatter import OutputFormatter
+
+# Typer forces a color terminal under GITHUB_ACTIONS, so CI help is styled.
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
 def _app(formatter: OutputFormatter, seen: list[dict[str, object]]) -> typer.Typer:
@@ -68,11 +72,12 @@ def test_help_lists_the_output_flags_after_the_verb_options() -> None:
         _app(OutputFormatter(), []), ["greet", "--help"], terminal_width=200
     )
     assert result.exit_code == 0, result.output
+    text = _ANSI.sub("", result.output)
     for flag in ("--name", "--json", "--verbose", "--quiet"):
-        assert flag in result.output
-    assert result.output.index("--name") < result.output.index("--json")
-    assert result.output.index("--quiet") < result.output.index("--help")
-    assert "completion" not in result.output
+        assert flag in text
+    assert text.index("--name") < text.index("--json")
+    assert text.index("--quiet") < text.index("--help")
+    assert "completion" not in text
 
 
 def test_a_verb_registered_without_the_flags_names_the_mistake() -> None:
