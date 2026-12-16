@@ -775,6 +775,7 @@ domain = [
     "punt_vox._code_currency",
     "punt_vox._inline_code",
     "punt_vox._speech_abbreviations",
+    "punt_vox._speech_identifier",
     "punt_vox._speech_input",
     "punt_vox._speech_label_rule",
     "punt_vox._speech_parser",
@@ -1028,11 +1029,11 @@ allow = 7
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 50
+allow = 49
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"
-allow = 3
+allow = 2
 
 [tool.oo-ratchet.goal.coupling]
 mode = "enforce"
