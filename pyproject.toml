@@ -432,6 +432,7 @@ adapters = [
     "punt_vox.service.launchctl",
     "punt_vox.service.launchctl_query",
     "punt_vox.service.launchd",
+    "punt_vox.service.proc_sockets",
     "punt_vox.service.process",
     "punt_vox.service.process_identity",
     "punt_vox.service.signal_escalation",
@@ -1023,7 +1024,7 @@ allow = 7
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 55
+allow = 54
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"

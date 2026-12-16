@@ -15,6 +15,7 @@ from punt_vox.service.backend import PortProbeError
 from punt_vox.service.deadline import Deadline
 from punt_vox.service.installer import ServiceInstaller
 from punt_vox.service.port_file_cleanup import PortFileCleanup
+from punt_vox.service.proc_sockets import ProcSockets
 from punt_vox.service.process import DEFAULT_PORT, ProcessManager
 from punt_vox.service.stale_port_file import StalePortFile
 from punt_vox.service.termination import Termination
@@ -371,7 +372,7 @@ def _proc_tree(
 def test_holds_port_linux_matches_the_listen_inode(
     _mock_sys: MagicMock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(ProcessManager, "_PROC", tmp_path)
+    monkeypatch.setattr(ProcSockets, "_PROC", tmp_path)
     _proc_tree(tmp_path, 123, "777")
     assert ProcessManager().holds_port(123, "127.0.0.1", 8421) is True
     assert ProcessManager().holds_port(123, "127.0.0.1", 9000) is False
@@ -404,7 +405,7 @@ def test_holds_port_linux_malformed_table_row_raises(
     why: str,
 ) -> None:
     """A row the parser cannot read is a failed probe, never a traceback."""
-    monkeypatch.setattr(ProcessManager, "_PROC", tmp_path)
+    monkeypatch.setattr(ProcSockets, "_PROC", tmp_path)
     _proc_tree(tmp_path, 123, "777")
     (tmp_path / "net" / "tcp").write_text(f"header\n{row}\n")
     with pytest.raises(PortProbeError, match=r"cannot parse .*net/tcp") as caught:
@@ -416,7 +417,7 @@ def test_holds_port_linux_malformed_table_row_raises(
 def test_holds_port_linux_non_ascii_table_raises(
     _mock_sys: MagicMock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(ProcessManager, "_PROC", tmp_path)
+    monkeypatch.setattr(ProcSockets, "_PROC", tmp_path)
     _proc_tree(tmp_path, 123, "777")
     (tmp_path / "net" / "tcp").write_bytes(b"header\n\xff\xfe\n")
     with pytest.raises(PortProbeError, match=r"cannot read .*net/tcp"):
@@ -470,7 +471,7 @@ def test_holds_port_linux_matches_the_listeners_address(
     host: str,
     held: bool,
 ) -> None:
-    monkeypatch.setattr(ProcessManager, "_PROC", tmp_path)
+    monkeypatch.setattr(ProcSockets, "_PROC", tmp_path)
     _proc_tree(tmp_path, 123, "777", local=local, table=table)
     assert ProcessManager().holds_port(123, host, 8421) is held
 
@@ -481,7 +482,7 @@ def test_holds_port_linux_an_fd_closed_mid_scan_is_skipped(
 ) -> None:
     """An fd the process closes between the listing and the readlink is not a
     failed probe: the remaining fds still decide."""
-    monkeypatch.setattr(ProcessManager, "_PROC", tmp_path)
+    monkeypatch.setattr(ProcSockets, "_PROC", tmp_path)
     _proc_tree(tmp_path, 123, "777")
     (tmp_path / "123" / "fd" / "3").symlink_to("/dev/null")
     real_readlink = Path.readlink
@@ -500,7 +501,7 @@ def test_holds_port_linux_scoped_ipv6_target_is_held(
     _mock_sys: MagicMock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """``::1%1`` from the installed bind: no OSError, the tcp6 row is matched."""
-    monkeypatch.setattr(ProcessManager, "_PROC", tmp_path)
+    monkeypatch.setattr(ProcSockets, "_PROC", tmp_path)
     _proc_tree(
         tmp_path, 123, "777", local="00000000000000000000000001000000", table="tcp6"
     )
@@ -523,7 +524,7 @@ def test_holds_port_with_an_unformable_host_is_a_failed_probe(
     """The gates catch PortProbeError only: a host that is not an IP literal
     must close the door as a failed probe, never escape as a bare error."""
     monkeypatch.setattr("punt_vox.service.process.platform.system", lambda: system)
-    monkeypatch.setattr(ProcessManager, "_PROC", tmp_path)
+    monkeypatch.setattr(ProcSockets, "_PROC", tmp_path)
     with pytest.raises(PortProbeError, match="cannot form the listener address"):
         ProcessManager().holds_port(123, "localhost", 8421)
 
@@ -532,7 +533,7 @@ def test_holds_port_with_an_unformable_host_is_a_failed_probe(
 def test_holds_port_linux_another_process_socket_is_not_held(
     _mock_sys: MagicMock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(ProcessManager, "_PROC", tmp_path)
+    monkeypatch.setattr(ProcSockets, "_PROC", tmp_path)
     _proc_tree(tmp_path, 123, "777")
     (tmp_path / "124" / "fd").mkdir(parents=True)
     (tmp_path / "124" / "fd" / "5").symlink_to("socket:[778]")
@@ -544,7 +545,7 @@ def test_holds_port_linux_unreadable_fd_dir_raises(
     _mock_sys: MagicMock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Another user's /proc/<pid>/fd is unreadable: never read as "not held"."""
-    monkeypatch.setattr(ProcessManager, "_PROC", tmp_path)
+    monkeypatch.setattr(ProcSockets, "_PROC", tmp_path)
     _proc_tree(tmp_path, 123, "777")
     with pytest.raises(PortProbeError, match="cannot read"):
         ProcessManager().holds_port(999, "127.0.0.1", 8421)
@@ -554,7 +555,7 @@ def test_holds_port_linux_unreadable_fd_dir_raises(
 def test_holds_port_linux_after_the_deadline_never_reads(
     _mock_sys: MagicMock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(ProcessManager, "_PROC", tmp_path)
+    monkeypatch.setattr(ProcSockets, "_PROC", tmp_path)
     _proc_tree(tmp_path, 123, "777")
     clock = FakeClock()
     bounded = ProcessManager().within(Deadline(clock.monotonic, 1.0))
@@ -568,18 +569,18 @@ def test_holds_port_linux_stops_between_fds_when_the_deadline_passes(
     _mock_sys: MagicMock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A process with many fds: the scan checks the deadline per fd, not once."""
-    monkeypatch.setattr(ProcessManager, "_PROC", tmp_path)
+    monkeypatch.setattr(ProcSockets, "_PROC", tmp_path)
     _proc_tree(tmp_path, 123, "777")
     for fd in range(6, 12):
         (tmp_path / "123" / "fd" / str(fd)).symlink_to("/dev/null")
     clock = FakeClock()
-    real_link = ProcessManager._link  # pyright: ignore[reportPrivateUsage]
+    real_link = ProcSockets._link  # pyright: ignore[reportPrivateUsage]
 
     def slow_link(entry: Path) -> str:
         clock.advance(0.4)  # each readlink costs 0.4 s on a loaded box
         return real_link(entry)
 
-    monkeypatch.setattr(ProcessManager, "_link", staticmethod(slow_link))
+    monkeypatch.setattr(ProcSockets, "_link", staticmethod(slow_link))
     bounded = ProcessManager().within(Deadline(clock.monotonic, 1.0))
     with pytest.raises(PortProbeError, match="holder check ran out of time"):
         bounded.holds_port(123, "127.0.0.1", 8421)
@@ -590,7 +591,7 @@ def test_holds_port_linux_stops_between_fds_when_the_deadline_passes(
 def test_holds_port_linux_stops_between_tables_when_the_deadline_passes(
     _mock_sys: MagicMock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(ProcessManager, "_PROC", tmp_path)
+    monkeypatch.setattr(ProcSockets, "_PROC", tmp_path)
     _proc_tree(tmp_path, 123, "777")
     (tmp_path / "net" / "tcp6").write_text(f"{_HEADER}\n")
     clock = FakeClock()

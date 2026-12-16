@@ -15,6 +15,7 @@ from punt_vox.service.backend import PortProbeError
 from punt_vox.service.daemon_process import DaemonProcess
 from punt_vox.service.deadline import Deadline
 from punt_vox.service.listen_address import ListenAddress
+from punt_vox.service.proc_sockets import ProcSockets
 from punt_vox.service.process_identity import ProcessIdentity
 from punt_vox.service.stale_port_file import StalePortFile
 from punt_vox.service.termination import Termination
@@ -37,9 +38,6 @@ class ProcessManager:
 
     # SIGTERM grace plus the SIGKILL wait for an install/uninstall kill.
     _KILL_BUDGET_S: ClassVar[float] = 7.0
-    _PROC: ClassVar[Path] = Path("/proc")
-    # /proc/net/tcp: the state column reads 0A for a LISTEN socket.
-    _LISTEN: ClassVar[str] = "0A"
 
     _deadline: Deadline
     _note: str  # "" unless the last kill left serve.port behind
@@ -157,7 +155,9 @@ class ProcessManager:
         self._deadline.cap(
             _SUBPROCESS_TIMEOUT_SECONDS, f"cannot inspect pid {pid} on port {port}"
         )
-        return self._proc_holds_port(pid, address)
+        return ProcSockets(self._deadline, _SUBPROCESS_TIMEOUT_SECONDS).holds(
+            pid, address
+        )
 
     def _lsof_holds_port(self, pid: int, address: ListenAddress) -> bool:
         """``lsof`` limited to *pid*: True when it lists a listener at *address*.
@@ -181,82 +181,6 @@ class ProcessManager:
             elif line[:1] == "n" and address.lsof_matches(family, line[1:]):
                 return True
         return False
-
-    def _proc_holds_port(self, pid: int, address: ListenAddress) -> bool:
-        """Match *pid*'s socket inodes against the LISTEN sockets at *address*.
-
-        The deadline is checked per fd: a process with thousands of open
-        files cannot carry the scan past it.
-        """
-        listening = self._listening_sockets(address)
-        fd_dir = self._PROC / str(pid) / "fd"
-        links: set[str] = set()
-        try:
-            for entry in fd_dir.iterdir():
-                self._tick()
-                links.add(self._link(entry))
-        except OSError as exc:
-            msg = f"cannot read {fd_dir}: {exc}"
-            raise PortProbeError(msg) from exc
-        return not listening.isdisjoint(links)
-
-    def _tick(self) -> None:
-        """Raise ``PortProbeError`` once the deadline has passed mid-scan."""
-        self._deadline.cap(_SUBPROCESS_TIMEOUT_SECONDS, "holder check ran out of time")
-
-    @staticmethod
-    def _link(entry: Path) -> str:
-        """Return what the fd symlink *entry* points at; ``""`` once it is closed."""
-        try:
-            return str(entry.readlink())
-        except FileNotFoundError:
-            return ""
-
-    def _listening_sockets(self, address: ListenAddress) -> frozenset[str]:
-        """Return the ``socket:[inode]`` links of every LISTEN socket at *address*.
-
-        The deadline is checked before each table is read.
-        """
-        found: set[str] = set()
-        for table in ("tcp", "tcp6"):
-            self._tick()
-            path = self._PROC / "net" / table
-            try:
-                rows = path.read_text(encoding="ascii").splitlines()[1:]
-            except FileNotFoundError:
-                continue  # no IPv6 on this host
-            except (OSError, UnicodeDecodeError) as exc:
-                msg = f"cannot read {path}: {exc}"
-                raise PortProbeError(msg) from exc
-            forms = address.proc_forms(table)
-            try:
-                found.update(self._listen_link(row, forms) for row in rows)
-            except ValueError as exc:
-                raise PortProbeError(f"cannot parse {path} {exc}") from exc
-        found.discard("")
-        return frozenset(found)
-
-    @classmethod
-    def _listen_link(cls, row: str, forms: frozenset[str]) -> str:
-        """Return one table *row*'s socket link if it listens at one of *forms*.
-
-        Raises:
-            ValueError: If the row is not in the kernel's table format.
-        """
-        fields = row.split()
-        # local_address is HEXIP:HEXPORT; st is the state; inode is the 10th field.
-        try:
-            listens = fields[3] == cls._LISTEN
-            local = fields[1]
-            ip_hex, port_hex = local.rsplit(":", 1)
-            well_formed = int(ip_hex, 16) >= 0 and int(port_hex, 16) >= 0
-            inode = fields[9]
-        except (IndexError, ValueError) as exc:
-            msg = f"row {row.strip()[:24]!r}: {exc}"
-            raise ValueError(msg) from exc
-        if not (well_formed and listens) or local not in forms:
-            return ""
-        return f"socket:[{inode}]"
 
     def owner_uid(self, pid: int) -> int | None:
         """Return the real uid *pid* runs as, from ``ps``; ``None`` once it is gone.
