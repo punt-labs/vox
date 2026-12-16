@@ -9,7 +9,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 from conftest import _get_valid_mp3_bytes  # pyright: ignore[reportPrivateUsage]
 
-from punt_vox.providers.convert import rate_to_wpm
 from punt_vox.providers.espeak import (
     EspeakProvider,
     EspeakVoiceConfig,
@@ -23,20 +22,6 @@ class TestEspeakVoiceConfig:
         cfg = EspeakVoiceConfig(name="english", language="en")
         with pytest.raises(AttributeError):
             cfg.name = "german"  # type: ignore[misc]
-
-
-class TestRateToWpm:
-    def test_normal(self) -> None:
-        assert rate_to_wpm(100) == 175
-
-    def test_slow(self) -> None:
-        assert rate_to_wpm(90) == 157
-
-    def test_half(self) -> None:
-        assert rate_to_wpm(50) == 87
-
-    def test_zero_clamps_to_one(self) -> None:
-        assert rate_to_wpm(0) == 1
 
 
 class TestEspeakProviderGuard:

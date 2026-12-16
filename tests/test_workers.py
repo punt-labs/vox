@@ -361,7 +361,7 @@ def test_tmux_urgent_keys_and_safe_launch_error(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_worker_client_roundtrip_and_error() -> None:
+async def test_worker_requests_roundtrip_and_error() -> None:
     """Check response identity and surface daemon refusals to thin clients."""
     transport = AsyncMock()
 

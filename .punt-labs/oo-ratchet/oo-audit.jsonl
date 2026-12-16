@@ -4244,3 +4244,4 @@
 {"ts":"2026-12-15T23:45:50Z","commit":"d6e7e786","source":null,"files_scored":811,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/_audio.py":{"avg_complexity":[1.83,1.67],"module_size":[60.0,59.0]}},"removed":[]}
 {"ts":"2026-12-15T23:51:04Z","commit":"e6253579","source":null,"files_scored":811,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{},"removed":["src/punt_vox/types_cli_options.py"]}
 {"ts":"2026-12-15T23:55:39Z","commit":"b26155dc","source":null,"files_scored":811,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/settings_json.py":{"module_size":[28.0,29.0]}},"removed":[]}
+{"ts":"2026-12-16T00:02:54Z","commit":"2a78cfa7","source":null,"files_scored":811,"files_improved":1,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/providers/convert.py":{"avg_params":[1.67,1.5],"max_complexity":[3.0,1.0],"avg_complexity":[1.67,1.0],"module_size":[37.0,24.0]}},"removed":[]}

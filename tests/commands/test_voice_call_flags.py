@@ -13,8 +13,6 @@ from punt_vox.option_file import OptionFile
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.commands.option_files import OptionFiles
-
 
 @final
 class _RecordingFiles:
@@ -39,11 +37,6 @@ class _Text:
 
     def text(self) -> str:
         return '{"pcm_path": "turn.pcm"}\n'
-
-
-def test_the_production_opener_meets_the_contract() -> None:
-    files: OptionFiles = OptionFile
-    assert callable(files)
 
 
 @pytest.mark.parametrize(

@@ -9,7 +9,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 from conftest import _get_valid_mp3_bytes  # pyright: ignore[reportPrivateUsage]
 
-from punt_vox.providers.convert import rate_to_wpm
 from punt_vox.providers.local_play import SayDirectPlayer
 from punt_vox.providers.say import (
     SayProvider,
@@ -35,23 +34,6 @@ class TestLocaleToIso:
 
     def test_japanese(self) -> None:
         assert _locale_to_iso("ja_JP") == "ja"
-
-
-class TestRateToWpm:
-    def test_normal(self) -> None:
-        assert rate_to_wpm(100) == 175
-
-    def test_slow(self) -> None:
-        assert rate_to_wpm(90) == 157
-
-    def test_half(self) -> None:
-        assert rate_to_wpm(50) == 87
-
-    def test_zero_clamps_to_one(self) -> None:
-        assert rate_to_wpm(0) == 1
-
-    def test_fast(self) -> None:
-        assert rate_to_wpm(200) == 350
 
 
 class TestSayProviderPlatformGuard:
