@@ -18,6 +18,7 @@ from punt_vox.client import (
     CacheStatus,
     VoxClient,
 )
+from punt_vox.client_driver import SyncDriver
 from punt_vox.client_errors import (
     VoxdConnectionError,
     VoxdHandshakeRejectedError,
@@ -26,10 +27,15 @@ from punt_vox.client_errors import (
     VoxdRejectionError,
     VoxError,
 )
+from punt_vox.client_gateway import ClientProgramGateway
 from punt_vox.client_sync import VoxClientSync
 from punt_vox.client_transport import VoxdTransport
 from punt_vox.paths import run_dir
-from punt_vox.types_programs.control import CommandOutcome
+from punt_vox.types_programs.control import (
+    CommandOutcome,
+    SelectionRequest,
+    StartRequest,
+)
 from punt_vox.types_programs.prompts import PromptSet
 from punt_vox.types_programs.status import ProgramStatus
 from punt_vox.types_synthesis import SynthesisSpec
@@ -2040,7 +2046,7 @@ class TestVoxClientSyncFrameDispatch:
     asserts on the return value is blind to every one of these -- the
     mocked websocket returns whatever the test told it to regardless of
     what was sent. Only the sent frame proves the arguments survived
-    both the sync-to-async bridge in ``client_sync.py`` and VoxClient's
+    both the sync-to-async bridge in ``client_driver.py`` and VoxClient's
     own message assembly.
 
     Each test wires ``punt_vox.client_transport.websockets.asyncio.client.connect``
@@ -2053,7 +2059,7 @@ class TestVoxClientSyncFrameDispatch:
     passes through the return value (e.g. ``set_log_level`` echoes
     back the effective level).
 
-    Note on the async-context path. ``_SyncRunner._run_in_thread``
+    Note on the async-context path. ``SyncDriver._run_in_thread``
     fires when the caller is already inside a running event loop; a
     dedicated test at the bottom exercises that branch under
     ``@pytest.mark.asyncio`` so both runner paths are executed.
@@ -2098,17 +2104,38 @@ class TestVoxClientSyncFrameDispatch:
         """Drive *sync_call* against a mock ws that yields *response_frames*.
 
         Returns the sync method's return value and the list of sent
-        frames, parsed. This is the one entry point every test uses so
-        the connect-patch shape lives in one place.
+        frames, parsed.
         """
         sync = cls._sync()
+        return cls._on_wire(lambda: sync_call(sync), response_frames)
+
+    @classmethod
+    def _run_gateway(
+        cls,
+        gateway_call: Callable[[ClientProgramGateway], object],
+        response_frames: Sequence[dict[str, object]],
+    ) -> tuple[object, list[dict[str, object]]]:
+        """Drive a program-gateway verb against the same mock wire."""
+        gateway = ClientProgramGateway(SyncDriver(port=8421, token="tok"))
+        return cls._on_wire(lambda: gateway_call(gateway), response_frames)
+
+    @classmethod
+    def _on_wire(
+        cls,
+        call: Callable[[], object],
+        response_frames: Sequence[dict[str, object]],
+    ) -> tuple[object, list[dict[str, object]]]:
+        """Run *call* with connect patched to a ws yielding *response_frames*.
+
+        The one place the connect-patch shape lives, for every test here.
+        """
         mock_ws = cls._mock_ws_yielding(*response_frames)
         with patch(
             "punt_vox.client_transport.websockets.asyncio.client.connect",
             new_callable=AsyncMock,
             return_value=mock_ws,
         ):
-            result = sync_call(sync)
+            result = call()
         return result, cls._sent_frames(mock_ws)
 
     # -- recordings store surface -----------------------------------------
@@ -2283,8 +2310,8 @@ class TestVoxClientSyncFrameDispatch:
     # -- program transport (session-free command group) -------------------
 
     def test_program_status_puts_type_on_the_wire(self) -> None:
-        _, sent = self._run(
-            lambda s: s.program_status(),
+        _, sent = self._run_gateway(
+            lambda g: g.status(),
             [
                 {
                     "type": "program_status",
@@ -2296,15 +2323,15 @@ class TestVoxClientSyncFrameDispatch:
         assert sent[0]["type"] == "program_status"
 
     def test_program_on_puts_every_provided_kwarg_on_the_wire(self) -> None:
-        # program_on has four keyword-only parameters and the code path
-        # that translates ``prompts`` into two wire fields
-        # (base_prompt + variations). A return-value test would pass
-        # even with all four missing. Assert each present field.
+        # A start request carries four fields, and ``prompts`` becomes two
+        # wire fields (base_prompt + variations). A return-value test would
+        # pass even with all four missing. Assert each present field.
         prompts = PromptSet(base="lofi base", variations=("v1", "v2"))
-        _, sent = self._run(
-            lambda s: s.program_on(
-                style="lofi", vibe="focus", name="deep-work", prompts=prompts
-            ),
+        request = StartRequest(
+            style="lofi", vibe="focus", name="deep-work", prompts=prompts
+        )
+        _, sent = self._run_gateway(
+            lambda g: g.start(request),
             [{"type": "program_on"}],
         )
         assert len(sent) == 1
@@ -2317,8 +2344,8 @@ class TestVoxClientSyncFrameDispatch:
         assert frame["variations"] == ["v1", "v2"]
 
     def test_program_on_reads_the_started_indices(self) -> None:
-        outcome, _ = self._run(
-            lambda s: s.program_on(),
+        outcome, _ = self._run_gateway(
+            lambda g: g.start(StartRequest()),
             [{"type": "program_on", "applied": True, "message": "", "started": [1, 2]}],
         )
         assert isinstance(outcome, CommandOutcome)
@@ -2331,17 +2358,17 @@ class TestVoxClientSyncFrameDispatch:
             "message": "no tracks to make: mix has 12 finished and 0 failed tracks",
             "started": [],
         }
-        outcome, _ = self._run(lambda s: s.program_on(), [reply])
+        outcome, _ = self._run_gateway(lambda g: g.start(StartRequest()), [reply])
         assert isinstance(outcome, CommandOutcome)
         assert (outcome.applied, outcome.started) == (False, ())
 
     def test_program_on_omits_absent_kwargs_from_the_wire(self) -> None:
-        # program_on with no args must send only ``type`` and ``id``.
-        # A default of None on any of the four kwargs that leaked
+        # An empty start request must send only ``type`` and ``id``.
+        # A default of None on any of the four fields that leaked
         # through as a JSON null would change the daemon's parse
         # behaviour -- pin the omit-the-absent-optional contract.
-        _, sent = self._run(
-            lambda s: s.program_on(),
+        _, sent = self._run_gateway(
+            lambda g: g.start(StartRequest()),
             [{"type": "program_on"}],
         )
         assert len(sent) == 1
@@ -2351,53 +2378,54 @@ class TestVoxClientSyncFrameDispatch:
             assert absent not in frame
 
     def test_program_stop_puts_type_on_the_wire(self) -> None:
-        _, sent = self._run(
-            lambda s: s.program_stop(),
+        _, sent = self._run_gateway(
+            lambda g: g.stop(),
             [{"type": "program_stop"}],
         )
         assert len(sent) == 1
         assert sent[0]["type"] == "program_stop"
 
     def test_program_next_puts_type_on_the_wire(self) -> None:
-        _, sent = self._run(
-            lambda s: s.program_next(),
+        _, sent = self._run_gateway(
+            lambda g: g.advance(),
             [{"type": "program_next"}],
         )
         assert len(sent) == 1
         assert sent[0]["type"] == "program_next"
 
     def test_program_prev_puts_type_on_the_wire(self) -> None:
-        _, sent = self._run(
-            lambda s: s.program_prev(),
+        _, sent = self._run_gateway(
+            lambda g: g.prev(),
             [{"type": "program_prev"}],
         )
         assert len(sent) == 1
         assert sent[0]["type"] == "program_prev"
 
     def test_program_pause_puts_type_on_the_wire(self) -> None:
-        _, sent = self._run(
-            lambda s: s.program_pause(),
+        _, sent = self._run_gateway(
+            lambda g: g.pause(),
             [{"type": "program_pause"}],
         )
         assert len(sent) == 1
         assert sent[0]["type"] == "program_pause"
 
     def test_program_resume_puts_type_on_the_wire(self) -> None:
-        _, sent = self._run(
-            lambda s: s.program_resume(),
+        _, sent = self._run_gateway(
+            lambda g: g.resume(),
             [{"type": "program_resume"}],
         )
         assert len(sent) == 1
         assert sent[0]["type"] == "program_resume"
 
     def test_program_select_puts_every_provided_kwarg_on_the_wire(self) -> None:
-        # program_select has four keyword-only parameters. album_id is
-        # the direct-selection field; style/vibe/name are the tag path.
+        # A selection carries four fields. album_id is the
+        # direct-selection field; style/vibe/name are the tag path.
         # A single test with all four exercises the whole assembly.
-        _, sent = self._run(
-            lambda s: s.program_select(
-                style="lofi", vibe="focus", name="deep-work", album_id="alb-4"
-            ),
+        request = SelectionRequest(
+            style="lofi", vibe="focus", name="deep-work", id="alb-4"
+        )
+        _, sent = self._run_gateway(
+            lambda g: g.select(request),
             [{"type": "program_select"}],
         )
         assert len(sent) == 1
@@ -2409,8 +2437,8 @@ class TestVoxClientSyncFrameDispatch:
         assert frame["name"] == "deep-work"
 
     def test_program_list_puts_type_on_the_wire(self) -> None:
-        _, sent = self._run(
-            lambda s: s.program_list(),
+        _, sent = self._run_gateway(
+            lambda g: g.catalog(),
             [{"type": "program_list", "programs": []}],
         )
         assert len(sent) == 1
@@ -2421,14 +2449,14 @@ class TestVoxClientSyncFrameDispatch:
     @pytest.mark.asyncio
     async def test_sync_call_inside_running_loop_uses_thread_pool(self) -> None:
         # asyncio.get_running_loop().is_running() is True here, so
-        # ``_SyncRunner.run`` takes the ``_run_in_thread`` branch --
+        # ``SyncDriver.drive`` takes the ``_run_in_thread`` branch --
         # the code the bridge refactor rewrote alongside the direct
         # path. Exercising one method under this branch proves the
         # generic Callable-factory return path threads a value out
         # of the worker thread. Every other test in this class uses
         # the direct ``asyncio.run`` path.
-        _, sent = self._run(
-            lambda s: s.program_status(),
+        _, sent = self._run_gateway(
+            lambda g: g.status(),
             [
                 {
                     "type": "program_status",
@@ -2494,7 +2522,7 @@ class TestEnvVarResolution:
     def test_sync_client_inherits_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("VOXD_HOST", "10.0.0.1")
         sync_client = VoxClientSync(port=8421, token="tok")
-        assert sync_client._host == "10.0.0.1"  # pyright: ignore[reportPrivateUsage]
+        assert sync_client._driver._host == "10.0.0.1"  # pyright: ignore[reportPrivateUsage]
 
 
 # ---------------------------------------------------------------------------

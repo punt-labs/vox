@@ -351,9 +351,9 @@ _voxd_client: Callable[[], VoxClientSync] = VoxClientSync
 
 # The daemon-facing seam the music/status tools drive. A module-level value (not
 # a factory) so it adds no procedural surface; tests replace it with an in-memory
-# FakeProgramGateway. It holds a VoxClientSync that opens a fresh connection per
-# call, so no session or owner travels with a command (design section 4).
-_program_tools: ProgramGateway = ClientProgramGateway(VoxClientSync())
+# FakeProgramGateway. Its driver opens a fresh connection per call, so no session
+# or owner travels with a command.
+_program_tools: ProgramGateway = ClientProgramGateway.to_daemon()
 
 
 def _error(message: str) -> str:

@@ -558,7 +558,7 @@
     "avg_params": 2.47,
     "max_complexity": 5.0,
     "avg_complexity": 1.63,
-    "module_size": 236.0,
+    "module_size": 235.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -724,6 +724,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/punt_vox/client_driver.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.5,
+    "max_complexity": 2.0,
+    "avg_complexity": 1.75,
+    "module_size": 47.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/punt_vox/client_endpoint.py": {
     "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
@@ -784,14 +794,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/client_gateway.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.3,
+    "avg_params": 0.27,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 48.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 55.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -844,10 +851,10 @@
   },
   "src/punt_vox/client_sync.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.22,
-    "max_complexity": 2.0,
-    "avg_complexity": 1.09,
-    "module_size": 167.0,
+    "avg_params": 1.5,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 86.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
