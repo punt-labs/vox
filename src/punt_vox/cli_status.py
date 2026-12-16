@@ -137,11 +137,18 @@ class StatusCli:
             f"Log level: {log_level}",
             f"Desktop:   {info['desktop']}",
             f"Workers:   {workers}",
+            *StatusCli._optional_lines(info),
         ]
+        return "\n".join(lines)
+
+    @staticmethod
+    def _optional_lines(info: dict[str, object]) -> list[str]:
+        """Return the vibe, tags and unreadable-settings lines that apply."""
+        lines: list[str] = []
         if info["vibe"]:
             lines.append(f"Vibe:      {info['vibe']}")
         if info["vibe_tags"]:
             lines.append(f"Tags:      {info['vibe_tags']}")
         if "settings_unreadable" in info:
             lines.append(f"settings file unreadable: {info['settings_unreadable']}")
-        return "\n".join(lines)
+        return lines

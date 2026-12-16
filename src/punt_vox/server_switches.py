@@ -107,21 +107,23 @@ class ModelTool:
         err = self._config.refresh(session)
         if err is not None:
             return err
+        if name is None:
+            return ModelTool._list(session)
         provider = session.provider
         if not provider:
             # Listing needs no provider; setting requires a valid model roster.
-            if name is None:
-                return json.dumps({"available": [], "current": session.model})
             return _error(str(ProviderNotConfiguredError.for_mcp()))
+        return self._set(session, provider, name)
 
-        if name is None:
-            return json.dumps(
-                {
-                    "available": list(MODEL_TABLE.available(provider)),
-                    "current": session.model,
-                }
-            )
+    @staticmethod
+    def _list(session: SessionConfig) -> str:
+        """Return the provider's models and the current one; none without one."""
+        provider = session.provider
+        available = list(MODEL_TABLE.available(provider)) if provider else []
+        return json.dumps({"available": available, "current": session.model})
 
+    def _set(self, session: SessionConfig, provider: str, name: str) -> str:
+        """Resolve *name*, then write it with the roster's first voice."""
         try:
             resolved = resolve_model(name, provider)
         except ValueError as exc:
@@ -135,9 +137,14 @@ class ModelTool:
 
         written = self._config.write_fields({"model": resolved, "voice": voice_default})
         if written.error is None:
-            session.model = resolved
-            session.voice = voice_default or None
+            ModelTool._adopt(session, resolved, voice_default)
         return written.reply({"model": resolved, "voice": voice_default})
+
+    @staticmethod
+    def _adopt(session: SessionConfig, model: str, voice: str) -> None:
+        """Mirror a written model change in the session; an empty voice is unset."""
+        session.model = model
+        session.voice = voice or None
 
 
 @final
@@ -207,10 +214,12 @@ class ProviderTool:
                 }
             )
 
-        previous = session.provider
-        if previous == name:
+        if session.provider == name:
             return json.dumps({"provider": name})
+        return self._change(session, name)
 
+    def _change(self, session: SessionConfig, name: ProviderName) -> str:
+        """Write the new provider with its cascaded model and voice defaults."""
         target = Cascade.default_target(name)
         voice_default = Cascade.fetch_first_voice(self._client_factory(), target)
         if isinstance(voice_default, RosterError):
@@ -223,10 +232,17 @@ class ProviderTool:
         }
         written = self._config.write_fields(updates)
         if written.error is None:
-            session.provider = name
-            session.model = target.model
-            session.voice = voice_default or None
+            ProviderTool._adopt(session, name, target, voice_default)
         return written.reply(dict(updates))
+
+    @staticmethod
+    def _adopt(
+        session: SessionConfig, name: ProviderName, target: VoiceTarget, voice: str
+    ) -> None:
+        """Mirror a written provider change in the session; an empty voice is unset."""
+        session.provider = name
+        session.model = target.model
+        session.voice = voice or None
 
 
 @final
@@ -282,17 +298,19 @@ class VoiceTool:
             return err
 
         if name is None:
-            return self._list(session)
+            return VoiceTool._list(session, self._client_factory)
         # Voice names are provider-scoped, so setting requires a provider.
         provider = session.provider
         if not provider:
             return _error(str(ProviderNotConfiguredError.for_mcp()))
+        return self._set(session, VoiceTarget(provider, session.model), name)
 
+    def _set(self, session: SessionConfig, target: VoiceTarget, name: str) -> str:
+        """Check *name* against the target's roster, then write and adopt it."""
         normalized = SynthesisSpec.normalize_voice(name)
         if normalized is None:
             return _error("voice name is empty")
 
-        target = VoiceTarget(provider, session.model)
         error = VoiceRoster.selection_error(self._client_factory(), target, normalized)
         if error is not None:
             return _error(error)
@@ -304,7 +322,10 @@ class VoiceTool:
             session.voice = normalized
         return written.reply({"voice": normalized})
 
-    def _list(self, session: SessionConfig) -> str:
+    @staticmethod
+    def _list(
+        session: SessionConfig, client_factory: Callable[[], VoxClientSync]
+    ) -> str:
         """Return the voice roster for the current provider, blurbs included.
 
         Listing needs no synthesis, so an unset provider yields an honest
@@ -319,9 +340,7 @@ class VoiceTool:
         """
         provider = session.provider
         roster = (
-            VoiceRoster.fetch(
-                self._client_factory(), VoiceTarget(provider, session.model)
-            )
+            VoiceRoster.fetch(client_factory(), VoiceTarget(provider, session.model))
             if provider
             else []
         )

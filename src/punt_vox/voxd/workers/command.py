@@ -42,7 +42,7 @@ class WorkerCommand:
     ) -> subprocess.CompletedProcess[str]:
         """Run a client; service scopes require systemd 254+ and a user manager."""
         argv = ["tmux", "-L", "vox-workers", "-f", "/dev/null", *self._args]
-        environment = {k: v for k, v in os.environ.items() if ProcessEnv.admits(k)}
+        environment = ProcessEnv(os.environ).admitted()
         scoped = self._scoped()
         try:
             if scoped:

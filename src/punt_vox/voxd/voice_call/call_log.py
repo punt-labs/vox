@@ -69,8 +69,7 @@ class CallLog:
             "Call starting: input %s, echo control %s, context %s, session %s",
             mode,
             echo,
-            context.mode,
-            context.short_id,
+            *context.log_fields,
         )
         try:
             yield

@@ -1551,3 +1551,15 @@
 {"ts":"2026-12-16T15:19:20Z","commit":"905851b4","source":null,"files_scored":830,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-16T15:24:01Z","commit":"55d01aad","source":null,"files_scored":830,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-16T15:28:30Z","commit":"0acfc2ad","source":null,"files_scored":830,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-16T15:44:16Z","commit":"4c152186","source":null,"files_scored":830,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-16T15:48:48Z","commit":"a6d89980","source":null,"files_scored":830,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-16T15:52:55Z","commit":"6c71a6a6","source":null,"files_scored":830,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-16T16:03:17Z","commit":"4863e9f2","source":null,"files_scored":830,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-16T16:07:54Z","commit":"336bdc7d","source":null,"files_scored":830,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-16T16:13:12Z","commit":"5211db28","source":null,"files_scored":830,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-16T16:18:54Z","commit":"43534230","source":null,"files_scored":830,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/server_audio_tools.py":{"efferent_coupling":[5.0,7.0]}}}
+{"ts":"2026-12-16T16:23:59Z","commit":"fd7f6546","source":null,"files_scored":830,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-16T16:27:29Z","commit":"fd7f6546","source":null,"files_scored":830,"files_improved":0,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{}}
+{"ts":"2026-12-16T16:30:50Z","commit":"fd7f6546","source":null,"files_scored":830,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-16T16:36:18Z","commit":"2c085523","source":null,"files_scored":830,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/voxd/voice_call/call_context.py":{"efferent_coupling":[2.0,4.0]}}}
+{"ts":"2026-12-16T16:40:56Z","commit":"7aa270c1","source":null,"files_scored":830,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}

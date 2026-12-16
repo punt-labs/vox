@@ -107,7 +107,7 @@ class TrivialProfile:
         ]
 
     def environment(self, parent: Mapping[str, str]) -> dict[str, str]:
-        return {k: v for k, v in parent.items() if ProcessEnv.admits(k)}
+        return ProcessEnv(parent).admitted()
 
     def prepare(self, worktree: Path) -> None:
         pass

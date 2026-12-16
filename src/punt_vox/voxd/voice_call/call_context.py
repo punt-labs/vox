@@ -56,7 +56,7 @@ class CallContext:
         """
         if "session_id" not in msg:
             return cls("fresh:no-session-id", None, "")
-        session = SessionId.require(msg["session_id"], "call_start")
+        session = SessionId(msg["session_id"]).require("call_start")
         short = session[:_SHORT_ID_CHARS]
         try:
             snapshot = sessions.snapshot(session)
@@ -98,9 +98,12 @@ class CallContext:
         return self._mode
 
     @property
-    def short_id(self) -> str:
-        """Return the first eight characters of the session ID, or ``-``."""
-        return self._session[:_SHORT_ID_CHARS] or "-"
+    def log_fields(self) -> tuple[str, str]:
+        """Return the mode and the session ID's first eight characters, or ``-``.
+
+        The pair a log line names the context by; the full ID stays out of it.
+        """
+        return self._mode, self._session[:_SHORT_ID_CHARS] or "-"
 
 
 def _yes(value: object) -> str:

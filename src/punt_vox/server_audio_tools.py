@@ -207,29 +207,14 @@ class RecTool:
     def _new(self, args: RecArgs) -> str:
         """Synthesize speech into the store; return a bare id per segment."""
         session = self._session_provider()
-        # Reject a bad rate or voice setting before any round-trip as a clean
-        # {"error"} envelope (the sibling verbs' contract), not a bare exception.
-        spec = SynthesisSpec(
-            voice=args.voice,
-            language=args.language,
-            rate=args.rate,
-            stability=args.stability,
-            similarity=args.similarity,
-            style=args.style,
-            speaker_boost=args.speaker_boost,
-        )
         try:
-            spec.validate()
+            spec, source = RecTool._checked_input(args)
         except ValueError as exc:
             return _error(str(exc))
-        segments = args.segments
         with CallerInputError.raised_for(usage.McpTool.rec.value):
-            if segments is None:
-                if args.text is None:
-                    return _error("Provide text or segments.")
-                segments = [SegmentBatch.text_segment(args.text)]
+            segments = RecTool._segments(source)
             batch = SegmentBatch(segments)
-        if args.name is not None and len(segments) > 1:
+        if RecTool._names_many(args.name, segments):
             return _error("name only supported for single-segment calls")
 
         # Route through SessionSpec so ``rec new`` shares the one state-to-spec
@@ -249,6 +234,47 @@ class RecTool:
             return result.metadata(include_warning=True)
 
         return batch.render(defaults, handler=_handler, error_label="Record")
+
+    @staticmethod
+    def _checked_input(
+        args: RecArgs,
+    ) -> tuple[SynthesisSpec, list[dict[str, str]] | str]:  # segments or text
+        """Return the validated spec and the segments or text to record.
+
+        A bad rate or voice setting is refused before the missing-input check
+        and before any round-trip, as a ``ValueError`` the caller turns into a
+        clean ``{"error"}`` envelope (the sibling verbs' contract).
+        """
+        spec = SynthesisSpec(
+            voice=args.voice,
+            language=args.language,
+            rate=args.rate,
+            stability=args.stability,
+            similarity=args.similarity,
+            style=args.style,
+            speaker_boost=args.speaker_boost,
+        )
+        spec.validate()
+        source = args.segments if args.segments is not None else args.text
+        if source is None:
+            msg = "Provide text or segments."
+            raise ValueError(msg)
+        return spec, source
+
+    @staticmethod
+    def _segments(source: list[dict[str, str]] | str) -> list[dict[str, str]]:
+        """Return the segments to record; plain text becomes one segment."""
+        if isinstance(source, str):
+            return [SegmentBatch.text_segment(source)]
+        return source
+
+    @staticmethod
+    def _names_many(
+        name: str | None,  # unset when the caller lets the daemon name it
+        segments: list[dict[str, str]],
+    ) -> bool:
+        """Return whether a name was given for more than one segment."""
+        return name is not None and len(segments) > 1
 
     def _list(self, _args: RecArgs) -> str:
         """List the store's recordings as ``{"recordings": [{"id", "bytes"}]}``."""

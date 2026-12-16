@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import Final, final
+from typing import Final, Self, final
 
 __all__ = ["SlashCommand"]
 
@@ -21,9 +21,15 @@ class SlashCommand:
     `/vox:call` is what places a call, so it must not be what the call opens on.
     """
 
-    __slots__ = ()
+    __slots__ = ("_prompt",)
+    _prompt: str
 
-    @staticmethod
-    def is_typed(prompt: str) -> bool:
+    def __new__(cls, prompt: str) -> Self:
+        """Hold *prompt*, the raw text the person submitted."""
+        self = super().__new__(cls)
+        self._prompt = prompt
+        return self
+
+    def is_typed(self) -> bool:
         """Return whether the prompt starts with a slash command."""
-        return _COMMAND.match(prompt) is not None
+        return _COMMAND.match(self._prompt) is not None

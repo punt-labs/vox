@@ -300,15 +300,48 @@ class SessionConfig:
 
         self._speak_explicit |= store.read_field("speak") is not None
 
-        # A changed provider owns the voice too, even an unset one: the cached
-        # voice belonged to the provider that was replaced.
-        if cfg.provider not in (None, self._provider) or cfg.voice is not None:
-            self._voice = cfg.voice
-        if cfg.provider is not None:
-            self._provider, self._model = cfg.provider, cfg.model
-        elif cfg.model is not None:
-            self._model = cfg.model
+        # The voice is decided against the provider being replaced, so first.
+        self._voice = SessionConfig._next_voice(
+            cfg.provider, cfg.voice, current=(self._provider, self._voice)
+        )
+        self._provider, self._model = SessionConfig._next_provider(
+            cfg.provider, cfg.model, current=(self._provider, self._model)
+        )
         return unreadable
+
+    @staticmethod
+    def _next_voice(
+        provider: str | None,  # unset when config names no provider
+        voice: str | None,  # unset when config names no voice
+        *,
+        current: tuple[str | None, str | None],  # session provider and voice
+    ) -> str | None:  # an unset voice is a valid session state
+        """Return the session voice after a refresh read *provider* and *voice*.
+
+        A changed provider owns the voice too, even an unset one: the cached
+        voice belonged to the provider that was replaced.
+        """
+        old_provider, old_voice = current
+        if provider not in (None, old_provider) or voice is not None:
+            return voice
+        return old_voice
+
+    @staticmethod
+    def _next_provider(
+        provider: str | None,  # unset when config names no provider
+        model: str | None,  # unset when config names no model
+        *,
+        current: tuple[str | None, str | None],  # session provider and model
+    ) -> tuple[str | None, str | None]:  # either may be unset in the session
+        """Return the session provider and model after a refresh.
+
+        A configured provider owns its model, including an unset one; with no
+        configured provider an in-tool model survives unless config has one.
+        """
+        if provider is not None:
+            return provider, model
+        old_provider, old_model = current
+        return old_provider, model if model is not None else old_model
 
 
 # Module-level singleton; initialized in run_server().
