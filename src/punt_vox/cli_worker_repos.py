@@ -52,6 +52,11 @@ class WorkerReposStatus:
             return f"unknown ({_UNREACHABLE})"
         if self._error is not None:
             return f"({self._error})"
-        if not self._repos:
+        return self._listing(self._repos or [])
+
+    @staticmethod
+    def _listing(repos: list[str]) -> str:
+        """Return the repos' last path segments, or how to allowlist one."""
+        if not repos:
             return "(none allowlisted; run vox worker allow <path>)"
-        return ", ".join(sorted(repo.rsplit("/", 1)[-1] for repo in self._repos))
+        return ", ".join(sorted(repo.rsplit("/", 1)[-1] for repo in repos))
