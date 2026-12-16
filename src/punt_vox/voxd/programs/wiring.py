@@ -18,7 +18,7 @@ from punt_vox.voxd.programs.creation import Creations
 from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.voxd.programs.handler_set import ProgramHandlerSet
 from punt_vox.voxd.programs.library import MusicLibrary
-from punt_vox.voxd.programs.playlist_music import PlaylistMusic
+from punt_vox.voxd.programs.music_wiring import PlaylistMusic
 from punt_vox.voxd.programs.service import ProgramService
 from punt_vox.voxd.programs.sleeper import RealSleeper
 from punt_vox.voxd.wire_text import SafeText

@@ -19,11 +19,6 @@
     "punt_vox.voxd.pcm_stream",
     "punt_vox.voxd.voice_agent.call_overrides"
   ],
-  "punt_vox.voxd.programs.playlist_music": [
-    "punt_vox.providers.elevenlabs_music",
-    "punt_vox.voxd.programs.edge_trim",
-    "punt_vox.voxd.programs.music_producer"
-  ],
   "punt_vox.voxd.synthesis": [
     "punt_vox.providers",
     "punt_vox.usage",

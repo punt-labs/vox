@@ -14,7 +14,7 @@ from levels.transition import Transition
 from punt_vox.providers.elevenlabs_music import ElevenLabsMusicProvider
 from punt_vox.voxd.chimes import ChimeResolver
 from punt_vox.voxd.programs.music_volume import MUSIC_VOLUME
-from punt_vox.voxd.programs.playlist_music import PlaylistMusic
+from punt_vox.voxd.programs.music_wiring import PlaylistMusic
 
 pytestmark = [pytest.mark.levels, pytest.mark.integration]
 
