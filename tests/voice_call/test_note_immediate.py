@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, cast
 from punt_vox.voxd.voice_call.boss_tools import BossTools
 from punt_vox.voxd.voice_call.brief import CallBrief
 from punt_vox.voxd.voice_call.call_outcome import CallEnd, CallOutcome
+from punt_vox.voxd.voice_call.caller_tools import CallerTools
 from punt_vox.voxd.voice_call.handoff import Handoff
 from punt_vox.voxd.voice_call.handoff_file import HandoffFile
 from punt_vox.voxd.voice_call.handoff_tool import HandoffTool
@@ -46,7 +47,7 @@ def _briefed(tmp_path: Path) -> tuple[BossTools, Handoff]:
     handoff = Handoff(_BRIEF, "e" * 32, HandoffFile(tmp_path, "e" * 32))
     handoff.go_live()
     workers = FakeWorkers()
-    tools = BossTools(workers, workers, notes=HandoffTool(handoff))
+    tools = BossTools(workers, workers, caller=CallerTools(notes=HandoffTool(handoff)))
     return tools, handoff
 
 
@@ -212,7 +213,7 @@ async def test_a_choice_named_deny_is_a_note_not_a_permission_denial(
     handoff = Handoff(brief, "d" * 32, HandoffFile(tmp_path, "d" * 32))
     handoff.go_live()
     workers = FakeWorkers()
-    tools = BossTools(workers, workers, notes=HandoffTool(handoff))
+    tools = BossTools(workers, workers, caller=CallerTools(notes=HandoffTool(handoff)))
     note: dict[str, object] = {
         "kind": "answer",
         "text": "No",

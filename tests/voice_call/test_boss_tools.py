@@ -15,6 +15,7 @@ from test_workers import FakeWorkerProvider, TrivialProfile, _fake_policy
 from punt_vox.config import ConfigStore
 from punt_vox.voxd.hook_exchanges import Exchange
 from punt_vox.voxd.voice_call.boss_tools import BossTools
+from punt_vox.voxd.voice_call.caller_tools import CallerTools
 from punt_vox.voxd.voice_call.session_history import SessionHistory
 from punt_vox.voxd.workers.actor import WorkerActor
 from punt_vox.voxd.workers.policy import WorkerRepoPolicy
@@ -530,7 +531,9 @@ def test_session_history_is_read_only_and_says_when_to_call_it() -> None:
 async def test_session_history_answers_from_the_calls_own_session() -> None:
     sessions = FakeSessions(a=snapshot()).said("a", Exchange("hello", "hi", sequence=1))
     tools = BossTools(
-        FakeWorkers(), FakeWorkers(), history=SessionHistory(sessions, "a")
+        FakeWorkers(),
+        FakeWorkers(),
+        caller=CallerTools(history=SessionHistory(sessions, "a")),
     )
     reply, is_error = await tools.answer("session_history", {})
     assert not is_error
@@ -550,7 +553,9 @@ async def test_session_history_without_a_history_says_the_call_has_none() -> Non
 async def test_a_bad_session_history_request_is_refused_with_its_reason() -> None:
     sessions = FakeSessions(a=snapshot())
     tools = BossTools(
-        FakeWorkers(), FakeWorkers(), history=SessionHistory(sessions, "a")
+        FakeWorkers(),
+        FakeWorkers(),
+        caller=CallerTools(history=SessionHistory(sessions, "a")),
     )
     reply, is_error = await tools.answer("session_history", {"action": "delete"})
     assert is_error

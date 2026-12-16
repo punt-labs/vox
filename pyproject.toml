@@ -505,6 +505,7 @@ adapters = [
     "punt_vox.voxd.voice_call.call_limit",
     "punt_vox.voxd.voice_call.call_services",
     "punt_vox.voxd.voice_call.call_task",
+    "punt_vox.voxd.voice_call.caller_tools",
     "punt_vox.voxd.voice_call.connector",
     "punt_vox.voxd.voice_call.contracts",
     "punt_vox.voxd.voice_call.cursor_commit",
@@ -1030,7 +1031,7 @@ allow = 7
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 47
+allow = 46
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"

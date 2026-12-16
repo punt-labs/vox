@@ -5,9 +5,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
-from punt_vox.voxd.voice_call.handoff_tool import HandoffTool
-from punt_vox.voxd.voice_call.lookup.tools import ResearchTools
-from punt_vox.voxd.voice_call.session_history import NO_HISTORY, SessionHistory
+from punt_vox.voxd.voice_call.caller_tools import CallerTools
 from punt_vox.voxd.voice_call.steering import SteeringTool
 from punt_vox.voxd.voice_call.tool_answer import ToolAnswer
 from punt_vox.voxd.voice_call.tool_catalog import ToolCatalog
@@ -42,12 +40,10 @@ class BossTools:
 
     __slots__ = (
         "_answer",
+        "_caller",
         "_clock",
         "_directory",
-        "_history",
-        "_notes",
         "_projects",
-        "_research",
         "_workers",
     )
     _clock: Callable[[], float]
@@ -55,9 +51,7 @@ class BossTools:
     _workers: WorkerControl
     _projects: ProjectAllowlist
     _answer: ToolAnswer
-    _notes: HandoffTool
-    _history: SessionHistory
-    _research: ResearchTools
+    _caller: CallerTools
 
     def __new__(
         cls,
@@ -65,10 +59,8 @@ class BossTools:
         projects: ProjectAllowlist,
         *,
         spoken_labels: dict[str, str] | None = None,
-        research: ResearchTools | None = None,  # None: no search or docs set up.
         clock: Callable[[], float] = time.time,
-        notes: HandoffTool | None = None,  # None: an unbriefed call takes no notes.
-        history: SessionHistory = NO_HISTORY,
+        caller: CallerTools | None = None,  # None: none of the caller's tools set up.
     ) -> Self:
         """Bind the worker surface, its allowlist and a fresh per-call result cache."""
         self = super().__new__(cls)
@@ -76,9 +68,7 @@ class BossTools:
         self._clock = clock
         self._directory = WorkerDirectory(workers, spoken_labels)
         self._answer = ToolAnswer()
-        self._research = research if research is not None else ResearchTools()
-        self._notes = notes if notes is not None else HandoffTool(None)
-        self._history = history
+        self._caller = caller if caller is not None else CallerTools()
         return self
 
     @classmethod
@@ -97,7 +87,7 @@ class BossTools:
         :class:`ToolAnswer` classifies the outcome: a refusal is spoken
         verbatim, a daemon-side fault is spoken without its path.
         """
-        for stale in self._notes.take_retired():
+        for stale in self._caller.retired():
             self._answer.forget(stale)
         steering = SteeringTool(self._workers, self._directory)
         operations: dict[str, Callable[[dict[str, object]], Awaitable[object]]] = {
@@ -107,10 +97,7 @@ class BossTools:
             "list_workers": self._list,
             "stop_worker": self._stop,
             "remain_silent": self._silent,
-            "search_web": self._research.search_web,
-            "read_docs": self._research.read_docs,
-            "note_handoff": self._notes.record,
-            "session_history": self._history.run,
+            **self._caller.operations(),
         }
         operation = operations.get(name)
         if operation is None:
@@ -120,8 +107,7 @@ class BossTools:
             if name == "steer_worker":
                 resolved = await steering.resolve(arguments)
                 return steering.identity(resolved), resolved
-            resolved = self._with_defaults(name, arguments)
-            return self._notes.identity(name, resolved), resolved
+            return self._caller.request(name, self._with_defaults(name, arguments))
 
         return await self._answer.run(
             name, request, operation, durable=name in self._DURABLE
