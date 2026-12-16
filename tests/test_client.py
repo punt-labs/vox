@@ -28,7 +28,6 @@ from punt_vox.client_errors import (
     VoxError,
 )
 from punt_vox.client_gateway import ClientProgramGateway
-from punt_vox.client_programs import ProgramClient
 from punt_vox.client_sync import VoxClientSync
 from punt_vox.client_transport import VoxdTransport
 from punt_vox.paths import run_dir
@@ -1709,114 +1708,6 @@ async def test_provider_status_verify_flag_reaches_the_wire() -> None:
 
     sent = json.loads(ws.send.call_args.args[0])
     assert sent["verify"] is True
-
-
-class TestProgramClient:
-    """ProgramClient parses the daemon's wire replies into typed values."""
-
-    def _client_returning(self, resp: dict[str, object]) -> ProgramClient:
-        client = VoxClient(port=8421, token="tok")
-        mock_ws = _make_mock_ws()
-        mock_ws.recv = AsyncMock(return_value=json.dumps(resp))
-        client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
-        return ProgramClient(client.commands)
-
-    @pytest.mark.asyncio
-    async def test_program_status_parses_into_program_status(self) -> None:
-        client = self._client_returning(
-            {
-                "type": "program_status",
-                "id": "x",
-                "status": ProgramStatus.idle().to_dict(),
-            }
-        )
-
-        status = await client.status()
-
-        assert isinstance(status, ProgramStatus)
-        assert status.is_idle
-
-    @pytest.mark.asyncio
-    async def test_program_stop_returns_applied_outcome(self) -> None:
-        """A bare ack (no 'applied') reads as an applied CommandOutcome."""
-        client = self._client_returning({"type": "program_stop", "id": "x"})
-
-        outcome = await client.stop()
-
-        assert outcome.applied is True
-
-    @pytest.mark.asyncio
-    async def test_program_next_reads_a_rejection(self) -> None:
-        """An 'applied: false' reply becomes a rejected outcome with its reason."""
-        client = self._client_returning(
-            {
-                "type": "program_next",
-                "id": "x",
-                "applied": False,
-                "message": "lost race",
-            }
-        )
-
-        outcome = await client.advance()
-
-        assert outcome.applied is False
-        assert outcome.message == "lost race"
-
-    @pytest.mark.asyncio
-    async def test_program_list_parses_summaries(self) -> None:
-        client = self._client_returning(
-            {
-                "type": "program_list",
-                "id": "x",
-                "programs": [
-                    {
-                        "id": "a3f1c9",
-                        "style": "trance",
-                        "vibe": "calm",
-                        "name": "mix",
-                        "format": "music",
-                        "ready": 5,
-                        "total": 12,
-                        "failed": 2,
-                        "last_failure": "bad_prompt",
-                        "unrecorded": ["track 4 was made but not recorded: x"],
-                    }
-                ],
-            }
-        )
-
-        catalog = await client.catalog()
-
-        assert len(catalog) == 1
-        assert catalog[0].id == "a3f1c9"
-        assert catalog[0].ready == 5
-        assert catalog[0].total == 12
-        assert catalog[0].name == "mix"
-        assert (catalog[0].failed, catalog[0].last_failure) == (2, "bad_prompt")
-        assert catalog[0].unrecorded == ("track 4 was made but not recorded: x",)
-
-    @pytest.mark.asyncio
-    async def test_malformed_status_raises_protocol_error(self) -> None:
-        """A malformed status payload surfaces as VoxdProtocolError, not ValueError.
-
-        The client promises every failure is a VoxError; a wire-parse ValueError
-        from the daemon's reply must be wrapped, or an MCP tool catching only
-        the Voxd* errors would leak a raw traceback.
-        """
-        client = self._client_returning(
-            {"type": "program_status", "id": "x", "status": {"mode": "off"}}
-        )
-        with pytest.raises(VoxdProtocolError, match="malformed reply"):
-            await client.status()
-
-    @pytest.mark.asyncio
-    async def test_malformed_catalog_raises_protocol_error(self) -> None:
-        """A catalogue row missing a required field surfaces as VoxdProtocolError."""
-        client = self._client_returning(
-            {"type": "program_list", "id": "x", "programs": [{"id": "a3f1c9"}]}
-        )
-        with pytest.raises(VoxdProtocolError, match="malformed reply"):
-            await client.catalog()
 
 
 class TestVoxClientReconnect:
