@@ -23,11 +23,12 @@ import dataclasses
 import json
 import logging
 import os
-import random
+import secrets
 import select
 import subprocess
 import sys
 from pathlib import Path
+from typing import cast
 
 import typer
 
@@ -97,7 +98,7 @@ def _decode_hook_payload(raw_bytes: bytes) -> dict[str, object]:
             type(data).__name__,
         )
         return {}
-    payload: dict[str, object] = dict(data)  # pyright: ignore[reportUnknownArgumentType]
+    payload = dict(cast("dict[str, object]", data))
     # The one place every hook payload passes through: from here on each log
     # record of this process names the repo and session.
     HookLogContext.bind(payload)
@@ -120,7 +121,7 @@ hook_app = HookCli.app(_read_hook_input)
 
 
 @hook_app.callback(invoke_without_command=True)
-def _hook_callback(ctx: typer.Context) -> None:  # pyright: ignore[reportUnusedFunction]
+def _hook_callback(ctx: typer.Context) -> None:
     """Initialize logging for hook events, not for path lookups."""
     if ctx.invoked_subcommand not in (None, LOG_DIR_COMMAND):
         from punt_vox.logging_config import configure_client_logging
@@ -245,7 +246,7 @@ def handle_stop(
 
     # Voice mode: block the stop, ask Claude to summarize and speak. The session
     # vibe tags are already in config; no data goes in the reason string.
-    phrase = random.choice(STOP_PHRASES)
+    phrase = secrets.choice(STOP_PHRASES)
     if config.repo_name:
         phrase = f"{config.repo_name}. {phrase}"
     logger.info("Stop hook: blocking for voice summary")
@@ -284,9 +285,9 @@ def _pick_notification_phrase(
     the TTS engine inserts a natural pause.
     """
     if notification_type == "permission_prompt":
-        text = random.choice(PERMISSION_PHRASES)
+        text = secrets.choice(PERMISSION_PHRASES)
     elif notification_type == "idle_prompt":
-        text = random.choice(IDLE_PHRASES)
+        text = secrets.choice(IDLE_PHRASES)
     else:
         text = f"Notification: {message[:80]}"
     if repo_name:
@@ -340,7 +341,7 @@ def _speak_phrase(
         _chime_via_voxd(chime_signal)
         return
 
-    text = random.choice(phrases)
+    text = secrets.choice(phrases)
     if config.repo_name:
         text = f"{config.repo_name}. {text}"
     _speak_via_voxd(text, config)
@@ -448,7 +449,7 @@ def _resolve_continuous_config() -> tuple[VoxConfig, Path, Path | None] | None:
 
 
 @hook_app.command("stop")
-def stop_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
+def stop_cmd() -> None:
     """Stop hook: task-completion notification."""
     payload = StopPayload.parse(_read_hook_input())
     cwd = _session_dir(payload.cwd)
@@ -465,7 +466,7 @@ def stop_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
 
 
 @hook_app.command("vibe-nudge")
-def vibe_nudge_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
+def vibe_nudge_cmd() -> None:
     """UserPromptSubmit hook: cadence-gated auto-vibe reminder."""
     resolved = _resolve_continuous_config()
     if resolved is None:
@@ -478,7 +479,7 @@ def vibe_nudge_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
 
 
 @hook_app.command("notification")
-def notification_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
+def notification_cmd() -> None:
     """Notification hook: permission/idle prompt audio alerts."""
     payload = NotificationPayload.parse(_read_hook_input())
     cwd = _session_dir(payload.cwd)
@@ -493,7 +494,7 @@ def notification_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
 
 
 @hook_app.command("pre-compact")
-def pre_compact_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
+def pre_compact_cmd() -> None:
     """PreCompact hook: playful 'be right back' message."""
     resolved = _resolve_continuous_config()
     if resolved is not None:
@@ -502,7 +503,7 @@ def pre_compact_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
 
 
 @hook_app.command("user-prompt-submit")
-def user_prompt_submit_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
+def user_prompt_submit_cmd() -> None:
     """UserPromptSubmit hook: acknowledgment in continuous mode."""
     resolved = _resolve_continuous_config()
     if resolved is not None:
@@ -511,7 +512,7 @@ def user_prompt_submit_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
 
 
 @hook_app.command("subagent-start")
-def subagent_start_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
+def subagent_start_cmd() -> None:
     """SubagentStart hook: announce subagent spawn."""
     resolved = _resolve_continuous_config()
     if resolved is not None:
@@ -520,7 +521,7 @@ def subagent_start_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
 
 
 @hook_app.command("subagent-stop")
-def subagent_stop_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
+def subagent_stop_cmd() -> None:
     """SubagentStop hook: announce subagent completion."""
     resolved = _resolve_continuous_config()
     if resolved is not None:
@@ -529,7 +530,7 @@ def subagent_stop_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
 
 
 @hook_app.command("session-end")
-def session_end_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
+def session_end_cmd() -> None:
     """SessionEnd hook: farewell speech."""
     resolved = _resolve_continuous_config()
     if resolved is None:
@@ -540,7 +541,7 @@ def session_end_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
 
 
 @hook_app.command("_chime", hidden=True)
-def chime_cmd(signal: str) -> None:  # pyright: ignore[reportUnusedFunction]
+def chime_cmd(signal: str) -> None:
     """Play a chime in a detached process."""
     with usage.span("hook", "_chime"):
         _chime_via_voxd(signal)
