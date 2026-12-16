@@ -5,13 +5,13 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.voxd.voice_call.agent_link import AgentLink
 from punt_vox.voxd.voice_call.boss_tools import BossTools
 from punt_vox.voxd.voice_call.call import VoiceAgentCall
 from punt_vox.voxd.voice_call.caller_tools import CallerTools
 from punt_vox.voxd.voice_call.cursor_commit import CursorCommit
 from punt_vox.voxd.voice_call.handoff import Handoff
 from punt_vox.voxd.voice_call.handoff_file import HandoffFile
-from punt_vox.voxd.voice_call.handoff_tool import HandoffTool
 from punt_vox.voxd.voice_call.lookup.tools import ResearchTools
 from punt_vox.voxd.voice_call.return_brief import ReturnBrief
 from punt_vox.voxd.voice_call.speaker import AgentSpeaker
@@ -21,8 +21,8 @@ if TYPE_CHECKING:
     from uuid import UUID
 
     from punt_vox.voxd.playback import PlaybackQueue
+    from punt_vox.voxd.voice_call.agent_link import Opener
     from punt_vox.voxd.voice_call.brief import CallBrief
-    from punt_vox.voxd.voice_call.call import Opener
     from punt_vox.voxd.voice_call.call_context import CallContext
     from punt_vox.voxd.voice_call.call_trace import CallTrace
     from punt_vox.voxd.voice_call.contracts import (
@@ -113,7 +113,7 @@ class CallAssembly:
             handoff = Handoff(
                 brief, call_id.hex, HandoffFile(self._trace_dir, call_id.hex)
             )
-        notes = HandoffTool(handoff)
+        link = AgentLink.for_handoff(self._opener, trace.events, handoff)
         return VoiceAgentCall(
             BossTools(
                 self._workers,
@@ -121,14 +121,12 @@ class CallAssembly:
                 spoken_labels=returning.labels,
                 caller=CallerTools(
                     research=ResearchTools.from_environment(),
-                    notes=notes,
+                    notes=link.notes,
                     history=history,
                 ),
             ),
             audio,
             AgentSpeaker(self._playback),
-            trace=trace.events,
-            opener=self._opener,
+            link=link,
             progress=self._progress,
-            notes=notes,
         )

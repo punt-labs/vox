@@ -23,8 +23,8 @@ if TYPE_CHECKING:
     from uuid import UUID
 
     from punt_vox.voxd.voice_agent.contracts import SessionOptions
+    from punt_vox.voxd.voice_call.agent_link import Opener
     from punt_vox.voxd.voice_call.agent_operations import AgentOperations
-    from punt_vox.voxd.voice_call.call import Opener
     from punt_vox.voxd.voice_call.call_services import CallServices
     from punt_vox.voxd.voice_call.progress import ProgressEvents
     from punt_vox.voxd.voice_call.return_brief import ReturnBrief

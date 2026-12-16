@@ -51,7 +51,7 @@ if TYPE_CHECKING:
     from punt_vox.voxd.playback import PlaybackQueue
     from punt_vox.voxd.voice_agent.contracts import SessionOptions
     from punt_vox.voxd.voice_agent.trace import EventTrace
-    from punt_vox.voxd.voice_call.call import Opener
+    from punt_vox.voxd.voice_call.agent_link import Opener
     from punt_vox.voxd.voice_call.call_outcome import CallOutcome
     from punt_vox.voxd.voice_call.contracts import ProjectAllowlist
 

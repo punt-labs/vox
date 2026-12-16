@@ -21,25 +21,22 @@ from punt_vox.voxd.voice_agent.fault import ConvAIError
 from punt_vox.voxd.voice_call.boss_tools import BossTools
 from punt_vox.voxd.voice_call.call_log import CallLog
 from punt_vox.voxd.voice_call.call_outcome import CallEnd, CallOutcome
-from punt_vox.voxd.voice_call.handoff_tool import HandoffTool
 from punt_vox.voxd.voice_call.heard_call import HeardCall
 from punt_vox.voxd.voice_call.progress import CallProgress
 from punt_vox.voxd.voice_call.tool_call_runner import ToolCallRunner
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable
-    from contextlib import AbstractAsyncContextManager
 
     from punt_vox.voxd.voice_agent.contracts import SessionOptions
     from punt_vox.voxd.voice_agent.session import Conversation
-    from punt_vox.voxd.voice_agent.trace import EventTrace
+    from punt_vox.voxd.voice_call.agent_link import AgentLink
     from punt_vox.voxd.voice_call.call_outcome import CallState
     from punt_vox.voxd.voice_call.contracts import CallInput
     from punt_vox.voxd.voice_call.progress import ProgressEvents
     from punt_vox.voxd.voice_call.progress_types import WorkerProgress
     from punt_vox.voxd.voice_call.speaker import AgentSpeaker
 
-    type Opener = Callable[..., AbstractAsyncContextManager[Conversation]]
     # Provision the agent and return its signed URL and the session options.
     type Dial = Callable[[], Awaitable[tuple[str, SessionOptions]]]
 
@@ -70,23 +67,19 @@ class VoiceAgentCall:
         "_error",
         "_heard",
         "_hung_up_by",
-        "_note_taker",
+        "_link",
         "_notes",
-        "_opener",
         "_progress",
         "_runner",
         "_speaker",
         "_state",
         "_tools",
-        "_trace",
     )
     _tools: BossTools
-    _note_taker: HandoffTool
     _progress: CallProgress
     _audio: CallInput
     _speaker: AgentSpeaker
-    _trace: EventTrace
-    _opener: Opener
+    _link: AgentLink
     _state: CallState
     _conversation_id: str | None  # None until ElevenLabs accepts the session.
     _error: str | None  # None unless the call failed.
@@ -103,23 +96,23 @@ class VoiceAgentCall:
         audio: CallInput,
         speaker: AgentSpeaker,
         *,
-        trace: EventTrace,
-        opener: Opener,
+        link: AgentLink,
         progress: ProgressEvents,
-        notes: HandoffTool | None = None,  # None: an unbriefed call takes no notes.
     ) -> Self:
-        """Bind the call's tools, caller audio, speaker, trace and peer opener."""
+        """Bind the call's tools, caller audio, speaker and link to its agent.
+
+        The link's notes are the same note tool the boss tools record into, so
+        what ``note_handoff`` collects is what the call seals.
+        """
         self = super().__new__(cls)
         self._tools, self._audio, self._speaker = tools, audio, speaker
-        self._note_taker = notes if notes is not None else HandoffTool(None)
         self._progress = CallProgress(progress)
-        self._trace = trace
-        self._opener = opener
+        self._link = link
         self._state, self._conversation_id, self._error = "connecting", None, None
         self._ended_by = None
         self._connected = asyncio.Event()
         self._heard = HeardCall.for_input(audio)
-        self._runner = ToolCallRunner(tools, trace)
+        self._runner = ToolCallRunner(tools, link.trace)
         self._notes = []
         self._hung_up_by = None
         return self
@@ -144,7 +137,7 @@ class VoiceAgentCall:
             # that close is the agent hanging up, whatever close code it uses.
             if self._ended_by is CallEnd.AGENT:
                 details = [str(fault) for fault in faults.exceptions]
-                self._trace.record("note", "agent_end_close", {"faults": details})
+                self._link.trace.record("note", "agent_end_close", {"faults": details})
                 self._note_hang_up(CallEnd.AGENT)
                 hung_up = True
             else:
@@ -223,11 +216,11 @@ class VoiceAgentCall:
         covered: dict[str, int] | None,
     ) -> None:
         signed_url, options = await dial()
-        async with self._opener(signed_url, options, trace=self._trace) as conv:
+        async with self._link.open(signed_url, options) as conv:
             self._conversation_id = conv.metadata.conversation_id
             CallLog.live(self._conversation_id)
             self._state = "live"
-            self._note_taker.go_live()
+            self._link.notes.go_live()
             self._connected.set()
             async with asyncio.TaskGroup() as group:
                 group.create_task(self._pump(conv))
@@ -269,11 +262,11 @@ class VoiceAgentCall:
         """
         if self._state in {"connecting", "live"}:
             raise ValueError("the call has not ended")
-        self._note_taker.seal(self.outcome())
+        self._link.notes.seal(self.outcome())
 
     def seal_handoff_failed(self) -> None:
         """Seal the handoff partial when sealing it normally failed."""
-        self._note_taker.seal(CallOutcome("failed", _UNSEALED, self._runner.answered))
+        self._link.notes.seal(CallOutcome("failed", _UNSEALED, self._runner.answered))
 
     def outcome(self) -> CallOutcome:
         """Return the call's state, failure reason, tool call count and who ended it."""
@@ -293,7 +286,7 @@ class VoiceAgentCall:
             "transcript": self._heard.turns(),
             "tool_calls": self._runner.history(),
         }
-        if (handoff := self._note_taker.wire()) is not None:
+        if (handoff := self._link.notes.wire()) is not None:
             status["handoff"] = handoff
         return status
 
@@ -317,7 +310,7 @@ class VoiceAgentCall:
 
     def _note_muted(self, chunks: int) -> None:
         """Trace how many caller chunks the loop mute held back."""
-        self._trace.record("note", "caller_audio_muted", {"chunks": chunks})
+        self._link.trace.record("note", "caller_audio_muted", {"chunks": chunks})
 
     async def _relay(
         self,
@@ -341,7 +334,7 @@ class VoiceAgentCall:
         try:
             yield
         except (EOFError, ConvAIError) as exc:
-            self._trace.record("note", f"{writer}_stopped", {"reason": str(exc)})
+            self._link.trace.record("note", f"{writer}_stopped", {"reason": str(exc)})
 
     async def _listen(self, conv: Conversation, group: asyncio.TaskGroup) -> None:
         # A close is noted here, where the listener finds it and before the task
@@ -382,7 +375,7 @@ class VoiceAgentCall:
     async def _interrupted(self, event_id: int) -> None:
         """Cut the agent's reply; trace an interruption that was its own echo."""
         if reason := await self._heard.interrupt(self._speaker, event_id):
-            self._trace.record("note", "interruption_absorbed", {"reason": reason})
+            self._link.trace.record("note", "interruption_absorbed", {"reason": reason})
 
     async def _hear(
         self,
@@ -399,11 +392,11 @@ class VoiceAgentCall:
                 self._progress.activity()
             case UserTranscript():
                 # An echo of the agent: how it matched, never what was said.
-                self._trace.record(
+                self._link.trace.record(
                     "note", "echo_transcript", self._heard.last_match.wire()
                 )
         if self._heard.take_notice():
-            self._trace.record(
+            self._link.trace.record(
                 "note", "echo_loop_found", {"echoes": self._heard.echoes}
             )
             # A closed peer is the listener's to find, like the other writers'.
@@ -414,6 +407,6 @@ class VoiceAgentCall:
         """Note end_call, the agent's hang-up."""
         if ack.ends_call:
             self._ended_by = CallEnd.AGENT
-            self._trace.record(
+            self._link.trace.record(
                 "note", "agent_end_call", {"tool_call_id": ack.tool_call_id}
             )
