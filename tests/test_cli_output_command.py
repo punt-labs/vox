@@ -71,4 +71,20 @@ def test_help_lists_the_output_flags_after_the_verb_options() -> None:
     for flag in ("--name", "--json", "--verbose", "--quiet"):
         assert flag in result.output
     assert result.output.index("--name") < result.output.index("--json")
+    assert result.output.index("--quiet") < result.output.index("--help")
     assert "completion" not in result.output
+
+
+def test_a_verb_registered_without_the_flags_names_the_mistake() -> None:
+    app = typer.Typer()
+    seen: list[str] = []
+    app.command("greet", cls=OutputCommand)(lambda: seen.append("ran"))
+
+    @app.callback()
+    def _root() -> None: ...
+
+    result = CliRunner().invoke(app, ["greet"])
+    assert isinstance(result.exception, TypeError)
+    assert "greet" in str(result.exception)
+    assert "OutputCommand.context" in str(result.exception)
+    assert seen == []

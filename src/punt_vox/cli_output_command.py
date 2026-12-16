@@ -12,7 +12,7 @@ verb's callback never sees them.
 from __future__ import annotations
 
 from functools import cache
-from typing import TYPE_CHECKING, Annotated, ClassVar, cast, final, override
+from typing import TYPE_CHECKING, Annotated, ClassVar, final, override
 
 import typer
 from typer.core import TyperCommand
@@ -46,7 +46,11 @@ class OutputCommand(TyperCommand):
     @override
     def get_params(self, ctx: Context) -> list[Parameter]:
         """Return the verb's own parameters followed by the output flags."""
-        return [*super().get_params(ctx), *self._flag_params()]
+        # Click returns the verb's parameters then, when enabled, the help
+        # option; the flags go between them so --help stays the last row.
+        own = len(self.params)
+        params = super().get_params(ctx)
+        return [*params[:own], *self._flag_params(), *params[own:]]
 
     @override
     def invoke(self, ctx: Context) -> object:
@@ -54,10 +58,27 @@ class OutputCommand(TyperCommand):
         json_output, verbose, quiet = (
             bool(ctx.params.pop(name)) for name in OutputCommand.FLAG_NAMES
         )
-        cast("OutputFlags", ctx.find_object(OutputFlags)).apply(
+        OutputCommand._shared_flags(ctx).apply(
             json_output=json_output, verbose=verbose, quiet=quiet
         )
         return super().invoke(ctx)
+
+    @staticmethod
+    def _shared_flags(ctx: Context) -> OutputFlags:
+        """Return the OutputFlags the verb was registered with, or name the mistake.
+
+        Raises:
+            TypeError: The verb was registered without
+                ``OutputCommand.context(flags)``, so no flags are in reach.
+        """
+        flags = ctx.find_object(OutputFlags)
+        if flags is None:
+            msg = (
+                f"verb {ctx.info_name!r} uses OutputCommand but was registered "
+                "without context_settings=OutputCommand.context(flags)"
+            )
+            raise TypeError(msg)
+        return flags
 
     @staticmethod
     @cache
