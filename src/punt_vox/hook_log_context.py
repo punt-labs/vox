@@ -6,6 +6,7 @@ import logging
 import os
 import re
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
 from punt_vox.dirs import find_repo_name
@@ -187,7 +188,7 @@ class HookLogContext:
         if cwd is None:
             return _UNKNOWN, ""
         try:
-            name = find_repo_name(cwd)
+            name = find_repo_name(Path(cwd))
         except GitLayoutError as exc:
             return _UNKNOWN, str(exc)  # a fixed cause, never file content
         except (OSError, ValueError) as exc:

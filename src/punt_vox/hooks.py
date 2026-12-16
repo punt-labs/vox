@@ -137,6 +137,11 @@ def _emit(output: dict[str, object]) -> None:
 # Repo name resolution from session cwd
 
 
+def _session_dir(cwd: str | None) -> Path | None:
+    """Return the hook payload's cwd text as a path; no cwd stays None."""
+    return None if cwd is None else Path(cwd)
+
+
 def _with_repo_name(config: VoxConfig, cwd: Path | None) -> VoxConfig:
     """Override config.repo_name from session cwd when config was inherited."""
     repo_name = ConfigStore.repo_name_at(cwd)
@@ -421,7 +426,7 @@ def _resolve_continuous_config() -> tuple[VoxConfig, Path, Path | None] | None:
     resolves to no ``.punt-labs/vox`` config — the hook stays silent.
     Shared by the continuous-mode commands that carry only a cwd.
     """
-    cwd = HookEnvelope.parse(_read_hook_input()).cwd
+    cwd = _session_dir(HookEnvelope.parse(_read_hook_input()).cwd)
     # An enabled repo with no settings files of its own still reads its config.
     config_dir = ConfigStore.hook_dir(cwd)
     if config_dir is None:
@@ -438,13 +443,14 @@ def _resolve_continuous_config() -> tuple[VoxConfig, Path, Path | None] | None:
 def stop_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
     """Stop hook: task-completion notification."""
     payload = StopPayload.parse(_read_hook_input())
-    config_dir = ConfigStore.hook_dir(payload.cwd)
+    cwd = _session_dir(payload.cwd)
+    config_dir = ConfigStore.hook_dir(cwd)
     if config_dir is None:
         logger.debug("hook stop: no vox config for cwd; staying silent")
         return
     with usage.span("hook", "stop"):
-        stored = ConfigStore(config_dir, start=payload.cwd).read()
-        config = _with_repo_name(stored, payload.cwd)
+        stored = ConfigStore(config_dir, start=cwd).read()
+        config = _with_repo_name(stored, cwd)
         result = handle_stop(payload, config, config_dir)
         if result is not None:
             _emit(result)
@@ -467,13 +473,14 @@ def vibe_nudge_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
 def notification_cmd() -> None:  # pyright: ignore[reportUnusedFunction]
     """Notification hook: permission/idle prompt audio alerts."""
     payload = NotificationPayload.parse(_read_hook_input())
-    config_dir = ConfigStore.hook_dir(payload.cwd)
+    cwd = _session_dir(payload.cwd)
+    config_dir = ConfigStore.hook_dir(cwd)
     if config_dir is None:
         logger.debug("hook notification: no vox config for cwd; staying silent")
         return
     with usage.span("hook", "notification"):
-        stored = ConfigStore(config_dir, start=payload.cwd).read()
-        config = _with_repo_name(stored, payload.cwd)
+        stored = ConfigStore(config_dir, start=cwd).read()
+        config = _with_repo_name(stored, cwd)
         handle_notification(payload, config)
 
 

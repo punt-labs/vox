@@ -8,9 +8,6 @@
     "punt_vox.personal_target_guard",
     "punt_vox.settings_registration"
   ],
-  "punt_vox.hook_envelope": [
-    "pathlib"
-  ],
   "punt_vox.types_programs.wire": [
     "json"
   ],

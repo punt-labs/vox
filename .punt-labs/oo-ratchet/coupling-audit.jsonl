@@ -1513,3 +1513,4 @@
 {"ts":"2026-12-15T23:51:06Z","commit":"e6253579","source":null,"files_scored":811,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{},"removed":["src/punt_vox/types_cli_options.py"]}
 {"ts":"2026-12-15T23:55:40Z","commit":"b26155dc","source":null,"files_scored":811,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/settings_json.py":{"max_lcom":[0.5,0.0],"avg_lcom":[0.5,0.0]}}}
 {"ts":"2026-12-16T00:02:55Z","commit":"2a78cfa7","source":null,"files_scored":811,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/providers/convert.py":{"public_names":[3.0,2.0]}}}
+{"ts":"2026-12-16T00:11:17Z","commit":"20cbe26e","source":null,"files_scored":811,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/hook_log_context.py":{"max_lcom":[1.0,0.0],"avg_lcom":[0.5,0.0]}}}

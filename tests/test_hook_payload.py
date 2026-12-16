@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 
 import pytest
 
@@ -173,11 +172,11 @@ class TestPayloadCwd:
 
     def test_stop_cwd_present(self) -> None:
         result = StopPayload.parse({"cwd": "/Users/me/Coding/punt-labs/vox"})
-        assert result.cwd == Path("/Users/me/Coding/punt-labs/vox")
+        assert result.cwd == "/Users/me/Coding/punt-labs/vox"
 
     def test_notification_cwd_present(self) -> None:
         result = NotificationPayload.parse({"cwd": "/Users/me/Coding/punt-labs/vox"})
-        assert result.cwd == Path("/Users/me/Coding/punt-labs/vox")
+        assert result.cwd == "/Users/me/Coding/punt-labs/vox"
 
     def test_stop_cwd_absent_is_none(self) -> None:
         assert StopPayload.parse({}).cwd is None

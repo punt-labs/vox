@@ -1,11 +1,13 @@
-"""The common hook-stdin envelope: the session ``cwd`` shared by every event."""
+"""The common hook-stdin envelope: the session ``cwd`` shared by every event.
+
+The cwd stays text here; the code that touches the file system makes it a path.
+"""
 
 from __future__ import annotations
 
 import logging
 import re
 from dataclasses import dataclass
-from pathlib import Path
 from typing import ClassVar
 
 logger = logging.getLogger(__name__)
@@ -32,7 +34,7 @@ class HookEnvelope:
 
     LOGGABLE_MAX_LENGTH: ClassVar[int] = _LOGGABLE_MAX_LENGTH
 
-    cwd: Path | None  # PY-TS-14: absent for pre-field / malformed payloads
+    cwd: str | None  # PY-TS-14: absent for pre-field / malformed payloads
 
     @classmethod
     def parse(cls, data: dict[str, object]) -> HookEnvelope:
@@ -40,8 +42,8 @@ class HookEnvelope:
         return cls(cwd=cls.cwd_of(data))
 
     @staticmethod
-    def cwd_of(data: dict[str, object]) -> Path | None:
-        """Return the session cwd from raw hook data, or None when absent.
+    def cwd_of(data: dict[str, object]) -> str | None:
+        """Return the session cwd text from raw hook data, or None when absent.
 
         Claude Code puts the session's working directory on every hook
         stdin payload as a top-level ``cwd`` string.  ``None`` is the
@@ -52,7 +54,7 @@ class HookEnvelope:
         raw = data.get("cwd")
         # A NUL byte cannot be a path: treat it as no cwd rather than crash.
         if isinstance(raw, str) and _PATH_TEXT.fullmatch(raw):
-            return Path(raw)
+            return raw
         return None
 
     @staticmethod
