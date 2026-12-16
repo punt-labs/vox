@@ -328,13 +328,6 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
-  "src/punt_vox/cli_json_request.py": {
-    "efferent_coupling": 1.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
   "src/punt_vox/cli_music.py": {
     "efferent_coupling": 13.0,
     "public_names": 1.0,
@@ -1258,6 +1251,13 @@
     "circular_imports": 0.0,
     "max_lcom": 0.762,
     "avg_lcom": 0.762
+  },
+  "src/punt_vox/json_request.py": {
+    "efferent_coupling": 1.0,
+    "public_names": 1.0,
+    "circular_imports": 0.0,
+    "max_lcom": 0.0,
+    "avg_lcom": 0.0
   },
   "src/punt_vox/keys.py": {
     "efferent_coupling": 1.0,
