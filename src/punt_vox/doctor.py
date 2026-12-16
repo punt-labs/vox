@@ -25,7 +25,7 @@ from punt_vox.client_errors import (
 from punt_vox.client_sync import VoxClientSync
 from punt_vox.desktop_install import DesktopInstaller
 from punt_vox.doctor_call import CallChecks
-from punt_vox.doctor_guide import GuideCheck
+from punt_vox.doctor_guide_files import GuideFiles
 from punt_vox.doctor_mpv import MpvCheck
 from punt_vox.doctor_output import OutputDirCheck
 from punt_vox.doctor_result import OK, OPTIONAL, CheckResult
@@ -309,7 +309,8 @@ class DoctorCheck:
     def check_deposited_guide(self) -> list[CheckResult]:
         """Check the per-repo deposited guide against the packaged asset.
 
-        The check lives in :class:`~punt_vox.doctor_guide.GuideCheck`;
+        The check lives in :class:`~punt_vox.doctor_guide.GuideCheck`, run by
+        :class:`~punt_vox.doctor_guide_files.GuideFiles`;
         ``doctor`` holds the run_all schedule and delegates the verdict there.
         """
-        return GuideCheck().run()
+        return GuideFiles.check()

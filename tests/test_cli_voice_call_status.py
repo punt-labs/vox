@@ -9,9 +9,9 @@ import pytest
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
+from punt_vox.cli_call import CallCli
 from punt_vox.cli_io import OutputFlags
 from punt_vox.client_errors import VoxdConnectionError
-from punt_vox.commands.call import CallCli
 from punt_vox.daemon_control import DaemonControl
 from punt_vox.output_formatter import OutputFormatter
 

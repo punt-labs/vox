@@ -643,7 +643,8 @@ Derived by following the callers of the code that changes (`grep` over
 
 - `voice_call_brief.py`: read `--brief FILE|-` into the wire object (pattern:
   `voice_call_script.py`).
-- `voice_call_handoff_cli.py`: the `vox call handoff` verb.
+- `src/punt_vox/cli_voice_call_handoff.py` (the CLI layer, outside
+  `commands/`): the `vox call handoff` verb.
 
 **Changed, with the callers that force each change:**
 
@@ -674,7 +675,7 @@ Derived by following the callers of the code that changes (`grep` over
 - `commands/voice_call_startup.py`: print `call: <id>` first (the id it already
   generates). Callers: `tests/commands/test_voice_call_startup.py`.
 - `commands/voice_call_status.py`: the `handoff` field and its report lines
-  (callers of `CallStatusView(`: `voice_call_status_cli.py`,
+  (callers of `CallStatusView(`: `src/punt_vox/cli_voice_call_status.py`,
   `voice_call_control.py`, `tests/test_cli_voice_call.py`,
   `tests/commands/test_voice_call_startup.py`).
 - `commands/voice_call_control.py`: the `handoff` operation, and

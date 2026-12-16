@@ -16,6 +16,7 @@ from punt_vox.client_sync import VoxClientSync
 from punt_vox.server import SessionConfig
 from punt_vox.server_status import StatusTool
 from punt_vox.vibe_command import MusicPreference
+from punt_vox.vibe_trace import VibeTraceLog
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -39,7 +40,7 @@ def _unreachable_client() -> VoxClientSync:
 
 def _tool(session: SessionConfig, program: ProgramGateway) -> StatusTool:
     """Return a status tool over *session* and *program* with an absent daemon."""
-    pref = MusicPreference()
+    pref = MusicPreference(VibeTraceLog.default())
     return StatusTool(
         lambda: session, lambda: program, _unreachable_client, lambda: pref
     )
@@ -71,7 +72,7 @@ def test_unreachable_daemon_detail_carries_the_fault() -> None:
 
 def test_reply_reads_the_session_at_call_time() -> None:
     sessions = [SessionConfig()]
-    pref = MusicPreference()
+    pref = MusicPreference(VibeTraceLog.default())
     tool = StatusTool(
         lambda: sessions[-1],
         FakeProgramGateway,

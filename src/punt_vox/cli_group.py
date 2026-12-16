@@ -12,6 +12,8 @@ from punt_vox import usage
 from punt_vox.cli_failures import CliFailures
 from punt_vox.cli_json_request import JsonRequest
 from punt_vox.commands.worker import WorkerCli
+from punt_vox.commands.worker_requests import WorkerRequests
+from punt_vox.daemon_control import DaemonControl
 
 if TYPE_CHECKING:
     from contextlib import AbstractContextManager
@@ -27,8 +29,9 @@ class VoxGroup(TyperGroup):
 
     @staticmethod
     def register_workers(app: typer.Typer) -> None:
-        """Attach the hidden daemon worker control group."""
-        app.add_typer(WorkerCli.build_app(), name="worker", hidden=True)
+        """Attach the hidden daemon worker control group, sent over voxd."""
+        workers = WorkerCli(WorkerRequests(DaemonControl("worker")))
+        app.add_typer(workers.build_app(), name="worker", hidden=True)
 
     @classmethod
     def app(cls) -> typer.Typer:

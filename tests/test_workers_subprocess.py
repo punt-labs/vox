@@ -15,6 +15,7 @@ from test_workers import TrivialProfile
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
+from punt_vox.commands.worker_requests import WorkerRequests
 from punt_vox.config import ConfigStore
 from punt_vox.repo_spellings import RepoSpellings
 from punt_vox.voxd.workers.contracts import WorkerLaunch
@@ -206,13 +207,13 @@ def test_allow_then_disallow_a_relative_spelling_of_a_real_top_level(
     sent: list[tuple[str, dict[str, str]]] = []
     policy = WorkerRepoPolicy(ConfigStore(tmp_path / "config"))
 
-    async def request(operation: str, **fields: str) -> object:
+    async def request(_self: object, operation: str, **fields: str) -> object:
         sent.append((operation, fields))
         if operation == "allow":
             return list(policy.allow(fields["project"]))
         return list(policy.disallow(RepoSpellings(fields["project"])))
 
-    monkeypatch.setattr("punt_vox.worker_client.WorkerClient.request", request)
+    monkeypatch.setattr(WorkerRequests, "request", request)
     allowed = CliRunner().invoke(app, ["worker", "allow", "."])
     assert allowed.exit_code == 0, allowed.output
     assert allowed.output == f"{repo.resolve()}\n"

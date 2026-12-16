@@ -49,13 +49,6 @@ class RepoSpellings:
         """Return the resolved path, the spelling a refusal names."""
         return self._spellings[0]
 
-    def fields(self) -> dict[str, str]:
-        """Return the wire fields: ``project``, plus ``spelling`` when it differs."""
-        fields = {"project": self.resolved}
-        if len(self._spellings) == 2:
-            fields["spelling"] = self._spellings[1]
-        return fields
-
     def names(self, stored: str) -> bool:
         """Return whether *stored* is one of the spellings, by text or resolved path."""
         return any(self._same(stored, raw) for raw in self._spellings)

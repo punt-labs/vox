@@ -16,6 +16,7 @@ from uuid import uuid4
 import pytest
 from test_workers import FakeWorkerProvider, _registry
 
+from punt_vox.commands.worker_requests import WorkerRequests
 from punt_vox.config import ConfigStore
 from punt_vox.daemon_control import DaemonControl
 from punt_vox.types_worker_deadlines import WorkerDeadlines
@@ -26,7 +27,6 @@ from punt_vox.voxd.workers.model import WorkerRecord
 from punt_vox.voxd.workers.policy import WorkerRepoPolicy
 from punt_vox.voxd.workers.registry import WorkerRegistry
 from punt_vox.voxd.workers.worktrees import WorkerWorktrees
-from punt_vox.worker_client import WorkerClient
 
 POPEN = "punt_vox.voxd.workers.worktrees.subprocess.Popen"
 
@@ -475,8 +475,10 @@ def test_start_budget_covers_every_bounded_phase_of_a_start() -> None:
 async def test_client_budgets_derive_from_the_shared_deadlines() -> None:
     """The client asks WorkerDeadlines for each operation's budget, nothing else."""
     with patch.object(DaemonControl, "request", new=AsyncMock(return_value={})) as rpc:
-        await WorkerClient.request("start", project="/repo", task="edit")
-        await WorkerClient.request("stop", worker_id="w")
+        await WorkerRequests(DaemonControl("worker")).request(
+            "start", project="/repo", task="edit"
+        )
+        await WorkerRequests(DaemonControl("worker")).request("stop", worker_id="w")
     start, stop = (c.kwargs["timeout"] for c in rpc.call_args_list)
     assert start == WorkerDeadlines.START
     assert stop == WorkerDeadlines.CONTROL

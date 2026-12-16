@@ -2,42 +2,40 @@
 
 from __future__ import annotations
 
-import asyncio
-import json
 from pathlib import Path
-from typing import Annotated, final
+from typing import TYPE_CHECKING, Annotated, Self, final
 
 import typer
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.commands.worker_reply import WorkerReply
 from punt_vox.commands.worker_repos import WorkerReposCli
-from punt_vox.worker_client import WorkerClient
+
+if TYPE_CHECKING:
+    from punt_vox.commands.worker_requests import WorkerRequests
 
 
 @final
 class WorkerCli:
     """Format daemon replies, without launching local workers."""
 
-    __slots__ = ()
+    __slots__ = ("_reply",)
+    _reply: WorkerReply
 
-    @staticmethod
-    def _run(operation: str, **fields: str | bool | int) -> None:
-        try:
-            result = asyncio.run(WorkerClient.request(operation, **fields))
-        except (VoxdConnectionError, VoxdProtocolError) as exc:
-            typer.echo(f"Worker unavailable: {exc}", err=True)
-            raise typer.Exit(1) from None
-        typer.echo(json.dumps(result, indent=2))
+    def __new__(cls, requests: WorkerRequests) -> Self:
+        """Send every worker verb through *requests* and print its reply."""
+        self = super().__new__(cls)
+        self._reply = WorkerReply(requests)
+        return self
 
-    @staticmethod
     def start(
+        self,
         task: Annotated[str, typer.Option()],
         project: Annotated[Path, typer.Option()],
         provider: str = "tmux",
         harness: str = "claude",
     ) -> None:
         """Start a worker in an allowlisted repository's new worktree."""
-        WorkerCli._run(
+        self._reply.show(
             "start",
             task=task,
             project=str(project.expanduser().resolve()),
@@ -45,18 +43,16 @@ class WorkerCli:
             harness=harness,
         )
 
-    @staticmethod
-    def list_workers() -> None:
+    def list_workers(self) -> None:
         """List workers and their retained work product paths."""
-        WorkerCli._run("list")
+        self._reply.show("list")
 
-    @staticmethod
-    def stop(worker_id: str) -> None:
+    def stop(self, worker_id: str) -> None:
         """Stop a worker without deleting its worktree or branch."""
-        WorkerCli._run("stop", worker_id=worker_id)
+        self._reply.show("stop", worker_id=worker_id)
 
-    @staticmethod
     def retire(
+        self,
         worker_id: str,
         *,
         force: Annotated[
@@ -75,10 +71,10 @@ class WorkerCli:
         commits the default branch lacks, whose worktree has uncommitted
         changes, or which holds git-ignored files, unless forced.
         """
-        WorkerCli._run("retire", worker_id=worker_id, force=force)
+        self._reply.show("retire", worker_id=worker_id, force=force)
 
-    @staticmethod
     def steer(
+        self,
         worker_id: str,
         words: str,
         *,
@@ -94,16 +90,18 @@ class WorkerCli:
             fields["choice"] = choice
         if prompt_seq is not None:
             fields["prompt_seq"] = prompt_seq
-        WorkerCli._run("steer", **fields)
+        self._reply.show("steer", **fields)
 
-    @staticmethod
-    def build_app() -> typer.Typer:
+    def build_app(self) -> typer.Typer:
         """Register the hidden control group."""
         app = typer.Typer(help="Control background coding workers.")
-        app.command("start")(WorkerCli.start)
-        app.command("list")(WorkerCli.list_workers)
-        app.command("stop")(WorkerCli.stop)
-        app.command("retire")(WorkerCli.retire)
-        app.command("steer")(WorkerCli.steer)
-        WorkerReposCli.register(app)
+        app.command("start")(self.start)
+        app.command("list")(self.list_workers)
+        app.command("stop")(self.stop)
+        app.command("retire")(self.retire)
+        app.command("steer")(self.steer)
+        repos = WorkerReposCli(self._reply)
+        app.command("allow")(repos.allow)
+        app.command("disallow")(repos.disallow)
+        app.command("repos")(repos.repos)
         return app

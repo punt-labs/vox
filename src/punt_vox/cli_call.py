@@ -4,10 +4,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
-from punt_vox.commands.call_context import CallContextCommand
+from punt_vox.cli_call_context import CallContextCommand
+from punt_vox.cli_voice_call_handoff import HandoffCli
+from punt_vox.cli_voice_call_status import CallStatusCli
+from punt_vox.commands.voice_call import VoiceCall
 from punt_vox.commands.voice_call_cli import VoiceCallCli
-from punt_vox.commands.voice_call_handoff_cli import HandoffCli
-from punt_vox.commands.voice_call_status_cli import CallStatusCli
+from punt_vox.commands.voice_call_control import CallControl
+from punt_vox.daemon_control import DaemonControl
+from punt_vox.option_file import OptionFile
 
 if TYPE_CHECKING:
     import typer
@@ -34,9 +38,15 @@ class CallCli:
     def build_app(
         output: tuple[OutputFormatter, OutputFlags] | None = None,
     ) -> typer.Typer:
-        """Return the ``vox call`` Typer group with bound methods (no wrappers)."""
-        app = VoiceCallCli.build_app()
-        app.command("status")(CallStatusCli(output).status)
-        app.command("handoff")(HandoffCli(output).handoff)
+        """Return the ``vox call`` Typer group with bound methods (no wrappers).
+
+        The composition root: the commands get the real file opener and one
+        ``call``-family connection to voxd from here, never by importing them.
+        """
+        control = CallControl(DaemonControl("call"))
+        call = VoiceCall(control)
+        app = VoiceCallCli.build_app(OptionFile, call)
+        app.command("status")(CallStatusCli(output, call).status)
+        app.command("handoff")(HandoffCli(output, control).handoff)
         app.command("context")(CallContextCommand.show)
         return app

@@ -438,7 +438,7 @@ def test_dir_checks_delegate_to_output_dir_check() -> None:
 def test_check_deposited_guide_delegates_to_guide_check() -> None:
     """The verdicts are tested in test_doctor_guide; doctor only schedules."""
     row = CheckResult.ok("deposited guide: up to date")
-    with patch("punt_vox.doctor.GuideCheck.run", return_value=[row]):
+    with patch("punt_vox.doctor.GuideFiles.check", return_value=[row]):
         assert DoctorCheck().check_deposited_guide() == [row]
 
 
@@ -699,7 +699,7 @@ class TestRunAll:
         mock_client.health.side_effect = VoxdConnectionError("nope")
         mock_client.provider_status.side_effect = VoxdConnectionError("nope")
         with (
-            patch("punt_vox.doctor_guide.find_repo_root", return_value=tmp_path),
+            patch("punt_vox.doctor_guide_files.find_repo_root", return_value=tmp_path),
             patch.object(GuideStamp, "for_packaged_asset", return_value=missing),
         ):
             results = DoctorCheck(client=mock_client).run_all()

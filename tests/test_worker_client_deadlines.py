@@ -8,7 +8,8 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from punt_vox.client_transport import VoxdTransport
-from punt_vox.worker_client import WorkerClient
+from punt_vox.commands.worker_requests import WorkerRequests
+from punt_vox.daemon_control import DaemonControl
 
 
 @pytest.mark.asyncio
@@ -25,4 +26,7 @@ async def test_composed_start_has_a_longer_reply_budget(
         patch.object(VoxdTransport, "close", new_callable=AsyncMock),
         patch.object(VoxdTransport, "send_and_recv", side_effect=reply),
     ):
-        assert await WorkerClient.request(operation) == "accepted"
+        assert (
+            await WorkerRequests(DaemonControl("worker")).request(operation)
+            == "accepted"
+        )

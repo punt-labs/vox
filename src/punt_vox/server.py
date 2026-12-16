@@ -30,6 +30,7 @@ from punt_vox.server_modes import ModeTools
 from punt_vox.server_music_tool import MusicTool
 from punt_vox.server_status import StatusTool
 from punt_vox.server_switches import ModelTool, ProviderTool, VoiceTool
+from punt_vox.server_vibe import VibeTool
 from punt_vox.session_spec import SessionSpec
 from punt_vox.synthesis_batch import SegmentBatch
 from punt_vox.types_synthesis import SynthesisSpec
@@ -37,7 +38,6 @@ from punt_vox.types_synthesis_errors import (
     ModelNotAvailableError,
     ProviderNotConfiguredError,
 )
-from punt_vox.vibe_command import MusicPreference, VibeCommand
 
 if TYPE_CHECKING:  # annotation-only -- kept off the runtime import graph (PY-TS-7)
     from collections.abc import Callable
@@ -318,7 +318,7 @@ _session: SessionConfig = SessionConfig()
 # change (play, stop) so the vibe hint never names a stale style (the daemon
 # status deliberately omits subject data). Session-scoped, held apart from the
 # vibe cluster so SessionConfig stays cohesive.
-_music_pref: MusicPreference = MusicPreference()
+_music_pref = VibeTool.preference()
 
 
 # ---------------------------------------------------------------------------
@@ -518,9 +518,8 @@ def vibe(
         you to make an album in the new mood and play it once a track is
         finished (see the ``/vibe`` skill).
     """
-    return VibeCommand(
-        _session, _program_tools, _writable_config_dir, _music_pref
-    ).apply(mood, tags, mode)
+    tool = VibeTool(_session, _program_tools, _writable_config_dir, _music_pref)
+    return tool.apply(mood, tags, mode)
 
 
 # The single `music` tool: one subcommand-dispatched verb (on/off/play/next/

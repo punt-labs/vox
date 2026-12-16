@@ -6,8 +6,9 @@ import asyncio
 from typing import Self, final
 
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.commands.worker_requests import WorkerRequests
+from punt_vox.daemon_control import DaemonControl
 from punt_vox.service.daemon_status import DaemonState
-from punt_vox.worker_client import WorkerClient
 
 _UNREACHABLE = "daemon not reachable"
 
@@ -31,7 +32,8 @@ class WorkerReposStatus:
     @staticmethod
     def _ask() -> tuple[list[str] | None, str | None]:
         try:
-            repos = WorkerClient.paths(asyncio.run(WorkerClient.request("repos")))
+            requests = WorkerRequests(DaemonControl("worker"))
+            repos = requests.paths(asyncio.run(requests.request("repos")))
         except VoxdConnectionError:
             return None, _UNREACHABLE
         except VoxdProtocolError as exc:

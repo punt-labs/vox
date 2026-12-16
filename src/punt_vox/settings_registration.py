@@ -28,11 +28,13 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.new_file_mode import NewFileMode
 from punt_vox.permission_rules import VOX_RULES
 from punt_vox.pinned_directory import PinnedDirectory
-from punt_vox.settings_document import SettingsDocument
+from punt_vox.settings_json import SettingsJson
 from punt_vox.sibling_lock import SiblingLock
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
+
+    from punt_vox.settings_document import SettingsDocument
 
 __all__ = ["SettingsRegistration"]
 
@@ -157,7 +159,7 @@ class SettingsRegistration:
             if changed:
                 directory.replace_text(
                     self._path.name,
-                    document.dumps(),
+                    SettingsJson.encode(document),
                     new_file_mode=NewFileMode.for_path(self._path),
                 )
             return changed
@@ -190,4 +192,4 @@ class SettingsRegistration:
         except UnicodeDecodeError as exc:
             msg = f"{self._path}: settings file is not valid UTF-8"
             raise ValueError(msg) from exc
-        return SettingsDocument.parse(text, self._path)
+        return SettingsJson(self._path).decode(text)

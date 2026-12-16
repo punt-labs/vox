@@ -17,6 +17,7 @@ from punt_vox.music_phrases import MusicMarquee
 from punt_vox.server_music_replay import ReplayVerbs
 from punt_vox.types_programs.control import ProgramSummary
 from punt_vox.vibe_command import MusicPreference
+from punt_vox.vibe_trace import VibeTraceLog
 
 if TYPE_CHECKING:
     import pytest
@@ -34,7 +35,7 @@ def test_id_replay_names_the_albums_genre() -> None:
     album = ProgramSummary(
         id="a1", style="trance", vibe="calm", format="music", ready=3
     )
-    pref = MusicPreference("techno")
+    pref = MusicPreference(VibeTraceLog.default(), "techno")
 
     reply = json.loads(
         _verb(FakeProgramGateway(catalog=(album,)), pref).play(_play(album_id="a1"))
@@ -48,7 +49,7 @@ def test_failed_lookup_clears_the_style_warns_and_logs(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     program = FakeProgramGateway(catalog_error="catalog down")
-    pref = MusicPreference("techno")
+    pref = MusicPreference(VibeTraceLog.default(), "techno")
 
     reply = json.loads(_verb(program, pref).play(_play(album_id="a1")))
 
@@ -60,7 +61,7 @@ def test_failed_lookup_clears_the_style_warns_and_logs(
 
 def test_named_style_reads_no_catalog() -> None:
     program = FakeProgramGateway(catalog_error="catalog down")
-    pref = MusicPreference()
+    pref = MusicPreference(VibeTraceLog.default())
 
     reply = json.loads(_verb(program, pref).play(_play(style="klezmer")))
 
@@ -71,7 +72,7 @@ def test_named_style_reads_no_catalog() -> None:
 
 def test_rejected_replay_leaves_the_style_and_reads_no_catalog() -> None:
     program = FakeProgramGateway(applied=False, reason="no such album")
-    pref = MusicPreference("techno")
+    pref = MusicPreference(VibeTraceLog.default(), "techno")
 
     reply = json.loads(_verb(program, pref).play(_play(album_id="zz")))
 
@@ -86,7 +87,7 @@ def test_saved_lists_the_catalog() -> None:
     )
     program = FakeProgramGateway(catalog=(album,))
 
-    reply = json.loads(_verb(program, MusicPreference()).saved())
+    reply = json.loads(_verb(program, MusicPreference(VibeTraceLog.default())).saved())
 
     assert [entry["id"] for entry in reply["programs"]] == ["a1"]
     assert program.verbs() == ["catalog"]
