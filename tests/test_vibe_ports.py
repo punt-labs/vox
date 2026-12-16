@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+from punt_vox.config import ConfigStore
 from punt_vox.config_writer import ConfigWriter
 from punt_vox.vibe_trace import VibeTraceLog
 
@@ -30,3 +31,4 @@ def test_a_landed_config_write_replies_with_the_payload(tmp_path: Path) -> None:
     written: VibeWrite = config.write_fields({"vibe": "calm"})
     assert written.error is None
     assert json.loads(written.reply({"vibe": "calm"})) == {"vibe": "calm"}
+    assert ConfigStore(tmp_path).read_field("vibe") == "calm"
