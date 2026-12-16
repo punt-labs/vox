@@ -12,9 +12,10 @@ import os
 import tempfile
 import threading
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import replace
 from pathlib import Path
-from typing import cast
+from typing import Self, cast, final
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -33,6 +34,7 @@ from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.speech_preparation import SpeechPreparation
 from punt_vox.voxd.synthesis import SynthesisPipeline
 from punt_vox.voxd.synthesis_backend import SynthesisBackend
+from punt_vox.voxd.synthesis_cache import SynthesisCache
 from punt_vox.voxd.synthesis_result import SynthesisOutcome
 
 
@@ -1489,3 +1491,80 @@ class TestOpenAIProviderKeyCapture:
         key, _ = provider.check_health()
 
         assert key.passed
+
+
+@final
+class _RecordingBackend:
+    """A backend that serves one stand-in provider and records each request."""
+
+    __slots__ = ("_calls", "_provider", "_real")
+
+    _provider: TTSProvider
+    _real: SynthesisBackend
+    _calls: list[str]
+
+    def __new__(cls, provider: TTSProvider) -> Self:
+        self = super().__new__(cls)
+        self._provider = provider
+        self._real = SynthesisBackend()
+        self._calls = []
+        return self
+
+    @property
+    def calls(self) -> list[str]:
+        return self._calls
+
+    def provider(self, name: str, model: str | None) -> TTSProvider:
+        self._calls.append(f"provider:{name}")
+        return self._provider
+
+    def key_scope(self, name: str, api_key: str | None) -> ApiKeyEnv:
+        self._calls.append(f"key_scope:{name}")
+        return self._real.key_scope(name, api_key)
+
+    def cache(
+        self,
+        normalized: str,
+        spec: SynthesisSpec,
+        chars_in: int,
+        vibe_tags: str | None,
+    ) -> SynthesisCache:
+        self._calls.append("cache")
+        return self._real.cache(normalized, spec, chars_in, vibe_tags)
+
+    def span(
+        self, provider: str, text: str, *, cached: bool
+    ) -> AbstractContextManager[None]:
+        self._calls.append(f"span:{provider}")
+        return self._real.span(provider, text, cached=cached)
+
+    def direct_result(self, rc: int | None) -> int | None:
+        self._calls.append(f"direct_result:{rc}")
+        return self._real.direct_result(rc)
+
+
+def test_direct_play_runs_through_the_injected_backend() -> None:
+    """The pipeline asks the backend it was handed, not the provider registry."""
+    provider = MagicMock()
+    provider.play_directly = MagicMock(return_value=0)
+    backend = _RecordingBackend(cast("TTSProvider", provider))
+    pipeline = SynthesisPipeline(
+        backend=backend,
+        discards=OutputDiscard,
+        playback_mutex=PlaybackQueue().mutex,
+    )
+    results: list[dict[str, object]] = []
+
+    rc = asyncio.run(
+        pipeline.try_direct_play(
+            "hello",
+            _default_spec(),
+            admission=CallLine().admit(),
+            record_result=_record_result(results),
+        )
+    )
+
+    assert rc == 0
+    provider.play_directly.assert_called_once()
+    assert "provider:espeak" in backend.calls
+    assert "direct_result:0" in backend.calls
