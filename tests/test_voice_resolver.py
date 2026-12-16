@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from typing import cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -141,3 +142,29 @@ class TestVoiceResolverListAll:
         loader = _make_loader({"charlie": "c", "alice": "a", "bob": "b"})
         resolver: VoiceResolver[str] = VoiceResolver(loader, default_key="alice")
         assert resolver.list_all() == ["alice", "bob", "charlie"]
+
+
+class TestVoiceResolverEntries:
+    def test_entries_loads_and_keeps_loader_order(self) -> None:
+        """entries loads on first call and keeps the loader's order."""
+        loader = _make_loader({"charlie": "c", "alice": "a"})
+        resolver: VoiceResolver[str] = VoiceResolver(loader, default_key="alice")
+        assert list(resolver.entries().items()) == [("charlie", "c"), ("alice", "a")]
+        loader.assert_called_once()
+
+    def test_entries_is_read_only(self) -> None:
+        """A caller cannot write through the returned mapping."""
+        resolver: VoiceResolver[str] = VoiceResolver(
+            _make_loader({"alice": "a"}), default_key="alice"
+        )
+        # The cast lies on purpose: it attempts the write the type forbids.
+        view = cast("dict[str, str]", resolver.entries())
+        with pytest.raises(TypeError):
+            view["bob"] = "b"
+
+    def test_entries_empty_when_nothing_installed(self) -> None:
+        """An empty loader yields an empty mapping, not an error."""
+        resolver: VoiceResolver[str] = VoiceResolver(
+            _make_loader({}), default_key="alice"
+        )
+        assert dict(resolver.entries()) == {}
