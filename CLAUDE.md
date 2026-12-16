@@ -174,7 +174,7 @@ Split by **rollback granularity**, not size. Ask: if this broke production, what
 
 **Known type checker workarounds:**
 
-- **mypy vs pyright on boto3** (`providers/polly.py`): boto3-stubs types `boto3.client("polly")` correctly for mypy but pyright sees partially unknown overloads. Solution: `cast("PollyClientType", boto3.client("polly"))` with `# type: ignore[redundant-cast]` + `# pyright: ignore[reportUnknownMemberType]`.
+- **mypy vs pyright on boto3** (`providers/polly.py`): boto3-stubs types `boto3.client("polly")` correctly for mypy but pyright sees partially unknown overloads. Solution: every boto3 client is built by one factory, `PollyProvider._aws_client(service) -> object`, which holds the only `# pyright: ignore[reportUnknownMemberType]` (on its `cast("Callable[..., object]", boto3.client)`); each call site casts the `object` to its client type, e.g. `cast("PollyClientType", PollyProvider._aws_client("polly"))`, which needs no ignore. Add a new client through the factory, never with a direct `boto3.client(...)` call.
 - **pydub** has local type stubs in `typings/pydub/`. No `Any` annotations needed.
 - **elevenlabs** ships `py.typed` but has pyright issues on some generated client code. Inline pyright ignores where needed.
 - **`voxd` logs to the private shared file, never stderr.** Never use `print()` in server or daemon code. All entry points configure logging through `logging_config.py`.
