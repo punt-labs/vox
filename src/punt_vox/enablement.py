@@ -22,11 +22,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.enablement_state import (
-    EffectiveEnablement,
-    EnablementScope,
-    EnablementState,
-)
+from punt_vox.enablement_status import EffectiveEnablement, EnablementScope
 from punt_vox.refresh_blocker import BlockerReason, RefreshBlocker
 from punt_vox.written_paths import WrittenPaths
 
@@ -35,6 +31,7 @@ if TYPE_CHECKING:
 
     from punt_vox.enablement_files import ImportHost, Marker, SettingsFile
     from punt_vox.enablement_guards import GitignoreFile, PersonalGuard
+    from punt_vox.enablement_status import StateReader
     from punt_vox.vendored_ports import VendoredFiles, VendoredPlan
 
 __all__ = ["RepoEnablement"]
@@ -52,6 +49,7 @@ class RepoEnablement:
         "_marker",
         "_opt_out",
         "_paths",
+        "_reader",
         "_repo_root",
         "_scope",
         "_settings",
@@ -73,6 +71,7 @@ class RepoEnablement:
     _guard: PersonalGuard | None
     _stage: BlockerReason
     _paths: WrittenPaths
+    _reader: StateReader
 
     def __new__(
         cls,
@@ -88,6 +87,7 @@ class RepoEnablement:
         settings: SettingsFile,
         gitignore: GitignoreFile,
         guard: PersonalGuard | None = None,  # None: project files are shared.
+        reader: StateReader,
     ) -> Self:
         """Assemble a repo enablement state machine from its components."""
         self = super().__new__(cls)
@@ -102,6 +102,7 @@ class RepoEnablement:
         self._settings = settings
         self._gitignore = gitignore
         self._guard = guard
+        self._reader = reader
         self._stage = BlockerReason.OPTED_OUT
         self._paths = WrittenPaths(
             repo_root,
@@ -172,7 +173,7 @@ class RepoEnablement:
     @property
     def effective_state(self) -> EffectiveEnablement:
         """Return the repository's current effective enablement state."""
-        return EnablementState.resolve(self._repo_root)
+        return self._reader.resolve(self._repo_root)
 
     def _refuse_links(
         self,
@@ -248,7 +249,7 @@ class RepoEnablement:
             self._enable_project(refresh=refresh)
             if clear_opt_out:
                 self._opt_out.remove()
-        return EnablementState.resolve(self._repo_root)
+        return self._reader.resolve(self._repo_root)
 
     def _enable_local(self, *, refresh: bool) -> None:
         """Execute personal-scope enable (TED-8, TED-9)."""
@@ -353,7 +354,7 @@ class RepoEnablement:
             opting_out = (self._opt_out,) if opt_out else ()
             self._paths.refuse_unwritable(self._marker, *opting_out)
             self._disable_project(opt_out=opt_out)
-        return EnablementState.resolve(self._repo_root)
+        return self._reader.resolve(self._repo_root)
 
     def _disable_local(self) -> None:
         """Execute personal-scope disable (TED-8, TED-10)."""
@@ -415,7 +416,7 @@ class RepoEnablement:
         self.disable()
         if target_dir.exists():
             self._remove_subtree()
-        return EnablementState.resolve(self._repo_root)
+        return self._reader.resolve(self._repo_root)
 
     def _remove_subtree(self) -> None:
         """Delete the scope's vox directory, keeping ``disabled`` if project-on.

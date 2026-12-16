@@ -46,7 +46,8 @@ from punt_vox.config import ConfigStore
 from punt_vox.deposited_files import DepositedGuide
 from punt_vox.doctor_guide_files import GuideFiles
 from punt_vox.enablement import RepoEnablement
-from punt_vox.enablement_state import EnablementScope, EnablementState
+from punt_vox.enablement_state import EnablementState
+from punt_vox.enablement_status import EnablementScope
 from punt_vox.enablement_wiring import RepoEnablements
 from punt_vox.gitignore_entry import VoxGitignore
 from punt_vox.guide_stamp import GuideStamp

@@ -24,7 +24,7 @@ from punt_vox.enablement_wiring import RepoEnablements
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.enablement_state import EnablementScope
+    from punt_vox.enablement_status import EnablementScope
 
 _HOSTS: dict[str, str] = {"project": "CLAUDE.md", "local": "CLAUDE.local.md"}
 _SCOPES: tuple[EnablementScope, ...] = ("project", "local")

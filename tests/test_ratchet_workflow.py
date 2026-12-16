@@ -30,8 +30,8 @@ GOAL_CHECKS = ("layers", "design", "oo", "coupling", "suppressions")
 # a test. Lower an allow in pyproject.toml and lower its ceiling here with it;
 # raise one only for an audited exception, in the same commit as the exception.
 ALLOWANCE_CEILING = {
-    "layers": 8,
-    "design": 60,
+    "layers": 7,
+    "design": 59,
     "design-advisory": 155,
     "oo": 4,
     "coupling": 122,

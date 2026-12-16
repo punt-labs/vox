@@ -24,7 +24,7 @@ from punt_vox.sibling_lock import SiblingLock
 from punt_vox.tool_owned_file import ToolOwnedFile
 
 if TYPE_CHECKING:
-    from punt_vox.enablement_state import EnablementScope
+    from punt_vox.enablement_status import EnablementScope
 
 _SCOPES: tuple[EnablementScope, ...] = ("project", "local")
 

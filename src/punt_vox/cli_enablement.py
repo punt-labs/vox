@@ -18,7 +18,7 @@ import typer
 from punt_vox.config import ConfigStore, SpeakMode
 from punt_vox.dirs import writable_config_dir
 from punt_vox.enablement import RepoEnablement
-from punt_vox.enablement_state import EffectiveEnablement, EnablementScope
+from punt_vox.enablement_status import EffectiveEnablement, EnablementScope
 from punt_vox.enablement_wiring import RepoEnablements
 from punt_vox.repo_config import RepoConfig
 from punt_vox.seed_notices import SeedNotices

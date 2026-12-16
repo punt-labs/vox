@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING, final
 from punt_vox.cli_daemon import DaemonCli
 from punt_vox.cli_worker_repos import WorkerReposStatus
 from punt_vox.desktop_registration import DesktopRegistration
-from punt_vox.enablement_state import EffectiveEnablement, EnablementState
+from punt_vox.enablement_state import EnablementState
+from punt_vox.enablement_status import EffectiveEnablement
 from punt_vox.service.daemon_status import DaemonState
 
 if TYPE_CHECKING:

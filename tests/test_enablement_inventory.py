@@ -28,7 +28,7 @@ from punt_vox.seed_notices import SeedNotices
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.enablement_state import EnablementScope
+    from punt_vox.enablement_status import EnablementScope
 
 _SUBTREES: tuple[tuple[EnablementScope, str], ...] = (
     ("project", ".punt-labs/vox"),

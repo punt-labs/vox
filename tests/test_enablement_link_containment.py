@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 import pytest
 from _vox_repos import init_repo_with_baseline
 
-from punt_vox.enablement_state import EnablementScope
+from punt_vox.enablement_status import EnablementScope
 from punt_vox.enablement_wiring import RepoEnablements
 
 if TYPE_CHECKING:

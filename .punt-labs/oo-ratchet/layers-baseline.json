@@ -1,7 +1,4 @@
 {
-  "punt_vox.enablement": [
-    "punt_vox.enablement_state"
-  ],
   "punt_vox.types_programs.wire": [
     "json"
   ],

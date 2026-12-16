@@ -9,41 +9,20 @@ this resolver rather than re-deriving state.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, Self, final
+from typing import Self, final
 
 from punt_vox.dirs import find_repo_root
+from punt_vox.enablement_status import (
+    EffectiveEnablement,
+    EnablementScope,
+    EnablementStatus,
+)
 
-__all__ = [
-    "EffectiveEnablement",
-    "EnablementScope",
-    "EnablementState",
-    "EnablementStatus",
-]
-
-type EnablementScope = Literal["project", "local"]
-type EnablementStatus = Literal[
-    "enabled_project",
-    "enabled_local",
-    "disabled_local",
-    "opted_out",
-    "dormant",
-    "absent",
-]
+__all__ = ["EnablementState"]
 
 _SHARED_DIR = Path(".punt-labs") / "vox"
 _LOCAL_DIR = Path(".punt-labs") / "local" / "vox"
-
-
-@dataclass(frozen=True, slots=True)
-class EffectiveEnablement:
-    """Result of evaluating vox's enablement markers in one repository."""
-
-    on: bool
-    status: EnablementStatus
-    deciding_file: Path | None
-    shared_guide_loads: bool = False
 
 
 @final

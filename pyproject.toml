@@ -764,6 +764,7 @@ application = [
 ]
 domain = [
     "punt_vox.enablement_reading",
+    "punt_vox.enablement_status",
     "punt_vox._audio",
     "punt_vox._code_currency",
     "punt_vox._inline_code",
@@ -1017,11 +1018,11 @@ precision = 2
 # a change raises one, which a reviewer must read.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
-allow = 8
+allow = 7
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 60
+allow = 59
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"

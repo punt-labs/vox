@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from punt_vox.doctor_guide import GuideCheck
 from punt_vox.doctor_guide_files import GuideFiles
-from punt_vox.enablement_state import EffectiveEnablement
+from punt_vox.enablement_status import EffectiveEnablement
 from punt_vox.enablement_wiring import RepoEnablements
 
 if TYPE_CHECKING:
