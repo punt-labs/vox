@@ -2,7 +2,6 @@
 
 Writing and removing ``serve.port`` belongs to :mod:`punt_vox.voxd.port_file`.
 """
-# The private helpers here are imported by daemon.py and the tests.
 
 from __future__ import annotations
 
