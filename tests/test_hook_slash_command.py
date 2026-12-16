@@ -12,7 +12,7 @@ from punt_vox.voxd.hook_slash_command import SlashCommand
     ["/vox:call", "/vox:call --headset", "/clear", "  /review the importer", "/call"],
 )
 def test_a_slash_command_is_typed(prompt: str) -> None:
-    assert SlashCommand.is_typed(prompt)
+    assert SlashCommand(prompt).is_typed()
 
 
 @pytest.mark.parametrize(
@@ -30,4 +30,4 @@ def test_a_slash_command_is_typed(prompt: str) -> None:
 def test_a_prompt_that_starts_with_a_path_or_mentions_a_command_is_a_goal(
     prompt: str,
 ) -> None:
-    assert not SlashCommand.is_typed(prompt)
+    assert not SlashCommand(prompt).is_typed()

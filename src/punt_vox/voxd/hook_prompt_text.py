@@ -81,7 +81,7 @@ class PromptText:
     @property
     def is_command(self) -> bool:
         """Return whether the prompt is a slash command, not a task."""
-        return SlashCommand.is_typed(self._raw)
+        return SlashCommand(self._raw).is_typed()
 
     @staticmethod
     def _cut_paste_noted(text: str) -> str:
