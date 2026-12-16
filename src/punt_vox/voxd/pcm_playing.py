@@ -7,7 +7,10 @@ caller and closes it without importing the sink.
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    from punt_vox.voxd.pcm_audio import PcmDuration
 
 __all__ = ["PcmStream", "StreamOutcome"]
 
@@ -26,6 +29,11 @@ class PcmStream(Protocol):
     @property
     def note(self) -> str | None:  # None: the stream closed without degradation.
         """Return a non-fatal degradation of the closed stream."""
+        ...
+
+    @property
+    def played(self) -> PcmDuration:
+        """Return how much audio the device has pulled so far."""
         ...
 
     def feed(self, pcm: bytes, *, starts_utterance: bool = False) -> None:

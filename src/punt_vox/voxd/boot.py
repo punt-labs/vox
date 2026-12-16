@@ -87,7 +87,7 @@ class DaemonBoot:
 
     def _compose(self, config: DaemonConfig) -> VoxDaemon:
         """Wire the subsystems and answer the daemon that owns them."""
-        # The playback queue validates every test-only call switch as it is
+        # The playback host validates every test-only call switch as it is
         # built, so a malformed one stops the boot here, naming the variable.
         playback = PlaybackQueue(SystemPlaybackHost())
         auth_token = config.read_or_create_token()

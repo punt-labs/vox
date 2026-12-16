@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock
 
 from punt_vox.voxd.audio_context import AudioContext, AudioFile
 from punt_vox.voxd.conversation_mode.device_table import DeviceTable
+from punt_vox.voxd.pcm_output import sounddevice_output_stream
 from punt_vox.voxd.pcm_silent import SilentOutputStream
 from punt_vox.voxd.pcm_stream import PcmStreamSink
 from punt_vox.voxd.system_playback_host import SystemPlaybackHost
@@ -29,7 +30,8 @@ def test_an_explicit_device_is_kept_despite_the_env_var(
 ) -> None:
     """The switch replaces only the default device, never one the caller passed."""
     monkeypatch.setenv("VOX_PCM_OUTPUT", "silent")
-    device = SilentOutputStream
+    device = sounddevice_output_stream  # Not the device the switch names.
+    assert device is not SilentOutputStream
     assert SystemPlaybackHost(device)._stream is device
 
 

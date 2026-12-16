@@ -26,8 +26,9 @@ from collections.abc import Coroutine
 import httpx
 
 from punt_vox.voxd.pcm_audio import PCM_SAMPLE_RATE_HZ
-from punt_vox.voxd.pcm_stream import PcmStreamSink
+from punt_vox.voxd.pcm_playing import PcmStream
 from punt_vox.voxd.playback import PlaybackQueue
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 
 TEXT = (
     "This is a streamed reply from the voice agent. It keeps talking for a "
@@ -42,7 +43,7 @@ STALL_S = 5.0
 logger = logging.getLogger("punt_vox.voxd.pcm_flush_demo")
 
 
-async def feed_elevenlabs(sink: PcmStreamSink, key: str) -> None:
+async def feed_elevenlabs(sink: PcmStream, key: str) -> None:
     started = time.monotonic()
     first = True
     async with (
@@ -67,7 +68,7 @@ async def feed_elevenlabs(sink: PcmStreamSink, key: str) -> None:
     logger.info("EL stream complete after %.0f ms", (time.monotonic() - started) * 1000)
 
 
-async def feed_tone(sink: PcmStreamSink) -> None:
+async def feed_tone(sink: PcmStream) -> None:
     count = PCM_SAMPLE_RATE_HZ * 4
     step = 2 * math.pi * 440 / PCM_SAMPLE_RATE_HZ
     sink.feed(
@@ -77,7 +78,7 @@ async def feed_tone(sink: PcmStreamSink) -> None:
     )
 
 
-async def played_past(sink: PcmStreamSink, seconds: float) -> None:
+async def played_past(sink: PcmStream, seconds: float) -> None:
     """Return once the device has played *seconds*; raise if it stops pulling."""
     last, stalled_since = sink.played.nbytes, time.monotonic()
     while sink.played.ms < seconds * 1000:
@@ -89,7 +90,7 @@ async def played_past(sink: PcmStreamSink, seconds: float) -> None:
             raise TimeoutError(msg)
 
 
-async def play_out(sink: PcmStreamSink, feeding: Coroutine[None, None, None]) -> None:
+async def play_out(sink: PcmStream, feeding: Coroutine[None, None, None]) -> None:
     await feeding
     sink.finish()
     await sink.wait()
@@ -97,7 +98,7 @@ async def play_out(sink: PcmStreamSink, feeding: Coroutine[None, None, None]) ->
 
 async def main(interrupt_after_s: float) -> None:
     key = os.environ.get("ELEVENLABS_API_KEY")
-    async with PlaybackQueue().stream_pcm() as sink:
+    async with PlaybackQueue(SystemPlaybackHost()).stream_pcm() as sink:
         speech = asyncio.create_task(
             play_out(sink, feed_elevenlabs(sink, key) if key else feed_tone(sink))
         )
