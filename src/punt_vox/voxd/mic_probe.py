@@ -19,6 +19,7 @@ import sys
 from collections.abc import Buffer, Callable
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.types_capture import CaptureWindow
 from punt_vox.types_mic import MicProbeReport
 from punt_vox.voxd.conversation_mode.portaudio import PortAudio
 from punt_vox.voxd.conversation_mode.probe_backend import ProbeBackend
@@ -142,11 +143,13 @@ class SoundDeviceCapture:
         pcm.frombytes(raw)
         return MicProbeReport(
             device=device,
-            sample_rate_hz=_SAMPLE_RATE_HZ,
-            peak=max((abs(sample) for sample in pcm), default=0),
-            samples=len(pcm),
-            overflows=overflows,
             platform=sys.platform,  # where the device is, for the doctor's advice
+            window=CaptureWindow(
+                sample_rate_hz=_SAMPLE_RATE_HZ,
+                peak=max((abs(sample) for sample in pcm), default=0),
+                samples=len(pcm),
+                overflows=overflows,
+            ),
         )
 
 
@@ -177,13 +180,14 @@ class MicProbeHandler(MessageHandler):
             return
         # A probe that heard nothing is the condition the doctor warns about;
         # vox.log should show it at the same level without the doctor's output.
-        level = logging.INFO if report.signal else logging.WARNING
+        window = report.window
+        level = logging.INFO if window.signal else logging.WARNING
         logger.log(
             level,
             "mic probe: device=%r peak=%d samples=%d overflows=%d",
             report.device,
-            report.peak,
-            report.samples,
-            report.overflows,
+            window.peak,
+            window.samples,
+            window.overflows,
         )
         await reply.send({"type": "mic_result", "result": report.to_wire()})

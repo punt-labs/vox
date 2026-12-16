@@ -63,15 +63,16 @@ class MicCaptureCheck:
 
     def _row(self, report: MicProbeReport) -> CheckResult:
         """Return the row for a capture: signal passes, no audio or silence warns."""
+        window = report.window
         heard = (
-            f"{report.device}, {report.sample_rate_hz} Hz, peak {report.peak}"
-            f" over {report.samples} samples"
+            f"{report.device}, {window.sample_rate_hz} Hz, peak {window.peak}"
+            f" over {window.samples} samples"
         )
-        if report.overflows:
-            heard += f", {report.overflows} overflows, audio dropped"
-        if not report.delivered:
+        if window.overflows:
+            heard += f", {window.overflows} overflows, audio dropped"
+        if not window.delivered:
             return self._warn(f"{heard} — the device delivered no audio in one second")
-        if report.signal:
+        if window.signal:
             return CheckResult.of(OK, f"Microphone (voxd): {heard}", required=False)
         return self._warn(f"{heard} — {self._silence_fix(report.platform)}")
 

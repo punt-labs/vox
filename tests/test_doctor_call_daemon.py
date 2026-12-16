@@ -15,6 +15,7 @@ from punt_vox.client_errors import (
 from punt_vox.daemon_control import DaemonControl
 from punt_vox.doctor_call_daemon import MicCaptureCheck, WorkerReposCheck
 from punt_vox.install_incomplete import VoxdIncompleteInstallError
+from punt_vox.types_capture import CaptureWindow
 from punt_vox.types_mic import MicProbeReport
 
 
@@ -23,11 +24,10 @@ def _reply(
 ) -> dict[str, object]:
     return MicProbeReport(
         device="MacBook Pro Microphone",
-        sample_rate_hz=16_000,
-        peak=peak,
-        samples=samples,
-        overflows=overflows,
         platform=platform,
+        window=CaptureWindow(
+            sample_rate_hz=16_000, peak=peak, samples=samples, overflows=overflows
+        ),
     ).to_wire()
 
 
