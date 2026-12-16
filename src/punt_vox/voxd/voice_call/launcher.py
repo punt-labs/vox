@@ -126,8 +126,7 @@ class CallLauncher:
             audio,
             trace,
             returning,
-            hold_music=self._hold_music,
-            dial=lambda: self._dial(returning),
+            CallTask.Connect(self._hold_music, lambda: self._dial(returning)),
         )
         limit.apply_to(body.ending)
         return ActiveCall(call_id, call, body.ending, trace.path, context.mode)
