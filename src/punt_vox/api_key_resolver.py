@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 import typer
 
 from punt_vox.api_key_file import ApiKeyFile
+
+if TYPE_CHECKING:
+    from typer._click import Context
 
 __all__ = ["ApiKeyResolver"]
 
@@ -31,14 +34,14 @@ class ApiKeyResolver:
 
     __slots__ = ("_api_key", "_api_key_file", "_api_key_stdin", "_ctx")
 
-    _ctx: typer.Context
+    _ctx: Context
     _api_key: str | None
     _api_key_file: Path | None
     _api_key_stdin: bool
 
     def __new__(
         cls,
-        ctx: typer.Context,
+        ctx: Context,
         api_key: str | None,
         api_key_file: Path | None,
         *,

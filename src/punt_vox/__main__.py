@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING, Annotated
 import typer
 
 from punt_vox import __version__, commands as cmds
-from punt_vox.api_key_resolver import ApiKeyResolver
 from punt_vox.cli_call import CallCli
 from punt_vox.cli_daemon import DaemonCli
 from punt_vox.cli_desktop import build_desktop_app
@@ -21,23 +20,9 @@ from punt_vox.cli_enablement import build_enablement_commands
 from punt_vox.cli_group import VoxGroup
 from punt_vox.cli_io import OutputFlags
 from punt_vox.cli_music import MusicCli
-from punt_vox.cli_options import (
-    ApiKeyFileOpt,
-    ApiKeyOpt,
-    ApiKeyStdinFlag,
-    FromOpt,
-    LanguageOpt,
-    ModelOpt,
-    OnceOpt,
-    ProviderOpt,
-    RateOpt,
-    SimilarityOpt,
-    SpeakerBoostFlag,
-    StabilityOpt,
-    StyleOpt,
-    VoiceOpt,
-)
+from punt_vox.cli_options import FromOpt, OnceOpt, ProviderOpt
 from punt_vox.cli_rec import build_rec_app
+from punt_vox.cli_speech_command import KeyedSpeechCommand
 from punt_vox.cli_status import StatusCli
 from punt_vox.cli_synthesis import CliSynthesis
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
@@ -148,28 +133,14 @@ def _speak_segments(
         _formatter.emit(payload, result.shown(seg_text), warning=result.warning)
 
 
-@app.command()
+@app.command(
+    cls=KeyedSpeechCommand, context_settings=KeyedSpeechCommand.context(_flags)
+)
 def say(  # pyright: ignore[reportUnusedFunction]
     ctx: typer.Context,
     text: TextArg = None,
     from_file: FromOpt = None,
-    voice: VoiceOpt = None,
-    language: LanguageOpt = None,
-    rate: RateOpt = 90,
-    provider: ProviderOpt = None,
-    model: ModelOpt = None,
-    stability: StabilityOpt = None,
-    similarity: SimilarityOpt = None,
-    style: StyleOpt = None,
-    speaker_boost: SpeakerBoostFlag = False,  # noqa: FBT002 -- typer CLI requires bool default
     once: OnceOpt = None,
-    api_key: ApiKeyOpt = None,
-    api_key_file: ApiKeyFileOpt = None,
-    api_key_stdin: ApiKeyStdinFlag = False,  # noqa: FBT002 -- typer CLI requires bool default
-    *,
-    json_output: JsonOutput = False,
-    verbose: Verbose = False,
-    quiet: Quiet = False,
 ) -> None:
     """Synthesize and play audio via voxd.
 
@@ -194,26 +165,13 @@ def say(  # pyright: ignore[reportUnusedFunction]
 
     echo "Vox exit status: $status" >&2
     """
-    _flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
-    key_resolver = ApiKeyResolver(
-        ctx, api_key, api_key_file, api_key_stdin=api_key_stdin
-    )
-
+    key_resolver = KeyedSpeechCommand.key_resolver(ctx)
     segments, spec = _synthesis.prepare(
         text,
         from_file,
-        voice=voice,
-        language=language,
-        rate=rate,
-        provider=provider,
-        model=model,
-        stability=stability,
-        similarity=similarity,
-        style=style,
-        speaker_boost=speaker_boost,
-        api_key=_synthesis.resolve_api_key(key_resolver, text, from_file),
+        KeyedSpeechCommand.settings(ctx),
+        _synthesis.resolve_api_key(key_resolver, text, from_file),
     )
-
     _speak_segments(segments, spec, once or None)
 
 

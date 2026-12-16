@@ -60,7 +60,7 @@ SimilarityOpt = Annotated[
     typer.Option("--similarity", help="ElevenLabs voice similarity boost (0.0-1.0)."),
 ]
 SpeakerBoostFlag = Annotated[
-    bool,
+    bool | None,
     typer.Option("--speaker-boost", help="Enable ElevenLabs speaker boost."),
 ]
 StabilityOpt = Annotated[

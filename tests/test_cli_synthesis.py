@@ -9,6 +9,7 @@ import typer
 
 from punt_vox.cli_synthesis import CliSynthesis
 from punt_vox.output_formatter import OutputFormatter
+from punt_vox.types_cli_synthesis import VoiceSettings
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -32,13 +33,15 @@ def test_prepare_resolves_input_before_validating_options(
         synthesis.prepare(
             None,
             source,
-            voice=None,
-            language=None,
-            rate=90,
-            provider=None,
-            model=None,
-            stability=2.0,
-            similarity=None,
-            style=None,
-            speaker_boost=False,
+            VoiceSettings(
+                voice=None,
+                language=None,
+                rate=90,
+                provider=None,
+                model=None,
+                stability=2.0,
+                similarity=None,
+                style=None,
+                speaker_boost=None,
+            ),
         )

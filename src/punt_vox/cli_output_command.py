@@ -6,18 +6,19 @@ same three parameters dozens of times and pushes verbs past the parameter cap.
 :class:`OutputCommand` adds them to the command instead: it lists them with the
 verb's own parameters for parsing and help, then folds the parsed values into
 the shared :class:`~punt_vox.cli_io.OutputFlags` before the verb runs, so the
-verb's callback never sees them.
+verb's callback never sees them. A subclass adds further option bundles the
+same way, each with the fold that turns its values into what the verb reads.
 """
 
 from __future__ import annotations
 
-from functools import cache
-from typing import TYPE_CHECKING, Annotated, ClassVar, final, override
+from typing import TYPE_CHECKING, Annotated, Any, override
 
 import typer
 from typer.core import TyperCommand
 
 from punt_vox.cli_io import OutputFlags
+from punt_vox.cli_option_bundle import OptionBundle
 
 if TYPE_CHECKING:
     from typer._click import Context, Parameter
@@ -25,7 +26,6 @@ if TYPE_CHECKING:
 __all__ = ["OutputCommand"]
 
 
-@final
 class OutputCommand(TyperCommand):
     """A verb that takes the output flags and applies them before it runs.
 
@@ -36,8 +36,6 @@ class OutputCommand(TyperCommand):
 
     __slots__ = ()  # Stores nothing of its own; the flags live in OutputFlags.
 
-    FLAG_NAMES: ClassVar[tuple[str, str, str]] = ("json_output", "verbose", "quiet")
-
     @staticmethod
     def context(flags: OutputFlags) -> dict[str, object]:
         """Return the context settings that bind a verb to *flags*."""
@@ -45,23 +43,37 @@ class OutputCommand(TyperCommand):
 
     @override
     def get_params(self, ctx: Context) -> list[Parameter]:
-        """Return the verb's own parameters followed by the output flags."""
+        """Return the verb's own parameters, the bundles' options, then help."""
         # Click returns the verb's parameters then, when enabled, the help
-        # option; the flags go between them so --help stays the last row.
+        # option; the bundles go between them so --help stays the last row,
+        # and the output flags come after every bundle a subclass adds.
         own = len(self.params)
         params = super().get_params(ctx)
-        return [*params[:own], *self._flag_params(), *params[own:]]
+        added = [param for bundle in self._bundles() for param in bundle.params()]
+        return [*params[:own], *added, *params[own:]]
 
     @override
     def invoke(self, ctx: Context) -> object:
-        """Apply the parsed output flags, then run the verb without them."""
-        json_output, verbose, quiet = (
-            bool(ctx.params.pop(name)) for name in OutputCommand.FLAG_NAMES
-        )
-        OutputCommand._shared_flags(ctx).apply(
-            json_output=json_output, verbose=verbose, quiet=quiet
-        )
+        """Fold every bundle's parsed values, then run the verb."""
+        for bundle in self._bundles():
+            bundle.fold(ctx)
         return super().invoke(ctx)
+
+    def _bundles(self) -> tuple[OptionBundle, ...]:
+        """Return every option bundle of the verb, the output flags last."""
+        output = OptionBundle(OutputCommand._apply, OutputCommand._template)
+        return (*self._added(), output)
+
+    def _added(self) -> tuple[OptionBundle, ...]:
+        """Return the bundles a subclass adds before the output flags; none here."""
+        return ()
+
+    @staticmethod
+    # Any: the parsed flag values, each a bool as the template declares.
+    def _apply(ctx: Context, values: dict[str, Any]) -> None:
+        """Apply the parsed output flags to the verb's shared OutputFlags."""
+        flags = {name: bool(value) for name, value in values.items()}
+        OutputCommand._shared_flags(ctx).apply(**flags)
 
     @staticmethod
     def _shared_flags(ctx: Context) -> OutputFlags:
@@ -79,22 +91,6 @@ class OutputCommand(TyperCommand):
             )
             raise TypeError(msg)
         return flags
-
-    @staticmethod
-    @cache
-    def _flag_params() -> tuple[Parameter, ...]:
-        """Build the three flag options once, the way Typer builds any option.
-
-        A single-command app also carries Typer's shell-completion options;
-        only the three flags are kept.
-        """
-        template = typer.Typer()
-        template.command()(OutputCommand._template)
-        return tuple(
-            param
-            for param in typer.main.get_command(template).params
-            if param.name in OutputCommand.FLAG_NAMES
-        )
 
     @staticmethod
     def _template(

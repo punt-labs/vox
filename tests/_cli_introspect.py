@@ -9,7 +9,7 @@ helpers expose, so surface tests assert against them rather than help text.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import typer
 import typer.main
@@ -17,9 +17,12 @@ from click import Group
 from typer.core import TyperArgument, TyperGroup, TyperOption
 
 from punt_vox.__main__ import app
+from punt_vox.cli_io import OutputFlags
+from punt_vox.cli_speech_command import SpeechCommand
+from punt_vox.output_formatter import OutputFormatter
 
 if TYPE_CHECKING:
-    from typer._click import Command
+    from typer._click import Command, Parameter
 
 # TyperGroup and click.Group each own a commands mapping; accept both so introspection
 # works across supported Typer layouts.
@@ -60,6 +63,30 @@ def _command_at(*path: str) -> Command:
     return command
 
 
+def speech_context(*args: str) -> typer.Context:
+    """A speech verb's context with *args* parsed and folded, as Typer runs it.
+
+    A test that calls a speech verb's callback directly passes this context,
+    so the verb reads real parsed voice settings rather than hand-built ones.
+    """
+    flags = OutputFlags(OutputFormatter())
+    command = SpeechCommand("speak", context_settings=SpeechCommand.context(flags))
+    ctx = command.make_context("speak", list(args))
+    command.invoke(ctx)
+    return cast("typer.Context", ctx)
+
+
+def _params_at(*path: str) -> list[Parameter]:
+    """Every parameter the command at ``path`` parses, as its help lists them.
+
+    A command class can add options beyond the callback's own (the output
+    flags, the voice settings); ``get_params`` returns those too.
+    """
+    command = _command_at(*path)
+    ctx = command.make_context(command.name or "", [], resilient_parsing=True)
+    return command.get_params(ctx)
+
+
 def command_opts(*path: str) -> set[str]:
     """Every option string (long and short) on the app command at ``path``.
 
@@ -67,9 +94,10 @@ def command_opts(*path: str) -> set[str]:
     ``command_opts("rec", "get")`` walks the ``rec`` group to its ``get`` verb.
     Raises ``LookupError`` if a name on the path is not a group.
     """
-    command = _command_at(*path)
     return {
-        opt for param in command.params for opt in (*param.opts, *param.secondary_opts)
+        opt
+        for param in _params_at(*path)
+        for opt in (*param.opts, *param.secondary_opts)
     }
 
 
@@ -80,8 +108,7 @@ def option_help(*path: str, option: str) -> str:
     renders in ``vox say --help``, free of its 80-col soft-wrapping.
     Raises ``LookupError`` if the command has no such option.
     """
-    command = _command_at(*path)
-    for param in command.params:
+    for param in _params_at(*path):
         if isinstance(param, TyperOption) and option in param.opts:
             return param.help or ""
     raise LookupError(f"{option!r}: no such option on {' '.join(path)!r}")
