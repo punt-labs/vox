@@ -75,6 +75,11 @@ def _read_hook_input() -> dict[str, object]:
         return {}
     if not raw_bytes.strip():
         return {}
+    return _decode_hook_payload(raw_bytes)
+
+
+def _decode_hook_payload(raw_bytes: bytes) -> dict[str, object]:
+    """Return the JSON object in *raw_bytes*; anything else is logged and empty."""
     try:
         data: object = json.loads(raw_bytes.decode())
     except (json.JSONDecodeError, UnicodeDecodeError):
