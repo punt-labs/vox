@@ -31,7 +31,7 @@ GOAL_CHECKS = ("layers", "design", "oo", "coupling", "suppressions")
 # raise one only for an audited exception, in the same commit as the exception.
 ALLOWANCE_CEILING = {
     "layers": 7,
-    "design": 51,
+    "design": 50,
     "design-advisory": 154,
     "oo": 3,
     "coupling": 119,

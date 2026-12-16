@@ -16,6 +16,7 @@ from punt_vox.claude_md import ClaudeMdImport
 from punt_vox.deposited_files import DepositedGuide, VoxMarker
 from punt_vox.dirs import find_repo_root
 from punt_vox.enablement import RepoEnablement
+from punt_vox.enablement_parts import EnablementMarkers, ScopeFiles
 from punt_vox.enablement_state import EnablementState
 from punt_vox.gitignore_entry import VoxGitignore
 from punt_vox.host_rule import HostRule
@@ -80,20 +81,18 @@ class RepoEnablements:
         return RepoEnablement(
             root,
             scope="project",
-            import_writer=ClaudeMdImport(
-                root / "CLAUDE.md",
-                _SHARED_IMPORT_LINE,
-                HostRule(self._deposits(), (settings.path, root / ".gitignore")),
+            markers=self._markers(shared_marker),
+            files=ScopeFiles(
+                import_host=ClaudeMdImport(
+                    root / "CLAUDE.md",
+                    _SHARED_IMPORT_LINE,
+                    HostRule(self._deposits(), (settings.path, root / ".gitignore")),
+                ),
+                vendored=DepositedGuide(shared_dir / "CLAUDE.md", root).subtree(),
+                settings=settings,
+                gitignore=VoxGitignore(root),
             ),
-            marker=shared_marker,
-            shared_marker=shared_marker,
-            opt_out=VoxMarker.opt_out(shared_dir / "opt-out", root),
-            local_disabled=self._local_disabled(),
-            vendored=DepositedGuide(shared_dir / "CLAUDE.md", root).subtree(),
-            settings=settings,
-            gitignore=VoxGitignore(root),
             guard=None,
-            reader=EnablementState,
         )
 
     def _local(self) -> RepoEnablement:
@@ -105,24 +104,34 @@ class RepoEnablements:
         return RepoEnablement(
             root,
             scope="local",
-            import_writer=ClaudeMdImport(
-                root / "CLAUDE.local.md",
-                _LOCAL_IMPORT_LINE,
-                HostRule(
-                    self._deposits(),
-                    (settings.path, root / ".gitignore"),
-                    partial(guard.verify, afresh=True),
-                    lambda: (guard.exclude_file(),),
+            markers=self._markers(VoxMarker(local_dir / "enabled", root)),
+            files=ScopeFiles(
+                import_host=ClaudeMdImport(
+                    root / "CLAUDE.local.md",
+                    _LOCAL_IMPORT_LINE,
+                    HostRule(
+                        self._deposits(),
+                        (settings.path, root / ".gitignore"),
+                        partial(guard.verify, afresh=True),
+                        lambda: (guard.exclude_file(),),
+                    ),
                 ),
+                vendored=DepositedGuide(local_dir / "CLAUDE.md", root).subtree(),
+                settings=settings,
+                gitignore=VoxGitignore(root),
             ),
-            marker=VoxMarker(local_dir / "enabled", root),
-            shared_marker=self._shared_marker(),
-            opt_out=VoxMarker.opt_out(root / ".punt-labs" / "vox" / "opt-out", root),
-            local_disabled=self._local_disabled(),
-            vendored=DepositedGuide(local_dir / "CLAUDE.md", root).subtree(),
-            settings=settings,
-            gitignore=VoxGitignore(root),
             guard=guard,
+        )
+
+    def _markers(self, own: VoxMarker) -> EnablementMarkers:
+        """Return the repository's markers, with *own* as the scope's ``enabled``."""
+        return EnablementMarkers(
+            own=own,
+            shared=self._shared_marker(),
+            opt_out=VoxMarker.opt_out(
+                self._root / ".punt-labs" / "vox" / "opt-out", self._root
+            ),
+            local_disabled=self._local_disabled(),
             reader=EnablementState,
         )
 
