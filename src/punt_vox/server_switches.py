@@ -207,10 +207,12 @@ class ProviderTool:
                 }
             )
 
-        previous = session.provider
-        if previous == name:
+        if session.provider == name:
             return json.dumps({"provider": name})
+        return self._change(session, name)
 
+    def _change(self, session: SessionConfig, name: ProviderName) -> str:
+        """Write the new provider with its cascaded model and voice defaults."""
         target = Cascade.default_target(name)
         voice_default = Cascade.fetch_first_voice(self._client_factory(), target)
         if isinstance(voice_default, RosterError):
@@ -223,10 +225,17 @@ class ProviderTool:
         }
         written = self._config.write_fields(updates)
         if written.error is None:
-            session.provider = name
-            session.model = target.model
-            session.voice = voice_default or None
+            ProviderTool._adopt(session, name, target, voice_default)
         return written.reply(dict(updates))
+
+    @staticmethod
+    def _adopt(
+        session: SessionConfig, name: ProviderName, target: VoiceTarget, voice: str
+    ) -> None:
+        """Mirror a written provider change in the session; an empty voice is unset."""
+        session.provider = name
+        session.model = target.model
+        session.voice = voice or None
 
 
 @final
