@@ -18,11 +18,5 @@
     "punt_vox.voxd.pcm_output",
     "punt_vox.voxd.pcm_stream",
     "punt_vox.voxd.voice_agent.call_overrides"
-  ],
-  "punt_vox.voxd.synthesis": [
-    "punt_vox.providers",
-    "punt_vox.usage",
-    "punt_vox.voxd.api_key_env",
-    "punt_vox.voxd.synthesis_cache"
   ]
 }

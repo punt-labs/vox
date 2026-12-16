@@ -24,6 +24,7 @@ from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
 from punt_vox.voxd.programs.mpv.mpv_program_player import MpvProgramPlayer
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
 from punt_vox.voxd.synthesis import SynthesisPipeline
+from punt_vox.voxd.synthesis_backend import SynthesisBackend
 from punt_vox.voxd.voice_agent import Conversation
 from punt_vox.voxd.voice_agent.fault import ConvAIError
 from punt_vox.voxd.voice_call.agent_operations import AgentOperations
@@ -113,7 +114,9 @@ async def test_call_music_lifecycle(
         monkeypatch.setattr(AgentOperations, "connection", dial)
         routes = HandlerRegistry(
             synthesis=SynthesisPipeline(
-                discards=OutputDiscard, playback_mutex=playback.mutex
+                backend=SynthesisBackend(),
+                discards=OutputDiscard,
+                playback_mutex=playback.mutex,
             ),
             playback=playback,
             programs=programs,

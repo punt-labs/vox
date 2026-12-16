@@ -32,6 +32,7 @@ from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.speech_preparation import SpeechPreparation
 from punt_vox.voxd.synthesis import SynthesisPipeline
+from punt_vox.voxd.synthesis_backend import SynthesisBackend
 from punt_vox.voxd.synthesis_result import SynthesisOutcome
 
 
@@ -174,13 +175,15 @@ def test_cache_isolates_synthesis_settings(
 ) -> None:
     async def drive() -> None:
         pipeline = SynthesisPipeline(
-            discards=OutputDiscard, playback_mutex=asyncio.Lock()
+            backend=SynthesisBackend(),
+            discards=OutputDiscard,
+            playback_mutex=asyncio.Lock(),
         )
         source = tmp_path / "synthesized.mp3"
         source.write_bytes(b"rate=90")
         with (
             patch("punt_vox.cache.CACHE_DIR", tmp_path / "cache"),
-            patch("punt_vox.voxd.synthesis.get_provider"),
+            patch("punt_vox.voxd.synthesis_backend.get_provider"),
             patch(
                 "punt_vox.voxd.synthesis.TempFileSynthesis.run",
                 new_callable=AsyncMock,
@@ -229,7 +232,9 @@ def _default_spec(**overrides: object) -> SynthesisSpec:
 def _make_pipeline() -> SynthesisPipeline:
     """Build a SynthesisPipeline with a fresh PlaybackQueue mutex."""
     return SynthesisPipeline(
-        discards=OutputDiscard, playback_mutex=PlaybackQueue().mutex
+        backend=SynthesisBackend(),
+        discards=OutputDiscard,
+        playback_mutex=PlaybackQueue().mutex,
     )
 
 
@@ -266,7 +271,9 @@ class TestTryDirectPlay:
         pipeline: SynthesisPipeline,
         results: list[dict[str, object]],
     ) -> int | Exception | None:
-        with patch("punt_vox.voxd.synthesis.get_provider", return_value=provider):
+        with patch(
+            "punt_vox.voxd.synthesis_backend.get_provider", return_value=provider
+        ):
             return asyncio.run(
                 pipeline.try_direct_play(
                     "hello",
@@ -324,7 +331,7 @@ class TestTryDirectPlay:
         with (
             caplog.at_level(logging.ERROR, logger="punt_vox.voxd"),
             patch(
-                "punt_vox.voxd.synthesis.get_provider",
+                "punt_vox.voxd.synthesis_backend.get_provider",
                 side_effect=ValueError("unknown provider"),
             ),
         ):
@@ -359,7 +366,7 @@ class TestTryDirectPlay:
         with (
             caplog.at_level(logging.ERROR, logger="punt_vox.voxd"),
             patch(
-                "punt_vox.voxd.synthesis.get_provider",
+                "punt_vox.voxd.synthesis_backend.get_provider",
                 side_effect=ValueError("boom"),
             ),
         ):
@@ -390,7 +397,9 @@ class TestTryDirectPlay:
         sentinel_lock.__aenter__ = AsyncMock()
         sentinel_lock.__aexit__ = AsyncMock(return_value=None)
 
-        with patch("punt_vox.voxd.synthesis.get_provider", return_value=provider):
+        with patch(
+            "punt_vox.voxd.synthesis_backend.get_provider", return_value=provider
+        ):
             old_lock = pipeline._env_lock
             pipeline._env_lock = sentinel_lock
             try:
@@ -418,7 +427,9 @@ class TestTryDirectPlay:
         sentinel_lock.__aenter__ = AsyncMock()
         sentinel_lock.__aexit__ = AsyncMock(return_value=None)
 
-        with patch("punt_vox.voxd.synthesis.get_provider", return_value=provider):
+        with patch(
+            "punt_vox.voxd.synthesis_backend.get_provider", return_value=provider
+        ):
             old_lock = pipeline._env_lock
             pipeline._env_lock = sentinel_lock
             try:
@@ -571,7 +582,9 @@ class TestDirectPlaySerialization:
         provider.play_directly = slow_play
 
         async def _drive() -> None:
-            with patch("punt_vox.voxd.synthesis.get_provider", return_value=provider):
+            with patch(
+                "punt_vox.voxd.synthesis_backend.get_provider", return_value=provider
+            ):
                 await asyncio.gather(
                     pipeline.try_direct_play(
                         "one",
@@ -673,7 +686,9 @@ class TestApiKeyPassthroughIntegration:
             assert name == "elevenlabs"
             return stub_provider_cls()
 
-        monkeypatch.setattr("punt_vox.voxd.synthesis.get_provider", fake_get_provider)
+        monkeypatch.setattr(
+            "punt_vox.voxd.synthesis_backend.get_provider", fake_get_provider
+        )
 
         # Disable the cache so every call reaches the stub factory.
         from punt_vox.cache import CacheKey as _CacheKey
@@ -840,7 +855,9 @@ class TestCacheApiKeyBypass:
             assert name == "elevenlabs"
             return provider_cls()
 
-        monkeypatch.setattr("punt_vox.voxd.synthesis.get_provider", fake_get_provider)
+        monkeypatch.setattr(
+            "punt_vox.voxd.synthesis_backend.get_provider", fake_get_provider
+        )
 
         app = DaemonApp.build()
 
@@ -1005,7 +1022,9 @@ class TestSynthesizeFailFast:
         provider.name = "espeak"
 
         with (
-            patch("punt_vox.voxd.synthesis.get_provider", return_value=provider),
+            patch(
+                "punt_vox.voxd.synthesis_backend.get_provider", return_value=provider
+            ),
             patch("punt_vox.voxd.synthesis_cache.cache_get", return_value=None),
             patch("punt_vox.voxd.synthesis_cache.cache_put") as mock_cache_put,
             patch("punt_vox.voxd.temp_synthesis.TTSClient") as mock_client_cls,
@@ -1049,7 +1068,9 @@ class TestSynthesizeFailFast:
         provider.name = "elevenlabs"
 
         with (
-            patch("punt_vox.voxd.synthesis.get_provider", return_value=provider),
+            patch(
+                "punt_vox.voxd.synthesis_backend.get_provider", return_value=provider
+            ),
             patch("punt_vox.voxd.synthesis_cache.cache_get", return_value=None),
             patch("punt_vox.voxd.temp_synthesis.TTSClient") as mock_client_cls,
         ):
@@ -1090,7 +1111,9 @@ class TestSynthesizeFailFast:
         provider = MagicMock()
         provider.name = "elevenlabs"
         with (
-            patch("punt_vox.voxd.synthesis.get_provider", return_value=provider),
+            patch(
+                "punt_vox.voxd.synthesis_backend.get_provider", return_value=provider
+            ),
             patch("punt_vox.voxd.synthesis_cache.cache_get", return_value=None),
             patch("punt_vox.voxd.temp_synthesis.TTSClient") as mock_client_cls,
         ):
@@ -1134,7 +1157,9 @@ class TestSynthesizeFailFast:
         provider.name = "elevenlabs"
         with (
             caplog.at_level(logging.DEBUG, logger="punt_vox.voxd.output_discard"),
-            patch("punt_vox.voxd.synthesis.get_provider", return_value=provider),
+            patch(
+                "punt_vox.voxd.synthesis_backend.get_provider", return_value=provider
+            ),
             patch("punt_vox.voxd.synthesis_cache.cache_get", return_value=None),
             patch("punt_vox.voxd.temp_synthesis.TTSClient") as mock_client_cls,
         ):
@@ -1179,7 +1204,9 @@ class TestSynthesizeFailFast:
         provider.name = "elevenlabs"
         with (
             caplog.at_level(logging.DEBUG, logger="punt_vox.voxd.output_discard"),
-            patch("punt_vox.voxd.synthesis.get_provider", return_value=provider),
+            patch(
+                "punt_vox.voxd.synthesis_backend.get_provider", return_value=provider
+            ),
             patch("punt_vox.voxd.synthesis_cache.cache_get", return_value=None),
             patch("punt_vox.voxd.temp_synthesis.TTSClient") as mock_client_cls,
         ):
@@ -1240,7 +1267,9 @@ class TestSynthesizeCacheObservability:
             return [await pipeline.synthesize_to_file(t, s) for t, s in requests]
 
         with (
-            patch("punt_vox.voxd.synthesis.get_provider", return_value=MagicMock()),
+            patch(
+                "punt_vox.voxd.synthesis_backend.get_provider", return_value=MagicMock()
+            ),
             patch("punt_vox.voxd.temp_synthesis.TTSClient", return_value=mock_client),
         ):
             outcomes = asyncio.run(_drive())
@@ -1261,7 +1290,7 @@ class TestSynthesizeCacheObservability:
         mock_client.synthesize.side_effect = synthesize
         error = OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
         with (
-            patch("punt_vox.voxd.synthesis.get_provider"),
+            patch("punt_vox.voxd.synthesis_backend.get_provider"),
             patch("punt_vox.voxd.temp_synthesis.TTSClient", return_value=mock_client),
             patch("punt_vox.cache.shutil.copy2", side_effect=error) as copy,
             pytest.raises(OSError) as raised,
@@ -1300,7 +1329,7 @@ class TestSynthesizeCacheObservability:
                 return output
 
             with (
-                patch("punt_vox.voxd.synthesis.get_provider") as provider,
+                patch("punt_vox.voxd.synthesis_backend.get_provider") as provider,
                 patch(
                     "punt_vox.voxd.synthesis.TempFileSynthesis.run",
                     side_effect=synthesize,

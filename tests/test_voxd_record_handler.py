@@ -23,6 +23,7 @@ from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.record_handler import RecordHandler
 from punt_vox.voxd.record_store import RecordStore, RecordWrite
 from punt_vox.voxd.synthesis import SynthesisPipeline
+from punt_vox.voxd.synthesis_backend import SynthesisBackend
 from punt_vox.voxd.synthesis_result import SynthesisOutcome
 
 
@@ -158,7 +159,9 @@ async def test_cache_hit_record_survives_eviction_during_cancellation(
     ws, sent = _capturing_ws()
     handler = RecordHandler(
         synthesis=SynthesisPipeline(
-            discards=OutputDiscard, playback_mutex=asyncio.Lock()
+            backend=SynthesisBackend(),
+            discards=OutputDiscard,
+            playback_mutex=asyncio.Lock(),
         ),
         store=store,
     )
@@ -489,7 +492,9 @@ class TestRecordHandler:
         ws, sent = _capturing_ws()
         handler = RecordHandler(
             synthesis=SynthesisPipeline(
-                discards=OutputDiscard, playback_mutex=asyncio.Lock()
+                backend=SynthesisBackend(),
+                discards=OutputDiscard,
+                playback_mutex=asyncio.Lock(),
             ),
             store=store,
         )
@@ -498,9 +503,11 @@ class TestRecordHandler:
             side_effect=AssertionError("unexpected provider call")
         )
         monkeypatch.setattr(
-            "punt_vox.voxd.synthesis.SynthesisCache.for_request", cache_lookup
+            "punt_vox.voxd.synthesis_backend.SynthesisCache.for_request", cache_lookup
         )
-        monkeypatch.setattr("punt_vox.voxd.synthesis.get_provider", provider_factory)
+        monkeypatch.setattr(
+            "punt_vox.voxd.synthesis_backend.get_provider", provider_factory
+        )
 
         await handler(
             {"type": "record", "id": "r1", "text": "[warm]", "provider": "openai"},

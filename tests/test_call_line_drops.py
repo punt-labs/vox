@@ -23,6 +23,7 @@ from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.play_handler import PlayHandler
 from punt_vox.voxd.playback import PlaybackItem, PlaybackQueue
 from punt_vox.voxd.synthesis import SynthesisPipeline
+from punt_vox.voxd.synthesis_backend import SynthesisBackend
 from punt_vox.voxd.synthesis_result import SynthesisOutcome
 from punt_vox.voxd.synthesize_handler import SynthesizeHandler
 from punt_vox.voxd.system_handlers import ChimeHandler
@@ -190,7 +191,11 @@ async def test_direct_play_admitted_before_a_call_does_not_play_after_it() -> No
     line = CallLine()
     admission = line.admit()
     await ended_call(line)
-    pipeline = SynthesisPipeline(discards=OutputDiscard, playback_mutex=asyncio.Lock())
+    pipeline = SynthesisPipeline(
+        backend=SynthesisBackend(),
+        discards=OutputDiscard,
+        playback_mutex=asyncio.Lock(),
+    )
     result = await pipeline.try_direct_play(
         "hello",
         SynthesisSpec(provider="espeak"),
@@ -272,7 +277,9 @@ async def test_direct_play_admitted_before_a_call_is_dropped_without_waiting() -
     admission = line.admit()
     await ended_call(line)
     mutex = asyncio.Lock()
-    pipeline = SynthesisPipeline(discards=OutputDiscard, playback_mutex=mutex)
+    pipeline = SynthesisPipeline(
+        backend=SynthesisBackend(), discards=OutputDiscard, playback_mutex=mutex
+    )
     async with mutex:  # Another utterance holds the output; waiting would stall.
         result = await asyncio.wait_for(
             pipeline.try_direct_play(

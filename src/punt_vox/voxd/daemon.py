@@ -33,6 +33,7 @@ from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
 from punt_vox.voxd.server import DaemonServer
 from punt_vox.voxd.synthesis import SynthesisPipeline
+from punt_vox.voxd.synthesis_backend import SynthesisBackend
 
 logger = logging.getLogger(__name__)
 
@@ -185,10 +186,15 @@ class VoxDaemon:
         """Build the synthesis pipeline that shares *playback*'s mutex.
 
         The pipeline is handed the adapter that removes a cancelled request's
-        output once its worker thread finishes; the pipeline itself never
-        names it.
+        output once its worker thread finishes, and the backend that builds its
+        provider, key scope, cache entry and usage span; the pipeline itself
+        names neither.
         """
-        return SynthesisPipeline(discards=OutputDiscard, playback_mutex=playback.mutex)
+        return SynthesisPipeline(
+            backend=SynthesisBackend(),
+            discards=OutputDiscard,
+            playback_mutex=playback.mutex,
+        )
 
     @staticmethod
     def build_programs() -> ProgramSubsystem:

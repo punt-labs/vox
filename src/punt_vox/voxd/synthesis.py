@@ -7,23 +7,21 @@ import logging
 import time
 from collections.abc import Callable
 from contextlib import nullcontext
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Protocol, Self
 
-from punt_vox import usage
-from punt_vox.providers import get_provider
 from punt_vox.types import SynthesisSpec, TTSProvider
-from punt_vox.voxd.api_key_env import ApiKeyEnv
 from punt_vox.voxd.call_line import CallDroppedError
 from punt_vox.voxd.direct_play import DirectPlayInvocation, DirectPlayResult
 from punt_vox.voxd.speech_preparation import SYNTHESIS_REJECTIONS, SpeechPreparation
-from punt_vox.voxd.synthesis_cache import SynthesisCache
 from punt_vox.voxd.synthesis_result import SynthesisOutcome
 from punt_vox.voxd.temp_synthesis import TempFileSynthesis
 
 if TYPE_CHECKING:
+    from contextlib import AbstractContextManager
     from pathlib import Path
 
     from punt_vox.types import AudioResult
+    from punt_vox.types_direct_play import KeyScope
     from punt_vox.voxd.call_line import Admission
 
 __all__ = [
@@ -45,6 +43,55 @@ _LOCAL_PROVIDERS: frozenset[str] = frozenset({"espeak", "say"})
 
 
 # ---------------------------------------------------------------------------
+# Ports: what the pipeline asks of the concrete pieces it orders
+# ---------------------------------------------------------------------------
+
+
+class _CacheEntry(Protocol):
+    """One request's cache entry: a hit to reuse, or a fresh result to keep."""
+
+    async def outcome(self) -> SynthesisOutcome | None:
+        """Return reusable audio, or None on a miss or credential override."""
+        ...
+
+    async def store(self, output: SynthesisOutcome) -> Path | None:
+        """Keep ``output`` for later requests; None when it was not kept."""
+        ...
+
+
+class _SynthesisBackend(Protocol):
+    """The provider, key scope, cache and usage span a synthesis runs through."""
+
+    def provider(self, name: str, model: str | None) -> TTSProvider:
+        """Return the named provider; a None model means its default."""
+        ...
+
+    def key_scope(self, name: str, api_key: str | None) -> KeyScope:
+        """Return the scope holding a caller's key; None leaves the env alone."""
+        ...
+
+    def cache(
+        self,
+        normalized: str,
+        spec: SynthesisSpec,
+        chars_in: int,
+        vibe_tags: str | None,  # None means no cue affects provider audio.
+    ) -> _CacheEntry:
+        """Return the cache entry for one request's audio-affecting settings."""
+        ...
+
+    def span(
+        self, provider: str, text: str, *, cached: bool
+    ) -> AbstractContextManager[None]:
+        """Return the usage span for one synthesis of ``text``."""
+        ...
+
+    def direct_result(self, rc: int | None) -> int | None:
+        """Record a direct play's exit code (None: it declined) and return it."""
+        ...
+
+
+# ---------------------------------------------------------------------------
 # SynthesisPipeline
 # ---------------------------------------------------------------------------
 
@@ -52,8 +99,9 @@ _LOCAL_PROVIDERS: frozenset[str] = frozenset({"espeak", "say"})
 class SynthesisPipeline:
     """Coordinate TTS synthesis, caching, and direct-play dispatch."""
 
-    __slots__ = ("_discards", "_env_lock", "_playback_mutex")
+    __slots__ = ("_backend", "_discards", "_env_lock", "_playback_mutex")
 
+    _backend: _SynthesisBackend
     _discards: Callable[[Path], Callable[[asyncio.Future[AudioResult]], object]]
     _env_lock: asyncio.Lock
     _playback_mutex: asyncio.Lock
@@ -61,15 +109,18 @@ class SynthesisPipeline:
     def __new__(
         cls,
         *,
+        backend: _SynthesisBackend,
         playback_mutex: asyncio.Lock,
         discards: Callable[[Path], Callable[[asyncio.Future[AudioResult]], object]],
     ) -> Self:
         """Create a synthesis pipeline.
 
+        *backend* supplies the provider, key scope, cache and usage span.
         *discards* builds the callback that removes a cancelled request's output
         once its worker thread finishes.
         """
         self = super().__new__(cls)
+        self._backend = backend
         self._discards = discards
         self._env_lock = asyncio.Lock()
         self._playback_mutex = playback_mutex
@@ -96,21 +147,20 @@ class SynthesisPipeline:
         request = SpeechPreparation.audio_request(text, spec)
 
         # Anonymous cache only; credentials are deliberately excluded from identity.
-        lookup = SynthesisCache.for_request(
-            request.text, spec, len(text), vibe_tags=request.vibe_tags
-        )
+        backend = self._backend
+        lookup = backend.cache(request.text, spec, len(text), request.vibe_tags)
         if (cached := await lookup.outcome()) is not None:
-            with usage.span("daemon", name, text=text, cached=True):
+            with backend.span(name, text, cached=True):
                 return cached
 
         # Serialize env mutation + synthesis to avoid concurrent os.environ races.
         async with self._env_lock:
             cached = await lookup.outcome()
-            with usage.span("daemon", name, text=text, cached=cached is not None):
+            with backend.span(name, text, cached=cached is not None):
                 if cached is not None:
                     return cached
-                with ApiKeyEnv(name, spec.api_key).applied():
-                    provider = get_provider(name, model=spec.model)
+                with backend.key_scope(name, spec.api_key).applied():
+                    provider = backend.provider(name, spec.model)
                     temp = TempFileSynthesis(
                         provider, request, len(text), self._discards
                     )
@@ -144,20 +194,21 @@ class SynthesisPipeline:
         cross-request blocking. Audio playback never holds the lock.
         """
         provider_name = spec.provider or ""
+        backend = self._backend
 
         def _factory() -> TTSProvider:
-            return get_provider(provider_name, model=spec.model)
+            return backend.provider(provider_name, spec.model)
 
         start = time.monotonic()
         try:
             request = SpeechPreparation.audio_request(text, spec)
-            with usage.span("daemon", provider_name, text=text, cached=False):
+            with backend.span(provider_name, text, cached=False):
                 invocation = DirectPlayInvocation(
-                    ApiKeyEnv(provider_name, spec.api_key),
+                    backend.key_scope(provider_name, spec.api_key),
                     _factory,
                     request,
                 )
-                rc = usage.direct_result(
+                rc = backend.direct_result(
                     await self._run_direct_play(invocation, admission)
                 )
         except Exception as exc:
