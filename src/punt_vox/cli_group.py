@@ -69,11 +69,11 @@ class VoxGroup(TyperGroup):
         usage.register("cli", lambda: self.commands)
         ctx.with_resource(usage.command_span(next(iter(args), "other")))
         name, command, rest = super().resolve_command(ctx, args)
-        if (
-            self._json_requested
-            and isinstance(command, TyperGroup)
-            and command.no_args_is_help
-            and not rest
-        ):
+        if self._json_requested and self._bare_group(command, rest):
             raise UsageError(f"Missing command for '{name}'.", ctx=ctx)
         return name, command, rest
+
+    @staticmethod
+    def _bare_group(command: Command | None, rest: list[str]) -> bool:
+        """Return whether a help-on-empty group was named with no subcommand."""
+        return isinstance(command, TyperGroup) and command.no_args_is_help and not rest
