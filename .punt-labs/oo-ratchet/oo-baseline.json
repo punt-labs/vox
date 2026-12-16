@@ -3370,10 +3370,10 @@
   },
   "src/punt_vox/server_switches.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 2.0,
+    "avg_params": 2.18,
     "max_complexity": 9.0,
-    "avg_complexity": 3.2,
-    "module_size": 185.0,
+    "avg_complexity": 3.0,
+    "module_size": 187.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
