@@ -22,6 +22,7 @@ from punt_vox.voxd.workers.claude import ClaudeProfile
 from punt_vox.voxd.workers.contracts import WorkerInput
 from punt_vox.voxd.workers.handlers import WorkerHandlers
 from punt_vox.voxd.workers.registry import WorkerRegistry
+from punt_vox.voxd.workers.steer_request import SteerRequest
 from punt_vox.voxd.workers.steering import WorkerSteering
 from punt_vox.voxd.workers.steering_types import DecisionChoice
 from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
@@ -121,8 +122,10 @@ async def test_prompt_epoch_is_checked_under_delivery_lock_after_roster_lookup(
 async def test_invalid_observed_epoch_cannot_deliver(epoch: object) -> None:
     registry = MagicMock(spec=WorkerRegistry)
     with pytest.raises(ValueError):
-        await WorkerSteering(registry, asyncio.Lock()).handle(
-            {"worker_id": "w", "words": "Continue.", "prompt_epoch": epoch}
+        await WorkerSteering(registry, asyncio.Lock()).deliver(
+            SteerRequest.from_wire(
+                {"worker_id": "w", "words": "Continue.", "prompt_epoch": epoch}
+            )
         )
     registry.steer.assert_not_called()
 
@@ -131,8 +134,10 @@ async def test_invalid_observed_epoch_cannot_deliver(epoch: object) -> None:
 async def test_invalid_choice_is_rejected_before_delivery(choice: object) -> None:
     registry = MagicMock(spec=WorkerRegistry)
     with pytest.raises(ValueError, match="choice must be approve or deny"):
-        await WorkerSteering(registry, asyncio.Lock()).handle(
-            {"worker_id": "w", "words": "answer", "choice": choice}
+        await WorkerSteering(registry, asyncio.Lock()).deliver(
+            SteerRequest.from_wire(
+                {"worker_id": "w", "words": "answer", "choice": choice}
+            )
         )
     registry.steer.assert_not_called()
 
@@ -184,7 +189,7 @@ def test_paste_failure_never_submits_and_cleans_loaded_buffer(failure: str) -> N
 def test_invalid_words_never_sent(tmp_path: Path, words: str) -> None:
     registry = _registry(tmp_path, FakeWorkerProvider())
     with pytest.raises(ValueError, match=r"empty|control"):
-        registry.steer("missing", words)
+        registry.steer(SteerRequest("missing", words))
 
 
 @pytest.mark.parametrize("ready", [False, True])
@@ -196,13 +201,13 @@ def test_ready_only_and_baseline(tmp_path: Path, ready: bool) -> None:
     worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
     with patch.object(TrivialProfile, "last_input", return_value=WorkerInput(7, "old")):
         if ready:
-            assert registry.steer(worker.id, "  literal words  ") == 7
+            assert registry.steer(SteerRequest(worker.id, "  literal words  ")) == 7
         else:
             with pytest.raises(ValueError, match="not ready"):
-                registry.steer(worker.id, "words")
+                registry.steer(SteerRequest(worker.id, "words"))
     registry.stop(worker.id)
     with pytest.raises(ValueError, match="not ready"):
-        registry.steer(worker.id, "words")
+        registry.steer(SteerRequest(worker.id, "words"))
 
 
 @pytest.mark.parametrize("urgent", [False, True])
@@ -348,9 +353,9 @@ def test_profile_limit_checked_before_delivery(tmp_path: Path) -> None:
         patch.object(FakeWorkerProvider, "steer") as send,
     ):
         with pytest.raises(ValueError, match=r"receipt limit.*8"):
-            registry.steer(worker.id, "123456789")
+            registry.steer(SteerRequest(worker.id, "123456789"))
         send.assert_not_called()
-        registry.steer(worker.id, "12345678")
+        registry.steer(SteerRequest(worker.id, "12345678"))
         assert send.call_args.args[1] == "12345678"
 
 
@@ -361,17 +366,9 @@ async def test_same_worker_serialized_but_other_workers_remain_concurrent() -> N
     sequences: dict[str, int] = {}
     release_first = False
 
-    def send(
-        worker: str,
-        words: str,
-        *,
-        urgent: bool,
-        choice: object = None,
-        prompt_epoch: object = None,  # None binds direct control to the live prompt.
-        prompt_seq: object = None,  # None is ordinary text, not a permission answer.
-    ) -> int:
-        baseline = sequences.get(worker, 0)
-        sequences[worker] = baseline + 1
+    def send(request: SteerRequest) -> int:
+        baseline = sequences.get(request.worker_id, 0)
+        sequences[request.worker_id] = baseline + 1
         return baseline
 
     def receipt(worker: str, words: str, baseline: int) -> int | None:
@@ -424,36 +421,29 @@ async def test_queued_steer_times_out_without_delivery() -> None:
         patch.object(WorkerSteering, "_receipt", side_effect=receipt),
     ):
         first = asyncio.create_task(
-            steering.handle({"worker_id": "one", "words": "first"})
+            steering.deliver(
+                SteerRequest.from_wire({"worker_id": "one", "words": "first"})
+            )
         )
         await asyncio.wait_for(waiting.wait(), 1)
         try:
             with pytest.raises(ValueError, match="worker is busy with another steer"):
                 await asyncio.wait_for(
-                    steering.handle({"worker_id": "one", "words": "queued"}), 1
+                    steering.deliver(
+                        SteerRequest.from_wire({"worker_id": "one", "words": "queued"})
+                    ),
+                    1,
                 )
-            registry.steer.assert_called_once_with(
-                "one",
-                "first",
-                urgent=False,
-                choice=None,
-                prompt_epoch=None,
-                prompt_seq=None,
-            )
+            registry.steer.assert_called_once_with(SteerRequest("one", "first"))
         finally:
             release.set()
             await asyncio.wait_for(first, 1)
-        registry.steer.assert_called_once_with(
-            "one",
-            "first",
-            urgent=False,
-            choice=None,
-            prompt_epoch=None,
-            prompt_seq=None,
+        registry.steer.assert_called_once_with(SteerRequest("one", "first"))
+        response = await steering.deliver(
+            SteerRequest.from_wire({"worker_id": "one", "words": "after"})
         )
-        response = await steering.handle({"worker_id": "one", "words": "after"})
         assert response["receipt_seq"] == 5
-        assert [call.args[1] for call in registry.steer.call_args_list] == [
+        assert [call.args[0].words for call in registry.steer.call_args_list] == [
             "first",
             "after",
         ]
@@ -471,7 +461,11 @@ async def test_no_delivery_after_deadline_while_actor_is_busy() -> None:
             pytest.raises(ValueError, match=r"busy|deadline"),
         ):
             await asyncio.wait_for(
-                steering.handle({"worker_id": "one", "words": "stale", "urgent": True}),
+                steering.deliver(
+                    SteerRequest.from_wire(
+                        {"worker_id": "one", "words": "stale", "urgent": True}
+                    )
+                ),
                 1,
             )
         registry.steer.assert_not_called()
@@ -479,12 +473,13 @@ async def test_no_delivery_after_deadline_while_actor_is_busy() -> None:
     registry.steer.return_value = 4
     registry.receipt.return_value = 5
     response = await asyncio.wait_for(
-        steering.handle({"worker_id": "one", "words": "fresh"}), 1
+        steering.deliver(
+            SteerRequest.from_wire({"worker_id": "one", "words": "fresh"})
+        ),
+        1,
     )
     assert response["heard"] is True
-    registry.steer.assert_called_once_with(
-        "one", "fresh", urgent=False, choice=None, prompt_epoch=None, prompt_seq=None
-    )
+    registry.steer.assert_called_once_with(SteerRequest("one", "fresh"))
 
 
 @pytest.mark.asyncio
@@ -501,15 +496,7 @@ async def test_deadline_is_rechecked_after_the_actor_lock_is_acquired() -> None:
         patch.object(WorkerSteering, "_acquire", side_effect=acquire_late),
         pytest.raises(ValueError, match="steering deadline expired before delivery"),
     ):
-        await steering._deliver(
-            "worker",
-            "Continue.",
-            urgent=False,
-            deadline=0,
-            choice=None,
-            prompt_epoch=None,
-            prompt_seq=None,
-        )
+        await steering._deliver(SteerRequest("worker", "Continue."), 0)
     registry.steer.assert_not_called()
     assert not actor.locked()
 
@@ -524,7 +511,9 @@ async def test_no_delivery_after_deadline_uses_one_budget_for_both_locks() -> No
     with patch.object(
         WorkerSteering, "_acquire", wraps=WorkerSteering._acquire
     ) as acquire:
-        result = await steering.handle({"worker_id": "one", "words": "words"})
+        result = await steering.deliver(
+            SteerRequest.from_wire({"worker_id": "one", "words": "words"})
+        )
     assert result["heard"] is True
     assert acquire.call_count == 2
     assert acquire.call_args_list[0].args[1] == acquire.call_args_list[1].args[1]
@@ -542,12 +531,16 @@ async def test_failed_steer_releases_worker_lock(failure: str) -> None:
         if failure == "error":
             registry.steer.side_effect = ValueError("not ready")
             with pytest.raises(ValueError, match="not ready"):
-                await steering.handle(message)
+                await steering.deliver(SteerRequest.from_wire(message))
             registry.steer.side_effect = None
         else:
-            assert (await steering.handle(message))["heard"] is False
+            assert (await steering.deliver(SteerRequest.from_wire(message)))[
+                "heard"
+            ] is False
         registry.receipt.return_value = 5
-        response = await asyncio.wait_for(steering.handle(message), 1)
+        response = await asyncio.wait_for(
+            steering.deliver(SteerRequest.from_wire(message)), 1
+        )
         assert response["receipt_seq"] == 5
 
 

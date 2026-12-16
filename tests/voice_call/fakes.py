@@ -14,6 +14,7 @@ if TYPE_CHECKING:
 
     from punt_vox.voxd.hook_exchanges import Exchange
     from punt_vox.voxd.hook_snapshot import HookContextSnapshot
+    from punt_vox.voxd.workers.steer_request import SteerRequest
     from punt_vox.voxd.workers.steering_types import DecisionChoice, SteerReceipt
     from punt_vox.voxd.workers.types import WorkerPayload
 
@@ -65,27 +66,12 @@ class FakeWorkers:
     async def workers(self) -> list[WorkerPayload]:
         return list(self.known)
 
-    async def steer(
-        self,
-        worker_id: str,
-        words: str,
-        *,
-        urgent: bool,
-        prompt_epoch: int,
-        choice: DecisionChoice | None = None,  # None submits ordinary follow-up text.
-        prompt_seq: int
-        | None = None,  # None is ordinary text, not a permission answer.
-    ) -> SteerReceipt:
-        assert prompt_epoch >= 0
-        self.steered.append((worker_id, words, urgent))
-        self.choices.append(choice)
-        return {
-            "worker_id": worker_id,
-            "heard": True,
-            "receipt_seq": 1,
-            "urgent": urgent,
-            "choice": choice,
-        }
+    async def steer(self, request: SteerRequest) -> SteerReceipt:
+        assert request.prompt_epoch is not None
+        assert request.prompt_epoch >= 0
+        self.steered.append((request.worker_id, request.words, request.urgent))
+        self.choices.append(request.choice)
+        return request.receipt(1)
 
 
 class FakeSink:

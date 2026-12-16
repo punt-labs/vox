@@ -6,11 +6,11 @@ import asyncio
 from typing import TYPE_CHECKING, Self, final
 from weakref import WeakValueDictionary
 
-from punt_vox.voxd._parse import parse_optional_int, parse_required_str
 from punt_vox.voxd.workers.registry import WorkerRegistry
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.workers.steering_types import DecisionChoice, SteerReceipt
+    from punt_vox.voxd.workers.steer_request import SteerRequest
+    from punt_vox.voxd.workers.steering_types import SteerReceipt
 
 
 @final
@@ -31,29 +31,13 @@ class WorkerSteering:
         self._workers = WeakValueDictionary()
         return self
 
-    async def handle(self, msg: dict[str, object]) -> SteerReceipt:
+    async def deliver(self, request: SteerRequest) -> SteerReceipt:
         """Acknowledge heard input, never idle; interrupt need not emit Stop."""
-        worker_id = parse_required_str(msg, "worker_id")
-        words = parse_required_str(msg, "words")
-        urgent = msg.get("urgent", False)
-        if not isinstance(urgent, bool):
-            raise ValueError("urgent must be a bool")
-        choice = msg.get("choice")
-        if choice is not None and choice not in ("approve", "deny"):
-            raise ValueError("choice must be approve or deny")
         deadline = asyncio.get_running_loop().time() + self.TIMEOUT
-        worker_lock = self._workers.setdefault(worker_id, asyncio.Lock())
+        worker_lock = self._workers.setdefault(request.worker_id, asyncio.Lock())
         await self._acquire(worker_lock, deadline)
         try:
-            return await self._deliver(
-                worker_id,
-                words,
-                urgent=urgent,
-                deadline=deadline,
-                choice=choice,
-                prompt_epoch=parse_optional_int(msg, "prompt_epoch"),
-                prompt_seq=parse_optional_int(msg, "prompt_seq"),
-            )
+            return await self._deliver(request, deadline)
         finally:
             worker_lock.release()
 
@@ -67,40 +51,17 @@ class WorkerSteering:
                 "worker is busy with another steer or control operation"
             ) from exc
 
-    async def _deliver(
-        self,
-        worker_id: str,
-        words: str,
-        *,
-        urgent: bool,
-        deadline: float,
-        choice: DecisionChoice | None,  # None submits ordinary follow-up text.
-        prompt_epoch: int | None,  # None binds direct control to the live prompt.
-        prompt_seq: int | None,  # None is ordinary text, not a permission answer.
-    ) -> SteerReceipt:
+    async def _deliver(self, request: SteerRequest, deadline: float) -> SteerReceipt:
         await self._acquire(self._lock, deadline)
         try:
             if asyncio.get_running_loop().time() >= deadline:
                 raise ValueError("steering deadline expired before delivery")
-            baseline = await asyncio.to_thread(
-                self._registry.steer,
-                worker_id,
-                words,
-                urgent=urgent,
-                choice=choice,
-                prompt_epoch=prompt_epoch,
-                prompt_seq=prompt_seq,
-            )
+            baseline = await asyncio.to_thread(self._registry.steer, request)
         finally:
             self._lock.release()
-        receipt = await self._receipt(worker_id, words, baseline)
-        return {
-            "worker_id": worker_id,
-            "heard": receipt is not None,
-            "receipt_seq": receipt,
-            "urgent": urgent,
-            "choice": choice,
-        }
+        return request.receipt(
+            await self._receipt(request.worker_id, request.words, baseline)
+        )
 
     # PY-TS-14: timeout without a matching input has no receipt sequence.
     async def _receipt(self, worker_id: str, words: str, baseline: int) -> int | None:

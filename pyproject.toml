@@ -607,6 +607,7 @@ adapters = [
     "punt_vox.voxd.workers.settlement",
     "punt_vox.voxd.workers.startup",
     "punt_vox.voxd.workers.steer_delivery",
+    "punt_vox.voxd.workers.steer_request",
     "punt_vox.voxd.workers.steering",
     "punt_vox.voxd.workers.tmux",
     "punt_vox.voxd.workers.tmux_probe",
@@ -1022,7 +1023,7 @@ allow = 7
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 59
+allow = 55
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"

@@ -14,6 +14,7 @@ from test_workers import FakeWorkerProvider, _registry
 from punt_vox.voxd.workers.broker_reaper import BrokerReaper
 from punt_vox.voxd.workers.reaper import WorkerReaper
 from punt_vox.voxd.workers.records import WorkerRecords
+from punt_vox.voxd.workers.steer_request import SteerRequest
 from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
 
 
@@ -22,7 +23,7 @@ def test_unknown_worker_controls_are_clear(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match=r"^no such worker missing$"):
         registry.stop("missing")
     with pytest.raises(ValueError, match=r"^no such worker missing$"):
-        registry.steer("missing", "hello")
+        registry.steer(SteerRequest("missing", "hello"))
 
 
 def test_ready_survives_restart_until_provider_exits(tmp_path: Path) -> None:
