@@ -156,10 +156,12 @@ def _launcher(
     return CallLauncher(
         services,
         AgentOperations(connector),
-        progress=ProgressEvents(),
+        CallLauncher.Setup(
+            trace_dir,
+            cast("Opener", opener) if opener is not None else Conversation.open,
+            ProgressEvents(),
+        ),
         hold_music=hold_music,
-        trace_dir=trace_dir,
-        opener=cast("Opener", opener) if opener is not None else Conversation.open,
     )
 
 
