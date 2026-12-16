@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import json
-import re
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from _cli_text import plain
 from typer.testing import CliRunner, Result
 
 from punt_vox.cli_call import CallCli
@@ -14,7 +14,6 @@ from punt_vox.client_errors import VoxdProtocolError
 from punt_vox.daemon_control import DaemonControl
 
 runner = CliRunner(env={"COLUMNS": "200"})
-_ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 _SEALED: dict[str, object] = {
     "call_id": "abc",
@@ -165,7 +164,7 @@ def test_the_handoff_verb_needs_the_call_id() -> None:
     result = _run(_Voxd(_SEALED), "handoff")
     assert result.exit_code == 2, result.output
     # CI forces colour, and rich then wraps the option name in escape codes.
-    assert "--call-id" in _ANSI.sub("", result.output)
+    assert "--call-id" in plain(result.output)
 
 
 @pytest.mark.parametrize(

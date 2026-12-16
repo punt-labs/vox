@@ -9,7 +9,7 @@ from concurrent.futures import Future
 from threading import Thread
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.dirs import _resolve_music_dir  # pyright: ignore[reportPrivateUsage]
+from punt_vox.music_directory import MusicDirectory
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -73,7 +73,7 @@ class OutputHealth:
 
     def _music_dir_missing(self) -> bool:
         try:
-            music = _resolve_music_dir()  # pyright: ignore[reportPrivateUsage]
+            music = MusicDirectory.resolve()
             return (
                 self._root.resolve().is_relative_to(music.resolve())
                 and self._existing_ancestor(music) != music

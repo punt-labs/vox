@@ -6,7 +6,7 @@ import logging
 
 import pytest
 
-from punt_vox.voxd.config import _AccessLogFilter, _install_token_redact_filter
+from punt_vox.voxd.config import DaemonConfig, _AccessLogFilter
 
 
 @pytest.mark.parametrize(
@@ -35,7 +35,7 @@ def test_access_outcomes(
     previous_filters = logger.filters[:]
     previous_level = logger.level
     try:
-        _install_token_redact_filter()
+        DaemonConfig.install_access_log_filter()
         logger.info(
             '%s - "%s %s HTTP/%s" %d',
             "127.0.0.1:12345",

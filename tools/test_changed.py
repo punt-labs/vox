@@ -34,11 +34,15 @@ def imports_module(source: str, modules: set[str]) -> bool:
         if isinstance(node, ast.Import):
             if any(alias.name in modules for alias in node.names):
                 return True
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            if node.module in modules or any(
-                f"{node.module}.{alias.name}" in modules for alias in node.names
-            ):
-                return True
+        elif (
+            isinstance(node, ast.ImportFrom)
+            and node.module
+            and (
+                node.module in modules
+                or any(f"{node.module}.{alias.name}" in modules for alias in node.names)
+            )
+        ):
+            return True
     return False
 
 

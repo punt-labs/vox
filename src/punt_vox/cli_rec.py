@@ -28,30 +28,20 @@ import typer
 from punt_vox.bare_name import BareName
 from punt_vox.cli_guard import GATEWAY_ERRORS, CliGuard
 from punt_vox.cli_io import OutputFlags
-from punt_vox.cli_options import (
-    FromOpt,
-    LanguageOpt,
-    ModelOpt,
-    ProviderOpt,
-    RateOpt,
-    SimilarityOpt,
-    SpeakerBoostFlag,
-    StabilityOpt,
-    StyleOpt,
-    VoiceOpt,
-)
+from punt_vox.cli_options import FromOpt
+from punt_vox.cli_speech_command import SpeechCommand
 from punt_vox.cli_synthesis import CliSynthesis
 from punt_vox.client_errors import FetchWriteError
 from punt_vox.client_sync import VoxClientSync
 from punt_vox.output_formatter import OutputFormatter
 from punt_vox.recording_download import RecordingDownload
-from punt_vox.types_synthesis import SynthesisSpec
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from typing import IO
 
     from punt_vox.client import PlayResult, RecordingSummary, RecordResult
+    from punt_vox.types_synthesis import SynthesisSpec
 
 __all__ = ["RecCli", "build_rec_app"]
 
@@ -169,22 +159,10 @@ class RecCli:
 
     def new(
         self,
+        ctx: typer.Context,
         text: _TextArg = None,
         from_file: FromOpt = None,
-        voice: VoiceOpt = None,
-        language: LanguageOpt = None,
-        rate: RateOpt = 90,
         name: _NameOpt = None,
-        provider: ProviderOpt = None,
-        model: ModelOpt = None,
-        stability: StabilityOpt = None,
-        similarity: SimilarityOpt = None,
-        style: StyleOpt = None,
-        speaker_boost: SpeakerBoostFlag = False,  # noqa: FBT002 -- typer bool default
-        *,
-        json_output: _JsonOutput = False,
-        verbose: _Verbose = False,
-        quiet: _Quiet = False,
     ) -> None:
         """Synthesize speech into the store and print its bare id.
 
@@ -215,19 +193,8 @@ class RecCli:
 
         echo "Vox exit status: $status" >&2
         """
-        self._flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
         segments, spec = self._synthesis.prepare(
-            text,
-            from_file,
-            voice=voice,
-            language=language,
-            rate=rate,
-            provider=provider,
-            model=model,
-            stability=stability,
-            similarity=similarity,
-            style=style,
-            speaker_boost=speaker_boost,
+            text, from_file, SpeechCommand.settings(ctx)
         )
         self._guard_name(name, segments)
         gateway = self._guard.run(self._gateway_factory)
@@ -338,7 +305,9 @@ def build_rec_app(formatter: OutputFormatter, flags: OutputFlags) -> typer.Typer
         help="Author and manage stored recordings.",
         no_args_is_help=True,
     )
-    app.command("new")(cli.new)
+    app.command(
+        "new", cls=SpeechCommand, context_settings=SpeechCommand.context(flags)
+    )(cli.new)
     app.command("list")(cli.list_recordings)
     app.command("play")(cli.play)
     app.command("get")(cli.get)

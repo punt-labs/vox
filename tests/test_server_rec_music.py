@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Self, cast, final
 from unittest.mock import MagicMock
 
 import pytest
+from _cli_introspect import speech_context
 
 from punt_vox.cli_rec import ClientRecordGateway, RecCli
 from punt_vox.client import PlayResult, RecordingSummary, RecordResult
@@ -493,7 +494,7 @@ def test_rec_new_and_cli_issue_the_same_client_record_call() -> None:
     cli = RecCli(
         MagicMock(spec=OutputFormatter), lambda: ClientRecordGateway(cli_client)
     )
-    cli.new(text="hello", name="x.mp3")
+    cli.new(speech_context(), text="hello", name="x.mp3")
 
     tool_call = tool_client.record.call_args
     cli_call = cli_client.record.call_args

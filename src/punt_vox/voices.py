@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import random
+import secrets
 
 from punt_vox.types import VoiceNotFoundError
 
@@ -67,6 +67,8 @@ _VOICE_EXCUSES = [
 
 def voice_not_found_message(exc: VoiceNotFoundError) -> str:
     """Build a friendly, brand-appropriate message for an unknown voice."""
-    excuse = random.choice(_VOICE_EXCUSES)
-    suggestions = random.sample(exc.available, min(3, len(exc.available)))
+    excuse = secrets.choice(_VOICE_EXCUSES)
+    suggestions = secrets.SystemRandom().sample(
+        exc.available, min(3, len(exc.available))
+    )
     return f"{exc.voice_name} {excuse}. How about {', '.join(suggestions)}?"

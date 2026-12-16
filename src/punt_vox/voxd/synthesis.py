@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from punt_vox.voxd.call_line import Admission
 
 __all__ = [
-    "_LOCAL_PROVIDERS",
+    "LOCAL_PROVIDERS",
     "SynthesisPipeline",
 ]
 
@@ -39,7 +39,7 @@ logger = logging.getLogger(__name__)
 # Providers that synthesize audio directly to the default device. Cloud
 # providers are skipped entirely so we don't pay for provider construction
 # only to discover they don't implement play_directly.
-_LOCAL_PROVIDERS: frozenset[str] = frozenset({"espeak", "say"})
+LOCAL_PROVIDERS: frozenset[str] = frozenset({"espeak", "say"})
 
 
 # ---------------------------------------------------------------------------

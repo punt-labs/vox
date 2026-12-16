@@ -79,7 +79,9 @@ build-api-docs: ## Build and verify the generated Python API reference
 
 type: ## Type check with mypy and pyright
 	uv run mypy src/ tests/
-	uv run pyright src/ tests/
+	uv run mypy tools/
+	uv run mypy scripts/
+	uv run pyright src/ tests/ tools/ scripts/
 
 # Keep this pin equal to the cli2 version bundled by the markdownlint-cli2-action
 # tag in .github/workflows/docs.yml.

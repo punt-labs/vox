@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import logging
 import os
-import re
-import sys
 from itertools import product
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -17,14 +15,13 @@ from punt_vox.config_target import (
 )
 from punt_vox.config_values import ConfigValues
 from punt_vox.git_checkout import GitCheckout
+from punt_vox.music_directory import MusicDirectory
 from punt_vox.paths import config_dir as _global_config_dir
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
 logger = logging.getLogger(__name__)
-
-_XDG_MUSIC_SETTING = re.compile(r'^XDG_MUSIC_DIR="([^"]*)"', re.MULTILINE)
 
 
 def _ancestors(start: Path | None) -> tuple[Path, ...]:
@@ -178,37 +175,6 @@ def writable_config_dir(start: Path | None = None) -> Path:
     return RepoConfigTarget(root).prepare(found)
 
 
-def _read_xdg_music_dir() -> Path | None:
-    """Read XDG_MUSIC_DIR from the current user's XDG file.
-
-    Return None if the file is missing, unreadable, or not UTF-8, or if the
-    key isn't found.
-    """
-    home = Path.home()
-    try:
-        text = (home / ".config" / "user-dirs.dirs").read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return None
-    match = _XDG_MUSIC_SETTING.search(text)
-    # Expand $HOME -- the only variable XDG user-dirs.dirs uses
-    return Path(match.group(1).replace("$HOME", str(home))) if match else None
-
-
-def _resolve_music_dir() -> Path:
-    r"""Resolve the platform-standard music directory.
-
-    Linux:   $XDG_MUSIC_DIR from ~/.config/user-dirs.dirs,
-             fallback ~/Music
-    macOS:   ~/Music
-    Windows: %USERPROFILE%\Music
-    """
-    xdg = _read_xdg_music_dir() if sys.platform == "linux" else None
-    # Cross-platform fallback: ~/Music exists on macOS by default,
-    # is the conventional location on Linux, and is the standard
-    # media library on Windows.
-    return xdg or Path.home() / "Music"
-
-
 def default_output_dir() -> Path:
     """Resolve the default output directory for saved audio.
 
@@ -217,4 +183,4 @@ def default_output_dir() -> Path:
     2. ~/Music/vox/ (platform-standard)
     """
     env_dir = os.environ.get("VOX_OUTPUT_DIR")
-    return Path(env_dir) if env_dir else _resolve_music_dir() / "vox"
+    return Path(env_dir) if env_dir else MusicDirectory.resolve() / "vox"

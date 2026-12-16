@@ -7,7 +7,7 @@ from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Self, cast
+from typing import TYPE_CHECKING, Protocol, Self, cast
 from xml.sax.saxutils import escape
 
 import boto3
@@ -31,6 +31,8 @@ from punt_vox.types import (
 from punt_vox.types_provider_errors import ProviderAuthError
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
+
     from mypy_boto3_polly.client import PollyClient as PollyClientType
     from mypy_boto3_polly.literals import (
         EngineType,
@@ -38,6 +40,12 @@ if TYPE_CHECKING:
         VoiceIdType,
     )
     from mypy_boto3_polly.type_defs import VoiceTypeDef
+
+    class _StsClient(Protocol):
+        """The one STS call the health check makes; no STS stubs are installed."""
+
+        def get_caller_identity(self) -> Mapping[str, str]: ...
+
 
 logger = logging.getLogger(__name__)
 
@@ -171,7 +179,7 @@ class PollyProvider(TTSProvider):
         if boto_client is not None:
             self._client = boto_client
         else:
-            self._client = cast("PollyClientType", boto3.client("polly"))  # type: ignore[redundant-cast]  # pyright: ignore[reportUnknownMemberType]
+            self._client = cast("PollyClientType", PollyProvider._aws_client("polly"))
 
         self._voices = VoiceResolver(
             self._fetch_voices,
@@ -275,11 +283,21 @@ class PollyProvider(TTSProvider):
         return [self._check_aws_credentials(), self._check_polly_access()]
 
     @staticmethod
+    def _aws_client(service: str) -> object:
+        """Return a boto3 client for *service*; each caller casts it to its stub.
+
+        boto3-stubs types ``boto3.client`` as an overload pyright reads as
+        partly unknown, so the lookup is made once, here. It happens at call
+        time, so a patch of this module's ``boto3`` reaches it.
+        """
+        factory = cast("Callable[..., object]", boto3.client)  # pyright: ignore[reportUnknownMemberType]
+        return factory(service)
+
+    @staticmethod
     def _check_aws_credentials() -> HealthCheck:
         try:
-            sts: Any = boto3.client("sts")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-            identity: Any = sts.get_caller_identity()  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-            account: str = identity["Account"]  # pyright: ignore[reportUnknownVariableType]
+            sts = cast("_StsClient", PollyProvider._aws_client("sts"))
+            account = sts.get_caller_identity()["Account"]
         except NoCredentialsError:
             detail = "not configured (run `aws configure`)"
         except NoRegionError:
@@ -297,7 +315,7 @@ class PollyProvider(TTSProvider):
     @staticmethod
     def _check_polly_access() -> HealthCheck:
         try:
-            polly: Any = boto3.client("polly")  # pyright: ignore[reportUnknownMemberType]
+            polly = cast("PollyClientType", PollyProvider._aws_client("polly"))
             polly.describe_voices()
         except (NoCredentialsError, NoRegionError):
             detail = "skipped (no credentials)"

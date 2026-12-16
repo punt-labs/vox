@@ -65,7 +65,7 @@ class TestMusicDir:
     @staticmethod
     def _check(music_dir: Path) -> list[CheckResult]:
         with patch(
-            "punt_vox.voxd.output_health._resolve_music_dir", return_value=music_dir
+            "punt_vox.music_directory.MusicDirectory.resolve", return_value=music_dir
         ):
             return _check_output(music_dir / "vox")[:-1]
 
@@ -98,7 +98,7 @@ class TestMusicDir:
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
         with patch(
-            "punt_vox.voxd.output_health._resolve_music_dir", side_effect=RuntimeError
+            "punt_vox.music_directory.MusicDirectory.resolve", side_effect=RuntimeError
         ):
             results = _check_output(tmp_path)
         assert [row.message for row in results] == ["output: writable"]

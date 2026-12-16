@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Mapping
+from types import MappingProxyType
 from typing import Self
 
 from punt_vox.types import VoiceNotFoundError
@@ -88,6 +89,15 @@ class VoiceResolver[V: Hashable]:
         """Return sorted voice names."""
         self._ensure_loaded()
         return sorted(self._cache)
+
+    def entries(self) -> Mapping[str, V]:
+        """Return the loaded voices in loader order, read-only.
+
+        Loader order matters to callers that pick the first matching voice, so
+        this is the cache itself behind a read-only view, not a sorted copy.
+        """
+        self._ensure_loaded()
+        return MappingProxyType(self._cache)
 
     @property
     def default_key(self) -> str:

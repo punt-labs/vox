@@ -1,14 +1,17 @@
-"""Synthesis options shared by the speech and recording CLI adapters."""
+"""The voice settings the speech and recording CLI verbs share."""
 
 from __future__ import annotations
 
-from typing import TypedDict
+from dataclasses import dataclass
 
-__all__ = ["SynthesisOptions"]
+from punt_vox.types_synthesis import SynthesisSpec
+
+__all__ = ["VoiceSettings"]
 
 
-class SynthesisOptions(TypedDict):
-    """CLI options passed unchanged to the synthesis specification."""
+@dataclass(frozen=True, slots=True)
+class VoiceSettings:
+    """The voice options one ``vox say`` or ``vox rec new`` call was given."""
 
     voice: str | None  # Unset inherits the session or provider voice.
     language: str | None  # Unset leaves language selection to the provider.
@@ -18,3 +21,22 @@ class SynthesisOptions(TypedDict):
     stability: float | None  # Unset leaves the provider's stability unchanged.
     similarity: float | None  # Unset leaves the provider's similarity unchanged.
     style: float | None  # Unset leaves the provider's style unchanged.
+    speaker_boost: bool | None  # Unset leaves the provider's speaker boost.
+
+    def spec(self, api_key: str | None) -> SynthesisSpec:
+        """Return the unvalidated synthesis spec these settings ask for.
+
+        *api_key* is absent when the call uses the provider's configured key.
+        """
+        return SynthesisSpec(
+            voice=self.voice,
+            language=self.language,
+            rate=self.rate,
+            provider=self.provider,
+            model=self.model,
+            stability=self.stability,
+            similarity=self.similarity,
+            style=self.style,
+            speaker_boost=self.speaker_boost,
+            api_key=api_key,
+        )

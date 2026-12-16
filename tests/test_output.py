@@ -20,7 +20,9 @@ class TestDefaultOutputDir:
         music = tmp_path / "Music"
         with (
             patch.dict("os.environ", {}, clear=False),
-            patch("punt_vox.dirs._resolve_music_dir", return_value=music),
+            patch(
+                "punt_vox.music_directory.MusicDirectory.resolve", return_value=music
+            ),
         ):
             import os
 

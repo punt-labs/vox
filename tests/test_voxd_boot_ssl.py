@@ -65,7 +65,7 @@ def test_build_programs_never_constructs_the_sdk(
 ) -> None:
     """Composing the Programs subsystem leaves the SDK client unbuilt."""
     monkeypatch.setattr(VoxDaemon, "_programs_root", staticmethod(lambda: tmp_path))
-    monkeypatch.setattr("punt_vox.voxd.daemon._run_dir", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.voxd.daemon.run_dir", lambda: tmp_path)
 
     VoxDaemon.build_programs()
 
@@ -77,7 +77,7 @@ def test_build_programs_survives_a_missing_ca_bundle(
 ) -> None:
     """With the real SDK and a bad bundle, composition still completes."""
     monkeypatch.setattr(VoxDaemon, "_programs_root", staticmethod(lambda: tmp_path))
-    monkeypatch.setattr("punt_vox.voxd.daemon._run_dir", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.voxd.daemon.run_dir", lambda: tmp_path)
 
     programs = VoxDaemon.build_programs()
 
@@ -91,7 +91,7 @@ def test_build_programs_reads_the_key_variable_credentials_names(
     ElevenLabs to -- one source of truth with the readiness gate -- not a
     literal of its own."""
     monkeypatch.setattr(VoxDaemon, "_programs_root", staticmethod(lambda: tmp_path))
-    monkeypatch.setattr("punt_vox.voxd.daemon._run_dir", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.voxd.daemon.run_dir", lambda: tmp_path)
 
     def _renamed(_self: ProviderCredentials) -> dict[str, str]:
         return {"elevenlabs": "VOX_TEST_ELEVENLABS_KEY"}

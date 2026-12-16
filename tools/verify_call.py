@@ -20,7 +20,7 @@ import tempfile
 import time
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Final, Self, cast, final
+from typing import TYPE_CHECKING, Final, Literal, Self, cast, final
 
 from verify_judge import (
     TIMEOUT_EXIT,
@@ -113,8 +113,8 @@ def load_trace(status: str) -> Trace | None:
         text = Path(path).read_text(encoding="utf-8")
     except OSError:
         return None
-    parsed = [json.loads(row) for row in text.splitlines() if row.strip()]
-    rows = [row for row in parsed if isinstance(row, dict)]
+    parsed: list[object] = [json.loads(row) for row in text.splitlines() if row.strip()]
+    rows = [cast("dict[str, object]", row) for row in parsed if isinstance(row, dict)]
     return Trace(rows, len(parsed) - len(rows))
 
 
@@ -357,7 +357,7 @@ class CallRun:
         return self._write_script(script_plan(search=search))
 
     def _write_script(self, plan: list[Turn]) -> Path:
-        rows = []
+        rows: list[str] = []
         audio_bytes = 0
         for index, turn in enumerate(plan):
             pcm = self._pcm(index, turn.text, turn.pause_s)
@@ -592,7 +592,7 @@ def _run_session(scenario: Scenario) -> int:
             print(f"FAIL {'run' if run.placed else 'setup'}: {exc}")
             return 1 if run.placed else 4
         problems = run.cleanup.problems
-    kind = "seed" if scenario.name == "seed" else "history"
+    kind: Literal["seed", "history"] = "seed" if scenario.name == "seed" else "history"
     try:
         loaded = load_trace(report)
     except ValueError as exc:

@@ -18,7 +18,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import typer
-from _cli_introspect import app_help_texts, command_opts, option_help
+from _cli_introspect import app_help_texts, command_opts, option_help, speech_context
 from typer.testing import CliRunner
 from websockets.exceptions import WebSocketException
 
@@ -113,7 +113,7 @@ def _text(formatter: MagicMock) -> str:
 def test_new_prints_bare_id_no_path_or_host() -> None:
     cli, formatter = _cli(InMemoryRecordGateway())
 
-    cli.new(text="the build is green")
+    cli.new(speech_context(), text="the build is green")
 
     payload, text = _payload(formatter), _text(formatter)
     assert text.endswith(".mp3")
@@ -126,7 +126,7 @@ def test_new_name_passthrough() -> None:
     fake = InMemoryRecordGateway()
     cli, formatter = _cli(fake)
 
-    cli.new(text="hi", name="greeting.mp3")
+    cli.new(speech_context(), text="hi", name="greeting.mp3")
 
     assert _text(formatter) == "greeting.mp3"
     assert ("new", "greeting.mp3") in fake.calls
@@ -137,7 +137,7 @@ def test_new_empty_name_rejected_before_wire() -> None:
     cli, _ = _cli(fake)
 
     with pytest.raises(typer.Exit):
-        cli.new(text="hi", name="")
+        cli.new(speech_context(), text="hi", name="")
     assert fake.calls == []  # never reached the gateway
 
 
@@ -150,7 +150,7 @@ def test_new_daemon_error_is_clean_exit(error: Exception) -> None:
     cli = RecCli(MagicMock(spec=OutputFormatter), lambda: gateway)
 
     with pytest.raises(typer.Exit):
-        cli.new(text="hi")
+        cli.new(speech_context(), text="hi")
 
 
 def test_new_uses_configured_provider_from_state(
@@ -170,7 +170,7 @@ def test_new_uses_configured_provider_from_state(
     )
     cli = RecCli(MagicMock(spec=OutputFormatter), lambda: gateway)
 
-    cli.new(text="hi")
+    cli.new(speech_context(), text="hi")
 
     # The gateway saw a spec whose provider came from state, not empty.
     sent_spec = gateway.new.call_args.args[1]
@@ -228,7 +228,7 @@ def test_new_fills_provider_through_session_spec_for_repo(
     with patch.object(
         SessionSpec, "for_repo", wraps=SessionSpec.for_repo
     ) as spy_for_repo:
-        cli.new(text="hi")
+        cli.new(speech_context(), text="hi")
     spy_for_repo.assert_called_once()
 
 
@@ -244,7 +244,7 @@ def test_new_unconfigured_provider_exits_1(hermetic_config: Path) -> None:
     cli, formatter = _cli(fake)
 
     with pytest.raises(typer.Exit) as excinfo:
-        cli.new(text="hi")
+        cli.new(speech_context(), text="hi")
 
     assert excinfo.value.exit_code == 1
     assert fake.calls == []
@@ -265,7 +265,7 @@ def test_new_alien_model_exits_1(hermetic_config: Path) -> None:
     cli, _ = _cli(fake)
 
     with pytest.raises(typer.Exit) as excinfo:
-        cli.new(text="hi")
+        cli.new(speech_context(), text="hi")
 
     assert excinfo.value.exit_code == 1
     assert fake.calls == []
@@ -277,7 +277,7 @@ def test_new_from_file_emits_one_id_per_segment(tmp_path: Path) -> None:
     fake = InMemoryRecordGateway()
     cli, formatter = _cli(fake)
 
-    cli.new(from_file=segments_file)
+    cli.new(speech_context(), from_file=segments_file)
 
     assert formatter.emit.call_count == 2  # one bare id per segment
     assert [verb for verb, _ in fake.calls] == ["new", "new"]
@@ -290,7 +290,7 @@ def test_new_name_rejected_for_multiple_segments(tmp_path: Path) -> None:
     cli, _ = _cli(fake)
 
     with pytest.raises(typer.Exit):
-        cli.new(from_file=segments_file, name="fixed.mp3")
+        cli.new(speech_context(), from_file=segments_file, name="fixed.mp3")
     assert fake.calls == []  # a single --name cannot address many segments
 
 
@@ -299,7 +299,7 @@ def test_new_reads_text_from_stdin(monkeypatch: pytest.MonkeyPatch) -> None:
     fake = InMemoryRecordGateway()
     cli, formatter = _cli(fake)
 
-    cli.new(text="-")
+    cli.new(speech_context(), text="-")
 
     assert fake.calls[0][0] == "new"
     assert formatter.emit.call_count == 1
@@ -713,7 +713,7 @@ def test_new_unconfigured_provider_shows_cli_guidance_not_mcp(
     cli, _formatter = _cli(fake)
 
     with pytest.raises(typer.Exit):
-        cli.new(text="hi")
+        cli.new(speech_context(), text="hi")
 
     err = capsys.readouterr().err
     assert "vox provider" in err

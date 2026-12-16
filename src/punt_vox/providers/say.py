@@ -107,11 +107,7 @@ class SayProvider(TTSProvider):
     @property
     def default_voice(self) -> str:
         """Discover the best available voice, preferring Samantha."""
-        cache = self._voices._cache  # pyright: ignore[reportPrivateUsage]
-        if not cache:
-            # Trigger a load so the cache is populated.
-            self._voices._ensure_loaded()  # pyright: ignore[reportPrivateUsage]
-            cache = self._voices._cache  # pyright: ignore[reportPrivateUsage]
+        cache = self._voices.entries()
         if "samantha" in cache:
             return "samantha"
         if "alex" in cache:

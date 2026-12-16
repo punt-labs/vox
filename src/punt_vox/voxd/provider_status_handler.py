@@ -23,8 +23,6 @@ three classes (``ChimeHandler``, ``VoicesHandler``, ``HealthHandler``)
 and PY-OO-2 caps a module at three.  Adding a fourth would breach the
 cap for a class that has one clear domain concern of its own.
 """
-# pyright: reportPrivateUsage=false
-# Internal module within the voxd package -- cross-module private access is expected.
 
 from __future__ import annotations
 

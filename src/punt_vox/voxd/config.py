@@ -2,8 +2,6 @@
 
 Writing and removing ``serve.port`` belongs to :mod:`punt_vox.voxd.port_file`.
 """
-# pyright: reportUnusedFunction=false
-# The private helpers here are imported by daemon.py and the tests.
 
 from __future__ import annotations
 
@@ -103,13 +101,6 @@ class _AccessLogFilter(logging.Filter):
         return True
 
 
-def _install_token_redact_filter() -> None:
-    """Install the daemon's privacy-safe INFO access records."""
-    uvicorn_access = logging.getLogger("uvicorn.access")
-    uvicorn_access.setLevel(logging.INFO)
-    uvicorn_access.addFilter(_AccessLogFilter())
-
-
 # ---------------------------------------------------------------------------
 # DaemonConfig -- groups path dirs, key loading, logging, and auth
 # ---------------------------------------------------------------------------
@@ -133,6 +124,13 @@ class DaemonConfig:
         self._log_dir = log_dir
         self._auth_token = None
         return self
+
+    @staticmethod
+    def install_access_log_filter() -> None:
+        """Install the daemon's privacy-safe INFO access records."""
+        uvicorn_access = logging.getLogger("uvicorn.access")
+        uvicorn_access.setLevel(logging.INFO)
+        uvicorn_access.addFilter(_AccessLogFilter())
 
     @staticmethod
     def user_log_dir() -> Path:

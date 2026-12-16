@@ -133,10 +133,7 @@ class EspeakProvider(TTSProvider):
     @property
     def default_voice(self) -> str:
         """Discover the best available English voice from the system."""
-        cache = self._voices._cache  # pyright: ignore[reportPrivateUsage]
-        if not cache:
-            self._voices._ensure_loaded()  # pyright: ignore[reportPrivateUsage]
-            cache = self._voices._cache  # pyright: ignore[reportPrivateUsage]
+        cache = self._voices.entries()
         for candidate in ("en", "en-us", "en-gb"):
             if candidate in cache:
                 return candidate
