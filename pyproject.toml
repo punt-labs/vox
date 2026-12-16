@@ -1038,7 +1038,7 @@ allow = 1
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 21
+allow = 20
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"

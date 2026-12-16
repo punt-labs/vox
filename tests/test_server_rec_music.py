@@ -30,6 +30,7 @@ from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.output_formatter import OutputFormatter
 from punt_vox.server import mcp
 from punt_vox.server_audio_tools import RecTool
+from punt_vox.server_input_error import CallerInputError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -280,6 +281,25 @@ def test_rec_new_empty_name_multi_segment_rejected() -> None:
     assert "error" in result
     assert "single-segment" in result["error"]
     assert fake.calls == []  # never reached the client
+
+
+def test_rec_new_reports_the_first_fault_in_a_fixed_order() -> None:
+    """A bad setting outranks missing input; a bad segment outranks a name.
+
+    Missing input and a bad setting are clean ``{"error"}`` envelopes; a bad
+    segment is the caller-input error, even when a name was also given for
+    several segments.
+    """
+    fake = _FakeClient()
+
+    no_input = json.loads(_rec(fake).new())
+    bad_rate_and_no_input = json.loads(_rec(fake).new(rate=0))
+    with pytest.raises(CallerInputError, match=r"segments\[1\]\.text"):
+        _rec(fake).new(segments=[{"text": "a"}, {"text": " "}], name="n")
+
+    assert no_input == {"error": "Provide text or segments."}
+    assert bad_rate_and_no_input == {"error": "rate must be greater than 0, got 0"}
+    assert fake.calls == []  # no fault reached the client
 
 
 def test_rec_new_empty_name_single_segment_sent_to_daemon() -> None:
