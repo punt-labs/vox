@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Protocol
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.voxd.pcm_device import OutputStreamFactory
+    from punt_vox.voxd.pcm_playing import PcmStream
 
 __all__ = ["PlaybackHost"]
 
@@ -20,9 +20,8 @@ class PlaybackHost(Protocol):
     devices comes through this interface, so the queue never imports them.
     """
 
-    @property
-    def output(self) -> OutputStreamFactory:
-        """Return the factory that opens one PCM stream on the current device."""
+    async def open_stream(self) -> PcmStream:
+        """Open and start one PCM stream on the current output device."""
         ...
 
     def player_command(self, path: Path) -> list[str]:

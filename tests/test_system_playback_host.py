@@ -8,19 +8,15 @@ from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock
 
 from punt_vox.voxd.audio_context import AudioContext, AudioFile
-from punt_vox.voxd.conversation_mode.counted_output import CountedOutputStream
 from punt_vox.voxd.conversation_mode.device_table import DeviceTable
 from punt_vox.voxd.pcm_silent import SilentOutputStream
+from punt_vox.voxd.pcm_stream import PcmStreamSink
 from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 
 if TYPE_CHECKING:
     import pytest
 
 CLIP = Path("/tmp/clip.mp3")
-
-
-def _ignore(*_args: object) -> None:
-    pass
 
 
 def test_the_default_device_reads_the_env_var(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -41,17 +37,16 @@ def test_the_default_table_is_the_process_table() -> None:
     assert SystemPlaybackHost()._table is DeviceTable.shared()
 
 
-def test_an_output_stream_is_counted_on_the_table_until_closed() -> None:
+async def test_an_opened_stream_is_counted_on_the_table_until_closed() -> None:
     table = DeviceTable()
     host = SystemPlaybackHost(SilentOutputStream, table)
-    stream = host.output(
-        samplerate=16_000, blocksize=320, callback=_ignore, finished_callback=_ignore
-    )
-    assert isinstance(stream, CountedOutputStream)
+    sink = await host.open_stream()
+    assert isinstance(sink, PcmStreamSink)
+    assert sink.phase == "streaming"
     assert table.open_streams == 1
-    stream.start()
-    stream.abort()
-    stream.close()
+    sink.flush()
+    report = await sink.close()
+    assert report.interrupted
     assert table.open_streams == 0
 
 

@@ -1,8 +1,5 @@
 {
   "punt_vox.types_programs.wire": [
     "json"
-  ],
-  "punt_vox.voxd.playback": [
-    "punt_vox.voxd.pcm_stream"
   ]
 }

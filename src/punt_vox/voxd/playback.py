@@ -15,12 +15,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
 from punt_vox.voxd.call_line import CallDroppedError
-from punt_vox.voxd.pcm_stream import PcmStreamSink
 from punt_vox.voxd.playback_result import PlaybackResult
 from punt_vox.voxd.turn import Turn
 
 if TYPE_CHECKING:
     from punt_vox.voxd.call_line import Admission
+    from punt_vox.voxd.pcm_playing import PcmStream
     from punt_vox.voxd.playback_host import PlaybackHost
 
 logger = logging.getLogger(__name__)
@@ -158,9 +158,7 @@ class PlaybackQueue:
         await self._queue.put(item)
 
     @contextlib.asynccontextmanager
-    async def stream_pcm(
-        self, *, locked: bool = False
-    ) -> AsyncGenerator[PcmStreamSink]:
+    async def stream_pcm(self, *, locked: bool = False) -> AsyncGenerator[PcmStream]:
         """Own the audio output for one streamed utterance.
 
         Holds the playback mutex from open to close, so queued speech, chimes
@@ -178,8 +176,7 @@ class PlaybackQueue:
             contextlib.nullcontext() if locked else self._mutex
         )
         async with guard:
-            sink = PcmStreamSink(asyncio.get_running_loop())
-            await sink.open(self._host.output)
+            sink = await self._host.open_stream()
             try:
                 yield sink
             except BaseException as caller_error:

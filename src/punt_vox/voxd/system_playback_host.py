@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.voxd.audio_context import AudioContext, AudioFile
 from punt_vox.voxd.conversation_mode.counted_output import CountedOutput
 from punt_vox.voxd.conversation_mode.device_table import DeviceTable
+from punt_vox.voxd.pcm_stream import PcmStreamSink
 from punt_vox.voxd.voice_agent.call_overrides import CallOverrides
 
 if TYPE_CHECKING:
@@ -47,10 +49,11 @@ class SystemPlaybackHost:
         self._table = table if table is not None else DeviceTable.shared()
         return self
 
-    @property
-    def output(self) -> OutputStreamFactory:
-        """Return a factory that re-reads the table before each stream opens."""
-        return CountedOutput(self._stream, self._table)
+    async def open_stream(self) -> PcmStreamSink:
+        """Open a PCM sink on the table's current device, counted while open."""
+        sink = PcmStreamSink(asyncio.get_running_loop())
+        await sink.open(CountedOutput(self._stream, self._table))
+        return sink
 
     @staticmethod
     def player_command(path: Path) -> list[str]:
