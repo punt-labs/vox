@@ -204,9 +204,9 @@ class Judge:
     def _times(self, kind: str) -> list[float]:
         """Return the trace time of every row of one type."""
         return [
-            float(r["ms"])
+            float(ms)
             for r in self._trace or []
-            if r.get("type") == kind and isinstance(r.get("ms"), int | float)
+            if r.get("type") == kind and isinstance(ms := r.get("ms"), int | float)
         ]
 
     @staticmethod
@@ -217,10 +217,11 @@ class Judge:
         if (
             row.get("type") != "agent_tool_response"
             or not isinstance(detail, dict)
-            or detail.get("tool_name") != tool
-            or detail.get("is_error")
             or not isinstance(ms, int | float)
         ):
+            return None
+        fields = cast("dict[str, object]", detail)
+        if fields.get("tool_name") != tool or fields.get("is_error"):
             return None
         return float(ms)
 
@@ -242,39 +243,18 @@ class Judge:
 
     def _worker_status(self) -> Verdict:
         name = "worker status"
-        for tool in ("start_worker", "worker_status"):
-            calls = [t for t in self._tools if t.startswith(f"tool: {tool}(")]
-            if not calls:
-                return Verdict(name, "FAIL", f"{tool} was never called")
-            if any(not c.endswith("-> ok") for c in calls):
-                return Verdict(name, "FAIL", f"{tool} errored: {calls}")
+        if fault := self._tool_fault(("start_worker", "worker_status")):
+            return Verdict(name, "FAIL", fault)
         if self._trace is None:
             return Verdict(name, "FAIL", "no trace to read the worker_status result")
-        started = {
-            cast("dict[str, object]", row["detail"]).get("worker_id")
-            for row in self._trace
-            if row.get("type") == "worker_started"
-            and isinstance(row.get("detail"), dict)
-        }
+        started = {d.get("worker_id") for d in self._details("worker_started")}
         if not started:
             return Verdict(name, "FAIL", "the trace shows no worker started")
-        readings = [
-            cast("dict[str, object]", row["detail"])
-            for row in self._trace
-            if row.get("type") == "worker_status_result"
-            and isinstance(row.get("detail"), dict)
-        ]
+        readings = self._details("worker_status_result")
         if not readings:
             return Verdict(name, "FAIL", "the trace holds no worker_status result")
-        for reading in readings:
-            if reading.get("worker_id") not in started:
-                return Verdict(
-                    name,
-                    "FAIL",
-                    f"status is for a worker this call never started: {reading}",
-                )
-            if fault := self._reading_fault(reading):
-                return Verdict(name, "FAIL", f"{fault}: {reading}")
+        if fault := self._readings_fault(readings, started):
+            return Verdict(name, "FAIL", fault)
         try:
             window = self._status_window()
         except ValueError as exc:
@@ -288,6 +268,36 @@ class Judge:
             )
         states = ", ".join(str(r["state"]) for r in readings)
         return Verdict(name, "PASS", f"worker_status returned {states} with activity")
+
+    def _tool_fault(self, tools: tuple[str, ...]) -> str:
+        """Return why the first of *tools* never ran or errored, else ''."""
+        for tool in tools:
+            calls = [t for t in self._tools if t.startswith(f"tool: {tool}(")]
+            if not calls:
+                return f"{tool} was never called"
+            if any(not c.endswith("-> ok") for c in calls):
+                return f"{tool} errored: {calls}"
+        return ""
+
+    def _details(self, kind: str) -> list[dict[str, object]]:
+        """Return the detail objects of the trace rows of *kind*, in order."""
+        return [
+            cast("dict[str, object]", row["detail"])
+            for row in self._trace or []
+            if row.get("type") == kind and isinstance(row.get("detail"), dict)
+        ]
+
+    @classmethod
+    def _readings_fault(
+        cls, readings: list[dict[str, object]], started: set[object]
+    ) -> str:
+        """Return what is wrong with the first bad worker_status reading, else ''."""
+        for reading in readings:
+            if reading.get("worker_id") not in started:
+                return f"status is for a worker this call never started: {reading}"
+            if fault := cls._reading_fault(reading):
+                return f"{fault}: {reading}"
+        return ""
 
     @staticmethod
     def _reading_fault(fields: dict[str, object]) -> str:
@@ -345,7 +355,7 @@ class Judge:
                 if w not in cleanup.stopped and w not in cleanup.unconfirmed
             ],
         }
-        found = []
+        found: list[str] = []
         for outcome, workers in said.items():
             if not workers:
                 continue

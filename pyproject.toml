@@ -233,49 +233,35 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S101", "S105", "S106", "S108", "S603", "S607", "T20", "SLF001", "ARG", "FBT", "PLC0415", "C901"]
-"scripts/*" = ["T20", "S108", "S603", "S607", "PLC0415"]
-"tools/*" = ["T20", "S603", "S607", "C901", "PERF403", "SIM102", "N806", "C420"]
+"tests/*" = ["S101", "S105", "S106", "S108", "S603", "S607", "T20", "ARG", "FBT", "PLC0415", "C901"]
+"scripts/*" = ["T20", "S603", "S607"]
+"tools/*" = ["T20", "S603", "S607"]
 "typings/*" = ["A002", "N818"]
 "src/punt_vox/__main__.py" = ["PLC0415", "S603"]
-"src/punt_vox/doctor.py" = ["PLC0415", "C901"]
 "src/punt_vox/rooted_git.py" = ["S603"]
 "src/punt_vox/doctor_mpv.py" = ["S603"]
-"src/punt_vox/server.py" = ["PLC0415", "C901"]
+"src/punt_vox/server.py" = ["PLC0415"]
 "src/punt_vox/voxd/daemon.py" = ["PLC0415"]
-"src/punt_vox/voxd/speech_preparation.py" = ["PLC0415"]
-"src/punt_vox/voxd/health.py" = ["PLC0415"]
-"src/punt_vox/client.py" = ["PLC0415", "C901"]
 "src/punt_vox/hooks.py" = ["PLC0415", "S603"]
-"src/punt_vox/types_synthesis.py" = ["C901"]
-"src/punt_vox/paths.py" = ["PLC0415"]
-"src/punt_vox/service/__init__.py" = ["PLC0415"]
 "src/punt_vox/service/process.py" = ["S603"]
-"src/punt_vox/service/launchd.py" = ["S603"]
 "src/punt_vox/service/systemd.py" = ["S603"]
-"src/punt_vox/service/installer.py" = ["PLC0415"]
-"src/punt_vox/playback.py" = ["S603", "S607"]
+"src/punt_vox/playback.py" = ["S603"]
 # git check-ignore: the call agent's secret guard asks git what it ignores.
 "src/punt_vox/voxd/workers/policy.py" = ["S603", "S607"]
 "src/punt_vox/voxd/workers/worktrees.py" = ["S603", "S607"]
-"src/punt_vox/voxd/workers/command.py" = ["S603", "S607"]
+"src/punt_vox/voxd/workers/command.py" = ["S603"]
 # The supervised harness argv is intentional; its environment is isolated.
 "src/punt_vox/voxd/workers/bootstrap.py" = ["S603"]
-"src/punt_vox/voices.py" = ["S311"]
-"src/punt_vox/providers/__init__.py" = ["PLC0415", "S603"]
-"src/punt_vox/providers/elevenlabs.py" = ["PLC0415"]
+"src/punt_vox/providers/__init__.py" = ["PLC0415"]
 "src/punt_vox/voxd/conversation_mode/input_device.py" = ["PLC0415"]
 "src/punt_vox/voxd/conversation_mode/portaudio.py" = ["PLC0415"]
 "src/punt_vox/voxd/conversation_mode/device_table.py" = ["PLC0415"]
 "src/punt_vox/voxd/pcm_output.py" = ["PLC0415"]
 "src/punt_vox/voxd/mic_probe.py" = ["PLC0415"]
-"src/punt_vox/providers/elevenlabs_music.py" = ["PLC0415"]
-"src/punt_vox/providers/openai.py" = ["PLC0415"]
-"src/punt_vox/providers/polly.py" = ["PLC0415"]
 "src/punt_vox/providers/say.py" = ["S603", "S607"]
-"src/punt_vox/providers/espeak.py" = ["S603", "S607"]
+"src/punt_vox/providers/espeak.py" = ["S603"]
 "src/punt_vox/providers/convert.py" = ["S603", "S607"]
-"src/punt_vox/providers/local_play.py" = ["S603", "S607"]
+"src/punt_vox/providers/local_play.py" = ["S603"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
@@ -1050,7 +1036,7 @@ allow = 117
 
 [tool.oo-ratchet.goal.suppressions]
 mode = "enforce"
-allow = 110
+allow = 80
 
 [tool.oo-ratchet.goal.design-advisory]
 allow = 151

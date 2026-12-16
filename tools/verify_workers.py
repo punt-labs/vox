@@ -163,8 +163,9 @@ class WorkerFleet:
             raise ValueError(
                 f"vox worker list printed not a list: {type(rows).__name__}"
             )
-        entries = [cast("dict[str, object]", r) for r in rows if isinstance(r, dict)]
-        if len(entries) != len(rows):
+        items = cast("list[object]", rows)
+        entries = [cast("dict[str, object]", r) for r in items if isinstance(r, dict)]
+        if len(entries) != len(items):
             raise ValueError("vox worker list printed not a list of workers")
         if not all(isinstance(e.get("id"), str) for e in entries):
             raise ValueError("vox worker list printed a worker with no id")

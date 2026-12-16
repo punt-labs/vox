@@ -88,27 +88,31 @@ def session_events() -> list[dict[str, object]]:
         },
     ]
     for step in range(1, _FILLER_EXCHANGES + 1):
-        events += [
+        events.extend(
+            [
+                {
+                    "hook_event_name": "UserPromptSubmit",
+                    "prompt": f"Port step {step} of the importer. " + "details " * 125,
+                },
+                {
+                    "hook_event_name": "Stop",
+                    "last_assistant_message": f"Step {step} of the importer port is "
+                    "done. " + "notes " * 160,
+                },
+            ]
+        )
+    events.extend(
+        [
             {
                 "hook_event_name": "UserPromptSubmit",
-                "prompt": f"Port step {step} of the importer. " + "details " * 125,
+                "prompt": "Now run the importer tests.",
             },
             {
                 "hook_event_name": "Stop",
-                "last_assistant_message": f"Step {step} of the importer port is "
-                "done. " + "notes " * 160,
+                "last_assistant_message": "The importer tests pass: 42 passed.",
             },
         ]
-    events += [
-        {
-            "hook_event_name": "UserPromptSubmit",
-            "prompt": "Now run the importer tests.",
-        },
-        {
-            "hook_event_name": "Stop",
-            "last_assistant_message": "The importer tests pass: 42 passed.",
-        },
-    ]
+    )
     return events
 
 
@@ -156,7 +160,9 @@ class Scenario:
     plan: list[Turn]
     brief: dict[str, object] | None  # None: a call with no brief.
     session_id: str = ""  # Empty: a call placed from no session.
-    session_events: list[dict[str, object]] = field(default_factory=list)
+    session_events: list[dict[str, object]] = field(
+        default_factory=list[dict[str, object]]
+    )
 
     @classmethod
     def complete(cls) -> Scenario:
