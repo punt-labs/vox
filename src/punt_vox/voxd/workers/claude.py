@@ -44,11 +44,7 @@ class ClaudeProfile:
     @classmethod
     def environment(cls, parent: Mapping[str, str]) -> dict[str, str]:
         """Admit base process variables and explicitly named Claude credentials."""
-        environment = {
-            k: v
-            for k, v in parent.items()
-            if ProcessEnv.admits(k) or k in cls.ENV_NAMES
-        }
+        environment = ProcessEnv(parent, also=cls.ENV_NAMES).admitted()
         if directory := environment.get("CLAUDE_CONFIG_DIR"):
             environment["CLAUDE_CONFIG_DIR"] = str(Path(directory).resolve())
         return environment
