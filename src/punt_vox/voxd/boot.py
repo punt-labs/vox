@@ -107,10 +107,9 @@ class DaemonBoot:
             auth_token=auth_token,
         )
         return VoxDaemon(
-            config=config,
-            playback=playback,
-            programs=programs,
             health=health,
             router=router,
-            worker_lifetime=lifetime,
+            lifetime=VoxDaemon.build_lifetime(
+                playback, programs, config.run_dir, lifetime
+            ),
         )

@@ -4740,7 +4740,7 @@
     "avg_params": 0.75,
     "max_complexity": 2.0,
     "avg_complexity": 1.25,
-    "module_size": 73.0,
+    "module_size": 72.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5022,10 +5022,20 @@
   },
   "src/punt_vox/voxd/daemon.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.46,
+    "avg_params": 1.38,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 118.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/voxd/daemon_lifetime.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 2.33,
     "max_complexity": 3.0,
-    "avg_complexity": 1.23,
-    "module_size": 166.0,
+    "avg_complexity": 2.0,
+    "module_size": 71.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

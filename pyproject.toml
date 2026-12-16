@@ -352,6 +352,7 @@ entry = [
     "punt_vox.voxd.boot",
     "punt_vox.voxd.app_factory",
     "punt_vox.voxd.daemon",
+    "punt_vox.voxd.daemon_lifetime",
     "punt_vox.voxd.handler_registry",
     "punt_vox.voxd.call_composition",
     "punt_vox.voxd.programs.wiring",
@@ -1029,7 +1030,7 @@ allow = 7
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 48
+allow = 47
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"
@@ -1044,4 +1045,4 @@ mode = "enforce"
 allow = 164
 
 [tool.oo-ratchet.goal.design-advisory]
-allow = 154
+allow = 153

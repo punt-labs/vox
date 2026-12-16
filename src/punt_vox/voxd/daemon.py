@@ -4,10 +4,8 @@
 
 from __future__ import annotations
 
-import asyncio
-import logging
-from collections.abc import AsyncGenerator, Callable
-from contextlib import AbstractAsyncContextManager, ExitStack, asynccontextmanager
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager, ExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
@@ -15,7 +13,6 @@ if TYPE_CHECKING:
     from starlette.requests import Request
 
     from punt_vox.voxd.health import DaemonHealth
-    from punt_vox.voxd.music_player.hub_ports import LuxClientFactory
     from punt_vox.voxd.playback import PlaybackQueue
     from punt_vox.voxd.router import WebSocketRouter
 
@@ -24,9 +21,8 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Route, WebSocketRoute
 
-from punt_vox.voxd.background_tasks import BackgroundTasks
-from punt_vox.voxd.config import DaemonConfig, _install_token_redact_filter, _run_dir
-from punt_vox.voxd.music_player.composition import MusicPlayerSubsystem
+from punt_vox.voxd.config import _install_token_redact_filter, _run_dir
+from punt_vox.voxd.daemon_lifetime import DaemonLifetime
 from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.port_file import PortFile
 from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
@@ -34,8 +30,6 @@ from punt_vox.voxd.programs.wiring import ProgramSubsystem
 from punt_vox.voxd.server import DaemonServer
 from punt_vox.voxd.synthesis import SynthesisPipeline
 from punt_vox.voxd.synthesis_backend import SynthesisBackend
-
-logger = logging.getLogger(__name__)
 
 DEFAULT_PORT = 8421
 DEFAULT_HOST = "127.0.0.1"
@@ -52,55 +46,20 @@ __all__ = [
 class VoxDaemon:
     """Composition root that wires all daemon subsystems and runs the server."""
 
-    __slots__ = (
-        "_config",
-        "_health",
-        "_lux_clients",
-        "_playback",
-        "_port_file",
-        "_programs",
-        "_router",
-        "_worker_lifetime",
-    )
+    __slots__ = ("_health", "_lifetime", "_router")
 
-    _config: DaemonConfig
     _health: DaemonHealth
-    _playback: PlaybackQueue
-    _programs: ProgramSubsystem
     _router: WebSocketRouter
-    _lux_clients: LuxClientFactory | None
-    _port_file: PortFile
-    _worker_lifetime: ExitStack
+    _lifetime: DaemonLifetime
 
     def __new__(
-        cls,
-        config: DaemonConfig,
-        playback: PlaybackQueue,
-        programs: ProgramSubsystem,
-        health: DaemonHealth,
-        router: WebSocketRouter,
-        # None means voxd's real app-identity clients, resolved against the
-        # running luxd. It is a constructor argument rather than a lookup inside
-        # ``_lifespan`` so that whoever composes the daemon decides which luxd it
-        # reaches: a test that drives the real lifespan to exercise task wiring
-        # would otherwise connect to the operator's live hub and publish a
-        # ``vox.music`` scene from its own scratch store, putting a second
-        # "Music" frame on their display beside the real one.
-        lux_clients: LuxClientFactory | None = None,
-        worker_lifetime: ExitStack | None = None,  # PY-TS-14: router can omit workers.
+        cls, health: DaemonHealth, router: WebSocketRouter, lifetime: DaemonLifetime
     ) -> Self:
-        """Create a vox daemon."""
+        """Serve *router* and *health*; run *lifetime* for as long as it serves."""
         self = super().__new__(cls)
-        self._config = config
-        self._playback = playback
-        self._programs = programs
         self._health = health
         self._router = router
-        self._lux_clients = lux_clients
-        self._port_file = PortFile(config.run_dir)
-        self._worker_lifetime = (
-            worker_lifetime if worker_lifetime is not None else ExitStack()
-        )
+        self._lifetime = lifetime
         return self
 
     def build_app(self) -> Starlette:
@@ -108,7 +67,7 @@ class VoxDaemon:
         return VoxDaemon.starlette(
             health=self._health,
             router=self._router,
-            lifespan=self._lifespan,
+            lifespan=self._lifetime.lifespan,
         )
 
     async def run(self, host: str, port: int) -> None:
@@ -116,58 +75,10 @@ class VoxDaemon:
 
         def publish_bound_port(actual_port: int) -> None:
             self._health.set_bound_port(actual_port)
-            self._port_file.write(actual_port)
+            self._lifetime.publish(actual_port)
 
         _install_token_redact_filter()
         await DaemonServer(self.build_app(), host, port, publish_bound_port).serve()
-
-    @asynccontextmanager
-    async def _lifespan(self, _app: Starlette) -> AsyncGenerator[None]:
-        """Run the playback consumer, the control writer, and the playback loop.
-
-        The Programs subsystem contributes two background tasks: the single
-        control-channel writer (the sole mutator of the Program, O2) and the
-        playback loop that plays and advances Parts. The music player adds a
-        third -- the lux scene publisher, which pushes the initial ``vox.music``
-        scene and re-pushes on every change signal. All ride the daemon's
-        lifetime and are cancelled on shutdown; a down luxd never blocks them.
-        """
-        service = self._programs.service
-        music = MusicPlayerSubsystem(service, service.changes, self._lux_clients)
-        # Two groups because ``service.shutdown()`` has to land BETWEEN them:
-        # the producers stop, then the creations are cancelled, then the consumer
-        # stops. Collapsing both into one group would cancel the consumer before
-        # ``shutdown()`` and drop whatever draining enqueues.
-        producers = BackgroundTasks()
-        consumer = BackgroundTasks()
-        consumer.start(self._playback.consumer)
-        # The mpv supervisor spawns the one program-tier process and keeps it up;
-        # the loop waits on it before any load.
-        for job in service.lifetime_jobs():
-            producers.start(job)
-        producers.start(music.run)
-        logger.info("Playback, control, loop, mpv supervisor, scene tasks started")
-        try:
-            yield
-        finally:
-            # First, before anything slow. uvicorn closed the listening socket
-            # and drained connections before this ran, so the run files have
-            # already been advertising a voxd without its port; during that
-            # time the status reading's holder check is what keeps the token
-            # from going out. Unpublishing here, not after the worker and
-            # player teardown, stops the files from advertising it any longer.
-            # Shutdown is the boundary: whatever the cleanup raises is logged
-            # with its traceback, never swallowed, and never stops the exit.
-            try:
-                self._port_file.remove()
-            except Exception:
-                logger.exception("Could not clean up serve.port at shutdown")
-            await asyncio.to_thread(self._worker_lifetime.close)
-            # Reverse start order: scene, playback, supervisor, then the writer.
-            await producers.stop_all()
-            service.shutdown()
-            await consumer.stop_all()
-            logger.info("voxd stopped")
 
     @staticmethod
     def _programs_root() -> Path:
@@ -195,6 +106,20 @@ class VoxDaemon:
             discards=OutputDiscard,
             playback_mutex=playback.mutex,
         )
+
+    @staticmethod
+    def build_lifetime(
+        playback: PlaybackQueue,
+        programs: ProgramSubsystem,
+        run_dir: Path,
+        workers: ExitStack,
+    ) -> DaemonLifetime:
+        """Build what runs while the server is up, advertising in *run_dir*.
+
+        The lifetime gets the production lux clients: only a test composes
+        one against a fake luxd.
+        """
+        return DaemonLifetime(playback, programs, PortFile(run_dir), workers=workers)
 
     @staticmethod
     def build_programs() -> ProgramSubsystem:

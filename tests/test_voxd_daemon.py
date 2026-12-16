@@ -1,4 +1,4 @@
-"""Integration test for ``VoxDaemon._lifespan`` -- the background-task wiring.
+"""Integration test for ``DaemonLifetime.lifespan`` -- the background-task wiring.
 
 The lifespan starts three background tasks (playback consumer, the sole control
 writer, and the playback loop). This drives the real lifespan context and asserts
@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import ExitStack
+from dataclasses import dataclass
 from importlib.metadata import entry_points
 from typing import TYPE_CHECKING, Self, final
 
@@ -22,8 +24,8 @@ from punt_vox.client import VoxClient
 from punt_vox.types_programs.mode import Mode
 from punt_vox.types_programs.prompts import PromptSet
 from punt_vox.voxd.background_tasks import BackgroundTasks
-from punt_vox.voxd.config import DaemonConfig
 from punt_vox.voxd.daemon import VoxDaemon, entrypoint
+from punt_vox.voxd.daemon_lifetime import DaemonLifetime
 from punt_vox.voxd.daemon_settings import DaemonSettings
 from punt_vox.voxd.health import DaemonHealth
 from punt_vox.voxd.playback import PlaybackQueue
@@ -40,10 +42,12 @@ if TYPE_CHECKING:
     import pytest
     from punt_lux.client import LuxClient
     from punt_lux.client.hub_client import CallbackHandler, ConnectHandler, EventHandler
+    from starlette.applications import Starlette
 
     from punt_vox.voxd.music_player.hub_ports import HubListener
     from punt_vox.voxd.programs.part import Part
     from punt_vox.voxd.programs.producer import PartSpec
+    from punt_vox.voxd.programs.service import ProgramService
 
 
 _ONE = PromptSet(base="one", variations=())
@@ -110,13 +114,27 @@ class _CountingLux:
         raise RuntimeError(msg)
 
 
-def _daemon(tmp_path: Path, lux: _CountingLux | None = None) -> VoxDaemon:
+@final
+@dataclass(frozen=True, slots=True)
+class _Rig:
+    """A test daemon and the parts a test drives or inspects directly."""
+
+    daemon: VoxDaemon
+    lifetime: DaemonLifetime
+    programs: ProgramSubsystem
+    workers: ExitStack
+
+    def app(self) -> Starlette:
+        """Return the daemon's ASGI app, as the server would build it."""
+        return self.daemon.build_app()
+
+
+def _daemon(tmp_path: Path, lux: _CountingLux | None = None) -> _Rig:
     """Build a VoxDaemon with a blocking producer and one two-track album."""
     lux = lux if lux is not None else _CountingLux()
     seed_album(tmp_path / "programs", 1, 2)
     run_dir = tmp_path / "run"
     run_dir.mkdir()
-    config = DaemonConfig(run_dir=run_dir, config_dir=tmp_path, log_dir=tmp_path)
     playback = PlaybackQueue()
     programs = ProgramSubsystem(
         tmp_path / "programs",
@@ -128,14 +146,12 @@ def _daemon(tmp_path: Path, lux: _CountingLux | None = None) -> VoxDaemon:
     handlers = programs.handlers()
     handlers["health"] = HealthHandler(health=health)
     router = WebSocketRouter(handlers=handlers, auth_token=None)
-    return VoxDaemon(
-        config=config,
-        playback=playback,
-        programs=programs,
-        health=health,
-        router=router,
-        lux_clients=lux,
+    workers = ExitStack()
+    lifetime = DaemonLifetime(
+        playback, programs, PortFile(run_dir), lux_clients=lux, workers=workers
     )
+    daemon = VoxDaemon(health=health, router=router, lifetime=lifetime)
+    return _Rig(daemon, lifetime, programs, workers)
 
 
 async def _wait_for_hub_leg(lux: _CountingLux) -> None:
@@ -152,9 +168,8 @@ async def _wait_for_hub_leg(lux: _CountingLux) -> None:
         await asyncio.sleep(0)
 
 
-async def _wait_for_mode(daemon: VoxDaemon, mode: Mode) -> bool:
-    """Poll the daemon's status until it reaches ``mode`` (or give up)."""
-    service = daemon._programs.service  # pyright: ignore[reportPrivateUsage]
+async def _wait_for_mode(service: ProgramService, mode: Mode) -> bool:
+    """Poll the service's status until it reaches ``mode`` (or give up)."""
     for _ in range(500):
         if service.status().mode is mode:
             return True
@@ -178,7 +193,7 @@ async def test_port_zero_reports_the_bound_port(
         reports.extend([port, response.json()["port"], health.port])
 
     monkeypatch.setattr(uvicorn.Server, "main_loop", query_health)
-    await _daemon(tmp_path).run("127.0.0.1", 0)
+    await _daemon(tmp_path).daemon.run("127.0.0.1", 0)
 
     bound_port, http_port, websocket_port = reports
     assert (http_port, websocket_port) == (bound_port, bound_port)
@@ -187,12 +202,12 @@ async def test_port_zero_reports_the_bound_port(
 async def test_lifespan_starts_tasks_and_applies_a_command(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    daemon = _daemon(tmp_path)
-    app = daemon.build_app()
-    service = daemon._programs.service  # pyright: ignore[reportPrivateUsage]
+    rig = _daemon(tmp_path)
+    app = rig.app()
+    service = rig.programs.service
 
-    with caplog.at_level(logging.INFO, logger="punt_vox.voxd.daemon"):
-        async with daemon._lifespan(app):  # pyright: ignore[reportPrivateUsage]
+    with caplog.at_level(logging.INFO, logger="punt_vox.voxd.daemon_lifetime"):
+        async with rig.lifetime.lifespan(app):
             # (a) the background tasks (incl. the mpv supervisor and the scene
             # publisher) were announced. mpv is absent in the test sandbox, so its
             # spawn fails -- but the daemon stays up and applies commands anyway,
@@ -204,20 +219,20 @@ async def test_lifespan_starts_tasks_and_applies_a_command(
             # (b) a posted command is applied end-to-end by the running writer.
             assert service.status().mode is Mode.OFF
             service.replay_album(AlbumId("a3f1c9"))
-            applied = await _wait_for_mode(daemon, Mode.PLAYING)
+            applied = await _wait_for_mode(service, Mode.PLAYING)
 
     assert applied  # the control writer listened and applied the switch
 
 
 async def test_lifespan_creation_starts_no_playback(tmp_path: Path) -> None:
     """``music on`` in a running daemon starts a creation and plays nothing."""
-    daemon = _daemon(tmp_path)
-    app = daemon.build_app()
-    service = daemon._programs.service  # pyright: ignore[reportPrivateUsage]
+    rig = _daemon(tmp_path)
+    app = rig.app()
+    service = rig.programs.service
 
-    async with daemon._lifespan(app):  # pyright: ignore[reportPrivateUsage]
+    async with rig.lifetime.lifespan(app):
         made = service.create(style="techno", vibe="calm", name="mix", prompts=_ONE)
-        started_playing = await _wait_for_mode(daemon, Mode.PLAYING)
+        started_playing = await _wait_for_mode(service, Mode.PLAYING)
         creating = service.active_backing_locators()
 
     assert (len(made.indices), started_playing, len(creating)) == (12, False, 1)
@@ -275,10 +290,10 @@ async def test_lifespan_asks_the_injected_factory_for_its_lux_legs(
     if production clients were being built.
     """
     lux = _CountingLux()
-    daemon = _daemon(tmp_path, lux)
-    app = daemon.build_app()
+    rig = _daemon(tmp_path, lux)
+    app = rig.app()
 
-    async with daemon._lifespan(app):  # pyright: ignore[reportPrivateUsage]
+    async with rig.lifetime.lifespan(app):
         await _wait_for_hub_leg(lux)
 
     assert lux.hub_calls >= 1, (
@@ -290,11 +305,11 @@ async def test_lifespan_asks_the_injected_factory_for_its_lux_legs(
 
 async def test_lifespan_cancels_tasks_on_exit(tmp_path: Path) -> None:
     """After the lifespan exits, the daemon's background tasks are stopped."""
-    daemon = _daemon(tmp_path)
-    app = daemon.build_app()
+    rig = _daemon(tmp_path)
+    app = rig.app()
     before = len(asyncio.all_tasks())
 
-    async with daemon._lifespan(app):  # pyright: ignore[reportPrivateUsage]
+    async with rig.lifetime.lifespan(app):
         await asyncio.sleep(0)
         assert len(asyncio.all_tasks()) > before  # tasks are live inside
 
@@ -315,12 +330,10 @@ async def test_lifespan_unpublishes_before_the_slow_teardown(
         order.append("unpublish")
 
     monkeypatch.setattr(PortFile, "remove", record_unpublish)
-    daemon = _daemon(tmp_path)
-    daemon._worker_lifetime.callback(  # pyright: ignore[reportPrivateUsage]
-        order.append, "workers"
-    )
-    app = daemon.build_app()
-    async with daemon._lifespan(app):  # pyright: ignore[reportPrivateUsage]
+    rig = _daemon(tmp_path)
+    rig.workers.callback(order.append, "workers")
+    app = rig.app()
+    async with rig.lifetime.lifespan(app):
         await asyncio.sleep(0)
     assert order == ["unpublish", "workers"]
 
@@ -335,22 +348,36 @@ async def test_lifespan_logs_a_port_file_cleanup_failure(
         raise RuntimeError(msg)
 
     monkeypatch.setattr(PortFile, "remove", broken)
-    daemon = _daemon(tmp_path)
-    app = daemon.build_app()
+    rig = _daemon(tmp_path)
+    app = rig.app()
 
-    with caplog.at_level(logging.ERROR, logger="punt_vox.voxd.daemon"):
-        async with daemon._lifespan(app):  # pyright: ignore[reportPrivateUsage]
+    with caplog.at_level(logging.ERROR, logger="punt_vox.voxd.daemon_lifetime"):
+        async with rig.lifetime.lifespan(app):
             await asyncio.sleep(0)
 
     failures = [
         r
         for r in caplog.records
-        if r.name == "punt_vox.voxd.daemon" and r.levelno == logging.ERROR
+        if r.name == "punt_vox.voxd.daemon_lifetime" and r.levelno == logging.ERROR
     ]
     assert len(failures) == 1
     assert "serve.port" in failures[0].getMessage()
     assert failures[0].exc_info is not None
     assert "run directory vanished" in str(failures[0].exc_info[1])
+
+
+def test_build_lifetime_advertises_in_the_given_run_dir(tmp_path: Path) -> None:
+    """The boot's lifetime publishes the bound port in the config's run dir."""
+    rig = _daemon(tmp_path)
+    run_dir = tmp_path / "boot-run"
+    run_dir.mkdir()
+    lifetime = VoxDaemon.build_lifetime(
+        PlaybackQueue(), rig.programs, run_dir, ExitStack()
+    )
+
+    lifetime.publish(43211)
+
+    assert (run_dir / "serve.port").read_text().strip() == "43211"
 
 
 def test_voxd_console_script_runs_the_daemon_entrypoint() -> None:
