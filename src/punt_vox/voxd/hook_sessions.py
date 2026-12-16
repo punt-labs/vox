@@ -99,7 +99,7 @@ class HookContextStore:
         """Fold context, reserving receipts for server-admitted worker hooks."""
         identity = HookIdentity.parse(payload)
         sequence = self._sequence(payload)
-        sanitized = HookRedaction.clean(payload)
+        sanitized = HookRedaction(payload).cleaned()
         context = self._sessions.get(identity.session)
         if context is None:
             context = SessionContext()

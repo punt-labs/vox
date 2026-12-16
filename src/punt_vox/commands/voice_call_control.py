@@ -71,4 +71,4 @@ class CallControl:
 
     async def teardown(self) -> None:
         """Remove the managed agent without interpreting the unused call status."""
-        await self._rpc.request("teardown", timeout=TeardownBudget.seconds())
+        await self._rpc.request("teardown", timeout=TeardownBudget().seconds())

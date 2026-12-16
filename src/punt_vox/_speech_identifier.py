@@ -60,7 +60,7 @@ class SpeechIdentifier:
             return " ".join(map(self._snake_part, filter(None, core.split("_"))))
         if len(parts := self._CAMEL_BOUNDARY.split(core)) > 1:
             return " ".join(map(self._part, parts))
-        if expanded := SpeechAbbreviations.expand(core):
+        if expanded := SpeechAbbreviations(core).expansion():
             return expanded
         return core if core in self._pronounceable else self.spell_acronym(core)
 
@@ -84,13 +84,13 @@ class SpeechIdentifier:
 
     def _snake_part(self, part: str) -> str:
         """Look up the whole snake_case part before splitting it further."""
-        return SpeechAbbreviations.expand(part) or " ".join(
+        return SpeechAbbreviations(part).expansion() or " ".join(
             map(self._part, self._CAMEL_BOUNDARY.split(part))
         )
 
     def _part(self, part: str) -> str:
         """Expand a single sub-token after identifier splitting."""
-        if expanded := SpeechAbbreviations.expand(part):
+        if expanded := SpeechAbbreviations(part).expansion():
             return expanded
         # ALL_CAPS: space out acronyms so TTS spells them letter-by-letter,
         # unless the word is pronounceable (real word or known acronym).

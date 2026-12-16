@@ -18,7 +18,6 @@ from typing import TYPE_CHECKING, Annotated, Self, final
 import typer
 
 from punt_vox.cli_guard import CliGuard
-from punt_vox.cli_io import OutputFlags
 from punt_vox.client_catalog_gateway import ClientCatalogGateway
 from punt_vox.client_sync import VoxClientSync
 from punt_vox.types_programs.control import StartRequest
@@ -32,14 +31,6 @@ if TYPE_CHECKING:
 
 __all__ = ["CatalogCli"]
 
-_JsonOutput = Annotated[bool, typer.Option("--json", help="Output JSON.")]
-_Verbose = Annotated[
-    bool, typer.Option("--verbose", "-v", help="Enable debug logging.")
-]
-_Quiet = Annotated[
-    bool, typer.Option("--quiet", "-q", help="Suppress non-JSON output.")
-]
-
 
 @final
 class CatalogCli:
@@ -50,23 +41,20 @@ class CatalogCli:
     the daemon connection between calls is honoured on the next one.
     """
 
-    __slots__ = ("_flags", "_formatter", "_gateway_factory", "_guard")
+    __slots__ = ("_formatter", "_gateway_factory", "_guard")
     _formatter: OutputFormatter
     _gateway_factory: Callable[[], CatalogGateway]
-    _flags: OutputFlags
     _guard: CliGuard
 
     def __new__(
         cls,
         formatter: OutputFormatter,
         gateway_factory: Callable[[], CatalogGateway] | None = None,
-        flags: OutputFlags | None = None,
     ) -> Self:
-        """Create a catalog cli."""
+        """Create a catalog cli; the output flags arrive via OutputCommand."""
         self = super().__new__(cls)
         self._formatter = formatter
         self._gateway_factory = gateway_factory or cls._default_gateway
-        self._flags = flags if flags is not None else OutputFlags(formatter)
         self._guard = CliGuard(formatter)
         return self
 
@@ -83,10 +71,6 @@ class CatalogCli:
         title: Annotated[
             str | None, typer.Option("--title", help="Human album title.")
         ] = None,
-        *,
-        json_output: _JsonOutput = False,
-        verbose: _Verbose = False,
-        quiet: _Quiet = False,
     ) -> None:
         """Generate one track into a fresh catalog album; print its bare id.
 
@@ -97,7 +81,6 @@ class CatalogCli:
         gateway guard (``PromptSet.single`` raises ``ValueError``); a blank title
         is canonicalised to absent, so it never binds a whitespace album handle.
         """
-        self._flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
         prompts = self._guard.run(lambda: PromptSet.single(prompt))
         name = StartRequest.canonical_tag(title)
         album_id = self._guard.run(lambda: self._gateway_factory().new(prompts, name))
@@ -110,10 +93,6 @@ class CatalogCli:
             str | None,
             typer.Option("--dest", help="Directory to export into (default: cwd)."),
         ] = None,
-        *,
-        json_output: _JsonOutput = False,
-        verbose: _Verbose = False,
-        quiet: _Quiet = False,
     ) -> None:
         """Copy an album out as a directory of its parts; print the written path.
 
@@ -121,7 +100,6 @@ class CatalogCli:
         matching the destination ``mic:music get`` takes. A part deleted from the
         daemon's album directory is skipped and named rather than failing the export.
         """
-        self._flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
         target_dir = dest if dest is not None else str(Path.cwd())
         export = self._guard.run(
             lambda: self._gateway_factory().get(album_id, target_dir)
@@ -131,12 +109,7 @@ class CatalogCli:
     def remove(
         self,
         album_id: Annotated[str, typer.Argument(help="Album id to delete.")],
-        *,
-        json_output: _JsonOutput = False,
-        verbose: _Verbose = False,
-        quiet: _Quiet = False,
     ) -> None:
         """Delete a saved album by id; a playing album is refused."""
-        self._flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
         self._guard.run(lambda: self._gateway_factory().remove(album_id))
         self._formatter.emit({"removed": album_id}, f"removed {album_id}")

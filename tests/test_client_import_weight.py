@@ -128,7 +128,7 @@ asyncio.run(call_status())
         "punt_vox.commands.voice_call_teardown",
         """
 from punt_vox.commands.voice_call_teardown import TeardownBudget
-assert TeardownBudget.seconds() > 0
+assert TeardownBudget().seconds() > 0
 """,
     ),
 }

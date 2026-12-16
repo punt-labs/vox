@@ -31,7 +31,7 @@ class HookContextStage:
         cls, identity: HookIdentity, payload: dict[str, object], sequence_dir: Path
     ) -> dict[str, object]:
         """Redact recursively and project oversized hooks before delivery."""
-        staged = HookRedaction.clean(payload)
+        staged = HookRedaction(payload).cleaned()
         staged.pop("relay_tool_subject", None)
         if identity.event in HOOK_TOOL_EVENTS:
             key = None

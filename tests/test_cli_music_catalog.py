@@ -17,7 +17,6 @@ import pytest
 import typer
 
 from punt_vox.album_export import AlbumExport
-from punt_vox.cli_io import OutputFlags
 from punt_vox.cli_music_catalog import CatalogCli
 from punt_vox.client_errors import VoxdProtocolError
 from punt_vox.output_formatter import OutputFormatter
@@ -77,7 +76,7 @@ class InMemoryCatalogGateway:
 
 def _cli(catalog: InMemoryCatalogGateway) -> tuple[CatalogCli, MagicMock]:
     formatter = MagicMock(spec=OutputFormatter)
-    return CatalogCli(formatter, lambda: catalog, OutputFlags(formatter)), formatter
+    return CatalogCli(formatter, lambda: catalog), formatter
 
 
 def _emitted(formatter: MagicMock) -> tuple[object, str]:
@@ -139,7 +138,7 @@ def test_new_bad_prompt_is_clean_error() -> None:
     gateway = MagicMock()
     gateway.new.side_effect = VoxdProtocolError("bad_prompt")
     formatter = MagicMock(spec=OutputFormatter)
-    cli = CatalogCli(formatter, lambda: gateway, OutputFlags(formatter))
+    cli = CatalogCli(formatter, lambda: gateway)
 
     with pytest.raises(typer.Exit):
         cli.new("copyrighted work")
@@ -246,7 +245,7 @@ def test_remove_refuses_playing_album() -> None:
 def test_a_daemon_fault_is_reported_as_a_json_error_under_json_output() -> None:
     """A ``--json`` consumer parses one object, never a blank stdout."""
     formatter = OutputFormatter(json_output=True)
-    cli = CatalogCli(formatter, InMemoryCatalogGateway, OutputFlags(formatter))
+    cli = CatalogCli(formatter, InMemoryCatalogGateway)
 
     with pytest.raises(typer.Exit):
         cli.remove("missing")

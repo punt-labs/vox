@@ -109,7 +109,7 @@ def _cli(program: FakeProgramGateway) -> tuple[MusicCli, MagicMock]:
 def _catalog_cli(catalog: _FakeCatalog) -> tuple[CatalogCli, MagicMock]:
     """Return the authoring CLI bound to *catalog*, plus its recording formatter."""
     formatter = MagicMock(spec=OutputFormatter)
-    return CatalogCli(formatter, lambda: catalog, OutputFlags(formatter)), formatter
+    return CatalogCli(formatter, lambda: catalog), formatter
 
 
 def _tool(

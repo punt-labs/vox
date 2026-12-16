@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import final
+from typing import Self, final
 
 from punt_vox._currency_grammar import UNITS, CurrencyGrammar
 
@@ -20,22 +20,36 @@ _CLOSING = rf"(?:_|[^\w\s~/`{_SYMBOLS}\-\u2013\u2014])*"
 
 @final
 class AmountGap:
-    """Join written scales to amounts and keep tagged amounts apart."""
+    """Join written scales to amounts and keep tagged amounts apart.
 
-    @classmethod
-    def respace(cls, prose: str, tag_pattern: str) -> str:
+    Holds the tag grammar that bounds an amount, so one instance respaces any
+    number of prose strings written under the same tags.
+    """
+
+    __slots__ = ("_tag_pattern",)
+    _tag_pattern: str
+
+    def __new__(cls, tag_pattern: str) -> Self:
+        """Bind the regex source of the tags that may wrap an amount."""
+        self = super().__new__(cls)
+        self._tag_pattern = tag_pattern
+        return self
+
+    def respace(self, prose: str) -> str:
         """Join written scales, then space amounts that a stripped tag would join."""
         if not re.search(rf"[{_SYMBOLS}]", prose):
             return prose
-        return cls._keep_apart(cls._attach_scale(prose, tag_pattern), tag_pattern)
+        tag_pattern = self._tag_pattern
+        attached = AmountGap._attach_scale(prose, tag_pattern)
+        return AmountGap._keep_apart(attached, tag_pattern)
 
-    @classmethod
-    def _attach_scale(cls, prose: str, tag_pattern: str) -> str:
+    @staticmethod
+    def _attach_scale(prose: str, tag_pattern: str) -> str:
         boundary = rf"(?P<boundary>(?<![^\s\u2014])|{tag_pattern})"
         currency = CurrencyGrammar.spaced_prose_pattern(prose).pattern
         return re.sub(
             rf"{boundary}(?P<price>{_OPENING}{currency}){_END}",
-            cls._remove_scale_gap,
+            AmountGap._remove_scale_gap,
             prose,
         )
 

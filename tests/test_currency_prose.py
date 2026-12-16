@@ -17,7 +17,7 @@ from punt_vox._link_labels import VIBE_TAG_RE
     ],
 )
 def test_prefix_suffix_amounts(prose: str, expected: str) -> None:
-    assert ProseCurrency.canonicalize(prose, tag=None) == expected
+    assert ProseCurrency(None).canonical(prose) == expected
 
 
 @pytest.mark.parametrize(
@@ -35,7 +35,7 @@ def test_prefix_suffix_amounts(prose: str, expected: str) -> None:
     ],
 )
 def test_scale_join_preserves_amount_boundaries(spaced: str, attached: str) -> None:
-    assert ProseCurrency.canonicalize(spaced, tag=VIBE_TAG_RE) == attached
+    assert ProseCurrency(VIBE_TAG_RE).canonical(spaced) == attached
 
 
 @pytest.mark.parametrize(
@@ -49,7 +49,7 @@ def test_scale_join_preserves_amount_boundaries(spaced: str, attached: str) -> N
     ],
 )
 def test_trailing_sign_beside_em_dash(prose: str, expected: str) -> None:
-    assert ProseCurrency.canonicalize(prose, tag=None) == expected
+    assert ProseCurrency(None).canonical(prose) == expected
 
 
 @pytest.mark.parametrize(
@@ -60,4 +60,4 @@ def test_trailing_sign_beside_em_dash(prose: str, expected: str) -> None:
     ],
 )
 def test_trailing_sign_beside_em_dash_and_tag(prose: str, expected: str) -> None:
-    assert ProseCurrency.canonicalize(prose, tag=VIBE_TAG_RE) == expected
+    assert ProseCurrency(VIBE_TAG_RE).canonical(prose) == expected

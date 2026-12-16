@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import cast
+from typing import Self, cast, final
 
 from punt_vox.hook_session_id import SessionId
 
@@ -22,15 +22,29 @@ _LEDGER_FIELDS = frozenset({"recv_seq", "session_seq", "received_at", "received_
 MAX_SEQUENCE = 2**63 - 1
 
 
+@final
 class HookRedaction:
-    """Replace credential-shaped values, including inside nested arrays."""
+    """One hook payload whose credential-shaped values, nested ones too, are hidden."""
 
-    @classmethod
-    def clean(cls, payload: dict[str, object]) -> dict[str, object]:
-        """Return a redacted copy."""
+    __slots__ = ("_payload",)
+    _payload: dict[str, object]
+
+    def __new__(
+        cls,
+        payload: dict[str, object],  # Wire boundary: a hook's decoded JSON object.
+    ) -> Self:
+        """Hold *payload*; it is never modified, only copied."""
+        self = super().__new__(cls)
+        self._payload = payload
+        return self
+
+    def cleaned(self) -> dict[str, object]:
+        """Return a redacted copy of the payload."""
         return {
-            key: "[redacted]" if cls._credential_key(key) else cls._value(value)
-            for key, value in payload.items()
+            key: "[redacted]"
+            if HookRedaction._credential_key(key)
+            else HookRedaction._value(value)
+            for key, value in self._payload.items()
         }
 
     @staticmethod
@@ -38,12 +52,12 @@ class HookRedaction:
         normalized = key.lower().replace("-", "").replace("_", "")
         return any(marker in normalized for marker in _CREDENTIAL_KEYS)
 
-    @classmethod
-    def _value(cls, value: object) -> object:
+    @staticmethod
+    def _value(value: object) -> object:
         if isinstance(value, dict):
-            return cls.clean(cast("dict[str, object]", value))
+            return HookRedaction(cast("dict[str, object]", value)).cleaned()
         if isinstance(value, list):
-            return [cls._value(item) for item in cast("list[object]", value)]
+            return [HookRedaction._value(item) for item in cast("list[object]", value)]
         return value
 
 

@@ -7,7 +7,7 @@ from punt_vox._link_labels import VIBE_TAG_RE
 
 
 def _respace(prose: str) -> str:
-    return AmountGap.respace(prose, VIBE_TAG_RE.pattern)
+    return AmountGap(VIBE_TAG_RE.pattern).respace(prose)
 
 
 @pytest.mark.parametrize(

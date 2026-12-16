@@ -23,7 +23,7 @@ class InlineCode:
         """Apply *transform* inside matched spans, leaving delimiters intact."""
         return cls._rewrite(
             text,
-            cls._code(SpeechMarkdown.spans(text, vibed=False)),
+            cls._code(SpeechMarkdown(text, vibed=False).spans()),
             lambda body, _: transform(body),
             lambda start, end: text[start:end],
         )
@@ -32,7 +32,7 @@ class InlineCode:
     def rewrite_currency(cls, text: str, *, vibed: bool = False) -> str:
         """Prepare Markdown link labels and distinguish prose from code amounts."""
         tag = VIBE_TAG_RE if vibed else None
-        spans = tuple(SpeechMarkdown.spans(text, vibed=vibed))
+        spans = tuple(SpeechMarkdown(text, vibed=vibed).spans())
         labels = LinkLabels([span for span in spans if isinstance(span, LinkSpan)])
         return cls._rewrite(
             text,
@@ -40,8 +40,8 @@ class InlineCode:
             lambda body, in_path: CodeCurrency.spell(body, in_path=in_path).replace(
                 "](", "] ("
             ),
-            lambda start, end: ProseCurrency.canonicalize(
-                labels.prose(text, start, end), tag=tag
+            lambda start, end: ProseCurrency(tag).canonical(
+                labels.prose(text, start, end)
             ),
         )
 
