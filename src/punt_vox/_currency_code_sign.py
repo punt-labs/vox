@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import final
+from typing import Self, final
 
 from punt_vox._currency_amount import SPOKEN_SIGNS
 from punt_vox._currency_grammar import UNITS, CurrencyGrammar
@@ -11,12 +11,22 @@ from punt_vox._currency_grammar import UNITS, CurrencyGrammar
 
 @final
 class CodeCurrencySign:
-    """Say a code amount's sign and number instead of reading it as money."""
+    """One code token whose amounts are read as a sign and a number, not money."""
 
-    @classmethod
-    def speak(cls, token: str) -> str:
-        """Spell code currency signs literally within a token."""
-        return CurrencyGrammar.CODE_AMOUNT.sub(cls._speak_sign, token)
+    __slots__ = ("_token",)
+    _token: str
+
+    def __new__(cls, token: str) -> Self:
+        """Hold *token*, a code token that may carry currency-signed amounts."""
+        self = super().__new__(cls)
+        self._token = token
+        return self
+
+    def spoken(self) -> str:
+        """Return the token with each code currency sign spelled literally."""
+        return CurrencyGrammar.CODE_AMOUNT.sub(
+            CodeCurrencySign._speak_sign, self._token
+        )
 
     @staticmethod
     def _speak_sign(match: re.Match[str]) -> str:

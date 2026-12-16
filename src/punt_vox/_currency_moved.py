@@ -59,7 +59,7 @@ def _render_cached(text: str, tag_pattern: str) -> tuple[_Rendering, _Rendering]
 
 
 def _render(text: str, tag_pattern: str) -> tuple[_Rendering, _Rendering]:
-    text = AmountGap.respace(text, tag_pattern)
+    text = AmountGap(tag_pattern).respace(text)
     split, deleted = (
         _rendering(variant)
         for variant in (VIBE_TAG_RE.sub(" ", text), VIBE_TAG_RE.sub("", text))

@@ -15,4 +15,4 @@ from punt_vox._currency_code_sign import CodeCurrencySign
     ],
 )
 def test_code_signs_are_spelled(token: str, spoken: str) -> None:
-    assert CodeCurrencySign.speak(token) == spoken
+    assert CodeCurrencySign(token).spoken() == spoken

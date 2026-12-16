@@ -231,7 +231,7 @@ class SpeechInput:
     def _is_currency(value: str) -> bool:
         if _CURRENCY_RE.search(value) is None:
             return False
-        amount = ProseCurrency.canonicalize(value.strip(_WRAPPERS), tag=None)
+        amount = ProseCurrency(None).canonical(value.strip(_WRAPPERS))
         return CurrencyGrammar.prose_pattern(amount).fullmatch(amount) is not None
 
     @classmethod

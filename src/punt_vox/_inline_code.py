@@ -40,8 +40,8 @@ class InlineCode:
             lambda body, in_path: CodeCurrency.spell(body, in_path=in_path).replace(
                 "](", "] ("
             ),
-            lambda start, end: ProseCurrency.canonicalize(
-                labels.prose(text, start, end), tag=tag
+            lambda start, end: ProseCurrency(tag).canonical(
+                labels.prose(text, start, end)
             ),
         )
 

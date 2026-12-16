@@ -26,4 +26,4 @@ class CurrencySpeech:
     @staticmethod
     def speak_code(token: str) -> str:
         """Spell code currency signs literally within a token."""
-        return CodeCurrencySign.speak(token)
+        return CodeCurrencySign(token).spoken()
