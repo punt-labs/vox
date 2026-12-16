@@ -10,6 +10,7 @@ import pytest
 
 from punt_vox.enablement import RepoEnablement
 from punt_vox.enablement_state import EnablementState
+from punt_vox.enablement_wiring import RepoEnablements
 from punt_vox.refresh_blocker import BlockerReason, RefreshBlocker
 
 if TYPE_CHECKING:
@@ -26,7 +27,7 @@ def _git(repo: Path, *args: str) -> None:
 def _project(repo: Path) -> RepoEnablement:
     """Return a project-scope enablement of a freshly enabled real repository."""
     _git(repo, "init", "-q")
-    enablement = RepoEnablement.for_repo(repo, scope="project")
+    enablement = RepoEnablements(repo).scoped("project")
     enablement.enable()
     return enablement
 
@@ -34,7 +35,7 @@ def _project(repo: Path) -> RepoEnablement:
 def _personal(repo: Path) -> RepoEnablement:
     """Return a personal-scope enablement of a freshly enabled real repository."""
     _git(repo, "init", "-q")
-    enablement = RepoEnablement.for_repo(repo, scope="local")
+    enablement = RepoEnablements(repo).scoped("local")
     enablement.enable()
     return enablement
 
@@ -146,7 +147,7 @@ def test_an_unsearchable_directory_is_blocked_by_its_os_cause(tmp_path: Path) ->
 
 def test_a_personal_scope_under_the_project_scope_is_blocked(tmp_path: Path) -> None:
     _project(tmp_path)
-    local = RepoEnablement.for_repo(tmp_path, scope="local")
+    local = RepoEnablements(tmp_path).scoped("local")
     assert _reason(local) is BlockerReason.MANAGED_IN_PROJECT
     with pytest.raises(ValueError, match="managed in project scope"):
         local.enable(refresh=True)
@@ -177,7 +178,7 @@ def test_the_by_hand_remedy_drops_the_personal_scope_and_keeps_vox_on(
     tmp_path: Path,
 ) -> None:
     local = _personal(tmp_path)
-    RepoEnablement.for_repo(tmp_path, scope="project").enable()
+    RepoEnablements(tmp_path).scoped("project").enable()
     said = str(local.refresh_blocker())
     assert ".punt-labs/local/vox/enabled" in said
     assert "CLAUDE.local.md" in said
@@ -197,7 +198,7 @@ def test_personal_disable_would_turn_vox_off_so_the_blocker_does_not_name_it(
     tmp_path: Path,
 ) -> None:
     local = _personal(tmp_path)
-    RepoEnablement.for_repo(tmp_path, scope="project").enable()
+    RepoEnablements(tmp_path).scoped("project").enable()
     assert "vox disable" not in str(local.refresh_blocker())
     local.disable()
     assert EnablementState.resolve(tmp_path).on is False
@@ -205,7 +206,7 @@ def test_personal_disable_would_turn_vox_off_so_the_blocker_does_not_name_it(
 
 def test_a_host_link_is_found_before_the_scope_is_judged(tmp_path: Path) -> None:
     _project(tmp_path)
-    local = RepoEnablement.for_repo(tmp_path, scope="local")
+    local = RepoEnablements(tmp_path).scoped("local")
     outside = tmp_path.parent / f"{tmp_path.name}-outside.md"
     outside.write_text(f"{_LOCAL_LINE}\n", encoding="utf-8")
     (tmp_path / "CLAUDE.local.md").symlink_to(outside)

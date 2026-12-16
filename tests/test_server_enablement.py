@@ -12,6 +12,7 @@ from typer.testing import CliRunner
 from punt_vox.__main__ import app
 from punt_vox.enablement import RepoEnablement
 from punt_vox.enablement_state import EffectiveEnablement, EnablementScope
+from punt_vox.enablement_wiring import RepoEnablements
 from punt_vox.server_enablement import EnablementTool
 from punt_vox.settings_registration import SettingsRegistration
 
@@ -20,7 +21,7 @@ _IMPORT = "@.punt-labs/vox/CLAUDE.md"
 
 def _tool(repo: Path) -> EnablementTool:
     def _factory(scope: EnablementScope = "local") -> RepoEnablement:
-        return RepoEnablement.for_repo(repo, scope=scope)
+        return RepoEnablements(repo).scoped(scope)
 
     return EnablementTool(_factory)
 
@@ -254,7 +255,7 @@ def test_cli_and_mcp_write_byte_identical_markers(
     def fake_root(start: Path | None = None) -> Path | None:
         return cli_repo
 
-    monkeypatch.setattr("punt_vox.enablement.find_repo_root", fake_root)
+    monkeypatch.setattr("punt_vox.enablement_wiring.find_repo_root", fake_root)
     CliRunner().invoke(app, ["enable", "--scope", "project"])
     _tool(mcp_repo).dispatch("enable", scope="project")
 

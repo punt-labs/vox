@@ -11,7 +11,7 @@ import pytest
 
 from punt_vox.doctor_guide_files import GuideFiles
 from punt_vox.doctor_result import CheckResult
-from punt_vox.enablement import RepoEnablement
+from punt_vox.enablement_wiring import RepoEnablements
 from punt_vox.guide_stamp import GuideStamp
 
 
@@ -354,7 +354,7 @@ class TestImportLineCheck:
     ) -> None:
         self._enable(tmp_path, "project")
         assert self._run(tmp_path)[-1].symbol == "✗"
-        RepoEnablement.for_repo(tmp_path, scope="project").enable(refresh=True)
+        RepoEnablements(tmp_path).scoped("project").enable(refresh=True)
         with patch("punt_vox.doctor_guide_files.find_repo_root", return_value=tmp_path):
             rows = GuideFiles.check()
         assert all(r.passed for r in rows), [r.message for r in rows]
@@ -365,7 +365,7 @@ class TestImportLineCheck:
         subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
         self._enable(tmp_path, "local")
         assert self._run(tmp_path)[-1].symbol == "✗"
-        RepoEnablement.for_repo(tmp_path, scope="local").enable(refresh=True)
+        RepoEnablements(tmp_path).scoped("local").enable(refresh=True)
         with patch("punt_vox.doctor_guide_files.find_repo_root", return_value=tmp_path):
             rows = GuideFiles.check()
         assert all(r.passed for r in rows), [r.message for r in rows]
@@ -512,7 +512,7 @@ class TestImportLineCheck:
         row = self._run(tmp_path)[-1]
         assert row.symbol == "✗"
         assert "vox enable --scope project --refresh" in row.message
-        RepoEnablement.for_repo(tmp_path, scope="project").enable(refresh=True)
+        RepoEnablements(tmp_path).scoped("project").enable(refresh=True)
         with patch("punt_vox.doctor_guide_files.find_repo_root", return_value=tmp_path):
             rows = GuideFiles.check()
         assert all(r.passed for r in rows), [r.message for r in rows]
@@ -608,7 +608,7 @@ class TestImportLineCheck:
         assert not any("vox disable" in r.message for r in rows)
         assert not any(r.symbol == "✗" for r in rows)
         with pytest.raises(ValueError, match="managed in project scope"):
-            RepoEnablement.for_repo(tmp_path, scope="local").enable(refresh=True)
+            RepoEnablements(tmp_path).scoped("local").enable(refresh=True)
 
     def test_a_dormant_stale_personal_copy_never_fails(self, tmp_path: Path) -> None:
         (tmp_path / ".git").mkdir()
@@ -637,7 +637,7 @@ class TestImportLineCheck:
         assert "UnicodeDecodeError" in row.message
         assert "--refresh" not in row.message
         with pytest.raises(UnicodeDecodeError):
-            RepoEnablement.for_repo(tmp_path, scope="project").enable(refresh=True)
+            RepoEnablements(tmp_path).scoped("project").enable(refresh=True)
 
     @pytest.mark.skipif(os.geteuid() == 0, reason="root searches every directory")
     def test_an_unsearchable_settings_directory_is_reported_not_raised(

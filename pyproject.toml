@@ -393,6 +393,7 @@ adapters = [
     "punt_vox.frontmatter",
     "punt_vox.guide_stamp",
     "punt_vox.doctor_guide_files",
+    "punt_vox.enablement_wiring",
     "punt_vox.host_link",
     "punt_vox.keys",
     "punt_vox.logging_config",
@@ -1014,7 +1015,7 @@ precision = 2
 # a change raises one, which a reviewer must read.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
-allow = 14
+allow = 13
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"

@@ -18,6 +18,7 @@ from punt_vox.enablement_state import (
     EnablementScope,
     EnablementState,
 )
+from punt_vox.enablement_wiring import RepoEnablements
 from punt_vox.seed_notices import SeedNotices
 
 if TYPE_CHECKING:
@@ -27,7 +28,7 @@ __all__ = ["EnablementTool"]
 
 
 def _default_source(scope: EnablementScope) -> RepoEnablement:
-    return RepoEnablement.for_cwd(scope=scope)
+    return RepoEnablements.for_cwd(scope)
 
 
 @final

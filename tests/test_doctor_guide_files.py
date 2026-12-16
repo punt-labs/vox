@@ -8,6 +8,7 @@ from unittest.mock import patch
 from punt_vox.doctor_guide import GuideCheck
 from punt_vox.doctor_guide_files import GuideFiles
 from punt_vox.enablement_state import EffectiveEnablement
+from punt_vox.enablement_wiring import RepoEnablements
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -29,5 +30,21 @@ def test_the_check_reports_the_state_it_is_handed(tmp_path: Path) -> None:
     """``GuideCheck`` reads no marker: an empty repository handed "on" says on."""
     marker = tmp_path / ".punt-labs" / "vox" / "enabled"
     state = EffectiveEnablement(True, "enabled_project", marker)
-    rows = GuideCheck(tmp_path, state, (), GuideFiles.packaged).run()
+    repo = RepoEnablements(tmp_path)
+    rows = GuideCheck(repo, state, (), GuideFiles.packaged).run()
     assert rows[0].message == f"enablement: on — enabled_project ({marker})"
+
+
+def test_the_check_binds_each_enabled_scope_through_the_repository(
+    tmp_path: Path,
+) -> None:
+    """The guide rows come from the machine the repository object binds."""
+    (tmp_path / ".git").mkdir()
+    repo = RepoEnablements(tmp_path)
+    repo.scoped("project").enable()
+    state = EffectiveEnablement(True, "enabled_project", tmp_path)
+    rows = GuideCheck(repo, state, ("project",), GuideFiles.packaged).run()
+    assert [row.message.split(" — ")[0] for row in rows[1:]] == [
+        "deposited guide: up to date",
+        "import line: present in CLAUDE.md",
+    ]

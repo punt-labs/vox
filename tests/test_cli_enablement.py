@@ -19,7 +19,7 @@ def _point_repo_at(monkeypatch: pytest.MonkeyPatch, root: Path | None) -> None:
     def fake_root(start: Path | None = None) -> Path | None:
         return root
 
-    monkeypatch.setattr("punt_vox.enablement.find_repo_root", fake_root)
+    monkeypatch.setattr("punt_vox.enablement_wiring.find_repo_root", fake_root)
 
 
 def test_enable_writes_marker_and_import(

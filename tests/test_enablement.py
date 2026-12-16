@@ -18,7 +18,7 @@ import pytest
 from punt_vox.claude_md import ClaudeMdImport
 from punt_vox.client_errors import VoxdConnectionError
 from punt_vox.config import ConfigStore
-from punt_vox.enablement import RepoEnablement
+from punt_vox.enablement_wiring import RepoEnablements
 from punt_vox.guide_stamp import GuideStamp
 from punt_vox.hook_payload import StopPayload
 from punt_vox.hooks import handle_stop
@@ -70,7 +70,7 @@ def _assert_biconditional(repo: Path) -> None:
 
 
 def test_enable_reaches_enabled(tmp_path: Path) -> None:
-    enablement = RepoEnablement.for_repo(tmp_path, scope="project")
+    enablement = RepoEnablements(tmp_path).scoped("project")
     enablement.enable()
     assert _marker_present(tmp_path)
     assert _import_count(tmp_path) == 1
@@ -87,14 +87,14 @@ def _ignore_count(repo: Path) -> int:
 
 
 def test_enable_gitignores_local_config(tmp_path: Path) -> None:
-    RepoEnablement.for_repo(tmp_path, scope="project").enable()
+    RepoEnablements(tmp_path).scoped("project").enable()
     assert _ignore_count(tmp_path) == 1
 
 
 @pytest.mark.subprocess
 def test_enable_keeps_runtime_locks_out_of_git_status(tmp_path: Path) -> None:
     subprocess.run(["git", "init", "--quiet", "--template="], cwd=tmp_path, check=True)
-    RepoEnablement.for_repo(tmp_path, scope="project").enable()
+    RepoEnablements(tmp_path).scoped("project").enable()
     _config_store(tmp_path).write_field("vibe", "[focused]")
     (tmp_path / "example.lock").touch()
 
@@ -126,7 +126,7 @@ def test_enable_keeps_runtime_locks_out_of_git_status(tmp_path: Path) -> None:
 
 def test_enable_keeps_user_gitignore_and_adds_no_duplicate(tmp_path: Path) -> None:
     (tmp_path / ".gitignore").write_text("node_modules/\n", encoding="utf-8")
-    enablement = RepoEnablement.for_repo(tmp_path, scope="project")
+    enablement = RepoEnablements(tmp_path).scoped("project")
     enablement.enable()
     enablement.enable()
     text = (tmp_path / ".gitignore").read_text(encoding="utf-8")
@@ -146,7 +146,7 @@ def test_enable_stops_without_modifying_an_unreadable_gitignore(tmp_path: Path) 
     gitignore.write_bytes(original)
 
     with pytest.raises(UnicodeDecodeError):
-        RepoEnablement.for_repo(tmp_path, scope="project").enable()
+        RepoEnablements(tmp_path).scoped("project").enable()
 
     assert gitignore.read_bytes() == original
     assert not (tmp_path / "CLAUDE.md").exists()
@@ -155,7 +155,7 @@ def test_enable_stops_without_modifying_an_unreadable_gitignore(tmp_path: Path) 
 
 
 def test_disable_leaves_gitignore_entry(tmp_path: Path) -> None:
-    enablement = RepoEnablement.for_repo(tmp_path, scope="project")
+    enablement = RepoEnablements(tmp_path).scoped("project")
     enablement.enable()
     enablement.disable()
     assert _ignore_count(tmp_path) == 1
@@ -173,7 +173,7 @@ def test_enable_writes_repo_scope_only(
     repo.mkdir()
     monkeypatch.setattr(Path, "home", lambda: home)
 
-    RepoEnablement.for_repo(repo, scope="project").enable()
+    RepoEnablements(repo).scoped("project").enable()
 
     assert _import_count(repo) == 1
     assert not (home / ".claude" / "CLAUDE.md").exists()
@@ -181,7 +181,7 @@ def test_enable_writes_repo_scope_only(
 
 
 def test_enable_registers_settings(tmp_path: Path) -> None:
-    RepoEnablement.for_repo(tmp_path, scope="project").enable()
+    RepoEnablements(tmp_path).scoped("project").enable()
     settings = tmp_path / ".claude" / "settings.json"
     data = json.loads(settings.read_text(encoding="utf-8"))
     assert "Bash(vox:*)" in data["permissions"]["allow"]
@@ -189,7 +189,7 @@ def test_enable_registers_settings(tmp_path: Path) -> None:
 
 
 def test_enable_is_idempotent_no_second_import(tmp_path: Path) -> None:
-    enablement = RepoEnablement.for_repo(tmp_path, scope="project")
+    enablement = RepoEnablements(tmp_path).scoped("project")
     enablement.enable()
     enablement.enable()
     enablement.enable()
@@ -209,14 +209,14 @@ def test_enable_leaves_repo_audible(tmp_path: Path) -> None:
     # notify level so the notify-gated hooks fire. Without it the marker gate
     # passes yet handle_stop skips on notify=n, and the repo is silent -- audibly
     # identical to disabled.
-    RepoEnablement.for_repo(tmp_path, scope="project").enable()
+    RepoEnablements(tmp_path).scoped("project").enable()
     assert _config_store(tmp_path).read().notify == "y"
 
 
 def test_enable_makes_handle_stop_fire_in_enabled_repo(tmp_path: Path) -> None:
     # End-to-end: after enable, the stop hook returns a decision-block (speak),
     # not None. This is the audible outcome a user hears on task completion.
-    RepoEnablement.for_repo(tmp_path, scope="project").enable()
+    RepoEnablements(tmp_path).scoped("project").enable()
     config = _config_store(tmp_path).read()
     result = handle_stop(
         StopPayload(stop_hook_active=False), config, tmp_path / ".punt-labs" / "vox"
@@ -228,7 +228,7 @@ def test_enable_makes_handle_stop_fire_in_enabled_repo(tmp_path: Path) -> None:
 def test_enable_preserves_a_continuous_level(tmp_path: Path) -> None:
     # The upgrade path must not downgrade a user's continuous choice back to
     # normal: a re-enable over notify=c leaves it continuous.
-    enablement = RepoEnablement.for_repo(tmp_path, scope="project")
+    enablement = RepoEnablements(tmp_path).scoped("project")
     enablement.enable()
     _config_store(tmp_path).write_field("notify", "c")
     enablement.enable()
@@ -238,7 +238,7 @@ def test_enable_preserves_a_continuous_level(tmp_path: Path) -> None:
 def test_disable_closes_the_gate(tmp_path: Path) -> None:
     # Silence is disable, not notify=n: after disable the marker is gone, so the
     # hook gate is closed regardless of the (dormant) notify value.
-    enablement = RepoEnablement.for_repo(tmp_path, scope="project")
+    enablement = RepoEnablements(tmp_path).scoped("project")
     enablement.enable()
     enablement.disable()
     assert not _marker_present(tmp_path)
@@ -247,7 +247,7 @@ def test_disable_closes_the_gate(tmp_path: Path) -> None:
 def test_enable_preserves_user_prose_in_claude_md(tmp_path: Path) -> None:
     host = tmp_path / "CLAUDE.md"
     host.write_text("# My rules\n\nKeep me.\n", encoding="utf-8")
-    RepoEnablement.for_repo(tmp_path, scope="project").enable()
+    RepoEnablements(tmp_path).scoped("project").enable()
     text = host.read_text(encoding="utf-8")
     assert text == f"# My rules\n\nKeep me.\n{_IMPORT}\n"
 
@@ -258,7 +258,7 @@ def test_enable_preserves_user_prose_in_claude_md(tmp_path: Path) -> None:
 
 
 def test_disable_removes_import_and_marker(tmp_path: Path) -> None:
-    enablement = RepoEnablement.for_repo(tmp_path, scope="project")
+    enablement = RepoEnablements(tmp_path).scoped("project")
     enablement.enable()
     enablement.disable()
     assert not _marker_present(tmp_path)
@@ -267,7 +267,7 @@ def test_disable_removes_import_and_marker(tmp_path: Path) -> None:
 
 
 def test_disable_leaves_the_directory_dormant(tmp_path: Path) -> None:
-    enablement = RepoEnablement.for_repo(tmp_path, scope="project")
+    enablement = RepoEnablements(tmp_path).scoped("project")
     enablement.enable()
     enablement.disable()
     # dirPresent' = dirPresent: enable created the dir, disable leaves it (Dormant).
@@ -276,7 +276,7 @@ def test_disable_leaves_the_directory_dormant(tmp_path: Path) -> None:
 
 
 def test_disable_deregisters_settings(tmp_path: Path) -> None:
-    enablement = RepoEnablement.for_repo(tmp_path, scope="project")
+    enablement = RepoEnablements(tmp_path).scoped("project")
     enablement.enable()
     enablement.disable()
     data = json.loads((tmp_path / ".claude" / "settings.json").read_text("utf-8"))
@@ -286,7 +286,7 @@ def test_disable_deregisters_settings(tmp_path: Path) -> None:
 def test_disable_on_absent_repo_does_not_create_a_directory(tmp_path: Path) -> None:
     # Disable's frame: run on an already-Absent repo, it must not conjure an empty
     # .punt-labs/vox/ (a spurious Dormant state) -- dirPresent' = dirPresent.
-    RepoEnablement.for_repo(tmp_path, scope="project").disable()
+    RepoEnablements(tmp_path).scoped("project").disable()
     assert not _dir_present(tmp_path)
     assert not _marker_present(tmp_path)
     _assert_biconditional(tmp_path)
@@ -298,7 +298,7 @@ def test_disable_on_absent_repo_does_not_create_a_directory(tmp_path: Path) -> N
 
 
 def test_purge_removes_the_subtree_and_the_import(tmp_path: Path) -> None:
-    enablement = RepoEnablement.for_repo(tmp_path, scope="project")
+    enablement = RepoEnablements(tmp_path).scoped("project")
     enablement.enable()
     enablement.purge()
     assert not _dir_present(tmp_path)
@@ -311,7 +311,7 @@ def test_purge_leaves_no_orphan_import(tmp_path: Path) -> None:
     # The load-bearing no-orphan property: purge must remove the import (which
     # lives in CLAUDE.md, OUTSIDE the subtree) before deleting the guide file it
     # points at. A subtree-only purge would leave a 404ing @-import.
-    enablement = RepoEnablement.for_repo(tmp_path, scope="project")
+    enablement = RepoEnablements(tmp_path).scoped("project")
     enablement.enable()
     enablement.purge()
     guide = tmp_path / ".punt-labs" / "vox" / "CLAUDE.md"
@@ -323,7 +323,7 @@ def test_purge_leaves_no_orphan_import(tmp_path: Path) -> None:
 def test_purge_preserves_user_prose(tmp_path: Path) -> None:
     host = tmp_path / "CLAUDE.md"
     host.write_text("# Rules\n\nKeep me.\n", encoding="utf-8")
-    enablement = RepoEnablement.for_repo(tmp_path, scope="project")
+    enablement = RepoEnablements(tmp_path).scoped("project")
     enablement.enable()
     enablement.purge()
     assert host.read_text(encoding="utf-8") == "# Rules\n\nKeep me.\n"
@@ -333,7 +333,7 @@ def test_purge_absent_repo_keeps_existing_gitignore(tmp_path: Path) -> None:
     gitignore = tmp_path / ".gitignore"
     gitignore.write_bytes(b"dist/\n")
 
-    RepoEnablement.for_repo(tmp_path, scope="project").purge()
+    RepoEnablements(tmp_path).scoped("project").purge()
 
     assert not _dir_present(tmp_path)
     assert gitignore.read_bytes() == b"dist/\n"
@@ -345,7 +345,7 @@ def test_purge_absent_repo_keeps_existing_gitignore(tmp_path: Path) -> None:
 
 
 def test_biconditional_holds_across_the_state_walk(tmp_path: Path) -> None:
-    enablement = RepoEnablement.for_repo(tmp_path, scope="project")
+    enablement = RepoEnablements(tmp_path).scoped("project")
     _assert_biconditional(tmp_path)  # Absent
     enablement.enable()
     _assert_biconditional(tmp_path)  # Enabled
@@ -362,7 +362,7 @@ def test_disable_heals_a_racing_writers_duplicate(tmp_path: Path) -> None:
     # disable removes every match, restoring the biconditional.
     host = tmp_path / "CLAUDE.md"
     host.write_text(f"# rules\n{_IMPORT}\nmore\n{_IMPORT}\n", encoding="utf-8")
-    RepoEnablement.for_repo(tmp_path, scope="project").disable()
+    RepoEnablements(tmp_path).scoped("project").disable()
     assert _import_count(tmp_path) == 0
 
 
@@ -393,7 +393,7 @@ def _assert_partial_enable_writes_no_marker(
     """
     monkeypatch.setattr(target, method, _raise_oserror)
     with pytest.raises(OSError, match="simulated step failure"):
-        RepoEnablement.for_repo(tmp_path, scope="project").enable()
+        RepoEnablements(tmp_path).scoped("project").enable()
     assert not _marker_present(tmp_path)
 
 
@@ -420,7 +420,7 @@ def test_enable_with_missing_guide_asset_names_the_reinstall_and_writes_no_marke
     missing = GuideStamp(tmp_path / "site-packages" / "agent-guide.md")
     monkeypatch.setattr(GuideStamp, "for_packaged_asset", lambda: missing)
     with pytest.raises(OSError, match="reinstall punt-vox"):
-        RepoEnablement.for_repo(tmp_path, scope="project").enable()
+        RepoEnablements(tmp_path).scoped("project").enable()
     assert not _marker_present(tmp_path)
     assert not (tmp_path / "CLAUDE.md").exists()
 
@@ -430,7 +430,7 @@ def test_enable_refuses_an_unclosed_fence_before_granting(tmp_path: Path) -> Non
     host.write_text("```text\nnever closed\n", encoding="utf-8")
 
     with pytest.raises(ValueError, match="unclosed code fence"):
-        RepoEnablement.for_repo(tmp_path, scope="project").enable()
+        RepoEnablements(tmp_path).scoped("project").enable()
 
     assert not (tmp_path / ".claude" / "settings.json").exists()
     assert not _marker_present(tmp_path)
@@ -457,7 +457,7 @@ def test_enable_refuses_symlink_at_marker_path_leaving_target_intact(
     (vox / "enabled").symlink_to(secret)
 
     with pytest.raises(ValueError, match="symlink at a tool-owned path"):
-        RepoEnablement.for_repo(tmp_path, scope="project").enable()
+        RepoEnablements(tmp_path).scoped("project").enable()
 
     assert (vox / "enabled").is_symlink()
     assert secret.read_text(encoding="utf-8") == "PRIVATE KEY\n"
@@ -478,7 +478,7 @@ def test_enable_refuses_symlink_at_guide_path_leaving_target_intact(
     (vox / "CLAUDE.md").symlink_to(secret)
 
     with pytest.raises(ValueError, match="symlink at a tool-owned path"):
-        RepoEnablement.for_repo(tmp_path, scope="project").enable()
+        RepoEnablements(tmp_path).scoped("project").enable()
 
     assert (vox / "CLAUDE.md").is_symlink()
     assert secret.read_text(encoding="utf-8") == "PRIVATE KEY\n"
@@ -486,7 +486,7 @@ def test_enable_refuses_symlink_at_guide_path_leaving_target_intact(
 
 
 def test_root_property_reports_the_repo_root(tmp_path: Path) -> None:
-    assert RepoEnablement.for_repo(tmp_path, scope="project").root == tmp_path
+    assert RepoEnablements(tmp_path).scoped("project").root == tmp_path
 
 
 # ---------------------------------------------------------------------------
@@ -571,7 +571,7 @@ def _fake_factory(
 
 def test_enable_does_not_write_vox_md_or_personal_prefs(tmp_path: Path) -> None:
     """Enable never writes personal prefs (notify, provider) into tracked vox.md."""
-    RepoEnablement.for_repo(tmp_path, scope="project").enable()
+    RepoEnablements(tmp_path).scoped("project").enable()
     assert not (tmp_path / ".punt-labs" / "vox" / "vox.md").exists()
     assert not (tmp_path / ".punt-labs" / "vox" / "vox.local.md").exists()
     assert _config_store(tmp_path).read().notify == "y"
@@ -611,14 +611,14 @@ def test_marker_content_is_deterministic(tmp_path: Path) -> None:
     # write the same file (§ 2.14). Two independent enables produce equal bytes.
     other = tmp_path / "other"
     other.mkdir()
-    RepoEnablement.for_repo(tmp_path, scope="project").enable()
-    RepoEnablement.for_repo(other, scope="project").enable()
+    RepoEnablements(tmp_path).scoped("project").enable()
+    RepoEnablements(other).scoped("project").enable()
     a = (tmp_path / ".punt-labs" / "vox" / "enabled").read_bytes()
     b = (other / ".punt-labs" / "vox" / "enabled").read_bytes()
     assert a == b
 
 
 def test_enable_leaves_no_gitignore_lock_in_repo_root(tmp_path: Path) -> None:
-    RepoEnablement.for_repo(tmp_path, scope="project").enable()
+    RepoEnablements(tmp_path).scoped("project").enable()
     root_locks = [p.name for p in tmp_path.glob("*.lock")]
     assert not [name for name in root_locks if "gitignore" in name]

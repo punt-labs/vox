@@ -18,20 +18,17 @@ refuses when ``.punt-labs/vox/opt-out`` is present unless cleared with
 
 from __future__ import annotations
 
-from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.claude_md import ClaudeMdImport
-from punt_vox.deposited_files import DepositedGuide, VoxMarker
-from punt_vox.dirs import find_repo_root
+from punt_vox.deposited_files import VoxMarker
 from punt_vox.enablement_state import (
     EffectiveEnablement,
     EnablementScope,
     EnablementState,
 )
 from punt_vox.gitignore_entry import VoxGitignore
-from punt_vox.host_rule import HostRule
 from punt_vox.personal_target_guard import PersonalTargetGuard
 from punt_vox.refresh_blocker import BlockerReason, RefreshBlocker
 from punt_vox.settings_registration import SettingsRegistration
@@ -43,9 +40,6 @@ if TYPE_CHECKING:
     from punt_vox.vendored_ports import VendoredFiles, VendoredPlan
 
 __all__ = ["RepoEnablement"]
-
-_SHARED_IMPORT_LINE = "@.punt-labs/vox/CLAUDE.md"
-_LOCAL_IMPORT_LINE = "@.punt-labs/local/vox/CLAUDE.md"
 
 
 @final
@@ -119,80 +113,6 @@ class RepoEnablement:
             None if guard is None else guard.exclude_file,
         )
         return self
-
-    @classmethod
-    def for_repo(
-        cls,
-        repo_root: Path,
-        *,
-        scope: EnablementScope = "local",
-    ) -> Self:
-        """Bind every vox enablement artifact under *repo_root* for *scope*."""
-        shared_dir = repo_root / ".punt-labs" / "vox"
-        local_dir = repo_root / ".punt-labs" / "local" / "vox"
-        shared_marker = VoxMarker(shared_dir / "enabled", repo_root)
-        opt_out = VoxMarker.opt_out(shared_dir / "opt-out", repo_root)
-        local_disabled = VoxMarker.local_disabled(local_dir / "disabled", repo_root)
-        gitignore = VoxGitignore(repo_root)
-        deposits = (repo_root / ".punt-labs" / "vox", local_dir)
-
-        if scope == "project":
-            settings = SettingsRegistration(repo_root / ".claude" / "settings.json")
-            return cls(
-                repo_root,
-                scope="project",
-                import_writer=ClaudeMdImport(
-                    repo_root / "CLAUDE.md",
-                    _SHARED_IMPORT_LINE,
-                    HostRule(deposits, (settings.path, repo_root / ".gitignore")),
-                ),
-                marker=shared_marker,
-                shared_marker=shared_marker,
-                opt_out=opt_out,
-                local_disabled=local_disabled,
-                vendored=DepositedGuide(shared_dir / "CLAUDE.md", repo_root).subtree(),
-                settings=settings,
-                gitignore=gitignore,
-                guard=None,
-            )
-
-        guard = PersonalTargetGuard(repo_root)
-        settings = SettingsRegistration(repo_root / ".claude" / "settings.local.json")
-        return cls(
-            repo_root,
-            scope="local",
-            import_writer=ClaudeMdImport(
-                repo_root / "CLAUDE.local.md",
-                _LOCAL_IMPORT_LINE,
-                HostRule(
-                    deposits,
-                    (settings.path, repo_root / ".gitignore"),
-                    partial(guard.verify, afresh=True),
-                    lambda: (guard.exclude_file(),),
-                ),
-            ),
-            marker=VoxMarker(local_dir / "enabled", repo_root),
-            shared_marker=shared_marker,
-            opt_out=opt_out,
-            local_disabled=local_disabled,
-            vendored=DepositedGuide(local_dir / "CLAUDE.md", repo_root).subtree(),
-            settings=settings,
-            gitignore=gitignore,
-            guard=guard,
-        )
-
-    @classmethod
-    def for_cwd(cls, *, scope: EnablementScope = "local") -> Self:
-        """Bind every vox enablement artifact for the git repo enclosing cwd.
-
-        Raises:
-            ValueError: If cwd is not inside a git repository.
-        """
-        root = find_repo_root()
-        if root is None:
-            msg = "not inside a git repository; run from inside a repo"
-            raise ValueError(msg)
-        return cls.for_repo(root, scope=scope)
 
     @property
     def root(self) -> Path:

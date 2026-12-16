@@ -2,7 +2,6 @@
   "punt_vox.enablement": [
     "punt_vox.claude_md",
     "punt_vox.deposited_files",
-    "punt_vox.dirs",
     "punt_vox.enablement_state",
     "punt_vox.gitignore_entry",
     "punt_vox.personal_target_guard",

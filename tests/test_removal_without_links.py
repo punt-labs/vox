@@ -16,6 +16,7 @@ import pytest
 from _vox_repos import init_repo_with_baseline
 
 from punt_vox.enablement import RepoEnablement
+from punt_vox.enablement_wiring import RepoEnablements
 from punt_vox.gitignore_entry import VoxGitignore
 from punt_vox.pinned_directory import PinnedDirectory
 from punt_vox.regular_text_file import RegularTextFile
@@ -78,7 +79,7 @@ def test_purge_does_not_delete_through_a_directory_swapped_in_after_the_checks(
     repo = tmp_path / "repo"
     repo.mkdir()
     init_repo_with_baseline(repo)
-    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement = RepoEnablements(repo).scoped(scope)
     enablement.enable()
     outside, victim = _outside_with(tmp_path, "keep.txt")
     vox = repo / ".punt-labs" / ("vox" if scope == "project" else "local/vox")
