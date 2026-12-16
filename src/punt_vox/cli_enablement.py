@@ -145,9 +145,7 @@ class EnablementCli:
             "scope": parsed_scope,
             "repo": str(enablement.root),
             "marker": str(enablement.marker_path),
-            "deciding_file": (
-                str(state.deciding_file) if state.deciding_file is not None else None
-            ),
+            "deciding_file": EnablementCli._deciding_file(state),
             "allowed": list(rules.get("allow", ())),
             "ask": list(rules.get("ask", ())),
         }
@@ -181,12 +179,9 @@ class EnablementCli:
         """
         self._flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
         parsed_scope = self._parse_scope(scope)
-        action: Callable[[RepoEnablement], EffectiveEnablement] = (
-            (lambda e: e.purge()) if purge else (lambda e: e.disable(opt_out=opt_out))
-        )
+        verb, action = EnablementCli._disable_action(purge=purge, opt_out=opt_out)
         enablement, state = self._transition(parsed_scope, action)
-        verb = "purged" if purge else ("opted out" if opt_out else "disabled")
-        removed = [r for tier in enablement.permission_rules.values() for r in tier]
+        removed = EnablementCli._removed_rules(enablement)
         settings_rel = enablement.settings_path.relative_to(enablement.root)
         lines = [
             f"vox {verb} ({parsed_scope}) in {enablement.root}",
@@ -204,16 +199,32 @@ class EnablementCli:
                 "purged": purge,
                 "opt_out": opt_out,
                 "repo": str(enablement.root),
-                "deciding_file": (
-                    str(state.deciding_file)
-                    if state.deciding_file is not None
-                    else None
-                ),
+                "deciding_file": EnablementCli._deciding_file(state),
                 "shared_guide_loads": state.shared_guide_loads,
                 "removed": removed,
             },
             "\n".join(lines),
         )
+
+    @staticmethod
+    def _disable_action(
+        *, purge: bool, opt_out: bool
+    ) -> tuple[str, Callable[[RepoEnablement], EffectiveEnablement]]:
+        """Return the past-tense verb and the transition a disable runs."""
+        verb = "purged" if purge else ("opted out" if opt_out else "disabled")
+        if purge:
+            return verb, lambda e: e.purge()
+        return verb, lambda e: e.disable(opt_out=opt_out)
+
+    @staticmethod
+    def _removed_rules(enablement: RepoEnablement) -> list[str]:
+        """Return every permission rule a disable takes out of the settings file."""
+        return [r for tier in enablement.permission_rules.values() for r in tier]
+
+    @staticmethod
+    def _deciding_file(state: EffectiveEnablement) -> str | None:
+        """Return the file that decided the state; ``None`` when no file did."""
+        return str(state.deciding_file) if state.deciding_file is not None else None
 
     def notify(
         self,
