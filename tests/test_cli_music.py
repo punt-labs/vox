@@ -25,6 +25,7 @@ from websockets.exceptions import WebSocketException
 from punt_vox import music_control_verb as control
 from punt_vox.cli_io import OutputFlags
 from punt_vox.cli_music import MusicCli
+from punt_vox.cli_output_command import OutputCommand
 from punt_vox.output_formatter import OutputFormatter
 from punt_vox.types_programs.control import ProgramSummary
 from punt_vox.types_programs.identifiers import ProgramName
@@ -327,12 +328,13 @@ def test_list_accepts_json_flag_after_the_subcommand() -> None:
     """: --json parses AFTER the subcommand, not only before it."""
     fmt = OutputFormatter()
     flags = OutputFlags(fmt)
-    cli = MusicCli(fmt, lambda: FakeProgramGateway(), flags=flags)
+    cli = MusicCli(fmt, lambda: FakeProgramGateway())
+    settings = OutputCommand.context(flags)
     # A second command makes this a multi-command group (as `vox music` is), so
     # the runner treats "list" as the subcommand -- where --json failed.
     app = typer.Typer()
-    app.command("list")(cli.list_programs)
-    app.command("stop")(cli.stop)
+    app.command("list", cls=OutputCommand, context_settings=settings)(cli.list_programs)
+    app.command("stop", cls=OutputCommand, context_settings=settings)(cli.stop)
 
     result = CliRunner().invoke(app, ["list", "--json"])
 
