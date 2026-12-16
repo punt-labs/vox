@@ -1,16 +1,20 @@
 """Tests for the gateway layer: control DTOs and the client-backed adapter.
 
 The DTOs (:mod:`punt_vox.program_control`) are pure value objects; the adapter
-(:class:`ClientProgramGateway`) is a thin verb-adapter that delegates each call
-to the matching ``program_*`` method on a ``VoxClientSync`` and returns the
-typed value the client already parsed. Tested against a mocked client so no
-daemon is needed. Wire parsing itself lives on the client (``test_client.py``).
+(:class:`ClientProgramGateway`) is a thin verb-adapter that runs each call as
+the matching ``ProgramClient`` coroutine and returns the typed value it parsed.
+Tested through a driver that runs each operation on a mocked ``ProgramClient``,
+so no daemon is needed. Wire parsing itself is tested in ``test_client.py``.
 """
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+import asyncio
+from collections.abc import Callable, Coroutine
+from typing import TYPE_CHECKING, Any
+from unittest.mock import AsyncMock, MagicMock, patch
 
+from punt_vox.client_driver import SyncDriver
 from punt_vox.client_gateway import ClientProgramGateway
 from punt_vox.types_programs import Mode, ProgramStatus
 from punt_vox.types_programs.control import (
@@ -21,6 +25,9 @@ from punt_vox.types_programs.control import (
 )
 from punt_vox.types_programs.identifiers import ProgramName
 from punt_vox.types_programs.status_views import NowPlaying
+
+if TYPE_CHECKING:
+    import pytest
 
 # ---------------------------------------------------------------------------
 # Control DTOs
@@ -57,57 +64,73 @@ def test_program_summary_display_line() -> None:
 
 
 # ---------------------------------------------------------------------------
-# ClientProgramGateway -- wire translation
+# ClientProgramGateway -- verb to ProgramClient coroutine
 # ---------------------------------------------------------------------------
 
 
-def test_status_delegates_and_returns_the_client_status() -> None:
+def _gateway(programs: AsyncMock) -> ClientProgramGateway:
+    """Return a gateway whose every connection runs on *programs*."""
+
+    # Any: the operation returns whatever the mocked coroutine was given.
+    def drive(
+        op: Callable[[MagicMock], Coroutine[Any, Any, Any]], **_kw: object
+    ) -> Any:
+        with patch("punt_vox.client_gateway.ProgramClient", return_value=programs):
+            return asyncio.run(op(MagicMock()))
+
+    driver = MagicMock(spec=SyncDriver)
+    driver.drive.side_effect = drive
+    return ClientProgramGateway(driver)
+
+
+def test_status_returns_the_parsed_status() -> None:
     """status() returns the typed ProgramStatus the client already parsed."""
     parsed = ProgramStatus.radio(ProgramName("ambient_techno"), NowPlaying(1, 12))
-    client = MagicMock()
-    client.program_status.return_value = parsed
+    programs = AsyncMock()
+    programs.status.return_value = parsed
 
-    status = ClientProgramGateway(client).status()
+    status = _gateway(programs).status()
 
-    client.program_status.assert_called_once_with()
+    programs.status.assert_awaited_once_with()
     assert status is parsed
     assert status.mode is Mode.PLAYING
 
 
-def test_start_forwards_request_and_returns_the_outcome() -> None:
+def test_start_forwards_the_request_and_returns_the_outcome() -> None:
     """start() forwards the authored request and returns the client's outcome."""
-    client = MagicMock()
-    client.program_on.return_value = CommandOutcome.ok("on")
+    programs = AsyncMock()
+    programs.start.return_value = CommandOutcome.ok("on")
+    request = StartRequest(style="techno")
 
-    outcome = ClientProgramGateway(client).start(StartRequest(style="techno"))
+    outcome = _gateway(programs).start(request)
 
-    client.program_on.assert_called_once_with(
-        style="techno", vibe=None, name=None, prompts=None
-    )
+    programs.start.assert_awaited_once_with(request)
     assert outcome == CommandOutcome(applied=True, message="on")
 
 
 def test_advance_returns_the_client_outcome() -> None:
-    """advance() delegates to program_next and returns its CommandOutcome."""
-    client = MagicMock()
-    client.program_next.return_value = CommandOutcome.rejected("lost race")
+    """advance() returns the rejection the client read."""
+    programs = AsyncMock()
+    programs.advance.return_value = CommandOutcome.rejected("lost race")
 
-    outcome = ClientProgramGateway(client).advance()
+    outcome = _gateway(programs).advance()
 
-    client.program_next.assert_called_once_with()
-    assert outcome.applied is False
-    assert outcome.message == "lost race"
+    programs.advance.assert_awaited_once_with()
+    assert (outcome.applied, outcome.message) == (False, "lost race")
 
 
-def test_stop_delegates_to_program_stop() -> None:
-    """stop() delegates to program_stop and returns its outcome."""
-    client = MagicMock()
-    client.program_stop.return_value = CommandOutcome.ok("")
+def test_each_transport_verb_runs_its_own_coroutine() -> None:
+    """stop, prev, pause and resume each reach the matching coroutine."""
+    programs = AsyncMock()
+    for verb in ("stop", "prev", "pause", "resume"):
+        getattr(programs, verb).return_value = CommandOutcome.ok(verb)
+    gateway = _gateway(programs)
 
-    outcome = ClientProgramGateway(client).stop()
+    outcomes = (gateway.stop(), gateway.prev(), gateway.pause(), gateway.resume())
 
-    client.program_stop.assert_called_once_with()
-    assert outcome.applied is True
+    assert [o.message for o in outcomes] == ["stop", "prev", "pause", "resume"]
+    for verb in ("stop", "prev", "pause", "resume"):
+        getattr(programs, verb).assert_awaited_once_with()
 
 
 def test_command_outcome_display_prefers_reason_over_default() -> None:
@@ -117,32 +140,19 @@ def test_command_outcome_display_prefers_reason_over_default() -> None:
     assert CommandOutcome.ok("live line").display("Playing.") == "live line"
 
 
-def test_select_by_tags_forwards_the_query() -> None:
-    """select() forwards the tag query (style/vibe/name) to the wire."""
-    client = MagicMock()
-    client.program_select.return_value = CommandOutcome.ok("ok")
+def test_select_forwards_the_request() -> None:
+    """select() forwards the selection request unchanged."""
+    programs = AsyncMock()
+    programs.select.return_value = CommandOutcome.ok("ok")
+    request = SelectionRequest(style="trance", vibe="calm")
 
-    ClientProgramGateway(client).select(SelectionRequest(style="trance", vibe="calm"))
+    _gateway(programs).select(request)
 
-    client.program_select.assert_called_once_with(
-        style="trance", vibe="calm", name=None, album_id=None
-    )
-
-
-def test_select_by_id_forwards_the_album_id() -> None:
-    """select() forwards an exact album id as a direct lookup."""
-    client = MagicMock()
-    client.program_select.return_value = CommandOutcome.ok("ok")
-
-    ClientProgramGateway(client).select(SelectionRequest(id="a3f1c9"))
-
-    client.program_select.assert_called_once_with(
-        style=None, vibe=None, name=None, album_id="a3f1c9"
-    )
+    programs.select.assert_awaited_once_with(request)
 
 
 def test_catalog_returns_the_client_summaries() -> None:
-    """catalog() delegates to program_list and returns its typed summaries."""
+    """catalog() returns the typed summaries the client parsed."""
     summaries = (
         ProgramSummary(
             id="a3f1c9",
@@ -157,10 +167,27 @@ def test_catalog_returns_the_client_summaries() -> None:
             id="7b2e04", style="lofi", vibe="focus", format="music", ready=1
         ),
     )
-    client = MagicMock()
-    client.program_list.return_value = summaries
+    programs = AsyncMock()
+    programs.catalog.return_value = summaries
 
-    catalog = ClientProgramGateway(client).catalog()
+    catalog = _gateway(programs).catalog()
 
-    client.program_list.assert_called_once_with()
+    programs.catalog.assert_awaited_once_with()
     assert catalog == summaries
+
+
+def test_to_daemon_dials_the_environment_daemon(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """to_daemon() opens its connection to the daemon VOXD_HOST names."""
+    monkeypatch.setenv("VOXD_HOST", "10.0.0.9")
+    programs = AsyncMock()
+    programs.status.return_value = ProgramStatus.idle()
+    with (
+        patch("punt_vox.client_driver.VoxClient", return_value=AsyncMock()) as made,
+        patch("punt_vox.client_gateway.ProgramClient", return_value=programs),
+    ):
+        status = ClientProgramGateway.to_daemon().status()
+
+    made.assert_called_once_with(host="10.0.0.9", port=None, token=None)
+    assert status == ProgramStatus.idle()

@@ -21,7 +21,6 @@ from punt_vox.cli_guard import GATEWAY_ERRORS, CliGuard
 from punt_vox.cli_io import OutputFlags
 from punt_vox.cli_music_catalog import CatalogCli
 from punt_vox.client_gateway import ClientProgramGateway
-from punt_vox.client_sync import VoxClientSync
 from punt_vox.config import ConfigStore
 from punt_vox.dirs import resolve_config_dir
 from punt_vox.music_catalog_view import SavedAlbums
@@ -84,7 +83,7 @@ class MusicCli:
     @staticmethod
     def _default_gateway() -> ProgramGateway:
         """Build the production gateway -- a fresh WebSocket client per command."""
-        return ClientProgramGateway(VoxClientSync())
+        return ClientProgramGateway.to_daemon()
 
     @staticmethod
     def _default_vibe() -> str | None:

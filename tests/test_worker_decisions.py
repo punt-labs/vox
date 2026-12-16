@@ -13,6 +13,7 @@ from punt_vox.voxd.voice_call.progress import CallProgress, ProgressEvents
 from punt_vox.voxd.workers.claude import ClaudeProfile
 from punt_vox.voxd.workers.contracts import WorkerInput
 from punt_vox.voxd.workers.hooks import WorkerHooks
+from punt_vox.voxd.workers.steer_request import SteerRequest
 from punt_vox.voxd.workers.steering_types import DecisionChoice
 from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
 
@@ -246,7 +247,7 @@ def test_registry_hears_pending_dialog_without_user_prompt(
         ),
     ):
         baseline = registry.steer(
-            worker.id, "The person's answer", choice=choice, prompt_seq=3
+            SteerRequest(worker.id, "The person's answer", choice=choice, prompt_seq=3)
         )
         assert baseline == 3
         assert registry.receipt(worker.id, "Yes, allow it.", baseline) is None
@@ -310,7 +311,13 @@ def test_mismatched_decision_requests_never_touch_the_transport(
         pytest.raises(ValueError, match=error),
     ):
         registry.steer(
-            worker.id, "No, don't run that", choice=choice, urgent=urgent, prompt_seq=3
+            SteerRequest(
+                worker.id,
+                "No, don't run that",
+                choice=choice,
+                urgent=urgent,
+                prompt_seq=3,
+            )
         )
     text.assert_not_called()
     decision.assert_not_called()
@@ -330,7 +337,9 @@ def test_missing_permission_sequence_never_touches_the_transport(
         patch.object(FakeWorkerProvider, "decide") as decision,
         pytest.raises(ValueError, match="choice requires prompt_seq"),
     ):
-        registry.steer(worker.id, "Yes", choice="approve", prompt_seq=prompt_seq)
+        registry.steer(
+            SteerRequest(worker.id, "Yes", choice="approve", prompt_seq=prompt_seq)
+        )
     text.assert_not_called()
     decision.assert_not_called()
 
@@ -406,8 +415,8 @@ def test_idle_prompt_accepts_followup_text_and_requires_a_prompt_receipt(
     ):
         for choice in ("approve", "deny"):
             with pytest.raises(ValueError, match="choice requires"):
-                registry.steer(worker.id, "answer", choice=choice)
-        baseline = registry.steer(worker.id, "followup")
+                registry.steer(SteerRequest(worker.id, "answer", choice=choice))
+        baseline = registry.steer(SteerRequest(worker.id, "followup"))
         text.assert_called_once()
         decision.assert_not_called()
         store.ingest(

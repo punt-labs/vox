@@ -9,7 +9,8 @@ if TYPE_CHECKING:
 
     from punt_vox.voxd.hook_exchanges import Exchange
     from punt_vox.voxd.hook_snapshot import HookContextSnapshot
-    from punt_vox.voxd.workers.steering_types import DecisionChoice, SteerReceipt
+    from punt_vox.voxd.workers.steer_request import SteerRequest
+    from punt_vox.voxd.workers.steering_types import SteerReceipt
     from punt_vox.voxd.workers.types import WorkerPayload
 
 __all__ = [
@@ -35,17 +36,7 @@ class WorkerControl(Protocol):
         """Return workers with last_report.prompt_epoch identifying their prompt."""
         ...
 
-    async def steer(
-        self,
-        worker_id: str,
-        words: str,
-        *,
-        urgent: bool,
-        prompt_epoch: int,
-        choice: DecisionChoice | None = None,  # None submits ordinary follow-up text.
-        prompt_seq: int
-        | None = None,  # None is ordinary text, not a permission answer.
-    ) -> SteerReceipt:
+    async def steer(self, request: SteerRequest) -> SteerReceipt:
         """Deliver words verbatim and report whether the worker heard them."""
         ...
 

@@ -9,6 +9,7 @@ import pytest
 
 from punt_vox.voxd.voice_call.boss_tools import BossTools
 from punt_vox.voxd.voice_call.brief import CallBrief
+from punt_vox.voxd.voice_call.caller_tools import CallerTools
 from punt_vox.voxd.voice_call.handoff import Handoff
 from punt_vox.voxd.voice_call.handoff_file import HandoffFile
 from punt_vox.voxd.voice_call.handoff_tool import HandoffTool
@@ -32,7 +33,7 @@ def _tools(workers: FakeWorkers, tmp_path: Path, *, briefed: bool) -> BossTools:
         return BossTools(workers, workers)
     handoff = Handoff(_BRIEF, "e" * 32, HandoffFile(tmp_path, "e" * 32))
     handoff.go_live()
-    return BossTools(workers, workers, notes=HandoffTool(handoff))
+    return BossTools(workers, workers, caller=CallerTools(notes=HandoffTool(handoff)))
 
 
 @pytest.fixture(params=[True, False], ids=["briefed", "unbriefed"])

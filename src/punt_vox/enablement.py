@@ -29,10 +29,10 @@ from punt_vox.written_paths import WrittenPaths
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from punt_vox.enablement_files import ImportHost, Marker, SettingsFile
-    from punt_vox.enablement_guards import GitignoreFile, PersonalGuard
-    from punt_vox.enablement_status import StateReader
-    from punt_vox.vendored_ports import VendoredFiles, VendoredPlan
+    from punt_vox.enablement_files import ImportHost, Marker
+    from punt_vox.enablement_guards import PersonalGuard
+    from punt_vox.enablement_parts import EnablementMarkers, ScopeFiles
+    from punt_vox.vendored_ports import VendoredPlan
 
 __all__ = ["RepoEnablement"]
 
@@ -42,73 +42,45 @@ class RepoEnablement:
     """Scoped enable/disable/purge state machine for one repository."""
 
     __slots__ = (
-        "_gitignore",
+        "_files",
         "_guard",
-        "_import",
-        "_local_disabled",
-        "_marker",
-        "_opt_out",
+        "_markers",
         "_paths",
-        "_reader",
         "_repo_root",
         "_scope",
-        "_settings",
-        "_shared_marker",
         "_stage",
-        "_vendored",
     )
 
     _repo_root: Path
     _scope: EnablementScope
-    _import: ImportHost
-    _marker: Marker
-    _shared_marker: Marker
-    _opt_out: Marker
-    _local_disabled: Marker
-    _vendored: VendoredFiles
-    _settings: SettingsFile
-    _gitignore: GitignoreFile
+    _markers: EnablementMarkers
+    _files: ScopeFiles
     _guard: PersonalGuard | None
     _stage: BlockerReason
     _paths: WrittenPaths
-    _reader: StateReader
 
     def __new__(
         cls,
         repo_root: Path,
         *,
         scope: EnablementScope = "local",
-        import_writer: ImportHost,
-        marker: Marker,
-        shared_marker: Marker,
-        opt_out: Marker,
-        local_disabled: Marker,
-        vendored: VendoredFiles,
-        settings: SettingsFile,
-        gitignore: GitignoreFile,
+        markers: EnablementMarkers,
+        files: ScopeFiles,
         guard: PersonalGuard | None = None,  # None: project files are shared.
-        reader: StateReader,
     ) -> Self:
         """Assemble a repo enablement state machine from its components."""
         self = super().__new__(cls)
         self._repo_root = repo_root
         self._scope = scope
-        self._import = import_writer
-        self._marker = marker
-        self._shared_marker = shared_marker
-        self._opt_out = opt_out
-        self._local_disabled = local_disabled
-        self._vendored = vendored
-        self._settings = settings
-        self._gitignore = gitignore
+        self._markers = markers
+        self._files = files
         self._guard = guard
-        self._reader = reader
         self._stage = BlockerReason.OPTED_OUT
         self._paths = WrittenPaths(
             repo_root,
-            marker.path,
-            settings.path,
-            (local_disabled.path, import_writer.path),
+            markers.own.path,
+            files.settings.path,
+            (markers.local_disabled.path, files.import_host.path),
             None if guard is None else guard.exclude_file,
         )
         return self
@@ -121,22 +93,22 @@ class RepoEnablement:
     @property
     def marker_path(self) -> Path:
         """Return the scope's enabled marker path."""
-        return self._marker.path
+        return self._markers.own.path
 
     @property
     def settings_path(self) -> Path:
         """Return the scope's settings file path."""
-        return self._settings.path
+        return self._files.settings.path
 
     @property
     def permission_rules(self) -> Mapping[str, tuple[str, ...]]:
         """Return the permission rules owned by this enablement."""
-        return self._settings.rules
+        return self._files.settings.rules
 
     @property
     def import_writer(self) -> ImportHost:
         """Return the host-file import this scope registers (path, line, state)."""
-        return self._import
+        return self._files.import_host
 
     def refresh_blocker(self) -> RefreshBlocker | None:
         """Return what would stop ``enable --refresh``, or ``None``; writes nothing.
@@ -153,11 +125,11 @@ class RepoEnablement:
         except (ValueError, OSError) as exc:
             return RefreshBlocker.raised(self._stage, exc, contained=False)
         try:
-            if self._opt_out.is_present():
+            if self._markers.opt_out.is_present():
                 return RefreshBlocker(BlockerReason.OPTED_OUT)
             if self._scope == "project":
                 self._preflight_project((), refresh=True)
-            elif self._shared_marker.is_present():
+            elif self._markers.shared.is_present():
                 return RefreshBlocker(BlockerReason.MANAGED_IN_PROJECT)
             else:
                 deposit = self._preflight_local(refresh=True)
@@ -173,7 +145,7 @@ class RepoEnablement:
     @property
     def effective_state(self) -> EffectiveEnablement:
         """Return the repository's current effective enablement state."""
-        return self._reader.resolve(self._repo_root)
+        return self._markers.effective(self._repo_root)
 
     def _refuse_links(
         self,
@@ -199,13 +171,13 @@ class RepoEnablement:
         settings only when they exist, so a link at a path it would not write
         does not stop it.
         """
-        paths = [self._marker.path.parent]
+        paths = [self._markers.own.path.parent]
         locks = list(extra_locks)
-        if not removing or self._import.path.exists():
-            locks.append(self._import.lock_path)
-        if not removing or self._settings.path.exists():
-            paths.append(self._settings.path)
-            locks.append(self._settings.lock_path)
+        if not removing or self._files.import_host.path.exists():
+            locks.append(self._files.import_host.lock_path)
+        if not removing or self._files.settings.path.exists():
+            paths.append(self._files.settings.path)
+            locks.append(self._files.settings.lock_path)
         self._paths.refuse_links(*paths, *locks, *extra)
         self._paths.refuse_unlockable(*locks)
 
@@ -214,7 +186,7 @@ class RepoEnablement:
         if self._guard is None:
             return
         self._guard.verify(*self._paths.personal_targets(deposit.paths))
-        self._guard.cover_locks(self._import.lock_path, self._settings.lock_path)
+        self._guard.cover_locks(*self._files.lock_paths())
 
     def enable(
         self,
@@ -234,9 +206,9 @@ class RepoEnablement:
             msg = "--clear-opt-out requires --scope project"
             raise ValueError(msg)
 
-        if self._opt_out.is_present() and not clear_opt_out:
+        if self._markers.opt_out.is_present() and not clear_opt_out:
             msg = (
-                f"vox is opted out in this repository ({self._opt_out.path}); "
+                f"vox is opted out in this repository ({self._markers.opt_out.path}); "
                 "run 'vox enable --scope project --clear-opt-out' to re-enable"
             )
             raise ValueError(msg)
@@ -244,51 +216,49 @@ class RepoEnablement:
         if self._scope == "local":
             self._enable_local(refresh=refresh)
         else:
-            clearing = (self._opt_out,) if clear_opt_out else ()
-            self._paths.refuse_unwritable(self._marker, *clearing)
+            clearing = (self._markers.opt_out,) if clear_opt_out else ()
+            self._paths.refuse_unwritable(self._markers.own, *clearing)
             self._enable_project(refresh=refresh)
             if clear_opt_out:
-                self._opt_out.remove()
-        return self._reader.resolve(self._repo_root)
+                self._markers.opt_out.remove()
+        return self._markers.effective(self._repo_root)
 
     def _enable_local(self, *, refresh: bool) -> None:
         """Execute personal-scope enable (TED-8, TED-9)."""
-        if self._shared_marker.is_present():
+        if self._markers.shared.is_present():
             if refresh:
                 msg = (
                     "shared guide is managed in project scope; "
                     "run 'vox enable --scope project --refresh' to refresh it"
                 )
                 raise ValueError(msg)
-            self._paths.refuse_links(self._local_disabled.path.parent)
-            self._paths.refuse_unwritable(self._local_disabled)
+            self._paths.refuse_links(self._markers.local_disabled.path.parent)
+            self._paths.refuse_unwritable(self._markers.local_disabled)
             if self._guard is not None:
-                self._guard.verify(self._local_disabled.path)
-            self._local_disabled.remove()
+                self._guard.verify(self._markers.local_disabled.path)
+            self._markers.local_disabled.remove()
             return
         deposit = self._preflight_local(refresh=refresh)
         self._verify_personal_targets(deposit)
-        self._local_disabled.remove()
+        self._markers.local_disabled.remove()
         deposit.apply()
-        self._import.register()
-        self._settings.register()
-        self._marker.write()
+        self._files.register()
+        self._markers.own.write()
 
     def _enable_project(self, *, refresh: bool) -> None:
         """Execute shared-scope enable (TED-7, TED-9, TED-11)."""
         deposit = self._preflight_project((), refresh=refresh)
-        self._gitignore.ensure()
+        self._files.gitignore.ensure()
         deposit.apply()
-        self._import.register()
-        self._settings.register()
-        self._marker.write()
+        self._files.register()
+        self._markers.own.write()
 
     def _preflight_local(self, *, refresh: bool) -> VendoredPlan:
         """Return the personal deposit, once every check that can refuse it has run."""
         self._stage = BlockerReason.LINKED_PATH
         self._refuse_links()
         self._stage = BlockerReason.UNWRITABLE_MARKER
-        self._paths.refuse_unwritable(self._marker, self._local_disabled)
+        self._paths.refuse_unwritable(self._markers.own, self._markers.local_disabled)
         return self._plan(refresh=refresh)
 
     def _preflight_project(
@@ -296,15 +266,15 @@ class RepoEnablement:
     ) -> VendoredPlan:
         """Return the shared deposit, once every check that can refuse it has run."""
         self._stage = BlockerReason.UNWRITABLE_MARKER
-        self._paths.refuse_unwritable(self._marker, *clearing)
+        self._paths.refuse_unwritable(self._markers.own, *clearing)
         self._stage = BlockerReason.LINKED_PATH
         self._refuse_links(
             extra=(self._repo_root / ".gitignore",),
-            extra_locks=(self._gitignore.lock_path,),
+            extra_locks=(self._files.gitignore.lock_path,),
         )
         deposit = self._plan(refresh=refresh)
         self._stage = BlockerReason.UNWRITABLE_MARKER
-        self._gitignore.refuse_unwritable()
+        self._files.gitignore.refuse_unwritable()
         return deposit
 
     def _contain(self) -> None:
@@ -313,7 +283,9 @@ class RepoEnablement:
         self._stage = BlockerReason.PERSONAL_TARGET
         written = self._paths.written_files()
         self._stage = BlockerReason.HOST_LINK
-        self._import.ensure_contained(self._paths.deposits(), "enable", files=written)
+        self._files.import_host.ensure_contained(
+            self._paths.deposits(), "enable", files=written
+        )
 
     def _plan(self, *, refresh: bool) -> VendoredPlan:
         """Return the deposit, once every check that can refuse enable has run.
@@ -324,11 +296,11 @@ class RepoEnablement:
         """
         self._contain()
         self._stage = BlockerReason.GUIDE_PATH
-        deposit = self._vendored.plan(refresh=refresh)
+        deposit = self._files.vendored.plan(refresh=refresh)
         self._stage = BlockerReason.HOST_UNREADABLE
-        self._import.audit()
+        self._files.import_host.audit()
         self._stage = BlockerReason.SETTINGS
-        self._settings.refuse_unregistrable()
+        self._files.settings.refuse_unregistrable()
         return deposit
 
     def disable(self, *, opt_out: bool = False) -> EffectiveEnablement:
@@ -340,66 +312,64 @@ class RepoEnablement:
         self._refuse_links(removing=self._scope == "local")
         # A host link that leaves its directory is refused before any file
         # changes, settings included (TED-15).
-        self._import.ensure_contained(
+        self._files.import_host.ensure_contained(
             self._paths.deposits(), "disable", files=self._paths.written_files()
         )
         if self._scope == "local":
             # Local disable writes ``disabled`` only over a project enable.
             writing = (
-                (self._local_disabled,) if self._shared_marker.is_present() else ()
+                (self._markers.local_disabled,)
+                if self._markers.shared.is_present()
+                else ()
             )
-            self._paths.refuse_unwritable(self._marker, *writing)
+            self._paths.refuse_unwritable(self._markers.own, *writing)
             self._disable_local()
         else:
-            opting_out = (self._opt_out,) if opt_out else ()
-            self._paths.refuse_unwritable(self._marker, *opting_out)
+            opting_out = (self._markers.opt_out,) if opt_out else ()
+            self._paths.refuse_unwritable(self._markers.own, *opting_out)
             self._disable_project(opt_out=opt_out)
-        return self._reader.resolve(self._repo_root)
+        return self._markers.effective(self._repo_root)
 
     def _disable_local(self) -> None:
         """Execute personal-scope disable (TED-8, TED-10)."""
         if self._guard is not None:
             self._verify_disable_targets(self._guard)
-        if self._import.path.exists():
-            self._import.prune()
-        self._marker.remove()
-        if self._settings.path.exists():
-            self._settings.deregister()
-        if self._shared_marker.is_present():
-            self._local_disabled.write()
+        if self._files.import_host.path.exists():
+            self._files.import_host.prune()
+        self._markers.own.remove()
+        if self._files.settings.path.exists():
+            self._files.settings.deregister()
+        if self._markers.shared.is_present():
+            self._markers.local_disabled.write()
 
     def _verify_disable_targets(self, guard: PersonalGuard) -> None:
         """Verify what personal disable rewrites or removes, and cover its locks."""
         targets: list[Path] = [
             p
-            for p in (self._marker.path, self._import.path, self._settings.path)
+            for p in (
+                self._markers.own.path,
+                self._files.import_host.path,
+                self._files.settings.path,
+            )
             if p.exists() or p.is_symlink()
         ]
-        if self._shared_marker.is_present():
-            targets.append(self._local_disabled.path)
+        if self._markers.shared.is_present():
+            targets.append(self._markers.local_disabled.path)
         if targets:
             guard.verify(*targets)
-        # Only the import and settings writers take a lock, and only when
-        # their file exists to be rewritten.
-        guard.cover_locks(
-            *(
-                writer.lock_path
-                for writer in (self._import, self._settings)
-                if writer.path.exists()
-            )
-        )
+        guard.cover_locks(*self._files.lock_paths(existing_only=True))
 
     def _disable_project(self, *, opt_out: bool) -> None:
         """Execute shared-scope disable and optional opt-out (TED-10, TED-23)."""
-        self._import.prune()
-        self._marker.remove()
-        self._settings.deregister()
+        self._files.import_host.prune()
+        self._markers.own.remove()
+        self._files.settings.deregister()
         if opt_out:
-            self._opt_out.write()
+            self._markers.opt_out.write()
 
     def purge(self) -> EffectiveEnablement:
         """Disable and delete the scope's vox directory subtree."""
-        target_dir = self._marker.path.parent
+        target_dir = self._markers.own.path.parent
         repo_resolved = self._repo_root.resolve()
         if (
             target_dir.is_symlink()
@@ -416,7 +386,7 @@ class RepoEnablement:
         self.disable()
         if target_dir.exists():
             self._remove_subtree()
-        return self._reader.resolve(self._repo_root)
+        return self._markers.effective(self._repo_root)
 
     def _remove_subtree(self) -> None:
         """Delete the scope's vox directory, keeping ``disabled`` if project-on.
@@ -424,7 +394,7 @@ class RepoEnablement:
         Removed without following a link, so a directory swapped for one after
         the checks in :meth:`purge` is refused rather than emptied.
         """
-        keeping = self._scope == "local" and self._shared_marker.is_present()
-        self._marker.purge_directory(
-            self._local_disabled.path.name if keeping else None
+        keeping = self._scope == "local" and self._markers.shared.is_present()
+        self._markers.own.purge_directory(
+            self._markers.local_disabled.path.name if keeping else None
         )

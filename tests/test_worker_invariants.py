@@ -19,6 +19,7 @@ from punt_vox.voxd.workers.codec import WorkerRecordCodec
 from punt_vox.voxd.workers.contracts import WorkerInput, WorkerProvider
 from punt_vox.voxd.workers.model import WorkerRecord
 from punt_vox.voxd.workers.steer_delivery import SteerDelivery
+from punt_vox.voxd.workers.steer_request import SteerRequest
 from punt_vox.voxd.workers.steering_types import DecisionChoice
 
 
@@ -113,11 +114,18 @@ def test_prompt_epoch_delivery_invariant_requires_current_prompt(
     worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
     with patch.object(FakeWorkerProvider, "steer") as send:
         if observed == 0:
-            assert registry.steer(worker.id, "Continue.", prompt_epoch=observed) == 0
+            assert (
+                registry.steer(
+                    SteerRequest(worker.id, "Continue.", prompt_epoch=observed)
+                )
+                == 0
+            )
             send.assert_called_once()
         else:
             with pytest.raises(ValueError, match="new prompt"):
-                registry.steer(worker.id, "Continue.", prompt_epoch=observed)
+                registry.steer(
+                    SteerRequest(worker.id, "Continue.", prompt_epoch=observed)
+                )
             send.assert_not_called()
     registry.stop(worker.id)
 

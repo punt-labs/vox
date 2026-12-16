@@ -8,7 +8,7 @@ the same albums with the same fields.
 
 from __future__ import annotations
 
-from punt_vox.client import VoxClient
+from punt_vox.client_programs import ProgramClient
 from punt_vox.music_catalog_view import SavedAlbums
 from punt_vox.types_programs.control import ProgramSummary
 from punt_vox.types_programs.wire import JsonObject
@@ -189,7 +189,7 @@ class TestCreationFieldsReachTheListPayload:
         }
 
     def test_the_client_keeps_what_the_daemon_sent(self) -> None:
-        summary = VoxClient._summary(  # pyright: ignore[reportPrivateUsage]
+        summary = ProgramClient._summary(  # pyright: ignore[reportPrivateUsage]
             JsonObject.coerce(dict(self._row()), "program_list.programs")
         )
         assert (summary.making, summary.unmade, summary.last_unmade) == (
@@ -199,7 +199,7 @@ class TestCreationFieldsReachTheListPayload:
         )
 
     def test_the_list_payload_carries_them(self) -> None:
-        summary = VoxClient._summary(  # pyright: ignore[reportPrivateUsage]
+        summary = ProgramClient._summary(  # pyright: ignore[reportPrivateUsage]
             JsonObject.coerce(dict(self._row()), "program_list.programs")
         )
         (record,) = SavedAlbums.marked([summary]).to_wire()

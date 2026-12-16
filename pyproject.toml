@@ -352,6 +352,7 @@ entry = [
     "punt_vox.voxd.boot",
     "punt_vox.voxd.app_factory",
     "punt_vox.voxd.daemon",
+    "punt_vox.voxd.daemon_lifetime",
     "punt_vox.voxd.handler_registry",
     "punt_vox.voxd.call_composition",
     "punt_vox.voxd.programs.wiring",
@@ -371,7 +372,9 @@ adapters = [
     "punt_vox.claude_md",
     "punt_vox.client",
     "punt_vox.client_call",
+    "punt_vox.client_driver",
     "punt_vox.client_catalog_gateway",
+    "punt_vox.client_command",
     "punt_vox.client_connect_failure",
     "punt_vox.client_endpoint",
     "punt_vox.client_env",
@@ -380,6 +383,7 @@ adapters = [
     "punt_vox.client_gateway",
     "punt_vox.client_play_result",
     "punt_vox.client_port",
+    "punt_vox.client_programs",
     "punt_vox.client_recordings",
     "punt_vox.client_sync",
     "punt_vox.client_transport",
@@ -432,6 +436,7 @@ adapters = [
     "punt_vox.service.launchctl",
     "punt_vox.service.launchctl_query",
     "punt_vox.service.launchd",
+    "punt_vox.service.proc_sockets",
     "punt_vox.service.process",
     "punt_vox.service.process_identity",
     "punt_vox.service.signal_escalation",
@@ -500,6 +505,7 @@ adapters = [
     "punt_vox.voxd.voice_call.call_limit",
     "punt_vox.voxd.voice_call.call_services",
     "punt_vox.voxd.voice_call.call_task",
+    "punt_vox.voxd.voice_call.caller_tools",
     "punt_vox.voxd.voice_call.connector",
     "punt_vox.voxd.voice_call.contracts",
     "punt_vox.voxd.voice_call.cursor_commit",
@@ -607,6 +613,7 @@ adapters = [
     "punt_vox.voxd.workers.settlement",
     "punt_vox.voxd.workers.startup",
     "punt_vox.voxd.workers.steer_delivery",
+    "punt_vox.voxd.workers.steer_request",
     "punt_vox.voxd.workers.steering",
     "punt_vox.voxd.workers.tmux",
     "punt_vox.voxd.workers.tmux_probe",
@@ -731,6 +738,7 @@ application = [
     "punt_vox.vendored_ports",
     "punt_vox.enablement_files",
     "punt_vox.enablement_guards",
+    "punt_vox.enablement_parts",
     "punt_vox.service",
     "punt_vox.voxd",
     "punt_vox.voxd.background_tasks",
@@ -769,6 +777,7 @@ domain = [
     "punt_vox._code_currency",
     "punt_vox._inline_code",
     "punt_vox._speech_abbreviations",
+    "punt_vox._speech_identifier",
     "punt_vox._speech_input",
     "punt_vox._speech_label_rule",
     "punt_vox._speech_parser",
@@ -1022,19 +1031,19 @@ allow = 7
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 59
+allow = 46
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"
-allow = 4
+allow = 2
 
 [tool.oo-ratchet.goal.coupling]
 mode = "enforce"
-allow = 122
+allow = 118
 
 [tool.oo-ratchet.goal.suppressions]
 mode = "enforce"
 allow = 164
 
 [tool.oo-ratchet.goal.design-advisory]
-allow = 155
+allow = 153

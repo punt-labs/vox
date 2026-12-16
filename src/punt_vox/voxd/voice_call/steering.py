@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Final, Self, cast, final
 
 from punt_vox.voxd.voice_call.worker_directory import WorkerDirectory
+from punt_vox.voxd.workers.steer_request import SteerRequest
 
 if TYPE_CHECKING:
     from punt_vox.voxd.voice_call.contracts import WorkerControl
@@ -91,12 +92,14 @@ class SteeringTool:
     async def send(self, arguments: dict[str, object]) -> object:
         """Deliver the validated request through the provider-neutral boundary."""
         return await self._workers.steer(
-            cast("str", arguments["worker_id"]),
-            cast("str", arguments["words"]),
-            urgent=cast("bool", arguments["urgent"]),
-            choice=cast("DecisionChoice | None", arguments["choice"]),
-            prompt_epoch=cast("int", arguments["prompt_epoch"]),
-            prompt_seq=cast("int | None", arguments["prompt_seq"]),
+            SteerRequest(
+                cast("str", arguments["worker_id"]),
+                cast("str", arguments["words"]),
+                cast("bool", arguments["urgent"]),
+                cast("DecisionChoice | None", arguments["choice"]),
+                cast("int", arguments["prompt_epoch"]),
+                cast("int | None", arguments["prompt_seq"]),
+            )
         )
 
     @staticmethod

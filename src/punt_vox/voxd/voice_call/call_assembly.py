@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.voxd.voice_call.boss_tools import BossTools
 from punt_vox.voxd.voice_call.call import VoiceAgentCall
+from punt_vox.voxd.voice_call.caller_tools import CallerTools
 from punt_vox.voxd.voice_call.cursor_commit import CursorCommit
 from punt_vox.voxd.voice_call.handoff import Handoff
 from punt_vox.voxd.voice_call.handoff_file import HandoffFile
@@ -118,9 +119,11 @@ class CallAssembly:
                 self._workers,
                 self._projects,
                 spoken_labels=returning.labels,
-                research=ResearchTools.from_environment(),
-                notes=notes,
-                history=history,
+                caller=CallerTools(
+                    research=ResearchTools.from_environment(),
+                    notes=notes,
+                    history=history,
+                ),
             ),
             audio,
             AgentSpeaker(self._playback),

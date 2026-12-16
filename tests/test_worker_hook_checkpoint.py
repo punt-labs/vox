@@ -39,6 +39,7 @@ from punt_vox.voxd.workers.handlers import WorkerHandlers
 from punt_vox.voxd.workers.records import WorkerRecords
 from punt_vox.voxd.workers.recovery import WorkerRecovery
 from punt_vox.voxd.workers.registry import WorkerRegistry
+from punt_vox.voxd.workers.steer_request import SteerRequest
 from punt_vox.voxd.workers.wiring import WorkerSubsystem
 
 if TYPE_CHECKING:
@@ -825,7 +826,7 @@ async def test_steer_exit_releases_pinned_worker_context(tmp_path: Path) -> None
             provider.alive = False
             for _ in range(2):
                 with pytest.raises(ValueError, match="not ready \\(exited\\)"):
-                    await actor.steer(worker.id, "continue", urgent=False)
+                    await actor.steer(SteerRequest(worker.id, "continue", urgent=False))
             assert records.load()[0].state == "exited"
         finally:
             actor.shutdown()
@@ -1378,6 +1379,6 @@ def test_registry_steering_uses_its_selected_provider(tmp_path: Path) -> None:
     registry = _registry(tmp_path, provider)
     record = registry.start("edit", str(tmp_path), provider="fake", harness="test")
     with patch.object(FakeWorkerProvider, "steer") as steer:
-        registry.steer(record.id, "continue", urgent=True)
+        registry.steer(SteerRequest(record.id, "continue", urgent=True))
     assert steer.call_args.args == (record.session, "continue")
     assert steer.call_args.kwargs["urgent"] is True

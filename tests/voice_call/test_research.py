@@ -18,6 +18,7 @@ from mcp import MCPError
 from pydantic import Field
 
 from punt_vox.voxd.voice_call.boss_tools import BossTools
+from punt_vox.voxd.voice_call.caller_tools import CallerTools
 from punt_vox.voxd.voice_call.lookup import docs_lookup
 from punt_vox.voxd.voice_call.lookup.docs_lookup import DeepWikiDocs
 from punt_vox.voxd.voice_call.lookup.snippet import Snippet
@@ -59,7 +60,9 @@ class _Docs:
 
 def _tools(search: _Search | None = None, docs: _Docs | None = None) -> BossTools:
     workers = FakeWorkers()
-    return BossTools(workers, workers, research=ResearchTools(search, docs))
+    return BossTools(
+        workers, workers, caller=CallerTools(research=ResearchTools(search, docs))
+    )
 
 
 def test_the_catalog_gains_the_two_research_tools() -> None:
@@ -558,7 +561,11 @@ async def test_a_name_lookup_and_the_docs_call_share_one_deadline(
     """Neither stage uses its whole budget alone; together they overrun it."""
     monkeypatch.setattr(ResearchTools, "DOCS_BUDGET_SECONDS", 0.3)
     slow = _Slow(0.2)
-    tools = BossTools(FakeWorkers(), FakeWorkers(), research=ResearchTools(slow, slow))
+    tools = BossTools(
+        FakeWorkers(),
+        FakeWorkers(),
+        caller=CallerTools(research=ResearchTools(slow, slow)),
+    )
     result, error = await tools.answer(
         "read_docs", {"repo": "the widget library", "question": "q"}
     )
@@ -571,7 +578,11 @@ async def test_each_stage_alone_within_the_shared_deadline_succeeds(
 ) -> None:
     monkeypatch.setattr(ResearchTools, "DOCS_BUDGET_SECONDS", 1.0)
     slow = _Slow(0.1)
-    tools = BossTools(FakeWorkers(), FakeWorkers(), research=ResearchTools(slow, slow))
+    tools = BossTools(
+        FakeWorkers(),
+        FakeWorkers(),
+        caller=CallerTools(research=ResearchTools(slow, slow)),
+    )
     _, error = await tools.answer(
         "read_docs", {"repo": "the widget library", "question": "q"}
     )

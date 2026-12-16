@@ -18,7 +18,6 @@ from punt_vox.voxd.workers.lifecycle import WorkerLifecycle
 from punt_vox.voxd.workers.model import WorkerRecord
 from punt_vox.voxd.workers.retirement import WorkerRetirement
 from punt_vox.voxd.workers.steer_delivery import SteerDelivery
-from punt_vox.voxd.workers.steering_types import DecisionChoice
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -26,6 +25,7 @@ if TYPE_CHECKING:
 
     from punt_vox.voxd.workers.policy import WorkerRepoPolicy
     from punt_vox.voxd.workers.records import WorkerRecords
+    from punt_vox.voxd.workers.steer_request import SteerRequest
 
 logger = logging.getLogger(__name__)
 
@@ -215,33 +215,24 @@ class WorkerRegistry:
         """Expose the retirement of finished workers to the actor."""
         return FinishedWorkers(self._inventory, self._retirement, self._lifecycle)
 
-    def steer(
-        self,
-        worker_id: str,
-        words: str,
-        *,
-        urgent: bool = False,
-        choice: DecisionChoice | None = None,  # None submits ordinary follow-up text.
-        prompt_epoch: int
-        | None = None,  # None binds direct control to the live prompt.
-        prompt_seq: int
-        | None = None,  # None is ordinary text, not a permission answer.
-    ) -> int:
+    def steer(self, request: SteerRequest) -> int:
         """Delegate steering without knowing the harness's keys or transport."""
-        SteerDelivery.validate(words)
+        SteerDelivery.validate(request.words)
         record = self._retirement.observe(
-            self._inventory.get(worker_id), self._lifecycle
+            self._inventory.get(request.worker_id), self._lifecycle
         )
         if record.state != "ready":
-            raise ValueError(f"Worker {worker_id} is not ready ({record.state})")
+            raise ValueError(
+                f"Worker {request.worker_id} is not ready ({record.state})"
+            )
         self._inventory.save(record)
-        if choice is not None:
-            self._question(record, prompt_seq)
-        if prompt_epoch is not None:
-            self._live_prompt(record, prompt_epoch)
+        if request.choice is not None:
+            self._question(record, request.prompt_seq)
+        if request.prompt_epoch is not None:
+            self._live_prompt(record, request.prompt_epoch)
         return SteerDelivery(
             self._profiles[record.harness], self._providers[record.provider]
-        ).send(record, words, urgent=urgent, choice=choice)
+        ).send(record, request.words, urgent=request.urgent, choice=request.choice)
 
     @staticmethod
     def _live_prompt(record: WorkerRecord, prompt_epoch: int) -> None:

@@ -1,0 +1,74 @@
+"""Session-free commands to ``voxd`` and the guard that reads their replies.
+
+Most daemon RPCs are one request and one reply. :class:`CommandChannel` stamps
+the wire type and a fresh request id, so a new command needs no bespoke message
+assembly, and its :meth:`CommandChannel.guard` turns a malformed reply into the
+client's own ``VoxdProtocolError``. No ``owner_id`` travels with a command:
+``voxd`` state is machine-universal.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import uuid
+from typing import TYPE_CHECKING, Any, Self, final
+
+from punt_vox.client_errors import VoxdProtocolError
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
+
+    from punt_vox.client_transport import VoxdTransport
+
+__all__ = ["CommandChannel"]
+
+# Every command is a short request/response exchange.
+_TIMEOUT_COMMAND = 5.0
+
+
+@final
+class CommandChannel:
+    """Send one session-free command over a transport and read its reply."""
+
+    __slots__ = ("_transport",)
+
+    _transport: VoxdTransport
+
+    def __new__(cls, transport: VoxdTransport) -> Self:
+        """Create a channel that sends over *transport*."""
+        self = super().__new__(cls)
+        self._transport = transport
+        return self
+
+    # Any: the reply is the daemon's JSON object, narrowed by the caller.
+    async def send(self, msg_type: str, **fields: object) -> dict[str, Any]:
+        """Send a *msg_type* command carrying *fields*; return its one reply.
+
+        Raises:
+            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
+            VoxdRejectionError: If the daemon rejects the request.
+            VoxdProtocolError: If the reply is not a JSON object or the response
+                deadline expires.
+        """
+        msg: dict[str, object] = {
+            "type": msg_type,
+            "id": uuid.uuid4().hex[:12],
+            **fields,
+        }
+        return await self._transport.send_and_recv(msg, timeout=_TIMEOUT_COMMAND)
+
+    @staticmethod
+    @contextlib.contextmanager
+    def guard() -> Generator[None]:
+        """Surface a wire-parse failure as a ``VoxdProtocolError``.
+
+        ``JsonObject`` raises ``ValueError`` on a malformed or missing field,
+        carrying its own field-path context. At the public client boundary that
+        must become the client's own ``VoxdProtocolError``, so a caller catches
+        every failure as a :class:`~punt_vox.VoxError` rather than a bare
+        ``ValueError`` leaking the daemon's wire shape.
+        """
+        try:
+            yield
+        except ValueError as exc:
+            raise VoxdProtocolError(f"malformed reply from voxd: {exc}") from exc

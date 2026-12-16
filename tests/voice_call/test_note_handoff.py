@@ -10,6 +10,7 @@ import pytest
 from punt_vox.voxd.voice_call.boss_tools import BossTools
 from punt_vox.voxd.voice_call.brief import CallBrief
 from punt_vox.voxd.voice_call.call_outcome import CallEnd, CallOutcome
+from punt_vox.voxd.voice_call.caller_tools import CallerTools
 from punt_vox.voxd.voice_call.handoff import Handoff
 from punt_vox.voxd.voice_call.handoff_file import HandoffFile
 from punt_vox.voxd.voice_call.handoff_tool import HandoffTool
@@ -54,7 +55,11 @@ def _briefed(tmp_path: Path) -> tuple[BossTools, Handoff, FakeWorkers]:
     handoff = Handoff(_BRIEF, _ID, HandoffFile(tmp_path, _ID))
     handoff.go_live()
     workers = FakeWorkers()
-    return BossTools(workers, workers, notes=HandoffTool(handoff)), handoff, workers
+    return (
+        BossTools(workers, workers, caller=CallerTools(notes=HandoffTool(handoff))),
+        handoff,
+        workers,
+    )
 
 
 def _unresolved(handoff: Handoff) -> list[dict[str, object]]:

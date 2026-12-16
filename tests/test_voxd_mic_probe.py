@@ -21,6 +21,7 @@ from conversation_mode._mic_fakes import (
     fake_sounddevice,
 )
 
+from punt_vox.types_capture import CaptureWindow
 from punt_vox.types_mic import MicProbeReport
 from punt_vox.voxd.conversation_mode.device_table import DeviceTable
 from punt_vox.voxd.conversation_mode.portaudio import PortAudio
@@ -59,11 +60,10 @@ class _CollectingWs:
 def _report(peak: int) -> MicProbeReport:
     return MicProbeReport(
         device="Fake Mic",
-        sample_rate_hz=16_000,
-        peak=peak,
-        samples=16_000,
-        overflows=0,
         platform=sys.platform,
+        window=CaptureWindow(
+            sample_rate_hz=16_000, peak=peak, samples=16_000, overflows=0
+        ),
     )
 
 
@@ -88,7 +88,7 @@ async def test_probe_replies_with_the_capture_report(peak: int) -> None:
     assert frame["id"] == "m1"
     report = MicProbeReport.from_wire(frame["result"])
     assert report == _report(peak)
-    assert report.signal == (peak > 0)
+    assert report.window.signal == (peak > 0)
     assert report.platform == sys.platform  # the daemon's, for the doctor
 
 
@@ -223,7 +223,7 @@ def test_capture_refreshes_the_device_table_then_holds_the_stream_while_sleeping
     assert backend.kwargs["samplerate"] == 16_000.0
     assert backend.kwargs["blocksize"] == 0
     assert report.device == FAKE_DEVICE.name
-    assert report.samples == 0
+    assert report.window.samples == 0
 
 
 def test_capture_reserves_the_stream_on_the_device_table_for_its_duration(
@@ -246,11 +246,8 @@ def test_capture_reserves_the_stream_on_the_device_table_for_its_duration(
     assert backend.created[-1].closed
     assert report == MicProbeReport(
         device=FAKE_DEVICE.name,
-        sample_rate_hz=16_000,
-        peak=16,
-        samples=2,
-        overflows=0,
         platform=sys.platform,
+        window=CaptureWindow(sample_rate_hz=16_000, peak=16, samples=2, overflows=0),
     )
 
 
@@ -331,11 +328,10 @@ async def test_probe_logs_a_silent_or_empty_capture_as_a_warning(
     def capture(_seconds: float) -> MicProbeReport:
         return MicProbeReport(
             device="Fake Mic",
-            sample_rate_hz=16_000,
-            peak=peak,
-            samples=samples,
-            overflows=0,
             platform=sys.platform,
+            window=CaptureWindow(
+                sample_rate_hz=16_000, peak=peak, samples=samples, overflows=0
+            ),
         )
 
     with caplog.at_level("INFO", logger="punt_vox.voxd.mic_probe"):
@@ -382,7 +378,7 @@ def test_capture_reports_the_device_it_captured_from_when_the_default_moves(
     report = SoundDeviceCapture(PortAudio(table))(1.0)
 
     assert report.device == fake.streams[-1].device_name == "Built-in"
-    assert report.peak == 5
+    assert report.window.peak == 5
 
 
 @pytest.mark.parametrize(
@@ -459,9 +455,9 @@ def test_capture_counts_the_callbacks_that_overflowed(
     _install_sleep(monkeypatch, lambda _msec: None)
     report = SoundDeviceCapture(_Overflowing([]))(0.01)
 
-    assert report.overflows == 1
-    assert report.samples == 2
-    assert report.peak == 5
+    assert report.window.overflows == 1
+    assert report.window.samples == 2
+    assert report.window.peak == 5
 
 
 class _RefusingFinder:
@@ -551,6 +547,6 @@ def test_capture_starts_the_stream_on_the_default_at_index_zero_and_is_fed(
     report = SoundDeviceCapture(PortAudio(table))(1.0)
 
     assert report.device == FAKE_DEVICE.name
-    assert (report.samples, report.peak) == (2, 32)
+    assert (report.window.samples, report.window.peak) == (2, 32)
     assert backend.created[-1].stopped
     assert backend.created[-1].closed

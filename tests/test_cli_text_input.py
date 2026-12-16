@@ -13,7 +13,7 @@ from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
 from punt_vox.cli_text_input import TextInput
-from punt_vox.client_sync import VoxClientSync
+from punt_vox.client_driver import SyncDriver
 from punt_vox.output_formatter import OutputFormatter
 
 
@@ -193,10 +193,10 @@ class TestTextInputFromFile:
         """A lone surrogate fails the whole file before any segment is sent."""
         sent: list[object] = []
 
-        def drive(_self: VoxClientSync, op: object, **_kw: object) -> None:
+        def drive(_self: SyncDriver, op: object, **_kw: object) -> None:
             sent.append(op)
 
-        monkeypatch.setattr(VoxClientSync, "_drive", drive)
+        monkeypatch.setattr(SyncDriver, "drive", drive)
         path = tmp_path / "segs.json"
         path.write_text('["before", "\\ud800", "after"]', encoding="utf-8")
         result = CliRunner().invoke(app, [*flags, *command, "--from", str(path)])

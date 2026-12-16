@@ -1,4 +1,9 @@
-"""Parity: every public async client method has a sync counterpart."""
+"""Parity: every public async client method is reachable from sync code.
+
+``VoxClient``'s methods each have a same-named counterpart on ``VoxClientSync``;
+``ProgramClient``'s music Program coroutines are each run by a
+``ClientProgramGateway`` verb.
+"""
 
 from __future__ import annotations
 
@@ -7,6 +12,8 @@ import inspect
 import pytest
 
 from punt_vox.client import VoxClient
+from punt_vox.client_gateway import ClientProgramGateway
+from punt_vox.client_programs import ProgramClient
 from punt_vox.client_sync import VoxClientSync
 
 # Lifecycle methods the sync client replaces with context-manager handling.
@@ -39,6 +46,23 @@ def test_every_public_async_method_exists_on_sync_client() -> None:
     assert not missing, f"VoxClientSync lacks: {sorted(missing)}"
 
 
+def test_program_gateway_runs_every_program_coroutine() -> None:
+    """A new ProgramClient coroutine that no gateway verb runs fails here."""
+    verbs = _public_methods(ProgramClient)
+    source = inspect.getsource(ClientProgramGateway)
+    missing = {name for name in verbs if f"self._programs(c).{name}(" not in source}
+
+    assert verbs, "ProgramClient has no public coroutines to cover"
+    assert not missing, f"ClientProgramGateway never runs: {sorted(missing)}"
+
+
+def test_gateway_verbs_match_the_program_coroutines() -> None:
+    """The sync gateway and the async client name each verb the same way."""
+    gateway = _public_methods(ClientProgramGateway) - {"to_daemon"}
+
+    assert gateway == _public_methods(ProgramClient)
+
+
 @pytest.mark.parametrize(
     "name", sorted(_public_methods(VoxClient) & _public_methods(VoxClientSync))
 )
@@ -47,3 +71,10 @@ def test_paired_methods_take_the_same_parameter_names(name: str) -> None:
     sync = tuple(p for p in _parameter_names(VoxClientSync, name) if p not in sync_only)
 
     assert sync == _parameter_names(VoxClient, name)
+
+
+@pytest.mark.parametrize("name", sorted(_public_methods(ProgramClient)))
+def test_gateway_verbs_take_the_same_parameter_names(name: str) -> None:
+    assert _parameter_names(ClientProgramGateway, name) == _parameter_names(
+        ProgramClient, name
+    )

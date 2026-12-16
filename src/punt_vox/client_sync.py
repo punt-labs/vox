@@ -1,25 +1,16 @@
 """Synchronous facade over :class:`~punt_vox.client.VoxClient` for hooks and CLI.
 
-``VoxClientSync`` creates a fresh connection per call and drives the async client
-to completion -- simple and correct, because hooks and CLI commands are
-short-lived so connection pooling adds no value. It is a thin humble object: each
-method delegates to the matching :class:`VoxClient` coroutine through
-:meth:`VoxClientSync._drive`, which takes a Callable factory (``lambda c:
-c.synthesize(...)``), opens a connection, awaits the operation, and closes.
-The Callable-factory shape preserves each ``VoxClient`` method's precise return
-    type through the bridge; a ``getattr``-based dispatch would force every
-method to carry a ``# type: ignore[no-any-return]``. The event-loop plumbing
-lives in a composed :class:`_SyncRunner`, generic over the coroutine return
-type, so the facade owns only the "which async op, on which connection" concern.
+``VoxClientSync`` is a thin humble object: each method hands the matching
+:class:`VoxClient` coroutine to a composed :class:`SyncDriver`, which opens a
+connection, awaits the operation, and closes. The music Program controls are not
+here: :class:`~punt_vox.client_gateway.ClientProgramGateway` drives them through
+its own driver.
 """
 
 from __future__ import annotations
 
-import asyncio
-import concurrent.futures
-from collections.abc import Callable, Coroutine
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Self
 
 from punt_vox.client import (
     AlbumExport,
@@ -28,17 +19,9 @@ from punt_vox.client import (
     RecordingSummary,
     RecordResult,
     SynthesizeResult,
-    VoxClient,
 )
-from punt_vox.client_call import BoundedCall
-from punt_vox.client_env import DaemonEnv
-from punt_vox.types_programs import (
-    CommandOutcome,
-    HealthStatus,
-    ProgramStatus,
-    ProgramSummary,
-    PromptSet,
-)
+from punt_vox.client_driver import SyncDriver
+from punt_vox.types_programs import HealthStatus, PromptSet
 from punt_vox.types_provider import ProviderStatusPayload
 from punt_vox.types_synthesis import SynthesisSpec
 
@@ -50,48 +33,12 @@ if TYPE_CHECKING:
 __all__ = ["VoxClientSync"]
 
 
-class _SyncRunner:
-    """Drive an async coroutine to completion from synchronous code.
-
-    When the caller is already inside a running event loop (e.g. the MCP
-    server), ``asyncio.run`` would raise, so the coroutine is driven on a
-    fresh loop in a worker thread instead.
-
-    Generic over the coroutine's return type ``T`` so a typed
-    ``Coroutine[..., SynthesizeResult]`` passed in emerges as a
-    ``SynthesizeResult`` at the call site without type suppressions.
-    """
-
-    __slots__ = ()
-
-    def run[T](self, coro: Coroutine[Any, Any, T]) -> T:
-        """Run *coro* to completion, on this loop or a worker-thread loop."""
-        if self._loop_is_running():
-            return self._run_in_thread(coro)
-        return asyncio.run(coro)
-
-    @staticmethod
-    def _loop_is_running() -> bool:
-        """Return True when called from within a running event loop."""
-        try:
-            return asyncio.get_running_loop().is_running()
-        except RuntimeError:
-            return False
-
-    @staticmethod
-    def _run_in_thread[T](coro: Coroutine[Any, Any, T]) -> T:
-        """Drive *coro* to completion on a fresh loop in a worker thread."""
-        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-            return pool.submit(asyncio.run, coro).result()
-
-
 class VoxClientSync:
     """Synchronous client for the voxd audio daemon.
 
-    Exposes the same RPC surface as :class:`VoxClient` -- synthesize, chime,
-    record, voices, health, and the program_* controls -- as plain blocking
-    methods, for callers not running an event loop (hooks, CLI commands,
-    one-off scripts).
+    Exposes the synthesis, recording, catalog, cache and health RPCs of
+    :class:`VoxClient` as plain blocking methods, for callers not running an
+    event loop (hooks, CLI commands, one-off scripts).
 
     Lifecycle: there is nothing to open or close. Each call opens a fresh
     connection, drives it to completion, and closes it, so a caller just
@@ -107,44 +54,20 @@ class VoxClientSync:
     run-directory files.
     """
 
-    __slots__ = ("_host", "_port", "_runner", "_token")
+    __slots__ = ("_driver",)
 
-    _host: str
-    _port: int | None
-    _token: str | None
-    _runner: _SyncRunner
+    _driver: SyncDriver
 
     def __new__(
         cls,
-        host: str | None = None,
-        port: int | None = None,
-        token: str | None = None,
+        host: str | None = None,  # None: the VOXD_HOST environment default.
+        port: int | None = None,  # None: the port the daemon published.
+        token: str | None = None,  # None: the daemon's token file.
     ) -> Self:
         """Create a synchronous Vox client."""
         self = super().__new__(cls)
-        self._host = host if host is not None else DaemonEnv.host()
-        self._port = port
-        self._token = token
-        self._runner = _SyncRunner()
+        self._driver = SyncDriver(host, port, token)
         return self
-
-    def _make_client(self) -> VoxClient:
-        return VoxClient(host=self._host, port=self._port, token=self._token)
-
-    def _drive[T](
-        self,
-        op: Callable[[VoxClient], Coroutine[Any, Any, T]],
-        *,
-        # None: no overall bound; the client's own per-step timeouts apply.
-        within_s: float | None = None,
-    ) -> T:
-        """Open a connection, drive the operation, close, and return its result.
-
-        A callable factory preserves the return type through the synchronous bridge.
-        An optional within_s bounds the entire call, including connection setup.
-        """
-        call = BoundedCall(within_s)
-        return self._runner.run(call.run(self._make_client(), op))
 
     def synthesize(
         self,
@@ -172,7 +95,7 @@ class VoxClientSync:
             ValueError: If a deduplication timestamp is not numeric.
             TypeError: If a deduplication timestamp is null or cannot become seconds.
         """
-        return self._drive(
+        return self._driver.drive(
             lambda c: c.synthesize(text, spec, once=once, timeout=timeout)
         )
 
@@ -185,7 +108,7 @@ class VoxClientSync:
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        return self._drive(lambda c: c.chime(signal))
+        return self._driver.drive(lambda c: c.chime(signal))
 
     def record(
         self,
@@ -206,7 +129,7 @@ class VoxClientSync:
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        return self._drive(lambda c: c.record(text, spec, name=name))
+        return self._driver.drive(lambda c: c.record(text, spec, name=name))
 
     def play(self, ref: str) -> PlayResult:
         """Play a stored recording on the daemon host by its store reference.
@@ -219,7 +142,7 @@ class VoxClientSync:
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        return self._drive(lambda c: c.play(ref))
+        return self._driver.drive(lambda c: c.play(ref))
 
     def fetch(self, ref: str) -> bytes:
         """Return a stored recording's bytes by its store reference.
@@ -230,11 +153,11 @@ class VoxClientSync:
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        return self._drive(lambda c: c.fetch(ref))
+        return self._driver.drive(lambda c: c.fetch(ref))
 
     def fetch_into(self, ref: str, sink: IO[bytes]) -> int:
         """Copy a recording into a caller-owned sink and return its verified size."""
-        return self._drive(lambda c: c.fetch_into(ref, sink))
+        return self._driver.drive(lambda c: c.fetch_into(ref, sink))
 
     def voices(self, target: VoiceTarget) -> list[str]:
         """List the target's voices, using its default model if unspecified.
@@ -245,7 +168,7 @@ class VoxClientSync:
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        return self._drive(lambda c: c.voices(target))
+        return self._driver.drive(lambda c: c.voices(target))
 
     def health(
         self, *, timeout: float | None = None, output_dirs: bool = False
@@ -263,7 +186,7 @@ class VoxClientSync:
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        return self._drive(
+        return self._driver.drive(
             lambda c: c.health(output_dirs=output_dirs), within_s=timeout
         )
 
@@ -286,128 +209,7 @@ class VoxClientSync:
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        return self._drive(lambda c: c.provider_status(provider, verify=verify))
-
-    # -- program surface (session-free; the daemon-facing wire, design section 4)
-
-    def program_status(self) -> ProgramStatus:
-        """Return the daemon's authoritative Program status.
-
-        Raises:
-            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
-            VoxdRejectionError: If the daemon rejects the request.
-            VoxdProtocolError: If the reply is not a JSON object, fields fail
-                validation, or the response deadline expires.
-        """
-        return self._drive(lambda c: c.program_status())
-
-    def program_on(
-        self,
-        *,
-        style: str | None = None,
-        vibe: str | None = None,
-        name: str | None = None,
-        prompts: PromptSet | None = None,
-    ) -> CommandOutcome:
-        """Turn a Program on from the session vibe and authored prompts.
-
-        Raises:
-            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
-            VoxdRejectionError: If the daemon rejects the request.
-            VoxdProtocolError: If the reply is not a JSON object, fields fail
-                validation, or the response deadline expires.
-        """
-        return self._drive(
-            lambda c: c.program_on(style=style, vibe=vibe, name=name, prompts=prompts)
-        )
-
-    def program_stop(self) -> CommandOutcome:
-        """Halt the active Program.
-
-        Raises:
-            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
-            VoxdRejectionError: If the daemon rejects the request.
-            VoxdProtocolError: If the reply is not a JSON object, fields fail
-                validation, or the response deadline expires.
-        """
-        return self._drive(lambda c: c.program_stop())
-
-    def program_next(self) -> CommandOutcome:
-        """User transport next: step the replay cursor forward, or skip a Program.
-
-        Raises:
-            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
-            VoxdRejectionError: If the daemon rejects the request.
-            VoxdProtocolError: If the reply is not a JSON object, fields fail
-                validation, or the response deadline expires.
-        """
-        return self._drive(lambda c: c.program_next())
-
-    def program_prev(self) -> CommandOutcome:
-        """User transport prev: step the replay cursor back one part.
-
-        Raises:
-            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
-            VoxdRejectionError: If the daemon rejects the request.
-            VoxdProtocolError: If the reply is not a JSON object, fields fail
-                validation, or the response deadline expires.
-        """
-        return self._drive(lambda c: c.program_prev())
-
-    def program_pause(self) -> CommandOutcome:
-        """Suspend the active source in place (transport pause).
-
-        Raises:
-            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
-            VoxdRejectionError: If the daemon rejects the request.
-            VoxdProtocolError: If the reply is not a JSON object, fields fail
-                validation, or the response deadline expires.
-        """
-        return self._drive(lambda c: c.program_pause())
-
-    def program_resume(self) -> CommandOutcome:
-        """Continue a suspended source (transport resume).
-
-        Raises:
-            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
-            VoxdRejectionError: If the daemon rejects the request.
-            VoxdProtocolError: If the reply is not a JSON object, fields fail
-                validation, or the response deadline expires.
-        """
-        return self._drive(lambda c: c.program_resume())
-
-    def program_select(
-        self,
-        *,
-        style: str | None = None,
-        vibe: str | None = None,
-        name: str | None = None,
-        album_id: str | None = None,
-    ) -> CommandOutcome:
-        """Replay a Selection resolved by album id (direct) or by tags.
-
-        Raises:
-            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
-            VoxdRejectionError: If the daemon rejects the request.
-            VoxdProtocolError: If the reply is not a JSON object, fields fail
-                validation, or the response deadline expires.
-        """
-        return self._drive(
-            lambda c: c.program_select(
-                style=style, vibe=vibe, name=name, album_id=album_id
-            )
-        )
-
-    def program_list(self) -> tuple[ProgramSummary, ...]:
-        """Return every album as a catalogue summary.
-
-        Raises:
-            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
-            VoxdRejectionError: If the daemon rejects the request.
-            VoxdProtocolError: If the reply is not a JSON object, fields fail
-                validation, or the response deadline expires.
-        """
-        return self._drive(lambda c: c.program_list())
+        return self._driver.drive(lambda c: c.provider_status(provider, verify=verify))
 
     # -- recordings store (rec group) ---------------------------------------
 
@@ -420,7 +222,7 @@ class VoxClientSync:
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        return self._drive(lambda c: c.rec_list())
+        return self._driver.drive(lambda c: c.rec_list())
 
     def rec_remove(self, ref: str) -> None:
         """Delete recording *ref* from the store.
@@ -431,7 +233,7 @@ class VoxClientSync:
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        self._drive(lambda c: c.rec_remove(ref))
+        self._driver.drive(lambda c: c.rec_remove(ref))
 
     # -- cache (daemon-owned MP3 quip cache) --------------------------------
 
@@ -444,7 +246,7 @@ class VoxClientSync:
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        return self._drive(lambda c: c.cache_status())
+        return self._driver.drive(lambda c: c.cache_status())
 
     def cache_clear(self) -> int:
         """Delete every entry in the daemon cache; return the count deleted.
@@ -455,7 +257,7 @@ class VoxClientSync:
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        return self._drive(lambda c: c.cache_clear())
+        return self._driver.drive(lambda c: c.cache_clear())
 
     def set_log_level(self, level: str) -> str:
         """Set the daemon's log level; return the effective level it applied.
@@ -469,7 +271,7 @@ class VoxClientSync:
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        return self._drive(lambda c: c.set_log_level(level))
+        return self._driver.drive(lambda c: c.set_log_level(level))
 
     # -- music catalog (music group) ----------------------------------------
 
@@ -486,7 +288,7 @@ class VoxClientSync:
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        return self._drive(lambda c: c.music_new(prompts, name))
+        return self._driver.drive(lambda c: c.music_new(prompts, name))
 
     def music_get(self, album_id: str, dest_dir: Path) -> AlbumExport:
         """Copy an album into *dest_dir* as a directory of its surviving parts.
@@ -500,7 +302,7 @@ class VoxClientSync:
             OSError: If the destination cannot be created or written.
             FileExistsError: If the destination album directory already exists.
         """
-        return self._drive(lambda c: c.music_get(album_id, dest_dir))
+        return self._driver.drive(lambda c: c.music_get(album_id, dest_dir))
 
     def music_remove(self, album_id: str) -> None:
         """Delete a catalog album by id (a playing album is refused).
@@ -511,4 +313,4 @@ class VoxClientSync:
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        self._drive(lambda c: c.music_remove(album_id))
+        self._driver.drive(lambda c: c.music_remove(album_id))
