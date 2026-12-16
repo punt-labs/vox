@@ -288,6 +288,20 @@ class TestElevenLabsProviderSynthesize:
         assert vs.style == 0.3
         assert vs.use_speaker_boost is True
 
+    def test_partial_voice_settings_mark_only_requested_fields_set(
+        self,
+        mock_elevenlabs_client: MagicMock,
+        elevenlabs_provider: ElevenLabsProvider,
+        tmp_output_dir: Path,
+    ) -> None:
+        """An untouched field stays unset, so the voice keeps its own value."""
+        request = SynthesisRequest(text="test", voice="matilda", stability=0.4)
+        elevenlabs_provider.synthesize(request, tmp_output_dir / "partial.mp3")
+        call_kwargs = mock_elevenlabs_client.text_to_speech.stream.call_args.kwargs
+        vs = call_kwargs["voice_settings"]
+        assert vs.model_fields_set == {"stability"}
+        assert vs.model_dump(exclude_unset=True) == {"stability": 0.4}
+
     def test_synthesize_without_voice_settings(
         self,
         mock_elevenlabs_client: MagicMock,

@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import os
 from pathlib import Path
-from typing import Self
+from typing import Self, override
 
 import openai
 
@@ -152,7 +152,8 @@ class OpenAIProvider(TTSProvider):
             metadata=request.metadata,
         )
 
-    def resolve_voice(self, name: str, language: str | None = None) -> str:  # noqa: ARG002 -- protocol requires language param
+    @override
+    def resolve_voice(self, name: str, language: str | None = None) -> str:
         """Validate and resolve a voice name to its canonical form.
 
         Language is accepted but not validated — OpenAI voices are multilingual.
@@ -216,21 +217,24 @@ class OpenAIProvider(TTSProvider):
         # A response arrived, so the SDK's status_code is always set.
         return ProviderRefusalError.from_code("openai", exc.status_code, exc.code)
 
-    def get_default_voice(self, language: str) -> str:  # noqa: ARG002 -- protocol requires language param
+    @override
+    def get_default_voice(self, language: str) -> str:
         """Get the default OpenAI voice for a language.
 
         OpenAI voices are multilingual; always returns 'nova'.
         """
         return self.default_voice
 
-    def list_voices(self, language: str | None = None) -> list[str]:  # noqa: ARG002 -- protocol requires language param
+    @override
+    def list_voices(self, language: str | None = None) -> list[str]:
         """List available voices for the selected model.
 
         OpenAI voices are multilingual, so the language filter is ignored.
         """
         return list(_MODEL_VOICES.get(self._model, _LEGACY_VOICES))
 
-    def infer_language_from_voice(self, voice: str) -> str | None:  # noqa: ARG002 -- protocol requires voice param
+    @override
+    def infer_language_from_voice(self, voice: str) -> str | None:
         """Infer language from a voice name.
 
         OpenAI voices are multilingual; always returns None.
@@ -288,7 +292,7 @@ class OpenAIProvider(TTSProvider):
             response = self._client.call(
                 lambda sdk: sdk.audio.speech.create(
                     model=self._model,
-                    voice=voice,  # pyright: ignore[reportArgumentType]
+                    voice=voice,
                     input=text,
                     speed=speed,
                     response_format="mp3",

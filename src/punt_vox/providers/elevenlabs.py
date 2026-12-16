@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from dataclasses import replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any, Self, override
 
 from punt_vox.normalize import strip_vibe_tags
 from punt_vox.output import OutputResolver
@@ -137,7 +137,8 @@ class ElevenLabsProvider(TTSProvider):
             metadata=request.metadata,
         )
 
-    def resolve_voice(self, name: str, language: str | None = None) -> str:  # noqa: ARG002 -- protocol requires language param
+    @override
+    def resolve_voice(self, name: str, language: str | None = None) -> str:
         """Validate and resolve a voice name to its canonical form.
 
         Language is accepted but not validated — ElevenLabs voices are
@@ -153,14 +154,16 @@ class ElevenLabsProvider(TTSProvider):
             return [key]
         return [key, self._client.subscription_check()]
 
-    def get_default_voice(self, language: str) -> str:  # noqa: ARG002 -- protocol requires language param
+    @override
+    def get_default_voice(self, language: str) -> str:
         """Get the default ElevenLabs voice for a language.
 
         ElevenLabs voices are multilingual; always returns 'matilda'.
         """
         return self.default_voice
 
-    def list_voices(self, language: str | None = None) -> list[str]:  # noqa: ARG002 -- protocol requires language param
+    @override
+    def list_voices(self, language: str | None = None) -> list[str]:
         """List available voices.
 
         ElevenLabs voices are multilingual; language filter is accepted
@@ -169,7 +172,8 @@ class ElevenLabsProvider(TTSProvider):
         """
         return self._voices.short_names()
 
-    def infer_language_from_voice(self, voice: str) -> str | None:  # noqa: ARG002 -- protocol requires voice param
+    @override
+    def infer_language_from_voice(self, voice: str) -> str | None:
         """Infer language from a voice name.
 
         ElevenLabs voices are multilingual; always returns None.
@@ -201,24 +205,24 @@ class ElevenLabsProvider(TTSProvider):
         else:
             synthesize_chunk(request.text, output_path)
 
-    def _build_voice_settings(self, request: SynthesisRequest) -> Any | None:  # pyright: ignore[reportExplicitAny]
-        """Build VoiceSettings from request fields, or None for defaults."""
+    def _build_voice_settings(self, request: SynthesisRequest) -> VoiceSettings | None:
+        """Build VoiceSettings from request fields, or None for defaults.
+
+        None is the "use the voice's own settings" contract: the request set no
+        tuning field, so the call sends no settings object at all.
+        """
         settings = {
             "stability": request.stability,
             "similarity_boost": request.similarity,
             "style": request.style,
             "use_speaker_boost": request.speaker_boost,
         }
-        kwargs: dict[str, Any] = {
-            key: value for key, value in settings.items() if value is not None
-        }
-
-        if not kwargs:
+        # Only the fields the request set: an unset field stays unset on the
+        # model, so the voice keeps its own value for it.
+        chosen = {key: value for key, value in settings.items() if value is not None}
+        if not chosen:
             return None
-
-        return VoiceSettings(  # pyright: ignore[reportUnknownVariableType, reportCallIssue]
-            **kwargs,
-        )
+        return VoiceSettings.model_validate(chosen)
 
     def _single_synthesize(
         self,
