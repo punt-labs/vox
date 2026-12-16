@@ -3307,10 +3307,10 @@
   },
   "src/punt_vox/server_modes.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.33,
-    "max_complexity": 6.0,
-    "avg_complexity": 3.67,
-    "module_size": 50.0,
+    "avg_params": 1.6,
+    "max_complexity": 4.0,
+    "avg_complexity": 2.6,
+    "module_size": 58.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

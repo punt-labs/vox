@@ -72,9 +72,7 @@ class ModeTools:
         if fault is not None:
             return fault
         updates: dict[str, str] = {"notify": mode}
-        # "n" is the default sentinel: while speak is still at its default,
-        # enabling notifications starts in voice mode.
-        starts_speaking = session.speak == "n" and not session.speak_explicit
+        starts_speaking = ModeTools._starts_speaking(session)
         if starts_speaking:
             updates["speak"] = "y"
 
@@ -82,10 +80,26 @@ class ModeTools:
         # the two still agree.
         written = self._config.write_fields(updates)
         if written.error is None:
-            session.set_notify(mode)
-            if starts_speaking:
-                session.set_speak("y", explicit=False)
+            ModeTools._adopt(session, mode, starts_speaking=starts_speaking)
         return written.reply({"notify": updates})
+
+    @staticmethod
+    def _starts_speaking(session: SessionConfig) -> bool:
+        """Return whether enabling notifications should also turn speech on.
+
+        "n" is the default sentinel: while speak is still at its default,
+        enabling notifications starts in voice mode.
+        """
+        return session.speak == "n" and not session.speak_explicit
+
+    @staticmethod
+    def _adopt(
+        session: SessionConfig, mode: Literal["y", "c"], *, starts_speaking: bool
+    ) -> None:
+        """Mirror a written notify mode, and the first speak default, in the session."""
+        session.set_notify(mode)
+        if starts_speaking:
+            session.set_speak("y", explicit=False)
 
     def speak(self, mode: str) -> str:
         """Toggle spoken notifications on or off.
