@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Annotated, ClassVar, Self, cast, final
 
 import typer
 
+from punt_vox.cli_output_command import OutputCommand
 from punt_vox.config import ConfigStore, SpeakMode
 from punt_vox.dirs import writable_config_dir
 from punt_vox.enablement import RepoEnablement
@@ -30,14 +31,6 @@ if TYPE_CHECKING:
     from punt_vox.output_formatter import OutputFormatter
 
 __all__ = ["EnablementCli", "build_enablement_commands"]
-
-_JsonOutput = Annotated[bool, typer.Option("--json", help="Output JSON.")]
-_Verbose = Annotated[
-    bool, typer.Option("--verbose", "-v", help="Enable debug logging.")
-]
-_Quiet = Annotated[
-    bool, typer.Option("--quiet", "-q", help="Suppress non-JSON output.")
-]
 
 _ScopeOption = Annotated[
     str,
@@ -92,19 +85,17 @@ _NotifyMode = Annotated[
 class EnablementCli:
     """The enable/disable/notify verbs, bound onto the top-level ``vox`` app."""
 
-    __slots__ = ("_flags", "_formatter")
+    __slots__ = ("_formatter",)
 
     _formatter: OutputFormatter
-    _flags: OutputFlags
 
     _NOTIFY_VALUES: ClassVar[dict[str, str]] = {"normal": "y", "continuous": "c"}
     _VALID_SCOPES: ClassVar[frozenset[str]] = frozenset({"local", "project"})
 
-    def __new__(cls, formatter: OutputFormatter, flags: OutputFlags) -> Self:
-        """Create an enablement cli."""
+    def __new__(cls, formatter: OutputFormatter) -> Self:
+        """Create an enablement cli; the output flags arrive via OutputCommand."""
         self = super().__new__(cls)
         self._formatter = formatter
-        self._flags = flags
         return self
 
     @classmethod
@@ -120,9 +111,6 @@ class EnablementCli:
         scope: _ScopeOption = "local",
         refresh: _RefreshFlag = False,
         clear_opt_out: _ClearOptOutFlag = False,
-        json_output: _JsonOutput = False,
-        verbose: _Verbose = False,
-        quiet: _Quiet = False,
     ) -> None:
         """Turn vox on in this repo for the chosen scope (default: local).
 
@@ -130,7 +118,6 @@ class EnablementCli:
         to update an existing deposited guide. Writes no personal preferences to
         tracked ``vox.md``. Never runs git.
         """
-        self._flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
         parsed_scope = self._parse_scope(scope)
         with SeedNotices.collected() as notices:
             enablement, state = self._transition(
@@ -166,9 +153,6 @@ class EnablementCli:
         scope: _ScopeOption = "local",
         purge: _PurgeFlag = False,
         opt_out: _OptOutFlag = False,
-        json_output: _JsonOutput = False,
-        verbose: _Verbose = False,
-        quiet: _Quiet = False,
     ) -> None:
         """Turn vox off in this repo for the chosen scope (default: local).
 
@@ -177,7 +161,6 @@ class EnablementCli:
         leaving tracked files untouched. Pass ``--scope project --opt-out`` to
         commit ``.punt-labs/vox/opt-out``.
         """
-        self._flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
         parsed_scope = self._parse_scope(scope)
         verb, action = EnablementCli._disable_action(purge=purge, opt_out=opt_out)
         enablement, state = self._transition(parsed_scope, action)
@@ -226,20 +209,12 @@ class EnablementCli:
         """Return the file that decided the state; ``None`` when no file did."""
         return str(state.deciding_file) if state.deciding_file is not None else None
 
-    def notify(
-        self,
-        mode: _NotifyMode,
-        *,
-        json_output: _JsonOutput = False,
-        verbose: _Verbose = False,
-        quiet: _Quiet = False,
-    ) -> None:
+    def notify(self, mode: _NotifyMode) -> None:
         """Set the personal notification level within "on" (normal or continuous).
 
         Writes to gitignored ``vox.local.md``. Distinct from the enablement
         marker: ``off`` is not a level; use ``vox disable`` to turn vox off.
         """
-        self._flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
         if mode not in self._NOTIFY_VALUES:
             raise typer.BadParameter("mode must be normal or continuous")
         value = self._NOTIFY_VALUES[mode]
@@ -322,8 +297,12 @@ def build_enablement_commands(
     app: typer.Typer, formatter: OutputFormatter, flags: OutputFlags
 ) -> None:
     """Register ``enable``, ``disable``, ``notify``, ``speak`` as ``vox`` commands."""
-    cli = EnablementCli(formatter, flags)
-    app.command("enable")(cli.enable)
-    app.command("disable")(cli.disable)
-    app.command("notify")(cli.notify)
+    cli = EnablementCli(formatter)
+    settings = OutputCommand.context(flags)
+    for name, verb in (
+        ("enable", cli.enable),
+        ("disable", cli.disable),
+        ("notify", cli.notify),
+    ):
+        app.command(name, cls=OutputCommand, context_settings=settings)(verb)
     app.command("speak")(cli.speak)

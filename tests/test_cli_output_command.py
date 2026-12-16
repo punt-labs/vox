@@ -1,0 +1,74 @@
+"""OutputCommand: the shared output flags on a verb, applied before it runs."""
+
+from __future__ import annotations
+
+import json
+
+import typer
+from typer.testing import CliRunner
+
+from punt_vox.cli_io import OutputFlags
+from punt_vox.cli_output_command import OutputCommand
+from punt_vox.output_formatter import OutputFormatter
+
+
+def _app(formatter: OutputFormatter, seen: list[dict[str, object]]) -> typer.Typer:
+    flags = OutputFlags(formatter)
+    app = typer.Typer()
+
+    def greet(name: str = "world") -> None:
+        seen.append({"name": name})
+        formatter.emit({"hello": name}, f"hello {name}")
+
+    app.command(
+        "greet", cls=OutputCommand, context_settings=OutputCommand.context(flags)
+    )(greet)
+
+    @app.callback()
+    def _root() -> None: ...
+
+    return app
+
+
+def test_json_after_the_verb_selects_json_output() -> None:
+    seen: list[dict[str, object]] = []
+    result = CliRunner().invoke(
+        _app(OutputFormatter(), seen), ["greet", "--name", "vox", "--json"]
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {"hello": "vox"}
+    assert seen == [{"name": "vox"}]
+
+
+def test_without_flags_the_verb_prints_text() -> None:
+    seen: list[dict[str, object]] = []
+    result = CliRunner().invoke(_app(OutputFormatter(), seen), ["greet"])
+    assert result.exit_code == 0, result.output
+    assert result.stdout == "hello world\n"
+
+
+def test_quiet_suppresses_text_output() -> None:
+    seen: list[dict[str, object]] = []
+    result = CliRunner().invoke(_app(OutputFormatter(), seen), ["greet", "-q"])
+    assert result.exit_code == 0, result.output
+    assert result.stdout == ""
+    assert seen == [{"name": "world"}]
+
+
+def test_verbose_with_quiet_is_refused_before_the_verb_runs() -> None:
+    seen: list[dict[str, object]] = []
+    result = CliRunner().invoke(_app(OutputFormatter(), seen), ["greet", "-v", "-q"])
+    assert result.exit_code != 0
+    assert "mutually exclusive" in result.output
+    assert seen == []
+
+
+def test_help_lists_the_output_flags_after_the_verb_options() -> None:
+    result = CliRunner().invoke(
+        _app(OutputFormatter(), []), ["greet", "--help"], terminal_width=200
+    )
+    assert result.exit_code == 0, result.output
+    for flag in ("--name", "--json", "--verbose", "--quiet"):
+        assert flag in result.output
+    assert result.output.index("--name") < result.output.index("--json")
+    assert "completion" not in result.output
