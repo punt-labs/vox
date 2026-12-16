@@ -373,6 +373,7 @@ adapters = [
     "punt_vox.client_call",
     "punt_vox.client_driver",
     "punt_vox.client_catalog_gateway",
+    "punt_vox.client_command",
     "punt_vox.client_connect_failure",
     "punt_vox.client_endpoint",
     "punt_vox.client_env",
@@ -381,6 +382,7 @@ adapters = [
     "punt_vox.client_gateway",
     "punt_vox.client_play_result",
     "punt_vox.client_port",
+    "punt_vox.client_programs",
     "punt_vox.client_recordings",
     "punt_vox.client_sync",
     "punt_vox.client_transport",
@@ -1025,7 +1027,7 @@ allow = 7
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 53
+allow = 52
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"
@@ -1033,7 +1035,7 @@ allow = 4
 
 [tool.oo-ratchet.goal.coupling]
 mode = "enforce"
-allow = 120
+allow = 119
 
 [tool.oo-ratchet.goal.suppressions]
 mode = "enforce"

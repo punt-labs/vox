@@ -1,12 +1,12 @@
 """The production :class:`ProgramGateway` -- a WebSocket adapter over ``voxd``.
 
 ``ClientProgramGateway`` is the seam between the client surfaces and the wire:
-it drives each gateway verb as the matching session-free ``program_*`` call of
-:class:`~punt_vox.client.VoxClient`, one connection per call. The client already
-parses the daemon's replies into the domain value objects the surfaces render
-(:class:`ProgramStatus`, :class:`CommandOutcome`, :class:`ProgramSummary`), so
-this gateway holds no policy of its own -- authoring, rendering, and error
-presentation stay in the surfaces; the daemon owns the state.
+it runs each gateway verb as the matching :class:`ProgramClient` coroutine on a
+fresh connection. ``ProgramClient`` parses the daemon's replies into the domain
+value objects the surfaces render (:class:`ProgramStatus`,
+:class:`CommandOutcome`, :class:`ProgramSummary`), so this gateway holds no
+policy of its own -- authoring, rendering, and error presentation stay in the
+surfaces; the daemon owns the state.
 
 Every verb raises what the client raises: ``VoxdConnectionError`` when the daemon
 is unreachable, ``VoxdRejectionError`` when it refuses the request, and
@@ -18,8 +18,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.client_driver import SyncDriver
+from punt_vox.client_programs import ProgramClient
 
 if TYPE_CHECKING:
+    from punt_vox.client import VoxClient
     from punt_vox.types_programs.control import (
         CommandOutcome,
         ProgramSummary,
@@ -51,50 +53,41 @@ class ClientProgramGateway:
 
     def status(self) -> ProgramStatus:
         """Return the daemon's authoritative Program status, read fresh."""
-        return self._driver.drive(lambda c: c.program_status())
+        return self._driver.drive(lambda c: self._programs(c).status())
 
     def start(self, request: StartRequest) -> CommandOutcome:
         """Turn a Program on from the authored ``request`` (carrying the vibe)."""
-        return self._driver.drive(
-            lambda c: c.program_on(
-                style=request.style,
-                vibe=request.vibe,
-                name=request.name,
-                prompts=request.prompts,
-            )
-        )
+        return self._driver.drive(lambda c: self._programs(c).start(request))
 
     def stop(self) -> CommandOutcome:
         """Halt the active Program."""
-        return self._driver.drive(lambda c: c.program_stop())
+        return self._driver.drive(lambda c: self._programs(c).stop())
 
     def advance(self) -> CommandOutcome:
         """User transport next: step the replay cursor forward, or skip a Program."""
-        return self._driver.drive(lambda c: c.program_next())
+        return self._driver.drive(lambda c: self._programs(c).advance())
 
     def prev(self) -> CommandOutcome:
         """User transport prev: step the replay cursor back one part."""
-        return self._driver.drive(lambda c: c.program_prev())
+        return self._driver.drive(lambda c: self._programs(c).prev())
 
     def pause(self) -> CommandOutcome:
         """Suspend the active source in place (transport pause)."""
-        return self._driver.drive(lambda c: c.program_pause())
+        return self._driver.drive(lambda c: self._programs(c).pause())
 
     def resume(self) -> CommandOutcome:
         """Continue a suspended source (transport resume)."""
-        return self._driver.drive(lambda c: c.program_resume())
+        return self._driver.drive(lambda c: self._programs(c).resume())
 
     def select(self, request: SelectionRequest) -> CommandOutcome:
         """Replay a Selection resolved by id (direct) or by tags."""
-        return self._driver.drive(
-            lambda c: c.program_select(
-                style=request.style,
-                vibe=request.vibe,
-                name=request.name,
-                album_id=request.id,
-            )
-        )
+        return self._driver.drive(lambda c: self._programs(c).select(request))
 
     def catalog(self) -> tuple[ProgramSummary, ...]:
         """Return every album, parsed from the ``program_list`` reply."""
-        return self._driver.drive(lambda c: c.program_list())
+        return self._driver.drive(lambda c: self._programs(c).catalog())
+
+    @staticmethod
+    def _programs(client: VoxClient) -> ProgramClient:
+        """Return the Program commands over *client*'s open connection."""
+        return ProgramClient(client.commands)

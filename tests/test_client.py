@@ -28,6 +28,7 @@ from punt_vox.client_errors import (
     VoxError,
 )
 from punt_vox.client_gateway import ClientProgramGateway
+from punt_vox.client_programs import ProgramClient
 from punt_vox.client_sync import VoxClientSync
 from punt_vox.client_transport import VoxdTransport
 from punt_vox.paths import run_dir
@@ -1247,6 +1248,23 @@ class TestVoxClientRecMusic:
             await client.music_new(PromptSet.single("rejected"))
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("frames", "got"),
+        [([], "None"), ([{"type": "generating", "id": "n1"}], "'generating'")],
+    )
+    async def test_music_new_without_an_album_frame_raises_protocol_error(
+        self, frames: list[dict[str, object]], got: str
+    ) -> None:
+        """A drain that ends on anything but 'album' is a malformed reply."""
+        client = VoxClient(port=8421, token="tok")
+        drain = AsyncMock(return_value=frames)
+        with (
+            patch.object(VoxdTransport, "send_and_drain", drain),
+            pytest.raises(VoxdProtocolError, match=f"expected 'album', got {got}"),
+        ):
+            await client.music_new(PromptSet.single("warm pads"))
+
+    @pytest.mark.asyncio
     async def test_music_remove_ok(self) -> None:
         mock_ws = _make_mock_ws()
         mock_ws.recv = AsyncMock(
@@ -1577,7 +1595,20 @@ class TestVoxClientVoices:
         client = VoxClient(port=8421, token="tok")
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
-        with pytest.raises(VoxdProtocolError, match="missing 'voices' key"):
+        with pytest.raises(VoxdProtocolError, match="missing required field 'voices'"):
+            await client.voices(VoiceTarget("say"))
+
+    @pytest.mark.asyncio
+    async def test_voices_with_a_non_string_name_raises_protocol_error(self) -> None:
+        """A roster entry that is not a string is a malformed reply, not a voice."""
+        mock_ws = _make_mock_ws()
+        mock_ws.recv = AsyncMock(
+            return_value=json.dumps({"type": "voices", "voices": ["fred", 3]})
+        )
+        client = VoxClient(port=8421, token="tok")
+        client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
+
+        with pytest.raises(VoxdProtocolError, match="must be a list of strings"):
             await client.voices(VoiceTarget("say"))
 
     @pytest.mark.asyncio
@@ -1680,15 +1711,15 @@ async def test_provider_status_verify_flag_reaches_the_wire() -> None:
     assert sent["verify"] is True
 
 
-class TestVoxClientProgram:
-    """The program_* methods parse the daemon's wire replies into typed values."""
+class TestProgramClient:
+    """ProgramClient parses the daemon's wire replies into typed values."""
 
-    def _client_returning(self, resp: dict[str, object]) -> VoxClient:
+    def _client_returning(self, resp: dict[str, object]) -> ProgramClient:
         client = VoxClient(port=8421, token="tok")
         mock_ws = _make_mock_ws()
         mock_ws.recv = AsyncMock(return_value=json.dumps(resp))
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
-        return client
+        return ProgramClient(client.commands)
 
     @pytest.mark.asyncio
     async def test_program_status_parses_into_program_status(self) -> None:
@@ -1700,7 +1731,7 @@ class TestVoxClientProgram:
             }
         )
 
-        status = await client.program_status()
+        status = await client.status()
 
         assert isinstance(status, ProgramStatus)
         assert status.is_idle
@@ -1710,7 +1741,7 @@ class TestVoxClientProgram:
         """A bare ack (no 'applied') reads as an applied CommandOutcome."""
         client = self._client_returning({"type": "program_stop", "id": "x"})
 
-        outcome = await client.program_stop()
+        outcome = await client.stop()
 
         assert outcome.applied is True
 
@@ -1726,7 +1757,7 @@ class TestVoxClientProgram:
             }
         )
 
-        outcome = await client.program_next()
+        outcome = await client.advance()
 
         assert outcome.applied is False
         assert outcome.message == "lost race"
@@ -1754,7 +1785,7 @@ class TestVoxClientProgram:
             }
         )
 
-        catalog = await client.program_list()
+        catalog = await client.catalog()
 
         assert len(catalog) == 1
         assert catalog[0].id == "a3f1c9"
@@ -1768,7 +1799,7 @@ class TestVoxClientProgram:
     async def test_malformed_status_raises_protocol_error(self) -> None:
         """A malformed status payload surfaces as VoxdProtocolError, not ValueError.
 
-        VoxClient promises every failure is a VoxError; a wire-parse ValueError
+        The client promises every failure is a VoxError; a wire-parse ValueError
         from the daemon's reply must be wrapped, or an MCP tool catching only
         the Voxd* errors would leak a raw traceback.
         """
@@ -1776,7 +1807,7 @@ class TestVoxClientProgram:
             {"type": "program_status", "id": "x", "status": {"mode": "off"}}
         )
         with pytest.raises(VoxdProtocolError, match="malformed reply"):
-            await client.program_status()
+            await client.status()
 
     @pytest.mark.asyncio
     async def test_malformed_catalog_raises_protocol_error(self) -> None:
@@ -1785,7 +1816,7 @@ class TestVoxClientProgram:
             {"type": "program_list", "id": "x", "programs": [{"id": "a3f1c9"}]}
         )
         with pytest.raises(VoxdProtocolError, match="malformed reply"):
-            await client.program_list()
+            await client.catalog()
 
 
 class TestVoxClientReconnect:

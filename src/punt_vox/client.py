@@ -6,16 +6,14 @@ Used by the MCP server, hook handlers, and CLI commands.
 
 from __future__ import annotations
 
-import contextlib
 import io
 import logging
 import os
 import shutil
 import tempfile
 import uuid
-from collections.abc import Generator
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Self, cast
+from typing import TYPE_CHECKING, Self
 
 if TYPE_CHECKING:
     from types import TracebackType
@@ -24,9 +22,7 @@ if TYPE_CHECKING:
     from punt_vox.voice_target import VoiceTarget
 
 from punt_vox.album_export import AlbumExport as AlbumExport, ExportManifest
-from punt_vox.client_errors import (
-    VoxdProtocolError,
-)
+from punt_vox.client_command import CommandChannel
 from punt_vox.client_play_result import PlayResult as PlayResult
 from punt_vox.client_recordings import RecordingListing
 from punt_vox.client_results import (
@@ -37,11 +33,8 @@ from punt_vox.client_results import (
 )
 from punt_vox.client_transport import VoxdTransport
 from punt_vox.types_programs import (
-    CommandOutcome,
     HealthStatus,
     JsonObject,
-    ProgramStatus,
-    ProgramSummary,
     PromptSet,
 )
 from punt_vox.types_provider import ProviderStatusPayload
@@ -96,8 +89,9 @@ class VoxClient:
     Speaks voxd's RPC surface over one WebSocket connection: play speech
     (:meth:`synthesize`), play a bundled chime (:meth:`chime`), synthesize
     to MP3 bytes (:meth:`record`), list voices (:meth:`voices`), read daemon
-    health (:meth:`health`), and drive the audio *program* controls
-    (:meth:`program_on`, :meth:`program_status`, and the rest).
+    health (:meth:`health`), and carry session-free commands
+    (:attr:`commands`), which :class:`~punt_vox.client_programs.ProgramClient`
+    uses for the audio *program* controls.
 
     Lifecycle: call :meth:`connect` once before the first request and
     :meth:`close` when finished, or use the client as an async context
@@ -118,9 +112,10 @@ class VoxClient:
     daemon's run-directory files -- the usual local-daemon case.
     """
 
-    __slots__ = ("_transport",)
+    __slots__ = ("_commands", "_transport")
 
     _transport: VoxdTransport
+    _commands: CommandChannel
 
     def __new__(
         cls,
@@ -131,7 +126,13 @@ class VoxClient:
         """Create a Vox client."""
         self = super().__new__(cls)
         self._transport = VoxdTransport(host, port, token)
+        self._commands = CommandChannel(self._transport)
         return self
+
+    @property
+    def commands(self) -> CommandChannel:
+        """The session-free command channel over this client's connection."""
+        return self._commands
 
     # -- connection lifecycle ------------------------------------------------
 
@@ -378,7 +379,7 @@ class VoxClient:
                 validation, or the response deadline expires.
         """
         msg: dict[str, object] = {"type": "rec_list", "id": uuid.uuid4().hex[:12]}
-        with self._wire_guard():
+        with self._commands.guard():
             async with self._transport.exchange(msg) as exchange:
                 return await RecordingListing.read(exchange, timeout=_TIMEOUT_SHORT)
 
@@ -391,7 +392,7 @@ class VoxClient:
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        await self._command("rec_remove", ref=ref)
+        await self._commands.send("rec_remove", ref=ref)
 
     # -- cache (daemon-owned MP3 quip cache) --------------------------------
 
@@ -409,8 +410,8 @@ class VoxClient:
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        resp = await self._command("cache_status")
-        with self._wire_guard():
+        resp = await self._commands.send("cache_status")
+        with self._commands.guard():
             return CacheStatus.from_wire(JsonObject.coerce(resp, "cache_status"))
 
     async def cache_clear(self) -> int:
@@ -422,8 +423,8 @@ class VoxClient:
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        resp = await self._command("cache_clear")
-        with self._wire_guard():
+        resp = await self._commands.send("cache_clear")
+        with self._commands.guard():
             return JsonObject.coerce(resp, "cache_clear").require_int("cleared")
 
     async def set_log_level(self, level: str) -> str:
@@ -439,8 +440,8 @@ class VoxClient:
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        resp = await self._command("set_log_level", level=level)
-        with self._wire_guard():
+        resp = await self._commands.send("set_log_level", level=level)
+        with self._commands.guard():
             return JsonObject.coerce(resp, "set_log_level").require_str("level")
 
     # -- music catalog (music group) ----------------------------------------
@@ -471,10 +472,12 @@ class VoxClient:
             msg, timeout=_TIMEOUT_MUSIC_NEW, terminal_type="album"
         )
         terminal = responses[-1] if responses else {}
-        if terminal.get("type") != "album":
-            raise VoxdProtocolError(f"expected 'album', got {terminal.get('type')!r}")
-        with self._wire_guard():
-            return JsonObject.coerce(terminal, "album").require_str("album_id")
+        with self._commands.guard():
+            album = JsonObject.coerce(terminal, "album")
+            if (kind := album.opt_str("type")) != "album":
+                reason = f"expected 'album', got {kind!r}"
+                raise ValueError(reason)
+            return album.require_str("album_id")
 
     async def music_remove(self, album_id: str) -> None:
         """Delete a catalog album by id (a playing album is refused, D-2).
@@ -485,7 +488,7 @@ class VoxClient:
             VoxdProtocolError: If the reply is not a JSON object, fields fail
                 validation, or the response deadline expires.
         """
-        await self._command("music_remove", album=album_id)
+        await self._commands.send("music_remove", album=album_id)
 
     async def music_get(self, album_id: str, dest_dir: Path) -> AlbumExport:
         """Copy an album into *dest_dir* as ``<album-name>/`` of its parts.
@@ -508,8 +511,8 @@ class VoxClient:
             OSError: If the destination cannot be created or written.
             FileExistsError: If the destination album directory already exists.
         """
-        reply = await self._command("music_manifest", album=album_id)
-        with self._wire_guard():
+        reply = await self._commands.send("music_manifest", album=album_id)
+        with self._commands.guard():
             manifest = ExportManifest.parse(reply)  # names validated pre-mkdir
         manifest.require_parts(album_id)  # fail before mkdir: CWD left untouched
         target = dest_dir / manifest.album
@@ -552,9 +555,13 @@ class VoxClient:
         """
         msg = target.request()
         resp = await self._transport.send_and_recv(msg, timeout=_TIMEOUT_PROVIDER)
-        if "voices" not in resp:
-            raise VoxdProtocolError(f"'voices' response missing 'voices' key: {resp}")
-        return cast("list[str]", resp["voices"])
+        with self._commands.guard():
+            raw = JsonObject.coerce(resp, "voices").require_list("voices")
+            voices = [name for name in raw if isinstance(name, str)]
+            if len(voices) != len(raw):
+                reason = "voices field 'voices' must be a list of strings"
+                raise ValueError(reason)
+            return voices
 
     async def health(self, *, output_dirs: bool = False) -> HealthStatus:
         """Return the daemon's health snapshot (liveness, port, version).
@@ -616,231 +623,7 @@ class VoxClient:
             msg["verify"] = True
         deadline = _TIMEOUT_PROVIDER if verify else _TIMEOUT_SHORT
         resp = await self._transport.send_and_recv(msg, timeout=deadline)
-        with self._wire_guard():
+        with self._commands.guard():
             return ProviderStatusPayload.from_wire(
                 JsonObject.coerce(resp, "provider_status")
             )
-
-    # -- program surface (session-free; the daemon-facing wire, design section 4)
-
-    async def _command(self, msg_type: str, **fields: object) -> dict[str, Any]:
-        """Send a session-free program command and return the single response.
-
-        The one primitive behind every ``program_*`` method: it stamps the wire
-        type and a fresh request id, so a new command needs no bespoke message
-        assembly. No ``owner_id`` -- ``voxd`` state is machine-universal.
-        """
-        msg: dict[str, object] = {
-            "type": msg_type,
-            "id": uuid.uuid4().hex[:12],
-            **fields,
-        }
-        return await self._transport.send_and_recv(msg, timeout=_TIMEOUT_SHORT)
-
-    async def program_status(self) -> ProgramStatus:
-        """Return the daemon's authoritative Program status, parsed from the wire.
-
-        Raises:
-            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
-            VoxdRejectionError: If the daemon rejects the request.
-            VoxdProtocolError: If the reply is not a JSON object, fields fail
-                validation, or the response deadline expires.
-        """
-        resp = await self._command("program_status")
-        with self._wire_guard():
-            obj = JsonObject.coerce(resp, "program_status")
-            return ProgramStatus.from_wire(obj.require_object("status"))
-
-    async def program_on(
-        self,
-        *,
-        style: str | None = None,
-        vibe: str | None = None,
-        name: str | None = None,
-        prompts: PromptSet | None = None,
-    ) -> CommandOutcome:
-        """Turn a Program on, forwarding the session vibe and authored prompts.
-
-        Raises:
-            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
-            VoxdRejectionError: If the daemon rejects the request.
-            VoxdProtocolError: If the reply is not a JSON object, fields fail
-                validation, or the response deadline expires.
-        """
-        fields: dict[str, object] = {}
-        if style is not None:
-            fields["style"] = style
-        if vibe is not None:
-            fields["vibe"] = vibe
-        if name is not None:
-            fields["name"] = name
-        if prompts is not None:
-            fields["base_prompt"] = prompts.base
-            fields["variations"] = list(prompts.variations)
-        return self._outcome(await self._command("program_on", **fields))
-
-    async def program_stop(self) -> CommandOutcome:
-        """Halt the active Program.
-
-        Raises:
-            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
-            VoxdRejectionError: If the daemon rejects the request.
-            VoxdProtocolError: If the reply is not a JSON object, fields fail
-                validation, or the response deadline expires.
-        """
-        return self._outcome(await self._command("program_stop"))
-
-    async def program_next(self) -> CommandOutcome:
-        """User transport next: step the replay cursor forward, or skip a Program.
-
-        Raises:
-            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
-            VoxdRejectionError: If the daemon rejects the request.
-            VoxdProtocolError: If the reply is not a JSON object, fields fail
-                validation, or the response deadline expires.
-        """
-        return self._outcome(await self._command("program_next"))
-
-    async def program_prev(self) -> CommandOutcome:
-        """User transport prev: step the replay cursor back one part.
-
-        Raises:
-            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
-            VoxdRejectionError: If the daemon rejects the request.
-            VoxdProtocolError: If the reply is not a JSON object, fields fail
-                validation, or the response deadline expires.
-        """
-        return self._outcome(await self._command("program_prev"))
-
-    async def program_pause(self) -> CommandOutcome:
-        """Suspend the active source in place (transport pause).
-
-        Raises:
-            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
-            VoxdRejectionError: If the daemon rejects the request.
-            VoxdProtocolError: If the reply is not a JSON object, fields fail
-                validation, or the response deadline expires.
-        """
-        return self._outcome(await self._command("program_pause"))
-
-    async def program_resume(self) -> CommandOutcome:
-        """Continue a suspended source (transport resume).
-
-        Raises:
-            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
-            VoxdRejectionError: If the daemon rejects the request.
-            VoxdProtocolError: If the reply is not a JSON object, fields fail
-                validation, or the response deadline expires.
-        """
-        return self._outcome(await self._command("program_resume"))
-
-    async def program_select(
-        self,
-        *,
-        style: str | None = None,
-        vibe: str | None = None,
-        name: str | None = None,
-        album_id: str | None = None,
-    ) -> CommandOutcome:
-        """Replay a Selection resolved by album id (direct) or by tags.
-
-        Raises:
-            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
-            VoxdRejectionError: If the daemon rejects the request.
-            VoxdProtocolError: If the reply is not a JSON object, fields fail
-                validation, or the response deadline expires.
-        """
-        fields: dict[str, object] = {}
-        if album_id is not None:
-            fields["album_id"] = album_id
-        if style is not None:
-            fields["style"] = style
-        if vibe is not None:
-            fields["vibe"] = vibe
-        if name is not None:
-            fields["name"] = name
-        return self._outcome(await self._command("program_select", **fields))
-
-    async def program_list(self) -> tuple[ProgramSummary, ...]:
-        """Return every album as a catalogue summary, parsed from the wire.
-
-        Raises:
-            VoxdConnectionError: If the daemon is unreachable or the connection is lost.
-            VoxdRejectionError: If the daemon rejects the request.
-            VoxdProtocolError: If the reply is not a JSON object, fields fail
-                validation, or the response deadline expires.
-        """
-        resp = await self._command("program_list")
-        with self._wire_guard():
-            obj = JsonObject.coerce(resp, "program_list")
-            return tuple(
-                self._summary(JsonObject.coerce(item, "program_list.programs"))
-                for item in obj.require_list("programs")
-            )
-
-    @staticmethod
-    @contextlib.contextmanager
-    def _wire_guard() -> Generator[None]:
-        """Surface a wire-parse failure as a ``VoxdProtocolError``.
-
-        ``JsonObject`` raises ``ValueError`` on a malformed or missing field,
-        carrying its own field-path context. At the public client boundary that
-        must become the client's own ``VoxdProtocolError``, so a caller catches
-        every failure as a :class:`~punt_vox.VoxError` rather than a bare
-        ``ValueError`` leaking the daemon's wire shape.
-        """
-        try:
-            yield
-        except ValueError as exc:
-            raise VoxdProtocolError(f"malformed reply from voxd: {exc}") from exc
-
-    @staticmethod
-    def _outcome(resp: dict[str, Any]) -> CommandOutcome:
-        """Read the applied/rejected result from a command reply.
-
-        An absent ``applied`` flag means the command was accepted at enqueue.
-        An explicit false flag means rejection; a missing or empty message
-        receives a non-empty fallback so the refusal remains visible.
-        """
-        with VoxClient._wire_guard():
-            obj = JsonObject.coerce(resp, "command")
-            applied = obj.opt_bool("applied") is not False
-            message = obj.opt_str("message") or ("" if applied else "command rejected")
-            started = VoxClient._started(obj) if "started" in resp else None
-            return CommandOutcome(
-                applied=applied,
-                message=message,
-                started=started,
-                album=obj.opt_str("album"),
-                album_id=obj.opt_str("album_id"),
-            )
-
-    @staticmethod
-    def _started(obj: JsonObject) -> tuple[int, ...]:
-        """Read the track indices a ``program_on`` creation started."""
-        raw = obj.require_list("started")
-        ints = tuple(i for i in raw if isinstance(i, int) and not isinstance(i, bool))
-        if len(ints) != len(raw):
-            msg = "command: field 'started' must be a list of integers"
-            raise ValueError(msg)
-        return ints
-
-    @staticmethod
-    def _summary(obj: JsonObject) -> ProgramSummary:
-        """Parse one catalogue entry (id, tags, counts) from the wire."""
-        return ProgramSummary(
-            id=obj.require_str("id"),
-            style=obj.require_str("style"),
-            vibe=obj.require_str("vibe"),
-            format=obj.require_str("format"),
-            ready=obj.require_int("ready"),
-            total=obj.opt_int("total") or 0,
-            name=obj.opt_str("name"),
-            failed=obj.opt_int("failed") or 0,
-            last_failure=obj.opt_str("last_failure"),
-            unrecorded=obj.opt_strings("unrecorded"),
-            error=obj.opt_str("error"),
-            making=obj.opt_bool("making") is True,
-            unmade=obj.opt_int("unmade") or 0,
-            last_unmade=obj.opt_str("last_unmade"),
-        )
