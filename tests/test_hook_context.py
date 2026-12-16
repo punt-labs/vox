@@ -21,7 +21,7 @@ from punt_vox.hook_context_client import HookContextClient
 from punt_vox.hook_context_relay import HookContextCommand, HookContextRelay, main
 from punt_vox.hook_sequence import HookSequence
 from punt_vox.voxd.app_factory import DaemonApp
-from punt_vox.voxd.hook_context_store import HookContextStore
+from punt_vox.voxd.hook_sessions import HookContextStore
 
 
 def _event(event: str, sequence: int, **fields: object) -> dict[str, object]:

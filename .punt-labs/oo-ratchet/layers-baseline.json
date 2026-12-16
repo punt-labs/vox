@@ -11,11 +11,6 @@
   "punt_vox.types_programs.wire": [
     "json"
   ],
-  "punt_vox.voxd.hook_context_store": [
-    "punt_vox.voxd.hook_session_context",
-    "punt_vox.voxd.hook_sessions",
-    "punt_vox.voxd.hook_snapshot"
-  ],
   "punt_vox.voxd.playback": [
     "punt_vox.voxd.audio_context",
     "punt_vox.voxd.conversation_mode.counted_output",

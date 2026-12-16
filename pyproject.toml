@@ -884,7 +884,6 @@ domain = [
     "punt_vox.voxd.programs.track_end",
     "punt_vox.hook_context_event",
     "punt_vox.hook_context_projection",
-    "punt_vox.voxd.hook_context_store",
     "punt_vox.voxd.hook_failures",
     "punt_vox.voxd.hook_gaps",
     "punt_vox.voxd.voice_call",
@@ -1014,7 +1013,7 @@ precision = 2
 # a change raises one, which a reviewer must read.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
-allow = 24
+allow = 21
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
@@ -1033,4 +1032,4 @@ mode = "enforce"
 allow = 164
 
 [tool.oo-ratchet.goal.design-advisory]
-allow = 162
+allow = 159

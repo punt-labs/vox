@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from punt_vox.voxd.hook_context_store import HookContextStore
+from punt_vox.voxd.hook_sessions import HookContextStore
 from punt_vox.voxd.workers.claude import ClaudeProfile
 
 if TYPE_CHECKING:

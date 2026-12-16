@@ -9,7 +9,7 @@ from unittest.mock import patch
 import pytest
 from test_workers import FakeWorkerProvider, _registry
 
-from punt_vox.voxd.hook_context_store import HookContextStore
+from punt_vox.voxd.hook_sessions import HookContextStore
 from punt_vox.voxd.voice_call.progress import ProgressEvents
 from punt_vox.voxd.workers.hooks import WorkerHooks
 from punt_vox.voxd.workers.inventory import WorkerInventory

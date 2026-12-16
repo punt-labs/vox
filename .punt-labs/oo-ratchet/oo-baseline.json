@@ -5033,20 +5033,10 @@
   },
   "src/punt_vox/voxd/hook_context_handlers.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.5,
-    "max_complexity": 7.0,
-    "avg_complexity": 3.0,
-    "module_size": 57.0,
-    "init_violations": 0.0,
-    "public_attr_violations": 0.0,
-    "future_annotations": 1.0
-  },
-  "src/punt_vox/voxd/hook_context_store.py": {
-    "encapsulation_ratio": 1.0,
     "avg_params": 1.33,
-    "max_complexity": 4.0,
-    "avg_complexity": 2.0,
-    "module_size": 72.0,
+    "max_complexity": 7.0,
+    "avg_complexity": 2.17,
+    "module_size": 62.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5149,10 +5139,10 @@
   },
   "src/punt_vox/voxd/hook_sessions.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.5,
+    "avg_params": 1.37,
     "max_complexity": 3.0,
-    "avg_complexity": 2.0,
-    "module_size": 48.0,
+    "avg_complexity": 1.95,
+    "module_size": 119.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -8651,7 +8641,7 @@
     "avg_params": 2.33,
     "max_complexity": 3.0,
     "avg_complexity": 1.67,
-    "module_size": 71.0,
+    "module_size": 74.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -8753,14 +8743,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/workers/hooks.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 2.0,
     "max_complexity": 5.0,
     "avg_complexity": 3.0,
     "module_size": 108.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -8885,14 +8872,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/workers/recovery.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 1.33,
     "max_complexity": 5.0,
     "avg_complexity": 3.67,
     "module_size": 38.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

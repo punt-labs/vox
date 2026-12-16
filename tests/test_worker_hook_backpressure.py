@@ -17,7 +17,7 @@ from websockets.exceptions import ConnectionClosed
 
 from punt_vox.hook_context_client import HookContextClient
 from punt_vox.voxd.hook_context_handlers import HookContextHandlers
-from punt_vox.voxd.hook_context_store import HookContextStore
+from punt_vox.voxd.hook_sessions import HookContextStore
 from punt_vox.voxd.workers.hooks import WorkerHooks
 from punt_vox.voxd.workers.records import WorkerRecords
 

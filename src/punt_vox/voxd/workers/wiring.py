@@ -16,7 +16,7 @@ from punt_vox.voxd.workers.startup import WorkerStartup
 from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.hook_context_store import HookContextStore
+    from punt_vox.voxd.hook_sessions import HookContextStore
 
 
 @final

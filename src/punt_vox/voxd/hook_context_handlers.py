@@ -2,17 +2,31 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Self, cast, final
+from typing import TYPE_CHECKING, Protocol, Self, cast, final
 
 from punt_vox.voxd._parse import parse_required_str
-from punt_vox.voxd.hook_context_store import HookContextStore
 from punt_vox.voxd.wire_reply import WireReply
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from starlette.websockets import WebSocket
 
     from punt_vox.voxd.hook_context_types import HookIngest
     from punt_vox.voxd.types import MessageHandler
+
+
+class _ContextStore(Protocol):
+    """The two store operations the RPCs use, so this layer names no store class."""
+
+    # PY-TS-14: the JSON wire payload is validated and redacted by the store.
+    def ingest(self, payload: dict[str, object]) -> None:
+        """Fold one unmanaged hook envelope into its session's context."""
+        ...
+
+    def snapshot(self, session: str) -> Mapping[str, object]:
+        """Return a session's curated context, or raise LookupError."""
+        ...
 
 
 @final
@@ -20,17 +34,17 @@ class HookContextHandlers:
     """Bind the two RPCs to the same daemon-owned context store."""
 
     __slots__ = ("_ingest", "_store")
-    _store: HookContextStore
+    _store: _ContextStore
     _ingest: HookIngest | None  # PY-TS-14: standalone stores have no worker actor.
 
     def __new__(
         cls,
-        store: HookContextStore | None = None,  # PY-TS-14: absent creates a store.
+        store: _ContextStore,
         ingest: HookIngest | None = None,  # PY-TS-14: absent uses unmanaged ingestion.
     ) -> Self:
-        """Create a fresh store for this daemon."""
+        """Bind the RPCs to the daemon's context store."""
         self = super().__new__(cls)
-        self._store = store if store is not None else HookContextStore()
+        self._store = store
         self._ingest = ingest
         return self
 

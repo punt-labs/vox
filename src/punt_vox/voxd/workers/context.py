@@ -6,7 +6,7 @@ import logging
 from typing import TYPE_CHECKING, final
 
 from punt_vox.voxd.hook_context_handlers import HookContextHandlers
-from punt_vox.voxd.hook_context_store import HookContextStore
+from punt_vox.voxd.hook_sessions import HookContextStore
 from punt_vox.voxd.voice_call.call_services import CallServices
 from punt_vox.voxd.voice_call.handlers import CallHandlers
 from punt_vox.voxd.voice_call.progress import ProgressEvents
@@ -82,7 +82,10 @@ class WorkerContext:
             (*WorkerHandlers.ROUTES, *CallHandlers.ROUTES, "worker_hook_admission"),
             WorkerContext._unavailable,
         )
-        return {**HookContextHandlers(store).handlers(), **unavailable}
+        return {
+            **HookContextHandlers(store).handlers(),
+            **unavailable,
+        }
 
     @staticmethod
     async def _unavailable(msg: dict[str, object], websocket: WebSocket) -> None:

@@ -11,8 +11,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 from test_workers import FakeWorkerProvider, _registry
 
-from punt_vox.voxd.hook_context_store import HookContextStore
 from punt_vox.voxd.hook_decisions import HookDecisions
+from punt_vox.voxd.hook_sessions import HookContextStore
 from punt_vox.voxd.voice_call.steering import SteeringTool
 from punt_vox.voxd.workers.claude import ClaudeProfile
 from punt_vox.voxd.workers.codec import WorkerRecordCodec

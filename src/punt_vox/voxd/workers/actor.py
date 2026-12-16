@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable
     from concurrent.futures import Future
 
-    from punt_vox.voxd.hook_context_store import HookContextStore
+    from punt_vox.voxd.hook_sessions import HookContextStore
     from punt_vox.voxd.voice_call.progress import ProgressEvents
     from punt_vox.voxd.workers.model import WorkerRecord
     from punt_vox.voxd.workers.registry import WorkerRegistry

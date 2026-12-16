@@ -22,7 +22,7 @@ from punt_vox.commands.worker_requests import WorkerRequests
 from punt_vox.config import ConfigStore
 from punt_vox.daemon_control import DaemonControl
 from punt_vox.process_env import ProcessEnv
-from punt_vox.voxd.hook_context_store import HookContextStore
+from punt_vox.voxd.hook_sessions import HookContextStore
 from punt_vox.voxd.workers.actor import WorkerActor
 from punt_vox.voxd.workers.allowlist_handlers import AllowlistHandlers
 from punt_vox.voxd.workers.claude import ClaudeProfile

@@ -12,7 +12,7 @@ import pytest
 from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 
 from punt_vox.hook_context_relay import HookContextRelay
-from punt_vox.voxd.hook_context_store import HookContextStore
+from punt_vox.voxd.hook_sessions import HookContextStore
 from punt_vox.voxd.workers.claude import ClaudeProfile
 from punt_vox.voxd.workers.model import WorkerRecord
 from punt_vox.voxd.workers.records import WorkerRecords
