@@ -28,6 +28,7 @@ from punt_vox.voxd.dedup import OnceDedup
 from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.playback import PlaybackItem, PlaybackQueue
 from punt_vox.voxd.synthesis import SynthesisPipeline
+from punt_vox.voxd.synthesis_backend import SynthesisBackend
 from punt_vox.voxd.synthesis_result import SynthesisOutcome
 from punt_vox.voxd.synthesize_handler import SynthesizeHandler
 
@@ -41,7 +42,7 @@ def _make_synthesize_handler(
     """Build a SynthesizeHandler for testing."""
     pb = playback or PlaybackQueue()
     syn = synthesis or SynthesisPipeline(
-        discards=OutputDiscard, playback_mutex=pb.mutex
+        backend=SynthesisBackend(), discards=OutputDiscard, playback_mutex=pb.mutex
     )
     od = once_dedup or OnceDedup()
     return SynthesizeHandler(
@@ -130,7 +131,8 @@ class TestHandleSynthesizeShortCircuit:
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         monkeypatch.setattr(
-            "punt_vox.voxd.synthesis.get_provider", MagicMock(side_effect=rejection)
+            "punt_vox.voxd.synthesis_backend.get_provider",
+            MagicMock(side_effect=rejection),
         )
         handler = _make_synthesize_handler()
         websocket = MagicMock()
@@ -299,9 +301,11 @@ class TestSynthesizeParseGuard:
             msg["once"] = 60
 
         with (
-            patch("punt_vox.voxd.synthesis.SynthesisCache.for_request") as cache_lookup,
             patch(
-                "punt_vox.voxd.synthesis.get_provider",
+                "punt_vox.voxd.synthesis_backend.SynthesisCache.for_request"
+            ) as cache_lookup,
+            patch(
+                "punt_vox.voxd.synthesis_backend.get_provider",
                 side_effect=RuntimeError("provider rejected blank text"),
             ) as provider_factory,
         ):

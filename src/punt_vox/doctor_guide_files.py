@@ -14,6 +14,7 @@ from punt_vox.dirs import find_repo_root
 from punt_vox.doctor_guide import GuideCheck
 from punt_vox.doctor_guide_row import Freshness
 from punt_vox.enablement_state import EnablementState
+from punt_vox.enablement_wiring import RepoEnablements
 from punt_vox.guide_stamp import GuideStamp, GuideStampVerdict
 
 if TYPE_CHECKING:
@@ -47,7 +48,9 @@ class GuideFiles:
             return []
         state = EnablementState.resolve(root)
         scopes = EnablementState.audited_scopes(root)
-        return GuideCheck(root, state, scopes, GuideFiles.packaged).run()
+        return GuideCheck(
+            RepoEnablements(root), state, scopes, GuideFiles.packaged
+        ).run()
 
     @staticmethod
     def packaged() -> Callable[[Path], Freshness]:

@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 
-from punt_vox.voxd.hook_context_store import HookContextStore
+from punt_vox.voxd.hook_sessions import HookContextStore
 from punt_vox.voxd.voice_agent.session import Conversation
 from punt_vox.voxd.voice_call.progress import CallProgress, ProgressEvents
 from punt_vox.voxd.workers.claude import ClaudeProfile

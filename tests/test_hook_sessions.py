@@ -1,15 +1,14 @@
-"""Managed hook session retention."""
+"""Managed hook session retention and the store that folds events into it."""
 
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
 
+import pytest
+
+from punt_vox.hook_context_event import MAX_SEQUENCE
 from punt_vox.voxd.hook_session_context import SessionContext
-from punt_vox.voxd.hook_sessions import HookSessions
-
-if TYPE_CHECKING:
-    import pytest
+from punt_vox.voxd.hook_sessions import HookContextStore, HookSessions
 
 
 def test_worker_context_only_ages_out_after_release() -> None:
@@ -34,3 +33,27 @@ def test_an_evicted_session_is_logged(caplog: pytest.LogCaptureFixture) -> None:
             sessions.remember(f"session-{index:03d}", SessionContext(), managed=False)
     assert "session-000"[:8] in caplog.text
     assert "evicted" in caplog.text
+
+
+def _event(relay_seq: object) -> dict[str, object]:
+    return {
+        "session_id": "session",
+        "hook_event_name": "SessionStart",
+        "relay_seq": relay_seq,
+    }
+
+
+@pytest.mark.parametrize("relay_seq", [0, -1, MAX_SEQUENCE + 1, True, "1", None])
+def test_an_event_without_a_valid_relay_sequence_is_refused(relay_seq: object) -> None:
+    store = HookContextStore(clock=lambda: 0.0)
+    with pytest.raises(ValueError, match="positive integer relay_seq"):
+        store.ingest(_event(relay_seq))
+    with pytest.raises(LookupError):
+        store.snapshot("session")
+
+
+@pytest.mark.parametrize("relay_seq", [1, MAX_SEQUENCE])
+def test_an_event_at_either_end_of_the_sequence_range_is_kept(relay_seq: int) -> None:
+    store = HookContextStore(clock=lambda: 0.0)
+    store.ingest(_event(relay_seq))
+    assert store.snapshot("session")

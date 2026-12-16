@@ -106,7 +106,7 @@ def test_build_programs_reads_the_key_variable_credentials_names(
         return ElevenLabsMusicProvider(api_key=api_key)
 
     monkeypatch.setattr(
-        "punt_vox.voxd.programs.playlist_music.ElevenLabsMusicProvider", _record
+        "punt_vox.voxd.programs.music_wiring.ElevenLabsMusicProvider", _record
     )
 
     VoxDaemon.build_programs()

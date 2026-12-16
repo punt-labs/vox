@@ -13,7 +13,7 @@ from punt_vox.voxd.workers.startup_probes import StartupProbes
 from punt_vox.voxd.workers.startup_result import WorkerStartupResult
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.hook_context_store import HookContextStore
+    from punt_vox.voxd.hook_sessions import HookContextStore
     from punt_vox.voxd.workers.model import WorkerRecord
     from punt_vox.voxd.workers.records import WorkerRecords
     from punt_vox.voxd.workers.tmux import TmuxWorkerProvider

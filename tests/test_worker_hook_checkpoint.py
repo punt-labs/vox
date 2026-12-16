@@ -25,8 +25,8 @@ from punt_vox.hook_context_relay import HookContextRelay, main
 from punt_vox.voxd.call_composition import CallComposition
 from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.hook_context_handlers import HookContextHandlers
-from punt_vox.voxd.hook_context_store import HookContextStore
 from punt_vox.voxd.hook_gaps import HookGaps
+from punt_vox.voxd.hook_sessions import HookContextStore
 from punt_vox.voxd.hook_snapshot import WorkerHookCheckpoint
 from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.voice_call.greeting import CallGreeting
@@ -1304,7 +1304,8 @@ async def test_standalone_hook_ingestion_validates_admission_flags(
     worker_only: object,
 ) -> None:
     socket = AsyncMock()
-    await HookContextHandlers().ingest(
+    standalone = HookContextStore()
+    await HookContextHandlers(standalone).ingest(
         {
             "worker_only": worker_only,
             "payload": {

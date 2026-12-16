@@ -1,10 +1,11 @@
 """PlaylistMusic -- the production playlist producer, composed in one place.
 
-The daemon's composition root asks for the producer here instead of wiring
-the ElevenLabs provider, the loudness level, the edge trim, and the length
-policy itself, so the music recipe lives beside the Programs package that
-consumes it. The levels check finishes its live tracks with the same
-``PlaylistMusic.finished`` recipe, so it measures what voxd plays.
+This is part of the Programs composition root, beside ``ProgramSubsystem``
+in ``wiring``: it is where the ElevenLabs provider, the loudness level, the
+edge trim, and the length policy are bound together, so the music recipe
+lives beside the Programs package that consumes it and no inner module has
+to name a concrete provider. The levels check finishes its live tracks with
+the same ``PlaylistMusic.finished`` recipe, so it measures what voxd plays.
 """
 
 from __future__ import annotations

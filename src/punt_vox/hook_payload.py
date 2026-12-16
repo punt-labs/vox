@@ -3,12 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 from punt_vox.hook_envelope import HookEnvelope
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 @dataclass(frozen=True, slots=True)
@@ -16,7 +12,7 @@ class StopPayload:
     """Payload for stop hook events."""
 
     stop_hook_active: bool
-    cwd: Path | None = None  # PY-TS-14: absent for pre-field / malformed payloads
+    cwd: str | None = None  # PY-TS-14: absent for pre-field / malformed payloads
     # Claude Code sends agent_id only inside a subagent; agent_type alone also
     # appears on the main thread of a --agent session, so it is not the marker.
     # Empty string means absent or blank; a malformed non-string id is kept as
@@ -77,7 +73,7 @@ class NotificationPayload:
 
     notification_type: str
     message: str
-    cwd: Path | None = None  # PY-TS-14: absent for pre-field / malformed payloads
+    cwd: str | None = None  # PY-TS-14: absent for pre-field / malformed payloads
 
     @classmethod
     def parse(cls, data: dict[str, object]) -> NotificationPayload:

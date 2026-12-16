@@ -8,7 +8,7 @@ from typing import Self, final
 
 from punt_vox.hook_context_projection import HookText
 from punt_vox.process_env import ProcessEnv
-from punt_vox.voxd.hook_context_store import HookContextStore
+from punt_vox.voxd.hook_sessions import HookContextStore
 from punt_vox.voxd.workers.contracts import WorkerInput
 from punt_vox.voxd.workers.steering_types import DecisionChoice
 from punt_vox.voxd.workers.trust import ClaudeTrust

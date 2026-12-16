@@ -18,7 +18,8 @@ import typer
 from punt_vox.config import ConfigStore, SpeakMode
 from punt_vox.dirs import writable_config_dir
 from punt_vox.enablement import RepoEnablement
-from punt_vox.enablement_state import EffectiveEnablement, EnablementScope
+from punt_vox.enablement_status import EffectiveEnablement, EnablementScope
+from punt_vox.enablement_wiring import RepoEnablements
 from punt_vox.repo_config import RepoConfig
 from punt_vox.seed_notices import SeedNotices
 
@@ -298,7 +299,7 @@ class EnablementCli:
     ) -> tuple[RepoEnablement, EffectiveEnablement]:
         """Wire *scope*, run *action*, and map boundary faults to exit 1."""
         try:
-            enablement = RepoEnablement.for_cwd(scope=scope)
+            enablement = RepoEnablements.for_cwd(scope)
             state = action(enablement)
         except (OSError, ValueError) as exc:
             typer.echo(f"vox: {exc}", err=True)

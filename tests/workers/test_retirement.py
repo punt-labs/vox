@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, Mock, patch
 import pytest
 from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 
-from punt_vox.voxd.hook_context_store import HookContextStore
+from punt_vox.voxd.hook_sessions import HookContextStore
 from punt_vox.voxd.workers.actor import WorkerActor
 from punt_vox.voxd.workers.cleanup_queue import WorkerCleanupQueue
 from punt_vox.voxd.workers.consent import DiscardMode

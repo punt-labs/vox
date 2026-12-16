@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from punt_vox.enablement_state import EffectiveEnablement, EnablementState
+from punt_vox.enablement_state import EnablementState
+from punt_vox.enablement_status import EffectiveEnablement
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -13,7 +13,7 @@ from punt_vox.voxd.workers.registry import WorkerRegistry
 if TYPE_CHECKING:
     from starlette.websockets import WebSocket
 
-    from punt_vox.voxd.hook_context_store import HookContextStore
+    from punt_vox.voxd.hook_sessions import HookContextStore
     from punt_vox.voxd.voice_call.progress import ProgressEvents
     from punt_vox.voxd.voice_call.progress_types import WorkerProgress
     from punt_vox.voxd.workers.model import WorkerRecord

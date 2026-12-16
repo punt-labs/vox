@@ -1,23 +1,6 @@
 {
-  "punt_vox.enablement": [
-    "punt_vox.claude_md",
-    "punt_vox.deposited_files",
-    "punt_vox.dirs",
-    "punt_vox.enablement_state",
-    "punt_vox.gitignore_entry",
-    "punt_vox.personal_target_guard",
-    "punt_vox.settings_registration"
-  ],
-  "punt_vox.hook_envelope": [
-    "pathlib"
-  ],
   "punt_vox.types_programs.wire": [
     "json"
-  ],
-  "punt_vox.voxd.hook_context_store": [
-    "punt_vox.voxd.hook_session_context",
-    "punt_vox.voxd.hook_sessions",
-    "punt_vox.voxd.hook_snapshot"
   ],
   "punt_vox.voxd.playback": [
     "punt_vox.voxd.audio_context",
@@ -26,16 +9,5 @@
     "punt_vox.voxd.pcm_output",
     "punt_vox.voxd.pcm_stream",
     "punt_vox.voxd.voice_agent.call_overrides"
-  ],
-  "punt_vox.voxd.programs.playlist_music": [
-    "punt_vox.providers.elevenlabs_music",
-    "punt_vox.voxd.programs.edge_trim",
-    "punt_vox.voxd.programs.music_producer"
-  ],
-  "punt_vox.voxd.synthesis": [
-    "punt_vox.providers",
-    "punt_vox.usage",
-    "punt_vox.voxd.api_key_env",
-    "punt_vox.voxd.synthesis_cache"
   ]
 }

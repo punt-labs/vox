@@ -15,7 +15,7 @@ from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 
 from punt_vox.commands.worker_requests import WorkerRequests
 from punt_vox.daemon_control import DaemonControl
-from punt_vox.voxd.hook_context_store import HookContextStore
+from punt_vox.voxd.hook_sessions import HookContextStore
 from punt_vox.voxd.voice_call.boss_tools import BossTools
 from punt_vox.voxd.workers.actor import WorkerActor
 from punt_vox.voxd.workers.claude import ClaudeProfile

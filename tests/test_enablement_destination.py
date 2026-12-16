@@ -13,7 +13,7 @@ import pytest
 from _git_sandbox import commit_all, git
 from _vox_repos import init_repo_with_baseline
 
-from punt_vox.enablement import RepoEnablement
+from punt_vox.enablement_wiring import RepoEnablements
 from punt_vox.sibling_lock import SiblingLock
 
 _HOST = "CLAUDE.local.md"
@@ -60,7 +60,7 @@ def test_a_host_link_swapped_to_a_tracked_file_under_the_lock_is_refused(
     _swap_the_host_link_once_locked(monkeypatch, repo, "tracked.md")
 
     with pytest.raises(ValueError, match="tracked"):
-        RepoEnablement.for_repo(repo, scope="local").enable()
+        RepoEnablements(repo).scoped("local").enable()
 
     assert (repo / "tracked.md").read_text(encoding="utf-8") == "# tracked\n"
 
@@ -73,7 +73,7 @@ def test_a_host_link_swapped_to_a_file_vox_writes_under_the_lock_is_refused(
     _swap_the_host_link_once_locked(monkeypatch, repo, ".punt-labs/local/vox/CLAUDE.md")
 
     with pytest.raises(ValueError, match="vox's own directory"):
-        RepoEnablement.for_repo(repo, scope="local").enable()
+        RepoEnablements(repo).scoped("local").enable()
 
     guide = repo / ".punt-labs" / "local" / "vox" / "CLAUDE.md"
     assert (
@@ -100,4 +100,4 @@ def test_a_file_staged_while_the_lock_is_awaited_is_refused(
     monkeypatch.setattr(SiblingLock, "_acquire", stage_then_acquire)
 
     with pytest.raises(ValueError, match="tracked"):
-        RepoEnablement.for_repo(repo, scope="local").enable()
+        RepoEnablements(repo).scoped("local").enable()

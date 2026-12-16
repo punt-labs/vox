@@ -10,13 +10,14 @@ from pathlib import Path
 
 from punt_vox.doctor_import_line import ImportLineCheck
 from punt_vox.enablement import RepoEnablement
+from punt_vox.enablement_wiring import RepoEnablements
 from punt_vox.refresh_blocker import BlockerReason, RefreshBlocker
 
 _LINE = "@.punt-labs/vox/CLAUDE.md"
 
 
 def _project(repo: Path) -> RepoEnablement:
-    return RepoEnablement.for_repo(repo, scope="project")
+    return RepoEnablements(repo).scoped("project")
 
 
 def test_present_line_passes_with_its_label(tmp_path: Path) -> None:

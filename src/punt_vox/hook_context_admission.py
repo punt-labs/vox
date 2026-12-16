@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Self, final
 
 from punt_vox.dirs import find_repo_root
@@ -24,9 +25,10 @@ class HookContextAdmission:
 
     def enabled(self) -> bool:
         """Classify repository enablement via the single TED-24 resolver."""
-        cwd = HookEnvelope.cwd_of(self._payload)
-        if cwd is None:
+        text = HookEnvelope.cwd_of(self._payload)
+        if text is None:
             return False
+        cwd = Path(text)
         root = find_repo_root(cwd)
         if root is not None:
             return EnablementState.resolve(root).on

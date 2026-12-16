@@ -6,7 +6,8 @@
 
 - ``local`` (default): personal enablement in gitignored paths
   (``.punt-labs/local/vox/``, ``CLAUDE.local.md``, ``.claude/settings.local.json``),
-  verified ignored and untracked via :class:`PersonalTargetGuard` before any write.
+  verified ignored and untracked before any write by the
+  :class:`~punt_vox.enablement_guards.PersonalGuard` it is handed.
 - ``project``: shared repository enablement
   (``.punt-labs/vox/``, ``CLAUDE.md``, ``.claude/settings.json``, ``.gitignore``).
 
@@ -18,34 +19,22 @@ refuses when ``.punt-labs/vox/opt-out`` is present unless cleared with
 
 from __future__ import annotations
 
-from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.claude_md import ClaudeMdImport
-from punt_vox.deposited_files import DepositedGuide, VoxMarker
-from punt_vox.dirs import find_repo_root
-from punt_vox.enablement_state import (
-    EffectiveEnablement,
-    EnablementScope,
-    EnablementState,
-)
-from punt_vox.gitignore_entry import VoxGitignore
-from punt_vox.host_rule import HostRule
-from punt_vox.personal_target_guard import PersonalTargetGuard
+from punt_vox.enablement_status import EffectiveEnablement, EnablementScope
 from punt_vox.refresh_blocker import BlockerReason, RefreshBlocker
-from punt_vox.settings_registration import SettingsRegistration
 from punt_vox.written_paths import WrittenPaths
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from punt_vox.enablement_files import ImportHost, Marker, SettingsFile
+    from punt_vox.enablement_guards import GitignoreFile, PersonalGuard
+    from punt_vox.enablement_status import StateReader
     from punt_vox.vendored_ports import VendoredFiles, VendoredPlan
 
 __all__ = ["RepoEnablement"]
-
-_SHARED_IMPORT_LINE = "@.punt-labs/vox/CLAUDE.md"
-_LOCAL_IMPORT_LINE = "@.punt-labs/local/vox/CLAUDE.md"
 
 
 @final
@@ -60,6 +49,7 @@ class RepoEnablement:
         "_marker",
         "_opt_out",
         "_paths",
+        "_reader",
         "_repo_root",
         "_scope",
         "_settings",
@@ -70,32 +60,34 @@ class RepoEnablement:
 
     _repo_root: Path
     _scope: EnablementScope
-    _import: ClaudeMdImport
-    _marker: VoxMarker
-    _shared_marker: VoxMarker
-    _opt_out: VoxMarker
-    _local_disabled: VoxMarker
+    _import: ImportHost
+    _marker: Marker
+    _shared_marker: Marker
+    _opt_out: Marker
+    _local_disabled: Marker
     _vendored: VendoredFiles
-    _settings: SettingsRegistration
-    _gitignore: VoxGitignore
-    _guard: PersonalTargetGuard | None
+    _settings: SettingsFile
+    _gitignore: GitignoreFile
+    _guard: PersonalGuard | None
     _stage: BlockerReason
     _paths: WrittenPaths
+    _reader: StateReader
 
     def __new__(
         cls,
         repo_root: Path,
         *,
         scope: EnablementScope = "local",
-        import_writer: ClaudeMdImport,
-        marker: VoxMarker,
-        shared_marker: VoxMarker,
-        opt_out: VoxMarker,
-        local_disabled: VoxMarker,
+        import_writer: ImportHost,
+        marker: Marker,
+        shared_marker: Marker,
+        opt_out: Marker,
+        local_disabled: Marker,
         vendored: VendoredFiles,
-        settings: SettingsRegistration,
-        gitignore: VoxGitignore,
-        guard: PersonalTargetGuard | None = None,
+        settings: SettingsFile,
+        gitignore: GitignoreFile,
+        guard: PersonalGuard | None = None,  # None: project files are shared.
+        reader: StateReader,
     ) -> Self:
         """Assemble a repo enablement state machine from its components."""
         self = super().__new__(cls)
@@ -110,6 +102,7 @@ class RepoEnablement:
         self._settings = settings
         self._gitignore = gitignore
         self._guard = guard
+        self._reader = reader
         self._stage = BlockerReason.OPTED_OUT
         self._paths = WrittenPaths(
             repo_root,
@@ -119,80 +112,6 @@ class RepoEnablement:
             None if guard is None else guard.exclude_file,
         )
         return self
-
-    @classmethod
-    def for_repo(
-        cls,
-        repo_root: Path,
-        *,
-        scope: EnablementScope = "local",
-    ) -> Self:
-        """Bind every vox enablement artifact under *repo_root* for *scope*."""
-        shared_dir = repo_root / ".punt-labs" / "vox"
-        local_dir = repo_root / ".punt-labs" / "local" / "vox"
-        shared_marker = VoxMarker(shared_dir / "enabled", repo_root)
-        opt_out = VoxMarker.opt_out(shared_dir / "opt-out", repo_root)
-        local_disabled = VoxMarker.local_disabled(local_dir / "disabled", repo_root)
-        gitignore = VoxGitignore(repo_root)
-        deposits = (repo_root / ".punt-labs" / "vox", local_dir)
-
-        if scope == "project":
-            settings = SettingsRegistration(repo_root / ".claude" / "settings.json")
-            return cls(
-                repo_root,
-                scope="project",
-                import_writer=ClaudeMdImport(
-                    repo_root / "CLAUDE.md",
-                    _SHARED_IMPORT_LINE,
-                    HostRule(deposits, (settings.path, repo_root / ".gitignore")),
-                ),
-                marker=shared_marker,
-                shared_marker=shared_marker,
-                opt_out=opt_out,
-                local_disabled=local_disabled,
-                vendored=DepositedGuide(shared_dir / "CLAUDE.md", repo_root).subtree(),
-                settings=settings,
-                gitignore=gitignore,
-                guard=None,
-            )
-
-        guard = PersonalTargetGuard(repo_root)
-        settings = SettingsRegistration(repo_root / ".claude" / "settings.local.json")
-        return cls(
-            repo_root,
-            scope="local",
-            import_writer=ClaudeMdImport(
-                repo_root / "CLAUDE.local.md",
-                _LOCAL_IMPORT_LINE,
-                HostRule(
-                    deposits,
-                    (settings.path, repo_root / ".gitignore"),
-                    partial(guard.verify, afresh=True),
-                    lambda: (guard.exclude_file(),),
-                ),
-            ),
-            marker=VoxMarker(local_dir / "enabled", repo_root),
-            shared_marker=shared_marker,
-            opt_out=opt_out,
-            local_disabled=local_disabled,
-            vendored=DepositedGuide(local_dir / "CLAUDE.md", repo_root).subtree(),
-            settings=settings,
-            gitignore=gitignore,
-            guard=guard,
-        )
-
-    @classmethod
-    def for_cwd(cls, *, scope: EnablementScope = "local") -> Self:
-        """Bind every vox enablement artifact for the git repo enclosing cwd.
-
-        Raises:
-            ValueError: If cwd is not inside a git repository.
-        """
-        root = find_repo_root()
-        if root is None:
-            msg = "not inside a git repository; run from inside a repo"
-            raise ValueError(msg)
-        return cls.for_repo(root, scope=scope)
 
     @property
     def root(self) -> Path:
@@ -215,7 +134,7 @@ class RepoEnablement:
         return self._settings.rules
 
     @property
-    def import_writer(self) -> ClaudeMdImport:
+    def import_writer(self) -> ImportHost:
         """Return the host-file import this scope registers (path, line, state)."""
         return self._import
 
@@ -254,7 +173,7 @@ class RepoEnablement:
     @property
     def effective_state(self) -> EffectiveEnablement:
         """Return the repository's current effective enablement state."""
-        return EnablementState.resolve(self._repo_root)
+        return self._reader.resolve(self._repo_root)
 
     def _refuse_links(
         self,
@@ -330,7 +249,7 @@ class RepoEnablement:
             self._enable_project(refresh=refresh)
             if clear_opt_out:
                 self._opt_out.remove()
-        return EnablementState.resolve(self._repo_root)
+        return self._reader.resolve(self._repo_root)
 
     def _enable_local(self, *, refresh: bool) -> None:
         """Execute personal-scope enable (TED-8, TED-9)."""
@@ -373,7 +292,7 @@ class RepoEnablement:
         return self._plan(refresh=refresh)
 
     def _preflight_project(
-        self, clearing: tuple[VoxMarker, ...], *, refresh: bool
+        self, clearing: tuple[Marker, ...], *, refresh: bool
     ) -> VendoredPlan:
         """Return the shared deposit, once every check that can refuse it has run."""
         self._stage = BlockerReason.UNWRITABLE_MARKER
@@ -435,7 +354,7 @@ class RepoEnablement:
             opting_out = (self._opt_out,) if opt_out else ()
             self._paths.refuse_unwritable(self._marker, *opting_out)
             self._disable_project(opt_out=opt_out)
-        return EnablementState.resolve(self._repo_root)
+        return self._reader.resolve(self._repo_root)
 
     def _disable_local(self) -> None:
         """Execute personal-scope disable (TED-8, TED-10)."""
@@ -449,7 +368,7 @@ class RepoEnablement:
         if self._shared_marker.is_present():
             self._local_disabled.write()
 
-    def _verify_disable_targets(self, guard: PersonalTargetGuard) -> None:
+    def _verify_disable_targets(self, guard: PersonalGuard) -> None:
         """Verify what personal disable rewrites or removes, and cover its locks."""
         targets: list[Path] = [
             p
@@ -497,7 +416,7 @@ class RepoEnablement:
         self.disable()
         if target_dir.exists():
             self._remove_subtree()
-        return EnablementState.resolve(self._repo_root)
+        return self._reader.resolve(self._repo_root)
 
     def _remove_subtree(self) -> None:
         """Delete the scope's vox directory, keeping ``disabled`` if project-on.

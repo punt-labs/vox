@@ -20,7 +20,7 @@ from test_workers import FakeWorkerProvider, _registry
 from websockets.asyncio.server import serve
 
 from punt_vox.voxd.call_line import CallLine
-from punt_vox.voxd.hook_context_store import HookContextStore
+from punt_vox.voxd.hook_sessions import HookContextStore
 from punt_vox.voxd.pcm_loss import DeviceLoss
 from punt_vox.voxd.voice_agent import Conversation
 from punt_vox.voxd.voice_agent.fault import ConvAIError

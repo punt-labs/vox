@@ -8,12 +8,11 @@ a stale copy silently teaches agents tools that have been retired.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal, Self, final
+from typing import TYPE_CHECKING, Literal, Protocol, Self, final
 
 from punt_vox.doctor_guide_row import DepositedGuide
 from punt_vox.doctor_import_line import ImportLineCheck
 from punt_vox.doctor_result import CheckResult
-from punt_vox.enablement import RepoEnablement
 from punt_vox.path_kind import PathKind
 from punt_vox.refresh_blocker import BlockerReason, RefreshBlocker
 
@@ -22,6 +21,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.doctor_guide_row import Freshness
+    from punt_vox.enablement import RepoEnablement
     from punt_vox.enablement_reading import EnablementReading
 
     # Opens the packaged guide and returns how to compare a deposit with it;
@@ -50,6 +50,19 @@ _MARKERS: tuple[tuple[str, ...], ...] = (
 )
 
 
+class _Repository(Protocol):
+    """The repository under check: its top directory and each scope's machine."""
+
+    @property
+    def root(self) -> Path:
+        """Return the repository's top directory."""
+        ...
+
+    def scoped(self, scope: _Scope) -> RepoEnablement:
+        """Return the enablement machine bound to *scope*'s files."""
+        ...
+
+
 @final
 class GuideCheck:
     """Verdict for the deposited guide and the import line that loads it.
@@ -61,8 +74,9 @@ class GuideCheck:
     check judges what it is given, so it opens no marker of its own.
     """
 
-    __slots__ = ("_packaged", "_root", "_scopes", "_state")
+    __slots__ = ("_packaged", "_repo", "_root", "_scopes", "_state")
 
+    _repo: _Repository
     _root: Path
     _state: EnablementReading
     _scopes: tuple[_Scope, ...]
@@ -70,14 +84,15 @@ class GuideCheck:
 
     def __new__(
         cls,
-        root: Path,
+        repo: _Repository,
         state: EnablementReading,
         scopes: tuple[_Scope, ...],
         packaged: PackagedGuide,
     ) -> Self:
-        """Check the guides of the repository at *root*, enabled in *scopes*."""
+        """Check the guides of *repo*, enabled in *scopes*."""
         self = super().__new__(cls)
-        self._root = root
+        self._repo = repo
+        self._root = repo.root
         self._state = state
         self._scopes = scopes
         self._packaged = packaged
@@ -118,7 +133,7 @@ class GuideCheck:
         otherwise the row names what stops it. A personal scope beside the
         project scope has no command that repairs it, so it only warns.
         """
-        enablement = RepoEnablement.for_repo(self._root, scope=scope)
+        enablement = self._repo.scoped(scope)
         blocker = enablement.refresh_blocker()
         by_hand = (
             blocker is not None and blocker.reason is BlockerReason.MANAGED_IN_PROJECT
@@ -150,7 +165,7 @@ class GuideCheck:
                 guides[scope] = locate(self._root)
         rows: list[CheckResult] = []
         for scope, guide in guides.items():
-            enablement = RepoEnablement.for_repo(self._root, scope=scope)
+            enablement = self._repo.scoped(scope)
             blocker = enablement.refresh_blocker()
             name = (
                 f"deposited guide ({scope})" if len(guides) > 1 else "deposited guide"

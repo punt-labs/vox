@@ -6,7 +6,7 @@ import logging
 from typing import TYPE_CHECKING, cast, final
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.hook_context_store import HookContextStore
+    from punt_vox.voxd.hook_sessions import HookContextStore
     from punt_vox.voxd.hook_snapshot import WorkerHookCheckpoint
     from punt_vox.voxd.workers.model import WorkerRecord
 

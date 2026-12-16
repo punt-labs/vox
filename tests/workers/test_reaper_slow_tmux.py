@@ -18,7 +18,7 @@ import pytest
 from test_workers import FakeWorkerProvider, _registry
 
 from punt_vox.types_worker_deadlines import WorkerDeadlines
-from punt_vox.voxd.hook_context_store import HookContextStore
+from punt_vox.voxd.hook_sessions import HookContextStore
 from punt_vox.voxd.workers import startup_probes
 from punt_vox.voxd.workers.records import WorkerRecords
 from punt_vox.voxd.workers.startup import WorkerStartup

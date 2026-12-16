@@ -22,12 +22,13 @@ from _vox_repos import init_repo_with_baseline
 
 from punt_vox.deposited_files import DepositedGuide
 from punt_vox.enablement import RepoEnablement
+from punt_vox.enablement_wiring import RepoEnablements
 from punt_vox.seed_notices import SeedNotices
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.enablement_state import EnablementScope
+    from punt_vox.enablement_status import EnablementScope
 
 _SUBTREES: tuple[tuple[EnablementScope, str], ...] = (
     ("project", ".punt-labs/vox"),
@@ -69,7 +70,7 @@ def test_enable_deposits_the_inventory_listing_the_guide_and_itself(
 ) -> None:
     repo = _repo(tmp_path)
 
-    RepoEnablement.for_repo(repo, scope=scope).enable()
+    RepoEnablements(repo).scoped(scope).enable()
 
     inventory = repo / subtree / _MANIFEST
     assert inventory.read_text(encoding="utf-8") == _SHIPPED
@@ -80,7 +81,7 @@ def test_enable_twice_rewrites_nothing(
     tmp_path: Path, scope: EnablementScope, subtree: str
 ) -> None:
     repo = _repo(tmp_path)
-    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement = RepoEnablements(repo).scoped(scope)
     enablement.enable()
     inventory = repo / subtree / _MANIFEST
     before = _snapshot(repo)
@@ -114,7 +115,7 @@ def test_refresh_never_lists_or_touches_configuration(
     tmp_path: Path, scope: EnablementScope, subtree: str
 ) -> None:
     repo = _repo(tmp_path)
-    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement = RepoEnablements(repo).scoped(scope)
     enablement.enable()
     directory = repo / subtree
     config = _with_configuration(directory)
@@ -133,7 +134,7 @@ def test_an_inventory_claiming_vox_state_is_refused_in_any_case(
     tmp_path: Path, scope: EnablementScope, subtree: str, entry: str
 ) -> None:
     repo = _repo(tmp_path)
-    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement = RepoEnablements(repo).scoped(scope)
     enablement.enable()
     directory = repo / subtree
     config = _with_configuration(directory)
@@ -153,7 +154,7 @@ def test_refresh_refuses_a_symlink_at_a_prune_path(
     tmp_path: Path, scope: EnablementScope, subtree: str
 ) -> None:
     repo = _repo(tmp_path)
-    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement = RepoEnablements(repo).scoped(scope)
     enablement.enable()
     directory = repo / subtree
     (directory / "retired.md").symlink_to("vox.md")
@@ -174,7 +175,7 @@ def test_refresh_prunes_a_path_only_the_previous_inventory_listed(
     tmp_path: Path, scope: EnablementScope, subtree: str
 ) -> None:
     repo = _repo(tmp_path)
-    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement = RepoEnablements(repo).scoped(scope)
     enablement.enable()
     directory = repo / subtree
     (directory / "retired.md").write_text("# retired\n", encoding="utf-8")
@@ -191,7 +192,7 @@ def test_plain_enable_prunes_nothing(
     tmp_path: Path, scope: EnablementScope, subtree: str
 ) -> None:
     repo = _repo(tmp_path)
-    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement = RepoEnablements(repo).scoped(scope)
     enablement.enable()
     directory = repo / subtree
     (directory / "retired.md").write_text("# retired\n", encoding="utf-8")
@@ -208,7 +209,7 @@ def test_bootstrap_refresh_warns_by_name_for_a_differing_guide(
     tmp_path: Path, scope: EnablementScope, subtree: str
 ) -> None:
     repo = _repo(tmp_path)
-    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement = RepoEnablements(repo).scoped(scope)
     enablement.enable()
     guide = repo / subtree / "CLAUDE.md"
     (repo / subtree / _MANIFEST).unlink()
@@ -227,7 +228,7 @@ def test_bootstrap_with_an_identical_guide_warns_nothing(
     tmp_path: Path, scope: EnablementScope, subtree: str
 ) -> None:
     repo = _repo(tmp_path)
-    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement = RepoEnablements(repo).scoped(scope)
     enablement.enable()
     (repo / subtree / _MANIFEST).unlink()
 
@@ -251,7 +252,7 @@ def test_an_occupied_path_the_inventory_does_not_list_is_a_collision(
     before = _snapshot(tmp_path)
 
     with pytest.raises(ValueError, match="collision") as raised:
-        RepoEnablement.for_repo(repo, scope=scope).enable(refresh=refresh)
+        RepoEnablements(repo).scoped(scope).enable(refresh=refresh)
 
     assert _snapshot(tmp_path) == before
     assert str(directory / "CLAUDE.md") in str(raised.value)
@@ -264,7 +265,7 @@ def test_an_inventory_naming_a_path_outside_the_subtree_is_refused(
     tmp_path: Path, scope: EnablementScope, subtree: str, entry: str
 ) -> None:
     repo = _repo(tmp_path)
-    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement = RepoEnablements(repo).scoped(scope)
     enablement.enable()
     (repo / "victim.txt").write_text("# victim\n", encoding="utf-8")
     (repo / subtree / _MANIFEST).write_text(f"{_SHIPPED}{entry}\n", encoding="utf-8")
@@ -281,7 +282,7 @@ def test_purge_removes_the_inventory(
     tmp_path: Path, scope: EnablementScope, subtree: str
 ) -> None:
     repo = _repo(tmp_path)
-    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement = RepoEnablements(repo).scoped(scope)
     enablement.enable()
 
     enablement.purge()
@@ -309,7 +310,7 @@ def test_a_directory_at_a_vendored_path_is_refused_before_any_write(
     before = tree(tmp_path)
 
     with pytest.raises(ValueError, match="not a regular file") as raised:
-        RepoEnablement.for_repo(repo, scope=scope).enable(refresh=refresh)
+        RepoEnablements(repo).scoped(scope).enable(refresh=refresh)
 
     assert str(directory / name) in str(raised.value)
     assert tree(tmp_path) == before
@@ -326,7 +327,7 @@ def test_a_fifo_at_the_inventory_is_refused_without_blocking(
 
     def run() -> None:
         try:
-            RepoEnablement.for_repo(repo, scope=scope).enable(refresh=True)
+            RepoEnablements(repo).scoped(scope).enable(refresh=True)
         except (OSError, ValueError) as exc:
             outcome.append(exc)
         else:
@@ -349,7 +350,7 @@ def test_an_inventory_listing_a_lock_file_is_refused(
     tmp_path: Path, scope: EnablementScope, subtree: str, entry: str
 ) -> None:
     repo = _repo(tmp_path)
-    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement = RepoEnablements(repo).scoped(scope)
     enablement.enable()
     directory = repo / subtree
     (directory / entry).write_bytes(b"")
@@ -368,7 +369,7 @@ def test_an_inventory_listing_an_overlong_name_is_refused(
     tmp_path: Path, scope: EnablementScope, subtree: str
 ) -> None:
     repo = _repo(tmp_path)
-    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement = RepoEnablements(repo).scoped(scope)
     enablement.enable()
     inventory = repo / subtree / _MANIFEST
     inventory.write_text(f"{_SHIPPED}{'a' * 256}\n", encoding="utf-8")
@@ -394,7 +395,7 @@ def test_a_host_linked_into_a_vox_subtree_is_refused_before_any_write(
     host = repo / _HOSTS[scope]
     host.symlink_to(f"{subtree}/CLAUDE.md")
     before = tree(tmp_path)
-    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement = RepoEnablements(repo).scoped(scope)
 
     with pytest.raises(ValueError, match="links into vox's own directory") as raised:
         if action == "enable":
@@ -433,7 +434,7 @@ _REFUSALS = {
 
 def _with_retired_file(repo: Path, scope: EnablementScope, subtree: str) -> None:
     """Enable once, then list a retired file and drift the guide."""
-    RepoEnablement.for_repo(repo, scope=scope).enable()
+    RepoEnablements(repo).scoped(scope).enable()
     directory = repo / subtree
     (directory / "old.md").write_text("retired\n", encoding="utf-8")
     (directory / _MANIFEST).write_text(f"{_SHIPPED}old.md\n", encoding="utf-8")
@@ -455,7 +456,7 @@ def test_a_refused_settings_or_host_edit_changes_no_file(
     repo = _repo(tmp_path)
     if enabled_before:
         _with_retired_file(repo, scope, subtree)
-    enablement = RepoEnablement.for_repo(repo, scope=scope)
+    enablement = RepoEnablements(repo).scoped(scope)
     breaker, message = _REFUSALS[refusal]
     broken = breaker(enablement, repo / _HOSTS[scope])
     before = tree(tmp_path)
@@ -478,7 +479,7 @@ def test_disable_through_a_link_outside_the_repo_names_the_way_out(
     before = tree(tmp_path)
 
     with pytest.raises(ValueError, match="links outside its directory") as raised:
-        RepoEnablement.for_repo(repo, scope=scope).disable()
+        RepoEnablements(repo).scoped(scope).disable()
 
     assert str(raised.value).endswith(
         "; replace the link with a regular file, then run disable again"

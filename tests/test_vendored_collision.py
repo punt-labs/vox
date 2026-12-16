@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.enablement import RepoEnablement
+from punt_vox.enablement_wiring import RepoEnablements
 from punt_vox.vendored_collision import VendoredCollisionError, VendoredInventoryError
 from punt_vox.vendored_inventory import VendoredInventory
 
@@ -34,7 +34,7 @@ def test_an_inventory_listing_a_forbidden_name_raises_the_inventory_refusal() ->
 def test_an_unlisted_guide_in_the_way_raises_the_collision_refusal(
     tmp_path: Path,
 ) -> None:
-    enablement = RepoEnablement.for_repo(tmp_path, scope="project")
+    enablement = RepoEnablements(tmp_path).scoped("project")
     enablement.enable()
     (tmp_path / ".punt-labs" / "vox" / _MANIFEST).write_text(
         f"{_MANIFEST}\n", encoding="utf-8"
@@ -46,7 +46,7 @@ def test_an_unlisted_guide_in_the_way_raises_the_collision_refusal(
 def test_an_inventory_that_is_not_utf8_raises_the_inventory_refusal(
     tmp_path: Path,
 ) -> None:
-    enablement = RepoEnablement.for_repo(tmp_path, scope="project")
+    enablement = RepoEnablements(tmp_path).scoped("project")
     enablement.enable()
     (tmp_path / ".punt-labs" / "vox" / _MANIFEST).write_bytes(b"\xff\xfe\n")
     with pytest.raises(VendoredInventoryError, match="not valid UTF-8"):

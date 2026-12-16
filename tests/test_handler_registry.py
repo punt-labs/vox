@@ -14,6 +14,7 @@ from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
 from punt_vox.voxd.synthesis import SynthesisPipeline
+from punt_vox.voxd.synthesis_backend import SynthesisBackend
 from punt_vox.voxd.workers.handlers import WorkerHandlers
 
 
@@ -29,7 +30,9 @@ def test_build_routes_the_mic_probe(tmp_path: Path) -> None:
     with patch.object(WorkerHandlers, "handlers", Mock(return_value={})):
         routes = HandlerRegistry(
             synthesis=SynthesisPipeline(
-                discards=OutputDiscard, playback_mutex=playback.mutex
+                backend=SynthesisBackend(),
+                discards=OutputDiscard,
+                playback_mutex=playback.mutex,
             ),
             playback=playback,
             programs=programs,
