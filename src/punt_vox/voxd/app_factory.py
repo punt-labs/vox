@@ -11,6 +11,7 @@ from punt_vox.voxd.handler_registry import HandlerRegistry
 from punt_vox.voxd.health import DaemonHealth
 from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.router import WebSocketRouter
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -40,7 +41,7 @@ class DaemonApp:
         auth_token: str | None = None,  # PY-TS-14: None leaves the socket open.
     ) -> Starlette:
         """Return the app, wiring a default for every subsystem not given."""
-        pb = playback or PlaybackQueue()
+        pb = playback or PlaybackQueue(SystemPlaybackHost())
         hlth = health or DaemonHealth(pb, lambda: 0, 0)
         lifetime = ExitStack()
         handlers = HandlerRegistry(

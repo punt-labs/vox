@@ -1,9 +1,8 @@
-"""The output device a streaming PCM sink drives, and the real PortAudio one.
+"""The real PortAudio output device a streaming PCM sink drives.
 
 :class:`~punt_vox.voxd.pcm_stream.PcmStreamSink` talks to the device only
-through :class:`OutputStream`, opened by an :class:`OutputStreamFactory`, so
-tests inject an in-memory device and voxd injects
-:func:`sounddevice_output_stream`.
+through the :mod:`punt_vox.voxd.pcm_device` interfaces, so tests inject an
+in-memory device and voxd injects :func:`sounddevice_output_stream`.
 """
 
 from __future__ import annotations
@@ -11,22 +10,27 @@ from __future__ import annotations
 import asyncio
 import importlib
 import logging
-from collections.abc import Buffer, Callable
-from typing import Protocol, Self, final
+from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.voxd.sounddevice_import import (
     IncompleteInstallError,
     SoundDeviceImport,
 )
 
+if TYPE_CHECKING:
+    from collections.abc import Buffer, Callable
+
+    from punt_vox.voxd.pcm_device import (
+        OutputCallback,
+        OutputStream,
+        OutputStreamFactory,
+    )
+
 logger = logging.getLogger(__name__)
 
 __all__ = [
     "DeviceCall",
-    "OutputCallback",
     "OutputDeviceLostError",
-    "OutputStream",
-    "OutputStreamFactory",
     "StreamCompleted",
     "require_loadable",
     "sounddevice_output_stream",
@@ -43,49 +47,6 @@ class StreamCompleted(BaseException):
     The device plays what it holds, then reports the stream finished through
     ``finished_callback``: a completion signal that needs no blocking call.
     """
-
-
-class OutputStream(Protocol):
-    """The slice of a PortAudio raw output stream the sink drives."""
-
-    def start(self) -> None:
-        """Begin invoking the callback."""
-        ...
-
-    def stop(self) -> None:
-        """Stop after the device has played every block already pulled."""
-        ...
-
-    def abort(self) -> None:
-        """Stop at once, discarding what the device has not yet played."""
-        ...
-
-    def close(self) -> None:
-        """Release the device."""
-        ...
-
-
-type OutputCallback = Callable[[Buffer, int, object, object], None]
-
-
-class OutputStreamFactory(Protocol):
-    """Open a mono int16 output stream that pulls audio through *callback*.
-
-    *finished_callback* runs on the device thread once the stream stops,
-    whether voxd stopped it, the device went away, or *callback* raised
-    :class:`StreamCompleted` and the device played its last block.
-    """
-
-    def __call__(
-        self,
-        *,
-        samplerate: int,
-        blocksize: int,
-        callback: OutputCallback,
-        finished_callback: Callable[[], None],
-    ) -> OutputStream:
-        """Return an unstarted stream."""
-        ...
 
 
 def sounddevice_output_stream(

@@ -25,6 +25,7 @@ from punt_vox.voxd.synthesis import SynthesisPipeline
 from punt_vox.voxd.synthesis_backend import SynthesisBackend
 from punt_vox.voxd.synthesize_handler import SynthesizeHandler
 from punt_vox.voxd.system_handlers import ChimeHandler, HealthHandler, VoicesHandler
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 from punt_vox.voxd.types import MessageHandler
 
 if TYPE_CHECKING:
@@ -59,7 +60,7 @@ def _make_router(
     from punt_vox.paths import recordings_dir
     from punt_vox.voxd.record_store import RecordStore
 
-    pb = PlaybackQueue()
+    pb = PlaybackQueue(SystemPlaybackHost())
     hl = DaemonHealth(pb, lambda: 0, 0)
     syn = SynthesisPipeline(
         backend=SynthesisBackend(), discards=OutputDiscard, playback_mutex=pb.mutex

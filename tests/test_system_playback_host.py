@@ -1,0 +1,79 @@
+"""Tests for :mod:`punt_vox.voxd.system_playback_host`."""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+from typing import TYPE_CHECKING
+from unittest.mock import AsyncMock
+
+from punt_vox.voxd.audio_context import AudioContext, AudioFile
+from punt_vox.voxd.conversation_mode.counted_output import CountedOutputStream
+from punt_vox.voxd.conversation_mode.device_table import DeviceTable
+from punt_vox.voxd.pcm_silent import SilentOutputStream
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
+
+if TYPE_CHECKING:
+    import pytest
+
+CLIP = Path("/tmp/clip.mp3")
+
+
+def _ignore(*_args: object) -> None:
+    pass
+
+
+def test_the_default_device_reads_the_env_var(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("VOX_PCM_OUTPUT", "silent")
+    assert SystemPlaybackHost()._stream is SilentOutputStream
+
+
+def test_an_explicit_device_is_kept_despite_the_env_var(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The switch replaces only the default device, never one the caller passed."""
+    monkeypatch.setenv("VOX_PCM_OUTPUT", "silent")
+    device = SilentOutputStream
+    assert SystemPlaybackHost(device)._stream is device
+
+
+def test_the_default_table_is_the_process_table() -> None:
+    assert SystemPlaybackHost()._table is DeviceTable.shared()
+
+
+def test_an_output_stream_is_counted_on_the_table_until_closed() -> None:
+    table = DeviceTable()
+    host = SystemPlaybackHost(SilentOutputStream, table)
+    stream = host.output(
+        samplerate=16_000, blocksize=320, callback=_ignore, finished_callback=_ignore
+    )
+    assert isinstance(stream, CountedOutputStream)
+    assert table.open_streams == 1
+    stream.start()
+    stream.abort()
+    stream.close()
+    assert table.open_streams == 0
+
+
+def test_the_player_command_is_the_platform_player() -> None:
+    host = SystemPlaybackHost(SilentOutputStream, DeviceTable())
+    assert host.player_command(CLIP) == AudioFile.player_command(CLIP)
+
+
+def test_the_environment_is_the_platform_snapshot() -> None:
+    host = SystemPlaybackHost(SilentOutputStream, DeviceTable())
+    assert host.environment() == AudioContext().snapshot()
+
+
+def test_the_duration_is_measured_by_ffprobe(monkeypatch: pytest.MonkeyPatch) -> None:
+    probe = AsyncMock(return_value=2.5)
+    monkeypatch.setattr(AudioFile, "duration", probe)
+    host = SystemPlaybackHost(SilentOutputStream, DeviceTable())
+    assert asyncio.run(host.duration(CLIP)) == 2.5
+    probe.assert_awaited_once_with(CLIP)
+
+
+def test_an_unmeasurable_file_has_no_duration(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(AudioFile, "duration", AsyncMock(return_value=None))
+    host = SystemPlaybackHost(SilentOutputStream, DeviceTable())
+    assert asyncio.run(host.duration(CLIP)) is None

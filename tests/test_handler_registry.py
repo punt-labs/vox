@@ -15,12 +15,13 @@ from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
 from punt_vox.voxd.synthesis import SynthesisPipeline
 from punt_vox.voxd.synthesis_backend import SynthesisBackend
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 from punt_vox.voxd.workers.handlers import WorkerHandlers
 
 
 def test_build_routes_the_mic_probe(tmp_path: Path) -> None:
     """The daemon answers ``mic_probe`` so doctor never captures locally."""
-    playback = PlaybackQueue()
+    playback = PlaybackQueue(SystemPlaybackHost())
     programs = ProgramSubsystem(
         tmp_path / "programs",
         Mock(),

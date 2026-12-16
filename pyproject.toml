@@ -623,6 +623,7 @@ adapters = [
     "punt_vox.voxd.workers.wiring",
     "punt_vox.voxd.workers.worktrees",
     "punt_vox.voxd.audio_context",
+    "punt_vox.voxd.system_playback_host",
     "punt_vox.voxd.hook_decisions",
     "punt_vox.voxd.hook_input_history",
     "punt_vox.voxd.hook_prompt_text",
@@ -748,6 +749,7 @@ application = [
     "punt_vox.voxd.direct_play",
     "punt_vox.voxd.fetch_digest",
     "punt_vox.voxd.playback",
+    "punt_vox.voxd.playback_host",
     "punt_vox.voxd.turn",
     "punt_vox.voxd.speech_preparation",
     "punt_vox.voxd.synthesis",
@@ -841,6 +843,7 @@ domain = [
     "punt_vox.voxd.reply_channel",
     "punt_vox.voxd.types",
     "punt_vox.voxd.conversation_mode.audio_chunk",
+    "punt_vox.voxd.pcm_device",
     "punt_vox.voxd.conversation_mode.stt_provider",
     "punt_vox.voxd.voice_call.call_id",
     "punt_vox.voxd.voice_call.call_outcome",
@@ -1028,7 +1031,7 @@ precision = 2
 # a change raises one, which a reviewer must read.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
-allow = 7
+allow = 2
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"

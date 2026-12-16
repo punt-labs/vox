@@ -9,7 +9,7 @@ from threading import Thread
 from typing import TYPE_CHECKING, Self, cast, final
 from urllib.parse import parse_qs, urlsplit
 
-from punt_vox.voxd.voice_agent.call_overrides import PLACEHOLDER_KEY
+from punt_vox.voxd.voice_agent.call_overrides import CallOverrides
 
 if TYPE_CHECKING:
     from types import TracebackType
@@ -108,7 +108,7 @@ class _Handler(BaseHTTPRequestHandler):
         self._fake.requests.append((self.command, self.path))
 
     def _authorized(self) -> bool:
-        if self.headers.get("xi-api-key") == PLACEHOLDER_KEY:
+        if self.headers.get("xi-api-key") == CallOverrides.PLACEHOLDER_KEY:
             return True
         self._error("key is not the override placeholder")
         self._reply({"detail": "not the override placeholder key"}, status=401)

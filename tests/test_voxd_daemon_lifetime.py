@@ -13,6 +13,7 @@ from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.port_file import PortFile
 from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -45,7 +46,9 @@ def _lifetime(tmp_path: Path) -> DaemonLifetime:
         MpvEngine.production(tmp_path / "mpv.sock"),
         DaemonSettings,
     )
-    return DaemonLifetime(PlaybackQueue(), programs, PortFile(run_dir))
+    return DaemonLifetime(
+        PlaybackQueue(SystemPlaybackHost()), programs, PortFile(run_dir)
+    )
 
 
 def test_publish_advertises_the_bound_port(tmp_path: Path) -> None:

@@ -13,7 +13,7 @@ from punt_vox.voxd.pcm_output import DeviceCall
 from punt_vox.voxd.pcm_release import StreamRelease
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.pcm_output import OutputStream
+    from punt_vox.voxd.pcm_device import OutputStream
 
 
 @final

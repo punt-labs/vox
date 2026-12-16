@@ -14,6 +14,7 @@ from starlette.websockets import WebSocket
 from punt_vox.voxd.call_composition import CallComposition
 from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.playback import PlaybackQueue
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 from punt_vox.voxd.workers.command import WorkerCommand
 from punt_vox.voxd.workers.pane_process_group import PaneProcessGroup
 from punt_vox.voxd.workers.records import WorkerRecords
@@ -232,7 +233,10 @@ async def test_orphan_scan_failure_keeps_worker_and_call_handlers_available(
         ExitStack() as lifetime,
     ):
         handlers = CallComposition.routes(
-            PlaybackQueue(), lifetime, hold_music=nullcontext, call_line=CallLine()
+            PlaybackQueue(SystemPlaybackHost()),
+            lifetime,
+            hold_music=nullcontext,
+            call_line=CallLine(),
         )
         ws = AsyncMock(spec=WebSocket)
         await handlers["worker_list"]({"type": "worker_list", "id": "w"}, ws)

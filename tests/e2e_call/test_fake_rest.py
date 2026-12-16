@@ -8,11 +8,11 @@ import threading
 import httpx
 import pytest
 
-from punt_vox.voxd.voice_agent.call_overrides import PLACEHOLDER_KEY
+from punt_vox.voxd.voice_agent.call_overrides import CallOverrides
 
 from .fake_rest import FakeConvAIRest
 
-_KEY = {"xi-api-key": PLACEHOLDER_KEY}
+_KEY = {"xi-api-key": CallOverrides.PLACEHOLDER_KEY}
 
 
 def _always_alive(_thread: threading.Thread) -> bool:
@@ -109,7 +109,7 @@ def test_a_handler_failure_is_recorded_not_printed(
     request = (
         "POST /v1/convai/tools HTTP/1.1\r\n"
         "Host: fake\r\n"
-        f"xi-api-key: {PLACEHOLDER_KEY}\r\n"
+        f"xi-api-key: {CallOverrides.PLACEHOLDER_KEY}\r\n"
         "Content-Length: notanumber\r\n\r\n"
     )
     with FakeConvAIRest("ws://127.0.0.1:1/x") as rest:

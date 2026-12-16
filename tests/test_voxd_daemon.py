@@ -35,6 +35,7 @@ from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
 from punt_vox.voxd.router import WebSocketRouter
 from punt_vox.voxd.system_handlers import HealthHandler
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -135,7 +136,7 @@ def _daemon(tmp_path: Path, lux: _CountingLux | None = None) -> _Rig:
     seed_album(tmp_path / "programs", 1, 2)
     run_dir = tmp_path / "run"
     run_dir.mkdir()
-    playback = PlaybackQueue()
+    playback = PlaybackQueue(SystemPlaybackHost())
     programs = ProgramSubsystem(
         tmp_path / "programs",
         _BlockingProducer(),
@@ -372,7 +373,7 @@ def test_build_lifetime_advertises_in_the_given_run_dir(tmp_path: Path) -> None:
     run_dir = tmp_path / "boot-run"
     run_dir.mkdir()
     lifetime = VoxDaemon.build_lifetime(
-        PlaybackQueue(), rig.programs, run_dir, ExitStack()
+        PlaybackQueue(SystemPlaybackHost()), rig.programs, run_dir, ExitStack()
     )
 
     lifetime.publish(43211)

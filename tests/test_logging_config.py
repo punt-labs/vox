@@ -20,6 +20,7 @@ from punt_vox import logging_config, paths
 from punt_vox.config import ConfigStore
 from punt_vox.voxd.health import DaemonHealth
 from punt_vox.voxd.playback import PlaybackQueue
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -105,7 +106,7 @@ def test_level_switch_changes_file_only(monkeypatch: pytest.MonkeyPatch) -> None
 
 def test_live_daemon_level_switch_writes_debug() -> None:
     logging_config.configure_daemon_logging()
-    health = DaemonHealth(PlaybackQueue(), lambda: 0, 0)
+    health = DaemonHealth(PlaybackQueue(SystemPlaybackHost()), lambda: 0, 0)
     assert health.full_payload()["log_level"] == "info"
     root = logging.getLogger()
     root.setLevel(logging.INFO)

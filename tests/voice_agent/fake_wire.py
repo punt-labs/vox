@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import TYPE_CHECKING, Final, Self
 from urllib.parse import parse_qs, urlsplit
 
-from punt_vox.voxd.voice_agent.call_overrides import PLACEHOLDER_KEY
+from punt_vox.voxd.voice_agent.call_overrides import CallOverrides
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -238,7 +238,10 @@ def serve() -> Generator[Requests]:
         def _check_key(self) -> None:
             # A live control sends the key; one built under the REST
             # override sends the placeholder instead.
-            assert self.headers["xi-api-key"] in {API_KEY, PLACEHOLDER_KEY}
+            assert self.headers["xi-api-key"] in {
+                API_KEY,
+                CallOverrides.PLACEHOLDER_KEY,
+            }
 
         def _reply(self, code: int, body: dict[str, object]) -> None:
             self._send(code, json.dumps(body).encode())

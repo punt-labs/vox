@@ -22,7 +22,7 @@ from punt_vox.voxd.pcm_output import StreamCompleted
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.voxd.pcm_output import OutputCallback
+    from punt_vox.voxd.pcm_device import OutputCallback
 
 __all__ = ["SilentOutputStream"]
 

@@ -11,6 +11,7 @@ from punt_vox.voxd.health import DaemonHealth
 from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.playback_result import PlaybackResult
 from punt_vox.voxd.playback_wire import PlaybackWire
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 
 if TYPE_CHECKING:
     import pytest
@@ -18,7 +19,7 @@ if TYPE_CHECKING:
 
 def _make_health(*, port: int = 0, client_count: int = 0) -> DaemonHealth:
     """Build a DaemonHealth with a fresh PlaybackQueue and fixed client count."""
-    playback = PlaybackQueue()
+    playback = PlaybackQueue(SystemPlaybackHost())
     return DaemonHealth(playback, lambda: client_count, port)
 
 
@@ -118,7 +119,7 @@ class TestHealthPayloadFull:
         (state / "recordings").mkdir(parents=True)
         monkeypatch.setattr(paths, "user_state_dir", lambda: state)
         rec = state / "recordings" / "foo.mp3"
-        playback = PlaybackQueue()
+        playback = PlaybackQueue(SystemPlaybackHost())
         playback.set_last_result(
             PlaybackResult(
                 path=rec,
@@ -136,7 +137,7 @@ class TestHealthPayloadFull:
         assert "recordings/foo.mp3" in str(last["stderr"])
 
     def test_last_playback_reflects_state(self) -> None:
-        playback = PlaybackQueue()
+        playback = PlaybackQueue(SystemPlaybackHost())
         health = DaemonHealth(playback, lambda: 0, 0)
         playback.set_last_result(
             PlaybackResult(
@@ -174,7 +175,7 @@ class TestHealthPayloadMinimal:
 
     def test_active_sessions_reads_callable(self) -> None:
         """Minimal payload reads client_count via the callable."""
-        playback = PlaybackQueue()
+        playback = PlaybackQueue(SystemPlaybackHost())
         count = 7
         health = DaemonHealth(playback, lambda: count, 8421)
         payload = health.minimal_payload()
@@ -206,7 +207,7 @@ class TestHealthPayloadMinimal:
 
         from punt_vox.voxd.app_factory import DaemonApp
 
-        playback = PlaybackQueue()
+        playback = PlaybackQueue(SystemPlaybackHost())
         playback.set_last_result(
             PlaybackResult(
                 path=Path("/tmp/x.mp3"),

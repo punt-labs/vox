@@ -47,7 +47,7 @@ from punt_vox.voxd.pcm_report import FlushReport, StreamReport
 from punt_vox.voxd.pcm_watch import DeviceWatch
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.pcm_output import OutputStream, OutputStreamFactory
+    from punt_vox.voxd.pcm_device import OutputStream, OutputStreamFactory
 
 logger = logging.getLogger(__name__)
 

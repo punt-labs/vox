@@ -20,7 +20,7 @@ from websockets.exceptions import (
     WebSocketException,
 )
 
-from punt_vox.voxd.voice_agent.call_overrides import LOOPBACK_ORIGINS, CallOverrides
+from punt_vox.voxd.voice_agent.call_overrides import CallOverrides
 from punt_vox.voxd.voice_agent.fault import ConvAIError
 
 if TYPE_CHECKING:
@@ -75,7 +75,7 @@ class Socket:
             raise ConvAIError(msg) from None
         trusted = {("wss", "api.elevenlabs.io")}
         if allow_loopback or CallOverrides.allow_loopback():
-            trusted |= LOOPBACK_ORIGINS
+            trusted |= CallOverrides.LOOPBACK_ORIGINS
         if (url.scheme, url.hostname) not in trusted or url.username is not None:
             msg = "Untrusted ElevenLabs signed URL origin"
             raise ConvAIError(msg)

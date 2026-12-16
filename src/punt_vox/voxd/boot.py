@@ -23,6 +23,7 @@ from punt_vox.voxd.handler_registry import HandlerRegistry
 from punt_vox.voxd.health import DaemonHealth
 from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.router import WebSocketRouter
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 
 logger = logging.getLogger(__name__)
 
@@ -88,7 +89,7 @@ class DaemonBoot:
         """Wire the subsystems and answer the daemon that owns them."""
         # The playback queue validates every test-only call switch as it is
         # built, so a malformed one stops the boot here, naming the variable.
-        playback = PlaybackQueue()
+        playback = PlaybackQueue(SystemPlaybackHost())
         auth_token = config.read_or_create_token()
         programs = VoxDaemon.build_programs()
         synthesis = VoxDaemon.build_synthesis(playback)

@@ -31,6 +31,7 @@ from punt_vox.voxd.synthesis import SynthesisPipeline
 from punt_vox.voxd.synthesis_backend import SynthesisBackend
 from punt_vox.voxd.synthesis_result import SynthesisOutcome
 from punt_vox.voxd.synthesize_handler import SynthesizeHandler
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 
 
 def _make_synthesize_handler(
@@ -40,7 +41,7 @@ def _make_synthesize_handler(
     once_dedup: OnceDedup | None = None,
 ) -> SynthesizeHandler:
     """Build a SynthesizeHandler for testing."""
-    pb = playback or PlaybackQueue()
+    pb = playback or PlaybackQueue(SystemPlaybackHost())
     syn = synthesis or SynthesisPipeline(
         backend=SynthesisBackend(), discards=OutputDiscard, playback_mutex=pb.mutex
     )
@@ -504,10 +505,10 @@ class TestHandleSynthesizeOnceFlag:
             ]
         )
         monkeypatch.setattr(
-            "punt_vox.voxd.playback.AudioFile.player_command",
+            "punt_vox.voxd.audio_context.AudioFile.player_command",
             player_command,
         )
-        playback = PlaybackQueue()
+        playback = PlaybackQueue(SystemPlaybackHost())
         handler = _make_synthesize_handler(synthesis=synthesis, playback=playback)
         websocket = MagicMock()
         websocket.send_json = AsyncMock(side_effect=capture)
@@ -737,7 +738,7 @@ async def test_queued_cache_hit_survives_eviction(
     monkeypatch.setattr(
         PlaybackQueue, "_spawn_and_wait", AsyncMock(return_value=(0, 1.0, ""))
     )
-    playback = PlaybackQueue()
+    playback = PlaybackQueue(SystemPlaybackHost())
     handler = _make_synthesize_handler(playback=playback)
     ws = MagicMock()
 

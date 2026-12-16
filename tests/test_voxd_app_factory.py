@@ -7,10 +7,11 @@ from starlette.testclient import TestClient
 from punt_vox.voxd.app_factory import DaemonApp
 from punt_vox.voxd.health import DaemonHealth
 from punt_vox.voxd.playback import PlaybackQueue
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 
 
 def test_given_health_serves_the_health_route() -> None:
-    playback = PlaybackQueue()
+    playback = PlaybackQueue(SystemPlaybackHost())
     health = DaemonHealth(playback, lambda: 3, 0)
 
     with TestClient(DaemonApp.build(playback=playback, health=health)) as client:

@@ -21,6 +21,7 @@ from punt_vox.config import ConfigStore
 from punt_vox.voxd.call_composition import CallComposition
 from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.playback import PlaybackQueue
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 from punt_vox.voxd.workers.git_failure import DiscardError
 from punt_vox.voxd.workers.policy import WorkerRepoPolicy
 from punt_vox.voxd.workers.records import WorkerRecords
@@ -44,7 +45,9 @@ def test_corrupt_worker_record_does_not_block_healthy_workers(tmp_path: Path) ->
     assert bad.read_text() == "broken JSON"
     with patch("punt_vox.voxd.workers.wiring.user_state_dir", return_value=tmp_path):
         routes = CallComposition.routes(
-            PlaybackQueue(), hold_music=nullcontext, call_line=CallLine()
+            PlaybackQueue(SystemPlaybackHost()),
+            hold_music=nullcontext,
+            call_line=CallLine(),
         )
     assert "worker_list" in routes
     assert "worker_repos" in routes
@@ -184,7 +187,9 @@ async def test_allowlist_routes_stay_live_when_worker_recovery_fails(
         ),
     ):
         handlers = CallComposition.routes(
-            PlaybackQueue(), hold_music=nullcontext, call_line=CallLine()
+            PlaybackQueue(SystemPlaybackHost()),
+            hold_music=nullcontext,
+            call_line=CallLine(),
         )
     ws = AsyncMock(spec=WebSocket)
     await handlers["worker_repos"]({"type": "worker_repos", "id": "r"}, ws)

@@ -11,6 +11,7 @@ from punt_vox.voxd.health import DaemonHealth
 from punt_vox.voxd.mic_probe import MicProbeHandler
 from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.system_handlers import ChimeHandler, HealthHandler, VoicesHandler
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 from punt_vox.voxd.system_routes import SystemRoutes
 
 if TYPE_CHECKING:
@@ -20,7 +21,7 @@ if TYPE_CHECKING:
 
 
 def test_build_returns_the_four_system_routes() -> None:
-    playback = PlaybackQueue()
+    playback = PlaybackQueue(SystemPlaybackHost())
     routes = SystemRoutes.build(
         playback=playback,
         call_line=CallLine(),
@@ -59,7 +60,7 @@ async def test_the_health_route_carries_the_output_health_probe() -> None:
         async def send_json(self, data: dict[str, object]) -> None:
             self._sent.append(data)
 
-    playback = PlaybackQueue()
+    playback = PlaybackQueue(SystemPlaybackHost())
     routes = SystemRoutes.build(
         playback=playback,
         call_line=CallLine(),

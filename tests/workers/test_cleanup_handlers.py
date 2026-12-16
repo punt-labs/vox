@@ -11,6 +11,7 @@ from punt_vox.types_worker_cleanup import CleanupReport
 from punt_vox.voxd.call_composition import CallComposition
 from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.playback import PlaybackQueue
+from punt_vox.voxd.system_playback_host import SystemPlaybackHost
 from punt_vox.voxd.workers.cleanup_handlers import CleanupHandlers
 from punt_vox.voxd.workers.wiring import WorkerSubsystem
 
@@ -54,7 +55,9 @@ def test_wire_round_trip_keeps_the_problems() -> None:
 async def test_cleanup_route_stays_live_when_worker_recovery_fails() -> None:
     with patch.object(WorkerSubsystem, "recover", side_effect=RuntimeError("tmux")):
         routes = CallComposition.routes(
-            PlaybackQueue(), hold_music=nullcontext, call_line=CallLine()
+            PlaybackQueue(SystemPlaybackHost()),
+            hold_music=nullcontext,
+            call_line=CallLine(),
         )
     websocket = AsyncMock(spec=WebSocket)
 

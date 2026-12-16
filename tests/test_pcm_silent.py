@@ -11,12 +11,11 @@ from punt_vox.voxd.pcm_audio import PCM_SAMPLE_RATE_HZ
 from punt_vox.voxd.pcm_output import OutputDeviceLostError
 from punt_vox.voxd.pcm_silent import SilentOutputStream
 from punt_vox.voxd.pcm_stream import PcmStreamSink
-from punt_vox.voxd.playback import PlaybackQueue
 
 if TYPE_CHECKING:
     from collections.abc import Buffer, Callable
 
-    from punt_vox.voxd.pcm_output import OutputCallback
+    from punt_vox.voxd.pcm_device import OutputCallback
 
 
 def _ms(ms: int) -> bytes:
@@ -55,19 +54,6 @@ async def test_closing_an_idle_sink_stops_the_device_thread() -> None:
     report = await sink.close()
     assert report.played.ms == 0
     assert not report.device_lost
-
-
-def test_the_playback_queue_reads_the_env_var(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("VOX_PCM_OUTPUT", "silent")
-    assert PlaybackQueue()._output_stream is SilentOutputStream
-
-
-def test_an_explicit_device_is_kept_despite_the_env_var(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The switch replaces only the default device, never one the caller passed."""
-    monkeypatch.setenv("VOX_PCM_OUTPUT", "silent")
-    assert PlaybackQueue(_crashing_device)._output_stream is _crashing_device
 
 
 def _crashing_device(
