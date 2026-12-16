@@ -107,21 +107,23 @@ class ModelTool:
         err = self._config.refresh(session)
         if err is not None:
             return err
+        if name is None:
+            return ModelTool._list(session)
         provider = session.provider
         if not provider:
             # Listing needs no provider; setting requires a valid model roster.
-            if name is None:
-                return json.dumps({"available": [], "current": session.model})
             return _error(str(ProviderNotConfiguredError.for_mcp()))
+        return self._set(session, provider, name)
 
-        if name is None:
-            return json.dumps(
-                {
-                    "available": list(MODEL_TABLE.available(provider)),
-                    "current": session.model,
-                }
-            )
+    @staticmethod
+    def _list(session: SessionConfig) -> str:
+        """Return the provider's models and the current one; none without one."""
+        provider = session.provider
+        available = list(MODEL_TABLE.available(provider)) if provider else []
+        return json.dumps({"available": available, "current": session.model})
 
+    def _set(self, session: SessionConfig, provider: str, name: str) -> str:
+        """Resolve *name*, then write it with the roster's first voice."""
         try:
             resolved = resolve_model(name, provider)
         except ValueError as exc:
@@ -135,9 +137,14 @@ class ModelTool:
 
         written = self._config.write_fields({"model": resolved, "voice": voice_default})
         if written.error is None:
-            session.model = resolved
-            session.voice = voice_default or None
+            ModelTool._adopt(session, resolved, voice_default)
         return written.reply({"model": resolved, "voice": voice_default})
+
+    @staticmethod
+    def _adopt(session: SessionConfig, model: str, voice: str) -> None:
+        """Mirror a written model change in the session; an empty voice is unset."""
+        session.model = model
+        session.voice = voice or None
 
 
 @final
