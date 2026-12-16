@@ -13,8 +13,6 @@ from _git_sandbox import break_head, commit_all, git, init_repo
 from punt_vox.config import ConfigStore
 from punt_vox.dirs import (
     DEFAULT_CONFIG_DIR,
-    _read_xdg_music_dir,  # pyright: ignore[reportPrivateUsage]
-    _resolve_music_dir,  # pyright: ignore[reportPrivateUsage]
     default_output_dir,
     find_config_dir,
     find_repo_root,
@@ -638,95 +636,6 @@ class TestWritableConfigDir:
 
 
 # ---------------------------------------------------------------------------
-# XDG music directory
-# ---------------------------------------------------------------------------
-
-
-class TestReadXdgMusicDir:
-    def test_parses_music_dir(self, tmp_path: Path) -> None:
-        dirs_file = tmp_path / ".config" / "user-dirs.dirs"
-        dirs_file.parent.mkdir(parents=True)
-        dirs_file.write_text('XDG_MUSIC_DIR="$HOME/Musik"\n')
-        with patch("punt_vox.dirs.Path.home", return_value=tmp_path):
-            result = _read_xdg_music_dir()
-        assert result == tmp_path / "Musik"
-
-    def test_returns_none_when_file_missing(self, tmp_path: Path) -> None:
-        with patch("punt_vox.dirs.Path.home", return_value=tmp_path):
-            result = _read_xdg_music_dir()
-        assert result is None
-
-    def test_returns_none_when_key_missing(self, tmp_path: Path) -> None:
-        dirs_file = tmp_path / ".config" / "user-dirs.dirs"
-        dirs_file.parent.mkdir(parents=True)
-        dirs_file.write_text('XDG_DESKTOP_DIR="$HOME/Desktop"\n')
-        with patch("punt_vox.dirs.Path.home", return_value=tmp_path):
-            result = _read_xdg_music_dir()
-        assert result is None
-
-    def test_expands_home(self, tmp_path: Path) -> None:
-        dirs_file = tmp_path / ".config" / "user-dirs.dirs"
-        dirs_file.parent.mkdir(parents=True)
-        dirs_file.write_text('XDG_MUSIC_DIR="$HOME/Music"\n')
-        with patch("punt_vox.dirs.Path.home", return_value=tmp_path):
-            result = _read_xdg_music_dir()
-        assert result == tmp_path / "Music"
-
-
-# ---------------------------------------------------------------------------
-# _resolve_music_dir
-# ---------------------------------------------------------------------------
-
-
-class TestResolveMusicDir:
-    def test_linux_with_xdg(self, tmp_path: Path) -> None:
-        dirs_file = tmp_path / ".config" / "user-dirs.dirs"
-        dirs_file.parent.mkdir(parents=True)
-        dirs_file.write_text('XDG_MUSIC_DIR="$HOME/Musik"\n')
-        with (
-            patch("punt_vox.dirs.sys.platform", "linux"),
-            patch("punt_vox.dirs.Path.home", return_value=tmp_path),
-        ):
-            result = _resolve_music_dir()
-        assert result == tmp_path / "Musik"
-
-    def test_linux_fallback(self, tmp_path: Path) -> None:
-        with (
-            patch("punt_vox.dirs.sys.platform", "linux"),
-            patch("punt_vox.dirs.Path.home", return_value=tmp_path),
-        ):
-            result = _resolve_music_dir()
-        assert result == tmp_path / "Music"
-
-    def test_linux_fallback_with_non_utf8_xdg_file(self, tmp_path: Path) -> None:
-        dirs_file = tmp_path / ".config" / "user-dirs.dirs"
-        dirs_file.parent.mkdir(parents=True)
-        dirs_file.write_bytes(b'# Invalid UTF-8: \xff\nXDG_MUSIC_DIR="$HOME/Musik"\n')
-        with (
-            patch("punt_vox.dirs.sys.platform", "linux"),
-            patch("punt_vox.dirs.Path.home", return_value=tmp_path),
-        ):
-            result = _resolve_music_dir()
-        assert result == tmp_path / "Music"
-
-    def test_macos(self, tmp_path: Path) -> None:
-        with (
-            patch("punt_vox.dirs.sys.platform", "darwin"),
-            patch("punt_vox.dirs.Path.home", return_value=tmp_path),
-        ):
-            result = _resolve_music_dir()
-        assert result == tmp_path / "Music"
-
-    def test_windows(self, tmp_path: Path) -> None:
-        with (
-            patch("punt_vox.dirs.sys.platform", "win32"),
-            patch("punt_vox.dirs.Path.home", return_value=tmp_path),
-        ):
-            result = _resolve_music_dir()
-        assert result == tmp_path / "Music"
-
-
-# ---------------------------------------------------------------------------
 # default_output_dir
 # ---------------------------------------------------------------------------
 
@@ -739,7 +648,10 @@ class TestDefaultOutputDir:
         assert result == Path(custom)
 
     def test_platform_default(self, tmp_path: Path) -> None:
-        with patch("punt_vox.dirs._resolve_music_dir", return_value=tmp_path / "Music"):
+        with patch(
+            "punt_vox.music_directory.MusicDirectory.resolve",
+            return_value=tmp_path / "Music",
+        ):
             import os
 
             os.environ.pop("VOX_OUTPUT_DIR", None)

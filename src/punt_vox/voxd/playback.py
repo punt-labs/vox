@@ -1,6 +1,4 @@
 """Playback queue and audio player for voxd."""
-# pyright: reportPrivateUsage=false
-# Internal module within the voxd package -- cross-module private access is expected.
 
 from __future__ import annotations
 

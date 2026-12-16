@@ -1,6 +1,4 @@
 """VoxDaemon -- composition root for the voxd audio server."""
-# pyright: reportPrivateUsage=false
-# Internal module within the voxd package -- cross-module private access is expected.
 
 from __future__ import annotations
 
@@ -21,7 +19,8 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Route, WebSocketRoute
 
-from punt_vox.voxd.config import _install_token_redact_filter, _run_dir
+from punt_vox.paths import run_dir
+from punt_vox.voxd.config import DaemonConfig
 from punt_vox.voxd.daemon_lifetime import DaemonLifetime
 from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.port_file import PortFile
@@ -77,7 +76,7 @@ class VoxDaemon:
             self._health.set_bound_port(actual_port)
             self._lifetime.publish(actual_port)
 
-        _install_token_redact_filter()
+        DaemonConfig.install_access_log_filter()
         await DaemonServer(self.build_app(), host, port, publish_bound_port).serve()
 
     @staticmethod
@@ -130,7 +129,7 @@ class VoxDaemon:
         the daemon uses.
         """
         return ProgramSubsystem.production(
-            VoxDaemon._programs_root(), MpvEngine.production(_run_dir() / "mpv.sock")
+            VoxDaemon._programs_root(), MpvEngine.production(run_dir() / "mpv.sock")
         )
 
     @staticmethod

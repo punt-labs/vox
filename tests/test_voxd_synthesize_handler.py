@@ -462,7 +462,7 @@ class TestHandleSynthesizeOnceFlag:
         mock_synth.synthesize_to_file = fake_synthesize
 
         monkeypatch.setattr(
-            "punt_vox.voxd.synthesize_handler._LOCAL_PROVIDERS", set[str]()
+            "punt_vox.voxd.synthesize_handler.LOCAL_PROVIDERS", set[str]()
         )
 
         handler = _make_synthesize_handler(synthesis=mock_synth)
@@ -652,7 +652,7 @@ class TestHandleSynthesizeCachedSignal:
         mock_synth = MagicMock(spec=SynthesisPipeline)
         mock_synth.synthesize_to_file = fake_synthesize
         monkeypatch.setattr(
-            "punt_vox.voxd.synthesize_handler._LOCAL_PROVIDERS", set[str]()
+            "punt_vox.voxd.synthesize_handler.LOCAL_PROVIDERS", set[str]()
         )
         handler = _make_synthesize_handler(synthesis=mock_synth)
 

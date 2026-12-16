@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 import pytest
 
+from punt_vox.music_directory import MusicDirectory
 from punt_vox.types_health import OutputDiagnostics
 from punt_vox.voxd import output_health
 from punt_vox.voxd.output_health import OutputHealth
@@ -188,7 +189,7 @@ def test_probe_reports_only_verdicts_for_the_configured_root(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     music = tmp_path / "Music"
-    monkeypatch.setattr(output_health, "_resolve_music_dir", lambda: music)
+    monkeypatch.setattr(MusicDirectory, "resolve", staticmethod(lambda: music))
 
     assert assert_type(OutputHealth(music / "vox").probe(), OutputDiagnostics) == {
         "output_dir": "absent",

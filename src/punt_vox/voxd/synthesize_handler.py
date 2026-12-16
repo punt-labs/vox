@@ -15,7 +15,7 @@ from punt_vox.voxd.playback import PlaybackItem, PlaybackQueue
 from punt_vox.voxd.speech_reply import SpeechReply
 from punt_vox.voxd.speech_request import SpeechRequest
 from punt_vox.voxd.synthesis import (
-    _LOCAL_PROVIDERS,  # pyright: ignore[reportPrivateUsage]
+    LOCAL_PROVIDERS,
     SynthesisPipeline,
 )
 from punt_vox.voxd.types import MessageHandler
@@ -117,7 +117,7 @@ class SynthesizeHandler(MessageHandler):
         sent); False when no local path applied and the caller should fall
         through to file synthesis.
         """
-        if req.spec.provider not in _LOCAL_PROVIDERS:
+        if req.spec.provider not in LOCAL_PROVIDERS:
             return False
         result = await self._synthesis.try_direct_play(
             req.text,
