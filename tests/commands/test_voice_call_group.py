@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 import typer
+from _cli_text import plain
 from typer.testing import CliRunner
 
 from punt_vox.commands.voice_call_group import CallFlagValues, VoiceCallGroup
@@ -53,10 +54,11 @@ def test_the_callback_reads_every_option_as_one_value(tmp_path: Path) -> None:
 def test_help_lists_the_call_options_before_help() -> None:
     result = runner.invoke(_app([]), ["--help"], terminal_width=200)
     assert result.exit_code == 0, result.output
+    text = plain(result.output)
     flags = ("--script", "--headset", "--aec", "--brief", "--no-brief")
-    positions = [result.output.index(flag) for flag in (*flags, "--max-duration")]
+    positions = [text.index(flag) for flag in (*flags, "--max-duration")]
     assert positions == sorted(positions)
-    assert positions[-1] < result.output.index("--help")
+    assert positions[-1] < text.index("--help")
 
 
 @pytest.mark.parametrize(
@@ -73,7 +75,7 @@ def test_a_subcommand_refuses_each_call_option(args: list[str], option: str) -> 
     seen: list[CallFlagValues] = []
     result = runner.invoke(_app(seen), [*args, "status"])
     assert result.exit_code == 2
-    assert option in result.output
+    assert option in plain(result.output)
     assert len(seen) == 1
     with pytest.raises(typer.BadParameter, match="applies only to bare") as caught:
         seen[0].refuse_for_subcommand()

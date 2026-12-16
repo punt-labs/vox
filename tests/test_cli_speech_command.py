@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 import typer
+from _cli_text import plain
 from typer.testing import CliRunner
 
 from punt_vox.api_key_resolver import ApiKeyResolver
@@ -55,7 +56,7 @@ def test_the_verb_reads_its_voice_settings_as_one_value() -> None:
 def test_a_plain_speech_verb_takes_no_api_key() -> None:
     result = runner.invoke(_app(SpeechCommand, []), ["speak", "hi", "--api-key", "x"])
     assert result.exit_code == 2
-    assert "--api-key" in result.output
+    assert "--api-key" in plain(result.output)
 
 
 def test_help_lists_voice_then_key_then_output_options() -> None:
@@ -64,7 +65,8 @@ def test_help_lists_voice_then_key_then_output_options() -> None:
     )
     assert result.exit_code == 0, result.output
     order = ["--voice", "--speaker-boost", "--api-key-stdin", "--json", "--help"]
-    positions = [result.output.index(flag) for flag in order]
+    text = plain(result.output)
+    positions = [text.index(flag) for flag in order]
     assert positions == sorted(positions)
 
 
