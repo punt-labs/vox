@@ -33,16 +33,7 @@ class McpLifecycle:
     def run(self) -> None:
         """Import the server, run it, and record how it stopped."""
         configure_client_logging(role="mcp")
-        try:
-            server = importlib.import_module("punt_vox.server")
-        except ImportError as exc:
-            logger.error(
-                "vox MCP server failed to start: outcome=failed "
-                "reason=import_error module=%s",
-                exc.name or "unknown",
-            )
-            raise
-        run_server: Callable[[], None] = server.run_server
+        run_server = McpLifecycle._server_entry()
         try:
             run_server()
         except KeyboardInterrupt:
@@ -55,3 +46,18 @@ class McpLifecycle:
             )
             raise
         logger.info("vox MCP server stopped: outcome=completed")
+
+    @staticmethod
+    def _server_entry() -> Callable[[], None]:
+        """Import the server module and return its entry; record a failed import."""
+        try:
+            server = importlib.import_module("punt_vox.server")
+        except ImportError as exc:
+            logger.error(
+                "vox MCP server failed to start: outcome=failed "
+                "reason=import_error module=%s",
+                exc.name or "unknown",
+            )
+            raise
+        run_server: Callable[[], None] = server.run_server
+        return run_server

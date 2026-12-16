@@ -75,6 +75,11 @@ def _read_hook_input() -> dict[str, object]:
         return {}
     if not raw_bytes.strip():
         return {}
+    return _decode_hook_payload(raw_bytes)
+
+
+def _decode_hook_payload(raw_bytes: bytes) -> dict[str, object]:
+    """Return the JSON object in *raw_bytes*; anything else is logged and empty."""
     try:
         data: object = json.loads(raw_bytes.decode())
     except (json.JSONDecodeError, UnicodeDecodeError):
@@ -197,6 +202,21 @@ def _spawn_chime(signal: str) -> None:
 # Stop handler — decision-block pattern
 
 
+def _stop_skip(payload: StopPayload, config: VoxConfig) -> str | None:
+    """Return why this stop stays silent; ``None`` (the contract) when it may sound."""
+    if config.notify == "n":
+        return "notify=n"
+    # A subagent Stop is fully silent, chime and summary both: the parent
+    # session speaks (or chimes) when it finishes, so a subagent doing either
+    # would double up.
+    if payload.is_subagent:
+        return f"subagent stop, {payload.agent_label}"
+    # Already continuing from a previous Stop hook: prevent an infinite loop.
+    if payload.stop_hook_active is True:
+        return "stop_hook_active=True, preventing loop"
+    return None
+
+
 def handle_stop(
     payload: StopPayload, config: VoxConfig, config_dir: Path
 ) -> dict[str, object] | None:
@@ -211,21 +231,9 @@ def handle_stop(
     # on a Stop event (the hook docs list Stop as main-agent only).
     logger.info("Stop hook: payload %s", payload.agent_label)
 
-    # Not enabled
-    if config.notify == "n":
-        logger.info("Stop hook: skip (notify=n)")
-        return None
-
-    # A subagent Stop is fully silent, chime and summary both: the parent
-    # session speaks (or chimes) when it finishes, so a subagent doing either
-    # would double up.
-    if payload.is_subagent:
-        logger.info("Stop hook: skip (subagent stop, %s)", payload.agent_label)
-        return None
-
-    # Already continuing from a previous Stop hook — prevent infinite loop
-    if payload.stop_hook_active is True:
-        logger.info("Stop hook: skip (stop_hook_active=True, preventing loop)")
+    skip = _stop_skip(payload, config)
+    if skip is not None:
+        logger.info("Stop hook: skip (%s)", skip)
         return None
 
     # Chime mode: fire-and-forget chime, let Claude stop immediately.

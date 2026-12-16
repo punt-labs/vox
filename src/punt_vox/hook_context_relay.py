@@ -42,16 +42,20 @@ class HookContextCommand:
         """Stamp and relay a live Claude Code hook payload."""
         read_payload = self._read
         try:
-            payload = read_payload()
-            if enabled_only and not payload:
-                return
-            relay = HookContextRelay(payload)
-            relay.submit(worker_only=enabled_only and not relay.enabled())
+            HookContextCommand._relay(read_payload(), enabled_only=enabled_only)
         except (OSError, ValueError, RecursionError) as exc:
             reason = str(exc) if type(exc) is ValueError else type(exc).__name__
             logger.error("hook context stamping or staging failed: %s", reason)
             typer.echo(f"Hook context stamping or staging failed: {reason}", err=True)
             raise typer.Exit(1) from None
+
+    @staticmethod
+    def _relay(payload: dict[str, object], *, enabled_only: bool) -> None:
+        """Submit *payload*; an empty payload is skipped when gated."""
+        if enabled_only and not payload:
+            return
+        relay = HookContextRelay(payload)
+        relay.submit(worker_only=enabled_only and not relay.enabled())
 
 
 @final

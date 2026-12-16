@@ -103,6 +103,11 @@ class StatusCli:
         if enablement is None:
             return "outside a git repository"
         state = "on" if enablement.on else "off"
+        return f"{state} ({StatusCli._enablement_detail(enablement)})"
+
+    @staticmethod
+    def _enablement_detail(enablement: EffectiveEnablement) -> str:
+        """Return the status, the file that decided it, and a loading shared guide."""
         detail = (
             f"{enablement.status}, {enablement.deciding_file}"
             if enablement.deciding_file is not None
@@ -110,7 +115,7 @@ class StatusCli:
         )
         if enablement.shared_guide_loads and not enablement.on:
             detail += "; shared guide still loads"
-        return f"{state} ({detail})"
+        return detail
 
     @classmethod
     def _text(

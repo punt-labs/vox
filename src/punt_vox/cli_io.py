@@ -51,18 +51,18 @@ class OutputFlags:
         Raises:
             typer.BadParameter: If verbose and quiet are both requested.
         """
-        self._verbose_seen = self._verbose_seen or verbose
-        self._quiet_seen = self._quiet_seen or quiet
-        self._validate_flags()
+        self._accumulate(verbose=verbose, quiet=quiet)
         if json_output:
             self._formatter.set_json(value=True)
         if quiet:
             self._formatter.set_quiet(value=True)
         configure_client_logging(role="cli", verbose=self._verbose_seen)
 
-    def _validate_flags(self) -> None:
+    def _accumulate(self, *, verbose: bool, quiet: bool) -> None:
         # The check runs against the accumulated flags, not this call's, so a
         # split like ``vox --verbose status --quiet`` -- verbose on the callback,
         # quiet on the command -- cannot slip past by landing one flag per side.
+        self._verbose_seen |= verbose
+        self._quiet_seen |= quiet
         if self._verbose_seen and self._quiet_seen:
             raise typer.BadParameter("--verbose and --quiet are mutually exclusive.")
