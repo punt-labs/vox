@@ -729,6 +729,8 @@ application = [
     "punt_vox.vibe_command",
     "punt_vox.vibe_ports",
     "punt_vox.vendored_ports",
+    "punt_vox.enablement_files",
+    "punt_vox.enablement_guards",
     "punt_vox.service",
     "punt_vox.voxd",
     "punt_vox.voxd.background_tasks",
@@ -1015,7 +1017,7 @@ precision = 2
 # a change raises one, which a reviewer must read.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
-allow = 13
+allow = 8
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"

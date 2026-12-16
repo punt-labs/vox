@@ -1601,7 +1601,27 @@
     "avg_params": 1.13,
     "max_complexity": 8.0,
     "avg_complexity": 3.09,
-    "module_size": 309.0,
+    "module_size": 306.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/enablement_files.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.21,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 60.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/enablement_guards.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.25,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 24.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

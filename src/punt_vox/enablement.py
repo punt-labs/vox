@@ -6,7 +6,8 @@
 
 - ``local`` (default): personal enablement in gitignored paths
   (``.punt-labs/local/vox/``, ``CLAUDE.local.md``, ``.claude/settings.local.json``),
-  verified ignored and untracked via :class:`PersonalTargetGuard` before any write.
+  verified ignored and untracked before any write by the
+  :class:`~punt_vox.enablement_guards.PersonalGuard` it is handed.
 - ``project``: shared repository enablement
   (``.punt-labs/vox/``, ``CLAUDE.md``, ``.claude/settings.json``, ``.gitignore``).
 
@@ -21,22 +22,19 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.claude_md import ClaudeMdImport
-from punt_vox.deposited_files import VoxMarker
 from punt_vox.enablement_state import (
     EffectiveEnablement,
     EnablementScope,
     EnablementState,
 )
-from punt_vox.gitignore_entry import VoxGitignore
-from punt_vox.personal_target_guard import PersonalTargetGuard
 from punt_vox.refresh_blocker import BlockerReason, RefreshBlocker
-from punt_vox.settings_registration import SettingsRegistration
 from punt_vox.written_paths import WrittenPaths
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from punt_vox.enablement_files import ImportHost, Marker, SettingsFile
+    from punt_vox.enablement_guards import GitignoreFile, PersonalGuard
     from punt_vox.vendored_ports import VendoredFiles, VendoredPlan
 
 __all__ = ["RepoEnablement"]
@@ -64,15 +62,15 @@ class RepoEnablement:
 
     _repo_root: Path
     _scope: EnablementScope
-    _import: ClaudeMdImport
-    _marker: VoxMarker
-    _shared_marker: VoxMarker
-    _opt_out: VoxMarker
-    _local_disabled: VoxMarker
+    _import: ImportHost
+    _marker: Marker
+    _shared_marker: Marker
+    _opt_out: Marker
+    _local_disabled: Marker
     _vendored: VendoredFiles
-    _settings: SettingsRegistration
-    _gitignore: VoxGitignore
-    _guard: PersonalTargetGuard | None
+    _settings: SettingsFile
+    _gitignore: GitignoreFile
+    _guard: PersonalGuard | None
     _stage: BlockerReason
     _paths: WrittenPaths
 
@@ -81,15 +79,15 @@ class RepoEnablement:
         repo_root: Path,
         *,
         scope: EnablementScope = "local",
-        import_writer: ClaudeMdImport,
-        marker: VoxMarker,
-        shared_marker: VoxMarker,
-        opt_out: VoxMarker,
-        local_disabled: VoxMarker,
+        import_writer: ImportHost,
+        marker: Marker,
+        shared_marker: Marker,
+        opt_out: Marker,
+        local_disabled: Marker,
         vendored: VendoredFiles,
-        settings: SettingsRegistration,
-        gitignore: VoxGitignore,
-        guard: PersonalTargetGuard | None = None,
+        settings: SettingsFile,
+        gitignore: GitignoreFile,
+        guard: PersonalGuard | None = None,  # None: project files are shared.
     ) -> Self:
         """Assemble a repo enablement state machine from its components."""
         self = super().__new__(cls)
@@ -135,7 +133,7 @@ class RepoEnablement:
         return self._settings.rules
 
     @property
-    def import_writer(self) -> ClaudeMdImport:
+    def import_writer(self) -> ImportHost:
         """Return the host-file import this scope registers (path, line, state)."""
         return self._import
 
@@ -293,7 +291,7 @@ class RepoEnablement:
         return self._plan(refresh=refresh)
 
     def _preflight_project(
-        self, clearing: tuple[VoxMarker, ...], *, refresh: bool
+        self, clearing: tuple[Marker, ...], *, refresh: bool
     ) -> VendoredPlan:
         """Return the shared deposit, once every check that can refuse it has run."""
         self._stage = BlockerReason.UNWRITABLE_MARKER
@@ -369,7 +367,7 @@ class RepoEnablement:
         if self._shared_marker.is_present():
             self._local_disabled.write()
 
-    def _verify_disable_targets(self, guard: PersonalTargetGuard) -> None:
+    def _verify_disable_targets(self, guard: PersonalGuard) -> None:
         """Verify what personal disable rewrites or removes, and cover its locks."""
         targets: list[Path] = [
             p
