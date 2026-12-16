@@ -2,10 +2,11 @@
 
 Nested subcommand group matching ``vox daemon`` (single-verb subcommand names,
 cli.md §Subcommand naming).
-:class:`DesktopCli` is a humble object: each verb parses ``--json`` /
-``--verbose`` / ``--quiet``, resolves the Claude Desktop config path via
-:meth:`DesktopInstaller.config_path`, drives :class:`DesktopInstaller` for the
-non-secret ``env`` map, and formats via the shared :class:`OutputFormatter`.
+:class:`DesktopCli` is a humble object: each verb takes ``--json`` /
+``--verbose`` / ``--quiet`` from :class:`OutputCommand`, resolves the Claude
+Desktop config path via :meth:`DesktopInstaller.config_path`, drives
+:class:`DesktopInstaller` for the non-secret ``env`` map, and formats via the
+shared :class:`OutputFormatter`.
 ``install`` and ``uninstall`` are symmetric so nothing the CLI can register
 requires manual editing of ``claude_desktop_config.json`` to undo.
 
@@ -23,6 +24,7 @@ from typing import TYPE_CHECKING, Annotated, ClassVar, Self, final
 
 import typer
 
+from punt_vox.cli_output_command import OutputCommand
 from punt_vox.desktop_config import DesktopConfig
 from punt_vox.desktop_install import DesktopInstaller
 from punt_vox.dirs import default_output_dir
@@ -33,13 +35,6 @@ if TYPE_CHECKING:
 
 __all__ = ["DesktopCli", "build_desktop_app"]
 
-_JsonOutput = Annotated[bool, typer.Option("--json", help="Output JSON.")]
-_Verbose = Annotated[
-    bool, typer.Option("--verbose", "-v", help="Enable debug logging.")
-]
-_Quiet = Annotated[
-    bool, typer.Option("--quiet", "-q", help="Suppress non-JSON output.")
-]
 _OutputDirOpt = Annotated[
     Path | None,
     typer.Option("--output-dir", "-d", help="Output directory. Default: ~/Music/vox."),
@@ -60,10 +55,9 @@ _ProviderOpt = Annotated[
 class DesktopCli:
     """The ``vox desktop`` verbs bound onto a nested typer group."""
 
-    __slots__ = ("_flags", "_formatter")
+    __slots__ = ("_formatter",)
 
     _formatter: OutputFormatter
-    _flags: OutputFlags
 
     # Keep newly created directories holding MCP config owner-only.
     _CONFIG_DIR_MODE: ClassVar[int] = 0o700
@@ -71,11 +65,10 @@ class DesktopCli:
     # the caller's umask narrows the way it does for any directory they make.
     _OUTPUT_DIR_MODE: ClassVar[int] = 0o777
 
-    def __new__(cls, formatter: OutputFormatter, flags: OutputFlags) -> Self:
-        """Create a desktop cli."""
+    def __new__(cls, formatter: OutputFormatter) -> Self:
+        """Create a desktop cli; the output flags arrive via OutputCommand."""
         self = super().__new__(cls)
         self._formatter = formatter
-        self._flags = flags
         return self
 
     def _resolve_config_path(self) -> Path:
@@ -141,10 +134,6 @@ class DesktopCli:
         output_dir: _OutputDirOpt = None,
         uvx_path: _UvxPathOpt = None,
         install_provider: _ProviderOpt = None,
-        *,
-        json_output: _JsonOutput = False,
-        verbose: _Verbose = False,
-        quiet: _Quiet = False,
     ) -> None:
         """Register the MCP server with Claude Desktop.
 
@@ -156,8 +145,6 @@ class DesktopCli:
         Every prerequisite is resolved before anything is created on disk, so
         a host vox cannot register with leaves no output directory behind.
         """
-        self._flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
-
         # Every refusal comes first: each _resolve_* raises Exit(1), so the
         # mkdirs below run only once nothing can decline. _resolve_installer
         # merely records audio_dir; it does not need the directory to exist.
@@ -200,10 +187,6 @@ class DesktopCli:
 
     def uninstall(
         self,
-        *,
-        json_output: _JsonOutput = False,
-        verbose: _Verbose = False,
-        quiet: _Quiet = False,
     ) -> None:
         """Remove the vox MCP server entry from the Claude Desktop config.
 
@@ -213,8 +196,6 @@ class DesktopCli:
         Idempotent: absent config or absent ``vox`` entry both report
         "not registered" and exit 0.
         """
-        self._flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
-
         config_path = self._resolve_config_path()
         if not config_path.exists():
             self._report_nothing_to_do(
@@ -243,11 +224,14 @@ class DesktopCli:
 
 def build_desktop_app(formatter: OutputFormatter, flags: OutputFlags) -> typer.Typer:
     """Return the ``vox desktop`` Typer group with bound verbs (no wrappers)."""
-    cli = DesktopCli(formatter, flags)
+    cli = DesktopCli(formatter)
     app = typer.Typer(
         help="Manage the Claude Desktop MCP registration.",
         no_args_is_help=True,
     )
-    app.command("install")(cli.install)
-    app.command("uninstall")(cli.uninstall)
+    settings = OutputCommand.context(flags)
+    app.command("install", cls=OutputCommand, context_settings=settings)(cli.install)
+    app.command("uninstall", cls=OutputCommand, context_settings=settings)(
+        cli.uninstall
+    )
     return app
