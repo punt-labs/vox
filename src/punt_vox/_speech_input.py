@@ -84,7 +84,7 @@ class SpeechInput:
     def _link_edges(text: str, *, vibed: bool) -> list[tuple[int, int, int]]:
         return sorted(
             edge
-            for span in SpeechMarkdown.spans(text, vibed=vibed)
+            for span in SpeechMarkdown(text, vibed=vibed).spans()
             if isinstance(span, LinkSpan)
             for edge in (
                 (*span.prefix, 1),

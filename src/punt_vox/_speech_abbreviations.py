@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from typing import ClassVar, final
+from typing import ClassVar, Self, final
 
 
 @final
 class SpeechAbbreviations:
-    """Look up programmer and conversational abbreviations."""
+    """One word, looked up among programmer and conversational abbreviations."""
 
     _WORDS: ClassVar[dict[str, str]] = {
         # Programmer terms
@@ -46,7 +46,15 @@ class SpeechAbbreviations:
         "wtf": "what the heck",
     }
 
-    @classmethod
-    def expand(cls, word: str) -> str | None:
-        """Return the whole-word expansion, if known."""
-        return cls._WORDS.get(word.lower())
+    __slots__ = ("_key",)
+    _key: str
+
+    def __new__(cls, word: str) -> Self:
+        """Hold *word* by its case-folded lookup key."""
+        self = super().__new__(cls)
+        self._key = word.lower()
+        return self
+
+    def expansion(self) -> str | None:
+        """Return the whole-word expansion; None when the word has none."""
+        return SpeechAbbreviations._WORDS.get(self._key)

@@ -17,4 +17,4 @@ from punt_vox._speech_abbreviations import SpeechAbbreviations
 def test_expand_matches_whole_words_case_insensitively(
     word: str, expected: str | None
 ) -> None:
-    assert SpeechAbbreviations.expand(word) == expected
+    assert SpeechAbbreviations(word).expansion() == expected

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, NamedTuple, cast, final
+from typing import TYPE_CHECKING, NamedTuple, Self, cast, final
 
 from markdown_it.rules_inline import backtick
 
@@ -24,17 +24,28 @@ class CodeSpan(NamedTuple):
 
 @final
 class SpeechMarkdown:
-    """Parse speech Markdown and retain offsets into the original input."""
+    """One speech Markdown text, parsed with offsets into the original input."""
 
-    @classmethod
-    def spans(cls, text: str, *, vibed: bool) -> Iterator[CodeSpan | md.LinkSpan]:
+    __slots__ = ("_text", "_vibed")
+    _text: str
+    _vibed: bool
+
+    def __new__(cls, text: str, *, vibed: bool) -> Self:
+        """Hold *text*; *vibed* says whether expressive tags may appear in it."""
+        self = super().__new__(cls)
+        self._text = text
+        self._vibed = vibed
+        return self
+
+    def spans(self) -> Iterator[CodeSpan | md.LinkSpan]:
         """Yield code, link, and image bounds from the original Markdown parse."""
+        text = self._text
         if "`" not in text and "](" not in text:
             return
-        for content, children, lines in cls._inline_sources(text, vibed=vibed):
+        for content, children, lines in self._inline_sources():
             offsets = MarkdownOffsets.from_content(text, lines, content)
-            for child, relative in cls._source_tokens(children):
-                if span := cls._source_span(child, relative, offsets):
+            for child, relative in SpeechMarkdown._source_tokens(children):
+                if span := SpeechMarkdown._source_span(child, relative, offsets):
                     yield span
 
     @staticmethod
@@ -66,12 +77,11 @@ class SpeechMarkdown:
         start, label_end, close = cast("tuple[int, int, int]", bounds)
         return md.LinkSpan((start - width, start + 1), label_end, close + 1)
 
-    @classmethod
-    def _inline_sources(
-        cls, text: str, *, vibed: bool
-    ) -> Iterator[tuple[str, list[Token], list[int]]]:
+    def _inline_sources(self) -> Iterator[tuple[str, list[Token], list[int]]]:
+        text = self._text
         lines = MarkdownOffsets.line_boundaries(text)
-        for token in cls._MARKDOWN.parse(text, md.SpeechParser.speech_env(vibed=vibed)):
+        env = md.SpeechParser.speech_env(vibed=self._vibed)
+        for token in SpeechMarkdown._MARKDOWN.parse(text, env):
             if token.type == "inline" and token.map is not None and token.children:
                 start, end = token.map
                 yield token.content, token.children, lines[start : end + 1]

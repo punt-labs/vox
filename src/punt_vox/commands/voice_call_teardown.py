@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import final
+from typing import Self, final
 
 from punt_vox.types_voice_call_catalog import CatalogToolNames
 
@@ -20,9 +20,15 @@ class TeardownBudget:
     I/O, so a slow batch still returns the ids it refused.
     """
 
-    __slots__ = ()
+    __slots__ = ("_tools",)
+    _tools: tuple[str, ...]
 
-    @staticmethod
-    def seconds() -> float:
-        """Return the budget for the catalog voxd registers."""
-        return 2 * (1 + len(CatalogToolNames.ALL)) * 2 * 10.0 + 60.0
+    def __new__(cls, tools: tuple[str, ...] = CatalogToolNames.ALL) -> Self:
+        """Price a teardown of the agent and *tools*, by default voxd's catalog."""
+        self = super().__new__(cls)
+        self._tools = tools
+        return self
+
+    def seconds(self) -> float:
+        """Return the budget for deleting the agent and every held tool."""
+        return 2 * (1 + len(self._tools)) * 2 * 10.0 + 60.0
