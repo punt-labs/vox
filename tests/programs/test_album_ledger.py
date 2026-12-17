@@ -42,6 +42,6 @@ def test_unrecorded_tracks_come_back_in_index_order() -> None:
 
 
 def test_the_error_describes_its_track() -> None:
-    assert str(UnrecordedTrackError(_lost(3))) == (
+    assert str(UnrecordedTrackError.of(_lost(3))) == (
         "track 3 was made but not recorded: [Errno 28] No space left on device"
     )

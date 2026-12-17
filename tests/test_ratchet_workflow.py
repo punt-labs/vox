@@ -32,10 +32,10 @@ GOAL_CHECKS = ("layers", "design", "oo", "coupling", "suppressions")
 ALLOWANCE_CEILING = {
     "layers": 1,
     "design": 3,
-    "design-advisory": 151,
+    "design-advisory": 149,
     "oo": 2,
-    "coupling": 117,
-    "suppressions": 67,
+    "coupling": 105,
+    "suppressions": 62,
 }
 # Anything that would let a failing gate leave its step green.
 NEUTRALISERS = ("||", "true", "continue-on-error", "DESIGN_VERB")

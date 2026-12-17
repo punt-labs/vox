@@ -497,6 +497,8 @@ class TestVoicesHandler:
         ``ProviderUnavailableError`` through the handler ensures the
         end-to-end path works, not just its pieces.
         """
+        from _unmet_credential import Unmet
+
         from punt_vox.types_provider_errors import ProviderUnavailableError
 
         detail = (
@@ -506,7 +508,7 @@ class TestVoicesHandler:
         )
 
         def boom(*_args: object, **_kwargs: object) -> object:
-            raise ProviderUnavailableError("polly", detail)
+            raise ProviderUnavailableError.missing("polly", Unmet(detail))
 
         monkeypatch.setattr("punt_vox.voxd.system_handlers.get_provider", boom)
         ws = _CollectingWs()
@@ -538,7 +540,9 @@ class TestVoicesHandler:
         from punt_vox.types_provider_errors import UnknownProviderError
 
         def boom(*_args: object, **_kwargs: object) -> object:
-            raise UnknownProviderError("ploly", ["elevenlabs", "openai", "polly"])
+            raise UnknownProviderError.unknown(
+                "ploly", ["elevenlabs", "openai", "polly"]
+            )
 
         monkeypatch.setattr("punt_vox.voxd.system_handlers.get_provider", boom)
         ws = _CollectingWs()

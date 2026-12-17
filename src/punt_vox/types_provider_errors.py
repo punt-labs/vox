@@ -20,13 +20,21 @@ subclasses breaks that promise.
 
 from __future__ import annotations
 
-from typing import Self
+from typing import Protocol, Self
 
 __all__ = [
     "ProviderAuthError",
     "ProviderUnavailableError",
     "UnknownProviderError",
 ]
+
+
+class UnmetCredential(Protocol):
+    """A provider's credential requirement that voxd does not meet."""
+
+    def unmet_message(self, provider: str) -> str:
+        """Return the sentence naming what *provider* lacks and how to fix it."""
+        ...
 
 
 class ProviderUnavailableError(ValueError):
@@ -40,38 +48,29 @@ class ProviderUnavailableError(ValueError):
     change is to raise this type and stop swallowing it in a broad
     ``except Exception``.
 
-    ``__str__`` is the load-bearing override: :class:`BaseException`
-    reinitialises ``args`` with the constructor's positional arguments
-    after ``__new__`` runs, so a message stashed in
-    ``super().__new__(cls, message)`` would round-trip out as the
-    tuple repr ``"('polly', 'provider polly is ...')"``. The
-    structured fields stay on ``args`` (useful to a programmatic
-    caller); ``__str__`` renders the F2 sentence.
+    Built with :meth:`missing`, which passes the F2 sentence to the
+    :class:`ValueError` constructor, so ``str(exc)`` is that sentence and
+    the provider name rides alongside it as a property.
     """
 
     _provider_name: str
-    _detail: str
 
-    def __new__(cls, provider: str, detail: str) -> Self:  # pyright: ignore[reportInconsistentConstructor]
-        """Create the exception with its structured failure details."""
-        self = super().__new__(cls, provider, detail)
-        self._provider_name = provider
-        self._detail = detail
-        return self
+    @classmethod
+    def missing(cls, provider: str, requirement: UnmetCredential) -> Self:
+        """Build the error for *provider*, which does not meet *requirement*."""
+        error = cls(requirement.unmet_message(provider))
+        error._provider_name = provider
+        return error
 
-    def __str__(self) -> str:
-        """Render the F2 message so ``str(exc)`` is user-facing, not a tuple repr."""
-        return self._detail
+    def __repr__(self) -> str:
+        """Return the provider and the detail this error was built from."""
+        name = type(self).__name__
+        return f"{name}({self._provider_name!r}, detail={str(self)!r})"
 
     @property
     def provider_name(self) -> str:
         """Return the provider name whose credentials were missing."""
         return self._provider_name
-
-    @property
-    def detail(self) -> str:
-        """Return the caller-facing sentence naming the missing variables."""
-        return self._detail
 
 
 class ProviderAuthError(ValueError):
@@ -85,35 +84,35 @@ class ProviderAuthError(ValueError):
     the SDK boundary and crosses the wire as a rejection with the
     provider name and the HTTP status the SDK reported.
 
-    ``__str__`` is the same load-bearing override as
-    :class:`ProviderUnavailableError` and :class:`VoiceNotFoundError`,
-    for the same reason: :class:`BaseException` clobbers ``args`` set
-    in ``__new__``, so a message built from more than one constructor
-    argument survives ``str(exc)`` only when the rendering is on
-    ``__str__``, not on the tuple ``args`` fed to ``super().__new__``.
+    Built with :meth:`rejected`, which renders the F3 sentence into the
+    :class:`ValueError` constructor, so ``str(exc)`` is that sentence.
     """
 
     _provider_name: str
-    _status_code: int | None
+    _status_code: int | None  # None: the SDK reported no HTTP status.
 
-    def __new__(cls, provider: str, status_code: int | None = None) -> Self:  # pyright: ignore[reportInconsistentConstructor]
-        """Create the exception with its structured failure details."""
-        self = super().__new__(cls, provider, status_code)
-        self._provider_name = provider
-        self._status_code = status_code
-        return self
-
-    def __str__(self) -> str:
-        """Render the F3 message so ``str(exc)`` is user-facing, not a tuple repr."""
-        if self._status_code is None:
-            return (
-                f"provider {self._provider_name!r} rejected the credentials; "
-                "run `vox doctor`"
-            )
-        return (
-            f"provider {self._provider_name!r} rejected the credentials "
-            f"(HTTP {self._status_code}); run `vox doctor`"
+    @classmethod
+    def rejected(cls, provider: str, status_code: int | None = None) -> Self:
+        """Build the error for *provider*, with the HTTP status the SDK reported."""
+        status = "" if status_code is None else f" (HTTP {status_code})"
+        return cls._worded(
+            provider,
+            status_code,
+            f"provider {provider!r} rejected the credentials{status}; run `vox doctor`",
         )
+
+    @classmethod
+    def _worded(cls, provider: str, status_code: int | None, message: str) -> Self:
+        """Build the error with *message* as its text; subclasses word their own."""
+        error = cls(message)
+        error._provider_name = provider
+        error._status_code = status_code
+        return error
+
+    def __repr__(self) -> str:
+        """Return the provider and status this error was built from."""
+        name = type(self).__name__
+        return f"{name}({self._provider_name!r}, status_code={self._status_code!r})"
 
     @property
     def provider_name(self) -> str:
@@ -143,32 +142,28 @@ class UnknownProviderError(ValueError):
     that happens to raise a bare ``ValueError``) and report them as
     caller-side rejections. The typed tuple is the discriminator.
 
-    ``__str__`` is the load-bearing override for the same reason as
-    :class:`ProviderUnavailableError` -- :class:`BaseException`
-    reinitialises ``args`` with the constructor's positional arguments
-    after ``__new__`` runs, so the message a caller sees survives only
-    when it is rendered on ``__str__`` rather than stashed on the
-    args tuple.
+    Built with :meth:`unknown`, which renders the F4 sentence into the
+    :class:`ValueError` constructor, so ``str(exc)`` is that sentence.
     """
 
     _provider_name: str
     _available: tuple[str, ...]
 
-    def __new__(cls, provider: str, available: list[str]) -> Self:  # pyright: ignore[reportInconsistentConstructor]
-        """Create the exception with its structured failure details."""
-        self = super().__new__(cls, provider, available)
-        self._provider_name = provider
+    @classmethod
+    def unknown(cls, provider: str, available: list[str]) -> Self:
+        """Build the error for *provider*, listing the *available* provider names."""
         # Tuple-copy so a caller mutating the original list after
         # raising cannot change ``str(exc)`` or ``exc.available``.
-        self._available = tuple(available)
-        return self
+        names = tuple(available)
+        error = cls(f"Unknown provider {provider!r}. Available: {', '.join(names)}")
+        error._provider_name = provider
+        error._available = names
+        return error
 
-    def __str__(self) -> str:
-        """Render the F4 message so ``str(exc)`` is user-facing, not a tuple repr."""
-        return (
-            f"Unknown provider {self._provider_name!r}. "
-            f"Available: {', '.join(self._available)}"
-        )
+    def __repr__(self) -> str:
+        """Return the builder call that makes this error."""
+        name = type(self).__name__
+        return f"{name}.unknown({self._provider_name!r}, {list(self._available)!r})"
 
     @property
     def provider_name(self) -> str:

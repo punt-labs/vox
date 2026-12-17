@@ -47,13 +47,11 @@ from punt_vox.server import (
 )
 from punt_vox.server_input_error import CallerInputError
 from punt_vox.server_music_tool import MusicSubcommand
-from punt_vox.types import VoiceNotFoundError
 from punt_vox.types_programs import ProgramName, ProgramStatus
 from punt_vox.types_programs.control import CommandOutcome, ProgramSummary
 from punt_vox.types_programs.status_views import NowPlaying
 from punt_vox.vibe import VibeChange
 from punt_vox.voice_target import VoiceTarget
-from punt_vox.voices import voice_not_found_message
 
 
 def music(
@@ -383,36 +381,6 @@ class TestWriteConfigFields:
         ConfigStore(_patch_config).write_fields({"vibe": "a", "vibe_tags": "[b]"})
         assert read_count == 1
         assert write_count == 1
-
-
-# ---------------------------------------------------------------------------
-# voice_not_found_message tests
-# ---------------------------------------------------------------------------
-
-
-class TestVoiceNotFoundMessage:
-    """Tests for voice_not_found_message formatter."""
-
-    def test_includes_voice_name(self) -> None:
-        exc = VoiceNotFoundError("bob", ["matilda", "aria", "charlie"])
-        msg = voice_not_found_message(exc)
-        assert msg.startswith("bob ")
-
-    def test_includes_suggestions(self) -> None:
-        exc = VoiceNotFoundError("bob", ["matilda", "aria", "charlie"])
-        msg = voice_not_found_message(exc)
-        assert "How about " in msg
-
-    def test_single_available_voice(self) -> None:
-        exc = VoiceNotFoundError("bob", ["matilda"])
-        msg = voice_not_found_message(exc)
-        assert "matilda" in msg
-
-    def test_empty_available_voices(self) -> None:
-        exc = VoiceNotFoundError("bob", [])
-        msg = voice_not_found_message(exc)
-        assert "bob " in msg
-        assert "How about ?" in msg
 
 
 # ---------------------------------------------------------------------------

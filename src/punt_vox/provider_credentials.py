@@ -131,7 +131,7 @@ class ProviderCredentials:
             return
         if requirement.satisfied():
             return
-        raise ProviderUnavailableError(provider, requirement.unmet_message(provider))
+        raise ProviderUnavailableError.missing(provider, requirement)
 
     def report(self, provider: str) -> ProviderReadiness:
         """Return *provider*'s readiness without raising.

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Self, final
 
 import pytest
+from _unmet_credential import Unmet
 from conftest import _get_valid_mp3_bytes  # pyright: ignore[reportPrivateUsage]
 from mutagen.id3 import ID3
 
@@ -165,8 +166,10 @@ class TestMusicProducer:
     @pytest.mark.parametrize(
         "error",
         [
-            ProviderAuthError("elevenlabs", 401),
-            ProviderUnavailableError("elevenlabs", "no ELEVENLABS_API_KEY"),
+            ProviderAuthError.rejected("elevenlabs", 401),
+            ProviderUnavailableError.missing(
+                "elevenlabs", Unmet("no ELEVENLABS_API_KEY")
+            ),
             CaBundleError("SSL_CERT_FILE names a CA bundle that cannot be loaded"),
             ProviderConfigError("provider request cannot be sent (ProxyError)"),
         ],

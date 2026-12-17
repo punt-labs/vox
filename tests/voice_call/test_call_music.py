@@ -35,11 +35,14 @@ from punt_vox.voxd.workers.wiring import WorkerSubsystem
 from .fakes import FakeWorkers
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
     from pathlib import Path
 
     from websockets.asyncio.server import ServerConnection
 
     from punt_vox.voxd.voice_agent.contracts import ClientTool
+
+    type _Rpc = Callable[..., Awaitable[dict[str, object]]]
 
 
 @pytest.mark.parametrize(
@@ -129,13 +132,7 @@ async def test_call_music_lifecycle(
             await routes[kind]({"type": kind, "id": "r", **fields}, ws)
             return cast("dict[str, object]", ws.send_json.call_args.args[0])
 
-        await rpc("program_select", album_id="a3f1c9")
-        await programs.service.run_once()
-        if initial == "paused":
-            await rpc("program_pause")
-        elif initial.startswith("stopped"):
-            await rpc("program_stop")
-            await programs.service.run_once()
+        await _start_music(initial, programs, rpc)
 
         baseline = programs.service.status()
         async with asyncio.TaskGroup() as group:
@@ -151,33 +148,11 @@ async def test_call_music_lifecycle(
             connect.set()
             started = await start
             if outcome == "pause during call":
-                view = PlayerView.from_status(
-                    programs.service.status(user_pause_only=True),
-                    programs.service.catalog_albums(),
-                )
-                buttons = TransportRow(view).to_dict()["children"]
-                assert isinstance(buttons, list)
-                assert buttons[1]["publish"] == {"topic": "music.pause"}
-                await rpc("program_pause")
+                await _pause_from_the_panel(programs, rpc)
                 pause_player.assert_called_once()
                 resume_player.assert_not_called()
-            if outcome == "remote":
-                hangup.set()
-                await resumed.wait()
-                assert (
-                    cast("dict[str, object]", (await rpc("call_status"))["result"])[
-                        "state"
-                    ]
-                    == "ended"
-                )
-            elif outcome in {"local", "pause during call"}:
-                assert (
-                    cast("dict[str, object]", (await rpc("call_stop"))["result"])[
-                        "state"
-                    ]
-                    == "ended"
-                )
-                hangup.set()
+            if outcome != "failed":
+                await _end_the_call(outcome, rpc, hangup, resumed)
 
     if outcome == "failed":
         assert "agent provisioning failed" in str(started)
@@ -189,3 +164,40 @@ async def test_call_music_lifecycle(
     else:
         assert programs.service.status() == baseline
         assert resume_player.call_count == (0 if initial == "paused" else 1)
+
+
+async def _start_music(initial: str, programs: ProgramSubsystem, rpc: _Rpc) -> None:
+    """Play the seeded album, then leave it paused or stopped when *initial* says."""
+    await rpc("program_select", album_id="a3f1c9")
+    await programs.service.run_once()
+    if initial == "paused":
+        await rpc("program_pause")
+    elif initial.startswith("stopped"):
+        await rpc("program_stop")
+        await programs.service.run_once()
+
+
+async def _pause_from_the_panel(programs: ProgramSubsystem, rpc: _Rpc) -> None:
+    """Press pause on the panel, which offers it because the user did not pause."""
+    view = PlayerView.from_status(
+        programs.service.status(user_pause_only=True),
+        programs.service.catalog_albums(),
+    )
+    buttons = TransportRow(view).to_dict()["children"]
+    assert isinstance(buttons, list)
+    assert buttons[1]["publish"] == {"topic": "music.pause"}
+    await rpc("program_pause")
+
+
+async def _end_the_call(
+    outcome: str, rpc: _Rpc, hangup: asyncio.Event, resumed: asyncio.Event
+) -> None:
+    """Hang up from the agent's side ("remote") or from vox's, and see it ended."""
+    if outcome == "remote":
+        hangup.set()
+        await resumed.wait()
+        reply = await rpc("call_status")
+    else:
+        reply = await rpc("call_stop")
+        hangup.set()
+    assert cast("dict[str, object]", reply["result"])["state"] == "ended"

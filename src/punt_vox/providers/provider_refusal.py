@@ -27,31 +27,25 @@ class ProviderRefusalError(ProviderAuthError):
     # None: the server gave no usable code, and the message is the parent's.
     _reason: str | None
 
-    # __new__ is the constructor (PY-CC-1); BaseException's permissive __init__
-    # takes the same arguments, which pyright cannot see -- as on the parent.
-    def __new__(cls, provider: str, status_code: int, reason: str | None) -> Self:  # pyright: ignore[reportInconsistentConstructor]
-        """Create the exception with its structured failure details."""
-        self = super().__new__(cls, provider, status_code)
-        self._reason = reason
-        return self
-
     @classmethod
     def from_code(cls, provider: str, status_code: int, code: str | None) -> Self:
         """Return the refusal for the server's error *code*, kept only when it is.
 
-        a plain identifier; *code* is ``None`` when the body carried none.
+        a plain identifier; *code* is ``None`` when the body carried none. With no
+        usable code the message is the parent's; with one it names the reason.
         """
-        usable = code is not None and _CODE.fullmatch(code) is not None
-        return cls(provider, status_code, code if usable else None)
-
-    def __str__(self) -> str:
-        """Render the refusal with the server's reason, when it gave one."""
-        if self._reason is None:
-            return super().__str__()
-        return (
-            f"provider {self.provider_name!r} refused the request "
-            f"({self.answer}); run `vox doctor`"
+        if code is None or _CODE.fullmatch(code) is None:
+            refusal = cls.rejected(provider, status_code)
+            refusal._reason = None
+            return refusal
+        refusal = cls._worded(
+            provider,
+            status_code,
+            f"provider {provider!r} refused the request "
+            f"(HTTP {status_code}: {code}); run `vox doctor`",
         )
+        refusal._reason = code
+        return refusal
 
     @property
     def reason(self) -> str | None:  # None: the server gave no usable code

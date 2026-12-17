@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from _unmet_credential import Unmet
 
 from punt_vox import cache
 from punt_vox.providers.provider_faults import UnsendableHeaderError
@@ -113,11 +114,13 @@ class TestHandleSynthesizeShortCircuit:
         ("rejection", "reason"),
         [
             (
-                ProviderUnavailableError("espeak", "provider unavailable"),
+                ProviderUnavailableError.missing(
+                    "espeak", Unmet("provider unavailable")
+                ),
                 "provider_unavailable",
             ),
-            (ProviderAuthError("espeak", 401), "provider_auth"),
-            (UnknownProviderError("espeak", ["say"]), "unknown_provider"),
+            (ProviderAuthError.rejected("espeak", 401), "provider_auth"),
+            (UnknownProviderError.unknown("espeak", ["say"]), "unknown_provider"),
             (VoiceNotFoundError("missing", ["en"]), "voice_not_found"),
             (CaBundleError("unusable CA bundle"), "ca_bundle"),
             (ProviderConfigError("invalid provider configuration"), "provider_config"),
@@ -897,7 +900,7 @@ class TestSynthesizeHandlerTypedErrorRouting:
             "run `vox doctor`"
         )
         handler, _ = self._handler_that_raises(
-            ProviderUnavailableError("polly", detail)
+            ProviderUnavailableError.missing("polly", Unmet(detail))
         )
 
         sent = await self._drive(handler)
@@ -915,7 +918,9 @@ class TestSynthesizeHandlerTypedErrorRouting:
         # F3: the credentials were present at the readiness check but
         # the provider rejected them at the SDK call. Same routing
         # promise as F2: through error(), not fault().
-        handler, _ = self._handler_that_raises(ProviderAuthError("elevenlabs", 401))
+        handler, _ = self._handler_that_raises(
+            ProviderAuthError.rejected("elevenlabs", 401)
+        )
 
         sent = await self._drive(handler)
 
@@ -941,7 +946,7 @@ class TestSynthesizeHandlerTypedErrorRouting:
         # the broad except and reaches the caller as "operation
         # failed" -- the twin of the F3 case.
         handler, _ = self._handler_that_raises(
-            UnknownProviderError("ploly", ["elevenlabs", "openai", "polly"])
+            UnknownProviderError.unknown("ploly", ["elevenlabs", "openai", "polly"])
         )
 
         sent = await self._drive(handler)
@@ -998,7 +1003,7 @@ class TestSynthesizeHandlerTypedErrorRouting:
     @pytest.mark.parametrize(
         "rejection",
         [
-            ProviderAuthError("elevenlabs", 401),
+            ProviderAuthError.rejected("elevenlabs", 401),
             VoiceNotFoundError("bella", ["alloy"]),
         ],
     )
@@ -1023,7 +1028,7 @@ class TestSynthesizeHandlerTypedErrorRouting:
     async def test_local_rejection_logs_once_and_allows_retry(
         self, direct_play: bool, caplog: pytest.LogCaptureFixture
     ) -> None:
-        rejection = ProviderAuthError("espeak", 401)
+        rejection = ProviderAuthError.rejected("espeak", 401)
         synthesis = MagicMock(spec=SynthesisPipeline)
         synthesis.try_direct_play = AsyncMock(
             return_value=rejection if direct_play else None

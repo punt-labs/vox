@@ -1,10 +1,6 @@
-"""Voice metadata: blurbs, excuses, and display helpers."""
+"""Voice metadata: a one-line blurb for each featured voice."""
 
 from __future__ import annotations
-
-import secrets
-
-from punt_vox.types import VoiceNotFoundError
 
 VOICE_BLURBS: dict[tuple[str, str], str] = {
     # ElevenLabs (popular English voices)
@@ -56,19 +52,3 @@ VOICE_BLURBS: dict[tuple[str, str], str] = {
     ("polly", "ruth"): ("Confident and modern — neural voice with presence"),
     ("polly", "amy"): ("British and crisp — the voice of polished documentation"),
 }
-
-_VOICE_EXCUSES = [
-    "is temporarily indisposed",
-    "is grabbing something to eat",
-    "stepped out for a coffee",
-    "is in the bathroom",
-]
-
-
-def voice_not_found_message(exc: VoiceNotFoundError) -> str:
-    """Build a friendly, brand-appropriate message for an unknown voice."""
-    excuse = secrets.choice(_VOICE_EXCUSES)
-    suggestions = secrets.SystemRandom().sample(
-        exc.available, min(3, len(exc.available))
-    )
-    return f"{exc.voice_name} {excuse}. How about {', '.join(suggestions)}?"

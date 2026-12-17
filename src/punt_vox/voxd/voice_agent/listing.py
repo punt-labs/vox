@@ -62,16 +62,17 @@ class Listing:
         Raises :class:`SweepIncompleteError`, carrying what it found, once
         *expired* answers True between pages.
         """
-        return self._marked(_AGENTS, marker, expired)
+        return Listing._marked(self._wire, _AGENTS, marker, expired)
 
     def marked_tools(self, marker: str, expired: Callable[[], bool]) -> tuple[str, ...]:
         """Return the ids of every tool whose description has *marker*."""
-        return self._marked(_TOOLS, marker, expired)
+        return Listing._marked(self._wire, _TOOLS, marker, expired)
 
+    @staticmethod
     def _marked(
-        self, kind: _Kind, marker: str, expired: Callable[[], bool]
+        wire: Wire, kind: _Kind, marker: str, expired: Callable[[], bool]
     ) -> tuple[str, ...]:
-        """Return the ids at *kind* whose text contains *marker*.
+        """Return the ids at *kind*, read over *wire*, whose text contains *marker*.
 
         Raises :class:`ConvAIError` for a reply that is not a listing, a cursor
         that repeats, or a listing that outlasts the page bound.
@@ -85,8 +86,8 @@ class Listing:
             if page_number and expired():
                 msg = f"ElevenLabs GET {kind.path} ran out of time"
                 raise SweepIncompleteError(msg, tuple(found))
-            reply = self._wire.request("GET", kind.path, params=self._params(cursor))
-            page = self._page(reply, kind, marker)
+            reply = wire.request("GET", kind.path, params=Listing._params(cursor))
+            page = Listing._page(reply, kind, marker)
             found.extend(page.ids)
             cursor = page.next_cursor
             if cursor is None:
@@ -105,7 +106,8 @@ class Listing:
             params["cursor"] = cursor
         return params
 
-    def _page(self, reply: Reply, kind: _Kind, marker: str) -> _Page:
+    @staticmethod
+    def _page(reply: Reply, kind: _Kind, marker: str) -> _Page:
         """Read one page and keep the ids of the entries that carry *marker*.
 
         An entry with no text cannot carry it and is skipped. Anything else
@@ -121,7 +123,7 @@ class Listing:
                 msg = f"ElevenLabs {kind.items} has an entry that is not an object"
                 raise ConvAIError(msg)
             fields = cast("dict[str, object]", entry)
-            text = self._text(fields, kind.text_field)
+            text = Listing._text(fields, kind.text_field)
             if text is None or marker not in text:
                 continue
             resource_id = fields.get(kind.id_field)
@@ -129,7 +131,7 @@ class Listing:
                 msg = f"ElevenLabs {kind.items} has a marked entry with no usable id"
                 raise ConvAIError(msg)
             ids.append(Reply.resource_id(resource_id))
-        return _Page(tuple(ids), self._cursor(reply, kind))
+        return _Page(tuple(ids), Listing._cursor(reply, kind))
 
     @staticmethod
     def _cursor(reply: Reply, kind: _Kind) -> str | None:

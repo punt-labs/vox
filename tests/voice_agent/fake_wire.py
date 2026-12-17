@@ -6,7 +6,7 @@ import json
 import threading
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import TYPE_CHECKING, Final, Self
+from typing import TYPE_CHECKING, Final, Self, cast
 from urllib.parse import parse_qs, urlsplit
 
 from punt_vox.voxd.voice_agent.call_overrides import CallOverrides
@@ -94,166 +94,187 @@ class Requests:
         return [path for method, path, _ in self.calls if method == "DELETE"]
 
 
+class _FakeServer(ThreadingHTTPServer):
+    """The loopback server, holding the requests every handler records into."""
+
+    requests: Requests
+
+
+class _Handler(BaseHTTPRequestHandler):
+    """Answer one request the way the ElevenLabs control endpoint does."""
+
+    @property
+    def _requests(self) -> Requests:
+        return cast("_FakeServer", self.server).requests
+
+    def do_POST(self) -> None:
+        length = int(self.headers["Content-Length"])
+        body = json.loads(self.rfile.read(length))
+        self._observe(body)
+        if self.path == "/v1/convai/tools":
+            self._create_tool(body)
+        elif self.path == "/v1/convai/agents/create":
+            self._create_agent(body)
+        else:
+            self._reply(500, {})
+
+    def do_GET(self) -> None:
+        requests = self._requests
+        path = urlsplit(self.path).path
+        if path == _TOOLS.rstrip("/"):
+            self._list("tools", requests.tools, lambda text: {"description": text})
+        elif path == _AGENTS.rstrip("/"):
+            self._list("agents", requests.agents, lambda text: text)
+        elif path.startswith(_TOOLS):
+            self._describe(path.removeprefix(_TOOLS), requests.tools, "tool")
+        elif path.startswith(_AGENTS):
+            self._describe(path.removeprefix(_AGENTS), requests.agents, "agent")
+        elif self.path.startswith(_SIGNED_URL):
+            self._observe(None)
+            self._reply(requests.signed_url_status, {"signed_url": SIGNED_URL})
+        else:
+            self._observe(None)
+            self._reply(500, {})
+
+    def do_DELETE(self) -> None:
+        requests = self._requests
+        self._observe(None)
+        path = urlsplit(self.path).path
+        if path.startswith(_AGENTS):
+            self._delete(
+                path.removeprefix(_AGENTS),
+                requests.agents,
+                requests.delete_agent_status,
+            )
+        elif path.startswith(_TOOLS):
+            self._delete(
+                path.removeprefix(_TOOLS),
+                requests.tools,
+                requests.delete_tool_status,
+            )
+        else:
+            self._reply(500, {})
+
+    def _create_tool(self, body: dict[str, dict[str, str]]) -> None:
+        requests = self._requests
+        if requests.disconnect_on_tool_creation:
+            self.close_connection = True
+            return
+        tool_id = (
+            requests.next_tool_ids.pop(0)
+            if requests.next_tool_ids
+            else requests.create_tool_id
+        )
+        if requests.create_tool_status == 200 or requests.commit_failed_create:
+            requests.tools[tool_id] = body["tool_config"]["description"]
+        if requests.drop_reply_after_tool_commit:
+            self.close_connection = True
+            return
+        self._reply(requests.create_tool_status, {"id": tool_id})
+
+    def _create_agent(self, body: dict[str, str]) -> None:
+        requests = self._requests
+        agent_id = (
+            requests.next_agent_ids.pop(0) if requests.next_agent_ids else "agent_vox"
+        )
+        if requests.create_agent_status == 200 or requests.commit_failed_create:
+            requests.agents[agent_id] = body["name"]
+        if requests.drop_reply_after_agent_commit:
+            self.close_connection = True
+            return
+        self._reply(requests.create_agent_status, {"agent_id": agent_id})
+
+    def _list(
+        self,
+        kind: str,
+        held: dict[str, str],
+        text: Callable[[str], object],
+    ) -> None:
+        """Reply with one page, in creation order, after the query's cursor."""
+        requests = self._requests
+        self._check_key()
+        requests.listings.append(kind)
+        if requests.list_status != 200 or kind in requests.failing_listings:
+            self._reply(
+                requests.list_status if requests.list_status != 200 else 500, {}
+            )
+            return
+        query = parse_qs(urlsplit(self.path).query)
+        start = int(query.get("cursor", ["0"])[0])
+        ids = list(held)[start : start + requests.list_page_size]
+        end = start + len(ids)
+        more = end < len(held)
+        if kind == "tools":
+            items: list[object] = [{"id": i, "tool_config": text(held[i])} for i in ids]
+        else:
+            items = [{"agent_id": i, "name": text(held[i])} for i in ids]
+        if not more:
+            items.extend(requests.extra_entries.get(kind, []))
+        if requests.has_more_override is not _UNSET:
+            self._reply(200, {kind: items, "has_more": requests.has_more_override})
+            return
+        self._reply(
+            200,
+            {
+                kind: items,
+                "has_more": more,
+                "next_cursor": str(end) if more else None,
+            },
+        )
+
+    def _delete(self, resource_id: str, held: dict[str, str], status: int) -> None:
+        if self._requests.delete_forgets and status == 200:
+            held.pop(resource_id, None)
+        self._reply(status, {"secret": "body not for logs"})
+
+    def _describe(self, resource_id: str, held: dict[str, str], kind: str) -> None:
+        requests = self._requests
+        self._check_key()
+        requests.verifications.append(f"{kind} {resource_id}")
+        if resource_id not in held:
+            self._reply(404, {})
+        elif requests.lookup_body is not None:
+            self._send(200, requests.lookup_body)
+        elif kind == "tool":
+            self._reply(
+                200,
+                {
+                    "id": resource_id,
+                    "tool_config": {"description": held[resource_id]},
+                },
+            )
+        else:
+            self._reply(200, {"agent_id": resource_id, "name": held[resource_id]})
+
+    def _observe(self, body: object) -> None:
+        self._check_key()
+        self._requests.calls.append((self.command, self.path, body))
+
+    def _check_key(self) -> None:
+        # A live control sends the key; one built under the REST
+        # override sends the placeholder instead.
+        assert self.headers["xi-api-key"] in {
+            API_KEY,
+            CallOverrides.PLACEHOLDER_KEY,
+        }
+
+    def _reply(self, code: int, body: dict[str, object]) -> None:
+        self._send(code, json.dumps(body).encode())
+
+    def _send(self, code: int, response: bytes) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(response)))
+        self.end_headers()
+        self.wfile.write(response)
+
+
 @contextmanager
 def serve() -> Generator[Requests]:
     """Serve a fresh endpoint on loopback until the block exits."""
     requests = Requests()
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_POST(self) -> None:
-            length = int(self.headers["Content-Length"])
-            body = json.loads(self.rfile.read(length))
-            self._observe(body)
-            if self.path == "/v1/convai/tools":
-                if requests.disconnect_on_tool_creation:
-                    self.close_connection = True
-                    return
-                tool_id = (
-                    requests.next_tool_ids.pop(0)
-                    if requests.next_tool_ids
-                    else requests.create_tool_id
-                )
-                if requests.create_tool_status == 200 or requests.commit_failed_create:
-                    requests.tools[tool_id] = body["tool_config"]["description"]
-                if requests.drop_reply_after_tool_commit:
-                    self.close_connection = True
-                    return
-                self._reply(requests.create_tool_status, {"id": tool_id})
-            elif self.path == "/v1/convai/agents/create":
-                agent_id = (
-                    requests.next_agent_ids.pop(0)
-                    if requests.next_agent_ids
-                    else "agent_vox"
-                )
-                if requests.create_agent_status == 200 or requests.commit_failed_create:
-                    requests.agents[agent_id] = body["name"]
-                if requests.drop_reply_after_agent_commit:
-                    self.close_connection = True
-                    return
-                self._reply(requests.create_agent_status, {"agent_id": agent_id})
-            else:
-                self._reply(500, {})
-
-        def do_GET(self) -> None:
-            path = urlsplit(self.path).path
-            if path == _TOOLS.rstrip("/"):
-                self._list("tools", requests.tools, lambda text: {"description": text})
-            elif path == _AGENTS.rstrip("/"):
-                self._list("agents", requests.agents, lambda text: text)
-            elif path.startswith(_TOOLS):
-                self._describe(path.removeprefix(_TOOLS), requests.tools, "tool")
-            elif path.startswith(_AGENTS):
-                self._describe(path.removeprefix(_AGENTS), requests.agents, "agent")
-            elif self.path.startswith(_SIGNED_URL):
-                self._observe(None)
-                self._reply(requests.signed_url_status, {"signed_url": SIGNED_URL})
-            else:
-                self._observe(None)
-                self._reply(500, {})
-
-        def do_DELETE(self) -> None:
-            self._observe(None)
-            path = urlsplit(self.path).path
-            if path.startswith(_AGENTS):
-                self._delete(
-                    path.removeprefix(_AGENTS),
-                    requests.agents,
-                    requests.delete_agent_status,
-                )
-            elif path.startswith(_TOOLS):
-                self._delete(
-                    path.removeprefix(_TOOLS),
-                    requests.tools,
-                    requests.delete_tool_status,
-                )
-            else:
-                self._reply(500, {})
-
-        def _list(
-            self,
-            kind: str,
-            held: dict[str, str],
-            text: Callable[[str], object],
-        ) -> None:
-            """Reply with one page, in creation order, after the query's cursor."""
-            self._check_key()
-            requests.listings.append(kind)
-            if requests.list_status != 200 or kind in requests.failing_listings:
-                self._reply(
-                    requests.list_status if requests.list_status != 200 else 500, {}
-                )
-                return
-            query = parse_qs(urlsplit(self.path).query)
-            start = int(query.get("cursor", ["0"])[0])
-            ids = list(held)[start : start + requests.list_page_size]
-            end = start + len(ids)
-            more = end < len(held)
-            if kind == "tools":
-                items: list[object] = [
-                    {"id": i, "tool_config": text(held[i])} for i in ids
-                ]
-            else:
-                items = [{"agent_id": i, "name": text(held[i])} for i in ids]
-            if not more:
-                items.extend(requests.extra_entries.get(kind, []))
-            if requests.has_more_override is not _UNSET:
-                self._reply(200, {kind: items, "has_more": requests.has_more_override})
-                return
-            self._reply(
-                200,
-                {
-                    kind: items,
-                    "has_more": more,
-                    "next_cursor": str(end) if more else None,
-                },
-            )
-
-        def _delete(self, resource_id: str, held: dict[str, str], status: int) -> None:
-            if requests.delete_forgets and status == 200:
-                held.pop(resource_id, None)
-            self._reply(status, {"secret": "body not for logs"})
-
-        def _describe(self, resource_id: str, held: dict[str, str], kind: str) -> None:
-            self._check_key()
-            requests.verifications.append(f"{kind} {resource_id}")
-            if resource_id not in held:
-                self._reply(404, {})
-            elif requests.lookup_body is not None:
-                self._send(200, requests.lookup_body)
-            elif kind == "tool":
-                self._reply(
-                    200,
-                    {
-                        "id": resource_id,
-                        "tool_config": {"description": held[resource_id]},
-                    },
-                )
-            else:
-                self._reply(200, {"agent_id": resource_id, "name": held[resource_id]})
-
-        def _observe(self, body: object) -> None:
-            self._check_key()
-            requests.calls.append((self.command, self.path, body))
-
-        def _check_key(self) -> None:
-            # A live control sends the key; one built under the REST
-            # override sends the placeholder instead.
-            assert self.headers["xi-api-key"] in {
-                API_KEY,
-                CallOverrides.PLACEHOLDER_KEY,
-            }
-
-        def _reply(self, code: int, body: dict[str, object]) -> None:
-            self._send(code, json.dumps(body).encode())
-
-        def _send(self, code: int, response: bytes) -> None:
-            self.send_response(code)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(response)))
-            self.end_headers()
-            self.wfile.write(response)
-
-    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+    with _FakeServer(("127.0.0.1", 0), _Handler) as server:
+        server.requests = requests
         requests.url = f"http://127.0.0.1:{server.server_port}"
         thread = threading.Thread(
             target=server.serve_forever, kwargs={"poll_interval": 0.01}

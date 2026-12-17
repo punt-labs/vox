@@ -75,8 +75,8 @@ class MicCallGate(Middleware):
         async with self._lock:
             return await self._call(context, call_next)
 
+    @staticmethod
     async def _call(
-        self,
         context: MiddlewareContext[CallToolRequestParams],
         call_next: CallNext[CallToolRequestParams, ToolResult],
     ) -> ToolResult:
@@ -84,9 +84,9 @@ class MicCallGate(Middleware):
         name = context.message.name
         with usage.span("mcp", name):
             reapply_client_log_level()
-            reply = await self._admit(context)
+            reply = await MicCallGate._admit(context)
             result = (
-                await self._run(context, call_next)
+                await MicCallGate._run(context, call_next)
                 if reply is None
                 else ToolResult(content=reply, structured_content={"result": reply})
             )
@@ -117,12 +117,13 @@ class MicCallGate(Middleware):
                 logger.error("mic:%s failed: %s: %s", name, type(exc).__name__, exc)
             raise
 
+    @staticmethod
     async def _admit(
-        self, context: MiddlewareContext[CallToolRequestParams]
+        context: MiddlewareContext[CallToolRequestParams],
     ) -> str | None:  # None admits the call: run the tool
         """Check the arguments; answer the dormant reply, or None to run the tool."""
         name = context.message.name
-        await self._check_call(
+        await MicCallGate._check_call(
             context.fastmcp_context, name, context.message.arguments or {}
         )
         return EnablementTool.dormant_reply(name)

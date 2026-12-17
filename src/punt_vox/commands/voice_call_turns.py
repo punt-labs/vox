@@ -18,28 +18,30 @@ _TEXT_WIDTH = 72
 class CallTurns:
     """What was said and which tools ran, read from one ``call_status`` reply."""
 
-    __slots__ = ("_status",)
-    _status: Mapping[str, object]
+    __slots__ = ("_tool_calls", "_transcript")
+    _transcript: list[dict[str, object]]
+    _tool_calls: list[dict[str, object]]
 
     def __new__(cls, status: Mapping[str, object]) -> Self:
         """Read the ``transcript`` and ``tool_calls`` lists of *status*."""
         self = super().__new__(cls)
-        self._status = status
+        self._transcript = cls._entries(status, "transcript")
+        self._tool_calls = cls._entries(status, "tool_calls")
         return self
 
     def tool_count(self) -> int:
         """Return how many tool calls the agent made so far."""
-        return len(self._entries("tool_calls"))
+        return len(self._tool_calls)
 
     def last(self) -> str:
         """Return the latest turn as ``role: text``, clipped to a line; else empty."""
-        transcript = self._entries("transcript")
-        if not transcript:
+        if not self._transcript:
             return ""
-        text = WireLine.of(transcript[-1].get("text", ""))
+        latest = self._transcript[-1]
+        text = WireLine.of(latest.get("text", ""))
         if len(text) > _TEXT_WIDTH:
             text = text[: _TEXT_WIDTH - 3] + "..."
-        return f"{WireLine.of(transcript[-1].get('role', '?'))}: {text}"
+        return f"{WireLine.of(latest.get('role', '?'))}: {text}"
 
     def lines(self) -> list[str]:
         """Return every turn as ``role: text``, then every tool call, one line each.
@@ -49,9 +51,9 @@ class CallTurns:
         """
         turns = [
             f"{WireLine.of(turn.get('role', '?'))}: {WireLine.of(turn.get('text', ''))}"
-            for turn in self._entries("transcript")
+            for turn in self._transcript
         ]
-        return [*turns, *(self._tool_line(c) for c in self._entries("tool_calls"))]
+        return [*turns, *(self._tool_line(call) for call in self._tool_calls)]
 
     @staticmethod
     def _tool_line(call: dict[str, object]) -> str:
@@ -60,11 +62,12 @@ class CallTurns:
         name, arguments = call.get("tool", "?"), call.get("arguments", {})
         return f"tool: {WireLine.of(name)}({WireLine.of(arguments)}) -> {outcome}"
 
+    @staticmethod
     def _entries(
-        self, key: Literal["transcript", "tool_calls"]
+        status: Mapping[str, object], key: Literal["transcript", "tool_calls"]
     ) -> list[dict[str, object]]:
-        """Return the dict entries of a list field, skipping anything else."""
-        value: object = self._status.get(key)
+        """Return the dict entries of a list field of *status*, skipping the rest."""
+        value: object = status.get(key)
         entries = cast("list[object]", value) if isinstance(value, list) else []
         return [
             cast("dict[str, object]", entry)

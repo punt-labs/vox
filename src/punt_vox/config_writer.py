@@ -88,7 +88,8 @@ class ConfigWriter:
         self._config_dir_finder = config_dir_finder
         return self
 
-    def refresh(self, session: _RefreshableSession) -> str | None:
+    @staticmethod
+    def refresh(session: _RefreshableSession) -> str | None:
         """Refresh *session* from disk; return an error envelope, or None on success.
 
         The read is strict: a tool acts on what it reads, so a settings file
@@ -98,27 +99,31 @@ class ConfigWriter:
         def read_strictly() -> None:
             session.refresh_from_config(strict=True)
 
-        fault = self._fault(read_strictly)
+        fault = ConfigWriter._fault(read_strictly)
         return None if fault is None else json.dumps({"error": fault})
 
     def write_voice(self, voice: str, check: _ConfigCheck) -> Written:
-        """Persist *voice* after checking the current config under the write lock."""
+        """Persist *voice* after checking the current config under the write lock.
+
+        The config directory is looked up inside the guarded write, at each
+        write: a lookup that fails is reported like any other write fault.
+        """
+        find = self._config_dir_finder
         return self._written(
-            lambda: self._store().write_field("voice", voice, check=check)
+            lambda: ConfigStore(find()).write_field("voice", voice, check=check)
         )
 
     def write_fields(self, updates: dict[str, str]) -> Written:
         """Persist *updates* in one write and say how it ended."""
-        return self._written(lambda: self._store().write_fields(updates))
+        find = self._config_dir_finder
+        return self._written(lambda: ConfigStore(find()).write_fields(updates))
 
-    def _written(self, action: Callable[[], None]) -> Written:
+    @staticmethod
+    def _written(action: Callable[[], None]) -> Written:
         """Run the write *action*, keeping any notice it raised beside its outcome."""
         with SeedNotices.collected() as notices:
-            fault = self._fault(action)
+            fault = ConfigWriter._fault(action)
         return Written(fault, tuple(notices))
-
-    def _store(self) -> ConfigStore:
-        return ConfigStore(self._config_dir_finder())
 
     @staticmethod
     def _fault(action: Callable[[], None]) -> str | None:

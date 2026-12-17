@@ -28,5 +28,13 @@ def test_a_failed_track_keeps_its_failure_reason() -> None:
 
 def test_the_error_carries_its_track_and_prints_the_same_line() -> None:
     track = UnrecordedTrack.of(PartEntry(1, "001.mp3", PartStatus.READY), "x")
-    error = UnrecordedTrackError(track)
+    error = UnrecordedTrackError.of(track)
     assert (error.track, str(error)) == (track, track.describe())
+
+
+def test_the_error_repr_names_the_track_and_its_message() -> None:
+    track = UnrecordedTrack.of(PartEntry(2, "002.mp3", PartStatus.READY), "full")
+    assert repr(UnrecordedTrackError.of(track)) == (
+        "UnrecordedTrackError(track=2, "
+        "message='track 2 was made but not recorded: full')"
+    )

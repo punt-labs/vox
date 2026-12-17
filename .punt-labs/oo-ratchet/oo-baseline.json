@@ -1180,14 +1180,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/commands/voice_call_turns.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.5,
+    "avg_params": 0.67,
     "max_complexity": 4.0,
     "avg_complexity": 2.33,
-    "module_size": 46.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 49.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1353,10 +1350,10 @@
   },
   "src/punt_vox/config_writer.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.9,
+    "avg_params": 1.0,
     "max_complexity": 4.0,
-    "avg_complexity": 1.6,
-    "module_size": 68.0,
+    "avg_complexity": 1.67,
+    "module_size": 70.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -1981,10 +1978,10 @@
   },
   "src/punt_vox/install_incomplete.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.78,
+    "avg_params": 1.0,
     "max_complexity": 2.0,
     "avg_complexity": 1.33,
-    "module_size": 45.0,
+    "module_size": 47.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3067,14 +3064,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/providers/provider_refusal.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.2,
+    "avg_params": 1.0,
     "max_complexity": 3.0,
-    "avg_complexity": 1.8,
-    "module_size": 30.0,
-    "classes_per_module": 0.0,
-    "class_to_func_ratio": 1.0,
+    "avg_complexity": 2.0,
+    "module_size": 29.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3295,7 +3289,7 @@
     "avg_params": 1.67,
     "max_complexity": 4.0,
     "avg_complexity": 2.33,
-    "module_size": 96.0,
+    "module_size": 97.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4037,14 +4031,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/speech_stdin.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.5,
+    "avg_params": 0.33,
     "max_complexity": 3.0,
-    "avg_complexity": 2.0,
+    "avg_complexity": 2.33,
     "module_size": 36.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4365,14 +4356,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/types_provider_errors.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.5,
+    "avg_params": 0.77,
     "max_complexity": 2.0,
     "avg_complexity": 1.08,
-    "module_size": 66.0,
-    "classes_per_module": 0.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 68.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4626,10 +4614,10 @@
   },
   "src/punt_vox/voices.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.0,
-    "max_complexity": 1.0,
-    "avg_complexity": 1.0,
-    "module_size": 62.0,
+    "avg_params": 0.0,
+    "max_complexity": 0.0,
+    "avg_complexity": 0.0,
+    "module_size": 48.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6230,10 +6218,10 @@
   },
   "src/punt_vox/voxd/programs/creation/unrecorded_track.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.29,
+    "avg_params": 0.38,
     "max_complexity": 2.0,
-    "avg_complexity": 1.29,
-    "module_size": 37.0,
+    "avg_complexity": 1.25,
+    "module_size": 45.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7370,14 +7358,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/voice_agent/listing.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 2.0,
+    "avg_params": 2.12,
     "max_complexity": 7.0,
     "avg_complexity": 3.75,
-    "module_size": 116.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 118.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

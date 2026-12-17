@@ -75,10 +75,10 @@ class IncompleteInstall:
         """
         text = self._PATH.sub(r"\1", str(cause))
         state = "is missing" if self._absent(cause) else "could not be loaded"
-        return self._message(state, f" ({text})")
+        return self._message(self._missing, state, f" ({text})")
 
     def __str__(self) -> str:
-        return self._message("is missing", "")
+        return self._message(self._missing, "is missing", "")
 
     def _absent(self, cause: BaseException) -> bool:
         """Return whether *cause* says the part itself is absent, not broken.
@@ -90,16 +90,19 @@ class IncompleteInstall:
         PortAudio, means the part is absent.
         """
         if isinstance(cause, ImportError):
-            return self._module_absent(cause)
+            return self._module_absent(cause, self._module)
         return str(cause) == self._LIBRARY_NOT_FOUND
 
-    def _module_absent(self, cause: ImportError) -> bool:
-        """Return whether *cause* is the part's own module not being found."""
-        return isinstance(cause, ModuleNotFoundError) and cause.name == self._module
+    @staticmethod
+    def _module_absent(cause: ImportError, module: str) -> bool:
+        """Return whether *cause* is *module* itself not being found."""
+        return isinstance(cause, ModuleNotFoundError) and cause.name == module
 
-    def _message(self, state: str, detail: str) -> str:
+    @staticmethod
+    def _message(missing: str, state: str, detail: str) -> str:
+        """Return the message naming the *missing* part in *state*, then the repair."""
         return (
-            f"the vox install is incomplete: {self._missing} {state}{detail}; "
+            f"the vox install is incomplete: {missing} {state}{detail}; "
             "re-run install.sh"
         )
 
