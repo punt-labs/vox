@@ -129,7 +129,8 @@ class AtomicFile:
             return self._path.resolve()
         return self._path
 
-    def _replacement_mode(self, target: Path, mode: int | None) -> int:
+    @staticmethod
+    def _replacement_mode(target: Path, mode: int | None) -> int:
         """Return the permission bits to stamp on the replacement file.
 
         A forced *mode* wins outright (a secrets file must land at ``0o600``
@@ -144,4 +145,4 @@ class AtomicFile:
             return mode
         if target.is_file():
             return stat.S_IMODE(target.stat().st_mode)
-        return self._NEW_FILE_MODE
+        return AtomicFile._NEW_FILE_MODE
