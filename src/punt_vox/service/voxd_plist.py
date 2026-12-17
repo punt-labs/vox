@@ -127,12 +127,13 @@ class VoxdPlist:
             f"        <string>{html.escape(a)}</string>" for a in self._exec_args_fn()
         )
 
-    def _captured_env_xml(self) -> str:
+    @staticmethod
+    def _captured_env_xml() -> str:
         """Return the trailing key/string pairs for EnvironmentVariables."""
         return "".join(
             f"\n        <key>{html.escape(k)}</key>"
             f"\n        <string>{html.escape(v)}</string>"
-            for k, v in self.captured_env().items()
+            for k, v in VoxdPlist.captured_env().items()
         )
 
     def content(self) -> str:
