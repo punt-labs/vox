@@ -195,54 +195,11 @@ class FakeConvAIAgent:
 
     async def _run(self, step: Step, socket: ServerConnection) -> bool:
         """Play one step; return True when the step ended the conversation."""
+        frame = self._frame(step)
+        if frame is not None:
+            await socket.send(json.dumps(frame))
+            return False
         match step:
-            case SendAudio(pcm, event_id):
-                body = {
-                    "audio_base_64": base64.b64encode(pcm).decode(),
-                    "event_id": event_id,
-                }
-                await socket.send(json.dumps({"type": "audio", "audio_event": body}))
-            case SendUserTranscript(text):
-                body = {"user_transcript": text}
-                await socket.send(
-                    json.dumps(
-                        {"type": "user_transcript", "user_transcription_event": body}
-                    )
-                )
-            case SendAgentResponse(text, event_id):
-                body = {"agent_response": text, "event_id": event_id}
-                await socket.send(
-                    json.dumps({"type": "agent_response", "agent_response_event": body})
-                )
-            case SendToolCall(name, tool_call_id, parameters):
-                call = {
-                    "tool_call_id": tool_call_id,
-                    "tool_name": name,
-                    "parameters": parameters,
-                    "expects_response": True,
-                }
-                await socket.send(
-                    json.dumps({"type": "client_tool_call", "client_tool_call": call})
-                )
-            case SendToolResponse(name, tool_call_id, tool_type, is_error, is_called):
-                ack = {
-                    "tool_name": name,
-                    "tool_call_id": tool_call_id,
-                    "tool_type": tool_type,
-                    "is_error": is_error,
-                    "is_called": is_called,
-                    "event_id": len(self._received),
-                }
-                frame = {"type": "agent_tool_response", "agent_tool_response": ack}
-                await socket.send(json.dumps(frame))
-            case SendInterruption(event_id):
-                body = {"event_id": event_id}
-                await socket.send(
-                    json.dumps({"type": "interruption", "interruption_event": body})
-                )
-            case SendPing(event_id):
-                body = {"event_id": event_id, "ping_ms": 0}
-                await socket.send(json.dumps({"type": "ping", "ping_event": body}))
             case ExpectPong(event_id):
                 await self._wait_for(step, lambda: event_id in self._pongs)
             case WaitForToolResult(tool_call_id):
@@ -254,7 +211,58 @@ class FakeConvAIAgent:
             case HangUp():
                 await socket.close()
                 return True
+            case _:
+                # Every sending step returned above, with its frame.
+                pass
         return False
+
+    def _frame(self, step: Step) -> dict[str, object] | None:
+        """Return the frame a sending step puts on the wire; None for any other."""
+        match step:
+            case SendAudio(pcm, event_id):
+                audio = {
+                    "audio_base_64": base64.b64encode(pcm).decode(),
+                    "event_id": event_id,
+                }
+                return {"type": "audio", "audio_event": audio}
+            case SendUserTranscript(text):
+                return {
+                    "type": "user_transcript",
+                    "user_transcription_event": {"user_transcript": text},
+                }
+            case SendAgentResponse(text, event_id):
+                response = {"agent_response": text, "event_id": event_id}
+                return {"type": "agent_response", "agent_response_event": response}
+            case SendToolCall(name, tool_call_id, parameters):
+                call = {
+                    "tool_call_id": tool_call_id,
+                    "tool_name": name,
+                    "parameters": parameters,
+                    "expects_response": True,
+                }
+                return {"type": "client_tool_call", "client_tool_call": call}
+            case SendToolResponse(name, tool_call_id, tool_type, is_error, is_called):
+                ack = {
+                    "tool_name": name,
+                    "tool_call_id": tool_call_id,
+                    "tool_type": tool_type,
+                    "is_error": is_error,
+                    "is_called": is_called,
+                    "event_id": len(self._received),
+                }
+                return {"type": "agent_tool_response", "agent_tool_response": ack}
+            case SendInterruption(event_id):
+                return {
+                    "type": "interruption",
+                    "interruption_event": {"event_id": event_id},
+                }
+            case SendPing(event_id):
+                return {
+                    "type": "ping",
+                    "ping_event": {"event_id": event_id, "ping_ms": 0},
+                }
+            case _:
+                return None
 
     async def _read(self, socket: ServerConnection) -> None:
         try:
