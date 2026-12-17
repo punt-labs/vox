@@ -7361,14 +7361,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/voice_agent/listing.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
-    "avg_params": 2.0,
+    "avg_params": 2.12,
     "max_complexity": 7.0,
     "avg_complexity": 3.75,
-    "module_size": 116.0,
-    "classes_per_module": 1.0,
-    "class_to_func_ratio": 1.0,
+    "module_size": 118.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
