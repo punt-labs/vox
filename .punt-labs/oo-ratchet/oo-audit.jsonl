@@ -4331,3 +4331,5 @@
 {"ts":"2026-12-17T05:18:25Z","commit":"d58c1795","source":null,"files_scored":836,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/server_call_gate.py":{"module_size":[96.0,97.0]}},"removed":[]}
 {"ts":"2026-12-17T05:23:00Z","commit":"b9ff96c1","source":null,"files_scored":836,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/voxd/voice_agent/listing.py":{"avg_params":[2.0,2.12],"module_size":[116.0,118.0]}},"removed":[]}
 {"ts":"2026-12-17T05:27:23Z","commit":"072c4560","source":null,"files_scored":836,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/speech_stdin.py":{"avg_params":[0.5,0.33],"avg_complexity":[2.0,2.33]}},"removed":[]}
+{"ts":"2026-12-17T05:33:17Z","commit":"4a1bb9db","source":null,"files_scored":836,"files_improved":0,"files_regressed":1,"verdict":"fail","deltas":{},"removed":[]}
+{"ts":"2026-12-17T05:33:41Z","commit":"4a1bb9db","source":null,"files_scored":836,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/install_incomplete.py":{"avg_params":[0.78,1.0],"module_size":[45.0,47.0]}},"removed":[]}
