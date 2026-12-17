@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Self, cast, final
+from typing import TYPE_CHECKING, Self, final
 
 if TYPE_CHECKING:
     from punt_vox.voxd.programs.part_entry import PartEntry
@@ -51,25 +51,37 @@ class UnrecordedTrack:
 
     def describe(self) -> str:
         """Return the one line ``music list`` shows for this track."""
-        if self.made:
-            return f"track {self.index} was made but not recorded: {self.error}"
+        entry = self.entry
+        if entry.is_ready:
+            return f"track {entry.index} was made but not recorded: {self.error}"
         return (
-            f"track {self.index} failed ({self.reason}) and the failure was"
-            f" not recorded: {self.error}"
+            f"track {entry.index} failed ({self.reason}) and the failure"
+            f" was not recorded: {self.error}"
         )
 
 
 class UnrecordedTrackError(Exception):
     """The manifest write for a track failed even after one retry.
 
-    Raised as ``UnrecordedTrackError(track)``: the track is the one argument.
+    Built with :meth:`of`, whose message is the line ``music list`` shows.
     """
+
+    _track: UnrecordedTrack
+
+    @classmethod
+    def of(cls, track: UnrecordedTrack) -> Self:
+        """Return the error for *track*, worded as ``music list`` shows it."""
+        error = cls(track.describe())
+        error._track = track
+        return error
+
+    def __repr__(self) -> str:
+        """Return the track index and the message this error was built with."""
+        return (
+            f"{type(self).__name__}(track={self._track.index}, message={str(self)!r})"
+        )
 
     @property
     def track(self) -> UnrecordedTrack:
         """Return the track that could not be recorded."""
-        (track,) = self.args
-        return cast("UnrecordedTrack", track)
-
-    def __str__(self) -> str:
-        return self.track.describe()
+        return self._track
