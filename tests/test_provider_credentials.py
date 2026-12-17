@@ -188,7 +188,7 @@ class TestProviderCredentials:
         # repr and hide the __str__ override defect.
         assert str(exc_info.value) == _ELEVEN_MSG
         assert exc_info.value.provider_name == "elevenlabs"
-        assert exc_info.value.detail == _ELEVEN_MSG
+        assert str(exc_info.value) == _ELEVEN_MSG
 
     def test_require_error_is_a_valueerror(
         self, monkeypatch: pytest.MonkeyPatch

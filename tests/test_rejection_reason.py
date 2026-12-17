@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 import pytest
+from _unmet_credential import Unmet
 
 import punt_vox
 from punt_vox.providers.api_key import MalformedApiKeyError
@@ -23,9 +24,12 @@ from punt_vox.voxd.rejection_reason import RejectionReason
 @pytest.mark.parametrize(
     ("cause", "reason"),
     [
-        (ProviderUnavailableError("polly", "no key"), "provider_unavailable"),
-        (ProviderAuthError("openai", 401), "provider_auth"),
-        (UnknownProviderError("ploly", ["polly"]), "unknown_provider"),
+        (
+            ProviderUnavailableError.missing("polly", Unmet("no key")),
+            "provider_unavailable",
+        ),
+        (ProviderAuthError.rejected("openai", 401), "provider_auth"),
+        (UnknownProviderError.unknown("ploly", ["polly"]), "unknown_provider"),
         (CaBundleError("untrusted"), "ca_bundle"),
         (ProviderConfigError("bad proxy"), "provider_config"),
     ],

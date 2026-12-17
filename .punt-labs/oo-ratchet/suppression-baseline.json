@@ -1,10 +1,10 @@
 {
-  "total": 66,
+  "total": 62,
   "by_category": {
     "noqa": 10,
     "type_ignore": 0,
     "pylint_disable": 0,
-    "pyright_ignore": 9,
+    "pyright_ignore": 5,
     "file_level": 0,
     "per_file_ignores": 47
   },
@@ -24,9 +24,6 @@
     "src/punt_vox/providers/polly.py": {
       "pyright_ignore": 1
     },
-    "src/punt_vox/providers/provider_refusal.py": {
-      "pyright_ignore": 1
-    },
     "src/punt_vox/providers/provider_status.py": {
       "pyright_ignore": 1
     },
@@ -42,9 +39,6 @@
     },
     "src/punt_vox/types_errors.py": {
       "pyright_ignore": 1
-    },
-    "src/punt_vox/types_provider_errors.py": {
-      "pyright_ignore": 3
     },
     "src/punt_vox/types_synthesis_errors.py": {
       "pyright_ignore": 1
@@ -131,5 +125,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-17T04:37:27Z"
+  "updated_at": "2026-12-17T04:49:00Z"
 }

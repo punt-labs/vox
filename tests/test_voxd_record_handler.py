@@ -409,9 +409,9 @@ class TestRecordHandler:
     @pytest.mark.parametrize(
         "rejection",
         [
-            ProviderAuthError("elevenlabs", 401),
+            ProviderAuthError.rejected("elevenlabs", 401),
             CaBundleError("SSL_CERT_FILE names a CA bundle that cannot be loaded"),
-            UnknownProviderError("ploly", ["elevenlabs", "polly"]),
+            UnknownProviderError.unknown("ploly", ["elevenlabs", "polly"]),
         ],
         ids=["auth", "ca-bundle", "unknown-provider"],
     )

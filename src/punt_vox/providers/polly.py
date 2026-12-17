@@ -106,11 +106,11 @@ def _translate_auth_errors() -> Generator[None]:
     try:
         yield
     except NoCredentialsError as exc:
-        raise ProviderAuthError("polly", None) from exc
+        raise ProviderAuthError.rejected("polly", None) from exc
     except ClientError as exc:
         if exc.response.get("Error", {}).get("Code") in _AUTH_ERROR_CODES:
             status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
-            raise ProviderAuthError("polly", status) from exc
+            raise ProviderAuthError.rejected("polly", status) from exc
         raise
 
 

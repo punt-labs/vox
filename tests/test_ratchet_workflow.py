@@ -35,7 +35,7 @@ ALLOWANCE_CEILING = {
     "design-advisory": 151,
     "oo": 2,
     "coupling": 117,
-    "suppressions": 66,
+    "suppressions": 62,
 }
 # Anything that would let a failing gate leave its step green.
 NEUTRALISERS = ("||", "true", "continue-on-error", "DESIGN_VERB")

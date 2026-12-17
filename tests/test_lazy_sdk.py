@@ -8,6 +8,7 @@ import traceback
 import httpx
 import openai
 import pytest
+from _unmet_credential import Unmet
 from elevenlabs.client import ElevenLabs
 
 from punt_vox.providers.api_key import MalformedApiKeyError
@@ -240,7 +241,9 @@ class TestUnbuildableClient:
         "error",
         [
             MalformedApiKeyError("OPENAI_API_KEY contains a character ..."),
-            ProviderUnavailableError("openai", "voxd has no OPENAI_API_KEY"),
+            ProviderUnavailableError.missing(
+                "openai", Unmet("voxd has no OPENAI_API_KEY")
+            ),
         ],
         ids=["malformed-key", "absent-key"],
     )

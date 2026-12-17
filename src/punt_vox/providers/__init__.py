@@ -122,7 +122,7 @@ class ProviderRegistry:
 
         resolved = name.lower()
         if resolved not in self._factories:
-            raise UnknownProviderError(resolved, sorted(self._factories))
+            raise UnknownProviderError.unknown(resolved, sorted(self._factories))
         # Gate BEFORE the factory: keep uncredentialed providers off the
         # SDK path so no billable call, no temp file, no cache entry.
         self._credentials.require(resolved)

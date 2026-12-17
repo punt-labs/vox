@@ -83,8 +83,8 @@ class ApiKeyCheck:
             MalformedApiKeyError: *key* cannot go in a header.
         """
         if not key:
-            raise ProviderUnavailableError(
-                provider, ApiKeyRequirement(self._source).unmet_message(provider)
+            raise ProviderUnavailableError.missing(
+                provider, ApiKeyRequirement(self._source)
             )
         return self._checked(key)
 
