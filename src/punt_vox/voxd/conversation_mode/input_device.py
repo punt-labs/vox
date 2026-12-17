@@ -73,10 +73,15 @@ class InputDevice:
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, InputDevice):
             return NotImplemented
-        return self._key() == other._key()
+        # The index is how the device is opened, not what it is: the same
+        # device keeps its identity across a table re-read that renumbers it.
+        return (self._name, self._default_samplerate_hz) == (
+            other._name,
+            other._default_samplerate_hz,
+        )
 
     def __hash__(self) -> int:
-        return hash((InputDevice, *self._key()))
+        return hash((InputDevice, self._name, self._default_samplerate_hz))
 
     def __repr__(self) -> str:
         index = "" if self._index is None else f", index={self._index!r}"
@@ -201,11 +206,6 @@ class InputDevice:
             "application holding the microphone, or choose a device with an "
             "input channel"
         )
-
-    def _key(self) -> tuple[str, float]:
-        # The index is how the device is opened, not what it is: the same
-        # device keeps its identity across a table re-read that renumbers it.
-        return (self._name, self._default_samplerate_hz)
 
     @staticmethod
     def _named(name: str) -> str:
