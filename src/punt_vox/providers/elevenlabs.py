@@ -205,7 +205,8 @@ class ElevenLabsProvider(TTSProvider):
         else:
             synthesize_chunk(request.text, output_path)
 
-    def _build_voice_settings(self, request: SynthesisRequest) -> VoiceSettings | None:
+    @staticmethod
+    def _build_voice_settings(request: SynthesisRequest) -> VoiceSettings | None:
         """Build VoiceSettings from request fields, or None for defaults.
 
         None is the "use the voice's own settings" contract: the request set no

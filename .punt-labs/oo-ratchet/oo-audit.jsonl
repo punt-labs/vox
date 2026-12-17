@@ -4336,3 +4336,4 @@
 {"ts":"2026-12-17T05:38:23Z","commit":"886bf4c4","source":null,"files_scored":836,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/voxd/output_health.py":{"avg_params":[0.5,0.88],"module_size":[91.0,99.0]}},"removed":[]}
 {"ts":"2026-12-17T05:43:33Z","commit":"1f1bb210","source":null,"files_scored":836,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/guide_stamp.py":{"module_size":[49.0,50.0]}},"removed":[]}
 {"ts":"2026-12-17T05:49:08Z","commit":"b2f90e65","source":null,"files_scored":836,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/atomic_file.py":{"module_size":[61.0,62.0]}},"removed":[]}
+{"ts":"2026-12-17T05:53:25Z","commit":"156538cf","source":null,"files_scored":836,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/providers/elevenlabs.py":{"module_size":[158.0,159.0]}},"removed":[]}
