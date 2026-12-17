@@ -1,0 +1,225 @@
+results:
+    - mission: m-2026-12-15-001
+      round: 1
+      created_at: "2026-12-15T15:59:14Z"
+      author: rmh
+      verdict: pass
+      confidence: 0.9
+      files_changed:
+        - path: .punt-labs/oo-ratchet/coupling-audit.jsonl
+          added: 10
+          removed: 0
+        - path: .punt-labs/oo-ratchet/coupling-baseline.json
+          added: 65
+          removed: 9
+        - path: .punt-labs/oo-ratchet/layers-audit.jsonl
+          added: 10
+          removed: 0
+        - path: .punt-labs/oo-ratchet/layers-baseline.json
+          added: 1
+          removed: 42
+        - path: .punt-labs/oo-ratchet/oo-audit.jsonl
+          added: 10
+          removed: 0
+        - path: .punt-labs/oo-ratchet/oo-baseline.json
+          added: 68
+          removed: 52
+        - path: .punt-labs/oo-ratchet/suppression-audit.jsonl
+          added: 10
+          removed: 0
+        - path: .punt-labs/oo-ratchet/suppression-baseline.json
+          added: 4
+          removed: 4
+        - path: pyproject.toml
+          added: 9
+          removed: 6
+        - path: src/punt_vox/bare_name.py
+          added: 6
+          removed: 2
+        - path: src/punt_vox/catalog_gateway.py
+          added: 2
+          removed: 2
+        - path: src/punt_vox/providers/ca_bundle.py
+          added: 5
+          removed: 1
+        - path: src/punt_vox/providers/provider_faults.py
+          added: 5
+          removed: 1
+        - path: src/punt_vox/types_export_result.py
+          added: 23
+          removed: 0
+        - path: src/punt_vox/types_programs/identifiers.py
+          added: 3
+          removed: 4
+        - path: src/punt_vox/types_programs/mpv_event.py
+          added: 5
+          removed: 3
+        - path: src/punt_vox/types_programs/wire.py
+          added: 15
+          removed: 0
+        - path: src/punt_vox/voxd/containment.py
+          added: 21
+          removed: 0
+        - path: src/punt_vox/voxd/programs/active_context.py
+          added: 5
+          removed: 0
+        - path: src/punt_vox/voxd/programs/album_binder.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/voxd/programs/album_contents.py
+          added: 17
+          removed: 22
+        - path: src/punt_vox/voxd/programs/album_manifest.py
+          added: 41
+          removed: 80
+        - path: src/punt_vox/voxd/programs/catalog.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/voxd/programs/filesystem_store.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/voxd/programs/library.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/voxd/programs/lifecycle_signal.py
+          added: 2
+          removed: 2
+        - path: src/punt_vox/voxd/programs/part_sizes.py
+          added: 25
+          removed: 0
+        - path: src/punt_vox/voxd/programs/select_signal.py
+          added: 12
+          removed: 15
+        - path: src/punt_vox/voxd/programs/source_slot.py
+          added: 28
+          removed: 0
+        - path: src/punt_vox/voxd/programs/status_projection.py
+          added: 25
+          removed: 23
+        - path: src/punt_vox/voxd/programs/status_sources.py
+          added: 47
+          removed: 0
+        - path: src/punt_vox/voxd/programs/store.py
+          added: 1
+          removed: 1
+        - path: src/punt_vox/voxd/rejection_reason.py
+          added: 31
+          removed: 5
+        - path: tests/music_player/conftest.py
+          added: 11
+          removed: 9
+        - path: tests/music_player/test_album_names.py
+          added: 9
+          removed: 7
+        - path: tests/programs/conftest.py
+          added: 9
+          removed: 7
+        - path: tests/programs/creation_fakes.py
+          added: 1
+          removed: 1
+        - path: tests/programs/test_active_context.py
+          added: 4
+          removed: 0
+        - path: tests/programs/test_album_creator.py
+          added: 1
+          removed: 1
+        - path: tests/programs/test_album_list_reader.py
+          added: 1
+          removed: 1
+        - path: tests/programs/test_album_manifest.py
+          added: 32
+          removed: 13
+        - path: tests/programs/test_catalog.py
+          added: 11
+          removed: 9
+        - path: tests/programs/test_creation_start.py
+          added: 1
+          removed: 1
+        - path: tests/programs/test_handlers.py
+          added: 1
+          removed: 1
+        - path: tests/programs/test_identifiers.py
+          added: 7
+          removed: 0
+        - path: tests/programs/test_library.py
+          added: 2
+          removed: 2
+        - path: tests/programs/test_mpv_event.py
+          added: 4
+          removed: 0
+        - path: tests/programs/test_select_signal.py
+          added: 12
+          removed: 0
+        - path: tests/programs/test_selection_shelf.py
+          added: 1
+          removed: 1
+        - path: tests/programs/test_source_slot.py
+          added: 29
+          removed: 0
+        - path: tests/programs/test_status_projection.py
+          added: 14
+          removed: 2
+        - path: tests/programs/test_status_sources.py
+          added: 53
+          removed: 0
+        - path: tests/programs/test_store.py
+          added: 1
+          removed: 1
+        - path: tests/programs/test_wire.py
+          added: 21
+          removed: 0
+        - path: tests/test_bare_name.py
+          added: 31
+          removed: 0
+        - path: tests/test_ratchet_workflow.py
+          added: 5
+          removed: 5
+        - path: tests/test_rejection_reason.py
+          added: 51
+          removed: 0
+        - path: tests/test_types_export_result.py
+          added: 29
+          removed: 0
+        - path: tests/test_voxd_containment.py
+          added: 26
+          removed: 0
+      evidence:
+        - name: 'make check at eda68a46: 14836 passed, 2 skipped; ratchets PASS; layers 92 of 92 allowed'
+          status: pass
+        - name: 'oo-ratchet goal summary --since 0c1da5ac: layers 109 to 92, design 67 to 66, coupling 124 to 123, oo 4, suppressions 168, design-advisory 180 unchanged'
+          status: pass
+        - name: 10 kept rounds, one commit each, every commit through the commit hook without --no-verify
+          status: pass
+      open_questions:
+        - TESTING.md line 266 still names tests/programs/test_manifest.py, now tests/programs/test_album_manifest.py; outside this write set
+        - pytest run in the main checkout earlier synced that checkout's .venv (17 packages uninstalled, 21 installed); run uv sync there
+      prose: |
+        Stopped because the contract's 10-round limit was reached: 10 kept rounds, 0 reverted at the end.
+
+        Kept rounds (cause, sha, layers/design/oo/coupling/suppressions/design-advisory after the round):
+        1. domain->adapters lifecycle_signal -> control_channel (TurnOff holds a SourceSlot protocol), f379099a, 108/67/4/124/168/180
+        2. domain->adapters select_signal -> control_channel, selection_playback (SwitchSelection on domain roles), 7103a8eb, 106/67/4/124/168/180
+        3. domain->adapters status_projection -> control_channel, mpv_supervisor, selection_playback (SelectionStatus and FaultSource roles), 1b998c2a, 103/67/4/124/168/180
+        4. domain->adapters album_contents -> containment (PartSizes role; ContainmentRoot.regular_file_size), 2de99096, 102/67/4/124/168/180
+        5. domain->adapters rejection_reason -> providers.ca_bundle, providers.provider_faults (each fault carries its rejection_code), 37b129fc, 100/67/4/124/168/180
+        6. domain->adapters catalog, store -> manifest, plus application->adapters library, album_binder -> manifest (manifest model moved to domain module album_manifest; JSON written through JsonObject.pretty; constructor takes ManifestDraft and created, which removed a size-cap finding), 1a606e63, 96/66/4/123/168/180
+        7. domain->adapters catalog_gateway -> album_export (ExportResult protocol in types_export_result), 597ce98e, 95/66/4/123/168/180
+        8. domain->io mpv_event -> json (JsonObject.compact), be814d92, 94/66/4/123/168/180
+        9. domain->io bare_name -> pathlib (absolute name judged as text), 595f711f, 93/66/4/123/168/180
+        10. domain->io identifiers -> os (separator literals), eda68a46, 92/66/4/123/168/180
+
+        Trades: none. design-advisory stayed at 180 throughout.
+
+        Behaviour notes: round 9 changes one message only. On POSIX a name with a leading backslash is now refused as "must not be absolute" instead of "must not contain a path separator". Both refuse it.
+
+        New modules and their rings: source_slot, status_sources, part_sizes and album_manifest were added to the domain list in pyproject. The adapters entry for the removed programs.manifest is gone. types_export_result falls under the existing types glob. No existing module changed ring.
+
+        Skipped causes, with reasons:
+        - active_context -> containment (domain->adapters). The fix means ProgramService (application) builds the adapter, which adds an application->adapters edge, so the net is zero. Changing the service constructor reaches every caller.
+        - playback_result -> data_root_boundary, wire_text (domain->adapters). Moving the wire projection into play_handler or health raises their efferent coupling, and coupling update refuses that.
+        - key_admission, keys_env_merge -> keys (domain->adapters). keys sits in adapters because it imports provider_credentials (application). Injecting the name sets means the adapter that builds the merge must import them. That raises keys_env.py efferent coupling from 2 to 3, and coupling update refuses it.
+        - hook_context_store -> hook_session_context, hook_sessions, hook_snapshot (domain->adapters). The only fix is to move those three existing modules to domain, which is a ring-table edit. The contract forbids that.
+
+        Not fixed, reported: tests/test_pcm_stream.py::TestPcmStreamRaces::test_stops_from_two_threads_drop_each_byte_once takes about 100 s. It waits 0.5 s in each of 200 rounds. It is slow, not hung.
+
+        Final make check summary line: 14836 passed, 2 skipped, 13 warnings in 139.95s (0:02:19).

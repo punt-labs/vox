@@ -1,0 +1,36 @@
+mission_id: m-2026-12-15-001
+status: closed
+type: implement
+created_at: "2026-12-15T14:40:14Z"
+updated_at: "2026-12-15T16:12:39Z"
+closed_at: "2026-12-15T16:12:39Z"
+leader: claude
+worker: rmh
+evaluator:
+    handle: gvr
+    pinned_at: "2026-12-15T14:40:14Z"
+    hash: eb4247340456006562a94dd93747ddc68165b14d29f551bc6d4a8bd168877980
+inputs: {}
+write_set:
+    - pyproject.toml
+    - src/
+    - tests/
+    - typings/
+    - .punt-labs/oo-ratchet/
+success_criteria:
+    - Work ONLY in the worktree <repo>/.claude/worktrees/ratchet-b1 on branch refactor/ratchet-batch-1. Run every command from that directory. Do not create branches, push, or open PRs; commit locally on that branch.
+    - Run up to 10 oo-ratchet improvement rounds on src/punt_vox/. One round fixes one cause and ends in exactly one commit. First run `oo-ratchet goal guide` and follow its EACH ROUND, RULES and STOP sections exactly, with the overrides in this contract. Record START with `git rev-parse HEAD` before round 1.
+    - 'Override of guide step 1 (choosing the cause): Jim directed work from the layers check downward. Choose causes from `oo-ratchet layers show src/punt_vox/` first, one source module''s forbidden imports per round, worst ring crossing first: domain -> application, then domain -> adapters, then domain -> io, then adapters -> entry, then application -> entry, then application -> adapters. Only when no layers violation is fixable move on to the design check, then oo, coupling, suppressions, design-advisory (use `oo-ratchet goal propose` or `goal show --next 3` for those). Say in each commit message which cause it fixed.'
+    - 'Fix a layer violation by changing the code''s structure: move a type or function to the ring it belongs in, invert the dependency behind a Protocol owned by the inner ring, inject the collaborator, or split the module. Never fix one by editing the ring table or layer configuration in pyproject.toml, by moving an import inside a function to hide it, by a suppression comment, or by a hand edit of a baseline or audit file. No compatibility shims, re-export aliases or bridge modules: every caller moves to the new home and the old path is gone.'
+    - 'Keep rule for each round, measured with `oo-ratchet goal show src/punt_vox/` and each check''s count before and after: the chosen cause is cleared (or the round is a trade that removes a gap at a higher tier and adds lower-tier gaps); no check''s count rises by more than the trade cap the goal command reports (5) in total; no check that was within its allow goes over it; design-advisory (already over its allow at 180) must not go up; and the repository checks pass. Otherwise revert the round''s files (git restore -- PATH; rm for files it created) and try another way. Three failed tries on one cause: skip it, note it, and take the next cause.'
+    - After a kept change, run guide step 3's updates (oo update --base-ref START, coupling update --base-ref START, suppressions update, layers update), then lower every [tool.oo-ratchet.goal.*] allow in pyproject.toml that is now above its check's count down to that count, and lower the matching ALLOWANCE_CEILING entry in tests/test_ratchet_workflow.py with it, in the same commit. Never raise either. Stage files by explicit path only.
+    - 'Repository checks for each round: `make check` must pass before the round''s commit (it runs lint, both type checkers, docs, tests and every ratchet gate). Every commit also passes the commit hook; never use --no-verify. Test count never goes down. Do not start a vox daemon, play audio or run make install.'
+    - 'Time box: 180 minutes total; the first kept round must be committed within 30 minutes of starting. Stop early if a STOP condition of the guide holds and say why.'
+    - 'Submit a result with: why you stopped; the output of `oo-ratchet goal summary src/punt_vox/ --since START`; one line per kept round (cause, commit sha, layers/design/oo/coupling/suppressions/design-advisory counts after it); each reverted or skipped cause and why; every trade; and the final `make check` summary line.'
+budget:
+    rounds: 2
+    reflection_after_each: true
+current_round: 1
+round_decisions:
+    version: 1
+    entries: []
