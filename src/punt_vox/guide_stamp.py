@@ -81,7 +81,8 @@ class GuideStamp:
         digest = hashlib.sha256(data).hexdigest()
         return f"{body}\n<!-- {self._STAMP_TAG}: {digest} -->\n"
 
-    def read(self, deposited: Path) -> str | None:
+    @staticmethod
+    def read(deposited: Path) -> str | None:
         """Return the embedded digest from *deposited*, or ``None`` if unstamped.
 
         ``None`` is the documented contract for a deposited guide whose stamp
@@ -98,7 +99,7 @@ class GuideStamp:
             text = deposited.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             return None
-        match = self._STAMP_RE.search(text)
+        match = GuideStamp._STAMP_RE.search(text)
         return None if match is None else match.group(1)
 
     def verify(self, deposited: Path) -> GuideStampVerdict:
