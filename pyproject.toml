@@ -1040,4 +1040,4 @@ mode = "enforce"
 allow = 62
 
 [tool.oo-ratchet.goal.design-advisory]
-allow = 148
+allow = 147

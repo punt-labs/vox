@@ -5,9 +5,9 @@ humble object: each verb parses its arguments, calls one :class:`RecordGateway`
 method, and formats the result through the shared :class:`OutputFormatter` -- no
 transport detail and no daemon logic (the daemon owns the store and every path
 decision). The gateway is a thin protocol so tests inject an in-memory store
-instead of a live socket; production backs it with :class:`ClientRecordGateway`
-over :class:`VoxClientSync`. Every id-bearing verb takes a bare store id, never a
-path.
+instead of a live socket; in production :class:`VoxClientSync` is the gateway,
+its own methods matching the protocol. Every id-bearing verb takes a bare store
+id, never a path.
 """
 
 from __future__ import annotations
@@ -50,11 +50,17 @@ __all__ = ["RecCli", "build_rec_app"]
 class RecordGateway(Protocol):
     """The recordings-store operations a client surface issues against ``voxd``."""
 
-    def new(self, text: str, spec: SynthesisSpec, name: str | None) -> RecordResult:
+    def record(
+        self,
+        text: str,
+        spec: SynthesisSpec | None = None,
+        *,
+        name: str | None = None,  # None: the daemon names the take from its text.
+    ) -> RecordResult:
         """Synthesize *text* into the store; return the daemon's locator."""
         ...
 
-    def recordings(self) -> tuple[RecordingSummary, ...]:
+    def rec_list(self) -> tuple[RecordingSummary, ...]:
         """Return the store's recordings (name + bytes)."""
         ...
 
@@ -62,47 +68,13 @@ class RecordGateway(Protocol):
         """Play recording *ref* on the daemon host; say whether a call dropped it."""
         ...
 
-    def get_into(self, ref: str, sink: IO[bytes]) -> int:
+    def fetch_into(self, ref: str, sink: IO[bytes]) -> int:
         """Stream recording *ref* into *sink* and return the verified byte count."""
         ...
 
-    def remove(self, ref: str) -> None:
+    def rec_remove(self, ref: str) -> None:
         """Delete recording *ref* from the store."""
         ...
-
-
-@final
-class ClientRecordGateway:
-    """Back the ``RecordGateway`` seam with WebSocket calls to ``voxd``."""
-
-    __slots__ = ("_client",)
-    _client: VoxClientSync
-
-    def __new__(cls, client: VoxClientSync) -> Self:
-        """Create a client record gateway."""
-        self = super().__new__(cls)
-        self._client = client
-        return self
-
-    def new(self, text: str, spec: SynthesisSpec, name: str | None) -> RecordResult:
-        """Synthesize *text* into the store via the ``record`` op."""
-        return self._client.record(text, spec, name=name)
-
-    def recordings(self) -> tuple[RecordingSummary, ...]:
-        """Return the store's recordings via the ``rec_list`` op."""
-        return self._client.rec_list()
-
-    def play(self, ref: str) -> PlayResult:
-        """Play recording *ref* on the daemon host via the ``play`` op."""
-        return self._client.play(ref)
-
-    def get_into(self, ref: str, sink: IO[bytes]) -> int:
-        """Stream recording *ref* via the chunked ``fetch`` op."""
-        return self._client.fetch_into(ref, sink)
-
-    def remove(self, ref: str) -> None:
-        """Delete recording *ref* via the ``rec_remove`` op."""
-        self._client.rec_remove(ref)
 
 
 # Per-verb aliases for options defined by the recording CLI.
@@ -155,7 +127,7 @@ class RecCli:
     @staticmethod
     def _default_gateway() -> RecordGateway:
         """Build the production gateway -- a fresh WebSocket client per command."""
-        return ClientRecordGateway(VoxClientSync())
+        return VoxClientSync()
 
     def new(
         self,
@@ -199,7 +171,7 @@ class RecCli:
         self._guard_name(name, segments)
         gateway = self._guard.run(self._gateway_factory)
         for seg_text in segments:
-            result = self._guard.run(partial(gateway.new, seg_text, spec, name))
+            result = self._guard.run(partial(gateway.record, seg_text, spec, name=name))
             self._formatter.emit(result.metadata(), result.name, warning=result.warning)
 
     def list_recordings(
@@ -213,7 +185,7 @@ class RecCli:
         self._flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
         rows: list[dict[str, str | int]] = []
         names: list[str] = []
-        for entry in self._guard.run(lambda: self._gateway_factory().recordings()):
+        for entry in self._guard.run(lambda: self._gateway_factory().rec_list()):
             rows.append({"id": entry.name, "bytes": entry.byte_count})
             names.append(entry.name)
         listing = "\n".join(names) or "No recordings."
@@ -256,7 +228,7 @@ class RecCli:
     def _fetch_download(self, ref: str, sink: IO[bytes]) -> int:
         """Report gateway errors separately from errors writing to the sink."""
         try:
-            return self._gateway_factory().get_into(ref, sink)
+            return self._gateway_factory().fetch_into(ref, sink)
         except FetchWriteError:
             raise
         except GATEWAY_ERRORS as exc:
@@ -272,7 +244,7 @@ class RecCli:
     ) -> None:
         """Delete recording *ref* from the store."""
         self._flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
-        self._guard.run(lambda: self._gateway_factory().remove(ref))
+        self._guard.run(lambda: self._gateway_factory().rec_remove(ref))
         self._formatter.emit({"removed": ref}, f"removed {ref}")
 
     def _bare_ref(self, ref: str) -> str:
