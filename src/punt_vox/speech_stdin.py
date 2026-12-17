@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sys
 from io import TextIOWrapper
-from typing import TYPE_CHECKING, NoReturn, Self, final
+from typing import TYPE_CHECKING, Self, final
 
 import typer
 
@@ -27,16 +27,19 @@ class SpeechStdin:
         return self
 
     def read(self) -> str:
-        """Read the current stdin buffer and reject text that is not UTF-8."""
+        """Read the current stdin buffer; report and exit on empty or non-UTF-8 text."""
         self.prepare()
         try:
             text = sys.stdin.read().strip()
             text.encode("utf-8")
         except UnicodeError:
-            self._reject("speech stdin must be valid UTF-8")
-        if not text:
-            self._reject("no text on stdin")
-        return text
+            message = "speech stdin must be valid UTF-8"
+        else:
+            if text:
+                return text
+            message = "no text on stdin"
+        self._formatter.error(message, f"Error: {message}.")
+        raise typer.Exit(code=1) from None
 
     @staticmethod
     def prepare() -> None:
@@ -47,8 +50,3 @@ class SpeechStdin:
             "surrogateescape",
         ):
             stream.reconfigure(encoding="utf-8", errors="surrogateescape")
-
-    def _reject(self, message: str) -> NoReturn:
-        """Report an input error and stop the CLI."""
-        self._formatter.error(message, f"Error: {message}.")
-        raise typer.Exit(code=1) from None
