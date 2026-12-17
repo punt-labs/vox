@@ -1033,7 +1033,7 @@ allow = 2
 
 [tool.oo-ratchet.goal.coupling]
 mode = "enforce"
-allow = 111
+allow = 109
 
 [tool.oo-ratchet.goal.suppressions]
 mode = "enforce"
