@@ -47,17 +47,8 @@ class GitFailure:
         """
         return self._reason
 
-    @property
-    def kind(self) -> str:
-        """Return the exception class name."""
-        return self._kind
-
-    @property
-    def detail(self) -> str:
-        """Return the command and stderr, or the message, with paths scrubbed."""
-        return self._detail
-
     def __str__(self) -> str:
+        """Name the exception class, then the command and stderr or the message."""
         return f"{self._kind}: {self._detail}"
 
     def __repr__(self) -> str:

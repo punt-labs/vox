@@ -32,7 +32,7 @@ def test_bytes_stderr_is_decoded() -> None:
     failure = GitFailure(
         subprocess.CalledProcessError(1, ["git"], stderr=b"fatal: /tmp/x\xff")
     )
-    assert failure.detail == "git: fatal: <path>"
+    assert str(failure) == "CalledProcessError: git: fatal: <path>"
 
 
 @pytest.mark.parametrize(
@@ -61,11 +61,11 @@ def test_bytes_stderr_is_decoded() -> None:
 def test_other_errors_keep_their_message_with_paths_scrubbed(
     message: str, expected: str
 ) -> None:
-    assert GitFailure(OSError(message)).detail == expected
+    assert str(GitFailure(OSError(message))) == f"OSError: {expected}"
 
 
 def test_kind_is_the_exception_class() -> None:
-    assert GitFailure(ValueError("x")).kind == "ValueError"
+    assert str(GitFailure(ValueError("x"))) == "ValueError: x"
 
 
 def test_reason_is_the_first_stderr_line_scrubbed() -> None:
