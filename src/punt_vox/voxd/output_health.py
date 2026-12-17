@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.music_directory import MusicDirectory
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from punt_vox.types_health import OutputDiagnostics, OutputVerdict
@@ -38,9 +39,10 @@ class OutputHealth:
 
     def probe(self) -> OutputDiagnostics:
         """Return output-directory verdicts without sending paths to clients."""
+        root = self._root
         return {
-            "output_dir": self._output_status(),
-            "music_dir_missing": self._music_dir_missing(),
+            "output_dir": self._output_status(root),
+            "music_dir_missing": self._music_dir_missing(root),
         }
 
     async def probe_within_budget(self) -> OutputDiagnostics | None:
@@ -49,7 +51,7 @@ class OutputHealth:
             result: Future[OutputDiagnostics | None] = Future()
             Thread(
                 target=self._complete_probe,
-                args=(result,),
+                args=(self.probe, result),
                 name="vox-output-health",
                 daemon=True,
             ).start()
@@ -62,34 +64,41 @@ class OutputHealth:
             logger.warning("Timed out checking the album output directories")
             return None
 
-    def _complete_probe(self, result: Future[OutputDiagnostics | None]) -> None:
+    @staticmethod
+    def _complete_probe(
+        probe: Callable[[], OutputDiagnostics],
+        result: Future[OutputDiagnostics | None],
+    ) -> None:
+        """Run *probe* on the worker thread; a failure resolves *result* to None."""
         verdict: OutputDiagnostics | None
         try:
-            verdict = self.probe()
+            verdict = probe()
         except Exception:
             logger.exception("Could not check the album output directories")
             verdict = None
         result.set_result(verdict)
 
-    def _music_dir_missing(self) -> bool:
+    @staticmethod
+    def _music_dir_missing(root: Path) -> bool:
         try:
             music = MusicDirectory.resolve()
             return (
-                self._root.resolve().is_relative_to(music.resolve())
-                and self._existing_ancestor(music) != music
+                root.resolve().is_relative_to(music.resolve())
+                and OutputHealth._existing_ancestor(music) != music
             )
         except (OSError, RuntimeError):
             logger.warning("Could not check the music directory", exc_info=True)
             return False
 
-    def _output_status(self) -> OutputVerdict:
+    @staticmethod
+    def _output_status(root: Path) -> OutputVerdict:
         try:
-            directory = self._existing_ancestor(self._root)
-            if directory == self._root:
-                self._write_probe(directory)
+            directory = OutputHealth._existing_ancestor(root)
+            if directory == root:
+                OutputHealth._write_probe(directory)
                 return "writable"
             with tempfile.TemporaryDirectory(dir=directory) as probe_dir:
-                self._write_probe(probe_dir)
+                OutputHealth._write_probe(probe_dir)
         except OSError:
             logger.warning(
                 "Could not write to the album output directory", exc_info=True

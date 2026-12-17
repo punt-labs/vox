@@ -45,13 +45,13 @@ class OutputDevice:
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, OutputDevice):
             return NotImplemented
-        return self._key() == other._key()
+        return (self._name, self._default_samplerate_hz) == (
+            other._name,
+            other._default_samplerate_hz,
+        )
 
     def __hash__(self) -> int:
-        return hash((OutputDevice, *self._key()))
+        return hash((OutputDevice, self._name, self._default_samplerate_hz))
 
     def __repr__(self) -> str:
         return f"OutputDevice({self._name!r}, {self._default_samplerate_hz!r})"
-
-    def _key(self) -> tuple[str, float]:
-        return (self._name, self._default_samplerate_hz)

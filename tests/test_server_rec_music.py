@@ -25,7 +25,7 @@ from unittest.mock import MagicMock
 import pytest
 from _cli_introspect import speech_context
 
-from punt_vox.cli_rec import ClientRecordGateway, RecCli
+from punt_vox.cli_rec import RecCli
 from punt_vox.client import PlayResult, RecordingSummary, RecordResult
 from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.output_formatter import OutputFormatter
@@ -491,9 +491,7 @@ def test_rec_new_and_cli_issue_the_same_client_record_call() -> None:
     )
 
     _rec_tool(lambda: tool_client).new(text="hello", name="x.mp3")
-    cli = RecCli(
-        MagicMock(spec=OutputFormatter), lambda: ClientRecordGateway(cli_client)
-    )
+    cli = RecCli(MagicMock(spec=OutputFormatter), lambda: cli_client)
     cli.new(speech_context(), text="hello", name="x.mp3")
 
     tool_call = tool_client.record.call_args

@@ -24,7 +24,7 @@ from websockets.exceptions import WebSocketException
 
 from punt_vox.__main__ import app
 from punt_vox.cli_io import OutputFlags
-from punt_vox.cli_rec import ClientRecordGateway, RecCli, RecordGateway, build_rec_app
+from punt_vox.cli_rec import RecCli, RecordGateway, build_rec_app
 from punt_vox.client import PlayResult, RecordingSummary, RecordResult
 from punt_vox.client_errors import FetchWriteError, VoxdProtocolError
 from punt_vox.client_sync import VoxClientSync
@@ -50,7 +50,13 @@ class InMemoryRecordGateway:
         self.calls = []
         return self
 
-    def new(self, text: str, spec: SynthesisSpec, name: str | None) -> RecordResult:
+    def record(
+        self,
+        text: str,
+        spec: SynthesisSpec | None = None,
+        *,
+        name: str | None = None,
+    ) -> RecordResult:
         store_name = name or f"{abs(hash(text)) % (10**12):012d}.mp3"
         data = text.encode()
         self._store[store_name] = data
@@ -62,7 +68,7 @@ class InMemoryRecordGateway:
             byte_count=len(data),
         )
 
-    def recordings(self) -> tuple[RecordingSummary, ...]:
+    def rec_list(self) -> tuple[RecordingSummary, ...]:
         self.calls.append(("recordings", ""))
         return tuple(
             RecordingSummary(name=n, byte_count=len(b)) for n, b in self._store.items()
@@ -74,13 +80,13 @@ class InMemoryRecordGateway:
             raise VoxdProtocolError(f"no recording named '{ref}'")
         return PlayResult()
 
-    def get_into(self, ref: str, sink: IO[bytes]) -> int:
+    def fetch_into(self, ref: str, sink: IO[bytes]) -> int:
         self.calls.append(("get", ref))
         if ref not in self._store:
             raise VoxdProtocolError(f"no recording named '{ref}'")
         return sink.write(self._store[ref])
 
-    def remove(self, ref: str) -> None:
+    def rec_remove(self, ref: str) -> None:
         self.calls.append(("remove", ref))
         if ref not in self._store:
             raise VoxdProtocolError(f"no recording named '{ref}'")
@@ -146,7 +152,7 @@ def test_new_empty_name_rejected_before_wire() -> None:
 )
 def test_new_daemon_error_is_clean_exit(error: Exception) -> None:
     gateway = MagicMock()
-    gateway.new.side_effect = error
+    gateway.record.side_effect = error
     cli = RecCli(MagicMock(spec=OutputFormatter), lambda: gateway)
 
     with pytest.raises(typer.Exit):
@@ -165,7 +171,7 @@ def test_new_uses_configured_provider_from_state(
         '---\nprovider: "elevenlabs"\nvoice: "matilda"\n---\n'
     )
     gateway = MagicMock(spec=RecordGateway)
-    gateway.new.return_value = RecordResult(
+    gateway.record.return_value = RecordResult(
         id="x.mp3", name="x.mp3", store_path=Path("x.mp3"), byte_count=3
     )
     cli = RecCli(MagicMock(spec=OutputFormatter), lambda: gateway)
@@ -173,7 +179,7 @@ def test_new_uses_configured_provider_from_state(
     cli.new(speech_context(), text="hi")
 
     # The gateway saw a spec whose provider came from state, not empty.
-    sent_spec = gateway.new.call_args.args[1]
+    sent_spec = gateway.record.call_args.args[1]
     assert sent_spec.provider == "elevenlabs"
     assert sent_spec.voice == "matilda"
 
@@ -220,7 +226,7 @@ def test_new_fills_provider_through_session_spec_for_repo(
 
     hermetic_config.joinpath("vox.md").write_text('---\nprovider: "elevenlabs"\n---\n')
     gateway = MagicMock(spec=RecordGateway)
-    gateway.new.return_value = RecordResult(
+    gateway.record.return_value = RecordResult(
         id="x.mp3", name="x.mp3", store_path=Path("x.mp3"), byte_count=3
     )
     cli = RecCli(MagicMock(spec=OutputFormatter), lambda: gateway)
@@ -429,13 +435,13 @@ def test_get_cleans_up_a_failed_staging_write(
         raise error
 
     gateway = MagicMock(spec=RecordGateway)
-    gateway.get_into.side_effect = failed_fetch
+    gateway.fetch_into.side_effect = failed_fetch
     cli, formatter = _cli(gateway)
 
     with pytest.raises(raised):
         cli.get("rec.mp3")
 
-    assert gateway.get_into.call_args.args[1].closed
+    assert gateway.fetch_into.call_args.args[1].closed
     assert list(tmp_path.iterdir()) == []
     formatter.emit.assert_not_called()
     stderr = capsys.readouterr().err
@@ -462,7 +468,7 @@ def test_get_corrupt_wire_download_leaves_no_file(
         "punt_vox.client_transport.websockets.asyncio.client.connect",
         AsyncMock(return_value=ws),
     )
-    gateway = ClientRecordGateway(VoxClientSync(port=8421, token="tok"))
+    gateway = VoxClientSync(port=8421, token="tok")
     cli, formatter = _cli(gateway)
 
     with pytest.raises(typer.Exit):
@@ -517,7 +523,7 @@ def test_get_file_racing_in_mid_fetch_is_not_clobbered(
         return sink.write(b"DAEMON-BYTES")
 
     gateway = MagicMock(spec=RecordGateway)
-    gateway.get_into.side_effect = racing_get
+    gateway.fetch_into.side_effect = racing_get
     cli = RecCli(MagicMock(spec=OutputFormatter), lambda: gateway)
 
     with pytest.raises(typer.Exit):
