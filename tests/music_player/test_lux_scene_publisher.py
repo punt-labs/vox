@@ -18,7 +18,8 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, cast, final
 
 from punt_lux.client.rest_transport import HubUnavailableError
-from punt_lux.wire.operations import OpError, RenderRequest, SceneShown
+from punt_lux.wire.model.frame_generation import FrameGeneration
+from punt_lux.wire.operations import Ok, OpError, RenderRequest, SceneShown
 
 from punt_vox.voxd.music_player.album_display import AlbumDisplay
 from punt_vox.voxd.music_player.album_roster import AlbumRoster
@@ -369,6 +370,66 @@ async def test_an_op_error_is_logged_at_error_not_raised(
     # A refused scene is a defect, not a down display: it reads at ERROR, distinct
     # from the WARNING a HubUnavailableError (luxd down) logs.
     assert all(r.levelno == logging.ERROR for r in rejected)
+
+
+async def test_a_rejection_log_names_the_refusals_code_and_reason(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    publisher = LuxScenePublisher(lambda: _as_client(_RejectingClient()))
+    publisher.reinstall(_scene("vox.music"))
+    with caplog.at_level(logging.ERROR):
+        await _drain_once(publisher)
+    assert any("(rejected: scene refused)" in r.getMessage() for r in caplog.records)
+
+
+@final
+class _FrameRemover:
+    """The frame verbs: ``remove`` answers with the refusal it was given."""
+
+    def __init__(self, refusal: OpError) -> None:
+        self._refusal = refusal
+
+    async def remove(self, frame_id: str) -> Ok | OpError:
+        return self._refusal
+
+
+@final
+class _RemovalRefusingClient:
+    def __init__(self, refusal: OpError) -> None:
+        self.scene = _FakeSceneAccessor()
+        self.frame = _FrameRemover(refusal)
+
+
+async def _end_with_refused_removal(
+    refusal: OpError, caplog: pytest.LogCaptureFixture
+) -> list[logging.LogRecord]:
+    client = _RemovalRefusingClient(refusal)
+    publisher = LuxScenePublisher(lambda: _as_client(client))
+    with caplog.at_level(logging.INFO):
+        await publisher.end("vox.music", FrameGeneration(boot="b", serial=1))
+    return [r for r in caplog.records if "ended by the user" in r.getMessage()]
+
+
+async def test_an_end_whose_removal_is_refused_warns_with_code_and_reason(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    refusal = OpError(code="fault", reason="frame store unwritable")
+    [record] = await _end_with_refused_removal(refusal, caplog)
+    assert (
+        record.levelno,
+        "fault: frame store unwritable" in record.getMessage(),
+    ) == (logging.WARNING, True)
+
+
+async def test_an_end_whose_content_is_already_gone_logs_at_info(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    refusal = OpError(code="not_found", reason="no frame vox.music")
+    [record] = await _end_with_refused_removal(refusal, caplog)
+    assert (
+        record.levelno,
+        "not_found: no frame vox.music" in record.getMessage(),
+    ) == (logging.INFO, True)
 
 
 async def test_a_restarted_luxd_closes_the_window_instead_of_reinstalling() -> None:

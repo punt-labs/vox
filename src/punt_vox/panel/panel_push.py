@@ -106,15 +106,22 @@ class PanelPush:
         """Record the panel closed by the user and remove its content.
 
         Idempotent: an end owed from while the panel was away finds the content
-        already gone, and the refused removal is logged and accepted.
+        already gone, and a removal refused as ``not_found`` is logged and
+        accepted. Any other refusal is accepted too but warned about, because it
+        means the content may still be on luxd.
         """
         async with self._lock:
             self._live.close()
             removed = await client.frame.remove(frame_id)
-        if isinstance(removed, OpError):
-            logger.info("vox-panel: closed; removal refused: %s", removed.reason)
-        else:
+        if not isinstance(removed, OpError):
             logger.info("vox-panel: closed by the user")
+            return
+        logger.log(
+            logging.INFO if removed.code == "not_found" else logging.WARNING,
+            "vox-panel: closed; removal refused (%s: %s)",
+            removed.code,
+            removed.reason,
+        )
 
     async def refresh(self, client: LuxClient, request: RenderRequest) -> None:
         """Carry ``request`` onto the installed scene by the cheapest correct push.
@@ -148,4 +155,8 @@ class PanelPush:
             raise
         if refusal is not None:
             self._live.close()
-            logger.error("vox-panel: luxd rejected the scene: %s", refusal.reason)
+            logger.error(
+                "vox-panel: luxd rejected the scene (%s: %s); panel closed",
+                refusal.code,
+                refusal.reason,
+            )

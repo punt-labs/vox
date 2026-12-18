@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, cast, final
 
 import pytest
 from punt_lux.client.rest_transport import HubUnavailableError
-from punt_lux.wire.operations import OpError, RenderRequest, SceneShown
+from punt_lux.wire.operations import Ok, OpError, RenderRequest, SceneShown
 
 from punt_vox.panel.panel_push import PanelPush
 
@@ -217,6 +217,63 @@ class TestRecovery:
         with caplog.at_level(logging.ERROR):
             await PanelPush().install(_as_client(_FakeClient(refuse=True)), _scene())
         assert any("luxd rejected the scene" in r.getMessage() for r in caplog.records)
+
+    async def test_a_refusal_log_names_its_code_and_reason(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level(logging.ERROR):
+            await PanelPush().install(_as_client(_FakeClient(refuse=True)), _scene())
+        assert any("(rejected: no display)" in r.getMessage() for r in caplog.records)
+
+
+@final
+class _FrameRemover:
+    """The frame verbs: ``remove`` answers with the refusal it was given."""
+
+    def __init__(self, refusal: OpError) -> None:
+        self._refusal = refusal
+
+    async def remove(self, frame_id: str) -> Ok | OpError:
+        return self._refusal
+
+
+@final
+class _RemovalRefusingClient:
+    def __init__(self, refusal: OpError) -> None:
+        self.scene = _FakeSceneAccessor()
+        self.frame = _FrameRemover(refusal)
+
+
+class TestClose:
+    @staticmethod
+    async def _close_refused(
+        refusal: OpError, caplog: pytest.LogCaptureFixture
+    ) -> logging.LogRecord:
+        client = _as_client(_RemovalRefusingClient(refusal))
+        with caplog.at_level(logging.INFO):
+            await PanelPush().close(client, "vox.panel")
+        [record] = [r for r in caplog.records if "removal refused" in r.getMessage()]
+        return record
+
+    async def test_a_refused_removal_warns_with_code_and_reason(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        refusal = OpError(code="fault", reason="frame store unwritable")
+        record = await self._close_refused(refusal, caplog)
+        assert (
+            record.levelno,
+            "fault: frame store unwritable" in record.getMessage(),
+        ) == (logging.WARNING, True)
+
+    async def test_content_already_gone_logs_at_info(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        refusal = OpError(code="not_found", reason="no frame vox.panel")
+        record = await self._close_refused(refusal, caplog)
+        assert (
+            record.levelno,
+            "not_found: no frame vox.panel" in record.getMessage(),
+        ) == (logging.INFO, True)
 
     async def test_a_refusal_closes_the_panel(self) -> None:
         # The scene luxd refused is most often one that is gone (lux restarted):

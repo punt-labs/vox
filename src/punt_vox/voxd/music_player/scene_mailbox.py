@@ -13,8 +13,9 @@ which the publisher serves with a full ``show`` push. If a click and three
 refreshes coalesce into one drain, dropping the click's intent would swallow the
 very gesture that meant "put the whole scene back". So the intent is OR-ed in as
 scenes arrive and cleared only when the drainer takes the delivery -- or when the
-user closes the window behind a click still waiting (:meth:`SceneMailbox.withdraw`),
-so the later gesture wins.
+user closes the window behind a click still waiting. :meth:`SceneMailbox.withdraw`
+drops only the install intent; the held scene stays, so the drain that follows is
+a plain refresh, which puts nothing on the wire for a closed window.
 """
 
 from __future__ import annotations

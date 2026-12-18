@@ -94,18 +94,26 @@ class LuxScenePublisher:
 
         The hub's end server runs this for a live close and for an end owed from
         while voxd was away; both must be idempotent. An owed end finds the content
-        already gone, so a refused removal is logged and accepted. An absent luxd
-        propagates: the end stays owed and the hub delivers it again.
+        already gone, so a removal refused as ``not_found`` is logged and accepted;
+        any other refusal is accepted too but warned about, because it means the
+        content may still be on luxd. An absent luxd propagates: the end stays
+        owed and the hub delivers it again.
         """
         async with self._lock:
             self._live.close()
             self._mailbox.withdraw()
             removed = await self._ensure_client().frame.remove(frame_id)
-        _trace.info(
+        if isinstance(removed, Ok):
+            outcome, level = "done", logging.INFO
+        else:
+            outcome = f"refused: {removed.code}: {removed.reason}"
+            level = logging.INFO if removed.code == "not_found" else logging.WARNING
+        _trace.log(
+            level,
             "Music window %s ended by the user (generation %s, removal %s)",
             frame_id,
             generation.serial,
-            "done" if isinstance(removed, Ok) else f"refused: {removed.reason}",
+            outcome,
         )
 
     async def run(self) -> None:
@@ -147,7 +155,9 @@ class LuxScenePublisher:
             # user may put it back on screen.
             self._live.close()
             _trace.error(
-                "rejected scene: reason=hub_refused (%s); window closed", refusal.code
+                "rejected scene: reason=hub_refused (%s: %s); window closed",
+                refusal.code,
+                refusal.reason,
             )
             return
         _trace.log(
