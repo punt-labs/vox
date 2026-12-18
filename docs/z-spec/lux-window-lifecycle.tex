@@ -61,6 +61,45 @@ The two disagree whenever a message is in flight, and most of the
 interest lies in those disagreements: the model must show that each
 one either resolves harmlessly or cannot arise.
 
+\subsection*{What the code does today}
+
+The model states the target lifecycle. voxd enforces only part of
+it; the rest belongs to Lux. Jim ruled on 2026-12-18 that the rules
+for an owner-ended frame's lifecycle are Lux's to own, and Linear
+PL-2244 tracks that work. Lux's own model,
+\texttt{docs/frame-visibility-lifecycle.tex} in the lux repository,
+governs those rules and supersedes this one where the two differ.
+
+voxd enforces rules 1, 2 and 3, and findings 1, 8 and 10:
+\begin{itemize}
+  \item Only the menu click installs a scene.
+  \item No handshake, reconnect or Lux restart installs one.
+  \item A refused patch is never answered with an install.
+  \item A docked window keeps updating.
+\end{itemize}
+
+voxd does not enforce rules 4 and 5, or findings 2 to 7, 9 and 11
+to 15. Six differences from the model follow.
+\begin{itemize}
+  \item Every refusal closes the window. A frame Lux still shows can
+    therefore freeze until the next menu click; Lux cannot yet tell
+    an absent scene from any other refusal.
+  \item A failed or timed-out install sets the window back to closed
+    (\texttt{LiveScene.retract}). It does not record the window as
+    open with an unknown frame.
+  \item A cancelled install sets nothing back.
+  \item An end closes the window whatever generation it carries.
+  \item A reconnect sends nothing until the next state change.
+  \item voxd always starts with the window closed. The Lux handshake
+    reports no kept frame and no generation, so there is nothing to
+    adopt.
+\end{itemize}
+
+Generations are Lux's, not voxd's. Lux makes each generation itself
+as a pair of its boot ID and a serial number. The model's counter
+$voxdGen$ abstracts only the order of installs. It does not describe
+a counter that voxd keeps.
+
 % ===================================================================
 \section{Constants and Free Types}
 % ===================================================================
@@ -158,8 +197,10 @@ invariants.
 
 $gen$ is the generation of the frame Lux holds, or of the last frame
 it held. $voxdGen$ is the generation voxd last assigned to an
-install; voxd assigns it, and Lux stamps it on the frame the install
-creates. $ends$ is the set of generations Lux has ended and voxd has
+install. The model lets voxd assign it in install order, and Lux
+stamps it on the frame the install creates. In punt-lux 0.36, Lux
+makes the generation itself (see the introduction), so this counter
+is a model of ordering, not of the wire contract. $ends$ is the set of generations Lux has ended and voxd has
 not yet received, whether in transit or owed.
 
 The first predicate is rule~4: a closed belief with a frame on
@@ -744,8 +785,10 @@ fails with the counterexample shown.
 \section{Findings}
 % ===================================================================
 
-Each finding is a precondition or ordering the code must enforce,
-named as the test that should carry it.
+Each finding is a precondition or ordering the target lifecycle
+must enforce, named as the test that should carry it. voxd enforces
+findings 1, 8 and 10 today; the rest are Lux's under PL-2244 (see the
+introduction).
 
 \begin{enumerate}
   \item \textbf{a closed window stays closed when the scene changes.}
