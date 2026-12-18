@@ -75,7 +75,5 @@ class LuxReceiveRetry:
             )
             self._failures = 0
         else:
-            _trace.info(
-                "hub handshake complete; re-registering menu and installing scene"
-            )
+            _trace.info("hub handshake complete; re-registering the menu only")
         self._outage.clear()

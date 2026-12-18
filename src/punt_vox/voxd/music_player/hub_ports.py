@@ -78,7 +78,8 @@ class LuxClientFactory(Protocol):
         """Build the hub listener carrying the pub-sub receive stream.
 
         ``on_connect`` is fired after every handshake -- first connect and every
-        internal reconnect -- so the receive leg re-registers its menu and re-pushes
-        its scene register-fresh, not only on an outer fault.
+        internal reconnect -- so the receive leg re-registers its menu fresh, not
+        only on an outer fault. No handshake installs the scene; only the user's
+        menu click does.
         """
         ...

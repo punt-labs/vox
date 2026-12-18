@@ -84,8 +84,9 @@ class VoxLuxClients:
 
         ``on_connect`` is wired straight into the listener: it fires after every
         handshake -- first connect and every internal reconnect the ``listen`` loop
-        rides out -- so the receive leg re-registers its menu and re-pushes its scene
-        register-fresh, without waiting for an outer fault.
+        rides out -- so the receive leg re-registers its menu fresh, without
+        waiting for an outer fault. No handshake installs the scene; only the
+        user's menu click does.
 
         Raises ``HubUnavailableError`` when luxd is down at construction; the
         subscription's run loop retries, so a late-starting luxd is picked up.
