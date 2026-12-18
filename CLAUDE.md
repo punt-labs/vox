@@ -279,7 +279,28 @@ Vox spans three domains: (1) **audio/synthesis** — provider SDKs, audio format
 
 ### Pipeline selection
 
-Use `standard` pipeline for new features, provider additions, daemon changes, or anything touching the hook/signal classification system. Use `quick` for single-module bugfixes that don't cross the daemon/client boundary. Review-cycle fix rounds (Qodo findings) use bare `Agent()`, not missions.
+**Choose the pipeline before doing any task.** Before the first contract, mission or agent spawn for a unit of work, the leader names the ethos pipeline that fits the work and states why, in the issue comment or the message that starts the work. Skipping this step is how a stateful bug gets handed to a single `implement` mission and fails evaluation on transitions nobody modeled. PL-2140, the closed Music window reopening, was handled that way on 2026-12-18. A pipeline is a sequence of typed missions created by `ethos mission pipeline instantiate <name> --leader claude --worker <h> --evaluator <h> --var feature=<slug> --var target=<path>`. Inspect one with `ethos mission pipeline show <name>`. `ethos mission lint` prints a suggestion, but it is advisory; the leader decides.
+
+Pick by the nature of the work first, then by size. The first row that matches wins:
+
+| The work is | Pipeline | Stages |
+|-------------|----------|--------|
+| A new user-facing feature whose value is not yet settled | `product` | prfaq → design → implement → test → review → document |
+| A stateful subsystem: 3+ states, invariants across transitions, or a wrong transition that corrupts state or the UX (see Formal Modeling below) | `formal` | spec → design → implement → test → coverage → review → document |
+| A bug that recurred, came back after a fix, corrupted data, or needs a postmortem | `coe` | investigate → root-cause → fix → test → document |
+| Documentation only (`*.md`, `*.tex`, `docs/`) | `docs` | design → review |
+| A known test gap and nothing else | `coverage` | measure → test → verify |
+| Large or cross-cutting: 11+ files, or more than one repo | `full` | prfaq → spec → design → implement → test → coverage → review → document → retro |
+| A feature, provider addition, daemon change, or anything touching hook/signal classification | `standard` | design → implement → test → review → document |
+| A single-module bug fix that does not cross the daemon/client boundary and has no state | `quick` | implement → review |
+
+Rules that bind the choice:
+
+- **Balance cost against churn.** A pipeline that is too heavy makes simple work slow; one that is too light turns complex work into churn in PR review, as round after round of findings the missing stage would have caught. Pick the lightest pipeline whose stages answer the questions this change actually raises: a spec only when there are transitions to get wrong, a root-cause report only when the cause is unknown or has come back, a PR/FAQ only when the value is unsettled. Say in one line which stage you dropped and why.
+- **Settled target, no design stage.** When a settled ADR or a ratified issue already fixes the target (see "Design gate is narrow" in the workspace `CLAUDE.md`), skip the design stage, but keep every other stage of the chosen pipeline.
+- **The test-first rule applies in every pipeline.** Every pipeline keeps the first-commit test-first rule, the local review loop and the exercise-before-merge gate in `docs/WORKFLOW.md`. A pipeline adds stages; it never removes a gate.
+- **Re-choose when the nature changes.** When a review shows the work is stateful, or that a bug recurred, the leader re-chooses: it adds the missing stages (a spec, a root-cause report) to the open PR and says so.
+- **Fix rounds are not missions.** Review-cycle fix rounds (Qodo or Devin findings on a PR) use a bare `Agent()`, not a pipeline or a mission.
 
 ### Lessons from vox-0qi (2026-04-11)
 
