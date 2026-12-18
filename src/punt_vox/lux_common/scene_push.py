@@ -12,11 +12,11 @@ frame's visibility. Reopening is the display's job, done when the user clicks th
 menu entry that was registered with the frame's id.
 
 Each push knows how to complete itself, so the caller has no three-way branch:
-:class:`InstallScene` awaits ``show``; :class:`PatchScene` awaits ``update`` and,
-when luxd refuses the batch, completes itself by installing the same request --
-safe because a rejected batch mutates nothing, so nothing partial is left behind;
-:class:`NoPush` awaits nothing at all, which is the common case on a change signal
-that altered nothing the widget shows.
+:class:`InstallScene` awaits ``show``; :class:`PatchScene` awaits ``update`` and
+returns luxd's refusal as it is -- never installing in its place, because a scene
+luxd no longer holds is most often a window the user closed, and a background
+change must not reopen it; :class:`NoPush` awaits nothing at all, which is the
+common case on a change signal that altered nothing the widget shows.
 
 ``apply`` returns luxd's refusal or ``None`` for success, and never raises on a
 refusal. A :class:`HubUnavailableError` *does* propagate: an absent display is the
@@ -25,7 +25,6 @@ caller's business, because the caller owns the client it has to drop.
 
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, final
 
@@ -38,8 +37,6 @@ if TYPE_CHECKING:
     from punt_vox.lux_common.scene_patch import ScenePatchSet
 
 __all__ = ["InstallScene", "NoPush", "PatchScene", "ScenePush"]
-
-logger = logging.getLogger(__name__)
 
 
 class ScenePush(Protocol):
@@ -100,21 +97,14 @@ class PatchScene:
     patches: ScenePatchSet
 
     async def apply(self, client: LuxClient) -> OpError | None:
-        """Patch the installed scene, re-installing it if luxd refuses the batch.
+        """Patch the installed scene, returning luxd's refusal if it declined.
 
-        A refused batch mutates nothing luxd holds, so the fall back to a full
-        install is always safe -- and it is also the recovery path for a luxd that
-        restarted underneath us, where the first patch meets an unknown scene.
+        A refusal is never answered with an install. A lux restart is healed by
+        the handshake that follows it, which restores a window that was open.
         """
         request = UpdateRequest.parse(self.patches.to_wire())
         result = await client.scene.update(self.request.scene_id, request)
-        if not isinstance(result, OpError):
-            return None
-        logger.warning(
-            "luxd refused the %s scene patch; re-installing the whole scene",
-            self.request.scene_id,
-        )
-        return await InstallScene(self.request).apply(client)
+        return result if isinstance(result, OpError) else None
 
     @property
     def summary(self) -> str:

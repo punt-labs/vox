@@ -4,7 +4,12 @@ These run the real subsystem -- ChangeSignal -> MusicPlayer -> LuxScenePublisher
 the LuxSubscription receive leg -- against a fake Hub that keeps what a real one
 keeps: which frames are on screen, what was shown and patched, and the menu entry.
 Closing the frame is what the user's x button does on the Hub; the state changes
-are the ones a playing album makes on its own (play, next track).
+are the ones a playing album makes on its own (play, next track). The Music
+frame is owner-ended, so the fake Hub relays the close to voxd's end server while
+voxd is connected, and owes it to voxd's next handshake while voxd is away.
+
+Only the user decides whether the window is on screen: it opens on the Music menu
+click and on nothing else -- not voxd starting, not a reconnect, not a lux restart.
 """
 
 from __future__ import annotations
@@ -12,7 +17,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, cast, final
 
-import pytest
+from punt_lux.wire.model.frame_generation import FrameGeneration
 from punt_lux.wire.operations import Ok, OpError, SceneShown
 
 from punt_vox.types_programs.status import ProgramStatus
@@ -23,6 +28,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_lux.client import LuxClient
+    from punt_lux.client.end_server import EndServer
     from punt_lux.client.hub_client import CallbackHandler, ConnectHandler, EventHandler
     from punt_lux.wire.operations import RenderRequest, UpdateRequest
 
@@ -108,12 +114,38 @@ class _Callbacks:
 
 
 @final
+class _Frames:
+    """The Hub's frame verbs: the owner removes the content of a frame it ended."""
+
+    def __init__(self, hub: _Hub) -> None:
+        self._hub = hub
+
+    async def remove(self, frame_id: str) -> Ok | OpError:
+        if frame_id not in self._hub.on_screen:
+            return OpError(code="not_found", reason=f"no frame {frame_id}")
+        self._hub.on_screen.discard(frame_id)
+        return Ok()
+
+
+@final
 class _Client:
     """The LuxClient facade voxd holds, bound to the fake Hub."""
 
     def __init__(self, hub: _Hub) -> None:
         self.scene = _Scenes(hub)
         self.callback = _Callbacks(hub)
+        self.frame = _Frames(hub)
+
+
+@final
+class _Acks:
+    """The listen leg's socket, as the end server acknowledges an owed end on it."""
+
+    def __init__(self) -> None:
+        self.sent: list[str] = []
+
+    async def send(self, message: str) -> None:
+        self.sent.append(message)
 
 
 @final
@@ -129,6 +161,7 @@ class _Listener:
 
     async def listen(self) -> None:
         while True:
+            await self._hub.deliver_owed_ends()
             result = self._on_connect()
             if result is not None:
                 await result
@@ -150,6 +183,13 @@ class _Hub:
         self.menus: list[str] = []
         self.dropped = asyncio.Event()
         self.on_callback: CallbackHandler | None = None
+        self.ends: EndServer | None = None
+        self.owed: list[str] = []
+        self._serial = 0
+
+    def serving(self, ends: EndServer) -> _Hub:
+        self.ends = ends
+        return self
 
     def client(self) -> LuxClient:
         return cast("LuxClient", _Client(self))
@@ -164,13 +204,39 @@ class _Hub:
         self.on_callback = on_callback
         return _Listener(self, on_connect)
 
+    def _generation(self) -> FrameGeneration:
+        self._serial += 1
+        return FrameGeneration(boot="hub-boot", serial=self._serial)
+
     async def press_close(self, frame_id: str) -> None:
-        """Press the frame's x button: the Hub removes the frame's content."""
+        """Press the frame's x button: the Hub asks the connected owner to end it."""
+        assert self.ends is not None, "the Music frame must be owner-ended"
+        payload = {"frame_id": frame_id, "generation": self._generation().model_dump()}
+        await self.ends.serve_request("frame", "end", payload)
+
+    def press_close_while_away(self, frame_id: str) -> None:
+        """Press x while voxd is away: the Hub removes it and owes voxd the end."""
         self.on_screen.discard(frame_id)
+        self.owed.append(frame_id)
+
+    async def deliver_owed_ends(self) -> None:
+        """Run each owed end through the owner's end server, before on_connect."""
+        if self.ends is None:
+            return
+        self.ends.bind(_Acks())
+        while self.owed:
+            await self.ends.handle(self.owed.pop(0), self._generation())
+
+    def restart(self) -> None:
+        """Restart the Hub: every scene is gone, and the listen leg reconnects."""
+        self.on_screen.clear()
+        self.reconnect()
 
     async def click_menu(self, callback_id: str) -> None:
         assert self.on_callback is not None
-        await self.on_callback(callback_id)
+        # A callback handler may answer synchronously or with an awaitable.
+        if (answer := self.on_callback(callback_id)) is not None:
+            await answer
 
     def reconnect(self) -> None:
         """Drop the listen leg; it reconnects and handshakes again."""
@@ -180,12 +246,15 @@ class _Hub:
 async def _running(
     album_of: AlbumFactory,
 ) -> tuple[_Hub, _Service, ChangeSignal, asyncio.Task[None]]:
+    """Start voxd's music subsystem against the Hub; the user opens the window."""
     album = album_of("aa11bb", name="Mix", on_disk=0)
     service = _Service(ProgramStatus.idle(), (album,))
     changes = ChangeSignal()
     hub = _Hub()
     subsystem = MusicPlayerSubsystem(service, changes, hub)
     task = asyncio.create_task(subsystem.run())
+    await asyncio.sleep(_SETTLE)
+    await hub.click_menu("music")
     await asyncio.sleep(_SETTLE)
     return hub, service, changes, task
 
@@ -195,21 +264,195 @@ async def _stop(task: asyncio.Task[None]) -> None:
     await asyncio.gather(task, return_exceptions=True)
 
 
-@pytest.mark.xfail(strict=True, reason="PL-2140: a refused patch reinstalls")
+async def _play_two_tracks(
+    service: _Service, changes: ChangeSignal, playing_of: PlayingFactory
+) -> None:
+    """Move playback to track 1, then track 2, as a playing album does."""
+    album = service.catalog_albums()[0]
+    for track in (1, 2):
+        service.set_status(playing_of(album, track, 3))
+        changes.emit()
+        await asyncio.sleep(_SETTLE)
+
+
 async def test_a_closed_music_window_stays_closed_when_the_track_changes(
     album_of: AlbumFactory, playing_of: PlayingFactory
 ) -> None:
     hub, service, changes, task = await _running(album_of)
-    album = service.catalog_albums()[0]
     await hub.press_close(_FRAME)
     await asyncio.sleep(_SETTLE)
 
-    service.set_status(playing_of(album, 1, 3))
-    changes.emit()
+    await _play_two_tracks(service, changes, playing_of)
+    await _stop(task)
+
+    assert _FRAME not in hub.on_screen
+
+
+async def test_a_closed_music_window_is_never_shown_again_by_a_change(
+    album_of: AlbumFactory, playing_of: PlayingFactory
+) -> None:
+    hub, service, changes, task = await _running(album_of)
+    await hub.press_close(_FRAME)
     await asyncio.sleep(_SETTLE)
-    service.set_status(playing_of(album, 2, 3))
-    changes.emit()
+    shown_before = len(hub.shown)
+
+    await _play_two_tracks(service, changes, playing_of)
+    await _stop(task)
+
+    assert len(hub.shown) == shown_before
+
+
+async def test_the_music_menu_reopens_a_closed_window(
+    album_of: AlbumFactory, playing_of: PlayingFactory
+) -> None:
+    hub, service, changes, task = await _running(album_of)
+    await hub.press_close(_FRAME)
+    await asyncio.sleep(_SETTLE)
+    await _play_two_tracks(service, changes, playing_of)
+
+    await hub.click_menu("music")
+    await asyncio.sleep(_SETTLE)
+    await _stop(task)
+
+    assert _FRAME in hub.on_screen
+
+
+async def test_the_reopened_window_shows_the_current_track(
+    album_of: AlbumFactory, playing_of: PlayingFactory
+) -> None:
+    hub, service, changes, task = await _running(album_of)
+    await hub.press_close(_FRAME)
+    await asyncio.sleep(_SETTLE)
+    await _play_two_tracks(service, changes, playing_of)
+
+    await hub.click_menu("music")
+    await asyncio.sleep(_SETTLE)
+    await _stop(task)
+
+    # Closed while idle, reopened while track 2 plays: the click shows the
+    # state current at the click, not the state the window was closed on.
+    assert hub.shown[-1].elements != hub.shown[0].elements
+
+
+async def test_a_reopened_window_follows_the_track_again(
+    album_of: AlbumFactory, playing_of: PlayingFactory
+) -> None:
+    hub, service, changes, task = await _running(album_of)
+    await hub.press_close(_FRAME)
+    await asyncio.sleep(_SETTLE)
+    await hub.click_menu("music")
+    await asyncio.sleep(_SETTLE)
+    patched_before = len(hub.patched)
+
+    await _play_two_tracks(service, changes, playing_of)
+    await _stop(task)
+
+    assert len(hub.patched) == patched_before + 2
+
+
+async def test_voxd_starting_does_not_open_the_window(album_of: AlbumFactory) -> None:
+    album = album_of("aa11bb", name="Mix", on_disk=0)
+    hub = _Hub()
+    subsystem = MusicPlayerSubsystem(
+        _Service(ProgramStatus.idle(), (album,)), ChangeSignal(), hub
+    )
+    task = asyncio.create_task(subsystem.run())
+    await asyncio.sleep(_SETTLE)
+    await _stop(task)
+
+    assert (hub.shown, hub.menus) == ([], ["music"])
+
+
+async def test_a_hub_reconnect_re_registers_the_menu(album_of: AlbumFactory) -> None:
+    hub, _, _, task = await _running(album_of)
+
+    hub.reconnect()
+    await asyncio.sleep(_SETTLE)
+    await _stop(task)
+
+    assert hub.menus == ["music", "music"]
+
+
+async def test_a_hub_reconnect_installs_nothing(album_of: AlbumFactory) -> None:
+    hub, _, _, task = await _running(album_of)
+    shown_before = len(hub.shown)
+
+    hub.reconnect()
+    await asyncio.sleep(_SETTLE)
+    await _stop(task)
+
+    assert len(hub.shown) == shown_before
+
+
+async def test_a_hub_reconnect_does_not_reopen_a_closed_window(
+    album_of: AlbumFactory,
+) -> None:
+    hub, _, _, task = await _running(album_of)
+    await hub.press_close(_FRAME)
+    await asyncio.sleep(_SETTLE)
+
+    hub.reconnect()
     await asyncio.sleep(_SETTLE)
     await _stop(task)
 
     assert _FRAME not in hub.on_screen
+
+
+async def test_a_lux_restart_does_not_reopen_the_window_on_a_change(
+    album_of: AlbumFactory, playing_of: PlayingFactory
+) -> None:
+    # lux restarting takes the open window with it; the next change's patch is
+    # refused, and the refusal closes the window instead of installing it.
+    hub, service, changes, task = await _running(album_of)
+    shown_before = len(hub.shown)
+
+    hub.restart()
+    await asyncio.sleep(_SETTLE)
+    await _play_two_tracks(service, changes, playing_of)
+    await _stop(task)
+
+    assert (len(hub.shown), _FRAME in hub.on_screen) == (shown_before, False)
+
+
+async def test_the_menu_reopens_the_window_after_a_lux_restart(
+    album_of: AlbumFactory, playing_of: PlayingFactory
+) -> None:
+    hub, service, changes, task = await _running(album_of)
+    hub.restart()
+    await asyncio.sleep(_SETTLE)
+    await _play_two_tracks(service, changes, playing_of)
+
+    await hub.click_menu("music")
+    await asyncio.sleep(_SETTLE)
+    await _stop(task)
+
+    assert _FRAME in hub.on_screen
+
+
+async def test_an_end_owed_while_voxd_was_away_keeps_the_window_closed(
+    album_of: AlbumFactory, playing_of: PlayingFactory
+) -> None:
+    hub, service, changes, task = await _running(album_of)
+    hub.press_close_while_away(_FRAME)
+
+    hub.reconnect()
+    await asyncio.sleep(_SETTLE)
+    await _play_two_tracks(service, changes, playing_of)
+    await _stop(task)
+
+    assert (_FRAME in hub.on_screen, len(hub.patched)) == (False, 0)
+
+
+async def test_an_open_window_takes_only_patches_through_track_changes(
+    album_of: AlbumFactory, playing_of: PlayingFactory
+) -> None:
+    # A docked window is an open frame the display has minimized: voxd never
+    # learns of it, and keeps it docked and current only by patching it and
+    # never showing over it.
+    hub, service, changes, task = await _running(album_of)
+    shown_before = len(hub.shown)
+
+    await _play_two_tracks(service, changes, playing_of)
+    await _stop(task)
+
+    assert (len(hub.shown), len(hub.patched)) == (shown_before, 2)

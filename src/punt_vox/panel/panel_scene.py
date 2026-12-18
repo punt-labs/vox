@@ -95,5 +95,7 @@ class PanelScene:
             scene_id=_SCENE_ID,
             elements=elements,
             title=_TITLE,
-            frame=FrameSpec(size=_FRAME_SIZE),
+            # The owner ends the frame, so the user's close reaches the panel and
+            # the window stays closed until the Vox entry reopens it.
+            frame=FrameSpec(size=_FRAME_SIZE, lifetime="owned", end_action="owner"),
         )

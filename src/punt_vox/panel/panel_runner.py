@@ -99,12 +99,22 @@ class PanelRunner:
         try:
             async with (
                 self._routing,
-                self._guard.rejection("an external settings refresh", background=True),
+                self._guard.rejection("an external settings refresh"),
             ):
                 if await self._service.reconcile():
-                    await self._guard.repush(background=True)
+                    await self._guard.repush()
         except Exception:
             self._logger.exception("an external settings refresh failed")
+
+    async def ended(self, frame_id: str) -> None:
+        """Close the panel the user closed, in turn with every other push.
+
+        An absent luxd propagates, so the hub keeps the end owed and delivers it
+        on the next handshake.
+        """
+        self._logger.info("vox-panel: the user closed frame %s", frame_id)
+        async with self._routing:
+            await self._service.end_scene(self._rest_factory(), frame_id)
 
     async def changed(self, topic: str, payload: Mapping[str, object]) -> None:
         """Apply one subscribed control change, re-pushing if it took."""

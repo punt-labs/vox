@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 from punt_lux.client.rest_transport import HubUnavailableError
+from punt_lux.wire.model.frame_generation import FrameGeneration
 from punt_lux.wire.operations import OpError
 
 from panel.doubles import (
@@ -82,6 +83,29 @@ class TestServe:
             with pytest.raises(asyncio.CancelledError):
                 await serving
         assert poll_stopped.is_set()
+
+
+class TestEnded:
+    async def test_a_close_from_lux_ends_the_panel(
+        self, build_leg: Callable[..., VoxPanelLeg]
+    ) -> None:
+        # The user's x arrives as an owner end; the leg hands it to the service,
+        # which closes the panel and removes its content.
+        service = FakeService()
+        leg = build_leg(service, FakeRest)
+        await leg._ended("vox.panel", FrameGeneration(boot="b", serial=1))
+        assert (service.ended, service.installed) == (["vox.panel"], 0)
+
+    async def test_a_handshake_never_opens_the_panel(
+        self, build_leg: Callable[..., VoxPanelLeg]
+    ) -> None:
+        # Only the Vox menu click opens the panel: a connect or reconnect
+        # registers the entry and warms up, and shows nothing.
+        service = FakeService()
+        leg = build_leg(service, FakeRest)
+        await leg._register()
+        await wait_until(lambda: service.prefetch_called)
+        assert (service.installed, service.pushed) == (0, 0)
 
 
 class TestListenOnce:

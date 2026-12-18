@@ -7,7 +7,8 @@ invariant I). It subscribes to every :class:`MusicTopic` -- the album-list
 connection open; the ``LuxHubClient`` reconnects and re-subscribes internally across
 transient drops, firing the subscription's ``on_connect`` hook after *every*
 successful handshake -- first connect and every internal reconnect. That hook
-re-registers the ``Music`` menu entry and re-pushes the scene, so a >30s luxd outage
+re-registers the ``Music`` menu entry -- and only that: no handshake ever shows the
+window, which only the user opens -- so a >30s luxd outage
 that lapses the menu lease (swept by luxd) is healed the instant the listener rejoins
 internally, without waiting for an outer fault (invariant III, register-fresh). A
 guarded restart loop still wraps the whole connect/subscribe/listen cycle as a
@@ -96,7 +97,7 @@ class LuxSubscription:
         """Hold voxd's receive leg open, restarting the whole cycle on any fault.
 
         Each iteration builds one fresh connection, subscribes, and listens; the
-        ``Music`` menu registration and the scene re-push ride the ``on_connect``
+        ``Music`` menu registration rides the ``on_connect``
         hook the hub client fires on every handshake (:meth:`on_connect`), not this
         outer loop. ``listen`` returns only when the daemon requests a stop, so a
         clean return ends the leg. A down luxd is retried with a warning; any other
@@ -125,11 +126,11 @@ class LuxSubscription:
         self._events.receive(topic, payload)
 
     async def on_callback(self, callback_id: str) -> None:
-        """Install the music scene when the ``Music`` menu entry is clicked.
+        """Open the music window when the ``Music`` menu entry is clicked.
 
-        This is one of the two sites that install rather than refresh, and the
-        reason is the whole point of the entry: the user clicked *Music* to see
-        the window, so showing its whole scene is the answer, not a side effect.
+        This is the one site that opens the window, and the reason is the whole
+        point of the entry: the user clicked *Music* to see the window, so showing
+        its whole scene is the answer, not a side effect.
         """
         if not self._entry.owns(callback_id):
             return
@@ -138,23 +139,20 @@ class LuxSubscription:
             await self._presenter.install()
 
     async def on_connect(self) -> None:
-        """Re-register the ``Music`` menu and install the scene after every handshake.
+        """Re-register the ``Music`` menu after every handshake, and nothing else.
 
         The hub client fires this once per successful handshake -- first connect and
-        every internal reconnect -- after the ready frame and re-subscribe. A >30s
-        luxd outage lapses the menu lease, luxd sweeps the entry, and the internal
-        reconnect ``listen`` rides out then fires this to restore it, without waiting
-        for an outer fault (register-fresh, invariant III). The registration is
-        best-effort and never raises; the scene push is guarded here so a transient
-        projection failure is logged, not lost, and never skips the registration. lux
-        logs-and-continues if this raises, so the session survives regardless.
+        every internal reconnect -- after the ready frame, the re-subscribe and any
+        end owed from while voxd was away. A >30s luxd outage lapses the menu lease,
+        luxd sweeps the entry, and the internal reconnect ``listen`` rides out then
+        fires this to restore it, without waiting for an outer fault (register-fresh,
+        invariant III). The registration is best-effort and never raises.
 
-        The push installs rather than refreshes: this connection carries nothing
-        yet, so there is no installed tree for a patch to write onto.
+        No scene is pushed: whether the Music window is on screen is the user's, so
+        neither a voxd restart, a reconnect nor a lux restart shows it. The window
+        opens on the menu click and shows the state current at that moment.
         """
         # The handshake is the ground-truth "luxd is back" signal for both legs,
         # so it closes the shared outage window before the menu register runs.
         self._retry.connected()
         await self._menu.register(self._entry)
-        with LuxFaultBoundary(logger, "music scene projection on connect failed"):
-            await self._presenter.install()

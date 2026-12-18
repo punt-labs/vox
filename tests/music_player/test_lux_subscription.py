@@ -962,39 +962,28 @@ async def test_on_callback_survives_a_failing_open(
     assert any("music menu open failed" in r.getMessage() for r in caplog.records)
 
 
-async def test_on_connect_registers_the_menu_and_repushes_the_scene() -> None:
-    # register-fresh (invariant III): a fresh handshake fires on_connect, which BOTH
-    # re-registers the Music menu AND installs the scene -- so a >30s outage that
-    # lapses the lease is healed on the internal reconnect, not only on an outer
-    # fault. It installs rather than patches because the new connection holds
-    # nothing for a patch to write onto.
+async def test_on_connect_re_registers_the_menu() -> None:
+    # register-fresh (invariant III): a fresh handshake fires on_connect, which
+    # re-registers the Music menu -- so a >30s outage that lapses the lease is
+    # healed on the internal reconnect, not only on an outer fault.
     menu = _FakeMenu()
-    opener = _FakeOpener()
     sub = LuxSubscription(
-        _FakeCommands(), opener, menu, _connect(_RecordingListener(), [])
+        _FakeCommands(), _FakeOpener(), menu, _connect(_RecordingListener(), [])
     )
 
     await sub.on_connect()
 
-    assert menu.registered == [("music", "Music", "vox.music")]  # menu re-registered
-    assert (opener.opens, opener.refreshes) == (1, 0)  # scene installed afresh
+    assert menu.registered == [("music", "Music", "vox.music")]
 
 
-async def test_on_connect_survives_a_failing_scene_push(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    # A transient projection failure is logged, not lost, and never skips the
-    # registration; on_connect must not raise (lux logs-and-continues if it does).
-    menu = _FakeMenu()
-    opener = _FakeOpener(boom=True)
+async def test_on_connect_never_shows_the_window() -> None:
+    # Only the user opens the Music window: a handshake -- voxd starting, a
+    # reconnect, a lux restart -- pushes no scene at all.
+    opener = _FakeOpener()
     sub = LuxSubscription(
-        _FakeCommands(), opener, menu, _connect(_RecordingListener(), [])
+        _FakeCommands(), opener, _FakeMenu(), _connect(_RecordingListener(), [])
     )
 
-    with caplog.at_level(logging.ERROR):
-        await sub.on_connect()  # must not raise
+    await sub.on_connect()
 
-    assert menu.registered == [
-        ("music", "Music", "vox.music")
-    ]  # registered despite the push fault
-    assert any("scene projection on connect" in r.getMessage() for r in caplog.records)
+    assert (opener.opens, opener.refreshes) == (0, 0)

@@ -229,7 +229,7 @@ class TestRunnerServiceSeam:
         guard = PanelGuard(service, rest_factory, PANEL_LOGGER)
         runner = PanelRunner(service, rest_factory, guard, PANEL_LOGGER)
         await runner.warmed()
-        await service.push_scene(rest_factory())
+        await service.install_scene(rest_factory())
         assert len(rest.rendered) == 1
         assert _selected(rest.rendered[0], "vox.panel.provider") == (
             PROVIDER_NAMES.index("openai") + 1
@@ -339,10 +339,16 @@ class TestRunnerServiceSeam:
             await click
         assert service.scene().voice == "benno"
 
-    async def test_a_menu_install_failure_during_poll_does_not_rearm_polling(
+    async def test_a_menu_install_lost_to_lux_keeps_the_poll_on_the_open_panel(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """SkipDisarmedPollPush cannot reinstall after a concurrent refusal."""
+        """A click lost to Lux steps the open panel back; it neither closes nor opens.
+
+        The panel was open before the click, so the poll waits for the click,
+        then pushes the provider change onto the panel the user still has open
+        -- the new provider's combo is a new tree, so that push is a show, and
+        Lux is still gone for it too.
+        """
         store = ConfigStore(tmp_path)
         store.write_fields({"provider": "elevenlabs", "voice": "benno"})
         loop = asyncio.get_running_loop()
@@ -388,14 +394,10 @@ class TestRunnerServiceSeam:
             raise HubUnavailableError("menu install lost Lux")
 
         async def track_refresh(
-            push: PanelPush,
-            client: LuxClient,
-            request: RenderRequest,
-            *,
-            background: bool = False,
+            push: PanelPush, client: LuxClient, request: RenderRequest
         ) -> None:
             refreshing.set()
-            await refresh(push, client, request, background=background)
+            await refresh(push, client, request)
 
         monkeypatch.setattr(_SceneAccessor, "show", failed_install)
         monkeypatch.setattr(PanelPush, "refresh", track_refresh)
@@ -416,8 +418,8 @@ class TestRunnerServiceSeam:
                 await click
             await poll
         assert service.scene().provider == "espeak"
-        assert len(calls) == 1
-        assert not await service.reconcile()
+        assert len(calls) == 2  # the click's install, then the poll's
+        assert await service.reconcile() is False  # nothing new on disk
 
     async def test_an_external_voice_write_patches_only_an_installed_panel(
         self, tmp_path: Path
@@ -656,7 +658,7 @@ class TestRunnerServiceSeam:
         # Establish the panel's first render -- the "last successfully pushed"
         # baseline a diff-based re-push would compare its next plan against.
         await runner.warmed()
-        await service.push_scene(rest_factory())
+        await service.install_scene(rest_factory())
         assert len(rest.rendered) == 1
         # One past its position in the enum: the combo leads with ``(none)``.
         elevenlabs_index = PROVIDER_NAMES.index("elevenlabs") + 1

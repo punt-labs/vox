@@ -8,11 +8,13 @@ never back pressure the writer, and a burst of state changes collapses to one PU
 
 The *install intent* is sticky across that coalescing, and deliberately so. Most
 submits are refreshes, which patch the installed scene and leave the frame where
-the user put it; a menu click or a hub handshake instead asks for an install,
+the user put it; a menu click instead asks for an install,
 which the publisher serves with a full ``show`` push. If a click and three
 refreshes coalesce into one drain, dropping the click's intent would swallow the
 very gesture that meant "put the whole scene back". So the intent is OR-ed in as
-scenes arrive and cleared only when the drainer takes the delivery.
+scenes arrive and cleared only when the drainer takes the delivery -- or when the
+user closes the window behind a click still waiting (:meth:`SceneMailbox.withdraw`),
+so the later gesture wins.
 """
 
 from __future__ import annotations
@@ -62,8 +64,12 @@ class SceneMailbox:
         self._store(request, install=False)
 
     def reinstall(self, request: RenderRequest) -> None:
-        """Store ``request``, demanding a full install -- a gesture or a handshake."""
+        """Store ``request``, demanding a full install -- the user's menu click."""
         self._store(request, install=True)
+
+    def withdraw(self) -> None:
+        """Drop a pending install: the user closed the window after clicking."""
+        self._install = False
 
     async def get(self) -> SceneDelivery:
         """Await and return the newest submitted scene, coalescing intermediates.
@@ -75,10 +81,9 @@ class SceneMailbox:
 
         The intent is cleared when the delivery is *taken*, not when its push
         succeeds, so a click whose install then fails would leave nothing here to
-        retry. That is safe only because ``LuxScenePublisher`` disarms its
-        ``LiveScene`` on both the outage and the refusal paths, which makes the
-        next push an install regardless of what this mailbox remembers. Drop that
-        disarm and the intent would have to survive a failed push instead.
+        retry. That is deliberate: a failed install leaves the window closed in
+        ``LuxScenePublisher``'s ``LiveScene``, and only the user's next click
+        opens it -- nothing retries a window open behind the user's back.
         """
         while True:
             await self._ready.wait()

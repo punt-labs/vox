@@ -1,11 +1,12 @@
 """Tests for :mod:`punt_vox.lux_common.live_scene`.
 
-``LiveScene`` is a state machine over one field, ``_previous``. Each modeled
-property is pinned by exactly one test of the same name:
+``LiveScene`` holds whether the user has the window open (``_previous`` is the
+render on screen, ``None`` while closed). Each modeled property is pinned by one
+test of the same name:
 
-- ``starts_disarmed`` -- a new scene believes nothing is installed.
-- ``disarmed_first_push_installs`` -- with nothing installed, ``plan`` installs.
-- ``push_arms`` -- any ``plan`` leaves the scene armed.
+- ``starts_closed`` -- a new scene's window is closed.
+- ``closed_plan_pushes_nothing`` -- while closed, ``plan`` puts nothing on the wire.
+- ``install_opens`` -- ``install`` (the user's click) opens the window.
 - ``identical_render_is_no_push`` -- an unchanged render pushes nothing.
 - ``changed_value_patches`` -- a moved value patches only that element.
 - ``changed_child_value_patches_child`` -- a moved value inside a group patches
@@ -16,8 +17,12 @@ property is pinned by exactly one test of the same name:
 - ``explicit_install_always_installs`` -- ``install`` installs even when the
   render is identical.
 - ``explicit_install_arms`` -- after ``install`` the next ``plan`` can patch.
-- ``disarm_returns_to_install`` -- ``disarm`` returns to the not-installed
-  state, so the next ``plan`` installs.
+- ``close_stops_every_push`` -- after ``close`` no plan reaches the wire.
+- ``reassert_installs_only_when_open`` -- a correction never opens the window.
+- ``retract_steps_back`` -- after an uncertain push the next diff is taken
+  against the last confirmed render.
+- ``retract_of_the_opening_push_closes`` -- with nothing confirmed, the window
+  is closed, never reinstalled.
 """
 
 from __future__ import annotations
@@ -56,29 +61,29 @@ def _row(label: str) -> dict[str, object]:
     }
 
 
-def test_starts_disarmed() -> None:
-    assert not LiveScene().armed
+def test_starts_closed() -> None:
+    assert not LiveScene().is_open
 
 
-def test_disarmed_first_push_installs() -> None:
-    assert isinstance(LiveScene().plan(_scene(_text("a", "1"))), InstallScene)
+def test_closed_plan_pushes_nothing() -> None:
+    assert isinstance(LiveScene().plan(_scene(_text("a", "1"))), NoPush)
 
 
-def test_push_arms() -> None:
+def test_install_opens() -> None:
     live = LiveScene()
-    live.plan(_scene(_text("a", "1")))
-    assert live.armed
+    live.install(_scene(_text("a", "1")))
+    assert live.is_open
 
 
 def test_identical_render_is_no_push() -> None:
     live = LiveScene()
-    live.plan(_scene(_text("a", "1")))
+    live.install(_scene(_text("a", "1")))
     assert isinstance(live.plan(_scene(_text("a", "1"))), NoPush)
 
 
 def test_changed_value_patches() -> None:
     live = LiveScene()
-    live.plan(_scene(_text("a", "1"), _text("b", "2")))
+    live.install(_scene(_text("a", "1"), _text("b", "2")))
     push = live.plan(_scene(_text("a", "9"), _text("b", "2")))
     assert isinstance(push, PatchScene)
     assert [(patch.element_id, patch.fields) for patch in push.patches.patches] == [
@@ -88,7 +93,7 @@ def test_changed_value_patches() -> None:
 
 def test_changed_child_value_patches_child() -> None:
     live = LiveScene()
-    live.plan(_scene(_row("Play")))
+    live.install(_scene(_row("Play")))
     push = live.plan(_scene(_row("Pause")))
     assert isinstance(push, PatchScene)
     # The whole sequence: one patch on the child, none on the group's roster.
@@ -115,7 +120,7 @@ def test_changed_child_value_patches_child() -> None:
 )
 def test_roster_change_reinstalls(before: RenderRequest, after: RenderRequest) -> None:
     live = LiveScene()
-    live.plan(before)
+    live.install(before)
     assert isinstance(live.plan(after), InstallScene)
 
 
@@ -154,7 +159,7 @@ _ELEMENTS: list[dict[str, object]] = [_text("a", "1")]
 )
 def test_shell_change_reinstalls(before: RenderRequest, after: RenderRequest) -> None:
     live = LiveScene()
-    live.plan(before)
+    live.install(before)
     assert isinstance(live.plan(after), InstallScene)
 
 
@@ -171,9 +176,32 @@ def test_explicit_install_arms() -> None:
     assert isinstance(live.plan(_scene(_text("a", "2"))), PatchScene)
 
 
-def test_disarm_returns_to_install() -> None:
+def test_close_stops_every_push() -> None:
     live = LiveScene()
-    live.plan(_scene(_text("a", "1")))
-    live.disarm()
-    assert not live.armed
-    assert isinstance(live.plan(_scene(_text("a", "1"))), InstallScene)
+    live.install(_scene(_text("a", "1")))
+    live.close()
+    assert isinstance(live.plan(_scene(_text("a", "2"))), NoPush)
+
+
+def test_reassert_installs_only_when_open() -> None:
+    live = LiveScene()
+    request = _scene(_text("a", "1"))
+    closed = live.reassert(request)
+    live.install(request)
+    assert (type(closed), type(live.reassert(request))) == (NoPush, InstallScene)
+
+
+def test_retract_steps_back() -> None:
+    live = LiveScene()
+    live.install(_scene(_text("a", "1")))
+    live.plan(_scene(_text("a", "2")))
+    live.retract()
+    push = live.plan(_scene(_text("a", "2")))
+    assert isinstance(push, PatchScene)
+
+
+def test_retract_of_the_opening_push_closes() -> None:
+    live = LiveScene()
+    live.install(_scene(_text("a", "1")))
+    live.retract()
+    assert not live.is_open

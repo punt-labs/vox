@@ -1,12 +1,12 @@
-"""Integration tests for MusicPlayerSubsystem: subscribe, initial push, re-push.
+"""Integration tests for MusicPlayerSubsystem: subscribe, menu, click, re-push.
 
 These wire the real ChangeSignal -> MusicPlayer -> LuxScenePublisher chain and prove
 the mandatory non-blocking property: emitting a change (as the control channel or
 catalog would, on the single-writer) returns at once even when lux is slow. The
 receive leg runs alongside with a fake hub listener that fires on_connect on its
-handshake, so the initial menu registration and initial scene push ride that hook
-(as they do in production) and the subsystem drives both legs as one task without a
-running luxd.
+handshake, so the menu registration rides that hook (as it does in production) and
+the subsystem drives both legs as one task without a running luxd. The window is
+the user's: nothing shows until the test clicks the Music menu entry.
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 
     import pytest
     from punt_lux.client import LuxClient
+    from punt_lux.client.end_server import EndServer
     from punt_lux.client.hub_client import CallbackHandler, ConnectHandler, EventHandler
     from punt_lux.wire.operations import RenderRequest, UpdateRequest
 
@@ -224,6 +225,18 @@ class _FakeClients:
     def __init__(self, client: _FakeClient | _BlockingClient) -> None:
         self._client = client
         self.hub_calls = 0
+        self._on_callback: CallbackHandler | None = None
+
+    def serving(self, ends: EndServer) -> _FakeClients:
+        _ = ends
+        return self
+
+    async def click_music(self) -> None:
+        """Click the Music menu entry, as the user does to open the window."""
+        assert self._on_callback is not None
+        # A callback handler may answer synchronously or with an awaitable.
+        if (answer := self._on_callback("music")) is not None:
+            await answer
 
     def client(self) -> LuxClient:
         return _as_client(self._client)
@@ -235,6 +248,7 @@ class _FakeClients:
         on_connect: ConnectHandler,
     ) -> HubListener:
         self.hub_calls += 1
+        self._on_callback = on_callback
         return _FakeHubListener(on_connect)
 
 
@@ -293,13 +307,28 @@ async def _stop(task: asyncio.Task[None]) -> None:
     await asyncio.gather(task, return_exceptions=True)
 
 
-async def test_run_installs_the_initial_scene_then_patches_it_on_change(
+async def test_run_registers_the_menu_and_shows_nothing(
+    album_of: AlbumFactory,
+) -> None:
+    # voxd starting puts the Music entry in the menu and no window on screen:
+    # only the user opens the window.
+    service = _FakeService(ProgramStatus.idle(), (album_of("aa11bb", on_disk=0),))
+    client = _FakeClient()
+    sub = MusicPlayerSubsystem(service, ChangeSignal(), _FakeClients(client))
+
+    task = await _run(sub, settle=0.1)
+    await _stop(task)
+
+    assert (client.menus, client.rendered) == ([("music", "Music", "vox.music")], [])
+
+
+async def test_a_click_installs_the_scene_then_a_change_patches_it(
     album_of: AlbumFactory,
     playing_of: PlayingFactory,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    # End to end through the real subsystem: the handshake installs the scene, and
-    # a subsequent state change writes onto the installed tree instead of
+    # End to end through the real subsystem: the menu click installs the scene,
+    # and a subsequent state change writes onto the installed tree instead of
     # re-installing it -- which is what keeps the frame where the user left it.
     # on_disk=0 matches the track-count cache's own pre-refresh default (also
     # zero), so install()'s own background correction refresh is a no-op patch
@@ -308,20 +337,20 @@ async def test_run_installs_the_initial_scene_then_patches_it_on_change(
     service = _FakeService(ProgramStatus.idle(), (album,))
     changes = ChangeSignal()
     client = _FakeClient()
-    sub = MusicPlayerSubsystem(service, changes, _FakeClients(client))
+    clients = _FakeClients(client)
+    sub = MusicPlayerSubsystem(service, changes, clients)
 
     with caplog.at_level(logging.INFO):
         task = await _run(sub, settle=0.1)
-        assert len(client.rendered) == 1  # the initial vox.music scene
+        await clients.click_music()
+        await asyncio.sleep(0.1)
+        assert len(client.rendered) == 1  # the clicked vox.music scene
 
         service.set_status(playing_of(album, 1, 3))
         changes.emit()  # a state change, as the control channel / catalog fires it
         await asyncio.sleep(0.1)
         assert len(client.rendered) == 1  # NOT re-installed
         assert len(client.patched) == 1  # patched in place instead
-        assert client.menus == [
-            ("music", "Music", "vox.music")
-        ]  # the receive leg registered
 
         await _stop(task)
     assert all(r.scene_id == "vox.music" for r in client.rendered)
@@ -342,9 +371,12 @@ async def test_a_change_that_alters_nothing_costs_nothing_on_the_wire(
     )
     changes = ChangeSignal()
     client = _FakeClient()
-    sub = MusicPlayerSubsystem(service, changes, _FakeClients(client))
+    clients = _FakeClients(client)
+    sub = MusicPlayerSubsystem(service, changes, clients)
 
     task = await _run(sub, settle=0.1)
+    await clients.click_music()
+    await asyncio.sleep(0.1)
     changes.emit()
     await asyncio.sleep(0.1)
     await _stop(task)
@@ -358,9 +390,12 @@ async def test_emit_returns_at_once_even_when_lux_is_slow(
 ) -> None:
     service = _FakeService(ProgramStatus.idle(), (album_of("aa11bb"),))
     changes = ChangeSignal()
-    sub = MusicPlayerSubsystem(service, changes, _FakeClients(_BlockingClient()))
+    clients = _FakeClients(_BlockingClient())
+    sub = MusicPlayerSubsystem(service, changes, clients)
 
-    task = await _run(sub, settle=0.05)  # the initial push is now blocking in lux
+    task = await _run(sub, settle=0.05)
+    await clients.click_music()
+    await asyncio.sleep(0.05)  # the clicked install is now blocking in lux
     start = time.monotonic()
     changes.emit()  # the single-writer path: project + submit, never the PUT
     elapsed = time.monotonic() - start
@@ -369,31 +404,29 @@ async def test_emit_returns_at_once_even_when_lux_is_slow(
     await _stop(task)
 
 
-async def test_a_failing_on_connect_projection_does_not_kill_the_publisher(
+async def test_a_failing_click_projection_does_not_kill_the_publisher(
     album_of: AlbumFactory,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    # The initial projection now rides on_connect (fired on the handshake). A failing
-    # first read is logged and dropped there, so both legs keep running and a later
-    # change re-projects onto the still-live drainer.
+    # A failing first read behind a click is logged and dropped, so both legs keep
+    # running and the next click projects onto the still-live drainer.
     service = _FlakyService(ProgramStatus.idle(), (album_of("aa11bb"),))
-    changes = ChangeSignal()
     client = _FakeClient()
-    sub = MusicPlayerSubsystem(service, changes, _FakeClients(client))
+    clients = _FakeClients(client)
+    sub = MusicPlayerSubsystem(service, ChangeSignal(), clients)
 
     with caplog.at_level(logging.ERROR):
         task = await _run(sub, settle=0.1)
-        assert client.rendered == []  # the on_connect projection raised -> no push
-        assert client.menus == [
-            ("music", "Music", "vox.music")
-        ]  # menu still registered first
+        await clients.click_music()  # the projection raises -> no push
+        await asyncio.sleep(0.1)
+        assert client.rendered == []
 
-        changes.emit()  # a later change re-projects onto the still-live drainer
+        await clients.click_music()
         await asyncio.sleep(0.1)
         assert len(client.rendered) == 1  # the publisher survived and drained it
 
     await _stop(task)
-    assert any("scene projection on connect" in r.getMessage() for r in caplog.records)
+    assert any("music menu open failed" in r.getMessage() for r in caplog.records)
 
 
 async def test_a_fatal_leg_fault_restarts_both_legs(

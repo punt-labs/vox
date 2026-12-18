@@ -165,16 +165,15 @@ async def test_a_refresh_submits_one_scene_in_the_presenters_frame(
     assert landed == [("submit", presenter.frame_id())]
 
 
-async def test_the_handshake_registers_the_menu_for_the_installed_frame() -> None:
-    # The subscription derives the menu entry's frame from the presenter, so on a
-    # handshake the entry it registers reopens the very frame it installs.
+async def test_the_menu_entry_reopens_the_presenters_frame() -> None:
+    # The subscription derives the menu entry's frame from the presenter, so the
+    # entry a handshake registers names the very frame a click installs into.
     publisher = _CapturingPublisher()
+    presenter = _presenter(publisher)
     menu = _RecordingMenu()
-    subscription = LuxSubscription(_IdleProgram(), _presenter(publisher), menu, _no_hub)
+    subscription = LuxSubscription(_IdleProgram(), presenter, menu, _no_hub)
 
     await subscription.on_connect()
-    installed = [frame for op, frame in publisher.landed() if op == "reinstall"]
     await _drain()
 
-    assert [entry.frame_id for entry in menu.entries] == installed
-    assert len(installed) == 1
+    assert [entry.frame_id for entry in menu.entries] == [presenter.frame_id()]

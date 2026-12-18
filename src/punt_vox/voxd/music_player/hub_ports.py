@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     from punt_lux.client import LuxClient
+    from punt_lux.client.end_server import EndServer
     from punt_lux.client.hub_client import CallbackHandler, ConnectHandler, EventHandler
 
     from punt_vox.lux_common import MenuEntry
@@ -59,6 +60,10 @@ class LuxClientFactory(Protocol):
     concrete ``VoxLuxClients`` satisfies it. Bundling the facade and hub factories
     behind one object keeps the subsystem's constructor to a single client seam.
     """
+
+    def serving(self, ends: EndServer) -> LuxClientFactory:
+        """Return a factory whose clients serve owner-ended frames through ``ends``."""
+        ...
 
     def client(self) -> LuxClient:
         """Build the ``LuxClient`` facade for scene push and menu registration."""

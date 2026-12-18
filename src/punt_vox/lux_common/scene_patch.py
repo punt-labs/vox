@@ -25,8 +25,8 @@ bearing rather than incidental:
 
 There is deliberately no allowlist of patchable field names per element kind: a
 hand-copied list of luxd's setters would be a second source of truth that drifts.
-A field luxd cannot set produces a rejection that mutates nothing, and the caller
-re-installs -- self-correcting beats synchronized.
+A field luxd cannot set produces a rejection that mutates nothing; the caller logs
+it and keeps the tree luxd still holds as its base.
 """
 
 from __future__ import annotations

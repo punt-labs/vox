@@ -377,7 +377,7 @@ class TestSuccessiveRendersArePatchable:
     ) -> dict[str, Mapping[str, object]]:
         """Return the patch the differ emits for ``before`` -> ``after``, by id."""
         live = LiveScene()
-        live.plan(before)
+        live.install(before)
         push = live.plan(after)
         assert isinstance(push, PatchScene)
         return {patch.element_id: patch.fields for patch in push.patches.patches}

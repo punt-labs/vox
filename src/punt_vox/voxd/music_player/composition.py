@@ -5,9 +5,10 @@ signal. It constructs both legs over one explicit app identity (:class:`VoxLuxCl
 injected so tests drive fakes): the push leg -- :class:`LuxScenePublisher` and the
 change-listening :class:`MusicPlayer` -- and the receive leg -- :class:`LuxSubscription`
 with its :class:`LuxMenuRegistrar`. Its :meth:`run` runs both legs for the daemon's
-lifetime as one cancellable task; the initial scene push and the ``Music`` menu
-registration ride the receive leg's ``on_connect`` hook, fired on every handshake, so
-a down luxd never blocks either and every reconnect repaints both.
+lifetime as one cancellable task; the ``Music`` menu registration rides the receive
+leg's ``on_connect`` hook, fired on every handshake, so a down luxd never blocks it.
+No scene is pushed at start or on any handshake: the Music window opens only on the
+user's menu click.
 """
 
 from __future__ import annotations
@@ -15,6 +16,8 @@ from __future__ import annotations
 import asyncio
 import logging
 from typing import TYPE_CHECKING, Self, final
+
+from punt_lux.client.end_server import EndServer
 
 from punt_vox.lux_common import HubOutageLog
 from punt_vox.voxd.music_player.lux_clients import VoxLuxClients
@@ -54,9 +57,12 @@ class MusicPlayerSubsystem:
         clients: LuxClientFactory | None = None,
     ) -> Self:
         """Create a music player subsystem."""
-        lux = clients if clients is not None else VoxLuxClients()
         self = super().__new__(cls)
-        self._publisher = LuxScenePublisher(lux.client)
+        unbound = clients if clients is not None else VoxLuxClients()
+        # The publisher's end handler serves the user's close of the Music frame:
+        # the publisher holds the window's open state and the client that clears it.
+        self._publisher = LuxScenePublisher(lambda: lux.client())
+        lux = unbound.serving(EndServer(self._publisher.end))
         self._player = MusicPlayer(service, self._publisher)
         # One HubOutageLog spans both music_player call sites: the receive-leg
         # retry loop and the menu registrar's best-effort I/O share one
@@ -82,20 +88,20 @@ class MusicPlayerSubsystem:
         and this loop logs the traceback to the persistent daemon log and restarts
         both legs after a backoff.
 
-        The initial scene push and the ``Music`` menu registration are not done here:
-        they ride the receive leg's ``on_connect`` hook, fired on every handshake, so
-        both the first paint and every reconnect repaint go through one register-fresh
-        path (Z model §6.11) rather than a separate startup step -- and a down luxd
-        defers both to the first live handshake instead of blocking the legs.
+        The ``Music`` menu registration is not done here: it rides the receive leg's
+        ``on_connect`` hook, fired on every handshake, so every reconnect goes through
+        one register-fresh path (Z model §6.11) rather than a separate startup step --
+        and a down luxd defers it to the first live handshake instead of blocking the
+        legs. No scene is pushed at start: the window opens on the menu click.
 
         The subsystem is fire-and-forget from ``daemon.py`` (no restart path), so it
         must never re-raise: re-raising would route the fault into a scene task whose
         error is swallowed on shutdown, leaving the whole music player silently dead.
         Restarting instead re-creates both legs -- a fresh subscription reconnects,
-        and its ``on_connect`` re-registers the menu and re-pushes the scene
-        (register-fresh). Both legs are safely re-runnable: the publisher reconnects
-        its REST client lazily and the subscription builds a fresh hub listener per
-        connect, so neither re-runs a spent per-connection object.
+        and its ``on_connect`` re-registers the menu (register-fresh). Both legs
+        are safely re-runnable: the publisher reconnects its REST client lazily
+        and the subscription builds a fresh hub listener per connect, so neither
+        re-runs a spent per-connection object.
 
         ``CancelledError`` is re-raised explicitly, never restarted: the cancel the
         daemon sends this task on shutdown must propagate out of the loop to tear

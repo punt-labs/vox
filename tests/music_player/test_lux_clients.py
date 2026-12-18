@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from punt_lux.client import LuxClient
+from punt_lux.client.end_server import EndServer
 from punt_lux.client.rest_transport import HubUnavailableError
 from punt_lux.kernel.connection_identity import ConnectionSeed
 from punt_lux.kernel.local_host import LocalHost
@@ -50,7 +51,7 @@ def _identity_on(host: str, monkeypatch: pytest.MonkeyPatch) -> ClientIdentity:
     LocalHost.name.cache_clear()
     declared: list[ClientIdentity] = []
 
-    def capture(identity: ClientIdentity) -> object:
+    def capture(identity: ClientIdentity, *, ends: EndServer | None) -> object:
         declared.append(identity)
         return object()
 
@@ -93,6 +94,23 @@ def test_voxd_connection_id_is_the_one_its_declared_host_seeds(
 
 def test_vox_lux_clients_is_a_client_factory() -> None:
     assert isinstance(VoxLuxClients(), LuxClientFactory)
+
+
+def test_serving_clients_hand_the_end_server_to_every_client(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The Music frame is owner-ended: a client without the end server is refused
+    # the show, so the facade and the listener must both carry it.
+    ends = EndServer(None)
+    handed: list[EndServer | None] = []
+
+    def capture(identity: ClientIdentity, *, ends: EndServer | None) -> object:
+        handed.append(ends)
+        return object()
+
+    monkeypatch.setattr(LuxClient, "for_identity", capture)
+    VoxLuxClients().serving(ends).client()
+    assert handed == [ends]
 
 
 def test_client_raises_when_luxd_is_down(monkeypatch: pytest.MonkeyPatch) -> None:
