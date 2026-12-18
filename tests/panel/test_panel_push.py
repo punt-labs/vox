@@ -15,8 +15,9 @@ import logging
 from typing import TYPE_CHECKING, cast, final
 
 import pytest
+from _lux_frame_fakes import RemovalRefusingClient
 from punt_lux.client.rest_transport import HubUnavailableError
-from punt_lux.wire.operations import Ok, OpError, RenderRequest, SceneShown
+from punt_lux.wire.operations import OpError, RenderRequest, SceneShown
 
 from punt_vox.panel.panel_push import PanelPush
 
@@ -211,37 +212,26 @@ class TestReassert:
 
 
 class TestRecovery:
-    async def test_a_refusal_is_logged_not_raised(
+    async def test_a_refusal_is_logged_at_warning_not_raised(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        with caplog.at_level(logging.ERROR):
+        # The common cause is lux restarting under an open panel, which is
+        # expected, so a refusal reads at WARNING, not ERROR.
+        with caplog.at_level(logging.DEBUG):
             await PanelPush().install(_as_client(_FakeClient(refuse=True)), _scene())
-        assert any("luxd rejected the scene" in r.getMessage() for r in caplog.records)
+        levels = [
+            r.levelno
+            for r in caplog.records
+            if "luxd rejected the scene" in r.getMessage()
+        ]
+        assert levels == [logging.WARNING]
 
     async def test_a_refusal_log_names_its_code_and_reason(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        with caplog.at_level(logging.ERROR):
+        with caplog.at_level(logging.WARNING):
             await PanelPush().install(_as_client(_FakeClient(refuse=True)), _scene())
         assert any("(rejected: no display)" in r.getMessage() for r in caplog.records)
-
-
-@final
-class _FrameRemover:
-    """The frame verbs: ``remove`` answers with the refusal it was given."""
-
-    def __init__(self, refusal: OpError) -> None:
-        self._refusal = refusal
-
-    async def remove(self, frame_id: str) -> Ok | OpError:
-        return self._refusal
-
-
-@final
-class _RemovalRefusingClient:
-    def __init__(self, refusal: OpError) -> None:
-        self.scene = _FakeSceneAccessor()
-        self.frame = _FrameRemover(refusal)
 
 
 class TestClose:
@@ -249,7 +239,7 @@ class TestClose:
     async def _close_refused(
         refusal: OpError, caplog: pytest.LogCaptureFixture
     ) -> logging.LogRecord:
-        client = _as_client(_RemovalRefusingClient(refusal))
+        client = _as_client(RemovalRefusingClient(refusal))
         with caplog.at_level(logging.INFO):
             await PanelPush().close(client, "vox.panel")
         [record] = [r for r in caplog.records if "removal refused" in r.getMessage()]

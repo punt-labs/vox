@@ -17,9 +17,10 @@ import logging
 from dataclasses import replace
 from typing import TYPE_CHECKING, cast, final
 
+from _lux_frame_fakes import RemovalRefusingClient
 from punt_lux.client.rest_transport import HubUnavailableError
 from punt_lux.wire.model.frame_generation import FrameGeneration
-from punt_lux.wire.operations import Ok, OpError, RenderRequest, SceneShown
+from punt_lux.wire.operations import OpError, RenderRequest, SceneShown
 
 from punt_vox.voxd.music_player.album_display import AlbumDisplay
 from punt_vox.voxd.music_player.album_roster import AlbumRoster
@@ -354,12 +355,12 @@ async def test_a_click_lost_to_a_down_lux_leaves_the_window_closed() -> None:
     assert (fake.scene.rendered, fake.scene.patched) == ([], [])
 
 
-async def test_an_op_error_is_logged_at_error_not_raised(
+async def test_an_op_error_is_logged_at_warning_not_raised(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     publisher = LuxScenePublisher(lambda: _as_client(_RejectingClient()))
     publisher.reinstall(_scene("vox.music"))
-    with caplog.at_level(logging.WARNING):
+    with caplog.at_level(logging.DEBUG):
         await _drain_once(publisher)
     rejected = [
         r
@@ -367,9 +368,9 @@ async def test_an_op_error_is_logged_at_error_not_raised(
         if "[lux]" in r.getMessage() and "rejected" in r.getMessage()
     ]
     assert rejected  # logged, never raised
-    # A refused scene is a defect, not a down display: it reads at ERROR, distinct
-    # from the WARNING a HubUnavailableError (luxd down) logs.
-    assert all(r.levelno == logging.ERROR for r in rejected)
+    # The common cause is lux restarting under an open window, which is expected,
+    # so a refusal reads at WARNING, not ERROR.
+    assert all(r.levelno == logging.WARNING for r in rejected)
 
 
 async def test_a_rejection_log_names_the_refusals_code_and_reason(
@@ -377,33 +378,15 @@ async def test_a_rejection_log_names_the_refusals_code_and_reason(
 ) -> None:
     publisher = LuxScenePublisher(lambda: _as_client(_RejectingClient()))
     publisher.reinstall(_scene("vox.music"))
-    with caplog.at_level(logging.ERROR):
+    with caplog.at_level(logging.WARNING):
         await _drain_once(publisher)
     assert any("(rejected: scene refused)" in r.getMessage() for r in caplog.records)
-
-
-@final
-class _FrameRemover:
-    """The frame verbs: ``remove`` answers with the refusal it was given."""
-
-    def __init__(self, refusal: OpError) -> None:
-        self._refusal = refusal
-
-    async def remove(self, frame_id: str) -> Ok | OpError:
-        return self._refusal
-
-
-@final
-class _RemovalRefusingClient:
-    def __init__(self, refusal: OpError) -> None:
-        self.scene = _FakeSceneAccessor()
-        self.frame = _FrameRemover(refusal)
 
 
 async def _end_with_refused_removal(
     refusal: OpError, caplog: pytest.LogCaptureFixture
 ) -> list[logging.LogRecord]:
-    client = _RemovalRefusingClient(refusal)
+    client = RemovalRefusingClient(refusal)
     publisher = LuxScenePublisher(lambda: _as_client(client))
     with caplog.at_level(logging.INFO):
         await publisher.end("vox.music", FrameGeneration(boot="b", serial=1))

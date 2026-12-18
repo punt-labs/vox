@@ -148,13 +148,13 @@ class LuxScenePublisher:
             _trace.warning("luxd unavailable; dropped %s scene push", request.scene_id)
             return
         if refusal is not None:
-            # A refused scene is a projection defect, not an absent display: log
-            # at error so it reads distinctly from the down-luxd warning above.
-            # The scene luxd refused is most often one that is gone (lux restarted
-            # under us): close the window rather than install, because only the
-            # user may put it back on screen.
+            # A refusal is either lux restarting under an open window (the common,
+            # expected case) or a projection defect; lux answers "rejected" for
+            # both today and will distinguish them later. So it logs at warning,
+            # with code and reason to tell them apart, and closes the window
+            # rather than install, because only the user may put it back on screen.
             self._live.close()
-            _trace.error(
+            _trace.warning(
                 "rejected scene: reason=hub_refused (%s: %s); window closed",
                 refusal.code,
                 refusal.reason,

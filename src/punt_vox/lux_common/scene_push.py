@@ -7,11 +7,12 @@ and touches frame, focus, and tab state not at all, which is what a refresh of a
 window the user is already looking at asks for. Conflating them is what makes a
 widget steal focus every time a number in it changes.
 
-``show`` does NOT reopen a frame the user closed: a content push never writes a
-frame's visibility. Reopening is the display's job, done when the user clicks the
-menu entry that was registered with the frame's id; ``show`` is sent only in
-answer to that click, to fill the reopened frame. No handshake, reconnect or lux
-restart sends one.
+``show`` never reopens a frame the user closed: a content push never writes a
+frame's visibility. An open window may still take a full install -- when a
+refresh changes its frame shell or element roster, or as a correction that
+reasserts the whole scene. The only path that opens a closed window is the
+user's menu click (:meth:`LiveScene.install`); the display reopens the frame
+registered with that menu entry, and the install fills it.
 
 Each push knows how to complete itself, so the caller has no three-way branch:
 :class:`InstallScene` awaits ``show``; :class:`PatchScene` awaits ``update`` and

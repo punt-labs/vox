@@ -137,9 +137,11 @@ class PanelPush:
     async def _complete(self, client: LuxClient, push: ScenePush) -> None:
         """Complete ``push``, logging a refusal.
 
-        A refusal closes the panel and never installs: the scene luxd refused is
-        most often one that is gone (lux restarted), and only the user's click may
-        put the panel back. Any exception out of
+        A refusal closes the panel and never installs, and only the user's click
+        may put it back. The refusal is either lux restarting under an open panel
+        (the common, expected case) or a projection defect; lux answers both the
+        same way today and will distinguish them later, so it logs at warning
+        with its code and reason. Any exception out of
         ``push.apply`` -- an absent luxd (``HubUnavailableError``, whose throttled
         reporting is the caller's outage guard's job) or anything unexpected --
         steps back to what luxd last confirmed: there is no guarantee what, if
@@ -155,7 +157,7 @@ class PanelPush:
             raise
         if refusal is not None:
             self._live.close()
-            logger.error(
+            logger.warning(
                 "vox-panel: luxd rejected the scene (%s: %s); panel closed",
                 refusal.code,
                 refusal.reason,
