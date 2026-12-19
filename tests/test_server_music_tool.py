@@ -30,29 +30,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.catalog_gateway import CatalogGateway
-    from punt_vox.music_session import MusicSession
-
-
-@final
-class _FakeSession:
-    """A minimal :class:`MusicSession`: a fixed vibe and a refresh counter."""
-
-    __slots__ = ("_vibe", "refreshes")
-    _vibe: str | None
-    refreshes: int
-
-    def __new__(cls, vibe: str | None = None) -> Self:
-        self = super().__new__(cls)
-        self._vibe = vibe
-        self.refreshes = 0
-        return self
-
-    @property
-    def vibe(self) -> str | None:
-        return self._vibe
-
-    def refresh_from_config(self) -> None:
-        self.refreshes += 1
 
 
 @final
@@ -90,16 +67,13 @@ class _FakeCatalog:
 def _tool(
     program: FakeProgramGateway | None = None,
     catalog: _FakeCatalog | None = None,
-    session: _FakeSession | None = None,
     pref: MusicPreference | None = None,
 ) -> MusicTool:
     prog = program if program is not None else FakeProgramGateway()
     cat = catalog if catalog is not None else _FakeCatalog()
-    ses = session if session is not None else _FakeSession()
     return MusicTool(
         lambda: prog,
         cast("Callable[[], CatalogGateway]", lambda: cat),
-        cast("Callable[[], MusicSession]", lambda: ses),
         (lambda: pref) if pref is not None else _fresh_pref,
     )
 
@@ -127,15 +101,6 @@ def test_dispatch_doc_offers_no_fallback_prompt() -> None:
     assert "vary within the genre" in doc
     assert "never name an artist, band, composer or copyrighted work" in doc
     assert "``bad_prompt``" in doc
-
-
-def test_dispatch_refreshes_the_session_first() -> None:
-    session = _FakeSession()
-    tool = _tool(session=session)
-
-    tool.dispatch("list")
-
-    assert session.refreshes == 1
 
 
 def test_on_routes_to_program_start() -> None:
@@ -166,12 +131,21 @@ def test_on_without_prompts_sends_none_for_the_daemon_to_refuse() -> None:
     assert request is not None and request.prompts is None
 
 
-def test_on_carries_the_session_vibe() -> None:
+def test_on_carries_the_vibe_passed_with_it() -> None:
     program = FakeProgramGateway()
-    _tool(program=program, session=_FakeSession(vibe="focused")).dispatch("on")
+    _tool(program=program).dispatch("on", vibe="  focused  ")
 
     request = program.calls[0].request
     assert request is not None and request.vibe == "focused"
+
+
+def test_on_without_a_vibe_sends_no_vibe() -> None:
+    """With no mood passed, the album is tagged and named from its style."""
+    program = FakeProgramGateway()
+    _tool(program=program).dispatch("on")
+
+    request = program.calls[0].request
+    assert request is not None and request.vibe is None
 
 
 def test_on_title_becomes_the_request_name() -> None:

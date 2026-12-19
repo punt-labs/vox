@@ -347,11 +347,9 @@ def test_list_accepts_json_flag_after_the_subcommand() -> None:
 # ---------------------------------------------------------------------------
 
 
-def _on_cli(gateway: FakeProgramGateway, vibe: str | None = None) -> MusicCli:
-    """Build a MusicCli whose vibe comes from a pinned source, not config."""
-    return MusicCli(
-        MagicMock(spec=OutputFormatter), lambda: gateway, vibe_source=lambda: vibe
-    )
+def _on_cli(gateway: FakeProgramGateway) -> MusicCli:
+    """Build a MusicCli over *gateway* with a silent formatter."""
+    return MusicCli(MagicMock(spec=OutputFormatter), lambda: gateway)
 
 
 def test_on_pipes_the_authored_pool_into_the_start_request(
@@ -417,14 +415,27 @@ def test_on_with_empty_stdin_sends_no_prompts(
     assert request is not None and request.prompts is None
 
 
-def test_on_carries_the_config_vibe(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_on_carries_the_vibe_option(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
     fake = FakeProgramGateway()
 
-    _on_cli(fake, vibe="focused").on()
+    _on_cli(fake).on(vibe="focused")
 
     request = fake.calls[0].request
     assert request is not None and request.vibe == "focused"
+
+
+def test_on_without_a_vibe_option_sends_no_vibe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The album's mood is never filled in from the session vibe in config."""
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    fake = FakeProgramGateway()
+
+    _on_cli(fake).on()
+
+    request = fake.calls[0].request
+    assert request is not None and request.vibe is None
 
 
 def test_on_malformed_pool_is_a_clean_error(monkeypatch: pytest.MonkeyPatch) -> None:
