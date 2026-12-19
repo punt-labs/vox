@@ -1,0 +1,149 @@
+"""The ``music play`` reply describes what plays: one album by name, or a radio.
+
+Each test drives the ``mic:music play`` verbs (:class:`ReplayVerbs`) through the
+real client parser (:class:`ProgramClient` over a :class:`CommandChannel`) into
+the real ``program_select`` handler over a real :class:`ProgramService` on disk.
+Only the socket is replaced: the transport hands each frame straight to the
+handler. The marquee picks the last phrase of each pool, so the radio fallback
+under test is the one this bug printed, ``radio mode — full crate``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any, Self, cast, final
+
+from programs.conftest import make_service, seed_album
+
+from punt_vox.client_command import CommandChannel
+from punt_vox.client_programs import ProgramClient
+from punt_vox.music_args import MusicArgs
+from punt_vox.music_phrases import MusicMarquee
+from punt_vox.server_music_replay import ReplayVerbs
+from punt_vox.vibe_command import MusicPreference
+from punt_vox.vibe_trace import VibeTraceLog
+from punt_vox.voxd.programs.select_handler import SelectHandler
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from starlette.websockets import WebSocket
+
+    from punt_vox.client_transport import VoxdTransport
+    from punt_vox.program_gateway import ProgramGateway
+    from punt_vox.types_programs.control import (
+        CommandOutcome,
+        ProgramSummary,
+        SelectionRequest,
+    )
+    from punt_vox.voxd.programs.service import ProgramService
+
+
+@final
+class _Frames:
+    """Collect the one frame the handler sends back."""
+
+    __slots__ = ("sent",)
+    sent: list[dict[str, object]]
+
+    def __new__(cls) -> Self:
+        self = super().__new__(cls)
+        self.sent = []
+        return self
+
+    async def send_json(self, payload: dict[str, object]) -> None:
+        self.sent.append(payload)
+
+
+@final
+class _HandlerTransport:
+    """A transport that answers ``program_select`` from the real handler."""
+
+    __slots__ = ("_handler",)
+    _handler: SelectHandler
+
+    def __new__(cls, service: ProgramService) -> Self:
+        self = super().__new__(cls)
+        self._handler = SelectHandler(service)
+        return self
+
+    # Any: the reply is the daemon's JSON object, as the real transport returns.
+    async def send_and_recv(
+        self, msg: dict[str, object], timeout: float
+    ) -> dict[str, Any]:
+        frames = _Frames()
+        await self._handler(msg, cast("WebSocket", frames))
+        return frames.sent[0]
+
+
+@final
+class _SelectGateway:
+    """The sync gateway ``ReplayVerbs`` calls, over the in-process wire."""
+
+    __slots__ = ("_client",)
+    _client: ProgramClient
+
+    def __new__(cls, service: ProgramService) -> Self:
+        self = super().__new__(cls)
+        transport = cast("VoxdTransport", _HandlerTransport(service))
+        self._client = ProgramClient(CommandChannel(transport))
+        return self
+
+    def select(self, request: SelectionRequest) -> CommandOutcome:
+        return asyncio.run(self._client.select(request))
+
+    def catalog(self) -> tuple[ProgramSummary, ...]:
+        return ()
+
+
+def _last(pool: Sequence[str]) -> str:
+    return pool[-1]
+
+
+def _play(service: ProgramService, args: MusicArgs) -> str:
+    gateway = cast("ProgramGateway", _SelectGateway(service))
+    verbs = ReplayVerbs(
+        lambda: gateway,
+        lambda: MusicPreference(VibeTraceLog.default()),
+        MusicMarquee(_last),
+    )
+    return str(json.loads(verbs.play(args))["message"])
+
+
+def _service(root: Path) -> ProgramService:
+    seed_album(root, 1, 2, style="trance", vibe="calm", name="focus-beats")
+    seed_album(root, 1, style="trance", vibe="dark", album_id="bbbbbb")
+    return make_service(root)
+
+
+def test_play_by_id_names_the_album(tmp_path: Path) -> None:
+    service = _service(tmp_path / "programs")
+    reply = _play(service, MusicArgs(subcommand="play", album_id="a3f1c9"))
+    assert reply == "♪ Playing focus-beats."
+
+
+def test_play_by_saved_name_names_the_album(tmp_path: Path) -> None:
+    service = _service(tmp_path / "programs")
+    reply = _play(service, MusicArgs(subcommand="play", album_id="focus-beats"))
+    assert reply == "♪ Playing focus-beats."
+
+
+def test_bare_play_keeps_the_crate_line(tmp_path: Path) -> None:
+    service = _service(tmp_path / "programs")
+    _play(service, MusicArgs(subcommand="play", album_id="a3f1c9"))
+    reply = _play(service, MusicArgs(subcommand="play"))
+    assert reply == "♪ radio mode — full crate"
+
+
+def test_style_radio_keeps_the_crate_line(tmp_path: Path) -> None:
+    service = _service(tmp_path / "programs")
+    reply = _play(service, MusicArgs(subcommand="play", style="trance"))
+    assert reply == "♪ radio mode — full crate"
+
+
+def test_vibe_radio_keeps_the_crate_line(tmp_path: Path) -> None:
+    service = _service(tmp_path / "programs")
+    reply = _play(service, MusicArgs(subcommand="play", vibe="calm"))
+    assert reply == "♪ radio mode — full crate"

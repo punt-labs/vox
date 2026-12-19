@@ -9,11 +9,15 @@ animates the resulting Selection as a consume-only radio.
 
 from __future__ import annotations
 
-from typing import final
+from typing import TYPE_CHECKING, final
 
+from punt_vox.types_programs.control import CommandOutcome
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.album_tags import TagQuery
 from punt_vox.voxd.programs.command_handler import ProgramCommandHandler
+
+if TYPE_CHECKING:
+    from punt_vox.voxd.programs.catalog import Album
 
 __all__ = ["SelectHandler"]
 
@@ -25,22 +29,22 @@ class SelectHandler(ProgramCommandHandler):
     __slots__ = ()
     _wire_type = "program_select"
 
-    def _run(self, msg: dict[str, object], /) -> None:
+    # None: a bare play or a tag radio acks without a line; the client's own fits.
+    def _run(self, msg: dict[str, object], /) -> CommandOutcome | None:
         """Dispatch by request shape: a specific album, the bare play, or a radio.
 
         The three shapes map to three service methods: an ``album_id`` positional
-        replays one album (:meth:`_replay_positional`); a request with no album and
-        no ``style``/``vibe``/``name`` selector is the bare ``play`` that repeats
-        the last-played album (:meth:`ProgramService.replay_album` with no id,
-        which raises when none has played yet); any selector builds the
-        tag-query radio. Tags are
+        replays one album (:meth:`_replay_positional`) and names it in the reply;
+        a request with no album and no ``style``/``vibe``/``name`` selector is the
+        bare ``play`` that repeats the last-played album
+        (:meth:`ProgramService.replay_album` with no id, which raises when none has
+        played yet); any selector builds the tag-query radio. Tags are
         canonicalized as the on-path mints them, so a replay of " trance " matches
         an album minted as "trance".
         """
         album_id = self._opt_str(msg, "album_id")
         if album_id is not None:
-            self._replay_positional(album_id)
-            return
+            return self._replay_positional(album_id)
         query = TagQuery.normalized(
             style=self._opt_str(msg, "style"),
             vibe=self._opt_str(msg, "vibe"),
@@ -50,15 +54,18 @@ class SelectHandler(ProgramCommandHandler):
             self._service.replay_album(None)
         else:
             self._service.replay(query)
+        return None
 
-    def _replay_positional(self, ref: str) -> None:
-        """Replay what the bare positional names: a saved album id, else a name radio.
+    def _replay_positional(self, ref: str) -> CommandOutcome:
+        """Replay what the bare positional names and say which album plays.
 
         A well-formed id that names a catalogued album replays that one album
         directly, so a known-but-empty album still reports "no playable tracks
         yet". Any other ref -- a non-hex string, or a hex string naming no album
         -- resolves as the curated-name radio, so ``play focus-beats`` plays the
-        saved-name pool instead of raising a hex-validation error (D-3).
+        saved-name pool instead of raising a hex-validation error. Names
+        are unique, so either way one album plays, and the reply names it rather
+        than leaving the client to describe a play-everything radio.
 
         A present-but-blank positional ("") is malformed input, not a name: it is
         rejected so it cannot collapse into a blank-name query that resolves
@@ -69,20 +76,24 @@ class SelectHandler(ProgramCommandHandler):
         if not ref:
             msg = "album_id must not be blank"
             raise ValueError(msg)
-        catalogued = self._catalogued(ref)
-        if catalogued is not None:
-            self._service.replay_album(catalogued)
-            return
-        self._service.replay(TagQuery.normalized(style=None, vibe=None, name=ref))
+        album = self._catalogued(ref)
+        if album is None:
+            self._service.replay(TagQuery.normalized(style=None, vibe=None, name=ref))
+            return CommandOutcome.playing(ref)
+        self._service.replay_album(album.id)
+        return CommandOutcome.playing(self._handle(album))
 
-    def _catalogued(self, ref: str) -> AlbumId | None:
-        """Return the catalogued album id ``ref`` names, or ``None`` for a name/miss.
+    @staticmethod
+    def _handle(album: Album) -> str:
+        """Return the handle ``list`` shows and ``play`` takes: name, else the id."""
+        return album.manifest.tags.name or album.id.value
+
+    def _catalogued(self, ref: str) -> Album | None:
+        """Return the catalogued album ``ref`` names, or ``None`` for a name/miss.
 
         A non-hex ``ref`` or a well-formed id absent from the catalog both mean
         "not a direct album" -- the caller falls through to the curated-name
-        radio -- so neither is an error here (D-3, the id-or-name positional).
+        radio -- so neither is an error here (the id-or-name positional).
         """
         album_id = AlbumId.try_from(ref)
-        if album_id is None:
-            return None
-        return album_id if self._service.catalog.by_id(album_id) is not None else None
+        return None if album_id is None else self._service.catalog.by_id(album_id)

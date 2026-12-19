@@ -91,8 +91,25 @@ class TestSelectHandler:
         await service.run_once()
         assert service.status().now_playing is not None
 
+    async def test_by_id_reply_names_the_album(self, tmp_path: Path) -> None:
+        seed_album(tmp_path / "programs", 1, name="night-drive", album_id="a3f1c9")
+        service = make_service(tmp_path / "programs")
+        reply = await _reply(service, {"id": "2", "album_id": "a3f1c9"})
+        assert reply == {
+            "type": "program_select",
+            "id": "2",
+            "applied": True,
+            "message": "Playing night-drive.",
+        }
+
+    async def test_tag_radio_reply_carries_no_line(self, tmp_path: Path) -> None:
+        seed_album(tmp_path / "programs", 1, name="night-drive", album_id="a3f1c9")
+        service = make_service(tmp_path / "programs")
+        reply = await _reply(service, {"id": "4", "style": "techno"})
+        assert reply == {"type": "program_select", "id": "4"}
+
     async def test_by_name_positional_resolves_the_radio(self, tmp_path: Path) -> None:
-        # D-3: the bare positional is id-or-name. A saved NAME resolves the radio,
+        # The bare positional is id-or-name. A saved NAME resolves the radio,
         # never a hex-validation error -- the shipped ``music play <name>`` form.
         seed_album(
             tmp_path / "programs",
@@ -105,7 +122,12 @@ class TestSelectHandler:
         )
         service = make_service(tmp_path / "programs")
         reply = await _reply(service, {"id": "3", "album_id": "focus-beats"})
-        assert reply == {"type": "program_select", "id": "3"}
+        assert reply == {
+            "type": "program_select",
+            "id": "3",
+            "applied": True,
+            "message": "Playing focus-beats.",
+        }
         await service.run_once()
         assert service.status().now_playing is not None
 
