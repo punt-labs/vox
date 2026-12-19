@@ -116,6 +116,16 @@ class TestMusicHint:
         assert hint is not None
         assert f"vibe={json.dumps(StartRequest.VIBE_PLACEHOLDER)}" in hint.directive
 
+    def test_blank_mood_is_a_cleared_mood(self) -> None:
+        # Zero words must not pass as a short tag and render vibe="".
+        for blank in ("", "  "):
+            hint = MusicHint.for_status(_playing(), blank, "flamenco")
+            assert hint is not None
+            call = re.search(r"music\(subcommand=\"on\"(.*?)\)", hint.directive)
+            assert call is not None
+            assert "vibe=" not in call.group(1), blank
+            assert '"flamenco" x "the current session mood"' in hint.directive
+
     def test_cleared_mood_omits_vibe_from_the_call(self) -> None:
         # No mood to tag with: the call makes a style-only album, which the
         # ``music on`` reply's note explains -- never a placeholder to copy.
