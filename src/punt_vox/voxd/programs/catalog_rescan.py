@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import fnmatch
 import logging
-from typing import TYPE_CHECKING, Final, Protocol, Self, final, runtime_checkable
+from typing import TYPE_CHECKING, Final, Protocol, Self, final
 
 from punt_vox.voxd.programs.store_errors import AlbumNotFoundError
 
@@ -21,7 +21,13 @@ if TYPE_CHECKING:
     from punt_vox.voxd.programs.catalog import Album
     from punt_vox.voxd.programs.store import PartStore, ProgramStore
 
-__all__ = ["AlbumFolders", "AlbumHome", "CatalogRescan", "ManifestStamp"]
+__all__ = [
+    "AlbumFolders",
+    "AlbumHome",
+    "CatalogRescan",
+    "FolderStamps",
+    "ManifestStamp",
+]
 
 logger = logging.getLogger(__name__)
 
@@ -135,8 +141,6 @@ class AlbumHome:
         Raises:
             OSError: If the root cannot be listed.
         """
-        if not isinstance(self._store, AlbumFolders):
-            return True  # a store without folders never moves an album
         if self._locator in self._store.manifest_stamps():
             return True
         try:
@@ -146,12 +150,7 @@ class AlbumHome:
         return True
 
     def _renamed_folders(self) -> list[str]:
-        """Return the other folders whose name ends in this album's ``-<id>``.
-
-        A store that cannot list its folders has none to offer.
-        """
-        if not isinstance(self._store, AlbumFolders):
-            return []
+        """Return the other folders whose name ends in this album's ``-<id>``."""
         others = set(self._store.manifest_stamps()) - {self._locator}
         return self.named_for(others, self._album_id)
 
@@ -176,7 +175,6 @@ class AlbumHome:
         raise AlbumNotFoundError(msg)
 
 
-@runtime_checkable
 class AlbumFolders(Protocol):
     """The album folders under the root, as a file sync may rename, add or remove."""
 

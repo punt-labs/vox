@@ -43,6 +43,9 @@ class UnreadableStore:
     def scan(self) -> tuple[Album, ...]:
         return ()
 
+    def manifest_stamps(self) -> dict[str, tuple[int, int, int] | None]:
+        return {}
+
     def open(self, directory: str) -> PartStore:
         raise self._error
 

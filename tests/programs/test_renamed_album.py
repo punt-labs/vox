@@ -33,7 +33,7 @@ from punt_vox.voxd.programs.selection_playback import SelectionPlayback
 from punt_vox.voxd.programs.store_errors import AlbumNotFoundError
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
 
-from .conftest import QuietProducer, seed_album
+from .conftest import InMemoryProgramStore, QuietProducer, make_manifest, seed_album
 from .creation_fakes import GatedProducer
 
 if TYPE_CHECKING:
@@ -638,6 +638,19 @@ class TestConflictLog:
             if "a-a3f1c9" in r.getMessage() and "b-a3f1c9" in r.getMessage()
         ]
         assert len(named) == 1
+
+
+class TestDeleteThroughAnyStore:
+    """Deleting an album works through every ``ProgramStore``, not only the disk."""
+
+    def test_delete_through_the_in_memory_store(self) -> None:
+        store = InMemoryProgramStore()
+        store.preload(make_manifest(1, album_id="a3f1c9"))
+        (album,) = store.scan()
+
+        album.delete()
+
+        assert store.scan() == ()
 
 
 def _rows(reply: dict[str, object]) -> list[AlbumListRow]:

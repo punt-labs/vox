@@ -45,6 +45,7 @@ if TYPE_CHECKING:
 
     from punt_vox.voxd.programs.album_manifest import AlbumManifest
     from punt_vox.voxd.programs.catalog import Album
+    from punt_vox.voxd.programs.catalog_rescan import FolderStamps
     from punt_vox.voxd.programs.producer import Producer
     from punt_vox.voxd.programs.store import PartStore, ProgramStore
 
@@ -493,6 +494,9 @@ class _RecordFailsStore:
 
     def scan(self) -> tuple[Album, ...]:
         return self._inner.scan()
+
+    def manifest_stamps(self) -> FolderStamps:
+        return self._inner.manifest_stamps()
 
     def open(self, directory: str) -> PartStore:
         return self._inner.open(directory)
