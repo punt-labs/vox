@@ -37,8 +37,29 @@ def test_clear_makes_the_same_fault_news_again(
     log = UnreadableLog()
     with caplog.at_level(logging.ERROR, logger="punt_vox.voxd.programs.unreadable_log"):
         log.report("a1", "album-a1", "bad json")
-        log.clear("album-a1")
+        log.clear("a1")
         log.report("a1", "album-a1", "bad json")
+    assert len(caplog.records) == 2
+
+
+def test_a_renamed_album_is_not_reported_again(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    log = UnreadableLog()
+    with caplog.at_level(logging.ERROR, logger="punt_vox.voxd.programs.unreadable_log"):
+        log.report("a1", "jazz-a1", "bad json")
+        log.report("a1", "renamed-a1", "bad json")
+    assert len(caplog.records) == 1
+
+
+def test_a_renamed_album_clears_under_its_id(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    log = UnreadableLog()
+    with caplog.at_level(logging.ERROR, logger="punt_vox.voxd.programs.unreadable_log"):
+        log.report("a1", "jazz-a1", "bad json")
+        log.clear("a1")
+        log.report("a1", "renamed-a1", "bad json")
     assert len(caplog.records) == 2
 
 

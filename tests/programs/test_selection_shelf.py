@@ -43,6 +43,9 @@ class UnreadableStore:
     def scan(self) -> tuple[Album, ...]:
         return ()
 
+    def manifest_stamps(self) -> dict[str, tuple[int, int, int] | None]:
+        return {}
+
     def open(self, directory: str) -> PartStore:
         raise self._error
 
@@ -163,6 +166,24 @@ class TestReadFault:
         shelf = AlbumShelf(_album_over(AlbumNotFoundError("no saved album")))
         shelf.ready_parts()
         assert shelf.fault is None
+
+    def test_a_playing_album_that_goes_is_reported_as_gone(self) -> None:
+        # Status reads the shelf's fault: music that stopped must say why.
+        store = FlakyProgramStore(make_manifest(1))
+        (album,) = store.scan()
+        shelf = AlbumShelf(album)
+        shelf.ready_parts()
+        store.failure = AlbumNotFoundError("no saved album")
+        shelf.ready_parts()
+        assert shelf.fault == "album a3f1c9 is gone: no saved album"
+
+    def test_a_gone_album_plays_nothing(self) -> None:
+        store = FlakyProgramStore(make_manifest(1))
+        (album,) = store.scan()
+        shelf = AlbumShelf(album)
+        shelf.ready_parts()
+        store.failure = AlbumNotFoundError("no saved album")
+        assert shelf.ready_parts() == ()
 
     def test_a_failed_first_read_says_no_parts_were_read(
         self, caplog: pytest.LogCaptureFixture

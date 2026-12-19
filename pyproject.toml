@@ -849,6 +849,7 @@ domain = [
     "punt_vox.voxd.programs.album_tag_matches",
     "punt_vox.voxd.programs.album_tags",
     "punt_vox.voxd.programs.catalog",
+    "punt_vox.voxd.programs.catalog_rescan",
     "punt_vox.voxd.programs.change_listener",
     "punt_vox.voxd.programs.change_signal",
     "punt_vox.voxd.programs.control_signal",

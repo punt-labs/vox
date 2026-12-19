@@ -254,6 +254,10 @@ class InMemoryProgramStore:
             for locator, store in sorted(self._stores.items())
         )
 
+    def manifest_stamps(self) -> dict[str, tuple[int, int, int] | None]:
+        # Every held album has a manifest; one stamp serves, as nothing syncs.
+        return dict.fromkeys(self._stores, (0, 0, 0))
+
     def open(self, directory: str) -> InMemoryPartStore:
         store = self._stores.get(directory)
         if store is None:
@@ -298,6 +302,9 @@ class FlakyProgramStore:
         return tuple(
             Album(album.manifest, album.locator, self) for album in self._inner.scan()
         )
+
+    def manifest_stamps(self) -> dict[str, tuple[int, int, int] | None]:
+        return self._inner.manifest_stamps()
 
     def open(self, directory: str) -> InMemoryPartStore:
         if self.failure is not None:

@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from pathlib import Path
-from threading import Event, get_ident
+from threading import Event, Lock, get_ident
 from typing import TYPE_CHECKING, cast, final
 
 from starlette.websockets import WebSocketDisconnect
@@ -290,8 +290,13 @@ class TestMusicManifestHandler:
         removed = Event()
         loop = asyncio.get_running_loop()
         read_saved = AlbumManifestFile.read_saved
+        first_read = Lock()
 
         def delayed_read(file: AlbumManifestFile) -> str:
+            # Hold only the manifest handler's read: the removal reads each
+            # folder's manifest to find every copy of the album.
+            if not first_read.acquire(blocking=False):
+                return read_saved(file)
             loop.call_soon_threadsafe(reading.set)
             if not removed.wait(timeout=5):
                 raise TimeoutError("album removal did not finish")

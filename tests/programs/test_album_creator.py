@@ -101,6 +101,9 @@ class _StoreFailingAfterStart:
     def scan(self) -> tuple[Album, ...]:
         return self._inner.scan()
 
+    def manifest_stamps(self) -> dict[str, tuple[int, int, int] | None]:
+        return self._inner.manifest_stamps()
+
     def open(self, directory: str) -> PartStore:
         inner = self._inner.open(directory)
         return _ManifestFailsOnceHeld(inner, self._creations, directory)

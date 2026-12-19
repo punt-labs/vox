@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 
     from punt_vox.voxd.programs.album_manifest import AlbumManifest, ManifestDraft
     from punt_vox.voxd.programs.catalog import Album
+    from punt_vox.voxd.programs.catalog_rescan import FolderStamps
     from punt_vox.voxd.programs.part import Part
     from punt_vox.voxd.programs.part_entry import PartEntry
 
@@ -61,6 +62,17 @@ class ProgramStore(Protocol):
         The one startup disk walk that builds the catalog. Idless legacy dirs are
         skipped at this boundary, and every candidate directory is
         resolved-and-contained under the root so a symlink cannot escape.
+        """
+        ...
+
+    def manifest_stamps(self) -> FolderStamps:
+        """Return each album folder under the root with its manifest's stamp.
+
+        A folder with no manifest maps to ``None``. Reads no manifest, so a
+        renamed album is found by its folder name without opening it.
+
+        Raises:
+            OSError: If the root exists but cannot be listed.
         """
         ...
 

@@ -134,7 +134,11 @@ class MusicRemoveHandler:
             if not album:
                 await reply.error("music remove requires an album")
                 return
-            self._library.remove(AlbumId(album), blocked=self._blocked())
+            album_id = AlbumId(album)
+            # Resolve first: the lookup moves an album a sync renamed to its new
+            # folder, so the playing selection's folders are read after the move.
+            self._library.album(album_id)
+            self._library.remove(album_id, blocked=self._blocked())
         except _LIBRARY_FAILURES as exc:
             await reply.reject_or_fault(exc)
             return

@@ -110,6 +110,9 @@ class _CountingStore(ProgramStore):
     def scan(self) -> tuple[Album, ...]:
         return ()
 
+    def manifest_stamps(self) -> dict[str, tuple[int, int, int] | None]:
+        return {}
+
     def open(self, directory: str) -> PartStore:
         _ = directory
         if self._fails_with is not None:

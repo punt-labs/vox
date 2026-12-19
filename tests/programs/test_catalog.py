@@ -9,7 +9,9 @@ queryable; and legacy (idless) dirs never enter the catalog.
 
 from __future__ import annotations
 
+import shutil
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 from punt_vox.types_programs import Format
 from punt_vox.voxd.programs import PartStatus
@@ -18,9 +20,15 @@ from punt_vox.voxd.programs.album_manifest import AlbumManifest, ManifestDraft
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint, TagQuery
 from punt_vox.voxd.programs.catalog import Album, Catalog
 from punt_vox.voxd.programs.change_signal import ChangeSignal
+from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.voxd.programs.part_entry import PartEntry
 
-from .conftest import InMemoryProgramStore
+from .conftest import InMemoryProgramStore, seed_album
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    import pytest
 
 _BASE = datetime(2026, 7, 8, tzinfo=UTC)
 _FP_ONE = PromptFingerprint("11111111")
@@ -230,3 +238,73 @@ class TestLegacyExclusion:
         assert catalog.by_tags(TagQuery(vibe="trance")) == ()  # legacy vibe==style
         real = _album("a3f1c9", "trance", "calm")
         assert catalog.by_id(real.id) is not None
+
+
+class TestFollowedFolders:
+    """A catalog that follows the folders on disk sees what a sync did first."""
+
+    def test_mint_id_skips_an_id_a_sync_added(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        root = tmp_path / "programs"
+        store = FilesystemProgramStore(root)
+        catalog = Catalog(store.scan())
+        catalog.follow(store)
+        seed_album(root, 1, album_id="7b2e04")
+        drawn = iter(["7b2e04", "c0ffee"])
+
+        def token_hex(_nbytes: int) -> str:
+            return next(drawn)
+
+        monkeypatch.setattr(
+            "punt_vox.voxd.programs.album_id.secrets.token_hex", token_hex
+        )
+
+        assert catalog.mint_id() == AlbumId("c0ffee")
+
+
+class TestConflictCopies:
+    """Two folders holding one album id: the catalog and the album agree."""
+
+    @staticmethod
+    def _copies(root: Path, old: str, *names: str) -> None:
+        for name in names:
+            shutil.copytree(root / old, root / name)
+        shutil.rmtree(root / old)
+
+    def test_the_catalog_and_a_playing_album_pick_the_same_copy(
+        self, tmp_path: Path
+    ) -> None:
+        root = tmp_path / "programs"
+        old = seed_album(root, 1, 2, album_id="a3f1c9")
+        store = FilesystemProgramStore(root)
+        catalog = Catalog(store.scan())
+        catalog.follow(store)
+        (playing,) = store.scan()
+        self._copies(root, old, "b-a3f1c9", "a-a3f1c9")
+
+        listed = catalog.by_id(AlbumId("a3f1c9"))
+        playing.ready_parts()
+
+        assert (listed and listed.locator, playing.locator) == (
+            "a-a3f1c9",
+            "a-a3f1c9",
+        )
+
+    def test_a_copy_that_does_not_open_is_skipped_by_both(self, tmp_path: Path) -> None:
+        root = tmp_path / "programs"
+        old = seed_album(root, 1, 2, album_id="a3f1c9")
+        store = FilesystemProgramStore(root)
+        catalog = Catalog(store.scan())
+        catalog.follow(store)
+        (playing,) = store.scan()
+        self._copies(root, old, "b-a3f1c9", "a-a3f1c9")
+        (root / "a-a3f1c9" / "manifest.json").write_text("{")
+
+        listed = catalog.by_id(AlbumId("a3f1c9"))
+        playing.ready_parts()
+
+        assert (listed and listed.locator, playing.locator) == (
+            "b-a3f1c9",
+            "b-a3f1c9",
+        )
