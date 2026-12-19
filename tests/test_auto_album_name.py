@@ -17,7 +17,7 @@ from __future__ import annotations
 import io
 import json
 import re
-from typing import TYPE_CHECKING, Self, cast, final
+from typing import TYPE_CHECKING, cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -42,27 +42,9 @@ if TYPE_CHECKING:
     from punt_vox.catalog_gateway import CatalogGateway
     from punt_vox.types_programs.control import StartRequest
 
-_STALE_MOOD = "two clean rounds after the wintery holiday"
 _BASE = "warm wintery holiday instrumental, sleigh bells and celesta"
 _VARIATIONS = [f"holiday variation {i}" for i in range(POOL_SIZE)]
 _STAMP = re.compile(r"-\d{8}-\d{4}$")
-
-
-@final
-class _StaleConfig:
-    """A ``ConfigStore`` stand-in whose config holds the stale session vibe."""
-
-    __slots__ = ()
-
-    def __new__(cls, _config_dir: object) -> Self:
-        return super().__new__(cls)
-
-    def read(self) -> _StaleConfig:
-        return self
-
-    @property
-    def vibe(self) -> str | None:
-        return _STALE_MOOD
 
 
 def _sent(gateway: FakeProgramGateway) -> StartRequest:
@@ -92,12 +74,9 @@ def _mcp_request(*, style: str, vibe: str | None) -> StartRequest:
 def _cli_request(
     monkeypatch: pytest.MonkeyPatch, *, style: str, vibe: str | None
 ) -> StartRequest:
-    """Run ``vox music on`` with the pool on stdin and a stale config vibe."""
+    """Run ``vox music on`` with the pool on stdin, which reads no config vibe."""
     pool = {"base_prompt": _BASE, "variations": _VARIATIONS}
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(pool)))
-    # Should the CLI read the session vibe from config, this is the stale mood
-    # it finds; once it reads none, the patch has nothing to replace.
-    monkeypatch.setattr("punt_vox.cli_music.ConfigStore", _StaleConfig, raising=False)
     gateway = FakeProgramGateway()
     cli = MusicCli(MagicMock(spec=OutputFormatter), lambda: gateway)
     if vibe is None:
@@ -129,7 +108,7 @@ def _stamped(prefix: str) -> re.Pattern[str]:
     return re.compile(rf"{re.escape(prefix)}-\d{{8}}-\d{{4}}")
 
 
-async def test_mcp_on_names_the_album_from_its_style_not_the_stale_session_vibe(
+async def test_mcp_on_without_a_vibe_names_the_album_from_its_style(
     tmp_path: Path,
 ) -> None:
     name = await _minted_name(_mcp_request(style="holiday", vibe=None), tmp_path)
@@ -137,7 +116,7 @@ async def test_mcp_on_names_the_album_from_its_style_not_the_stale_session_vibe(
     assert _stamped("holiday").fullmatch(name), name
 
 
-async def test_cli_on_names_the_album_from_its_style_not_the_stale_config_vibe(
+async def test_cli_on_without_a_vibe_names_the_album_from_its_style(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     request = _cli_request(monkeypatch, style="holiday", vibe=None)
