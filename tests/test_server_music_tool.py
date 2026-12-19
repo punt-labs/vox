@@ -155,6 +155,18 @@ def test_on_without_a_vibe_notes_it_in_the_reply() -> None:
         assert reply["note"] == "no vibe given; album tagged and named by style only"
 
 
+def test_on_refuses_the_hint_placeholder_as_a_vibe() -> None:
+    """A placeholder copied literally from the hint fails visibly."""
+    program = FakeProgramGateway()
+    reply = json.loads(
+        _tool(program=program).dispatch(
+            "on", style="techno", vibe="<the new mood in one or two words>"
+        )
+    )
+    assert "placeholder" in reply["error"]
+    assert program.calls == []
+
+
 def test_on_with_a_vibe_voxd_reduces_to_nothing_notes_it() -> None:
     """A punctuation-only vibe has no usable text, so it is no vibe at all."""
     reply = json.loads(_tool().dispatch("on", style="techno", vibe="!!! ... ???"))

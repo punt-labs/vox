@@ -130,7 +130,9 @@ class MusicCli:
         ``--title`` names it), and the command prints a note saying so.
         """
         prompts = self._control.guarded(MusicCli._read_pool)
-        request = StartRequest(style=style, vibe=vibe, name=title, prompts=prompts)
+        request = self._control.guarded(
+            lambda: StartRequest(style=style, vibe=vibe, name=title, prompts=prompts)
+        )
         self._control.command(control.ON, lambda g: g.start(request), request.notes())
 
     @staticmethod

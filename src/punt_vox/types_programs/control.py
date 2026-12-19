@@ -35,6 +35,9 @@ class StartRequest:
     NO_VIBE_TITLED_NOTE: ClassVar[str] = (
         "no vibe given; album tagged by style, named by its title"
     )
+    # What the agent-facing guidance writes where a short mood belongs. Copied
+    # verbatim it would become the album's tag and name, so it is refused.
+    VIBE_PLACEHOLDER: ClassVar[str] = "<the new mood in one or two words>"
 
     style: str | None = None
     # The album's own mood, passed with on; None tags and names the album by its style
@@ -49,10 +52,20 @@ class StartRequest:
         one: a caller that trimmed its own tags was one edit away from
         forgetting, and a forgotten trim is a CLI/MCP divergence no type check
         catches. Doing it here makes the blank tag unrepresentable instead.
+
+        Raises:
+            ValueError: If the vibe is :attr:`VIBE_PLACEHOLDER`, copied from the
+                guidance instead of replaced by the album's mood.
         """
         object.__setattr__(self, "style", self.canonical_tag(self.style))
         object.__setattr__(self, "vibe", self.canonical_tag(self.vibe))
         object.__setattr__(self, "name", self.canonical_tag(self.name))
+        if self.vibe == self.VIBE_PLACEHOLDER:
+            msg = (
+                f"vibe {self.vibe!r} is a placeholder: pass the album's mood in "
+                "one or two words, or omit vibe to tag the album by its style"
+            )
+            raise ValueError(msg)
 
     def notes(self) -> dict[str, str]:
         """Return the advisory fields a ``music on`` reply carries for this request.

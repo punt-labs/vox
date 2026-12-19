@@ -15,6 +15,8 @@ from typing import Self
 
 import pytest
 
+from punt_vox.types_programs.control import StartRequest
+
 _PLUGIN = Path(__file__).resolve().parent.parent / "plugin"
 _SKILL_DIR = _PLUGIN / "skills" / "music-create"
 _SKILL_MD = _SKILL_DIR / "SKILL.md"
@@ -193,7 +195,8 @@ def test_vibe_command_repool_passes_the_new_mood_as_vibe(doc: Path) -> None:
     text = " ".join(doc.read_text(encoding="utf-8").split())
     on_call = re.search(r'`music\(subcommand="on",(.*?)\)`', text)
     assert on_call is not None
-    assert 'vibe="<the new mood, one or two words>"' in on_call.group(1)
+    # The same placeholder ``music on`` refuses, so a literal copy fails visibly.
+    assert f'vibe="{StartRequest.VIBE_PLACEHOLDER}"' in on_call.group(1)
 
 
 @pytest.mark.parametrize("template", _templates(), ids=lambda t: t.stem)

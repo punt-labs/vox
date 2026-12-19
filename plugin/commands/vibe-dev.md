@@ -94,7 +94,7 @@ you set the vibe:
    `base_prompt` and 12 `variations` for `(new mood × that style)` from the
    genre's template, shading the genre without replacing it.
 3. The skill calls `music(subcommand="on", style="<that style>",
-   vibe="<the new mood, one or two words>", base_prompt="…",
+   vibe="<the new mood in one or two words>", base_prompt="…",
    variations=[… 12 …])`, with no `title` (the previous album's title would
    resume that album). The new album is tagged and auto-named from the
    `vibe` passed with `on`, never the session's stored mood, so pass the new

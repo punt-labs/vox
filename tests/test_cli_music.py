@@ -420,6 +420,23 @@ def test_on_with_a_title_and_no_vibe_says_the_title_names_it(
     assert text == f"{control.ON.phrase}\nnote: {_TITLED_NO_VIBE_NOTE}"
 
 
+def test_on_refuses_the_hint_placeholder_as_a_vibe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A placeholder copied literally from the hint is a clean CLI error."""
+    fake = FakeProgramGateway()
+    monkeypatch.setattr(MusicCli, "_default_gateway", staticmethod(lambda: fake))
+
+    result = CliRunner().invoke(
+        _build_music_app(),
+        ["on", "--style", "trance", "--vibe", "<the new mood in one or two words>"],
+    )
+
+    assert result.exit_code == 1, result.output
+    assert "placeholder" in result.output
+    assert fake.calls == []
+
+
 def test_on_with_a_vibe_voxd_reduces_to_nothing_prints_the_note(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
