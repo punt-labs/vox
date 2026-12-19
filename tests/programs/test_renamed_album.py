@@ -681,6 +681,35 @@ class TestRenamedWithAnUnreadableManifest:
         )
 
 
+class TestDeleteFindsEveryFolder:
+    """Deleting an album removes each folder named for its id, read or not."""
+
+    def test_a_renamed_folder_with_a_torn_manifest_is_deleted(
+        self, tmp_path: Path
+    ) -> None:
+        root = tmp_path / "programs"
+        old = seed_album(root, 1, 2, album_id="a3f1c9")
+        (album,) = FilesystemProgramStore(root).scan()
+        (root / old).rename(root / "night-a3f1c9")
+        (root / "night-a3f1c9" / "manifest.json").write_text('{"id": "a3f1c9", ')
+
+        album.delete()
+
+        assert _folders(root) == []
+
+    def test_three_conflict_copies_are_all_deleted(self, tmp_path: Path) -> None:
+        root = tmp_path / "programs"
+        old = seed_album(root, 1, album_id="a3f1c9")
+        (album,) = FilesystemProgramStore(root).scan()
+        for copy in ("a-a3f1c9", "b-a3f1c9"):
+            shutil.copytree(root / old, root / copy)
+        (root / old).rename(root / "c-a3f1c9")
+
+        album.delete()
+
+        assert _folders(root) == []
+
+
 class TestDeleteThroughAnyStore:
     """Deleting an album works through every ``ProgramStore``, not only the disk."""
 

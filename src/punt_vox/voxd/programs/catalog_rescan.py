@@ -114,40 +114,46 @@ class AlbumHome:
         return self._reopen(folders)
 
     def delete(self) -> None:
-        """Delete the album's folder, following it if a sync renames it meanwhile.
+        """Delete every folder that holds the album, following a sync's renames.
 
         Deleting a folder that has just been renamed deletes nothing, so the
-        album is looked for again after each delete; it is gone once no folder
+        album is looked for again after each pass; it is gone once no folder
         holds it.
 
         Raises:
             ValueError: If a sync moved the folder on every attempt.
-            OSError: If the root cannot be listed or the folder deleted.
+            OSError: If the root cannot be listed or a folder deleted.
         """
         for _ in range(_DELETE_ATTEMPTS):
-            if not self._follow():
+            if not self._swept():
                 return
-            self._store.delete(self._locator)
-        if self._follow():
+        if self._homes():
             msg = f"album {self._album_id} moved while it was being removed"
             raise ValueError(f"{msg}; remove it again")
 
-    def _follow(self) -> bool:
-        """Move to the folder the album lives in now; ``False`` if none holds it.
+    def _swept(self) -> bool:
+        """Delete every folder that holds the album; ``False`` if none did.
 
-        The album's own folder counts while it exists, whether or not its
-        manifest reads, so an unreadable album can still be found to delete.
+        Raises:
+            OSError: If the root cannot be listed or a folder deleted.
+        """
+        homes = self._homes()
+        for folder in homes:
+            self._store.delete(folder)
+        return bool(homes)
+
+    def _homes(self) -> list[str]:
+        """Return the album's own folder, if listed, and every one named for its id.
+
+        Reads no manifest, as :meth:`settle` reads none: a folder caught torn
+        mid-sync, or a sync's conflict copy, is the album all the same.
 
         Raises:
             OSError: If the root cannot be listed.
         """
-        if self._locator in self._store.manifest_stamps():
-            return True
-        try:
-            self._reopen(self._renamed_folders())
-        except AlbumNotFoundError:
-            return False
-        return True
+        folders = self._store.manifest_stamps().keys()
+        own = folders & {self._locator}
+        return sorted(own.union(self.named_for(folders, self._album_id)))
 
     def _renamed_folders(self) -> list[str]:
         """Return the other folders whose name ends in this album's ``-<id>``."""
