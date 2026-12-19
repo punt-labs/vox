@@ -11,6 +11,8 @@ from punt_vox.types_programs.wire import JsonObject
 __all__ = ["MusicHint"]
 
 _UNKNOWN_MOOD = "the current session mood"
+_MAX_VIBE_WORDS = 2
+_SHORT_VIBE_PLACEHOLDER = "<the new mood in one or two words>"
 
 
 @final
@@ -65,11 +67,24 @@ class MusicHint:
         return (
             f"Music is playing (style={style}). Author 12 rich {style} x {mood} "
             f'prompts and call music(subcommand="on", style={style}, '
+            f"vibe={self._vibe_literal()}, "
             "base_prompt=..., variations=[<12 genre-mood prompts>]) to create a "
             "new album; the current album keeps playing. When "
             'music(subcommand="list") shows a finished track in the new album, '
             'call music(subcommand="play", album_id=<its id>). Do it now.'
         )
+
+    def _vibe_literal(self) -> str:
+        """Return the ``vibe`` value the directive's ``on`` call passes.
+
+        The vibe tags the new album and leads its auto-minted name, so it must
+        be a tag, not a narrative. A mood already one or two words long is the
+        tag itself; a longer or cleared mood leaves a placeholder asking the
+        agent to give the mood in one or two words.
+        """
+        if self._mood is not None and len(self._mood.split()) <= _MAX_VIBE_WORDS:
+            return JsonObject.literal(self._mood)
+        return f'"{_SHORT_VIBE_PLACEHOLDER}"'
 
     def music_state(self) -> dict[str, object]:
         """Return the observable music state the reply nests under ``music``."""

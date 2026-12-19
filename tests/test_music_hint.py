@@ -88,6 +88,30 @@ class TestMusicHint:
         assert set(keywords) <= parameters
         assert keywords[0] == "subcommand"
 
+    def test_directive_call_passes_the_new_mood_as_vibe(self) -> None:
+        # The album's mood is only the vibe passed with on; a call without it
+        # makes an album with no mood, tagged and named by style alone.
+        hint = MusicHint.for_status(_playing(), "relaxing", "flamenco")
+        assert hint is not None
+        call = re.search(r"music\(subcommand=\"on\"(.*?)\)", hint.directive)
+        assert call is not None
+        assert 'vibe="relaxing"' in call.group(1)
+
+    def test_directive_asks_for_a_short_vibe_when_the_mood_is_long(self) -> None:
+        # A narrative mood is not a tag: the agent reduces it to one or two words.
+        mood = "two clean rounds after the wintery holiday"
+        hint = MusicHint.for_status(_playing(), mood, "flamenco")
+        assert hint is not None
+        call = re.search(r"music\(subcommand=\"on\"(.*?)\)", hint.directive)
+        assert call is not None
+        assert 'vibe="<the new mood in one or two words>"' in call.group(1)
+        assert f'vibe="{mood}"' not in hint.directive
+
+    def test_cleared_mood_still_asks_for_a_vibe(self) -> None:
+        hint = MusicHint.for_status(_playing(), None, "flamenco")
+        assert hint is not None
+        assert 'vibe="<the new mood in one or two words>"' in hint.directive
+
     def test_directive_escapes_double_quote_in_style(self) -> None:
         # A style carrying a double quote must render as an escaped literal in
         # EVERY part of the directive -- the "Music is playing (style=...)" prose,
