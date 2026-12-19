@@ -1,10 +1,9 @@
 """The ``program_select`` wire handler -- replay a Selection by positional/tags.
 
-Replaces the name-addressed play/loop handlers: a replay resolves either from
-the bare positional -- *id-or-name*: a catalogued album id is a direct lookup,
-anything else is the curated-name radio -- or by a :class:`TagQuery` over the
+A replay resolves either from the bare positional -- *id-or-name*, one album
+looked up by id and then by saved name -- or by a :class:`TagQuery` over the
 ``style``/``vibe``/``name`` selectors, driving ``service.replay``. The daemon
-animates the resulting Selection as a consume-only radio.
+animates a tag Selection as a consume-only radio.
 """
 
 from __future__ import annotations
@@ -15,6 +14,7 @@ from punt_vox.types_programs.control import CommandOutcome
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.album_tags import AlbumTags, TagQuery
 from punt_vox.voxd.programs.command_handler import ProgramCommandHandler
+from punt_vox.voxd.programs.nothing_to_play import NothingToPlay
 
 if TYPE_CHECKING:
     from punt_vox.voxd.programs.catalog import Album
@@ -59,29 +59,26 @@ class SelectHandler(ProgramCommandHandler):
     def _replay_positional(self, ref: str) -> CommandOutcome:
         """Replay what the bare positional names and say which album plays.
 
-        A well-formed id that names a catalogued album replays that one album
-        directly, so a known-but-empty album still reports "no playable tracks
-        yet". Any other ref -- a non-hex string, or a hex string naming no album
-        -- resolves as the curated-name radio, so ``play focus-beats`` plays the
-        saved-name pool instead of raising a hex-validation error. Names
-        are unique, so either way one album plays, and the reply names it rather
-        than leaving the client to describe a play-everything radio.
+        The ref resolves to one album (:meth:`_album`) and replays it through
+        ``replay_album``, whether it was given by id or by saved name, so a
+        known-but-empty album reports "no finished tracks" and the album is
+        remembered for the next bare ``play``. The reply names it.
 
-        The ref is trimmed as tags are, so a padded ref names the stored album. A
-        positional that is blank after trimming ("", "   ") is malformed input,
-        not a name: it is rejected so it cannot collapse into a blank-name query
-        that resolves nothing and unions the whole catalog into an accidental
-        play-everything radio. Absence of the field (``None``, handled by the
-        caller) is the only legitimate "no specific album -> union radio" path.
+        The ref is trimmed as tags are, so a padded ref names the stored album.
+
+        Raises:
+            ValueError: If the ref is blank after trimming ("", "   ") -- that is
+                malformed input, never a query that matches the whole catalog --
+                or names no album ("no albums match the selection"), or the album
+                has nothing to play.
         """
         ref = AlbumTags.canonical(ref)
         if not ref:
             msg = "album_id must not be blank"
             raise ValueError(msg)
-        album = self._catalogued(ref)
+        album = self._album(ref)
         if album is None:
-            self._service.replay(TagQuery.normalized(style=None, vibe=None, name=ref))
-            return CommandOutcome.playing(ref)
+            raise ValueError(NothingToPlay.for_query(()))
         return self._playing(self._service.replay_album(album.id))
 
     @staticmethod
@@ -92,12 +89,15 @@ class SelectHandler(ProgramCommandHandler):
         """
         return CommandOutcome.playing(album.manifest.tags.name or album.id.value)
 
-    def _catalogued(self, ref: str) -> Album | None:
-        """Return the catalogued album ``ref`` names, or ``None`` for a name/miss.
+    # None: the ref names no album; the caller raises the "no match" error.
+    def _album(self, ref: str) -> Album | None:
+        """Return the album ``ref`` names: by id first, then by saved name.
 
-        A non-hex ``ref`` or a well-formed id absent from the catalog both mean
-        "not a direct album" -- the caller falls through to the curated-name
-        radio -- so neither is an error here (the id-or-name positional).
+        A non-hex ``ref``, or a well-formed id absent from the catalog, falls
+        through to the name lookup, so ``play focus-beats`` never raises a
+        hex-validation error.
         """
+        catalog = self._service.catalog
         album_id = AlbumId.try_from(ref)
-        return None if album_id is None else self._service.catalog.by_id(album_id)
+        by_id = None if album_id is None else catalog.by_id(album_id)
+        return by_id or catalog.by_name(ref)
