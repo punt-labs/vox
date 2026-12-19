@@ -86,10 +86,7 @@ class AlbumCreator:
         if prompts is None:
             raise ValueError(_NO_PROMPTS)
         parts_at_once = self._creations.parts_at_once()
-        clean_style = AlbumTags.canonical(style or "") or _DEFAULT_STYLE
-        # A vibe with no usable text is stored as no vibe would be: the style
-        # stands in, so a "!!!" vibe never leaves an album with an empty mood tag.
-        clean_vibe = VibeLabel(vibe or "").value or clean_style
+        clean_style, clean_vibe = self._tag_pair(style, vibe)
         fingerprint = PromptFingerprint.from_prompts(prompts.base, prompts.variations)
         album = self._binder.bind(clean_style, clean_vibe, name, fingerprint)
         store = self._store.open(album.locator)
@@ -108,6 +105,23 @@ class AlbumCreator:
             AlbumTally(ready, len(manifest.parts) - ready, lost, held),
             album_id=album.id.value,
         )
+
+    @staticmethod
+    def _tag_pair(style: str | None, vibe: str | None) -> tuple[str, str]:
+        """Return the ``(style, vibe)`` tags an album is stored under.
+
+        A vibe with no usable text is stored as no vibe would be: the style
+        stands in. The style passes through the same label first, so a ``"!!!"``
+        style cannot stand in as an empty mood tag either; the default style
+        does.
+        """
+        clean_style = AlbumTags.canonical(style or "") or _DEFAULT_STYLE
+        clean_vibe = (
+            VibeLabel(vibe or "").value
+            or VibeLabel(clean_style).value
+            or _DEFAULT_STYLE
+        )
+        return clean_style, clean_vibe
 
     def locators(self) -> frozenset[str]:
         """Return the albums a creation is writing into right now."""

@@ -126,6 +126,17 @@ async def test_a_vibe_with_no_usable_text_tags_the_album_by_its_style(
     assert _stamped("holiday").fullmatch(tags.name), tags.name
 
 
+async def test_a_style_with_no_usable_text_and_no_vibe_stores_a_vibe_tag(
+    tmp_path: Path,
+) -> None:
+    """A style voxd's vibe label reduces to nothing never leaves an empty vibe."""
+    request = _mcp_request(style="!!!", vibe=None)
+
+    tags = await _minted_tags(request, tmp_path)
+
+    assert tags.vibe
+
+
 def _stamped(prefix: str) -> re.Pattern[str]:
     return re.compile(rf"{re.escape(prefix)}-\d{{8}}-\d{{4}}")
 
