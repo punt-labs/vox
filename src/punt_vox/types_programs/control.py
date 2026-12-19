@@ -60,7 +60,7 @@ class StartRequest:
         object.__setattr__(self, "style", self.canonical_tag(self.style))
         object.__setattr__(self, "vibe", self.canonical_tag(self.vibe))
         object.__setattr__(self, "name", self.canonical_tag(self.name))
-        if self.vibe == self.VIBE_PLACEHOLDER:
+        if self._is_placeholder(self.vibe):
             msg = (
                 f"vibe {self.vibe!r} is a placeholder: pass the album's mood in "
                 "one or two words, or omit vibe to tag the album by its style"
@@ -81,6 +81,19 @@ class StartRequest:
             return {}
         titled = self.name is not None
         return {"note": self.NO_VIBE_TITLED_NOTE if titled else self.NO_VIBE_NOTE}
+
+    @classmethod
+    def _is_placeholder(cls, vibe: str | None) -> bool:
+        """Return whether *vibe* is :attr:`VIBE_PLACEHOLDER`, however copied.
+
+        Compared in the bounded, case-folded form voxd would tag the album
+        with, so a copy that dropped the angle brackets or changed the case is
+        still the placeholder and still refused.
+        """
+        if vibe is None:
+            return False
+        placeholder = VibeLabel(cls.VIBE_PLACEHOLDER).value.casefold()
+        return VibeLabel(vibe).value.casefold() == placeholder
 
     @staticmethod
     def canonical_tag(value: str | None) -> str | None:

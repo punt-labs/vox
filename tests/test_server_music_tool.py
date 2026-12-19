@@ -167,6 +167,22 @@ def test_on_refuses_the_hint_placeholder_as_a_vibe() -> None:
     assert program.calls == []
 
 
+@pytest.mark.parametrize(
+    "vibe",
+    [
+        "the new mood in one or two words",
+        "<The New Mood In One Or Two Words>",
+        "THE NEW MOOD IN ONE OR TWO WORDS",
+    ],
+)
+def test_on_refuses_a_bracketless_or_recased_placeholder_as_a_vibe(vibe: str) -> None:
+    """The placeholder is refused however its brackets and case were copied."""
+    program = FakeProgramGateway()
+    reply = json.loads(_tool(program=program).dispatch("on", style="techno", vibe=vibe))
+    assert "placeholder" in reply["error"]
+    assert program.calls == []
+
+
 def test_on_with_a_vibe_voxd_reduces_to_nothing_notes_it() -> None:
     """A punctuation-only vibe has no usable text, so it is no vibe at all."""
     reply = json.loads(_tool().dispatch("on", style="techno", vibe="!!! ... ???"))
