@@ -155,15 +155,29 @@ async def test_a_vibe_with_no_usable_text_tags_the_album_by_its_style(
     assert _stamped("holiday").fullmatch(tags.name), tags.name
 
 
-async def test_a_style_with_no_usable_text_and_no_vibe_stores_a_vibe_tag(
+async def test_a_direct_style_with_no_usable_text_still_stores_a_vibe_tag(
     tmp_path: Path,
 ) -> None:
-    """A style voxd's vibe label reduces to nothing never leaves an empty vibe."""
-    request = _mcp_request(style="!!!", vibe=None)
+    """voxd never stores an empty vibe, even for a caller no request guarded.
 
-    tags = await _minted_tags(request, tmp_path)
+    Both surfaces refuse such a style; a direct caller of the creator gets the
+    default style, which then stands in for the mood tag and leads the name.
+    """
+    store = FilesystemProgramStore(tmp_path)
+    catalog = Catalog(store.scan())
+    creations = make_creations(QuietProducer())
+    prompts = _mcp_request(style="holiday", vibe=None).prompts
 
-    assert tags.vibe
+    AlbumCreator(catalog, store, creations).create(
+        style="!!!", vibe=None, name=None, prompts=prompts
+    )
+    creations.shutdown()
+
+    (album,) = catalog.by_tags(TagQuery())
+    tags = album.manifest.tags
+    assert (tags.style, tags.vibe) == ("ambient", "ambient")
+    assert tags.name is not None
+    assert _stamped("ambient").fullmatch(tags.name), tags.name
 
 
 def _stamped(prefix: str) -> re.Pattern[str]:

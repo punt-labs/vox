@@ -437,6 +437,23 @@ def test_on_refuses_the_hint_placeholder_as_a_vibe(
     assert fake.calls == []
 
 
+@pytest.mark.parametrize("vibe_args", [[], ["--vibe", "wintery"]])
+def test_on_refuses_a_style_with_no_usable_text(
+    monkeypatch: pytest.MonkeyPatch, vibe_args: list[str]
+) -> None:
+    """A punctuation-only style cannot tag or name an album: a clean CLI error."""
+    fake = FakeProgramGateway()
+    monkeypatch.setattr(MusicCli, "_default_gateway", staticmethod(lambda: fake))
+
+    result = CliRunner().invoke(
+        _build_music_app(), ["on", "--style", "!!!", *vibe_args]
+    )
+
+    assert result.exit_code == 1, result.output
+    assert "style '!!!' has no usable text" in result.output
+    assert fake.calls == []
+
+
 def test_on_with_a_vibe_voxd_reduces_to_nothing_prints_the_note(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

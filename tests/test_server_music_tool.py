@@ -167,6 +167,15 @@ def test_on_refuses_the_hint_placeholder_as_a_vibe() -> None:
     assert program.calls == []
 
 
+@pytest.mark.parametrize("vibe", [None, "wintery"])
+def test_on_refuses_a_style_with_no_usable_text(vibe: str | None) -> None:
+    """A punctuation-only style cannot tag or name an album: it fails visibly."""
+    program = FakeProgramGateway()
+    reply = json.loads(_tool(program=program).dispatch("on", style="!!!", vibe=vibe))
+    assert "style '!!!' has no usable text" in reply["error"]
+    assert program.calls == []
+
+
 @pytest.mark.parametrize(
     "vibe",
     [

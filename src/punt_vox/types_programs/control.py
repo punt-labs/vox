@@ -60,7 +60,8 @@ class StartRequest:
 
         Raises:
             ValueError: If the vibe is :attr:`VIBE_PLACEHOLDER`, copied from the
-                guidance instead of replaced by the album's mood.
+                guidance instead of replaced by the album's mood, or the style
+                has no usable text (``"!!!"``) to tag and name the album by.
         """
         object.__setattr__(self, "style", self.canonical_tag(self.style))
         object.__setattr__(self, "vibe", self.canonical_tag(self.vibe))
@@ -69,6 +70,12 @@ class StartRequest:
             msg = (
                 f"vibe {self.vibe!r} is a placeholder: pass the album's mood in "
                 "one or two words, or omit vibe to tag the album by its style"
+            )
+            raise ValueError(msg)
+        if self.style is not None and not VibeLabel(self.style):
+            msg = (
+                f"style {self.style!r} has no usable text: pass a genre such as "
+                "'trance', or omit style"
             )
             raise ValueError(msg)
 

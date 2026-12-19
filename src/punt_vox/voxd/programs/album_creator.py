@@ -111,16 +111,13 @@ class AlbumCreator:
         """Return the ``(style, vibe)`` tags an album is stored under.
 
         A vibe with no usable text is stored as no vibe would be: the style
-        stands in. The style passes through the same label first, so a ``"!!!"``
-        style cannot stand in as an empty mood tag either; the default style
-        does.
+        stands in. A style with no usable text is stored as no style would be:
+        the default stands in, so it can always stand in for the mood tag. The
+        surfaces refuse such a style; this keeps a direct caller safe too.
         """
-        clean_style = AlbumTags.canonical(style or "") or _DEFAULT_STYLE
-        clean_vibe = (
-            VibeLabel(vibe or "").value
-            or VibeLabel(clean_style).value
-            or _DEFAULT_STYLE
-        )
+        usable = bool(VibeLabel(style or ""))
+        clean_style = AlbumTags.canonical(style or "") if usable else _DEFAULT_STYLE
+        clean_vibe = VibeLabel(vibe or "").value or VibeLabel(clean_style).value
         return clean_style, clean_vibe
 
     def locators(self) -> frozenset[str]:
