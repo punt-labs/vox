@@ -43,11 +43,12 @@ class AlbumShelf:
     Playback never hears that a track was made: it reads the manifest each
     time it chooses, and a creation writing into the album is invisible to it
     except through what the manifest holds. Two failures are told apart. An
-    album deleted underneath is gone: an empty contributor. A manifest that
-    cannot be read right now -- a permission change, a file mid-replace -- is a
-    fault, not an empty album: the shelf keeps serving the parts it last read,
-    so playback carries on, and :attr:`fault` names the album and the error
-    until a read succeeds again.
+    album deleted underneath is gone: an empty contributor, and once it has
+    played :attr:`fault` says it is gone. A manifest that cannot be read right
+    now -- a permission change, a file mid-replace -- is a fault, not an empty
+    album: the shelf keeps serving the parts it last read, so playback carries
+    on, and :attr:`fault` names the album and the error until a read succeeds
+    again.
     """
 
     __slots__ = ("_album", "_fault", "_last")
@@ -79,8 +80,8 @@ class AlbumShelf:
         try:
             self._last = self._album.ready_parts()
         except AlbumNotFoundError as exc:
-            logger.warning("skipping missing album %s: %s", self._album.id.value, exc)
-            self._last = ()
+            self._gone(exc)
+            return self._last
         except (OSError, ValueError) as exc:
             fault = f"could not read album {self._album.id.value}: {self._cause(exc)}"
             # With nothing read before, there is nothing to keep playing.
@@ -88,6 +89,20 @@ class AlbumShelf:
             return self._last
         self._note(None)
         return self._last
+
+    def _gone(self, exc: AlbumNotFoundError) -> None:
+        """Record that the album's folder is gone; nothing is left to play.
+
+        An album that was playing, or was being reported, gets a fault, so
+        ``music status`` says why its music stopped. One never read is only
+        skipped: it never played, and a selection names what it can play.
+        """
+        album_id = self._album.id.value
+        if self._last or self._fault is not None:
+            self._last = ()
+            self._note(f"album {album_id} is gone: {exc}")
+        else:
+            logger.warning("skipping missing album %s: %s", album_id, exc)
 
     @staticmethod
     def _cause(exc: OSError | ValueError) -> str:

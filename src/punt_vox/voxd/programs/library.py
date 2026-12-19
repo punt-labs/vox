@@ -17,6 +17,7 @@ from __future__ import annotations
 import contextlib
 from typing import TYPE_CHECKING, Final, Self, final
 
+from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.album_manifest import ManifestDraft
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
 from punt_vox.voxd.programs.catalog import Album
@@ -34,7 +35,6 @@ from punt_vox.voxd.programs.producer_errors import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.voxd.programs.album_id import AlbumId
     from punt_vox.voxd.programs.album_reservation import AlbumReservation
     from punt_vox.voxd.programs.catalog import Catalog
     from punt_vox.voxd.programs.producer import Producer
@@ -102,15 +102,19 @@ class MusicLibrary:
             ValueError: If generation is rejected or the album destination collides.
             OSError: If the album or its audio cannot be written.
         """
-        draft = ManifestDraft(
-            album_id=self._catalog.mint_id(),
-            tags=reservation.tags,
-            fingerprint=PromptFingerprint.from_prompts(reservation.prompt, ()),
-            taken_names=self._catalog.taken_names(),
-        )
-        store = await self._materialise(draft, reservation.prompt)
-        self._catalog.add(Album(store.manifest(), draft.locator, self._store))
-        return draft.album_id
+        # The folder exists before its track does: the id is held from its
+        # minting so no listing shows, and no remove deletes, an album still
+        # being made.
+        with self._catalog.minting() as album_id:
+            draft = ManifestDraft(
+                album_id=album_id,
+                tags=reservation.tags,
+                fingerprint=PromptFingerprint.from_prompts(reservation.prompt, ()),
+                taken_names=self._catalog.taken_names(),
+            )
+            store = await self._materialise(draft, reservation.prompt)
+            self._catalog.add(Album(store.manifest(), draft.locator, self._store))
+        return album_id
 
     async def new(self, prompt: str, name: str | None) -> AlbumId:
         """Create one track into a fresh album in one call: reserve, generate, file.
@@ -145,24 +149,39 @@ class MusicLibrary:
         return PartLocation(self._root / self.album(album_id).locator, part_name)
 
     def remove(self, album_id: AlbumId, *, blocked: frozenset[str]) -> None:
-        """Delete a catalog album, refusing one whose parts back the active source.
+        """Delete a catalog album, refusing one that plays or is being made.
 
-        ``MusicRemove``: refused (``ValueError``) when the album's locator is in
-        ``blocked`` (the active pool/selection, D-2); otherwise its directory and
-        every part are removed and the catalog forgets it.
+        ``MusicRemove``: refused (``ValueError``) when ``music new`` is still
+        making the album, or when ``blocked`` -- the folders the active
+        pool/selection and the creations hold (D-2) -- names it. A creation
+        names the folder it began in, which a sync may have renamed since, so
+        a blocked folder protects the album its ``-<id>`` suffix names.
+        Otherwise the album's folder and every part are removed and the
+        catalog forgets it.
 
         Raises:
-            ValueError: If the album is protected from deletion.
+            ValueError: If the album is protected from deletion, or a sync kept
+                moving its folder while it was being removed.
+            OSError: If the root cannot be listed or the folder deleted.
         """
         album = self.album(album_id)
-        if album.locator in blocked:
+        if album.locator in blocked or album_id in self._blocked_ids(blocked):
             msg = (
                 f"album {album_id.value} is playing, about to play, or being made;"
                 " stop playback or wait for its tracks to finish, then remove it"
             )
             raise ValueError(msg)
-        self._store.delete(album.locator)
+        album.delete()
         self._catalog.remove(album_id)
+
+    @staticmethod
+    def _blocked_ids(blocked: frozenset[str]) -> frozenset[AlbumId]:
+        """Return the album ids the ``-<id>`` suffixes of ``blocked`` folders name."""
+        return frozenset(
+            album_id
+            for locator in blocked
+            if (album_id := AlbumId.try_from(locator.rpartition("-")[2])) is not None
+        )
 
     async def _materialise(self, draft: ManifestDraft, prompt: str) -> PartStore:
         """Create the album directory and generate its Part, returning the store.
@@ -176,7 +195,7 @@ class MusicLibrary:
         """
         try:
             store = self._store.create(draft)
-            await self._generate(store, prompt)
+            await self._generate(self._producer, store, prompt)
         except FileExistsError as exc:
             msg = f"album directory {draft.locator!r} already exists"
             raise ValueError(msg) from exc
@@ -192,8 +211,9 @@ class MusicLibrary:
             raise
         return store
 
-    async def _generate(self, store: PartStore, prompt: str) -> None:
-        """Produce the one Part into the album and record it ready."""
+    @staticmethod
+    async def _generate(producer: Producer, store: PartStore, prompt: str) -> None:
+        """Have ``producer`` make the one Part into the album, and record it ready."""
         tags = store.manifest().tags
         handle = tags.name or _AUTHORED_TAG
         target = store.write_target(1)
@@ -204,7 +224,7 @@ class MusicLibrary:
                 title=handle, album=handle, genre=tags.style, index=1, total=1
             ),
         )
-        await self._producer.produce(spec, target)
+        await producer.produce(spec, target)
         store.record(PartEntry(1, target.name, PartStatus.READY, prompt=prompt))
 
     def _discard(self, locator: str) -> None:
@@ -215,10 +235,10 @@ class MusicLibrary:
     def album(self, album_id: AlbumId) -> Album:
         """Return the catalog album for ``album_id`` or raise the clean not-found.
 
+        An album ``music new`` is still making is not filed yet, so it is
+        refused here, by name, before any verb can reach its folder.
+
         Raises:
-            ValueError: If the catalog holds no such album.
+            ValueError: If the catalog holds no such album, or is making it.
         """
-        album = self._catalog.by_id(album_id)
-        if album is None:
-            raise ValueError(f"no album named {album_id.value!r}")
-        return album
+        return self._catalog.require(album_id)

@@ -8,9 +8,11 @@ then list and play with no restart.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import shutil
-from typing import TYPE_CHECKING, Self, final
+from pathlib import Path
+from typing import TYPE_CHECKING, Self, cast, final
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -18,6 +20,7 @@ import pytest
 from punt_vox.voxd.daemon_settings import DaemonSettings
 from punt_vox.voxd.programs.active_context import ActiveSelection
 from punt_vox.voxd.programs.album_id import AlbumId
+from punt_vox.voxd.programs.album_list_reader import AlbumListReader
 from punt_vox.voxd.programs.catalog import Catalog
 from punt_vox.voxd.programs.catalog_rescan import CatalogRescan
 from punt_vox.voxd.programs.change_signal import ChangeSignal
@@ -31,19 +34,42 @@ from punt_vox.voxd.programs.store_errors import AlbumNotFoundError
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
 
 from .conftest import QuietProducer, seed_album
+from .creation_fakes import GatedProducer
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Iterator
+    from threading import Event
 
     from punt_vox.voxd.programs.catalog import Album
-    from punt_vox.voxd.programs.types import AlbumListRow
+    from punt_vox.voxd.programs.types import AlbumListRow, ListRead
 
 
-def _subsystem(root: Path) -> ProgramSubsystem:
+def _subsystem(
+    root: Path, producer: QuietProducer | GatedProducer | None = None
+) -> ProgramSubsystem:
     """Build the daemon's subsystem over ``root``; mpv is never started."""
     return ProgramSubsystem(
-        root, QuietProducer(), MpvEngine.production(root / "mpv.sock"), DaemonSettings
+        root,
+        producer or QuietProducer(),
+        MpvEngine.production(root / "mpv.sock"),
+        DaemonSettings,
     )
+
+
+async def _send(
+    subsystem: ProgramSubsystem, kind: str, msg: dict[str, object]
+) -> dict[str, object]:
+    """Send one wire message to the subsystem and return its last reply."""
+    ws = MagicMock()
+    ws.send_json = AsyncMock()
+    await subsystem.handlers()[kind]({"id": "m1", **msg}, ws)
+    reply: dict[str, object] = ws.send_json.await_args.args[0]
+    return reply
+
+
+def _folders(root: Path) -> list[str]:
+    """Return the folders under ``root``, sorted."""
+    return sorted(path.name for path in root.iterdir() if path.is_dir())
 
 
 async def _list(subsystem: ProgramSubsystem) -> list[AlbumListRow]:
@@ -219,17 +245,31 @@ class TestRemovedFolder:
             subsystem.service.replay_album(AlbumId("7b2e04"))
 
 
-class TestFolderNames:
+class TestManifestStamps:
     """The store lists the folders under the root without reading a manifest."""
 
     def test_a_missing_root_has_no_folders(self, tmp_path: Path) -> None:
-        assert FilesystemProgramStore(tmp_path / "absent").folder_names() == set()
+        assert FilesystemProgramStore(tmp_path / "absent").manifest_stamps() == {}
 
     def test_lists_folders_and_not_files(self, tmp_path: Path) -> None:
         root = tmp_path / "programs"
         locator = seed_album(root, 1, album_id="a3f1c9")
         (root / "notes.txt").write_text("not an album")
-        assert FilesystemProgramStore(root).folder_names() == {locator}
+        assert set(FilesystemProgramStore(root).manifest_stamps()) == {locator}
+
+    def test_a_folder_with_no_manifest_has_no_stamp(self, tmp_path: Path) -> None:
+        root = tmp_path / "programs"
+        (root / ".stfolder").mkdir(parents=True)
+        assert FilesystemProgramStore(root).manifest_stamps() == {".stfolder": None}
+
+    def test_a_rewritten_manifest_changes_its_stamp(self, tmp_path: Path) -> None:
+        root = tmp_path / "programs"
+        locator = seed_album(root, 1, album_id="a3f1c9")
+        store = FilesystemProgramStore(root)
+        before = store.manifest_stamps()
+        manifest = root / locator / "manifest.json"
+        manifest.write_text(manifest.read_text() + " ")
+        assert store.manifest_stamps() != before
 
 
 @final
@@ -238,7 +278,7 @@ class _UnlistableFolders:
 
     __slots__ = ()
 
-    def folder_names(self) -> frozenset[str]:
+    def manifest_stamps(self) -> dict[str, tuple[int, int, int] | None]:
         raise PermissionError(13, "Permission denied")
 
     def scan(self) -> tuple[Album, ...]:
@@ -254,17 +294,17 @@ class TestCatalogRescan:
         store = FilesystemProgramStore(root)
         index = {album.id: album for album in store.scan()}
 
-        assert CatalogRescan(store, store.folder_names()).reconciled(index) is index
+        assert CatalogRescan(store).reconciled(index, frozenset()) is index
 
     def test_an_unmoved_album_stays_the_same_object(self, tmp_path: Path) -> None:
         root = tmp_path / "programs"
         seed_album(root, 1, album_id="a3f1c9")
         store = FilesystemProgramStore(root)
-        rescan = CatalogRescan(store, store.folder_names())
+        rescan = CatalogRescan(store)
         index = {album.id: album for album in store.scan()}
         seed_album(root, 1, style="dub", album_id="7b2e04")
 
-        reconciled = rescan.reconciled(index)
+        reconciled = rescan.reconciled(index, frozenset())
 
         assert reconciled[AlbumId("a3f1c9")] is index[AlbumId("a3f1c9")]
 
@@ -272,11 +312,11 @@ class TestCatalogRescan:
         root = tmp_path / "programs"
         old = seed_album(root, 1, album_id="a3f1c9")
         store = FilesystemProgramStore(root)
-        rescan = CatalogRescan(store, store.folder_names())
+        rescan = CatalogRescan(store)
         (known,) = store.scan()
         (root / old).rename(root / "night-drive-a3f1c9")
 
-        moved = rescan.reconciled({known.id: known})[known.id]
+        moved = rescan.reconciled({known.id: known}, frozenset())[known.id]
 
         assert (moved is known, known.locator) == (True, "night-drive-a3f1c9")
 
@@ -284,12 +324,12 @@ class TestCatalogRescan:
         root = tmp_path / "programs"
         torn = seed_album(root, 1, album_id="a3f1c9")
         store = FilesystemProgramStore(root)
-        rescan = CatalogRescan(store, store.folder_names())
+        rescan = CatalogRescan(store)
         index = {album.id: album for album in store.scan()}
         (root / torn / "manifest.json").write_text("{")
         seed_album(root, 1, style="dub", album_id="7b2e04")
 
-        reconciled = rescan.reconciled(index)
+        reconciled = rescan.reconciled(index, frozenset())
 
         assert set(reconciled) == {AlbumId("a3f1c9"), AlbumId("7b2e04")}
 
@@ -299,10 +339,10 @@ class TestCatalogRescan:
         root = tmp_path / "programs"
         seed_album(root, 1, album_id="a3f1c9")
         index = {album.id: album for album in FilesystemProgramStore(root).scan()}
-        rescan = CatalogRescan(_UnlistableFolders(), frozenset())
+        rescan = CatalogRescan(_UnlistableFolders())
 
         with caplog.at_level(logging.WARNING):
-            reconciled = rescan.reconciled(index)
+            reconciled = rescan.reconciled(index, frozenset())
 
         assert (reconciled is index, [r.getMessage() for r in caplog.records]) == (
             True,
@@ -342,3 +382,264 @@ class _Heard:
 
     def notify_changed(self) -> None:
         self._heard.append("changed")
+
+
+_PROMPTS: dict[str, object] = {
+    "base_prompt": "warm pads",
+    "variations": [f"variation {i}" for i in range(1, 13)],
+}
+
+
+class TestSyncInProgress:
+    """A sync caught half way is listed once it finishes, with no restart."""
+
+    async def test_a_folder_synced_before_its_manifest_is_listed_when_it_lands(
+        self, tmp_path: Path
+    ) -> None:
+        root = tmp_path / "programs"
+        seed_album(root, 1, style="trance", vibe="calm", album_id="a3f1c9")
+        made = seed_album(tmp_path / "staging", 1, style="dub", album_id="7b2e04")
+        subsystem = _subsystem(root)
+        (root / made).mkdir()  # the sync creates the folder first
+        before = [r["id"] for r in await _list(subsystem)]
+        for path in (tmp_path / "staging" / made).iterdir():  # then the files
+            shutil.copy2(path, root / made / path.name)
+
+        after = [r["id"] for r in await _list(subsystem)]
+
+        assert (before, sorted(after)) == (["a3f1c9"], ["7b2e04", "a3f1c9"])
+
+    async def test_a_new_album_caught_with_a_torn_manifest_is_listed_once_whole(
+        self, tmp_path: Path
+    ) -> None:
+        root = tmp_path / "programs"
+        seed_album(root, 1, style="trance", vibe="calm", album_id="a3f1c9")
+        subsystem = _subsystem(root)
+        made = seed_album(root, 1, style="dub", album_id="7b2e04")
+        whole = (root / made / "manifest.json").read_text()
+        (root / made / "manifest.json").write_text('{"id": "7b2e04", ')
+        await _list(subsystem)
+        (root / made / "manifest.json").write_text(whole)
+
+        after = [r["id"] for r in await _list(subsystem)]
+
+        assert sorted(after) == ["7b2e04", "a3f1c9"]
+
+    async def test_an_album_renamed_with_a_torn_manifest_stays_listed(
+        self, tmp_path: Path
+    ) -> None:
+        root = tmp_path / "programs"
+        old = seed_album(root, 1, 2, style="trance", vibe="calm", album_id="a3f1c9")
+        subsystem = _subsystem(root)
+        whole = (root / old / "manifest.json").read_text()
+        (root / old).rename(root / "night-a3f1c9")
+        (root / "night-a3f1c9" / "manifest.json").write_text(whole[:10])
+        torn = [(r["id"], r["error"] is not None) for r in await _list(subsystem)]
+        (root / "night-a3f1c9" / "manifest.json").write_text(whole)
+
+        healed = [(r["id"], r["ready"], r["error"]) for r in await _list(subsystem)]
+
+        assert (torn, healed) == ([("a3f1c9", True)], [("a3f1c9", 2, None)])
+
+    async def test_a_folder_with_no_manifest_rescans_once_not_every_query(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        root = tmp_path / "programs"
+        seed_album(root, 1, album_id="a3f1c9")
+        subsystem = _subsystem(root)
+        await _list(subsystem)
+        scans: list[str] = []
+        original = FilesystemProgramStore.scan
+
+        def counted(store: FilesystemProgramStore) -> tuple[Album, ...]:
+            scans.append("scan")
+            return original(store)
+
+        monkeypatch.setattr(FilesystemProgramStore, "scan", counted)
+        (root / ".stfolder").mkdir()  # a Syncthing marker, never an album
+
+        for _ in range(3):
+            await _list(subsystem)
+
+        assert scans == ["scan"]
+
+
+class TestListDuringRename:
+    """A rename that lands while a listing reads off the loop."""
+
+    async def test_the_album_is_listed_from_its_new_folder(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        root = tmp_path / "programs"
+        old = seed_album(root, 1, 2, style="trance", vibe="calm", album_id="a3f1c9")
+        subsystem = _subsystem(root)
+        original = AlbumListReader._read_snapshot
+
+        def renaming(albums: tuple[Album, ...], stop: Event) -> list[ListRead]:
+            (root / old).rename(root / "night-drive-a3f1c9")
+            return original(albums, stop)
+
+        monkeypatch.setattr(AlbumListReader, "_read_snapshot", staticmethod(renaming))
+
+        reply = await _send(subsystem, "program_list", {})
+
+        assert [(r["id"], r["ready"]) for r in _rows(reply)] == [("a3f1c9", 2)]
+
+    async def test_a_listing_lists_the_root_once(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        root = tmp_path / "programs"
+        for album_id in ("a3f1c9", "7b2e04", "c0ffee"):
+            seed_album(root, 1, style=f"s{album_id}", album_id=album_id)
+        subsystem = _subsystem(root)
+        await _list(subsystem)
+        listings: list[Path] = []
+        original = Path.iterdir
+
+        def counted(path: Path) -> Iterator[Path]:
+            if path == root:
+                listings.append(path)
+            return original(path)
+
+        monkeypatch.setattr(Path, "iterdir", counted)
+
+        await _list(subsystem)
+
+        assert len(listings) == 1
+
+
+class TestMusicNewInFlight:
+    """An album ``music new`` is still making is neither listed nor removable."""
+
+    async def test_it_is_not_listed_until_its_track_is_made(
+        self, tmp_path: Path
+    ) -> None:
+        root = tmp_path / "programs"
+        producer = GatedProducer()
+        subsystem = _subsystem(root, producer)
+        making = asyncio.create_task(
+            _send(subsystem, "music_new", {"base_prompt": "pads", "name": "pads"})
+        )
+        while not producer.started:
+            await asyncio.sleep(0)
+        listed = [r["id"] for r in await _list(subsystem)]
+        producer.release_all()
+        await making
+
+        assert (listed, len(await _list(subsystem))) == ([], 1)
+
+    async def test_removing_it_is_refused(self, tmp_path: Path) -> None:
+        root = tmp_path / "programs"
+        producer = GatedProducer()
+        subsystem = _subsystem(root, producer)
+        making = asyncio.create_task(
+            _send(subsystem, "music_new", {"base_prompt": "pads", "name": "pads"})
+        )
+        while not producer.started:
+            await asyncio.sleep(0)
+        (folder,) = _folders(root)
+        reply = await _send(subsystem, "music_remove", {"album": folder[-6:]})
+        producer.release_all()
+        await making
+
+        assert (reply["type"], _folders(root)) == ("error", [folder])
+
+
+class TestRemoveAfterRename:
+    """``music remove`` deletes or refuses by album id, wherever its folder is."""
+
+    async def test_an_album_a_creation_is_making_is_refused_after_a_rename(
+        self, tmp_path: Path
+    ) -> None:
+        root = tmp_path / "programs"
+        producer = GatedProducer()
+        subsystem = _subsystem(root, producer)
+        await _send(
+            subsystem, "program_on", {"style": "trance", "vibe": "calm", **_PROMPTS}
+        )
+        (folder,) = _folders(root)
+        renamed = f"renamed-{folder[-6:]}"
+        (root / folder).rename(root / renamed)
+
+        reply = await _send(subsystem, "music_remove", {"album": folder[-6:]})
+        subsystem.service.shutdown()
+        producer.release_all()
+
+        assert (reply["type"], _folders(root)) == ("error", [renamed])
+
+    async def test_a_folder_renamed_as_it_is_removed_is_removed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        root = tmp_path / "programs"
+        old = seed_album(root, 1, 2, style="trance", vibe="calm", album_id="a3f1c9")
+        subsystem = _subsystem(root)
+        original = FilesystemProgramStore.delete
+
+        def renaming(store: FilesystemProgramStore, directory: str) -> None:
+            if (root / old).is_dir():  # the sync lands between lookup and delete
+                (root / old).rename(root / "night-drive-a3f1c9")
+            original(store, directory)
+
+        monkeypatch.setattr(FilesystemProgramStore, "delete", renaming)
+
+        reply = await _send(subsystem, "music_remove", {"album": "a3f1c9"})
+
+        assert (reply["type"], _folders(root)) == ("removed", [])
+
+
+class TestUnlistableRoot:
+    """A root that cannot be listed is logged when it starts and when it ends."""
+
+    async def test_a_standing_fault_warns_once_and_its_end_is_noted(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        root = tmp_path / "programs"
+        seed_album(root, 1, album_id="a3f1c9")
+        subsystem = _subsystem(root)
+        await _list(subsystem)
+        logger = "punt_vox.voxd.programs.catalog_rescan"
+        root.chmod(0)
+        try:
+            with caplog.at_level(logging.INFO, logger=logger):
+                await _list(subsystem)
+                await _list(subsystem)
+                root.chmod(0o755)
+                await _list(subsystem)
+                await _list(subsystem)
+        finally:
+            root.chmod(0o755)
+
+        assert [r.levelname for r in caplog.records if r.name == logger] == [
+            "WARNING",
+            "INFO",
+        ]
+
+
+class TestConflictLog:
+    """Two folders holding one album id log one error naming both."""
+
+    async def test_the_conflict_is_logged_once(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        root = tmp_path / "programs"
+        old = seed_album(root, 1, album_id="a3f1c9")
+        subsystem = _subsystem(root)
+        shutil.copytree(root / old, root / "a-a3f1c9")
+        (root / old).rename(root / "b-a3f1c9")
+
+        with caplog.at_level(logging.ERROR):
+            await _list(subsystem)
+            seed_album(root, 1, style="dub", album_id="7b2e04")  # another rescan
+            await _list(subsystem)
+
+        named = [
+            r
+            for r in caplog.records
+            if "a-a3f1c9" in r.getMessage() and "b-a3f1c9" in r.getMessage()
+        ]
+        assert len(named) == 1
+
+
+def _rows(reply: dict[str, object]) -> list[AlbumListRow]:
+    """Return the rows of a ``program_list`` reply."""
+    return cast("list[AlbumListRow]", reply["programs"])

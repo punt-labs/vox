@@ -13,6 +13,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import shutil
+from collections import defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
@@ -25,9 +26,14 @@ from punt_vox.voxd.path_status import PathStatus
 from punt_vox.voxd.programs.album_manifest import AlbumManifest, ManifestDraft
 from punt_vox.voxd.programs.album_manifest_file import AlbumManifestFile
 from punt_vox.voxd.programs.catalog import Album
+from punt_vox.voxd.programs.catalog_rescan import AlbumHome
 from punt_vox.voxd.programs.part_entry import PartEntry
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from punt_vox.voxd.programs.album_id import AlbumId
+    from punt_vox.voxd.programs.catalog_rescan import ManifestStamp
     from punt_vox.voxd.programs.part import Part
 
 __all__ = ["FilesystemPartStore", "FilesystemProgramStore"]
@@ -104,16 +110,74 @@ class FilesystemPartStore:
 
 
 @final
+class AlbumCopies:
+    """Choose one folder per album id when a sync leaves a conflict copy.
+
+    The first folder named for the id wins -- the choice :class:`AlbumHome`
+    makes when it follows a renamed album -- so the catalog and playback
+    agree. Each conflict is logged once, though every scan finds it again.
+    """
+
+    __slots__ = ("_logged",)
+    _logged: set[frozenset[str]]  # the sets of folders already reported
+
+    def __new__(cls) -> Self:
+        """Create a chooser that has reported no conflict."""
+        self = super().__new__(cls)
+        self._logged = set()
+        return self
+
+    def distinct(self, albums: Iterable[Album]) -> tuple[Album, ...]:
+        """Return one copy of each album, in the order the albums came.
+
+        Each set of folders holding one album is logged at ERROR the first
+        time a scan finds it.
+        """
+        groups = self._grouped(albums)
+        news = {f for f in map(self._folders, groups) if len(f) > 1} - self._logged
+        self._logged |= news
+        for folders in news:
+            logger.error(
+                "one album is in more than one folder (%s); using the first"
+                " named for its id",
+                ", ".join(sorted(folders)),
+            )
+        return tuple(map(self._preferred, groups))
+
+    @staticmethod
+    def _grouped(albums: Iterable[Album]) -> list[list[Album]]:
+        """Return the albums grouped by id, in the order each id first came."""
+        copies: dict[AlbumId, list[Album]] = defaultdict(list)
+        for album in albums:
+            copies[album.id].append(album)
+        return list(copies.values())
+
+    @staticmethod
+    def _folders(copies: list[Album]) -> frozenset[str]:
+        """Return the folders the copies of one album live in."""
+        return frozenset(album.locator for album in copies)
+
+    @staticmethod
+    def _preferred(copies: list[Album]) -> Album:
+        """Return the copy in the first folder named for the id, else the first."""
+        by_folder = {album.locator: album for album in copies}
+        named = AlbumHome.named_for(by_folder, copies[0].id)
+        return by_folder[(named or sorted(by_folder))[0]]
+
+
+@final
 class FilesystemProgramStore:
     """The set of albums under one root directory (``~/Music/vox``)."""
 
-    __slots__ = ("_root",)
+    __slots__ = ("_copies", "_root")
     _root: Path
+    _copies: AlbumCopies
 
     def __new__(cls, root: Path) -> Self:
         """Create a filesystem program store."""
         self = super().__new__(cls)
         self._root = root
+        self._copies = AlbumCopies()
         return self
 
     @property
@@ -129,32 +193,46 @@ class FilesystemProgramStore:
         aborting the walk -- one torn file can never brick the catalog or daemon.
         A missing root is an empty catalog; a root that exists but cannot be read
         raises, so an access fault surfaces at startup rather than masquerading as
-        an empty music library.
+        an empty music library. Each album id is returned once, however many
+        folders hold it.
 
         Raises:
             OSError: If the store exists but cannot be enumerated.
         """
         if not PathStatus.of(self._root).is_directory:
             return ()
-        albums = [
-            album
-            for path in sorted(self._root.glob(f"*/{_MANIFEST_NAME}"))
-            if (album := self._scan_one(path)) is not None
-        ]
-        return tuple(albums)
+        scanned = map(self._scan_one, sorted(self._root.glob(f"*/{_MANIFEST_NAME}")))
+        return self._copies.distinct(album for album in scanned if album is not None)
 
-    def folder_names(self) -> frozenset[str]:
-        """Return the name of every folder under the root; none when it is absent.
+    def manifest_stamps(self) -> dict[str, ManifestStamp | None]:
+        """Return each folder under the root with its manifest's stamp.
 
-        One directory listing and no manifest reads, so the catalog can ask on
-        every query whether a sync renamed, added or removed an album folder.
+        One directory listing and one ``stat`` per folder, no manifest read, so
+        the catalog can ask on every query whether a sync renamed, added,
+        removed or rewrote an album. ``None`` marks a folder with no manifest
+        to stat; a missing root has no folders.
 
         Raises:
             OSError: If the root exists but cannot be listed.
         """
         if not PathStatus.of(self._root).is_directory:
-            return frozenset()
-        return frozenset(path.name for path in self._root.iterdir() if path.is_dir())
+            return {}
+        return {
+            path.name: self._stamp(path / _MANIFEST_NAME)
+            for path in self._root.iterdir()
+            if path.is_dir()
+        }
+
+    # None: no manifest to stat. A change, not a fault, is what this detects;
+    # the scan that follows names any manifest it cannot read.
+    @staticmethod
+    def _stamp(manifest: Path) -> ManifestStamp | None:
+        """Return the manifest's modification time, size and inode, if it has any."""
+        try:
+            status = manifest.stat()
+        except OSError:
+            return None
+        return (status.st_mtime_ns, status.st_size, status.st_ino)
 
     def open(self, directory: str) -> FilesystemPartStore:
         """Return the PartStore for a scan/create-validated directory, else raise.

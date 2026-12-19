@@ -10,18 +10,32 @@ from __future__ import annotations
 
 import fnmatch
 import logging
-from typing import TYPE_CHECKING, Protocol, Self, final, runtime_checkable
+from typing import TYPE_CHECKING, Final, Protocol, Self, final, runtime_checkable
 
 from punt_vox.voxd.programs.store_errors import AlbumNotFoundError
 
 if TYPE_CHECKING:
+    from collections.abc import Collection, Container, Iterable, Mapping
+
     from punt_vox.voxd.programs.album_id import AlbumId
     from punt_vox.voxd.programs.catalog import Album
     from punt_vox.voxd.programs.store import PartStore, ProgramStore
 
-__all__ = ["AlbumFolders", "AlbumHome", "CatalogRescan"]
+__all__ = ["AlbumFolders", "AlbumHome", "CatalogRescan", "ManifestStamp"]
 
 logger = logging.getLogger(__name__)
+
+# A sync that renames a folder as it is deleted is chased this many times.
+_DELETE_ATTEMPTS: Final = 2
+
+# A manifest's modification time, size and inode: a sync that writes, replaces
+# or completes a manifest changes at least one, even within one clock tick.
+type ManifestStamp = tuple[int, int, int]
+
+# What the root holds: each folder's name with its manifest's stamp, or None
+# for a folder with no manifest yet (a sync that made the folder first, or a
+# folder that is not an album, such as a sync tool's marker).
+type FolderStamps = Mapping[str, ManifestStamp | None]
 
 
 @final
@@ -31,6 +45,8 @@ class AlbumHome:
     Playback reads an album without asking the catalog, so a renamed folder
     must be found from the album itself: a sync keeps the ``-<id>`` suffix, so
     one listing of the root names the candidates, and the manifest confirms.
+    When two folders hold the album (a sync's conflict copy), the first by name
+    wins, the same choice the store's scan makes.
     """
 
     __slots__ = ("_album_id", "_locator", "_store")
@@ -46,6 +62,11 @@ class AlbumHome:
         self._album_id = album_id
         return self
 
+    @staticmethod
+    def named_for(folders: Iterable[str], album_id: AlbumId) -> list[str]:
+        """Return the folders whose name ends in ``-<album_id>``, first choice first."""
+        return sorted(fnmatch.filter(folders, f"*-{album_id}"))
+
     @property
     def album_id(self) -> AlbumId:
         """Return the id of the album that lives here."""
@@ -60,6 +81,18 @@ class AlbumHome:
         """Record that the album now lives in folder ``locator``."""
         self._locator = locator
 
+    def settle(self, folders: Collection[str]) -> bool:
+        """Stay in, or move to, one of ``folders``; ``False`` if none can be home.
+
+        Reads no manifest, so it serves an album whose manifest is torn: its
+        own folder if listed, else the first folder named for its id.
+        """
+        if self._locator in folders:
+            return True
+        if named := self.named_for(folders, self._album_id):
+            self.move_to(named[0])
+        return bool(named)
+
     def open(self) -> PartStore:
         """Open the album's folder, following it by id if a sync renamed it.
 
@@ -72,26 +105,70 @@ class AlbumHome:
         except AlbumNotFoundError:
             if not (folders := self._renamed_folders()):
                 raise
-        return self._reopen(sorted(folders))
+        return self._reopen(folders)
 
-    def _renamed_folders(self) -> frozenset[str]:
+    def delete(self) -> None:
+        """Delete the album's folder, following it if a sync renames it meanwhile.
+
+        Deleting a folder that has just been renamed deletes nothing, so the
+        album is looked for again after each delete; it is gone once no folder
+        holds it.
+
+        Raises:
+            ValueError: If a sync moved the folder on every attempt.
+            OSError: If the root cannot be listed or the folder deleted.
+        """
+        for _ in range(_DELETE_ATTEMPTS):
+            if not self._follow():
+                return
+            self._store.delete(self._locator)
+        if self._follow():
+            msg = f"album {self._album_id} moved while it was being removed"
+            raise ValueError(f"{msg}; remove it again")
+
+    def _follow(self) -> bool:
+        """Move to the folder the album lives in now; ``False`` if none holds it.
+
+        The album's own folder counts while it exists, whether or not its
+        manifest reads, so an unreadable album can still be found to delete.
+
+        Raises:
+            OSError: If the root cannot be listed.
+        """
+        if not isinstance(self._store, AlbumFolders):
+            return True  # a store without folders never moves an album
+        if self._locator in self._store.manifest_stamps():
+            return True
+        try:
+            self._reopen(self._renamed_folders())
+        except AlbumNotFoundError:
+            return False
+        return True
+
+    def _renamed_folders(self) -> list[str]:
         """Return the other folders whose name ends in this album's ``-<id>``.
 
         A store that cannot list its folders has none to offer.
         """
         if not isinstance(self._store, AlbumFolders):
-            return frozenset()
-        others = self._store.folder_names() - {self._locator}
-        return frozenset(fnmatch.filter(others, f"*-{self._album_id}"))
+            return []
+        others = set(self._store.manifest_stamps()) - {self._locator}
+        return self.named_for(others, self._album_id)
 
     def _reopen(self, folders: list[str]) -> PartStore:
         """Move to the first of ``folders`` whose manifest carries the album's id.
+
+        A folder that does not open -- its manifest torn, missing or unreadable
+        -- is skipped, as the store's scan skips it.
 
         Raises:
             AlbumNotFoundError: If none of them holds this album.
         """
         for folder in folders:
-            store = self._store.open(folder)
+            try:
+                store = self._store.open(folder)
+            except (AlbumNotFoundError, OSError, ValueError):
+                continue
             if store.manifest().id == self._album_id:
                 self.move_to(folder)
                 return store
@@ -103,11 +180,12 @@ class AlbumHome:
 class AlbumFolders(Protocol):
     """The album folders under the root, as a file sync may rename, add or remove."""
 
-    def folder_names(self) -> frozenset[str]:
-        """Return the name of every folder under the root, without opening any.
+    def manifest_stamps(self) -> FolderStamps:
+        """Return each folder under the root with its manifest's stamp.
 
-        Cheap enough to call on every catalog query: a changed set is the sign
-        that the folders moved since the catalog last looked.
+        One directory listing and one ``stat`` per folder, no manifest read,
+        so it is cheap enough for every catalog query: a changed result is the
+        sign that a sync moved, added, removed or rewrote something.
 
         Raises:
             OSError: If the root exists but cannot be listed.
@@ -121,68 +199,115 @@ class AlbumFolders(Protocol):
 
 @final
 class CatalogRescan:
-    """Re-scan the albums only when the set of folder names has changed.
+    """Re-scan the albums only when a folder or a manifest under the root changed.
 
-    Listing the root is one directory read, so it runs before every catalog
-    query; the full scan, which reads every manifest, runs only when a folder
-    name appeared or disappeared since the last look.
+    Listing the root with each manifest's stamp runs before every catalog
+    query; the full scan, which reads every manifest, runs only when that
+    listing differs from the last one. A folder synced before its manifest, or
+    a manifest caught torn, is scanned again when its manifest lands or is
+    rewritten, because its stamp changes then.
     """
 
-    __slots__ = ("_folders", "_seen")
+    __slots__ = ("_faulted", "_folders", "_seen")
     _folders: AlbumFolders
-    _seen: frozenset[str]  # the folder names the catalog last matched
+    _seen: FolderStamps | None  # None until the first look: always rescan then
+    _faulted: bool  # whether the last listing of the root failed
 
-    def __new__(cls, folders: AlbumFolders, seen: frozenset[str]) -> Self:
-        """Watch ``folders``; ``seen`` names the folders the catalog matches now."""
+    def __new__(cls, folders: AlbumFolders) -> Self:
+        """Watch ``folders``; the first query re-scans them."""
         self = super().__new__(cls)
         self._folders = folders
-        self._seen = seen
+        self._seen = None
+        self._faulted = False
         return self
 
-    def reconciled(self, index: dict[AlbumId, Album]) -> dict[AlbumId, Album]:
+    def reconciled(
+        self, index: dict[AlbumId, Album], making: Container[AlbumId]
+    ) -> dict[AlbumId, Album]:
         """Return ``index`` brought in step with the folders on disk.
 
-        ``index`` itself comes back when no folder name changed. Otherwise a new
-        index: an album found under a new folder name keeps its entry, moved to
-        the new folder; a new album is added; an album whose folder is gone is
-        dropped. An album whose folder is still there but did not scan -- a
-        manifest caught mid-write by the sync -- keeps its entry, so a torn read
-        never drops it. Every known entry stays the same object, so a playing
-        selection that holds one follows the move too.
+        ``index`` itself comes back when nothing changed. Otherwise a new index:
+        an album found under a new folder keeps its entry, moved there; a new
+        album is added; an album no folder holds any more is dropped. An album
+        that did not scan -- a manifest caught mid-write -- keeps its entry
+        while its own folder, or another folder named for its id, is there, so
+        a torn read never drops it. Every known entry stays the same object, so
+        a playing selection that holds one follows the move too. An album whose
+        id is in ``making`` is skipped: it is filed when its creation ends.
         """
         try:
-            names = self._folders.folder_names()
-            if names == self._seen:
+            stamps = self._listing()
+            if stamps == self._seen:
                 return index
-            scanned = {album.id: album for album in self._folders.scan()}
+            scanned = self._scanned(making)
         except OSError as exc:
             # The catalog keeps answering from what it knows; the next query
             # looks again, so a passing fault heals without a restart.
-            logger.warning("cannot rescan the album folders: %s", exc)
+            self._failed(exc)
             return index
-        self._seen = names
-        return self._merged(index, scanned)
+        self._seen = stamps
+        return self._merged(index, scanned, stamps)
 
     def _merged(
-        self, index: dict[AlbumId, Album], scanned: dict[AlbumId, Album]
+        self,
+        index: dict[AlbumId, Album],
+        scanned: dict[AlbumId, Album],
+        stamps: FolderStamps,
     ) -> dict[AlbumId, Album]:
-        """Return the scanned albums, each known one followed, plus the torn reads."""
-        unscanned = {
-            album_id: album
-            for album_id, album in index.items()
-            if album_id not in scanned
-        }
-        return self._still_there(unscanned) | {
+        """Return the scanned albums, each known one followed, plus the torn reads.
+
+        ``index`` itself comes back when the albums it holds are the same.
+        """
+        homes = set(stamps) - {album.locator for album in scanned.values()}
+        merged = self._unscanned(index, scanned, homes) | {
             album_id: self._followed(index.get(album_id), album)
             for album_id, album in scanned.items()
         }
+        return index if merged == index else merged
 
-    def _still_there(self, unscanned: dict[AlbumId, Album]) -> dict[AlbumId, Album]:
-        """Return the known albums that did not scan but whose folder remains."""
+    def _listing(self) -> FolderStamps:
+        """Return the folders with their manifest stamps; note a fault that ended.
+
+        Raises:
+            OSError: If the root cannot be listed.
+        """
+        stamps = self._folders.manifest_stamps()
+        if self._faulted:
+            logger.info("the album folders can be listed again")
+        self._faulted = False
+        return stamps
+
+    def _scanned(self, making: Container[AlbumId]) -> dict[AlbumId, Album]:
+        """Return every saved album by id, less those a creation is still making.
+
+        Raises:
+            OSError: If the root cannot be read.
+        """
+        return {
+            album.id: album for album in self._folders.scan() if album.id not in making
+        }
+
+    def _failed(self, exc: OSError) -> None:
+        """Warn when the root first cannot be listed; stay quiet while it lasts."""
+        if not self._faulted:
+            logger.warning("cannot rescan the album folders: %s", exc)
+        self._faulted = True
+
+    @staticmethod
+    def _unscanned(
+        index: dict[AlbumId, Album],
+        scanned: dict[AlbumId, Album],
+        homes: Collection[str],
+    ) -> dict[AlbumId, Album]:
+        """Return the known albums that did not scan but whose folder remains.
+
+        ``homes`` are the folders no scanned album lives in. One whose own
+        folder is gone settles in the first of them named for its id.
+        """
         return {
             album_id: album
-            for album_id, album in unscanned.items()
-            if album.locator in self._seen
+            for album_id, album in index.items()
+            if album_id not in scanned and album.settle(homes)
         }
 
     @staticmethod

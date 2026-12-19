@@ -12,6 +12,7 @@ from punt_vox.voxd.programs.types import AlbumListRow, ListRead
 from punt_vox.voxd.programs.unreadable_log import UnreadableLog
 
 if TYPE_CHECKING:
+    from punt_vox.voxd.programs.album_id import AlbumId
     from punt_vox.voxd.programs.catalog import Album
     from punt_vox.voxd.programs.service import ProgramService
 
@@ -44,7 +45,8 @@ class AlbumListReader:
             # Looked at before the read and again after it: a creation that
             # begins or ends during the read must not leave an idle album beside
             # a track count that predates its last tracks.
-            overlays = {a.locator: CreationOverlay(service, a) for a in albums}
+            # Keyed by id: a sync may rename an album's folder during the read.
+            overlays = {a.id: CreationOverlay(service, a) for a in albums}
             work = asyncio.get_running_loop().run_in_executor(
                 None, self._read_snapshot, albums, stopped
             )
@@ -122,25 +124,27 @@ class AlbumListReader:
         cls,
         service: ProgramService,
         reads: list[ListRead],
-        overlays: dict[str, CreationOverlay],
+        overlays: dict[AlbumId, CreationOverlay],
         seen: UnreadableLog,
     ) -> list[AlbumListRow]:
         """Skip removed or replaced albums and report faults for current entries.
 
-        Runs on the loop. The creations' memory of unrecorded tracks is not in
-        any manifest, so it joins each row from the overlay taken before the read
-        and one taken now (see :class:`CreationOverlay`).
+        Runs on the loop, and reads no disk: the catalog was brought in step
+        with the folders when the listing began. The creations' memory of
+        unrecorded tracks is not in any manifest, so it joins each row from the
+        overlay taken before the read and one taken now (see
+        :class:`CreationOverlay`).
         """
         rows: list[AlbumListRow] = []
         for album, row in reads:
-            if service.catalog.by_id(album.id) is not album:
+            if not service.catalog.holds(album):
                 continue
             if isinstance(row, str):
                 seen.report(album.id.value, album.locator, row)
                 row = cls._unreadable(album, row)
             else:
                 seen.clear(album.locator)
-            CreationOverlay(service, album).apply(row, overlays[album.locator])
+            CreationOverlay(service, album).apply(row, overlays[album.id])
             rows.append(row)
         return rows
 
