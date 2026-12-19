@@ -148,6 +148,18 @@ def test_on_without_a_vibe_sends_no_vibe() -> None:
     assert request is not None and request.vibe is None
 
 
+def test_on_without_a_vibe_notes_it_in_the_reply() -> None:
+    """A mood-less album is not silent: the reply says how it is tagged."""
+    for vibe in (None, "   "):
+        reply = json.loads(_tool().dispatch("on", style="techno", vibe=vibe))
+        assert reply["note"] == "no vibe given; album tagged and named by style only"
+
+
+def test_on_with_a_vibe_carries_no_note() -> None:
+    reply = json.loads(_tool().dispatch("on", style="techno", vibe="wintery"))
+    assert "note" not in reply
+
+
 def test_on_title_becomes_the_request_name() -> None:
     program = FakeProgramGateway()
     _tool(program=program).dispatch("on", title="  Midnight Drive  ")

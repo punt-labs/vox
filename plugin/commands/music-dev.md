@@ -71,7 +71,8 @@ the ID3 `TALB`/`TIT2` frames. Absent a `--title`, voxd names the album with a
 `{vibe}-{style}-{date}` slug (e.g. "happy-techno-20260412-1118"), where the
 vibe is the `vibe` passed with `on` -- the album's own mood, never the
 session's stored vibe, which the `music` tool does not read. With no `vibe`
-the slug is `{style}-{date}`. `play <name>` plays that album later from disk,
+the slug is `{style}-{date}`, and the `on` reply carries a `note` saying so.
+`play <name>` plays that album later from disk,
 with no generation and no credits.
 
 ## Implementation

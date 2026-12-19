@@ -8,13 +8,14 @@ the gateway, the guard and the formatter together where they are used.
 
 from __future__ import annotations
 
+from types import MappingProxyType
 from typing import TYPE_CHECKING, NoReturn, Self, final
 
 from punt_vox.cli_guard import GATEWAY_ERRORS, CliGuard
 from punt_vox.music_catalog_view import SavedAlbums
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from punt_vox import music_control_verb as control
     from punt_vox.output_formatter import OutputFormatter
@@ -22,6 +23,8 @@ if TYPE_CHECKING:
     from punt_vox.types_programs.control import CommandOutcome, SelectionRequest
 
 __all__ = ["ProgramControl"]
+
+_NO_NOTES: Mapping[str, str] = MappingProxyType({})
 
 
 @final
@@ -58,15 +61,19 @@ class ProgramControl:
         return self._guard.run(lambda: op(self._gateway_factory()))
 
     def command(
-        self, verb: control.ControlVerb, op: Callable[[ProgramGateway], CommandOutcome]
+        self,
+        verb: control.ControlVerb,
+        op: Callable[[ProgramGateway], CommandOutcome],
+        notes: Mapping[str, str] = _NO_NOTES,
     ) -> None:
         """Run control verb *op* against the daemon and report its outcome.
 
         The one body every control verb shares -- on, stop, play, and the four
         transport steps -- so a new verb is a two-line method rather than another
-        copy of the guard-and-render shape.
+        copy of the guard-and-render shape. *notes* are the request's advisories,
+        reported beside the outcome.
         """
-        self._formatter.emit(*verb.payload(self.read(op)))
+        self._formatter.emit(*verb.payload(self.read(op), notes))
 
     def replay_last(self, verb: control.ControlVerb, request: SelectionRequest) -> None:
         """Replay the last-played album; with no history, list the catalog and fail.

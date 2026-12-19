@@ -382,7 +382,49 @@ def test_on_reports_the_started_tracks_in_json(
         "applied": True,
         "message": control.ON.phrase,
         "started": [1, 2, 3],
+        "note": _NO_VIBE_NOTE,
     }
+
+
+_NO_VIBE_NOTE = "no vibe given; album tagged and named by style only"
+
+
+def test_on_without_a_vibe_prints_the_note(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A mood-less album is not silent: the human line says how it is tagged."""
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    cli, formatter = _cli(FakeProgramGateway())
+
+    cli.on(style="trance")
+
+    payload, text = _emitted(formatter)
+    assert isinstance(payload, dict)
+    assert payload["note"] == _NO_VIBE_NOTE
+    assert text == f"{control.ON.phrase}\nnote: {_NO_VIBE_NOTE}"
+
+
+def test_on_with_a_vibe_prints_no_note(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    cli, formatter = _cli(FakeProgramGateway())
+
+    cli.on(style="trance", vibe="wintery")
+
+    payload, text = _emitted(formatter)
+    assert isinstance(payload, dict)
+    assert "note" not in payload
+    assert text == control.ON.phrase
+
+
+def test_on_without_a_vibe_prints_the_note_end_to_end(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Through the Typer app and the real formatter, the note reaches stdout."""
+    fake = FakeProgramGateway()
+    monkeypatch.setattr(MusicCli, "_default_gateway", staticmethod(lambda: fake))
+
+    result = CliRunner().invoke(_build_music_app(), ["on", "--style", "trance"])
+
+    assert result.exit_code == 0, result.output
+    assert f"note: {_NO_VIBE_NOTE}" in result.output
 
 
 def test_on_says_no_tracks_to_make_with_the_reason(
@@ -392,7 +434,7 @@ def test_on_says_no_tracks_to_make_with_the_reason(
     reason = "no tracks to make: mix has 10 finished and 2 failed tracks"
     cli, formatter = _cli(FakeProgramGateway(applied=False, reason=reason, started=()))
 
-    cli.on()
+    cli.on(vibe="calm")
 
     _, text = _emitted(formatter)
     assert text == reason

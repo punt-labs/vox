@@ -166,7 +166,8 @@ class MusicTool:
             ``started`` lists the tracks being made, ``album`` and
             ``album_id`` name the album they go into (the id is what ``play``
             takes), and an empty ``started`` comes with ``applied`` false and
-            a "no tracks to make" message saying why;
+            a "no tracks to make" message saying why, and a ``note`` is added
+            when no ``vibe`` was passed;
             ``{"message", "applied"}`` for the playback verbs (``play``
             adds a ``warning`` when its genre lookup failed and no vibe hint
             will follow); ``{"message", "programs"}`` for ``list``, each album carrying
@@ -202,25 +203,24 @@ class MusicTool:
         holds no session, because the session's stored vibe is whatever mood
         the session last held -- often a narrative from long before this
         album -- and it would tag the album and lead its auto-minted name.
-        With no ``vibe`` the album is tagged and named from its style alone.
+        With no ``vibe`` the album is tagged and named from its style alone,
+        and the reply carries a ``note`` saying so.
         """
         style = args.canonical_style
         request_vibe = StartRequest.canonical_tag(args.vibe)
         try:
-            prompts = PromptSet.from_tool_args(args.base_prompt, args.variations)
-            outcome = self._program_factory().start(
-                StartRequest(
-                    style=style,
-                    vibe=request_vibe,
-                    name=args.canonical_title,
-                    prompts=prompts,
-                )
+            request = StartRequest(
+                style=style,
+                vibe=request_vibe,
+                name=args.canonical_title,
+                prompts=PromptSet.from_tool_args(args.base_prompt, args.variations),
             )
+            outcome = self._program_factory().start(request)
             self._pref_provider().confirm_started(outcome, style, request_vibe)
             message = f"♪ {outcome.display(self._marquee.generating(style))}"
         except (ValueError, *DAEMON_ERRORS) as exc:  # malformed prompt or fault
             return MusicFault.of(exc)
-        return json.dumps({**outcome.to_dict(), "message": message})
+        return json.dumps({**outcome.to_dict(), **request.notes(), "message": message})
 
     def _stop(self, _args: MusicArgs) -> str:
         """Stop playback and clear the style register; creations carry on."""

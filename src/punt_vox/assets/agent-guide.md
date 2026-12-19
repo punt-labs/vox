@@ -107,7 +107,8 @@ written from different prompts, so an invented title replays stale music.
 Pass as `vibe` the album's own mood in one or two words (`wintery`,
 `celebratory`). The slug's vibe is the `vibe` passed with `on`, never the
 session vibe, which the `music` tool does not read; with no `vibe` the album
-is tagged and named from its style alone.
+is tagged and named from its style alone, and the reply carries a `note`
+saying so.
 
 - `mic:music subcommand="on"` — start a creation of the album's missing tracks
   from your `base_prompt` + 12 `variations`, with the album's `vibe` and an

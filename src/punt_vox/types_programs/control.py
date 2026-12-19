@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import Self, final
+from typing import ClassVar, Self, final
 
 from punt_vox.types_programs.prompts import PromptSet
 from punt_vox.types_programs.vibe_label import VibeLabel
@@ -31,6 +31,8 @@ class StartRequest:
     since vox writes no music prompt.
     """
 
+    NO_VIBE_NOTE: ClassVar[str] = "no vibe given; album tagged and named by style only"
+
     style: str | None = None
     vibe: str | None = None  # session mood; None falls back to the style tag
     name: str | None = None
@@ -47,6 +49,15 @@ class StartRequest:
         object.__setattr__(self, "style", self.canonical_tag(self.style))
         object.__setattr__(self, "vibe", self.canonical_tag(self.vibe))
         object.__setattr__(self, "name", self.canonical_tag(self.name))
+
+    def notes(self) -> dict[str, str]:
+        """Return the advisory fields a ``music on`` reply carries for this request.
+
+        A vibe is optional, but an album made without one has no mood: it is
+        tagged and named by its style alone. Saying so in the reply, on both
+        surfaces, keeps that from passing unnoticed.
+        """
+        return {} if self.vibe is not None else {"note": self.NO_VIBE_NOTE}
 
     @staticmethod
     def canonical_tag(value: str | None) -> str | None:
