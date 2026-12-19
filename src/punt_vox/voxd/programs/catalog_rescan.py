@@ -158,21 +158,42 @@ class AlbumHome:
         """Move to the first of ``folders`` whose manifest carries the album's id.
 
         A folder that does not open -- its manifest torn, missing or unreadable
-        -- is skipped, as the store's scan skips it.
+        -- is skipped, as the store's scan skips it. When none opens, the first
+        read error is the answer: a renamed album caught unreadable is a fault
+        to report, not an album that is gone.
 
         Raises:
+            OSError: If no folder holds this album and one could not be read.
+            ValueError: If no folder holds this album and one's manifest is torn.
             AlbumNotFoundError: If none of them holds this album.
         """
+        unread: list[OSError | ValueError] = []
         for folder in folders:
-            try:
-                store = self._store.open(folder)
-            except (AlbumNotFoundError, OSError, ValueError):
-                continue
-            if store.manifest().id == self._album_id:
+            if (store := self._holding(folder, unread)) is not None:
                 self.move_to(folder)
                 return store
+        if unread:
+            raise unread[0]
         msg = f"no saved album {self._album_id} in the folders named for it"
         raise AlbumNotFoundError(msg)
+
+    # None is the documented "this folder does not hold the album" answer.
+    def _holding(
+        self, folder: str, unread: list[OSError | ValueError]
+    ) -> PartStore | None:
+        """Return ``folder`` opened if its manifest carries this album's id.
+
+        A manifest that cannot be read is added to ``unread`` and answers
+        ``None``, as does a folder with no manifest or another album's.
+        """
+        try:
+            store = self._store.open(folder)
+        except AlbumNotFoundError:
+            return None
+        except (OSError, ValueError) as exc:
+            unread.append(exc)
+            return None
+        return store if store.manifest().id == self._album_id else None
 
 
 class AlbumFolders(Protocol):

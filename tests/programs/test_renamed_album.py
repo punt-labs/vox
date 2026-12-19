@@ -30,6 +30,7 @@ from punt_vox.voxd.programs.part_location import PartLocation
 from punt_vox.voxd.programs.rotate_policy import RotatePolicy
 from punt_vox.voxd.programs.selection import Selection
 from punt_vox.voxd.programs.selection_playback import SelectionPlayback
+from punt_vox.voxd.programs.selection_shelf import AlbumShelf
 from punt_vox.voxd.programs.store_errors import AlbumNotFoundError
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
 
@@ -638,6 +639,46 @@ class TestConflictLog:
             if "a-a3f1c9" in r.getMessage() and "b-a3f1c9" in r.getMessage()
         ]
         assert len(named) == 1
+
+
+@pytest.fixture
+def renamed_unreadable(tmp_path: Path) -> Iterator[tuple[Album, AlbumShelf]]:
+    """Yield an album and its shelf, read once, then renamed with a 000 manifest."""
+    root = tmp_path / "programs"
+    old = seed_album(root, 1, 2, album_id="a3f1c9")
+    (album,) = FilesystemProgramStore(root).scan()
+    shelf = AlbumShelf(album)
+    shelf.ready_parts()
+    (root / old).rename(root / "night-a3f1c9")
+    manifest = root / "night-a3f1c9" / "manifest.json"
+    manifest.chmod(0)
+    try:
+        yield album, shelf
+    finally:
+        manifest.chmod(0o644)
+
+
+class TestRenamedWithAnUnreadableManifest:
+    """A renamed folder whose manifest cannot be read is a fault, not a gone album."""
+
+    def test_reading_the_album_raises_the_read_error(
+        self, renamed_unreadable: tuple[Album, AlbumShelf]
+    ) -> None:
+        album, _ = renamed_unreadable
+        with pytest.raises(PermissionError):
+            album.ready_parts()
+
+    def test_the_shelf_keeps_its_parts_and_reports_the_fault(
+        self, renamed_unreadable: tuple[Album, AlbumShelf]
+    ) -> None:
+        _, shelf = renamed_unreadable
+
+        parts = [part.index for part in shelf.ready_parts()]
+
+        assert (parts, shelf.fault) == (
+            [1, 2],
+            "could not read album a3f1c9: [Errno 13] Permission denied",
+        )
 
 
 class TestDeleteThroughAnyStore:
