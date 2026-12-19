@@ -130,29 +130,79 @@ def _play(service: ProgramService, args: MusicArgs) -> str:
     return str(_reply(service, args)["message"])
 
 
+_FOCUS = "focus-beats"
+_DARK = "bbbbbb"
+
+
+@final
+class _Crate:
+    """A service over two seeded albums, and what each one's locator is."""
+
+    __slots__ = ("locators", "service")
+    service: ProgramService
+    locators: dict[str, str]
+
+    def __new__(cls, root: Path) -> Self:
+        self = super().__new__(cls)
+        focus = seed_album(root, 1, 2, style="trance", vibe="calm", name=_FOCUS)
+        dark = seed_album(root, 1, style="trance", vibe="dark", album_id=_DARK)
+        self.locators = {_FOCUS: focus, _DARK: dark}
+        self.service = make_service(root)
+        return self
+
+    def playing(self) -> frozenset[str]:
+        """Apply the queued switch and return the albums now backing playback."""
+        asyncio.run(self.service.run_once())
+        return self.service.active_backing_locators()
+
+    def only(self, key: str) -> frozenset[str]:
+        return frozenset({self.locators[key]})
+
+
 def _service(root: Path) -> ProgramService:
-    seed_album(root, 1, 2, style="trance", vibe="calm", name="focus-beats")
-    seed_album(root, 1, style="trance", vibe="dark", album_id="bbbbbb")
-    return make_service(root)
+    return _Crate(root).service
 
 
 def test_play_by_id_names_the_album(tmp_path: Path) -> None:
-    service = _service(tmp_path / "programs")
-    reply = _play(service, MusicArgs(subcommand="play", album_id="a3f1c9"))
+    crate = _Crate(tmp_path / "programs")
+    reply = _play(crate.service, MusicArgs(subcommand="play", album_id="a3f1c9"))
     assert reply == "♪ Playing focus-beats."
+    assert crate.playing() == crate.only(_FOCUS)
 
 
 def test_play_by_saved_name_names_the_album(tmp_path: Path) -> None:
-    service = _service(tmp_path / "programs")
-    reply = _play(service, MusicArgs(subcommand="play", album_id="focus-beats"))
+    crate = _Crate(tmp_path / "programs")
+    reply = _play(crate.service, MusicArgs(subcommand="play", album_id=_FOCUS))
     assert reply == "♪ Playing focus-beats."
+    assert crate.playing() == crate.only(_FOCUS)
+
+
+def test_play_by_padded_name_names_the_stored_album(tmp_path: Path) -> None:
+    crate = _Crate(tmp_path / "programs")
+    args = MusicArgs(subcommand="play", album_id="  focus-beats  ")
+    reply = _play(crate.service, args)
+    assert reply == "♪ Playing focus-beats."
+    assert crate.playing() == crate.only(_FOCUS)
+
+
+def test_bare_play_after_play_by_name_replays_that_album(tmp_path: Path) -> None:
+    crate = _Crate(tmp_path / "programs")
+    _play(crate.service, MusicArgs(subcommand="play", album_id=_DARK))
+    crate.playing()
+    _play(crate.service, MusicArgs(subcommand="play", album_id=_FOCUS))
+    crate.playing()
+    reply = _play(crate.service, MusicArgs(subcommand="play"))
+    assert reply == "♪ Playing focus-beats."
+    assert crate.playing() == crate.only(_FOCUS)
 
 
 def test_bare_play_names_the_replayed_album(tmp_path: Path) -> None:
-    service = _service(tmp_path / "programs")
-    _play(service, MusicArgs(subcommand="play", album_id="a3f1c9"))
-    reply = _play(service, MusicArgs(subcommand="play"))
+    crate = _Crate(tmp_path / "programs")
+    _play(crate.service, MusicArgs(subcommand="play", album_id="a3f1c9"))
+    crate.playing()
+    reply = _play(crate.service, MusicArgs(subcommand="play"))
     assert reply == "♪ Playing focus-beats."
+    assert crate.playing() == crate.only(_FOCUS)
 
 
 def test_bare_play_names_the_last_of_several_plays(tmp_path: Path) -> None:
