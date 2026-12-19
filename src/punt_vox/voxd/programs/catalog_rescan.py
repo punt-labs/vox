@@ -261,8 +261,9 @@ class CatalogRescan:
         id is in ``making`` is skipped: it is filed when its creation ends.
         """
         try:
-            stamps = self._listing()
+            stamps = self._folders.manifest_stamps()
             if stamps == self._seen:
+                self._recovered()
                 return index
             scanned = self._scanned(making)
         except OSError as exc:
@@ -270,6 +271,7 @@ class CatalogRescan:
             # looks again, so a passing fault heals without a restart.
             self._failed(exc)
             return index
+        self._recovered()
         self._seen = stamps
         return self._merged(index, scanned, stamps)
 
@@ -290,17 +292,16 @@ class CatalogRescan:
         }
         return index if merged == index else merged
 
-    def _listing(self) -> FolderStamps:
-        """Return the folders with their manifest stamps; note a fault that ended.
+    def _recovered(self) -> None:
+        """Note that the catalog is in step with the folders again, once.
 
-        Raises:
-            OSError: If the root cannot be listed.
+        Runs only after a look that left the catalog current -- an unchanged
+        listing, or a listing and a scan that both succeeded -- so a scan that
+        still fails once the root lists again is not reported as healed.
         """
-        stamps = self._folders.manifest_stamps()
         if self._faulted:
-            logger.info("the album folders can be listed again")
+            logger.info("the album folders can be rescanned again")
         self._faulted = False
-        return stamps
 
     def _scanned(self, making: Container[AlbumId]) -> dict[AlbumId, Album]:
         """Return every saved album by id, less those a creation is still making.
@@ -313,7 +314,7 @@ class CatalogRescan:
         }
 
     def _failed(self, exc: OSError) -> None:
-        """Warn when the root first cannot be listed; stay quiet while it lasts."""
+        """Warn when the root first cannot be listed or scanned; then stay quiet."""
         if not self._faulted:
             logger.warning("cannot rescan the album folders: %s", exc)
         self._faulted = True

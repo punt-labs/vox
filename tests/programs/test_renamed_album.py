@@ -286,6 +286,33 @@ class _UnlistableFolders:
         raise AssertionError("a failed listing must not scan")
 
 
+@final
+class _FaultyFolders:
+    """Album folders whose listing, then whose scan, fails until told to heal."""
+
+    __slots__ = ("_inner", "listing_fails", "scan_fails")
+    _inner: FilesystemProgramStore
+    listing_fails: bool
+    scan_fails: bool
+
+    def __new__(cls, inner: FilesystemProgramStore) -> Self:
+        self = super().__new__(cls)
+        self._inner = inner
+        self.listing_fails = True
+        self.scan_fails = True
+        return self
+
+    def manifest_stamps(self) -> dict[str, tuple[int, int, int] | None]:
+        if self.listing_fails:
+            raise PermissionError(13, "Permission denied")
+        return self._inner.manifest_stamps()
+
+    def scan(self) -> tuple[Album, ...]:
+        if self.scan_fails:
+            raise OSError(5, "Input/output error")
+        return self._inner.scan()
+
+
 class TestCatalogRescan:
     """The rescan rules: when it scans, and what it keeps."""
 
@@ -349,6 +376,28 @@ class TestCatalogRescan:
             True,
             ["cannot rescan the album folders: [Errno 13] Permission denied"],
         )
+
+    def test_a_fault_ends_only_when_the_scan_succeeds(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        root = tmp_path / "programs"
+        seed_album(root, 1, album_id="a3f1c9")
+        folders = _FaultyFolders(FilesystemProgramStore(root))
+        rescan = CatalogRescan(folders)
+        logger = "punt_vox.voxd.programs.catalog_rescan"
+
+        with caplog.at_level(logging.INFO, logger=logger):
+            rescan.reconciled({}, frozenset())  # the listing fails
+            folders.listing_fails = False
+            rescan.reconciled({}, frozenset())  # the listing works, the scan fails
+            rescan.reconciled({}, frozenset())
+            folders.scan_fails = False
+            rescan.reconciled({}, frozenset())  # both work
+
+        assert [r.levelname for r in caplog.records if r.name == logger] == [
+            "WARNING",
+            "INFO",
+        ]
 
     def test_a_rescan_that_changes_the_catalog_fires_its_signal(
         self, tmp_path: Path
