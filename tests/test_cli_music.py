@@ -27,7 +27,7 @@ from punt_vox.cli_io import OutputFlags
 from punt_vox.cli_music import MusicCli
 from punt_vox.cli_output_command import OutputCommand
 from punt_vox.output_formatter import OutputFormatter
-from punt_vox.types_programs.control import ProgramSummary
+from punt_vox.types_programs.control import ProgramSummary, StartRequest
 from punt_vox.types_programs.identifiers import ProgramName
 from punt_vox.types_programs.status import ProgramStatus
 from punt_vox.types_programs.status_views import NowPlaying
@@ -386,7 +386,7 @@ def test_on_reports_the_started_tracks_in_json(
     }
 
 
-_NO_VIBE_NOTE = "no vibe given; album tagged and named by style only"
+_NO_VIBE_NOTE = StartRequest.NO_VIBE_NOTE
 
 
 def test_on_without_a_vibe_prints_the_note(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -402,7 +402,7 @@ def test_on_without_a_vibe_prints_the_note(monkeypatch: pytest.MonkeyPatch) -> N
     assert text == f"{control.ON.phrase}\nnote: {_NO_VIBE_NOTE}"
 
 
-_TITLED_NO_VIBE_NOTE = "no vibe given; album tagged by style, named by its title"
+_TITLED_NO_VIBE_NOTE = StartRequest.NO_VIBE_TITLED_NOTE
 
 
 def test_on_with_a_title_and_no_vibe_says_the_title_names_it(

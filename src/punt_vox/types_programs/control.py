@@ -31,9 +31,14 @@ class StartRequest:
     since vox writes no music prompt.
     """
 
-    NO_VIBE_NOTE: ClassVar[str] = "no vibe given; album tagged and named by style only"
+    # The note is fixed before voxd binds the album, and ``on`` may resume one
+    # made earlier, so it claims only what holds whichever album is bound.
+    NO_VIBE_NOTE: ClassVar[str] = (
+        "no vibe given; album tagged by style, and a new album is named by style only"
+    )
     NO_VIBE_TITLED_NOTE: ClassVar[str] = (
-        "no vibe given; album tagged by style, named by its title"
+        "no vibe given; a new album is tagged by style and named by its title,"
+        " while an album resumed under that title keeps its own tags"
     )
     # What the agent-facing guidance writes where a short mood belongs. Copied
     # verbatim it would become the album's tag and name, so it is refused.
@@ -73,7 +78,10 @@ class StartRequest:
         A vibe is optional, but an album made without one has no mood: its vibe
         tag is its style. It is also named by its style, unless a title names
         it. Saying so in the reply, on both surfaces, keeps that from passing
-        unnoticed; the note states only what holds for this request. A vibe
+        unnoticed. The note states only what holds for this request whether
+        voxd mints the album or resumes one: an untitled resume matches the
+        style tag but may carry an earlier title, and a titled resume keeps
+        whatever tags the album was made with. A vibe
         with no usable text (``"!!!"``) is no vibe: voxd's ``VibeLabel``
         reduces it to nothing, so the same rule decides here.
         """

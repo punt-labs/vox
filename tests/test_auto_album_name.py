@@ -55,8 +55,10 @@ def _sent(gateway: FakeProgramGateway) -> StartRequest:
     return call.request
 
 
-def _mcp_request(*, style: str, vibe: str | None) -> StartRequest:
-    """Run ``music on`` through the MCP tool, which holds no session vibe."""
+def _mcp_on(
+    *, style: str, vibe: str | None, title: str | None = None
+) -> tuple[StartRequest, str]:
+    """Run ``music on`` through the MCP tool; return the request and its note."""
     gateway = FakeProgramGateway()
     tool = MusicTool(
         lambda: gateway,
@@ -65,26 +67,48 @@ def _mcp_request(*, style: str, vibe: str | None) -> StartRequest:
     )
     reply = json.loads(
         tool.dispatch(
-            "on", style=style, vibe=vibe, base_prompt=_BASE, variations=_VARIATIONS
+            "on",
+            style=style,
+            vibe=vibe,
+            title=title,
+            base_prompt=_BASE,
+            variations=_VARIATIONS,
         )
     )
     assert "error" not in reply
-    return _sent(gateway)
+    return _sent(gateway), reply.get("note", "")
+
+
+def _mcp_request(*, style: str, vibe: str | None) -> StartRequest:
+    """Run ``music on`` through the MCP tool, which holds no session vibe."""
+    return _mcp_on(style=style, vibe=vibe)[0]
+
+
+def _cli_on(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    style: str,
+    vibe: str | None,
+    title: str | None = None,
+) -> tuple[StartRequest, str]:
+    """Run ``vox music on`` with the pool on stdin; return the request and note."""
+    pool = {"base_prompt": _BASE, "variations": _VARIATIONS}
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(pool)))
+    gateway = FakeProgramGateway()
+    formatter = MagicMock(spec=OutputFormatter)
+    MusicCli(formatter, lambda: gateway).on(style=style, vibe=vibe, title=title)
+    payload, _text = formatter.emit.call_args.args
+    assert isinstance(payload, dict)
+    note = cast("dict[str, object]", payload).get("note", "")
+    assert isinstance(note, str)
+    return _sent(gateway), note
 
 
 def _cli_request(
     monkeypatch: pytest.MonkeyPatch, *, style: str, vibe: str | None
 ) -> StartRequest:
     """Run ``vox music on`` with the pool on stdin, which reads no config vibe."""
-    pool = {"base_prompt": _BASE, "variations": _VARIATIONS}
-    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(pool)))
-    gateway = FakeProgramGateway()
-    cli = MusicCli(MagicMock(spec=OutputFormatter), lambda: gateway)
-    if vibe is None:
-        cli.on(style=style)
-    else:
-        cli.on(style=style, vibe=vibe)
-    return _sent(gateway)
+    return _cli_on(monkeypatch, style=style, vibe=vibe)[0]
 
 
 async def _minted_name(request: StartRequest, root: Path) -> str:
@@ -96,6 +120,12 @@ async def _minted_name(request: StartRequest, root: Path) -> str:
 
 async def _minted_tags(request: StartRequest, root: Path) -> AlbumTags:
     """Run *request* through voxd's album creator; return the album's tags."""
+    (tags,) = _create(request, root)
+    return tags
+
+
+def _create(request: StartRequest, root: Path) -> list[AlbumTags]:
+    """Run *request* through voxd's album creator; return every album's tags."""
     store = FilesystemProgramStore(root)
     catalog = Catalog(store.scan())
     creations = make_creations(QuietProducer())
@@ -106,8 +136,7 @@ async def _minted_tags(request: StartRequest, root: Path) -> AlbumTags:
         prompts=request.prompts,
     )
     creations.shutdown()
-    (album,) = catalog.by_tags(TagQuery())
-    return album.manifest.tags
+    return [album.manifest.tags for album in catalog.by_tags(TagQuery())]
 
 
 _NO_TEXT_VIBE = "!!! ... ???"
@@ -188,3 +217,51 @@ async def test_mcp_and_cli_name_the_same_input_the_same_way(
     mcp = await _minted_name(mcp_request, tmp_path / "mcp")
     cli = await _minted_name(cli_request, tmp_path / "cli")
     assert _STAMP.sub("", mcp) == _STAMP.sub("", cli)
+
+
+_TITLE = "Midnight Drive"
+
+
+def _on(
+    surface: str,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    vibe: str | None,
+    title: str | None,
+) -> tuple[StartRequest, str]:
+    """Run ``music on --style holiday`` through *surface*; return request and note."""
+    if surface == "mcp":
+        return _mcp_on(style="holiday", vibe=vibe, title=title)
+    return _cli_on(monkeypatch, style="holiday", vibe=vibe, title=title)
+
+
+@pytest.mark.parametrize("surface", ["mcp", "cli"])
+async def test_a_titled_resume_note_claims_no_tags_the_stored_album_lacks(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, surface: str
+) -> None:
+    """A title resumes its album, which keeps the mood it was made with."""
+    seed, _ = _mcp_on(style="holiday", vibe="wintery", title=_TITLE)
+    _create(seed, tmp_path)
+
+    request, note = _on(surface, monkeypatch, vibe=None, title=_TITLE)
+    (tags,) = _create(request, tmp_path)
+
+    assert tags.vibe == "wintery"  # resumed, not re-tagged by style
+    assert "album tagged by style" not in note, note
+    assert "keeps its own tags" in note, note
+
+
+@pytest.mark.parametrize("surface", ["mcp", "cli"])
+async def test_an_untitled_resume_note_claims_no_name_the_stored_album_lacks(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, surface: str
+) -> None:
+    """Untitled, a tag-and-prompt match resumes even a titled album."""
+    seed, _ = _mcp_on(style="holiday", vibe=None, title=_TITLE)
+    _create(seed, tmp_path)
+
+    request, note = _on(surface, monkeypatch, vibe=None, title=None)
+    (tags,) = _create(request, tmp_path)
+
+    assert tags.name == _TITLE  # resumed under its title, not named by style
+    assert "album tagged and named by style only" not in note, note
+    assert "a new album is named by style only" in note, note
