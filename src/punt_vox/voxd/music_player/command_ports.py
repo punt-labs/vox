@@ -24,7 +24,8 @@ __all__ = ["PlayerCommands", "ProgramSeam"]
 class PlayerCommands(Protocol):
     """The write seam an inbound event applies: play, stop, and the transport."""
 
-    def replay_album(self, album_id: AlbumId) -> None:
+    # object: a click ignores the reply; the daemon returns the album it plays.
+    def replay_album(self, album_id: AlbumId) -> object:
         """Replay the single saved album named by ``album_id`` (start or switch)."""
         ...
 
