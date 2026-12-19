@@ -5,7 +5,10 @@ menu lease) instead of deriving a ``cli`` identity from a working directory. The
 same identity backs both legs -- the ``LuxClient`` facade that renders scenes and
 registers the menu, and the hub listener that carries the pub-sub receive stream --
 so luxd resolves both to a single session, and a lease renewed by any contact keeps
-the menu alive.
+the menu alive. Both legs also carry one :class:`EndServer`: the facade's shows
+record each frame's generation on it, and the listener serves the user's close of
+the owner-ended Music frame through it, so an end for an older showing is told
+from one for the window on screen.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ from punt_lux.wire.model.client_identity import ClientIdentity
 from punt_vox.voxd.music_player.lux_trace import LuxTrace
 
 if TYPE_CHECKING:
+    from punt_lux.client.end_server import EndServer
     from punt_lux.client.hub_client import (
         CallbackHandler,
         ConnectHandler,
@@ -39,16 +43,27 @@ _trace = LuxTrace(logging.getLogger(__name__))
 class VoxLuxClients:
     """Build voxd's ``LuxClient`` facade and hub listener from one app identity."""
 
-    __slots__ = ("_identity",)
+    __slots__ = ("_ends", "_identity")
     _identity: ClientIdentity
+    # PY-TS-14: None until :meth:`serving` binds the end server; such clients can
+    # register the menu but lux refuses them an owner-ended show.
+    _ends: EndServer | None
 
     def __new__(cls) -> Self:
-        """Create a vox lux clients."""
+        """Create voxd's clients; they serve no frame ends until :meth:`serving`."""
         self = super().__new__(cls)
         self._identity = ClientIdentity(
             kind="app", name=_APP_NAME, lease_ttl=_LEASE_TTL_SECONDS
         )
+        self._ends = None
         return self
+
+    def serving(self, ends: EndServer) -> Self:
+        """Return clients of this identity that serve frame ends through ``ends``."""
+        served = super().__new__(type(self))
+        served._identity = self._identity
+        served._ends = ends
+        return served
 
     def client(self) -> LuxClient:
         """Build the ``LuxClient`` facade for scene push and menu registration.
@@ -57,7 +72,7 @@ class VoxLuxClients:
         lazily (the publisher) or under a retry (the menu), never at import.
         """
         _trace.debug("connecting REST client at %s", self._endpoint())
-        return LuxClient.for_identity(self._identity)
+        return LuxClient.for_identity(self._identity, ends=self._ends)
 
     def hub(
         self,
@@ -69,14 +84,15 @@ class VoxLuxClients:
 
         ``on_connect`` is wired straight into the listener: it fires after every
         handshake -- first connect and every internal reconnect the ``listen`` loop
-        rides out -- so the receive leg re-registers its menu and re-pushes its scene
-        register-fresh, without waiting for an outer fault.
+        rides out -- so the receive leg re-registers its menu fresh, without
+        waiting for an outer fault. No handshake installs the scene; only the
+        user's menu click does.
 
         Raises ``HubUnavailableError`` when luxd is down at construction; the
         subscription's run loop retries, so a late-starting luxd is picked up.
         """
         _trace.debug("connecting hub client at %s", self._endpoint())
-        return LuxClient.for_identity(self._identity).listener(
+        return LuxClient.for_identity(self._identity, ends=self._ends).listener(
             on_callback=on_callback,
             on_event=on_event,
             on_connect=on_connect,

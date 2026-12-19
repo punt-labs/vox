@@ -16,7 +16,7 @@ background, and resubmit once that refresh lands.
 Every projection is the same tree; only the *intent* differs. :meth:`notify_changed`
 and the failure presenters refresh, so a parked window stays parked;
 :meth:`install` is the one verb that shows, reached only from the Music menu
-click and the hub handshake.
+click.
 """
 
 from __future__ import annotations

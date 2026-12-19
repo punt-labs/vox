@@ -6,7 +6,6 @@ luxd refuses the batch, and the null push touches the client not at all.
 
 from __future__ import annotations
 
-import logging
 from typing import TYPE_CHECKING, cast, final
 
 from punt_lux.client.rest_transport import HubUnavailableError
@@ -16,7 +15,6 @@ from punt_vox.lux_common.scene_patch import ElementPatch, ScenePatchSet
 from punt_vox.lux_common.scene_push import InstallScene, NoPush, PatchScene
 
 if TYPE_CHECKING:
-    import pytest
     from punt_lux.client import LuxClient
     from punt_lux.wire.operations import UpdateRequest
 
@@ -122,19 +120,17 @@ class TestPatchScene:
         ]
         assert client.scene.shown == []
 
-    async def test_a_refused_patch_falls_back_to_showing_the_same_request(self) -> None:
+    async def test_a_refused_patch_is_returned(self) -> None:
         client = _FakeClient(refuse_update=True)
-        request = _scene()
-        assert await PatchScene(request, _patches()).apply(_as_client(client)) is None
-        assert client.scene.shown == [request]
+        refusal = await PatchScene(_scene(), _patches()).apply(_as_client(client))
+        assert refusal is not None
 
-    async def test_the_fallback_is_logged(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    async def test_a_refused_patch_never_shows_the_scene(self) -> None:
+        # The scene luxd refused is most often a window the user closed (or one a
+        # lux restart took): installing it would put the window back on screen.
         client = _FakeClient(refuse_update=True)
-        with caplog.at_level(logging.WARNING):
-            await PatchScene(_scene(), _patches()).apply(_as_client(client))
-        assert any("re-installing" in r.getMessage() for r in caplog.records)
+        await PatchScene(_scene(), _patches()).apply(_as_client(client))
+        assert client.scene.shown == []
 
     def test_summary_names_how_many_elements_moved(self) -> None:
         push = PatchScene(_scene(), _patches())

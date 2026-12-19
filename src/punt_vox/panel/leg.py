@@ -10,6 +10,11 @@ from the same public primitives ``AppletLeg`` itself is composed from -- an
 identity's REST client and the ``LuxHubClient`` its ``.listener(...)`` builds
 -- adding the one thing the sealed wrapper cannot expose: ``subscribe(*topics)``
 before ``listen()``.
+
+The panel's frame is owner-ended, so every client this leg builds carries one
+:class:`EndServer`: the shows record the frame's generation on it, and the
+listener serves the user's close through it -- live, or owed from while the leg
+was away, before the handshake's ``on_connect`` runs.
 """
 
 from __future__ import annotations
@@ -19,6 +24,7 @@ import logging
 from typing import TYPE_CHECKING, Self, final
 
 from punt_lux.client import LuxClient
+from punt_lux.client.end_server import EndServer
 
 from punt_vox.panel.menu_entry import PanelMenuEntry
 from punt_vox.panel.panel_guard import PanelGuard
@@ -28,6 +34,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine, Mapping
 
     from punt_lux.wire.model.client_identity import ClientIdentity
+    from punt_lux.wire.model.frame_generation import FrameGeneration
 
     from punt_vox.panel.service import VoxPanelService
 
@@ -73,7 +80,10 @@ class VoxPanelLeg:
         self = super().__new__(cls)
         self._service = service
         self._topics = topics
-        self._rest_factory = rest_factory or (lambda: LuxClient.for_identity(identity))
+        ends = EndServer(self._ended)
+        self._rest_factory = rest_factory or (
+            lambda: LuxClient.for_identity(identity, ends=ends)
+        )
         self._tasks = set()
         self._guard = PanelGuard(service, self._rest_factory, logger)
         self._runner = PanelRunner(service, self._rest_factory, self._guard, logger)
@@ -128,6 +138,11 @@ class VoxPanelLeg:
         self._guard.connected()
         if await self._entry.registered():
             self._start(self._runner.warmed())
+
+    async def _ended(self, frame_id: str, generation: FrameGeneration) -> None:
+        """Close the panel the user closed; the end server's idempotent handler."""
+        logger.debug("vox-panel: frame %s end at generation %s", frame_id, generation)
+        await self._runner.ended(frame_id)
 
     async def _on_callback(self, callback_id: str) -> None:
         """Answer a menu click: acknowledge instantly, then push the fresh scene."""

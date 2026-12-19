@@ -39,3 +39,26 @@ async def test_outage_has_one_warning_and_one_recovery(
         == 2
     )
     assert "private-failure-value" not in caplog.text
+
+
+async def test_clean_handshake_log_says_menu_only(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Check only that the handshake log line names the menu and no install.
+
+    The no-install guarantee itself is tested by
+    ``test_closed_window.py::test_a_hub_reconnect_installs_nothing`` and
+    ``test_lux_subscription.py::test_on_connect_never_shows_the_window``.
+    """
+    retry = LuxReceiveRetry(HubOutageLog(logging.getLogger(__name__)))
+
+    async def listen() -> None:
+        retry.connected()
+
+    with caplog.at_level(logging.INFO):
+        await retry.run(listen, 0)
+    [handshake] = [
+        r.getMessage() for r in caplog.records if "handshake" in r.getMessage()
+    ]
+    assert "re-registering the menu" in handshake
+    assert "installing" not in handshake

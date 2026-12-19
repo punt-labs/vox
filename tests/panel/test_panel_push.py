@@ -3,9 +3,9 @@
 The property that matters is the one the user sees: a refresh must not
 reinstall, because an install replaces the whole tree where a patch leaves
 focus and tab state alone -- everything else here is what has to hold for that
-to stay safe (a refusal or an outage leaves the panel's
-idea of what is installed *disarmed*, so the next push installs rather than
-patching a tree luxd never accepted).
+to stay safe. The panel is the user's: it opens only on ``install`` (the menu
+click), a refusal closes it, and nothing -- no refresh, no correction, no outage
+-- ever installs it behind the user's back.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ import logging
 from typing import TYPE_CHECKING, cast, final
 
 import pytest
+from _lux_frame_fakes import RemovalRefusingClient
 from punt_lux.client.rest_transport import HubUnavailableError
 from punt_lux.wire.operations import OpError, RenderRequest, SceneShown
 
@@ -115,14 +116,14 @@ def _as_client(fake: object) -> LuxClient:
 
 
 class TestRefresh:
-    async def test_the_first_refresh_installs(self) -> None:
+    async def test_a_refresh_of_a_closed_panel_puts_nothing_on_the_wire(self) -> None:
         push, client = PanelPush(), _FakeClient()
         await push.refresh(_as_client(client), _scene())
-        assert len(client.scene.shown) == 1
+        assert (client.scene.shown, client.scene.patched) == ([], [])
 
     async def test_a_changed_value_patches_without_showing(self) -> None:
         push, client = PanelPush(), _FakeClient()
-        await push.refresh(_as_client(client), _scene())
+        await push.install(_as_client(client), _scene())
         await push.refresh(_as_client(client), _scene("voxd is not reachable"))
 
         assert len(client.scene.shown) == 1  # no second install
@@ -132,7 +133,7 @@ class TestRefresh:
 
     async def test_an_unchanged_render_puts_nothing_on_the_wire(self) -> None:
         push, client = PanelPush(), _FakeClient()
-        await push.refresh(_as_client(client), _scene())
+        await push.install(_as_client(client), _scene())
         await push.refresh(_as_client(client), _scene())
 
         assert len(client.scene.shown) == 1
@@ -142,7 +143,7 @@ class TestRefresh:
 class TestInstall:
     async def test_shows_even_when_the_render_is_unchanged(self) -> None:
         push, client = PanelPush(), _FakeClient()
-        await push.refresh(_as_client(client), _scene())
+        await push.install(_as_client(client), _scene())
         await push.install(_as_client(client), _scene())
 
         assert len(client.scene.shown) == 2
@@ -164,7 +165,7 @@ class TestConcurrentPushes:
     ) -> None:
         push, client = PanelPush(), _GatedClient()
 
-        first = asyncio.create_task(push.refresh(_as_client(client), _scene("first")))
+        first = asyncio.create_task(push.install(_as_client(client), _scene("first")))
         await asyncio.wait_for(client.scene.first_call_started.wait(), timeout=1.0)
 
         second = asyncio.create_task(push.refresh(_as_client(client), _scene("second")))
@@ -183,7 +184,7 @@ class TestConcurrentPushes:
     ) -> None:
         push, client = PanelPush(), _GatedClient()
 
-        first = asyncio.create_task(push.refresh(_as_client(client), _scene("first")))
+        first = asyncio.create_task(push.install(_as_client(client), _scene("first")))
         await asyncio.wait_for(client.scene.first_call_started.wait(), timeout=1.0)
         second = asyncio.create_task(push.refresh(_as_client(client), _scene("second")))
         client.scene.released.set()
@@ -197,38 +198,100 @@ class TestConcurrentPushes:
         ]
 
 
+class TestReassert:
+    async def test_reasserts_an_open_panel_in_full(self) -> None:
+        push, client = PanelPush(), _FakeClient()
+        await push.install(_as_client(client), _scene())
+        await push.reassert(_as_client(client), _scene())
+        assert len(client.scene.shown) == 2
+
+    async def test_never_opens_a_closed_panel(self) -> None:
+        push, client = PanelPush(), _FakeClient()
+        await push.reassert(_as_client(client), _scene())
+        assert client.scene.shown == []
+
+
 class TestRecovery:
-    async def test_a_refusal_is_logged_not_raised(
+    async def test_a_refusal_is_logged_at_warning_not_raised(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        with caplog.at_level(logging.ERROR):
-            await PanelPush().refresh(_as_client(_FakeClient(refuse=True)), _scene())
-        assert any("luxd rejected the scene" in r.getMessage() for r in caplog.records)
+        # The common cause is lux restarting under an open panel, which is
+        # expected, so a refusal reads at WARNING, not ERROR.
+        with caplog.at_level(logging.DEBUG):
+            await PanelPush().install(_as_client(_FakeClient(refuse=True)), _scene())
+        levels = [
+            r.levelno
+            for r in caplog.records
+            if "luxd rejected the scene" in r.getMessage()
+        ]
+        assert levels == [logging.WARNING]
 
-    async def test_a_refusal_disarms_so_the_next_push_installs(self) -> None:
+    async def test_a_refusal_log_names_its_code_and_reason(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level(logging.WARNING):
+            await PanelPush().install(_as_client(_FakeClient(refuse=True)), _scene())
+        assert any("(rejected: no display)" in r.getMessage() for r in caplog.records)
+
+
+class TestClose:
+    @staticmethod
+    async def _close_refused(
+        refusal: OpError, caplog: pytest.LogCaptureFixture
+    ) -> logging.LogRecord:
+        client = _as_client(RemovalRefusingClient(refusal))
+        with caplog.at_level(logging.INFO):
+            await PanelPush().close(client, "vox.panel")
+        [record] = [r for r in caplog.records if "removal refused" in r.getMessage()]
+        return record
+
+    async def test_a_refused_removal_warns_with_code_and_reason(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        refusal = OpError(code="fault", reason="frame store unwritable")
+        record = await self._close_refused(refusal, caplog)
+        assert (
+            record.levelno,
+            "fault: frame store unwritable" in record.getMessage(),
+        ) == (logging.WARNING, True)
+
+    async def test_content_already_gone_logs_at_info(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        refusal = OpError(code="not_found", reason="no frame vox.panel")
+        record = await self._close_refused(refusal, caplog)
+        assert (
+            record.levelno,
+            "not_found: no frame vox.panel" in record.getMessage(),
+        ) == (logging.INFO, True)
+
+    async def test_a_refusal_closes_the_panel(self) -> None:
+        # The scene luxd refused is most often one that is gone (lux restarted):
+        # the next change must not install it back on screen.
         push = PanelPush()
-        await push.refresh(_as_client(_FakeClient(refuse=True)), _scene())
+        await push.install(_as_client(_FakeClient()), _scene())
+        await push.refresh(_as_client(_FakeClient(refuse=True)), _scene("changed"))
 
         client = _FakeClient()
-        await push.refresh(_as_client(client), _scene("changed"))
+        await push.refresh(_as_client(client), _scene("changed again"))
 
-        assert len(client.scene.shown) == 1
-        assert client.scene.patched == []
+        assert (client.scene.shown, client.scene.patched) == ([], [])
 
     async def test_an_absent_luxd_propagates_to_the_callers_outage_guard(self) -> None:
         with pytest.raises(HubUnavailableError):
-            await PanelPush().refresh(_as_client(_FakeClient(down=True)), _scene())
+            await PanelPush().install(_as_client(_FakeClient(down=True)), _scene())
 
-    async def test_an_absent_luxd_disarms_so_the_new_connection_installs(self) -> None:
+    async def test_a_click_lost_to_an_absent_luxd_leaves_the_panel_closed(
+        self,
+    ) -> None:
         push = PanelPush()
         with pytest.raises(HubUnavailableError):
-            await push.refresh(_as_client(_FakeClient(down=True)), _scene())
+            await push.install(_as_client(_FakeClient(down=True)), _scene())
 
         client = _FakeClient()
         await push.refresh(_as_client(client), _scene())
 
-        assert len(client.scene.shown) == 1
-        assert client.scene.patched == []
+        assert (client.scene.shown, client.scene.patched) == ([], [])
 
     async def test_an_unexpected_error_propagates(self) -> None:
         # _complete only has answers for HubUnavailableError and a refusal --
@@ -252,13 +315,15 @@ class TestRecovery:
                 self.scene = _BoomSceneAccessor()
 
         with pytest.raises(RuntimeError, match="boom"):
-            await PanelPush().refresh(_as_client(_BoomClient()), _scene())
+            await PanelPush().install(_as_client(_BoomClient()), _scene())
 
-    async def test_an_unexpected_error_disarms_so_the_next_push_installs(self) -> None:
+    async def test_an_unexpected_error_steps_back_to_what_landed(self) -> None:
         @final
-        class _BoomOnUpdateSceneAccessor:
+        class _BoomOnceOnUpdateSceneAccessor:
             def __init__(self) -> None:
                 self.shown = 0
+                self.patched: list[list[dict[str, object]]] = []
+                self.boom = True
 
             async def show(self, request: RenderRequest) -> SceneShown | OpError:
                 self.shown += 1
@@ -267,24 +332,26 @@ class TestRecovery:
             async def update(
                 self, scene_id: str, request: UpdateRequest | OpError
             ) -> SceneShown | OpError:
-                msg = "boom"
-                raise RuntimeError(msg)
+                if self.boom:
+                    self.boom = False
+                    msg = "boom"
+                    raise RuntimeError(msg)
+                assert not isinstance(request, OpError)
+                self.patched.append(request.to_wire())
+                return SceneShown(scene_id=scene_id)
 
         @final
-        class _BoomOnUpdateClient:
+        class _BoomOnceOnUpdateClient:
             def __init__(self) -> None:
-                self.scene = _BoomOnUpdateSceneAccessor()
+                self.scene = _BoomOnceOnUpdateSceneAccessor()
 
         push = PanelPush()
-        client = _BoomOnUpdateClient()
-        await push.refresh(_as_client(client), _scene())  # installs cleanly
-        assert client.scene.shown == 1
-
+        client = _BoomOnceOnUpdateClient()
+        await push.install(_as_client(client), _scene())
         with pytest.raises(RuntimeError, match="boom"):
-            await push.refresh(_as_client(client), _scene("changed"))  # update boom
+            await push.refresh(_as_client(client), _scene("changed"))
 
-        # Disarmed by the unexpected failure: the next push installs again
-        # rather than patching against a tree that may never have landed.
+        # The next push re-sends against the render that landed, never reinstalls.
         await push.refresh(_as_client(client), _scene("changed"))
 
-        assert client.scene.shown == 2
+        assert (client.scene.shown, len(client.scene.patched)) == (1, 1)

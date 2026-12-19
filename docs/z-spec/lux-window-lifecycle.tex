@@ -1,0 +1,850 @@
+%
+% lux-window-lifecycle.tex
+%
+% Z specification of the lifecycle of one voxd-owned Lux window
+% (the Music window, scene vox.music, or the Vox panel): what voxd
+% believes about the window against what Lux actually shows.
+%
+
+\documentclass[a4paper,10pt,fleqn]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{fuzz}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+\begin{document}
+
+\title{The Lifecycle of a voxd Lux Window: A Z Specification}
+\author{Formal model for PL-2140}
+\date{December 2026}
+\hypersetup{
+  pdftitle={The Lifecycle of a voxd Lux Window: A Z Specification},
+  pdfauthor={Punt Labs},
+  pdfsubject={Z Specification},
+  pdfcreator={fuzz/probcli}
+}
+\maketitle
+
+\tableofcontents
+\newpage
+
+% ===================================================================
+\section{Introduction}
+% ===================================================================
+
+voxd shows two Lux windows: the Music window (scene
+\texttt{vox.music}) and the Vox panel. Each is an owner-ended frame
+(punt-lux 0.36, \texttt{end\_action=owner}, \texttt{lifetime=owned}).
+Lux keeps an owned frame for 300 seconds across a restart of its
+owner. When the user closes the frame, Lux sends voxd an \emph{end}
+carrying the frame's generation; an end that cannot be delivered is
+owed, and Lux redelivers it on voxd's next handshake.
+
+Both windows follow the same lifecycle, so the model describes one
+window. Its purpose is to state the user's rules as invariants and
+to find, for every transition, the precondition or ordering the code
+must enforce to keep them. The rules are these.
+
+\begin{enumerate}
+  \item Only the user's menu click ever opens a window.
+  \item A window closed with its close button stays closed through
+    every state change, restart and reconnect.
+  \item A docked window stays docked and keeps updating.
+  \item A window Lux still shows never freezes: voxd never believes
+    the window closed while it is on screen.
+  \item A voxd restart adopts a frame Lux kept and keeps updating it,
+    but never opens one.
+\end{enumerate}
+
+The state pairs two views. voxd's \emph{belief} is what the daemon
+records about the window; Lux's \emph{frame} is what the user sees.
+The two disagree whenever a message is in flight, and most of the
+interest lies in those disagreements: the model must show that each
+one either resolves harmlessly or cannot arise.
+
+\subsection*{What the code does today}
+
+The model states the target lifecycle. voxd enforces only part of
+it; the rest belongs to Lux. Jim ruled on 2026-12-18 that the rules
+for an owner-ended frame's lifecycle are Lux's to own, and Linear
+PL-2244 tracks that work. Lux's own model,
+\texttt{docs/frame-visibility-lifecycle.tex} in the lux repository,
+governs those rules and supersedes this one where the two differ.
+
+voxd enforces rules 1, 2 and 3, and findings 1, 8 and 10:
+\begin{itemize}
+  \item Only the menu click installs a scene.
+  \item No handshake, reconnect or Lux restart installs one.
+  \item A refused patch is never answered with an install.
+  \item A docked window keeps updating.
+\end{itemize}
+
+voxd does not enforce rules 4 and 5, or findings 2 to 7, 9 and 11
+to 15. Six differences from the model follow.
+\begin{itemize}
+  \item Every refusal closes the window. A frame Lux still shows can
+    therefore freeze until the next menu click; Lux cannot yet tell
+    an absent scene from any other refusal.
+  \item A failed or timed-out install sets the window back to closed
+    (\texttt{LiveScene.retract}). It does not record the window as
+    open with an unknown frame.
+  \item A cancelled install sets nothing back.
+  \item An end closes the window whatever generation it carries.
+  \item A reconnect sends nothing until the next state change.
+  \item voxd always starts with the window closed. The Lux handshake
+    reports no kept frame and no generation, so there is nothing to
+    adopt.
+\end{itemize}
+
+Generations are Lux's, not voxd's. Lux makes each generation itself
+as a pair of its boot ID and a serial number. The model's counter
+$voxdGen$ abstracts only the order of installs. It does not describe
+a counter that voxd keeps.
+
+% ===================================================================
+\section{Constants and Free Types}
+% ===================================================================
+
+Generations are small natural numbers. The bound exists so that ProB
+can enumerate the state space; four generations are enough to
+exhibit a stale end overtaking a reopened window.
+
+\begin{axdef}
+  maxGen : \nat
+\where
+  maxGen = 4
+\end{axdef}
+
+\begin{zed}
+  GEN == 0 \upto maxGen
+\end{zed}
+
+voxd's belief about the window has three values. $bClosed$ means
+voxd will send nothing to the window. $bOpenKnown$ means voxd
+believes the window exists and knows the scene Lux holds, so it may
+send a patch, a difference against that scene. $bOpenUnknown$ means
+voxd believes the window may exist but does not know what Lux holds,
+so its next update must be a whole scene sent as an update that Lux
+refuses, rather than creates, when no frame exists.
+
+\begin{zed}
+  Belief ::= bClosed | bOpenKnown | bOpenUnknown
+\end{zed}
+
+Lux's frame is absent, shown as a floating window, or docked.
+
+\begin{zed}
+  Frame ::= fAbsent | fShown | fDocked
+\end{zed}
+
+An install is the request voxd sends Lux to create or replace the
+frame after a menu click. $pOpen$ records that such a request is in
+flight and its outcome is not yet known to voxd.
+
+\begin{zed}
+  Pending ::= pNone | pOpen
+\end{zed}
+
+$sSynced$ records that the frame on screen shows voxd's current
+state; $sBehind$ records that it shows an older one.
+
+\begin{zed}
+  Sync ::= sSynced | sBehind
+\end{zed}
+
+$kDock$ marks a step in which the user docked or undocked the
+frame; $kOther$ marks every other step. The type serves the ghost
+components introduced in the next section.
+
+\begin{zed}
+  StepKind ::= kDock | kOther
+\end{zed}
+
+% ===================================================================
+\section{The State}
+% ===================================================================
+
+The components come first, with no constraint beyond their types.
+
+\begin{schema}{Window}
+  belief : Belief \\
+  frame : Frame \\
+  pending : Pending \\
+  sync : Sync \\
+  gen : GEN \\
+  voxdGen : GEN \\
+  ends : \power GEN \\
+  prevFrame : Frame \\
+  prevPending : Pending \\
+  lastStep : StepKind
+\end{schema}
+
+$LuxWindow$ is the state proper: the components together with the
+invariants.
+
+\begin{schema}{LuxWindow}
+  Window
+\where
+  belief = bClosed \implies frame = fAbsent \\
+  frame \neq fAbsent \implies gen \geq 1 \land gen \notin ends \\
+  ends \subseteq 1 \upto gen \\
+  gen \leq voxdGen \\
+  pending = pOpen \implies gen < voxdGen \\
+  prevFrame = fAbsent \land frame \neq fAbsent \implies
+    prevPending = pOpen \\
+  prevFrame \neq fAbsent \land frame \neq fAbsent \land
+    frame \neq prevFrame \implies lastStep = kDock
+\end{schema}
+
+$gen$ is the generation of the frame Lux holds, or of the last frame
+it held. $voxdGen$ is the generation voxd last assigned to an
+install. The model lets voxd assign it in install order, and Lux
+stamps it on the frame the install creates. In punt-lux 0.36, Lux
+makes the generation itself (see the introduction), so this counter
+is a model of ordering, not of the wire contract. $ends$ is the set of generations Lux has ended and voxd has
+not yet received, whether in transit or owed.
+
+The first predicate is rule~4: a closed belief with a frame on
+screen is a frozen window. The second says the frame on screen has
+not been ended. The third says Lux never ends a generation it has
+not yet created. The fourth and fifth say that voxd's generation
+counter runs ahead of Lux's, strictly so while an install is in
+flight.
+
+These last three combine into the fact on which the end handling
+rests. If $voxdGen \in ends$ then $voxdGen \leq gen \leq voxdGen$, so
+$gen = voxdGen \in ends$, and the second predicate forces $frame =
+fAbsent$. An end carrying voxd's current generation therefore always
+describes a window that is no longer on screen.
+
+The last three components are ghosts: nothing in voxd or Lux holds
+them. $prevFrame$ and $prevPending$ record the frame and the install
+state before the most recent step, and $lastStep$ records whether
+that step was a dock or undock. They exist so that two rules about
+transitions can be written, and model-checked, as rules about
+states. The sixth predicate is rule~1: a frame that was absent
+before a step and present after it appeared while an install
+requested by a menu click was in flight. Only $MenuClick$ sets
+$pending$ to $pOpen$, so every frame that appears is the completion
+of a click. The seventh is rule~3: a frame on screen before and
+after a step moves between $fShown$ and $fDocked$ only when the user
+docks or undocks it.
+
+\begin{schema}{InitLuxWindow}
+  Window~'
+\where
+  belief' = bClosed \\
+  frame' = fAbsent \\
+  pending' = pNone \\
+  sync' = sSynced \\
+  gen' = 0 \\
+  voxdGen' = 0 \\
+  ends' = \emptyset \\
+  prevFrame' = fAbsent \\
+  prevPending' = pNone \\
+  lastStep' = kOther
+\end{schema}
+
+The window starts closed: no frame, nothing in flight, nothing owed.
+The initial state satisfies $LuxWindow'$ by inspection.
+
+\begin{schema}{Invariant}
+  LuxWindow
+\end{schema}
+
+$Invariant$ is the name under which ProB's Z front end (ProZ) checks
+the invariant in every reachable state.
+
+% ===================================================================
+\section{Steps}
+% ===================================================================
+
+The operations are framed over $\Delta Window$, not $\Delta
+LuxWindow$. This is a deliberate departure from the usual style, and
+the reason is the precondition. Over $\Delta LuxWindow$, the
+predicate of $LuxWindow'$ is conjoined to every operation, so an
+operation that would break an invariant does not fail: its
+precondition silently shrinks to exclude the bad case. A timed-out
+install that recorded the window closed would simply become
+impossible in the states where it lands, which is the bug, hidden.
+Over $\Delta Window$, preservation is a proof obligation instead:
+for each operation $Op$,
+\[
+  LuxWindow \land Op \implies LuxWindow~'
+\]
+must hold, and ProB reports any reachable state in which it does not.
+Where it holds, $\pre Op$ is the same under either framing, and the
+two readings coincide. A mutant of this specification in which
+$InstallUnknown$ sets $belief' = bClosed$ passes ProB under $\Delta
+LuxWindow$ framing and fails under this one.
+
+Every operation is a step: it records the frame and install state it
+started from in the ghosts. A dock or undock is a $StepDock$; every
+other operation is a $StepOther$.
+
+\begin{schema}{StepOther}
+  \Delta Window
+\where
+  prevFrame' = frame \\
+  prevPending' = pending \\
+  lastStep' = kOther
+\end{schema}
+
+\begin{schema}{StepDock}
+  \Delta Window
+\where
+  prevFrame' = frame \\
+  prevPending' = pending \\
+  lastStep' = kDock
+\end{schema}
+
+The operations in which a frame can appear ($InstallOk$,
+$InstallUnknown$, $CancelDuringApply$, $HubOutage$,
+$VoxdRestartAdopt$) all require or case-split on $pending = pOpen$,
+which is how they meet the sixth predicate.
+
+Two fragments describe what happens to an install whose outcome voxd
+does not learn. Either Lux applied it, creating a frame or replacing
+the content of the one it holds without moving it, and stamped it
+with $voxdGen$; or Lux never applied it and nothing changed.
+
+\begin{schema}{ApplyLands}
+  \Delta Window
+\where
+  (frame = fAbsent \land frame' = fShown) \lor
+    (frame \neq fAbsent \land frame' = frame) \\
+  gen' = voxdGen
+\end{schema}
+
+\begin{schema}{ApplyLost}
+  \Delta Window
+\where
+  frame' = frame \\
+  gen' = gen
+\end{schema}
+
+% ===================================================================
+\section{Opening}
+% ===================================================================
+
+\subsection{MenuClick}
+
+The user clicks the window's entry in the Lux menu. voxd assigns a
+fresh generation and sends an install. Nothing else changes yet: the
+frame appears only when Lux applies the install.
+
+\begin{schema}{MenuClick}
+  StepOther
+\where
+  pending = pNone \\
+  voxdGen < maxGen \\
+  pending' = pOpen \\
+  voxdGen' = voxdGen + 1 \\
+  belief' = belief \\
+  frame' = frame \\
+  sync' = sync \\
+  gen' = gen \\
+  ends' = ends
+\end{schema}
+
+The precondition $pending = pNone$ says a second click while an
+install is in flight is absorbed by the first. $voxdGen < maxGen$ is
+the model's bound, not a requirement on the code.
+
+\subsection{InstallOk}
+
+Lux applies the install and acknowledges it. A closed window
+appears; a window already on screen keeps its place, docked or not,
+and takes the new content.
+
+\begin{schema}{InstallOk}
+  StepOther
+\where
+  pending = pOpen \\
+  pending' = pNone \\
+  belief' = bOpenKnown \\
+  sync' = sSynced \\
+  (frame = fAbsent \land frame' = fShown) \lor
+    (frame \neq fAbsent \land frame' = frame) \\
+  gen' = voxdGen \\
+  voxdGen' = voxdGen \\
+  ends' = ends
+\end{schema}
+
+$gen' \notin ends'$ holds because $ends \subseteq 1 \upto gen$ and
+$gen < voxdGen$ while the install is in flight.
+
+\subsection{InstallUnknown}
+
+voxd stops waiting for the acknowledgement: the install timed out
+after it was sent. Lux may or may not have applied it.
+
+\begin{zed}
+  InstallGivenUp \defs [~ StepOther |
+    pending = pOpen \land
+    pending' = pNone \land
+    belief' = bOpenUnknown \land
+    sync' = sBehind \land
+    voxdGen' = voxdGen \land
+    ends' = ends ~]
+\end{zed}
+
+\begin{zed}
+  InstallUnknown \defs InstallGivenUp \land (ApplyLands \lor ApplyLost)
+\end{zed}
+
+The belief becomes $bOpenUnknown$, never $bClosed$. Had it become
+$bClosed$, the $ApplyLands$ branch would put a frame on screen that
+voxd never updates: a frozen window.
+
+\subsection{CancelDuringApply}
+
+voxd's install task is cancelled while the install is in flight
+(the presenter is replaced, or voxd begins to shut down). The
+outcome is the same as a timeout, for the same reason: the request
+has left voxd, so voxd cannot know whether Lux applied it.
+
+\begin{zed}
+  CancelDuringApply \defs InstallGivenUp \land (ApplyLands \lor ApplyLost)
+\end{zed}
+
+The schema is identical to $InstallUnknown$. It is written
+separately because the natural implementation of a cancellation,
+recording the window as closed because the install did not finish,
+breaks rule~4.
+
+% ===================================================================
+\section{Closing}
+% ===================================================================
+
+\subsection{UserClose}
+
+The user closes the frame with its close button, floating or
+docked. Lux removes it and sends, or owes, an end for its
+generation. voxd's belief does not change until the end arrives.
+
+\begin{schema}{UserClose}
+  StepOther
+\where
+  frame \neq fAbsent \\
+  frame' = fAbsent \\
+  ends' = ends \cup \{ gen \} \\
+  belief' = belief \\
+  pending' = pending \\
+  sync' = sync \\
+  gen' = gen \\
+  voxdGen' = voxdGen
+\end{schema}
+
+\subsection{EndDelivered}
+
+An end for generation $g?$ reaches voxd, either directly or as an
+owed end redelivered on a handshake. If it carries voxd's current
+generation, voxd records the window closed.
+
+\begin{schema}{EndCurrent}
+  StepOther \\
+  g? : GEN
+\where
+  g? \in ends \\
+  g? = voxdGen \\
+  ends' = ends \setminus \{ g? \} \\
+  belief' = bClosed \\
+  frame' = frame \\
+  pending' = pending \\
+  sync' = sync \\
+  gen' = gen \\
+  voxdGen' = voxdGen
+\end{schema}
+
+By the argument in the state section, $g? = voxdGen \in ends$
+implies $frame = fAbsent$, so $belief' = bClosed$ keeps rule~4.
+
+An end for any older generation is stale: a newer install has been
+sent since that frame was shown. voxd discards it and changes
+nothing else.
+
+\begin{schema}{EndStale}
+  StepOther \\
+  g? : GEN
+\where
+  g? \in ends \\
+  g? \neq voxdGen \\
+  ends' = ends \setminus \{ g? \} \\
+  belief' = belief \\
+  frame' = frame \\
+  pending' = pending \\
+  sync' = sync \\
+  gen' = gen \\
+  voxdGen' = voxdGen
+\end{schema}
+
+\begin{zed}
+  EndDelivered \defs EndCurrent \lor EndStale
+\end{zed}
+
+The smallest case that needs $EndStale$: the user closes generation
+1, the end is owed across an outage, the user clicks the menu, and
+generation 2 is shown. The owed end for 1 then arrives. Comparing
+against $voxdGen = 2$ discards it; comparing against nothing would
+close a window the user has just opened.
+
+A stale end leaves a closed window believed open when the frame it
+describes was the last one shown, as after an install that timed
+out and never landed. That disagreement is harmless: the frame is
+absent, so the next update is refused as not found
+($PatchRefusedNotFound$) and the belief becomes $bClosed$.
+
+% ===================================================================
+\section{Docking}
+% ===================================================================
+
+\begin{schema}{UserDock}
+  StepDock
+\where
+  frame = fShown \\
+  frame' = fDocked \\
+  belief' = belief \\
+  pending' = pending \\
+  sync' = sync \\
+  gen' = gen \\
+  voxdGen' = voxdGen \\
+  ends' = ends
+\end{schema}
+
+\begin{schema}{UserUndock}
+  StepDock
+\where
+  frame = fDocked \\
+  frame' = fShown \\
+  belief' = belief \\
+  pending' = pending \\
+  sync' = sync \\
+  gen' = gen \\
+  voxdGen' = voxdGen \\
+  ends' = ends
+\end{schema}
+
+Docking is invisible to voxd. No other operation distinguishes
+$fShown$ from $fDocked$, which is how rule~3 is kept.
+
+% ===================================================================
+\section{Updating}
+% ===================================================================
+
+\subsection{StateChange}
+
+voxd's state changes (a new track, a pause, a status line) and voxd
+pushes it. Three cases cover every state in which voxd can act.
+
+A closed window receives nothing.
+
+\begin{schema}{StateChangeClosed}
+  \Xi Window
+\where
+  belief = bClosed
+\end{schema}
+
+A window believed open, with a frame on screen and no install in
+flight, receives the update: a patch when the base is known, the
+whole scene sent as an update when it is not. Either way Lux applies
+it to the frame where it is, and voxd then knows the base.
+
+\begin{schema}{StateChangeDeliver}
+  StepOther
+\where
+  belief \neq bClosed \\
+  frame \neq fAbsent \\
+  pending = pNone \\
+  belief' = bOpenKnown \\
+  sync' = sSynced \\
+  frame' = frame \\
+  pending' = pending \\
+  gen' = gen \\
+  voxdGen' = voxdGen \\
+  ends' = ends
+\end{schema}
+
+While an install is in flight, voxd holds the update back; the
+install, or the first update after it, carries the latest state.
+
+\begin{schema}{StateChangeDeferred}
+  StepOther
+\where
+  pending = pOpen \\
+  sync' = sBehind \\
+  belief' = belief \\
+  frame' = frame \\
+  pending' = pending \\
+  gen' = gen \\
+  voxdGen' = voxdGen \\
+  ends' = ends
+\end{schema}
+
+\begin{zed}
+  StateChange \defs StateChangeClosed \lor StateChangeDeliver \lor
+    StateChangeDeferred
+\end{zed}
+
+The precondition of $StateChange$ is the disjunction of the three:
+$belief = bClosed \lor (frame \neq fAbsent \land pending = pNone)
+\lor pending = pOpen$. Its complement is $belief \neq bClosed \land
+frame = fAbsent \land pending = pNone$: voxd believes the window
+open and Lux holds no frame. That is exactly the state in which the
+update is sent and refused, which the next operation describes.
+
+\subsection{PatchRefusedNotFound}
+
+Lux refuses an update because it holds no frame. voxd records the
+window closed and does not install it again.
+
+\begin{schema}{PatchRefusedNotFound}
+  StepOther
+\where
+  belief \neq bClosed \\
+  frame = fAbsent \\
+  (pending = pNone \land belief' = bClosed) \lor
+    (pending = pOpen \land belief' = belief) \\
+  frame' = frame \\
+  pending' = pending \\
+  sync' = sync \\
+  gen' = gen \\
+  voxdGen' = voxdGen \\
+  ends' = ends
+\end{schema}
+
+The second disjunct covers an update sent before a menu click whose
+refusal arrives after it. The install that the click sent will
+settle the belief; closing it here would, if the install lands,
+leave a frame on screen with voxd believing it closed.
+
+\subsection{PatchRefusedOther}
+
+Lux refuses an update for any other reason: a malformed patch, a
+base Lux no longer holds, a version mismatch. voxd does not know
+what Lux shows.
+
+\begin{schema}{PatchRefusedOther}
+  StepOther
+\where
+  belief \neq bClosed \\
+  belief' = bOpenUnknown \\
+  sync' = sBehind \\
+  frame' = frame \\
+  pending' = pending \\
+  gen' = gen \\
+  voxdGen' = voxdGen \\
+  ends' = ends
+\end{schema}
+
+A refusal of this kind never closes the window. The next update
+sends the whole scene.
+
+% ===================================================================
+\section{Restarts and Outages}
+% ===================================================================
+
+\subsection{LuxRestart}
+
+Lux restarts. Every frame it held is gone, and Lux does not bring an
+owned frame back after its own restart. Owed ends may or may not
+survive. voxd's connection drops and is re-established, so a belief
+in a known base is lost.
+
+\begin{schema}{LuxRestart}
+  StepOther
+\where
+  frame' = fAbsent \\
+  ends' \subseteq ends \\
+  (belief = bClosed \land belief' = bClosed) \lor
+    (belief \neq bClosed \land belief' = bOpenUnknown) \\
+  pending' = pending \\
+  sync' = sync \\
+  gen' = gen \\
+  voxdGen' = voxdGen
+\end{schema}
+
+An install in flight stays in flight: it ends in $InstallOk$ if the
+new Lux receives it, or in $InstallUnknown$ if not. A window
+believed open meets $PatchRefusedNotFound$ at its next update, and
+the belief becomes $bClosed$. Nothing reopens it.
+
+\subsection{HubOutage}
+
+The connection between voxd and Lux drops and is restored; both
+processes survive. The frame stays where it is. Ends the user caused
+during the outage are owed and redelivered on the handshake, so
+$ends$ is unchanged. Updates sent during the outage are lost, so voxd
+no longer knows the base. An install in flight has no reply coming.
+
+\begin{schema}{HubOutageIdle}
+  StepOther
+\where
+  pending = pNone \\
+  (belief = bClosed \land belief' = bClosed) \lor
+    (belief \neq bClosed \land belief' = bOpenUnknown) \\
+  sync' = sBehind \\
+  frame' = frame \\
+  pending' = pending \\
+  gen' = gen \\
+  voxdGen' = voxdGen \\
+  ends' = ends
+\end{schema}
+
+\begin{zed}
+  HubOutageApplying \defs [~ StepOther |
+    pending = pOpen \land
+    pending' = pNone \land
+    belief' = bOpenUnknown \land
+    sync' = sBehind \land
+    voxdGen' = voxdGen \land
+    ends' = ends ~] \land (ApplyLands \lor ApplyLost)
+\end{zed}
+
+\begin{zed}
+  HubOutage \defs HubOutageIdle \lor HubOutageApplying
+\end{zed}
+
+After an outage a frame on screen is $sBehind$ until the next
+$StateChangeDeliver$. Rule~4 asks for more than the invariant gives:
+the window must not wait for the next state change to catch up.
+
+\subsection{VoxdRestartAdopt}
+
+voxd restarts and handshakes with Lux. Lux reports the frame it kept
+and its generation, and redelivers owed ends afterwards. voxd adopts
+a kept frame with an unknown base and believes an absent one closed.
+An install in flight when voxd died settles, one way or the other,
+before the handshake.
+
+\begin{schema}{VoxdRestartAdopt}
+  StepOther
+\where
+  (pending = pOpen \land
+    ((frame = fAbsent \land frame' = fShown) \lor
+      (frame \neq fAbsent \land frame' = frame)) \land
+    gen' = voxdGen) \lor
+  (frame' = frame \land gen' = gen) \\
+  (frame' \neq fAbsent \land belief' = bOpenUnknown) \lor
+    (frame' = fAbsent \land belief' = bClosed) \\
+  pending' = pNone \\
+  sync' = sBehind \\
+  voxdGen' = gen' \\
+  ends' = ends
+\end{schema}
+
+The first predicate is $ApplyLands \lor ApplyLost$ written out,
+because $belief'$ is defined from $frame'$ and the fragments cannot
+be conjoined with that dependency in a single schema reference.
+
+voxd learns $voxdGen'$ from the handshake rather than starting from
+zero. Starting from zero breaks the stale-end argument: with $ends =
+\{ 1 \}$ owed and a fresh counter, the next click assigns generation
+1 again, and the owed end closes the window it just opened.
+
+% ===================================================================
+\section{The Whole Machine}
+% ===================================================================
+
+The machine starts in $InitLuxWindow$ and takes, at each step, any
+one of the fourteen operations whose precondition holds:
+$MenuClick$, $InstallOk$, $InstallUnknown$, $CancelDuringApply$,
+$UserClose$, $EndDelivered$, $UserDock$, $UserUndock$,
+$StateChange$, $PatchRefusedNotFound$, $PatchRefusedOther$,
+$LuxRestart$, $HubOutage$ and $VoxdRestartAdopt$. They are left as
+separate schemas, not gathered into one disjunction, so that ProB
+reports coverage for each.
+
+Each operation must preserve the $LuxWindow$ invariant, including
+the two ghost predicates that carry rules~1 and~3. The type-check
+establishes none of this. The arguments are given beside each
+operation, and ProB checks them mechanically:
+\begin{verbatim}
+probcli docs/z-spec/lux-window-lifecycle.tex -model_check -nodead \
+  -p MAX_OPERATIONS 200 -p TIME_OUT 60000
+\end{verbatim}
+With $maxGen = 4$ it visits all 1316 reachable states and 15072
+transitions, covers every operation, and finds no invariant
+violation. Four mutants show that the check is not vacuous; each
+fails with the counterexample shown.
+\begin{enumerate}
+  \item $InstallUnknown$ records $bClosed$: \emph{MenuClick,
+    InstallUnknown} (the install landed) breaks rule~4.
+  \item $EndStale$ records $bClosed$, so ends are not compared with
+    the generation: \emph{MenuClick, InstallOk, UserClose,
+    MenuClick, HubOutage} (the second install landed),
+    \emph{EndDelivered(1)} breaks rule~4.
+  \item $PatchRefusedNotFound$ reinstalls the frame during a click:
+    \emph{MenuClick, InstallUnknown} (lost), \emph{MenuClick,
+    PatchRefusedNotFound} shows a frame of generation 0.
+  \item $VoxdRestartAdopt$ shows a frame Lux did not keep:
+    \emph{MenuClick, InstallOk, LuxRestart, VoxdRestartAdopt} breaks
+    rule~1.
+\end{enumerate}
+
+% ===================================================================
+\section{Findings}
+% ===================================================================
+
+Each finding is a precondition or ordering the target lifecycle
+must enforce, named as the test that should carry it. voxd enforces
+findings 1, 8 and 10 today; the rest are Lux's under PL-2244 (see the
+introduction).
+
+\begin{enumerate}
+  \item \textbf{a closed window stays closed when the scene changes.}
+    $StateChangeClosed$ sends nothing and $PatchRefusedNotFound$
+    records $bClosed$ without a new install.
+  \item \textbf{a stale end never closes a reopened window.}
+    An end is compared with voxd's current generation
+    ($EndStale$); an end for an older generation is discarded.
+  \item \textbf{an end owed across an outage closes the window on
+    the next handshake.} $HubOutage$ keeps $ends$, and $EndCurrent$
+    applies to a redelivered end exactly as to a direct one.
+  \item \textbf{a timed-out install leaves the window believed open,
+    never closed.} $InstallUnknown$ sets $bOpenUnknown$; $bClosed$
+    would freeze a frame that landed.
+  \item \textbf{a cancelled install leaves the window believed open,
+    never closed.} $CancelDuringApply$ has the same outcome as a
+    timeout.
+  \item \textbf{a not-found refusal during a menu click never closes
+    the reopened window.} $PatchRefusedNotFound$ leaves the belief
+    alone while $pending = pOpen$.
+  \item \textbf{a refused patch for another reason never closes the
+    window, and the next change sends the whole scene.}
+    $PatchRefusedOther$ sets $bOpenUnknown$.
+  \item \textbf{a docked window stays docked when the menu is clicked
+    or the scene changes.} $InstallOk$, $ApplyLands$ and
+    $StateChangeDeliver$ keep $frame$ when it is not $fAbsent$;
+    the update path must never end and recreate the frame.
+  \item \textbf{a state change during an install is not lost.}
+    $StateChangeDeferred$ marks the frame behind; the install must
+    carry the state current when it is sent, and the first update
+    after it must carry anything later.
+  \item \textbf{a lux restart never brings a window back.}
+    $LuxRestart$ removes the frame; the next update meets
+    $PatchRefusedNotFound$ and must not install.
+  \item \textbf{a reconnect re-sends the whole scene without waiting
+    for a state change.} After $HubOutage$ or $VoxdRestartAdopt$ a
+    frame on screen is $sBehind$; on a quiet player (paused music) no
+    state change may come for minutes, and the window is frozen
+    until one does.
+  \item \textbf{a voxd restart adopts a kept frame and never opens a
+    closed one.} $VoxdRestartAdopt$ takes $frame'$ from Lux and
+    never creates one outside an install that was already in flight.
+  \item \textbf{a voxd restart never reuses a generation an owed end
+    carries.} voxd takes its generation from the handshake, and Lux
+    must report its last generation for the scene even when no frame
+    is kept but an end is still owed.
+  \item \textbf{an install in flight when voxd dies is settled before
+    the adopting handshake.} If Lux applies it after the handshake
+    reported no frame, the frame is on screen with voxd believing
+    $bClosed$.
+  \item \textbf{an install that lands after its timeout is never shown
+    with voxd believing closed.} The model treats a timed-out install
+    as settled. If Lux can apply it later, after $PatchRefusedNotFound$
+    has recorded $bClosed$, rule~4 fails; either Lux must drop an
+    install voxd has given up on, or voxd must treat a late
+    acknowledgement as $InstallOk$.
+\end{enumerate}
+
+\end{document}

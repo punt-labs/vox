@@ -164,6 +164,18 @@ class _DownRest:
 
 
 @final
+class _FakeFrameAccessor:
+    """Record the frames the panel removes after the user closed them."""
+
+    def __init__(self, removed: list[str]) -> None:
+        self._removed = removed
+
+    async def remove(self, frame_id: str) -> Ok:
+        self._removed.append(frame_id)
+        return Ok()
+
+
+@final
 class _FakeRest:
     """A ``PanelRestClient`` double recording shows and patches apart.
 
@@ -176,8 +188,10 @@ class _FakeRest:
         self._refuse = refuse
         self.rendered: list[RenderRequest] = []
         self.patched: list[list[dict[str, object]]] = []
+        self.removed: list[str] = []
         self.scene = _FakeSceneAccessor(self)
         self.callback = _FakeCallbackAccessor()
+        self.frame = _FakeFrameAccessor(self.removed)
 
     def listener(
         self,
@@ -878,66 +892,104 @@ class TestApplyEvent:
 
 
 class TestPushScene:
-    async def test_pushes_the_held_scene(self) -> None:
+    async def test_a_push_to_a_closed_panel_puts_nothing_on_the_wire(self) -> None:
+        # Only the Vox menu click opens the panel; a background push never does.
         service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
         rest = _FakeRest()
         await service.push_scene(cast("LuxClient", rest))
-        assert len(rest.rendered) == 1
-        assert rest.rendered[0].scene_id == "vox.panel"
+        assert (rest.rendered, rest.patched) == ([], [])
+
+    async def test_install_shows_the_held_scene(self) -> None:
+        service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
+        rest = _FakeRest()
+        await service.install_scene(cast("LuxClient", rest))
+        assert [request.scene_id for request in rest.rendered] == ["vox.panel"]
 
     async def test_luxd_refusal_is_logged_not_raised(self) -> None:
         service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
-        await service.push_scene(
+        await service.install_scene(
             cast("LuxClient", _FakeRest(refuse=True))
         )  # must not raise
 
-    async def test_a_refusal_disarms_so_the_next_push_installs(self) -> None:
-        # luxd kept whatever it had, so what we believe is installed is a guess;
-        # patching against that guess would write onto the wrong tree.
+    async def test_a_refusal_closes_the_panel(self) -> None:
+        # luxd refusing a patch most often means the scene is gone: the panel
+        # stays closed through every later change until the user reopens it.
         service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
+        await service.install_scene(cast("LuxClient", _FakeRest()))
+        service.apply_event(PanelTopic.NOTIFY, {"value": 1})
         await service.push_scene(cast("LuxClient", _FakeRest(refuse=True)))
 
         rest = _FakeRest()
+        service.apply_event(PanelTopic.NOTIFY, {"value": 2})
         await service.push_scene(cast("LuxClient", rest))
 
-        assert len(rest.rendered) == 1
-        assert rest.patched == []
+        assert (rest.rendered, rest.patched) == ([], [])
 
-    async def test_an_absent_luxd_disarms_and_propagates(self) -> None:
+    async def test_an_absent_luxd_propagates_and_keeps_the_last_landed_render(
+        self,
+    ) -> None:
         # The outage guard around the caller owns the throttled reporting, so the
-        # error has to reach it -- but the live scene forgets first.
+        # error has to reach it; the panel steps back to what luxd confirmed and
+        # the next push patches against that, never reinstalls.
         service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
+        await service.install_scene(cast("LuxClient", _FakeRest()))
+        service.apply_event(PanelTopic.NOTIFY, {"value": 1})
         with pytest.raises(HubUnavailableError):
             await service.push_scene(cast("LuxClient", _DownRest()))
 
         rest = _FakeRest()
         await service.push_scene(cast("LuxClient", rest))
 
-        assert len(rest.rendered) == 1  # installed on the fresh connection
-        assert rest.patched == []
+        assert (len(rest.rendered), len(rest.patched)) == (0, 1)
 
-    @pytest.mark.parametrize("unreachable", [False, True], ids=["refused", "down"])
-    async def test_background_refresh_waits_for_an_explicit_install_after_push_failure(
-        self, tmp_path: Path, unreachable: bool
+    async def test_polling_stops_after_a_refusal_until_the_menu_reopens(
+        self, tmp_path: Path
     ) -> None:
-        """PollInactive skips a disarmed scene until a foreground install."""
+        """PollInactive skips a closed panel until the Vox menu click."""
         store = ConfigStore(tmp_path)
         service = VoxPanelService(_FakeDaemonClient(), store)
         rest = cast("LuxClient", _FakeRest())
         await service.install_scene(rest)
 
         service.apply_event(PanelTopic.NOTIFY, {"value": 1})
-        if unreachable:
-            with pytest.raises(HubUnavailableError):
-                await service.push_scene(cast("LuxClient", _DownRest()))
-        else:
-            await service.push_scene(cast("LuxClient", _FakeRest(refuse=True)))
+        await service.push_scene(cast("LuxClient", _FakeRest(refuse=True)))
 
         store.write_field("notify", "n")
         assert not await service.reconcile()
         assert not await service.reconcile()
         await service.install_scene(rest)
         assert await service.reconcile()
+
+    async def test_the_user_closing_the_panel_keeps_it_closed(self) -> None:
+        # The x button: lux relays the end, the panel removes its content, and
+        # no later change shows it again.
+        service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
+        rest = _FakeRest()
+        await service.install_scene(cast("LuxClient", rest))
+        await service.end_scene(cast("LuxClient", rest), "vox.panel")
+
+        service.apply_event(PanelTopic.NOTIFY, {"value": 2})
+        await service.push_scene(cast("LuxClient", rest))
+        await service.correct_scene(cast("LuxClient", rest))
+
+        assert (len(rest.rendered), rest.patched, rest.removed) == (
+            1,
+            [],
+            ["vox.panel"],
+        )
+
+    async def test_the_menu_reopens_a_closed_panel_with_the_current_state(
+        self,
+    ) -> None:
+        service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
+        rest = _FakeRest()
+        await service.install_scene(cast("LuxClient", rest))
+        await service.end_scene(cast("LuxClient", rest), "vox.panel")
+        service.apply_event(PanelTopic.NOTIFY, {"value": 2})
+
+        await service.install_scene(cast("LuxClient", rest))
+
+        assert _selected(rest.rendered[-1], "vox.panel.notify") == 2
 
 
 class TestRefreshDoesNotReinstall:
@@ -947,7 +999,7 @@ class TestRefreshDoesNotReinstall:
         service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
         rest = _FakeRest()
 
-        await service.push_scene(cast("LuxClient", rest))
+        await service.install_scene(cast("LuxClient", rest))
         service.apply_event(PanelTopic.NOTIFY, {"value": 1})
         await service.push_scene(cast("LuxClient", rest))
 
@@ -958,7 +1010,7 @@ class TestRefreshDoesNotReinstall:
         service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
         rest = _FakeRest()
 
-        await service.push_scene(cast("LuxClient", rest))
+        await service.install_scene(cast("LuxClient", rest))
         await service.push_scene(cast("LuxClient", rest))
 
         assert len(rest.rendered) == 1
@@ -971,7 +1023,7 @@ class TestRefreshDoesNotReinstall:
         service = VoxPanelService(_FakeDaemonClient(), store)
         service.refresh()
         rest = _FakeRest()
-        await service.push_scene(cast("LuxClient", rest))
+        await service.install_scene(cast("LuxClient", rest))
 
         service.apply_event(PanelTopic.PROVIDER, {"value": _openai_index()})
         await service.push_scene(cast("LuxClient", rest))
@@ -993,12 +1045,11 @@ class TestRefreshDoesNotReinstall:
 
 class TestInstallScene:
     async def test_install_shows_even_when_nothing_changed(self) -> None:
-        # The Vox menu click's answer is the whole scene, shown in full; the
-        # display reopens the window itself.
+        # The Vox menu click's answer is the whole scene, shown in full.
         service = VoxPanelService(_FakeDaemonClient(), _FakeStore(_config()))
         rest = _FakeRest()
 
-        await service.push_scene(cast("LuxClient", rest))
+        await service.install_scene(cast("LuxClient", rest))
         await service.install_scene(cast("LuxClient", rest))
 
         assert len(rest.rendered) == 2
@@ -1014,7 +1065,7 @@ class TestCorrectScene:
     for the notice (or, in the malformed-payload case, not even that). A
     diff sees nothing changed and skips the control's field entirely, so
     the optimistic value the widget already applied client-side never gets
-    corrected. ``correct_scene`` must disarm and reinstall in full instead.
+    corrected. ``correct_scene`` must reinstall an open panel in full instead.
     """
 
     async def test_a_write_failure_snap_back_reasserts_the_control_on_the_wire(
@@ -1038,7 +1089,7 @@ class TestCorrectScene:
         rest = _FakeRest()
 
         # notify="y" is index 1 in NOTIFY_SPEC's codes ("n", "y", "c").
-        await service.push_scene(cast("LuxClient", rest))
+        await service.install_scene(cast("LuxClient", rest))
         assert _selected(rest.rendered[0], "vox.panel.notify") == 1
 
         # The user clicks "Continuous" (index 2); the widget applies that
@@ -1071,7 +1122,7 @@ class TestCorrectScene:
         service.refresh()
         rest = _FakeRest()
 
-        await service.push_scene(cast("LuxClient", rest))
+        await service.install_scene(cast("LuxClient", rest))
         await service.correct_scene(cast("LuxClient", rest))
 
         assert len(rest.rendered) == 2
@@ -1241,6 +1292,9 @@ class TestAcknowledgeAndService:
         service = VoxPanelService(_FakeDaemonClient(), store)
         rest = _FakeRest()
         latency: ClickLatency = ClickLatency("vox-panel")
+        await service.acknowledge(cast("LuxClient", rest), latency)
         await service.service(cast("LuxClient", rest), latency)
         assert service.scene().voice == "aria"
-        assert len(rest.rendered) == 1
+        # The fresh read fills the voice roster, a new combo, so the open panel
+        # takes it as a whole tree rather than a patch.
+        assert len(rest.rendered) == 2

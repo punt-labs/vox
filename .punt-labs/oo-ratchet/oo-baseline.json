@@ -2097,10 +2097,10 @@
   },
   "src/punt_vox/lux_common/live_scene.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.71,
-    "max_complexity": 5.0,
-    "avg_complexity": 2.0,
-    "module_size": 47.0,
+    "avg_params": 0.78,
+    "max_complexity": 4.0,
+    "avg_complexity": 1.89,
+    "module_size": 58.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2143,7 +2143,7 @@
     "avg_params": 0.5,
     "max_complexity": 2.0,
     "avg_complexity": 1.25,
-    "module_size": 60.0,
+    "module_size": 52.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2437,10 +2437,10 @@
   },
   "src/punt_vox/panel/leg.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.0,
+    "avg_params": 1.11,
     "max_complexity": 2.0,
-    "avg_complexity": 1.75,
-    "module_size": 89.0,
+    "avg_complexity": 1.67,
+    "module_size": 97.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2470,10 +2470,10 @@
   },
   "src/punt_vox/panel/panel_guard.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.22,
+    "avg_params": 1.0,
     "max_complexity": 2.0,
     "avg_complexity": 1.44,
-    "module_size": 70.0,
+    "module_size": 68.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2493,20 +2493,20 @@
   },
   "src/punt_vox/panel/panel_push.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.4,
+    "avg_params": 1.43,
     "max_complexity": 3.0,
-    "avg_complexity": 2.0,
-    "module_size": 42.0,
+    "avg_complexity": 1.71,
+    "module_size": 60.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
   "src/punt_vox/panel/panel_runner.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.22,
+    "avg_params": 1.2,
     "max_complexity": 5.0,
-    "avg_complexity": 2.56,
-    "module_size": 117.0,
+    "avg_complexity": 2.4,
+    "module_size": 121.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2597,7 +2597,7 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 0.95,
     "max_complexity": 7.0,
-    "avg_complexity": 1.53,
+    "avg_complexity": 1.5,
     "module_size": 119.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
@@ -5376,7 +5376,7 @@
     "avg_params": 1.5,
     "max_complexity": 4.0,
     "avg_complexity": 3.0,
-    "module_size": 63.0,
+    "module_size": 65.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5416,10 +5416,10 @@
   },
   "src/punt_vox/voxd/music_player/hub_ports.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.67,
+    "avg_params": 0.71,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 34.0,
+    "module_size": 37.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5436,10 +5436,10 @@
   },
   "src/punt_vox/voxd/music_player/lux_clients.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.75,
+    "avg_params": 0.8,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 45.0,
+    "module_size": 53.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5472,17 +5472,17 @@
     "avg_params": 0.8,
     "max_complexity": 3.0,
     "avg_complexity": 2.0,
-    "module_size": 61.0,
+    "module_size": 59.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/music_player/lux_scene_publisher.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.71,
+    "avg_params": 0.88,
     "max_complexity": 4.0,
-    "avg_complexity": 2.0,
-    "module_size": 73.0,
+    "avg_complexity": 2.12,
+    "module_size": 100.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5492,7 +5492,7 @@
     "avg_params": 1.33,
     "max_complexity": 2.0,
     "avg_complexity": 1.5,
-    "module_size": 80.0,
+    "module_size": 78.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5606,14 +5606,11 @@
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/music_player/presenter_ports.py": {
-    "method_ratio": 1.0,
     "encapsulation_ratio": 1.0,
     "avg_params": 0.33,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
     "module_size": 22.0,
-    "classes_per_module": 0.0,
-    "class_to_func_ratio": 1.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5633,17 +5630,17 @@
     "avg_params": 0.0,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 34.0,
+    "module_size": 39.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
   "src/punt_vox/voxd/music_player/scene_mailbox.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.8,
+    "avg_params": 0.67,
     "max_complexity": 3.0,
-    "avg_complexity": 1.6,
-    "module_size": 44.0,
+    "avg_complexity": 1.5,
+    "module_size": 46.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

@@ -39,9 +39,8 @@ class ScenePublisher(Protocol):
 
     Two verbs, because a push carries an intent as well as a tree. A refresh
     updates a window the user is already looking at and must leave its stacking
-    order alone; an install puts the whole scene on the wire, which is what a
-    menu click asks for and what a fresh hub connection needs. Reopening a
-    window the user closed is the display's job, done on the menu click.
+    order alone; an install opens the window and puts the whole scene on the
+    wire, which only the user's menu click asks for.
     """
 
     def submit(self, request: RenderRequest) -> None:

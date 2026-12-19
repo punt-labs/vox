@@ -225,6 +225,7 @@ class FakeService:
         self.pushed = 0
         self.installed = 0
         self.corrected = 0
+        self.ended: list[str] = []
         self.recovered: list[str] = []
         self.rejections: list[str] = []
         self.control_rejections: list[str] = []
@@ -282,8 +283,11 @@ class FakeService:
         self.applied.append((topic, payload))
         return ControlPush.REFRESH if self.apply_returns else ControlPush.NONE
 
-    async def push_scene(self, client: object, *, background: bool = False) -> None:
+    async def push_scene(self, client: object) -> None:
         self.pushed += 1
+
+    async def end_scene(self, client: object, frame_id: str) -> None:
+        self.ended.append(frame_id)
 
     async def install_scene(self, client: object) -> None:
         self.installed += 1

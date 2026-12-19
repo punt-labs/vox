@@ -114,14 +114,16 @@ class VoxPanelService:
         return self._settings.scene()
 
     async def install_scene(self, client: LuxClient) -> None:
-        """Show the held scene outright, the whole tree at once (a menu click)."""
+        """Open the panel with the held scene, the whole tree at once (a menu click)."""
         await self._push.install(client, self._settings.scene().render_request())
 
-    async def push_scene(self, client: LuxClient, *, background: bool = False) -> None:
+    async def end_scene(self, client: LuxClient, frame_id: str) -> None:
+        """Close the panel the user closed, removing its content."""
+        await self._push.close(client, frame_id)
+
+    async def push_scene(self, client: LuxClient) -> None:
         """Refresh the installed scene with the currently-held one."""
-        await self._push.refresh(
-            client, self._settings.scene().render_request(), background=background
-        )
+        await self._push.refresh(client, self._settings.scene().render_request())
 
     async def correct_scene(self, client: LuxClient) -> None:
         """Reinstall the held scene in full, snapping back an optimistic widget.
@@ -129,9 +131,10 @@ class VoxPanelService:
         Reached only after a control-change failure that a widget already
         applied client-side before voxd answered -- see
         :class:`~punt_vox.panel.panel_push.PanelPush` for why a diff-based
-        refresh cannot express this correction.
+        refresh cannot express this correction. A panel the user has closed
+        meanwhile stays closed.
         """
-        await self.install_scene(client)
+        await self._push.reassert(client, self._settings.scene().render_request())
 
     def refresh(self, *, external: bool = False) -> bool:
         """Re-read settings from disk and voxd; note staleness if voxd is down."""

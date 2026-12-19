@@ -67,8 +67,8 @@ class ScenePresenter(ChangeListener, FailurePresenter, Protocol):
     It unites the :class:`ChangeListener` quiet repaint with the
     :class:`FailurePresenter` warnings, so the subscription holds one object that
     both refreshes on demand and surfaces a click that could not be applied --
-    plus :meth:`install`, the verb for the two moments that mean "show the whole
-    scene" rather than "the numbers in it changed".
+    plus :meth:`install`, the verb for the one moment that means "show the whole
+    scene" rather than "the numbers in it changed": the user's menu click.
     """
 
     def frame_id(self) -> str:
@@ -78,10 +78,9 @@ class ScenePresenter(ChangeListener, FailurePresenter, Protocol):
     async def install(self) -> None:
         """Project the scene and install it in full.
 
-        The Music menu was clicked, or a hub handshake reports a connection with
-        nothing on it. Both want the whole scene; every other trigger deliberately
-        does not, because reinstalling a window the user parked behind another is
-        the defect this verb exists to keep out of the refresh path. Async only to
+        The Music menu was clicked: the user asked to see the window. No other
+        trigger installs -- not a change, not a hub handshake, not a restart --
+        because only the user decides whether the window is on screen. Async only to
         satisfy this Protocol -- the concrete presenter never awaits here, so a
         session lease is never held up by an inline disk read.
         """

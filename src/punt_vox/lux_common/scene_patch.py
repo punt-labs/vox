@@ -25,8 +25,11 @@ bearing rather than incidental:
 
 There is deliberately no allowlist of patchable field names per element kind: a
 hand-copied list of luxd's setters would be a second source of truth that drifts.
-A field luxd cannot set produces a rejection that mutates nothing, and the caller
-re-installs -- self-correcting beats synchronized.
+A field luxd cannot set produces a rejection that mutates nothing; the caller logs
+the refusal and marks the window closed, as it does for every refusal, so nothing
+more is pushed until the user's next menu click. Today a refusal does not say
+whether the scene is gone or merely refused a field; lux will distinguish a
+missing scene from other refusals.
 """
 
 from __future__ import annotations

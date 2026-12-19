@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, ClassVar, final
 
 from punt_lux.wire.model import SeparatorElement, TextElement
-from punt_lux.wire.operations import RenderRequest
+from punt_lux.wire.operations import FrameSpec, RenderRequest
 
 from punt_vox.voxd.music_player.album_table import AlbumTable
 from punt_vox.voxd.music_player.now_playing_block import NowPlayingBlock
@@ -66,4 +66,11 @@ class AlbumListScene:
         elements.append(TransportRow(self.view).to_dict())
         elements.append(SeparatorElement(id="music.sep").to_dict())
         elements.extend(AlbumTable(self.roster, self.view.album).elements())
-        return RenderRequest(scene_id=_SCENE_ID, elements=elements, title=_TITLE)
+        # The owner ends the frame, so the user's close reaches voxd and the window
+        # stays closed through every later change until the Music entry reopens it.
+        return RenderRequest(
+            scene_id=_SCENE_ID,
+            elements=elements,
+            title=_TITLE,
+            frame=FrameSpec(lifetime="owned", end_action="owner"),
+        )

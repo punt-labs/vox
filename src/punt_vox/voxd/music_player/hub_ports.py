@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     from punt_lux.client import LuxClient
+    from punt_lux.client.end_server import EndServer
     from punt_lux.client.hub_client import CallbackHandler, ConnectHandler, EventHandler
 
     from punt_vox.lux_common import MenuEntry
@@ -60,6 +61,10 @@ class LuxClientFactory(Protocol):
     behind one object keeps the subsystem's constructor to a single client seam.
     """
 
+    def serving(self, ends: EndServer) -> LuxClientFactory:
+        """Return a factory whose clients serve owner-ended frames through ``ends``."""
+        ...
+
     def client(self) -> LuxClient:
         """Build the ``LuxClient`` facade for scene push and menu registration."""
         ...
@@ -73,7 +78,8 @@ class LuxClientFactory(Protocol):
         """Build the hub listener carrying the pub-sub receive stream.
 
         ``on_connect`` is fired after every handshake -- first connect and every
-        internal reconnect -- so the receive leg re-registers its menu and re-pushes
-        its scene register-fresh, not only on an outer fault.
+        internal reconnect -- so the receive leg re-registers its menu fresh, not
+        only on an outer fault. No handshake installs the scene; only the user's
+        menu click does.
         """
         ...

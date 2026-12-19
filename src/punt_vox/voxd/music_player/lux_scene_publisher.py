@@ -1,33 +1,40 @@
 """``LuxScenePublisher`` -- drain the scene mailbox and push through the LuxClient.
 
-:meth:`submit` and :meth:`reinstall` run on the control-channel single-writer and
-only hand the newest scene to a latest-wins :class:`SceneMailbox` -- neither ever
-blocks. :meth:`run` is the publisher's own task: it drains the mailbox and awaits
-the push, which is natively async on the ``LuxClient`` facade, so a slow luxd
-cannot stall the event loop (and thus playback).
+:meth:`submit` and :meth:`reinstall` run on the control-channel single-writer or
+the listener and only hand the newest scene to a latest-wins :class:`SceneMailbox`
+-- neither ever blocks. :meth:`run` is the publisher's own task: it drains the
+mailbox and awaits the push, which is natively async on the ``LuxClient`` facade,
+so a slow luxd cannot stall the event loop (and thus playback).
 
-What goes on the wire is :class:`LiveScene`'s decision, not this module's. A
-refresh whose render is byte-identical to the installed one costs nothing; one
-whose values moved is a field patch that leaves the frame's stacking order alone;
-one whose element roster or frame shell changed re-installs, because no patch can
-express that. :meth:`reinstall` is the other intent entirely -- the Music menu was
-clicked, or a hub handshake says nothing is installed -- and it installs in full.
-Surfacing a window the user closed is not this publisher's job: the menu entry is
-registered with the frame's id, and the display reopens the frame on the click.
+Only the user decides whether the Music window is on screen, and
+:class:`LiveScene` holds that decision. The window starts closed: voxd starting,
+voxd reconnecting to lux and lux restarting all leave it as it is.
+:meth:`reinstall` is the Music menu click, the one way the window opens. While it
+is open, a refresh whose render is byte-identical costs nothing, one whose values
+moved is a field patch that leaves the frame where the user put it (docked
+included), and one whose element roster changed re-installs.
 
-A lux timeout / :class:`HubUnavailableError` is logged, dropped, and disarms the
-live scene, so the fresh connection installs rather than patching a scene the new
-luxd never saw. An engine-side ``OpError`` -- a scene luxd refused, almost always
-a projection defect rather than an absent display -- is logged at error. No lux
-failure is propagated back into audio control.
+The Music frame is owner-ended: the user's close reaches :meth:`end`, the handler
+the hub listener's end server runs, which records the window closed and removes
+its content. A push luxd refuses -- most often a scene that is gone because lux
+restarted -- closes the window the same way and is never answered with an
+install. From then on every refresh puts nothing on the wire, so a new track
+never brings the window back; only the menu click does. :meth:`end` and each push
+hold one lock, so a push planned before the close can never land after it.
+
+A lux timeout / :class:`HubUnavailableError` is logged and dropped, and the live
+scene steps back to what luxd last confirmed, so the next change re-sends what may
+not have landed. No lux failure is propagated back into audio control.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import TYPE_CHECKING, Self, final
 
 from punt_lux.client.rest_transport import HubUnavailableError
+from punt_lux.wire.operations import Ok
 
 from punt_vox.lux_common import LiveScene
 from punt_vox.lux_common.scene_push import NoPush
@@ -39,6 +46,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_lux.client import LuxClient
+    from punt_lux.wire.model.frame_generation import FrameGeneration
     from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.lux_common import ScenePush
@@ -54,19 +62,23 @@ _trace = LuxTrace(logger)
 class LuxScenePublisher:
     """Own the scene mailbox and render each newest scene to luxd on its own task."""
 
-    __slots__ = ("_client", "_connect", "_live", "_mailbox")
+    __slots__ = ("_client", "_connect", "_live", "_lock", "_mailbox")
     _connect: Callable[[], LuxClient]
     _client: LuxClient | None  # None until first connect / after a drop
     _mailbox: SceneMailbox
     _live: LiveScene
+    # Held across plan-and-apply and across an end, so a close and a push never
+    # interleave on the wire.
+    _lock: asyncio.Lock
 
     def __new__(cls, connect: Callable[[], LuxClient]) -> Self:
-        """Create a lux scene publisher."""
+        """Create a lux scene publisher; the Music window starts closed."""
         self = super().__new__(cls)
         self._connect = connect
         self._client = None
         self._mailbox = SceneMailbox()
         self._live = LiveScene()
+        self._lock = asyncio.Lock()
         return self
 
     def submit(self, request: RenderRequest) -> None:
@@ -74,8 +86,35 @@ class LuxScenePublisher:
         self._mailbox.submit(request)
 
     def reinstall(self, request: RenderRequest) -> None:
-        """Hand over a scene that must be installed in full, not patched."""
+        """Hand over a scene that opens the window and installs in full."""
         self._mailbox.reinstall(request)
+
+    async def end(self, frame_id: str, generation: FrameGeneration) -> None:
+        """End the Music window the user closed: record it closed, clear its content.
+
+        The hub's end server runs this for a live close and for an end owed from
+        while voxd was away; both must be idempotent. An owed end finds the content
+        already gone, so a removal refused as ``not_found`` is logged and accepted;
+        any other refusal is accepted too but warned about, because it means the
+        content may still be on luxd. An absent luxd propagates: the end stays
+        owed and the hub delivers it again.
+        """
+        async with self._lock:
+            self._live.close()
+            self._mailbox.withdraw()
+            removed = await self._ensure_client().frame.remove(frame_id)
+        if isinstance(removed, Ok):
+            outcome, level = "done", logging.INFO
+        else:
+            outcome = f"refused: {removed.code}: {removed.reason}"
+            level = logging.INFO if removed.code == "not_found" else logging.WARNING
+        _trace.log(
+            level,
+            "Music window %s ended by the user (generation %s, removal %s)",
+            frame_id,
+            generation.serial,
+            outcome,
+        )
 
     async def run(self) -> None:
         """Drain the mailbox forever, rendering each newest scene to luxd.
@@ -91,33 +130,35 @@ class LuxScenePublisher:
             ) as fault:
                 await self._publish(delivery)
             if fault.failed():
-                # Disarm like the outage and refusal paths inside _publish do:
-                # an unexpected fault here leaves no guarantee about what
-                # actually landed on luxd, so the next push must install
-                # afresh rather than patch against a tree that may never have
-                # been accepted.
-                self._live.disarm()
+                # An unexpected fault leaves no guarantee about what landed on
+                # luxd: step back to what it last confirmed, as an outage does.
+                self._live.retract()
 
     async def _publish(self, delivery: SceneDelivery) -> None:
         """Connect if needed and complete the planned push, dropping any lux failure."""
         request = delivery.request
         try:
-            client = self._ensure_client()
-            push = self._plan(delivery)
-            refusal = await push.apply(client)
+            async with self._lock:
+                client = self._ensure_client()
+                push = self._plan(delivery)
+                refusal = await push.apply(client)
         except HubUnavailableError:
             self._client = None  # force a reconnect on the next scene
-            self._live.disarm()  # ... which must install, not patch
+            self._live.retract()  # re-send next time what may not have landed
             _trace.warning("luxd unavailable; dropped %s scene push", request.scene_id)
             return
         if refusal is not None:
-            # A refused scene is a projection defect, not an absent display: log
-            # at error so it reads distinctly from the down-luxd warning above.
-            # Disarm too -- luxd kept whatever it had, so what we believe is
-            # installed is now a guess, and the next push must install afresh
-            # rather than patch against a tree that was never accepted.
-            self._live.disarm()
-            _trace.error("rejected scene: reason=hub_refused")
+            # A refusal is either lux restarting under an open window (the common,
+            # expected case) or a projection defect; lux answers "rejected" for
+            # both today and will distinguish them later. So it logs at warning,
+            # with code and reason to tell them apart, and closes the window
+            # rather than install, because only the user may put it back on screen.
+            self._live.close()
+            _trace.warning(
+                "rejected scene: reason=hub_refused (%s: %s); window closed",
+                refusal.code,
+                refusal.reason,
+            )
             return
         _trace.log(
             logging.DEBUG if isinstance(push, NoPush) else logging.INFO,

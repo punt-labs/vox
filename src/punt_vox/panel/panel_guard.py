@@ -73,9 +73,7 @@ class PanelGuard:
             self._outage.note(message)
 
     @asynccontextmanager
-    async def rejection(
-        self, what: str, *, background: bool = False
-    ) -> AsyncGenerator[None]:
+    async def rejection(self, what: str) -> AsyncGenerator[None]:
         """Swallow voxd refusing *what*, correcting the scene to say so instead.
 
         The opposite of :meth:`outage`, which swallows a transient the next tick
@@ -87,7 +85,7 @@ class PanelGuard:
             yield
         except VoxdProtocolError as exc:
             self._note(exc, what)
-            await self.repush(background=background)
+            await self.repush()
 
     @asynccontextmanager
     async def control_rejection(self, what: str) -> AsyncGenerator[None]:
@@ -124,7 +122,7 @@ class PanelGuard:
         except VoxdProtocolError as exc:
             self._note(exc, what)
 
-    async def repush(self, *, background: bool = False) -> None:
+    async def repush(self) -> None:
         """Refresh the held scene in place, letting an absent luxd drop it.
 
         Reached behind a genuine control change and behind a click's confirming
@@ -138,7 +136,7 @@ class PanelGuard:
         patches the scene an earlier one installed.
         """
         with self.outage("luxd unavailable; dropped the panel re-push"):
-            await self._service.push_scene(self._rest_factory(), background=background)
+            await self._service.push_scene(self._rest_factory())
 
     async def correct(self) -> None:
         """Reinstall the held scene in full, letting an absent luxd drop it.

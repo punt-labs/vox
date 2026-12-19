@@ -42,6 +42,7 @@ if TYPE_CHECKING:
 
     import pytest
     from punt_lux.client import LuxClient
+    from punt_lux.client.end_server import EndServer
     from punt_lux.client.hub_client import CallbackHandler, ConnectHandler, EventHandler
     from starlette.applications import Starlette
 
@@ -97,6 +98,10 @@ class _CountingLux:
         self = super().__new__(cls)
         self.client_calls = 0
         self.hub_calls = 0
+        return self
+
+    def serving(self, ends: EndServer) -> Self:
+        _ = ends
         return self
 
     def client(self) -> LuxClient:

@@ -105,7 +105,7 @@ class TestLegFor:
         _isolate_config_dir(monkeypatch, tmp_path)
         captured: list[ClientIdentity] = []
 
-        def _capture(identity: ClientIdentity) -> object:
+        def _capture(identity: ClientIdentity, *, ends: object) -> object:
             captured.append(identity)
             return object()
 
