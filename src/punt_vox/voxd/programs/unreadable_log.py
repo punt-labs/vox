@@ -15,7 +15,9 @@ class UnreadableLog:
     """Log an unreadable album when it first fails or its error changes."""
 
     __slots__ = ("_seen",)
-    _seen: dict[str, str]  # album locator -> the error already logged for it
+    # Keyed by album id, not folder: a sync may rename the folder of an
+    # unreadable album, and the rename is not a new fault.
+    _seen: dict[str, str]  # album id -> the error already logged for it
 
     def __new__(cls) -> Self:
         """Create a log that has reported nothing."""
@@ -25,10 +27,10 @@ class UnreadableLog:
 
     def report(self, album_id: str, locator: str, error: str) -> None:
         """Log ``error`` for the album unless this exact error was already logged."""
-        if self._seen.get(locator) != error:
-            self._seen[locator] = error
+        if self._seen.get(album_id) != error:
+            self._seen[album_id] = error
             logger.error("unreadable album %s at %s: %s", album_id, locator, error)
 
-    def clear(self, locator: str) -> None:
+    def clear(self, album_id: str) -> None:
         """Forget the album: it reads again, so a later fault is news."""
-        self._seen.pop(locator, None)
+        self._seen.pop(album_id, None)

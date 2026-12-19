@@ -143,7 +143,7 @@ class AlbumListReader:
                 seen.report(album.id.value, album.locator, row)
                 row = cls._unreadable(album, row)
             else:
-                seen.clear(album.locator)
+                seen.clear(album.id.value)
             CreationOverlay(service, album).apply(row, overlays[album.id])
             rows.append(row)
         return rows
