@@ -21,7 +21,7 @@ from punt_vox.voxd.daemon_settings import DaemonSettings
 from punt_vox.voxd.programs.active_context import ActiveSelection
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.album_list_reader import AlbumListReader
-from punt_vox.voxd.programs.catalog import Catalog
+from punt_vox.voxd.programs.catalog import Album, Catalog
 from punt_vox.voxd.programs.catalog_rescan import CatalogRescan
 from punt_vox.voxd.programs.change_signal import ChangeSignal
 from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
@@ -34,14 +34,21 @@ from punt_vox.voxd.programs.selection_shelf import AlbumShelf
 from punt_vox.voxd.programs.store_errors import AlbumNotFoundError
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
 
-from .conftest import InMemoryProgramStore, QuietProducer, make_manifest, seed_album
+from .conftest import (
+    InMemoryPartStore,
+    InMemoryProgramStore,
+    QuietProducer,
+    locator_of,
+    make_manifest,
+    seed_album,
+)
 from .creation_fakes import GatedProducer
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from threading import Event
 
-    from punt_vox.voxd.programs.catalog import Album
+    from punt_vox.voxd.programs.album_manifest import AlbumManifest, ManifestDraft
     from punt_vox.voxd.programs.types import AlbumListRow, ListRead
 
 
@@ -757,6 +764,85 @@ class TestDeleteFindsEveryFolder:
         album.delete()
 
         assert _folders(root) == []
+
+    @pytest.mark.parametrize(
+        "copy", ["trance--calm-a3f1c9 (conflicted copy)", "night-a3f1c9.sync-conflict"]
+    )
+    def test_a_conflict_copy_not_named_for_the_id_is_deleted(
+        self, tmp_path: Path, copy: str
+    ) -> None:
+        root = tmp_path / "programs"
+        old = seed_album(root, 1, 1, style="trance", vibe="calm", album_id="a3f1c9")
+        shutil.copytree(root / old, root / copy)
+        (album,) = FilesystemProgramStore(root).scan()
+
+        album.delete()
+
+        assert _folders(root) == []
+
+    def test_a_folder_named_for_the_id_holding_another_album_survives(
+        self, tmp_path: Path
+    ) -> None:
+        root = tmp_path / "programs"
+        seed_album(root, 1, style="trance", vibe="calm", album_id="a3f1c9")
+        other = seed_album(root, 1, style="jazz", vibe="cool", album_id="bbbbbb")
+        (root / other).rename(root / "mine-a3f1c9")
+        store = FilesystemProgramStore(root)
+        target = next(a for a in store.scan() if a.id == AlbumId("a3f1c9"))
+
+        target.delete()
+
+        assert _folders(root) == ["mine-a3f1c9"]
+
+    def test_a_copy_that_survives_the_sweep_is_named(self) -> None:
+        copy = make_manifest(1, style="jazz", album_id="a3f1c9")
+        store = _StickyProgramStore(locator_of(copy))
+        store.preload(make_manifest(1, album_id="a3f1c9"))
+        store.preload(copy)
+        album = next(a for a in store.scan() if a.locator != locator_of(copy))
+
+        with pytest.raises(
+            ValueError,
+            match=rf"^album a3f1c9 is still in folder {locator_of(copy)};"
+            r" remove it again$",
+        ):
+            album.delete()
+
+
+@final
+class _StickyProgramStore:
+    """An in-memory store that never deletes one folder, as a stuck sync would."""
+
+    __slots__ = ("_inner", "_sticky")
+    _inner: InMemoryProgramStore
+    _sticky: str
+
+    def __new__(cls, sticky: str) -> Self:
+        self = super().__new__(cls)
+        self._inner = InMemoryProgramStore()
+        self._sticky = sticky
+        return self
+
+    def preload(self, manifest: AlbumManifest) -> None:
+        self._inner.preload(manifest)
+
+    def scan(self) -> tuple[Album, ...]:
+        return tuple(
+            Album(album.manifest, album.locator, self) for album in self._inner.scan()
+        )
+
+    def manifest_stamps(self) -> dict[str, tuple[int, int, int] | None]:
+        return self._inner.manifest_stamps()
+
+    def open(self, directory: str) -> InMemoryPartStore:
+        return self._inner.open(directory)
+
+    def create(self, draft: ManifestDraft) -> InMemoryPartStore:
+        return self._inner.create(draft)
+
+    def delete(self, directory: str) -> None:
+        if directory != self._sticky:
+            self._inner.delete(directory)
 
 
 class TestDeleteThroughAnyStore:

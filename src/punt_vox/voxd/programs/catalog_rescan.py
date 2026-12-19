@@ -116,19 +116,26 @@ class AlbumHome:
     def delete(self) -> None:
         """Delete every folder that holds the album, following a sync's renames.
 
+        A folder holds the album when its manifest names the album's id,
+        whatever the folder is called -- a sync's conflict copy such as
+        ``night-a3f1c9 (conflicted copy)`` included. A folder whose manifest is
+        missing, torn or unreadable holds it when it is the album's own folder
+        or is named ``*-<id>``. A folder whose manifest reads cleanly and names
+        another album is never deleted, whatever it is called.
+
         Deleting a folder that has just been renamed deletes nothing, so the
         album is looked for again after each pass; it is gone once no folder
         holds it.
 
         Raises:
-            ValueError: If a sync moved the folder on every attempt.
+            ValueError: If a folder still holds the album after every attempt.
             OSError: If the root cannot be listed or a folder deleted.
         """
         for _ in range(_DELETE_ATTEMPTS):
             if not self._swept():
                 return
-        if self._homes():
-            msg = f"album {self._album_id} moved while it was being removed"
+        if homes := self._homes():
+            msg = f"album {self._album_id} is still in folder {homes[0]}"
             raise ValueError(f"{msg}; remove it again")
 
     def _swept(self) -> bool:
@@ -143,17 +150,30 @@ class AlbumHome:
         return bool(homes)
 
     def _homes(self) -> list[str]:
-        """Return the album's own folder, if listed, and every one named for its id.
+        """Return every folder under the root that holds the album, by name.
 
-        Reads no manifest, as :meth:`settle` reads none: a folder caught torn
-        mid-sync, or a sync's conflict copy, is the album all the same.
+        Each folder's manifest is read once: see :meth:`delete` for which
+        folders hold the album.
 
         Raises:
             OSError: If the root cannot be listed.
         """
         folders = self._store.manifest_stamps().keys()
-        own = folders & {self._locator}
-        return sorted(own.union(self.named_for(folders, self._album_id)))
+        named = set(self.named_for(folders, self._album_id)) | {self._locator}
+        return sorted(f for f in folders if self._holds(f, is_named=f in named))
+
+    def _holds(self, folder: str, *, is_named: bool) -> bool:
+        """Return whether ``folder`` holds the album.
+
+        Its manifest decides when it reads cleanly; otherwise ``is_named``
+        decides, so a copy caught torn mid-sync is the album only when the
+        folder is its own or named for its id.
+        """
+        try:
+            held = self._store.open(folder).manifest().id
+        except (AlbumNotFoundError, OSError, ValueError):
+            return is_named
+        return held == self._album_id
 
     def _renamed_folders(self) -> list[str]:
         """Return the other folders whose name ends in this album's ``-<id>``."""
