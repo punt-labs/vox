@@ -126,8 +126,8 @@ class MusicCli:
 
         The album's mood is ``--vibe``, never the session vibe in config, which
         may be a mood from long before this album; like the ``music`` tool, an
-        album made without one is tagged and named from its style alone, and
-        the command prints a note saying so.
+        album made without one is tagged by its style (and named by it when no
+        ``--title`` names it), and the command prints a note saying so.
         """
         prompts = self._control.guarded(MusicCli._read_pool)
         request = StartRequest(style=style, vibe=vibe, name=title, prompts=prompts)

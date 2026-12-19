@@ -402,6 +402,24 @@ def test_on_without_a_vibe_prints_the_note(monkeypatch: pytest.MonkeyPatch) -> N
     assert text == f"{control.ON.phrase}\nnote: {_NO_VIBE_NOTE}"
 
 
+_TITLED_NO_VIBE_NOTE = "no vibe given; album tagged by style, named by its title"
+
+
+def test_on_with_a_title_and_no_vibe_says_the_title_names_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A title names the album, so the note must not claim the style does."""
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    cli, formatter = _cli(FakeProgramGateway())
+
+    cli.on(style="trance", title="Midnight Drive")
+
+    payload, text = _emitted(formatter)
+    assert isinstance(payload, dict)
+    assert payload["note"] == _TITLED_NO_VIBE_NOTE
+    assert text == f"{control.ON.phrase}\nnote: {_TITLED_NO_VIBE_NOTE}"
+
+
 def test_on_with_a_vibe_prints_no_note(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
     cli, formatter = _cli(FakeProgramGateway())

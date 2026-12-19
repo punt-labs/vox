@@ -203,8 +203,8 @@ class MusicTool:
         holds no session, because the session's stored vibe is whatever mood
         the session last held -- often a narrative from long before this
         album -- and it would tag the album and lead its auto-minted name.
-        With no ``vibe`` the album is tagged and named from its style alone,
-        and the reply carries a ``note`` saying so.
+        With no ``vibe`` the album is tagged by its style (and named by it
+        when no ``title`` names it), and the reply carries a ``note`` saying so.
         """
         style = args.canonical_style
         request_vibe = StartRequest.canonical_tag(args.vibe)

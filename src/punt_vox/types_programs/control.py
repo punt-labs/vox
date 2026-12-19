@@ -32,6 +32,9 @@ class StartRequest:
     """
 
     NO_VIBE_NOTE: ClassVar[str] = "no vibe given; album tagged and named by style only"
+    NO_VIBE_TITLED_NOTE: ClassVar[str] = (
+        "no vibe given; album tagged by style, named by its title"
+    )
 
     style: str | None = None
     # The album's own mood, passed with on; None tags and names the album by its style
@@ -54,11 +57,15 @@ class StartRequest:
     def notes(self) -> dict[str, str]:
         """Return the advisory fields a ``music on`` reply carries for this request.
 
-        A vibe is optional, but an album made without one has no mood: it is
-        tagged and named by its style alone. Saying so in the reply, on both
-        surfaces, keeps that from passing unnoticed.
+        A vibe is optional, but an album made without one has no mood: its vibe
+        tag is its style. It is also named by its style, unless a title names
+        it. Saying so in the reply, on both surfaces, keeps that from passing
+        unnoticed; the note states only what holds for this request.
         """
-        return {} if self.vibe is not None else {"note": self.NO_VIBE_NOTE}
+        if self.vibe is not None:
+            return {}
+        titled = self.name is not None
+        return {"note": self.NO_VIBE_TITLED_NOTE if titled else self.NO_VIBE_NOTE}
 
     @staticmethod
     def canonical_tag(value: str | None) -> str | None:

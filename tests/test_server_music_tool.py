@@ -155,6 +155,12 @@ def test_on_without_a_vibe_notes_it_in_the_reply() -> None:
         assert reply["note"] == "no vibe given; album tagged and named by style only"
 
 
+def test_on_with_a_title_and_no_vibe_notes_the_title_names_it() -> None:
+    """A title names the album, so the note must not claim the style does."""
+    reply = json.loads(_tool().dispatch("on", style="techno", title="Midnight Drive"))
+    assert reply["note"] == "no vibe given; album tagged by style, named by its title"
+
+
 def test_on_with_a_vibe_carries_no_note() -> None:
     reply = json.loads(_tool().dispatch("on", style="techno", vibe="wintery"))
     assert "note" not in reply
