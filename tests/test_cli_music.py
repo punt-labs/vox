@@ -27,7 +27,7 @@ from punt_vox.cli_io import OutputFlags
 from punt_vox.cli_music import MusicCli
 from punt_vox.cli_output_command import OutputCommand
 from punt_vox.output_formatter import OutputFormatter
-from punt_vox.types_programs.control import ProgramSummary
+from punt_vox.types_programs.control import ProgramSummary, StartRequest
 from punt_vox.types_programs.identifiers import ProgramName
 from punt_vox.types_programs.status import ProgramStatus
 from punt_vox.types_programs.status_views import NowPlaying
@@ -347,11 +347,9 @@ def test_list_accepts_json_flag_after_the_subcommand() -> None:
 # ---------------------------------------------------------------------------
 
 
-def _on_cli(gateway: FakeProgramGateway, vibe: str | None = None) -> MusicCli:
-    """Build a MusicCli whose vibe comes from a pinned source, not config."""
-    return MusicCli(
-        MagicMock(spec=OutputFormatter), lambda: gateway, vibe_source=lambda: vibe
-    )
+def _on_cli(gateway: FakeProgramGateway) -> MusicCli:
+    """Build a MusicCli over *gateway* with a silent formatter."""
+    return MusicCli(MagicMock(spec=OutputFormatter), lambda: gateway)
 
 
 def test_on_pipes_the_authored_pool_into_the_start_request(
@@ -384,7 +382,116 @@ def test_on_reports_the_started_tracks_in_json(
         "applied": True,
         "message": control.ON.phrase,
         "started": [1, 2, 3],
+        "note": _NO_VIBE_NOTE,
     }
+
+
+_NO_VIBE_NOTE = StartRequest.NO_VIBE_NOTE
+
+
+def test_on_without_a_vibe_prints_the_note(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A mood-less album is not silent: the human line says how it is tagged."""
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    cli, formatter = _cli(FakeProgramGateway())
+
+    cli.on(style="trance")
+
+    payload, text = _emitted(formatter)
+    assert isinstance(payload, dict)
+    assert payload["note"] == _NO_VIBE_NOTE
+    assert text == f"{control.ON.phrase}\nnote: {_NO_VIBE_NOTE}"
+
+
+_TITLED_NO_VIBE_NOTE = StartRequest.NO_VIBE_TITLED_NOTE
+
+
+def test_on_with_a_title_and_no_vibe_says_the_title_names_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A title names the album, so the note must not claim the style does."""
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    cli, formatter = _cli(FakeProgramGateway())
+
+    cli.on(style="trance", title="Midnight Drive")
+
+    payload, text = _emitted(formatter)
+    assert isinstance(payload, dict)
+    assert payload["note"] == _TITLED_NO_VIBE_NOTE
+    assert text == f"{control.ON.phrase}\nnote: {_TITLED_NO_VIBE_NOTE}"
+
+
+def test_on_refuses_the_hint_placeholder_as_a_vibe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A placeholder copied literally from the hint is a clean CLI error."""
+    fake = FakeProgramGateway()
+    monkeypatch.setattr(MusicCli, "_default_gateway", staticmethod(lambda: fake))
+
+    result = CliRunner().invoke(
+        _build_music_app(),
+        ["on", "--style", "trance", "--vibe", "<the new mood in one or two words>"],
+    )
+
+    assert result.exit_code == 1, result.output
+    assert "placeholder" in result.output
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize("vibe_args", [[], ["--vibe", "wintery"]])
+def test_on_refuses_a_style_with_no_usable_text(
+    monkeypatch: pytest.MonkeyPatch, vibe_args: list[str]
+) -> None:
+    """A punctuation-only style cannot tag or name an album: a clean CLI error."""
+    fake = FakeProgramGateway()
+    monkeypatch.setattr(MusicCli, "_default_gateway", staticmethod(lambda: fake))
+
+    result = CliRunner().invoke(
+        _build_music_app(), ["on", "--style", "!!!", *vibe_args]
+    )
+
+    assert result.exit_code == 1, result.output
+    assert "style '!!!' has no usable text" in result.output
+    assert fake.calls == []
+
+
+def test_on_with_a_vibe_voxd_reduces_to_nothing_prints_the_note(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A punctuation-only vibe has no usable text, so it is no vibe at all."""
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    cli, formatter = _cli(FakeProgramGateway())
+
+    cli.on(style="trance", vibe="!!! ... ???")
+
+    payload, text = _emitted(formatter)
+    assert isinstance(payload, dict)
+    assert payload["note"] == _NO_VIBE_NOTE
+    assert text == f"{control.ON.phrase}\nnote: {_NO_VIBE_NOTE}"
+
+
+def test_on_with_a_vibe_prints_no_note(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    cli, formatter = _cli(FakeProgramGateway())
+
+    cli.on(style="trance", vibe="wintery")
+
+    payload, text = _emitted(formatter)
+    assert isinstance(payload, dict)
+    assert "note" not in payload
+    assert text == control.ON.phrase
+
+
+def test_on_without_a_vibe_prints_the_note_end_to_end(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Through the Typer app and the real formatter, the note reaches stdout."""
+    fake = FakeProgramGateway()
+    monkeypatch.setattr(MusicCli, "_default_gateway", staticmethod(lambda: fake))
+
+    result = CliRunner().invoke(_build_music_app(), ["on", "--style", "trance"])
+
+    assert result.exit_code == 0, result.output
+    assert f"note: {_NO_VIBE_NOTE}" in result.output
 
 
 def test_on_says_no_tracks_to_make_with_the_reason(
@@ -394,7 +501,7 @@ def test_on_says_no_tracks_to_make_with_the_reason(
     reason = "no tracks to make: mix has 10 finished and 2 failed tracks"
     cli, formatter = _cli(FakeProgramGateway(applied=False, reason=reason, started=()))
 
-    cli.on()
+    cli.on(vibe="calm")
 
     _, text = _emitted(formatter)
     assert text == reason
@@ -417,14 +524,27 @@ def test_on_with_empty_stdin_sends_no_prompts(
     assert request is not None and request.prompts is None
 
 
-def test_on_carries_the_config_vibe(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_on_carries_the_vibe_option(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
     fake = FakeProgramGateway()
 
-    _on_cli(fake, vibe="focused").on()
+    _on_cli(fake).on(vibe="focused")
 
     request = fake.calls[0].request
     assert request is not None and request.vibe == "focused"
+
+
+def test_on_without_a_vibe_option_sends_no_vibe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The album's mood is never filled in from the session vibe in config."""
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    fake = FakeProgramGateway()
+
+    _on_cli(fake).on()
+
+    request = fake.calls[0].request
+    assert request is not None and request.vibe is None
 
 
 def test_on_malformed_pool_is_a_clean_error(monkeypatch: pytest.MonkeyPatch) -> None:

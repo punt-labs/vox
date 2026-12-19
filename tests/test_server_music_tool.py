@@ -20,7 +20,7 @@ from _program_fakes import FakeProgramGateway
 from punt_vox.album_export import AlbumExport
 from punt_vox.server_music_tool import MusicSubcommand, MusicTool
 from punt_vox.types_programs import ProgramName, ProgramStatus
-from punt_vox.types_programs.control import ProgramSummary
+from punt_vox.types_programs.control import ProgramSummary, StartRequest
 from punt_vox.types_programs.prompts import POOL_SIZE, PromptSet
 from punt_vox.types_programs.status_views import NowPlaying
 from punt_vox.vibe_command import MusicPreference
@@ -30,29 +30,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.catalog_gateway import CatalogGateway
-    from punt_vox.music_session import MusicSession
-
-
-@final
-class _FakeSession:
-    """A minimal :class:`MusicSession`: a fixed vibe and a refresh counter."""
-
-    __slots__ = ("_vibe", "refreshes")
-    _vibe: str | None
-    refreshes: int
-
-    def __new__(cls, vibe: str | None = None) -> Self:
-        self = super().__new__(cls)
-        self._vibe = vibe
-        self.refreshes = 0
-        return self
-
-    @property
-    def vibe(self) -> str | None:
-        return self._vibe
-
-    def refresh_from_config(self) -> None:
-        self.refreshes += 1
 
 
 @final
@@ -90,16 +67,13 @@ class _FakeCatalog:
 def _tool(
     program: FakeProgramGateway | None = None,
     catalog: _FakeCatalog | None = None,
-    session: _FakeSession | None = None,
     pref: MusicPreference | None = None,
 ) -> MusicTool:
     prog = program if program is not None else FakeProgramGateway()
     cat = catalog if catalog is not None else _FakeCatalog()
-    ses = session if session is not None else _FakeSession()
     return MusicTool(
         lambda: prog,
         cast("Callable[[], CatalogGateway]", lambda: cat),
-        cast("Callable[[], MusicSession]", lambda: ses),
         (lambda: pref) if pref is not None else _fresh_pref,
     )
 
@@ -127,15 +101,6 @@ def test_dispatch_doc_offers_no_fallback_prompt() -> None:
     assert "vary within the genre" in doc
     assert "never name an artist, band, composer or copyrighted work" in doc
     assert "``bad_prompt``" in doc
-
-
-def test_dispatch_refreshes_the_session_first() -> None:
-    session = _FakeSession()
-    tool = _tool(session=session)
-
-    tool.dispatch("list")
-
-    assert session.refreshes == 1
 
 
 def test_on_routes_to_program_start() -> None:
@@ -166,12 +131,82 @@ def test_on_without_prompts_sends_none_for_the_daemon_to_refuse() -> None:
     assert request is not None and request.prompts is None
 
 
-def test_on_carries_the_session_vibe() -> None:
+def test_on_carries_the_vibe_passed_with_it() -> None:
     program = FakeProgramGateway()
-    _tool(program=program, session=_FakeSession(vibe="focused")).dispatch("on")
+    _tool(program=program).dispatch("on", vibe="  focused  ")
 
     request = program.calls[0].request
     assert request is not None and request.vibe == "focused"
+
+
+def test_on_without_a_vibe_sends_no_vibe() -> None:
+    """With no mood passed, the album is tagged and named from its style."""
+    program = FakeProgramGateway()
+    _tool(program=program).dispatch("on")
+
+    request = program.calls[0].request
+    assert request is not None and request.vibe is None
+
+
+def test_on_without_a_vibe_notes_it_in_the_reply() -> None:
+    """A mood-less album is not silent: the reply says how it is tagged."""
+    for vibe in (None, "   "):
+        reply = json.loads(_tool().dispatch("on", style="techno", vibe=vibe))
+        assert reply["note"] == StartRequest.NO_VIBE_NOTE
+
+
+def test_on_refuses_the_hint_placeholder_as_a_vibe() -> None:
+    """A placeholder copied literally from the hint fails visibly."""
+    program = FakeProgramGateway()
+    reply = json.loads(
+        _tool(program=program).dispatch(
+            "on", style="techno", vibe="<the new mood in one or two words>"
+        )
+    )
+    assert "placeholder" in reply["error"]
+    assert program.calls == []
+
+
+@pytest.mark.parametrize("vibe", [None, "wintery"])
+def test_on_refuses_a_style_with_no_usable_text(vibe: str | None) -> None:
+    """A punctuation-only style cannot tag or name an album: it fails visibly."""
+    program = FakeProgramGateway()
+    reply = json.loads(_tool(program=program).dispatch("on", style="!!!", vibe=vibe))
+    assert "style '!!!' has no usable text" in reply["error"]
+    assert program.calls == []
+
+
+@pytest.mark.parametrize(
+    "vibe",
+    [
+        "the new mood in one or two words",
+        "<The New Mood In One Or Two Words>",
+        "THE NEW MOOD IN ONE OR TWO WORDS",
+    ],
+)
+def test_on_refuses_a_bracketless_or_recased_placeholder_as_a_vibe(vibe: str) -> None:
+    """The placeholder is refused however its brackets and case were copied."""
+    program = FakeProgramGateway()
+    reply = json.loads(_tool(program=program).dispatch("on", style="techno", vibe=vibe))
+    assert "placeholder" in reply["error"]
+    assert program.calls == []
+
+
+def test_on_with_a_vibe_voxd_reduces_to_nothing_notes_it() -> None:
+    """A punctuation-only vibe has no usable text, so it is no vibe at all."""
+    reply = json.loads(_tool().dispatch("on", style="techno", vibe="!!! ... ???"))
+    assert reply["note"] == StartRequest.NO_VIBE_NOTE
+
+
+def test_on_with_a_title_and_no_vibe_notes_the_title_names_it() -> None:
+    """A title names the album, so the note must not claim the style does."""
+    reply = json.loads(_tool().dispatch("on", style="techno", title="Midnight Drive"))
+    assert reply["note"] == StartRequest.NO_VIBE_TITLED_NOTE
+
+
+def test_on_with_a_vibe_carries_no_note() -> None:
+    reply = json.loads(_tool().dispatch("on", style="techno", vibe="wintery"))
+    assert "note" not in reply
 
 
 def test_on_title_becomes_the_request_name() -> None:

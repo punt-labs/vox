@@ -5,12 +5,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Self, final
 
+from punt_vox.types_programs.control import StartRequest
 from punt_vox.types_programs.status import ProgramStatus
 from punt_vox.types_programs.wire import JsonObject
 
 __all__ = ["MusicHint"]
 
 _UNKNOWN_MOOD = "the current session mood"
+_MAX_VIBE_WORDS = 2
 
 
 @final
@@ -45,11 +47,13 @@ class MusicHint:
         a new album cannot keep it, and following the hint would silently
         switch to the default genre. Both are the documented "no hint"
         contract. A cleared mood (``/vibe auto``/``off``) still hints while
-        music plays with a known style.
+        music plays with a known style. A blank mood is a cleared one: it has
+        zero words, which would pass the short-tag test and render ``vibe=""``,
+        so the shared tag normaliser turns it into ``None``.
         """
         if not status.is_playing or style is None:
             return None
-        return cls(_mood=mood, _style=style)
+        return cls(_mood=StartRequest.canonical_tag(mood), _style=style)
 
     @property
     def style(self) -> str:
@@ -65,11 +69,28 @@ class MusicHint:
         return (
             f"Music is playing (style={style}). Author 12 rich {style} x {mood} "
             f'prompts and call music(subcommand="on", style={style}, '
+            f"{self._vibe_argument()}"
             "base_prompt=..., variations=[<12 genre-mood prompts>]) to create a "
             "new album; the current album keeps playing. When "
             'music(subcommand="list") shows a finished track in the new album, '
             'call music(subcommand="play", album_id=<its id>). Do it now.'
         )
+
+    def _vibe_argument(self) -> str:
+        """Return the ``vibe=...,`` argument the directive's ``on`` call passes.
+
+        The vibe tags the new album and leads its auto-minted name, so it must
+        be a tag, not a narrative. A mood already one or two words long is the
+        tag itself. A longer mood leaves :attr:`StartRequest.VIBE_PLACEHOLDER`
+        for the agent to replace; copied literally, ``music on`` refuses it.
+        A cleared mood has nothing to tag with, so the call omits ``vibe`` and
+        makes a style-only album, which the ``on`` reply's note explains.
+        """
+        if self._mood is None:
+            return ""
+        if len(self._mood.split()) <= _MAX_VIBE_WORDS:
+            return f"vibe={JsonObject.literal(self._mood)}, "
+        return f"vibe={JsonObject.literal(StartRequest.VIBE_PLACEHOLDER)}, "
 
     def music_state(self) -> dict[str, object]:
         """Return the observable music state the reply nests under ``music``."""

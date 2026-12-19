@@ -15,12 +15,16 @@ from typing import Self
 
 import pytest
 
+from punt_vox.types_programs.control import StartRequest
+
 _PLUGIN = Path(__file__).resolve().parent.parent / "plugin"
 _SKILL_DIR = _PLUGIN / "skills" / "music-create"
 _SKILL_MD = _SKILL_DIR / "SKILL.md"
 _TEMPLATES = _SKILL_DIR / "templates"
 _MUSIC_MD = _PLUGIN / "commands" / "music.md"
 _VIBE_MD = _PLUGIN / "commands" / "vibe.md"
+_VIBE_DEV_MD = _PLUGIN / "commands" / "vibe-dev.md"
+_GUIDE_MD = _PLUGIN.parent / "src" / "punt_vox" / "assets" / "agent-guide.md"
 
 _BOILERPLATE = (
     "background music for deep work",
@@ -155,6 +159,46 @@ def test_the_skill_passes_a_title_only_when_the_user_named_one() -> None:
     assert "12 `variations` (one per pool slot) and a `title`;" not in music
 
 
+def test_the_skill_passes_the_albums_own_mood_as_vibe() -> None:
+    """The tool names an untitled album ``{vibe}-{style}-{stamp}`` from ``vibe``.
+
+    The ``music`` tool reads no session mood on ``on``: an album made without
+    ``vibe`` is tagged and named from its style alone. The skill passes the
+    mood it settled for this album, never an older session narrative.
+    """
+    skill = " ".join(_SKILL_MD.read_text(encoding="utf-8").split())
+    assert 'vibe="<mood>"' in skill
+    assert "Pass as `vibe` the mood this album is written for" in skill
+    assert "never the whole session narrative" in skill
+
+
+@pytest.mark.parametrize(
+    "doc",
+    (_MUSIC_MD, _SKILL_MD, _GUIDE_MD, _VIBE_MD, _VIBE_DEV_MD),
+    ids=lambda p: p.stem,
+)
+def test_docs_say_the_auto_name_comes_from_the_vibe_passed_with_on(
+    doc: Path,
+) -> None:
+    text = " ".join(doc.read_text(encoding="utf-8").split())
+    assert "the `vibe` passed with `on`" in text
+    assert "make an album with the current vibe" not in text
+
+
+@pytest.mark.parametrize("doc", (_VIBE_MD, _VIBE_DEV_MD), ids=lambda p: p.stem)
+def test_vibe_command_repool_passes_the_new_mood_as_vibe(doc: Path) -> None:
+    """The repool's ``on`` call carries the new mood, or the album has none.
+
+    ``music on`` reads no session mood, so a repool call without ``vibe``
+    would make an album tagged and named by its style alone.
+    """
+    text = " ".join(doc.read_text(encoding="utf-8").split())
+    on_call = re.search(r'`music\(subcommand="on",(.*?)\)`', text)
+    assert on_call is not None
+    # The same placeholder ``music on`` refuses, so a literal copy fails visibly.
+    assert f'vibe="{StartRequest.VIBE_PLACEHOLDER}"' in on_call.group(1)
+
+
 @pytest.mark.parametrize("template", _templates(), ids=lambda t: t.stem)
 def test_template_is_chosen_by_its_style_name(template: MusicTemplate) -> None:
     assert template.stem == template.fields["style"].replace(" ", "-")
@@ -215,7 +259,6 @@ def test_music_new_is_reported_as_catalog_data() -> None:
     assert "report the `album_id`" in skill
 
 
-_GUIDE_MD = _PLUGIN.parent / "src" / "punt_vox" / "assets" / "agent-guide.md"
 _MUSIC_DOCS = (_MUSIC_MD, _VIBE_MD, _SKILL_MD, _GUIDE_MD)
 
 

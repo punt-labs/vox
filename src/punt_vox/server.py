@@ -557,8 +557,8 @@ def vibe(
 
 # The single `music` tool: one subcommand-dispatched verb (on/off/play/next/
 # list/new/get/remove). It reads the
-# module globals through call-time closures so a test patching `_program_tools`,
-# `_session`, or `_music_pref` is honoured on the next call; the classes live in
+# module globals through call-time closures so a test patching `_program_tools`
+# or `_music_pref` is honoured on the next call; the classes live in
 # server_music_tool. The bare registration adds no module-level public name; the
 # `MicCallGate` middleware names each call.
 def _catalog_gateway() -> CatalogGateway:
@@ -569,7 +569,6 @@ def _catalog_gateway() -> CatalogGateway:
 _music_tool = MusicTool(
     lambda: _program_tools,
     _catalog_gateway,
-    lambda: _session,
     lambda: _music_pref,
 )
 

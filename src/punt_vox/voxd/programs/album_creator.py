@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final, Self, final
 
+from punt_vox.types_programs.vibe_label import VibeLabel
 from punt_vox.voxd.programs.album_binder import AlbumBinder
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint, TagQuery
 from punt_vox.voxd.programs.creation import AlbumRequest, AlbumTally, CreationStart
@@ -85,8 +86,7 @@ class AlbumCreator:
         if prompts is None:
             raise ValueError(_NO_PROMPTS)
         parts_at_once = self._creations.parts_at_once()
-        clean_style = AlbumTags.canonical(style or "") or _DEFAULT_STYLE
-        clean_vibe = AlbumTags.canonical(vibe or "") or clean_style
+        clean_style, clean_vibe = self._tag_pair(style, vibe)
         fingerprint = PromptFingerprint.from_prompts(prompts.base, prompts.variations)
         album = self._binder.bind(clean_style, clean_vibe, name, fingerprint)
         store = self._store.open(album.locator)
@@ -105,6 +105,20 @@ class AlbumCreator:
             AlbumTally(ready, len(manifest.parts) - ready, lost, held),
             album_id=album.id.value,
         )
+
+    @staticmethod
+    def _tag_pair(style: str | None, vibe: str | None) -> tuple[str, str]:
+        """Return the ``(style, vibe)`` tags an album is stored under.
+
+        A vibe with no usable text is stored as no vibe would be: the style
+        stands in. A style with no usable text is stored as no style would be:
+        the default stands in, so it can always stand in for the mood tag. The
+        surfaces refuse such a style; this keeps a direct caller safe too.
+        """
+        usable = bool(VibeLabel(style or ""))
+        clean_style = AlbumTags.canonical(style or "") if usable else _DEFAULT_STYLE
+        clean_vibe = VibeLabel(vibe or "").value or VibeLabel(clean_style).value
+        return clean_style, clean_vibe
 
     def locators(self) -> frozenset[str]:
         """Return the albums a creation is writing into right now."""

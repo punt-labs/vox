@@ -21,8 +21,6 @@ from punt_vox.cli_music_catalog import CatalogCli
 from punt_vox.cli_music_control import ProgramControl
 from punt_vox.cli_output_command import OutputCommand
 from punt_vox.client_gateway import ClientProgramGateway
-from punt_vox.config import ConfigStore
-from punt_vox.dirs import resolve_config_dir
 from punt_vox.music_catalog_view import SavedAlbums
 from punt_vox.music_state_view import MusicStateView
 from punt_vox.output_formatter import OutputFormatter
@@ -48,17 +46,15 @@ class MusicCli:
     surface already draws between ``MusicTool`` and ``CatalogVerbs``.
     """
 
-    __slots__ = ("_control", "_formatter", "_vibe_source")
+    __slots__ = ("_control", "_formatter")
     _INCOMPLETE_POOL: Final = "pool must have a non-empty base_prompt and 12 variations"
     _formatter: OutputFormatter
     _control: ProgramControl
-    _vibe_source: Callable[[], str | None]
 
     def __new__(
         cls,
         formatter: OutputFormatter,
         gateway_factory: Callable[[], ProgramGateway] | None = None,
-        vibe_source: Callable[[], str | None] | None = None,
     ) -> Self:
         """Create a music cli; the output flags arrive via OutputCommand."""
         self = super().__new__(cls)
@@ -66,22 +62,12 @@ class MusicCli:
         self._control = ProgramControl(
             formatter, gateway_factory or cls._default_gateway
         )
-        self._vibe_source = vibe_source or cls._default_vibe
         return self
 
     @staticmethod
     def _default_gateway() -> ProgramGateway:
         """Build the production gateway -- a fresh WebSocket client per command."""
         return ClientProgramGateway.to_daemon()
-
-    @staticmethod
-    def _default_vibe() -> str | None:
-        """Return the session mood from config, so ``on`` sends the same vibe.
-
-        Reads the same ``vibe`` field the MCP tool sends from the session, so the
-        CLI ``on`` and the ``music`` tool file an album under one mood contract.
-        """
-        return ConfigStore(resolve_config_dir()).read().vibe
 
     @staticmethod
     def build_app(formatter: OutputFormatter, flags: OutputFlags) -> typer.Typer:
@@ -124,6 +110,10 @@ class MusicCli:
         title: Annotated[
             str | None, typer.Option("--title", help="Human album title.")
         ] = None,
+        vibe: Annotated[
+            str | None,
+            typer.Option("--vibe", help="The album's mood, e.g. 'wintery'."),
+        ] = None,
     ) -> None:
         """Make an album from authored prompts piped in on stdin; play nothing.
 
@@ -132,15 +122,18 @@ class MusicCli:
         trance``. The command starts making the album's tracks and returns at
         once; once ``vox music list`` shows a finished track, play it with
         ``vox music play <album_id>``. With nothing piped the daemon refuses:
-        vox writes no music prompt. A malformed pool is a clean CLI error. The
-        vibe comes from config, so the CLI and the ``music`` tool file the album
-        under the same mood.
+        vox writes no music prompt. A malformed pool is a clean CLI error.
+
+        The album's mood is ``--vibe``, never the session vibe in config, which
+        may be a mood from long before this album; like the ``music`` tool, an
+        album made without one is tagged by its style (and named by it when no
+        ``--title`` names it), and the command prints a note saying so.
         """
         prompts = self._control.guarded(MusicCli._read_pool)
-        request = StartRequest(
-            style=style, vibe=self._vibe_source(), name=title, prompts=prompts
+        request = self._control.guarded(
+            lambda: StartRequest(style=style, vibe=vibe, name=title, prompts=prompts)
         )
-        self._control.command(control.ON, lambda g: g.start(request))
+        self._control.command(control.ON, lambda g: g.start(request), request.notes())
 
     @staticmethod
     def _read_pool() -> PromptSet | None:

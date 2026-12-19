@@ -48,7 +48,7 @@ write the prompts. Without the skill, two rules still hold:
 
 ## Usage
 
-- `/music on` -- make an album with the current vibe
+- `/music on` -- make an album in the session's mood
 - `/music on style techno` -- make an album in a style
 - `/music on --title "Focus Beats"` -- make an album named "Focus Beats"
 - `/music play <album_id>` -- play an album once it has a finished track
@@ -68,8 +68,12 @@ write the prompts. Without the skill, two rules still hold:
 Use `--title` on `on`/`new` to give the album a short, human name coherent with
 the music (e.g. "Focus Beats"). The title becomes the album's `name` and rides
 the ID3 `TALB`/`TIT2` frames. Absent a `--title`, voxd names the album with a
-`{vibe}-{style}-{date}` slug (e.g. "happy-techno-20260412-1118"). `play <name>`
-plays that album later from disk, with no generation and no credits.
+`{vibe}-{style}-{date}` slug (e.g. "happy-techno-20260412-1118"), where the
+vibe is the `vibe` passed with `on` -- the album's own mood, never the
+session's stored vibe, which the `music` tool does not read. With no `vibe`
+the slug is `{style}-{date}`, and the `on` reply carries a `note` saying so.
+`play <name>` plays that album later from disk,
+with no generation and no credits.
 
 ## Implementation
 
@@ -92,6 +96,7 @@ Parse `$ARGUMENTS`:
 1. Run the `music-create-dev` skill. It reads the style words after `on style`,
    the `--title` value and the session vibe, asks for anything missing in one
    round, and makes the single `music` call with `subcommand="on"`, `style`,
+   `vibe` (the one or two words of mood this album is written for),
    `base_prompt` and the 12 `variations`, adding `title` only when the user
    named one.
 2. Read the reply. `started` lists the tracks being made. When it is empty,
