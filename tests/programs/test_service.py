@@ -124,8 +124,10 @@ class TestCreate:
             await creations.join()
             assert service.status().name == playing
 
-    async def test_records_the_session_vibe_not_the_style(self, tmp_path: Path) -> None:
-        # The album's vibe tag is the session vibe, never the style.
+    async def test_records_the_vibe_passed_with_on_not_the_style(
+        self, tmp_path: Path
+    ) -> None:
+        # The album's vibe tag is the vibe passed with on, never the style.
         async with _running(tmp_path) as (service, _):
             service.create(style="techno", vibe="calm", name=None, prompts=_ONE)
             album = service.catalog_albums()[0]

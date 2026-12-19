@@ -34,7 +34,8 @@ class StartRequest:
     NO_VIBE_NOTE: ClassVar[str] = "no vibe given; album tagged and named by style only"
 
     style: str | None = None
-    vibe: str | None = None  # session mood; None falls back to the style tag
+    # The album's own mood, passed with on; None tags and names the album by its style
+    vibe: str | None = None
     name: str | None = None
     prompts: PromptSet | None = None
 
