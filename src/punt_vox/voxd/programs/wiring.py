@@ -59,6 +59,9 @@ class ProgramSubsystem:
             producer, sleeper, lambda: settings().parts_at_once, SafeText.scrub
         )
         self._service = ProgramService(creations, store, root, sleeper, engine)
+        # The programs root may be synced across machines while the daemon
+        # runs; the catalog finds a renamed, added or removed folder itself.
+        self._service.catalog.follow(store)
         # The library shares the service's one catalog and store, so an authored
         # album is instantly listable/playable and a removed one vanishes.
         self._library = MusicLibrary(self._service.catalog, store, root, producer)

@@ -143,6 +143,19 @@ class FilesystemProgramStore:
         ]
         return tuple(albums)
 
+    def folder_names(self) -> frozenset[str]:
+        """Return the name of every folder under the root; none when it is absent.
+
+        One directory listing and no manifest reads, so the catalog can ask on
+        every query whether a sync renamed, added or removed an album folder.
+
+        Raises:
+            OSError: If the root exists but cannot be listed.
+        """
+        if not PathStatus.of(self._root).is_directory:
+            return frozenset()
+        return frozenset(path.name for path in self._root.iterdir() if path.is_dir())
+
     def open(self, directory: str) -> FilesystemPartStore:
         """Return the PartStore for a scan/create-validated directory, else raise.
 

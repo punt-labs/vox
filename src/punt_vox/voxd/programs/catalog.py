@@ -1,9 +1,11 @@
 """The in-memory album catalog -- the index over manifests every query consults.
 
 ``Catalog`` is built once at startup from ``store.scan()`` and updated when an
-album is minted or removed. It is the sole object list, play, and switch
-consult, and the only place creation and playback meet. An :class:`Album` is a
-manifest paired with its *opaque* directory locator -- never a live ``Path``;
+album is minted or removed, and -- once it follows the folders on disk -- when
+a file sync renames, adds or removes an album folder. It is the sole object
+list, play, and switch consult, and the only place creation and playback meet.
+An :class:`Album` is a manifest paired with its *opaque* directory locator --
+never a live ``Path``;
 the store dereferences the locator. Query resolution lives here: the catalog
 owns the *queries* (``by_id``/``by_name``/``resume``/``newest``/``select``);
 the album binder owns the mint *side-effect* (a domain object must not call
@@ -17,10 +19,12 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.album_reservation import NameReservations
 from punt_vox.voxd.programs.album_tag_matches import AlbumTagMatches
+from punt_vox.voxd.programs.catalog_rescan import CatalogRescan
 
 if TYPE_CHECKING:
     from punt_vox.voxd.programs.album_manifest import AlbumManifest
     from punt_vox.voxd.programs.album_tags import PromptFingerprint, TagQuery
+    from punt_vox.voxd.programs.catalog_rescan import AlbumFolders
     from punt_vox.voxd.programs.change_signal import ChangeSignal
     from punt_vox.voxd.programs.part import Part
     from punt_vox.voxd.programs.selection import Selection
@@ -100,8 +104,9 @@ class Album:
 class Catalog:
     """The in-memory index over album manifests -- the sole query surface."""
 
-    __slots__ = ("_by_id", "_changes", "_reservations")
+    __slots__ = ("_by_id", "_changes", "_rescan", "_reservations")
     _by_id: dict[AlbumId, Album]
+    _rescan: CatalogRescan | None  # None until wired to the folders on disk
     # The single held-names authority both authoring paths consult: ``music new``
     # holds a curated name here across its generation await, and ``music on
     # --name`` unions these holds with the catalogued names when it mints, so
@@ -115,11 +120,32 @@ class Catalog:
         self._by_id = {album.id: album for album in albums}
         self._reservations = NameReservations(self.taken_names)
         self._changes = None
+        self._rescan = None
         return self
 
     def attach_change_signal(self, changes: ChangeSignal) -> None:
         """Wire the signal fired after each catalog mutation (``new`` / ``remove``)."""
         self._changes = changes
+
+    def follow(self, folders: AlbumFolders) -> None:
+        """Track album folders a sync renames, adds or removes while the daemon runs.
+
+        From here on every query first checks the folder names and, when they
+        differ from the folders the catalog holds, re-scans, so an album is
+        found by its id wherever its folder now is, with no restart. A folder
+        that never scans (no id, a corrupt manifest) costs one re-scan, after
+        which its name is part of what the catalog has seen.
+        """
+        known = frozenset(album.locator for album in self._by_id.values())
+        self._rescan = CatalogRescan(folders, known)
+
+    def _refresh(self) -> None:
+        """Bring the index in step with the folders on disk before a query."""
+        if self._rescan is not None:
+            index = self._rescan.reconciled(self._by_id)
+            if index is not self._by_id:
+                self._by_id = index
+                self._notify_change()
 
     @property
     def reservations(self) -> NameReservations:
@@ -160,6 +186,7 @@ class Catalog:
 
     def taken_names(self) -> frozenset[str]:
         """Return every curated album name in use (for unique-name minting)."""
+        self._refresh()
         return frozenset(
             album.manifest.tags.name
             for album in self._by_id.values()
@@ -171,6 +198,7 @@ class Catalog:
 
         ``None`` is the documented "no such album" contract, not a parse failure.
         """
+        self._refresh()
         return self._by_id.get(album_id)
 
     def by_name(self, name: str) -> Album | None:
@@ -178,6 +206,7 @@ class Catalog:
 
         ``None`` is the documented absence contract.
         """
+        self._refresh()
         for album in self._by_id.values():
             if album.manifest.tags.name == name:
                 return album
@@ -185,6 +214,7 @@ class Catalog:
 
     def by_tags(self, query: TagQuery) -> tuple[Album, ...]:
         """Return every album matching ``query``, newest ``created`` first."""
+        self._refresh()
         return AlbumTagMatches(self._by_id.values(), query).albums
 
     def newest(self, query: TagQuery) -> Album | None:
@@ -192,6 +222,7 @@ class Catalog:
 
         ``None`` is the documented "no match" contract -- the caller mints fresh.
         """
+        self._refresh()
         return AlbumTagMatches(self._by_id.values(), query).newest()
 
     def resume(self, query: TagQuery, fingerprint: PromptFingerprint) -> Album | None:
@@ -201,8 +232,10 @@ class Catalog:
         a fresh album rather than making tracks from a foreign prompt set into
         it. ``None`` is the documented "no album to resume" contract.
         """
+        self._refresh()
         return AlbumTagMatches(self._by_id.values(), query).resume(fingerprint)
 
     def select(self, query: TagQuery) -> Selection:
         """Return a newest-first union of playable parts, skipping deleted albums."""
+        self._refresh()
         return AlbumTagMatches(self._by_id.values(), query).select()
