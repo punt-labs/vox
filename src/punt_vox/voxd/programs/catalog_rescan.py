@@ -358,11 +358,11 @@ class CatalogRescan:
 
     @staticmethod
     def _followed(known: Album | None, scanned: Album) -> Album:
-        """Return the known entry moved to the scanned folder, else the scan.
+        """Return the known entry updated to the scanned folder and manifest.
 
         ``known`` is ``None`` for an album the catalog has not seen yet.
         """
         if known is None:
             return scanned
-        known.move_to(scanned.locator)
+        known.follow(scanned)
         return known

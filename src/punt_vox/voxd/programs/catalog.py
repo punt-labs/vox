@@ -114,6 +114,15 @@ class Album:
         """
         self._home.move_to(locator)
 
+    def follow(self, scanned: Album) -> None:
+        """Take the folder and metadata a re-scan found for this album.
+
+        A sync that renames an album elsewhere changes its manifest's name and
+        tags along with its folder, so the snapshot moves with the locator.
+        """
+        self._manifest = scanned.manifest
+        self.move_to(scanned.locator)
+
     # The id alone is the identity: the folder an album lives in can move.
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Album):

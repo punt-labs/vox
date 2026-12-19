@@ -117,6 +117,38 @@ class TestRenamedFolder:
         assert service.active_backing_locators() == {"night-drive-a3f1c9"}
 
 
+class TestRenamedOnAnotherMachine:
+    """An album renamed elsewhere syncs in under its new folder and new name."""
+
+    @staticmethod
+    async def _synced(tmp_path: Path) -> ProgramSubsystem:
+        """Return a subsystem that saw ``dawn``, then the sync of its rename."""
+        root = tmp_path / "programs"
+        old = seed_album(root, 1, name="dawn", album_id="a3f1c9")
+        subsystem = _subsystem(root)
+        await _list(subsystem)
+        staging = tmp_path / "elsewhere"
+        new = seed_album(staging, 1, name="night-drive", album_id="a3f1c9")
+        shutil.rmtree(root / old)
+        shutil.copytree(staging / new, root / new)
+        return subsystem
+
+    async def test_list_shows_the_new_name(self, tmp_path: Path) -> None:
+        subsystem = await self._synced(tmp_path)
+
+        rows = await _list(subsystem)
+
+        assert [(r["id"], r["name"]) for r in rows] == [("a3f1c9", "night-drive")]
+
+    async def test_play_by_the_new_name_finds_it(self, tmp_path: Path) -> None:
+        subsystem = await self._synced(tmp_path)
+
+        album = subsystem.service.catalog.by_name("night-drive")
+
+        assert album is not None
+        assert album.id == AlbumId("a3f1c9")
+
+
 class TestRenamedWhilePlaying:
     """Music playing when a sync renames its folder plays on from the new folder."""
 
