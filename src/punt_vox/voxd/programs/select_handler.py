@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, final
 
 from punt_vox.types_programs.control import CommandOutcome
 from punt_vox.voxd.programs.album_id import AlbumId
-from punt_vox.voxd.programs.album_tags import TagQuery
+from punt_vox.voxd.programs.album_tags import AlbumTags, TagQuery
 from punt_vox.voxd.programs.command_handler import ProgramCommandHandler
 
 if TYPE_CHECKING:
@@ -67,12 +67,14 @@ class SelectHandler(ProgramCommandHandler):
         are unique, so either way one album plays, and the reply names it rather
         than leaving the client to describe a play-everything radio.
 
-        A present-but-blank positional ("") is malformed input, not a name: it is
-        rejected so it cannot collapse into a blank-name query that resolves
-        nothing and unions the whole catalog into an accidental play-everything
-        radio. Absence of the field (``None``, handled by the caller) is the only
-        legitimate "no specific album -> union radio" path.
+        The ref is trimmed as tags are, so a padded ref names the stored album. A
+        positional that is blank after trimming ("", "   ") is malformed input,
+        not a name: it is rejected so it cannot collapse into a blank-name query
+        that resolves nothing and unions the whole catalog into an accidental
+        play-everything radio. Absence of the field (``None``, handled by the
+        caller) is the only legitimate "no specific album -> union radio" path.
         """
+        ref = AlbumTags.canonical(ref)
         if not ref:
             msg = "album_id must not be blank"
             raise ValueError(msg)

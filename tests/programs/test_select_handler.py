@@ -173,6 +173,19 @@ class TestSelectHandler:
         assert reply["type"] == "error"
         assert "album_id must not be blank" in str(reply["message"])
 
+    async def test_whitespace_album_id_is_rejected_not_union_radio(
+        self, tmp_path: Path
+    ) -> None:
+        seed_album(tmp_path / "programs", 1, style="trance", vibe="calm")
+        seed_album(
+            tmp_path / "programs", 1, style="ambient", vibe="dark", album_id="bbbbbb"
+        )
+        service = make_service(tmp_path / "programs")
+        reply = await _reply(service, {"id": "w", "album_id": "   "})
+        assert reply["type"] == "error"
+        assert reply["message"] == "album_id must not be blank"
+        assert service.active_backing_locators() == frozenset()
+
     async def test_bare_play_without_history_errors_not_union_radio(
         self, tmp_path: Path
     ) -> None:
