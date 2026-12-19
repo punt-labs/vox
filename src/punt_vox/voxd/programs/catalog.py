@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.album_reservation import NameReservations
 from punt_vox.voxd.programs.album_tag_matches import AlbumTagMatches
-from punt_vox.voxd.programs.catalog_rescan import CatalogRescan
+from punt_vox.voxd.programs.catalog_rescan import AlbumHome, CatalogRescan
 
 if TYPE_CHECKING:
     from punt_vox.voxd.programs.album_manifest import AlbumManifest
@@ -46,10 +46,9 @@ class Album:
     snapshot's own ``parts`` are never consulted for playback state.
     """
 
-    __slots__ = ("_locator", "_manifest", "_store")
+    __slots__ = ("_home", "_manifest")
     _manifest: AlbumManifest
-    _locator: str
-    _store: ProgramStore
+    _home: AlbumHome
 
     def __new__(
         cls, manifest: AlbumManifest, locator: str, store: ProgramStore
@@ -57,8 +56,7 @@ class Album:
         """Create an album."""
         self = super().__new__(cls)
         self._manifest = manifest
-        self._locator = locator
-        self._store = store
+        self._home = AlbumHome(store, locator, manifest.id)
         return self
 
     @property
@@ -73,31 +71,40 @@ class Album:
     @property
     def locator(self) -> str:
         """Return the opaque directory locator (the store dereferences it)."""
-        return self._locator
+        return self._home.locator
 
     @property
     def id(self) -> AlbumId:
         """Return the album's unique id."""
-        return self._manifest.id
+        return self._home.album_id
 
     def read(self) -> AlbumManifest:
         """Return the manifest read live from disk -- Parts are never snapshotted."""
-        return self._store.open(self._locator).manifest()
+        return self._home.open().manifest()
 
     def ready_parts(self) -> tuple[Part, ...]:
         """Return the album's ready Parts, read live from the store."""
-        return self._store.open(self._locator).ready_parts()
+        return self._home.open().ready_parts()
 
+    def move_to(self, locator: str) -> None:
+        """Record that the album's folder is now ``locator`` (a sync renamed it).
+
+        The catalog and every playing selection hold this one object, so the
+        move reaches them all at once.
+        """
+        self._home.move_to(locator)
+
+    # The id alone is the identity: the folder an album lives in can move.
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Album):
             return NotImplemented
-        return self.id == other.id and self._locator == other._locator
+        return self._home.album_id == other.id
 
     def __hash__(self) -> int:
-        return hash((Album, self.id, self._locator))
+        return hash((Album, self._home.album_id))
 
     def __repr__(self) -> str:
-        return f"Album(id={self._manifest.id!s}, locator={self._locator!r})"
+        return f"Album(id={self._home.album_id!s}, locator={self._home.locator!r})"
 
 
 @final

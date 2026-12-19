@@ -16,12 +16,18 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from punt_vox.voxd.daemon_settings import DaemonSettings
+from punt_vox.voxd.programs.active_context import ActiveSelection
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.catalog import Catalog
 from punt_vox.voxd.programs.catalog_rescan import CatalogRescan
 from punt_vox.voxd.programs.change_signal import ChangeSignal
 from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
 from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
+from punt_vox.voxd.programs.part_location import PartLocation
+from punt_vox.voxd.programs.rotate_policy import RotatePolicy
+from punt_vox.voxd.programs.selection import Selection
+from punt_vox.voxd.programs.selection_playback import SelectionPlayback
+from punt_vox.voxd.programs.store_errors import AlbumNotFoundError
 from punt_vox.voxd.programs.wiring import ProgramSubsystem
 
 from .conftest import QuietProducer, seed_album
@@ -75,6 +81,81 @@ class TestRenamedFolder:
         await service.run_once()
 
         assert service.active_backing_locators() == {"night-drive-a3f1c9"}
+
+
+class TestRenamedWhilePlaying:
+    """Music playing when a sync renames its folder plays on from the new folder."""
+
+    def test_the_track_after_the_rename_plays_from_the_new_folder(
+        self, tmp_path: Path
+    ) -> None:
+        root = tmp_path / "programs"
+        old = seed_album(root, 1, 2, style="trance", vibe="calm", album_id="a3f1c9")
+        (album,) = FilesystemProgramStore(root).scan()
+        selection = Selection.live([album])
+        playback = SelectionPlayback(selection, RotatePolicy())
+        active = ActiveSelection(root, selection, "radio")
+        (root / old).rename(root / "night-drive-a3f1c9")
+
+        playback.rotate()  # the playing track ended
+        playing = playback.playing
+
+        assert playing is not None
+        assert active.locate(playing).album_dir == root / "night-drive-a3f1c9"
+
+    async def test_removing_the_playing_album_is_refused(self, tmp_path: Path) -> None:
+        root = tmp_path / "programs"
+        old = seed_album(root, 1, 2, style="trance", vibe="calm", album_id="a3f1c9")
+        subsystem = _subsystem(root)
+        subsystem.service.replay_album(AlbumId("a3f1c9"))
+        await subsystem.service.run_once()
+        (root / old).rename(root / "night-drive-a3f1c9")
+        ws = MagicMock()
+        ws.send_json = AsyncMock()
+
+        await subsystem.handlers()["music_remove"]({"id": "r1", "album": "a3f1c9"}, ws)
+
+        reply: dict[str, object] = ws.send_json.await_args.args[0]
+        assert (reply["type"], (root / "night-drive-a3f1c9").is_dir()) == (
+            "error",
+            True,
+        )
+
+    def test_a_track_is_located_in_the_new_folder(self, tmp_path: Path) -> None:
+        root = tmp_path / "programs"
+        old = seed_album(root, 1, 2, style="trance", vibe="calm", album_id="a3f1c9")
+        (album,) = FilesystemProgramStore(root).scan()
+        selection = Selection.live([album])
+        active = ActiveSelection(root, selection, "radio")
+        (root / old).rename(root / "night-drive-a3f1c9")
+
+        located = [active.locate(part) for part in selection.playable_pool()]
+
+        assert located[-1:] == [PartLocation(root / "night-drive-a3f1c9", "002.mp3")]
+
+    def test_an_album_whose_folder_is_gone_reads_as_missing(
+        self, tmp_path: Path
+    ) -> None:
+        root = tmp_path / "programs"
+        old = seed_album(root, 1, album_id="a3f1c9")
+        (album,) = FilesystemProgramStore(root).scan()
+        shutil.rmtree(root / old)
+
+        with pytest.raises(AlbumNotFoundError):
+            album.ready_parts()
+
+    def test_a_folder_named_for_the_id_holding_another_album_is_not_followed(
+        self, tmp_path: Path
+    ) -> None:
+        root = tmp_path / "programs"
+        old = seed_album(root, 1, album_id="a3f1c9")
+        (album,) = FilesystemProgramStore(root).scan()
+        shutil.rmtree(root / old)
+        other = seed_album(root, 1, style="dub", album_id="7b2e04")
+        (root / other).rename(root / "dub-a3f1c9")
+
+        with pytest.raises(AlbumNotFoundError, match="no saved album a3f1c9"):
+            album.ready_parts()
 
 
 class TestAddedFolder:
@@ -186,6 +267,18 @@ class TestCatalogRescan:
         reconciled = rescan.reconciled(index)
 
         assert reconciled[AlbumId("a3f1c9")] is index[AlbumId("a3f1c9")]
+
+    def test_a_moved_album_stays_the_same_object(self, tmp_path: Path) -> None:
+        root = tmp_path / "programs"
+        old = seed_album(root, 1, album_id="a3f1c9")
+        store = FilesystemProgramStore(root)
+        rescan = CatalogRescan(store, store.folder_names())
+        (known,) = store.scan()
+        (root / old).rename(root / "night-drive-a3f1c9")
+
+        moved = rescan.reconciled({known.id: known})[known.id]
+
+        assert (moved is known, known.locator) == (True, "night-drive-a3f1c9")
 
     def test_an_album_whose_manifest_is_mid_write_is_kept(self, tmp_path: Path) -> None:
         root = tmp_path / "programs"
