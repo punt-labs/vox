@@ -39,33 +39,12 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.catalog_gateway import CatalogGateway
-    from punt_vox.music_session import MusicSession
     from punt_vox.types_programs.prompts import PromptSet
 
 # The verb key the CLI adds to name which command produced a payload. The MCP
 # caller already knows -- it passed the subcommand -- so this is CLI-only
 # context, not a field the tool is missing.
 _CLI_ONLY = frozenset({"music"})
-
-
-@final
-class _FakeSession:
-    """A minimal :class:`MusicSession` -- a fixed vibe, no config on disk."""
-
-    __slots__ = ("_vibe",)
-    _vibe: str | None
-
-    def __new__(cls, vibe: str | None = None) -> Self:
-        self = super().__new__(cls)
-        self._vibe = vibe
-        return self
-
-    @property
-    def vibe(self) -> str | None:
-        return self._vibe
-
-    def refresh_from_config(self) -> None:
-        """Do nothing: the parity fixtures pin the vibe rather than read config."""
 
 
 @final
@@ -103,7 +82,7 @@ class _FakeCatalog:
 def _cli(program: FakeProgramGateway) -> tuple[MusicCli, MagicMock]:
     """Return the playback CLI bound to *program*, plus its recording formatter."""
     formatter = MagicMock(spec=OutputFormatter)
-    return MusicCli(formatter, lambda: program, vibe_source=lambda: None), formatter
+    return MusicCli(formatter, lambda: program), formatter
 
 
 def _catalog_cli(catalog: _FakeCatalog) -> tuple[CatalogCli, MagicMock]:
@@ -120,7 +99,6 @@ def _tool(
     return MusicTool(
         lambda: program,
         cast("Callable[[], CatalogGateway]", lambda: cat),
-        cast("Callable[[], MusicSession]", _FakeSession),
         lambda: MusicPreference(VibeTraceLog.default()),
     )
 

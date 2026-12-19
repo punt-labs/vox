@@ -94,8 +94,11 @@ you set the vibe:
    `base_prompt` and 12 `variations` for `(new mood × that style)` from the
    genre's template, shading the genre without replacing it.
 3. The skill calls `music(subcommand="on", style="<that style>",
-   base_prompt="…", variations=[… 12 …])`, with no `title` (the previous
-   album's title would resume that album). That starts a creation of the new
+   vibe="<the new mood in one or two words>", base_prompt="…",
+   variations=[… 12 …])`, with no `title` (the previous album's title would
+   resume that album). The new album is tagged and auto-named from the
+   `vibe` passed with `on`, never the session's stored mood, so pass the new
+   mood as a short tag ("wintery"), not the whole narrative. That starts a creation of the new
    album and plays nothing; the reply names it (`album`, `album_id`). If the album already exists it is resumed, and
    only its missing tracks are made; a reply of "no tracks to make" means
    none are missing.

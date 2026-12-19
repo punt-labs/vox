@@ -61,7 +61,10 @@ Before asking anything, collect what the request and the session already say.
 2. **Mood.** Take it from the request ("something calm", "celebratory"), or
    from the `vibe` reply that carried the `music_hint`. Otherwise call the
    `status` tool and read `vibe`. An empty vibe or `vibe_mode` of `off` means
-   no mood is known.
+   no mood is known. The session vibe is often a sentence about the work
+   ("two clean rounds after the holiday"); the album's mood is the one or two
+   words of it that describe this music ("wintery", "celebratory"), never
+   the whole sentence.
 3. **Title.** Take it from `--title` or from the request ("call it Friday
    Night"). Pass `title` only when the user named one; otherwise omit it, and
    voxd names the album itself. A missing title is never asked for in a
@@ -152,12 +155,16 @@ If the user dismisses the question, use the defaults in Phase 3.
 Call `music` once:
 
 ```text
-music(subcommand="on", style="<style>",
+music(subcommand="on", style="<style>", vibe="<mood>",
       base_prompt="<base_prompt>", variations=[<12 strings>])
 ```
 
 Pass `style` as the user named it (or as the `music_hint` reply named it), so
-the daemon keys the album by the same name next time. Add
+the daemon keys the album by the same name next time. Pass as `vibe` the mood
+this album is written for, from Phase 1 to 3, never the whole session
+narrative. The tool reads no session mood: the `vibe` passed with `on` tags
+the album and, with no title, leads its name (`wintery-holiday-20261219-1631`).
+Omit `vibe` and the album is tagged and named from its style alone. Add
 `title="<the user's title>"` only when the user named one for this album. On
 a vibe change leave `title` out: the previous album's title would resume that
 album, and the new mood would never start.

@@ -10,9 +10,12 @@ two loose arguments and keeps a new verb to one constant.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import TYPE_CHECKING, final
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from punt_vox.types_programs.control import CommandOutcome
 
 __all__ = [
@@ -26,6 +29,8 @@ __all__ = [
     "ControlVerb",
 ]
 
+_NO_NOTES: Mapping[str, str] = MappingProxyType({})
+
 
 @final
 @dataclass(frozen=True, slots=True)
@@ -35,16 +40,21 @@ class ControlVerb:
     name: str
     phrase: str
 
-    def payload(self, outcome: CommandOutcome) -> tuple[dict[str, object], str]:
-        """Return the JSON record and the human line reporting *outcome*.
+    def payload(
+        self, outcome: CommandOutcome, notes: Mapping[str, str] = _NO_NOTES
+    ) -> tuple[dict[str, object], str]:
+        """Return the JSON record and the human text reporting *outcome*.
 
         Both carry the same text: the daemon's own reason when it gave one, else
         this verb's phrase. A reject that explains itself in prose and says
         nothing in JSON is a failure a ``--json`` client cannot diagnose, so the
-        reason goes in both channels or neither.
+        reason goes in both channels or neither. The same holds for *notes*,
+        the request's advisories: each is a JSON field and a ``key: text`` line.
         """
         line = outcome.display(self.phrase)
-        return {"music": self.name, **outcome.to_dict(), "message": line}, line
+        text = "\n".join((line, *map("{}: {}".format, notes, notes.values())))
+        record = {"music": self.name, **outcome.to_dict(), **notes, "message": line}
+        return record, text
 
 
 ON = ControlVerb("on", "Making tracks; play once `vox music list` shows a track.")

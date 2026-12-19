@@ -4,7 +4,7 @@
 argument ``<subcommand>``; ``music`` is the reference. One :class:`MusicTool`
 collapses what were seven tools (``music``/``music_play``/``music_list``/
 ``music_next`` plus the ``music_new``/``get``/``remove`` catalog verbs) behind a
-``subcommand`` argument, routed through an explicit method table -- polymorphism
+``subcommand`` argument, routed through an explicit route table -- polymorphism
 over an ``if``-ladder (PY-OO-6). Playback verbs drive the :class:`ProgramGateway`
 seam; catalog verbs drive the :class:`CatalogGateway` seam, the same two seams
 the ``vox music`` CLI hits, so both surfaces share one code path.
@@ -16,7 +16,8 @@ class-count thresholds, mirroring how ``server_audio_tools.py`` was split out.
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, ClassVar, Literal, Self, final
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Literal, Self, final
 
 from punt_vox.music_args import MusicArgs
 from punt_vox.music_faults import DAEMON_ERRORS, MusicFault
@@ -29,10 +30,9 @@ from punt_vox.types_programs.control import StartRequest
 from punt_vox.types_programs.prompts import PromptSet
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from punt_vox.catalog_gateway import CatalogGateway
-    from punt_vox.music_session import MusicSession
     from punt_vox.program_gateway import ProgramGateway
     from punt_vox.vibe_command import MusicPreference
 
@@ -58,46 +58,54 @@ MusicSubcommand = Literal[
 class MusicTool:
     """Dispatch one ``music`` subcommand to its playback or catalog handler.
 
-    Holds the two gateway seams (playback + catalog) and the session/preference
-    registers as call-time providers, so a test that patches the server's
-    module globals is honoured on the next call. The DJ-booth marquee is owned
-    outright. The subcommand selects a handler through :data:`_HANDLERS`, an
-    explicit method map -- never ``getattr``-by-name (PY-TS-11).
+    Holds the two gateway seams (playback + catalog) and the preference
+    register as call-time providers, so a test that patches the server's
+    module globals is honoured on the next call. It reads no session: every
+    mood a verb uses arrives with the call. The DJ-booth marquee is owned
+    outright. The subcommand selects a handler through ``_routes``, an
+    explicit literal table built once per tool -- never ``getattr``-by-name
+    (PY-TS-11). ``on``, ``stop`` and ``status`` are the tool's own methods;
+    every other verb routes straight to the collaborator that owns it.
     """
 
-    __slots__ = (
-        "_catalog",
-        "_marquee",
-        "_pref_provider",
-        "_program_factory",
-        "_replay",
-        "_session_provider",
-        "_transport",
-    )
+    __slots__ = ("_marquee", "_pref_provider", "_program_factory", "_routes")
     _program_factory: Callable[[], ProgramGateway]
-    _catalog: CatalogVerbs
-    _transport: TransportVerbs
-    _replay: ReplayVerbs
-    _session_provider: Callable[[], MusicSession]
     _pref_provider: Callable[[], MusicPreference]
     _marquee: MusicMarquee
+    _routes: Mapping[str, Callable[[MusicArgs], str]]
 
     def __new__(
         cls,
         program_factory: Callable[[], ProgramGateway],
         catalog_factory: Callable[[], CatalogGateway],
-        session_provider: Callable[[], MusicSession],
         pref_provider: Callable[[], MusicPreference],
     ) -> Self:
         """Create a music tool."""
         self = super().__new__(cls)
         self._program_factory = program_factory
-        self._catalog = CatalogVerbs(catalog_factory)
-        self._session_provider = session_provider
         self._pref_provider = pref_provider
         self._marquee = MusicMarquee()
-        self._transport = TransportVerbs(program_factory, self._marquee)
-        self._replay = ReplayVerbs(program_factory, pref_provider, self._marquee)
+        catalog = CatalogVerbs(catalog_factory)
+        transport = TransportVerbs(program_factory, self._marquee)
+        replay = ReplayVerbs(program_factory, pref_provider, self._marquee)
+        # The transport verbs and ``list`` take no arguments; each adapter
+        # drops the parsed call so every route has one signature.
+        self._routes = MappingProxyType(
+            {
+                "on": self._on,
+                "stop": self._stop,
+                "status": self._status,
+                "play": replay.play,
+                "list": lambda _args: replay.saved(),
+                "next": lambda _args: transport.advance(),
+                "prev": lambda _args: transport.prev(),
+                "pause": lambda _args: transport.pause(),
+                "resume": lambda _args: transport.resume(),
+                "new": catalog.new,
+                "get": catalog.get,
+                "remove": catalog.remove,
+            }
+        )
         return self
 
     def dispatch(
@@ -139,7 +147,10 @@ class MusicTool:
                 shows it and ``status`` reports what is playing.
             style: Style tag the album ``on`` makes is filed under, and the
                 tag radio ``play`` selects by.
-            vibe: Vibe tag radio for ``play``.
+            vibe: The mood of the album ``on`` makes -- it tags the album
+                and, with no ``title``, leads its name (omit it and the
+                album is named from its style); the vibe tag radio for
+                ``play``.
             name: Existing album handle ``play`` replays by name.
             title: Human album title the authoring verbs (``on``/``new``)
                 give the album they create; it becomes the album's unique
@@ -155,7 +166,8 @@ class MusicTool:
             ``started`` lists the tracks being made, ``album`` and
             ``album_id`` name the album they go into (the id is what ``play``
             takes), and an empty ``started`` comes with ``applied`` false and
-            a "no tracks to make" message saying why;
+            a "no tracks to make" message saying why, and a ``note`` is added
+            when no ``vibe`` was passed;
             ``{"message", "applied"}`` for the playback verbs (``play``
             adds a ``warning`` when its genre lookup failed and no vibe hint
             will follow); ``{"message", "programs"}`` for ``list``, each album carrying
@@ -166,7 +178,6 @@ class MusicTool:
             or malformed prompt. The playback verbs emit no agent prose; ``on``
             is reported to the user, because it plays nothing.
         """
-        self._session_provider().refresh_from_config()
         args = MusicArgs(
             subcommand=subcommand,
             style=style,
@@ -178,33 +189,38 @@ class MusicTool:
             variations=variations,
             dest=dest,
         )
-        if (handler := self._HANDLERS.get(subcommand)) is None:
+        if (route := self._routes.get(subcommand)) is None:
             return MusicFault.rejecting(f"unknown music subcommand: {subcommand!r}")
-        return handler(self, args)
+        return route(args)
 
     def _on(self, args: MusicArgs) -> str:
         """Start a creation of the album's tracks from the authored prompts.
 
         Returns at once with the tracks started, or the reason there are
         none. Nothing plays: ``play`` the album once a track is finished.
+
+        The album's mood is the ``vibe`` passed with its prompts. The tool
+        holds no session, because the session's stored vibe is whatever mood
+        the session last held -- often a narrative from long before this
+        album -- and it would tag the album and lead its auto-minted name.
+        With no ``vibe`` the album is tagged by its style (and named by it
+        when no ``title`` names it), and the reply carries a ``note`` saying so.
         """
-        session = self._session_provider()
         style = args.canonical_style
+        request_vibe = StartRequest.canonical_tag(args.vibe)
         try:
-            prompts = PromptSet.from_tool_args(args.base_prompt, args.variations)
-            outcome = self._program_factory().start(
-                StartRequest(
-                    style=style,
-                    vibe=session.vibe,
-                    name=args.canonical_title,
-                    prompts=prompts,
-                )
+            request = StartRequest(
+                style=style,
+                vibe=request_vibe,
+                name=args.canonical_title,
+                prompts=PromptSet.from_tool_args(args.base_prompt, args.variations),
             )
-            self._pref_provider().confirm_started(outcome, style, session.vibe)
+            outcome = self._program_factory().start(request)
+            self._pref_provider().confirm_started(outcome, style, request_vibe)
             message = f"♪ {outcome.display(self._marquee.generating(style))}"
         except (ValueError, *DAEMON_ERRORS) as exc:  # malformed prompt or fault
             return MusicFault.of(exc)
-        return json.dumps({**outcome.to_dict(), "message": message})
+        return json.dumps({**outcome.to_dict(), **request.notes(), "message": message})
 
     def _stop(self, _args: MusicArgs) -> str:
         """Stop playback and clear the style register; creations carry on."""
@@ -215,30 +231,6 @@ class MusicTool:
         except DAEMON_ERRORS as exc:
             return MusicFault.of(exc)
         return json.dumps({"message": message, "applied": outcome.applied})
-
-    def _play(self, args: MusicArgs) -> str:
-        """Replay a Selection and record its genre."""
-        return self._replay.play(args)
-
-    def _advance(self, _args: MusicArgs) -> str:
-        """User transport next -- step to the next finished track, held at the last."""
-        return self._transport.advance()
-
-    def _prev(self, _args: MusicArgs) -> str:
-        """User transport prev -- step the replay cursor back one part."""
-        return self._transport.prev()
-
-    def _pause(self, _args: MusicArgs) -> str:
-        """Suspend the active source in place (transport pause)."""
-        return self._transport.pause()
-
-    def _resume(self, _args: MusicArgs) -> str:
-        """Continue a suspended source (transport resume)."""
-        return self._transport.resume()
-
-    def _list(self, _args: MusicArgs) -> str:
-        """List saved albums with their tags and ready/total part counts."""
-        return self._replay.saved()
 
     def _status(self, _args: MusicArgs) -> str:
         """Report what the daemon is playing, read fresh on every call.
@@ -258,32 +250,3 @@ class MusicTool:
             return MusicFault.of(exc)
         state = MusicStateView.of(report).to_dict()
         return json.dumps({"message": f"♪ {report.summary()}", **state})
-
-    def _new(self, args: MusicArgs) -> str:
-        """Create one verbatim-prompt track into a fresh catalog album."""
-        return self._catalog.new(args)
-
-    def _get(self, args: MusicArgs) -> str:
-        """Export a saved album into *dest*; return the written locator."""
-        return self._catalog.get(args)
-
-    def _remove(self, args: MusicArgs) -> str:
-        """Delete a saved album by id (a playing album is refused)."""
-        return self._catalog.remove(args)
-
-    # The subcommand -> handler map: an explicit literal of the class's own
-    # methods, never getattr-by-name (PY-TS-11 forbids introspective dispatch).
-    _HANDLERS: ClassVar[dict[str, Callable[[MusicTool, MusicArgs], str]]] = {
-        "on": _on,
-        "stop": _stop,
-        "play": _play,
-        "next": _advance,
-        "prev": _prev,
-        "pause": _pause,
-        "resume": _resume,
-        "list": _list,
-        "status": _status,
-        "new": _new,
-        "get": _get,
-        "remove": _remove,
-    }

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import Self, final
+from typing import ClassVar, Self, final
 
 from punt_vox.types_programs.prompts import PromptSet
 from punt_vox.types_programs.vibe_label import VibeLabel
@@ -31,8 +31,22 @@ class StartRequest:
     since vox writes no music prompt.
     """
 
+    # The note is fixed before voxd binds the album, and ``on`` may resume one
+    # made earlier, so it claims only what holds whichever album is bound.
+    NO_VIBE_NOTE: ClassVar[str] = (
+        "no vibe given; album tagged by style, and a new album is named by style only"
+    )
+    NO_VIBE_TITLED_NOTE: ClassVar[str] = (
+        "no vibe given; a new album is tagged by style and named by its title,"
+        " while an album resumed under that title keeps its own tags"
+    )
+    # What the agent-facing guidance writes where a short mood belongs. Copied
+    # verbatim it would become the album's tag and name, so it is refused.
+    VIBE_PLACEHOLDER: ClassVar[str] = "<the new mood in one or two words>"
+
     style: str | None = None
-    vibe: str | None = None  # session mood; None falls back to the style tag
+    # The album's own mood, passed with on; None tags and names the album by its style
+    vibe: str | None = None
     name: str | None = None
     prompts: PromptSet | None = None
 
@@ -43,10 +57,58 @@ class StartRequest:
         one: a caller that trimmed its own tags was one edit away from
         forgetting, and a forgotten trim is a CLI/MCP divergence no type check
         catches. Doing it here makes the blank tag unrepresentable instead.
+
+        Raises:
+            ValueError: If the vibe is :attr:`VIBE_PLACEHOLDER`, copied from the
+                guidance instead of replaced by the album's mood, or the style
+                has no usable text (``"!!!"``) to tag and name the album by.
         """
         object.__setattr__(self, "style", self.canonical_tag(self.style))
         object.__setattr__(self, "vibe", self.canonical_tag(self.vibe))
         object.__setattr__(self, "name", self.canonical_tag(self.name))
+        if self._is_placeholder(self.vibe):
+            msg = (
+                f"vibe {self.vibe!r} is a placeholder: pass the album's mood in "
+                "one or two words, or omit vibe to tag the album by its style"
+            )
+            raise ValueError(msg)
+        if self.style is not None and not VibeLabel(self.style):
+            msg = (
+                f"style {self.style!r} has no usable text: pass a genre such as "
+                "'trance', or omit style"
+            )
+            raise ValueError(msg)
+
+    def notes(self) -> dict[str, str]:
+        """Return the advisory fields a ``music on`` reply carries for this request.
+
+        A vibe is optional, but an album made without one has no mood: its vibe
+        tag is its style. It is also named by its style, unless a title names
+        it. Saying so in the reply, on both surfaces, keeps that from passing
+        unnoticed. The note states only what holds for this request whether
+        voxd mints the album or resumes one: an untitled resume matches the
+        style tag but may carry an earlier title, and a titled resume keeps
+        whatever tags the album was made with. A vibe
+        with no usable text (``"!!!"``) is no vibe: voxd's ``VibeLabel``
+        reduces it to nothing, so the same rule decides here.
+        """
+        if self.vibe is not None and VibeLabel(self.vibe):
+            return {}
+        titled = self.name is not None
+        return {"note": self.NO_VIBE_TITLED_NOTE if titled else self.NO_VIBE_NOTE}
+
+    @classmethod
+    def _is_placeholder(cls, vibe: str | None) -> bool:
+        """Return whether *vibe* is :attr:`VIBE_PLACEHOLDER`, however copied.
+
+        Compared in the bounded, case-folded form voxd would tag the album
+        with, so a copy that dropped the angle brackets or changed the case is
+        still the placeholder and still refused.
+        """
+        if vibe is None:
+            return False
+        placeholder = VibeLabel(cls.VIBE_PLACEHOLDER).value.casefold()
+        return VibeLabel(vibe).value.casefold() == placeholder
 
     @staticmethod
     def canonical_tag(value: str | None) -> str | None:
