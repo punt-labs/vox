@@ -41,6 +41,7 @@ if TYPE_CHECKING:
 
     from punt_vox.catalog_gateway import CatalogGateway
     from punt_vox.types_programs.control import StartRequest
+    from punt_vox.voxd.programs.album_tags import AlbumTags
 
 _BASE = "warm wintery holiday instrumental, sleigh bells and celesta"
 _VARIATIONS = [f"holiday variation {i}" for i in range(POOL_SIZE)]
@@ -88,6 +89,13 @@ def _cli_request(
 
 async def _minted_name(request: StartRequest, root: Path) -> str:
     """Run *request* through voxd's album creator; return the album's name."""
+    name = (await _minted_tags(request, root)).name
+    assert name is not None
+    return name
+
+
+async def _minted_tags(request: StartRequest, root: Path) -> AlbumTags:
+    """Run *request* through voxd's album creator; return the album's tags."""
     store = FilesystemProgramStore(root)
     catalog = Catalog(store.scan())
     creations = make_creations(QuietProducer())
@@ -99,9 +107,23 @@ async def _minted_name(request: StartRequest, root: Path) -> str:
     )
     creations.shutdown()
     (album,) = catalog.by_tags(TagQuery())
-    name = album.manifest.tags.name
-    assert name is not None
-    return name
+    return album.manifest.tags
+
+
+_NO_TEXT_VIBE = "!!! ... ???"
+
+
+async def test_a_vibe_with_no_usable_text_tags_the_album_by_its_style(
+    tmp_path: Path,
+) -> None:
+    """A vibe voxd reduces to nothing is no vibe: the style is the vibe tag."""
+    request = _mcp_request(style="holiday", vibe=_NO_TEXT_VIBE)
+
+    tags = await _minted_tags(request, tmp_path)
+
+    assert tags.vibe == "holiday"
+    assert tags.name is not None
+    assert _stamped("holiday").fullmatch(tags.name), tags.name
 
 
 def _stamped(prefix: str) -> re.Pattern[str]:

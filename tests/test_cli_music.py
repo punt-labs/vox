@@ -420,6 +420,21 @@ def test_on_with_a_title_and_no_vibe_says_the_title_names_it(
     assert text == f"{control.ON.phrase}\nnote: {_TITLED_NO_VIBE_NOTE}"
 
 
+def test_on_with_a_vibe_voxd_reduces_to_nothing_prints_the_note(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A punctuation-only vibe has no usable text, so it is no vibe at all."""
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    cli, formatter = _cli(FakeProgramGateway())
+
+    cli.on(style="trance", vibe="!!! ... ???")
+
+    payload, text = _emitted(formatter)
+    assert isinstance(payload, dict)
+    assert payload["note"] == _NO_VIBE_NOTE
+    assert text == f"{control.ON.phrase}\nnote: {_NO_VIBE_NOTE}"
+
+
 def test_on_with_a_vibe_prints_no_note(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
     cli, formatter = _cli(FakeProgramGateway())

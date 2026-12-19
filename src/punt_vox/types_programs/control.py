@@ -60,9 +60,11 @@ class StartRequest:
         A vibe is optional, but an album made without one has no mood: its vibe
         tag is its style. It is also named by its style, unless a title names
         it. Saying so in the reply, on both surfaces, keeps that from passing
-        unnoticed; the note states only what holds for this request.
+        unnoticed; the note states only what holds for this request. A vibe
+        with no usable text (``"!!!"``) is no vibe: voxd's ``VibeLabel``
+        reduces it to nothing, so the same rule decides here.
         """
-        if self.vibe is not None:
+        if self.vibe is not None and VibeLabel(self.vibe):
             return {}
         titled = self.name is not None
         return {"note": self.NO_VIBE_TITLED_NOTE if titled else self.NO_VIBE_NOTE}

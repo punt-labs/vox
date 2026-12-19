@@ -155,6 +155,12 @@ def test_on_without_a_vibe_notes_it_in_the_reply() -> None:
         assert reply["note"] == "no vibe given; album tagged and named by style only"
 
 
+def test_on_with_a_vibe_voxd_reduces_to_nothing_notes_it() -> None:
+    """A punctuation-only vibe has no usable text, so it is no vibe at all."""
+    reply = json.loads(_tool().dispatch("on", style="techno", vibe="!!! ... ???"))
+    assert reply["note"] == "no vibe given; album tagged and named by style only"
+
+
 def test_on_with_a_title_and_no_vibe_notes_the_title_names_it() -> None:
     """A title names the album, so the note must not claim the style does."""
     reply = json.loads(_tool().dispatch("on", style="techno", title="Midnight Drive"))

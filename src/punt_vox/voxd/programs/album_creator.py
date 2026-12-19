@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final, Self, final
 
+from punt_vox.types_programs.vibe_label import VibeLabel
 from punt_vox.voxd.programs.album_binder import AlbumBinder
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint, TagQuery
 from punt_vox.voxd.programs.creation import AlbumRequest, AlbumTally, CreationStart
@@ -86,7 +87,9 @@ class AlbumCreator:
             raise ValueError(_NO_PROMPTS)
         parts_at_once = self._creations.parts_at_once()
         clean_style = AlbumTags.canonical(style or "") or _DEFAULT_STYLE
-        clean_vibe = AlbumTags.canonical(vibe or "") or clean_style
+        # A vibe with no usable text is stored as no vibe would be: the style
+        # stands in, so a "!!!" vibe never leaves an album with an empty mood tag.
+        clean_vibe = VibeLabel(vibe or "").value or clean_style
         fingerprint = PromptFingerprint.from_prompts(prompts.base, prompts.variations)
         album = self._binder.bind(clean_style, clean_vibe, name, fingerprint)
         store = self._store.open(album.locator)
