@@ -257,7 +257,7 @@ class ProgramService:
         self._start_replay(selection, _RADIO_LABEL)
 
     # None is the bare ``play``: replay the album played last.
-    def replay_album(self, album_id: AlbumId | None) -> None:
+    def replay_album(self, album_id: AlbumId | None) -> Album:
         """Replay a single album resolved by its id, or the last one played.
 
         With no id this is the no-argument ``play`` path: it repeats the album
@@ -266,6 +266,9 @@ class ProgramService:
         lists the catalog instead. Distinguishes an unknown id from a
         known-but-empty album, and an empty album a creation is filling from
         one nothing will fill.
+
+        Returns the album now playing, so a caller that passed no id can say
+        which one that is.
 
         Raises:
             ValueError: If there is no last-played album, or the album is
@@ -286,6 +289,7 @@ class ProgramService:
             )
         self._last_played.remember(album_id)
         self._start_replay(selection, album.locator)
+        return album
 
     def advance(self) -> bool:
         """User transport next: step the cursor forward, stalling at the last part.

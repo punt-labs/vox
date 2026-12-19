@@ -29,18 +29,19 @@ class SelectHandler(ProgramCommandHandler):
     __slots__ = ()
     _wire_type = "program_select"
 
-    # None: a bare play or a tag radio acks without a line; the client's own fits.
+    # None: a tag radio acks without a line; the client's radio marquee fits it.
     def _run(self, msg: dict[str, object], /) -> CommandOutcome | None:
         """Dispatch by request shape: a specific album, the bare play, or a radio.
 
         The three shapes map to three service methods: an ``album_id`` positional
-        replays one album (:meth:`_replay_positional`) and names it in the reply;
-        a request with no album and no ``style``/``vibe``/``name`` selector is the
-        bare ``play`` that repeats the last-played album
-        (:meth:`ProgramService.replay_album` with no id, which raises when none has
-        played yet); any selector builds the tag-query radio. Tags are
-        canonicalized as the on-path mints them, so a replay of " trance " matches
-        an album minted as "trance".
+        replays one album (:meth:`_replay_positional`); a request with no album
+        and no ``style``/``vibe``/``name`` selector is the bare ``play`` that
+        repeats the last-played album (:meth:`ProgramService.replay_album` with
+        no id, which raises when none has played yet). Both play exactly one
+        album and name it in the reply. Any selector builds the tag-query radio,
+        which plays many and acks without a line. Tags are canonicalized as the
+        on-path mints them, so a replay of " trance " matches an album minted as
+        "trance".
         """
         album_id = self._opt_str(msg, "album_id")
         if album_id is not None:
@@ -51,9 +52,8 @@ class SelectHandler(ProgramCommandHandler):
             name=self._opt_str(msg, "name"),
         )
         if query.is_empty:
-            self._service.replay_album(None)
-        else:
-            self._service.replay(query)
+            return self._playing(self._service.replay_album(None))
+        self._service.replay(query)
         return None
 
     def _replay_positional(self, ref: str) -> CommandOutcome:
@@ -80,13 +80,15 @@ class SelectHandler(ProgramCommandHandler):
         if album is None:
             self._service.replay(TagQuery.normalized(style=None, vibe=None, name=ref))
             return CommandOutcome.playing(ref)
-        self._service.replay_album(album.id)
-        return CommandOutcome.playing(self._handle(album))
+        return self._playing(self._service.replay_album(album.id))
 
     @staticmethod
-    def _handle(album: Album) -> str:
-        """Return the handle ``list`` shows and ``play`` takes: name, else the id."""
-        return album.manifest.tags.name or album.id.value
+    def _playing(album: Album) -> CommandOutcome:
+        """Name *album* by the handle ``list`` shows and ``play`` takes.
+
+        The handle is the album's name, else its id.
+        """
+        return CommandOutcome.playing(album.manifest.tags.name or album.id.value)
 
     def _catalogued(self, ref: str) -> Album | None:
         """Return the catalogued album ``ref`` names, or ``None`` for a name/miss.

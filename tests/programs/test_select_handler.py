@@ -193,14 +193,21 @@ class TestSelectHandler:
         self, tmp_path: Path
     ) -> None:
         # Once an album has been played by id, a bare ``play`` (no album_id, no
-        # tags) repeats that album -- the last-played register drives it.
+        # tags) repeats that album -- the last-played register drives it -- and
+        # names it, as the play by id did.
         seed_album(
             tmp_path / "programs", 1, style="trance", vibe="calm", album_id="a3f1c9"
         )
         service = make_service(tmp_path / "programs")
-        await _reply(service, {"id": "1", "album_id": "a3f1c9"})
+        first = await _reply(service, {"id": "1", "album_id": "a3f1c9"})
         reply = await _reply(service, {"id": "2"})
-        assert reply == {"type": "program_select", "id": "2"}
+        assert reply == {
+            "type": "program_select",
+            "id": "2",
+            "applied": True,
+            "message": first["message"],
+        }
+        assert str(first["message"]).startswith("Playing calm-trance-")
         await service.run_once()
         assert service.status().now_playing is not None
 
