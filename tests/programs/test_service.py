@@ -384,6 +384,14 @@ class TestReplay:
         await service.run_once()
         assert service.status().now_playing is not None
 
+    def test_replay_album_returns_the_album_it_plays(self, tmp_path: Path) -> None:
+        root = tmp_path / "programs"
+        seed_album(root, 1, style="trance", vibe="calm", album_id="a3f1c9")
+        seed_album(root, 1, style="trance", vibe="dark", album_id="bbbbbb")
+        service = _service(tmp_path)
+        assert service.replay_album(AlbumId("bbbbbb")).id == AlbumId("bbbbbb")
+        assert service.replay_album(None).id == AlbumId("bbbbbb")
+
     def test_replay_no_match_raises(self, tmp_path: Path) -> None:
         with pytest.raises(ValueError, match="no albums match"):
             _service(tmp_path).replay(TagQuery(style="ghost"))

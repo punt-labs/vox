@@ -227,6 +227,11 @@ class CommandOutcome:
         return cls(applied=True, message=message)
 
     @classmethod
+    def playing(cls, album: str) -> Self:
+        """Return an applied replay outcome naming the one *album* it plays."""
+        return cls.ok(f"Playing {album}.")
+
+    @classmethod
     def rejected(cls, message: str) -> Self:
         """Return a rejected outcome carrying ``message``."""
         return cls(applied=False, message=message)

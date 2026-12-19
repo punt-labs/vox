@@ -2,7 +2,17 @@
 
 from __future__ import annotations
 
-from punt_vox.types_programs.control import ProgramSummary, SelectionRequest
+from punt_vox.types_programs.control import (
+    CommandOutcome,
+    ProgramSummary,
+    SelectionRequest,
+)
+
+
+def test_playing_names_the_album_and_is_applied() -> None:
+    outcome = CommandOutcome.playing("focus-beats")
+    assert (outcome.applied, outcome.message) == (True, "Playing focus-beats.")
+    assert outcome.display("radio mode — full crate") == "Playing focus-beats."
 
 
 def _album(
