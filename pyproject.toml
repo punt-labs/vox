@@ -114,7 +114,7 @@ roundtrip = ["faster-whisper==1.2.1", "av<19"]
 
 dev = [
     "pydoclint==0.12.0",
-    "markdown==3.11.3",
+    "markdown==3.11.4",
     "types-markdown>=3.10,<4",
     # Parses the workflow and dependabot configs that tests/ lint.
     "pyyaml>=6.0.1",
