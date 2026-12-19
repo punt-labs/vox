@@ -21,6 +21,7 @@ _SKILL_MD = _SKILL_DIR / "SKILL.md"
 _TEMPLATES = _SKILL_DIR / "templates"
 _MUSIC_MD = _PLUGIN / "commands" / "music.md"
 _VIBE_MD = _PLUGIN / "commands" / "vibe.md"
+_GUIDE_MD = _PLUGIN.parent / "src" / "punt_vox" / "assets" / "agent-guide.md"
 
 _BOILERPLATE = (
     "background music for deep work",
@@ -155,6 +156,28 @@ def test_the_skill_passes_a_title_only_when_the_user_named_one() -> None:
     assert "12 `variations` (one per pool slot) and a `title`;" not in music
 
 
+def test_the_skill_passes_the_albums_own_mood_as_vibe() -> None:
+    """The tool names an untitled album ``{vibe}-{style}-{stamp}`` from ``vibe``.
+
+    The ``music`` tool reads no session mood on ``on``: an album made without
+    ``vibe`` is tagged and named from its style alone. The skill passes the
+    mood it settled for this album, never an older session narrative.
+    """
+    skill = " ".join(_SKILL_MD.read_text(encoding="utf-8").split())
+    assert 'vibe="<mood>"' in skill
+    assert "Pass as `vibe` the mood this album is written for" in skill
+    assert "never the whole session narrative" in skill
+
+
+@pytest.mark.parametrize("doc", (_MUSIC_MD, _SKILL_MD, _GUIDE_MD), ids=lambda p: p.stem)
+def test_docs_say_the_auto_name_comes_from_the_vibe_passed_with_on(
+    doc: Path,
+) -> None:
+    text = " ".join(doc.read_text(encoding="utf-8").split())
+    assert "the `vibe` passed with `on`" in text
+    assert "make an album with the current vibe" not in text
+
+
 @pytest.mark.parametrize("template", _templates(), ids=lambda t: t.stem)
 def test_template_is_chosen_by_its_style_name(template: MusicTemplate) -> None:
     assert template.stem == template.fields["style"].replace(" ", "-")
@@ -215,7 +238,6 @@ def test_music_new_is_reported_as_catalog_data() -> None:
     assert "report the `album_id`" in skill
 
 
-_GUIDE_MD = _PLUGIN.parent / "src" / "punt_vox" / "assets" / "agent-guide.md"
 _MUSIC_DOCS = (_MUSIC_MD, _VIBE_MD, _SKILL_MD, _GUIDE_MD)
 
 
