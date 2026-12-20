@@ -101,13 +101,13 @@ are the same operation with one difference: whether the input is fully known
 up front or arrives over time. Batch is the degenerate case of streaming — a
 "stream" with exactly one chunk that happens to already be complete. The
 spike's job is to design and prototype ONE pipeline that serves both, reusing
-`split_text`'s sentence-boundary logic as the segmentation core rather than
+`TextSplitter.split`'s sentence-boundary logic as the segmentation core rather than
 writing a second segmenter, so vox ends up with one chunk-synthesize-deliver
 path instead of two to maintain. If unification turns out to be a bad idea
 for a concrete reason (not just "it's more code to change now"), that
 finding is exactly as valuable as a working prototype — report it either way.
 
-**What it builds:** a segmenter (built from or replacing `split_text`) sat
+**What it builds:** a segmenter (built from or replacing `TextSplitter.split`) sat
 between a live Claude Code session's streamed output and ElevenLabs'
 streaming TTS input, structured so the existing batch callers
 (`providers/elevenlabs.py`, `providers/openai.py` via `ChunkedSynthesis`)
@@ -339,28 +339,28 @@ this because it would not reproduce the prototype's player.
 along the way.** Building the segmenter surfaced a genuine gap between
 "batch is streaming with one chunk" as a slogan and as working code:
 
-- `split_text`'s existing behavior *accumulates* sentences up to
+- `TextSplitter.split`'s existing behavior *accumulates* sentences up to
   `max_chars` before flushing (fewer, larger provider calls) — cheap when
   the whole input is already in memory, because "does the next sentence
   fit?" is answered instantly. A first naive incremental port of that same
-  accumulation loop, tested single-call-then-flush against `split_text`,
+  accumulation loop, tested single-call-then-flush against `TextSplitter.split`,
   produced *different* output: the batch path's trailing sentence (no
   space after its closing punctuation) got held back into `flush()` as a
   separate chunk instead of packed with the rest, because incremental
   code has to treat "did the sentence end, or did the input just end?" as
-  a real, answerable question — one `split_text` never has to ask, since
+  a real, answerable question — one `TextSplitter.split` never has to ask, since
   it always sees the whole string.
 - The fix, not a workaround: give the segmenter one policy-independent
   core (`_absorb()`, sentence-boundary detection via the exact
-  `_SENTENCE_SPLIT_RE`/`_split_at_words` `tts_client.py` already uses) and two
+  `_SENTENCE_SPLIT_RE` plus `TextSplitter`'s word fallback, which `text_splitter.py` already uses) and two
   **flush policies** over it — `GREEDY` (accumulate to `max_chars`,
-  exactly `split_text`'s behavior, and *carries its accumulator across
+  exactly `TextSplitter.split`'s behavior, and *carries its accumulator across
   `feed()` calls* so a multi-call stream converges on the identical
   packing a single-call batch produces) and `EAGER` (flush every sentence
   immediately, minimizing time-to-first-audio for a live call). Verified
   by direct comparison in `.tmp/spikes/conversation-mode/spike3-streaming/`:
   `IncrementalSegmenter(policy=GREEDY).feed(full_text) + .flush()` produces
-  **byte-identical** chunk lists to `split_text(full_text, max_chars)`,
+  **byte-identical** chunk lists to `TextSplitter(max_chars).split(full_text)`,
   at both a generous limit (one chunk) and a tight one (three chunks)
   forcing multiple packed groups; feeding the same text as several small
   deltas under `GREEDY` converges to the same packing too.
@@ -370,7 +370,7 @@ along the way.** Building the segmenter surfaced a genuine gap between
   then `flush()`), parameterized by a flush policy the *caller* picks
   based on whether it already has the whole input. `providers/elevenlabs.py`
   and `providers/openai.py` would call it with `policy=GREEDY` and get
-  `chunked_synthesize`'s existing behavior back exactly; a Conversation
+  `ChunkedSynthesis`'s existing behavior back exactly; a Conversation
   Mode caller would call it with `policy=EAGER` and a live delta stream.
   `stitch_audio` stays as-is for batch callers (concatenate the segmenter's
   output chunks into one file); a streaming caller skips stitching
@@ -378,18 +378,18 @@ along the way.** Building the segmenter surfaced a genuine gap between
   the one real branch point, not two segmenters.
 - **Correction worth recording as its own finding:** an early real-agent
   answer produced mid-spike (T2's first sentence, before T4's research)
-  claimed all five `TTSProvider` implementations call `chunked_synthesize`.
+  claimed all five `TTSProvider` implementations call `ChunkedSynthesis`.
   Grepping to write T4 showed that's wrong — only `elevenlabs.py` and
   `openai.py` call it; `polly.py`, `say.py`, and `espeak.py` don't chunk at
   all. The unification case is still real (it collapses 2 call sites, not
   5), just smaller than first claimed, and the record above is corrected
   rather than left standing — the accurate version of the same point is in
   finding (c).
-- **What would need to change for real callers to use it:** `tts_client.py`
+- **What would need to change for real callers to use it:** `text_splitter.py`
   would gain the segmenter (exported, not the private regex reached into
   by this spike) and a `policy` parameter threaded through
-  `chunked_synthesize`, defaulting to `GREEDY` so existing callers are
-  unaffected; `stitch_audio` is untouched. Nothing about `split_text`'s
+  `ChunkedSynthesis`, defaulting to `GREEDY` so existing callers are
+  unaffected; `stitch_audio` is untouched. Nothing about `TextSplitter.split`'s
   public contract (`list[str]`, every chunk `<= max_chars`) needs to
   change — `GREEDY` reproduces it exactly, so this is additive, not a
   breaking refactor of the batch path.
@@ -401,7 +401,7 @@ mocked one:**
    the segmenter or the provider call — it's the async/sync boundary.**
    Grepping `voxd/` for this spike (T4) showed the daemon is fully async
    (every handler in `voxd/*.py` is `async def`, built on Starlette
-   websockets), while `chunked_synthesize` and every provider's
+   websockets), while `ChunkedSynthesis` and every provider's
    `_single_synthesize` are synchronous, blocking SDK calls. A prototype
    run as a bare script never has to face that; a real Conversation Mode
    implementation streaming chunks out of an async request loop does, and

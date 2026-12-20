@@ -151,7 +151,7 @@ Error types & \modpath{types\_errors.py} & Domain error hierarchy
 Synthesis types & \modpath{types\_synthesis.py} & \texttt{SynthesisSpec}
              --- validated voice-settings bundle passed to the daemon \\
 TTS client & \modpath{tts\_client.py} & \texttt{TTSClient}---provider-agnostic
-             orchestration: text splitting, batch synthesis, pair
+             orchestration: batch synthesis, pair
              stitching, audio merge \\
 Text split & \modpath{text\_splitter.py} & \texttt{TextSplitter}: sentence-
              then word-boundary chunks under a character limit \\
@@ -1532,8 +1532,10 @@ the process restarts (next Claude Code session).
 \midrule
 \texttt{test\_types.py}             & Domain type validation,
   \texttt{generate\_filename()} determinism \\
-\texttt{test\_tts\_client.py}       & Text splitting edge cases,
-  \texttt{TTSClient} batch/pair synthesis, stitching \\
+\texttt{test\_tts\_client.py}       & \texttt{TTSClient} batch/pair synthesis,
+  stitching \\
+\texttt{test\_text\_splitter.py}   & Sentence and word-boundary chunking,
+  each chunk within the limit \\
 \texttt{test\_config.py}            & Config read/write, worktree
   resolution, field validation \\
 \texttt{test\_output.py}            & Output path resolution, env

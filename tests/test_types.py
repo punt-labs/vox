@@ -46,7 +46,7 @@ class TestMergeStrategy:
         assert MergeStrategy.ONE_FILE_PER_BATCH.value == "single"
 
 
-class TestSynthesisRequest:
+class TestAudioRequest:
     def test_default_rate(self) -> None:
         req = AudioRequest(text="hello", voice="joanna")
         assert req.rate is None
@@ -73,7 +73,7 @@ class TestSynthesisRequest:
         assert req.language == "de"
 
 
-class TestSynthesisResult:
+class TestAudioResult:
     def test_to_dict(self) -> None:
         result = AudioResult(
             path=Path("/tmp/test.mp3"),

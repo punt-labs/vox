@@ -302,7 +302,7 @@ overlap, so the counts are not additive.
 ### Default/unmarked: unit and mocked cross-component tests
 
 No marker, no external service dependency. This is the vast majority of the
-suite (9,305 of 9,593 collected tests as of this revision) and runs on every `uv run pytest`, `make test`,
+suite (15,347 of 16,181 collected tests as of this revision) and runs on every `uv run pytest`, `make test`,
 and `make check`. A handful of unmarked tests still spawn real local
 subprocesses -- `test_tts_client.py` invokes `ffmpeg` directly outside the
 cached-MP3-bytes fixture path, and `test_public_api.py` runs a `python -c`
