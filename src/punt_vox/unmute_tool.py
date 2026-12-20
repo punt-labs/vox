@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Self, final
+from typing import TYPE_CHECKING, ClassVar, Self, final
 
 from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.core.types.synthesis_errors import (
@@ -28,6 +28,48 @@ __all__ = ["UnmuteArgs", "UnmuteTool"]
 @dataclass(frozen=True, slots=True)
 class UnmuteArgs:
     """The ``unmute`` tool arguments, one frozen value object per call."""
+
+    # The agent-facing tool description FastMCP serves; its Args section
+    # names these fields, and each entry becomes that property's description.
+    TOOL_DESCRIPTION: ClassVar[str] = """Synthesize and play audio sequentially.
+
+    Pass either a simple ``text`` string or a ``segments`` list for
+    multi-voice sequential playback. Top-level ``voice`` is the default
+    for this call; per-segment ``voice`` overrides it. Session-wide
+    switches live on their own tools: change the TTS model with
+    ``mic:model``, the provider with ``mic:provider``, and the session
+    voice with ``mic:voice`` -- ``unmute``'s ``voice`` argument is a
+    per-call override on this synthesis, not a session-voice write.
+
+    Args:
+        text: Simple text to speak. Ignored when segments is provided.
+        voice: Per-call voice for this synthesis. If omitted, uses the
+            session voice (set via ``mic:voice``) or provider default.
+        language: Default ISO 639-1 language code (e.g. 'de', 'ko').
+            Per-segment "language" overrides this.
+        segments: List of segment objects, each with "text" (required)
+            and optional "voice", "language", and "vibe_tags".
+            Per-segment "vibe_tags" override the top-level default.
+
+    Example:
+            [{"voice": "roger", "text": "Hello.", "vibe_tags": "[excited]"},
+             {"text": "Hi."}]
+        rate: Speech rate as percentage. Defaults to 90.
+        pause_ms: Pause between segments in milliseconds. Defaults to 500.
+        ephemeral: Accepted and ignored; voxd manages its own playback files.
+        stability: ElevenLabs voice stability (0.0-1.0).
+        similarity: ElevenLabs voice similarity boost (0.0-1.0).
+        style: ElevenLabs voice style/expressiveness (0.0-1.0).
+        speaker_boost: ElevenLabs speaker boost toggle.
+        vibe_tags: ElevenLabs expressive tags (e.g. "[warm] [satisfied]").
+            When provided, writes tags to config.
+
+    Returns:
+        JSON string with synthesis results.
+
+    Raises:
+        CallerInputError: The synthesis settings or segment batch are malformed.
+    """
 
     text: str | None = None
     voice: str | None = None
@@ -85,45 +127,7 @@ class UnmuteTool:
         return self
 
     def dispatch(self, args: UnmuteArgs) -> str:
-        """Synthesize and play audio sequentially.
-
-        Pass either a simple ``text`` string or a ``segments`` list for
-        multi-voice sequential playback. Top-level ``voice`` is the default
-        for this call; per-segment ``voice`` overrides it. Session-wide
-        switches live on their own tools: change the TTS model with
-        ``mic:model``, the provider with ``mic:provider``, and the session
-        voice with ``mic:voice`` -- ``unmute``'s ``voice`` argument is a
-        per-call override on this synthesis, not a session-voice write.
-
-        Args:
-            text: Simple text to speak. Ignored when segments is provided.
-            voice: Per-call voice for this synthesis. If omitted, uses the
-                session voice (set via ``mic:voice``) or provider default.
-            language: Default ISO 639-1 language code (e.g. 'de', 'ko').
-                Per-segment "language" overrides this.
-            segments: List of segment objects, each with "text" (required)
-                and optional "voice", "language", and "vibe_tags".
-                Per-segment "vibe_tags" override the top-level default.
-
-        Example:
-                [{"voice": "roger", "text": "Hello.", "vibe_tags": "[excited]"},
-                 {"text": "Hi."}]
-            rate: Speech rate as percentage. Defaults to 90.
-            pause_ms: Pause between segments in milliseconds. Defaults to 500.
-            ephemeral: Accepted and ignored; voxd manages its own playback files.
-            stability: ElevenLabs voice stability (0.0-1.0).
-            similarity: ElevenLabs voice similarity boost (0.0-1.0).
-            style: ElevenLabs voice style/expressiveness (0.0-1.0).
-            speaker_boost: ElevenLabs speaker boost toggle.
-            vibe_tags: ElevenLabs expressive tags (e.g. "[warm] [satisfied]").
-                When provided, writes tags to config.
-
-        Returns:
-            JSON string with synthesis results.
-
-        Raises:
-            CallerInputError: The synthesis settings or segment batch are malformed.
-        """
+        """Run one ``unmute`` call; ``UnmuteArgs.TOOL_DESCRIPTION`` is its contract."""
         session = self._session_provider()
         session.refresh_from_config()
 

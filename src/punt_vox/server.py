@@ -170,10 +170,23 @@ status = _status_tool.status
 # the docstring is passed whole. FastMCP still parses the Args section, so each
 # parameter's entry there also becomes its description in the input schema.
 _TOOLS: tuple[tuple[McpTool, Callable[..., str]], ...] = (
-    (McpTool.unmute, FlatTool(UnmuteArgs, _unmute_tool.dispatch).function()),
-    (McpTool.rec, FlatTool(RecArgs, _rec_tool.dispatch).function()),
+    (
+        McpTool.unmute,
+        FlatTool(
+            UnmuteArgs, _unmute_tool.dispatch, UnmuteArgs.TOOL_DESCRIPTION
+        ).function(),
+    ),
+    (
+        McpTool.rec,
+        FlatTool(RecArgs, _rec_tool.dispatch, RecArgs.TOOL_DESCRIPTION).function(),
+    ),
     (McpTool.vibe, _vibe_tool.vibe),
-    (McpTool.music, FlatTool(MusicArgs, _music_tool.dispatch).function()),
+    (
+        McpTool.music,
+        FlatTool(
+            MusicArgs, _music_tool.dispatch, MusicArgs.TOOL_DESCRIPTION
+        ).function(),
+    ),
     (McpTool.enablement, _enablement_tool.dispatch),
     (McpTool.model, _model_tool.dispatch),
     (McpTool.provider, _provider_tool.dispatch),

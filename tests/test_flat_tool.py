@@ -11,6 +11,16 @@ from fastmcp import Client, FastMCP
 
 from punt_vox.flat_tool import FlatTool
 
+# Indented like a class constant: FlatTool must clean it as the compiler
+# cleans a docstring.
+_DESCRIPTION = """Echo the args.
+
+    Args:
+        verb: Which verb.
+        count: How many.
+        label: An optional label.
+    """
+
 
 @final
 @dataclass(frozen=True, slots=True)
@@ -21,20 +31,12 @@ class _Args:
 
 
 def _dispatch(args: _Args) -> str:
-    """Echo the args.
-
-    Args:
-        verb: Which verb.
-        count: How many.
-        label: An optional label.
-    """
     return f"{args.verb}:{args.count}:{args.label}"
 
 
 def test_function_signature_is_the_dataclass_fields() -> None:
-    fn = FlatTool(_Args, _dispatch).function()
-    params = inspect.signature(fn).parameters
-    assert [(p.name, p.default) for p in params.values()] == [
+    params = inspect.signature(FlatTool(_Args, _dispatch, _DESCRIPTION).function())
+    assert [(p.name, p.default) for p in params.parameters.values()] == [
         ("verb", inspect.Parameter.empty),
         ("count", 3),
         ("label", None),
@@ -42,18 +44,22 @@ def test_function_signature_is_the_dataclass_fields() -> None:
 
 
 def test_function_builds_the_args_and_dispatches() -> None:
-    fn = FlatTool(_Args, _dispatch).function()
+    fn = FlatTool(_Args, _dispatch, _DESCRIPTION).function()
     assert fn(verb="b", label="x") == "b:3:x"
 
 
-def test_function_carries_the_dispatch_docstring() -> None:
-    assert FlatTool(_Args, _dispatch).function().__doc__ == _dispatch.__doc__
+def test_function_docstring_is_the_description_cleaned_like_a_docstring() -> None:
+    fn = FlatTool(_Args, _dispatch, _DESCRIPTION).function()
+    assert fn.__doc__ == (
+        "Echo the args.\n\nArgs:\n    verb: Which verb.\n"
+        "    count: How many.\n    label: An optional label.\n"
+    )
 
 
 @pytest.mark.asyncio
 async def test_fastmcp_serves_a_flat_schema_and_calls_through() -> None:
     app = FastMCP("t")
-    fn = FlatTool(_Args, _dispatch).function()
+    fn = FlatTool(_Args, _dispatch, _DESCRIPTION).function()
     app.tool(fn, name="echo", description=fn.__doc__)
     async with Client(app) as client:
         (tool,) = await client.list_tools()

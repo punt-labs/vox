@@ -93,6 +93,42 @@ class RecArgs:
     the bare store ``ref``.
     """
 
+    # The agent-facing tool description FastMCP serves; its Args section
+    # names these fields, and each entry becomes that property's description.
+    TOOL_DESCRIPTION: ClassVar[
+        str
+    ] = """Create, list, play, fetch, or delete stored recordings.
+
+    The recordings store is one daemon-owned directory of MP3s; every reply
+    carries a bare store id, never a daemon path.
+
+    Args:
+        subcommand: The verb -- ``new`` synthesizes into the store; ``list``
+            shows it; ``play``/``get``/``remove`` act on a bare store ``ref``.
+        text: Simple text to synthesize (``new``). Ignored when segments set.
+        voice: Default voice; falls back to the session voice or provider.
+        language: Default ISO 639-1 language code (e.g. 'de', 'ko').
+        segments: Segment objects, each with "text" and optional "voice",
+            "language", and "vibe_tags".
+        rate: Speech rate as a percentage. Defaults to 90.
+        name: Bare filename to store under (no path). Content-addressed when
+            omitted. Single-segment only.
+        stability: ElevenLabs voice stability (0.0-1.0).
+        similarity: ElevenLabs voice similarity boost (0.0-1.0).
+        style: ElevenLabs voice style/expressiveness (0.0-1.0).
+        speaker_boost: ElevenLabs speaker boost toggle.
+        ref: The bare store id ``play``/``get``/``remove`` act on.
+
+    Returns:
+        JSON string: a list of ``{"id", "bytes", "cached"}`` for ``new``,
+        ``{"recordings": [...]}`` for ``list``, ``{"played"}``/
+        ``{"id", "bytes", "base64"}``/``{"removed"}`` for the ref verbs, and
+        an ``{"error": ...}`` envelope on invalid options or daemon faults.
+
+    Raises:
+        ValueError: The synthesis segment batch is malformed.
+    """
+
     subcommand: RecSubcommand
     text: str | None = None
     voice: str | None = None
@@ -139,37 +175,7 @@ class RecTool:
         return self
 
     def dispatch(self, args: RecArgs) -> str:
-        """Create, list, play, fetch, or delete stored recordings.
-
-        The recordings store is one daemon-owned directory of MP3s; every reply
-        carries a bare store id, never a daemon path.
-
-        Args:
-            subcommand: The verb -- ``new`` synthesizes into the store; ``list``
-                shows it; ``play``/``get``/``remove`` act on a bare store ``ref``.
-            text: Simple text to synthesize (``new``). Ignored when segments set.
-            voice: Default voice; falls back to the session voice or provider.
-            language: Default ISO 639-1 language code (e.g. 'de', 'ko').
-            segments: Segment objects, each with "text" and optional "voice",
-                "language", and "vibe_tags".
-            rate: Speech rate as a percentage. Defaults to 90.
-            name: Bare filename to store under (no path). Content-addressed when
-                omitted. Single-segment only.
-            stability: ElevenLabs voice stability (0.0-1.0).
-            similarity: ElevenLabs voice similarity boost (0.0-1.0).
-            style: ElevenLabs voice style/expressiveness (0.0-1.0).
-            speaker_boost: ElevenLabs speaker boost toggle.
-            ref: The bare store id ``play``/``get``/``remove`` act on.
-
-        Returns:
-            JSON string: a list of ``{"id", "bytes", "cached"}`` for ``new``,
-            ``{"recordings": [...]}`` for ``list``, ``{"played"}``/
-            ``{"id", "bytes", "base64"}``/``{"removed"}`` for the ref verbs, and
-            an ``{"error": ...}`` envelope on invalid options or daemon faults.
-
-        Raises:
-            ValueError: The synthesis segment batch is malformed.
-        """
+        """Run one ``rec`` call; ``RecArgs.TOOL_DESCRIPTION`` is its contract."""
         self._session_provider().refresh_from_config()
         handler = self._HANDLERS.get(args.subcommand)
         if handler is None:
