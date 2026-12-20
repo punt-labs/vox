@@ -70,7 +70,7 @@ An agent (or human) calls an MCP tool or CLI command requesting speech. The requ
 
 ### Key architectural boundary: daemon vs. clients
 
-**`voxd`** is the persistent audio daemon — it owns the playback queue, provider connections, cache, system service lifecycle, and a bounded, in-memory hook context store keyed by session. It has no MCP awareness and does not persist hook history. **Clients** (`VoxClient`/`VoxClientSync`) are lightweight WebSocket wrappers. The MCP server (`server.py`) and hook handlers (`hooks.py`) are both thin clients of `voxd` — they translate MCP/hook semantics into daemon RPC calls. No business logic in the client layer.
+**`voxd`** is the persistent audio daemon — it owns the playback queue, provider connections, cache, system service lifecycle, and a bounded, in-memory hook context store keyed by session. It has no MCP awareness and does not persist hook history. **Clients** (`VoxClient`/`VoxClientSync`) are lightweight WebSocket wrappers. The MCP server (`server.py`) and hook handlers (`plugins/claude_code/hooks.py`) are both thin clients of `voxd` — they translate MCP/hook semantics into daemon RPC calls. No business logic in the client layer.
 
 This separation means: daemon bugs are about audio, providers, caching, and system paths. Client bugs are about session state, MCP protocol, and hook classification. They never overlap.
 
@@ -87,14 +87,14 @@ This separation means: daemon bugs are about audio, providers, caching, and syst
 | `daemon/voice_call/` | Vox call: `call_start`/`call_stop`/`call_status` RPCs run one ElevenLabs Conversational AI call (mic or scripted paced PCM in, agent audio through the streaming playback sink) whose tools start, steer, inspect and stop workers through the provider-neutral worker actor only. |
 | `client/` | The client component: WebSocket client for `voxd`. `VoxClient` (async, `client/vox_client.py`), `VoxClientSync` (sync, `client/sync.py`), `daemon_control.py`. Lightweight — stdlib + websockets only. |
 | `core/config.py` | Two config files: `vox.md` (durable prefs) + `vox.local.md` (ephemeral state). Routes by `DURABLE_KEYS`/`EPHEMERAL_KEYS` frozensets. |
-| `hooks.py` | Hook handlers for Claude Code events — per-event dispatch (`handle_stop`, `handle_notification`, `handle_vibe_nudge`, `handle_pre_compact`, `handle_user_prompt_submit`, `handle_subagent_start`/`stop`, `handle_session_end`). Thin client of `voxd` via `VoxClientSync`. |
+| `plugins/claude_code/hooks.py` | Hook handlers for Claude Code events — per-event dispatch (`handle_stop`, `handle_notification`, `handle_vibe_nudge`, `handle_pre_compact`, `handle_user_prompt_submit`, `handle_subagent_start`/`stop`, `handle_session_end`). Thin client of `voxd` via `VoxClientSync`. |
 | `server.py` | FastMCP server (key: `mic`) — thin client of `voxd`. Session state in memory (`SessionState` dataclass). |
 | `daemon/providers/` | Provider registry + ElevenLabs, OpenAI, Polly, macOS `say`, Linux `espeak-ng`. Each provider is the only file importing its SDK. |
 | `daemon/quip_cache.py` | MP3 cache for quip phrases. Content-addressed by (text, voice, provider) via MD5. Runs inside `voxd`. |
 | `setup/` | The setup component: per-repo enablement, `vox doctor`, desktop install and vendored deposits. |
 | `setup/service/` | System daemon lifecycle (package: `installer`, `launchd`, `systemd`, `keys_env`). macOS: `/Library/LaunchDaemons/`. Linux: `/etc/systemd/system/`. |
 | `daemon/speech/normalize.py` | Text normalization for speech: snake_case, camelCase, abbreviation expansion |
-| `quips.py` | Centralized quip registry: all hook speech phrase pools as immutable tuples |
+| `plugins/claude_code/quips.py` | Centralized quip registry: all hook speech phrase pools as immutable tuples |
 | `panel/applet.py` | Lux display applet: builds element tree, connects to display server |
 
 ### Plugin structure
@@ -216,7 +216,7 @@ Vox has five TTS providers, each with different SDKs, authentication, voice mode
 - **Mock Polly responses need valid MP3 bytes.** pydub hands files to ffmpeg which rejects fake data. Use `AudioSegment.silent(duration=50)` in fixtures — never empty bytes or random data.
 - **Use `side_effect=lambda` instead of `return_value`** for fresh mocks per call. `return_value` shares the same object across calls, causing aliasing bugs in tests that mutate results.
 - **Every provider must test both success and auth failure paths.** A provider that can't authenticate should raise a clear error, not silently fall back.
-- **Hook tests must verify per-event dispatch.** `hooks.py` routes each Claude Code event (stop, notification, vibe-nudge, subagent start/stop, session-end, …) to its handler, which emits the matching chime/speech. A wrong handler, a swallowed malformed payload, or a missed config-absent case means the wrong audio (or none) — test the per-event dispatch and the malformed-payload/config-absent paths explicitly.
+- **Hook tests must verify per-event dispatch.** `plugins/claude_code/hooks.py` routes each Claude Code event (stop, notification, vibe-nudge, subagent start/stop, session-end, …) to its handler, which emits the matching chime/speech. A wrong handler, a swallowed malformed payload, or a missed config-absent case means the wrong audio (or none) — test the per-event dispatch and the malformed-payload/config-absent paths explicitly.
 
 ## Formal Modeling (z-spec)
 
