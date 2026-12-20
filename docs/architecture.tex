@@ -120,11 +120,12 @@ host over the network (\texttt{VOXD\_HOST} / \texttt{VOXD\_PORT} /
 
 \subsection{Component Map}
 
-The \texttt{src/punt\_vox/} package holds roughly thirty top-level
-modules plus three sub-packages --- \modpath{voxd/},
-\modpath{service/}, and \modpath{providers/}.  The daemon and the
-system-service installer were split from single files into packages
-as they grew.  Domain types were split out of a single
+The \texttt{src/punt\_vox/} package holds the component packages
+\modpath{core/}, \modpath{client/} and \modpath{daemon/} (the daemon's
+providers in \modpath{daemon/providers/}), the system-service package
+\modpath{service/}, and the remaining top-level modules.  The
+components, their rings and their import rules are set out in
+\texttt{docs/design/package-structure.md}.  Domain types were split out of a single
 \texttt{types.py} into purpose-scoped modules.  The tables below list
 the top-level modules first, then the package contents.
 
@@ -191,7 +192,7 @@ Program client & \modpath{program\_gateway.py} & Translate music/Program
 Music prompts & \modpath{music\_prompts.py} & Scaffolds the LLM-authored
              \texttt{base\_prompt} plus twelve genre \texttt{variations}
              passed to \texttt{voxd} for track generation \\
-Cache      & \modpath{cache.py}      & MP3 quip cache, content-addressed
+Cache      & \modpath{daemon/quip\_cache.py} & MP3 quip cache, content-addressed
              by (text, voice, provider) \\
 Vibe       & \modpath{vibe.py}       & Vibe domain: mood text $\to$
              ElevenLabs expressive-tag resolution, extracted from
@@ -257,7 +258,7 @@ Applet     & \modpath{applet.py}     & Lux display applet: element tree
 \textbf{Package} & \textbf{Module} & \textbf{Responsibility} \\
 \midrule
 \endhead
-\modpath{voxd/} & \texttt{daemon.py} & Daemon entry point; owns
+\modpath{daemon/} & \texttt{daemon.py} & Daemon entry point; owns
              \texttt{DEFAULT\_PORT=8421}, \texttt{DEFAULT\_HOST}, lifecycle \\
         & \texttt{router.py} & WebSocket message dispatch to handlers \\
         & \texttt{speech\_handlers.py} & synthesize / chime / record RPCs \\
@@ -304,7 +305,7 @@ Applet     & \modpath{applet.py}     & Lux display applet: element tree
         & \texttt{keys\_env.py} & \texttt{KeysEnvWriter}: writes provider
              keys to \texttt{keys.env} \\
 \midrule
-\modpath{providers/} & \texttt{elevenlabs.py} & ElevenLabs TTS backend \\
+\modpath{daemon/providers/} & \texttt{elevenlabs.py} & ElevenLabs TTS backend \\
         & \texttt{elevenlabs\_music.py} & ElevenLabs music-generation backend \\
         & \texttt{openai.py} & OpenAI TTS backend \\
         & \texttt{polly.py} & AWS Polly backend \\
@@ -1200,7 +1201,7 @@ unbounded if other audio is playing).
 \subsection{Caching}
 
 \texttt{voxd} keeps a content-addressed MP3 cache
-(\texttt{cache.py}) keyed by text, voice, provider and audio settings;
+(\texttt{daemon/quip\_cache.py}) keyed by text, voice, provider and audio settings;
 \texttt{SynthesisPipeline.synthesize\_to\_file} reads and fills it.
 Per-call credential overrides bypass it.
 
@@ -1280,11 +1281,11 @@ enable any audio output.
 Each provider file is the only file that imports its SDK:
 
 \begin{itemize}
-  \item \modpath{providers/elevenlabs.py} --- only file importing
+  \item \modpath{daemon/providers/elevenlabs.py} --- only file importing
     \texttt{elevenlabs}
-  \item \modpath{providers/openai.py} --- only file importing
+  \item \modpath{daemon/providers/openai.py} --- only file importing
     \texttt{openai}
-  \item \modpath{providers/polly.py} --- only file importing
+  \item \modpath{daemon/providers/polly.py} --- only file importing
     \texttt{boto3}
 \end{itemize}
 
@@ -1460,7 +1461,7 @@ chunk while subsequent chunks synthesize) is not implemented.
 
 \subsection{Cache Has No TTL}
 
-The synthesis cache (\texttt{cache.py}) never expires entries and has
+The synthesis cache (\texttt{daemon/quip\_cache.py}) never expires entries and has
 no invalidation.  A changed voice, provider or audio setting yields a
 new key, so stale entries are unreachable but stay on disk.
 
@@ -1564,7 +1565,7 @@ the process restarts (next Claude Code session).
 \texttt{test\_signal.py}            & \texttt{Signal}/\texttt{SignalLog}
   classification and accumulation \\
 \texttt{cli\_music.py} tests, \texttt{tests/programs/} & The client-side
-  music command surface and the \texttt{voxd/programs/} suite: creation
+  music command surface and the \texttt{daemon/programs/} suite: creation
   (\texttt{test\_creations}, \texttt{test\_part\_attempts}), the
   single-writer control channel, playback over finished tracks
   (\texttt{test\_selection\_playback}, rotation), the filesystem store and
