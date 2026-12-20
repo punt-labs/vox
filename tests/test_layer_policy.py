@@ -128,10 +128,25 @@ def test_layer_names_are_grid_cells() -> None:
     assert wrong == []
 
 
-def test_the_csv_lists_every_module_once() -> None:
-    listed = [ModuleGrid.dotted(row["module"]) for row in _grid_rows()]
+def test_the_csv_lists_every_module_once_at_its_target_path() -> None:
+    listed = [ModuleGrid.dotted(row["target_path"]) for row in _grid_rows()]
     assert len(listed) == len(set(listed))
     assert sorted(m for m in listed if m != NAMESPACE) == _modules()
+
+
+def test_every_csv_target_path_is_a_file() -> None:
+    paths = [row["target_path"] for row in _grid_rows()]
+    assert [path for path in paths if not (ROOT / path).is_file()] == []
+
+
+def test_every_module_already_stands_at_its_target_path() -> None:
+    """Every move has landed, so a live row's current path is its target."""
+    moved = {
+        row["module"]: row["target_path"]
+        for row in _grid_rows()
+        if row["module"] != row["target_path"]
+    }
+    assert moved == {}
 
 
 def test_a_deleted_row_names_no_module() -> None:
@@ -153,7 +168,7 @@ def test_every_csv_row_matches_its_pyproject_layer() -> None:
     declared = _declared()
     wrong: dict[str, tuple[str, str | None]] = {}
     for row in _grid_rows():
-        module = ModuleGrid.dotted(row["module"])
+        module = ModuleGrid.dotted(row["target_path"])
         if module == NAMESPACE:
             continue
         expected = Cell(row["component"], row["ring"]).layer

@@ -43,7 +43,7 @@ def test_rings_toml_lists_each_ring_of_the_csv() -> None:
     with GRID_CSV.open(newline="") as handle:
         for row in csv.DictReader(handle):
             if row["target_path"] != DELETED:
-                expected[row["ring"]].append(ModuleGrid.dotted(row["module"]))
+                expected[row["ring"]].append(ModuleGrid.dotted(row["target_path"]))
     assert {ring: sorted(modules) for ring, modules in table.items()} == {
         ring: sorted(modules) for ring, modules in expected.items()
     }

@@ -1,0 +1,303 @@
+"""Hold each vox program to the components it may load.
+
+``tests/entry_reach.json`` records, per program, every ``punt_vox`` module the
+program can reach by import that lies outside the components its start module
+may import.  The assertion is equality, so reaching a new module fails and so
+does dropping a recorded one: every change to a program's reach is an edit of
+that file, seen in review.  The target is an empty list for each program but
+the daemon's, which loads the root package's library API (and with it
+``client``) because every ``punt_vox.daemon.*`` import runs
+``punt_vox/__init__.py`` first.
+"""
+
+from __future__ import annotations
+
+import ast
+import json
+import tomllib
+from itertools import pairwise
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import pytest
+
+import tools.entry_reach
+from tools.entry_reach import ImportScanner, ModuleReach
+from tools.layer_policy import NAMESPACE, PROGRAMS, ModuleGrid, Program
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+ROOT = Path(__file__).resolve().parents[1]
+ENTRY_REACH = Path(__file__).with_name("entry_reach.json")
+PACKAGE = ROOT / "src" / NAMESPACE
+
+
+@pytest.fixture(scope="module")
+def grid() -> ModuleGrid:
+    return ModuleGrid.from_csv()
+
+
+@pytest.fixture(scope="module")
+def tree() -> ModuleReach:
+    return ModuleReach.from_tree()
+
+
+def _outside(reach: ModuleReach, program: Program, grid: ModuleGrid) -> list[str]:
+    """Return the modules ``program`` reaches outside its components."""
+    components = {module: cell.component for module, cell in grid.cells.items()}
+    return reach.outside(program.entry, program.components(grid), components)
+
+
+def test_each_program_reaches_only_its_own_components(
+    tree: ModuleReach, grid: ModuleGrid
+) -> None:
+    recorded = json.loads(ENTRY_REACH.read_text())
+    actual = {program.name: _outside(tree, program, grid) for program in PROGRAMS}
+    assert actual == recorded, (
+        "a program's reach changed; review it, then write this to "
+        f"tests/entry_reach.json:\n{json.dumps(actual, indent=2)}"
+    )
+
+
+def test_the_walker_and_the_policy_name_one_namespace() -> None:
+    assert tools.entry_reach.NAMESPACE == NAMESPACE
+
+
+def test_every_program_starts_in_a_module_of_the_grid(grid: ModuleGrid) -> None:
+    assert [p.entry for p in PROGRAMS if p.entry not in grid.cells] == []
+
+
+def test_every_project_script_is_a_program() -> None:
+    scripts: Mapping[str, str] = tomllib.loads((ROOT / "pyproject.toml").read_text())[
+        "project"
+    ]["scripts"]
+    targets = {target.partition(":")[0] for target in scripts.values()}
+    assert targets - {p.entry for p in PROGRAMS} == set()
+
+
+def _dash_m_targets() -> set[str]:
+    """Return every ``punt_vox`` module the package runs with ``python -m``."""
+    found: set[str] = set()
+    for path in PACKAGE.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if not isinstance(node, ast.List | ast.Tuple | ast.Call):
+                continue
+            items = node.args if isinstance(node, ast.Call) else node.elts
+            values = [e.value if isinstance(e, ast.Constant) else None for e in items]
+            found.update(
+                target
+                for flag, target in pairwise(values)
+                if flag == "-m"
+                and isinstance(target, str)
+                and target.split(".")[0] == NAMESPACE
+            )
+    return found
+
+
+def test_every_dash_m_target_is_a_program() -> None:
+    """``python -m P`` runs ``P.__main__`` when ``P`` is a package."""
+    entries = {p.entry for p in PROGRAMS}
+    missing = {
+        target
+        for target in _dash_m_targets()
+        if target not in entries and f"{target}.__main__" not in entries
+    }
+    assert missing == set()
+
+
+def test_the_dash_m_scan_finds_the_hook_relay() -> None:
+    assert f"{NAMESPACE}.plugins.claude_code.hook_context_relay" in _dash_m_targets()
+
+
+def test_the_vox_entry_may_load_its_subcommands(grid: ModuleGrid) -> None:
+    assert Program("vox", f"{NAMESPACE}.__main__").components(grid) == {
+        "cli",
+        "setup",
+        "client",
+        "core",
+        "mcp",
+        "plugins_claude_code",
+        "panel",
+    }
+
+
+def test_the_daemon_may_load_only_daemon_and_core(grid: ModuleGrid) -> None:
+    assert Program("voxd", f"{NAMESPACE}.daemon.daemon").components(grid) == {
+        "daemon",
+        "core",
+    }
+
+
+def test_a_reached_module_outside_the_programs_components_is_recorded(
+    grid: ModuleGrid,
+) -> None:
+    """``vox mcp`` reaching a cli module shows up in its row."""
+    cli_module = f"{NAMESPACE}.cli.options"
+    assert grid.cells[cli_module].component == "cli"
+    sources = {
+        "punt_vox": ("", True),
+        "punt_vox.mcp": ("", True),
+        "punt_vox.mcp.lifecycle": (f"import {cli_module}\n", False),
+        "punt_vox.cli": ("", True),
+        cli_module: ("", False),
+    }
+    reach = ModuleReach(frozenset(sources), sources.__getitem__)
+    mcp = Program("vox mcp", f"{NAMESPACE}.mcp.lifecycle")
+    assert _outside(reach, mcp, grid) == [f"{NAMESPACE}.cli", cli_module]
+
+
+# The walker, on an in-memory tree.
+
+
+def _reach(sources: Mapping[str, tuple[str, bool]], entry: str) -> frozenset[str]:
+    return ModuleReach(frozenset(sources), sources.__getitem__).reach(entry)
+
+
+def test_relative_imports_resolve_against_the_importing_package() -> None:
+    source = (
+        "from ..daemon import sessions\nfrom . import host\nimport punt_vox.core.run\n"
+    )
+    assert ImportScanner().imports(
+        source, "punt_vox.client.connection", is_package=False
+    ) == {
+        ("punt_vox.daemon", "sessions"),
+        ("punt_vox.client", "host"),
+        ("punt_vox.core.run", ""),
+    }
+
+
+def test_a_package_init_resolves_relative_imports_against_itself() -> None:
+    assert ImportScanner().imports(
+        "from . import x\n", "punt_vox.client", is_package=True
+    ) == {("punt_vox.client", "x")}
+
+
+def test_imports_inside_functions_and_dynamic_imports_count() -> None:
+    source = (
+        "from typing import TYPE_CHECKING\n"
+        "if TYPE_CHECKING:\n"
+        "    from punt_vox.daemon import sessions\n"
+        "def run() -> None:\n"
+        "    import punt_vox.relay\n"
+        "    importlib.import_module('punt_vox.mcp.server')\n"
+        "    __import__('punt_vox.daemon.talk')\n"
+        "    other.import_module(name)\n"
+        "    import_module('json')\n"
+    )
+    assert ImportScanner().imports(source, "punt_vox.cli_x", is_package=False) == {
+        ("punt_vox.daemon", "sessions"),
+        ("punt_vox.relay", ""),
+        ("punt_vox.mcp.server", ""),
+        ("punt_vox.daemon.talk", ""),
+    }
+
+
+def test_reach_loads_every_package_above_a_module() -> None:
+    sources = {
+        "punt_vox": ("", True),
+        "punt_vox.daemon": ("", True),
+        "punt_vox.daemon.app": ("", False),
+    }
+    assert _reach(sources, "punt_vox.daemon.app") == set(sources)
+
+
+def test_reach_follows_what_a_package_init_imports() -> None:
+    """Loading any submodule runs the root ``__init__``, and so what it imports."""
+    sources = {
+        "punt_vox": ("from punt_vox.client import VoxClient\n", True),
+        "punt_vox.client": ("", True),
+        "punt_vox.daemon": ("", True),
+        "punt_vox.daemon.app": ("", False),
+    }
+    assert "punt_vox.client" in _reach(sources, "punt_vox.daemon.app")
+
+
+def test_reach_follows_a_function_level_import() -> None:
+    sources = {
+        "punt_vox": ("", True),
+        "punt_vox.cli": ("def run():\n    from punt_vox import mcp\n", False),
+        "punt_vox.mcp": ("", False),
+    }
+    assert "punt_vox.mcp" in _reach(sources, "punt_vox.cli")
+
+
+def test_reach_follows_a_literal_import_module() -> None:
+    sources = {
+        "punt_vox": ("", True),
+        "punt_vox.lifecycle": (
+            "import importlib\nimportlib.import_module('punt_vox.server')\n",
+            False,
+        ),
+        "punt_vox.server": ("", False),
+    }
+    assert "punt_vox.server" in _reach(sources, "punt_vox.lifecycle")
+
+
+def test_reach_follows_a_relative_import() -> None:
+    sources = {
+        "punt_vox": ("", True),
+        "punt_vox.a": ("", True),
+        "punt_vox.a.b": ("from ..c import d\n", False),
+        "punt_vox.c": ("", True),
+        "punt_vox.c.d": ("", False),
+    }
+    assert "punt_vox.c.d" in _reach(sources, "punt_vox.a.b")
+
+
+def test_reach_takes_a_name_from_a_module_as_that_module() -> None:
+    sources = {
+        "punt_vox": ("", True),
+        "punt_vox.a": ("from punt_vox.b import Thing\n", False),
+        "punt_vox.b": ("", False),
+    }
+    reached = _reach(sources, "punt_vox.a")
+    assert ("punt_vox.b" in reached, "punt_vox.b.Thing" in reached) == (True, False)
+
+
+def test_reach_rejects_an_import_of_a_missing_module() -> None:
+    """A misspelled target fails rather than counting as its parent package."""
+    sources = {
+        "punt_vox": ("", True),
+        "punt_vox.a": (
+            "import importlib\nimportlib.import_module('punt_vox.b')\n",
+            False,
+        ),
+    }
+    with pytest.raises(LookupError, match=r"punt_vox\.b"):
+        _reach(sources, "punt_vox.a")
+
+
+def test_the_tree_reads_a_namespace_directory_as_an_empty_package(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / NAMESPACE / "spaced").mkdir(parents=True)
+    (tmp_path / NAMESPACE / "__init__.py").write_text("")
+    (tmp_path / NAMESPACE / "spaced" / "mod.py").write_text("from . import other\n")
+    (tmp_path / NAMESPACE / "spaced" / "other.py").write_text("")
+    reach = ModuleReach.from_tree(tmp_path)
+    assert reach.reach("punt_vox.spaced.mod") == {
+        "punt_vox",
+        "punt_vox.spaced",
+        "punt_vox.spaced.mod",
+        "punt_vox.spaced.other",
+    }
+
+
+def test_the_real_tree_follows_the_mcp_server_import_module(
+    tree: ModuleReach,
+) -> None:
+    """``vox mcp`` reaches the server only through ``import_module``."""
+    assert f"{NAMESPACE}.mcp.server" in tree.reach(f"{NAMESPACE}.mcp.lifecycle")
+
+
+def test_a_reached_module_without_a_component_is_reported() -> None:
+    """A module the grid does not place cannot pass as an allowed one."""
+    sources = {
+        "punt_vox": ("import punt_vox.stray\n", True),
+        "punt_vox.stray": ("", False),
+    }
+    reach = ModuleReach(frozenset(sources), sources.__getitem__)
+    assert reach.outside("punt_vox", frozenset({"core"}), {"punt_vox": "core"}) == [
+        "punt_vox.stray"
+    ]
