@@ -548,8 +548,9 @@ it is the one no unit-level spike could substitute for. Built a minimal
 two-script call loop (`.tmp/spikes/conversation-mode/spike5-integration/`
 — `listen_turn.py`, `speak_turn.py`, `calibrate.py`,
 `calibrate_bargein.py`, `interrupt_trial.py`) reusing Spikes 1–4's proven
-pieces: real ElevenLabs STT and streaming TTS, `punt_vox.text_splitter.TextSplitter`
-for sentence segmentation (the actual production function, per Spike 3's
+pieces: real ElevenLabs STT and streaming TTS, the production sentence
+splitter for segmentation (then `core.split_text`, now
+`TextSplitter.split`; the actual production function, per Spike 3's
 unification finding — not a reimplementation), and an RMS/noise-floor
 detector descended from Spike 2's. Held several genuine live turns with
 the operator: real questions, real tool-use "thinking," real spoken

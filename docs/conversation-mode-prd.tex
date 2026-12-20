@@ -935,18 +935,18 @@ an implementation mission dispatches, and it has not been made.
 
 Confirmed by Spike 3, built and measured, not merely proposed: vox's
 existing batch TTS path (\texttt{text\_splitter.py:TextSplitter.split} $\to$
-\texttt{providers/chunked.py:chunked\_synthesize} $\to$
+\texttt{providers/chunked.py:ChunkedSynthesis} $\to$
 \texttt{stitch\_audio}) and Conversation Mode's incremental path are the
 same segmentation problem with one difference --- whether the full input
 is known upfront or arrives over time. The design that survived contact
 with real code: \textbf{one segmentation core, built on
-\texttt{split\_text}'s actual sentence-boundary regex, with two flush
+\texttt{TextSplitter.split}'s actual sentence-boundary regex, with two flush
 policies on top} --- \texttt{GREEDY} (accumulate to \texttt{max\_chars},
 matching today's batch behavior byte-for-byte) for the existing TTS
 surface, and \texttt{EAGER} (flush every complete sentence immediately)
 for Conversation Mode. The naive port failed once, cleanly diagnosed:
 incremental code has to answer ``did the sentence end, or did the input
-just end?'' as a real question, which \texttt{split\_text} never has to
+just end?'' as a real question, which \texttt{TextSplitter.split} never has to
 ask because it always sees the whole string. That distinction is exactly
 what the flush-policy split resolves, without needing two segmenters.
 
@@ -957,7 +957,7 @@ not just argued for.
 
 \textbf{Gap: the async/sync boundary, which Spike 3 itself named as the
 dominant unsolved problem, has no design here.} \texttt{voxd}'s handlers
-are \texttt{async def} throughout, but \texttt{chunked\_synthesize} and
+are \texttt{async def} throughout, but \texttt{ChunkedSynthesis} and
 the per-provider synthesis calls it drives are synchronous, blocking
 calls. Spike 3's own write-up states plainly that bridging this boundary,
 not the segmenter, is where the real design effort has to go for a
@@ -1144,7 +1144,7 @@ gaps in this chapter, not minor additions.
     wrong; it has not been attempted.
   \item \textbf{The async/sync boundary} between \texttt{voxd}'s
     \texttt{async def} handlers and the synchronous
-    \texttt{chunked\_synthesize}/provider synthesis calls they currently
+    \texttt{ChunkedSynthesis}/provider synthesis calls they currently
     drive --- named by Spike 3 itself as the dominant unsolved
     engineering problem, ahead of the segmenter --- has no design here.
   \item \textbf{Termination's buffer-tail latency} is unmeasured. The
