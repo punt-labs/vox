@@ -12,7 +12,7 @@ import pytest
 from punt_vox.core.config import ConfigStore
 from punt_vox.core.config_writer import ConfigWriter, Written
 from punt_vox.core.seed_notices import SeedNotices
-from punt_vox.session_config import SessionConfig
+from punt_vox.mcp.session_config import SessionConfig
 
 
 def test_a_write_that_lands_has_no_error_and_no_notices(tmp_path: Path) -> None:

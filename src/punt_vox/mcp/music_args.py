@@ -2,7 +2,7 @@
 
 :class:`MusicArgs` is the input value object the single ``music`` MCP tool builds
 from a call and hands to the matching subcommand handler. It is kept apart from
-:class:`~punt_vox.server_music_tool.MusicTool` (the dispatcher) so each concern --
+:class:`~punt_vox.mcp.music_tool.MusicTool` (the dispatcher) so each concern --
 the arguments and their canonicalisation, versus the routing -- owns its own
 module and neither grows the other past the size threshold.
 """

@@ -17,23 +17,23 @@ from punt_vox import __version__
 from punt_vox.client.catalog_gateway import ClientCatalogGateway
 from punt_vox.client.gateway import ClientProgramGateway
 from punt_vox.client.sync import VoxClientSync
-from punt_vox.config_dir import ConfigDir
 from punt_vox.core.logging_config import configure_client_logging
 from punt_vox.core.usage import McpTool
-from punt_vox.flat_tool import FlatTool
-from punt_vox.music_args import MusicArgs
-from punt_vox.server_audio_tools import RecArgs, RecTool
-from punt_vox.server_call_gate import MicCallGate
-from punt_vox.server_enablement import EnablementTool
-from punt_vox.server_modes import ModeTools
-from punt_vox.server_music_tool import MusicTool
-from punt_vox.server_status import StatusTool
-from punt_vox.server_switches import ModelTool, ProviderTool, VoiceTool
-from punt_vox.server_vibe import VibeTool
-from punt_vox.session_config import SessionConfig
+from punt_vox.mcp.audio_tools import RecArgs, RecTool
+from punt_vox.mcp.call_gate import MicCallGate
+from punt_vox.mcp.config_dir import ConfigDir
+from punt_vox.mcp.enablement import EnablementTool
+from punt_vox.mcp.flat_tool import FlatTool
+from punt_vox.mcp.modes import ModeTools
+from punt_vox.mcp.music_args import MusicArgs
+from punt_vox.mcp.music_tool import MusicTool
+from punt_vox.mcp.session_config import SessionConfig
+from punt_vox.mcp.status import StatusTool
+from punt_vox.mcp.switches import ModelTool, ProviderTool, VoiceTool
+from punt_vox.mcp.unmute_tool import UnmuteArgs, UnmuteTool
+from punt_vox.mcp.vibe import VibeTool
+from punt_vox.mcp.vibe_tool import VibeMcpTool
 from punt_vox.setup.installer_registry import InstallerRegistry
-from punt_vox.unmute_tool import UnmuteArgs, UnmuteTool
-from punt_vox.vibe_tool import VibeMcpTool
 
 if TYPE_CHECKING:  # annotation-only -- kept off the runtime import graph (PY-TS-7)
     from collections.abc import Callable

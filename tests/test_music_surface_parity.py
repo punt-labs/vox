@@ -32,9 +32,9 @@ from punt_vox.core.types.programs import ProgramName, ProgramStatus
 from punt_vox.core.types.programs.control import ProgramSummary
 from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.core.vibe_trace import VibeTraceLog
-from punt_vox.music_args import MusicArgs, MusicSubcommand
-from punt_vox.server_music_tool import MusicTool
-from punt_vox.vibe_command import MusicPreference
+from punt_vox.mcp.music_args import MusicArgs, MusicSubcommand
+from punt_vox.mcp.music_tool import MusicTool
+from punt_vox.mcp.vibe_command import MusicPreference
 
 if TYPE_CHECKING:
     from collections.abc import Callable

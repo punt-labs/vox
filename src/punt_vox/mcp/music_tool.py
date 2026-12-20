@@ -10,7 +10,7 @@ seam; catalog verbs drive the :class:`CatalogGateway` seam, the same two seams
 the ``vox music`` CLI hits, so both surfaces share one code path.
 
 Held apart from ``server.py`` so that module stays under the module-size and
-class-count thresholds, mirroring how ``server_audio_tools.py`` was split out.
+class-count thresholds, mirroring how ``audio_tools.py`` was split out.
 """
 
 from __future__ import annotations
@@ -22,19 +22,19 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.core.music_state_view import MusicStateView
 from punt_vox.core.types.programs.control import StartRequest
 from punt_vox.core.types.programs.prompts import PromptSet
-from punt_vox.music_args import MusicArgs
-from punt_vox.music_faults import DAEMON_ERRORS, MusicFault
-from punt_vox.music_phrases import MusicMarquee
-from punt_vox.server_music_catalog import CatalogVerbs
-from punt_vox.server_music_replay import ReplayVerbs
-from punt_vox.server_music_transport import TransportVerbs
+from punt_vox.mcp.music_args import MusicArgs
+from punt_vox.mcp.music_catalog import CatalogVerbs
+from punt_vox.mcp.music_faults import DAEMON_ERRORS, MusicFault
+from punt_vox.mcp.music_phrases import MusicMarquee
+from punt_vox.mcp.music_replay import ReplayVerbs
+from punt_vox.mcp.music_transport import TransportVerbs
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
     from punt_vox.core.catalog_gateway import CatalogGateway
     from punt_vox.core.program_gateway import ProgramGateway
-    from punt_vox.vibe_command import MusicPreference
+    from punt_vox.mcp.vibe_command import MusicPreference
 
 __all__ = ["MusicTool"]
 

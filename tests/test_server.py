@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
     from punt_vox.core.types.provider import ProviderStatusPayload
 
-import punt_vox.server
+import punt_vox.mcp.server
 from punt_vox.client.results import RecordResult, SynthesizeResult
 from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.core.client_errors import VoxdConnectionError
@@ -34,8 +34,9 @@ from punt_vox.core.types.programs.control import CommandOutcome, ProgramSummary
 from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.core.vibe import VibeChange
 from punt_vox.core.voice_target import VoiceTarget
-from punt_vox.music_args import MusicArgs, MusicSubcommand
-from punt_vox.music_phrases import (
+from punt_vox.mcp.input_error import CallerInputError
+from punt_vox.mcp.music_args import MusicArgs, MusicSubcommand
+from punt_vox.mcp.music_phrases import (
     GENERATING_NO_STYLE,
     GENERATING_WITH_STYLE,
     REPLAY_RADIO,
@@ -43,14 +44,13 @@ from punt_vox.music_phrases import (
     SKIP,
     STOPPED,
 )
-from punt_vox.server import (
+from punt_vox.mcp.server import (
     notify,
     speak,
     status,
 )
-from punt_vox.server_input_error import CallerInputError
-from punt_vox.session_config import SessionConfig
-from punt_vox.unmute_tool import UnmuteArgs
+from punt_vox.mcp.session_config import SessionConfig
+from punt_vox.mcp.unmute_tool import UnmuteArgs
 
 
 def unmute(
@@ -59,7 +59,7 @@ def unmute(
     **options: Any,  # the remaining UnmuteArgs fields, by keyword
 ) -> str:
     """Drive the wired ``unmute`` tool with one call's arguments."""
-    return punt_vox.server._unmute_tool.dispatch(
+    return punt_vox.mcp.server._unmute_tool.dispatch(
         UnmuteArgs(text=text, voice=voice, **options)
     )
 
@@ -70,7 +70,7 @@ def vibe(
     mode: str | None = None,
 ) -> str:
     """Drive the wired ``vibe`` tool."""
-    return punt_vox.server._vibe_tool.vibe(mood, tags, mode)
+    return punt_vox.mcp.server._vibe_tool.vibe(mood, tags, mode)
 
 
 def music(
@@ -81,7 +81,7 @@ def music(
     variations: list[str] | None = None,
 ) -> str:
     """Drive the wired ``music`` tool's on/off path (the old ``music`` verb)."""
-    import punt_vox.server as srv
+    import punt_vox.mcp.server as srv
 
     return srv._music_tool.dispatch(
         MusicArgs(
@@ -101,7 +101,7 @@ def music_play(
     album_id: str | None = None,
 ) -> str:
     """Drive the wired ``music`` tool's ``play`` subcommand."""
-    import punt_vox.server as srv
+    import punt_vox.mcp.server as srv
 
     return srv._music_tool.dispatch(
         MusicArgs("play", style=style, vibe=vibe, name=name, album_id=album_id)
@@ -110,14 +110,14 @@ def music_play(
 
 def music_list() -> str:
     """Drive the wired ``music`` tool's ``list`` subcommand."""
-    import punt_vox.server as srv
+    import punt_vox.mcp.server as srv
 
     return srv._music_tool.dispatch(MusicArgs("list"))
 
 
 def music_next() -> str:
     """Drive the wired ``music`` tool's ``next`` subcommand."""
-    import punt_vox.server as srv
+    import punt_vox.mcp.server as srv
 
     return srv._music_tool.dispatch(MusicArgs("next"))
 
@@ -198,9 +198,9 @@ def _fresh_session(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignore[
     values are not overwritten by config defaults; tests that need refresh
     behavior use the ``_refresh_config`` fixture, which restores the real one.
     """
-    import punt_vox.server as srv
+    import punt_vox.mcp.server as srv
     from punt_vox.core.vibe_trace import VibeTraceLog
-    from punt_vox.vibe_command import MusicPreference
+    from punt_vox.mcp.vibe_command import MusicPreference
 
     monkeypatch.setattr(srv, "_session", SessionConfig(_provider="elevenlabs"))
     monkeypatch.setattr(srv, "_music_pref", MusicPreference(VibeTraceLog.default()))
@@ -223,7 +223,7 @@ def _hermetic_daemon(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignor
     a specific Program state override ``_program_tools`` via ``_install_fake``;
     synthesis tests override ``_voxd_client`` with their own mock.
     """
-    import punt_vox.server as srv
+    import punt_vox.mcp.server as srv
 
     monkeypatch.setattr(srv, "_program_tools", FakeProgramGateway())
     monkeypatch.setattr(srv, "_voxd_client", _unreachable_client)
@@ -415,7 +415,7 @@ class TestUnmute:
     def test_simple_text(self, monkeypatch: pytest.MonkeyPatch) -> None:
         mock_client = MagicMock()
         mock_client.synthesize.return_value = SynthesizeResult(request_id="req123")
-        monkeypatch.setattr("punt_vox.server._voxd_client", lambda: mock_client)
+        monkeypatch.setattr("punt_vox.mcp.server._voxd_client", lambda: mock_client)
 
         result = json.loads(unmute(text="Hello world"))
 
@@ -431,7 +431,7 @@ class TestUnmute:
         client.synthesize.return_value = SynthesizeResult(
             request_id="r1", dropped="voice_call"
         )
-        monkeypatch.setattr("punt_vox.server._voxd_client", lambda: client)
+        monkeypatch.setattr("punt_vox.mcp.server._voxd_client", lambda: client)
 
         result = json.loads(unmute(text="hello"))
 
@@ -446,7 +446,7 @@ class TestUnmute:
             return SynthesizeResult(request_id="r1", warning=warning)
 
         client.synthesize.side_effect = synthesize
-        monkeypatch.setattr("punt_vox.server._voxd_client", lambda: client)
+        monkeypatch.setattr("punt_vox.mcp.server._voxd_client", lambda: client)
 
         result = json.loads(unmute(text="hello", rate=120))
 
@@ -465,7 +465,7 @@ class TestUnmute:
         BEFORE ``_session.set_vibe`` so a refused call leaves no trace on the
         session's vibe state.
         """
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         monkeypatch.setattr(srv, "_session", SessionConfig())  # no provider
         mock_client = MagicMock()
@@ -491,7 +491,7 @@ class TestUnmute:
         Same envelope contract as F1: the caller sees the wrong pair state
         actually declared, not a silent substitution to the provider default.
         """
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         # provider=openai + model=eleven_v3 is the hand-edited hazard from §3.9.
         monkeypatch.setattr(
@@ -511,7 +511,7 @@ class TestUnmute:
     def test_segments(self, monkeypatch: pytest.MonkeyPatch) -> None:
         mock_client = MagicMock()
         mock_client.synthesize.return_value = SynthesizeResult(request_id="req456")
-        monkeypatch.setattr("punt_vox.server._voxd_client", lambda: mock_client)
+        monkeypatch.setattr("punt_vox.mcp.server._voxd_client", lambda: mock_client)
 
         result = json.loads(
             unmute(
@@ -534,7 +534,7 @@ class TestUnmute:
         mock_client.synthesize.return_value = SynthesizeResult(
             request_id="rc", cached=True
         )
-        monkeypatch.setattr("punt_vox.server._voxd_client", lambda: mock_client)
+        monkeypatch.setattr("punt_vox.mcp.server._voxd_client", lambda: mock_client)
 
         result = json.loads(unmute(text="Hello world"))
 
@@ -549,7 +549,7 @@ class TestUnmute:
         mock_client.synthesize.return_value = SynthesizeResult(
             request_id="rm", cached=False
         )
-        monkeypatch.setattr("punt_vox.server._voxd_client", lambda: mock_client)
+        monkeypatch.setattr("punt_vox.mcp.server._voxd_client", lambda: mock_client)
 
         result = json.loads(unmute(text="Hello world"))
 
@@ -562,11 +562,11 @@ class TestUnmute:
     def test_vibe_tags_updates_session_state(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         mock_client = MagicMock()
         mock_client.synthesize.return_value = SynthesizeResult(request_id="req789")
-        monkeypatch.setattr("punt_vox.server._voxd_client", lambda: mock_client)
+        monkeypatch.setattr("punt_vox.mcp.server._voxd_client", lambda: mock_client)
 
         unmute(text="Done.", vibe_tags="[warm] [satisfied]")
 
@@ -579,7 +579,7 @@ class TestUnmute:
 
         mock_client = MagicMock()
         mock_client.synthesize.side_effect = VoxdConnectionError("not running")
-        monkeypatch.setattr("punt_vox.server._voxd_client", lambda: mock_client)
+        monkeypatch.setattr("punt_vox.mcp.server._voxd_client", lambda: mock_client)
 
         result = json.loads(unmute(text="Hello"))
         assert "error" in result
@@ -596,7 +596,7 @@ class TestUnmute:
     ) -> None:
         """A rate of 0 or below is refused before voxd is contacted."""
         mock_client = MagicMock()
-        monkeypatch.setattr("punt_vox.server._voxd_client", lambda: mock_client)
+        monkeypatch.setattr("punt_vox.mcp.server._voxd_client", lambda: mock_client)
 
         with pytest.raises(
             CallerInputError, match=f"rate must be greater than 0, got {rate}"
@@ -611,7 +611,7 @@ class TestUnmute:
         """Top-level language param is forwarded to voxd synthesize."""
         mock_client = MagicMock()
         mock_client.synthesize.return_value = SynthesizeResult(request_id="req_lang")
-        monkeypatch.setattr("punt_vox.server._voxd_client", lambda: mock_client)
+        monkeypatch.setattr("punt_vox.mcp.server._voxd_client", lambda: mock_client)
 
         unmute(text="Guten Tag", language="de")
 
@@ -624,7 +624,7 @@ class TestUnmute:
         """Per-segment language overrides the top-level default."""
         mock_client = MagicMock()
         mock_client.synthesize.return_value = SynthesizeResult(request_id="req_lang2")
-        monkeypatch.setattr("punt_vox.server._voxd_client", lambda: mock_client)
+        monkeypatch.setattr("punt_vox.mcp.server._voxd_client", lambda: mock_client)
 
         unmute(
             language="en",
@@ -707,14 +707,14 @@ class TestMcpSegmentValidation:
         client.synthesize.side_effect = synthesize
         client.record.side_effect = record
         client_factory = MagicMock(return_value=client)
-        monkeypatch.setattr(punt_vox.server, "_voxd_client", client_factory)
+        monkeypatch.setattr(punt_vox.mcp.server, "_voxd_client", client_factory)
         monkeypatch.setattr(
-            punt_vox.server._rec_tool, "_client_factory", client_factory
+            punt_vox.mcp.server._rec_tool, "_client_factory", client_factory
         )
         if tool == "rec":
             arguments = {**arguments, "subcommand": "new"}
 
-        async with Client(punt_vox.server.mcp) as session:
+        async with Client(punt_vox.mcp.server.mcp) as session:
             result = await session.call_tool_mcp(tool, arguments)
 
         assert result.is_error, result.content
@@ -740,21 +740,21 @@ class TestVibeTool:
         return _patch_config
 
     def test_set_mood(self) -> None:
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         result = json.loads(vibe(mood="excited"))
         assert result["vibe"]["vibe"] == "excited"
         assert srv._session._vibe == "excited"
 
     def test_set_tags(self) -> None:
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         result = json.loads(vibe(tags="[warm] [calm]"))
         assert result["vibe"]["vibe_tags"] == "[warm] [calm]"
         assert srv._session._vibe_tags == "[warm] [calm]"
 
     def test_set_mode(self) -> None:
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         result = json.loads(vibe(mode="manual"))
         assert result["vibe"]["vibe_mode"] == "manual"
@@ -777,7 +777,7 @@ class TestVibeTool:
 
     def test_auto_clears_stale_mood(self) -> None:
         """/vibe auto is authoritative: it wipes a lingering mood and tags."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         vibe(mood="sad", tags="[melancholy]", mode="manual")
         updates = json.loads(vibe(tags="", mode="auto"))["vibe"]
@@ -790,7 +790,7 @@ class TestVibeTool:
 
     def test_off_clears_stale_mood(self) -> None:
         """/vibe off also resets mood and tags, not just the mode."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         vibe(mood="sad", tags="[melancholy]", mode="manual")
         updates = json.loads(vibe(tags="", mode="off"))["vibe"]
@@ -810,7 +810,7 @@ class TestVibeToolMusicHint:
     def test_hint_present_when_program_playing(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._music_pref.selected("flamenco")
         _install_fake(
@@ -831,7 +831,7 @@ class TestVibeToolMusicHint:
     def test_vibe_never_switches_the_program(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._music_pref.selected("techno")
         fake = FakeProgramGateway(status=ProgramStatus.radio(None, NowPlaying(1, 1)))
@@ -888,7 +888,7 @@ class TestConfigWriteSignals:
     async def test_the_reply_carries_the_seed_warning(
         self, unreadable_repo: Path, tool: str
     ) -> None:
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         reply = json.loads(_text_of(await srv.mcp.call_tool(tool, _MODE_CALLS[tool])))
 
@@ -903,7 +903,7 @@ class TestConfigWriteSignals:
         self, unreadable_repo: Path
     ) -> None:
         """The warning is not spent on a call whose write was refused."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         refused = json.loads(
             _text_of(await srv.mcp.call_tool("vibe", {"mood": "two\nlines"}))
@@ -924,7 +924,7 @@ class TestConfigWriteSignals:
     async def test_a_healthy_repo_gets_no_warning(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool: str
     ) -> None:
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         monkeypatch.chdir(_enabled_repo(tmp_path / "repo"))
         monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", real_find_config_dir)
@@ -950,7 +950,7 @@ class TestConfigWriteSignals:
     async def test_a_fault_resolving_the_config_is_a_clean_error_reply(
         self, monkeypatch: pytest.MonkeyPatch, tool: str, fault: OSError
     ) -> None:
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         def failing(_start: Path | None = None) -> Path:
             raise fault
@@ -971,7 +971,7 @@ class TestNotifyTool:
     """Tests for the notify MCP tool."""
 
     def test_set_mode_y(self) -> None:
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         result = json.loads(notify(mode="y"))
         assert result["notify"]["notify"] == "y"
@@ -1003,7 +1003,7 @@ class TestNotifyTool:
 
     def test_speak_unset_c_inits_voice(self) -> None:
         """speak not yet set — mode=c should initialize it to y."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         result = json.loads(notify(mode="c"))
         assert result["notify"]["notify"] == "c"
@@ -1022,7 +1022,7 @@ class TestNotifyTool:
 
     def test_speak_set_preserved_by_c(self) -> None:
         """User explicitly muted — mode=c should not re-enable voice."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         # Simulate explicit mute.
         srv._session._speak = "n"
@@ -1035,7 +1035,7 @@ class TestNotifyTool:
 
     def test_speak_set_preserved_by_y(self) -> None:
         """User explicitly muted — mode=y should not re-enable voice."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._session._speak = "n"
         srv._session._speak_explicit = True
@@ -1056,7 +1056,7 @@ class TestNotifySchemaRejectsOff:
     @pytest.mark.asyncio
     async def test_schema_enum_is_exactly_y_and_c(self) -> None:
         """The advertised enum is exactly {y, c} — no third state, no n."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         tools = await srv.mcp.list_tools()
         schema = next(t for t in tools if t.name == "notify").parameters
@@ -1065,7 +1065,7 @@ class TestNotifySchemaRejectsOff:
     @pytest.mark.asyncio
     async def test_dispatch_rejects_mode_n(self) -> None:
         """FastMCP raises before the handler when the caller sends mode=n."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         with pytest.raises(Exception, match="literal_error") as exc:
             await srv.mcp.call_tool("notify", {"mode": "n"})
@@ -1086,7 +1086,7 @@ class TestSessionSetNotifyGuard:
 
     def test_set_notify_rejects_unknown_mode(self) -> None:
         """set_notify raises ValueError naming the offending mode."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         with pytest.raises(ValueError, match="invalid notify mode: 'x'"):
             srv._session.set_notify("x")
@@ -1101,14 +1101,14 @@ class TestSpeakTool:
     """Tests for the speak MCP tool."""
 
     def test_set_speak_y(self) -> None:
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         result = json.loads(speak(mode="y"))
         assert result["speak"] == "y"
         assert srv._session._speak == "y"
 
     def test_set_speak_n(self) -> None:
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         result = json.loads(speak(mode="n"))
         assert result["speak"] == "n"
@@ -1119,7 +1119,7 @@ class TestSpeakTool:
         assert "error" in result
 
     def test_marks_speak_explicit(self) -> None:
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         assert not srv._session._speak_explicit
         speak(mode="n")
@@ -1135,7 +1135,7 @@ class TestStatusTool:
     """Tests for the status MCP tool."""
 
     def test_returns_state_fields(self) -> None:
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._session._notify = "c"
         srv._session._speak = "y"
@@ -1204,7 +1204,7 @@ class TestStatusTool:
 
     def test_reflects_current_music_style(self) -> None:
         """status surfaces the current music style for a client to observe."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._music_pref.selected("flamenco")
         result = json.loads(status())
@@ -1224,7 +1224,7 @@ class TestStatusTool:
         be unreachable. Without that fixture this test read the real daemon and
         failed whenever music was actually playing.
         """
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         monkeypatch.setattr(srv, "_session", SessionConfig())
         result = json.loads(status())
@@ -1278,13 +1278,13 @@ class TestSuiteDoesNotTouchRealDaemon:
 
     def test_program_seam_defaults_to_a_fake(self) -> None:
         """The status/music seam defaults to an in-memory fake, not a live client."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         assert isinstance(srv._program_tools, FakeProgramGateway)
 
     def test_status_reads_the_fake_not_the_daemon(self) -> None:
         """A bare ``status`` reads the idle default -- off -- through the fake seam."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         assert json.loads(status())["music_mode"] == "off"
         gateway = srv._program_tools
@@ -1293,7 +1293,7 @@ class TestSuiteDoesNotTouchRealDaemon:
 
     def test_synthesis_seam_is_unreachable_by_default(self) -> None:
         """The default synthesis client models 'voxd down', never the real daemon."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         with pytest.raises(VoxdConnectionError):
             srv._voxd_client().voices(VoiceTarget("elevenlabs"))
@@ -1365,7 +1365,7 @@ class TestSessionConfig:
 
 def _install_fake(monkeypatch: pytest.MonkeyPatch, fake: FakeProgramGateway) -> None:
     """Point the server's module-level gateway at an in-memory fake."""
-    import punt_vox.server as srv
+    import punt_vox.mcp.server as srv
 
     monkeypatch.setattr(srv, "_program_tools", fake)
 
@@ -1396,7 +1396,7 @@ class TestMusicTool:
     def test_on_starts_via_gateway_and_reports_applied(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._session._vibe = "focused"
         fake = FakeProgramGateway()
@@ -1434,9 +1434,9 @@ class TestMusicTool:
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         """music on plays nothing: the vibe-hint style stays; a trace is written."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
         from punt_vox.core.vibe_trace import VibeTraceLog
-        from punt_vox.vibe_command import MusicPreference
+        from punt_vox.mcp.vibe_command import MusicPreference
 
         _install_fake(monkeypatch, FakeProgramGateway())
         # Redirect the durable sink, then rebuild the session's pref so its
@@ -1454,7 +1454,7 @@ class TestMusicTool:
         self, monkeypatch: pytest.MonkeyPatch, hermetic_vibe_trace: Path
     ) -> None:
         """A rejected start must not adopt the genre nor write a success trace."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._music_pref.selected("flamenco")
         _install_fake(monkeypatch, FakeProgramGateway(applied=False))
@@ -1486,7 +1486,7 @@ class TestMusicTool:
         self, monkeypatch: pytest.MonkeyPatch, hermetic_vibe_trace: Path
     ) -> None:
         """A start that raises leaves the register and writes no success trace."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._music_pref.selected("flamenco")
         fake = MagicMock()
@@ -1552,7 +1552,7 @@ class TestMusicTool:
 
     def test_stop_clears_the_style(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """music stop clears the style so a later vibe change gets no stale hint."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._music_pref.selected("flamenco")
         _install_fake(monkeypatch, FakeProgramGateway())
@@ -1565,7 +1565,7 @@ class TestMusicTool:
         self, monkeypatch: pytest.MonkeyPatch, hermetic_vibe_trace: Path
     ) -> None:
         """A rejected stop must not clear the style nor write a success trace."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._music_pref.selected("flamenco")
         _install_fake(monkeypatch, FakeProgramGateway(applied=False))
@@ -1606,7 +1606,7 @@ class TestMusicTool:
         assert "generating a techno track" not in result["message"]
 
     def test_daemon_error_reports(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         fake = MagicMock()
         fake.start.side_effect = VoxdConnectionError("not running")
@@ -1637,7 +1637,7 @@ class TestMusicPlayTool:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A styled replay makes that style the current genre for the hint."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._music_pref.selected("flamenco")
         _install_fake(monkeypatch, FakeProgramGateway())
@@ -1650,7 +1650,7 @@ class TestMusicPlayTool:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A by-name replay absent from the catalog clears the style (no genre)."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._music_pref.selected("flamenco")
         _install_fake(monkeypatch, FakeProgramGateway())
@@ -1663,7 +1663,7 @@ class TestMusicPlayTool:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """An id replay adopts the resolved album's genre, so the hint fires."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._music_pref.stopped()
         catalog = (
@@ -1684,7 +1684,7 @@ class TestMusicPlayTool:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A bare replay-last request has no single style, so the register clears."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._music_pref.selected("flamenco")
         catalog = (
@@ -1705,7 +1705,7 @@ class TestMusicPlayTool:
         self, monkeypatch: pytest.MonkeyPatch, hermetic_vibe_trace: Path
     ) -> None:
         """A rejected replay must not adopt the style nor write a success trace."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._music_pref.selected("flamenco")
         _install_fake(monkeypatch, FakeProgramGateway(applied=False))
@@ -1783,7 +1783,7 @@ class TestMusicPlayTool:
         assert fake.calls[0].selection.id == "a3f1c9"
 
     def test_play_daemon_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         fake = MagicMock()
         fake.select.side_effect = VoxdConnectionError("not running")
@@ -1804,7 +1804,7 @@ class TestMusicPlayTool:
         unknown, so the stored style is cleared (a different album may be
         playing), the reply warns, and no exception escapes.
         """
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._music_pref.selected("flamenco")
         fake = MagicMock()
@@ -1823,7 +1823,7 @@ class TestMusicPlayTool:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """An id replay whose genre lookup failed must not re-pool the old genre."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._music_pref.selected("flamenco")
         fake = FakeProgramGateway(
@@ -1864,7 +1864,7 @@ class TestMusicListTool:
         assert "No saved albums" in result["message"]
 
     def test_list_daemon_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         fake = MagicMock()
         fake.catalog.side_effect = VoxdConnectionError("not running")
@@ -1911,7 +1911,7 @@ class TestMusicNextTool:
         assert "Skipping" not in result["message"]
 
     def test_next_daemon_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         fake = MagicMock()
         fake.advance.side_effect = OSError("boom")
@@ -1958,7 +1958,7 @@ class TestStatusProgramSurface:
     def test_status_degrades_when_daemon_unreachable(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         fake = MagicMock()
         fake.status.side_effect = VoxdConnectionError("not running")
@@ -1990,7 +1990,7 @@ class TestStatusProviderStatus:
         whether it arrived through synthesize (as a wire error) or
         through status (as an inline block).
         """
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
         from punt_vox.core.types.provider import (
             ProviderReadiness,
             ProviderStatusPayload,
@@ -2028,7 +2028,7 @@ class TestStatusProviderStatus:
         raises when called catches a regression that reintroduces the
         wasteful probe.
         """
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._session._provider = None
         client = MagicMock()
@@ -2048,7 +2048,7 @@ class TestStatusProviderStatus:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A voxd fault yields ``reason="voxd_unavailable"``, never an exception."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._session._provider = "openai"
         client = self._mock_client(VoxdConnectionError("not running"))
@@ -2064,7 +2064,7 @@ class TestStatusProviderStatus:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """``mic:status`` carries the model field alongside the provider."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
         from punt_vox.core.types.provider import (
             ProviderReadiness,
             ProviderStatusPayload,
@@ -2093,7 +2093,7 @@ def _refresh_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:  #
     import punt_vox.core.config as cfg
 
     monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
-    monkeypatch.setattr("punt_vox.config_dir.ConfigDir.resolve", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.mcp.config_dir.ConfigDir.resolve", lambda: tmp_path)
     monkeypatch.setattr(SessionConfig, "refresh_from_config", _REAL_REFRESH)
     return tmp_path
 
@@ -2105,7 +2105,7 @@ class TestRefreshFromConfig:
         self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Vibe/tags written externally are picked up on refresh."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._session._vibe = "old-mood"
         srv._session._vibe_tags = "[old]"
@@ -2131,7 +2131,9 @@ class TestRefreshFromConfig:
         (first / "vox.md").write_text("---\nprovider: elevenlabs\n---\n")
         (second / "vox.md").write_text('---\nspeak: "n"\n---\n')
         dirs = iter([first, second, second, second])
-        monkeypatch.setattr("punt_vox.config_dir.ConfigDir.resolve", lambda: next(dirs))
+        monkeypatch.setattr(
+            "punt_vox.mcp.config_dir.ConfigDir.resolve", lambda: next(dirs)
+        )
         monkeypatch.setattr(SessionConfig, "refresh_from_config", _REAL_REFRESH)
         session = SessionConfig()
 
@@ -2144,7 +2146,7 @@ class TestRefreshFromConfig:
         self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """When config has no vibe fields, in-memory vibe is cleared."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._session._vibe = "stale-mood"
         srv._session._vibe_tags = "[stale]"
@@ -2162,7 +2164,7 @@ class TestRefreshFromConfig:
         self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """notify, speak take the durable value; vibe_mode the ephemeral one."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._session._notify = "n"
         srv._session._speak = "n"
@@ -2181,7 +2183,7 @@ class TestRefreshFromConfig:
         self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """In-memory voice survives refresh when config has no voice."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._session.voice = "matilda"
 
@@ -2203,7 +2205,7 @@ class TestRefreshFromConfig:
         old_voice: str,
         new_provider: str,
     ) -> None:
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._session._provider = old_provider
         srv._session._voice = old_voice
@@ -2219,7 +2221,7 @@ class TestRefreshFromConfig:
     def test_the_same_provider_keeps_the_cached_voice(
         self, _refresh_config: Path
     ) -> None:
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._session._provider = "polly"
         srv._session._voice = "joanna"
@@ -2233,7 +2235,7 @@ class TestRefreshFromConfig:
         self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Config voice overwrites in-memory voice."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._session.voice = "matilda"
 
@@ -2247,7 +2249,7 @@ class TestRefreshFromConfig:
         self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """In-memory provider override survives when config has no provider."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._session.provider = "openai"
 
@@ -2261,7 +2263,7 @@ class TestRefreshFromConfig:
         self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """In-memory model override survives when config has no model."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._session.model = "eleven_v3"
 
@@ -2274,7 +2276,7 @@ class TestRefreshFromConfig:
     def test_provider_switch_clears_the_previous_model(
         self, _refresh_config: Path
     ) -> None:
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._session.provider = "openai"
         srv._session.model = "gpt-4o-mini-tts"
@@ -2290,7 +2292,7 @@ class TestRefreshFromConfig:
     def test_model_loads_when_provider_is_a_session_override(
         self, _refresh_config: Path
     ) -> None:
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._session.provider = "openai"
         ConfigStore(_refresh_config).write_field("model", "gpt-4o-mini-tts")
@@ -2308,7 +2310,7 @@ class TestRefreshIntegrationWithTools:
         self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """CLI writes vibe to config; status tool reads the new value."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._session._vibe = "sad"
         srv._session._vibe_tags = "[gloomy]"
@@ -2327,7 +2329,7 @@ class TestRefreshIntegrationWithTools:
         self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """External notify write is reflected in status."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._session._notify = "n"
 
@@ -2345,7 +2347,7 @@ class TestRefreshIntegrationWithTools:
         The session vibe is display/record state; it neither surfaces in the
         panel line nor travels into a Program transition.
         """
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._session._vibe = "old-mood"
         srv._session._vibe_tags = "[old]"
@@ -2368,7 +2370,7 @@ class TestRefreshIntegrationWithTools:
         self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """unmute picks up voice written to config externally."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._session.voice = "matilda"
 
@@ -2376,7 +2378,7 @@ class TestRefreshIntegrationWithTools:
 
         mock_client = MagicMock()
         mock_client.synthesize.return_value = SynthesizeResult(request_id="r1")
-        monkeypatch.setattr("punt_vox.server._voxd_client", lambda: mock_client)
+        monkeypatch.setattr("punt_vox.mcp.server._voxd_client", lambda: mock_client)
 
         unmute(text="Hello")
 
@@ -2387,7 +2389,7 @@ class TestRefreshIntegrationWithTools:
         self, _refresh_config: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Provider set via MCP tool survives refresh when config is empty."""
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         srv._session.provider = "openai"
 
@@ -2396,7 +2398,7 @@ class TestRefreshIntegrationWithTools:
 
         mock_client = MagicMock()
         mock_client.synthesize.return_value = SynthesizeResult(request_id="r2")
-        monkeypatch.setattr("punt_vox.server._voxd_client", lambda: mock_client)
+        monkeypatch.setattr("punt_vox.mcp.server._voxd_client", lambda: mock_client)
 
         unmute(text="Hello")
 
@@ -2418,7 +2420,7 @@ class TestPerToolLogging:
         """
         import logging
 
-        import punt_vox.server as srv
+        import punt_vox.mcp.server as srv
 
         tools = await srv.mcp.list_tools()
         # 5 session/synthesis tools (unmute, vibe, notify, speak, status) + 3
@@ -2426,13 +2428,12 @@ class TestPerToolLogging:
         # single `rec` tool + the `enablement` tool. mic:who is retired; its
         # list capability lives on ``mic:voice`` no-arg.
         assert len(tools) == 11  # schema intact, no tool lost to wrapping
-        with caplog.at_level(logging.INFO, logger="punt_vox.server_call_gate"):
+        with caplog.at_level(logging.INFO, logger="punt_vox.mcp.call_gate"):
             await srv.mcp.call_tool("status", {})
         named = [
             r.getMessage()
             for r in caplog.records
-            if r.name == "punt_vox.server_call_gate"
-            and r.getMessage().startswith("mic:")
+            if r.name == "punt_vox.mcp.call_gate" and r.getMessage().startswith("mic:")
         ]
         assert named == ["mic:status"]
 
@@ -2441,8 +2442,8 @@ class TestPerToolLogging:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Every tool call re-applies the effective level, so vox log takes hold."""
-        import punt_vox.server as srv
-        import punt_vox.server_call_gate as gate
+        import punt_vox.mcp.call_gate as gate
+        import punt_vox.mcp.server as srv
 
         calls: list[bool] = []
         monkeypatch.setattr(
@@ -2457,8 +2458,12 @@ class TestUnreadableSettingsOverMcp:
 
     @staticmethod
     def _bad_vox_md(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-        monkeypatch.setattr("punt_vox.config_dir.ConfigDir.resolve", lambda: tmp_path)
-        monkeypatch.setattr("punt_vox.config_dir.ConfigDir.writable", lambda: tmp_path)
+        monkeypatch.setattr(
+            "punt_vox.mcp.config_dir.ConfigDir.resolve", lambda: tmp_path
+        )
+        monkeypatch.setattr(
+            "punt_vox.mcp.config_dir.ConfigDir.writable", lambda: tmp_path
+        )
         monkeypatch.setattr(SessionConfig, "refresh_from_config", _REAL_REFRESH)
         tracked = tmp_path / "vox.md"
         tracked.write_bytes(b"---\nvoice: caf\xe9\n---\n")

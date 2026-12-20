@@ -27,13 +27,13 @@ from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.config import ConfigStore
 from punt_vox.core.seed_notices import SeedNotices
 from punt_vox.core.voice_target import VoiceTarget
-from punt_vox.server_switches import ModelTool, ProviderTool, VoiceTool
+from punt_vox.mcp.switches import ModelTool, ProviderTool, VoiceTool
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.client.sync import VoxClientSync
-    from punt_vox.session_config import SessionConfig
+    from punt_vox.mcp.session_config import SessionConfig
 
 
 @final
@@ -910,9 +910,9 @@ def test_a_switch_tool_refuses_an_unreadable_vox_md_by_name(
     call: str, shape: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Listing or setting, an unreadable vox.md is an error naming it."""
-    from punt_vox.session_config import SessionConfig as RealSession
+    from punt_vox.mcp.session_config import SessionConfig as RealSession
 
-    monkeypatch.setattr("punt_vox.config_dir.ConfigDir.resolve", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.mcp.config_dir.ConfigDir.resolve", lambda: tmp_path)
     tracked = tmp_path / "vox.md"
     content = _BAD_VOX_MD[shape]
     if content is None:

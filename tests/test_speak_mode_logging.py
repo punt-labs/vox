@@ -9,10 +9,10 @@ from unittest.mock import patch
 import pytest
 from typer.testing import CliRunner
 
-from punt_vox import server
 from punt_vox.__main__ import app
 from punt_vox.core.config import SpeakMode
-from punt_vox.session_config import SessionConfig
+from punt_vox.mcp import server
+from punt_vox.mcp.session_config import SessionConfig
 
 
 @pytest.mark.parametrize("mode", ["private-mode\nforged", ""])

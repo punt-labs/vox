@@ -9,7 +9,7 @@ from typing import Literal, final
 import pytest
 from fastmcp import Client, FastMCP
 
-from punt_vox.flat_tool import FlatTool
+from punt_vox.mcp.flat_tool import FlatTool
 
 # Indented like a class constant: FlatTool must clean it as the compiler
 # cleans a docstring.

@@ -26,7 +26,7 @@ from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
 from punt_vox.core.config import ConfigStore
-from punt_vox.server_switches import ModelTool, ProviderTool, VoiceTool
+from punt_vox.mcp.switches import ModelTool, ProviderTool, VoiceTool
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     import pytest
 
     from punt_vox.client.sync import VoxClientSync
-    from punt_vox.session_config import SessionConfig
+    from punt_vox.mcp.session_config import SessionConfig
 
 _CLI = "punt_vox.__main__"
 
@@ -109,7 +109,7 @@ def _cli_json_payload(result_output: str) -> dict[str, Any]:
 
 def test_all_three_surfaces_expose_the_same_verbs() -> None:
     """A verb on one surface and not the other is a hole in the contract."""
-    import punt_vox.server as srv
+    import punt_vox.mcp.server as srv
 
     cli_verbs = {c.name for c in app.registered_commands if c.name is not None}
     mcp_names = {tool.name for tool in asyncio.run(srv.mcp.list_tools())}

@@ -553,7 +553,7 @@ def cache_clear_cmd(
 @app.command()
 def mcp() -> None:
     """Run the MCP server with stdio transport."""
-    from punt_vox.mcp_lifecycle import McpLifecycle
+    from punt_vox.mcp.lifecycle import McpLifecycle
 
     McpLifecycle(_installers).run()
 

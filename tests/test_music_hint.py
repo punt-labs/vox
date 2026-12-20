@@ -11,8 +11,8 @@ from punt_vox.core.types.programs.format import Format
 from punt_vox.core.types.programs.mode import Mode
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.core.types.programs.status_views import NowPlaying
-from punt_vox.music_args import MusicArgs
-from punt_vox.music_hint import MusicHint
+from punt_vox.mcp.music_args import MusicArgs
+from punt_vox.mcp.music_hint import MusicHint
 
 
 def _status(mode: Mode) -> ProgramStatus:

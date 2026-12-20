@@ -3,7 +3,7 @@
 The command is a callable object (:class:`ProviderCommand`) so both
 surfaces share one instance and the ratchet counts the class-per-command
 shape the rest of vox uses (see
-:class:`~punt_vox.server_switches.ProviderTool`).
+:class:`~punt_vox.mcp.switches.ProviderTool`).
 """
 
 from __future__ import annotations

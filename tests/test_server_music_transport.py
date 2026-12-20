@@ -17,8 +17,8 @@ import pytest
 from _program_fakes import FakeProgramGateway
 
 from punt_vox.core.client_errors import VoxdConnectionError
-from punt_vox.music_phrases import MusicMarquee
-from punt_vox.server_music_transport import TransportVerbs
+from punt_vox.mcp.music_phrases import MusicMarquee
+from punt_vox.mcp.music_transport import TransportVerbs
 
 if TYPE_CHECKING:
     from collections.abc import Callable

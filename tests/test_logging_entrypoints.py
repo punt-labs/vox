@@ -13,12 +13,12 @@ from _installers import INSTALLERS
 from fastmcp.utilities.logging import configure_logging as configure_fastmcp_logging
 from punt_observe import logging as shared_logging
 
-from punt_vox import mcp_lifecycle, server
 from punt_vox.cli_io import OutputFlags
 from punt_vox.core import logging_config
 from punt_vox.core.output_formatter import OutputFormatter
 from punt_vox.daemon import boot
 from punt_vox.daemon.config import DaemonConfig
+from punt_vox.mcp import lifecycle, server
 from punt_vox.panel import applet
 from punt_vox.plugins.claude_code import hooks
 
@@ -54,7 +54,7 @@ def test_hook_role(configured: MagicMock) -> None:
 
 def test_mcp_role(configured: MagicMock) -> None:
     with (
-        patch("punt_vox.config_dir.ConfigDir.resolve", return_value=None),
+        patch("punt_vox.mcp.config_dir.ConfigDir.resolve", return_value=None),
         patch.object(server.mcp, "run"),
         patch.object(server, "_session"),
         patch.object(server, "_installers"),
@@ -104,12 +104,12 @@ def test_the_mcp_server_routes_fastmcp_into_vox_log(
     fastmcp_logger: logging.Logger,
 ) -> None:
     with (
-        patch("punt_vox.config_dir.ConfigDir.resolve", return_value=None),
+        patch("punt_vox.mcp.config_dir.ConfigDir.resolve", return_value=None),
         patch.object(server.mcp, "run"),
         patch.object(server, "_session"),
         patch.object(server, "_installers"),
     ):
-        mcp_lifecycle.McpLifecycle(INSTALLERS).run()
+        lifecycle.McpLifecycle(INSTALLERS).run()
     assert _routed_to_vox_log(fastmcp_logger) == ([], True, logging.NOTSET)
 
 
@@ -129,7 +129,7 @@ def test_voxd_boot_routes_fastmcp_into_vox_log(
 @pytest.fixture
 def lifecycle_logging() -> Iterator[MagicMock]:
     """Keep caplog's root handler: the real setup would replace it."""
-    with patch.object(mcp_lifecycle, "configure_client_logging") as configure:
+    with patch.object(lifecycle, "configure_client_logging") as configure:
         yield configure
 
 
@@ -137,7 +137,7 @@ def _lifecycle_records(caplog: pytest.LogCaptureFixture) -> list[tuple[int, str]
     return [
         (r.levelno, r.getMessage())
         for r in caplog.records
-        if r.name == "punt_vox.mcp_lifecycle"
+        if r.name == "punt_vox.mcp.lifecycle"
     ]
 
 
@@ -148,7 +148,7 @@ def test_mcp_lifecycle_records_a_clean_stop(
         patch.object(server, "run_server") as run_server,
         caplog.at_level(logging.INFO),
     ):
-        mcp_lifecycle.McpLifecycle(INSTALLERS).run()
+        lifecycle.McpLifecycle(INSTALLERS).run()
     run_server.assert_called_once_with(INSTALLERS)
     lifecycle_logging.assert_called_once_with(role="mcp")
     assert _lifecycle_records(caplog) == [
@@ -166,7 +166,7 @@ def test_mcp_lifecycle_records_a_server_failure(
         caplog.at_level(logging.INFO),
         pytest.raises(RuntimeError),
     ):
-        mcp_lifecycle.McpLifecycle(INSTALLERS).run()
+        lifecycle.McpLifecycle(INSTALLERS).run()
     assert _lifecycle_records(caplog) == [
         (logging.ERROR, "vox MCP server stopped: outcome=failed reason=RuntimeError")
     ]
@@ -180,7 +180,7 @@ def test_mcp_lifecycle_records_an_interrupt(caplog: pytest.LogCaptureFixture) ->
         caplog.at_level(logging.INFO),
         pytest.raises(KeyboardInterrupt),
     ):
-        mcp_lifecycle.McpLifecycle(INSTALLERS).run()
+        lifecycle.McpLifecycle(INSTALLERS).run()
     assert _lifecycle_records(caplog) == [
         (logging.INFO, "vox MCP server stopped: outcome=interrupted")
     ]
@@ -193,17 +193,17 @@ def test_mcp_lifecycle_records_an_incompatible_sdk(
     # ``None`` in sys.modules makes the import raise, as mcp 2.x's removed
     # ``mcp.server.fastmcp`` does on a mis-resolved install.
     with (
-        patch.dict(sys.modules, {"punt_vox.server": None}),
+        patch.dict(sys.modules, {"punt_vox.mcp.server": None}),
         caplog.at_level(logging.INFO),
         pytest.raises(ImportError),
     ):
-        mcp_lifecycle.McpLifecycle(INSTALLERS).run()
+        lifecycle.McpLifecycle(INSTALLERS).run()
     assert _lifecycle_records(caplog) == [
         (
             logging.ERROR,
             (
                 "vox MCP server failed to start: outcome=failed "
-                "reason=import_error module=punt_vox.server"
+                "reason=import_error module=punt_vox.mcp.server"
             ),
         )
     ]

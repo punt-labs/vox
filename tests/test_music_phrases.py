@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 import pytest
 
-from punt_vox.music_phrases import (
+from punt_vox.mcp.music_phrases import (
     GENERATING_NO_STYLE,
     GENERATING_WITH_STYLE,
     REPLAY_RADIO,

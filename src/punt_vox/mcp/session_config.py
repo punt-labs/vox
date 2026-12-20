@@ -6,10 +6,10 @@ import uuid
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from punt_vox.config_dir import ConfigDir
 from punt_vox.core.config import ConfigStore, SpeakMode
 from punt_vox.core.session_spec import SessionSpec
 from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.mcp.config_dir import ConfigDir
 
 if TYPE_CHECKING:
     from pathlib import Path

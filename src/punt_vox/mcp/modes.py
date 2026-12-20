@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from punt_vox.session_config import SessionConfig
+    from punt_vox.mcp.session_config import SessionConfig
 
 __all__ = ["ModeTools"]
 

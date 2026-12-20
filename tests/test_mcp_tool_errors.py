@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 from fastmcp import Client
 
-import punt_vox.server as srv
+import punt_vox.mcp.server as srv
 
 
 async def _error_text(name: str, arguments: dict[str, object]) -> str:

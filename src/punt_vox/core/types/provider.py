@@ -43,7 +43,7 @@ __all__ = [
 # value not in it.  A new reason -- or a new producer of an
 # existing reason -- must land at the same time in the Literal, the
 # raise/assemble site that produces it, and every render
-# branch in :mod:`punt_vox.setup.doctor` and :mod:`punt_vox.server`.  Grep
+# branch in :mod:`punt_vox.setup.doctor` and :mod:`punt_vox.mcp.server`.  Grep
 # ``ProviderReadiness(\n\s*reason=`` and ``reason="<value>"`` to verify
 # every construction site is one of the producers listed here.
 #     ok               ProviderCredentials.report when satisfied() True

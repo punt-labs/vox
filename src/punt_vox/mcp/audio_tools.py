@@ -10,7 +10,7 @@ CLI hits, so both surfaces share one code path and no logic is reimplemented
 here.
 
 Held apart from server.py so that module stays under the module-size and
-class-count thresholds, mirroring ``server_music_tool.py``: a tool module owns
+class-count thresholds, mirroring ``music_tool.py``: a tool module owns
 both its verbs and its own daemon-error envelope.
 """
 
@@ -31,8 +31,8 @@ from punt_vox.core.types.synthesis_errors import (
     ModelNotAvailableError,
     ProviderNotConfiguredError,
 )
-from punt_vox.server_input_error import CallerInputError
-from punt_vox.synthesis_batch import SegmentBatch
+from punt_vox.mcp.input_error import CallerInputError
+from punt_vox.mcp.synthesis_batch import SegmentBatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -57,7 +57,7 @@ def _error(message: str) -> str:
 class SessionDefaults(Protocol):
     """The session fields ``rec new`` reads to fill unset synthesis defaults.
 
-    A structural view of :class:`~punt_vox.session_config.SessionConfig`; server.py
+    A structural view of :class:`~punt_vox.mcp.session_config.SessionConfig`; server.py
     hands in a closure yielding the live session so this module never imports
     it, keeping the dependency arrow pointing one way.
     """

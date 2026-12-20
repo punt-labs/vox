@@ -61,7 +61,7 @@ class McpLifecycle:
     def _server_entry() -> Callable[[InstallerRegistry], None]:
         """Import the server module and return its entry; record a failed import."""
         try:
-            server = importlib.import_module("punt_vox.server")
+            server = importlib.import_module("punt_vox.mcp.server")
         except ImportError as exc:
             logger.error(
                 "vox MCP server failed to start: outcome=failed "

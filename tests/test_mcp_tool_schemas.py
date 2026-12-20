@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from fastmcp import Client
 
-import punt_vox.server as srv
+import punt_vox.mcp.server as srv
 
 _PINNED = Path(__file__).parent / "fixtures" / "mic_tool_schemas.json"
 _TOOLS = ("unmute", "rec", "music")

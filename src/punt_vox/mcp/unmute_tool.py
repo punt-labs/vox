@@ -12,14 +12,14 @@ from punt_vox.core.types.synthesis_errors import (
     ProviderNotConfiguredError,
 )
 from punt_vox.core.usage import McpTool
-from punt_vox.server_input_error import CallerInputError
-from punt_vox.synthesis_batch import SegmentBatch
+from punt_vox.mcp.input_error import CallerInputError
+from punt_vox.mcp.synthesis_batch import SegmentBatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.client.sync import VoxClientSync
-    from punt_vox.session_config import SessionConfig
+    from punt_vox.mcp.session_config import SessionConfig
 
 __all__ = ["UnmuteArgs", "UnmuteTool"]
 

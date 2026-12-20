@@ -1,4 +1,4 @@
-"""Tests for the vibe->music orchestrator (src/punt_vox/vibe_command.py)."""
+"""Tests for the vibe->music orchestrator (src/punt_vox/mcp/vibe_command.py)."""
 
 from __future__ import annotations
 
@@ -22,8 +22,8 @@ from punt_vox.core.types.programs.playback_fault import PlaybackFault, PlaybackF
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.core.vibe_trace import VibeTraceLog
-from punt_vox.session_config import SessionConfig
-from punt_vox.vibe_command import MusicPreference, VibeCommand
+from punt_vox.mcp.session_config import SessionConfig
+from punt_vox.mcp.vibe_command import MusicPreference, VibeCommand
 
 
 def _playing() -> ProgramStatus:

@@ -4,15 +4,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.server_vibe import VibeTool
+from punt_vox.mcp.vibe import VibeTool
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
     from punt_vox.core.program_gateway import ProgramGateway
-    from punt_vox.session_config import SessionConfig
-    from punt_vox.vibe_command import MusicPreference
+    from punt_vox.mcp.session_config import SessionConfig
+    from punt_vox.mcp.vibe_command import MusicPreference
 
 __all__ = ["VibeMcpTool"]
 

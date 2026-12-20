@@ -10,14 +10,14 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.config_writer import ConfigWriter
 from punt_vox.core.vibe_trace import VibeTraceLog
-from punt_vox.vibe_command import MusicPreference, VibeCommand
+from punt_vox.mcp.vibe_command import MusicPreference, VibeCommand
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
     from punt_vox.core.program_gateway import ProgramGateway
-    from punt_vox.vibe_command import VibeSession
+    from punt_vox.mcp.vibe_command import VibeSession
 
 __all__ = ["VibeTool"]
 
