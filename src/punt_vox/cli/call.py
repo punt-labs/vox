@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.cli.call_context import CallContextCommand
 from punt_vox.cli.commands.voice_call import VoiceCall
@@ -12,6 +12,7 @@ from punt_vox.cli.option_file import OptionFile
 from punt_vox.cli.voice_call_handoff import HandoffCli
 from punt_vox.cli.voice_call_status import CallStatusCli
 from punt_vox.client.daemon_control import DaemonControl
+from punt_vox.plugins.claude_code.hook_context_client import HookContextClient
 
 if TYPE_CHECKING:
     import typer
@@ -32,12 +33,21 @@ class CallCli:
     shape :class:`~punt_vox.cli.rec.RecCli` already uses for ``vox rec``.
     """
 
-    __slots__ = ()
+    __slots__ = ("_output",)
 
-    @staticmethod
-    def build_app(
+    # None: no root output pair (a test), so each verb builds its own pair.
+    _output: tuple[OutputFormatter, OutputFlags] | None
+
+    def __new__(
+        cls,
         output: tuple[OutputFormatter, OutputFlags] | None = None,
-    ) -> typer.Typer:
+    ) -> Self:
+        """Share the root *output* formatter and flags with the verbs, if given."""
+        self = super().__new__(cls)
+        self._output = output
+        return self
+
+    def build_app(self) -> typer.Typer:
         """Return the ``vox call`` Typer group with bound methods (no wrappers).
 
         The composition root: the commands get the real file opener and one
@@ -46,7 +56,7 @@ class CallCli:
         control = CallControl(DaemonControl("call"))
         call = VoiceCall(control)
         app = VoiceCallCli.build_app(OptionFile, call)
-        app.command("status")(CallStatusCli(output, call).status)
-        app.command("handoff")(HandoffCli(output, control).handoff)
-        app.command("context")(CallContextCommand.show)
+        app.command("status")(CallStatusCli(self._output, call).status)
+        app.command("handoff")(HandoffCli(self._output, control).handoff)
+        app.command("context")(CallContextCommand(HookContextClient.snapshot).show)
         return app

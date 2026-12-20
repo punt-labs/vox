@@ -413,7 +413,7 @@ def status_cmd(
 ) -> None:
     """Show current state (daemon, voice, vibe, notify, desktop registration)."""
     _flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
-    StatusCli.emit(_formatter, RepoConfig())
+    StatusCli(_formatter, RepoConfig()).emit()
 
 
 # ---------------------------------------------------------------------------
@@ -436,7 +436,7 @@ def doctor(
     from punt_vox.cli.doctor import DoctorCli
 
     _flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
-    DoctorCli.emit(_formatter, VoxClientSync(), _installers)
+    DoctorCli(_formatter, VoxClientSync(), _installers).emit()
 
 
 # ---------------------------------------------------------------------------
@@ -577,7 +577,7 @@ app.add_typer(build_rec_app(_formatter, _flags), name="rec")
 # call subcommand group (Conversation Mode; implementation in cli/call.py)
 # ---------------------------------------------------------------------------
 
-app.add_typer(CallCli.build_app((_formatter, _flags)), name="call")
+app.add_typer(CallCli((_formatter, _flags)).build_app(), name="call")
 
 
 # ---------------------------------------------------------------------------

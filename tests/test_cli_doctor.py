@@ -25,7 +25,7 @@ def test_required_check_failure_emits_the_report_before_exiting(
         ),
         pytest.raises(typer.Exit) as exc,
     ):
-        DoctorCli.emit(OutputFormatter(json_output=True), VoxClientSync(), INSTALLERS)
+        DoctorCli(OutputFormatter(json_output=True), VoxClientSync(), INSTALLERS).emit()
 
     assert exc.value.exit_code == 1
     payload = json.loads(capsys.readouterr().out)

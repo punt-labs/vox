@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, Self, final
 
 import typer
 
@@ -19,19 +19,30 @@ if TYPE_CHECKING:
 class DoctorCli:
     """Render a doctor run and map failed checks to a CLI exit."""
 
-    @staticmethod
-    def emit(
+    __slots__ = ("_check", "_formatter")
+
+    _check: DoctorCheck
+    _formatter: OutputFormatter
+
+    def __new__(
+        cls,
         formatter: OutputFormatter,
         client: VoxClientSync,
         installers: InstallerRegistry,
-    ) -> None:
+    ) -> Self:
+        """Check *installers* and the daemon via *client*; write to *formatter*."""
+        self = super().__new__(cls)
+        self._check = DoctorCheck(installers, client=client)
+        self._formatter = formatter
+        return self
+
+    def emit(self) -> None:
         """Emit diagnostics in the selected output mode.
 
         Raises:
             typer.Exit: If any required check fails.
         """
-        results = CheckResults(DoctorCheck(installers, client=client).run_all())
-        payload, text = results.format()
-        formatter.emit(payload, text)
+        payload, text = CheckResults(self._check.run_all()).format()
+        self._formatter.emit(payload, text)
         if payload.get("failed", 0):
             raise typer.Exit(code=1)

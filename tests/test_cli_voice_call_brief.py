@@ -76,7 +76,7 @@ def _call(voxd: _Voxd, *args: str, stdin: str | None = None) -> Result:
         patch.object(DaemonControl, "request", side_effect=voxd.request),
         patch("punt_vox.cli.commands.voice_call_follow.asyncio.sleep", AsyncMock()),
     ):
-        return runner.invoke(CallCli.build_app(), list(args), input=stdin)
+        return runner.invoke(CallCli().build_app(), list(args), input=stdin)
 
 
 def test_a_brief_file_is_sent_as_content_in_call_start(tmp_path: Path) -> None:

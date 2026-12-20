@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, Self, final
 
 import typer
 from typer._click.exceptions import UsageError
@@ -21,15 +21,26 @@ if TYPE_CHECKING:
 class CliFailures:
     """Map parser, unreadable-config and refused-write errors to CLI output."""
 
-    @staticmethod
+    __slots__ = ("_formatter", "_json_output")
+
+    _formatter: OutputFormatter
+    _json_output: bool
+
+    def __new__(cls, *, json_output: bool) -> Self:
+        """Report in JSON when *json_output*, else as plain text."""
+        self = super().__new__(cls)
+        self._json_output = json_output
+        self._formatter = OutputFormatter(json_output=json_output)
+        return self
+
     @contextmanager
-    def report(*, json_output: bool) -> Generator[None]:
+    def report(self) -> Generator[None]:
         """Handle the expected failures while leaving other faults untouched."""
-        formatter = OutputFormatter(json_output=json_output)
+        formatter = self._formatter
         try:
             yield
         except UsageError as exc:
-            if not json_output:
+            if not self._json_output:
                 raise
             formatter.error(exc.format_message(), "")
             raise typer.Exit(exc.exit_code) from exc

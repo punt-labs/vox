@@ -600,11 +600,11 @@ def test_context_cli_passes_session_and_prints_the_snapshot() -> None:
     """The CLI sends the explicit session and prints machine-readable output."""
     snapshot = {"goal": "inspect", "gaps": {"missing_count": 0}}
     with patch(
-        "punt_vox.cli.call_context.HookContextClient.snapshot",
+        "punt_vox.cli.call.HookContextClient.snapshot",
         return_value=snapshot,
     ) as query:
         result = CliRunner().invoke(
-            CallCli.build_app(), ["context", "--session", "session-a"]
+            CallCli().build_app(), ["context", "--session", "session-a"]
         )
     query.assert_awaited_once_with("session-a")
     assert result.exit_code == 0
@@ -613,7 +613,7 @@ def test_context_cli_passes_session_and_prints_the_snapshot() -> None:
 
 def test_context_cli_describes_session_without_naming_a_harness() -> None:
     """The session selector is shared by hook sources."""
-    result = CliRunner().invoke(CallCli.build_app(), ["context", "--help"])
+    result = CliRunner().invoke(CallCli().build_app(), ["context", "--help"])
     assert result.exit_code == 0
     assert "Hook source's session ID." in result.stdout
 
@@ -675,11 +675,11 @@ async def test_send_event_requires_a_delivery_receipt() -> None:
 def test_context_cli_reports_a_missing_snapshot() -> None:
     """A rejected query cannot be mistaken for an empty, successful result."""
     with patch(
-        "punt_vox.cli.call_context.HookContextClient.snapshot",
+        "punt_vox.cli.call.HookContextClient.snapshot",
         side_effect=VoxdProtocolError("no context"),
     ):
         result = CliRunner().invoke(
-            CallCli.build_app(), ["context", "--session", "session-a"]
+            CallCli().build_app(), ["context", "--session", "session-a"]
         )
     assert result.exit_code == 1
     assert "Hook context unavailable: no context" in result.stderr

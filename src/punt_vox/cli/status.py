@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.cli.daemon import DaemonCli
 from punt_vox.cli.worker_repos import WorkerReposStatus
@@ -33,21 +33,32 @@ _LOG_UNKNOWN_REASON = {
 class StatusCli:
     """Report repo settings alongside the running daemon's state."""
 
-    @classmethod
-    def emit(cls, formatter: OutputFormatter, repo: RepoConfig) -> None:
+    __slots__ = ("_formatter", "_repo")
+
+    _formatter: OutputFormatter
+    _repo: RepoConfig
+
+    def __new__(cls, formatter: OutputFormatter, repo: RepoConfig) -> Self:
+        """Report *repo*'s settings and the daemon's state through *formatter*."""
+        self = super().__new__(cls)
+        self._formatter = formatter
+        self._repo = repo
+        return self
+
+    def emit(self) -> None:
         """Emit the top-level CLI's current status.
 
         Reading stays lenient, so a settings file that cannot be read shows as
         defaults; the status names that file instead of looking healthy.
         """
-        cfg, unreadable = repo.read_reporting()
+        cfg, unreadable = self._repo.read_reporting()
         daemon = DaemonCli.probe_status()
         health = daemon.health
         log_level = health.log_level if health is not None else "unknown"
         workers = WorkerReposStatus(daemon.state)
         enablement = EnablementState.resolve_cwd()
         info: dict[str, object] = {
-            **cls._enablement_fields(enablement),
+            **self._enablement_fields(enablement),
             "daemon": daemon.state.value.replace("_", " "),
             "provider": cfg.provider or "unknown",
             "voice": cfg.voice or None,
@@ -59,10 +70,10 @@ class StatusCli:
             "log_level": log_level,
             "desktop": DesktopRegistration.read(),
             **workers.fields(),
-            **cls._unreadable_fields(unreadable),
+            **self._unreadable_fields(unreadable),
         }
-        label = cls._log_label(log_level, daemon.state)
-        formatter.emit(info, cls._text(info, label, workers.label(), enablement))
+        label = self._log_label(log_level, daemon.state)
+        self._formatter.emit(info, self._text(info, label, workers.label(), enablement))
 
     @staticmethod
     def _unreadable_fields(unreadable: str | None) -> dict[str, object]:

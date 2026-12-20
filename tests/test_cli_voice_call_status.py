@@ -33,7 +33,7 @@ def test_call_status_uses_the_supplied_output_pair() -> None:
     flags = OutputFlags(formatter)
     flags.apply(json_output=True, verbose=False, quiet=False)
     with patch.object(DaemonControl, "request", side_effect=[_ended_status()]):
-        result = runner.invoke(CallCli.build_app((formatter, flags)), ["status"])
+        result = runner.invoke(CallCli((formatter, flags)).build_app(), ["status"])
 
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout) == _ended_status()
@@ -41,7 +41,7 @@ def test_call_status_uses_the_supplied_output_pair() -> None:
 
 def test_standalone_call_status_applies_command_output_flags() -> None:
     with patch.object(DaemonControl, "request", side_effect=[_ended_status()]):
-        result = runner.invoke(CallCli.build_app(), ["status", "--json"])
+        result = runner.invoke(CallCli().build_app(), ["status", "--json"])
 
     assert result.exit_code == 0, result.output
     assert not result.stderr

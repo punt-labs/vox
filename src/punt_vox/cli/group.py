@@ -56,7 +56,7 @@ class VoxGroup(TyperGroup):
 
     def _failure_boundary(self) -> AbstractContextManager[None]:
         """Use the same output mode for parser and runtime failures."""
-        return CliFailures.report(json_output=self._json_requested)
+        return CliFailures(json_output=self._json_requested).report()
 
     def resolve_command(
         self, ctx: Context, args: list[str]

@@ -74,7 +74,7 @@ def _run(voxd: _Voxd, *args: str) -> Result:
         patch.object(DaemonControl, "request", side_effect=voxd.request),
         patch("asyncio.sleep", AsyncMock()),
     ):
-        return runner.invoke(CallCli.build_app(), list(args))
+        return runner.invoke(CallCli().build_app(), list(args))
 
 
 def test_a_briefed_call_is_followed_until_its_handoff_is_sealed() -> None:
