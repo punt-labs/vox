@@ -31,45 +31,59 @@ class FlatTool[A: DataclassInstance]:
     ``args_type`` is the frozen dataclass whose fields are the tool's
     arguments; ``dispatch`` takes one instance of it and returns the reply;
     ``description`` is the docstring FastMCP reads the tool description and
-    each argument's description from.
+    each argument's description from; ``name`` is the tool's name, which the
+    built function carries so a validation error names the tool called.
     """
 
-    __slots__ = ("_args_type", "_description", "_dispatch")
+    __slots__ = ("_args_type", "_description", "_dispatch", "_name")
     _args_type: type[A]
     _dispatch: Callable[[A], str]
     _description: str
+    _name: str
 
     def __new__(
-        cls, args_type: type[A], dispatch: Callable[[A], str], description: str
+        cls,
+        args_type: type[A],
+        dispatch: Callable[[A], str],
+        description: str,
+        name: str,
     ) -> Self:
         """Create a flat view of *dispatch* over the fields of *args_type*."""
         self = super().__new__(cls)
         self._args_type = args_type
         self._dispatch = dispatch
         self._description = description
+        self._name = name
         return self
 
     def function(self) -> Callable[..., str]:
-        """Return the function FastMCP registers: flat keywords in, reply out.
+        """Return the function FastMCP registers: flat arguments in, reply out.
 
-        Its signature and annotations are the dataclass fields, resolved to
-        real types so the schema builder never evaluates a string annotation
-        against the wrong module; its docstring is the tool description.
+        Its signature and annotations are the dataclass fields in field order,
+        resolved to real types so the schema builder never evaluates a string
+        annotation against the wrong module; its docstring is the tool
+        description and its name is the tool's.
+
+        Raises:
+            TypeError: A field has a ``default_factory`` or ``init=False``;
+                neither can be expressed as a plain parameter default.
         """
         hints = get_type_hints(self._args_type)
         parameters = [
             inspect.Parameter(
                 field.name,
-                inspect.Parameter.KEYWORD_ONLY,
-                default=FlatTool._default(field),
+                inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                default=self._default(field),
                 annotation=hints[field.name],
             )
             for field in fields(self._args_type)
         ]
 
-        def call(**arguments: object) -> str:
-            return self._dispatch(self._args_type(**arguments))
+        def call(*positional: object, **arguments: object) -> str:
+            # The dataclass takes its fields in the order the signature lists.
+            return self._dispatch(self._args_type(*positional, **arguments))
 
+        call.__name__ = call.__qualname__ = self._name
         call.__doc__ = FlatTool._docstring(self._description)
         call.__annotations__ = {p.name: p.annotation for p in parameters} | {
             "return": str
@@ -91,9 +105,27 @@ class FlatTool[A: DataclassInstance]:
         first, _, rest = text.partition("\n")
         return f"{first}\n{textwrap.dedent(rest)}"
 
-    @staticmethod
-    def _default(field: Field[object]) -> object:
-        """Return the field's default, or ``Parameter.empty`` when it is required."""
+    def _default(self, field: Field[object]) -> object:
+        """Return the field's default, or ``Parameter.empty`` when it is required.
+
+        Raises:
+            TypeError: The field has a ``default_factory`` or ``init=False``.
+        """
+        self._refuse_unrepresentable(field)
         if field.default is MISSING:
             return inspect.Parameter.empty
         return field.default
+
+    def _refuse_unrepresentable(self, field: Field[object]) -> None:
+        """Raise when *field* cannot be a plain parameter with a plain default.
+
+        Raises:
+            TypeError: The field has a ``default_factory`` or ``init=False``.
+        """
+        owner = f"{self._args_type.__name__}.{field.name}"
+        if not field.init:
+            msg = f"{owner} has init=False, so it cannot be a tool argument"
+            raise TypeError(msg)
+        if field.default_factory is not MISSING:
+            msg = f"{owner} has a default_factory; a tool argument needs a default"
+            raise TypeError(msg)

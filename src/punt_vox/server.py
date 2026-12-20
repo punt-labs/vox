@@ -173,18 +173,26 @@ _TOOLS: tuple[tuple[McpTool, Callable[..., str]], ...] = (
     (
         McpTool.unmute,
         FlatTool(
-            UnmuteArgs, _unmute_tool.dispatch, UnmuteArgs.TOOL_DESCRIPTION
+            UnmuteArgs,
+            _unmute_tool.dispatch,
+            UnmuteArgs.TOOL_DESCRIPTION,
+            McpTool.unmute.value,
         ).function(),
     ),
     (
         McpTool.rec,
-        FlatTool(RecArgs, _rec_tool.dispatch, RecArgs.TOOL_DESCRIPTION).function(),
+        FlatTool(
+            RecArgs, _rec_tool.dispatch, RecArgs.TOOL_DESCRIPTION, McpTool.rec.value
+        ).function(),
     ),
     (McpTool.vibe, _vibe_tool.vibe),
     (
         McpTool.music,
         FlatTool(
-            MusicArgs, _music_tool.dispatch, MusicArgs.TOOL_DESCRIPTION
+            MusicArgs,
+            _music_tool.dispatch,
+            MusicArgs.TOOL_DESCRIPTION,
+            McpTool.music.value,
         ).function(),
     ),
     (McpTool.enablement, _enablement_tool.dispatch),
