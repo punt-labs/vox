@@ -214,7 +214,8 @@ domain module may add an IO import. Where the row lives as the policy changes:
   edges only for the fixed four-ring form ("declared layers have no domain").
   PR 2 drops the row, because a baseline row the gate no longer reports fails
   the gate.
-- From PR 11: in `core`'s own four-ring table (below), as `core`'s one row.
+- From PR 2 on: pinned by `tests/test_domain_io.py` (below), which asserts
+  that this import is the only `domain-io` finding in the tree.
 
 Three further defects the moves would otherwise carry:
 
@@ -362,10 +363,23 @@ call, worker, voice, model); voxd's operations are its handlers in
 
 ## Migration
 
+No PR in this section starts until the operator has ratified this document,
+including the three rulings it asks for: keeping `json` in the domain ring,
+letting `mcp` import `setup`, and the root `__init__.py` question below.
+
 Each step is one pull request. A move PR moves files with `git mv`, changes
-every importer in `src/` and `tests/` in the same PR, and adds no alias, no
-re-export and no module left behind to forward imports. Nothing in this plan
-keeps an old import path working.
+every importer in `src/`, `tests/`, `scripts/`, `tools/` and
+`docs/api-reference/` in the same PR, and adds no alias, no re-export and no
+module left behind to forward imports. Nothing in this plan keeps an old
+import path working. On `origin/main` five files outside `src/` and `tests/`
+name modules the plan moves or deletes: `scripts/smoke-published.sh` (which
+also uses the `SynthesisRequest` alias PR 1 deletes),
+`scripts/pcm_flush_demo.py`, `scripts/smoke-voice-agent.py`,
+`tools/check_python_docs.py` and `docs/api-reference/index.md`. Each move PR
+finds its own with
+`grep -rn -E 'punt_vox[./]<moved module>' scripts tools docs/api-reference`
+and runs `tools/verify_call.py --help` and the strict API-docs build, if one
+is wired, before it merges.
 
 ### Every move PR
 
@@ -404,7 +418,12 @@ keeps an old import path working.
   moved component), never typed: PR 6 moves 473 files (the 474 `daemon` rows
   minus the deleted `playback.py`). PR 2 adds a test that every key of the
   three baselines names a file that exists, so a stale key left by a move
-  fails `make check`.
+  fails `make check`. `oo rebaseline --file <new path>` records the new key
+  but has no rename map, so the old key may stay behind. PR 1, the first
+  rename (`core.py`), settles the mechanism: it first runs `--file <old path>`
+  for the vanished file and checks the key is gone. If the tool keeps the old
+  key, the leader asks the oo-ratchet repo for a rename option before PR 4,
+  because hand edits to `oo-baseline.json` are forbidden.
 - Pays down one real finding inside the moved component (a
   `stateless-function-bag` or `split-cohesion` entry from
   `oo-ratchet design list`), so `check-oo` sees an improvement and the PR is
@@ -447,7 +466,7 @@ in `pyproject.toml` and the `"layers"` entry of `ALLOWANCE_CEILING` in
 | 8 | `hooks.py`, `hook_*.py`, `nudge_hook`, `claude_md`, `permission_rules`, `settings_*`, `vibe_nudge`, `host_link`, `vox_owned` and the other CSV `plugins_claude_code` rows into `plugins/claude_code/` | `plugins/claude_code` | 0 | 0 |
 | 9 | `server.py`, `server_*.py`, `mcp_lifecycle`, `synthesis_batch`, `vibe_command`, `vibe_ports` and the other CSV `mcp` rows into `mcp/`, with the size-cap splits | `mcp` | 0 | 0 |
 | 10 | `cli_*.py`, `commands/` into `cli/` | `cli` | 0 | 0 |
-| 11 | A four-ring table per component directory; `tests/entry_reach.json` and its test; the CSV-equality test pointed at the target paths | none moved | 0 root; 1 in `core` (the `json` row) | 0 (see PR 11) |
+| 11 | `tests/entry_reach.json` and its test; the CSV-equality test pointed at the target paths | none moved | 0 | 0 |
 
 `panel` needs no move: `panel/` is already its directory, and `lux_common/`
 moves with `core` in PR 4.
@@ -648,20 +667,13 @@ and `thick-entry` do not. Two things keep them:
   json` (its path updated by PR 4). A new IO import in a domain module fails
   that test during the moves. A test keeps `rings.toml` equal to the CSV's
   ring column.
-- PR 11 gives each component directory the fixed four-ring table, as biff's
-  migration step 7 describes: `oo-ratchet layers check src/punt_vox/<component>`
-  reads the nearest table, names modules relative to the component, and
-  checks domain purity. `core`'s table carries the `json` row as its one
-  baseline entry, kept in
-  `.punt-labs/oo-ratchet/layers-baseline-core.json`. The root table keeps the
-  per-cell rules. The tables live in `src/punt_vox/<component>/pyproject.toml`.
-  Vox builds with `uv_build`, so PR 11 excludes them from the wheel with
-  `wheel-exclude = ["**/pyproject.toml"]` under `[tool.uv.build-backend]`, and
-  adds a test that builds the wheel and asserts it holds no `pyproject.toml`
-  under `punt_vox/`. PR 11 also adds `make check-component-layers`, which runs
-  `oo-ratchet layers check src/punt_vox/<component>` for each component, with
-  `core`'s run reading `layers-baseline-core.json`, and chains it into
-  `make check`.
+- Vox does not add biff's per-component four-ring tables (biff's migration
+  step 7). `oo-ratchet layers check` reads only the repository-wide
+  `layers-baseline.json` (`core/adapters/statefiles.py`; the command has no
+  baseline option), so a per-component run of `core` could not hold the
+  `json` row apart from the root gate. The two PR 2 gates already cover what
+  those tables would add: `make check-design-rings` gates `thick-entry`, and
+  `tests/test_domain_io.py` gates `domain-io`. Both stay permanent.
 
 `tests/test_entry_reach.py` (PR 11) follows imports, literal
 `import_module` calls and parent packages from each program's start module
