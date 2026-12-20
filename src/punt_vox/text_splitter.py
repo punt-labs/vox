@@ -29,6 +29,9 @@ class TextSplitter:
 
     def __new__(cls, max_chars: int) -> Self:
         """Create a splitter whose chunks never exceed *max_chars*."""
+        if max_chars < 1:
+            msg = f"max_chars must be >= 1, got {max_chars}"
+            raise ValueError(msg)
         self = super().__new__(cls)
         self._max_chars = max_chars
         return self

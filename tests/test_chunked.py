@@ -5,6 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import pytest
+
 from punt_vox.providers.chunked import ChunkedSynthesis
 
 
@@ -62,3 +64,12 @@ class TestChunkedSynthesis:
         assert chunk_text == "Short."
         assert isinstance(chunk_path, Path)
         assert chunk_path.suffix == ".mp3"
+
+    def test_whitespace_over_limit_names_the_text_length(self, tmp_path: Path) -> None:
+        """Text that splits into no chunks raises with its length, not from stitch."""
+        mock_synth = _make_synthesize_chunk()
+
+        with pytest.raises(ValueError, match="30 chars"):
+            ChunkedSynthesis(20).synthesize(" " * 30, mock_synth, tmp_path / "o.mp3")
+
+        assert mock_synth.call_count == 0

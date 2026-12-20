@@ -18,7 +18,6 @@ from punt_vox.types import (
     MusicResult,
     VoiceNotFoundError,
     generate_filename,
-    result_to_dict,
     validate_language,
 )
 
@@ -81,7 +80,7 @@ class TestAudioResult:
             provider=AudioProviderId.openai,
             voice="Joanna",
         )
-        d = result_to_dict(result)
+        d = result.to_dict()
         assert d["path"] == "/tmp/test.mp3"
         assert d["text"] == "hello"
         assert d["voice"] == "Joanna"
@@ -95,7 +94,7 @@ class TestAudioResult:
             voice="Daniel",
             language="de",
         )
-        d = result_to_dict(result)
+        d = result.to_dict()
         assert d["language"] == "de"
 
     def test_language_default_none(self) -> None:

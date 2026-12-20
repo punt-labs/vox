@@ -38,11 +38,9 @@ def strip_vibe_tags(text: str) -> str:
 
     .. note::
 
-       ``resolve.strip_expressive_tags`` strips only *leading* tags and
-       is used during vibe application (before synthesis).  This function
-       strips tags at *any* position and is used by providers that do not
-       support expressive tags at all (say, espeak) to sanitise the full
-       text before passing it to a subprocess.
+       Providers that do not support expressive tags at all (say, espeak)
+       call this to sanitise the full text before passing it to a
+       subprocess.
     """
     stripped = re.sub(r"  +", " ", VIBE_TAG_RE.sub("", text)).strip()
     # Keep the original if removing tags would leave an empty provider request.

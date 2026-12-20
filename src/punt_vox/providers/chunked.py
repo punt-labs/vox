@@ -38,6 +38,7 @@ class ChunkedSynthesis:
     ) -> None:
         """Split *text*, synthesize each chunk, then stitch into *output_path*."""
         chunks = self._splitter.split(text)
+        self._require_speakable(text, chunks)
         logger.debug("Chunked %d chars into %d parts", len(text), len(chunks))
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -48,3 +49,11 @@ class ChunkedSynthesis:
                 synthesize_chunk(chunk, chunk_path)
                 paths.append(chunk_path)
             stitch_audio(paths, output_path, pause_ms=0)
+
+    @staticmethod
+    def _require_speakable(text: str, chunks: list[str]) -> None:
+        """Raise when splitting *text* left nothing to synthesize."""
+        if not chunks:
+            # Whitespace-only text over the limit splits into nothing to speak.
+            msg = f"no speakable text in {len(text)} chars"
+            raise ValueError(msg)

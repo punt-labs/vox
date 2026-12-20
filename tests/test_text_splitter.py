@@ -2,7 +2,17 @@
 
 from __future__ import annotations
 
+import pytest
+
 from punt_vox.text_splitter import TextSplitter
+
+
+class TestConstruction:
+    @pytest.mark.parametrize("max_chars", [0, -1])
+    def test_rejects_max_chars_below_one(self, max_chars: int) -> None:
+        expected = f"max_chars must be >= 1, got {max_chars}"
+        with pytest.raises(ValueError, match=expected):
+            TextSplitter(max_chars)
 
 
 class TestSentenceSplit:

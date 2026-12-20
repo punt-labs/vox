@@ -31,7 +31,6 @@ __all__ = [
     "TTSProvider",
     "VoiceNotFoundError",
     "generate_filename",
-    "result_to_dict",
     "validate_language",
 ]
 
@@ -115,9 +114,6 @@ class MergeStrategy(Enum):
 
     ONE_FILE_PER_INPUT = "separate"
     ONE_FILE_PER_BATCH = "single"
-
-
-result_to_dict = AudioResult.to_dict
 
 
 @runtime_checkable
