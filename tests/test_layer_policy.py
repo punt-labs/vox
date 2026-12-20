@@ -22,6 +22,7 @@ from typing import cast
 import pytest
 from oo_ratchet.core.domain.declared_layers import DeclaredLayers
 
+from tools.entry_reach import ModuleReach
 from tools.layer_policy import (
     DELETED,
     NAMESPACE,
@@ -276,6 +277,49 @@ def test_every_plugin_layer_names_a_component_of_the_table() -> None:
         if name.startswith(f"{PLUGINS}_")
     }
     assert plugins <= set(LayerRules.MAY_IMPORT)
+
+
+def _import_violations(reach: ModuleReach) -> dict[str, list[str]]:
+    """Return each module's imports that its layer may not make.
+
+    Imports count wherever they sit, as in the gate.  The root package stands
+    in its CSV cell, ``client_entry``, which the pyproject tables cannot name.
+    """
+    declared = _declared()
+    rules = LayerRules().derive([*_specs(), ROOT_LAYER])
+
+    def layer(module: str) -> str:
+        return ROOT_LAYER if module == NAMESPACE else str(declared.layer(module))
+
+    found: dict[str, list[str]] = {}
+    for module in _modules():
+        source = layer(module)
+        allowed = rules[source] | {source}
+        if wrong := sorted(
+            f"{target} ({layer(target)})"
+            for target in reach.imported(module)
+            if layer(target) not in allowed
+        ):
+            found[module] = wrong
+    return found
+
+
+def test_no_module_imports_a_layer_its_layer_may_not_import() -> None:
+    """The pytest twin of ``make check-layers``, with the root package placed."""
+    assert _import_violations(ModuleReach.from_tree()) == {}
+
+
+def test_the_import_check_catches_a_core_module_importing_the_daemon() -> None:
+    module = f"{NAMESPACE}.core.types.provider_protocols"
+    source = "def f():\n    from punt_vox.daemon.dedup import ChimeDedup\n"
+    # Every other module reads as empty, so only the planted import counts.
+    reach = ModuleReach(
+        frozenset(_modules()),
+        lambda name: (source, False) if name == module else ("", True),
+    )
+    assert _import_violations(reach) == {
+        module: [f"{NAMESPACE}.daemon.dedup (daemon_domain)"]
+    }
 
 
 def test_a_forbidden_import_is_refused_by_the_policy() -> None:

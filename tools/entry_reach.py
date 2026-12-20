@@ -144,14 +144,14 @@ class ModuleReach:
             seen.add(module)
             parts = module.split(".")
             todo.extend(".".join(parts[:i]) for i in range(1, len(parts)))
-            source, is_package = self.__read(module)
-            todo.extend(
-                self._target(module, pair)
-                for pair in self.__scanner.imports(
-                    source, module, is_package=is_package
-                )
-            )
+            todo.extend(self.imported(module))
         return frozenset(seen)
+
+    def imported(self, module: str) -> frozenset[str]:
+        """Return the modules ``module``'s own source imports, one step deep."""
+        source, is_package = self.__read(module)
+        pairs = self.__scanner.imports(source, module, is_package=is_package)
+        return frozenset(self._target(module, pair) for pair in pairs)
 
     def _target(self, importer: str, pair: ImportPair) -> str:
         """Return the module one import loads, or raise if it names none."""
