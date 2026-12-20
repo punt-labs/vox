@@ -516,7 +516,7 @@ generated per-call at runtime at all. It should be:
   or duck — confirmed live during this spike (the Program kept playing
   unchanged the entire time regardless of what was being read or spoken).
   `voxd` already runs two independent audio channels: foreground
-  speech/chime (`playback.py`/`PlaybackQueue`) and background Program
+  speech/chime (`voxd/playback.py`/`PlaybackQueue`) and background Program
   (`music_player`). That's the layering Conversation Mode needs (agent
   speech over ambient presence) — but no automatic ducking exists between
   the two channels today. Untested whether the two need to duck against

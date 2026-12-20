@@ -150,7 +150,7 @@ Error types & \modpath{types\_errors.py} & Domain error hierarchy
              (\texttt{VoiceNotFoundError} and siblings) \\
 Synthesis types & \modpath{types\_synthesis.py} & \texttt{SynthesisSpec}
              --- validated voice-settings bundle passed to the daemon \\
-Core       & \modpath{core.py}       & \texttt{TTSClient}---provider-agnostic
+TTS client & \modpath{tts\_client.py} & \texttt{TTSClient}---provider-agnostic
              orchestration: text splitting, batch synthesis, pair
              stitching, audio merge \\
 Config     & \modpath{config.py}     & \texttt{ConfigStore}/\texttt{VoxConfig}:
@@ -164,16 +164,11 @@ Paths      & \modpath{paths.py}      & \emph{Authoritative} per-user
              state paths: \texttt{\~{}/.punt-labs/vox} and its
              \texttt{logs/}, \texttt{run/}, \texttt{cache/} subdirs;
              \texttt{keys\_env\_file()}, \texttt{ensure\_user\_dirs()} \\
-Resolve    & \modpath{resolve.py}    & Leading expressive tags and
-             vibe tag application \\
 Output     & \modpath{output.py}     & Output path resolution:
              \texttt{VOX\_OUTPUT\_DIR} env, \texttt{\~{}/Music/vox}
              fallback \\
 Output fmt & \modpath{output\_formatter.py} & Formats MCP tool output
              into the compact UI panel text the suppress-output hook emits \\
-Playback   & \modpath{playback.py}   & \texttt{flock}-serialized playback:
-             \texttt{play\_audio()} (blocking),
-             \texttt{enqueue()} (detached subprocess) \\
 Hooks      & \modpath{hooks.py}      & Claude Code hook dispatchers: Stop,
              PostToolUse, Notification, PreCompact,
              UserPromptSubmit, SubagentStart/Stop, SessionEnd \\
@@ -594,7 +589,7 @@ required members:
 \end{center}
 
 No provider SDK imports appear outside the provider's own file.
-Providers do import shared utilities from \texttt{core.py}
+Providers do import shared utilities from \texttt{tts\_client.py}
 (\texttt{split\_text}, \texttt{stitch\_audio}) for chunking, but
 the SDK libraries (\texttt{elevenlabs}, \texttt{openai},
 \texttt{boto3}) are confined to their respective files.
@@ -1534,7 +1529,7 @@ the process restarts (next Claude Code session).
 \midrule
 \texttt{test\_types.py}             & Domain type validation,
   \texttt{generate\_filename()} determinism \\
-\texttt{test\_core.py}              & Text splitting edge cases,
+\texttt{test\_tts\_client.py}       & Text splitting edge cases,
   \texttt{TTSClient} batch/pair synthesis, stitching \\
 \texttt{test\_config.py}            & Config read/write, worktree
   resolution, field validation \\
@@ -1542,8 +1537,6 @@ the process restarts (next Claude Code session).
   var handling \\
 \texttt{test\_normalize.py}          & Text normalization for speech \\
 \texttt{test\_cache.py}             & MP3 quip cache, content addressing \\
-\texttt{test\_playback.py}          & \texttt{flock} serialization,
-  \texttt{enqueue()} subprocess lifecycle \\
 \texttt{test\_hooks.py}             & Signal classification, mood
   inference, hook handler dispatch \\
 \texttt{test\_cli.py}               & CLI command smoke tests \\

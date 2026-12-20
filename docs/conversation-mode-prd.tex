@@ -1049,7 +1049,7 @@ The settled design:
     Confirmed live and by code (\texttt{speech\_handlers.py} has zero
     references to \texttt{Program}, pause, or duck): \texttt{voxd}
     already runs two independent audio channels, foreground
-    speech/chime (\texttt{playback.py}) and background Program
+    speech/chime (\texttt{voxd/playback.py}) and background Program
     (\texttt{music\_player}). Whether this pool should play through that
     same background channel via a lightweight sibling to
     \texttt{music\_player}, or through a new, smaller mechanism of its

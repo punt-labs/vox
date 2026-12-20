@@ -66,7 +66,7 @@ not settle the question.
 
 ### How synthesis works
 
-An agent (or human) calls an MCP tool or CLI command requesting speech. The request flows through the thin client layer (`client.py` → WebSocket → `voxd`). The daemon selects a provider (ElevenLabs > OpenAI > Polly > platform fallback), synthesizes audio, optionally caches the result (content-addressed by text+voice+provider via MD5), and plays it through the system audio stack (afplay on macOS, ffplay on Linux). Long texts are split by `core.py` into sentence-boundary chunks and synthesized in parallel.
+An agent (or human) calls an MCP tool or CLI command requesting speech. The request flows through the thin client layer (`client.py` → WebSocket → `voxd`). The daemon selects a provider (ElevenLabs > OpenAI > Polly > platform fallback), synthesizes audio, optionally caches the result (content-addressed by text+voice+provider via MD5), and plays it through the system audio stack (afplay on macOS, ffplay on Linux). Long texts are split by `tts_client.py` into sentence-boundary chunks and synthesized in parallel.
 
 ### Key architectural boundary: daemon vs. clients
 
@@ -79,7 +79,7 @@ This separation means: daemon bugs are about audio, providers, caching, and syst
 | Module | Responsibility |
 |--------|---------------|
 | `types.py` | Domain types: `TTSProvider` protocol, `AudioProviderId`, `AudioRequest`, `AudioResult`, `HealthCheck`, `MergeStrategy` |
-| `core.py` | `TTSClient` — provider-agnostic orchestration: batching, pair stitching, audio merge, `split_text()` |
+| `tts_client.py` | `TTSClient` — provider-agnostic orchestration: batching, pair stitching, audio merge, `split_text()` |
 | `voxd/` | Audio daemon (package). WebSocket server: synthesize, chime, record, voices, health. Playback queue, dedup, cache. System paths (Homebrew on macOS, FHS on Linux). |
 | `voxd/workers/` | Provider-neutral persistent coding worker registry, repository policy, harness profiles and tmux transport. RPCs and hidden CLI start/list/stop/steer workers; steering acknowledges input receipts without inferring turn completion or owning permissions. |
 | `voxd/voice_call/` | Vox call: `call_start`/`call_stop`/`call_status` RPCs run one ElevenLabs Conversational AI call (mic or scripted paced PCM in, agent audio through the streaming playback sink) whose tools start, steer, inspect and stop workers through the provider-neutral worker actor only. |
@@ -262,7 +262,7 @@ Vox spans three domains: (1) **audio/synthesis** — provider SDKs, audio format
 
 | Task type | Worker | Evaluator |
 |-----------|--------|-----------|
-| Python core (`core.py`, `client.py`, `config.py`, `resolve.py`) | `rmh` (Hettinger) | `gvr` (van Rossum) |
+| Python core (`tts_client.py`, `client.py`, `config.py`) | `rmh` (Hettinger) | `gvr` (van Rossum) |
 | Provider implementations (Polly, OpenAI, ElevenLabs, say, espeak) | `gvr` | `rmh` |
 | `voxd` audio daemon (WebSocket, queue, cache, playback) | `rmh` | `bwk` (Pike) |
 | MCP server (`server.py`) tool surface | `rmh` | `mdm` (Pike) |

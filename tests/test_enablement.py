@@ -11,25 +11,16 @@ from __future__ import annotations
 import json
 import subprocess
 from pathlib import Path
-from typing import TYPE_CHECKING, final
 
 import pytest
 
 from punt_vox.claude_md import ClaudeMdImport
-from punt_vox.client_errors import VoxdConnectionError
 from punt_vox.config import ConfigStore
 from punt_vox.enablement_wiring import RepoEnablements
 from punt_vox.guide_stamp import GuideStamp
 from punt_vox.hook_payload import StopPayload
 from punt_vox.hooks import handle_stop
-from punt_vox.provider_proposal import ProviderProposal
 from punt_vox.settings_registration import SettingsRegistration
-from punt_vox.types_provider import ProviderReadiness, ProviderStatusPayload
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
-
-    from punt_vox.client_sync import VoxClientSync
 
 _IMPORT = "@.punt-labs/vox/CLAUDE.md"
 
@@ -489,121 +480,12 @@ def test_root_property_reports_the_repo_root(tmp_path: Path) -> None:
     assert RepoEnablements(tmp_path).scoped("project").root == tmp_path
 
 
-# ---------------------------------------------------------------------------
-# Enable -> daemon-proposed provider (design §3.8, D1 as amended)
-# ---------------------------------------------------------------------------
-
-
-@final
-class _FakeClient:
-    """A :class:`VoxClientSync` stand-in with a canned provider_status reply."""
-
-    def __init__(self, payload: ProviderStatusPayload | None = None) -> None:
-        # A public attribute is fine on a test double, but the state is
-        # tracked through the property below so a caller reads through
-        # the same seam it would on the real client.
-        self._payload = payload
-
-    def provider_status(self, provider: str | None = None) -> ProviderStatusPayload:
-        _ = provider
-        if self._payload is None:
-            msg = "test setup: no payload"
-            raise VoxdConnectionError(msg)
-        return self._payload
-
-
-@final
-class _ConnectionErrorClient:
-    """A :class:`VoxClientSync` stand-in that always fails with the daemon down."""
-
-    def provider_status(self, provider: str | None = None) -> ProviderStatusPayload:
-        _ = provider
-        msg = "connection refused"
-        raise VoxdConnectionError(msg)
-
-
-@final
-class _RaisingStore(ConfigStore):
-    """A :class:`ConfigStore` whose ``write_field`` always raises ``PermissionError``.
-
-    Used to exercise the ``write_failed`` branch of
-    :meth:`ProviderProposal.propose_and_write` without mutating the real
-    filesystem's permission bits (which would be host-specific and can be
-    bypassed by root in some CI environments).
-    """
-
-    def write_field(
-        self,
-        key: str,
-        value: str,
-        *,
-        # Match the base method, whose plain writes have no precondition.
-        check: Callable[[dict[str, str]], None] | None = None,
-    ) -> None:
-        _ = (key, value, check)
-        msg = "disk write refused"
-        raise PermissionError(msg)
-
-
-def _fake_factory(
-    client: _FakeClient | _ConnectionErrorClient,
-) -> Callable[[], VoxClientSync]:
-    """Return a callable that produces *client*, typed as :class:`VoxClientSync`.
-
-    :class:`ProviderProposal` calls its ``client_factory`` and drives
-    the returned object through the ``provider_status`` method the
-    test doubles here implement.  The cast bridges the double to the
-    formal type without an implementation subclass -- structural
-    substitution at the seam, no ``Any`` at either side.
-    """
-    # Local import so the test module keeps the runtime import graph
-    # to the shapes it actually calls (the real class), while the
-    # helper's factory returns the same class the seam expects.
-    from typing import cast
-
-    from punt_vox.client_sync import VoxClientSync as RealClient
-
-    def factory() -> VoxClientSync:
-        return cast("RealClient", client)
-
-    return factory
-
-
 def test_enable_does_not_write_vox_md_or_personal_prefs(tmp_path: Path) -> None:
     """Enable never writes personal prefs (notify, provider) into tracked vox.md."""
     RepoEnablements(tmp_path).scoped("project").enable()
     assert not (tmp_path / ".punt-labs" / "vox" / "vox.md").exists()
     assert not (tmp_path / ".punt-labs" / "vox" / "vox.local.md").exists()
     assert _config_store(tmp_path).read().notify == "y"
-
-
-def test_enable_reports_write_failed_distinct_from_voxd_unavailable(
-    tmp_path: Path,
-) -> None:
-    """A vox.md write failure surfaces as ``write_failed``, not ``voxd_unavailable``.
-
-    The daemon answered fine; the local disk write is what failed.  Reporting
-    this as ``voxd_unavailable`` would send the user to restart a healthy
-    daemon.  The detail must carry the target path and the underlying
-    ``OSError`` class + text so the user can act on the real fault.
-    """
-    payload = ProviderStatusPayload(
-        (ProviderReadiness(name="polly", ready=True, reason="ok", detail=""),),
-        preferred="polly",
-    )
-    proposal = ProviderProposal(
-        _RaisingStore(tmp_path / ".punt-labs" / "vox"),
-        client_factory=_fake_factory(_FakeClient(payload)),
-    )
-    outcome = proposal.propose_and_write()
-    assert outcome.reason == "write_failed"
-    assert outcome.provider_written is None
-    # The vox.md target path is named -- a bare "could not write" without
-    # the path is another dead end.
-    assert str(tmp_path / ".punt-labs" / "vox" / "vox.md") in outcome.detail
-    # And the OSError class + text so the user sees the actual fault.
-    assert "PermissionError" in outcome.detail
-    assert "disk write refused" in outcome.detail
 
 
 def test_marker_content_is_deterministic(tmp_path: Path) -> None:
