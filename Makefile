@@ -1,4 +1,4 @@
-.PHONY: help test test-e2e test-call-e2e verify-call lint type docs check check-oo update-oo check-coupling update-coupling check-suppressions update-suppressions check-layers update-layers check-design check-goal check-comments check-docstrings build-api-docs report format build install clean depot metrics coverage coverage-compare prfaq clean-tex zspec zspec-test
+.PHONY: help test test-e2e test-call-e2e verify-call lint type docs check check-oo update-oo check-coupling update-coupling check-suppressions update-suppressions check-layers update-layers check-design check-design-rings design-rings check-goal check-comments check-docstrings build-api-docs report format build install clean depot metrics coverage coverage-compare prfaq clean-tex zspec zspec-test
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -100,9 +100,22 @@ DESIGN_BASE ?= --base-ref origin/main
 # A plain assignment: an environment variable cannot weaken the gate to `diff`;
 # only a command-line `make check-design DESIGN_VERB=diff` can.
 DESIGN_VERB = check
+# A TOML file whose layer table check-design uses instead of the configured
+# one.  CI sets it to the base commit's pyproject.toml for a pull request
+# labelled `layers-policy-change`: a reviewed policy change would otherwise turn
+# imports already on main into layer-import findings, which check-layers guards.
+# The swap replaces the whole layer table, so every design rule that depends on
+# it is judged under the base table, not the PR's; check-goal, with zero
+# headroom, is the backstop.  A plain assignment, so only the command line or
+# the CI step can set it.
+DESIGN_LAYERS =
+# The four rings across components in oo-ratchet's fixed form.  The per-cell
+# tables in pyproject.toml turn off the domain-io and thick-entry checks; this
+# table keeps them.
+RINGS = .punt-labs/oo-ratchet/rings.toml
 GOAL_BASE ?=
 
-check: lint type docs build-api-docs test check-oo check-coupling check-suppressions check-layers check-design check-goal ## Run all quality gates
+check: lint type docs build-api-docs test check-oo check-coupling check-suppressions check-layers check-design check-design-rings check-goal ## Run all quality gates
 
 .PHONY: handoff-runtime handoff-runtime-npm-cache
 handoff-runtime: ## Install the pinned offline runtime for Ethos handoff checks
@@ -136,7 +149,13 @@ update-layers: ## Update the layers baseline after removing a forbidden import (
 	uv run oo-ratchet layers update src/punt_vox/
 
 check-design: ## Design gate — a change may not add a gate-capable finding (DESIGN_VERB=diff only reports)
-	uv run oo-ratchet design $(DESIGN_VERB) src/punt_vox/ $(DESIGN_BASE)
+	uv run oo-ratchet design $(DESIGN_VERB) src/punt_vox/ $(DESIGN_BASE) $(if $(DESIGN_LAYERS),--layers "$(DESIGN_LAYERS)")
+
+check-design-rings: ## Design gate on the four-ring table — thick-entry and the other ring rules stay gated
+	uv run oo-ratchet design check src/punt_vox/ $(DESIGN_BASE) --layers $(RINGS)
+
+design-rings: ## Report the four-ring findings (domain-io, thick-entry); never part of check
+	uv run oo-ratchet design list src/punt_vox/ --layers $(RINGS)
 
 check-goal: ## Goal targets — each check at or under its allowance; warns when a change loosened one
 	uv run oo-ratchet goal show src/punt_vox/ $(GOAL_BASE)

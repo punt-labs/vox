@@ -125,7 +125,6 @@ src/punt_vox/config_text.py,core,adapters,src/punt_vox/core/config_text.py
 src/punt_vox/config_unreadable_error.py,core,adapters,src/punt_vox/core/config_unreadable_error.py
 src/punt_vox/config_values.py,core,adapters,src/punt_vox/core/config_values.py
 src/punt_vox/config_writer.py,core,adapters,src/punt_vox/core/config_writer.py
-src/punt_vox/core.py,daemon,application,src/punt_vox/daemon/tts_client.py
 src/punt_vox/daemon_control.py,client,adapters,src/punt_vox/client/daemon_control.py
 src/punt_vox/deposited_files.py,setup,adapters,src/punt_vox/setup/deposited_files.py
 src/punt_vox/desktop_config.py,setup,adapters,src/punt_vox/setup/desktop_config.py
@@ -365,9 +364,11 @@ src/punt_vox/settings_registration.py,plugins_claude_code,adapters,src/punt_vox/
 src/punt_vox/sibling_lock.py,core,adapters,src/punt_vox/core/sibling_lock.py
 src/punt_vox/speech_stdin.py,cli,entry,src/punt_vox/cli/speech_stdin.py
 src/punt_vox/synthesis_batch.py,mcp,application,src/punt_vox/mcp/synthesis_batch.py
+src/punt_vox/text_splitter.py,daemon,application,src/punt_vox/daemon/text_splitter.py
 src/punt_vox/tool_owned_file.py,setup,adapters,src/punt_vox/setup/tool_owned_file.py
 src/punt_vox/tracked_config.py,core,adapters,src/punt_vox/core/tracked_config.py
 src/punt_vox/tracked_paths.py,core,adapters,src/punt_vox/core/tracked_paths.py
+src/punt_vox/tts_client.py,daemon,application,src/punt_vox/daemon/tts_client.py
 src/punt_vox/types.py,core,domain,src/punt_vox/core/types/provider_protocols.py
 src/punt_vox/types_audio.py,core,domain,src/punt_vox/core/types/audio.py
 src/punt_vox/types_caller_errors.py,core,domain,src/punt_vox/core/types/caller_errors.py
