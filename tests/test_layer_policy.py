@@ -20,7 +20,15 @@ from typing import cast
 import pytest
 from oo_ratchet.core.domain.declared_layers import DeclaredLayers
 
-from tools.layer_policy import NAMESPACE, RINGS, TESTING, Cell, LayerRules, ModuleGrid
+from tools.layer_policy import (
+    DELETED,
+    NAMESPACE,
+    RINGS,
+    TESTING,
+    Cell,
+    LayerRules,
+    ModuleGrid,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "src" / NAMESPACE
@@ -59,9 +67,14 @@ def _modules() -> list[str]:
     return sorted(found)
 
 
-def _grid_rows() -> list[dict[str, str]]:
+def _all_grid_rows() -> list[dict[str, str]]:
     with GRID_CSV.open(newline="") as handle:
         return list(csv.DictReader(handle))
+
+
+def _grid_rows() -> list[dict[str, str]]:
+    """Return the rows of the modules that exist, without the deleted ones."""
+    return [row for row in _all_grid_rows() if row["target_path"] != DELETED]
 
 
 def _imports_of(prefix: str) -> dict[str, frozenset[str]]:
@@ -110,6 +123,20 @@ def test_the_csv_lists_every_module_once() -> None:
     listed = [ModuleGrid.dotted(row["module"]) for row in _grid_rows()]
     assert len(listed) == len(set(listed))
     assert sorted(m for m in listed if m != NAMESPACE) == _modules()
+
+
+def test_a_deleted_row_names_no_module() -> None:
+    deleted = {
+        ModuleGrid.dotted(row["module"])
+        for row in _all_grid_rows()
+        if row["target_path"] == DELETED
+    }
+    assert deleted.isdisjoint(_modules())
+
+
+def test_the_grid_skips_deleted_rows() -> None:
+    grid = ModuleGrid(_all_grid_rows())
+    assert sorted(m for m in grid.cells if m != NAMESPACE) == _modules()
 
 
 def test_every_csv_row_matches_its_pyproject_layer() -> None:

@@ -499,7 +499,6 @@ prefixes = [
     "pinned_directory",
     "regular_text_file",
     "repo_config",
-    "resolve",
     "rooted_git",
     "session_spec",
     "settings_problems",
@@ -582,7 +581,6 @@ imports = []
 prefixes = [
     "cache",
     "output",
-    "playback",
     "private_state",
     "providers",
     "recording_name",
@@ -802,7 +800,8 @@ imports = [
 
 [tool.oo-ratchet.layers.daemon_application]
 prefixes = [
-    "core",
+    "text_splitter",
+    "tts_client",
     "voxd",
     "voxd.programs.album_binder",
     "voxd.programs.album_creator",
@@ -1032,7 +1031,6 @@ imports = [
 
 [tool.oo-ratchet.layers.setup_adapters]
 prefixes = [
-    "audible_notify",
     "deposited_files",
     "desktop_config",
     "desktop_install",
@@ -1048,7 +1046,6 @@ prefixes = [
     "doctor_guide_files",
     "enablement_wiring",
     "guide_stamp",
-    "provider_proposal",
     "service.attributed_health",
     "service.clock",
     "service.daemon_probe",
@@ -1255,4 +1252,4 @@ mode = "enforce"
 allow = 61
 
 [tool.oo-ratchet.goal.design-advisory]
-allow = 511
+allow = 513

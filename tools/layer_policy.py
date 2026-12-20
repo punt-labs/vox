@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
 
 __all__ = [
+    "DELETED",
     "GRID_CSV",
     "NAMESPACE",
     "RINGS",
@@ -40,6 +41,9 @@ GRID_CSV = ROOT / "docs/design/package-structure.csv"
 NAMESPACE = "punt_vox"
 RINGS = ("domain", "application", "adapters", "entry")
 TESTING = "testing"
+# A target_path of deleted keeps a removed module's row as the record of
+# where it stood; the grid holds only the modules that exist.
+DELETED = "deleted"
 
 
 @final
@@ -129,11 +133,12 @@ class ModuleGrid:
     __cells: dict[str, Cell]
 
     def __new__(cls, rows: Iterable[Mapping[str, str]]) -> Self:
-        """Read ``module``, ``component`` and ``ring`` from each CSV row."""
+        """Read ``module``, ``component`` and ``ring`` from each live CSV row."""
         self = super().__new__(cls)
         self.__cells = {
             cls.dotted(row["module"]): Cell(row["component"], row["ring"])
             for row in rows
+            if row["target_path"] != DELETED
         }
         return self
 

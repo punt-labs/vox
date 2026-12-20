@@ -25,6 +25,8 @@ ROOT = Path(__file__).resolve().parents[1]
 RINGS_TOML = ROOT / ".punt-labs/oo-ratchet/rings.toml"
 GRID_CSV = ROOT / "docs/design/package-structure.csv"
 RINGS = ("domain", "application", "adapters", "entry")
+# The CSV keeps a removed module's row with this target_path; it is in no ring.
+DELETED = "deleted"
 # The one domain module allowed an IO import: converting between JSON text and
 # a mapping touches no file, socket, clock or process, so the Program wire
 # codec keeps ``json`` (docs/design/package-structure.md, "The JSON codec
@@ -48,7 +50,8 @@ def test_rings_toml_lists_each_ring_of_the_csv() -> None:
     expected: dict[str, list[str]] = {ring: [] for ring in RINGS}
     with GRID_CSV.open(newline="") as handle:
         for row in csv.DictReader(handle):
-            expected[row["ring"]].append(_dotted(row["module"]))
+            if row["target_path"] != DELETED:
+                expected[row["ring"]].append(_dotted(row["module"]))
     assert {ring: sorted(modules) for ring, modules in table.items()} == {
         ring: sorted(modules) for ring, modules in expected.items()
     }
