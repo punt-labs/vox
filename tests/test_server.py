@@ -15,6 +15,8 @@ from fastmcp import Client
 from mcp_types import TextContent
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from fastmcp.tools import ToolResult
 
     from punt_vox.core.types.provider import ProviderStatusPayload
@@ -34,6 +36,7 @@ from punt_vox.core.types.programs.control import CommandOutcome, ProgramSummary
 from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.core.vibe import VibeChange
 from punt_vox.core.voice_target import VoiceTarget
+from punt_vox.mcp.audio_tools import RecArgs
 from punt_vox.mcp.input_error import CallerInputError
 from punt_vox.mcp.music_args import MusicArgs, MusicSubcommand
 from punt_vox.mcp.music_phrases import (
@@ -1297,6 +1300,42 @@ class TestSuiteDoesNotTouchRealDaemon:
 
         with pytest.raises(VoxdConnectionError):
             srv._voxd_client().voices(VoiceTarget("elevenlabs"))
+
+    @pytest.mark.parametrize(
+        "call",
+        [
+            pytest.param(
+                lambda: punt_vox.mcp.server._rec_tool.dispatch(RecArgs("list")),
+                id="rec",
+            ),
+            pytest.param(
+                lambda: punt_vox.mcp.server._model_tool.dispatch("flash"), id="model"
+            ),
+            pytest.param(
+                lambda: punt_vox.mcp.server._provider_tool.dispatch("openai"),
+                id="provider",
+            ),
+            pytest.param(
+                lambda: punt_vox.mcp.server._voice_tool.dispatch(), id="voice"
+            ),
+        ],
+    )
+    def test_every_daemon_tool_reaches_a_replaced_client(
+        self, monkeypatch: pytest.MonkeyPatch, call: Callable[[], str]
+    ) -> None:
+        """A tool reads ``_voxd_client`` at call time, so a replacement is honoured."""
+        import punt_vox.mcp.server as srv
+
+        def reached() -> NoReturn:
+            raise _ReplacedClientReachedError
+
+        monkeypatch.setattr(srv, "_voxd_client", reached)
+        with pytest.raises(_ReplacedClientReachedError):
+            call()
+
+
+class _ReplacedClientReachedError(Exception):
+    """Raised by a replaced ``_voxd_client`` to prove a tool called it."""
 
 
 # ---------------------------------------------------------------------------

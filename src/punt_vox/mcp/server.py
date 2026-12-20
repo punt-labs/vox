@@ -95,9 +95,9 @@ _unmute_tool = UnmuteTool(lambda: _session, lambda: _voxd_client())
 # The single `rec` tool: one subcommand-dispatched verb (new/list/play/get/
 # remove). The daemon still owns containment and audit -- the tool is a thin
 # caller. rec new fills its synthesis defaults from a closure yielding the live
-# session, refreshed on each call; the classes live in server_audio_tools. The
+# session, refreshed on each call; the classes live in mcp/audio_tools.py. The
 # `MicCallGate` middleware names each call.
-_rec_tool = RecTool(_voxd_client, lambda: _session)
+_rec_tool = RecTool(lambda: _voxd_client(), lambda: _session)
 
 _vibe_tool = VibeMcpTool(
     lambda: _session,
@@ -108,7 +108,7 @@ _vibe_tool = VibeMcpTool(
 
 
 # The single `music` tool: one subcommand-dispatched verb (on/off/play/next/
-# list/new/get/remove); the classes live in server_music_tool.
+# list/new/get/remove); the classes live in mcp/music_tool.py.
 def _catalog_gateway() -> CatalogGateway:
     """Build the production catalog gateway -- a fresh WebSocket client per call."""
     return ClientCatalogGateway(VoxClientSync())
@@ -135,14 +135,20 @@ _enablement_tool = EnablementTool.in_cwd(lambda: _installers)
 # honoured on the next call, and each writes through the same
 # ``ConfigStore.write_field`` choke-point the CLI uses. ``mic:voice`` lists voices
 # when called without an argument.
-_model_tool = ModelTool(lambda: _session, ConfigDir.writable, _voxd_client)
-_provider_tool = ProviderTool(lambda: _session, ConfigDir.writable, _voxd_client)
-_voice_tool = VoiceTool(lambda: _session, ConfigDir.writable, _voxd_client)
+_model_tool = ModelTool(
+    lambda: _session, lambda: ConfigDir.writable(), lambda: _voxd_client()
+)
+_provider_tool = ProviderTool(
+    lambda: _session, lambda: ConfigDir.writable(), lambda: _voxd_client()
+)
+_voice_tool = VoiceTool(
+    lambda: _session, lambda: ConfigDir.writable(), lambda: _voxd_client()
+)
 
 
 # The two mode tools. Like the switch tools they hold call-time providers and
 # write through ``ConfigWriter``, so a fault is an error envelope and a notice
-# the write raised rides the reply; the class lives in server_modes.
+# the write raised rides the reply; the class lives in mcp/modes.py.
 _mode_tools = ModeTools(lambda: _session, lambda: ConfigDir.writable())
 notify = _mode_tools.notify
 speak = _mode_tools.speak
@@ -150,7 +156,7 @@ speak = _mode_tools.speak
 
 # The status tool reads the session, the program gateway and the daemon client
 # through call-time providers, so a replaced module value is honoured on the next
-# call; the class lives in server_status.
+# call; the class lives in mcp/status.py.
 _status_tool = StatusTool(
     lambda: _session,
     lambda: _program_tools,
