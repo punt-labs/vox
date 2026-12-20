@@ -1,4 +1,4 @@
-"""Tests for the replay verbs (server_music_replay.ReplayVerbs).
+"""Tests for the replay verbs (punt_vox.mcp.music_replay.ReplayVerbs).
 
 Driven directly with the in-memory ``FakeProgramGateway`` and a real
 :class:`MusicPreference`, so the genre each replay records, the warning a failed
@@ -14,10 +14,10 @@ from _program_fakes import FakeProgramGateway
 
 from punt_vox.core.types.programs.control import ProgramSummary
 from punt_vox.core.vibe_trace import VibeTraceLog
-from punt_vox.music_args import MusicArgs
-from punt_vox.music_phrases import MusicMarquee
-from punt_vox.server_music_replay import ReplayVerbs
-from punt_vox.vibe_command import MusicPreference
+from punt_vox.mcp.music_args import MusicArgs
+from punt_vox.mcp.music_phrases import MusicMarquee
+from punt_vox.mcp.music_replay import ReplayVerbs
+from punt_vox.mcp.vibe_command import MusicPreference
 
 if TYPE_CHECKING:
     import pytest

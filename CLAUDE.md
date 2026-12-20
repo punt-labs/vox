@@ -90,7 +90,7 @@ An agent (or human) calls an MCP tool or CLI command requesting speech. The requ
 
 ### Key architectural boundary: daemon vs. clients
 
-**`voxd`** is the persistent audio daemon — it owns the playback queue, provider connections, cache, system service lifecycle, and a bounded, in-memory hook context store keyed by session. It has no MCP awareness and does not persist hook history. **Clients** (`VoxClient`/`VoxClientSync`) are lightweight WebSocket wrappers. The MCP server (`server.py`) and hook handlers (`plugins/claude_code/hooks.py`) are both thin clients of `voxd` — they translate MCP/hook semantics into daemon RPC calls. No business logic in the client layer.
+**`voxd`** is the persistent audio daemon — it owns the playback queue, provider connections, cache, system service lifecycle, and a bounded, in-memory hook context store keyed by session. It has no MCP awareness and does not persist hook history. **Clients** (`VoxClient`/`VoxClientSync`) are lightweight WebSocket wrappers. The MCP server (`mcp/server.py`) and hook handlers (`plugins/claude_code/hooks.py`) are both thin clients of `voxd` — they translate MCP/hook semantics into daemon RPC calls. No business logic in the client layer.
 
 This separation means: daemon bugs are about audio, providers, caching, and system paths. Client bugs are about session state, MCP protocol, and hook classification. They never overlap.
 
@@ -108,7 +108,7 @@ This separation means: daemon bugs are about audio, providers, caching, and syst
 | `client/` | The client component: WebSocket client for `voxd`. `VoxClient` (async, `client/vox_client.py`), `VoxClientSync` (sync, `client/sync.py`), `daemon_control.py`. Lightweight — stdlib + websockets only. |
 | `core/config.py` | Two config files: `vox.md` (durable prefs) + `vox.local.md` (ephemeral state). Routes by `DURABLE_KEYS`/`EPHEMERAL_KEYS` frozensets. |
 | `plugins/claude_code/hooks.py` | Hook handlers for Claude Code events — per-event dispatch (`handle_stop`, `handle_notification`, `handle_vibe_nudge`, `handle_pre_compact`, `handle_user_prompt_submit`, `handle_subagent_start`/`stop`, `handle_session_end`). Thin client of `voxd` via `VoxClientSync`. |
-| `server.py` | FastMCP server (key: `mic`) — thin client of `voxd`. Session state in memory (`SessionState` dataclass). |
+| `mcp/` | MCP server (package). `mcp/server.py` is the FastMCP app (key: `mic`), a thin client of `voxd`; one module per tool (`unmute_tool.py`, `audio_tools.py`, `music_tool.py`, `vibe_tool.py`, ...), each dispatching one frozen args object. Session state in memory (`mcp/session_config.py`, `SessionConfig`). |
 | `daemon/providers/` | Provider registry + ElevenLabs, OpenAI, Polly, macOS `say`, Linux `espeak-ng`. Each provider is the only file importing its SDK. |
 | `daemon/quip_cache.py` | MP3 cache for quip phrases. Content-addressed by (text, voice, provider) via MD5. Runs inside `voxd`. |
 | `setup/` | The setup component: per-repo enablement, `vox doctor`, desktop install and vendored deposits. |
@@ -289,7 +289,7 @@ Vox spans three domains: (1) **audio/synthesis** — provider SDKs, audio format
 | Python core (`daemon/tts_client.py`, `client/`, `core/config.py`) | `rmh` (Hettinger) | `gvr` (van Rossum) |
 | Provider implementations (Polly, OpenAI, ElevenLabs, say, espeak) | `gvr` | `rmh` |
 | `voxd` audio daemon (WebSocket, queue, cache, playback) | `rmh` | `bwk` (Pike) |
-| MCP server (`server.py`) tool surface | `rmh` | `mdm` (Pike) |
+| MCP server (`mcp/`) tool surface | `rmh` | `mdm` (Pike) |
 | CLI (`__main__.py`) command authoring | `mdm` | `rmh` |
 | Hook scripts (`plugin/hooks/*.sh`) — bash, signal classification | `mdm` | `rop` (McIlroy) |
 | System daemon install (`setup/service/`, launchd/systemd) | `adb` (Lovelace) | `djb` (Bernstein) |

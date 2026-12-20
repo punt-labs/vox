@@ -289,7 +289,7 @@ function demo(pr):
 #                  heard (demo_exempt files are not counted): under
 #                  src/punt_vox/daemon/ (every file:
 #                  port_file.py publishes the port clients need to speak),
-#                  plugins/claude_code/quips.py and hooks.py, server.py, client/, plugin/, a dependency or
+#                  plugins/claude_code/quips.py and hooks.py, mcp/, client/, plugin/, a dependency or
 #                  lock file, the Makefile, or the service installer and
 #                  its unit, environment and key files. Outside daemon/, a
 #                  file that only reads or reports state (setup/service/*status*,

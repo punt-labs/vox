@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.client.sync import VoxClientSync
-    from punt_vox.server import SessionConfig
+    from punt_vox.mcp.session_config import SessionConfig
 
 __all__ = [
     "ModelTool",

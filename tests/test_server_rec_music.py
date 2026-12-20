@@ -1,7 +1,7 @@
 """Tests for the recordings-store ``mic`` MCP tools (CLI parity).
 
 The recordings-store verbs (``new``/``list``/``play``/``get``/``remove``) live
-on the :class:`~punt_vox.server_audio_tools.RecTool` humble object, behind one
+on the :class:`~punt_vox.mcp.audio_tools.RecTool` humble object, behind one
 subcommand-dispatched ``rec`` tool. Each is driven directly with an in-memory
 client factory -- no daemon, no socket -- so the argument passthrough, the
 bare-id result shape, the MCP-appropriate ``get`` form, error surfacing, and
@@ -30,9 +30,10 @@ from punt_vox.client.play_result import PlayResult
 from punt_vox.client.results import RecordingSummary, RecordResult
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.output_formatter import OutputFormatter
-from punt_vox.server import mcp
-from punt_vox.server_audio_tools import RecTool
-from punt_vox.server_input_error import CallerInputError
+from punt_vox.mcp.audio_tools import RecArgs, RecTool
+from punt_vox.mcp.input_error import CallerInputError
+from punt_vox.mcp.server import mcp
+from punt_vox.mcp.session_config import SessionConfig
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -55,10 +56,10 @@ def _fresh_session(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignore[
     session plus a ``None`` config dir keeps that a pure no-op so the tests
     exercise only the tool's own logic.
     """
-    import punt_vox.server as srv
+    import punt_vox.mcp.server as srv
 
-    monkeypatch.setattr(srv, "_session", srv.SessionConfig(_provider="elevenlabs"))
-    monkeypatch.setattr(srv, "_find_config_dir", lambda: None)
+    monkeypatch.setattr(srv, "_session", SessionConfig(_provider="elevenlabs"))
+    monkeypatch.setattr("punt_vox.mcp.config_dir.ConfigDir.resolve", lambda: None)
 
 
 @final
@@ -153,29 +154,31 @@ class _RecFacade:
         style: float | None = None,
     ) -> str:
         return self._tool.dispatch(
-            "new",
-            text=text,
-            voice=voice,
-            language=language,
-            segments=segments,
-            rate=rate,
-            name=name,
-            stability=stability,
-            similarity=similarity,
-            style=style,
+            RecArgs(
+                "new",
+                text=text,
+                voice=voice,
+                language=language,
+                segments=segments,
+                rate=rate,
+                name=name,
+                stability=stability,
+                similarity=similarity,
+                style=style,
+            )
         )
 
     def list_recordings(self) -> str:
-        return self._tool.dispatch("list")
+        return self._tool.dispatch(RecArgs("list"))
 
     def play(self, ref: str) -> str:
-        return self._tool.dispatch("play", ref=ref)
+        return self._tool.dispatch(RecArgs("play", ref=ref))
 
     def get(self, ref: str) -> str:
-        return self._tool.dispatch("get", ref=ref)
+        return self._tool.dispatch(RecArgs("get", ref=ref))
 
     def remove(self, ref: str) -> str:
-        return self._tool.dispatch("remove", ref=ref)
+        return self._tool.dispatch(RecArgs("remove", ref=ref))
 
 
 def _rec_tool(client_factory: Callable[[], VoxClientSync]) -> _RecFacade:
@@ -184,7 +187,7 @@ def _rec_tool(client_factory: Callable[[], VoxClientSync]) -> _RecFacade:
     The session provider yields the module session the ``_fresh_session``
     fixture pins fresh, so ``rec new``'s config refresh is a pure no-op.
     """
-    import punt_vox.server as srv
+    import punt_vox.mcp.server as srv
 
     return _RecFacade(RecTool(client_factory, lambda: srv._session))
 

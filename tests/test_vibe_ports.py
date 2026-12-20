@@ -12,7 +12,7 @@ from punt_vox.core.vibe_trace import VibeTraceLog
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.vibe_ports import TraceLog, VibeConfig, VibeWrite
+    from punt_vox.mcp.vibe_ports import TraceLog, VibeConfig, VibeWrite
 
 
 def test_the_trace_log_appends_one_line_per_event(tmp_path: Path) -> None:

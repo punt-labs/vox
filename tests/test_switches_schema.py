@@ -25,7 +25,7 @@ from fastmcp.exceptions import ToolError
 @pytest.mark.asyncio
 async def test_model_schema_name_is_optional_string() -> None:
     """mic:model advertises a single optional string ``name`` argument."""
-    import punt_vox.server as srv
+    import punt_vox.mcp.server as srv
 
     tools = await srv.mcp.list_tools()
     schema = next(t for t in tools if t.name == "model").parameters
@@ -42,7 +42,7 @@ async def test_model_schema_name_is_optional_string() -> None:
 @pytest.mark.asyncio
 async def test_provider_schema_name_is_closed_enum() -> None:
     """mic:provider narrows ``name`` to the five-provider Literal (§3.2)."""
-    import punt_vox.server as srv
+    import punt_vox.mcp.server as srv
 
     tools = await srv.mcp.list_tools()
     schema = next(t for t in tools if t.name == "provider").parameters
@@ -56,7 +56,7 @@ async def test_provider_schema_name_is_closed_enum() -> None:
 @pytest.mark.asyncio
 async def test_voice_schema_name_is_optional_string_with_no_enum() -> None:
     """mic:voice takes any voice name -- the roster is looked up at runtime."""
-    import punt_vox.server as srv
+    import punt_vox.mcp.server as srv
 
     tools = await srv.mcp.list_tools()
     schema = next(t for t in tools if t.name == "voice").parameters
@@ -76,7 +76,7 @@ async def test_unmute_schema_does_not_expose_provider_or_model() -> None:
     regression that reintroduces the overload params on unmute re-opens the
     surface-consistency gap the epic closed.
     """
-    import punt_vox.server as srv
+    import punt_vox.mcp.server as srv
 
     tools = await srv.mcp.list_tools()
     schema = next(t for t in tools if t.name == "unmute").parameters
@@ -88,7 +88,7 @@ async def test_unmute_schema_does_not_expose_provider_or_model() -> None:
 @pytest.mark.asyncio
 async def test_notify_schema_does_not_expose_voice() -> None:
     """Unit B stripped mic:notify's voice overload; mic:voice owns the write."""
-    import punt_vox.server as srv
+    import punt_vox.mcp.server as srv
 
     tools = await srv.mcp.list_tools()
     schema = next(t for t in tools if t.name == "notify").parameters
@@ -98,7 +98,7 @@ async def test_notify_schema_does_not_expose_voice() -> None:
 
 @pytest.mark.asyncio
 async def test_a_tool_description_keeps_its_returns_section() -> None:
-    import punt_vox.server as srv
+    import punt_vox.mcp.server as srv
 
     tools = await srv.mcp.list_tools()
     description = next(t for t in tools if t.name == "notify").description or ""
@@ -107,7 +107,7 @@ async def test_a_tool_description_keeps_its_returns_section() -> None:
 
 @pytest.mark.asyncio
 async def test_a_parameter_takes_its_description_from_the_args_section() -> None:
-    import punt_vox.server as srv
+    import punt_vox.mcp.server as srv
 
     tools = await srv.mcp.list_tools()
     schema = next(t for t in tools if t.name == "notify").parameters
@@ -120,7 +120,7 @@ async def test_a_parameter_takes_its_description_from_the_args_section() -> None
 @pytest.mark.asyncio
 async def test_speak_schema_does_not_expose_voice() -> None:
     """Unit B stripped mic:speak's voice overload; mic:voice owns the write."""
-    import punt_vox.server as srv
+    import punt_vox.mcp.server as srv
 
     tools = await srv.mcp.list_tools()
     schema = next(t for t in tools if t.name == "speak").parameters
@@ -139,7 +139,7 @@ async def test_undeclared_kwarg_is_rejected_by_name(tool_name: str) -> None:
     names the offending key back at the caller -- verified here
     by asserting both the rejection AND that the message identifies ``voice``.
     """
-    import punt_vox.server as srv
+    import punt_vox.mcp.server as srv
 
     with pytest.raises(ToolError, match="voice") as exc:
         await srv.mcp.call_tool(tool_name, {"mode": "y", "voice": "benno"})

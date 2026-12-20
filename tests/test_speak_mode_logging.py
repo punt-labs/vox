@@ -9,9 +9,10 @@ from unittest.mock import patch
 import pytest
 from typer.testing import CliRunner
 
-from punt_vox import server
 from punt_vox.__main__ import app
 from punt_vox.core.config import SpeakMode
+from punt_vox.mcp import server
+from punt_vox.mcp.session_config import SessionConfig
 
 
 @pytest.mark.parametrize("mode", ["private-mode\nforged", ""])
@@ -61,7 +62,7 @@ def test_the_modes_are_voice_and_chime() -> None:
 
 
 def test_session_rejection(caplog: pytest.LogCaptureFixture) -> None:
-    session = server.SessionConfig(_speak="y")
+    session = SessionConfig(_speak="y")
     with caplog.at_level(logging.INFO), pytest.raises(ValueError):
         session.set_speak("private-mode\nforged")
     assert session.speak == "y"

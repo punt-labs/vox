@@ -48,10 +48,10 @@ from punt_vox.core.enablement_status import EnablementScope
 from punt_vox.core.gitignore_entry import VoxGitignore
 from punt_vox.core.personal_target_guard import PersonalTargetGuard
 from punt_vox.core.rooted_git import GitError
+from punt_vox.mcp.enablement import EnablementTool
+from punt_vox.mcp.server import mcp
 from punt_vox.plugins.claude_code.claude_md import ClaudeMdImport
 from punt_vox.plugins.claude_code.settings_registration import SettingsRegistration
-from punt_vox.server import mcp
-from punt_vox.server_enablement import EnablementTool
 from punt_vox.setup.deposited_files import DepositedGuide
 from punt_vox.setup.doctor_guide_files import GuideFiles
 from punt_vox.setup.enablement import RepoEnablement

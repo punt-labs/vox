@@ -2,7 +2,7 @@
 
 The command is a callable object (:class:`ModelCommand`) so both surfaces
 share one instance and the ratchet counts the class-per-command shape the
-rest of vox uses (see :class:`~punt_vox.server_switches.ModelTool`).
+rest of vox uses (see :class:`~punt_vox.mcp.switches.ModelTool`).
 """
 
 from __future__ import annotations

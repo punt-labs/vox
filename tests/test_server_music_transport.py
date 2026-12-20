@@ -1,4 +1,4 @@
-"""Tests for the transport verbs (server_music_transport.TransportVerbs).
+"""Tests for the transport verbs (punt_vox.mcp.music_transport.TransportVerbs).
 
 Each verb is driven directly with the in-memory ``FakeProgramGateway`` -- no
 daemon, no socket -- so the gateway call each verb makes, the phrase it reports,
@@ -17,8 +17,8 @@ import pytest
 from _program_fakes import FakeProgramGateway
 
 from punt_vox.core.client_errors import VoxdConnectionError
-from punt_vox.music_phrases import MusicMarquee
-from punt_vox.server_music_transport import TransportVerbs
+from punt_vox.mcp.music_phrases import MusicMarquee
+from punt_vox.mcp.music_transport import TransportVerbs
 
 if TYPE_CHECKING:
     from collections.abc import Callable

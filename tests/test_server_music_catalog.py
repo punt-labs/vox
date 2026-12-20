@@ -1,4 +1,4 @@
-"""Tests for the saved-album module (server_music_catalog).
+"""Tests for the saved-album module (punt_vox.mcp.music_catalog).
 
 CatalogVerbs is a humble object: it is driven with an in-memory catalog fake --
 no daemon, no filesystem -- so the required-argument guards, the fault envelope,
@@ -15,8 +15,8 @@ import pytest
 
 from punt_vox.client.album_export import AlbumExport
 from punt_vox.core.client_errors import VoxdConnectionError
-from punt_vox.music_args import MusicArgs
-from punt_vox.server_music_catalog import CatalogVerbs
+from punt_vox.mcp.music_args import MusicArgs, MusicSubcommand
+from punt_vox.mcp.music_catalog import CatalogVerbs
 
 if TYPE_CHECKING:
     from punt_vox.core.catalog_gateway import CatalogGateway
@@ -82,7 +82,7 @@ def _verbs(catalog: CatalogGateway) -> CatalogVerbs:
 
 
 def _args(
-    subcommand: str,
+    subcommand: MusicSubcommand,
     *,
     base_prompt: str | None = None,
     title: str | None = None,

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.music_args import MusicArgs
+from punt_vox.mcp.music_args import MusicArgs
 
 
 @pytest.mark.parametrize("blank", ["", "   "])
