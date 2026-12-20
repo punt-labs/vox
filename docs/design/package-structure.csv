@@ -29,7 +29,7 @@ src/punt_vox/api_key_file.py,cli,adapters,src/punt_vox/cli/api_key_file.py
 src/punt_vox/api_key_resolver.py,cli,adapters,src/punt_vox/cli/api_key_resolver.py
 src/punt_vox/assets/__init__.py,core,adapters,src/punt_vox/assets/__init__.py
 src/punt_vox/atomic_file.py,core,adapters,src/punt_vox/core/atomic_file.py
-src/punt_vox/audible_notify.py,setup,adapters,src/punt_vox/setup/audible_notify.py
+src/punt_vox/audible_notify.py,setup,adapters,deleted
 src/punt_vox/bare_name.py,core,domain,src/punt_vox/core/bare_name.py
 src/punt_vox/cache.py,daemon,adapters,src/punt_vox/daemon/quip_cache.py
 src/punt_vox/cascade.py,core,application,src/punt_vox/core/cascade.py
@@ -249,13 +249,13 @@ src/punt_vox/paths.py,core,adapters,src/punt_vox/core/paths.py
 src/punt_vox/permission_rules.py,plugins_claude_code,domain,src/punt_vox/plugins/claude_code/permission_rules.py
 src/punt_vox/personal_target_guard.py,core,adapters,src/punt_vox/core/personal_target_guard.py
 src/punt_vox/pinned_directory.py,core,adapters,src/punt_vox/core/pinned_directory.py
-src/punt_vox/playback.py,daemon,adapters,src/punt_vox/daemon/flock_playback.py
+src/punt_vox/playback.py,daemon,adapters,deleted
 src/punt_vox/private_state.py,daemon,adapters,src/punt_vox/daemon/private_state.py
 src/punt_vox/process_env.py,daemon,domain,src/punt_vox/daemon/process_env.py
 src/punt_vox/program_gateway.py,core,domain,src/punt_vox/core/program_gateway.py
 src/punt_vox/provider_credential_requirements.py,core,application,src/punt_vox/core/provider_credential_requirements.py
 src/punt_vox/provider_credentials.py,core,application,src/punt_vox/core/provider_credentials.py
-src/punt_vox/provider_proposal.py,setup,adapters,src/punt_vox/setup/provider_proposal.py
+src/punt_vox/provider_proposal.py,setup,adapters,deleted
 src/punt_vox/providers/__init__.py,daemon,adapters,src/punt_vox/daemon/providers/__init__.py
 src/punt_vox/providers/api_key.py,daemon,adapters,src/punt_vox/daemon/providers/api_key.py
 src/punt_vox/providers/ca_bundle.py,daemon,adapters,src/punt_vox/daemon/providers/ca_bundle.py
@@ -291,7 +291,7 @@ src/punt_vox/refresh_blocker.py,setup,application,src/punt_vox/setup/refresh_blo
 src/punt_vox/regular_text_file.py,core,adapters,src/punt_vox/core/regular_text_file.py
 src/punt_vox/repo_config.py,core,adapters,src/punt_vox/core/repo_config.py
 src/punt_vox/repo_spellings.py,daemon,adapters,src/punt_vox/daemon/repo_spellings.py
-src/punt_vox/resolve.py,core,adapters,src/punt_vox/core/resolve.py
+src/punt_vox/resolve.py,core,adapters,deleted
 src/punt_vox/rooted_git.py,core,adapters,src/punt_vox/core/rooted_git.py
 src/punt_vox/seed_notices.py,core,domain,src/punt_vox/core/seed_notices.py
 src/punt_vox/segment_array.py,cli,adapters,src/punt_vox/cli/segment_array.py
@@ -422,7 +422,7 @@ src/punt_vox/vox_owned.py,plugins_claude_code,adapters,src/punt_vox/plugins/clau
 src/punt_vox/voxd/__init__.py,daemon,application,src/punt_vox/daemon/__init__.py
 src/punt_vox/voxd/_parse.py,daemon,adapters,src/punt_vox/daemon/_parse.py
 src/punt_vox/voxd/api_key_env.py,daemon,adapters,src/punt_vox/daemon/api_key_env.py
-src/punt_vox/voxd/app_factory.py,daemon,entry,src/punt_vox/daemon/app_factory.py
+src/punt_vox/voxd/app_factory.py,testing,entry,src/punt_vox/testing/app_factory.py
 src/punt_vox/voxd/audio_context.py,daemon,adapters,src/punt_vox/daemon/audio_context.py
 src/punt_vox/voxd/audit_log_level.py,daemon,domain,src/punt_vox/daemon/audit_log_level.py
 src/punt_vox/voxd/background_tasks.py,daemon,application,src/punt_vox/daemon/background_tasks.py
