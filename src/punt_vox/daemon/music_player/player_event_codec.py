@@ -112,9 +112,9 @@ class PlayerEventCodec:
         """Return the click's anchor: the selected row's name cell.
 
         Any other keys lux sends alongside the anchor (``row_ids`` and the
-        like) are ignored. An absent anchor is an empty payload -- an inert
-        click -- and raises plain ``ValueError`` so the boundary drops it
-        silently.
+        like) are ignored. A missing, non-string or empty anchor -- an inert
+        click -- raises plain ``ValueError``, which the subscription boundary
+        logs as an invalid event and drops without showing the user a warning.
         """
         anchor = payload.get(ANCHOR_KEY)
         if not isinstance(anchor, str) or not anchor:
