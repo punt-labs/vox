@@ -411,9 +411,7 @@ is wired, before it merges.
   keyed by `src/punt_vox/...` paths today:
 
   ```text
-  uv run oo-ratchet oo rebaseline src/punt_vox/ \
-      --file <new path> [--file <new path> ...] \
-      --reason "move-only (PL-786)" --source <PR>
+  make update-oo
   uv run oo-ratchet coupling rebaseline src/punt_vox/ \
       --file <new path> [--file <new path> ...] \
       --base-ref origin/main --reason "move-only (PL-786)" --source <PR>
@@ -429,16 +427,16 @@ is wired, before it merges.
   moved component), never typed: PR 6 moves 473 files (the 474 `daemon` rows
   minus the deleted `playback.py`). PR 2 adds a test that every key of the
   three baselines names a file that exists, so a stale key left by a move
-  fails `make check`. In oo-ratchet 0.11.1 the bless step
-  (`core/application/waive.py`, `RebaselineFiles`) drops a renamed file's old
-  row only when it is given a comparison base. `coupling rebaseline` exposes
-  that as `--base-ref`; `oo rebaseline` does not, and refuses `--file` for a
-  path that no longer exists. So the leader asks the oo-ratchet repo to add
-  `--base-ref` to `oo rebaseline` (the operation already supports it), and the
-  OO command above gains `--base-ref origin/main` once it ships. PR 1 renames
-  one file and records the one old `core.py` key it cannot drop; PR 4, the
-  first large move, does not start until the option exists, because hand
-  edits to `oo-baseline.json` are forbidden.
+  fails `make check`. `oo rebaseline --file` refuses a path that no longer
+  exists, but `make update-oo` (`oo-ratchet oo update`) re-keys a move: in a
+  trial move of `atomic_file.py` into `core/` it reported "files removed: 1",
+  dropped the old key and added the new one. A moved file still has to pass
+  `check-oo` first, so the new package's `__init__.py` carries
+  `from __future__ import annotations`, and the PR's paydown (below) supplies
+  the improvement `check-oo` requires. Touching a file can also expose a stale
+  coupling row: `desktop_config.py` measures LCOM 0.48 on `main` against a
+  recorded 0.267, so the PR that rewrites its import improves its cohesion
+  rather than relaxing the row.
 - Pays down one real finding inside the moved component (a
   `stateless-function-bag` or `split-cohesion` entry from
   `oo-ratchet design list`), so `check-oo` sees an improvement and the PR is
