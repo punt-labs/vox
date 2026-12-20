@@ -279,7 +279,7 @@ above:
 | Program | Start module | Modules reached | Outside its components |
 |---------|--------------|----------------:|-----------------------:|
 | `vox` | `__main__` | 317 | 0 (no `daemon`) |
-| `vox mcp` | `mcp/server` | 146 | 9 (`claude_md`, `settings_registration` and what they import; PR 3 removes them) |
+| `vox mcp` | `mcp/lifecycle` (loads `mcp/server`) | 146 | 9 (`claude_md`, `settings_registration` and what they import; PR 3 removes them) |
 | `vox hook` | `plugins/claude_code/hooks` | 99 | 0 |
 | `voxd` | `daemon/daemon` | 547 | 0 (plus the root-package row below) |
 | `vox-panel` | `panel/applet` | 114 | 0 |
@@ -695,12 +695,17 @@ and `thick-entry` do not. Two things keep them:
   `tests/test_domain_io.py` gates `domain-io`. Both stay permanent.
 
 `tests/test_entry_reach.py` (PR 11) follows imports, literal
-`import_module` calls and parent packages from each program's start module
-(`vox`, `vox mcp`, `vox hook`, `voxd`, `vox-panel`, `import punt_vox`) and
+`import_module` calls and parent packages from each program's start module and
 asserts the exact list of reached modules that lie outside the components the
-program may use, recorded in `tests/entry_reach.json`. Growth and shrinkage
-both show as an edit of that file. The target is an empty list for each,
-except the `voxd` row for the root package (below); the existing
+program may use, recorded in `tests/entry_reach.json`. The programs are listed
+in `PROGRAMS` in `tools/layer_policy.py`: `vox` (`__main__`), `vox mcp`
+(`mcp.lifecycle`), `vox hook`, `python -m` the hook-context relay, `voxd`,
+`python -m` the worker bootstrap, `vox-panel`, and `import punt_vox`. A test
+checks that every `[project.scripts]` entry and every literal `-m punt_vox…`
+target in `src` is one of them. Growth and shrinkage both show as an edit of
+that file. The target is an empty list for each, except the two daemon
+programs (`voxd` and the worker bootstrap), which carry the root package and
+the `client` modules it loads (below); the existing
 `tests/test_client_import_weight.py` stays as the runtime check that the
 client import stays light.
 
