@@ -295,7 +295,8 @@ class EnablementCli:
         try:
             enablement = RepoEnablements.for_cwd(installers, scope)
             state = action(enablement)
-        except (OSError, ValueError) as exc:
+        except (LookupError, OSError, ValueError) as exc:
+            # LookupError: no installer is registered for the AI tool.
             typer.echo(f"vox: {exc}", err=True)
             raise typer.Exit(code=1) from exc
         return enablement, state

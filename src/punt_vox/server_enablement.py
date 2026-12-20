@@ -77,7 +77,8 @@ class EnablementTool:
         """
         try:
             enablement = EnablementTool._open(self._source, action, scope)
-        except ValueError as exc:
+        except (LookupError, ValueError) as exc:
+            # LookupError: no installer is registered for the AI tool.
             return self._error(str(exc))
         with SeedNotices.collected() as notices:
             try:
@@ -121,6 +122,8 @@ class EnablementTool:
         Raises:
             ValueError: If the action or scope is not one the tool accepts, or
                 the source cannot build the enablement for this checkout.
+            LookupError: If the source's registry holds no installer for the
+                AI tool.
         """
         if action not in ("enable", "disable"):
             msg = f"invalid action '{action}'. Use enable or disable."

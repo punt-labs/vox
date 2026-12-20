@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING, ClassVar, Self, final
+from typing import TYPE_CHECKING, ClassVar, final
 
 from punt_vox.claude_md import ClaudeMdImport
 from punt_vox.plugin_contract import ToolFiles
@@ -63,16 +63,8 @@ class ClaudeCodeInstaller:
         ),
     }
 
-    __slots__ = ("_layouts",)
-
-    _layouts: Mapping[EnablementScope, _ScopeLayout]
-
-    def __new__(cls) -> Self:
-        """Create the installer with the layout of each scope."""
-        self = super().__new__(cls)
-        self._layouts = cls._LAYOUTS
-        return self
+    __slots__ = ()
 
     def files(self, site: InstallSite) -> ToolFiles:
         """Return the import host and settings file of *site*'s scope."""
-        return self._layouts[site.scope].files(site)
+        return self._LAYOUTS[site.scope].files(site)

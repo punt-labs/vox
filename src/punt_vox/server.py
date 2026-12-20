@@ -577,7 +577,8 @@ _music_tool = MusicTool(
 # `.punt-labs/vox/enabled` marker `vox enable` writes, so both surfaces agree
 # (tool-enable-disable.md 2.14). Repo file operations, not daemon-owned state.
 # The installers arrive from `vox mcp` in run_server(); until then the registry
-# is empty, so a call made before start-up fails on the lookup, not silently.
+# is empty, so a call made before start-up answers an error naming the missing
+# installer and writes nothing -- it never enables half of vox.
 _installers = InstallerRegistry()
 _enablement_tool = EnablementTool.in_cwd(lambda: _installers)
 

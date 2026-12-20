@@ -23,6 +23,7 @@ from punt_vox.client_sync import VoxClientSync
 from punt_vox.doctor import DoctorCheck
 from punt_vox.doctor_result import CheckResult, CheckResults
 from punt_vox.guide_stamp import GuideStamp
+from punt_vox.installer_registry import InstallerRegistry
 from punt_vox.types_health import HealthStatus
 from punt_vox.types_provider import ProviderReadiness, ProviderStatusPayload
 
@@ -709,6 +710,25 @@ class TestRunAll:
         guide_rows = [r for r in results if "packaged asset unreadable" in r.message]
         assert len(guide_rows) == 1
         assert guide_rows[0].passed is False
+        assert any(m.startswith("Python ") for m in messages)
+        assert any(m.startswith("output") for m in messages)
+
+    def test_a_missing_installer_fails_one_row_and_the_run_continues(
+        self, tmp_path: Path
+    ) -> None:
+        """An empty registry is one fail row naming the tool; the rest reports."""
+        (tmp_path / ".git").mkdir()
+        mock_client = MagicMock(spec=VoxClientSync)
+        mock_client.health.side_effect = VoxdConnectionError("nope")
+        mock_client.provider_status.side_effect = VoxdConnectionError("nope")
+        with patch("punt_vox.doctor_guide_files.find_repo_root", return_value=tmp_path):
+            results = DoctorCheck(InstallerRegistry(), client=mock_client).run_all()
+
+        rows = [r for r in results if "no installer registered" in r.message]
+        assert len(rows) == 1
+        assert rows[0].passed is False
+        assert "'claude-code'" in rows[0].message
+        messages = [r.message for r in results]
         assert any(m.startswith("Python ") for m in messages)
         assert any(m.startswith("output") for m in messages)
 

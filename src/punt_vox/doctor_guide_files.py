@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.dirs import find_repo_root
 from punt_vox.doctor_guide import GuideCheck
 from punt_vox.doctor_guide_row import Freshness
+from punt_vox.doctor_result import CheckResult
 from punt_vox.enablement_state import EnablementState
 from punt_vox.enablement_wiring import RepoEnablements
 from punt_vox.guide_stamp import GuideStamp, GuideStampVerdict
@@ -21,7 +22,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from punt_vox.doctor_result import CheckResult
     from punt_vox.installer_registry import InstallerRegistry
 
 __all__ = ["GuideFiles"]
@@ -46,15 +46,21 @@ class GuideFiles:
         return self
 
     def check(self) -> list[CheckResult]:
-        """Return enablement and guide rows, or no rows outside a repository."""
+        """Return enablement and guide rows, or no rows outside a repository.
+
+        A registry with no installer for the AI tool is one failed row, so
+        every other doctor check still reports.
+        """
         root = find_repo_root()
         if root is None:
             return []
+        try:
+            repo = RepoEnablements(root, self._installers)
+        except LookupError as exc:
+            return [CheckResult.fail(f"enablement: {exc}")]
         state = EnablementState.resolve(root)
         scopes = EnablementState.audited_scopes(root)
-        return GuideCheck(
-            RepoEnablements(root, self._installers), state, scopes, GuideFiles.packaged
-        ).run()
+        return GuideCheck(repo, state, scopes, GuideFiles.packaged).run()
 
     @staticmethod
     def packaged() -> Callable[[Path], Freshness]:
