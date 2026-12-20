@@ -323,10 +323,61 @@ def test_a_fromlist_it_cannot_read_is_refused(source: str) -> None:
         "import importlib\ngetattr(importlib, 'import_module')(name)\n",
         "import builtins\ngetattr(builtins, '__import__')('punt_vox')\n",
         "import builtins\nloader = builtins.__import__\n",
+        "from builtins import __import__ as imp\nhooks = [imp]\n",
+        "from importlib import __import__ as f\nload = f\n",
+        "import importlib\ngetattr(importlib, name)('punt_vox')\n",
+        "import importlib as il\nloader = getattr(il, name)\n",
+        "import builtins\nloader = getattr(builtins, name)\n",
     ],
 )
 def test_a_loader_used_as_a_value_is_refused(source: str) -> None:
     """A loader passed around as a value loads whatever it is later called with."""
+    with pytest.raises(LookupError, match=r"punt_vox\.mcp\.lifecycle:2:"):
+        _scan(source)
+
+
+def test_a_computed_getattr_on_another_module_is_not_a_loader() -> None:
+    assert _scan("import os\ngetattr(os, name)\n") == set()
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        (
+            "from builtins import __import__ as imp\nimp('punt_vox.daemon')\n",
+            {("punt_vox.daemon", "")},
+        ),
+        (
+            (
+                "from importlib import __import__ as f\n"
+                "f('punt_vox', fromlist=['daemon'])\n"
+            ),
+            {("punt_vox", "daemon")},
+        ),
+        (
+            (
+                "from builtins import __import__\n"
+                "__import__('punt_vox', None, None, ['a'], 0)\n"
+            ),
+            {("punt_vox", "a")},
+        ),
+    ],
+)
+def test_an_imported_dunder_import_is_followed_like_dunder_import(
+    source: str, expected: set[tuple[str, str]]
+) -> None:
+    assert _scan(source) == expected
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from builtins import __import__ as imp\nimp('server', None, None, (), 1)\n",
+        "from builtins import __import__ as imp\nimp('punt_vox', fromlist=names)\n",
+        "from importlib import __import__ as f\nf(name)\n",
+    ],
+)
+def test_an_imported_dunder_import_it_cannot_read_is_refused(source: str) -> None:
     with pytest.raises(LookupError, match=r"punt_vox\.mcp\.lifecycle:2:"):
         _scan(source)
 

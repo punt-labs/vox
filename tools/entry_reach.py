@@ -1,20 +1,47 @@
 """Compute which ``punt_vox`` modules a program can load by import.
 
-A program starts at one module.  :class:`ModuleReach` follows every import from
-there: top-level and function-level imports, ``TYPE_CHECKING`` blocks, relative
-imports, and the packages above each loaded module (loading ``a.b.c`` runs ``a``
-and ``a.b``).  It also follows a direct call to ``import_module`` or
-``__import__`` under any alias whose module name is a string literal, a
-relative ``import_module`` name anchored by a literal, ``__package__`` or
-``__name__``, and an ``__import__`` fromlist of string literals, which loads
-its members as ``from name import member`` does.
+A program starts at one module.  :class:`ModuleReach` follows every ``import``
+and ``from ... import`` statement from there: top-level and function-level,
+inside ``TYPE_CHECKING`` blocks, and relative; and the packages above each
+loaded module (loading ``a.b.c`` runs ``a`` and ``a.b``).
 
-What it cannot follow raises :class:`LookupError` rather than leaving the walk:
-a computed module name or fromlist, a nonzero ``__import__`` level, a relative
-import above the top package, a module with no file, and a loader used as a
-value (assigned, passed as an argument, or fetched with ``getattr``), which
-loads whatever it is later called with.  Other loaders, such as ``runpy`` and
-``importlib.util``, are not followed.
+It also follows a call to a loader.  A loader is one of these callees:
+
+- the bare name ``import_module`` or ``__import__``;
+- a name bound by ``from importlib import import_module [as x]``,
+  ``from importlib import __import__ [as x]`` or
+  ``from builtins import __import__ [as x]``;
+- any attribute named ``import_module`` or ``__import__``, whatever it is
+  read from (``importlib.import_module``, ``il.import_module``,
+  ``builtins.__import__``).
+
+A call is followed when its module name is a string literal, or, for
+``import_module``, a relative name anchored by a literal, ``__package__`` or
+``__name__``.  An ``__import__`` call is followed when its level is absent or
+the literal ``0``; a fromlist of string literals loads its members as
+``from name import member`` does.
+
+These raise :class:`LookupError` rather than leaving the walk:
+
+- a loader call with a computed module name, package or fromlist, or a level
+  that is not the literal ``0``;
+- a relative import that climbs above the top package;
+- an import of a ``punt_vox`` name with no module or package behind it;
+- a loader used as a value (assigned, put in a container, passed as an
+  argument), since it loads whatever it is later called with;
+- ``getattr(x, "import_module")`` or ``getattr(x, "__import__")`` on any
+  ``x``;
+- ``getattr(m, <not a constant>)`` where ``m`` is a name bound by
+  ``import importlib``, ``import importlib as m``, ``import builtins`` or
+  ``import builtins as m``.
+
+A load written to evade the scan is not followed: a fromlist or level spread
+into ``__import__`` with ``*args`` or ``**kwargs`` after a literal name (only
+the arguments the call spells out are read), a loader fetched by subscripting
+``__dict__``, ``vars()`` or ``globals()``, a module rebound by assignment and
+then passed to ``getattr``, ``runpy``, ``importlib.util``, ``exec`` and
+``eval``.  This is a check of honest code, not a sandbox; ``make check-layers``
+and review remain the gate against a disguised load.
 
 Which programs exist and which components each may load is policy, stated in
 ``tools/layer_policy.py``; ``tests/test_entry_reach.py`` joins the two.
@@ -67,30 +94,68 @@ class ImportScanner:
 class _Bindings:
     """The local names a module binds to the loaders, and the expressions it calls.
 
-    A loader name that is not the callee of a call is a loader passed around as
-    a value; ``callees`` is what tells the two apart.
+    ``importers`` name ``import_module``, ``dunders`` name ``__import__``, and
+    ``modules`` name the ``importlib`` and ``builtins`` modules themselves.  A
+    loader name that is not the callee of a call is a loader passed around as a
+    value; ``callees`` is what tells the two apart.
     """
 
-    loaders: frozenset[str]
+    importers: frozenset[str]
+    dunders: frozenset[str]
+    modules: frozenset[str]
     callees: frozenset[ast.expr]
 
     @classmethod
     def of(cls, tree: ast.Module) -> Self:
         """Collect the bindings from every import in ``tree``, wherever it sits."""
         nodes = tuple(ast.walk(tree))
-        bound = {
-            alias.asname or alias.name
+        froms = tuple(
+            (node.module, alias)
             for node in nodes
-            if isinstance(node, ast.ImportFrom)
-            and node.module == "importlib"
-            and node.level == 0
+            if isinstance(node, ast.ImportFrom) and node.level == 0
             for alias in node.names
-            if alias.name == "import_module"
-        }
+        )
         return cls(
-            frozenset({"import_module", "__import__", *bound}),
+            cls._bound(froms, "import_module", {"importlib"}),
+            cls._bound(froms, "__import__", {"importlib", "builtins"}),
+            cls._module_names(nodes),
             frozenset(node.func for node in nodes if isinstance(node, ast.Call)),
         )
+
+    @staticmethod
+    def _bound(
+        froms: tuple[tuple[str | None, ast.alias], ...], name: str, homes: set[str]
+    ) -> frozenset[str]:
+        """Return ``name`` and each local name ``from <home> import name`` binds.
+
+        The bare name always counts: ``__import__`` is a builtin, and a bare
+        ``import_module`` that nothing visible binds fails closed.
+        """
+        return frozenset(
+            {
+                name,
+                *(
+                    alias.asname or name
+                    for module, alias in froms
+                    if module in homes and alias.name == name
+                ),
+            }
+        )
+
+    @staticmethod
+    def _module_names(nodes: tuple[ast.AST, ...]) -> frozenset[str]:
+        """Return the names an ``import`` binds to ``importlib`` or ``builtins``."""
+        names: set[str] = set()
+        for node in nodes:
+            if not isinstance(node, ast.Import):
+                continue
+            for alias in node.names:
+                # ``import importlib.util`` binds ``importlib``; with ``as`` it
+                # binds the submodule, which is not a loader's home.
+                target = alias.name if alias.asname else alias.name.partition(".")[0]
+                if target in {"importlib", "builtins"}:
+                    names.add(alias.asname or target)
+        return frozenset(names)
 
 
 @final
@@ -126,6 +191,10 @@ class _ModuleScan:
                 args=[_, ast.Constant(value="import_module" | "__import__"), *_],
             ):
                 raise self._unresolved(node)
+            case ast.Call(
+                func=ast.Name(id="getattr"), args=[ast.Name(id=owner), name, *_]
+            ) if owner in self.__names.modules and not isinstance(name, ast.Constant):
+                raise self._unresolved(node)
             case ast.Name(ctx=ast.Load()) | ast.Attribute(ctx=ast.Load()) if (
                 self._is_loader(node) and node not in self.__names.callees
             ):
@@ -137,7 +206,7 @@ class _ModuleScan:
         """Any ``.import_module`` attribute counts: an unseen alias fails closed."""
         match func:
             case ast.Name(id=name):
-                return name in self.__names.loaders
+                return name in self.__names.importers or name in self.__names.dunders
             case ast.Attribute(attr="import_module" | "__import__"):
                 return True
             case _:
@@ -210,10 +279,11 @@ class _ModuleScan:
             return call.args[index]
         return next((k.value for k in call.keywords if k.arg == keyword), None)
 
-    @staticmethod
-    def _is_dunder_import(func: ast.expr) -> bool:
+    def _is_dunder_import(self, func: ast.expr) -> bool:
         match func:
-            case ast.Name(id="__import__") | ast.Attribute(attr="__import__"):
+            case ast.Name(id=name):
+                return name in self.__names.dunders
+            case ast.Attribute(attr="__import__"):
                 return True
             case _:
                 return False
