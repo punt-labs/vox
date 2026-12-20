@@ -23,8 +23,9 @@ the literal ``0``; a fromlist of string literals loads its members as
 
 These raise :class:`LookupError` rather than leaving the walk:
 
-- a loader call with a computed module name, package or fromlist, or a level
-  that is not the literal ``0``;
+- a loader call with a computed module name or fromlist, a computed package
+  for a relative ``import_module`` name, or a level that is not the literal
+  ``0``;
 - a relative import that climbs above the top package;
 - an import of a ``punt_vox`` name with no module or package behind it;
 - a loader used as a value (assigned, put in a container, passed as an
