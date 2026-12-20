@@ -32,7 +32,8 @@ from punt_vox.core.types.programs import ProgramName, ProgramStatus
 from punt_vox.core.types.programs.control import ProgramSummary
 from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.core.vibe_trace import VibeTraceLog
-from punt_vox.server_music_tool import MusicSubcommand, MusicTool
+from punt_vox.music_args import MusicArgs, MusicSubcommand
+from punt_vox.server_music_tool import MusicTool
 from punt_vox.vibe_command import MusicPreference
 
 if TYPE_CHECKING:
@@ -157,7 +158,7 @@ def test_list_reports_the_same_album_records() -> None:
     cli.list_programs()
 
     tool_result = _tool_payload(
-        _tool(FakeProgramGateway(catalog=catalog)).dispatch("list")
+        _tool(FakeProgramGateway(catalog=catalog)).dispatch(MusicArgs("list"))
     )
     cli_result = _cli_payload(formatter)
 
@@ -178,7 +179,7 @@ def test_list_of_an_empty_crate_matches() -> None:
     cli, formatter = _cli(FakeProgramGateway())
     cli.list_programs()
 
-    tool_result = _tool_payload(_tool(FakeProgramGateway()).dispatch("list"))
+    tool_result = _tool_payload(_tool(FakeProgramGateway()).dispatch(MusicArgs("list")))
 
     assert _cli_payload(formatter)["programs"] == tool_result["programs"] == []
 
@@ -201,7 +202,7 @@ def test_status_reports_the_same_program_and_mode(status: ProgramStatus) -> None
     cli.status()
 
     tool_result = _tool_payload(
-        _tool(FakeProgramGateway(status=status)).dispatch("status")
+        _tool(FakeProgramGateway(status=status)).dispatch(MusicArgs("status"))
     )
     cli_result = _cli_payload(formatter)
 
@@ -222,7 +223,9 @@ def test_status_reports_the_same_field_set() -> None:
     cli, formatter = _cli(FakeProgramGateway())
     cli.status()
 
-    tool_result = _tool_payload(_tool(FakeProgramGateway()).dispatch("status"))
+    tool_result = _tool_payload(
+        _tool(FakeProgramGateway()).dispatch(MusicArgs("status"))
+    )
 
     assert set(_cli_payload(formatter)) == set(tool_result)
 
@@ -239,7 +242,7 @@ def test_get_reports_the_same_fields() -> None:
     tool_result = _tool_payload(
         _tool(
             FakeProgramGateway(), _FakeCatalog({"7f3a91": "warm-pads-7f3a91"})
-        ).dispatch("get", album_id="7f3a91", dest="/out")
+        ).dispatch(MusicArgs("get", album_id="7f3a91", dest="/out"))
     )
 
     assert _cli_payload(formatter) == tool_result
@@ -254,7 +257,7 @@ def test_get_reports_the_same_skipped_parts() -> None:
     tool_result = _tool_payload(
         _tool(
             FakeProgramGateway(), _FakeCatalog(albums, missing=("002.mp3",))
-        ).dispatch("get", album_id="7f3a91", dest="/out")
+        ).dispatch(MusicArgs("get", album_id="7f3a91", dest="/out"))
     )
 
     assert _cli_payload(formatter) == tool_result
@@ -267,7 +270,7 @@ def test_remove_reports_the_same_fields() -> None:
 
     tool_result = _tool_payload(
         _tool(FakeProgramGateway(), _FakeCatalog({"7f3a91": "a"})).dispatch(
-            "remove", album_id="7f3a91"
+            MusicArgs("remove", album_id="7f3a91")
         )
     )
 
@@ -282,8 +285,8 @@ def test_catalog_verbs_leave_the_active_program_untouched_on_both_surfaces() -> 
 
     program = FakeProgramGateway()
     tool = _tool(program, _FakeCatalog({"7f3a91": "a"}))
-    tool.dispatch("new", base_prompt="warm pads")
-    tool.dispatch("remove", album_id="7f3a91")
+    tool.dispatch(MusicArgs("new", base_prompt="warm pads"))
+    tool.dispatch(MusicArgs("remove", album_id="7f3a91"))
 
     # The CLI cannot reach a program gateway at all -- CatalogCli holds none.
     assert program.calls == []
@@ -295,7 +298,7 @@ def test_new_reports_the_same_fields() -> None:
 
     tool_result = _tool_payload(
         _tool(FakeProgramGateway(), _FakeCatalog()).dispatch(
-            "new", base_prompt="warm analog pads"
+            MusicArgs("new", base_prompt="warm analog pads")
         )
     )
 
@@ -315,7 +318,7 @@ def test_a_blank_play_tag_is_absent_on_both_surfaces(blank: str) -> None:
     cli.play(style=blank, vibe=blank, name=blank)
 
     tool_gateway = FakeProgramGateway()
-    _tool(tool_gateway).dispatch("play", style=blank, vibe=blank, name=blank)
+    _tool(tool_gateway).dispatch(MusicArgs("play", style=blank, vibe=blank, name=blank))
 
     assert cli_gateway.calls[0].selection == tool_gateway.calls[0].selection
 
@@ -327,7 +330,7 @@ def test_a_blank_play_id_replays_the_last_played_on_both_surfaces() -> None:
     cli.play("   ")
 
     tool_gateway = FakeProgramGateway()
-    _tool(tool_gateway).dispatch("play", album_id="   ")
+    _tool(tool_gateway).dispatch(MusicArgs("play", album_id="   "))
 
     for gateway in (cli_gateway, tool_gateway):
         selection = gateway.calls[0].selection
@@ -344,7 +347,7 @@ def test_a_blank_new_title_is_absent_on_both_surfaces(blank: str) -> None:
 
     tool_catalog = _FakeCatalog()
     _tool(FakeProgramGateway(), tool_catalog).dispatch(
-        "new", base_prompt="warm pads", title=blank
+        MusicArgs("new", base_prompt="warm pads", title=blank)
     )
 
     assert cli_catalog.calls == tool_catalog.calls == [("new", None)]
@@ -360,7 +363,7 @@ def test_a_blank_on_style_is_absent_on_both_surfaces(
     cli.on(style="   ", title="  ")
 
     tool_gateway = FakeProgramGateway()
-    _tool(tool_gateway).dispatch("on", style="   ", title="  ")
+    _tool(tool_gateway).dispatch(MusicArgs("on", style="   ", title="  "))
 
     assert cli_gateway.calls[0].request == tool_gateway.calls[0].request
 
@@ -391,7 +394,9 @@ def test_a_rejected_control_verb_reports_its_reason_on_both_surfaces(
     cli_verb(cli)
 
     tool_result = _tool_payload(
-        _tool(FakeProgramGateway(applied=False, reason=reason)).dispatch(subcommand)
+        _tool(FakeProgramGateway(applied=False, reason=reason)).dispatch(
+            MusicArgs(subcommand)
+        )
     )
     cli_result = _cli_payload(formatter)
 

@@ -31,8 +31,9 @@ from punt_vox.client.results import RecordingSummary, RecordResult
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.output_formatter import OutputFormatter
 from punt_vox.server import mcp
-from punt_vox.server_audio_tools import RecTool
+from punt_vox.server_audio_tools import RecArgs, RecTool
 from punt_vox.server_input_error import CallerInputError
+from punt_vox.session_config import SessionConfig
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -57,8 +58,8 @@ def _fresh_session(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignore[
     """
     import punt_vox.server as srv
 
-    monkeypatch.setattr(srv, "_session", srv.SessionConfig(_provider="elevenlabs"))
-    monkeypatch.setattr(srv, "_find_config_dir", lambda: None)
+    monkeypatch.setattr(srv, "_session", SessionConfig(_provider="elevenlabs"))
+    monkeypatch.setattr("punt_vox.config_dir.ConfigDir.resolve", lambda: None)
 
 
 @final
@@ -153,29 +154,31 @@ class _RecFacade:
         style: float | None = None,
     ) -> str:
         return self._tool.dispatch(
-            "new",
-            text=text,
-            voice=voice,
-            language=language,
-            segments=segments,
-            rate=rate,
-            name=name,
-            stability=stability,
-            similarity=similarity,
-            style=style,
+            RecArgs(
+                "new",
+                text=text,
+                voice=voice,
+                language=language,
+                segments=segments,
+                rate=rate,
+                name=name,
+                stability=stability,
+                similarity=similarity,
+                style=style,
+            )
         )
 
     def list_recordings(self) -> str:
-        return self._tool.dispatch("list")
+        return self._tool.dispatch(RecArgs("list"))
 
     def play(self, ref: str) -> str:
-        return self._tool.dispatch("play", ref=ref)
+        return self._tool.dispatch(RecArgs("play", ref=ref))
 
     def get(self, ref: str) -> str:
-        return self._tool.dispatch("get", ref=ref)
+        return self._tool.dispatch(RecArgs("get", ref=ref))
 
     def remove(self, ref: str) -> str:
-        return self._tool.dispatch("remove", ref=ref)
+        return self._tool.dispatch(RecArgs("remove", ref=ref))
 
 
 def _rec_tool(client_factory: Callable[[], VoxClientSync]) -> _RecFacade:

@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.client.sync import VoxClientSync
-    from punt_vox.server import SessionConfig
+    from punt_vox.session_config import SessionConfig
 
 
 @final
@@ -41,7 +41,7 @@ class _FakeSession:
     """A minimal SessionConfig: mutable voice/provider/model + refresh counter.
 
     Mirrors just the fields the switch tools touch, so a test can drive the
-    tools without importing ``server.SessionConfig`` (which pulls the whole
+    tools without importing ``session_config.SessionConfig`` (which pulls the whole
     module import graph and its module-level singleton).
     """
 
@@ -910,9 +910,9 @@ def test_a_switch_tool_refuses_an_unreadable_vox_md_by_name(
     call: str, shape: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Listing or setting, an unreadable vox.md is an error naming it."""
-    from punt_vox.server import SessionConfig as RealSession
+    from punt_vox.session_config import SessionConfig as RealSession
 
-    monkeypatch.setattr("punt_vox.server._find_config_dir", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.config_dir.ConfigDir.resolve", lambda: tmp_path)
     tracked = tmp_path / "vox.md"
     content = _BAD_VOX_MD[shape]
     if content is None:

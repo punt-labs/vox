@@ -24,7 +24,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from punt_vox.server import SessionConfig, notify, speak
+from punt_vox.server import notify, speak
+from punt_vox.session_config import SessionConfig
 
 
 @pytest.fixture(autouse=True)

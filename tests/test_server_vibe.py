@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 from _program_fakes import FakeProgramGateway
 
 from punt_vox.core.types.programs.control import CommandOutcome
-from punt_vox.server import SessionConfig
 from punt_vox.server_vibe import VibeTool
+from punt_vox.session_config import SessionConfig
 
 if TYPE_CHECKING:
     from pathlib import Path

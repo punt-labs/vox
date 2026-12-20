@@ -87,6 +87,7 @@
   "punt_vox.commands.worker_reply": "cli_application",
   "punt_vox.commands.worker_repos": "cli_application",
   "punt_vox.commands.worker_requests": "cli_application",
+  "punt_vox.config_dir": "mcp_entry",
   "punt_vox.core": "core_domain",
   "punt_vox.core.atomic_file": "core_adapters",
   "punt_vox.core.bare_name": "core_domain",
@@ -676,6 +677,7 @@
   "punt_vox.daemon.workers.wiring": "daemon_adapters",
   "punt_vox.daemon.workers.worktrees": "daemon_adapters",
   "punt_vox.daemon.ws_session": "daemon_adapters",
+  "punt_vox.flat_tool": "mcp_entry",
   "punt_vox.json_request": "cli_adapters",
   "punt_vox.mcp_lifecycle": "mcp_entry",
   "punt_vox.music_args": "mcp_domain",
@@ -751,6 +753,7 @@
   "punt_vox.server_status": "mcp_entry",
   "punt_vox.server_switches": "mcp_entry",
   "punt_vox.server_vibe": "mcp_entry",
+  "punt_vox.session_config": "mcp_entry",
   "punt_vox.setup": "setup_domain",
   "punt_vox.setup.deposited_files": "setup_adapters",
   "punt_vox.setup.desktop_config": "setup_adapters",
@@ -841,7 +844,9 @@
   "punt_vox.synthesis_batch": "mcp_application",
   "punt_vox.testing": "testing",
   "punt_vox.testing.app_factory": "testing",
+  "punt_vox.unmute_tool": "mcp_entry",
   "punt_vox.usage_parser": "cli_adapters",
   "punt_vox.vibe_command": "mcp_application",
-  "punt_vox.vibe_ports": "mcp_application"
+  "punt_vox.vibe_ports": "mcp_application",
+  "punt_vox.vibe_tool": "mcp_entry"
 }

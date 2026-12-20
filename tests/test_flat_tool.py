@@ -1,0 +1,65 @@
+"""Tests for FlatTool: an args-object dispatch presented as flat keywords."""
+
+from __future__ import annotations
+
+import inspect
+from dataclasses import dataclass
+from typing import Literal, final
+
+import pytest
+from fastmcp import Client, FastMCP
+
+from punt_vox.flat_tool import FlatTool
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class _Args:
+    verb: Literal["a", "b"]
+    count: int = 3
+    label: str | None = None
+
+
+def _dispatch(args: _Args) -> str:
+    """Echo the args.
+
+    Args:
+        verb: Which verb.
+        count: How many.
+        label: An optional label.
+    """
+    return f"{args.verb}:{args.count}:{args.label}"
+
+
+def test_function_signature_is_the_dataclass_fields() -> None:
+    fn = FlatTool(_Args, _dispatch).function()
+    params = inspect.signature(fn).parameters
+    assert [(p.name, p.default) for p in params.values()] == [
+        ("verb", inspect.Parameter.empty),
+        ("count", 3),
+        ("label", None),
+    ]
+
+
+def test_function_builds_the_args_and_dispatches() -> None:
+    fn = FlatTool(_Args, _dispatch).function()
+    assert fn(verb="b", label="x") == "b:3:x"
+
+
+def test_function_carries_the_dispatch_docstring() -> None:
+    assert FlatTool(_Args, _dispatch).function().__doc__ == _dispatch.__doc__
+
+
+@pytest.mark.asyncio
+async def test_fastmcp_serves_a_flat_schema_and_calls_through() -> None:
+    app = FastMCP("t")
+    fn = FlatTool(_Args, _dispatch).function()
+    app.tool(fn, name="echo", description=fn.__doc__)
+    async with Client(app) as client:
+        (tool,) = await client.list_tools()
+        result = await client.call_tool("echo", {"verb": "a", "count": 7})
+    schema = tool.input_schema
+    assert schema["required"] == ["verb"]
+    assert schema["properties"]["verb"]["enum"] == ["a", "b"]
+    assert schema["properties"]["count"]["description"] == "How many."
+    assert result.data == "a:7:None"

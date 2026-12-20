@@ -15,7 +15,7 @@ import pytest
 
 from punt_vox.client.album_export import AlbumExport
 from punt_vox.core.client_errors import VoxdConnectionError
-from punt_vox.music_args import MusicArgs
+from punt_vox.music_args import MusicArgs, MusicSubcommand
 from punt_vox.server_music_catalog import CatalogVerbs
 
 if TYPE_CHECKING:
@@ -82,7 +82,7 @@ def _verbs(catalog: CatalogGateway) -> CatalogVerbs:
 
 
 def _args(
-    subcommand: str,
+    subcommand: MusicSubcommand,
     *,
     base_prompt: str | None = None,
     title: str | None = None,

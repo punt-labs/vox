@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
     from punt_vox.client.sync import VoxClientSync
     from punt_vox.core.program_gateway import ProgramGateway
-    from punt_vox.server import SessionConfig
+    from punt_vox.session_config import SessionConfig
     from punt_vox.vibe_command import MusicPreference
 
 __all__ = ["StatusTool"]

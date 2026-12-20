@@ -57,7 +57,7 @@ def _error(message: str) -> str:
 class SessionDefaults(Protocol):
     """The session fields ``rec new`` reads to fill unset synthesis defaults.
 
-    A structural view of :class:`~punt_vox.server.SessionConfig`; server.py
+    A structural view of :class:`~punt_vox.session_config.SessionConfig`; server.py
     hands in a closure yielding the live session so this module never imports
     it, keeping the dependency arrow pointing one way.
     """
@@ -93,7 +93,7 @@ class RecArgs:
     the bare store ``ref``.
     """
 
-    subcommand: str
+    subcommand: RecSubcommand
     text: str | None = None
     voice: str | None = None
     language: str | None = None
@@ -138,21 +138,7 @@ class RecTool:
         self._session_provider = session_provider
         return self
 
-    def dispatch(
-        self,
-        subcommand: RecSubcommand,
-        text: str | None = None,
-        voice: str | None = None,
-        language: str | None = None,
-        segments: list[dict[str, str]] | None = None,
-        rate: int = 90,
-        name: str | None = None,
-        stability: float | None = None,
-        similarity: float | None = None,
-        style: float | None = None,
-        speaker_boost: bool | None = None,  # noqa: FBT001 -- MCP schema requires bool
-        ref: str | None = None,
-    ) -> str:
+    def dispatch(self, args: RecArgs) -> str:
         """Create, list, play, fetch, or delete stored recordings.
 
         The recordings store is one daemon-owned directory of MP3s; every reply
@@ -185,23 +171,9 @@ class RecTool:
             ValueError: The synthesis segment batch is malformed.
         """
         self._session_provider().refresh_from_config()
-        args = RecArgs(
-            subcommand,
-            text,
-            voice,
-            language,
-            segments,
-            rate,
-            name,
-            stability,
-            similarity,
-            style,
-            speaker_boost,
-            ref,
-        )
-        handler = self._HANDLERS.get(subcommand)
+        handler = self._HANDLERS.get(args.subcommand)
         if handler is None:
-            return _error(f"unknown rec subcommand: {subcommand!r}")
+            return _error(f"unknown rec subcommand: {args.subcommand!r}")
         return handler(self, args)
 
     def _new(self, args: RecArgs) -> str:

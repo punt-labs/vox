@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Literal, Self, final
+from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.music_state_view import MusicStateView
 from punt_vox.core.types.programs.control import StartRequest
@@ -36,22 +36,7 @@ if TYPE_CHECKING:
     from punt_vox.core.program_gateway import ProgramGateway
     from punt_vox.vibe_command import MusicPreference
 
-__all__ = ["MusicSubcommand", "MusicTool"]
-
-MusicSubcommand = Literal[
-    "on",
-    "stop",
-    "play",
-    "next",
-    "prev",
-    "pause",
-    "resume",
-    "new",
-    "list",
-    "status",
-    "get",
-    "remove",
-]
+__all__ = ["MusicTool"]
 
 
 @final
@@ -108,18 +93,7 @@ class MusicTool:
         )
         return self
 
-    def dispatch(
-        self,
-        subcommand: MusicSubcommand,
-        style: str | None = None,
-        vibe: str | None = None,
-        name: str | None = None,
-        title: str | None = None,
-        album_id: str | None = None,
-        base_prompt: str | None = None,
-        variations: list[str] | None = None,
-        dest: str | None = None,
-    ) -> str:
+    def dispatch(self, args: MusicArgs) -> str:
         """Route one ``music`` call to its subcommand handler.
 
         Making and playing are separate. ``on`` starts a creation of an
@@ -178,19 +152,10 @@ class MusicTool:
             or malformed prompt. The playback verbs emit no agent prose; ``on``
             is reported to the user, because it plays nothing.
         """
-        args = MusicArgs(
-            subcommand=subcommand,
-            style=style,
-            vibe=vibe,
-            name=name,
-            title=title,
-            album_id=album_id,
-            base_prompt=base_prompt,
-            variations=variations,
-            dest=dest,
-        )
-        if (route := self._routes.get(subcommand)) is None:
-            return MusicFault.rejecting(f"unknown music subcommand: {subcommand!r}")
+        if (route := self._routes.get(args.subcommand)) is None:
+            return MusicFault.rejecting(
+                f"unknown music subcommand: {args.subcommand!r}"
+            )
         return route(args)
 
     def _on(self, args: MusicArgs) -> str:

@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
-import inspect
 import json
 import re
+from dataclasses import fields
 
 from punt_vox.core.types.programs.control import StartRequest
 from punt_vox.core.types.programs.format import Format
 from punt_vox.core.types.programs.mode import Mode
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.core.types.programs.status_views import NowPlaying
+from punt_vox.music_args import MusicArgs
 from punt_vox.music_hint import MusicHint
-from punt_vox.server_music_tool import MusicTool
 
 
 def _status(mode: Mode) -> ProgramStatus:
@@ -85,7 +85,7 @@ class TestMusicHint:
         call = re.search(r"music\((.*)\)", hint.directive)
         assert call is not None
         keywords = re.findall(r"(\w+)=", call.group(1))
-        parameters = set(inspect.signature(MusicTool.dispatch).parameters) - {"self"}
+        parameters = {field.name for field in fields(MusicArgs)}
         assert keywords
         assert set(keywords) <= parameters
         assert keywords[0] == "subcommand"

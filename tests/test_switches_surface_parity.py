@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     import pytest
 
     from punt_vox.client.sync import VoxClientSync
-    from punt_vox.server import SessionConfig
+    from punt_vox.session_config import SessionConfig
 
 _CLI = "punt_vox.__main__"
 

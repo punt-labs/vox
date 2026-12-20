@@ -34,6 +34,7 @@ from punt_vox.core.types.programs.control import CommandOutcome, ProgramSummary
 from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.core.vibe import VibeChange
 from punt_vox.core.voice_target import VoiceTarget
+from punt_vox.music_args import MusicArgs, MusicSubcommand
 from punt_vox.music_phrases import (
     GENERATING_NO_STYLE,
     GENERATING_WITH_STYLE,
@@ -43,15 +44,33 @@ from punt_vox.music_phrases import (
     STOPPED,
 )
 from punt_vox.server import (
-    SessionConfig,
     notify,
     speak,
     status,
-    unmute,
-    vibe,
 )
 from punt_vox.server_input_error import CallerInputError
-from punt_vox.server_music_tool import MusicSubcommand
+from punt_vox.session_config import SessionConfig
+from punt_vox.unmute_tool import UnmuteArgs
+
+
+def unmute(
+    text: str | None = None,
+    voice: str | None = None,
+    **options: Any,  # the remaining UnmuteArgs fields, by keyword
+) -> str:
+    """Drive the wired ``unmute`` tool with one call's arguments."""
+    return punt_vox.server._unmute_tool.dispatch(
+        UnmuteArgs(text=text, voice=voice, **options)
+    )
+
+
+def vibe(
+    mood: str | None = None,
+    tags: str | None = None,
+    mode: str | None = None,
+) -> str:
+    """Drive the wired ``vibe`` tool."""
+    return punt_vox.server._vibe_tool.vibe(mood, tags, mode)
 
 
 def music(
@@ -65,11 +84,13 @@ def music(
     import punt_vox.server as srv
 
     return srv._music_tool.dispatch(
-        cast("MusicSubcommand", mode),
-        style=style,
-        name=name,
-        base_prompt=base_prompt,
-        variations=variations,
+        MusicArgs(
+            cast("MusicSubcommand", mode),
+            style=style,
+            name=name,
+            base_prompt=base_prompt,
+            variations=variations,
+        )
     )
 
 
@@ -83,7 +104,7 @@ def music_play(
     import punt_vox.server as srv
 
     return srv._music_tool.dispatch(
-        "play", style=style, vibe=vibe, name=name, album_id=album_id
+        MusicArgs("play", style=style, vibe=vibe, name=name, album_id=album_id)
     )
 
 
@@ -91,14 +112,14 @@ def music_list() -> str:
     """Drive the wired ``music`` tool's ``list`` subcommand."""
     import punt_vox.server as srv
 
-    return srv._music_tool.dispatch("list")
+    return srv._music_tool.dispatch(MusicArgs("list"))
 
 
 def music_next() -> str:
     """Drive the wired ``music`` tool's ``next`` subcommand."""
     import punt_vox.server as srv
 
-    return srv._music_tool.dispatch("next")
+    return srv._music_tool.dispatch(MusicArgs("next"))
 
 
 def _playing(name: str) -> ProgramStatus:
@@ -712,7 +733,7 @@ class TestVibeTool:
         """Pin the vibe tool's config writes to an isolated tmp dir.
 
         The autouse ``hermetic_config`` fixture already redirects the default
-        path, but ``vibe`` writes through ``_find_config_dir()`` -> the config
+        path, but ``vibe`` writes through ``ConfigDir.resolve()`` -> the config
         default; requesting ``_patch_config`` states that dependency explicitly
         rather than leaning on ambient redirect state.
         """
@@ -2068,12 +2089,11 @@ class TestStatusProviderStatus:
 
 @pytest.fixture()
 def _refresh_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:  # pyright: ignore[reportUnusedFunction]
-    """Patch _find_config_dir and DEFAULT_CONFIG_DIR for refresh tests."""
+    """Patch ConfigDir.resolve and DEFAULT_CONFIG_DIR for refresh tests."""
     import punt_vox.core.config as cfg
-    import punt_vox.server as srv
 
     monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
-    monkeypatch.setattr(srv, "_find_config_dir", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.config_dir.ConfigDir.resolve", lambda: tmp_path)
     monkeypatch.setattr(SessionConfig, "refresh_from_config", _REAL_REFRESH)
     return tmp_path
 
@@ -2103,7 +2123,6 @@ class TestRefreshFromConfig:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A dir that changes between lookups cannot split value and explicitness."""
-        import punt_vox.server as srv
 
         first = tmp_path / "first"
         second = tmp_path / "second"
@@ -2112,7 +2131,7 @@ class TestRefreshFromConfig:
         (first / "vox.md").write_text("---\nprovider: elevenlabs\n---\n")
         (second / "vox.md").write_text('---\nspeak: "n"\n---\n')
         dirs = iter([first, second, second, second])
-        monkeypatch.setattr(srv, "_find_config_dir", lambda: next(dirs))
+        monkeypatch.setattr("punt_vox.config_dir.ConfigDir.resolve", lambda: next(dirs))
         monkeypatch.setattr(SessionConfig, "refresh_from_config", _REAL_REFRESH)
         session = SessionConfig()
 
@@ -2438,8 +2457,8 @@ class TestUnreadableSettingsOverMcp:
 
     @staticmethod
     def _bad_vox_md(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-        monkeypatch.setattr("punt_vox.server._find_config_dir", lambda: tmp_path)
-        monkeypatch.setattr("punt_vox.server._writable_config_dir", lambda: tmp_path)
+        monkeypatch.setattr("punt_vox.config_dir.ConfigDir.resolve", lambda: tmp_path)
+        monkeypatch.setattr("punt_vox.config_dir.ConfigDir.writable", lambda: tmp_path)
         monkeypatch.setattr(SessionConfig, "refresh_from_config", _REAL_REFRESH)
         tracked = tmp_path / "vox.md"
         tracked.write_bytes(b"---\nvoice: caf\xe9\n---\n")

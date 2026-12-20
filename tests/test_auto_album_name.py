@@ -32,6 +32,7 @@ from punt_vox.daemon.programs.album_creator import AlbumCreator
 from punt_vox.daemon.programs.album_tags import TagQuery
 from punt_vox.daemon.programs.catalog import Catalog
 from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.music_args import MusicArgs
 from punt_vox.server_music_tool import MusicTool
 from punt_vox.vibe_command import MusicPreference
 
@@ -67,12 +68,14 @@ def _mcp_on(
     )
     reply = json.loads(
         tool.dispatch(
-            "on",
-            style=style,
-            vibe=vibe,
-            title=title,
-            base_prompt=_BASE,
-            variations=_VARIATIONS,
+            MusicArgs(
+                "on",
+                style=style,
+                vibe=vibe,
+                title=title,
+                base_prompt=_BASE,
+                variations=_VARIATIONS,
+            )
         )
     )
     assert "error" not in reply

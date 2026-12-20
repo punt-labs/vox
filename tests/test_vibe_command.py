@@ -22,7 +22,7 @@ from punt_vox.core.types.programs.playback_fault import PlaybackFault, PlaybackF
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.core.vibe_trace import VibeTraceLog
-from punt_vox.server import SessionConfig
+from punt_vox.session_config import SessionConfig
 from punt_vox.vibe_command import MusicPreference, VibeCommand
 
 

@@ -844,6 +844,8 @@ imports = [
 
 [tool.oo-ratchet.layers.mcp_entry]
 prefixes = [
+    "config_dir",
+    "flat_tool",
     "mcp_lifecycle",
     "server",
     "server_audio_tools",
@@ -858,6 +860,9 @@ prefixes = [
     "server_status",
     "server_switches",
     "server_vibe",
+    "session_config",
+    "unmute_tool",
+    "vibe_tool",
 ]
 imports = [
     "client_adapters",
@@ -1144,7 +1149,7 @@ allow = 0
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 8
+allow = 5
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"

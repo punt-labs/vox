@@ -89,6 +89,7 @@ src/punt_vox/commands/worker.py,cli,application,src/punt_vox/cli/commands/worker
 src/punt_vox/commands/worker_reply.py,cli,application,src/punt_vox/cli/commands/worker_reply.py
 src/punt_vox/commands/worker_repos.py,cli,application,src/punt_vox/cli/commands/worker_repos.py
 src/punt_vox/commands/worker_requests.py,cli,application,src/punt_vox/cli/commands/worker_requests.py
+src/punt_vox/config_dir.py,mcp,entry,src/punt_vox/mcp/config_dir.py
 src/punt_vox/core/__init__.py,core,domain,src/punt_vox/core/__init__.py
 src/punt_vox/core/atomic_file.py,core,adapters,src/punt_vox/core/atomic_file.py
 src/punt_vox/core/bare_name.py,core,domain,src/punt_vox/core/bare_name.py
@@ -678,6 +679,7 @@ src/punt_vox/daemon/workers/unsaved_work.py,daemon,adapters,src/punt_vox/daemon/
 src/punt_vox/daemon/workers/wiring.py,daemon,adapters,src/punt_vox/daemon/workers/wiring.py
 src/punt_vox/daemon/workers/worktrees.py,daemon,adapters,src/punt_vox/daemon/workers/worktrees.py
 src/punt_vox/daemon/ws_session.py,daemon,adapters,src/punt_vox/daemon/ws_session.py
+src/punt_vox/flat_tool.py,mcp,entry,src/punt_vox/mcp/flat_tool.py
 src/punt_vox/json_request.py,cli,adapters,src/punt_vox/cli/json_request.py
 src/punt_vox/mcp_lifecycle.py,mcp,entry,src/punt_vox/mcp/lifecycle.py
 src/punt_vox/music_args.py,mcp,domain,src/punt_vox/mcp/music_args.py
@@ -756,6 +758,7 @@ src/punt_vox/server_music_transport.py,mcp,entry,src/punt_vox/mcp/music_transpor
 src/punt_vox/server_status.py,mcp,entry,src/punt_vox/mcp/status.py
 src/punt_vox/server_switches.py,mcp,entry,src/punt_vox/mcp/switches.py
 src/punt_vox/server_vibe.py,mcp,entry,src/punt_vox/mcp/vibe.py
+src/punt_vox/session_config.py,mcp,entry,src/punt_vox/mcp/session_config.py
 src/punt_vox/setup/__init__.py,setup,domain,src/punt_vox/setup/__init__.py
 src/punt_vox/setup/deposited_files.py,setup,adapters,src/punt_vox/setup/deposited_files.py
 src/punt_vox/setup/desktop_config.py,setup,adapters,src/punt_vox/setup/desktop_config.py
@@ -846,6 +849,8 @@ src/punt_vox/speech_stdin.py,cli,entry,src/punt_vox/cli/speech_stdin.py
 src/punt_vox/synthesis_batch.py,mcp,application,src/punt_vox/mcp/synthesis_batch.py
 src/punt_vox/testing/__init__.py,testing,entry,src/punt_vox/testing/__init__.py
 src/punt_vox/testing/app_factory.py,testing,entry,src/punt_vox/testing/app_factory.py
+src/punt_vox/unmute_tool.py,mcp,entry,src/punt_vox/mcp/unmute_tool.py
 src/punt_vox/usage_parser.py,cli,adapters,src/punt_vox/cli/usage_parser.py
 src/punt_vox/vibe_command.py,mcp,application,src/punt_vox/mcp/vibe_command.py
 src/punt_vox/vibe_ports.py,mcp,application,src/punt_vox/mcp/vibe_ports.py
+src/punt_vox/vibe_tool.py,mcp,entry,src/punt_vox/mcp/vibe_tool.py
