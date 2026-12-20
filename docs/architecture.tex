@@ -219,7 +219,7 @@ Doctor     & \modpath{setup/doctor.py} & \texttt{vox doctor} health checks:
 Daemon restarter & \modpath{daemon\_restarter.py} & Detects a stale
              running \texttt{voxd} (version mismatch) and restarts it via
              the platform service backend \\
-Desktop install & \modpath{desktop\_install.py} & \texttt{DesktopInstaller}
+Desktop install & \modpath{setup/desktop\_install.py} & \texttt{DesktopInstaller}
              --- registers the \texttt{vox} MCP server in Claude Desktop's
              config \emph{without} embedding provider secrets; the daemon
              reads keys from \texttt{keys.env} at startup \\
