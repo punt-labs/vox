@@ -228,10 +228,11 @@ Watcher    & \modpath{watcher.py}    & \texttt{SessionWatcher}---daemon thread
              tailing Claude session JSONL files for real-time
              signal classification and autonomous chime/speech
              in continuous mode \\
-Client     & \modpath{client.py}     & WebSocket client for \texttt{voxd}:
-             \texttt{VoxClient} (async) / \texttt{VoxClientSync} (sync),
-             split across \modpath{client\_gateway.py},
-             \modpath{client\_env.py}, and \modpath{client\_errors.py}.
+Client     & \modpath{client/}       & WebSocket client for \texttt{voxd}:
+             \texttt{VoxClient} (async, \modpath{client/vox\_client.py}) /
+             \texttt{VoxClientSync} (sync, \modpath{client/sync.py}),
+             split across \modpath{client/gateway.py},
+             \modpath{client/env.py}, and \modpath{core/client\_errors.py}.
              Lightweight---stdlib + websockets only \\
 Server     & \modpath{server.py}     & FastMCP server (key: \texttt{mic}):
              the eleven MCP tools (see \S\ref{sec:mcp}) \\

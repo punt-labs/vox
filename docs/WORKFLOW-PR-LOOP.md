@@ -290,7 +290,7 @@ function demo(pr):
 #                  src/punt_vox/providers/, src/punt_vox/voxd/ (every file:
 #                  port_file.py publishes the port clients need to speak),
 #                  the cache, quips, normalize.py,
-#                  hooks.py, server.py, client.py, plugin/, a dependency or
+#                  hooks.py, server.py, client/, plugin/, a dependency or
 #                  lock file, the Makefile, or the service installer and
 #                  its unit, environment and key files. Outside voxd/, a
 #                  file that only reads or reports state (service/*status*,
