@@ -63,7 +63,7 @@ class PromptSet:
             raise ValueError(detail)
         # isinstance narrows to Mapping[Unknown, Unknown]; restore the wire shape.
         mapping = cast("Mapping[str, object]", msg)
-        # Match voxd's wire rule (parse_optional_str): a PRESENT base_prompt must
+        # Match voxd's wire rule (WireMessage.optional_str): a PRESENT base_prompt must
         # be a string -- reject a numeric/other JSON value rather than
         # str()-coercing it. An absent base (None/missing) stays None.
         raw_base = mapping.get("base_prompt")

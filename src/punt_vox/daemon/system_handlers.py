@@ -7,7 +7,7 @@ import logging
 from typing import TYPE_CHECKING, Self
 
 from punt_vox.core.models import MODEL_TABLE
-from punt_vox.daemon._parse import parse_optional_str, parse_required_str
+from punt_vox.daemon._parse import WireMessage
 from punt_vox.daemon.chimes import ChimeResolver
 from punt_vox.daemon.dedup import ChimeDedup
 from punt_vox.daemon.health import DaemonHealth
@@ -151,8 +151,8 @@ class VoicesHandler(MessageHandler):
         # the try so domain failures classify like the store handlers.
         reply = WireReply(websocket, str(msg.get("id", "")))
         try:
-            name = parse_required_str(msg, "provider")
-            model = (parse_optional_str(msg, "model") or "").strip()
+            name = WireMessage(msg).required_str("provider")
+            model = (WireMessage(msg).optional_str("model") or "").strip()
             if model and name.lower() == "openai":
                 MODEL_TABLE.validate(model, "openai")
             provider = get_provider(name, model=model or None)

@@ -9,82 +9,77 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
-from punt_vox.daemon._parse import (
-    parse_optional_str,
-    parse_present_str,
-    parse_required_str,
-    safe_send,
-)
+from punt_vox.daemon._parse import WireMessage, safe_send
 
 _LOGGER = "punt_vox.daemon._parse"
 
 
 class TestParseOptionalStr:
-    """parse_optional_str rejects a non-string wire value at the boundary."""
+    """WireMessage.optional_str rejects a non-string wire value at the boundary."""
 
     def test_absent_key_is_none(self) -> None:
-        assert parse_optional_str({}, "ref") is None
+        assert WireMessage({}).optional_str("ref") is None
 
     def test_json_null_is_none(self) -> None:
-        assert parse_optional_str({"ref": None}, "ref") is None
+        assert WireMessage({"ref": None}).optional_str("ref") is None
 
     def test_empty_string_is_none(self) -> None:
-        assert parse_optional_str({"ref": ""}, "ref") is None
+        assert WireMessage({"ref": ""}).optional_str("ref") is None
 
     def test_string_value_passes_through(self) -> None:
-        assert parse_optional_str({"ref": "take-1.mp3"}, "ref") == "take-1.mp3"
+        assert WireMessage({"ref": "take-1.mp3"}).optional_str("ref") == "take-1.mp3"
 
     def test_non_string_rejected(self) -> None:
         # A number would once have coerced to "5"; now it is a malformed frame.
         with pytest.raises(ValueError, match="ref must be a string, got int"):
-            parse_optional_str({"ref": 5}, "ref")
+            WireMessage({"ref": 5}).optional_str("ref")
 
     def test_bool_rejected(self) -> None:
         with pytest.raises(ValueError, match="album must be a string, got bool"):
-            parse_optional_str({"album": True}, "album")
+            WireMessage({"album": True}).optional_str("album")
 
 
 class TestParseRequiredStr:
-    """parse_required_str rejects a non-string; absent/null yields the empty string."""
+    """WireMessage.required_str rejects a non-string; absent/null yields ""."""
 
     def test_absent_key_is_empty(self) -> None:
-        assert parse_required_str({}, "text") == ""
+        assert WireMessage({}).required_str("text") == ""
 
     def test_json_null_is_empty(self) -> None:
-        assert parse_required_str({"text": None}, "text") == ""
+        assert WireMessage({"text": None}).required_str("text") == ""
 
     def test_empty_string_preserved(self) -> None:
-        assert parse_required_str({"text": ""}, "text") == ""
+        assert WireMessage({"text": ""}).required_str("text") == ""
 
     def test_string_value_passes_through(self) -> None:
-        assert parse_required_str({"text": "hello"}, "text") == "hello"
+        assert WireMessage({"text": "hello"}).required_str("text") == "hello"
 
     def test_non_string_rejected(self) -> None:
         # A number would once have coerced to "123"; now it is a malformed frame.
         with pytest.raises(ValueError, match="text must be a string, got int"):
-            parse_required_str({"text": 123}, "text")
+            WireMessage({"text": 123}).required_str("text")
 
 
 class TestParsePresentStr:
-    """parse_present_str rejects a non-string; keeps "" distinct from absence."""
+    """WireMessage.present_str rejects a non-string; keeps "" distinct from absence."""
 
     def test_absent_key_is_none(self) -> None:
-        assert parse_present_str({}, "name") is None
+        assert WireMessage({}).present_str("name") is None
 
     def test_json_null_is_none(self) -> None:
-        assert parse_present_str({"name": None}, "name") is None
+        assert WireMessage({"name": None}).present_str("name") is None
 
     def test_empty_string_preserved_not_collapsed(self) -> None:
-        # Unlike parse_optional_str, an explicit "" is kept (a rejectable value),
+        # Unlike WireMessage.optional_str, an explicit "" is kept (a rejectable value),
         # not collapsed to None (absence, which would content-address).
-        assert parse_present_str({"name": ""}, "name") == ""
+        assert WireMessage({"name": ""}).present_str("name") == ""
 
     def test_string_value_passes_through(self) -> None:
-        assert parse_present_str({"name": "take-1.mp3"}, "name") == "take-1.mp3"
+        assert WireMessage({"name": "take-1.mp3"}).present_str("name") == "take-1.mp3"
 
     def test_non_string_rejected(self) -> None:
         with pytest.raises(ValueError, match="name must be a string, got int"):
-            parse_present_str({"name": 123}, "name")
+            WireMessage({"name": 123}).present_str("name")
 
 
 class TestSafeSend:

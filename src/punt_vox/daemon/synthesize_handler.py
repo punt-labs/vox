@@ -7,7 +7,7 @@ import logging
 from contextlib import ExitStack
 from typing import TYPE_CHECKING, Self
 
-from punt_vox.daemon._parse import parse_optional_int
+from punt_vox.daemon._parse import WireMessage
 from punt_vox.daemon.call_line import CallDroppedError, CallLine
 from punt_vox.daemon.dedup import OnceDedup
 from punt_vox.daemon.outcome_discard import OutcomeDiscard
@@ -78,7 +78,7 @@ class SynthesizeHandler(MessageHandler):
         # Malformed input gets an id-stamped reply without closing the connection.
         try:
             req = SpeechRequest.from_msg(msg, websocket)
-            once = parse_optional_int(msg, "once") or 0
+            once = WireMessage(msg).optional_int("once") or 0
         except ValueError as exc:
             # WireReply makes a gone-peer send a clean no-op, matching the siblings.
             await SpeechReply(websocket, str(msg.get("id", ""))).error(exc)

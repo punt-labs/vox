@@ -7,12 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self
 
 from punt_vox.core.types.synthesis import SynthesisSpec
-from punt_vox.daemon._parse import (
-    parse_optional_float,
-    parse_optional_int,
-    parse_optional_str,
-    parse_required_str,
-)
+from punt_vox.daemon._parse import WireMessage
 from punt_vox.daemon.providers.api_key import ApiKeyCheck
 from punt_vox.daemon.speech_preparation import (
     SYNTHESIS_REJECTIONS,
@@ -66,7 +61,7 @@ class SpeechRequest:
         Raises:
             ValueError: If the message has no speech text or an invalid field.
         """
-        text = parse_required_str(msg, "text")
+        text = WireMessage(msg).required_str("text")
         if not text.strip():
             raise ValueError("empty text")
         try:
@@ -80,17 +75,17 @@ class SpeechRequest:
         # client that omits it gets an id-stamped rejection here rather
         # than a daemon-side guess .
         spec = SynthesisSpec(
-            voice=parse_optional_str(msg, "voice"),
-            provider=parse_required_str(msg, "provider"),
-            model=parse_optional_str(msg, "model"),
-            rate=parse_optional_int(msg, "rate"),
-            language=parse_optional_str(msg, "language"),
-            vibe_tags=parse_optional_str(msg, "vibe_tags"),
-            stability=parse_optional_float(msg, "stability"),
-            similarity=parse_optional_float(msg, "similarity"),
-            style=parse_optional_float(msg, "style"),
+            voice=WireMessage(msg).optional_str("voice"),
+            provider=WireMessage(msg).required_str("provider"),
+            model=WireMessage(msg).optional_str("model"),
+            rate=WireMessage(msg).optional_int("rate"),
+            language=WireMessage(msg).optional_str("language"),
+            vibe_tags=WireMessage(msg).optional_str("vibe_tags"),
+            stability=WireMessage(msg).optional_float("stability"),
+            similarity=WireMessage(msg).optional_float("similarity"),
+            style=WireMessage(msg).optional_float("style"),
             speaker_boost=None if boost is None else bool(boost),
-            api_key=_REQUEST_KEY.require(parse_optional_str(msg, "api_key")),
+            api_key=_REQUEST_KEY.require(WireMessage(msg).optional_str("api_key")),
         )
         spec.validate()
         request_id = str(msg.get("id", ""))

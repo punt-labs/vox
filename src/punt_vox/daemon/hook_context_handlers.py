@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, Self, cast, final
 
-from punt_vox.daemon._parse import parse_required_str
+from punt_vox.daemon._parse import WireMessage
 from punt_vox.daemon.wire_reply import WireReply
 
 if TYPE_CHECKING:
@@ -82,7 +82,7 @@ class HookContextHandlers:
         """Return a snapshot for just the requested hook session."""
         reply = WireReply(websocket, str(msg.get("id", "")))
         try:
-            snapshot = self._store.snapshot(parse_required_str(msg, "session_id"))
+            snapshot = self._store.snapshot(WireMessage(msg).required_str("session_id"))
         except (ValueError, LookupError) as exc:
             await reply.error(exc)
             return
