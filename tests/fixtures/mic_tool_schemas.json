@@ -411,5 +411,50 @@
       },
       "type": "object"
     }
+  },
+  "vibe": {
+    "description": "Set session mood and expressive tags.\n\nControls how TTS voices sound during the session. Mood is a\nhuman-readable description; tags are ElevenLabs performance cues.\n\nArgs:\n    mood: Human-readable mood (e.g. \"3am debugging\", \"excited\").\n        Stored as the ``vibe`` config field.\n    tags: ElevenLabs expressive tags (e.g. \"[tired] [slow]\").\n        Stored as ``vibe_tags``.\n    mode: Vibe detection mode: \"auto\", \"manual\", or \"off\".\n        In auto mode a prompt-time reminder nudges you to set the\n        vibe from the conversation; manual uses the mood/tags you\n        set here.\n\nReturns:\n    JSON string with the updated vibe state. When music is playing, the\n    reply also carries the music state and a ``music_hint`` directive telling\n    you to make an album in the new mood and play it once a track is\n    finished (see the ``/vibe`` skill).\n",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Vibe detection mode: \"auto\", \"manual\", or \"off\".\nIn auto mode a prompt-time reminder nudges you to set the\nvibe from the conversation; manual uses the mood/tags you\nset here."
+        },
+        "mood": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Human-readable mood (e.g. \"3am debugging\", \"excited\").\nStored as the ``vibe`` config field."
+        },
+        "tags": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ElevenLabs expressive tags (e.g. \"[tired] [slow]\").\nStored as ``vibe_tags``."
+        }
+      },
+      "type": "object"
+    }
   }
 }

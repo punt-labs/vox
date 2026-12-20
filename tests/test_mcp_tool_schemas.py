@@ -1,4 +1,4 @@
-"""Pin the ``tools/list`` entries of the ``unmute``, ``rec`` and ``music`` tools.
+"""Pin the ``tools/list`` entries of the ``unmute``, ``rec``, ``music``, ``vibe`` tools.
 
 FastMCP builds each tool's input schema from the registered function's
 signature and docstring. Restructuring the code behind a tool (an args object,
@@ -18,7 +18,7 @@ from fastmcp import Client
 import punt_vox.mcp.server as srv
 
 _PINNED = Path(__file__).parent / "fixtures" / "mic_tool_schemas.json"
-_TOOLS = ("unmute", "rec", "music")
+_TOOLS = ("unmute", "rec", "music", "vibe")
 
 
 async def _served() -> dict[str, dict[str, object]]:
