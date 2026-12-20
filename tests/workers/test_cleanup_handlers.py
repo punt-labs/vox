@@ -54,11 +54,11 @@ def test_wire_round_trip_keeps_the_problems() -> None:
 
 async def test_cleanup_route_stays_live_when_worker_recovery_fails() -> None:
     with patch.object(WorkerSubsystem, "recover", side_effect=RuntimeError("tmux")):
-        routes = CallComposition.routes(
+        routes = CallComposition(
             PlaybackQueue(SystemPlaybackHost()),
             hold_music=nullcontext,
             call_line=CallLine(),
-        )
+        ).routes()
     websocket = AsyncMock(spec=WebSocket)
 
     await routes["worker_cleanup"]({"type": "worker_cleanup", "id": "c"}, websocket)

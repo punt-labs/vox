@@ -61,21 +61,27 @@ class ProductionLaunchers:
 class CallComposition:
     """Route workers, hooks and calls, calls launched by the production factory."""
 
-    __slots__ = ()
+    __slots__ = ("_context",)
+    _context: WorkerContext
 
-    @staticmethod
-    def routes(
+    def __new__(
+        cls,
         playback: PlaybackQueue,
-        lifetime: ExitStack
-        | None = None,  # PY-TS-14: standalone routes lack a lifespan.
         *,
         hold_music: Callable[[], AbstractContextManager[None]],
         call_line: CallLine,
+    ) -> Self:
+        """Compose the worker context over the production launcher factory."""
+        self = super().__new__(cls)
+        self._context = WorkerContext(
+            playback, launchers=ProductionLaunchers(hold_music), call_line=call_line
+        )
+        return self
+
+    def routes(
+        self,
+        lifetime: ExitStack
+        | None = None,  # PY-TS-14: standalone routes lack a lifespan.
     ) -> dict[str, MessageHandler]:
         """Return the worker, hook and call routes over the production launcher."""
-        return WorkerContext.handlers(
-            playback,
-            lifetime,
-            launchers=ProductionLaunchers(hold_music),
-            call_line=call_line,
-        )
+        return self._context.handlers(lifetime)

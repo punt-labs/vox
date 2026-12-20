@@ -44,11 +44,11 @@ def test_corrupt_worker_record_does_not_block_healthy_workers(tmp_path: Path) ->
     assert restored.list() == [healthy]
     assert bad.read_text() == "broken JSON"
     with patch("punt_vox.daemon.workers.wiring.user_state_dir", return_value=tmp_path):
-        routes = CallComposition.routes(
+        routes = CallComposition(
             PlaybackQueue(SystemPlaybackHost()),
             hold_music=nullcontext,
             call_line=CallLine(),
-        )
+        ).routes()
     assert "worker_list" in routes
     assert "worker_repos" in routes
     assert "hook_event" in routes
@@ -187,11 +187,11 @@ async def test_allowlist_routes_stay_live_when_worker_recovery_fails(
             side_effect=RuntimeError("tmux gone"),
         ),
     ):
-        handlers = CallComposition.routes(
+        handlers = CallComposition(
             PlaybackQueue(SystemPlaybackHost()),
             hold_music=nullcontext,
             call_line=CallLine(),
-        )
+        ).routes()
     ws = AsyncMock(spec=WebSocket)
     await handlers["worker_repos"]({"type": "worker_repos", "id": "r"}, ws)
     assert ws.send_json.call_args.args[0] == {

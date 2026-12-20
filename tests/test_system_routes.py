@@ -20,13 +20,13 @@ if TYPE_CHECKING:
     from punt_vox.daemon.output_health import OutputHealth
 
 
-def test_build_returns_the_four_system_routes() -> None:
+def test_handlers_returns_the_four_system_routes() -> None:
     playback = PlaybackQueue(SystemPlaybackHost())
-    routes = SystemRoutes.build(
+    routes = SystemRoutes(
         playback=playback,
         call_line=CallLine(),
         health=DaemonHealth(playback, lambda: 0, 0),
-    )
+    ).handlers()
 
     assert set(routes) == {"chime", "voices", "health", "mic_probe"}
     assert isinstance(routes["chime"], ChimeHandler)
@@ -61,12 +61,12 @@ async def test_the_health_route_carries_the_output_health_probe() -> None:
             self._sent.append(data)
 
     playback = PlaybackQueue(SystemPlaybackHost())
-    routes = SystemRoutes.build(
+    routes = SystemRoutes(
         playback=playback,
         call_line=CallLine(),
         health=DaemonHealth(playback, lambda: 0, 0),
         output_health=cast("OutputHealth", _OutputHealth()),
-    )
+    ).handlers()
     ws = _CollectingWs()
     await routes["health"](
         {"type": "health", "id": "h1", "output_dirs": True}, cast("WebSocket", ws)

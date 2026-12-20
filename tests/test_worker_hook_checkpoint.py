@@ -1177,11 +1177,11 @@ async def test_delivered_session_start_is_durable_without_list(tmp_path: Path) -
                 "punt_vox.daemon.workers.wiring.user_state_dir", return_value=tmp_path
             ),
         ):
-            handlers = CallComposition.routes(
+            handlers = CallComposition(
                 PlaybackQueue(SystemPlaybackHost()),
                 hold_music=nullcontext,
                 call_line=CallLine(),
-            )
+            ).routes()
         socket = AsyncMock()
         await handlers["hook_event"](
             {

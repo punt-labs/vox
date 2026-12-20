@@ -232,12 +232,11 @@ async def test_orphan_scan_failure_keeps_worker_and_call_handlers_available(
         ) as scan,
         ExitStack() as lifetime,
     ):
-        handlers = CallComposition.routes(
+        handlers = CallComposition(
             PlaybackQueue(SystemPlaybackHost()),
-            lifetime,
             hold_music=nullcontext,
             call_line=CallLine(),
-        )
+        ).routes(lifetime)
         ws = AsyncMock(spec=WebSocket)
         await handlers["worker_list"]({"type": "worker_list", "id": "w"}, ws)
         assert ws.send_json.call_args.args[0] == {

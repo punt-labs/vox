@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.daemon.hook_context_handlers import HookContextHandlers
 from punt_vox.daemon.hook_sessions import HookContextStore
@@ -33,16 +33,29 @@ logger = logging.getLogger(__name__)
 class WorkerContext:
     """Keep the shared hook store's identity inside the composition boundary."""
 
-    __slots__ = ()
+    __slots__ = ("_call_line", "_launchers", "_playback")
+    _playback: PlaybackQueue
+    _launchers: Callable[[CallServices, ProgressEvents], CallLaunch]
+    _call_line: CallLine
 
-    @staticmethod
-    def handlers(
+    def __new__(
+        cls,
         playback: PlaybackQueue,
-        lifetime: ExitStack
-        | None = None,  # PY-TS-14: standalone handlers lack a lifespan.
         *,
         launchers: Callable[[CallServices, ProgressEvents], CallLaunch],
         call_line: CallLine,
+    ) -> Self:
+        """Hold the queue, launcher factory and call line the routes share."""
+        self = super().__new__(cls)
+        self._playback = playback
+        self._launchers = launchers
+        self._call_line = call_line
+        return self
+
+    def handlers(
+        self,
+        lifetime: ExitStack
+        | None = None,  # PY-TS-14: standalone handlers lack a lifespan.
     ) -> dict[str, MessageHandler]:
         """Wire ingestion, workers and calls with one store and one worker actor."""
         store = HookContextStore()
@@ -62,8 +75,8 @@ class WorkerContext:
                 **cleanup.handlers(),
             }
         events = ProgressEvents()
-        services = CallServices(actor, policy, playback, store)
-        calls = CallHandlers(launchers(services, events), call_line)
+        services = CallServices(actor, policy, self._playback, store)
+        calls = CallHandlers(self._launchers(services, events), self._call_line)
         if lifetime is not None:
             lifetime.callback(actor.shutdown)
             # Registered second, so it runs first: the call ends while the

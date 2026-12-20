@@ -71,24 +71,23 @@ class HandlerRegistry:
             "synthesize": SynthesizeHandler.standard(
                 synthesis=self._synthesis, playback=self._playback, call_line=line
             ),
-            **RecordingHandlers.build(
+            **RecordingHandlers(
                 self._synthesis, self._playback, self._programs.library, line
-            ),
+            ).handlers(),
             "cache_status": CacheHandler.status(cache_status),
             "cache_clear": CacheHandler.clear(cache_clear),
             "set_log_level": LogLevelHandler(apply_log_level),
-            **SystemRoutes.build(
+            **SystemRoutes(
                 playback=self._playback,
                 call_line=line,
                 health=self._health,
                 output_health=self._programs.output_health,
-            ),
+            ).handlers(),
             "provider_status": ProviderStatusHandler(env_lock=self._synthesis.env_lock),
-            **CallComposition.routes(
+            **CallComposition(
                 self._playback,
-                lifetime,
                 hold_music=self._programs.service.hold_music_for_call,
                 call_line=line,
-            ),
+            ).routes(lifetime),
             **self._programs.handlers(),
         }

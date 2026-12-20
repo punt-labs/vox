@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 from typing import TYPE_CHECKING, cast
 from unittest.mock import Mock
 
@@ -32,12 +32,23 @@ def test_the_factory_builds_a_production_launcher(
 
 
 def test_routes_carry_every_call_route() -> None:
-    routes = CallComposition.routes(
+    routes = CallComposition(
+        PlaybackQueue(SystemPlaybackHost()),
+        hold_music=nullcontext,
+        call_line=CallLine(),
+    ).routes()
+    assert set(CallHandlers.ROUTES) <= routes.keys()
+
+
+def test_routes_with_a_lifetime_register_the_shutdown_callbacks() -> None:
+    composition = CallComposition(
         PlaybackQueue(SystemPlaybackHost()),
         hold_music=nullcontext,
         call_line=CallLine(),
     )
-    assert set(CallHandlers.ROUTES) <= routes.keys()
+    lifetime = Mock(spec=ExitStack)
+    composition.routes(lifetime)
+    assert lifetime.callback.call_count == 2
 
 
 def test_the_factory_repr_names_its_hold_music() -> None:

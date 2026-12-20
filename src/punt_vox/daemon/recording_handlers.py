@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.paths import recordings_dir
 from punt_vox.daemon.fetch_handler import FetchHandler
@@ -19,23 +19,47 @@ if TYPE_CHECKING:
     from punt_vox.daemon.synthesis import SynthesisPipeline
     from punt_vox.daemon.types import MessageHandler
 
+__all__ = ["RecordingHandlers"]
 
+
+@final
 class RecordingHandlers:
-    """Compose handlers that share the same recording root and path checks."""
+    """The recording and fetch routes of one daemon, over its subsystems.
 
-    @staticmethod
-    def build(
+    Every route built here shares one store, so the recording root and its
+    path checks are the same whichever route a client reaches.
+    """
+
+    __slots__ = ("_call_line", "_library", "_playback", "_synthesis")
+    _synthesis: SynthesisPipeline
+    _playback: PlaybackQueue
+    _library: MusicLibrary
+    _call_line: CallLine
+
+    def __new__(
+        cls,
         synthesis: SynthesisPipeline,
         playback: PlaybackQueue,
         library: MusicLibrary,
         call_line: CallLine,
-    ) -> dict[str, MessageHandler]:
-        """Return the recording and fetch endpoints for one daemon."""
+    ) -> Self:
+        """Hold the subsystems the recording routes reach."""
+        self = super().__new__(cls)
+        self._synthesis = synthesis
+        self._playback = playback
+        self._library = library
+        self._call_line = call_line
+        return self
+
+    def handlers(self) -> dict[str, MessageHandler]:
+        """Return the recording and fetch endpoints over one fresh store."""
         store = RecordStore(recordings_dir())
         return {
-            "record": RecordHandler(synthesis=synthesis, store=store),
-            "play": PlayHandler(playback=playback, store=store, call_line=call_line),
-            "fetch": FetchHandler(store=store, music=library),
+            "record": RecordHandler(synthesis=self._synthesis, store=store),
+            "play": PlayHandler(
+                playback=self._playback, store=store, call_line=self._call_line
+            ),
+            "fetch": FetchHandler(store=store, music=self._library),
             "rec_list": RecListHandler(store),
             "rec_remove": RecRemoveHandler(store),
         }
