@@ -5,9 +5,14 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # labeled/unlabeled re-run the ratchets when a reviewer adds or removes
+    # the layers-policy-change label.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
 
 permissions:
   contents: read
+  # The post-merge tripwire reads the merged PR's labels.
+  pull-requests: read
 
 jobs:
   lint:
@@ -43,10 +48,19 @@ jobs:
       # exploitable. head_ref reaches the shell via the HEAD_REF env var and is
       # matched with `case`, never interpolated into the command, to avoid
       # script injection.
+      #
+      # A change to the layer policy (a module moved to another layer, or a
+      # layer's imports widened) lands alone, in a PR a reviewer labelled
+      # layers-policy-change. Only that label passes --allow-config-change to
+      # the layers gate, and gives both design scans the merge base's layer
+      # table, so imports already on main do not count as new layer-import
+      # findings; every other design rule still blocks. A module moved to a new
+      # name changes no policy and needs no label.
       - name: OO ratchet (PR — merge-base compare)
         if: github.event_name == 'pull_request'
         env:
           HEAD_REF: ${{ github.head_ref }}
+          LAYERS_POLICY_CHANGE: ${{ contains(github.event.pull_request.labels.*.name, 'layers-policy-change') }}
         run: |
           git fetch --no-tags origin "${{ github.base_ref }}"
           BASE="$(git merge-base "origin/${{ github.base_ref }}" HEAD)"
@@ -59,11 +73,19 @@ jobs:
             release/*|post-release/*)
               OO_ARGS="${OO_ARGS} --allow-no-improvement" ;;
           esac
+          LAYERS_ARGS="--base-ref ${BASE} --require-base"
+          DESIGN_LAYERS=""
+          if [ "${LAYERS_POLICY_CHANGE}" = "true" ]; then
+            LAYERS_ARGS="${LAYERS_ARGS} --allow-config-change"
+            DESIGN_LAYERS="${RUNNER_TEMP}/base-layers.toml"
+            git show "${BASE}:pyproject.toml" > "${DESIGN_LAYERS}"
+          fi
           make check-oo OO_BASE="${OO_ARGS}"
           make check-coupling COUPLING_BASE="--base-ref ${BASE} --require-base"
           make check-suppressions SUPPRESSION_BASE="--base-ref ${BASE} --require-base"
-          make check-layers LAYERS_BASE="--base-ref ${BASE} --require-base"
-          make check-design DESIGN_BASE="--base-ref ${BASE}"
+          make check-layers LAYERS_BASE="${LAYERS_ARGS}"
+          make check-design DESIGN_BASE="--base-ref ${BASE}" DESIGN_LAYERS="${DESIGN_LAYERS}"
+          make check-design-rings DESIGN_BASE="--base-ref ${BASE}"
           make check-goal GOAL_BASE="--base-ref ${BASE}"
       # OO ratchet on main after a merge: HEAD~1 is the squash's merge-base, so
       # the ratchet re-runs on merged reality — the tripwire that catches a red
@@ -74,12 +96,33 @@ jobs:
       # --allow-no-improvement waives only the must-improve gate; regressions,
       # baseline lock-in, and completeness stay enforced. check-coupling,
       # check-suppressions and check-layers are regression-only by construction.
+      #
+      # The merged PR's layers-policy-change label is the review record of a
+      # layer policy change. The PR step already allowed it, so the tripwire
+      # must not fail on the same change once it lands. tools/layers_allowance.py
+      # decides, and only the PR whose merge commit is this push counts. If the
+      # PR data cannot be read, the layers and design checks stay strict.
       - name: OO ratchet (main — post-merge tripwire)
         if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          LAYERS_ARGS="--base-ref HEAD~1 --require-base --tripwire"
+          DESIGN_LAYERS=""
+          if pulls="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls")" \
+            && allow="$(printf '%s' "${pulls}" | uv run python tools/layers_allowance.py "${GITHUB_SHA}")"; then
+            if [ -n "${allow}" ]; then
+              LAYERS_ARGS="${LAYERS_ARGS} ${allow}"
+              DESIGN_LAYERS="${RUNNER_TEMP}/base-layers.toml"
+              git show "HEAD~1:pyproject.toml" > "${DESIGN_LAYERS}"
+            fi
+          else
+            echo "::warning::could not read the merged PR's labels; the layers tripwire stays strict"
+          fi
           make check-oo OO_BASE="--base-ref HEAD~1 --require-base --allow-no-improvement --tripwire"
           make check-coupling COUPLING_BASE="--base-ref HEAD~1 --require-base --tripwire"
           make check-suppressions SUPPRESSION_BASE="--base-ref HEAD~1 --require-base --tripwire"
-          make check-layers LAYERS_BASE="--base-ref HEAD~1 --require-base --tripwire"
-          make check-design DESIGN_BASE="--base-ref HEAD~1"
+          make check-layers LAYERS_BASE="${LAYERS_ARGS}"
+          make check-design DESIGN_BASE="--base-ref HEAD~1" DESIGN_LAYERS="${DESIGN_LAYERS}"
+          make check-design-rings DESIGN_BASE="--base-ref HEAD~1"
           make check-goal GOAL_BASE="--base-ref HEAD~1"
