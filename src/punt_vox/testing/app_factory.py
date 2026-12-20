@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import ExitStack, asynccontextmanager
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.daemon.daemon import VoxDaemon
 from punt_vox.daemon.handler_registry import HandlerRegistry
@@ -31,26 +31,35 @@ class DaemonApp:
     a port, a token file or a boot sequence.
     """
 
-    __slots__ = ()
+    __slots__ = ("_auth_token", "_health", "_playback")
+    _playback: PlaybackQueue
+    _health: DaemonHealth
+    _auth_token: str | None  # PY-TS-14: None leaves the socket open.
 
-    @staticmethod
-    def build(
+    def __new__(
+        cls,
         *,
         playback: PlaybackQueue | None = None,  # PY-TS-14: None builds a fresh queue.
         health: DaemonHealth | None = None,  # PY-TS-14: None builds a portless one.
         auth_token: str | None = None,  # PY-TS-14: None leaves the socket open.
-    ) -> Starlette:
-        """Return the app, wiring a default for every subsystem not given."""
-        pb = playback or PlaybackQueue(SystemPlaybackHost())
-        hlth = health or DaemonHealth(pb, lambda: 0, 0)
+    ) -> Self:
+        """Hold the given subsystems, with a default for every one not given."""
+        self = super().__new__(cls)
+        self._playback = playback or PlaybackQueue(SystemPlaybackHost())
+        self._health = health or DaemonHealth(self._playback, lambda: 0, 0)
+        self._auth_token = auth_token
+        return self
+
+    def app(self) -> Starlette:
+        """Return a fresh app whose handlers and workers are wired on this call."""
         lifetime = ExitStack()
         handlers = HandlerRegistry(
-            synthesis=VoxDaemon.build_synthesis(pb),
-            playback=pb,
+            synthesis=VoxDaemon.build_synthesis(self._playback),
+            playback=self._playback,
             programs=VoxDaemon.build_programs(),
-            health=hlth,
+            health=self._health,
         ).build(lifetime)
-        router = WebSocketRouter(handlers=handlers, auth_token=auth_token)
+        router = WebSocketRouter(handlers=handlers, auth_token=self._auth_token)
 
         @asynccontextmanager
         async def close_workers(_app: Starlette) -> AsyncGenerator[None]:
@@ -59,4 +68,6 @@ class DaemonApp:
             finally:
                 await asyncio.to_thread(lifetime.close)
 
-        return VoxDaemon.starlette(health=hlth, router=router, lifespan=close_workers)
+        return VoxDaemon.starlette(
+            health=self._health, router=router, lifespan=close_workers
+        )

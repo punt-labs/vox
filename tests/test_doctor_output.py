@@ -31,7 +31,7 @@ def test_doctor_uses_the_running_daemons_output_dir(
         daemon_output = tmp_path / "daemon-output"
         daemon_output.mkdir()
         monkeypatch.setenv("VOX_OUTPUT_DIR", str(daemon_output))
-    daemon = DaemonApp.build(auth_token="doctor-test")
+    daemon = DaemonApp(auth_token="doctor-test").app()
 
     shell_output = tmp_path / "shell-output"
     if not daemon_override:

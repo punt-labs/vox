@@ -192,7 +192,7 @@ class TestHealthPayloadMinimal:
 
         health = _make_health()
         health.set_daemon_version("1.2.3-fingerprint-sentinel")
-        app = DaemonApp.build(health=health)
+        app = DaemonApp(health=health).app()
 
         with TestClient(app) as client:
             response = client.get("/health")
@@ -218,7 +218,7 @@ class TestHealthPayloadMinimal:
             )
         )
         health = DaemonHealth(playback, lambda: 0, 0)
-        app = DaemonApp.build(playback=playback, health=health)
+        app = DaemonApp(playback=playback, health=health).app()
 
         with TestClient(app) as client:
             response = client.get("/health")

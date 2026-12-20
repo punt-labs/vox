@@ -337,7 +337,7 @@ class TestRecordHandler:
 
         monkeypatch.setattr(SynthesisPipeline, "synthesize_to_file", fake_synth)
 
-        app = DaemonApp.build()
+        app = DaemonApp().app()
         with TestClient(app) as client:
             with client.websocket_connect("/ws") as ws1:
                 ws1.send_json({"type": "record", "id": "r1", "text": "hi"})

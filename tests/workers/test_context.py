@@ -65,7 +65,7 @@ def test_daemon_shutdown_is_bounded_and_leaves_unfinished_cleanup_pending(
         patch.object(WorkerSubsystem, "recover", return_value=WorkerActor(registry)),
     ):
         try:
-            with TestClient(DaemonApp.build()):
+            with TestClient(DaemonApp().app()):
                 registry.list()
                 assert all(event.wait(1) for event in started.values())
                 before_shutdown = time.monotonic()
@@ -88,7 +88,7 @@ def test_worker_recovery_failure_keeps_health_playback_and_ordinary_hooks(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     with patch.object(WorkerRecords, "load", side_effect=OSError("disk unavailable")):
-        app = DaemonApp.build()
+        app = DaemonApp().app()
     _rpc_health(app)
     with TestClient(app).websocket_connect("/ws") as websocket:
         for request, expected in (
@@ -138,7 +138,7 @@ async def test_daemon_starts_within_budget_despite_multiple_stalled_probes(
     ):
         try:
             async with asyncio.timeout(2.5):
-                app = await asyncio.to_thread(DaemonApp.build)
+                app = await asyncio.to_thread(DaemonApp().app)
                 assert status.call_count == 2
                 await asyncio.to_thread(_rpc_health, app)
         finally:

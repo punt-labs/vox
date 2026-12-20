@@ -705,7 +705,7 @@ class TestApiKeyPassthroughIntegration:
         monkeypatch.setattr("punt_vox.daemon.synthesis_cache.cache_get", _cache_miss)
         monkeypatch.setattr("punt_vox.daemon.synthesis_cache.cache_put", _cache_noop)
 
-        app = DaemonApp.build()
+        app = DaemonApp().app()
 
         with tempfile.TemporaryDirectory() as out_dir:
             msg: dict[str, object] = {
@@ -862,7 +862,7 @@ class TestCacheApiKeyBypass:
             "punt_vox.daemon.synthesis_backend.get_provider", fake_get_provider
         )
 
-        app = DaemonApp.build()
+        app = DaemonApp().app()
 
         with tempfile.TemporaryDirectory() as out_dir:
             msg: dict[str, object] = {

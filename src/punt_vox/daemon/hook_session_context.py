@@ -136,7 +136,7 @@ class SessionContext:
 
     def restore(self, checkpoint: WorkerHookCheckpoint) -> None:
         """Restore the most recent report and decision before admitting new hooks."""
-        CheckpointOrdering.validate(checkpoint)
+        CheckpointOrdering(checkpoint).validate()
         self._started = checkpoint["session_started"]
         self._turns.restore(
             (checkpoint["result_seq"], checkpoint["last_assistant_message"] or ""),

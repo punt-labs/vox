@@ -528,7 +528,7 @@ def test_open_failure_outlives_rolling_tool_results() -> None:
 
 def test_daemon_rpc_refuses_ledger_and_shares_store_across_connections() -> None:
     """The production dispatch entries share only live, per-daemon state."""
-    with TestClient(DaemonApp.build()) as client:
+    with TestClient(DaemonApp().app()) as client:
         with client.websocket_connect("/ws") as ws:
             ws.send_json(
                 {
@@ -675,7 +675,7 @@ def test_daemon_rpc_rejects_invalid_hook_requests(
 ) -> None:
     """Invalid events and absent sessions produce request-scoped errors."""
     with (
-        TestClient(DaemonApp.build()) as client,
+        TestClient(DaemonApp().app()) as client,
         client.websocket_connect("/ws") as ws,
     ):
         ws.send_json({**rpc, "id": "rejected"})

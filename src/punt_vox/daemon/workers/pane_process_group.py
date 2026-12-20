@@ -60,7 +60,7 @@ class PaneProcessGroup:
         if remaining <= 0:
             return False
         try:
-            live = DarwinProcessTable.has_live_members(self._group, remaining)
+            live = DarwinProcessTable(self._group).has_live_members(remaining)
         except subprocess.TimeoutExpired:
             # The scan's timeout is the budget left, so it expires at the
             # deadline: the budget running out, not a failed scan. A scan that

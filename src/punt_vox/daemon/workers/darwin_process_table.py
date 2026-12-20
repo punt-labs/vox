@@ -3,17 +3,23 @@
 from __future__ import annotations
 
 import subprocess
-from typing import final
+from typing import Self, final
 
 
 @final
 class DarwinProcessTable:
-    """Only use complete, successful Darwin process listings as evidence."""
+    """One process group, judged only from complete, successful Darwin listings."""
 
-    __slots__ = ()
+    __slots__ = ("_group",)
+    _group: int
 
-    @staticmethod
-    def has_live_members(group: int, timeout: float) -> bool:
+    def __new__(cls, group: int) -> Self:
+        """Bind the process group whose members the listing is searched for."""
+        self = super().__new__(cls)
+        self._group = group
+        return self
+
+    def has_live_members(self, timeout: float) -> bool:
         """Check for a non-zombie member of the group without sending a signal."""
         scan = subprocess.run(
             ["/bin/ps", "-ax", "-o", "pgid=,stat="],
@@ -27,7 +33,7 @@ class DarwinProcessTable:
             raise RuntimeError(
                 "Cannot verify worker process group: incomplete ps output"
             )
-        expected = str(group)
+        expected = str(self._group)
         return any(
             pgid == expected and not state.startswith("Z")
             for pgid, state in map(str.split, rows)

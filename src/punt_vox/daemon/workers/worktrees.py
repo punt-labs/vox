@@ -189,7 +189,7 @@ class WorkerWorktrees:
         """
         branch = self._own_branch(worktree, worker_id)
         if force:
-            OwnCheckout.require(project, worktree, launched=launched)
+            OwnCheckout(project, worktree).require(launched=launched)
             if not (project / ".git").exists():
                 return self._discard_without_repository(project, worktree)
             seen = None
@@ -197,7 +197,7 @@ class WorkerWorktrees:
             # What git says of the directory is the better reason to give;
             # the ownership check still runs before anything is removed.
             seen = self._refuse_unsaved(project, worktree, branch, launched=launched)
-            OwnCheckout.require(project, worktree, launched=launched)
+            OwnCheckout(project, worktree).require(launched=launched)
         # Without force, git itself refuses to remove a tree that changed
         # since the check, and nothing is deleted behind its back.
         return self._discard_steps(
