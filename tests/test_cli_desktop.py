@@ -560,6 +560,21 @@ class TestConfigWriteIsAtomicAndPrivate:
             "vox",
         ]
 
+    def test_an_unmakeable_workspace_names_the_config_it_serves(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A file where the workspace belongs is one error line naming the config."""
+        config_path = _linux_host(monkeypatch, tmp_path)
+        config_path.parent.mkdir(parents=True)
+        (config_path.parent / "vox").write_text("not a directory", encoding="utf-8")
+
+        result = _install(out=tmp_path / "audio")
+
+        assert result.exit_code == 1
+        assert "Could not initialize Desktop Vox state for" in result.output
+        assert config_path.name in result.output
+        assert not config_path.exists()
+
     def test_a_symlinked_config_is_written_through_not_replaced(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

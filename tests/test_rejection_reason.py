@@ -9,15 +9,15 @@ import pytest
 from _unmet_credential import Unmet
 
 import punt_vox
-from punt_vox.providers.api_key import MalformedApiKeyError
-from punt_vox.providers.provider_faults import UnsendableHeaderError
-from punt_vox.types_caller_errors import CaBundleError, ProviderConfigError
-from punt_vox.types_errors import VoiceNotFoundError
-from punt_vox.types_provider_errors import (
+from punt_vox.core.types.caller_errors import CaBundleError, ProviderConfigError
+from punt_vox.core.types.errors import VoiceNotFoundError
+from punt_vox.core.types.provider_errors import (
     ProviderAuthError,
     ProviderUnavailableError,
     UnknownProviderError,
 )
+from punt_vox.providers.api_key import MalformedApiKeyError
+from punt_vox.providers.provider_faults import UnsendableHeaderError
 from punt_vox.voxd.rejection_reason import RejectionReason
 
 
@@ -69,8 +69,8 @@ def test_every_declared_rejection_code_is_in_the_vocabulary() -> None:
         for code in _DECLARED.findall(path.read_text(encoding="utf-8"))
     }
     assert {
-        ("types_caller_errors.py", "ca_bundle"),
-        ("types_caller_errors.py", "provider_config"),
+        ("caller_errors.py", "ca_bundle"),
+        ("caller_errors.py", "provider_config"),
     } <= declared
     for _name, code in declared:
         RejectionReason(code)

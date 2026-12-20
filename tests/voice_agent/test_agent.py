@@ -8,8 +8,8 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from punt_vox.atomic_file import AtomicFile
-from punt_vox.sibling_lock import SiblingLock
+from punt_vox.core.atomic_file import AtomicFile
+from punt_vox.core.sibling_lock import SiblingLock
 from punt_vox.voxd.voice_agent import ClientTool, ConvAIControl, ConvAIError, VoiceAgent
 
 from .fake_wire import API_KEY, SIGNED_URL

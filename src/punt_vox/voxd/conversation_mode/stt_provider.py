@@ -1,12 +1,14 @@
 """The Protocol that turns captured audio into a transcript.
 
-:class:`STTProvider` mirrors :class:`~punt_vox.types.TTSProvider`'s shape --
-a ``name``, a ``check_health`` method matching the same
-:class:`~punt_vox.types.HealthCheck` result type -- but its data-producing
-method has no ``TTSProvider`` counterpart: speech recognition delivers a
-transcript incrementally, as partial results firm up, and each delivered
-piece carries its own confidence, which text-to-speech never needs because
-its input is already-known text, not something being recognized. FR-21
+:class:`STTProvider` mirrors
+:class:`~punt_vox.core.types.provider_protocols.TTSProvider`'s shape -- a
+``name``, a ``check_health`` method matching the same
+:class:`~punt_vox.core.types.provider_protocols.HealthCheck` result type --
+but its data-producing method has no ``TTSProvider`` counterpart: speech
+recognition delivers a transcript incrementally, as partial results firm up,
+and each delivered piece carries its own confidence, which text-to-speech
+never needs because its input is already-known text, not something being
+recognized. FR-21
 requires this interface to not assume ElevenLabs is the only implementation;
 FR-19 requires callers to distrust a low-confidence result rather than act on
 it, which is why confidence rides on every :class:`TranscriptEvent`, not just
@@ -24,7 +26,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, final, runtime_checkable
 
 if TYPE_CHECKING:
-    from punt_vox.types import HealthCheck
+    from punt_vox.core.types.provider_protocols import HealthCheck
     from punt_vox.voxd.conversation_mode.audio_chunk import AudioChunk
 
 __all__ = ["STTProvider", "TranscriptEvent"]

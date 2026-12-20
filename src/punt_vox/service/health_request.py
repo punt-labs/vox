@@ -10,13 +10,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.service.health import DaemonNotUpError
 
 if TYPE_CHECKING:
+    from punt_vox.core.types.health import HealthStatus
     from punt_vox.service.deadline import Deadline
     from punt_vox.service.health import HealthTarget
-    from punt_vox.types_health import HealthStatus
 
 __all__ = ["HealthRequest"]
 

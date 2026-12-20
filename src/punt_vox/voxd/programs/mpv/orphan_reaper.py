@@ -26,7 +26,7 @@ import logging
 import socket
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.types_programs.mpv_event import MpvCommand
+from punt_vox.core.types.programs.mpv_event import MpvCommand
 
 if TYPE_CHECKING:
     from pathlib import Path

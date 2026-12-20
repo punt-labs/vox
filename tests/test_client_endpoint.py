@@ -9,7 +9,7 @@ import pytest
 from websockets.uri import parse_uri
 
 from punt_vox.client_endpoint import RunFiles, VoxdEndpoint
-from punt_vox.client_errors import (
+from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdNotPublishedError,
     VoxdRefusedError,

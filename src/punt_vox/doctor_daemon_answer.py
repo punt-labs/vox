@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import Self, final
 
-from punt_vox.client_errors import (
+from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdProtocolError,
     VoxdRefusedError,

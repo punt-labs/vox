@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.client_errors import VoxdProtocolError
 from punt_vox.client_results import RecordResult, SynthesizeResult
+from punt_vox.core.client_errors import VoxdProtocolError
 
 
 class TestRecordResult:

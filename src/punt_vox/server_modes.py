@@ -10,8 +10,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Literal, Self, final
 
-from punt_vox.config import SpeakMode
-from punt_vox.config_writer import ConfigWriter
+from punt_vox.core.config import SpeakMode
+from punt_vox.core.config_writer import ConfigWriter
 
 if TYPE_CHECKING:
     from collections.abc import Callable

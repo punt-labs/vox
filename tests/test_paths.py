@@ -1,4 +1,4 @@
-"""Tests for punt_vox.paths -- shared path resolution for user state.
+"""Tests for punt_vox.core.paths -- shared path resolution for user state.
 
 voxd and service both need the same view of where per-user state lives.
 These tests pin the contract: everything under ``~/.punt-labs/vox/``, no
@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 import pytest
 
-from punt_vox.paths import (
+from punt_vox.core.paths import (
     calls_dir,
     config_dir,
     ensure_user_dirs,

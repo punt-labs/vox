@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Final, Self, final
 
-from punt_vox.hook_session_id import SessionId
+from punt_vox.core.hook_session_id import SessionId
 from punt_vox.voxd.hook_prompt_text import PromptText
 from punt_vox.voxd.voice_call.session_block import SessionBlock
 from punt_vox.voxd.voice_call.session_history import NO_HISTORY, SessionHistory

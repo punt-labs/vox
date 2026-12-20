@@ -9,6 +9,14 @@ from typing import Self, override
 
 import openai
 
+from punt_vox.core.types.provider_protocols import (
+    AudioProviderId,
+    AudioRequest,
+    AudioResult,
+    HealthCheck,
+    TTSProvider,
+    VoiceNotFoundError,
+)
 from punt_vox.normalize import strip_vibe_tags
 from punt_vox.output import OutputResolver
 from punt_vox.providers.api_key import ApiKeyCheck
@@ -17,14 +25,6 @@ from punt_vox.providers.lazy_sdk import LazySdk
 from punt_vox.providers.provider_faults import TRANSPORT_ERRORS
 from punt_vox.providers.provider_refusal import ProviderRefusalError
 from punt_vox.providers.stream_file import StreamFile
-from punt_vox.types import (
-    AudioProviderId,
-    AudioRequest,
-    AudioResult,
-    HealthCheck,
-    TTSProvider,
-    VoiceNotFoundError,
-)
 
 logger = logging.getLogger(__name__)
 

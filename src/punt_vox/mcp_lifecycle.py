@@ -14,7 +14,7 @@ import importlib
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.logging_config import configure_client_logging
+from punt_vox.core.logging_config import configure_client_logging
 
 if TYPE_CHECKING:
     from collections.abc import Callable

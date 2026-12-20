@@ -16,8 +16,8 @@ import pytest
 from starlette.websockets import WebSocketDisconnect
 
 from punt_vox import cache
-from punt_vox.types_caller_errors import CaBundleError
-from punt_vox.types_provider_errors import ProviderAuthError, UnknownProviderError
+from punt_vox.core.types.caller_errors import CaBundleError
+from punt_vox.core.types.provider_errors import ProviderAuthError, UnknownProviderError
 from punt_vox.voxd.outcome_discard import OutcomeDiscard
 from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.record_handler import RecordHandler

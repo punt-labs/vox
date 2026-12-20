@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, final
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.rooted_git import RootedGit
+    from punt_vox.core.rooted_git import RootedGit
 
 __all__ = ["DiskFiles"]
 

@@ -23,8 +23,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.types_programs import Format, Mode
-from punt_vox.types_programs.prompts import PromptSet
+from punt_vox.core.types.programs import Format, Mode
+from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.album_tags import PromptFingerprint, TagQuery
 from punt_vox.voxd.programs.filesystem_store import (
@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
     from pathlib import Path
 
-    from punt_vox.types_programs.status_views import NowPlaying
+    from punt_vox.core.types.programs.status_views import NowPlaying
     from punt_vox.voxd.programs.creation import Creations
     from punt_vox.voxd.programs.part_entry import PartEntry
     from punt_vox.voxd.programs.producer import Producer

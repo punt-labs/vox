@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Self, final
 
-from punt_vox.types_voice_call_catalog import CatalogToolNames
+from punt_vox.core.types.voice_call_catalog import CatalogToolNames
 
 __all__ = ["TeardownBudget"]
 

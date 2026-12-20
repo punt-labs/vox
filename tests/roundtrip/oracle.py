@@ -8,10 +8,14 @@ from typing import Protocol, cast
 
 from pydub import AudioSegment
 
+from punt_vox.core.types.provider_protocols import (
+    AudioRequest,
+    MergeStrategy,
+    TTSProvider,
+)
 from punt_vox.normalize import normalize_for_speech
 from punt_vox.text_splitter import TextSplitter
 from punt_vox.tts_client import TTSClient
-from punt_vox.types import AudioRequest, MergeStrategy, TTSProvider
 
 THRESHOLD = 0.02
 # espeak-ng en-us at 131 WPM / small.en CPU int8 WER: garden 0, river 0,

@@ -23,8 +23,8 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.types_programs.end_file_reason import EndFileReason
-from punt_vox.types_programs.mpv_event import MpvCommand
+from punt_vox.core.types.programs.end_file_reason import EndFileReason
+from punt_vox.core.types.programs.mpv_event import MpvCommand
 from punt_vox.voxd.programs.mpv.orphan_reaper import (
     OrphanReaper,
     OrphanUnreachableError,

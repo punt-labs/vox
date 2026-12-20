@@ -24,8 +24,8 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Self, final
 
 if TYPE_CHECKING:
-    from punt_vox.types_programs.status import ProgramStatus
-    from punt_vox.types_programs.status_views import NowPlaying
+    from punt_vox.core.types.programs.status import ProgramStatus
+    from punt_vox.core.types.programs.status_views import NowPlaying
     from punt_vox.voxd.programs.album_id import AlbumId
     from punt_vox.voxd.programs.catalog import Album
 

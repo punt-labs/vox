@@ -16,8 +16,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.bare_name import BareName
-from punt_vox.types_programs.wire import JsonObject
+from punt_vox.core.bare_name import BareName
+from punt_vox.core.types.programs.wire import JsonObject
 
 if TYPE_CHECKING:
     from pathlib import Path

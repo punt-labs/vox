@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, cast, final
 from punt_lux.wire.model.frame_generation import FrameGeneration
 from punt_lux.wire.operations import Ok, OpError, SceneShown
 
-from punt_vox.types_programs.status import ProgramStatus
+from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.voxd.music_player.composition import MusicPlayerSubsystem
 from punt_vox.voxd.programs.change_signal import ChangeSignal
 

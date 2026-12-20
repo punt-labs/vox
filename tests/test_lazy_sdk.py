@@ -11,14 +11,14 @@ import pytest
 from _unmet_credential import Unmet
 from elevenlabs.client import ElevenLabs
 
+from punt_vox.core.types.caller_errors import CaBundleError, ProviderConfigError
+from punt_vox.core.types.provider_errors import ProviderUnavailableError
 from punt_vox.providers.api_key import MalformedApiKeyError
 from punt_vox.providers.lazy_sdk import LazySdk
 from punt_vox.providers.provider_faults import (
     ProviderTransportError,
     UnsendableHeaderError,
 )
-from punt_vox.types_caller_errors import CaBundleError, ProviderConfigError
-from punt_vox.types_provider_errors import ProviderUnavailableError
 
 
 class _TransportError(Exception):

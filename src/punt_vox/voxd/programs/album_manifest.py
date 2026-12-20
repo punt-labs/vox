@@ -15,9 +15,9 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.types_programs.format import Format
-from punt_vox.types_programs.identifiers import PartRef
-from punt_vox.types_programs.wire import JsonObject
+from punt_vox.core.types.programs.format import Format
+from punt_vox.core.types.programs.identifiers import PartRef
+from punt_vox.core.types.programs.wire import JsonObject
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
 from punt_vox.voxd.programs.part_entry import PartEntry

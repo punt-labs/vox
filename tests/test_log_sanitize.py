@@ -1,8 +1,8 @@
-"""Tests for the shared log sanitizer (src/punt_vox/log_sanitize.py)."""
+"""Tests for the shared log sanitizer (src/punt_vox/core/log_sanitize.py)."""
 
 from __future__ import annotations
 
-from punt_vox.log_sanitize import SANITIZER, LogSanitizer
+from punt_vox.core.log_sanitize import SANITIZER, LogSanitizer
 
 _LS = chr(0x2028)  # LINE SEPARATOR -- built by ordinal so the source has no raw copy
 _PS = chr(0x2029)  # PARAGRAPH SEPARATOR

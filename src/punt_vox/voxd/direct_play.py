@@ -7,8 +7,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from punt_vox.types import AudioRequest, TTSProvider
-from punt_vox.types_direct_play import DirectPlayProvider, DirectPlaySource, KeyScope
+from punt_vox.core.types.direct_play import (
+    DirectPlayProvider,
+    DirectPlaySource,
+    KeyScope,
+)
+from punt_vox.core.types.provider_protocols import AudioRequest, TTSProvider
 
 logger = logging.getLogger(__name__)
 

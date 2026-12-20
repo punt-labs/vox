@@ -7,7 +7,7 @@ import logging
 import subprocess
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.log_sanitize import SANITIZER
+from punt_vox.core.log_sanitize import SANITIZER
 from punt_vox.voxd.voice_call.result_cache import ToolResultCache
 from punt_vox.voxd.wire_fault import SafeFault
 

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.types_programs.identifiers import ProgramName
+from punt_vox.core.types.programs.identifiers import ProgramName
 from punt_vox.voxd.programs.part_location import PartLocation
 
 if TYPE_CHECKING:

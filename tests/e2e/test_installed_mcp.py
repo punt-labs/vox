@@ -27,7 +27,7 @@ import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from punt_vox.dirs import DEFAULT_CONFIG_DIR
+from punt_vox.core.dirs import DEFAULT_CONFIG_DIR
 
 pytestmark = pytest.mark.e2e
 

@@ -24,8 +24,8 @@ warnings.filterwarnings(
 )
 
 if TYPE_CHECKING:
-    from punt_vox.provider_credentials import ProviderCredentials
-    from punt_vox.types import TTSProvider
+    from punt_vox.core.provider_credentials import ProviderCredentials
+    from punt_vox.core.types.provider_protocols import TTSProvider
 
 __all__ = [
     "DEFAULT_VOICES",
@@ -80,7 +80,7 @@ class ProviderRegistry:
         # Deferred import to keep credentials -> types_provider_errors ->
         # types_errors dependency chain out of this module's header, which
         # is a load-bearing entry point re-exported from ``punt_vox`` top-level.
-        from punt_vox.provider_credentials import ProviderCredentials
+        from punt_vox.core.provider_credentials import ProviderCredentials
 
         self = super().__new__(cls)
         self._factories = {}
@@ -118,7 +118,7 @@ class ProviderRegistry:
         # Deferred so this module's header stays importable without the
         # types_provider_errors -> types_errors chain (matches the
         # ProviderCredentials import in __new__).
-        from punt_vox.types_provider_errors import UnknownProviderError
+        from punt_vox.core.types.provider_errors import UnknownProviderError
 
         resolved = name.lower()
         if resolved not in self._factories:

@@ -1,10 +1,10 @@
-"""Tests for punt_vox.ignore_text -- appending rules to a git ignore file's text."""
+"""Tests for punt_vox.core.ignore_text -- appending rules to a git ignore file."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.ignore_text import IgnoreText
+from punt_vox.core.ignore_text import IgnoreText
 
 _RULES = ("build/", "*.local.*")
 

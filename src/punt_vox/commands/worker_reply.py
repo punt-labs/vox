@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Self, final
 
 import typer
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 
 if TYPE_CHECKING:
     from punt_vox.commands.worker_requests import WorkerRequests

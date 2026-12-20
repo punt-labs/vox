@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
+from punt_vox.core.types.health import HealthStatus
 from punt_vox.service.lifecycle_report import LifecycleOutcome, LifecycleReport
-from punt_vox.types_health import HealthStatus
 
 # Design section 4.4, verbatim: the five successes; every other outcome fails.
 _OK = {"stopped", "already_stopped", "started", "already_running", "restarted"}

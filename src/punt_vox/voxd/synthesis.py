@@ -9,7 +9,7 @@ from collections.abc import Callable
 from contextlib import nullcontext
 from typing import TYPE_CHECKING, Protocol, Self
 
-from punt_vox.types import SynthesisSpec, TTSProvider
+from punt_vox.core.types.provider_protocols import SynthesisSpec, TTSProvider
 from punt_vox.voxd.call_line import CallDroppedError
 from punt_vox.voxd.direct_play import DirectPlayInvocation, DirectPlayResult
 from punt_vox.voxd.speech_preparation import SYNTHESIS_REJECTIONS, SpeechPreparation
@@ -20,8 +20,8 @@ if TYPE_CHECKING:
     from contextlib import AbstractContextManager
     from pathlib import Path
 
-    from punt_vox.types import AudioResult
-    from punt_vox.types_direct_play import KeyScope
+    from punt_vox.core.types.direct_play import KeyScope
+    from punt_vox.core.types.provider_protocols import AudioResult
     from punt_vox.voxd.call_line import Admission
 
 __all__ = [

@@ -18,18 +18,18 @@ import pytest
 from _program_fakes import FakeProgramGateway
 
 from punt_vox.album_export import AlbumExport
+from punt_vox.core.types.programs import ProgramName, ProgramStatus
+from punt_vox.core.types.programs.control import ProgramSummary, StartRequest
+from punt_vox.core.types.programs.prompts import POOL_SIZE, PromptSet
+from punt_vox.core.types.programs.status_views import NowPlaying
+from punt_vox.core.vibe_trace import VibeTraceLog
 from punt_vox.server_music_tool import MusicSubcommand, MusicTool
-from punt_vox.types_programs import ProgramName, ProgramStatus
-from punt_vox.types_programs.control import ProgramSummary, StartRequest
-from punt_vox.types_programs.prompts import POOL_SIZE, PromptSet
-from punt_vox.types_programs.status_views import NowPlaying
 from punt_vox.vibe_command import MusicPreference
-from punt_vox.vibe_trace import VibeTraceLog
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.catalog_gateway import CatalogGateway
+    from punt_vox.core.catalog_gateway import CatalogGateway
 
 
 @final

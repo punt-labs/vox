@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
-from punt_vox import usage
+from punt_vox.core import usage
 from punt_vox.providers import get_provider
 from punt_vox.voxd.api_key_env import ApiKeyEnv
 from punt_vox.voxd.synthesis_cache import SynthesisCache
@@ -19,7 +19,7 @@ from punt_vox.voxd.synthesis_cache import SynthesisCache
 if TYPE_CHECKING:
     from contextlib import AbstractContextManager
 
-    from punt_vox.types import SynthesisSpec, TTSProvider
+    from punt_vox.core.types.provider_protocols import SynthesisSpec, TTSProvider
 
 __all__ = ["SynthesisBackend"]
 

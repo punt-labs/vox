@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
-from punt_vox.panel.panel_notice import PanelNotice
-from punt_vox.session_spec import SessionSpec
-from punt_vox.types_synthesis import SynthesisSpec
-from punt_vox.types_synthesis_errors import (
+from punt_vox.core.session_spec import SessionSpec
+from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.core.types.synthesis_errors import (
     ModelNotAvailableError,
     ProviderNotConfiguredError,
 )
+from punt_vox.panel.panel_notice import PanelNotice
 
 if TYPE_CHECKING:
     import logging

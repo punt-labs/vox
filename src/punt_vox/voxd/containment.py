@@ -4,7 +4,7 @@ A wire client never names a daemon path. It supplies at most a **bare name** --
 a recording id, or the part name inside a resolved album directory -- and the
 daemon owns every path decision. :class:`ContainmentRoot` turns such a name into
 a contained :class:`~pathlib.Path`: it validates the name through the shared
-:class:`~punt_vox.bare_name.BareName` gate (rejecting anything absolute,
+:class:`~punt_vox.core.bare_name.BareName` gate (rejecting anything absolute,
 separator-bearing, traversing, empty, NUL-bearing, or non-printable) *before*
 touching the filesystem, then resolves the candidate under its root and verifies
 ``is_relative_to`` *after* ``.resolve()`` so no symlink or normalization can
@@ -19,7 +19,7 @@ import stat
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self, final
 
-from punt_vox.bare_name import BareName
+from punt_vox.core.bare_name import BareName
 from punt_vox.voxd.path_status import PathStatus
 
 if TYPE_CHECKING:

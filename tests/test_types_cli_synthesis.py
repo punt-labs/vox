@@ -5,8 +5,8 @@ from __future__ import annotations
 import subprocess
 import sys
 
-from punt_vox.types_cli_synthesis import VoiceSettings
-from punt_vox.types_synthesis import SynthesisSpec
+from punt_vox.core.types.cli_synthesis import VoiceSettings
+from punt_vox.core.types.synthesis import SynthesisSpec
 
 
 def _settings(*, speaker_boost: bool | None) -> VoiceSettings:
@@ -25,7 +25,7 @@ def _settings(*, speaker_boost: bool | None) -> VoiceSettings:
 
 def test_voice_settings_import_without_typer() -> None:
     code = (
-        "import sys; import punt_vox.types_cli_synthesis; "
+        "import sys; import punt_vox.core.types.cli_synthesis; "
         "assert 'typer' not in sys.modules"
     )
     result = subprocess.run(

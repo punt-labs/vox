@@ -7,9 +7,9 @@ import hashlib
 import logging
 from typing import TYPE_CHECKING, Self
 
+from punt_vox.core.types.provider_protocols import MusicProvider
 from punt_vox.providers.elevenlabs_client import ElevenLabsClient
 from punt_vox.providers.provider_status import ProviderStatusError
-from punt_vox.types import MusicProvider
 
 if TYPE_CHECKING:
     from pathlib import Path

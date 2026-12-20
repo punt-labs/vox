@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import final
 
-from punt_vox.types_programs.control import StartRequest
+from punt_vox.core.types.programs.control import StartRequest
 
 __all__ = ["MusicArgs"]
 

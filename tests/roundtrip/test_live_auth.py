@@ -9,11 +9,11 @@ import boto3
 import pytest
 from botocore.config import Config
 
+from punt_vox.core.types.provider_errors import ProviderAuthError
+from punt_vox.core.types.provider_protocols import AudioRequest
 from punt_vox.providers.elevenlabs import ElevenLabsProvider
 from punt_vox.providers.openai import OpenAIProvider
 from punt_vox.providers.polly import PollyProvider
-from punt_vox.types import AudioRequest
-from punt_vox.types_provider_errors import ProviderAuthError
 
 pytestmark = [pytest.mark.integration, pytest.mark.roundtrip]
 

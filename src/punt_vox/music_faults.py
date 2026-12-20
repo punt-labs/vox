@@ -17,8 +17,8 @@ from typing import Self, final
 
 from websockets.exceptions import WebSocketException
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
-from punt_vox.types_programs.wire import JsonObject
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.types.programs.wire import JsonObject
 
 __all__ = ["DAEMON_ERRORS", "MusicFault"]
 

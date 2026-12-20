@@ -9,13 +9,13 @@ from typing import TYPE_CHECKING, ClassVar, Self, cast, final
 
 import typer
 
-from punt_vox.atomic_file import AtomicFile
-from punt_vox.dirs import DEFAULT_CONFIG_DIR
+from punt_vox.core.atomic_file import AtomicFile
+from punt_vox.core.dirs import DEFAULT_CONFIG_DIR
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.output_formatter import OutputFormatter
+    from punt_vox.core.output_formatter import OutputFormatter
 
 __all__ = ["DesktopConfig"]
 
@@ -81,7 +81,7 @@ class DesktopConfig:
         data = self.load()
         servers = self.server_map(data)
         overwriting = "vox" in servers
-        workspace = self._create_workspace()
+        workspace = self._create_workspace(self._path.parent / "vox")
         servers["vox"] = {
             "command": command,
             "args": [
@@ -97,9 +97,8 @@ class DesktopConfig:
         self.write(data)
         return overwriting
 
-    def _create_workspace(self) -> Path:
-        """Anchor Desktop's Vox state before ancestor config discovery can run."""
-        workspace = self._path.parent / "vox"
+    def _create_workspace(self, workspace: Path) -> Path:
+        """Anchor Desktop's Vox state in *workspace* before config discovery runs."""
         marker = workspace / DEFAULT_CONFIG_DIR / "vox.md"
         try:
             marker.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -110,7 +109,9 @@ class DesktopConfig:
                 with os.fdopen(fd, "w", encoding="utf-8") as stream:
                     stream.write("---\n\n---\n")
         except OSError as exc:
-            raise self._error(f"Could not initialize Desktop Vox state: {exc}") from exc
+            raise self._error(
+                f"Could not initialize Desktop Vox state for {self._path}: {exc}"
+            ) from exc
         return workspace
 
     def write(self, data: _JsonObject) -> None:

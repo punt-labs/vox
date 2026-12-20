@@ -266,7 +266,7 @@ def test_every_plugin_layer_names_a_component_of_the_table() -> None:
 def test_a_forbidden_import_is_refused_by_the_policy() -> None:
     """A core module importing the daemon is outside every rule above."""
     declared = _declared()
-    source = declared.layer(f"{NAMESPACE}.types")
+    source = declared.layer(f"{NAMESPACE}.core.types.provider_protocols")
     target = declared.layer(f"{NAMESPACE}.voxd.dedup")
     assert source == "core_domain"
     assert target == "daemon_domain"

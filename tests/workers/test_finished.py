@@ -14,9 +14,9 @@ from test_workers import FakeWorkerProvider, _registry
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
-from punt_vox.client_errors import VoxdProtocolError
 from punt_vox.commands.worker_requests import WorkerRequests
-from punt_vox.types_worker_deadlines import WorkerDeadlines
+from punt_vox.core.client_errors import VoxdProtocolError
+from punt_vox.core.types.worker_deadlines import WorkerDeadlines
 from punt_vox.voxd.workers.actor import WorkerActor
 from punt_vox.voxd.workers.git_failure import DiscardError, WorktreeInUseError
 from punt_vox.voxd.workers.handlers import WorkerHandlers

@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+from punt_vox.core.types.caller_errors import CaBundleError, ProviderConfigError
+from punt_vox.core.types.provider_errors import (
+    ProviderAuthError,
+    ProviderUnavailableError,
+)
 from punt_vox.providers.provider_faults import (
     PERMANENT_ERRORS,
     TRANSPORT_ERRORS,
     ProviderTransportError,
     UnsendableHeaderError,
 )
-from punt_vox.types_caller_errors import CaBundleError, ProviderConfigError
-from punt_vox.types_provider_errors import ProviderAuthError, ProviderUnavailableError
 
 
 def test_transport_error_is_a_connection_error() -> None:

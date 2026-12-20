@@ -22,7 +22,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.enablement_status import EffectiveEnablement, EnablementScope
+from punt_vox.core.enablement_status import EffectiveEnablement, EnablementScope
 from punt_vox.refresh_blocker import BlockerReason, RefreshBlocker
 from punt_vox.written_paths import WrittenPaths
 

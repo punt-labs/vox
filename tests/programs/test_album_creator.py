@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Self, final
 
 import pytest
 
-from punt_vox.types_programs.prompts import PromptSet
+from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.voxd.programs.album_creator import AlbumCreator
 from punt_vox.voxd.programs.album_tags import TagQuery
 from punt_vox.voxd.programs.catalog import Catalog

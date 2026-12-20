@@ -238,7 +238,7 @@ ignore = [
 "tools/*" = ["T20", "S603", "S607"]
 "typings/*" = ["A002", "N818"]
 "src/punt_vox/__main__.py" = ["PLC0415", "S603"]
-"src/punt_vox/rooted_git.py" = ["S603"]
+"src/punt_vox/core/rooted_git.py" = ["S603"]
 "src/punt_vox/doctor_mpv.py" = ["S603"]
 "src/punt_vox/server.py" = ["PLC0415"]
 "src/punt_vox/voxd/daemon.py" = ["PLC0415"]
@@ -468,46 +468,46 @@ imports = [
 [tool.oo-ratchet.layers.core_adapters]
 prefixes = [
     "assets",
-    "atomic_file",
-    "config",
-    "config_file",
-    "config_lock",
-    "config_seed",
-    "config_target",
-    "config_text",
-    "config_unreadable_error",
-    "config_values",
-    "config_writer",
-    "dirs",
-    "enablement_state",
-    "file_identity",
-    "frontmatter",
-    "git_checkout",
-    "gitignore_entry",
-    "hook_log_context",
-    "keys",
-    "local_state_ignore",
-    "lock_site",
-    "logging_config",
-    "lux_common",
-    "main_checkout_config",
-    "music_directory",
-    "new_file_mode",
-    "output_formatter",
-    "path_containment",
-    "paths",
-    "personal_target_guard",
-    "pinned_directory",
-    "regular_text_file",
-    "repo_config",
-    "rooted_git",
-    "session_spec",
-    "settings_problems",
-    "sibling_lock",
-    "tracked_config",
-    "tracked_paths",
-    "usage",
-    "vibe_trace",
+    "core.atomic_file",
+    "core.config",
+    "core.config_file",
+    "core.config_lock",
+    "core.config_seed",
+    "core.config_target",
+    "core.config_text",
+    "core.config_unreadable_error",
+    "core.config_values",
+    "core.config_writer",
+    "core.dirs",
+    "core.enablement_state",
+    "core.file_identity",
+    "core.frontmatter",
+    "core.git_checkout",
+    "core.gitignore_entry",
+    "core.hook_log_context",
+    "core.keys",
+    "core.local_state_ignore",
+    "core.lock_site",
+    "core.logging_config",
+    "core.lux_common",
+    "core.main_checkout_config",
+    "core.music_directory",
+    "core.new_file_mode",
+    "core.output_formatter",
+    "core.path_containment",
+    "core.paths",
+    "core.personal_target_guard",
+    "core.pinned_directory",
+    "core.regular_text_file",
+    "core.repo_config",
+    "core.rooted_git",
+    "core.session_spec",
+    "core.settings_problems",
+    "core.sibling_lock",
+    "core.tracked_config",
+    "core.tracked_paths",
+    "core.usage",
+    "core.vibe_trace",
 ]
 imports = [
     "core_application",
@@ -516,11 +516,11 @@ imports = [
 
 [tool.oo-ratchet.layers.core_application]
 prefixes = [
-    "cascade",
-    "host_rule",
-    "provider_credential_requirements",
-    "provider_credentials",
-    "voice_roster",
+    "core.cascade",
+    "core.host_rule",
+    "core.provider_credential_requirements",
+    "core.provider_credentials",
+    "core.voice_roster",
 ]
 imports = [
     "core_domain",
@@ -528,53 +528,7 @@ imports = [
 
 [tool.oo-ratchet.layers.core_domain]
 prefixes = [
-    "bare_name",
-    "catalog_gateway",
-    "client_errors",
-    "enablement_status",
-    "folded_name",
-    "frontmatter_block",
-    "frontmatter_edit",
-    "hook_context_event",
-    "hook_context_projection",
-    "hook_envelope",
-    "hook_session_id",
-    "ignore_text",
-    "install_incomplete",
-    "log_sanitize",
-    "logging_role",
-    "models",
-    "music_catalog_view",
-    "music_state_view",
-    "program_gateway",
-    "seed_notices",
-    "session_state",
-    "types",
-    "types_audio",
-    "types_caller_errors",
-    "types_capture",
-    "types_cli_synthesis",
-    "types_direct_play",
-    "types_errors",
-    "types_export_result",
-    "types_expressive_tags",
-    "types_health",
-    "types_mic",
-    "types_programs",
-    "types_provider",
-    "types_provider_errors",
-    "types_provider_names",
-    "types_recording",
-    "types_synthesis",
-    "types_synthesis_errors",
-    "types_voice_call_catalog",
-    "types_voice_roster",
-    "types_vox_config",
-    "types_worker_cleanup",
-    "types_worker_deadlines",
-    "vibe",
-    "voice_target",
-    "voices",
+    "core",
 ]
 imports = []
 
@@ -1240,7 +1194,7 @@ allow = 0
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 25
+allow = 23
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"

@@ -30,7 +30,7 @@ GRID_CSV = ROOT / "docs/design/package-structure.csv"
 # a mapping touches no file, socket, clock or process, so the Program wire
 # codec keeps ``json`` (docs/design/package-structure.md, "The JSON codec
 # stays with the values").
-DOMAIN_IO = {("src/punt_vox/types_programs/wire.py", "json")}
+DOMAIN_IO = {("src/punt_vox/core/types/programs/wire.py", "json")}
 
 
 def test_rings_toml_lists_each_ring_of_the_csv() -> None:

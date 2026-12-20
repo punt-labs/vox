@@ -23,16 +23,16 @@ from typing import TYPE_CHECKING, ClassVar, Literal, Protocol, Self, final
 
 from websockets.exceptions import WebSocketException
 
-from punt_vox import usage
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
-from punt_vox.server_input_error import CallerInputError
-from punt_vox.session_spec import SessionSpec
-from punt_vox.synthesis_batch import SegmentBatch
-from punt_vox.types_synthesis import SynthesisSpec
-from punt_vox.types_synthesis_errors import (
+from punt_vox.core import usage
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.session_spec import SessionSpec
+from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.core.types.synthesis_errors import (
     ModelNotAvailableError,
     ProviderNotConfiguredError,
 )
+from punt_vox.server_input_error import CallerInputError
+from punt_vox.synthesis_batch import SegmentBatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable

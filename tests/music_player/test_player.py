@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, final
 
 import pytest
 
-from punt_vox.types_programs.status import ProgramStatus
+from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.voxd.music_player.player import MusicPlayer
 from punt_vox.voxd.music_player.track_count_cache import TrackCountCache
 from punt_vox.voxd.programs.album_id import AlbumId

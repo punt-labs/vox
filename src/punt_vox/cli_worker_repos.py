@@ -5,8 +5,8 @@ from __future__ import annotations
 import asyncio
 from typing import Self, final
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.commands.worker_requests import WorkerRequests
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.daemon_control import DaemonControl
 from punt_vox.service.daemon_status import DaemonState
 

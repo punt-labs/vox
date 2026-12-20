@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.types_programs.mpv_event import EndFileReason
+from punt_vox.core.types.programs.mpv_event import EndFileReason
 from punt_vox.voxd.programs.track_end import TrackEnd
 
 

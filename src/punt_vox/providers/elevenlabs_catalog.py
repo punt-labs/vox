@@ -7,12 +7,12 @@ from threading import Lock
 from typing import TYPE_CHECKING, ClassVar, Self, final
 from weakref import WeakValueDictionary
 
+from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.providers.elevenlabs_catalog_entry import (
     DEFAULT_NAME,
     ElevenLabsCatalogEntry,
 )
 from punt_vox.providers.elevenlabs_voices import DESCRIPTION_SEPARATOR, ElevenLabsVoices
-from punt_vox.types_synthesis import SynthesisSpec
 
 if TYPE_CHECKING:
     from punt_vox.providers.elevenlabs_client import ElevenLabsClient

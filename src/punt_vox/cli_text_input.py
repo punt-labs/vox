@@ -13,7 +13,7 @@ from punt_vox.speech_stdin import SpeechStdin
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.output_formatter import OutputFormatter
+    from punt_vox.core.output_formatter import OutputFormatter
 
 
 @final

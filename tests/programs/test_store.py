@@ -11,7 +11,7 @@ from typing import IO, Self, final
 
 import pytest
 
-from punt_vox.atomic_file import AtomicFile
+from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.voxd.programs import Part
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.album_manifest import ManifestDraft

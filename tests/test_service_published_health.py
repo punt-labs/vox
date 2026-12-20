@@ -16,7 +16,8 @@ from unittest.mock import MagicMock
 import pytest
 from _lifecycle_fakes import FakeClock, probe_over
 
-from punt_vox.client_errors import VoxdConnectionError
+from punt_vox.core.client_errors import VoxdConnectionError
+from punt_vox.core.types.health import HealthStatus
 from punt_vox.service.backend import PortProbeError
 from punt_vox.service.clock import Poll
 from punt_vox.service.daemon_probe import DaemonProbe
@@ -24,7 +25,6 @@ from punt_vox.service.health import HealthTarget
 from punt_vox.service.health_request import HealthRequest
 from punt_vox.service.not_asked import NotAskedError
 from punt_vox.service.published_port import PublishedPort
-from punt_vox.types_health import HealthStatus
 
 
 def _published(monkeypatch: pytest.MonkeyPatch, reading: PublishedPort) -> MagicMock:

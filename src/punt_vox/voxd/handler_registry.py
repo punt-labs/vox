@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.cache import cache_clear, cache_status
-from punt_vox.logging_config import apply_log_level
+from punt_vox.core.logging_config import apply_log_level
 from punt_vox.voxd.cache_handlers import CacheHandler
 from punt_vox.voxd.call_composition import CallComposition
 from punt_vox.voxd.call_line import CallLine

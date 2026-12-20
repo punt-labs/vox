@@ -14,16 +14,16 @@ import json
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.music_catalog_view import SavedAlbums
+from punt_vox.core.music_catalog_view import SavedAlbums
+from punt_vox.core.types.programs.control import SelectionRequest
 from punt_vox.music_faults import DAEMON_ERRORS, MusicFault
-from punt_vox.types_programs.control import SelectionRequest
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from punt_vox.core.program_gateway import ProgramGateway
     from punt_vox.music_args import MusicArgs
     from punt_vox.music_phrases import MusicMarquee
-    from punt_vox.program_gateway import ProgramGateway
     from punt_vox.vibe_command import MusicPreference
 
 __all__ = ["ReplayVerbs"]

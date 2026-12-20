@@ -1,4 +1,4 @@
-"""Tests for punt_vox.config_writer -- guarded config writes and their replies."""
+"""Tests for punt_vox.core.config_writer -- guarded config writes and their replies."""
 
 from __future__ import annotations
 
@@ -9,9 +9,9 @@ from unittest.mock import patch
 
 import pytest
 
-from punt_vox.config import ConfigStore
-from punt_vox.config_writer import ConfigWriter, Written
-from punt_vox.seed_notices import SeedNotices
+from punt_vox.core.config import ConfigStore
+from punt_vox.core.config_writer import ConfigWriter, Written
+from punt_vox.core.seed_notices import SeedNotices
 from punt_vox.server import SessionConfig
 
 
@@ -74,7 +74,7 @@ def test_a_notice_raised_before_the_write_failed_rides_the_error_reply(
 def test_a_value_the_caller_sent_is_refused_without_a_traceback(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    with caplog.at_level(logging.DEBUG, logger="punt_vox.config_writer"):
+    with caplog.at_level(logging.DEBUG, logger="punt_vox.core.config_writer"):
         written = ConfigWriter(lambda: tmp_path).write_fields({"vibe": 'say "hi"'})
     assert written.error is not None
     (record,) = caplog.records
@@ -88,7 +88,7 @@ def test_a_filesystem_fault_is_logged_with_its_traceback(
     def finder() -> Path:
         raise PermissionError(13, "Permission denied", "/repo/.punt-labs/vox")
 
-    with caplog.at_level(logging.DEBUG, logger="punt_vox.config_writer"):
+    with caplog.at_level(logging.DEBUG, logger="punt_vox.core.config_writer"):
         ConfigWriter(finder).write_fields({"notify": "c"})
     (record,) = caplog.records
     assert record.levelno == logging.ERROR
@@ -103,7 +103,7 @@ def test_any_other_value_error_inside_the_write_keeps_its_traceback(
     def finder() -> Path:
         raise ValueError("an index was out of range")
 
-    with caplog.at_level(logging.DEBUG, logger="punt_vox.config_writer"):
+    with caplog.at_level(logging.DEBUG, logger="punt_vox.core.config_writer"):
         written = ConfigWriter(finder).write_fields({"notify": "c"})
     assert written.error == "an index was out of range"
     (record,) = caplog.records
@@ -116,7 +116,7 @@ def test_a_config_file_that_is_not_utf8_is_named(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     (tmp_path / "vox.local.md").write_bytes(b"---\nvibe: caf\xe9\n---\n")
-    with caplog.at_level(logging.DEBUG, logger="punt_vox.config_writer"):
+    with caplog.at_level(logging.DEBUG, logger="punt_vox.core.config_writer"):
         written = ConfigWriter(lambda: tmp_path).write_fields({"vibe": "calm"})
     assert written.error is not None
     assert str(tmp_path / "vox.local.md") in written.error
@@ -136,7 +136,7 @@ def test_a_refresh_fault_is_not_logged_as_a_refused_change(
 
     with (
         patch.object(SessionConfig, "refresh_from_config", malformed),
-        caplog.at_level(logging.DEBUG, logger="punt_vox.config_writer"),
+        caplog.at_level(logging.DEBUG, logger="punt_vox.core.config_writer"),
     ):
         envelope = ConfigWriter(lambda: Path()).refresh(session)
     assert envelope is not None

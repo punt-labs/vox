@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import Required, Self, TypedDict, cast, final
 
-from punt_vox.client_errors import VoxdProtocolError
 from punt_vox.commands.voice_call_handoff import HandoffView
 from punt_vox.commands.voice_call_turns import CallTurns
 from punt_vox.commands.voice_call_wire_line import WireLine
+from punt_vox.core.client_errors import VoxdProtocolError
 
 __all__ = ["CallStatusView"]
 

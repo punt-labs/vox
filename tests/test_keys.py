@@ -1,8 +1,8 @@
-"""Tests for punt_vox.keys — provider key management."""
+"""Tests for punt_vox.core.keys — provider key management."""
 
 from __future__ import annotations
 
-from punt_vox.keys import (
+from punt_vox.core.keys import (
     parse_keys_env,
 )
 

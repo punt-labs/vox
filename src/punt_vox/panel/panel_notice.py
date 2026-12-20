@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Self, final
 
-from punt_vox.lux_common.notice import LuxNotice
+from punt_vox.core.lux_common.notice import LuxNotice
 
 __all__ = ["PanelNotice"]
 

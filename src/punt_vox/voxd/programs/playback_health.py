@@ -1,7 +1,7 @@
 """The player's live health slot -- written by the loop, read by status.
 
 The immutable :class:`PlaybackFault` value and its ``PlaybackFaultKind`` tag are
-the wire shape and live in :mod:`punt_vox.types_programs.playback_fault`; this
+the wire shape and live in :mod:`punt_vox.core.types.programs.playback_fault`; this
 module holds only the single mutable slot the playback loop writes.
 """
 
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.types_programs.playback_fault import PlaybackFault, PlaybackFaultKind
+from punt_vox.core.types.programs.playback_fault import PlaybackFault, PlaybackFaultKind
 
 if TYPE_CHECKING:
     from punt_vox.voxd.programs.part import Part

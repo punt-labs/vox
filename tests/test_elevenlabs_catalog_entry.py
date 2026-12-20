@@ -12,13 +12,13 @@ from unittest.mock import MagicMock, patch
 import pytest
 from elevenlabs.core import ApiError
 
+from punt_vox.core.types.provider_errors import ProviderAuthError
 from punt_vox.providers.elevenlabs_catalog_entry import (
     _VOICE_CACHE_TTL_S,  # pyright: ignore[reportPrivateUsage]
     ElevenLabsCatalogEntry,
 )
 from punt_vox.providers.elevenlabs_client import ElevenLabsClient
 from punt_vox.providers.elevenlabs_voices import ElevenLabsVoices
-from punt_vox.types_provider_errors import ProviderAuthError
 
 
 def test_catalog_does_not_keep_the_request_client() -> None:

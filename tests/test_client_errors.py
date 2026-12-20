@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.client_errors import (
+from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdHandshakeRejectedError,
     VoxdProtocolError,
@@ -12,7 +12,7 @@ from punt_vox.client_errors import (
     VoxdRejectionError,
     VoxError,
 )
-from punt_vox.install_incomplete import VoxdIncompleteInstallError
+from punt_vox.core.install_incomplete import VoxdIncompleteInstallError
 
 
 @pytest.mark.parametrize(

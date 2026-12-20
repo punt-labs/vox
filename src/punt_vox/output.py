@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from punt_vox.dirs import default_output_dir
-from punt_vox.types import AudioRequest, generate_filename
+from punt_vox.core.dirs import default_output_dir
+from punt_vox.core.types.provider_protocols import AudioRequest, generate_filename
 
 __all__ = ["OutputResolver", "default_output_dir"]
 

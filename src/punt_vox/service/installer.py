@@ -10,8 +10,8 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, assert_never
 
-from punt_vox.install_incomplete import IncompleteInstall
-from punt_vox.paths import (
+from punt_vox.core.install_incomplete import IncompleteInstall
+from punt_vox.core.paths import (
     ensure_user_dirs as _paths_ensure_user_dirs,
     keys_env_file as _paths_keys_env_file,
     user_state_dir as _paths_user_state_dir,

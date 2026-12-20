@@ -27,19 +27,19 @@ from punt_vox.album_export import AlbumExport
 from punt_vox.cli_io import OutputFlags
 from punt_vox.cli_music import MusicCli
 from punt_vox.cli_music_catalog import CatalogCli
-from punt_vox.output_formatter import OutputFormatter
+from punt_vox.core.output_formatter import OutputFormatter
+from punt_vox.core.types.programs import ProgramName, ProgramStatus
+from punt_vox.core.types.programs.control import ProgramSummary
+from punt_vox.core.types.programs.status_views import NowPlaying
+from punt_vox.core.vibe_trace import VibeTraceLog
 from punt_vox.server_music_tool import MusicSubcommand, MusicTool
-from punt_vox.types_programs import ProgramName, ProgramStatus
-from punt_vox.types_programs.control import ProgramSummary
-from punt_vox.types_programs.status_views import NowPlaying
 from punt_vox.vibe_command import MusicPreference
-from punt_vox.vibe_trace import VibeTraceLog
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.catalog_gateway import CatalogGateway
-    from punt_vox.types_programs.prompts import PromptSet
+    from punt_vox.core.catalog_gateway import CatalogGateway
+    from punt_vox.core.types.programs.prompts import PromptSet
 
 # The verb key the CLI adds to name which command produced a payload. The MCP
 # caller already knows -- it passed the subcommand -- so this is CLI-only

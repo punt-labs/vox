@@ -6,7 +6,7 @@ import logging
 
 import pytest
 
-from punt_vox.hook_context_event import MAX_SEQUENCE
+from punt_vox.core.hook_context_event import MAX_SEQUENCE
 from punt_vox.voxd.hook_session_context import SessionContext
 from punt_vox.voxd.hook_sessions import HookContextStore, HookSessions
 

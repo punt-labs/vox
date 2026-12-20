@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.types_programs.prompts import POOL_SIZE, PromptSet
+from punt_vox.core.types.programs.prompts import POOL_SIZE, PromptSet
 
 MAX_PROMPT_CHARS = PromptSet.MAX_CHARS
 

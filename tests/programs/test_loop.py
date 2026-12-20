@@ -19,8 +19,8 @@ import contextlib
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.types_programs.mpv_event import EndFileReason
-from punt_vox.types_programs.playback_fault import PlaybackFaultKind
+from punt_vox.core.types.programs.mpv_event import EndFileReason
+from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
 from punt_vox.voxd.programs import Part
 from punt_vox.voxd.programs.active_context import ActiveContext
 from punt_vox.voxd.programs.control_channel import ControlChannel

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from punt_vox.hook_envelope import HookEnvelope
+from punt_vox.core.hook_envelope import HookEnvelope
 
 
 @dataclass(frozen=True, slots=True)

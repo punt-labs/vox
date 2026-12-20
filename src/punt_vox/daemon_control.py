@@ -5,8 +5,8 @@ from __future__ import annotations
 from typing import Self, final
 from uuid import uuid4
 
-from punt_vox.client_errors import VoxdProtocolError
 from punt_vox.client_transport import VoxdTransport
+from punt_vox.core.client_errors import VoxdProtocolError
 
 __all__ = ["DaemonControl"]
 

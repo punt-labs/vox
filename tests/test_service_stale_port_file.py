@@ -9,10 +9,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from punt_vox.core.sibling_lock import SiblingLock
 from punt_vox.service.backend import PortProbeError
 from punt_vox.service.port_file_cleanup import PortFileCleanup
 from punt_vox.service.stale_port_file import StalePortFile
-from punt_vox.sibling_lock import SiblingLock
 
 if TYPE_CHECKING:
     from pathlib import Path

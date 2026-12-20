@@ -14,14 +14,14 @@ from typing import TYPE_CHECKING, Protocol, Self, cast, final
 
 import pytest
 
-from punt_vox.types_programs.mpv_event import EndFileReason, MpvArg, MpvResponse
+from punt_vox.core.types.programs.mpv_event import EndFileReason, MpvArg, MpvResponse
 from punt_vox.voxd.programs.mpv.mpv_program_player import MpvProgramPlayer
 from punt_vox.voxd.programs.part_location import PartLocation
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.types_programs.mpv_event import MpvCommand
+    from punt_vox.core.types.programs.mpv_event import MpvCommand
     from punt_vox.voxd.programs.mpv.mpv_supervisor import MpvSupervisor
     from punt_vox.voxd.programs.part import Part
     from punt_vox.voxd.programs.player_directory import PlayerDirectory

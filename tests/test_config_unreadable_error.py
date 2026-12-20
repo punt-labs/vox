@@ -6,7 +6,7 @@ import errno
 
 import pytest
 
-from punt_vox.config_unreadable_error import ConfigUnreadableError
+from punt_vox.core.config_unreadable_error import ConfigUnreadableError
 
 
 def _refusal() -> ConfigUnreadableError:

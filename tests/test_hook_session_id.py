@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.hook_session_id import SessionId
+from punt_vox.core.hook_session_id import SessionId
 
 
 def test_a_usable_id_is_returned_unchanged() -> None:

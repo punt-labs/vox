@@ -5,9 +5,9 @@ from __future__ import annotations
 import errno
 from pathlib import Path
 
-from punt_vox.config_text import ConfigEncodingError
-from punt_vox.config_unreadable_error import ConfigUnreadableError
-from punt_vox.settings_problems import SettingsProblems
+from punt_vox.core.config_text import ConfigEncodingError
+from punt_vox.core.config_unreadable_error import ConfigUnreadableError
+from punt_vox.core.settings_problems import SettingsProblems
 
 
 def _unreadable(name: str) -> ConfigUnreadableError:

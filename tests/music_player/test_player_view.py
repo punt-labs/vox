@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.types_programs.status import ProgramStatus
-from punt_vox.types_programs.status_views import NowPlaying
+from punt_vox.core.types.programs.status import ProgramStatus
+from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.voxd.music_player.player_view import PlayerMode, PlayerView
 
 if TYPE_CHECKING:

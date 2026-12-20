@@ -1,6 +1,6 @@
 """Tests for :obj:`punt_vox.commands.provider` -- the pure command function.
 
-Exercised directly through a real :class:`~punt_vox.config.ConfigStore` on
+Exercised directly through a real :class:`~punt_vox.core.config.ConfigStore` on
 a tmp dir; no CLI runner, no MCP round-trip, no daemon.
 """
 
@@ -11,8 +11,8 @@ from typing import cast
 from unittest.mock import MagicMock
 
 from punt_vox.commands import Ctx, provider
-from punt_vox.config import ConfigStore
-from punt_vox.types_provider_names import PROVIDER_NAMES
+from punt_vox.core.config import ConfigStore
+from punt_vox.core.types.provider_names import PROVIDER_NAMES
 
 
 def _ctx(tmp_path: Path, voices: list[str] | None = None) -> Ctx:
@@ -132,7 +132,7 @@ class TestSet:
         Same rule as  on the panel: the provider MUST NOT persist
         when we cannot read the voice roster to compute the cascaded default.
         """
-        from punt_vox.client_errors import VoxdConnectionError
+        from punt_vox.core.client_errors import VoxdConnectionError
 
         client = MagicMock()
         client.voices.side_effect = VoxdConnectionError("voxd unreachable")

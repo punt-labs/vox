@@ -8,8 +8,8 @@ import sys
 from pathlib import Path
 from typing import Self, final
 
+from punt_vox.core.types.worker_deadlines import WorkerDeadlines
 from punt_vox.process_env import ProcessEnv
-from punt_vox.types_worker_deadlines import WorkerDeadlines
 from punt_vox.voxd.workers.command_timeout import WorkerCommandTimeoutError
 from punt_vox.voxd.workers.startup_probes import StartupProbes
 

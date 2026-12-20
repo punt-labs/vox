@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.paths import ensure_user_dirs
+from punt_vox.core.paths import ensure_user_dirs
 from punt_vox.voxd.config import (
     DaemonConfig,
     _config_dir,
@@ -403,11 +403,11 @@ class TestSearchKey:
         assert merged["EXA_API_KEY"] == "exa-key"
 
     def test_the_search_key_is_held_to_the_header_character_set(self) -> None:
-        from punt_vox.keys import HEADER_CARRIED_KEY_NAMES
+        from punt_vox.core.keys import HEADER_CARRIED_KEY_NAMES
 
         assert "EXA_API_KEY" in HEADER_CARRIED_KEY_NAMES
 
     def test_the_search_key_never_selects_a_tts_provider(self) -> None:
-        from punt_vox.provider_credentials import ProviderCredentials
+        from punt_vox.core.provider_credentials import ProviderCredentials
 
         assert "EXA_API_KEY" not in ProviderCredentials().header_carried_env_vars()

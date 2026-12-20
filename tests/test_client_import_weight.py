@@ -67,7 +67,7 @@ def run(args, stdin=None):
 _ENABLED_REPO = """
 import json, os
 from pathlib import Path
-from punt_vox.config import ConfigStore
+from punt_vox.core.config import ConfigStore
 
 repo = Path(os.getcwd())
 (repo / ".git").mkdir()
@@ -191,12 +191,12 @@ def test_provider_credential_proposal_with_an_elevenlabs_key_set(
     """
     loaded = _loaded_modules(
         """
-from punt_vox.provider_credentials import ProviderCredentials
+from punt_vox.core.provider_credentials import ProviderCredentials
 assert ProviderCredentials().preferred() == "elevenlabs"
 """,
         tmp_path,
         {"ELEVENLABS_API_KEY": "dummy"},
     )
-    assert "punt_vox.provider_credentials" in loaded
+    assert "punt_vox.core.provider_credentials" in loaded
     leaked = _leaks(loaded)
     assert not leaked, f"proposing a provider loaded: {leaked[:8]}"

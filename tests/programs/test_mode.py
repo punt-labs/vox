@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from punt_vox.types_programs import Mode
+from punt_vox.core.types.programs import Mode
 
 
 def test_mode_is_playback_only() -> None:

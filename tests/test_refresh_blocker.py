@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING
 import pytest
 from _installers import INSTALLERS
 
+from punt_vox.core.enablement_state import EnablementState
 from punt_vox.enablement import RepoEnablement
-from punt_vox.enablement_state import EnablementState
 from punt_vox.enablement_wiring import RepoEnablements
 from punt_vox.refresh_blocker import BlockerReason, RefreshBlocker
 

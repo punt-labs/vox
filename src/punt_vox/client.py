@@ -19,12 +19,12 @@ if TYPE_CHECKING:
     from types import TracebackType
     from typing import IO
 
-    from punt_vox.voice_target import VoiceTarget
+    from punt_vox.core.voice_target import VoiceTarget
 
 from punt_vox.album_export import AlbumExport as AlbumExport, ExportManifest
 from punt_vox.client_command import CommandChannel
 from punt_vox.client_play_result import PlayResult as PlayResult
-from punt_vox.client_recordings import RecordingListing
+from punt_vox.client_recordings import RecordingWire
 from punt_vox.client_results import (
     CacheStatus as CacheStatus,
     RecordingSummary as RecordingSummary,
@@ -32,14 +32,10 @@ from punt_vox.client_results import (
     SynthesizeResult as SynthesizeResult,
 )
 from punt_vox.client_transport import VoxdTransport
-from punt_vox.types_programs import (
-    HealthStatus,
-    JsonObject,
-    PromptSet,
-)
-from punt_vox.types_provider import ProviderStatusPayload
-from punt_vox.types_recording import RecordingFetchRequest
-from punt_vox.types_synthesis import SynthesisSpec
+from punt_vox.core.types.health import HealthStatus
+from punt_vox.core.types.programs import JsonObject, PromptSet
+from punt_vox.core.types.provider import ProviderStatusPayload
+from punt_vox.core.types.synthesis import SynthesisSpec
 
 logger = logging.getLogger(__name__)
 
@@ -76,11 +72,6 @@ _RECORD_TIMEOUT_MAX = 600.0
 # the daemon acks 'generating' first, but the client still bounds the wait so a
 # wedged provider is detected. Generous, matching the record ceiling.
 _TIMEOUT_MUSIC_NEW = 600.0
-
-
-def _recording_fetch(ref: str) -> dict[str, object]:
-    msg = RecordingFetchRequest(type="fetch", id=uuid.uuid4().hex[:12], ref=ref)
-    return dict(msg)
 
 
 class VoxClient:
@@ -329,7 +320,7 @@ class VoxClient:
         """
         with io.BytesIO() as sink:
             await self._transport.fetch_into(
-                _recording_fetch(ref), sink, timeout=_TIMEOUT_FETCH
+                RecordingWire.fetch_request(ref), sink, timeout=_TIMEOUT_FETCH
             )
             return sink.getvalue()
 
@@ -341,7 +332,7 @@ class VoxClient:
         reads, not a blocked write. The caller owns flushing and cleanup.
         """
         return await self._transport.fetch_into(
-            _recording_fetch(ref), sink, timeout=_TIMEOUT_FETCH
+            RecordingWire.fetch_request(ref), sink, timeout=_TIMEOUT_FETCH
         )
 
     async def _fetch_part(self, album_id: str, part: str) -> bytes:
@@ -381,7 +372,9 @@ class VoxClient:
         msg: dict[str, object] = {"type": "rec_list", "id": uuid.uuid4().hex[:12]}
         with self._commands.guard():
             async with self._transport.exchange(msg) as exchange:
-                return await RecordingListing.read(exchange, timeout=_TIMEOUT_SHORT)
+                return await RecordingWire.read_listing(
+                    exchange, timeout=_TIMEOUT_SHORT
+                )
 
     async def rec_remove(self, ref: str) -> None:
         """Delete recording *ref* from the store (a hostile/absent ref raises).
@@ -590,7 +583,7 @@ class VoxClient:
         proposal -- the shape :mod:`punt_vox.doctor` renders and
         :mod:`punt_vox.enablement` consults.  With *provider* set, the
         reply carries just that one row (still a
-        :class:`~punt_vox.types_provider.ProviderStatusPayload`, so the
+        :class:`~punt_vox.core.types.provider.ProviderStatusPayload`, so the
         parsing path does not fork); ``preferred`` rides on both shapes
         because it is answered from the same requirement map and costs
         nothing to include.

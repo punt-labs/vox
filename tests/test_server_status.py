@@ -9,25 +9,25 @@ from unittest.mock import MagicMock
 import pytest
 from _program_fakes import FakeProgramGateway
 
-import punt_vox.config
+import punt_vox.core.config
 import punt_vox.server
-from punt_vox.client_errors import VoxdConnectionError
 from punt_vox.client_sync import VoxClientSync
+from punt_vox.core.client_errors import VoxdConnectionError
+from punt_vox.core.vibe_trace import VibeTraceLog
 from punt_vox.server import SessionConfig
 from punt_vox.server_status import StatusTool
 from punt_vox.vibe_command import MusicPreference
-from punt_vox.vibe_trace import VibeTraceLog
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.program_gateway import ProgramGateway
+    from punt_vox.core.program_gateway import ProgramGateway
 
 
 @pytest.fixture(autouse=True)
 def _empty_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Point the session's refresh at an empty config dir, repository and global."""
-    monkeypatch.setattr(punt_vox.config, "DEFAULT_CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(punt_vox.core.config, "DEFAULT_CONFIG_DIR", tmp_path)
     monkeypatch.setattr(punt_vox.server, "_find_config_dir", lambda: tmp_path)
 
 

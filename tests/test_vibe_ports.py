@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from punt_vox.config import ConfigStore
-from punt_vox.config_writer import ConfigWriter
-from punt_vox.vibe_trace import VibeTraceLog
+from punt_vox.core.config import ConfigStore
+from punt_vox.core.config_writer import ConfigWriter
+from punt_vox.core.vibe_trace import VibeTraceLog
 
 if TYPE_CHECKING:
     from pathlib import Path

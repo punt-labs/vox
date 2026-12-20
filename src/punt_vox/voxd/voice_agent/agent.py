@@ -6,7 +6,7 @@ import logging
 import time
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.paths import config_dir
+from punt_vox.core.paths import config_dir
 from punt_vox.voxd.voice_agent.contracts import Registration
 from punt_vox.voxd.voice_agent.control import ConvAIControl
 from punt_vox.voxd.voice_agent.disposal import Disposal, Undeleted

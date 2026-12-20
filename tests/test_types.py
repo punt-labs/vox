@@ -1,4 +1,4 @@
-"""Tests for punt_vox.types."""
+"""Tests for punt_vox.core.types.provider_protocols."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.types import (
+from punt_vox.core.types.provider_protocols import (
     SUPPORTED_LANGUAGES,
     AudioProviderId,
     AudioRequest,

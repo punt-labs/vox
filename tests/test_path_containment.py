@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.path_containment import Containment
+from punt_vox.core.path_containment import Containment
 
 
 def test_a_path_below_the_directory_is_held_and_made_relative(tmp_path: Path) -> None:

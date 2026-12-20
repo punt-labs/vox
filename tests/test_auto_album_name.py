@@ -25,11 +25,11 @@ from _program_fakes import FakeProgramGateway
 from programs.conftest import QuietProducer, make_creations
 
 from punt_vox.cli_music import MusicCli
-from punt_vox.output_formatter import OutputFormatter
+from punt_vox.core.output_formatter import OutputFormatter
+from punt_vox.core.types.programs.prompts import POOL_SIZE
+from punt_vox.core.vibe_trace import VibeTraceLog
 from punt_vox.server_music_tool import MusicTool
-from punt_vox.types_programs.prompts import POOL_SIZE
 from punt_vox.vibe_command import MusicPreference
-from punt_vox.vibe_trace import VibeTraceLog
 from punt_vox.voxd.programs.album_creator import AlbumCreator
 from punt_vox.voxd.programs.album_tags import TagQuery
 from punt_vox.voxd.programs.catalog import Catalog
@@ -39,8 +39,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from punt_vox.catalog_gateway import CatalogGateway
-    from punt_vox.types_programs.control import StartRequest
+    from punt_vox.core.catalog_gateway import CatalogGateway
+    from punt_vox.core.types.programs.control import StartRequest
     from punt_vox.voxd.programs.album_tags import AlbumTags
 
 _BASE = "warm wintery holiday instrumental, sleigh bells and celesta"

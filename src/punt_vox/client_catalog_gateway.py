@@ -4,7 +4,7 @@
 session-free ``music_*`` call on a :class:`VoxClientSync`. The client already
 parses the daemon's replies, so this adapter holds no policy of its own; the
 daemon owns the catalog. It is a structural match for
-:class:`~punt_vox.catalog_gateway.CatalogGateway` (no inheritance), mirroring
+:class:`~punt_vox.core.catalog_gateway.CatalogGateway` (no inheritance), mirroring
 the playback-side :class:`~punt_vox.client_gateway.ClientProgramGateway`.
 """
 
@@ -17,7 +17,7 @@ from punt_vox.client_sync import VoxClientSync
 
 if TYPE_CHECKING:
     from punt_vox.album_export import AlbumExport
-    from punt_vox.types_programs.prompts import PromptSet
+    from punt_vox.core.types.programs.prompts import PromptSet
 
 __all__ = ["ClientCatalogGateway"]
 

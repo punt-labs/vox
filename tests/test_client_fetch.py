@@ -7,8 +7,8 @@ import hashlib
 
 import pytest
 
-from punt_vox.client_errors import VoxdProtocolError
 from punt_vox.client_fetch import FetchVerifier
+from punt_vox.core.client_errors import VoxdProtocolError
 
 
 def _begin(blob: bytes, chunks: int) -> dict[str, object]:

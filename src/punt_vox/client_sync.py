@@ -21,14 +21,15 @@ from punt_vox.client import (
     SynthesizeResult,
 )
 from punt_vox.client_driver import SyncDriver
-from punt_vox.types_programs import HealthStatus, PromptSet
-from punt_vox.types_provider import ProviderStatusPayload
-from punt_vox.types_synthesis import SynthesisSpec
+from punt_vox.core.types.health import HealthStatus
+from punt_vox.core.types.programs import PromptSet
+from punt_vox.core.types.provider import ProviderStatusPayload
+from punt_vox.core.types.synthesis import SynthesisSpec
 
 if TYPE_CHECKING:
     from typing import IO
 
-    from punt_vox.voice_target import VoiceTarget
+    from punt_vox.core.voice_target import VoiceTarget
 
 __all__ = ["VoxClientSync"]
 

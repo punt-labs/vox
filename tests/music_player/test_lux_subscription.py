@@ -23,8 +23,8 @@ from typing import TYPE_CHECKING, final
 import pytest
 from punt_lux.client.rest_transport import HubUnavailableError
 
-from punt_vox.lux_common import HubOutageLog, MenuEntry
-from punt_vox.types_programs.status import ProgramStatus
+from punt_vox.core.lux_common import HubOutageLog, MenuEntry
+from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.voxd.music_player.lux_menu import LuxMenuRegistrar
 from punt_vox.voxd.music_player.lux_subscription import LuxSubscription
 from punt_vox.voxd.music_player.wire import MusicTopic

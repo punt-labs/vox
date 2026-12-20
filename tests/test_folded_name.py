@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.folded_name import FoldedName
+from punt_vox.core.folded_name import FoldedName
 
 _DECOMPOSED_E = "é"
 

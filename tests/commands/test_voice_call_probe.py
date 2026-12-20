@@ -7,14 +7,14 @@ from typing import TYPE_CHECKING, cast
 import pytest
 import typer
 
-from punt_vox.client_errors import (
+from punt_vox.commands.voice_call_detach import CallDetach
+from punt_vox.commands.voice_call_probe import CallProbe
+from punt_vox.commands.voice_call_status import CallStatusView
+from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdProtocolError,
     VoxdRefusedError,
 )
-from punt_vox.commands.voice_call_detach import CallDetach
-from punt_vox.commands.voice_call_probe import CallProbe
-from punt_vox.commands.voice_call_status import CallStatusView
 
 if TYPE_CHECKING:
     from punt_vox.commands.voice_call_control import CallControl

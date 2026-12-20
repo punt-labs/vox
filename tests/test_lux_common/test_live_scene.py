@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.lux_common.live_scene`.
+"""Tests for :mod:`punt_vox.core.lux_common.live_scene`.
 
 ``LiveScene`` holds whether the user has the window open (``_previous`` is the
 render on screen, ``None`` while closed). Each modeled property is pinned by one
@@ -30,8 +30,8 @@ from __future__ import annotations
 import pytest
 from punt_lux.wire.operations import FrameSpec, RenderRequest
 
-from punt_vox.lux_common.live_scene import LiveScene
-from punt_vox.lux_common.scene_push import InstallScene, NoPush, PatchScene
+from punt_vox.core.lux_common.live_scene import LiveScene
+from punt_vox.core.lux_common.scene_push import InstallScene, NoPush, PatchScene
 
 
 def _scene(

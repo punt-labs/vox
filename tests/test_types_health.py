@@ -1,8 +1,8 @@
-"""Tests for punt_vox.types_health -- the HealthStatus wire value object."""
+"""Tests for punt_vox.core.types.health -- the HealthStatus wire value object."""
 
 from __future__ import annotations
 
-from punt_vox.types_health import HealthStatus
+from punt_vox.core.types.health import HealthStatus
 
 
 def test_from_wire_reads_the_full_daemon_payload() -> None:

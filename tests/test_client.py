@@ -19,7 +19,10 @@ from punt_vox.client import (
     VoxClient,
 )
 from punt_vox.client_driver import SyncDriver
-from punt_vox.client_errors import (
+from punt_vox.client_gateway import ClientProgramGateway
+from punt_vox.client_sync import VoxClientSync
+from punt_vox.client_transport import VoxdTransport
+from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdHandshakeRejectedError,
     VoxdProtocolError,
@@ -27,18 +30,15 @@ from punt_vox.client_errors import (
     VoxdRejectionError,
     VoxError,
 )
-from punt_vox.client_gateway import ClientProgramGateway
-from punt_vox.client_sync import VoxClientSync
-from punt_vox.client_transport import VoxdTransport
-from punt_vox.paths import run_dir
-from punt_vox.types_programs.control import (
+from punt_vox.core.paths import run_dir
+from punt_vox.core.types.programs.control import (
     CommandOutcome,
     SelectionRequest,
     StartRequest,
 )
-from punt_vox.types_programs.prompts import PromptSet
-from punt_vox.types_programs.status import ProgramStatus
-from punt_vox.types_synthesis import SynthesisSpec
+from punt_vox.core.types.programs.prompts import PromptSet
+from punt_vox.core.types.programs.status import ProgramStatus
+from punt_vox.core.types.synthesis import SynthesisSpec
 
 # ---------------------------------------------------------------------------
 # Path resolution

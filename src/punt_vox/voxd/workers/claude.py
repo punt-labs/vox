@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Self, final
 
-from punt_vox.hook_context_projection import HookText
+from punt_vox.core.hook_context_projection import HookText
 from punt_vox.process_env import ProcessEnv
 from punt_vox.voxd.hook_sessions import HookContextStore
 from punt_vox.voxd.workers.contracts import WorkerInput

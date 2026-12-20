@@ -28,7 +28,7 @@ from punt_vox.voxd.programs.producer_errors import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.types import MusicProvider
+    from punt_vox.core.types.provider_protocols import MusicProvider
 
 __all__ = ["LengthPolicy", "MusicProducer"]
 

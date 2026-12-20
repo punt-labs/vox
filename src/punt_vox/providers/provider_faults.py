@@ -10,8 +10,11 @@ from __future__ import annotations
 
 from typing import Final
 
-from punt_vox.types_caller_errors import CaBundleError, ProviderConfigError
-from punt_vox.types_provider_errors import ProviderAuthError, ProviderUnavailableError
+from punt_vox.core.types.caller_errors import CaBundleError, ProviderConfigError
+from punt_vox.core.types.provider_errors import (
+    ProviderAuthError,
+    ProviderUnavailableError,
+)
 
 __all__ = [
     "PERMANENT_ERRORS",

@@ -17,18 +17,23 @@ from mcp_types import TextContent
 if TYPE_CHECKING:
     from fastmcp.tools import ToolResult
 
-    from punt_vox.types_provider import ProviderStatusPayload
+    from punt_vox.core.types.provider import ProviderStatusPayload
 
 import punt_vox.server
-from punt_vox.atomic_file import AtomicFile
 from punt_vox.client import RecordResult, SynthesizeResult
-from punt_vox.client_errors import VoxdConnectionError
-from punt_vox.config import ConfigStore
-from punt_vox.config_text import ConfigText
-from punt_vox.dirs import (
+from punt_vox.core.atomic_file import AtomicFile
+from punt_vox.core.client_errors import VoxdConnectionError
+from punt_vox.core.config import ConfigStore
+from punt_vox.core.config_text import ConfigText
+from punt_vox.core.dirs import (
     find_config_dir as real_find_config_dir,
     writable_config_dir as real_writable_config_dir,
 )
+from punt_vox.core.types.programs import ProgramName, ProgramStatus
+from punt_vox.core.types.programs.control import CommandOutcome, ProgramSummary
+from punt_vox.core.types.programs.status_views import NowPlaying
+from punt_vox.core.vibe import VibeChange
+from punt_vox.core.voice_target import VoiceTarget
 from punt_vox.music_phrases import (
     GENERATING_NO_STYLE,
     GENERATING_WITH_STYLE,
@@ -47,11 +52,6 @@ from punt_vox.server import (
 )
 from punt_vox.server_input_error import CallerInputError
 from punt_vox.server_music_tool import MusicSubcommand
-from punt_vox.types_programs import ProgramName, ProgramStatus
-from punt_vox.types_programs.control import CommandOutcome, ProgramSummary
-from punt_vox.types_programs.status_views import NowPlaying
-from punt_vox.vibe import VibeChange
-from punt_vox.voice_target import VoiceTarget
 
 
 def music(
@@ -153,7 +153,7 @@ def _patch_config(  # pyright: ignore[reportUnusedFunction]
     ``vox.md`` or ``vox.local.md`` inside tmp_path.
     """
     monkeypatch.setattr(
-        "punt_vox.dirs.find_config_dir", MagicMock(return_value=tmp_path)
+        "punt_vox.core.dirs.find_config_dir", MagicMock(return_value=tmp_path)
     )
     return tmp_path
 
@@ -166,7 +166,7 @@ def _fresh_session(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignore[
     """Reset server session config before every test.
 
     Seeds the session with ``provider="elevenlabs"`` so surfaces that fill
-    from state through :class:`~punt_vox.session_spec.SessionSpec` -- the
+    from state through :class:`~punt_vox.core.session_spec.SessionSpec` -- the
     ``mic:unmute`` synthesis path in particular -- have an authoritative
     provider to send. Without a seed every ``TestUnmute`` case would hit
     the F1 refusal introduced by  and exit before the assertion it
@@ -178,8 +178,8 @@ def _fresh_session(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignore[
     behavior use the ``_refresh_config`` fixture, which restores the real one.
     """
     import punt_vox.server as srv
+    from punt_vox.core.vibe_trace import VibeTraceLog
     from punt_vox.vibe_command import MusicPreference
-    from punt_vox.vibe_trace import VibeTraceLog
 
     monkeypatch.setattr(srv, "_session", SessionConfig(_provider="elevenlabs"))
     monkeypatch.setattr(srv, "_music_pref", MusicPreference(VibeTraceLog.default()))
@@ -287,7 +287,7 @@ class TestWriteConfigField:
         vox_local.write_text("no frontmatter at all\n")
         import logging
 
-        with caplog.at_level(logging.WARNING, logger="punt_vox.config"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.core.config"):
             ConfigStore(_patch_config).write_field("notify", "y")
         assert 'notify: "y"' in vox_local.read_text()
         assert "Malformed config" in caplog.text
@@ -554,7 +554,7 @@ class TestUnmute:
     def test_voxd_connection_error_returns_error(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from punt_vox.client_errors import VoxdConnectionError
+        from punt_vox.core.client_errors import VoxdConnectionError
 
         mock_client = MagicMock()
         mock_client.synthesize.side_effect = VoxdConnectionError("not running")
@@ -856,9 +856,9 @@ class TestConfigWriteSignals:
         """A repo git cannot read, so the ignore rule cannot be assured."""
         repo = break_head(_enabled_repo(tmp_path / "repo"))
         monkeypatch.chdir(repo)
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", real_find_config_dir)
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", real_find_config_dir)
         monkeypatch.setattr(
-            "punt_vox.dirs.writable_config_dir", real_writable_config_dir
+            "punt_vox.core.dirs.writable_config_dir", real_writable_config_dir
         )
         return repo
 
@@ -906,9 +906,9 @@ class TestConfigWriteSignals:
         import punt_vox.server as srv
 
         monkeypatch.chdir(_enabled_repo(tmp_path / "repo"))
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", real_find_config_dir)
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", real_find_config_dir)
         monkeypatch.setattr(
-            "punt_vox.dirs.writable_config_dir", real_writable_config_dir
+            "punt_vox.core.dirs.writable_config_dir", real_writable_config_dir
         )
 
         reply = json.loads(_text_of(await srv.mcp.call_tool(tool, _MODE_CALLS[tool])))
@@ -934,7 +934,7 @@ class TestConfigWriteSignals:
         def failing(_start: Path | None = None) -> Path:
             raise fault
 
-        monkeypatch.setattr("punt_vox.dirs.writable_config_dir", failing)
+        monkeypatch.setattr("punt_vox.core.dirs.writable_config_dir", failing)
 
         reply = json.loads(_text_of(await srv.mcp.call_tool(tool, _MODE_CALLS[tool])))
 
@@ -968,9 +968,9 @@ class TestNotifyTool:
         inner = workspace / "inner"
         (inner / ".git").mkdir(parents=True)
         monkeypatch.chdir(inner)
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", real_find_config_dir)
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", real_find_config_dir)
         monkeypatch.setattr(
-            "punt_vox.dirs.writable_config_dir", real_writable_config_dir
+            "punt_vox.core.dirs.writable_config_dir", real_writable_config_dir
         )
 
         notify(mode="c")
@@ -1143,7 +1143,7 @@ class TestStatusTool:
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         """status makes the trace sink observable as a relative name + verdict."""
-        monkeypatch.setattr("punt_vox.vibe_trace.log_dir", lambda: tmp_path)
+        monkeypatch.setattr("punt_vox.core.vibe_trace.log_dir", lambda: tmp_path)
 
         health = json.loads(status())["vibe_trace"]
 
@@ -1162,7 +1162,7 @@ class TestStatusTool:
             return tmp_path
 
         # A repo override raises just this repo's clients; resolve_log_level reads it.
-        monkeypatch.setattr("punt_vox.config.find_config_dir", _repo)
+        monkeypatch.setattr("punt_vox.core.config.find_config_dir", _repo)
 
         assert json.loads(status())["log_level"] == "debug"
 
@@ -1172,7 +1172,7 @@ class TestStatusTool:
         """A read-only log dir surfaces a `degraded` verdict through the status API."""
         locked = tmp_path / "locked"
         locked.mkdir()
-        monkeypatch.setattr("punt_vox.vibe_trace.log_dir", lambda: locked)
+        monkeypatch.setattr("punt_vox.core.vibe_trace.log_dir", lambda: locked)
         locked.chmod(0o500)
         try:
             health = json.loads(status())["vibe_trace"]
@@ -1414,13 +1414,13 @@ class TestMusicTool:
     ) -> None:
         """music on plays nothing: the vibe-hint style stays; a trace is written."""
         import punt_vox.server as srv
+        from punt_vox.core.vibe_trace import VibeTraceLog
         from punt_vox.vibe_command import MusicPreference
-        from punt_vox.vibe_trace import VibeTraceLog
 
         _install_fake(monkeypatch, FakeProgramGateway())
         # Redirect the durable sink, then rebuild the session's pref so its
         # default() resolves to the temp log the test greps.
-        monkeypatch.setattr("punt_vox.vibe_trace.log_dir", lambda: tmp_path)
+        monkeypatch.setattr("punt_vox.core.vibe_trace.log_dir", lambda: tmp_path)
         monkeypatch.setattr(srv, "_music_pref", MusicPreference(VibeTraceLog.default()))
 
         music(mode="on", style="jazz")
@@ -1970,7 +1970,7 @@ class TestStatusProviderStatus:
         through status (as an inline block).
         """
         import punt_vox.server as srv
-        from punt_vox.types_provider import (
+        from punt_vox.core.types.provider import (
             ProviderReadiness,
             ProviderStatusPayload,
         )
@@ -2044,7 +2044,7 @@ class TestStatusProviderStatus:
     ) -> None:
         """``mic:status`` carries the model field alongside the provider."""
         import punt_vox.server as srv
-        from punt_vox.types_provider import (
+        from punt_vox.core.types.provider import (
             ProviderReadiness,
             ProviderStatusPayload,
         )
@@ -2069,7 +2069,7 @@ class TestStatusProviderStatus:
 @pytest.fixture()
 def _refresh_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:  # pyright: ignore[reportUnusedFunction]
     """Patch _find_config_dir and DEFAULT_CONFIG_DIR for refresh tests."""
-    import punt_vox.config as cfg
+    import punt_vox.core.config as cfg
     import punt_vox.server as srv
 
     monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)

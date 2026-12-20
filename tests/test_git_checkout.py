@@ -1,4 +1,4 @@
-"""Tests for punt_vox.git_checkout -- repo naming from git metadata."""
+"""Tests for punt_vox.core.git_checkout -- repo naming from git metadata."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.dirs import find_repo_name
-from punt_vox.git_checkout import GitCheckout, GitLayoutError
+from punt_vox.core.dirs import find_repo_name
+from punt_vox.core.git_checkout import GitCheckout, GitLayoutError
 
 
 def _linked(tmp_path: Path, common: Path, folder: str) -> Path:

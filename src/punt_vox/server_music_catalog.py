@@ -9,13 +9,13 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.music_faults import DAEMON_ERRORS, MusicFault
-from punt_vox.types_programs.prompts import PromptSet
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.catalog_gateway import CatalogGateway
+    from punt_vox.core.catalog_gateway import CatalogGateway
     from punt_vox.music_args import MusicArgs
 
 __all__ = ["CatalogVerbs"]

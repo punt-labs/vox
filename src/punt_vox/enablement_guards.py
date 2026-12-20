@@ -1,8 +1,8 @@
 """What enablement needs from the checks that keep its writes in place.
 
 :class:`~punt_vox.enablement.RepoEnablement` depends on these, not on the
-adapters that implement them: :class:`~punt_vox.gitignore_entry.VoxGitignore`
-and :class:`~punt_vox.personal_target_guard.PersonalTargetGuard`.
+adapters that implement them: :class:`~punt_vox.core.gitignore_entry.VoxGitignore`
+and :class:`~punt_vox.core.personal_target_guard.PersonalTargetGuard`.
 """
 
 from __future__ import annotations

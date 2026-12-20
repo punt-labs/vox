@@ -5,10 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Self, final
 
-from punt_vox.folded_name import FoldedName
-from punt_vox.host_rule import HostRule
-from punt_vox.path_containment import Containment
-from punt_vox.pinned_directory import PinnedDirectory
+from punt_vox.core.folded_name import FoldedName
+from punt_vox.core.host_rule import HostRule
+from punt_vox.core.path_containment import Containment
+from punt_vox.core.pinned_directory import PinnedDirectory
 
 __all__ = ["VoxOwned"]
 

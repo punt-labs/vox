@@ -12,15 +12,15 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, NoReturn, Self, final
 
 from punt_vox.cli_guard import GATEWAY_ERRORS, CliGuard
-from punt_vox.music_catalog_view import SavedAlbums
+from punt_vox.core.music_catalog_view import SavedAlbums
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
     from punt_vox import music_control_verb as control
-    from punt_vox.output_formatter import OutputFormatter
-    from punt_vox.program_gateway import ProgramGateway
-    from punt_vox.types_programs.control import CommandOutcome, SelectionRequest
+    from punt_vox.core.output_formatter import OutputFormatter
+    from punt_vox.core.program_gateway import ProgramGateway
+    from punt_vox.core.types.programs.control import CommandOutcome, SelectionRequest
 
 __all__ = ["ProgramControl"]
 

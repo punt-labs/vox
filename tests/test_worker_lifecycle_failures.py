@@ -17,7 +17,7 @@ import pytest
 from starlette.websockets import WebSocket
 from test_workers import FakeWorkerProvider, TrivialProfile, _fake_policy, _registry
 
-from punt_vox.config import ConfigStore
+from punt_vox.core.config import ConfigStore
 from punt_vox.voxd.call_composition import CallComposition
 from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.playback import PlaybackQueue

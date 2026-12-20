@@ -24,7 +24,7 @@ def _run(source: Path) -> subprocess.CompletedProcess[str]:
 def test_allowed_logging_sources(tmp_path: Path) -> None:
     (tmp_path / "allowed.py").write_text(
         "import logging\n"
-        "from punt_vox.logging_config import configure_client_logging\n"
+        "from punt_vox.core.logging_config import configure_client_logging\n"
         "configure_client_logging(role='cli')\n"
         "logging.getLogger(__name__).info('safe %s', 42)\n",
         encoding="utf-8",

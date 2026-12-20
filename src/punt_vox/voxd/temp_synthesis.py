@@ -12,7 +12,11 @@ from punt_vox.tts_client import TTSClient
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.types import AudioRequest, AudioResult, TTSProvider
+    from punt_vox.core.types.provider_protocols import (
+        AudioRequest,
+        AudioResult,
+        TTSProvider,
+    )
 
 __all__ = ["TempFileSynthesis"]
 

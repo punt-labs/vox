@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.sibling_lock import SiblingLock
+from punt_vox.core.sibling_lock import SiblingLock
 
 
 def test_lock_path_is_the_hidden_sibling(tmp_path: Path) -> None:
@@ -55,7 +55,7 @@ def test_held_creates_the_lock_and_flocks_it_exclusively(
         ops.append((os.fstat(fd).st_ino, operation))
         real_flock(fd, operation)
 
-    monkeypatch.setattr("punt_vox.sibling_lock.fcntl.flock", spy_flock)
+    monkeypatch.setattr("punt_vox.core.sibling_lock.fcntl.flock", spy_flock)
     lock = SiblingLock(host)
     with lock.held():
         assert lock.path.exists()
@@ -88,7 +88,7 @@ def test_permission_denied_falls_back_to_read_only(
         return real_open(path, flags, mode, dir_fd=dir_fd)
 
     directory = real_open(tmp_path, os.O_RDONLY) if relative else None
-    monkeypatch.setattr("punt_vox.sibling_lock.os.open", shared_open)
+    monkeypatch.setattr("punt_vox.core.sibling_lock.os.open", shared_open)
     try:
         if readable:
             with lock.held(dir_fd=directory):
@@ -125,8 +125,8 @@ def test_acquire_times_out_and_names_the_host(
     def record_sleep(seconds: float) -> None:
         sleeps.append(seconds)
 
-    monkeypatch.setattr("punt_vox.sibling_lock.fcntl.flock", always_blocked)
-    monkeypatch.setattr("punt_vox.sibling_lock.time.sleep", record_sleep)
+    monkeypatch.setattr("punt_vox.core.sibling_lock.fcntl.flock", always_blocked)
+    monkeypatch.setattr("punt_vox.core.sibling_lock.time.sleep", record_sleep)
 
     with pytest.raises(TimeoutError, match=r"CLAUDE\.md"), lock.held():
         pass
@@ -151,8 +151,8 @@ def test_non_contention_oserror_propagates_without_retry(
     def record_sleep(seconds: float) -> None:
         sleeps.append(seconds)
 
-    monkeypatch.setattr("punt_vox.sibling_lock.fcntl.flock", no_locks)
-    monkeypatch.setattr("punt_vox.sibling_lock.time.sleep", record_sleep)
+    monkeypatch.setattr("punt_vox.core.sibling_lock.fcntl.flock", no_locks)
+    monkeypatch.setattr("punt_vox.core.sibling_lock.time.sleep", record_sleep)
 
     with pytest.raises(OSError) as caught, lock.held():
         pass

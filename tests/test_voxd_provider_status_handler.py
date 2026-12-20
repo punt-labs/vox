@@ -13,15 +13,15 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Self, cast, final
 
-from punt_vox.provider_credentials import ProviderCredentials
+from punt_vox.core.provider_credentials import ProviderCredentials
+from punt_vox.core.types.provider_protocols import HealthCheck
 from punt_vox.providers.live_check import LiveCheck
-from punt_vox.types import HealthCheck
 from punt_vox.voxd.provider_status_handler import ProviderStatusHandler
 
 if TYPE_CHECKING:
     from starlette.websockets import WebSocket
 
-    from punt_vox.types import TTSProvider
+    from punt_vox.core.types.provider_protocols import TTSProvider
 
 
 def _capturing_ws() -> tuple[WebSocket, list[dict[str, object]]]:

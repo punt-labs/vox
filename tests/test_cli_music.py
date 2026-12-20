@@ -26,11 +26,11 @@ from punt_vox import music_control_verb as control
 from punt_vox.cli_io import OutputFlags
 from punt_vox.cli_music import MusicCli
 from punt_vox.cli_output_command import OutputCommand
-from punt_vox.output_formatter import OutputFormatter
-from punt_vox.types_programs.control import ProgramSummary, StartRequest
-from punt_vox.types_programs.identifiers import ProgramName
-from punt_vox.types_programs.status import ProgramStatus
-from punt_vox.types_programs.status_views import NowPlaying
+from punt_vox.core.output_formatter import OutputFormatter
+from punt_vox.core.types.programs.control import ProgramSummary, StartRequest
+from punt_vox.core.types.programs.identifiers import ProgramName
+from punt_vox.core.types.programs.status import ProgramStatus
+from punt_vox.core.types.programs.status_views import NowPlaying
 
 
 def _cli(gateway: FakeProgramGateway) -> tuple[MusicCli, MagicMock]:

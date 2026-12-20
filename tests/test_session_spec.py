@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.session_spec`."""
+"""Tests for :mod:`punt_vox.core.session_spec`."""
 
 from __future__ import annotations
 
@@ -8,11 +8,11 @@ from typing import final
 
 import pytest
 
-from punt_vox.dirs import find_config_dir
-from punt_vox.session_spec import SessionSpec
-from punt_vox.session_state import SessionState
-from punt_vox.types_synthesis import SynthesisSpec
-from punt_vox.types_synthesis_errors import (
+from punt_vox.core.dirs import find_config_dir
+from punt_vox.core.session_spec import SessionSpec
+from punt_vox.core.session_state import SessionState
+from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.core.types.synthesis_errors import (
     ModelNotAvailableError,
     ProviderNotConfiguredError,
 )
@@ -534,7 +534,7 @@ def test_for_repo_outside_any_repo_reads_the_global_config(
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.chdir(cwd)
     # The autouse hermetic_config fixture redirects the walk; restore the real one.
-    monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+    monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", find_config_dir)
 
     spec = SessionSpec.for_repo().fill()
 

@@ -13,8 +13,8 @@ from punt_vox.api_key_resolver import ApiKeyResolver
 from punt_vox.cli_io import OutputFlags
 from punt_vox.cli_output_command import OutputCommand
 from punt_vox.cli_speech_command import KeyedSpeechCommand, SpeechCommand
-from punt_vox.output_formatter import OutputFormatter
-from punt_vox.types_cli_synthesis import VoiceSettings
+from punt_vox.core.output_formatter import OutputFormatter
+from punt_vox.core.types.cli_synthesis import VoiceSettings
 
 if TYPE_CHECKING:
     from pathlib import Path

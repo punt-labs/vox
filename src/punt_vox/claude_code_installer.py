@@ -18,7 +18,7 @@ from punt_vox.settings_registration import SettingsRegistration
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from punt_vox.enablement_status import EnablementScope
+    from punt_vox.core.enablement_status import EnablementScope
     from punt_vox.plugin_contract import InstallSite
 
 __all__ = ["ClaudeCodeInstaller"]

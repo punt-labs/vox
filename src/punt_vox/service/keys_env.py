@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
-from punt_vox.atomic_file import AtomicFile
+from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.service.keys_env_catalog import KeysEnvCatalog
 
 if TYPE_CHECKING:

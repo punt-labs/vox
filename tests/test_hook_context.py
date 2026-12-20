@@ -16,7 +16,7 @@ from starlette.testclient import TestClient
 from typer.testing import CliRunner
 
 from punt_vox.cli_call import CallCli
-from punt_vox.client_errors import VoxdProtocolError
+from punt_vox.core.client_errors import VoxdProtocolError
 from punt_vox.hook_context_client import HookContextClient
 from punt_vox.hook_context_relay import HookContextCommand, HookContextRelay, main
 from punt_vox.hook_sequence import HookSequence
@@ -85,7 +85,7 @@ def test_counter_fsync_failure_preserves_last_committed_sequence(
     """An interruption before replacement cannot reset the published counter."""
     assert HookSequence(tmp_path, "a").next() == 1
     with (
-        patch("punt_vox.atomic_file.os.fsync", side_effect=InterruptedError),
+        patch("punt_vox.core.atomic_file.os.fsync", side_effect=InterruptedError),
         pytest.raises(InterruptedError),
     ):
         HookSequence(tmp_path, "a").next()

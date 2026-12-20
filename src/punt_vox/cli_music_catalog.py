@@ -20,14 +20,14 @@ import typer
 from punt_vox.cli_guard import CliGuard
 from punt_vox.client_catalog_gateway import ClientCatalogGateway
 from punt_vox.client_sync import VoxClientSync
-from punt_vox.types_programs.control import StartRequest
-from punt_vox.types_programs.prompts import PromptSet
+from punt_vox.core.types.programs.control import StartRequest
+from punt_vox.core.types.programs.prompts import PromptSet
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.catalog_gateway import CatalogGateway
-    from punt_vox.output_formatter import OutputFormatter
+    from punt_vox.core.catalog_gateway import CatalogGateway
+    from punt_vox.core.output_formatter import OutputFormatter
 
 __all__ = ["CatalogCli"]
 

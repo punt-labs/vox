@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.types_programs.playback_fault import PlaybackFault, PlaybackFaultKind
-from punt_vox.types_programs.status import ProgramStatus
-from punt_vox.types_programs.status_views import NowPlaying
+from punt_vox.core.types.programs.playback_fault import PlaybackFault, PlaybackFaultKind
+from punt_vox.core.types.programs.status import ProgramStatus
+from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.voxd.programs.status_sources import SelectionStatus
 
 if TYPE_CHECKING:

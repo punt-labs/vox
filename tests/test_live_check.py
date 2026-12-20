@@ -11,14 +11,14 @@ import asyncio
 import threading
 from typing import TYPE_CHECKING, Self, cast, final
 
+from punt_vox.core.types.provider import ProviderReadiness
+from punt_vox.core.types.provider_protocols import HealthCheck
 from punt_vox.providers.live_check import LiveCheck
-from punt_vox.types import HealthCheck
-from punt_vox.types_provider import ProviderReadiness
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.types import TTSProvider
+    from punt_vox.core.types.provider_protocols import TTSProvider
 
 
 @final

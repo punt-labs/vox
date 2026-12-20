@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from punt_vox.keys import HEADER_CARRIED_KEY_NAMES, PROVIDER_KEY_NAMES
+from punt_vox.core.keys import HEADER_CARRIED_KEY_NAMES, PROVIDER_KEY_NAMES
 from punt_vox.service.keys_env_catalog import KeysEnvCatalog
 
 

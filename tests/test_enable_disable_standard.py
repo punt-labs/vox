@@ -43,17 +43,17 @@ from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
 from punt_vox.claude_md import ClaudeMdImport
-from punt_vox.config import ConfigStore
+from punt_vox.core.config import ConfigStore
+from punt_vox.core.enablement_state import EnablementState
+from punt_vox.core.enablement_status import EnablementScope
+from punt_vox.core.gitignore_entry import VoxGitignore
+from punt_vox.core.personal_target_guard import PersonalTargetGuard
+from punt_vox.core.rooted_git import GitError
 from punt_vox.deposited_files import DepositedGuide
 from punt_vox.doctor_guide_files import GuideFiles
 from punt_vox.enablement import RepoEnablement
-from punt_vox.enablement_state import EnablementState
-from punt_vox.enablement_status import EnablementScope
 from punt_vox.enablement_wiring import RepoEnablements
-from punt_vox.gitignore_entry import VoxGitignore
 from punt_vox.guide_stamp import GuideStamp
-from punt_vox.personal_target_guard import PersonalTargetGuard
-from punt_vox.rooted_git import GitError
 from punt_vox.server import mcp
 from punt_vox.server_enablement import EnablementTool
 from punt_vox.settings_registration import SettingsRegistration
@@ -82,7 +82,7 @@ def _point_repo(monkeypatch: pytest.MonkeyPatch, repo: Path) -> None:
         return repo
 
     monkeypatch.setattr("punt_vox.enablement_wiring.find_repo_root", _fake_root)
-    monkeypatch.setattr("punt_vox.enablement_state.find_repo_root", _fake_root)
+    monkeypatch.setattr("punt_vox.core.enablement_state.find_repo_root", _fake_root)
     monkeypatch.setattr("punt_vox.doctor_guide_files.find_repo_root", _fake_root)
 
 
@@ -609,7 +609,9 @@ def test_freshly_enabled_repo_defaults_notify_yes_without_config_file(
     _point_repo(monkeypatch, repo)
     # No config file anywhere: the walk finds none, so the store falls back to
     # the global dir and reads this repo's enablement from the working directory.
-    monkeypatch.setattr("punt_vox.dirs.find_config_dir", MagicMock(return_value=None))
+    monkeypatch.setattr(
+        "punt_vox.core.dirs.find_config_dir", MagicMock(return_value=None)
+    )
     monkeypatch.chdir(repo)
 
     cfg = ConfigStore(None).read()
@@ -732,7 +734,7 @@ def test_local_refresh_on_project_enabled_repo_raises(tmp_path: Path) -> None:
 @pytest.mark.subprocess
 def test_personal_write_skips_gitignore_when_already_ignored(tmp_path: Path) -> None:
     """Personal setting write does not dirty .gitignore if exclude covers it."""
-    from punt_vox.config_seed import InheritedConfig
+    from punt_vox.core.config_seed import InheritedConfig
 
     repo = tmp_path / "repo"
     repo.mkdir()

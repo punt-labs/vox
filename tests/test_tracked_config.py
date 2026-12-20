@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from punt_vox.config import ConfigStore
-from punt_vox.frontmatter import Frontmatter
-from punt_vox.tracked_config import TrackedConfig
+from punt_vox.core.config import ConfigStore
+from punt_vox.core.frontmatter import Frontmatter
+from punt_vox.core.tracked_config import TrackedConfig
 
 if TYPE_CHECKING:
     from pathlib import Path

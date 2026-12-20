@@ -8,8 +8,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from punt_vox.types_programs import Format
-from punt_vox.types_programs.wire import JsonObject
+from punt_vox.core.types.programs import Format
+from punt_vox.core.types.programs.wire import JsonObject
 from punt_vox.voxd.programs import Part, PartStatus
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.album_manifest import AlbumManifest, ManifestDraft

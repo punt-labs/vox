@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal, get_type_hints
 
-from punt_vox.types_recording import RecordingFetchRequest
+from punt_vox.core.types.recording import RecordingFetchRequest
 
 
 def test_fetch_request_requires_the_daemon_wire_fields() -> None:

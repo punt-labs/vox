@@ -21,8 +21,8 @@ from conversation_mode._mic_fakes import (
     fake_sounddevice,
 )
 
-from punt_vox.types_capture import CaptureWindow
-from punt_vox.types_mic import MicProbeReport
+from punt_vox.core.types.capture import CaptureWindow
+from punt_vox.core.types.mic import MicProbeReport
 from punt_vox.voxd.conversation_mode.device_table import DeviceTable
 from punt_vox.voxd.conversation_mode.portaudio import PortAudio
 from punt_vox.voxd.mic_probe import MicProbeError, MicProbeHandler, SoundDeviceCapture

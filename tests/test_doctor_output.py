@@ -11,9 +11,9 @@ from starlette.testclient import TestClient
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
+from punt_vox.core.types.health import HealthStatus
 from punt_vox.doctor_output import OutputDirCheck
 from punt_vox.doctor_result import CheckResult
-from punt_vox.types_health import HealthStatus
 from punt_vox.voxd.app_factory import DaemonApp
 from punt_vox.voxd.output_health import OutputHealth
 
@@ -65,7 +65,8 @@ class TestMusicDir:
     @staticmethod
     def _check(music_dir: Path) -> list[CheckResult]:
         with patch(
-            "punt_vox.music_directory.MusicDirectory.resolve", return_value=music_dir
+            "punt_vox.core.music_directory.MusicDirectory.resolve",
+            return_value=music_dir,
         ):
             return _check_output(music_dir / "vox")[:-1]
 
@@ -98,7 +99,8 @@ class TestMusicDir:
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
         with patch(
-            "punt_vox.music_directory.MusicDirectory.resolve", side_effect=RuntimeError
+            "punt_vox.core.music_directory.MusicDirectory.resolve",
+            side_effect=RuntimeError,
         ):
             results = _check_output(tmp_path)
         assert [row.message for row in results] == ["output: writable"]

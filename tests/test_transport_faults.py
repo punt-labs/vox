@@ -9,12 +9,12 @@ import httpx
 import httpx2
 import pytest
 
+from punt_vox.core.types.caller_errors import CaBundleError, ProviderConfigError
 from punt_vox.providers.provider_faults import (
     ProviderTransportError,
     UnsendableHeaderError,
 )
 from punt_vox.providers.transport_faults import TransportFaults
-from punt_vox.types_caller_errors import CaBundleError, ProviderConfigError
 
 _PATH = "/etc/private/host-ca.pem"
 

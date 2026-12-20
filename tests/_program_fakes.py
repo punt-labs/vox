@@ -1,8 +1,9 @@
 """An in-memory ``ProgramGateway`` fake shared by the server and CLI surface tests.
 
-The surfaces are thin adapters over :class:`~punt_vox.program_gateway.ProgramGateway`,
-so their tests inject this fake instead of a live daemon: it records every call,
-returns a caller-controlled :class:`ProgramStatus`, and lets a test flip the
+The surfaces are thin adapters over
+:class:`~punt_vox.core.program_gateway.ProgramGateway`, so their tests inject
+this fake instead of a live daemon: it records every call, returns a
+caller-controlled :class:`ProgramStatus`, and lets a test flip the
 applied/rejected result or mutate the status between calls (to prove the surface
 re-reads authoritatively rather than caching a stale shadow). It is a structural
 stand-in (no inheritance), matching the Protocol by shape.
@@ -13,14 +14,14 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Self, final
 
-from punt_vox.client_errors import VoxdProtocolError
-from punt_vox.types_programs.control import (
+from punt_vox.core.client_errors import VoxdProtocolError
+from punt_vox.core.types.programs.control import (
     CommandOutcome,
     ProgramSummary,
     SelectionRequest,
     StartRequest,
 )
-from punt_vox.types_programs.status import ProgramStatus
+from punt_vox.core.types.programs.status import ProgramStatus
 
 
 @final

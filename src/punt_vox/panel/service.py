@@ -27,7 +27,7 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.lux_common import MenuEntry
+from punt_vox.core.lux_common import MenuEntry
 from punt_vox.panel.click_target import ClickTarget
 from punt_vox.panel.control_push import ControlPush
 from punt_vox.panel.panel_notice import PanelNotice

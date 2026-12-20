@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import pytest
 
-from punt_vox.client_errors import VoxdRefusedError
+from punt_vox.core.client_errors import VoxdRefusedError
 from punt_vox.daemon_control import DaemonControl
 from punt_vox.doctor_call import CallChecks
 from punt_vox.doctor_result import WARN, CheckResult

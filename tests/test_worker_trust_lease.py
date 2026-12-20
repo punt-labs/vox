@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from punt_vox.atomic_file import AtomicFile
+from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.voxd.workers.claude_lease import ClaudeConfigLease
 from punt_vox.voxd.workers.trust import ClaudeTrust
 

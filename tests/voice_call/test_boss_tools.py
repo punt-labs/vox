@@ -12,7 +12,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from test_workers import FakeWorkerProvider, TrivialProfile, _fake_policy
 
-from punt_vox.config import ConfigStore
+from punt_vox.core.config import ConfigStore
 from punt_vox.voxd.hook_exchanges import Exchange
 from punt_vox.voxd.voice_call.boss_tools import BossTools
 from punt_vox.voxd.voice_call.caller_tools import CallerTools

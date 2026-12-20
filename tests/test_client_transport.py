@@ -17,8 +17,8 @@ import pytest
 import websockets
 import websockets.asyncio.server
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.client_transport import VoxdTransport
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 
 _PYPROJECT = Path(__file__).resolve().parents[1] / "pyproject.toml"
 

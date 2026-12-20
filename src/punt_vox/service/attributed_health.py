@@ -24,10 +24,10 @@ from punt_vox.service.process import DEFAULT_PORT
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from punt_vox.core.types.health import HealthStatus
     from punt_vox.service.backend import ProcessHandle
     from punt_vox.service.daemon_probe import DaemonProbe
     from punt_vox.service.deadline import Deadline
-    from punt_vox.types_health import HealthStatus
 
 __all__ = ["AttributedHealth"]
 

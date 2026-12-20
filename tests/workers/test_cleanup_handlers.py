@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 
 from starlette.websockets import WebSocket
 
-from punt_vox.types_worker_cleanup import CleanupReport
+from punt_vox.core.types.worker_cleanup import CleanupReport
 from punt_vox.voxd.call_composition import CallComposition
 from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.playback import PlaybackQueue

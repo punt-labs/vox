@@ -7,11 +7,11 @@ from unittest.mock import MagicMock
 import pytest
 from _lifecycle_fakes import FakeClock, holding_voxd, probe_over
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.types.health import HealthStatus
 from punt_vox.service.deadline import Deadline
 from punt_vox.service.health import DaemonNotUpError
 from punt_vox.service.health_request import HealthRequest
-from punt_vox.types_health import HealthStatus
 
 
 def _request(target: MagicMock, within_s: float = 2.0) -> HealthRequest:

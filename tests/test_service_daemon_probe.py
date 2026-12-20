@@ -10,7 +10,8 @@ from unittest.mock import MagicMock
 import pytest
 from _lifecycle_fakes import FakeClock, holding_voxd, probe_over
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.types.health import HealthStatus
 from punt_vox.service.backend import PortProbeError
 from punt_vox.service.clock import Poll
 from punt_vox.service.daemon_probe import DaemonProbe
@@ -18,7 +19,6 @@ from punt_vox.service.deadline import Deadline
 from punt_vox.service.health import HealthTarget
 from punt_vox.service.health_request import HealthRequest
 from punt_vox.service.port_file_cleanup import PortFileCleanup
-from punt_vox.types_health import HealthStatus
 
 
 def test_voxd_processes_keeps_only_voxd_handles() -> None:

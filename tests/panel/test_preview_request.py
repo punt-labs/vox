@@ -7,10 +7,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.config import ConfigStore
+from punt_vox.core.config import ConfigStore
+from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.panel.panel_notice import PanelNotice
 from punt_vox.panel.preview_request import PreviewRequest
-from punt_vox.types_synthesis import SynthesisSpec
 
 if TYPE_CHECKING:
     from pathlib import Path

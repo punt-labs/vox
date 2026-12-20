@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING
 
 from _program_fakes import FakeProgramGateway
 
+from punt_vox.core.types.programs.control import CommandOutcome
 from punt_vox.server import SessionConfig
 from punt_vox.server_vibe import VibeTool
-from punt_vox.types_programs.control import CommandOutcome
 
 if TYPE_CHECKING:
     from pathlib import Path

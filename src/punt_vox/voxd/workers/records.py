@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Self, final
 from uuid import UUID
 
-from punt_vox.atomic_file import AtomicFile
+from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.voxd.workers.codec import WorkerRecordCodec
 from punt_vox.voxd.workers.model import WorkerRecord
 

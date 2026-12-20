@@ -21,15 +21,15 @@ from _installers import INSTALLERS
 from _tree_snapshot import tree
 from _vox_repos import init_repo_with_baseline
 
+from punt_vox.core.seed_notices import SeedNotices
 from punt_vox.deposited_files import DepositedGuide
 from punt_vox.enablement import RepoEnablement
 from punt_vox.enablement_wiring import RepoEnablements
-from punt_vox.seed_notices import SeedNotices
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.enablement_status import EnablementScope
+    from punt_vox.core.enablement_status import EnablementScope
 
 _SUBTREES: tuple[tuple[EnablementScope, str], ...] = (
     ("project", ".punt-labs/vox"),

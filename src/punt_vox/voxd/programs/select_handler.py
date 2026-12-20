@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
-from punt_vox.types_programs.control import CommandOutcome
+from punt_vox.core.types.programs.control import CommandOutcome
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.album_tags import AlbumTags, TagQuery
 from punt_vox.voxd.programs.command_handler import ProgramCommandHandler

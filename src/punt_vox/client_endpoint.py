@@ -12,9 +12,9 @@ import ipaddress
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.client_env import DaemonEnv
-from punt_vox.client_errors import VoxdConnectionError, VoxdNotPublishedError
 from punt_vox.client_port import PortText
-from punt_vox.paths import run_dir as _user_run_dir
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdNotPublishedError
+from punt_vox.core.paths import run_dir as _user_run_dir
 
 if TYPE_CHECKING:
     from pathlib import Path

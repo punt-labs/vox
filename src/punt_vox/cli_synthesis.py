@@ -8,9 +8,9 @@ import typer
 
 from punt_vox.cli_guard import CliGuard
 from punt_vox.cli_text_input import TextInput
-from punt_vox.session_spec import SessionSpec
-from punt_vox.types_synthesis import SynthesisSpec
-from punt_vox.types_synthesis_errors import (
+from punt_vox.core.session_spec import SessionSpec
+from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.core.types.synthesis_errors import (
     ModelNotAvailableError,
     ProviderNotConfiguredError,
 )
@@ -19,8 +19,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.api_key_resolver import ApiKeyResolver
-    from punt_vox.output_formatter import OutputFormatter
-    from punt_vox.types_cli_synthesis import VoiceSettings
+    from punt_vox.core.output_formatter import OutputFormatter
+    from punt_vox.core.types.cli_synthesis import VoiceSettings
 
 
 @final

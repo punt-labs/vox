@@ -14,13 +14,13 @@ from typing import TYPE_CHECKING, Self, final
 import pytest
 
 from punt_vox.album_export import AlbumExport
-from punt_vox.client_errors import VoxdConnectionError
+from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.music_args import MusicArgs
 from punt_vox.server_music_catalog import CatalogVerbs
 
 if TYPE_CHECKING:
-    from punt_vox.catalog_gateway import CatalogGateway
-    from punt_vox.types_programs.prompts import PromptSet
+    from punt_vox.core.catalog_gateway import CatalogGateway
+    from punt_vox.core.types.programs.prompts import PromptSet
 
 
 @final

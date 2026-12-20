@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.atomic_file import AtomicFile
+from punt_vox.core.atomic_file import AtomicFile
 
 
 def _file(tmp_path: Path) -> AtomicFile:

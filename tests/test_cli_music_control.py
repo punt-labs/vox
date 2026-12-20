@@ -10,8 +10,8 @@ from _program_fakes import FakeProgramGateway
 
 from punt_vox import music_control_verb as control
 from punt_vox.cli_music_control import ProgramControl
-from punt_vox.output_formatter import OutputFormatter
-from punt_vox.types_programs.control import SelectionRequest
+from punt_vox.core.output_formatter import OutputFormatter
+from punt_vox.core.types.programs.control import SelectionRequest
 
 
 def _control(

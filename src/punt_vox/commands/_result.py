@@ -12,8 +12,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self
 
 if TYPE_CHECKING:
-    from punt_vox.types_vox_config import CommandStore
-    from punt_vox.voice_target import RosterClient
+    from punt_vox.core.types.vox_config import CommandStore
+    from punt_vox.core.voice_target import RosterClient
 
 
 @dataclass(frozen=True, slots=True)

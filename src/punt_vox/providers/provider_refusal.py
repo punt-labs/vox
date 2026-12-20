@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Final, Self
 
-from punt_vox.types_provider_errors import ProviderAuthError
+from punt_vox.core.types.provider_errors import ProviderAuthError
 
 __all__ = ["ProviderRefusalError"]
 

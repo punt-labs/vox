@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING, final
 
 import pytest
 
-from punt_vox.client_errors import VoxdConnectionError
-from punt_vox.config import ConfigStore
+from punt_vox.core.client_errors import VoxdConnectionError
+from punt_vox.core.config import ConfigStore
 from punt_vox.panel.control_push import ControlPush
 from punt_vox.panel.panel_notice import PanelNotice
 from punt_vox.panel.panel_settings import PanelSettings
@@ -17,7 +17,7 @@ from punt_vox.panel.state import PanelState
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.voice_target import VoiceTarget
+    from punt_vox.core.voice_target import VoiceTarget
 
 
 @final

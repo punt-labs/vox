@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from punt_vox.types_programs.playback_fault import PlaybackFaultKind
-from punt_vox.types_programs.status import ProgramStatus
+from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
+from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.voxd.programs.active_context import ActiveSelection
 from punt_vox.voxd.programs.control_channel import ControlChannel
 from punt_vox.voxd.programs.idle_playback import IdlePlayback

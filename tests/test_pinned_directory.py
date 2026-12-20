@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.pinned_directory import PinnedDirectory
+from punt_vox.core.pinned_directory import PinnedDirectory
 
 
 def test_opened_creates_a_missing_directory(tmp_path: Path) -> None:
@@ -99,7 +99,7 @@ def test_replace_text_removes_the_temp_when_the_rename_fails(
     def failing_replace(*_args: object, **_kwargs: object) -> None:
         raise OSError("rename failed")
 
-    monkeypatch.setattr("punt_vox.pinned_directory.os.replace", failing_replace)
+    monkeypatch.setattr("punt_vox.core.pinned_directory.os.replace", failing_replace)
     with (
         PinnedDirectory.opened(tmp_path) as directory,
         pytest.raises(OSError, match="rename failed"),
@@ -204,7 +204,7 @@ def test_a_directory_made_by_a_racing_writer_is_opened_not_followed(
         (base / name).symlink_to(outside)  # the racer wins with a link
         real_mkdir(name, mode, dir_fd=dir_fd)
 
-    monkeypatch.setattr("punt_vox.pinned_directory.os.mkdir", racing_mkdir)
+    monkeypatch.setattr("punt_vox.core.pinned_directory.os.mkdir", racing_mkdir)
     with (
         pytest.raises(ValueError, match="is a symlink"),
         PinnedDirectory.walked(base, ("d",)),
@@ -226,7 +226,7 @@ def test_a_directory_made_by_a_racing_writer_is_entered_when_it_is_real(
         real_mkdir(base / name)
         real_mkdir(name, mode, dir_fd=dir_fd)
 
-    monkeypatch.setattr("punt_vox.pinned_directory.os.mkdir", racing_mkdir)
+    monkeypatch.setattr("punt_vox.core.pinned_directory.os.mkdir", racing_mkdir)
     with PinnedDirectory.walked(base, ("d",)) as directory:
         directory.replace_text("x.md", "hi\n", new_file_mode=0o644)
     assert (base / "d" / "x.md").exists()

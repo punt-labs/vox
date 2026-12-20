@@ -11,11 +11,11 @@ from unittest.mock import MagicMock
 import pytest
 from _lifecycle_fakes import FakeClock, holding_voxd, probe_over
 
+from punt_vox.core.types.health import HealthStatus
 from punt_vox.service.backend import PortProbeError
 from punt_vox.service.clock import Poll
 from punt_vox.service.daemon_probe import DaemonProbe
 from punt_vox.service.not_asked import NotAskedError
-from punt_vox.types_health import HealthStatus
 
 
 def test_health_sends_no_request_without_a_visible_voxd() -> None:

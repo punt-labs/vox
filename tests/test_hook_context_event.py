@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from punt_vox.hook_context_event import HookRedaction
+from punt_vox.core.hook_context_event import HookRedaction
 
 
 def test_credential_keys_are_redacted_in_any_spelling() -> None:

@@ -32,10 +32,10 @@ from punt_vox.service.published_port import PublishedPort
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from punt_vox.core.types.health import HealthStatus
     from punt_vox.service.daemon_probe import DaemonProbe
     from punt_vox.service.deadline import Deadline
     from punt_vox.service.health import HealthTarget
-    from punt_vox.types_health import HealthStatus
 
 __all__ = ["PublishedHealth"]
 

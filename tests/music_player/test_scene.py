@@ -16,9 +16,9 @@ import asyncio
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from punt_vox.lux_common import LiveScene
-from punt_vox.lux_common.scene_push import PatchScene
-from punt_vox.types_programs.status import ProgramStatus
+from punt_vox.core.lux_common import LiveScene
+from punt_vox.core.lux_common.scene_push import PatchScene
+from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.voxd.music_player.album_display import AlbumDisplay
 from punt_vox.voxd.music_player.album_roster import AlbumRoster
 from punt_vox.voxd.music_player.now_playing_block import MarkdownText

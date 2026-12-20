@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 import pytest
 from _lifecycle_fakes import FakeClock
 
-from punt_vox.paths import run_dir
+from punt_vox.core.paths import run_dir
 from punt_vox.service.backend import PortProbeError
 from punt_vox.service.daemon_process import (
     DaemonProcess,

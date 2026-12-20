@@ -1,8 +1,8 @@
-"""Tests for punt_vox.seed_notices -- reasons handed to whoever asked for them."""
+"""Tests for punt_vox.core.seed_notices -- reasons handed to whoever asked for them."""
 
 from __future__ import annotations
 
-from punt_vox.seed_notices import SeedNotices
+from punt_vox.core.seed_notices import SeedNotices
 
 
 def test_a_report_reaches_the_caller_that_is_collecting() -> None:

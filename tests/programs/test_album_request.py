@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from punt_vox.types_programs.prompts import PromptSet
+from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.voxd.programs.album_tags import AlbumTags
 from punt_vox.voxd.programs.creation import AlbumRequest
 from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore

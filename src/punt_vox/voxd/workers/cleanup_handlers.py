@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
-from punt_vox.types_worker_cleanup import CleanupReport
+from punt_vox.core.types.worker_cleanup import CleanupReport
 from punt_vox.voxd.wire_reply import WireReply
 
 if TYPE_CHECKING:

@@ -16,8 +16,8 @@ from punt_observe import logging as shared_logging
 from punt_observe.logging import AtomicAppendLog, LoggingSetupError
 from punt_observe.logging.handler import PrivateFileHandler
 
-from punt_vox import logging_config, paths
-from punt_vox.config import ConfigStore
+from punt_vox.core import logging_config, paths
+from punt_vox.core.config import ConfigStore
 from punt_vox.voxd.health import DaemonHealth
 from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.system_playback_host import SystemPlaybackHost

@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from punt_vox.client_errors import VoxdHandshakeRejectedError, VoxdRefusedError
+from punt_vox.core.client_errors import VoxdHandshakeRejectedError, VoxdRefusedError
 from punt_vox.hook_delivery_retry import HookDeliveryRetry
 
 

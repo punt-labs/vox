@@ -25,15 +25,15 @@ from typing import (
 
 import typer
 
-from punt_vox.bare_name import BareName
 from punt_vox.cli_guard import GATEWAY_ERRORS, CliGuard
 from punt_vox.cli_io import OutputFlags
 from punt_vox.cli_options import FromOpt
 from punt_vox.cli_speech_command import SpeechCommand
 from punt_vox.cli_synthesis import CliSynthesis
-from punt_vox.client_errors import FetchWriteError
 from punt_vox.client_sync import VoxClientSync
-from punt_vox.output_formatter import OutputFormatter
+from punt_vox.core.bare_name import BareName
+from punt_vox.core.client_errors import FetchWriteError
+from punt_vox.core.output_formatter import OutputFormatter
 from punt_vox.recording_download import RecordingDownload
 
 if TYPE_CHECKING:
@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     from typing import IO
 
     from punt_vox.client import PlayResult, RecordingSummary, RecordResult
-    from punt_vox.types_synthesis import SynthesisSpec
+    from punt_vox.core.types.synthesis import SynthesisSpec
 
 __all__ = ["RecCli", "build_rec_app"]
 

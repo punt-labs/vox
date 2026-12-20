@@ -16,8 +16,8 @@ from typing import TYPE_CHECKING, NamedTuple, Self, final
 
 import pytest
 
-from punt_vox.types_programs import Format
-from punt_vox.types_programs.mode import Mode
+from punt_vox.core.types.programs import Format
+from punt_vox.core.types.programs.mode import Mode
 from punt_vox.voxd.containment import ContainmentRoot
 from punt_vox.voxd.programs.album_export_reader import AlbumExportReader
 from punt_vox.voxd.programs.album_id import AlbumId

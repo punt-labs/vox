@@ -9,8 +9,8 @@ import pytest
 
 from punt_vox.client import VoxClient
 from punt_vox.client_driver import SyncDriver
-from punt_vox.client_errors import VoxdProtocolError
-from punt_vox.types_programs import HealthStatus
+from punt_vox.core.client_errors import VoxdProtocolError
+from punt_vox.core.types.health import HealthStatus
 
 # The reply the operation returns; identity proves drive() passes it through.
 _HEALTHY = MagicMock(spec=HealthStatus)

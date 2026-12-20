@@ -9,21 +9,21 @@ from unittest.mock import MagicMock
 import pytest
 from _program_fakes import FakeProgramGateway
 
-from punt_vox.client_errors import VoxdConnectionError
-from punt_vox.config_writer import ConfigWriter
-from punt_vox.seed_notices import SeedNotices
-from punt_vox.server import SessionConfig
-from punt_vox.types_programs.control import (
+from punt_vox.core.client_errors import VoxdConnectionError
+from punt_vox.core.config_writer import ConfigWriter
+from punt_vox.core.seed_notices import SeedNotices
+from punt_vox.core.types.programs.control import (
     CommandOutcome,
     ProgramSummary,
     SelectionRequest,
 )
-from punt_vox.types_programs.identifiers import ProgramName
-from punt_vox.types_programs.playback_fault import PlaybackFault, PlaybackFaultKind
-from punt_vox.types_programs.status import ProgramStatus
-from punt_vox.types_programs.status_views import NowPlaying
+from punt_vox.core.types.programs.identifiers import ProgramName
+from punt_vox.core.types.programs.playback_fault import PlaybackFault, PlaybackFaultKind
+from punt_vox.core.types.programs.status import ProgramStatus
+from punt_vox.core.types.programs.status_views import NowPlaying
+from punt_vox.core.vibe_trace import VibeTraceLog
+from punt_vox.server import SessionConfig
 from punt_vox.vibe_command import MusicPreference, VibeCommand
-from punt_vox.vibe_trace import VibeTraceLog
 
 
 def _playing() -> ProgramStatus:
@@ -41,7 +41,7 @@ def _redirect_trace(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     ``__new__`` resolves the sink.
     """
     logs = tmp_path / "logs"
-    monkeypatch.setattr("punt_vox.vibe_trace.log_dir", lambda: logs)
+    monkeypatch.setattr("punt_vox.core.vibe_trace.log_dir", lambda: logs)
     return logs / "vibe-trace.log"
 
 

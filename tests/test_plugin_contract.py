@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path, PurePosixPath
 
-from punt_vox.host_rule import HostRule
+from punt_vox.core.host_rule import HostRule
 from punt_vox.plugin_contract import InstallSite
 
 

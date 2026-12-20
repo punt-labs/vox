@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.install_incomplete import IncompleteInstall
+from punt_vox.core.install_incomplete import IncompleteInstall
 
 _SRC = Path(__file__).resolve().parent.parent / "src" / "punt_vox"
 _PYPROJECT = _SRC.parent.parent / "pyproject.toml"

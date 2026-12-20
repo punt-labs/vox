@@ -13,14 +13,14 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING, final
 
-from punt_vox.provider_credentials import ProviderCredentials
+from punt_vox.core.provider_credentials import ProviderCredentials
 from punt_vox.providers.elevenlabs_music import ElevenLabsMusicProvider
 from punt_vox.voxd.programs.edge_trim import EdgeTrim, EdgeTrimmedMusic
 from punt_vox.voxd.programs.music_producer import LengthPolicy, MusicProducer
 from punt_vox.voxd.programs.music_volume import MUSIC_VOLUME
 
 if TYPE_CHECKING:
-    from punt_vox.types import MusicProvider
+    from punt_vox.core.types.provider_protocols import MusicProvider
 
 __all__ = ["PlaylistMusic"]
 

@@ -18,17 +18,17 @@ from botocore.exceptions import (
     NoRegionError,
 )
 
-from punt_vox.normalize import strip_vibe_tags
-from punt_vox.output import OutputResolver
-from punt_vox.providers.voice_resolver import VoiceResolver
-from punt_vox.types import (
+from punt_vox.core.types.provider_errors import ProviderAuthError
+from punt_vox.core.types.provider_protocols import (
     AudioProviderId,
     AudioRequest,
     AudioResult,
     HealthCheck,
     TTSProvider,
 )
-from punt_vox.types_provider_errors import ProviderAuthError
+from punt_vox.normalize import strip_vibe_tags
+from punt_vox.output import OutputResolver
+from punt_vox.providers.voice_resolver import VoiceResolver
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.lux_common.menu_entry`.
+"""Tests for :mod:`punt_vox.core.lux_common.menu_entry`.
 
 Three things an entry promises: it cannot be built with a field that would make
 it silently useless, it recognises the clicks that are its own, and registering
@@ -15,7 +15,7 @@ import pytest
 from punt_lux.client.rest_transport import HubUnavailableError
 from punt_lux.wire.operations import Ok, OpError
 
-from punt_vox.lux_common import MenuEntry
+from punt_vox.core.lux_common import MenuEntry
 
 if TYPE_CHECKING:
     from punt_lux.client import LuxClient

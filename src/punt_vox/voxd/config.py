@@ -11,8 +11,8 @@ import secrets
 from pathlib import Path
 from typing import Self
 
-from punt_vox.keys import PROVIDER_KEY_NAMES, parse_keys_env
-from punt_vox.paths import (
+from punt_vox.core.keys import PROVIDER_KEY_NAMES, parse_keys_env
+from punt_vox.core.paths import (
     config_dir as _user_config_dir,
     installed_version,
     log_dir as _user_log_dir,
@@ -24,9 +24,9 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Per-user state paths
 #
-# Thin wrappers over ``punt_vox.paths`` so tests can monkey-patch them
+# Thin wrappers over ``punt_vox.core.paths`` so tests can monkey-patch them
 # without reaching across modules.  The source of truth is
-# ``punt_vox.paths``; every path resolves to a subdirectory of
+# ``punt_vox.core.paths``; every path resolves to a subdirectory of
 # ``~/.punt-labs/vox/`` -- same on macOS and Linux.
 # ---------------------------------------------------------------------------
 
@@ -35,7 +35,7 @@ def _config_dir() -> Path:
     """Return directory holding ``keys.env``.
 
     Pure path resolution -- no ``mkdir``, no ``chmod``.  ``main()``
-    calls :func:`punt_vox.paths.ensure_user_dirs` at startup, which
+    calls :func:`punt_vox.core.paths.ensure_user_dirs` at startup, which
     creates every per-user subdirectory with mode 0700 (and tightens
     dirs that were created under a looser umask).
     """

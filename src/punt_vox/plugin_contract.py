@@ -20,9 +20,9 @@ from typing import TYPE_CHECKING, Protocol, final
 if TYPE_CHECKING:
     from pathlib import Path, PurePath
 
+    from punt_vox.core.enablement_status import EnablementScope
+    from punt_vox.core.host_rule import HostRule
     from punt_vox.enablement_files import ImportHost, SettingsFile
-    from punt_vox.enablement_status import EnablementScope
-    from punt_vox.host_rule import HostRule
 
 __all__ = ["InstallSite", "Installer", "ToolFiles"]
 

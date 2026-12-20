@@ -9,9 +9,9 @@ the same albums with the same fields.
 from __future__ import annotations
 
 from punt_vox.client_programs import ProgramClient
-from punt_vox.music_catalog_view import SavedAlbums
-from punt_vox.types_programs.control import ProgramSummary
-from punt_vox.types_programs.wire import JsonObject
+from punt_vox.core.music_catalog_view import SavedAlbums
+from punt_vox.core.types.programs.control import ProgramSummary
+from punt_vox.core.types.programs.wire import JsonObject
 from punt_vox.voxd.programs.types import AlbumListRow
 
 

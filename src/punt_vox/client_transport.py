@@ -22,8 +22,8 @@ import websockets.asyncio.client
 
 from punt_vox.client_connect_failure import ConnectFailure
 from punt_vox.client_endpoint import VoxdEndpoint
-from punt_vox.client_errors import VoxdProtocolError
 from punt_vox.client_exchange import VoxdExchange
+from punt_vox.core.client_errors import VoxdProtocolError
 
 if TYPE_CHECKING:
     from typing import IO

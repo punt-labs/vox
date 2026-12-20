@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 
 from punt_vox.claude_md import ClaudeMdImport
-from punt_vox.new_file_mode import NewFileMode
-from punt_vox.pinned_directory import PinnedDirectory
+from punt_vox.core.new_file_mode import NewFileMode
+from punt_vox.core.pinned_directory import PinnedDirectory
 from punt_vox.settings_registration import SettingsRegistration
 from punt_vox.tool_owned_file import ToolOwnedFile
 
@@ -59,6 +59,13 @@ def test_a_personal_path_is_private(path: str) -> None:
 )
 def test_a_shared_path_is_readable(path: str) -> None:
     assert NewFileMode.for_path(Path("/repo") / path) == 0o644
+
+
+def test_the_modes_are_the_two_named_permission_sets() -> None:
+    assert {mode.name: int(mode) for mode in NewFileMode} == {
+        "SHARED": 0o644,
+        "PERSONAL": 0o600,
+    }
 
 
 @pytest.mark.usefixtures("strict_umask")

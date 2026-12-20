@@ -11,7 +11,7 @@ from typer.testing import CliRunner
 
 from punt_vox import server
 from punt_vox.__main__ import app
-from punt_vox.config import SpeakMode
+from punt_vox.core.config import SpeakMode
 
 
 @pytest.mark.parametrize("mode", ["private-mode\nforged", ""])
@@ -51,6 +51,13 @@ def test_valid_mode_is_silent(mode: str, caplog: pytest.LogCaptureFixture) -> No
     with caplog.at_level(logging.DEBUG):
         assert SpeakMode.accepts(mode)
     assert not caplog.records
+
+
+def test_the_modes_are_voice_and_chime() -> None:
+    assert {mode.name: mode.value for mode in SpeakMode} == {
+        "VOICE": "y",
+        "CHIME": "n",
+    }
 
 
 def test_session_rejection(caplog: pytest.LogCaptureFixture) -> None:

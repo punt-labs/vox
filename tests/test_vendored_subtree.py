@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
+from punt_vox.core.pinned_directory import PinnedDirectory
+from punt_vox.core.seed_notices import SeedNotices
 from punt_vox.deposited_files import DepositedGuide
-from punt_vox.pinned_directory import PinnedDirectory
-from punt_vox.seed_notices import SeedNotices
 from punt_vox.vendored_subtree import VendoredSubtree
 
 _MANIFEST = ".vendored-manifest"

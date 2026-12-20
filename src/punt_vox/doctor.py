@@ -16,25 +16,25 @@ import shutil
 import sys
 from typing import TYPE_CHECKING, Self
 
-from punt_vox.client_errors import (
+from punt_vox.client_sync import VoxClientSync
+from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdHandshakeRejectedError,
     VoxdProtocolError,
     VoxdRefusedError,
 )
-from punt_vox.client_sync import VoxClientSync
+from punt_vox.core.paths import installed_version
+from punt_vox.core.types.provider import ProviderStatusPayload
 from punt_vox.desktop_install import DesktopInstaller
 from punt_vox.doctor_call import CallChecks
 from punt_vox.doctor_guide_files import GuideFiles
 from punt_vox.doctor_mpv import MpvCheck
 from punt_vox.doctor_output import OutputDirCheck
 from punt_vox.doctor_result import OK, OPTIONAL, CheckResult
-from punt_vox.paths import installed_version
-from punt_vox.types_provider import ProviderStatusPayload
 
 if TYPE_CHECKING:
+    from punt_vox.core.types.health import HealthStatus
     from punt_vox.installer_registry import InstallerRegistry
-    from punt_vox.types_health import HealthStatus
 
 __all__ = ["DoctorCheck"]
 

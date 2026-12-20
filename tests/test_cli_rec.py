@@ -26,14 +26,14 @@ from punt_vox.__main__ import app
 from punt_vox.cli_io import OutputFlags
 from punt_vox.cli_rec import RecCli, RecordGateway, build_rec_app
 from punt_vox.client import PlayResult, RecordingSummary, RecordResult
-from punt_vox.client_errors import FetchWriteError, VoxdProtocolError
 from punt_vox.client_sync import VoxClientSync
-from punt_vox.output_formatter import OutputFormatter
+from punt_vox.core.client_errors import FetchWriteError, VoxdProtocolError
+from punt_vox.core.output_formatter import OutputFormatter
 
 if TYPE_CHECKING:
     from typing import IO
 
-    from punt_vox.types_synthesis import SynthesisSpec
+    from punt_vox.core.types.synthesis import SynthesisSpec
 
 
 @final
@@ -222,7 +222,7 @@ def test_new_fills_provider_through_session_spec_for_repo(
     ``ConfigStore(find_config_dir() or DEFAULT_CONFIG_DIR).read()`` that
     would silently drift from ``vox say``/``vox call``'s.
     """
-    from punt_vox.session_spec import SessionSpec
+    from punt_vox.core.session_spec import SessionSpec
 
     hermetic_config.joinpath("vox.md").write_text('---\nprovider: "elevenlabs"\n---\n')
     gateway = MagicMock(spec=RecordGateway)

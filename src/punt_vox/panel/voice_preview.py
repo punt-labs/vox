@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.client_errors import VoxdConnectionError
+from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.panel.panel_notice import PanelNotice
 from punt_vox.panel.preview_request import PreviewRequest
 

@@ -17,10 +17,10 @@ import pytest
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
-from punt_vox.config import PERSONAL_KEYS, ConfigStore
-from punt_vox.dirs import find_config_dir, writable_config_dir
+from punt_vox.core.config import PERSONAL_KEYS, ConfigStore
+from punt_vox.core.dirs import find_config_dir, writable_config_dir
+from punt_vox.core.types.vox_config import VoxConfig
 from punt_vox.nudge_hook import NudgeHook
-from punt_vox.types_vox_config import VoxConfig
 
 _TRACKED = '---\nnotify: "y"\nspeak: "y"\n---\n'
 
@@ -353,7 +353,7 @@ def test_a_nested_repo_seeded_inside_a_worktree_keeps_the_inherited_values(
     _write(main, "vox.local.md", _fields(notify="n", provider="polly"))
     inner = work / "packages" / "inner"
     (inner / ".git").mkdir(parents=True)
-    monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+    monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", find_config_dir)
     own = writable_config_dir(inner)
     assert own is not None
     ConfigStore(own).write_field("voice", "brian")
@@ -368,7 +368,7 @@ class TestNotifyInAWorktree:
         monkeypatch.setattr(
             "punt_vox.cli_enablement.writable_config_dir", writable_config_dir
         )
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", find_config_dir)
         result = CliRunner().invoke(app, ["notify", mode])
         assert result.exit_code == 0, result.output
 
@@ -495,7 +495,7 @@ def test_seeding_never_rewrites_a_source_that_is_not_closed_frontmatter(
     (inner / ".git").mkdir(parents=True)
     source = '---\nspeak: "n"\n'
     _write(work, "vox.local.md", source)
-    monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+    monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", find_config_dir)
     with caplog.at_level(logging.WARNING, logger="punt_vox"):
         own = writable_config_dir(inner)
     assert own is not None
@@ -514,7 +514,7 @@ def test_seeding_keeps_prose_and_existing_keys_when_it_merges(
     inner = work / "packages" / "inner"
     (inner / ".git").mkdir(parents=True)
     _write(work, "vox.local.md", '---\nprovider: "say"\n---\nmy notes\n')
-    monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+    monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", find_config_dir)
     own = writable_config_dir(inner)
     assert own is not None
     text = (own / "vox.local.md").read_text()
@@ -531,7 +531,7 @@ def test_seeding_drops_a_main_model_the_copys_provider_outgrows(
     inner = work / "packages" / "inner"
     (inner / ".git").mkdir(parents=True)
     _write(work, "vox.local.md", _fields(provider="polly", notify="n"))
-    monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+    monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", find_config_dir)
     own = writable_config_dir(inner)
     assert own is not None
     text = (own / "vox.local.md").read_text()
@@ -611,7 +611,7 @@ def test_a_nested_repo_reads_an_invalid_source_value_as_the_source_does(
     _write(work, "vox.local.md", "---\nnotify: off\n---\n")
     inner = work / "packages" / "inner"
     (inner / ".git").mkdir(parents=True)
-    monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+    monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", find_config_dir)
     own = writable_config_dir(inner)
     assert own is not None
     assert ConfigStore(own).read().notify == _store(work).read().notify == "n"
@@ -656,7 +656,7 @@ def test_a_fifo_swapped_in_after_the_regular_file_check_cannot_hang_the_main_rea
 def test_a_fifo_swapped_in_for_a_gitdir_file_cannot_hang_the_git_read(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from punt_vox.git_checkout import GitCheckout, GitLayoutError
+    from punt_vox.core.git_checkout import GitCheckout, GitLayoutError
 
     (tmp_path / "w").mkdir()
     _fifo_that_looks_like_a_file(tmp_path / "w" / ".git", monkeypatch)
@@ -700,7 +700,7 @@ def test_an_enabled_repo_with_no_settings_files_still_reads_its_config_in_hooks(
     def no_config(_cwd: Path | None = None) -> None:
         return None
 
-    monkeypatch.setattr("punt_vox.config.find_config_dir", no_config)
+    monkeypatch.setattr("punt_vox.core.config.find_config_dir", no_config)
     resolved = hooks._resolve_continuous_config()  # pyright: ignore[reportPrivateUsage]
     assert resolved is not None
     assert resolved[1] == repo / ".punt-labs" / "vox"
@@ -725,7 +725,7 @@ def test_a_hook_reading_the_global_dir_resolves_the_main_checkout_from_its_cwd(
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.chdir(elsewhere)
     # The scratch tree sits inside a repo that has a config; the hook's repo has none.
-    monkeypatch.setattr("punt_vox.config.find_config_dir", _no_config_dir)
+    monkeypatch.setattr("punt_vox.core.config.find_config_dir", _no_config_dir)
 
     config_dir = ConfigStore.hook_dir(work)
 
@@ -755,8 +755,8 @@ def test_a_hook_never_writes_the_nudge_counter_into_the_global_dir(
         hooks, "_read_hook_input", lambda: {"cwd": str(repo), "session_id": "s"}
     )
     # The scratch tree sits inside a repo that has a config; the hook's repo has none.
-    monkeypatch.setattr("punt_vox.config.find_config_dir", _no_config_dir)
-    monkeypatch.setattr("punt_vox.dirs.find_config_dir", _no_config_dir)
+    monkeypatch.setattr("punt_vox.core.config.find_config_dir", _no_config_dir)
+    monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", _no_config_dir)
     monkeypatch.setattr(hooks, "_speak_phrase", _ignore_call)
 
     getattr(hooks, command)()
@@ -793,13 +793,13 @@ def test_a_config_path_error_in_the_nudge_write_dir_never_stops_the_hook(
     monkeypatch.setattr(
         hooks, "_read_hook_input", lambda: {"cwd": str(repo), "session_id": "s"}
     )
-    monkeypatch.setattr("punt_vox.config.find_config_dir", _no_config_dir)
-    monkeypatch.setattr("punt_vox.dirs.find_config_dir", _no_config_dir)
+    monkeypatch.setattr("punt_vox.core.config.find_config_dir", _no_config_dir)
+    monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", _no_config_dir)
 
     def refuse(_cwd: Path | None = None) -> Path:
         raise error
 
-    monkeypatch.setattr("punt_vox.config.writable_config_dir", refuse)
+    monkeypatch.setattr("punt_vox.core.config.writable_config_dir", refuse)
     spoken: list[object] = []
 
     def speak(*args: object, **_kwargs: object) -> None:
@@ -835,7 +835,7 @@ def _enabled_repo_with_unreadable_global_config(
     user = tmp_path / "home" / ".punt-labs" / "vox"
     user.mkdir(parents=True)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setattr("punt_vox.config.find_config_dir", _no_config_dir)
+    monkeypatch.setattr("punt_vox.core.config.find_config_dir", _no_config_dir)
     real_exists = Path.exists
 
     def exists(self: Path, **kwargs: bool) -> bool:
@@ -858,7 +858,7 @@ def test_an_unstattable_global_settings_file_leaves_the_enabled_checkout_dir(
 def test_an_undecodable_worktree_local_file_is_not_editable(
     trees: tuple[Path, Path],
 ) -> None:
-    from punt_vox.frontmatter import Frontmatter
+    from punt_vox.core.frontmatter import Frontmatter
 
     _, work = trees
     local = _config_dir(work) / "vox.local.md"
@@ -877,7 +877,7 @@ def test_seeding_a_nested_repo_from_an_undecodable_local_file_keeps_its_bytes(
     (_config_dir(work) / "vox.local.md").write_bytes(raw)
     inner = work / "packages" / "inner"
     (inner / ".git").mkdir(parents=True)
-    monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+    monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", find_config_dir)
     own = writable_config_dir(inner)
     assert own is not None
     assert (own / "vox.local.md").read_bytes() == raw
@@ -890,10 +890,10 @@ def test_seeding_leaves_no_lock_file_behind(
     _write(main, "vox.local.md", _fields(notify="n"))
     inner = work / "packages" / "inner"
     (inner / ".git").mkdir(parents=True)
-    monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+    monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", find_config_dir)
     own = writable_config_dir(inner)
     assert own is not None
-    from punt_vox.paths import run_dir
+    from punt_vox.core.paths import run_dir
 
     assert not list(inner.rglob("*.lock"))
     assert not list((run_dir() / "config-locks").glob("*"))
@@ -902,7 +902,7 @@ def test_seeding_leaves_no_lock_file_behind(
 def test_the_main_read_does_not_wait_behind_a_writers_lock(
     trees: tuple[Path, Path],
 ) -> None:
-    from punt_vox.config_lock import ConfigLock
+    from punt_vox.core.config_lock import ConfigLock
 
     main, work = trees
     _write(main, "vox.local.md", _fields(notify="n"))
@@ -923,7 +923,7 @@ def _open_fds() -> int:
 def test_reading_a_directory_as_config_text_leaks_no_descriptors(
     tmp_path: Path,
 ) -> None:
-    from punt_vox.config_text import ConfigText
+    from punt_vox.core.config_text import ConfigText
 
     before = _open_fds()
     for _ in range(50):
@@ -935,7 +935,7 @@ def test_reading_a_directory_as_config_text_leaks_no_descriptors(
 def test_reading_a_directory_as_git_metadata_leaks_no_descriptors(
     tmp_path: Path,
 ) -> None:
-    from punt_vox.git_checkout import GitCheckout, GitLayoutError
+    from punt_vox.core.git_checkout import GitCheckout, GitLayoutError
 
     before = _open_fds()
     for _ in range(50):
@@ -953,7 +953,7 @@ def _seed_from_worktree(
     inner = work / "packages" / "inner"
     shutil.rmtree(inner, ignore_errors=True)
     (inner / ".git").mkdir(parents=True)
-    monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+    monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", find_config_dir)
     return str(writable_config_dir(inner))
 
 
@@ -964,7 +964,7 @@ def test_seeding_names_the_real_reason_a_copy_is_not_merged(
 ) -> None:
     def reason(raw: bytes) -> str:
         caplog.clear()
-        with caplog.at_level(logging.WARNING, logger="punt_vox.config_seed"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.core.config_seed"):
             _seed_from_worktree(trees, monkeypatch, raw)
         found = [
             r.getMessage() for r in caplog.records if "Not merging" in r.getMessage()
@@ -983,7 +983,7 @@ def test_seeding_names_the_real_reason_a_copy_is_not_merged(
 def test_a_fifo_swapped_in_before_a_config_write_fails_instead_of_blocking(
     tmp_path: Path,
 ) -> None:
-    from punt_vox.config_text import ConfigText
+    from punt_vox.core.config_text import ConfigText
 
     fifo = tmp_path / "vox.md"
     os.mkfifo(fifo)

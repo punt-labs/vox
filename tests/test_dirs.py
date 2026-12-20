@@ -1,4 +1,4 @@
-"""Tests for punt_vox.dirs -- cross-platform path resolution."""
+"""Tests for punt_vox.core.dirs -- cross-platform path resolution."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 from _git_sandbox import break_head, commit_all, git, init_repo
 
-from punt_vox.config import ConfigStore
-from punt_vox.dirs import (
+from punt_vox.core.config import ConfigStore
+from punt_vox.core.dirs import (
     DEFAULT_CONFIG_DIR,
     default_output_dir,
     find_config_dir,
@@ -19,9 +19,9 @@ from punt_vox.dirs import (
     resolve_config_dir,
     writable_config_dir,
 )
+from punt_vox.core.rooted_git import RootedGit
+from punt_vox.core.seed_notices import SeedNotices
 from punt_vox.nudge_hook import NudgeHook
-from punt_vox.rooted_git import RootedGit
-from punt_vox.seed_notices import SeedNotices
 
 # ---------------------------------------------------------------------------
 # DEFAULT_CONFIG_DIR
@@ -48,7 +48,7 @@ class TestFindRepoRoot:
         isolated.mkdir()
         # Walk is bounded by tmp_path; real .git above tmp_path may
         # exist, so patch Path.parents to ensure isolation.
-        with patch("punt_vox.dirs.Path.cwd", return_value=isolated):
+        with patch("punt_vox.core.dirs.Path.cwd", return_value=isolated):
             result = find_repo_root(isolated)
         # The result may find a real .git above tmp_path on the test
         # host, so only assert None when isolated dir is truly rootless.
@@ -98,7 +98,7 @@ class TestFindConfigDir:
     def test_returns_none_when_absent(self, tmp_path: Path) -> None:
         isolated = tmp_path / "isolated"
         isolated.mkdir()
-        with patch("punt_vox.dirs.Path.cwd", return_value=isolated):
+        with patch("punt_vox.core.dirs.Path.cwd", return_value=isolated):
             result = find_config_dir(isolated)
         if result is not None:
             assert not result.is_relative_to(isolated)
@@ -153,7 +153,7 @@ class TestFindConfigDir:
 class TestResolveConfigDir:
     @pytest.fixture(autouse=True)
     def _real_find_config_dir(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", find_config_dir)
 
     def test_prefers_the_nearest_repo_config(self, tmp_path: Path) -> None:
         config = tmp_path / ".punt-labs" / "vox"
@@ -179,7 +179,7 @@ class TestResolveConfigDir:
         link = config / "vox.md"
         link.symlink_to(outside_repo / "gone.md")
 
-        with caplog.at_level(logging.WARNING, logger="punt_vox.dirs"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.core.dirs"):
             chosen = resolve_config_dir(repo)
 
         assert chosen == ConfigStore.global_dir()
@@ -200,7 +200,7 @@ class TestResolveConfigDir:
         link = config / "vox.md"
         link.symlink_to(outside_repo / "gone2.md")
 
-        with caplog.at_level(logging.WARNING, logger="punt_vox.dirs"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.core.dirs"):
             for _ in range(3):
                 resolve_config_dir(repo)
 
@@ -236,7 +236,7 @@ class TestResolveConfigDir:
         elsewhere = outside_repo / "elsewhere"
         elsewhere.mkdir()
 
-        with caplog.at_level(logging.DEBUG, logger="punt_vox.dirs"):
+        with caplog.at_level(logging.DEBUG, logger="punt_vox.core.dirs"):
             resolve_config_dir(elsewhere)
 
         (record,) = caplog.records
@@ -285,9 +285,9 @@ class TestGlobalConfigIsNotARepoConfig:
         (home / "scratch").mkdir()
         monkeypatch.setenv("HOME", str(home))
         monkeypatch.chdir(home / "scratch")
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", find_config_dir)
         monkeypatch.setattr(
-            "punt_vox.dirs.find_repo_root", MagicMock(return_value=None)
+            "punt_vox.core.dirs.find_repo_root", MagicMock(return_value=None)
         )
 
     def test_the_walk_does_not_find_the_global_dir(self) -> None:
@@ -321,7 +321,7 @@ class TestRepoRootedAtHome:
         _config(home, vox_local_md="---\nnotify: y\n---\n")
         monkeypatch.setenv("HOME", str(home))
         monkeypatch.chdir(home)
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", find_config_dir)
 
     def test_the_walk_finds_the_repos_own_config(self) -> None:
         assert find_config_dir(Path.cwd()) == ConfigStore.global_dir()
@@ -341,9 +341,9 @@ class TestWritableConfigDirIsAbsolute:
         second = outside_repo / "second"
         first.mkdir()
         second.mkdir()
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", find_config_dir)
         monkeypatch.setattr(
-            "punt_vox.dirs.find_repo_root", MagicMock(return_value=None)
+            "punt_vox.core.dirs.find_repo_root", MagicMock(return_value=None)
         )
         monkeypatch.chdir(first)
 
@@ -359,9 +359,9 @@ class TestWritableConfigDirIsAbsolute:
     ) -> None:
         elsewhere = outside_repo / "elsewhere"
         elsewhere.mkdir()
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", find_config_dir)
         monkeypatch.setattr(
-            "punt_vox.dirs.find_repo_root", MagicMock(return_value=None)
+            "punt_vox.core.dirs.find_repo_root", MagicMock(return_value=None)
         )
 
         assert writable_config_dir(elsewhere) == elsewhere / DEFAULT_CONFIG_DIR
@@ -371,7 +371,7 @@ class TestWritableConfigDir:
     @pytest.fixture(autouse=True)
     def _real_find_config_dir(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # The hermetic_config fixture pins dirs.find_config_dir; walk for real.
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", find_config_dir)
 
     def test_inherited_config_seeds_inner_repo(self, tmp_path: Path) -> None:
         outer = _config(
@@ -409,7 +409,7 @@ class TestWritableConfigDir:
         found = _config(tmp_path, vox_md="---\n---\n")
         child = tmp_path / "child"
         child.mkdir()
-        with patch("punt_vox.dirs.find_repo_root", return_value=None):
+        with patch("punt_vox.core.dirs.find_repo_root", return_value=None):
             assert writable_config_dir(child) == found
 
     def test_first_write_targets_repo_root_without_seeding(
@@ -627,8 +627,8 @@ class TestWritableConfigDir:
 
     def test_no_config_or_repo(self, tmp_path: Path) -> None:
         with (
-            patch("punt_vox.dirs.find_config_dir", return_value=None),
-            patch("punt_vox.dirs.find_repo_root", return_value=None),
+            patch("punt_vox.core.dirs.find_config_dir", return_value=None),
+            patch("punt_vox.core.dirs.find_repo_root", return_value=None),
         ):
             assert (
                 writable_config_dir(tmp_path) == tmp_path.resolve() / DEFAULT_CONFIG_DIR
@@ -649,7 +649,7 @@ class TestDefaultOutputDir:
 
     def test_platform_default(self, tmp_path: Path) -> None:
         with patch(
-            "punt_vox.music_directory.MusicDirectory.resolve",
+            "punt_vox.core.music_directory.MusicDirectory.resolve",
             return_value=tmp_path / "Music",
         ):
             import os

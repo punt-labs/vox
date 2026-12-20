@@ -24,30 +24,30 @@ from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
 from punt_vox.cli_daemon import DaemonCli
-from punt_vox.client_errors import (
+from punt_vox.client_results import RecordResult, SynthesizeResult
+from punt_vox.commands.worker_requests import WorkerRequests
+from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdProtocolError,
     VoxdRefusedError,
     VoxdRejectionError,
 )
-from punt_vox.client_results import RecordResult, SynthesizeResult
-from punt_vox.commands.worker_requests import WorkerRequests
-from punt_vox.config import ConfigStore
-from punt_vox.config_lock import ConfigLock
-from punt_vox.daemon_control import DaemonControl
-from punt_vox.dirs import (
+from punt_vox.core.config import ConfigStore
+from punt_vox.core.config_lock import ConfigLock
+from punt_vox.core.dirs import (
     find_config_dir as real_find_config_dir,
     writable_config_dir as real_writable_config_dir,
 )
+from punt_vox.core.types.health import HealthStatus
+from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.core.voice_target import VoiceTarget
+from punt_vox.daemon_control import DaemonControl
 from punt_vox.service.lifecycle_report import (
     LifecycleOutcome,
     LifecycleRefusedError,
     LifecycleReport,
     LifecycleVerb,
 )
-from punt_vox.types_health import HealthStatus
-from punt_vox.types_synthesis import SynthesisSpec
-from punt_vox.voice_target import VoiceTarget
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -426,7 +426,7 @@ class TestSayCommand:
         that would silently drift from ``vox rec new``/``vox call``'s.
         """
         from punt_vox.client import SynthesizeResult
-        from punt_vox.session_spec import SessionSpec
+        from punt_vox.core.session_spec import SessionSpec
 
         monkeypatch.chdir(tmp_path)
         mock_instance = mock_client_cls.return_value
@@ -535,7 +535,7 @@ class TestSayCommand:
         self,
         mock_client_cls: MagicMock,
     ) -> None:
-        from punt_vox.client_errors import VoxdConnectionError
+        from punt_vox.core.client_errors import VoxdConnectionError
 
         mock_instance = mock_client_cls.return_value
         mock_instance.synthesize.side_effect = VoxdConnectionError("not running")
@@ -1330,8 +1330,10 @@ class TestVibeCommand:
     def test_vibe_rejects_invalid_cue(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mood: str, error: str
     ) -> None:
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr("punt_vox.dirs.writable_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr(
+            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
+        )
 
         result = CliRunner().invoke(app, ["vibe", mood])
 
@@ -1342,8 +1344,10 @@ class TestVibeCommand:
     def test_vibe_surfaces_unreadable_config(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr("punt_vox.dirs.writable_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr(
+            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
+        )
         local = tmp_path / "vox.local.md"
         local.write_bytes(b"\xff")
 
@@ -1355,11 +1359,13 @@ class TestVibeCommand:
         assert local.read_bytes() == b"\xff"
 
     def test_vibe_sets_mood(self, tmp_path: Path, monkeypatch: MagicMock) -> None:
-        import punt_vox.config as cfg
+        import punt_vox.core.config as cfg
 
         monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr("punt_vox.dirs.writable_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr(
+            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
+        )
 
         runner = CliRunner()
         result = runner.invoke(app, ["vibe", "excited"])
@@ -1368,11 +1374,13 @@ class TestVibeCommand:
         assert 'vibe: "excited"' in (tmp_path / "vox.local.md").read_text()
 
     def test_vibe_auto(self, tmp_path: Path, monkeypatch: MagicMock) -> None:
-        import punt_vox.config as cfg
+        import punt_vox.core.config as cfg
 
         monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr("punt_vox.dirs.writable_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr(
+            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
+        )
         ConfigStore(tmp_path).write_field("vibe_tags", "[excited]")
 
         runner = CliRunner()
@@ -1386,11 +1394,13 @@ class TestVibeCommand:
         assert 'vibe_nudge_turns: "0"' in local
 
     def test_vibe_off(self, tmp_path: Path, monkeypatch: MagicMock) -> None:
-        import punt_vox.config as cfg
+        import punt_vox.core.config as cfg
 
         monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr("punt_vox.dirs.writable_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr(
+            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
+        )
         ConfigStore(tmp_path).write_field("vibe_tags", "[excited]")
 
         runner = CliRunner()
@@ -1421,8 +1431,8 @@ def test_config_edit_invalid_utf8_json(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, args: list[str], filename: str
 ) -> None:
     monkeypatch.setattr("punt_vox.cli_enablement.writable_config_dir", lambda: tmp_path)
-    monkeypatch.setattr("punt_vox.dirs.find_config_dir", resolver_at(tmp_path))
-    monkeypatch.setattr("punt_vox.dirs.writable_config_dir", resolver_at(tmp_path))
+    monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
+    monkeypatch.setattr("punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path))
 
     def voices(_target: VoiceTarget) -> list[str]:
         return ["demo"]
@@ -1458,7 +1468,7 @@ class TestUnreadableSettingsFile:
     @staticmethod
     def _config_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         for name in ("resolve_config_dir", "find_config_dir", "writable_config_dir"):
-            monkeypatch.setattr(f"punt_vox.dirs.{name}", resolver_at(tmp_path))
+            monkeypatch.setattr(f"punt_vox.core.dirs.{name}", resolver_at(tmp_path))
         monkeypatch.setattr(
             "punt_vox.cli_enablement.writable_config_dir", resolver_at(tmp_path)
         )
@@ -1513,7 +1523,9 @@ class TestUnreadableSettingsFile:
         def denied(*_args: object, **_kwargs: object) -> None:
             raise OSError(13, "Permission denied", "/run/voxd.sock")
 
-        monkeypatch.setattr("punt_vox.config.ConfigStore.refuse_unreadable", denied)
+        monkeypatch.setattr(
+            "punt_vox.core.config.ConfigStore.refuse_unreadable", denied
+        )
 
         result = CliRunner().invoke(app, ["speak", "y"])
 
@@ -1550,7 +1562,7 @@ class TestUnreadableSettingsFile:
         self, outside_repo: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A refused change leaves the checkout and the inherited file as they were."""
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", real_find_config_dir)
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", real_find_config_dir)
         outer = init_repo(outside_repo / "outer")
         inherited = outer / ".punt-labs" / "vox" / "vox.md"
         inherited.parent.mkdir(parents=True)
@@ -1575,9 +1587,9 @@ class TestUnreadableSettingsFile:
         """A clean repo's write neither reads nor copies the global settings."""
         if os.geteuid() == 0:
             pytest.skip("root can read a mode-000 file")
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", real_find_config_dir)
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", real_find_config_dir)
         monkeypatch.setattr(
-            "punt_vox.dirs.writable_config_dir", real_writable_config_dir
+            "punt_vox.core.dirs.writable_config_dir", real_writable_config_dir
         )
         monkeypatch.setattr(
             "punt_vox.cli_enablement.writable_config_dir", real_writable_config_dir
@@ -1609,7 +1621,7 @@ class TestUnreadableSettingsFile:
         def refuse(_self: object) -> None:
             raise AssertionError("status took the writer lock")
 
-        monkeypatch.setattr("punt_vox.sibling_lock.SiblingLock.held", refuse)
+        monkeypatch.setattr("punt_vox.core.sibling_lock.SiblingLock.held", refuse)
 
         result = CliRunner().invoke(app, ["status"])
 
@@ -1626,7 +1638,7 @@ class TestUnreadableSettingsFile:
             tracked.write_bytes(b"---\nvoice: caf\xe9\n---\n")
             return "matilda"
 
-        monkeypatch.setattr("punt_vox.cascade.Cascade.fetch_first_voice", corrupt)
+        monkeypatch.setattr("punt_vox.core.cascade.Cascade.fetch_first_voice", corrupt)
 
         result = CliRunner().invoke(app, ["model", "v3"])
 
@@ -1645,7 +1657,7 @@ class TestUnreadableSettingsFile:
             tracked.write_bytes(b"---\nvoice: caf\xe9\n---\n")
 
         monkeypatch.setattr(
-            "punt_vox.voice_roster.VoiceRoster.selection_error", corrupt
+            "punt_vox.core.voice_roster.VoiceRoster.selection_error", corrupt
         )
 
         result = CliRunner().invoke(app, ["voice", "matilda"])
@@ -1704,7 +1716,7 @@ class TestNotifyCommand:
     """
 
     def test_notify_normal(self, tmp_path: Path, monkeypatch: MagicMock) -> None:
-        import punt_vox.config as cfg
+        import punt_vox.core.config as cfg
 
         monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
         monkeypatch.setattr(
@@ -1718,7 +1730,7 @@ class TestNotifyCommand:
         assert 'notify: "y"' in (tmp_path / "vox.local.md").read_text()
 
     def test_notify_continuous(self, tmp_path: Path, monkeypatch: MagicMock) -> None:
-        import punt_vox.config as cfg
+        import punt_vox.core.config as cfg
 
         monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
         monkeypatch.setattr(
@@ -1751,7 +1763,7 @@ class TestNotifyCommand:
         monkeypatch.setattr(
             "punt_vox.cli_enablement.writable_config_dir", real_writable_config_dir
         )
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", real_find_config_dir)
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", real_find_config_dir)
 
         result = CliRunner().invoke(app, ["notify", "continuous"])
 
@@ -1766,7 +1778,7 @@ class TestNotifyCommand:
         self, no_config_dir: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """The first local write must not hide the provider set only globally."""
-        from punt_vox.session_spec import SessionSpec
+        from punt_vox.core.session_spec import SessionSpec
 
         home = no_config_dir / "home"
         (home / ".punt-labs" / "vox").mkdir(parents=True)
@@ -1776,7 +1788,7 @@ class TestNotifyCommand:
         repo = init_repo(no_config_dir / "repo")
         monkeypatch.setenv("HOME", str(home))
         monkeypatch.chdir(repo)
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", real_find_config_dir)
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", real_find_config_dir)
         monkeypatch.setattr(
             "punt_vox.cli_enablement.writable_config_dir", real_writable_config_dir
         )
@@ -1799,12 +1811,12 @@ class TestNotifyCommand:
             init_repo(no_config_dir)
         else:
             monkeypatch.setattr(
-                "punt_vox.dirs.find_repo_root", MagicMock(return_value=None)
+                "punt_vox.core.dirs.find_repo_root", MagicMock(return_value=None)
             )
         relative_config = Path(".punt-labs") / "vox"
         monkeypatch.chdir(child)
-        monkeypatch.setattr("punt_vox.config.DEFAULT_CONFIG_DIR", relative_config)
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", real_find_config_dir)
+        monkeypatch.setattr("punt_vox.core.config.DEFAULT_CONFIG_DIR", relative_config)
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", real_find_config_dir)
         monkeypatch.setattr(
             "punt_vox.cli_enablement.writable_config_dir", real_writable_config_dir
         )
@@ -1824,7 +1836,7 @@ class TestNotifyCommand:
         # A temp root can hold a space (TMPDIR may); this path always does.
         repo = break_head(init_repo(no_config_dir / "my projects" / "repo"))
         monkeypatch.chdir(repo)
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", real_find_config_dir)
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", real_find_config_dir)
         monkeypatch.setattr(
             "punt_vox.cli_enablement.writable_config_dir", real_writable_config_dir
         )
@@ -1853,9 +1865,9 @@ class TestNotifyCommand:
         inner = workspace / "inner"
         (inner / ".git").mkdir(parents=True)
         monkeypatch.chdir(inner)
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", real_find_config_dir)
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", real_find_config_dir)
         monkeypatch.setattr(
-            "punt_vox.dirs.writable_config_dir", real_writable_config_dir
+            "punt_vox.core.dirs.writable_config_dir", real_writable_config_dir
         )
 
         result = CliRunner().invoke(app, ["provider", "say"])
@@ -1867,7 +1879,7 @@ class TestNotifyCommand:
         self, tmp_path: Path, monkeypatch: MagicMock
     ) -> None:
         """Continuous always sets speak=y, even when the file already had speak n."""
-        import punt_vox.config as cfg
+        import punt_vox.core.config as cfg
 
         vox_md = tmp_path / "vox.md"
         vox_md.write_text('---\nspeak: "n"\nnotify: "n"\n---\n')
@@ -1896,11 +1908,13 @@ class TestNotifyCommand:
 
 class TestSpeakCommand:
     def test_speak_y(self, tmp_path: Path, monkeypatch: MagicMock) -> None:
-        import punt_vox.config as cfg
+        import punt_vox.core.config as cfg
 
         monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr("punt_vox.dirs.writable_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr(
+            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
+        )
 
         runner = CliRunner()
         result = runner.invoke(app, ["speak", "y"])
@@ -1908,11 +1922,13 @@ class TestSpeakCommand:
         assert "voice on" in result.output.lower()
 
     def test_speak_n(self, tmp_path: Path, monkeypatch: MagicMock) -> None:
-        import punt_vox.config as cfg
+        import punt_vox.core.config as cfg
 
         monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr("punt_vox.dirs.writable_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr(
+            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
+        )
 
         runner = CliRunner()
         result = runner.invoke(app, ["speak", "n"])
@@ -1955,7 +1971,7 @@ class TestLogCommand:
     def test_log_daemon_unreachable_exits_nonzero(
         self, mock_client_cls: MagicMock
     ) -> None:
-        from punt_vox.client_errors import VoxdConnectionError
+        from punt_vox.core.client_errors import VoxdConnectionError
 
         mock_client_cls.return_value.set_log_level.side_effect = VoxdConnectionError(
             "refused"
@@ -2036,8 +2052,10 @@ class TestVoiceCommand:
     def test_voice_set_rejects_unknown_name(
         self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
     ) -> None:
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr("punt_vox.dirs.writable_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr(
+            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
+        )
         config = tmp_path / "vox.md"
         original = '---\nprovider: "elevenlabs"\nvoice: "matilda"\n---\n'
         config.write_text(original)
@@ -2058,8 +2076,10 @@ class TestVoiceCommand:
     def test_voice_set(
         self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
     ) -> None:
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr("punt_vox.dirs.writable_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr(
+            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
+        )
         config = tmp_path / "vox.md"
         config.write_text('---\nprovider: "elevenlabs"\n---\n')
         mock_client_cls.return_value.voices.return_value = ["matilda"]
@@ -2076,8 +2096,10 @@ class TestVoiceCommand:
     def test_voice_set_rejects_provider_change_during_roster_fetch(
         self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
     ) -> None:
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr("punt_vox.dirs.writable_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr(
+            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
+        )
         config = tmp_path / "vox.local.md"
         config.write_text('---\nprovider: "elevenlabs"\nvoice: "matilda"\n---\n')
         switched = '---\nprovider: "openai"\nvoice: "alloy"\n---\n'
@@ -2103,8 +2125,10 @@ class TestVoiceCommand:
         tmp_path: Path,
         monkeypatch: MagicMock,
     ) -> None:
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr("punt_vox.dirs.writable_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr(
+            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
+        )
         config = tmp_path / "vox.md"
         original = f'---\nprovider: "{provider}"\n---\n'
         config.write_text(original)
@@ -2129,11 +2153,13 @@ class TestVoiceCommand:
         self, tmp_path: Path, monkeypatch: MagicMock
     ) -> None:
         """A lone ``@`` (blank after normalization) is a BadParameter, not a crash."""
-        import punt_vox.config as cfg
+        import punt_vox.core.config as cfg
 
         monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr("punt_vox.dirs.writable_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr(
+            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
+        )
 
         runner = CliRunner()
         result = runner.invoke(app, ["voice", "@"])
@@ -2143,8 +2169,10 @@ class TestVoiceCommand:
     def test_voice_no_arg_lists_the_roster(
         self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
     ) -> None:
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr("punt_vox.dirs.writable_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr(
+            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
+        )
         (tmp_path / "vox.md").write_text('---\nprovider: "elevenlabs"\n---\n')
         mock_client_cls.return_value.voices.return_value = ["matilda", "roger"]
 
@@ -2159,11 +2187,13 @@ class TestVoiceCommand:
     def test_voice_no_arg_marks_current(
         self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
     ) -> None:
-        import punt_vox.config as cfg
+        import punt_vox.core.config as cfg
 
         monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr("punt_vox.dirs.writable_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr(
+            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
+        )
         (tmp_path / "vox.md").write_text(
             '---\nprovider: "elevenlabs"\nvoice: "roger"\n---\n'
         )
@@ -2203,11 +2233,13 @@ class TestVoiceCommand:
     def test_voice_no_arg_json_carries_names_and_current(
         self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
     ) -> None:
-        import punt_vox.config as cfg
+        import punt_vox.core.config as cfg
 
         monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", resolver_at(tmp_path))
-        monkeypatch.setattr("punt_vox.dirs.writable_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr(
+            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
+        )
         (tmp_path / "vox.md").write_text(
             '---\nprovider: "elevenlabs"\nvoice: "matilda"\n---\n'
         )
@@ -2225,11 +2257,13 @@ class TestVoiceCommand:
     def test_voice_no_arg_reports_connection_error(
         self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
     ) -> None:
-        from punt_vox.client_errors import VoxdConnectionError
+        from punt_vox.core.client_errors import VoxdConnectionError
 
-        monkeypatch.setattr("punt_vox.dirs.find_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
 
-        monkeypatch.setattr("punt_vox.dirs.writable_config_dir", resolver_at(tmp_path))
+        monkeypatch.setattr(
+            "punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path)
+        )
 
         (tmp_path / "vox.md").write_text('---\nprovider: "elevenlabs"\n---\n')
         mock_client_cls.return_value.voices.side_effect = VoxdConnectionError("nope")
@@ -2326,7 +2360,7 @@ class TestStatusCommand:
     def test_status_daemon_running(
         self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
     ) -> None:
-        import punt_vox.config as cfg
+        import punt_vox.core.config as cfg
 
         monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
 
@@ -2347,8 +2381,8 @@ class TestStatusCommand:
     def test_status_daemon_not_running(
         self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
     ) -> None:
-        import punt_vox.config as cfg
-        from punt_vox.client_errors import VoxdRefusedError
+        import punt_vox.core.config as cfg
+        from punt_vox.core.client_errors import VoxdRefusedError
 
         monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
 
@@ -2959,7 +2993,7 @@ class TestDoctorCommand:
                 return "/usr/local/bin/uvx"
             return None
 
-        from punt_vox.client_errors import VoxdConnectionError
+        from punt_vox.core.client_errors import VoxdConnectionError
 
         mock_client = MagicMock()
         mock_client.health.side_effect = VoxdConnectionError("not running")
@@ -3529,7 +3563,7 @@ class TestGlobalFlags:
 
     @patch("punt_vox.cli_daemon.VoxClientSync")
     def test_quiet_suppresses_status(self, mock_client_cls: MagicMock) -> None:
-        from punt_vox.client_errors import VoxdConnectionError
+        from punt_vox.core.client_errors import VoxdConnectionError
 
         mock_instance = mock_client_cls.return_value
         mock_instance.health.side_effect = VoxdConnectionError("not running")
@@ -4095,7 +4129,7 @@ class TestCacheCommands:
     def test_status_daemon_unreachable_exits_nonzero(
         self, mock_client_cls: MagicMock
     ) -> None:
-        from punt_vox.client_errors import VoxdConnectionError
+        from punt_vox.core.client_errors import VoxdConnectionError
 
         mock_client_cls.return_value.cache_status.side_effect = VoxdConnectionError(
             "refused"
@@ -4136,7 +4170,7 @@ class TestCacheCommands:
     def test_clear_daemon_unreachable_exits_nonzero(
         self, mock_client_cls: MagicMock
     ) -> None:
-        from punt_vox.client_errors import VoxdConnectionError
+        from punt_vox.core.client_errors import VoxdConnectionError
 
         mock_client_cls.return_value.cache_clear.side_effect = VoxdConnectionError(
             "refused"

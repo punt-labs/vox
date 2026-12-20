@@ -113,7 +113,7 @@ class TestHealthPayloadFull:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """D2: last_playback carries a relative file and a path-stripped stderr."""
-        from punt_vox import paths
+        from punt_vox.core import paths
 
         state = (tmp_path / "state").resolve()
         (state / "recordings").mkdir(parents=True)

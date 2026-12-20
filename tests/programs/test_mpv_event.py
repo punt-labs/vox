@@ -6,13 +6,13 @@ import json
 
 import pytest
 
-from punt_vox.types_programs.mpv_event import (
+from punt_vox.core.types.programs.mpv_event import (
     EndFileReason,
     MpvCommand,
     MpvEvent,
     MpvResponse,
 )
-from punt_vox.types_programs.wire import JsonObject
+from punt_vox.core.types.programs.wire import JsonObject
 
 
 class TestEndFileReason:

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from punt_vox.types_programs.status import ProgramStatus
-from punt_vox.types_programs.wire import JsonObject
+from punt_vox.core.types.programs.status import ProgramStatus
+from punt_vox.core.types.programs.wire import JsonObject
 
 
 def test_notes_round_trip_the_wire() -> None:

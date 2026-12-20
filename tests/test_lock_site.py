@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.lock_site import LockSite
-from punt_vox.sibling_lock import SiblingLock
+from punt_vox.core.lock_site import LockSite
+from punt_vox.core.sibling_lock import SiblingLock
 
 
 def _site(repo: Path) -> LockSite:

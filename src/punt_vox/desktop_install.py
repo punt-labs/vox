@@ -7,10 +7,10 @@ import platform
 from pathlib import Path
 from typing import ClassVar, Self, final
 
+from punt_vox.core.keys import parse_keys_env
+from punt_vox.core.paths import keys_env_file
+from punt_vox.core.provider_credentials import ProviderCredentials
 from punt_vox.doctor_desktop import DesktopCheck
-from punt_vox.keys import parse_keys_env
-from punt_vox.paths import keys_env_file
-from punt_vox.provider_credentials import ProviderCredentials
 
 __all__ = ["DesktopInstaller"]
 

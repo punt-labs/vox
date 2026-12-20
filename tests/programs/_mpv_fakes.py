@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.types_programs.mpv_event import EndFileReason
+from punt_vox.core.types.programs.mpv_event import EndFileReason
 
 if TYPE_CHECKING:
     from punt_vox.voxd.programs.part import Part

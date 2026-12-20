@@ -7,11 +7,11 @@ finished tracks. The two share nothing but the catalog on disk.
 
 from __future__ import annotations
 
-from punt_vox.types_programs.format import Format
-from punt_vox.types_programs.identifiers import PartRef, ProgramName, Reason
-from punt_vox.types_programs.mode import Mode
-from punt_vox.types_programs.status import ProgramStatus
-from punt_vox.types_programs.status_views import NowPlaying
+from punt_vox.core.types.programs.format import Format
+from punt_vox.core.types.programs.identifiers import PartRef, ProgramName, Reason
+from punt_vox.core.types.programs.mode import Mode
+from punt_vox.core.types.programs.status import ProgramStatus
+from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.voxd.programs.part import Part, PartStatus
 from punt_vox.voxd.programs.playback_policy import (
     COMPLETE,

@@ -18,8 +18,8 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import ClassVar, Final, Self, final
 
-from punt_vox.types_programs.vibe_label import VibeLabel
-from punt_vox.types_programs.wire import JsonObject
+from punt_vox.core.types.programs.vibe_label import VibeLabel
+from punt_vox.core.types.programs.wire import JsonObject
 from punt_vox.voxd.programs.hex_token import HexToken
 
 __all__ = ["AlbumTags", "PromptFingerprint", "TagQuery"]

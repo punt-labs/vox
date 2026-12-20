@@ -14,8 +14,8 @@ import logging
 from contextlib import ExitStack
 from typing import Self, final
 
-from punt_vox.logging_config import configure_daemon_logging
-from punt_vox.paths import ensure_user_dirs
+from punt_vox.core.logging_config import configure_daemon_logging
+from punt_vox.core.paths import ensure_user_dirs
 from punt_vox.voxd.config import DaemonConfig
 from punt_vox.voxd.crash_logging import CrashLogger
 from punt_vox.voxd.daemon import VoxDaemon

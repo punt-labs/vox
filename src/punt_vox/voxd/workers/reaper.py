@@ -8,7 +8,7 @@ import subprocess
 from typing import TYPE_CHECKING, final
 from uuid import UUID
 
-from punt_vox.types_worker_cleanup import CleanupReport
+from punt_vox.core.types.worker_cleanup import CleanupReport
 from punt_vox.voxd.workers.broker_reaper import BrokerReaper
 from punt_vox.voxd.workers.command import WorkerCommand
 from punt_vox.voxd.workers.command_timeout import WorkerCommandTimeoutError

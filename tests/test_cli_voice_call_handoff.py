@@ -10,7 +10,7 @@ from _cli_text import plain
 from typer.testing import CliRunner, Result
 
 from punt_vox.cli_call import CallCli
-from punt_vox.client_errors import VoxdProtocolError
+from punt_vox.core.client_errors import VoxdProtocolError
 from punt_vox.daemon_control import DaemonControl
 
 runner = CliRunner(env={"COLUMNS": "200"})
@@ -189,7 +189,7 @@ def test_an_old_daemon_without_the_route_says_to_upgrade_it() -> None:
 
 
 def test_the_handoff_verb_with_no_voxd_exits_one() -> None:
-    from punt_vox.client_errors import VoxdConnectionError
+    from punt_vox.core.client_errors import VoxdConnectionError
 
     result = _run(
         _Voxd(VoxdConnectionError("not running")), "handoff", "--call-id", "x"

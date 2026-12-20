@@ -13,7 +13,7 @@ import base64
 import hashlib
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.client_errors import VoxdProtocolError
+from punt_vox.core.client_errors import VoxdProtocolError
 
 if TYPE_CHECKING:
     from _hashlib import HASH

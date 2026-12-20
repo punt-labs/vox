@@ -1,4 +1,4 @@
-"""Tests for punt_vox.bare_name -- the structural gate on a bare filename."""
+"""Tests for punt_vox.core.bare_name -- the structural gate on a bare filename."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.bare_name import BareName
+from punt_vox.core.bare_name import BareName
 
 
 @pytest.mark.parametrize(

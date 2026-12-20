@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
+from punt_vox.core.sibling_lock import SiblingLock
 from punt_vox.permission_rules import VOX_RULES
 from punt_vox.settings_registration import SettingsRegistration
-from punt_vox.sibling_lock import SiblingLock
 
 _ENTRY = "Bash(vox:*)"
 

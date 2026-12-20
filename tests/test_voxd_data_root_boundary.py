@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox import dirs, paths
+from punt_vox.core import dirs, paths
 from punt_vox.voxd.data_root_boundary import (
     DataRootRelative,
     relativize_to_data_root,

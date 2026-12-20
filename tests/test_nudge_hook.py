@@ -9,9 +9,9 @@ from unittest.mock import patch
 
 import pytest
 
-from punt_vox.config import ConfigStore
+from punt_vox.core.config import ConfigStore
+from punt_vox.core.types.vox_config import VoxConfig
 from punt_vox.nudge_hook import NudgeHook
-from punt_vox.types_vox_config import VoxConfig
 from punt_vox.vibe_nudge import DEFAULT_THRESHOLD, VIBE_NUDGE_REMINDER
 
 
@@ -25,7 +25,7 @@ def _redirect_trace(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     creates the ``logs`` dir itself, so this need not pre-make it.
     """
     logs = tmp_path / "logs"
-    monkeypatch.setattr("punt_vox.vibe_trace.log_dir", lambda: logs)
+    monkeypatch.setattr("punt_vox.core.vibe_trace.log_dir", lambda: logs)
     return logs / "vibe-trace.log"
 
 

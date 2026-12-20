@@ -14,28 +14,28 @@ See the [Vox README](https://github.com/punt-labs/vox) for installation and CLI 
 
 ::: punt_vox.client_sync.VoxClientSync
 
-::: punt_vox.types_synthesis.SynthesisSpec
+::: punt_vox.core.types.synthesis.SynthesisSpec
 
 ::: punt_vox.client.SynthesizeResult
 
 ## Programs and health
 
-::: punt_vox.types_programs.CommandOutcome
+::: punt_vox.core.types.programs.CommandOutcome
 
-::: punt_vox.types_programs.HealthStatus
+::: punt_vox.core.types.health.HealthStatus
 
-::: punt_vox.types_programs.ProgramStatus
+::: punt_vox.core.types.programs.ProgramStatus
 
-::: punt_vox.types_programs.ProgramSummary
+::: punt_vox.core.types.programs.ProgramSummary
 
-::: punt_vox.types_programs.PromptSet
+::: punt_vox.core.types.programs.PromptSet
 
 ## Errors
 
-::: punt_vox.client_errors.VoxError
+::: punt_vox.core.client_errors.VoxError
 
-::: punt_vox.client_errors.VoxdConnectionError
+::: punt_vox.core.client_errors.VoxdConnectionError
 
-::: punt_vox.client_errors.VoxdProtocolError
+::: punt_vox.core.client_errors.VoxdProtocolError
 
-::: punt_vox.client_errors.VoxdRejectionError
+::: punt_vox.core.client_errors.VoxdRejectionError

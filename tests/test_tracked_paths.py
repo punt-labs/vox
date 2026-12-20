@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 from _git_sandbox import commit_all, git, init_repo
 
-from punt_vox.rooted_git import RootedGit
-from punt_vox.tracked_paths import TrackedPaths
+from punt_vox.core.rooted_git import RootedGit
+from punt_vox.core.tracked_paths import TrackedPaths
 
 pytestmark = pytest.mark.subprocess
 

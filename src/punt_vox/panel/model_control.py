@@ -3,7 +3,7 @@
 Mirrors :class:`~punt_vox.panel.voice_control.VoiceControl` in shape: a
 dataclass that projects a list plus the current selection onto a combo
 element ready to render. The model list is provider-scoped (§3.1) --
-:data:`~punt_vox.models.MODEL_TABLE`.available(provider), which answers the
+:data:`~punt_vox.core.models.MODEL_TABLE`.available(provider), which answers the
 empty tuple both for a modelless provider (Polly, ``say``, ``espeak``) and
 for a session that has chosen no provider at all.
 

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox import dirs, paths
+from punt_vox.core import dirs, paths
 from punt_vox.voxd.wire_text import SafeText
 
 

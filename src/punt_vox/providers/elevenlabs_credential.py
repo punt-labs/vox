@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.providers.api_key import ApiKeyCheck
 
 if TYPE_CHECKING:
-    from punt_vox.types import HealthCheck
+    from punt_vox.core.types.provider_protocols import HealthCheck
 
 _KEY_CHECK = ApiKeyCheck.for_provider("elevenlabs")
 

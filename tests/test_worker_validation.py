@@ -14,8 +14,8 @@ from unittest.mock import Mock, patch
 import pytest
 from test_workers import TrivialProfile
 
-from punt_vox.config import ConfigStore
-from punt_vox.config_unreadable_error import ConfigUnreadableError
+from punt_vox.core.config import ConfigStore
+from punt_vox.core.config_unreadable_error import ConfigUnreadableError
 from punt_vox.repo_spellings import RepoSpellings
 from punt_vox.voxd.workers.command import WorkerCommand
 from punt_vox.voxd.workers.policy import WorkerRepoPolicy

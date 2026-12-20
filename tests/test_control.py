@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from punt_vox.types_programs.control import (
+from punt_vox.core.types.programs.control import (
     CommandOutcome,
     ProgramSummary,
     SelectionRequest,

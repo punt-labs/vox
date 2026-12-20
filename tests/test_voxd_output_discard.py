@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from punt_vox.types import AudioResult
+    from punt_vox.core.types.provider_protocols import AudioResult
 
 _LOGGER = "punt_vox.voxd.output_discard"
 

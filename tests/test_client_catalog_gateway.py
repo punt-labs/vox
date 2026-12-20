@@ -13,7 +13,7 @@ from unittest.mock import MagicMock
 
 from punt_vox.album_export import AlbumExport
 from punt_vox.client_catalog_gateway import ClientCatalogGateway
-from punt_vox.types_programs.prompts import PromptSet
+from punt_vox.core.types.programs.prompts import PromptSet
 
 
 def test_new_delegates_to_music_new_and_returns_the_id() -> None:

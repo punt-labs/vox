@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from threading import Event
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.types_audio import FETCH_CHUNK_BYTES
+from punt_vox.core.types.audio import FETCH_CHUNK_BYTES
 
 if TYPE_CHECKING:
     from pathlib import Path

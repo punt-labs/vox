@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.types_provider_errors`.
+"""Tests for :mod:`punt_vox.core.types.provider_errors`.
 
 Every assertion is on the FULL rendered message (never a substring):
 an exception built from several arguments renders as their tuple repr,
@@ -12,7 +12,7 @@ from __future__ import annotations
 import pytest
 from _unmet_credential import Unmet
 
-from punt_vox.types_provider_errors import (
+from punt_vox.core.types.provider_errors import (
     ProviderAuthError,
     ProviderUnavailableError,
     UnknownProviderError,

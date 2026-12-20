@@ -1,4 +1,4 @@
-"""Tests for punt_vox.local_state_ignore -- keeping vox.local.md out of commits."""
+"""Tests for punt_vox.core.local_state_ignore -- keeping vox.local.md out of commits."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 from _git_sandbox import break_head, commit_all, git, git_failure, init_repo
 
-from punt_vox.local_state_ignore import LocalStateIgnore
-from punt_vox.rooted_git import GitError
+from punt_vox.core.local_state_ignore import LocalStateIgnore
+from punt_vox.core.rooted_git import GitError
 
 pytestmark = pytest.mark.subprocess
 
@@ -81,7 +81,7 @@ def test_a_committed_local_state_file_gets_no_rule_and_no_complaint(
     local.write_text("---\n---\n")
     commit_all(repo)
 
-    with caplog.at_level(logging.INFO, logger="punt_vox.local_state_ignore"):
+    with caplog.at_level(logging.INFO, logger="punt_vox.core.local_state_ignore"):
         LocalStateIgnore(repo, _own(repo)).ensure()
         LocalStateIgnore(repo, _own(repo)).ensure()
 
@@ -98,7 +98,7 @@ def test_adding_the_rules_is_logged_with_the_file_that_changed(
     (repo / ".gitignore").write_text("build/\n")
     commit_all(repo)
 
-    with caplog.at_level(logging.INFO, logger="punt_vox.local_state_ignore"):
+    with caplog.at_level(logging.INFO, logger="punt_vox.core.local_state_ignore"):
         LocalStateIgnore(repo, _own(repo)).ensure()
         LocalStateIgnore(repo, _own(repo)).ensure()
 

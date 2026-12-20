@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     from punt_lux.client import LuxClient
     from punt_lux.wire.operations import UpdateRequest
 
-    from punt_vox.types_programs.status import ProgramStatus
+    from punt_vox.core.types.programs.status import ProgramStatus
     from punt_vox.voxd.programs.catalog import Album
 
     type AlbumFactory = Callable[..., Album]

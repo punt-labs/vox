@@ -6,7 +6,7 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, cast, final
 
-from punt_vox.config import ConfigStore
+from punt_vox.core.config import ConfigStore
 
 if TYPE_CHECKING:
     from collections.abc import Callable

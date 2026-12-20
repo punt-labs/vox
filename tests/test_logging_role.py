@@ -6,7 +6,7 @@ import logging
 
 import pytest
 
-from punt_vox.logging_role import ClientRoleFilter, Role
+from punt_vox.core.logging_role import ClientRoleFilter, Role
 
 
 @pytest.mark.parametrize("role", ["cli", "mcp", "hook", "worker"])

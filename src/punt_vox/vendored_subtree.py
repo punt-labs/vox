@@ -12,7 +12,7 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.seed_notices import SeedNotices
+from punt_vox.core.seed_notices import SeedNotices
 from punt_vox.tool_owned_file import ToolOwnedFile
 from punt_vox.vendored_collision import (
     VendoredCollisionError,

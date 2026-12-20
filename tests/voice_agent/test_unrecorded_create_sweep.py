@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.atomic_file import AtomicFile
+from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.voxd.voice_agent import ClientTool, ConvAIControl, ConvAIError, VoiceAgent
 from punt_vox.voxd.voice_agent.host_marker import HostMarker
 from punt_vox.voxd.voice_agent.replacement import SWEEP_BUDGET_S

@@ -8,7 +8,7 @@ from typing import Annotated
 
 import typer
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.hook_context_client import HookContextClient
 
 

@@ -7,8 +7,8 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.config import ConfigStore
-from punt_vox.types_worker_deadlines import WorkerDeadlines
+from punt_vox.core.config import ConfigStore
+from punt_vox.core.types.worker_deadlines import WorkerDeadlines
 from punt_vox.voxd.workers.allowlist import RepoAllowlist
 from punt_vox.voxd.workers.consent import DiscardMode
 from punt_vox.voxd.workers.worktrees import WorkerWorktrees

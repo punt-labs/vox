@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.doctor_result import OPTIONAL, CheckResult
 
 if TYPE_CHECKING:
-    from punt_vox.types_health import HealthStatus
+    from punt_vox.core.types.health import HealthStatus
 
 __all__ = ["OutputDirCheck"]
 

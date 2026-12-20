@@ -7,7 +7,7 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.types_worker_deadlines import WorkerDeadlines
+from punt_vox.core.types.worker_deadlines import WorkerDeadlines
 from punt_vox.voxd.workers.codec import WorkerRecordCodec
 from punt_vox.voxd.workers.consent import DiscardMode
 from punt_vox.voxd.workers.hooks import WorkerHooks

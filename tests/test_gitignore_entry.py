@@ -7,8 +7,8 @@ from unittest.mock import patch
 
 import pytest
 
-from punt_vox.gitignore_entry import VoxGitignore
-from punt_vox.ignore_text import IgnoreText
+from punt_vox.core.gitignore_entry import VoxGitignore
+from punt_vox.core.ignore_text import IgnoreText
 
 if TYPE_CHECKING:
     from pathlib import Path

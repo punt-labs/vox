@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar, Literal, Self, final
 
-from punt_vox.client_errors import VoxdProtocolError, VoxdRejectionError
 from punt_vox.commands.voice_call_status import CallStatusView
 from punt_vox.commands.voice_call_teardown import TeardownBudget
+from punt_vox.core.client_errors import VoxdProtocolError, VoxdRejectionError
 
 if TYPE_CHECKING:
     from punt_vox.commands.daemon_rpc import DaemonRpc

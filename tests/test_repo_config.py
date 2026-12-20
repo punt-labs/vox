@@ -1,4 +1,4 @@
-"""Tests for punt_vox.repo_config -- config resolved per access from a directory."""
+"""Tests for punt_vox.core.repo_config -- config resolved per access from a dir."""
 
 from __future__ import annotations
 
@@ -6,9 +6,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox import dirs
-from punt_vox.config import ConfigStore
-from punt_vox.repo_config import RepoConfig
+from punt_vox.core import dirs
+from punt_vox.core.config import ConfigStore
+from punt_vox.core.config_text import ConfigEncodingError
+from punt_vox.core.repo_config import RepoConfig
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -70,3 +71,28 @@ class TestRepoConfig:
         local.write_text('---\nvibe_mode: "off"\n---\n')
         assert RepoConfig(durable_only=True).read().vibe_mode != "off"
         assert RepoConfig().read().vibe_mode == "off"
+
+
+class TestReadWhatAWriteStartsFrom:
+    @pytest.fixture
+    def unreadable(self, workspace: Path, inner: Path) -> Path:
+        """Replace the inherited ``vox.md`` with bytes that are not UTF-8."""
+        path = workspace / ".punt-labs" / "vox" / "vox.md"
+        path.write_bytes(b"---\nvoice: \xff\xfe\n---\n")
+        return path
+
+    def test_a_strict_holder_refuses_an_unreadable_start(
+        self, unreadable: Path
+    ) -> None:
+        with pytest.raises(ConfigEncodingError):
+            RepoConfig(strict=True).read_what_a_write_starts_from()
+
+    def test_a_lenient_holder_reads_nothing_first(self, unreadable: Path) -> None:
+        RepoConfig().read_what_a_write_starts_from()
+
+    def test_a_strict_write_lands_nothing_beside_an_unreadable_start(
+        self, unreadable: Path, inner: Path
+    ) -> None:
+        with pytest.raises(ConfigEncodingError):
+            RepoConfig(strict=True).write_field("voice", "matilda")
+        assert not (inner / ".punt-labs").exists()

@@ -44,10 +44,10 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
+    from punt_vox.core.types.health import HealthStatus
     from punt_vox.service.attributed_health import WaitOutcome
     from punt_vox.service.backend import ProcessHandle, ServiceBackend
     from punt_vox.service.process_identity import ProcessIdentity
-    from punt_vox.types_health import HealthStatus
 
 __all__ = ["DaemonProbe"]
 

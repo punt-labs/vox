@@ -22,9 +22,9 @@ from typing import TYPE_CHECKING, Self, assert_never, final
 
 from punt_lux.applets import ClickLatency
 
+from punt_vox.core.types.errors import ConfigValueError
 from punt_vox.panel.control_push import ControlPush
 from punt_vox.panel.topics import PanelTopic
-from punt_vox.types_errors import ConfigValueError
 
 if TYPE_CHECKING:
     import logging

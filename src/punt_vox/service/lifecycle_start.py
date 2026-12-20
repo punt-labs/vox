@@ -24,9 +24,9 @@ from punt_vox.service.lifecycle_report import LifecycleOutcome
 from punt_vox.service.process import DEFAULT_PORT
 
 if TYPE_CHECKING:
+    from punt_vox.core.types.health import HealthStatus
     from punt_vox.service.lifecycle_report import LifecycleReport, LifecycleVerb
     from punt_vox.service.lifecycle_system import LifecycleSystem, Observation
-    from punt_vox.types_health import HealthStatus
 
 logger = logging.getLogger(__name__)
 

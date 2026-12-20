@@ -48,8 +48,8 @@ def _isolate_config_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
     def _pinned(_start: Path | None = None) -> Path:
         return tmp_path
 
-    monkeypatch.setattr("punt_vox.dirs.find_config_dir", _pinned)
-    monkeypatch.setattr("punt_vox.dirs.writable_config_dir", _pinned)
+    monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", _pinned)
+    monkeypatch.setattr("punt_vox.core.dirs.writable_config_dir", _pinned)
 
 
 class TestForSession:

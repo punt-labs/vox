@@ -13,9 +13,9 @@ order-preserving merge of [permissions.md § 6] and removes them by exact
 value-match, both under the shared sibling lock (``.settings.json.punt-import.lock``)
 because the file is read-modified-written by other tools and invocations too.
 ``.claude/`` is opened once without following a symlink and held across the lock
-and the whole read-modify-write (:class:`~punt_vox.pinned_directory.PinnedDirectory`),
-so a ``.claude`` swapped for a symlink while the lock is awaited is never
-written through.
+and the whole read-modify-write
+(:class:`~punt_vox.core.pinned_directory.PinnedDirectory`), so a ``.claude``
+swapped for a symlink while the lock is awaited is never written through.
 """
 
 from __future__ import annotations
@@ -25,11 +25,11 @@ import pwd
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.new_file_mode import NewFileMode
+from punt_vox.core.new_file_mode import NewFileMode
+from punt_vox.core.pinned_directory import PinnedDirectory
+from punt_vox.core.sibling_lock import SiblingLock
 from punt_vox.permission_rules import VOX_RULES
-from punt_vox.pinned_directory import PinnedDirectory
 from punt_vox.settings_json import SettingsJson
-from punt_vox.sibling_lock import SiblingLock
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

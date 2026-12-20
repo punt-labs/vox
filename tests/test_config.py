@@ -1,4 +1,4 @@
-"""Tests for punt_vox.config -- split config routing."""
+"""Tests for punt_vox.core.config -- split config routing."""
 
 from __future__ import annotations
 
@@ -8,13 +8,13 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from punt_vox.config import (
+from punt_vox.core.config import (
     ALLOWED_CONFIG_KEYS,
     DURABLE_KEYS,
     EPHEMERAL_KEYS,
     ConfigStore,
 )
-from punt_vox.dirs import find_config_dir
+from punt_vox.core.dirs import find_config_dir
 
 # -- Helpers ---------------------------------------------------------------
 
@@ -135,7 +135,7 @@ class TestReadConfig:
         """
         monkeypatch.chdir(tmp_path)
         monkeypatch.setattr(
-            "punt_vox.dirs.find_config_dir", MagicMock(return_value=None)
+            "punt_vox.core.dirs.find_config_dir", MagicMock(return_value=None)
         )
         cfg = ConfigStore(None).read()
         assert cfg.repo_name is None
@@ -362,7 +362,7 @@ class TestReadConfigLegacy:
         """
         local = tmp_path / "vox.local.md"
         _write_frontmatter(local, {"vibe_mode": "loud"})
-        with caplog.at_level(logging.WARNING, logger="punt_vox.config"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.core.config"):
             assert ConfigStore(tmp_path).read().vibe_mode == "auto"
         messages = [r.getMessage() for r in caplog.records]
         assert any("loud" in m and str(local) in m for m in messages)
@@ -372,7 +372,7 @@ class TestReadConfigLegacy:
     ) -> None:
         """An absent vibe_mode is the legitimate default -- no warning."""
         _write_frontmatter(tmp_path / "vox.local.md", {"vibe": "happy"})
-        with caplog.at_level(logging.WARNING, logger="punt_vox.config"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.core.config"):
             assert ConfigStore(tmp_path).read().vibe_mode == "auto"
         assert not any("vibe_mode" in r.getMessage() for r in caplog.records)
 
@@ -433,14 +433,14 @@ class TestKeySetConsistency:
     """DURABLE_KEYS, PERSONAL_KEYS, and EPHEMERAL_KEYS partition ALLOWED."""
 
     def test_disjoint(self) -> None:
-        from punt_vox.config import PERSONAL_KEYS
+        from punt_vox.core.config import PERSONAL_KEYS
 
         assert not (DURABLE_KEYS & EPHEMERAL_KEYS)
         assert not (DURABLE_KEYS & PERSONAL_KEYS)
         assert not (PERSONAL_KEYS & EPHEMERAL_KEYS)
 
     def test_union_is_allowed(self) -> None:
-        from punt_vox.config import PERSONAL_KEYS
+        from punt_vox.core.config import PERSONAL_KEYS
 
         assert DURABLE_KEYS | PERSONAL_KEYS | EPHEMERAL_KEYS == ALLOWED_CONFIG_KEYS
 
@@ -457,7 +457,7 @@ class TestConfigStoreConstruction:
         Read the live attribute rather than the import-time binding so the
         invariant holds under the autouse ``hermetic_config`` redirect.
         """
-        import punt_vox.config as config_mod
+        import punt_vox.core.config as config_mod
 
         store = ConfigStore()
         assert store.dir == config_mod.DEFAULT_CONFIG_DIR

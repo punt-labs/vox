@@ -12,7 +12,7 @@ load. :meth:`Player.pause`, :meth:`Player.resume`, and :meth:`Player.stop` are
 fire-and-forget control commands: they return at once and are dropped when mpv is
 not ready, because the suspension flag and the post-recovery reload carry the
 intent (I1, I6). A :class:`PlayHandle` carries one load's ended-future, whose
-resolved :class:`~punt_vox.types_programs.mpv_event.EndFileReason` tells the loop
+resolved :class:`~punt_vox.core.types.programs.mpv_event.EndFileReason` tells the loop
 how the part stopped -- a natural ``eof``, a bad-file ``error``, or the synthetic
 ``crashed`` a socket EOF injects (I7).
 """
@@ -22,7 +22,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from punt_vox.types_programs.mpv_event import EndFileReason
+    from punt_vox.core.types.programs.mpv_event import EndFileReason
     from punt_vox.voxd.programs.part import Part
 
 __all__ = ["PlayHandle", "Player"]

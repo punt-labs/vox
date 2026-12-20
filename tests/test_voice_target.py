@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.voice_target import VoiceTarget
+from punt_vox.core.voice_target import VoiceTarget
 
 
 @pytest.mark.parametrize(

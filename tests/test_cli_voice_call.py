@@ -16,16 +16,16 @@ from click import unstyle
 from typer.testing import CliRunner
 
 from punt_vox.cli_call import CallCli
-from punt_vox.client_errors import (
+from punt_vox.commands.voice_call_detach import CallDetach, DetachSignalError
+from punt_vox.commands.voice_call_follow import CallFollower
+from punt_vox.commands.voice_call_seal import SealWait
+from punt_vox.commands.voice_call_status import CallStatusView
+from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdProtocolError,
     VoxdRefusedError,
     VoxdRejectionError,
 )
-from punt_vox.commands.voice_call_detach import CallDetach, DetachSignalError
-from punt_vox.commands.voice_call_follow import CallFollower
-from punt_vox.commands.voice_call_seal import SealWait
-from punt_vox.commands.voice_call_status import CallStatusView
 from punt_vox.daemon_control import DaemonControl
 from punt_vox.voxd.voice_agent.wire import REQUEST_TIMEOUT_S
 from punt_vox.voxd.voice_call.boss_tools import BossTools

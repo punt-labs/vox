@@ -29,7 +29,7 @@ from pathlib import Path
 from threading import Lock
 from typing import ClassVar, Self
 
-from punt_vox.paths import user_state_dir
+from punt_vox.core.paths import user_state_dir
 
 logger = logging.getLogger(__name__)
 

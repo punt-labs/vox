@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from punt_vox.paths import recordings_dir
+from punt_vox.core.paths import recordings_dir
 from punt_vox.voxd.fetch_handler import FetchHandler
 from punt_vox.voxd.play_handler import PlayHandler
 from punt_vox.voxd.rec_handlers import RecRemoveHandler

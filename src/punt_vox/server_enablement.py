@@ -12,12 +12,12 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Literal, Self, final
 
+from punt_vox.core.enablement_state import EnablementState
+from punt_vox.core.enablement_status import EffectiveEnablement, EnablementScope
+from punt_vox.core.seed_notices import SeedNotices
 from punt_vox.enablement import RepoEnablement
-from punt_vox.enablement_state import EnablementState
-from punt_vox.enablement_status import EffectiveEnablement, EnablementScope
 from punt_vox.enablement_wiring import RepoEnablements
 from punt_vox.installer_registry import InstallerMissingError, InstallerRegistry
-from punt_vox.seed_notices import SeedNotices
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence

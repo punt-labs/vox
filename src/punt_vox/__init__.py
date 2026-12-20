@@ -3,23 +3,23 @@
 from __future__ import annotations
 
 from punt_vox.client import SynthesizeResult, VoxClient
-from punt_vox.client_errors import (
+from punt_vox.client_sync import VoxClientSync
+from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdProtocolError,
     VoxdRejectionError,
     VoxError,
 )
-from punt_vox.client_sync import VoxClientSync
-from punt_vox.paths import installed_version
-from punt_vox.types_programs import (
+from punt_vox.core.paths import installed_version
+from punt_vox.core.types.health import HealthStatus
+from punt_vox.core.types.programs import (
     CommandOutcome,
-    HealthStatus,
     ProgramStatus,
     ProgramSummary,
     PromptSet,
 )
-from punt_vox.types_synthesis import SynthesisSpec
-from punt_vox.voice_target import VoiceTarget
+from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.core.voice_target import VoiceTarget
 
 __all__ = [
     "CommandOutcome",

@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from punt_vox.types_programs.format import Format
+from punt_vox.core.types.programs.format import Format
 from punt_vox.voxd.music_player.album_names import AlbumNames
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.album_manifest import AlbumManifest, ManifestDraft

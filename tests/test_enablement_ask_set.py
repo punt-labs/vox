@@ -20,7 +20,7 @@ from punt_vox.enablement_wiring import RepoEnablements
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.enablement_status import EnablementScope
+    from punt_vox.core.enablement_status import EnablementScope
 
 _ASK = sorted(
     (

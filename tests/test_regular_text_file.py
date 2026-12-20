@@ -1,4 +1,4 @@
-"""Tests for punt_vox.regular_text_file -- a file never reached through a link."""
+"""Tests for punt_vox.core.regular_text_file -- a file never reached through a link."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.regular_text_file import RegularTextFile
+from punt_vox.core.regular_text_file import RegularTextFile
 
 
 @pytest.fixture
@@ -56,7 +56,7 @@ class TestRead:
             opened.append(real_open(target, flags, mode, dir_fd=dir_fd))
             return opened[-1]
 
-        monkeypatch.setattr("punt_vox.regular_text_file.os.open", recording)
+        monkeypatch.setattr("punt_vox.core.regular_text_file.os.open", recording)
         with pytest.raises(ValueError, match="not a regular file") as refusal:
             RegularTextFile(path).read()
 
@@ -165,7 +165,7 @@ class TestReplace:
         def full(_fd: int) -> None:
             raise OSError(28, "No space left on device")
 
-        monkeypatch.setattr("punt_vox.regular_text_file.os.fsync", full)
+        monkeypatch.setattr("punt_vox.core.regular_text_file.os.fsync", full)
         with pytest.raises(OSError, match="No space"):
             RegularTextFile(path).replace("new\n")
         assert not path.exists()
@@ -205,7 +205,7 @@ class TestReplace:
         def full(_fd: int) -> None:
             raise OSError(28, "No space left on device")
 
-        monkeypatch.setattr("punt_vox.regular_text_file.os.fsync", full)
+        monkeypatch.setattr("punt_vox.core.regular_text_file.os.fsync", full)
         with pytest.raises(OSError, match="No space"):
             RegularTextFile(path).replace("new\n")
         assert path.read_text() == "old\n"

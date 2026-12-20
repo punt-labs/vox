@@ -3,7 +3,7 @@
 Design §3.6.  Two request shapes fold through one handler:
 
 * With a ``provider`` field, the reply carries that provider's
-  :class:`~punt_vox.types_provider.ProviderReadiness` alone.
+  :class:`~punt_vox.core.types.provider.ProviderReadiness` alone.
 * Without, the reply carries every registered provider's verdict and
   the daemon's ``preferred`` proposal -- the name a fresh repo should
   adopt, per :meth:`ProviderCredentials.preferred`.
@@ -13,7 +13,7 @@ Design §3.6.  Two request shapes fold through one handler:
   rejected key reports ``check_failed`` instead of ``ready``.
 
 Both shapes read the same
-:class:`~punt_vox.provider_credentials.ProviderCredentials` the daemon
+:class:`~punt_vox.core.provider_credentials.ProviderCredentials` the daemon
 gate calls, so status and behaviour cannot drift (§3.4): ``require`` and
 ``report`` are one function called two ways.
 
@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.provider_credentials import ProviderCredentials
+from punt_vox.core.provider_credentials import ProviderCredentials
 from punt_vox.providers.live_check import LiveCheck
 from punt_vox.voxd._parse import parse_optional_str
 from punt_vox.voxd.wire_reply import WireReply
@@ -38,7 +38,7 @@ if TYPE_CHECKING:
 
     from starlette.websockets import WebSocket
 
-    from punt_vox.types_provider import ProviderReadiness
+    from punt_vox.core.types.provider import ProviderReadiness
 
 __all__ = ["ProviderStatusHandler"]
 
@@ -115,7 +115,7 @@ class ProviderStatusHandler:
         and every other exception is caught by the router's broad
         boundary guard as usual.  ``ProviderCredentials.report`` /
         :meth:`ProviderCredentials.preferred` do not raise --
-        :class:`~punt_vox.provider_credential_requirements.CredentialRequirement.satisfied`
+        :class:`~punt_vox.core.provider_credential_requirements.CredentialRequirement.satisfied`
         is contractually side-effect-free and swallow-its-own -- so
         the handler needs no try/except of its own.
         """
@@ -158,7 +158,7 @@ class ProviderStatusHandler:
         """Return the readiness rows the reply should carry.
 
         A named provider yields a one-row tuple (still an
-        :class:`~punt_vox.types_provider.ProviderReadiness`, so the
+        :class:`~punt_vox.core.types.provider.ProviderReadiness`, so the
         reply shape does not fork); an omitted ``provider`` returns
         every registered verdict in the daemon's fixed preference
         order.  With *verify*, each ready row is confirmed by

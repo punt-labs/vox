@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.pinned_directory import PinnedDirectory
+from punt_vox.core.pinned_directory import PinnedDirectory
 from punt_vox.vox_owned import VoxOwned
 
 

@@ -12,10 +12,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Self
 
-from punt_vox.client_errors import VoxdProtocolError
+from punt_vox.core.client_errors import VoxdProtocolError
 
 if TYPE_CHECKING:
-    from punt_vox.types_programs import JsonObject
+    from punt_vox.core.types.programs import JsonObject
 
 __all__ = ["CacheStatus", "RecordResult", "RecordingSummary", "SynthesizeResult"]
 

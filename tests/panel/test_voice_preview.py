@@ -7,17 +7,17 @@ from typing import TYPE_CHECKING, Self, cast, final
 
 import pytest
 
-from punt_vox.client_errors import VoxdConnectionError
+from punt_vox.core.client_errors import VoxdConnectionError
+from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.core.types.vox_config import VoxConfig
 from punt_vox.panel.panel_notice import PanelNotice
 from punt_vox.panel.voice_preview import VoicePreview
-from punt_vox.types_synthesis import SynthesisSpec
-from punt_vox.types_vox_config import VoxConfig
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from punt_vox.core.voice_target import VoiceTarget
     from punt_vox.panel.ports import PanelDaemonClient, SettingsStore
-    from punt_vox.voice_target import VoiceTarget
 
 _LOGGER = logging.getLogger("test.voice-preview")
 

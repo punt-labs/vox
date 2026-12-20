@@ -9,7 +9,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.types.health import HealthStatus
 from punt_vox.service.backend import (
     BackendCommandError,
     PortProbeError,
@@ -22,7 +23,6 @@ from punt_vox.service.launchd import LaunchdBackend
 from punt_vox.service.process import DEFAULT_PORT, ProcessManager
 from punt_vox.service.query_answer import QueryAnswer
 from punt_vox.service.systemd import SystemdBackend
-from punt_vox.types_health import HealthStatus
 
 # ---------------------------------------------------------------------------
 # Platform detection

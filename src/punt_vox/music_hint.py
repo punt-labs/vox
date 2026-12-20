@@ -5,9 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Self, final
 
-from punt_vox.types_programs.control import StartRequest
-from punt_vox.types_programs.status import ProgramStatus
-from punt_vox.types_programs.wire import JsonObject
+from punt_vox.core.types.programs.control import StartRequest
+from punt_vox.core.types.programs.status import ProgramStatus
+from punt_vox.core.types.programs.wire import JsonObject
 
 __all__ = ["MusicHint"]
 

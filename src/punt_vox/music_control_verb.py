@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, final
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from punt_vox.types_programs.control import CommandOutcome
+    from punt_vox.core.types.programs.control import CommandOutcome
 
 __all__ = [
     "ON",

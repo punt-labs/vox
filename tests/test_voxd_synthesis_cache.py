@@ -13,7 +13,7 @@ from unittest.mock import patch
 import pytest
 
 from punt_vox.cache import CacheKey
-from punt_vox.types_synthesis import SynthesisSpec
+from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.voxd.outcome_discard import OutcomeDiscard
 from punt_vox.voxd.synthesis_cache import SynthesisCache
 from punt_vox.voxd.synthesis_result import SynthesisOutcome

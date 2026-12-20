@@ -8,7 +8,7 @@ from collections.abc import Callable, Hashable, Mapping
 from types import MappingProxyType
 from typing import Self
 
-from punt_vox.types import VoiceNotFoundError
+from punt_vox.core.types.provider_protocols import VoiceNotFoundError
 
 __all__ = ["VoiceResolver"]
 

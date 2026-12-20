@@ -6,7 +6,7 @@ import os
 
 import pytest
 
-from punt_vox.types_programs import Format, PartRef, ProgramName, Reason
+from punt_vox.core.types.programs import Format, PartRef, ProgramName, Reason
 
 
 class TestReason:

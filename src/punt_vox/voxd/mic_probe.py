@@ -19,8 +19,8 @@ import sys
 from collections.abc import Buffer, Callable
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.types_capture import CaptureWindow
-from punt_vox.types_mic import MicProbeReport
+from punt_vox.core.types.capture import CaptureWindow
+from punt_vox.core.types.mic import MicProbeReport
 from punt_vox.voxd.conversation_mode.portaudio import PortAudio
 from punt_vox.voxd.conversation_mode.probe_backend import ProbeBackend
 from punt_vox.voxd.sounddevice_import import IncompleteInstallError, SoundDeviceImport

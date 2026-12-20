@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Final, Self, cast, final
 
-from punt_vox.log_sanitize import SANITIZER
+from punt_vox.core.log_sanitize import SANITIZER
 
 __all__ = ["ErrorBody"]
 

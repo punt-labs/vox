@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from punt_vox.types_programs.playback_fault import PlaybackFaultKind
+from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
 from punt_vox.voxd.programs.idle_playback import IdlePlayback
 from punt_vox.voxd.programs.mpv.mpv_supervisor import MpvSupervisor
 from punt_vox.voxd.programs.part import Part

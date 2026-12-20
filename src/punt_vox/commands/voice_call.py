@@ -12,10 +12,10 @@ from typing import TYPE_CHECKING, Self, final
 
 import typer
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.commands.voice_call_follow import CallFollower
 from punt_vox.commands.voice_call_session import CallSession
 from punt_vox.commands.voice_call_startup import CallStartup
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 
 if TYPE_CHECKING:
     from collections.abc import Coroutine
