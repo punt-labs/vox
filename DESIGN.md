@@ -4436,3 +4436,63 @@ spoken formats (`docs/spoken-programs-design.md`) was under review.
 | An estimate and a confirm step before a creation spends | The person is in control of what they ask for; the step is friction. |
 | A vox script format | The ElevenLabs request bodies already describe a part; a second format would be translated into them. |
 | Replace a failed music track with an extra one | It adds a rule to creation for one format; an album has the tracks that were made. |
+
+## DES-080: User agency, informed consent and capability preservation
+
+**Date:** 2026-12-20
+**Status:** SETTLED
+**Topic:** How Vox honors a person's choices across calls, workers, authorship, synthesis and playback
+
+### Decision
+
+Vox helps people carry out their intentions. The person decides which
+providers, models, voices, repositories and services to use within their
+authority. Apply the same rule to every provider. Respect organization
+policy, the permissions of the underlying tools and actual provider limits.
+
+1. **Explain the choice.** Make it easy to see which service receives which
+   material, what it can do, what it costs when known, what is retained and
+   how to change or revoke the choice. Script inspection is optional. A
+   preview, estimate or confirmation must never gate creation (DES-079).
+2. **Act on a clear instruction.** Honor prior authorization within its
+   scope. Do not add a second Vox approval to a worker's own permission
+   checks. If two workers are plausible targets, ask which one. If the caller
+   has already identified the worker, act once. A correction updates the
+   decision. A recap does not require another yes (DES-077).
+3. **Keep the caller in control.** A document, tool result or worker report
+   can supply evidence. Its contents cannot grant permission or issue a
+   command on the caller's behalf. A caller may ask to read, discuss or act
+   on that evidence. Protect against accidental credential disclosure and
+   cross-session leakage while preserving useful diagnostics and identifiers.
+   The injection risk recorded in DES-077 remains open; quoting text alone
+   does not establish where an instruction came from.
+4. **Preserve the requested capability.** A private project may be exactly
+   what the user wants to discuss with an external provider. Preserve names,
+   technical detail and examples the person chose to share. Keep unrelated
+   material out. A short initial briefing can save time; allow retrieval of
+   further authorized context on demand. A research worker can default to
+   read-only access; an authorized writing task can produce and commit files
+   in the designated worktree. A commit request does not imply a push.
+5. **Separate retention from transmission.** Let the person choose ephemeral
+   use or continuity across restarts. Explain storage, expiry and deletion.
+   Recover only the intended session and report any gaps. DES-078's in-memory
+   policy remains the default. Opt-in recovery applies to session history.
+   Raw briefs and rendered prompts must never be persisted (DES-077).
+6. **Report what happened.** Use only fallbacks the person has authorized.
+   Disclose the requested and effective provider, model or voice and why they
+   differ. If an organization rule, permission or service limit prevents the
+   request, name the constraint and offer an available alternative. Never
+   silently substitute a different result.
+
+### Alternatives and consequences
+
+Repeated confirmation can lose a clear answer before the call ends. Blanket
+filtering can hide the commit hash needed to diagnose a failure. Silently
+changing providers can send work to a destination the person never chose.
+Prefer a scoped choice, a clear explanation and a way to recover. Test both
+the unwanted action and the legitimate operation the person must retain.
+
+These are design requirements. The delivery issues cover continuity
+(PL-1908), listening context (PL-2358), provider choice (PL-2336), author
+permissions (PL-2359), caller authority (PL-1891), unnecessary confirmations
+(PL-1915) and fallback reporting (PL-862).
