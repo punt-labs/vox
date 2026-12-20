@@ -17,6 +17,7 @@ from punt_vox.cli_daemon import DaemonCli
 from punt_vox.cli_desktop import build_desktop_app
 from punt_vox.cli_enablement import build_enablement_commands
 from punt_vox.cli_group import VoxGroup
+from punt_vox.cli_installers import installer_registry
 from punt_vox.cli_io import OutputFlags
 from punt_vox.cli_music import MusicCli
 from punt_vox.cli_options import FromOpt, OnceOpt, ProviderOpt
@@ -222,7 +223,11 @@ def vibe_cmd(
 # read `vox enable`, not `vox enablement enable`.
 # ---------------------------------------------------------------------------
 
-build_enablement_commands(app, _formatter, _flags)
+# Every installer vox ships, built once: enablement, the doctor and `vox mcp`
+# look the AI tool's installer up here and never import a plugin themselves.
+_installers = installer_registry()
+
+build_enablement_commands(app, _formatter, _flags, _installers)
 
 
 # ---------------------------------------------------------------------------
@@ -430,7 +435,7 @@ def doctor(
     from punt_vox.cli_doctor import DoctorCli
 
     _flags.apply(json_output=json_output, verbose=verbose, quiet=quiet)
-    DoctorCli.emit(_formatter, VoxClientSync())
+    DoctorCli.emit(_formatter, VoxClientSync(), _installers)
 
 
 # ---------------------------------------------------------------------------
@@ -550,7 +555,7 @@ def mcp() -> None:
     """Run the MCP server with stdio transport."""
     from punt_vox.mcp_lifecycle import McpLifecycle
 
-    McpLifecycle().run()
+    McpLifecycle(_installers).run()
 
 
 # ---------------------------------------------------------------------------

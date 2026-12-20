@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from _installers import INSTALLERS
 
 from punt_vox.client_errors import (
     VoxdConnectionError,
@@ -73,12 +74,12 @@ class TestCheckResult:
 
 class TestDoctorCheckConstruction:
     def test_default_client_is_none(self) -> None:
-        check = DoctorCheck()
+        check = DoctorCheck(INSTALLERS)
         assert check._client is None
 
     def test_explicit_client(self) -> None:
         mock = MagicMock(spec=VoxClientSync)
-        check = DoctorCheck(client=mock)
+        check = DoctorCheck(INSTALLERS, client=mock)
         assert check._client is mock
 
 
@@ -89,7 +90,7 @@ class TestDoctorCheckConstruction:
 
 class TestCheckPythonVersion:
     def test_current_python_passes(self) -> None:
-        check = DoctorCheck()
+        check = DoctorCheck(INSTALLERS)
         result = check.check_python_version()
         # We are running on 3.13+, so this should pass.
         assert result.passed is True
@@ -100,7 +101,7 @@ class TestCheckPythonVersion:
         fake_vi = _FakeVersionInfo(3, 12, 0)
         with patch("punt_vox.doctor.sys") as mock_sys:
             mock_sys.version_info = fake_vi
-            check = DoctorCheck()
+            check = DoctorCheck(INSTALLERS)
             result = check.check_python_version()
         assert result.passed is False
         assert "3.13+" in result.message
@@ -114,14 +115,14 @@ class TestCheckPythonVersion:
 class TestCheckFfmpeg:
     @patch("punt_vox.doctor.shutil.which", return_value="/usr/bin/ffmpeg")
     def test_ffmpeg_found_reports_present_no_path(self, _mock: MagicMock) -> None:
-        result = DoctorCheck().check_ffmpeg()
+        result = DoctorCheck(INSTALLERS).check_ffmpeg()
         assert result.passed is True
         assert result.message == "ffmpeg: present"
         assert "/usr/bin/ffmpeg" not in result.message  # out-of-jail path dropped
 
     @patch("punt_vox.doctor.shutil.which", return_value=None)
     def test_ffmpeg_missing(self, _mock: MagicMock) -> None:
-        result = DoctorCheck().check_ffmpeg()
+        result = DoctorCheck(INSTALLERS).check_ffmpeg()
         assert result.passed is False
         assert "not found" in result.message
 
@@ -142,14 +143,14 @@ class TestCheckMpv:
             "punt_vox.doctor_mpv.subprocess.run",
             return_value=self._proc("mpv 0.38.0 Copyright"),
         ):
-            result = DoctorCheck().check_mpv()
+            result = DoctorCheck(INSTALLERS).check_mpv()
         assert result.passed is True
         assert result.message == "mpv: present (0.38.0)"
         assert "/usr/bin/mpv" not in result.message  # out-of-jail path dropped
 
     @patch("punt_vox.doctor_mpv.shutil.which", return_value=None)
     def test_missing_fails(self, _which: MagicMock) -> None:
-        result = DoctorCheck().check_mpv()
+        result = DoctorCheck(INSTALLERS).check_mpv()
         assert result.passed is False
         assert result.symbol == "✗"
         assert "not found" in result.message
@@ -160,7 +161,7 @@ class TestCheckMpv:
             "punt_vox.doctor_mpv.subprocess.run",
             return_value=self._proc("mpv 0.30.0 Copyright"),
         ):
-            result = DoctorCheck().check_mpv()
+            result = DoctorCheck(INSTALLERS).check_mpv()
         assert result.passed is False
         assert result.symbol == "✗"
         assert "too old" in result.message
@@ -173,7 +174,7 @@ class TestCheckMpv:
             "punt_vox.doctor_mpv.subprocess.run",
             return_value=self._proc("not a version line"),
         ):
-            result = DoctorCheck().check_mpv()
+            result = DoctorCheck(INSTALLERS).check_mpv()
         assert result.passed is False
         assert result.symbol == "✗"
         assert "unreadable" in result.message
@@ -181,7 +182,7 @@ class TestCheckMpv:
     @patch("punt_vox.doctor_mpv.shutil.which", return_value="/usr/bin/mpv")
     def test_subprocess_error_fails(self, _which: MagicMock) -> None:
         with patch("punt_vox.doctor_mpv.subprocess.run", side_effect=OSError("boom")):
-            result = DoctorCheck().check_mpv()
+            result = DoctorCheck(INSTALLERS).check_mpv()
         assert result.passed is False
         assert "unreadable" in result.message
 
@@ -219,7 +220,7 @@ class TestCheckDaemonHealth:
             port=8421, daemon_version="5.0.0"
         )
         with patch("punt_vox.doctor.installed_version", return_value="5.0.0"):
-            results = DoctorCheck(client=mock_client).check_daemon_health()
+            results = DoctorCheck(INSTALLERS, client=mock_client).check_daemon_health()
         assert len(results) == 2
         assert results[0].passed is True
         assert "8421" in results[0].message
@@ -233,7 +234,7 @@ class TestCheckDaemonHealth:
             port=8421, daemon_version="4.8.0"
         )
         with patch("punt_vox.doctor.installed_version", return_value="5.0.0"):
-            results = DoctorCheck(client=mock_client).check_daemon_health()
+            results = DoctorCheck(INSTALLERS, client=mock_client).check_daemon_health()
         assert len(results) == 2
         assert results[0].passed is False
         assert results[0].symbol == "⚠"
@@ -243,7 +244,7 @@ class TestCheckDaemonHealth:
     def test_daemon_not_running(self) -> None:
         mock_client = MagicMock(spec=VoxClientSync)
         mock_client.health.side_effect = VoxdRefusedError("refused")
-        results = DoctorCheck(client=mock_client).check_daemon_health()
+        results = DoctorCheck(INSTALLERS, client=mock_client).check_daemon_health()
         assert len(results) == 2
         assert results[0].passed is False
         assert "not running" in results[0].message
@@ -252,7 +253,7 @@ class TestCheckDaemonHealth:
     def test_daemon_unhealthy(self) -> None:
         mock_client = MagicMock(spec=VoxClientSync)
         mock_client.health.side_effect = VoxdProtocolError("bad state")
-        results = DoctorCheck(client=mock_client).check_daemon_health()
+        results = DoctorCheck(INSTALLERS, client=mock_client).check_daemon_health()
         assert len(results) == 2
         assert results[0].passed is False
         assert "unhealthy" in results[0].message
@@ -284,7 +285,7 @@ class TestCheckProviderReadiness:
             (ProviderReadiness(name="openai", ready=True, reason="ok", detail=""),),
             preferred="openai",
         )
-        results = DoctorCheck(client=mock_client).check_provider_readiness()
+        results = DoctorCheck(INSTALLERS, client=mock_client).check_provider_readiness()
         # Head line names the preferred provider; per-provider walk follows.
         assert "preferred → openai" in results[0].message
         assert results[0].passed is True
@@ -305,7 +306,7 @@ class TestCheckProviderReadiness:
             ),
             preferred=None,
         )
-        results = DoctorCheck(client=mock_client).check_provider_readiness()
+        results = DoctorCheck(INSTALLERS, client=mock_client).check_provider_readiness()
         mock_client.provider_status.assert_called_once_with(verify=True)
         line = next(r for r in results if "elevenlabs" in r.message)
         assert "API key rejected (HTTP 401)" in line.message
@@ -326,7 +327,7 @@ class TestCheckProviderReadiness:
             ),
             preferred=None,
         )
-        results = DoctorCheck(client=mock_client).check_provider_readiness()
+        results = DoctorCheck(INSTALLERS, client=mock_client).check_provider_readiness()
         polly_line = next(r for r in results if "polly" in r.message)
         assert polly_line.required is False
         assert polly_line.status_kind == "skip"
@@ -335,7 +336,7 @@ class TestCheckProviderReadiness:
     def test_no_preferred_is_a_hard_fail(self) -> None:
         mock_client = MagicMock(spec=VoxClientSync)
         mock_client.provider_status.return_value = self._payload((), preferred=None)
-        results = DoctorCheck(client=mock_client).check_provider_readiness()
+        results = DoctorCheck(INSTALLERS, client=mock_client).check_provider_readiness()
         assert results[0].passed is False
         assert "no provider is usable" in results[0].message
 
@@ -345,7 +346,7 @@ class TestCheckProviderReadiness:
         # why the walk was skipped.
         mock_client = MagicMock(spec=VoxClientSync)
         mock_client.provider_status.side_effect = VoxdRefusedError("refused")
-        results = DoctorCheck(client=mock_client).check_provider_readiness()
+        results = DoctorCheck(INSTALLERS, client=mock_client).check_provider_readiness()
         assert len(results) == 1
         assert results[0].required is False
         assert results[0].symbol == "○"
@@ -353,7 +354,7 @@ class TestCheckProviderReadiness:
     def test_protocol_error_is_a_warn(self) -> None:
         mock_client = MagicMock(spec=VoxClientSync)
         mock_client.provider_status.side_effect = VoxdProtocolError("bad frame")
-        results = DoctorCheck(client=mock_client).check_provider_readiness()
+        results = DoctorCheck(INSTALLERS, client=mock_client).check_provider_readiness()
         assert len(results) == 1
         assert results[0].symbol == "⚠"
         assert "unavailable" in results[0].message
@@ -369,14 +370,14 @@ class TestCheckEnvOverrides:
         monkeypatch.delenv("VOXD_HOST", raising=False)
         monkeypatch.delenv("VOXD_PORT", raising=False)
         monkeypatch.delenv("VOXD_TOKEN", raising=False)
-        results = DoctorCheck().check_env_overrides()
+        results = DoctorCheck(INSTALLERS).check_env_overrides()
         assert results == []
 
     def test_host_override(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("VOXD_HOST", "192.168.1.50")
         monkeypatch.delenv("VOXD_PORT", raising=False)
         monkeypatch.delenv("VOXD_TOKEN", raising=False)
-        results = DoctorCheck().check_env_overrides()
+        results = DoctorCheck(INSTALLERS).check_env_overrides()
         assert len(results) == 1
         assert results[0].passed is True
         assert "192.168.1.50" in results[0].message
@@ -385,7 +386,7 @@ class TestCheckEnvOverrides:
         monkeypatch.delenv("VOXD_HOST", raising=False)
         monkeypatch.delenv("VOXD_PORT", raising=False)
         monkeypatch.setenv("VOXD_TOKEN", "secret-token-123")
-        results = DoctorCheck().check_env_overrides()
+        results = DoctorCheck(INSTALLERS).check_env_overrides()
         assert len(results) == 1
         assert "***" in results[0].message
         assert "secret-token-123" not in results[0].message
@@ -399,13 +400,13 @@ class TestCheckEnvOverrides:
 class TestCheckUvx:
     @patch("punt_vox.doctor.shutil.which", return_value="/usr/local/bin/uvx")
     def test_uvx_found(self, _mock: MagicMock) -> None:
-        result = DoctorCheck().check_uvx()
+        result = DoctorCheck(INSTALLERS).check_uvx()
         assert result.passed is True
         assert result.required is False
 
     @patch("punt_vox.doctor.shutil.which", return_value=None)
     def test_uvx_missing(self, _mock: MagicMock) -> None:
-        result = DoctorCheck().check_uvx()
+        result = DoctorCheck(INSTALLERS).check_uvx()
         assert result.passed is False
         assert result.required is False
         assert result.status_kind == "skip"
@@ -426,7 +427,7 @@ def test_dir_checks_delegate_to_output_dir_check() -> None:
         client = MagicMock(spec=VoxClientSync)
         client.health.return_value = HealthStatus()
         check.return_value.run.return_value = [music, output]
-        results = DoctorCheck(client=client).check_daemon_health()
+        results = DoctorCheck(INSTALLERS, client=client).check_daemon_health()
         assert results[1:] == [music, output]
 
 
@@ -439,7 +440,7 @@ def test_check_deposited_guide_delegates_to_guide_check() -> None:
     """The verdicts are tested in test_doctor_guide; doctor only schedules."""
     row = CheckResult.ok("deposited guide: up to date")
     with patch("punt_vox.doctor.GuideFiles.check", return_value=[row]):
-        assert DoctorCheck().check_deposited_guide() == [row]
+        assert DoctorCheck(INSTALLERS).check_deposited_guide() == [row]
 
 
 # ---------------------------------------------------------------------------
@@ -454,7 +455,7 @@ class TestCheckClaudeDesktop:
             "punt_vox.desktop_install.DesktopInstaller.config_path",
             return_value=fake_path,
         ):
-            results = DoctorCheck().check_claude_desktop()
+            results = DoctorCheck(INSTALLERS).check_claude_desktop()
         assert len(results) == 2
         assert all(not r.required for r in results)
 
@@ -468,7 +469,7 @@ class TestCheckClaudeDesktop:
             "punt_vox.desktop_install.DesktopInstaller.config_path",
             return_value=config,
         ):
-            results = DoctorCheck().check_claude_desktop()
+            results = DoctorCheck(INSTALLERS).check_claude_desktop()
         assert len(results) == 2
         assert results[1].passed is True
         assert "registered" in results[1].message
@@ -483,7 +484,7 @@ class TestCheckClaudeDesktop:
             "punt_vox.desktop_install.DesktopInstaller.config_path",
             return_value=config,
         ):
-            results = DoctorCheck().check_claude_desktop()
+            results = DoctorCheck(INSTALLERS).check_claude_desktop()
         assert len(results) == 2
         assert results[1].passed is False
         assert "not registered" in results[1].message
@@ -501,7 +502,7 @@ class TestCheckClaudeDesktop:
             "punt_vox.desktop_install.DesktopInstaller.config_path",
             side_effect=ValueError("Unsupported platform: Windows. vox knows ..."),
         ):
-            results = DoctorCheck().check_claude_desktop()
+            results = DoctorCheck(INSTALLERS).check_claude_desktop()
 
         assert len(results) == 1
         assert results[0].required is False
@@ -522,7 +523,7 @@ class TestCheckClaudeDesktop:
             "punt_vox.desktop_install.DesktopInstaller.config_path",
             side_effect=ValueError("Unsupported platform: Windows."),
         ):
-            results = DoctorCheck(client).run_all()
+            results = DoctorCheck(INSTALLERS, client).run_all()
 
         messages = [r.message for r in results]
         assert any("Unsupported platform: Windows" in m for m in messages)
@@ -542,7 +543,7 @@ class TestCheckClaudeDesktop:
             "punt_vox.desktop_install.DesktopInstaller.config_path",
             return_value=config,
         ):
-            results = DoctorCheck().check_claude_desktop()
+            results = DoctorCheck(INSTALLERS).check_claude_desktop()
 
         assert len(results) == 2
         assert "could not read config" in results[1].message
@@ -555,7 +556,7 @@ class TestCheckClaudeDesktop:
             "punt_vox.desktop_install.DesktopInstaller.config_path",
             return_value=config,
         ):
-            results = DoctorCheck().check_claude_desktop()
+            results = DoctorCheck(INSTALLERS).check_claude_desktop()
 
         assert len(results) == 2
         assert "could not read config" in results[1].message
@@ -572,7 +573,7 @@ class TestCheckClaudeDesktop:
             "punt_vox.desktop_install.DesktopInstaller.config_path",
             return_value=config,
         ):
-            results = DoctorCheck().check_claude_desktop()
+            results = DoctorCheck(INSTALLERS).check_claude_desktop()
 
         assert len(results) == 2
         assert "could not read config" in results[1].message
@@ -591,7 +592,7 @@ class TestCheckClaudeDesktop:
             "punt_vox.desktop_install.DesktopInstaller.config_path",
             return_value=config,
         ):
-            results = DoctorCheck().check_claude_desktop()
+            results = DoctorCheck(INSTALLERS).check_claude_desktop()
 
         assert results[1].passed is False
         assert "not registered" in results[1].message
@@ -681,7 +682,7 @@ class TestRunAll:
         mock_client = MagicMock(spec=VoxClientSync)
         mock_client.health.side_effect = VoxdConnectionError("nope")
         with patch("punt_vox.doctor.installed_version", return_value="5.0.0"):
-            results = DoctorCheck(client=mock_client).run_all()
+            results = DoctorCheck(INSTALLERS, client=mock_client).run_all()
         assert isinstance(results, list)
         assert all(isinstance(r, CheckResult) for r in results)
         assert len(results) >= 4  # python, ffmpeg, daemon, uvx at minimum
@@ -702,7 +703,7 @@ class TestRunAll:
             patch("punt_vox.doctor_guide_files.find_repo_root", return_value=tmp_path),
             patch.object(GuideStamp, "for_packaged_asset", return_value=missing),
         ):
-            results = DoctorCheck(client=mock_client).run_all()
+            results = DoctorCheck(INSTALLERS, client=mock_client).run_all()
 
         messages = [r.message for r in results]
         guide_rows = [r for r in results if "packaged asset unreadable" in r.message]
@@ -727,7 +728,7 @@ class TestRunAll:
                 return_value=config_path,
             ),
         ):
-            results = DoctorCheck(client=mock_client).run_all()
+            results = DoctorCheck(INSTALLERS, client=mock_client).run_all()
         for r in results:
             assert which_path not in r.message  # no binary install path
             assert str(config_path) not in r.message  # no absolute config path
@@ -763,7 +764,7 @@ def test_a_daemon_that_rejects_the_handshake_is_never_not_running() -> None:
     with server:
         port = server.getsockname()[1]
         client = VoxClientSync(host="127.0.0.1", port=port, token="wrong")
-        results = DoctorCheck(client=client).check_daemon_health()
+        results = DoctorCheck(INSTALLERS, client=client).check_daemon_health()
         thread.join(timeout=5.0)
     assert len(results) == 2
     assert results[0].passed is False
@@ -781,7 +782,7 @@ def test_a_rejected_handshake_reads_rejected_in_both_sections() -> None:
     mock_client = MagicMock(spec=VoxClientSync)
     mock_client.health.side_effect = failure
     mock_client.provider_status.side_effect = failure
-    check = DoctorCheck(client=mock_client)
+    check = DoctorCheck(INSTALLERS, client=mock_client)
     assert "rejected the connection" in check.check_daemon_health()[0].message
     readiness = check.check_provider_readiness()[0].message
     assert readiness == "Provider readiness: skipped (voxd rejected the connection)"
@@ -797,7 +798,7 @@ def test_a_connection_failure_other_than_refusal_is_unreachable(
     mock_client = MagicMock(spec=VoxClientSync)
     mock_client.health.side_effect = failure
     mock_client.provider_status.side_effect = failure
-    check = DoctorCheck(client=mock_client)
+    check = DoctorCheck(INSTALLERS, client=mock_client)
     health = check.check_daemon_health()[0].message
     readiness = check.check_provider_readiness()[0].message
     assert "not running" not in health
@@ -810,7 +811,7 @@ def test_a_refused_connection_is_not_running() -> None:
     mock_client = MagicMock(spec=VoxClientSync)
     mock_client.health.side_effect = VoxdRefusedError("Connection refused")
     mock_client.provider_status.side_effect = VoxdRefusedError("Connection refused")
-    check = DoctorCheck(client=mock_client)
+    check = DoctorCheck(INSTALLERS, client=mock_client)
     assert "not running" in check.check_daemon_health()[0].message
     assert "not running" in check.check_provider_readiness()[0].message
 
@@ -822,7 +823,7 @@ def test_a_stopped_daemon_with_no_published_port_is_not_running(
     monkeypatch.setattr("punt_vox.client_endpoint._user_run_dir", lambda: tmp_path)
     monkeypatch.delenv("VOXD_PORT", raising=False)
     monkeypatch.delenv("VOXD_HOST", raising=False)
-    check = DoctorCheck(client=VoxClientSync())
+    check = DoctorCheck(INSTALLERS, client=VoxClientSync())
     health = check.check_daemon_health()[0].message
     assert health == "Daemon: not running — start with 'vox daemon start'"
     assert "not running" in check.check_provider_readiness()[0].message

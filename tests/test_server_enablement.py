@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from _git_sandbox import init_repo
+from _installers import INSTALLERS
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
@@ -21,7 +22,7 @@ _IMPORT = "@.punt-labs/vox/CLAUDE.md"
 
 def _tool(repo: Path) -> EnablementTool:
     def _factory(scope: EnablementScope = "local") -> RepoEnablement:
-        return RepoEnablements(repo).scoped(scope)
+        return RepoEnablements(repo, INSTALLERS).scoped(scope)
 
     return EnablementTool(_factory)
 

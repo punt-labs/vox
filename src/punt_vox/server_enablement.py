@@ -21,11 +21,9 @@ from punt_vox.seed_notices import SeedNotices
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
+    from punt_vox.installer_registry import InstallerRegistry
+
 __all__ = ["EnablementTool"]
-
-
-def _default_source(scope: EnablementScope) -> RepoEnablement:
-    return RepoEnablements.for_cwd(scope)
 
 
 @final
@@ -36,14 +34,24 @@ class EnablementTool:
 
     _source: Callable[[EnablementScope], RepoEnablement]
 
-    def __new__(
-        cls,
-        source: Callable[[EnablementScope], RepoEnablement] = _default_source,
-    ) -> Self:
-        """Create an enablement tool."""
+    def __new__(cls, source: Callable[[EnablementScope], RepoEnablement]) -> Self:
+        """Create an enablement tool that opens each scope's machine with *source*.
+
+        The server's source binds the installer registry ``vox mcp`` built at
+        start-up; a test passes one rooted in a temporary repository.
+        """
         self = super().__new__(cls)
         self._source = source
         return self
+
+    @classmethod
+    def in_cwd(cls, installers: Callable[[], InstallerRegistry]) -> Self:
+        """Create the tool that opens the repository enclosing the working directory.
+
+        *installers* is asked on every call, so the registry ``vox mcp`` hands
+        the server at start-up is the one each call looks the tool up in.
+        """
+        return cls(lambda scope: RepoEnablements.for_cwd(installers(), scope))
 
     def dispatch(
         self,

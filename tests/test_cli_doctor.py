@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import pytest
 import typer
+from _installers import INSTALLERS
 
 from punt_vox.cli_doctor import DoctorCli
 from punt_vox.client_sync import VoxClientSync
@@ -24,7 +25,7 @@ def test_required_check_failure_emits_the_report_before_exiting(
         ),
         pytest.raises(typer.Exit) as exc,
     ):
-        DoctorCli.emit(OutputFormatter(json_output=True), VoxClientSync())
+        DoctorCli.emit(OutputFormatter(json_output=True), VoxClientSync(), INSTALLERS)
 
     assert exc.value.exit_code == 1
     payload = json.loads(capsys.readouterr().out)

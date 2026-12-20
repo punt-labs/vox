@@ -34,6 +34,7 @@ src/punt_vox/bare_name.py,core,domain,src/punt_vox/core/bare_name.py
 src/punt_vox/cache.py,daemon,adapters,src/punt_vox/daemon/quip_cache.py
 src/punt_vox/cascade.py,core,application,src/punt_vox/core/cascade.py
 src/punt_vox/catalog_gateway.py,core,domain,src/punt_vox/core/catalog_gateway.py
+src/punt_vox/claude_code_installer.py,plugins_claude_code,adapters,src/punt_vox/plugins/claude_code/installer.py
 src/punt_vox/claude_md.py,plugins_claude_code,adapters,src/punt_vox/plugins/claude_code/claude_md.py
 src/punt_vox/cli_cache.py,cli,entry,src/punt_vox/cli/cache.py
 src/punt_vox/cli_call.py,cli,entry,src/punt_vox/cli/call.py
@@ -45,6 +46,7 @@ src/punt_vox/cli_enablement.py,cli,entry,src/punt_vox/cli/enablement.py
 src/punt_vox/cli_failures.py,cli,entry,src/punt_vox/cli/failures.py
 src/punt_vox/cli_group.py,cli,entry,src/punt_vox/cli/group.py
 src/punt_vox/cli_guard.py,cli,entry,src/punt_vox/cli/guard.py
+src/punt_vox/cli_installers.py,cli,entry,src/punt_vox/cli/installers.py
 src/punt_vox/cli_io.py,cli,entry,src/punt_vox/cli/io.py
 src/punt_vox/cli_music.py,cli,entry,src/punt_vox/cli/music.py
 src/punt_vox/cli_music_catalog.py,cli,entry,src/punt_vox/cli/music_catalog.py
@@ -182,6 +184,7 @@ src/punt_vox/host_link.py,plugins_claude_code,adapters,src/punt_vox/plugins/clau
 src/punt_vox/host_rule.py,core,application,src/punt_vox/core/host_rule.py
 src/punt_vox/ignore_text.py,core,domain,src/punt_vox/core/ignore_text.py
 src/punt_vox/install_incomplete.py,core,domain,src/punt_vox/core/install_incomplete.py
+src/punt_vox/installer_registry.py,setup,application,src/punt_vox/setup/installer_registry.py
 src/punt_vox/json_request.py,cli,adapters,src/punt_vox/cli/json_request.py
 src/punt_vox/keys.py,core,adapters,src/punt_vox/core/keys.py
 src/punt_vox/linked_paths.py,setup,application,src/punt_vox/setup/linked_paths.py
@@ -249,6 +252,7 @@ src/punt_vox/permission_rules.py,plugins_claude_code,domain,src/punt_vox/plugins
 src/punt_vox/personal_target_guard.py,core,adapters,src/punt_vox/core/personal_target_guard.py
 src/punt_vox/pinned_directory.py,core,adapters,src/punt_vox/core/pinned_directory.py
 src/punt_vox/playback.py,daemon,adapters,deleted
+src/punt_vox/plugin_contract.py,setup,application,src/punt_vox/setup/plugin_contract.py
 src/punt_vox/private_state.py,daemon,adapters,src/punt_vox/daemon/private_state.py
 src/punt_vox/process_env.py,daemon,domain,src/punt_vox/daemon/process_env.py
 src/punt_vox/program_gateway.py,core,domain,src/punt_vox/core/program_gateway.py

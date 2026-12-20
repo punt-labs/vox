@@ -33,6 +33,7 @@ from punt_vox.paths import installed_version
 from punt_vox.types_provider import ProviderStatusPayload
 
 if TYPE_CHECKING:
+    from punt_vox.installer_registry import InstallerRegistry
     from punt_vox.types_health import HealthStatus
 
 __all__ = ["DoctorCheck"]
@@ -67,13 +68,20 @@ _CONNECTION_FAILURES: tuple[tuple[type[VoxdConnectionError], str, str], ...] = (
 class DoctorCheck:
     """Run all diagnostic checks for the vox system."""
 
-    __slots__ = ("_client",)
+    __slots__ = ("_client", "_guide_files")
     _client: VoxClientSync | None
+    _guide_files: GuideFiles
 
-    def __new__(cls, client: VoxClientSync | None = None) -> Self:
-        """Create a doctor check."""
+    def __new__(
+        cls, installers: InstallerRegistry, client: VoxClientSync | None = None
+    ) -> Self:
+        """Create a doctor check.
+
+        *installers* names the AI tool's files the guide check reads.
+        """
         self = super().__new__(cls)
         self._client = client
+        self._guide_files = GuideFiles(installers)
         return self
 
     # -- public API --------------------------------------------------------
@@ -313,4 +321,4 @@ class DoctorCheck:
         :class:`~punt_vox.doctor_guide_files.GuideFiles`;
         ``doctor`` holds the run_all schedule and delegates the verdict there.
         """
-        return GuideFiles.check()
+        return self._guide_files.check()

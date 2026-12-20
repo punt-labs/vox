@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.doctor_result import CheckResult
+    from punt_vox.installer_registry import InstallerRegistry
 
 __all__ = ["GuideFiles"]
 
@@ -30,18 +31,21 @@ __all__ = ["GuideFiles"]
 class GuideFiles:
     """Run the guide check on the repository enclosing the working directory.
 
-    Stateless, like :class:`~punt_vox.doctor_mpv.MpvCheck`: the repository and
-    the packaged asset are located afresh on every run.
+    The repository and the packaged asset are located afresh on every run; the
+    AI tool's import host comes from the installer *installers* holds.
     """
 
-    __slots__ = ()
+    __slots__ = ("_installers",)
 
-    def __new__(cls) -> Self:
+    _installers: InstallerRegistry
+
+    def __new__(cls, installers: InstallerRegistry) -> Self:
         """Create the guide-file reader."""
-        return super().__new__(cls)
+        self = super().__new__(cls)
+        self._installers = installers
+        return self
 
-    @staticmethod
-    def check() -> list[CheckResult]:
+    def check(self) -> list[CheckResult]:
         """Return enablement and guide rows, or no rows outside a repository."""
         root = find_repo_root()
         if root is None:
@@ -49,7 +53,7 @@ class GuideFiles:
         state = EnablementState.resolve(root)
         scopes = EnablementState.audited_scopes(root)
         return GuideCheck(
-            RepoEnablements(root), state, scopes, GuideFiles.packaged
+            RepoEnablements(root, self._installers), state, scopes, GuideFiles.packaged
         ).run()
 
     @staticmethod

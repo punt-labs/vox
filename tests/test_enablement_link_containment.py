@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from _installers import INSTALLERS
 from _vox_repos import init_repo_with_baseline
 
 from punt_vox.enablement_status import EnablementScope
@@ -82,7 +83,7 @@ def test_enable_refuses_a_host_link_outside_its_directory(
     victim = _escaping_link(tmp_path, repo, host)
     before = _snapshot(repo)
 
-    message = _refusal(RepoEnablements(repo).scoped(scope).enable)
+    message = _refusal(RepoEnablements(repo, INSTALLERS).scoped(scope).enable)
 
     assert victim.read_text(encoding="utf-8") == _VICTIM_TEXT
     assert _snapshot(repo) == before
@@ -96,7 +97,7 @@ def test_disable_refuses_a_host_link_outside_its_directory_before_any_change(
     tmp_path: Path, scope: EnablementScope, host: str
 ) -> None:
     repo = _repo(tmp_path)
-    RepoEnablements(repo).scoped(scope).enable()
+    RepoEnablements(repo, INSTALLERS).scoped(scope).enable()
     imported = (repo / host).read_text(encoding="utf-8")
     (repo / host).unlink()
     victim = tmp_path / "victim.txt"
@@ -104,7 +105,7 @@ def test_disable_refuses_a_host_link_outside_its_directory_before_any_change(
     (repo / host).symlink_to(Path("..") / "victim.txt")
     before = _snapshot(repo)
 
-    message = _refusal(RepoEnablements(repo).scoped(scope).disable)
+    message = _refusal(RepoEnablements(repo, INSTALLERS).scoped(scope).disable)
 
     assert victim.read_text(encoding="utf-8") == imported
     assert _snapshot(repo) == before
@@ -119,7 +120,7 @@ def test_refusal_escapes_control_characters_in_the_target(tmp_path: Path) -> Non
     victim.write_text(_VICTIM_TEXT, encoding="utf-8")
     (repo / "CLAUDE.md").symlink_to(victim)
 
-    message = _refusal(RepoEnablements(repo).scoped("project").enable)
+    message = _refusal(RepoEnablements(repo, INSTALLERS).scoped("project").enable)
 
     assert victim.read_text(encoding="utf-8") == _VICTIM_TEXT
     assert "\x1b" not in message
@@ -138,7 +139,7 @@ def test_a_host_link_inside_its_directory_is_written_through_and_kept(
     (repo / host).symlink_to(Path(target))
     if scope == "local":
         _ignore(repo, target)
-    enablement = RepoEnablements(repo).scoped(scope)
+    enablement = RepoEnablements(repo, INSTALLERS).scoped(scope)
 
     enablement.enable()
 
@@ -168,7 +169,7 @@ def test_a_host_link_to_a_directory_is_refused_before_any_change(
     (repo / host).symlink_to(target)
     before = _snapshot(tmp_path)
 
-    message = _refusal(getattr(RepoEnablements(repo).scoped(scope), action))
+    message = _refusal(getattr(RepoEnablements(repo, INSTALLERS).scoped(scope), action))
 
     assert _snapshot(tmp_path) == before
     assert "not a regular file" in message
@@ -187,7 +188,7 @@ def test_a_dangling_chain_climbing_through_a_directory_link_is_refused(
         _ignore(repo, "e/new.md")
     before = _snapshot(tmp_path)
 
-    message = _refusal(RepoEnablements(repo).scoped(scope).enable)
+    message = _refusal(RepoEnablements(repo, INSTALLERS).scoped(scope).enable)
 
     assert _snapshot(tmp_path) == before
     assert "dangling link whose chain contains '..'" in message

@@ -11,6 +11,7 @@ from punt_vox.doctor_result import CheckResults
 
 if TYPE_CHECKING:
     from punt_vox.client_sync import VoxClientSync
+    from punt_vox.installer_registry import InstallerRegistry
     from punt_vox.output_formatter import OutputFormatter
 
 
@@ -19,13 +20,17 @@ class DoctorCli:
     """Render a doctor run and map failed checks to a CLI exit."""
 
     @staticmethod
-    def emit(formatter: OutputFormatter, client: VoxClientSync) -> None:
+    def emit(
+        formatter: OutputFormatter,
+        client: VoxClientSync,
+        installers: InstallerRegistry,
+    ) -> None:
         """Emit diagnostics in the selected output mode.
 
         Raises:
             typer.Exit: If any required check fails.
         """
-        results = CheckResults(DoctorCheck(client=client).run_all())
+        results = CheckResults(DoctorCheck(installers, client=client).run_all())
         payload, text = results.format()
         formatter.emit(payload, text)
         if payload.get("failed", 0):
