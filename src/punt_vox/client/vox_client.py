@@ -21,21 +21,23 @@ if TYPE_CHECKING:
 
     from punt_vox.core.voice_target import VoiceTarget
 
-from punt_vox.album_export import AlbumExport as AlbumExport, ExportManifest
-from punt_vox.client_command import CommandChannel
-from punt_vox.client_play_result import PlayResult as PlayResult
-from punt_vox.client_recordings import RecordingWire
-from punt_vox.client_results import (
-    CacheStatus as CacheStatus,
-    RecordingSummary as RecordingSummary,
-    RecordResult as RecordResult,
-    SynthesizeResult as SynthesizeResult,
+from punt_vox.client.album_export import AlbumExport, ExportManifest
+from punt_vox.client.command import CommandChannel
+from punt_vox.client.play_result import PlayResult
+from punt_vox.client.recordings import RecordingWire
+from punt_vox.client.results import (
+    CacheStatus,
+    RecordingSummary,
+    RecordResult,
+    SynthesizeResult,
 )
-from punt_vox.client_transport import VoxdTransport
+from punt_vox.client.transport import VoxdTransport
 from punt_vox.core.types.health import HealthStatus
 from punt_vox.core.types.programs import JsonObject, PromptSet
 from punt_vox.core.types.provider import ProviderStatusPayload
 from punt_vox.core.types.synthesis import SynthesisSpec
+
+__all__ = ["VoxClient"]
 
 logger = logging.getLogger(__name__)
 
@@ -81,7 +83,7 @@ class VoxClient:
     (:meth:`synthesize`), play a bundled chime (:meth:`chime`), synthesize
     to MP3 bytes (:meth:`record`), list voices (:meth:`voices`), read daemon
     health (:meth:`health`), and carry session-free commands
-    (:attr:`commands`), which :class:`~punt_vox.client_programs.ProgramClient`
+    (:attr:`commands`), which :class:`~punt_vox.client.programs.ProgramClient`
     uses for the audio *program* controls.
 
     Lifecycle: call :meth:`connect` once before the first request and

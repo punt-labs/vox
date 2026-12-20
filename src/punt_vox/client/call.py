@@ -19,7 +19,7 @@ from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
 
-    from punt_vox.client import VoxClient
+    from punt_vox.client.vox_client import VoxClient
     from punt_vox.core.client_errors import VoxError
 
 __all__ = ["BoundedCall"]

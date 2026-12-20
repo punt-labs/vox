@@ -7,10 +7,10 @@ from typing import TYPE_CHECKING, final
 from punt_vox.cli_call_context import CallContextCommand
 from punt_vox.cli_voice_call_handoff import HandoffCli
 from punt_vox.cli_voice_call_status import CallStatusCli
+from punt_vox.client.daemon_control import DaemonControl
 from punt_vox.commands.voice_call import VoiceCall
 from punt_vox.commands.voice_call_cli import VoiceCallCli
 from punt_vox.commands.voice_call_control import CallControl
-from punt_vox.daemon_control import DaemonControl
 from punt_vox.option_file import OptionFile
 
 if TYPE_CHECKING:

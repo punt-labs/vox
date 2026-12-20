@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, patch
 
 from starlette.websockets import WebSocketDisconnect
 
-from punt_vox.client import VoxClient
+from punt_vox.client.vox_client import VoxClient
 from punt_vox.voxd.rec_list_handler import RecListHandler
 from punt_vox.voxd.record_store import RecordingEntry, RecordStore
 
@@ -74,7 +74,7 @@ class TestRecList:
         peer.send.side_effect = send
         peer.recv.side_effect = receive
         with patch(
-            "punt_vox.client_transport.websockets.asyncio.client.connect",
+            "punt_vox.client.transport.websockets.asyncio.client.connect",
             new_callable=AsyncMock,
             return_value=peer,
         ):

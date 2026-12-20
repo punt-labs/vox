@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Annotated, Literal, Self, final
 
 import typer
 
-from punt_vox.client_sync import VoxClientSync
+from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.client_errors import VoxdRefusedError, VoxError
 from punt_vox.service.daemon_status import DaemonState, DaemonStatus
 from punt_vox.service.installer import ServiceInstaller

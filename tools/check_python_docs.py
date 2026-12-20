@@ -47,10 +47,10 @@ _TRACKER_REFERENCE = re.compile(
 _API_SYMBOLS = frozenset(
     {
         "punt_vox",
-        "punt_vox.client.VoxClient",
-        "punt_vox.client_sync.VoxClientSync",
+        "punt_vox.client.vox_client.VoxClient",
+        "punt_vox.client.sync.VoxClientSync",
         "punt_vox.core.types.synthesis.SynthesisSpec",
-        "punt_vox.client.SynthesizeResult",
+        "punt_vox.client.results.SynthesizeResult",
         "punt_vox.core.client_errors.VoxError",
         "punt_vox.core.client_errors.VoxdConnectionError",
         "punt_vox.core.client_errors.VoxdProtocolError",

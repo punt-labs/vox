@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.client import VoxClient
+from punt_vox.client.vox_client import VoxClient
 from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.normalize import normalize_for_speech
 from punt_vox.text_splitter import TextSplitter

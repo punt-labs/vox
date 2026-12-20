@@ -5,7 +5,7 @@ argument ``<subcommand>``; ``rec`` folds to the same shape as ``music``. One
 :class:`RecTool` collapses the five recordings verbs behind a ``subcommand``
 argument, routed through an explicit method table -- polymorphism over an
 ``if``-ladder (PY-OO-6). Every verb formats a JSON reply and calls exactly one
-:class:`~punt_vox.client_sync.VoxClientSync` op -- the same op the ``vox rec``
+:class:`~punt_vox.client.sync.VoxClientSync` op -- the same op the ``vox rec``
 CLI hits, so both surfaces share one code path and no logic is reimplemented
 here.
 
@@ -37,7 +37,7 @@ from punt_vox.synthesis_batch import SegmentBatch
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.client_sync import VoxClientSync
+    from punt_vox.client.sync import VoxClientSync
 
 __all__ = ["RecArgs", "RecSubcommand", "RecTool", "SessionDefaults"]
 

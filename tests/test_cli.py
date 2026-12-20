@@ -24,7 +24,8 @@ from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
 from punt_vox.cli_daemon import DaemonCli
-from punt_vox.client_results import RecordResult, SynthesizeResult
+from punt_vox.client.daemon_control import DaemonControl
+from punt_vox.client.results import RecordResult, SynthesizeResult
 from punt_vox.commands.worker_requests import WorkerRequests
 from punt_vox.core.client_errors import (
     VoxdConnectionError,
@@ -41,7 +42,6 @@ from punt_vox.core.dirs import (
 from punt_vox.core.types.health import HealthStatus
 from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.core.voice_target import VoiceTarget
-from punt_vox.daemon_control import DaemonControl
 from punt_vox.service.lifecycle_report import (
     LifecycleOutcome,
     LifecycleRefusedError,
@@ -342,7 +342,7 @@ class TestSayCommand:
         provider_args: list[str],
         expected: tuple[str, str | None, str | None],
     ) -> None:
-        from punt_vox.client import SynthesizeResult
+        from punt_vox.client.results import SynthesizeResult
 
         synthesize = mock_client_cls.return_value.synthesize
         synthesize.return_value = SynthesizeResult(request_id="abc123")
@@ -361,7 +361,7 @@ class TestSayCommand:
         tmp_path: Path,
         monkeypatch: MagicMock,
     ) -> None:
-        from punt_vox.client import SynthesizeResult
+        from punt_vox.client.results import SynthesizeResult
 
         monkeypatch.chdir(tmp_path)
         mock_instance = mock_client_cls.return_value
@@ -379,7 +379,7 @@ class TestSayCommand:
     def test_say_reports_that_a_dropped_text_was_not_spoken(
         self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
     ) -> None:
-        from punt_vox.client import SynthesizeResult
+        from punt_vox.client.results import SynthesizeResult
 
         monkeypatch.chdir(tmp_path)
         mock_client_cls.return_value.synthesize.return_value = SynthesizeResult(
@@ -399,7 +399,7 @@ class TestSayCommand:
         tmp_path: Path,
         monkeypatch: MagicMock,
     ) -> None:
-        from punt_vox.client import SynthesizeResult
+        from punt_vox.client.results import SynthesizeResult
 
         monkeypatch.chdir(tmp_path)
         mock_instance = mock_client_cls.return_value
@@ -425,7 +425,7 @@ class TestSayCommand:
         ``ConfigStore(find_config_dir() or DEFAULT_CONFIG_DIR).read()``
         that would silently drift from ``vox rec new``/``vox call``'s.
         """
-        from punt_vox.client import SynthesizeResult
+        from punt_vox.client.results import SynthesizeResult
         from punt_vox.core.session_spec import SessionSpec
 
         monkeypatch.chdir(tmp_path)
@@ -494,7 +494,7 @@ class TestSayCommand:
         once_args: list[str],
         expected_ttl: int | None,
     ) -> None:
-        from punt_vox.client import SynthesizeResult
+        from punt_vox.client.results import SynthesizeResult
 
         synthesize = mock_client_cls.return_value.synthesize
         synthesize.return_value = SynthesizeResult(request_id="abc123")
@@ -558,7 +558,7 @@ class TestSayCommand:
         Per-call key isolation — the user provides a billing-attribution
         key on this single call.
         """
-        from punt_vox.client import SynthesizeResult
+        from punt_vox.client.results import SynthesizeResult
 
         monkeypatch.chdir(tmp_path)
         mock_instance = mock_client_cls.return_value
@@ -586,7 +586,7 @@ class TestSayCommand:
         Security invariant: a secret passed on the command line should
         survive only long enough to reach voxd over the local WebSocket.
         """
-        from punt_vox.client import SynthesizeResult
+        from punt_vox.client.results import SynthesizeResult
 
         monkeypatch.chdir(tmp_path)
         mock_instance = mock_client_cls.return_value
@@ -621,7 +621,7 @@ class TestSayCommand:
         mutual-exclusion errors when the env var happened to be set to
         the empty string in CI.
         """
-        from punt_vox.client import SynthesizeResult
+        from punt_vox.client.results import SynthesizeResult
 
         monkeypatch.chdir(tmp_path)
         monkeypatch.delenv("VOX_API_KEY", raising=False)
@@ -645,7 +645,7 @@ class TestSayCommand:
 
         A None value lets voxd fall back to the keys.env default.
         """
-        from punt_vox.client import SynthesizeResult
+        from punt_vox.client.results import SynthesizeResult
 
         monkeypatch.chdir(tmp_path)
         mock_instance = mock_client_cls.return_value
@@ -671,7 +671,7 @@ class TestSayCommand:
         alert and serious as plain words, preventing the daemon from recognizing
         vibe tags.
         """
-        from punt_vox.client import SynthesizeResult
+        from punt_vox.client.results import SynthesizeResult
 
         monkeypatch.chdir(tmp_path)
         mock_instance = mock_client_cls.return_value
@@ -713,7 +713,7 @@ class TestApiKeyInputPaths:
         are materially harder to snoop than argv. This path must not
         warn.
         """
-        from punt_vox.client import SynthesizeResult
+        from punt_vox.client.results import SynthesizeResult
 
         monkeypatch.chdir(tmp_path)
         monkeypatch.setenv("VOX_API_KEY", "sk_env_var_test")
@@ -741,7 +741,7 @@ class TestApiKeyInputPaths:
         the user is told loudly that argv is exposed via ps and
         history.
         """
-        from punt_vox.client import SynthesizeResult
+        from punt_vox.client.results import SynthesizeResult
 
         monkeypatch.chdir(tmp_path)
         monkeypatch.delenv("VOX_API_KEY", raising=False)
@@ -771,7 +771,7 @@ class TestApiKeyInputPaths:
         Trailing newline is stripped. This is the recommended path
         for stored keys.
         """
-        from punt_vox.client import SynthesizeResult
+        from punt_vox.client.results import SynthesizeResult
 
         monkeypatch.chdir(tmp_path)
         monkeypatch.delenv("VOX_API_KEY", raising=False)
@@ -823,7 +823,7 @@ class TestApiKeyInputPaths:
         and the key reaches the client. Matches the keys.env
         permission handling style.
         """
-        from punt_vox.client import SynthesizeResult
+        from punt_vox.client.results import SynthesizeResult
 
         monkeypatch.chdir(tmp_path)
         monkeypatch.delenv("VOX_API_KEY", raising=False)
@@ -945,7 +945,7 @@ class TestApiKeyInputPaths:
 
         Intended usage: ``pass show vox/proj | vox say ... --api-key-stdin``.
         """
-        from punt_vox.client import SynthesizeResult
+        from punt_vox.client.results import SynthesizeResult
 
         monkeypatch.chdir(tmp_path)
         monkeypatch.delenv("VOX_API_KEY", raising=False)
@@ -971,7 +971,7 @@ class TestApiKeyInputPaths:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        from punt_vox.client import SynthesizeResult
+        from punt_vox.client.results import SynthesizeResult
 
         monkeypatch.chdir(tmp_path)
         monkeypatch.delenv("VOX_API_KEY", raising=False)
@@ -1138,7 +1138,7 @@ class TestApiKeyInputPaths:
         guard that resolve returns None, not an empty string, when
         nothing is configured.
         """
-        from punt_vox.client import SynthesizeResult
+        from punt_vox.client.results import SynthesizeResult
 
         monkeypatch.chdir(tmp_path)
         monkeypatch.delenv("VOX_API_KEY", raising=False)
@@ -1178,7 +1178,7 @@ class TestApiKeyInputPaths:
         raise a "cannot be empty" error that hides the intended file
         path from the user.
         """
-        from punt_vox.client import SynthesizeResult
+        from punt_vox.client.results import SynthesizeResult
 
         monkeypatch.chdir(tmp_path)
         monkeypatch.setenv("VOX_API_KEY", "")
@@ -1206,7 +1206,7 @@ class TestApiKeyInputPaths:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """``VOX_API_KEY=""`` + ``--api-key-stdin`` uses the piped value."""
-        from punt_vox.client import SynthesizeResult
+        from punt_vox.client.results import SynthesizeResult
 
         monkeypatch.chdir(tmp_path)
         monkeypatch.setenv("VOX_API_KEY", "")
@@ -1237,7 +1237,7 @@ class TestApiKeyInputPaths:
 
         voxd falls back to the ambient keys.env default.
         """
-        from punt_vox.client import SynthesizeResult
+        from punt_vox.client.results import SynthesizeResult
 
         monkeypatch.chdir(tmp_path)
         monkeypatch.setenv("VOX_API_KEY", "")
@@ -1267,7 +1267,7 @@ class TestApiKeyInputPaths:
         TestSayCommand, but lives here as well so the full
         empty-source story sits in one place.
         """
-        from punt_vox.client import SynthesizeResult
+        from punt_vox.client.results import SynthesizeResult
 
         monkeypatch.chdir(tmp_path)
         monkeypatch.delenv("VOX_API_KEY", raising=False)
@@ -2295,7 +2295,7 @@ class TestStdinInput:
     def test_say_reads_piped_stdin(
         self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
     ) -> None:
-        from punt_vox.client import SynthesizeResult
+        from punt_vox.client.results import SynthesizeResult
 
         monkeypatch.chdir(tmp_path)
         mock_client_cls.return_value.synthesize.return_value = SynthesizeResult(
@@ -2313,7 +2313,7 @@ class TestStdinInput:
     def test_say_dash_reads_stdin(
         self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
     ) -> None:
-        from punt_vox.client import SynthesizeResult
+        from punt_vox.client.results import SynthesizeResult
 
         monkeypatch.chdir(tmp_path)
         mock_client_cls.return_value.synthesize.return_value = SynthesizeResult(
@@ -3726,7 +3726,7 @@ class TestDaemonStatusCommand:
     @staticmethod
     def _status(world: FakeWorld, *args: str) -> tuple[Result, dict[str, object]]:
         with (
-            patch("punt_vox.client_endpoint.RunFiles.port", return_value=None),
+            patch("punt_vox.client.endpoint.RunFiles.port", return_value=None),
             patch(
                 f"{_CLI_DAEMON}.DaemonLifecycle.for_this_host",
                 return_value=lifecycle(world),
@@ -3970,7 +3970,7 @@ class TestDaemonStatusCommand:
         ws.transport = MagicMock()
         ws.recv.return_value = "[]"
         with patch(
-            "punt_vox.client_transport.websockets.asyncio.client.connect",
+            "punt_vox.client.transport.websockets.asyncio.client.connect",
             AsyncMock(return_value=ws),
         ):
             result = CliRunner().invoke(app, ["daemon", "status", "--json"])
@@ -4049,7 +4049,7 @@ class TestCacheCommands:
         flag: str,
         global_flag: bool,
     ) -> None:
-        from punt_vox.client import CacheStatus
+        from punt_vox.client.results import CacheStatus
 
         cache_path = Path("/daemon/cache")
         mock_client_cls.return_value.cache_status.return_value = CacheStatus(
@@ -4093,7 +4093,7 @@ class TestCacheCommands:
 
     @patch(f"{_CLI}.VoxClientSync")
     def test_status_routes_through_client(self, mock_client_cls: MagicMock) -> None:
-        from punt_vox.client import CacheStatus
+        from punt_vox.client.results import CacheStatus
 
         mock_client_cls.return_value.cache_status.return_value = CacheStatus(
             entries=4, size_bytes=8192, path=Path("/daemon/home/.cache/vox")
@@ -4112,7 +4112,7 @@ class TestCacheCommands:
     def test_status_does_not_touch_local_cache(
         self, mock_client_cls: MagicMock, mock_local_status: MagicMock
     ) -> None:
-        from punt_vox.client import CacheStatus
+        from punt_vox.client.results import CacheStatus
 
         mock_client_cls.return_value.cache_status.return_value = CacheStatus(
             entries=0, size_bytes=0, path=Path("/daemon/cache")

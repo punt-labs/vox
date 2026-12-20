@@ -13,7 +13,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from _installers import INSTALLERS
 
-from punt_vox.client_sync import VoxClientSync
+from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdHandshakeRejectedError,
@@ -840,7 +840,7 @@ def test_a_stopped_daemon_with_no_published_port_is_not_running(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A cleanly stopped voxd removes serve.port: nothing listens."""
-    monkeypatch.setattr("punt_vox.client_endpoint._user_run_dir", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.client.endpoint._user_run_dir", lambda: tmp_path)
     monkeypatch.delenv("VOXD_PORT", raising=False)
     monkeypatch.delenv("VOXD_HOST", raising=False)
     check = DoctorCheck(INSTALLERS, client=VoxClientSync())

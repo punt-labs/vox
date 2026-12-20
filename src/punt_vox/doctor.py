@@ -16,7 +16,7 @@ import shutil
 import sys
 from typing import TYPE_CHECKING, Self
 
-from punt_vox.client_sync import VoxClientSync
+from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdHandshakeRejectedError,

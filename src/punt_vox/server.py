@@ -17,9 +17,9 @@ from typing import TYPE_CHECKING
 from fastmcp import FastMCP
 
 from punt_vox import __version__
-from punt_vox.client_catalog_gateway import ClientCatalogGateway
-from punt_vox.client_gateway import ClientProgramGateway
-from punt_vox.client_sync import VoxClientSync
+from punt_vox.client.catalog_gateway import ClientCatalogGateway
+from punt_vox.client.gateway import ClientProgramGateway
+from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.config import ConfigStore, SpeakMode
 from punt_vox.core.logging_config import configure_client_logging
 from punt_vox.core.session_spec import SessionSpec

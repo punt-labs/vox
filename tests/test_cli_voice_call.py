@@ -16,6 +16,7 @@ from click import unstyle
 from typer.testing import CliRunner
 
 from punt_vox.cli_call import CallCli
+from punt_vox.client.daemon_control import DaemonControl
 from punt_vox.commands.voice_call_detach import CallDetach, DetachSignalError
 from punt_vox.commands.voice_call_follow import CallFollower
 from punt_vox.commands.voice_call_seal import SealWait
@@ -26,7 +27,6 @@ from punt_vox.core.client_errors import (
     VoxdRefusedError,
     VoxdRejectionError,
 )
-from punt_vox.daemon_control import DaemonControl
 from punt_vox.voxd.voice_agent.wire import REQUEST_TIMEOUT_S
 from punt_vox.voxd.voice_call.boss_tools import BossTools
 
@@ -812,7 +812,7 @@ async def test_daemon_control_checks_the_reply_family() -> None:
 
     transport.send_and_recv.side_effect = reply
     with (
-        patch("punt_vox.daemon_control.VoxdTransport", return_value=transport),
+        patch("punt_vox.client.daemon_control.VoxdTransport", return_value=transport),
         pytest.raises(VoxdProtocolError, match="Unexpected call reply"),
     ):
         await DaemonControl("call").request("status", timeout=1)

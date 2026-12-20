@@ -19,9 +19,9 @@ from typing import TYPE_CHECKING
 import pytest
 
 from punt_vox import VoxError
-from punt_vox.client_play_result import PlayResult
-from punt_vox.client_results import SynthesizeResult
-from punt_vox.client_sync import VoxClientSync
+from punt_vox.client.play_result import PlayResult
+from punt_vox.client.results import SynthesizeResult
+from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.types.synthesis import SynthesisSpec
 
 from .steps import (

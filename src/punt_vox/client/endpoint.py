@@ -1,7 +1,7 @@
 """Where voxd is: the host, port and token one connect is made with.
 
 Explicit values win; otherwise the ``VOXD_*`` environment
-(:class:`~punt_vox.client_env.DaemonEnv`); otherwise the run directory's
+(:class:`~punt_vox.client.env.DaemonEnv`); otherwise the run directory's
 ``serve.port`` / ``serve.token`` (:class:`RunFiles`), re-read on every
 connect so a daemon restarted on a new port is found again.
 """
@@ -11,8 +11,8 @@ from __future__ import annotations
 import ipaddress
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.client_env import DaemonEnv
-from punt_vox.client_port import PortText
+from punt_vox.client.env import DaemonEnv
+from punt_vox.client.port import PortText
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdNotPublishedError
 from punt_vox.core.paths import run_dir as _user_run_dir
 
@@ -38,7 +38,7 @@ class RunFiles:
         """
         port_file = _user_run_dir() / "serve.port"
         try:
-            return PortText.parse(RunFiles._read(port_file))
+            return PortText(RunFiles._read(port_file)).number
         except FileNotFoundError:
             return None
         except OSError as exc:
@@ -78,7 +78,7 @@ class VoxdEndpoint:
     def __new__(cls, host: str | None, port: int | None, token: str | None) -> Self:
         """Create a voxd endpoint."""
         self = super().__new__(cls)
-        self._host = host if host is not None else DaemonEnv.host()
+        self._host = host if host is not None else DaemonEnv.read().host()
         self._port = port
         self._token = token
         return self
@@ -91,38 +91,43 @@ class VoxdEndpoint:
         ``VOXD_HOST`` names another host. Any other missing port is a plain
         ``VoxdConnectionError`` naming why.
         """
-        uri = f"ws://{self._authority_host()}:{self._resolve_port()}/ws"
-        token = self._resolve_token()
+        env = DaemonEnv.read()
+        uri = f"ws://{self._authority(self._host)}:{self._resolve_port(env)}/ws"
+        token = self._resolve_token(env)
         if token:
             uri += f"?token={token}"
         return uri
 
-    def _resolve_port(self) -> int:
+    def _resolve_port(self, env: DaemonEnv) -> int:
         """Return the explicit port, else ``VOXD_PORT``, else ``serve.port``."""
         if self._port is not None:
             return self._port
-        port = self._env_port() or RunFiles.port()
+        port = self._env_port(env) or RunFiles.port()
         if port is None:
-            raise self._unpublished()
+            raise self._unpublished(env, self._host)
         return port
 
     @staticmethod
-    def _env_port() -> int | None:
+    def _env_port(env: DaemonEnv) -> int | None:
         """Return ``VOXD_PORT``; ``None`` when unset. A malformed one raises."""
         try:
-            return DaemonEnv.port()
+            return env.port()
         except ValueError as exc:
             raise VoxdConnectionError(str(exc)) from None
 
-    def _unpublished(self) -> VoxdConnectionError:
+    @staticmethod
+    def _unpublished(env: DaemonEnv, host: str) -> VoxdConnectionError:
         """Return the error for no port anywhere: a refusal only for this host.
 
         The local ``serve.port`` says nothing about a daemon ``VOXD_HOST``
-        names, so its absence there is no evidence that nothing listens.
+        names, so its absence there is no evidence that nothing listens. The
+        message names *host*, the destination ``uri()`` dials, never the
+        current ``VOXD_HOST``: an explicit host, or one fixed at construction,
+        is where the connect goes even when the environment now says otherwise.
         """
-        if DaemonEnv.names_host():
+        if env.names_host():
             return VoxdConnectionError(
-                f"no port for voxd at {self._host}: set VOXD_PORT (the local "
+                f"no port for voxd at {host}: set VOXD_PORT (the local "
                 "serve.port says nothing about another host)"
             )
         return VoxdNotPublishedError(
@@ -130,21 +135,22 @@ class VoxdEndpoint:
             "Start it with: vox daemon start"
         )
 
-    def _resolve_token(self) -> str | None:
+    def _resolve_token(self, env: DaemonEnv) -> str | None:
         """Return the explicit token, else ``VOXD_TOKEN``, else ``serve.token``."""
         if self._token is not None:
             return self._token
-        return DaemonEnv.token() or RunFiles.token()
+        return env.token() or RunFiles.token()
 
-    def _authority_host(self) -> str:
-        """Return the host as a URI authority: an IPv6 literal goes in brackets.
+    @staticmethod
+    def _authority(host: str) -> str:
+        """Return *host* as a URI authority: an IPv6 literal goes in brackets.
 
         Unbracketed, ``ws://::1:8421/...`` is no URI at all. A zone stays as
         written (``[fe80::1%lo]``): websockets hands the bracketed text to
         ``getaddrinfo`` undecoded, so a ``%25``-encoded zone would not resolve.
         """
         try:
-            literal = ipaddress.ip_address(self._host)
+            literal = ipaddress.ip_address(host)
         except ValueError:
-            return self._host
-        return f"[{self._host}]" if literal.version == 6 else self._host
+            return host
+        return f"[{host}]" if literal.version == 6 else host

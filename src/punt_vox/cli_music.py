@@ -20,7 +20,7 @@ from punt_vox import music_control_verb as control
 from punt_vox.cli_music_catalog import CatalogCli
 from punt_vox.cli_music_control import ProgramControl
 from punt_vox.cli_output_command import OutputCommand
-from punt_vox.client_gateway import ClientProgramGateway
+from punt_vox.client.gateway import ClientProgramGateway
 from punt_vox.core.music_catalog_view import SavedAlbums
 from punt_vox.core.music_state_view import MusicStateView
 from punt_vox.core.output_formatter import OutputFormatter

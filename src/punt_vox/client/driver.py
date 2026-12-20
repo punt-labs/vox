@@ -1,4 +1,4 @@
-"""Drive one :class:`~punt_vox.client.VoxClient` operation from synchronous code.
+"""Drive one :class:`~punt_vox.client.vox_client.VoxClient` call from sync code.
 
 Hooks and CLI commands are short-lived, so each call opens a fresh connection,
 awaits one operation, and closes: pooling would add complexity for no gain. An
@@ -14,9 +14,9 @@ import concurrent.futures
 from collections.abc import Callable, Coroutine
 from typing import Any, Self, final
 
-from punt_vox.client import VoxClient
-from punt_vox.client_call import BoundedCall
-from punt_vox.client_env import DaemonEnv
+from punt_vox.client.call import BoundedCall
+from punt_vox.client.env import DaemonEnv
+from punt_vox.client.vox_client import VoxClient
 
 __all__ = ["SyncDriver"]
 
@@ -46,7 +46,7 @@ class SyncDriver:
     ) -> Self:
         """Bind the daemon address and token every connection uses."""
         self = super().__new__(cls)
-        self._host = host if host is not None else DaemonEnv.host()
+        self._host = host if host is not None else DaemonEnv.read().host()
         self._port = port
         self._token = token
         return self

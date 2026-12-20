@@ -7,7 +7,7 @@ import hashlib
 
 import pytest
 
-from punt_vox.client_fetch import FetchVerifier
+from punt_vox.client.fetch import FetchVerifier
 from punt_vox.core.client_errors import VoxdProtocolError
 
 

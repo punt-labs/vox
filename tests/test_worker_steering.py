@@ -13,8 +13,8 @@ import pytest
 from starlette.websockets import WebSocket
 from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 
+from punt_vox.client.daemon_control import DaemonControl
 from punt_vox.commands.worker_requests import WorkerRequests
-from punt_vox.daemon_control import DaemonControl
 from punt_vox.voxd.hook_sessions import HookContextStore
 from punt_vox.voxd.voice_call.boss_tools import BossTools
 from punt_vox.voxd.workers.actor import WorkerActor
@@ -614,7 +614,7 @@ async def test_client_preserves_boolean() -> None:
         return {"type": "worker_result", "id": msg["id"], "result": {"heard": False}}
 
     transport.send_and_recv.side_effect = reply
-    with patch("punt_vox.daemon_control.VoxdTransport", return_value=transport):
+    with patch("punt_vox.client.daemon_control.VoxdTransport", return_value=transport):
         assert await WorkerRequests(DaemonControl("worker")).request(
             "steer", worker_id="w", words="literal", urgent=True
         ) == {"heard": False}

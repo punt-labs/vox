@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from punt_vox.client_call import BoundedCall
+from punt_vox.client.call import BoundedCall
 from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdProtocolError,
@@ -17,7 +17,7 @@ from punt_vox.core.client_errors import (
 )
 
 if TYPE_CHECKING:
-    from punt_vox.client import VoxClient
+    from punt_vox.client.vox_client import VoxClient
 
 
 def _client() -> MagicMock:

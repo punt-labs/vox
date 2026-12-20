@@ -30,7 +30,7 @@ from punt_vox.cli_io import OutputFlags
 from punt_vox.cli_options import FromOpt
 from punt_vox.cli_speech_command import SpeechCommand
 from punt_vox.cli_synthesis import CliSynthesis
-from punt_vox.client_sync import VoxClientSync
+from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.bare_name import BareName
 from punt_vox.core.client_errors import FetchWriteError
 from punt_vox.core.output_formatter import OutputFormatter
@@ -40,7 +40,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from typing import IO
 
-    from punt_vox.client import PlayResult, RecordingSummary, RecordResult
+    from punt_vox.client.play_result import PlayResult
+    from punt_vox.client.results import RecordingSummary, RecordResult
     from punt_vox.core.types.synthesis import SynthesisSpec
 
 __all__ = ["RecCli", "build_rec_app"]

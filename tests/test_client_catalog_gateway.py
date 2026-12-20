@@ -11,8 +11,8 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from punt_vox.album_export import AlbumExport
-from punt_vox.client_catalog_gateway import ClientCatalogGateway
+from punt_vox.client.album_export import AlbumExport
+from punt_vox.client.catalog_gateway import ClientCatalogGateway
 from punt_vox.core.types.programs.prompts import PromptSet
 
 

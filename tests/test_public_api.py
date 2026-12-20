@@ -79,10 +79,23 @@ def test_result_types_are_public() -> None:
     assert ProgramSummary is punt_vox.ProgramSummary
 
 
+def test_vox_client_module_exports_only_the_client() -> None:
+    """``vox_client`` re-exports no result type; each lives in its own module."""
+    from punt_vox.client import vox_client
+
+    assert vox_client.__all__ == ["VoxClient"]
+
+
+def test_synthesize_result_is_defined_in_results() -> None:
+    """The public ``SynthesizeResult`` is the class ``client.results`` defines."""
+    assert punt_vox.SynthesizeResult.__module__ == "punt_vox.client.results"
+
+
 def test_public_api_is_reexported_from_owning_modules() -> None:
     """Each name is the same object the owning submodule defines."""
-    from punt_vox.client import SynthesizeResult, VoxClient
-    from punt_vox.client_sync import VoxClientSync
+    from punt_vox.client.results import SynthesizeResult
+    from punt_vox.client.sync import VoxClientSync
+    from punt_vox.client.vox_client import VoxClient
     from punt_vox.core.client_errors import (
         VoxdConnectionError,
         VoxdProtocolError,

@@ -1,9 +1,8 @@
 """Typed results decoded from the daemon's replies.
 
-Split out of :mod:`punt_vox.client` so the client module holds the
-connection and its RPCs, not the value types its replies decode into;
-:mod:`punt_vox.client` re-exports these, so callers keep importing them
-from there.
+Kept apart from :mod:`punt_vox.client.vox_client` so the client module holds the
+connection and its RPCs, not the value types its replies decode into. Import
+these types from this module; ``vox_client`` does not re-export them.
 """
 
 from __future__ import annotations

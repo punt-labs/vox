@@ -11,10 +11,10 @@ import inspect
 
 import pytest
 
-from punt_vox.client import VoxClient
-from punt_vox.client_gateway import ClientProgramGateway
-from punt_vox.client_programs import ProgramClient
-from punt_vox.client_sync import VoxClientSync
+from punt_vox.client.gateway import ClientProgramGateway
+from punt_vox.client.programs import ProgramClient
+from punt_vox.client.sync import VoxClientSync
+from punt_vox.client.vox_client import VoxClient
 
 # Lifecycle methods the sync client replaces with context-manager handling.
 EXEMPT = frozenset({"connect", "close"})

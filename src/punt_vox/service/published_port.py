@@ -27,7 +27,7 @@ import logging
 import os
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
-from punt_vox.client_port import PortText
+from punt_vox.client.port import PortText
 from punt_vox.core.file_identity import FileIdentity
 from punt_vox.service.backend import PortProbeError
 from punt_vox.service.not_asked import NotAskedError
@@ -83,7 +83,7 @@ class PublishedPort:
             return cls(None, refusal=NotAskedError.unpublished())
         text, uid, seen = read
         try:
-            port = PortText.parse(text)
+            port = PortText(text).number
         except ValueError as exc:
             logger.warning("Ignoring stale %s: %s", port_file, exc)
             return cls(None, refusal=NotAskedError.unparseable())

@@ -7,9 +7,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from punt_vox.client import VoxClient
-from punt_vox.client_exchange import VoxdExchange
-from punt_vox.client_recordings import RecordingWire
+from punt_vox.client.exchange import VoxdExchange
+from punt_vox.client.recordings import RecordingWire
+from punt_vox.client.vox_client import VoxClient
 from punt_vox.core.client_errors import VoxdProtocolError
 
 
@@ -43,7 +43,7 @@ async def test_rec_list_times_out_only_when_a_page_stalls(
 
     exchange = MagicMock(spec=VoxdExchange)
     exchange.recv_before.side_effect = recv_before
-    with patch("punt_vox.client_recordings.asyncio") as clock:
+    with patch("punt_vox.client.recordings.asyncio") as clock:
         clock.get_running_loop.return_value.time.side_effect = lambda: now
         if max(delays) > 5:
             with pytest.raises(VoxdProtocolError, match="Timeout waiting"):
@@ -74,7 +74,7 @@ async def test_rec_list_collects_all_pages() -> None:
     )
     client = VoxClient(port=8421, token="tok")
     with patch(
-        "punt_vox.client_transport.websockets.asyncio.client.connect",
+        "punt_vox.client.transport.websockets.asyncio.client.connect",
         new_callable=AsyncMock,
         return_value=mock_ws,
     ):
@@ -101,7 +101,7 @@ async def test_rec_list_discards_connection_on_missing_page() -> None:
     client = VoxClient(port=8421, token="tok")
     with (
         patch(
-            "punt_vox.client_transport.websockets.asyncio.client.connect",
+            "punt_vox.client.transport.websockets.asyncio.client.connect",
             new_callable=AsyncMock,
             return_value=mock_ws,
         ),

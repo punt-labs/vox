@@ -1,10 +1,11 @@
-"""Synchronous facade over :class:`~punt_vox.client.VoxClient` for hooks and CLI.
+"""Synchronous facade over :class:`~punt_vox.client.vox_client.VoxClient`.
 
-``VoxClientSync`` is a thin humble object: each method hands the matching
-:class:`VoxClient` coroutine to a composed :class:`SyncDriver`, which opens a
-connection, awaits the operation, and closes. The music Program controls are not
-here: :class:`~punt_vox.client_gateway.ClientProgramGateway` drives them through
-its own driver.
+``VoxClientSync`` is a thin humble object for hooks and the CLI: each method
+hands the matching :class:`VoxClient` coroutine to a composed
+:class:`SyncDriver`, which opens a connection, awaits the operation, and closes.
+The music Program controls are not here:
+:class:`~punt_vox.client.gateway.ClientProgramGateway` drives them through its
+own driver.
 """
 
 from __future__ import annotations
@@ -12,15 +13,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
-from punt_vox.client import (
-    AlbumExport,
+from punt_vox.client.album_export import AlbumExport
+from punt_vox.client.driver import SyncDriver
+from punt_vox.client.play_result import PlayResult
+from punt_vox.client.results import (
     CacheStatus,
-    PlayResult,
     RecordingSummary,
     RecordResult,
     SynthesizeResult,
 )
-from punt_vox.client_driver import SyncDriver
 from punt_vox.core.types.health import HealthStatus
 from punt_vox.core.types.programs import PromptSet
 from punt_vox.core.types.provider import ProviderStatusPayload

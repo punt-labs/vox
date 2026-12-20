@@ -17,10 +17,10 @@ from uuid import uuid4
 import pytest
 from starlette.websockets import WebSocket
 
+from punt_vox.client.daemon_control import DaemonControl
 from punt_vox.commands.worker_requests import WorkerRequests
 from punt_vox.core.client_errors import VoxdProtocolError
 from punt_vox.core.config import ConfigStore
-from punt_vox.daemon_control import DaemonControl
 from punt_vox.process_env import ProcessEnv
 from punt_vox.voxd.hook_sessions import HookContextStore
 from punt_vox.voxd.workers.actor import WorkerActor
@@ -369,7 +369,7 @@ async def test_worker_requests_roundtrip_and_error() -> None:
         return {"type": "worker_result", "id": request["id"], "result": []}
 
     transport.send_and_recv.side_effect = reply
-    with patch("punt_vox.daemon_control.VoxdTransport", return_value=transport):
+    with patch("punt_vox.client.daemon_control.VoxdTransport", return_value=transport):
         assert await WorkerRequests(DaemonControl("worker")).request("list") == []
         transport.close.assert_awaited_once()
         transport.send_and_recv.side_effect = None

@@ -1,4 +1,4 @@
-"""Tests for punt_vox.client_exchange.VoxdExchange: one request's frames."""
+"""Tests for punt_vox.client.exchange.VoxdExchange: one request's frames."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, MagicMock, call
 import pytest
 import websockets
 
-from punt_vox.client_exchange import VoxdExchange
+from punt_vox.client.exchange import VoxdExchange
 from punt_vox.core.client_errors import (
     FetchWriteError,
     VoxdConnectionError,

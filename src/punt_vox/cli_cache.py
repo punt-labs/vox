@@ -11,7 +11,7 @@ from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.client_sync import VoxClientSync
+    from punt_vox.client.sync import VoxClientSync
     from punt_vox.core.output_formatter import OutputFormatter
 
 

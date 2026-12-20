@@ -25,8 +25,9 @@ from websockets.exceptions import WebSocketException
 from punt_vox.__main__ import app
 from punt_vox.cli_io import OutputFlags
 from punt_vox.cli_rec import RecCli, RecordGateway, build_rec_app
-from punt_vox.client import PlayResult, RecordingSummary, RecordResult
-from punt_vox.client_sync import VoxClientSync
+from punt_vox.client.play_result import PlayResult
+from punt_vox.client.results import RecordingSummary, RecordResult
+from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.client_errors import FetchWriteError, VoxdProtocolError
 from punt_vox.core.output_formatter import OutputFormatter
 
@@ -465,7 +466,7 @@ def test_get_corrupt_wire_download_leaves_no_file(
         json.dumps({"type": "fetch_end"}),
     ]
     monkeypatch.setattr(
-        "punt_vox.client_transport.websockets.asyncio.client.connect",
+        "punt_vox.client.transport.websockets.asyncio.client.connect",
         AsyncMock(return_value=ws),
     )
     gateway = VoxClientSync(port=8421, token="tok")
@@ -690,7 +691,7 @@ def test_rec_reports_stopped_daemon(
     monkeypatch.delenv("VOXD_HOST", raising=False)
     monkeypatch.delenv("VOXD_PORT", raising=False)
     monkeypatch.delenv("VOXD_TOKEN", raising=False)
-    monkeypatch.setattr("punt_vox.client_endpoint._user_run_dir", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.client.endpoint._user_run_dir", lambda: tmp_path)
 
     result = CliRunner().invoke(app, args)
 

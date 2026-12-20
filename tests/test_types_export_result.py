@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from punt_vox.album_export import AlbumExport
+from punt_vox.client.album_export import AlbumExport
 from punt_vox.core.types.export_result import ExportResult
 
 

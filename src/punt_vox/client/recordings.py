@@ -6,13 +6,13 @@ import asyncio
 import uuid
 from typing import TYPE_CHECKING, final
 
-from punt_vox.client_results import RecordingSummary
+from punt_vox.client.results import RecordingSummary
 from punt_vox.core.client_errors import VoxdProtocolError
 from punt_vox.core.types.programs import JsonObject
 from punt_vox.core.types.recording import RecordingFetchRequest
 
 if TYPE_CHECKING:
-    from punt_vox.client_exchange import VoxdExchange
+    from punt_vox.client.exchange import VoxdExchange
 
 __all__ = ["RecordingWire"]
 

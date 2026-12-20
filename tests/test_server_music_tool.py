@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Self, cast, final, get_args
 import pytest
 from _program_fakes import FakeProgramGateway
 
-from punt_vox.album_export import AlbumExport
+from punt_vox.client.album_export import AlbumExport
 from punt_vox.core.types.programs import ProgramName, ProgramStatus
 from punt_vox.core.types.programs.control import ProgramSummary, StartRequest
 from punt_vox.core.types.programs.prompts import POOL_SIZE, PromptSet
