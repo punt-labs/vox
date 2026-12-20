@@ -62,12 +62,21 @@ class McpLifecycle:
         """Import the server module and return its entry; record a failed import."""
         try:
             server = importlib.import_module("punt_vox.mcp.server")
-        except ImportError as exc:
+        except Exception as exc:
+            # The import builds every tool, so a refused field (TypeError) or an
+            # unresolvable annotation (NameError) fails here as well as a
+            # missing or incompatible SDK (ImportError).
             logger.error(
-                "vox MCP server failed to start: outcome=failed "
-                "reason=import_error module=%s",
-                exc.name or "unknown",
+                "vox MCP server failed to start: outcome=failed reason=%s",
+                McpLifecycle._start_failure(exc),
             )
             raise
         run_server: Callable[[InstallerRegistry], None] = server.run_server
         return run_server
+
+    @staticmethod
+    def _start_failure(exc: Exception) -> str:
+        """Return the fixed metadata naming why the server import failed."""
+        if isinstance(exc, ImportError):
+            return f"import_error module={exc.name or 'unknown'}"
+        return type(exc).__name__

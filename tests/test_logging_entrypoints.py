@@ -207,3 +207,25 @@ def test_mcp_lifecycle_records_an_incompatible_sdk(
             ),
         )
     ]
+
+
+@pytest.mark.usefixtures("lifecycle_logging")
+def test_mcp_lifecycle_records_a_server_module_that_fails_to_build(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # Building the tools at import can raise past ImportError: FlatTool refuses
+    # an unrepresentable field with TypeError.
+    boom = TypeError("SYNTHETIC-PRIVATE-DETAIL")
+    with (
+        patch.object(lifecycle.importlib, "import_module", side_effect=boom),
+        caplog.at_level(logging.INFO),
+        pytest.raises(TypeError),
+    ):
+        lifecycle.McpLifecycle(INSTALLERS).run()
+    assert _lifecycle_records(caplog) == [
+        (
+            logging.ERROR,
+            "vox MCP server failed to start: outcome=failed reason=TypeError",
+        )
+    ]
+    assert "SYNTHETIC-PRIVATE-DETAIL" not in caplog.text
