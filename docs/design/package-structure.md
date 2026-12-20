@@ -191,24 +191,20 @@ This plan keeps that import and its one baseline row, and argues why.
 | `literal` | `music_hint.py:67-93` | `mcp_domain` |
 | `canonical`, `literal` | `hook_context_projection.py:47,106` | `core_domain` |
 
-A real codec placement would move `json` into an adapters-ring module and make
-every caller that serializes depend on it. A domain module may not import
-adapters, so each such caller leaves the domain ring, and so does everything
-that imports it. `.tmp/pl786/codec_cascade.py` follows that through the import
-graph:
+`wire.py` keeps `json` because converting between JSON text and a mapping is
+pure: `json.dumps` and `json.loads` touch no file, socket, clock or process,
+the same input always gives the same text, and a test needs no fake for them.
+The `DomainIO` rule exists to keep IO out of the domain so it can be tested
+without ports, and `json` breaks neither property.
 
-- With all five domain callers moved: 37 modules change ring, among them
-  `voxd.programs.player`, `playback_engine`, `catalog`, `store`, `selection`
-  and `track_end`, the Program state machine.
-- Even after `album_manifest`'s text methods move to `album_manifest_file`
-  (already `daemon_adapters`): 13 modules change ring, still including
-  `player`, `playback_engine`, `suspension` and `track_end`.
-
-That trades one import of a pure function for the domain ring of the Program
-model. `json.dumps` and `json.loads` touch no file, socket, clock or process;
-the same input gives the same text, and a test needs no fake for them. The
-`DomainIO` rule exists to keep IO out of the domain so it can be tested
-without ports, and `json` breaks neither property. So `wire.py` keeps `json`,
+The alternative is for each domain caller to return a mapping and its adapter
+to encode it (for example `mpv_event`'s encoding moving into `mpv_client`).
+That is possible, but it buys nothing the purity argument does not already
+give. For scale only: if the domain callers kept serializing and imported a
+codec adapter instead, `.tmp/pl786/codec_cascade.py` counts 37 modules that
+would change ring (13 after `album_manifest`'s text methods move to
+`album_manifest_file`). That count is the worst placement, not the cost of the
+return-a-mapping alternative. So `wire.py` keeps `json`,
 the baseline keeps that row with this section as its reason, and no other
 domain module may add an IO import. Where the row lives as the policy changes:
 
@@ -601,10 +597,14 @@ package prefix per cell plus the exceptions.
 
 - Each layer's `imports` equals what `MAY_IMPORT` (the component table above)
   and the ring order derive from the layer name (`derive_imports`).
-- Nothing imports `testing`; only `daemon_*` imports `daemon_*`; `daemon_*`
-  imports only `daemon_*` and `core_*`; `core_*` imports only `core_*`.
+- Nothing imports `testing`; only `daemon_*` and `testing` import `daemon_*`;
+  `daemon_*` imports only `daemon_*` and `core_*`; `core_*` imports only
+  `core_*`.
 - `docs/design/package-structure.csv` lists every module once, and each row's
-  component and ring match the module's layer in `pyproject.toml`.
+  component and ring match the module's layer in `pyproject.toml`. A
+  `testing` row is matched on its component only: `testing` is one layer with
+  no rings, and the row's ring column is the ring `rings.toml` gives the module
+  (`entry` for `app_factory`), used by the rings view and nothing else.
 - `tests/layer_map.json` records the layer of every module.
   `test_every_module_keeps_its_layer` fails on a module whose layer changed or
   that the file does not list, so a new module or a layer move is a reviewed
@@ -639,17 +639,29 @@ and `thick-entry` do not. Two things keep them:
   biff's does, and shows `domain-io` and `thick-entry` findings. PR 2 also
   adds `make check-design-rings`, which runs
   `oo-ratchet design check src/punt_vox --layers .punt-labs/oo-ratchet/rings.toml`
-  against the base in `make check`, so a new domain-IO import or a thick entry
-  fails during the moves. A test keeps `rings.toml` equal to the CSV's ring
-  column. If `design check --layers` rejects `rings.toml`, `make design-rings`
-  stays advisory until PR 11, and the PR says so.
+  against the base in `make check`. `design check` gates `thick-entry` (its
+  gate-capable rules are layer-import, size-cap, thick-entry,
+  unlayered-module and stateless-single-method), but not `domain-io`. So PR 2
+  adds `tests/test_domain_io.py`, which runs
+  `oo-ratchet design list --layers .punt-labs/oo-ratchet/rings.toml --json`
+  and asserts the `domain-io` findings are exactly `types_programs/wire.py:
+  json` (its path updated by PR 4). A new IO import in a domain module fails
+  that test during the moves. A test keeps `rings.toml` equal to the CSV's
+  ring column.
 - PR 11 gives each component directory the fixed four-ring table, as biff's
   migration step 7 describes: `oo-ratchet layers check src/punt_vox/<component>`
   reads the nearest table, names modules relative to the component, and
   checks domain purity. `core`'s table carries the `json` row as its one
-  baseline entry. The root table keeps the per-cell rules. The tables live in
-  `src/punt_vox/<component>/pyproject.toml`, so PR 11 excludes them from the
-  wheel in `[tool.hatch.build]`.
+  baseline entry, kept in
+  `.punt-labs/oo-ratchet/layers-baseline-core.json`. The root table keeps the
+  per-cell rules. The tables live in `src/punt_vox/<component>/pyproject.toml`.
+  Vox builds with `uv_build`, so PR 11 excludes them from the wheel with
+  `wheel-exclude = ["**/pyproject.toml"]` under `[tool.uv.build-backend]`, and
+  adds a test that builds the wheel and asserts it holds no `pyproject.toml`
+  under `punt_vox/`. PR 11 also adds `make check-component-layers`, which runs
+  `oo-ratchet layers check src/punt_vox/<component>` for each component, with
+  `core`'s run reading `layers-baseline-core.json`, and chains it into
+  `make check`.
 
 `tests/test_entry_reach.py` (PR 11) follows imports, literal
 `import_module` calls and parent packages from each program's start module
