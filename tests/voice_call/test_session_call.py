@@ -6,14 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.voxd.voice_call.brief import CallBrief
-from punt_vox.voxd.voice_call.greeting import CallGreeting
-from punt_vox.voxd.voice_call.opening import CallOpening
-from punt_vox.voxd.voice_call.return_brief import ReturnBrief
-from punt_vox.voxd.voice_call.seed import CallSeed
-from punt_vox.voxd.voice_call.seed_text import SeedText
-from punt_vox.voxd.voice_call.session_block import SessionBlock
-from punt_vox.voxd.voice_call.session_greeting import SessionGreeting
+from punt_vox.daemon.voice_call.brief import CallBrief
+from punt_vox.daemon.voice_call.greeting import CallGreeting
+from punt_vox.daemon.voice_call.opening import CallOpening
+from punt_vox.daemon.voice_call.return_brief import ReturnBrief
+from punt_vox.daemon.voice_call.seed import CallSeed
+from punt_vox.daemon.voice_call.seed_text import SeedText
+from punt_vox.daemon.voice_call.session_block import SessionBlock
+from punt_vox.daemon.voice_call.session_greeting import SessionGreeting
 
 from .fakes import payload, snapshot
 

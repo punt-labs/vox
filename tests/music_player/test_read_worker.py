@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.voxd.music_player.read_worker import ReadWorker
+from punt_vox.daemon.music_player.read_worker import ReadWorker
 
 
 def _worker() -> ReadWorker:
@@ -138,7 +138,7 @@ class TestShutdown:
 
 _HUNG_READER = """
 import asyncio, threading
-from punt_vox.voxd.music_player.read_worker import ReadWorker
+from punt_vox.daemon.music_player.read_worker import ReadWorker
 
 async def main() -> None:
     worker = ReadWorker("hung", lambda: None)

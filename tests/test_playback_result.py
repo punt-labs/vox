@@ -1,10 +1,10 @@
-"""Tests for punt_vox.voxd.playback_result -- PlaybackResult and its helpers."""
+"""Tests for punt_vox.daemon.playback_result -- PlaybackResult and its helpers."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from punt_vox.voxd.playback_result import MAX_STDERR_LEN, PlaybackResult
+from punt_vox.daemon.playback_result import MAX_STDERR_LEN, PlaybackResult
 
 
 class TestStderrTruncation:

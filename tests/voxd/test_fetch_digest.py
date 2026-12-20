@@ -11,12 +11,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.voxd.fetch_digest import FetchDigest
+from punt_vox.daemon.fetch_digest import FetchDigest
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.voxd.fetch_digest import MeasuredFile
+    from punt_vox.daemon.fetch_digest import MeasuredFile
 
 
 @pytest.mark.parametrize("bound", [0, -1])

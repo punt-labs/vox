@@ -6,7 +6,7 @@ import logging
 
 import pytest
 
-from punt_vox.voxd.config import DaemonConfig, _AccessLogFilter
+from punt_vox.daemon.config import DaemonConfig, _AccessLogFilter
 
 
 @pytest.mark.parametrize(

@@ -6,7 +6,7 @@ import pytest
 from markdown_it import MarkdownIt
 from markdown_it.rules_inline import StateInline, image
 
-from punt_vox._speech_label_rule import (
+from punt_vox.daemon.speech._speech_label_rule import (
     ALT_OPENING,
     SOURCE_OFFSET,
     LabelBounds,

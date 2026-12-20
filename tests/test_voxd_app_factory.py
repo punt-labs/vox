@@ -1,13 +1,13 @@
-"""Tests for punt_vox.voxd.app_factory -- the daemon app wired for tests."""
+"""Tests for punt_vox.testing.app_factory -- the daemon app wired for tests."""
 
 from __future__ import annotations
 
 from starlette.testclient import TestClient
 
-from punt_vox.voxd.app_factory import DaemonApp
-from punt_vox.voxd.health import DaemonHealth
-from punt_vox.voxd.playback import PlaybackQueue
-from punt_vox.voxd.system_playback_host import SystemPlaybackHost
+from punt_vox.daemon.health import DaemonHealth
+from punt_vox.daemon.playback import PlaybackQueue
+from punt_vox.daemon.system_playback_host import SystemPlaybackHost
+from punt_vox.testing.app_factory import DaemonApp
 
 
 def test_given_health_serves_the_health_route() -> None:

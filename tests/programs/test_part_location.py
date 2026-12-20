@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from punt_vox.voxd.programs.part_location import PartLocation
+from punt_vox.daemon.programs.part_location import PartLocation
 
 
 def test_locations_with_the_same_directory_and_name_are_equal() -> None:

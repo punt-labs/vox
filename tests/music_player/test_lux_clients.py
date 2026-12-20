@@ -17,8 +17,8 @@ from punt_lux.client.rest_transport import HubUnavailableError
 from punt_lux.kernel.connection_identity import ConnectionSeed
 from punt_lux.kernel.local_host import LocalHost
 
-from punt_vox.voxd.music_player.hub_ports import LuxClientFactory
-from punt_vox.voxd.music_player.lux_clients import VoxLuxClients
+from punt_vox.daemon.music_player.hub_ports import LuxClientFactory
+from punt_vox.daemon.music_player.lux_clients import VoxLuxClients
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

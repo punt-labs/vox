@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox._speech_punctuation import SpeechPunctuation
+from punt_vox.daemon.speech._speech_punctuation import SpeechPunctuation
 
 
 @pytest.mark.parametrize(

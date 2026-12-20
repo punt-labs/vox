@@ -19,7 +19,7 @@ from punt_vox import VoxClient, VoxClientSync  # noqa: F401
 
 heavy = {"starlette", "pydub", "elevenlabs", "boto3", "openai", "fastmcp", "uvicorn"}
 loaded_heavy = sorted(m for m in sys.modules if m.split(".")[0] in heavy)
-voxd = sorted(m for m in sys.modules if m.startswith("punt_vox.voxd"))
+voxd = sorted(m for m in sys.modules if m.startswith("punt_vox.daemon"))
 if loaded_heavy:
     raise SystemExit("heavy deps loaded: " + ", ".join(loaded_heavy))
 if voxd:

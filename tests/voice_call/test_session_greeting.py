@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.voice_call.session_block import SessionBlock
-from punt_vox.voxd.voice_call.session_greeting import SessionGreeting
+from punt_vox.daemon.voice_call.session_block import SessionBlock
+from punt_vox.daemon.voice_call.session_greeting import SessionGreeting
 
 from .fakes import snapshot
 

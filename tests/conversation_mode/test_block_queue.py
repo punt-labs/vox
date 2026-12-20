@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.voxd.conversation_mode.block_queue`."""
+"""Tests for :mod:`punt_vox.daemon.conversation_mode.block_queue`."""
 
 from __future__ import annotations
 
@@ -7,9 +7,9 @@ import logging
 
 import pytest
 
-from punt_vox.voxd.conversation_mode.block_queue import BlockQueue
+from punt_vox.daemon.conversation_mode.block_queue import BlockQueue
 
-_LOGGER = "punt_vox.voxd.conversation_mode.block_queue"
+_LOGGER = "punt_vox.daemon.conversation_mode.block_queue"
 
 
 def _blocks(count: int) -> list[bytes]:

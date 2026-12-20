@@ -4,8 +4,8 @@ import re
 
 import pytest
 
-from punt_vox._currency_patterns import CurrencyPatterns
-from punt_vox._currency_suffix import SuffixCurrency
+from punt_vox.daemon.speech._currency_patterns import CurrencyPatterns
+from punt_vox.daemon.speech._currency_suffix import SuffixCurrency
 
 
 @pytest.mark.parametrize("prefix", ["", "end_"])

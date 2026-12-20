@@ -1,4 +1,4 @@
-"""Tests for punt_vox.providers.openai."""
+"""Tests for punt_vox.daemon.providers.openai."""
 
 from __future__ import annotations
 
@@ -14,10 +14,10 @@ import pytest
 from punt_vox.core.types.caller_errors import CaBundleError
 from punt_vox.core.types.provider_errors import ProviderUnavailableError
 from punt_vox.core.types.provider_protocols import AudioRequest, VoiceNotFoundError
-from punt_vox.providers.api_key import MalformedApiKeyError
-from punt_vox.providers.openai import OpenAIProvider
-from punt_vox.providers.provider_faults import ProviderTransportError
-from punt_vox.providers.provider_refusal import ProviderRefusalError
+from punt_vox.daemon.providers.api_key import MalformedApiKeyError
+from punt_vox.daemon.providers.openai import OpenAIProvider
+from punt_vox.daemon.providers.provider_faults import ProviderTransportError
+from punt_vox.daemon.providers.provider_refusal import ProviderRefusalError
 
 
 class TestOpenAIProviderName:
@@ -314,7 +314,7 @@ class TestOpenAIProviderSynthesize:
         request = AudioRequest(text="hello", voice="alloy")
 
         with (
-            caplog.at_level(logging.DEBUG, logger="punt_vox.providers.openai"),
+            caplog.at_level(logging.DEBUG, logger="punt_vox.daemon.providers.openai"),
             pytest.raises(ProviderRefusalError) as info,
         ):
             OpenAIProvider(client=mock_openai_client).synthesize(
@@ -338,7 +338,7 @@ class TestOpenAIProviderSynthesize:
         request = AudioRequest(text="hello", voice="alloy")
 
         with (
-            caplog.at_level(logging.ERROR, logger="punt_vox.providers.openai"),
+            caplog.at_level(logging.ERROR, logger="punt_vox.daemon.providers.openai"),
             pytest.raises(ProviderRefusalError) as info,
         ):
             OpenAIProvider(client=mock_openai_client).synthesize(
@@ -612,7 +612,7 @@ class TestOpenAIProviderBadCaBundle:
     ) -> None:
         built: list[object] = []
         monkeypatch.setattr(
-            "punt_vox.providers.openai.openai.OpenAI",
+            "punt_vox.daemon.providers.openai.openai.OpenAI",
             lambda **_kwargs: built.append(object()),  # pyright: ignore[reportUnknownLambdaType]
         )
 
@@ -707,7 +707,7 @@ class TestOpenAIProviderMalformedKey:
         def _build(**kwargs: object) -> None:
             built.append(kwargs)
 
-        monkeypatch.setattr("punt_vox.providers.openai.openai.OpenAI", _build)
+        monkeypatch.setattr("punt_vox.daemon.providers.openai.openai.OpenAI", _build)
         return built
 
     def test_synthesis_names_the_variable_not_the_key(
@@ -751,7 +751,7 @@ class TestOpenAIProviderAbsentKey:
         def _build(**kwargs: object) -> None:
             built.append(kwargs)
 
-        monkeypatch.setattr("punt_vox.providers.openai.openai.OpenAI", _build)
+        monkeypatch.setattr("punt_vox.daemon.providers.openai.openai.OpenAI", _build)
         provider = OpenAIProvider()
         monkeypatch.setenv("OPENAI_API_KEY", "sk-later")
 
@@ -772,7 +772,7 @@ class TestOpenAIProviderAbsentKey:
         def _build(**kwargs: object) -> None:
             built.append(kwargs)
 
-        monkeypatch.setattr("punt_vox.providers.openai.openai.OpenAI", _build)
+        monkeypatch.setattr("punt_vox.daemon.providers.openai.openai.OpenAI", _build)
 
         with pytest.raises(ProviderUnavailableError, match="OPENAI_API_KEY"):
             OpenAIProvider().synthesize(

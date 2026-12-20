@@ -15,12 +15,12 @@ from typing import TYPE_CHECKING
 import pytest
 
 from punt_vox.core.provider_credentials import ProviderCredentials
-from punt_vox.providers.elevenlabs_music import ElevenLabsMusicProvider
-from punt_vox.voxd.daemon import VoxDaemon
-from punt_vox.voxd.programs.music_producer import LengthPolicy, MusicProducer
-from punt_vox.voxd.programs.part_tags import PartTags
-from punt_vox.voxd.programs.producer import PartSpec
-from punt_vox.voxd.programs.producer_errors import ProducerUnavailableError
+from punt_vox.daemon.daemon import VoxDaemon
+from punt_vox.daemon.programs.music_producer import LengthPolicy, MusicProducer
+from punt_vox.daemon.programs.part_tags import PartTags
+from punt_vox.daemon.programs.producer import PartSpec
+from punt_vox.daemon.programs.producer_errors import ProducerUnavailableError
+from punt_vox.daemon.providers.elevenlabs_music import ElevenLabsMusicProvider
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -44,7 +44,9 @@ def sdk_builds(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]:
         builds.append(kwargs)
         return object()
 
-    monkeypatch.setattr("punt_vox.providers.elevenlabs_client.ElevenLabs", _record)
+    monkeypatch.setattr(
+        "punt_vox.daemon.providers.elevenlabs_client.ElevenLabs", _record
+    )
     return builds
 
 
@@ -65,7 +67,7 @@ def test_build_programs_never_constructs_the_sdk(
 ) -> None:
     """Composing the Programs subsystem leaves the SDK client unbuilt."""
     monkeypatch.setattr(VoxDaemon, "_programs_root", staticmethod(lambda: tmp_path))
-    monkeypatch.setattr("punt_vox.voxd.daemon.run_dir", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.daemon.daemon.run_dir", lambda: tmp_path)
 
     VoxDaemon.build_programs()
 
@@ -77,7 +79,7 @@ def test_build_programs_survives_a_missing_ca_bundle(
 ) -> None:
     """With the real SDK and a bad bundle, composition still completes."""
     monkeypatch.setattr(VoxDaemon, "_programs_root", staticmethod(lambda: tmp_path))
-    monkeypatch.setattr("punt_vox.voxd.daemon.run_dir", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.daemon.daemon.run_dir", lambda: tmp_path)
 
     programs = VoxDaemon.build_programs()
 
@@ -91,7 +93,7 @@ def test_build_programs_reads_the_key_variable_credentials_names(
     ElevenLabs to -- one source of truth with the readiness gate -- not a
     literal of its own."""
     monkeypatch.setattr(VoxDaemon, "_programs_root", staticmethod(lambda: tmp_path))
-    monkeypatch.setattr("punt_vox.voxd.daemon.run_dir", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.daemon.daemon.run_dir", lambda: tmp_path)
 
     def _renamed(_self: ProviderCredentials) -> dict[str, str]:
         return {"elevenlabs": "VOX_TEST_ELEVENLABS_KEY"}
@@ -106,7 +108,7 @@ def test_build_programs_reads_the_key_variable_credentials_names(
         return ElevenLabsMusicProvider(api_key=api_key)
 
     monkeypatch.setattr(
-        "punt_vox.voxd.programs.music_wiring.ElevenLabsMusicProvider", _record
+        "punt_vox.daemon.programs.music_wiring.ElevenLabsMusicProvider", _record
     )
 
     VoxDaemon.build_programs()

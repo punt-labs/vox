@@ -7,15 +7,15 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 
-from punt_vox.voxd.hook_sessions import HookContextStore
-from punt_vox.voxd.voice_agent.session import Conversation
-from punt_vox.voxd.voice_call.progress import CallProgress, ProgressEvents
-from punt_vox.voxd.workers.claude import ClaudeProfile
-from punt_vox.voxd.workers.contracts import WorkerInput
-from punt_vox.voxd.workers.hooks import WorkerHooks
-from punt_vox.voxd.workers.steer_request import SteerRequest
-from punt_vox.voxd.workers.steering_types import DecisionChoice
-from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
+from punt_vox.daemon.hook_sessions import HookContextStore
+from punt_vox.daemon.voice_agent.session import Conversation
+from punt_vox.daemon.voice_call.progress import CallProgress, ProgressEvents
+from punt_vox.daemon.workers.claude import ClaudeProfile
+from punt_vox.daemon.workers.contracts import WorkerInput
+from punt_vox.daemon.workers.hooks import WorkerHooks
+from punt_vox.daemon.workers.steer_request import SteerRequest
+from punt_vox.daemon.workers.steering_types import DecisionChoice
+from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
 
 
 def test_pending_decision_order_clear_and_receipt() -> None:

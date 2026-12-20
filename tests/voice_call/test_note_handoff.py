@@ -7,13 +7,13 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from punt_vox.voxd.voice_call.boss_tools import BossTools
-from punt_vox.voxd.voice_call.brief import CallBrief
-from punt_vox.voxd.voice_call.call_outcome import CallEnd, CallOutcome
-from punt_vox.voxd.voice_call.caller_tools import CallerTools
-from punt_vox.voxd.voice_call.handoff import Handoff
-from punt_vox.voxd.voice_call.handoff_file import HandoffFile
-from punt_vox.voxd.voice_call.handoff_tool import HandoffTool
+from punt_vox.daemon.voice_call.boss_tools import BossTools
+from punt_vox.daemon.voice_call.brief import CallBrief
+from punt_vox.daemon.voice_call.call_outcome import CallEnd, CallOutcome
+from punt_vox.daemon.voice_call.caller_tools import CallerTools
+from punt_vox.daemon.voice_call.handoff import Handoff
+from punt_vox.daemon.voice_call.handoff_file import HandoffFile
+from punt_vox.daemon.voice_call.handoff_tool import HandoffTool
 
 from .fakes import FakeWorkers
 

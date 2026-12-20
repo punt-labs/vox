@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from punt_vox.voxd.voice_call.result_cache import ToolResultCache
+from punt_vox.daemon.voice_call.result_cache import ToolResultCache
 
 
 def test_key_ignores_argument_order() -> None:

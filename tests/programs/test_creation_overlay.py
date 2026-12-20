@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from punt_vox.voxd.programs.creation_overlay import CreationOverlay
+from punt_vox.daemon.programs.creation_overlay import CreationOverlay
 
 from .conftest import make_creations, make_service
 from .creation_fakes import (
@@ -18,9 +18,9 @@ from .creation_fakes import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.voxd.programs.catalog import Album
-    from punt_vox.voxd.programs.service import ProgramService
-    from punt_vox.voxd.programs.types import AlbumListRow
+    from punt_vox.daemon.programs.catalog import Album
+    from punt_vox.daemon.programs.service import ProgramService
+    from punt_vox.daemon.programs.types import AlbumListRow
 
 
 def _album(service: ProgramService) -> Album:

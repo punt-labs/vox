@@ -9,13 +9,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from punt_vox.voxd.music_player.playback_notice import PlaybackNotice
-from punt_vox.voxd.programs.album_id import AlbumId
+from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
+from punt_vox.daemon.programs.album_id import AlbumId
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.voxd.programs.catalog import Album
+    from punt_vox.daemon.programs.catalog import Album
 
     type AlbumFactory = Callable[..., Album]
 

@@ -16,12 +16,12 @@ import pytest
 
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.core.types.programs.status_views import NowPlaying
-from punt_vox.voxd.music_player.player_view import PlayerMode, PlayerView
+from punt_vox.daemon.music_player.player_view import PlayerMode, PlayerView
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.voxd.programs.catalog import Album
+    from punt_vox.daemon.programs.catalog import Album
 
     type AlbumFactory = Callable[..., Album]
     type PlayingFactory = Callable[[Album, int, int], ProgramStatus]

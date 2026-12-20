@@ -25,10 +25,10 @@ from punt_lux.client.rest_transport import HubUnavailableError
 
 from punt_vox.core.lux_common import HubOutageLog, MenuEntry
 from punt_vox.core.types.programs.status import ProgramStatus
-from punt_vox.voxd.music_player.lux_menu import LuxMenuRegistrar
-from punt_vox.voxd.music_player.lux_subscription import LuxSubscription
-from punt_vox.voxd.music_player.wire import MusicTopic
-from punt_vox.voxd.programs.album_id import AlbumId
+from punt_vox.daemon.music_player.lux_menu import LuxMenuRegistrar
+from punt_vox.daemon.music_player.lux_subscription import LuxSubscription
+from punt_vox.daemon.music_player.wire import MusicTopic
+from punt_vox.daemon.programs.album_id import AlbumId
 
 # Every topic the scene can publish: the album-table play/stop plus the transport
 # bar's prev/pause/resume/next. The receive leg must subscribe to all of them.
@@ -40,8 +40,8 @@ if TYPE_CHECKING:
     from punt_lux.client import LuxClient
     from punt_lux.client.hub_client import CallbackHandler, ConnectHandler, EventHandler
 
-    from punt_vox.voxd.music_player.hub_ports import HubListener
-    from punt_vox.voxd.programs.catalog import Album
+    from punt_vox.daemon.music_player.hub_ports import HubListener
+    from punt_vox.daemon.programs.catalog import Album
 
     type _ConnectHub = Callable[
         [EventHandler, CallbackHandler, ConnectHandler], HubListener
@@ -291,7 +291,7 @@ async def test_run_retries_until_luxd_is_up_then_registers_fresh(
     # Invariant III: a down luxd is retried; when up, one fresh connection is built
     # and subscribed -- voxd depends on no surviving Hub state.
     monkeypatch.setattr(
-        "punt_vox.voxd.music_player.lux_subscription._RETRY_SECONDS", 0.001
+        "punt_vox.daemon.music_player.lux_subscription._RETRY_SECONDS", 0.001
     )
     listener = _RecordingListener()
     attempts: list[int] = []
@@ -324,7 +324,7 @@ async def test_run_restarts_and_recovers_after_a_listen_fault(
     # daemon log and the whole cycle restarts on a fresh connection, rather than
     # leaving the receive leg silently dead. The leg recovers and listens again.
     monkeypatch.setattr(
-        "punt_vox.voxd.music_player.lux_subscription._RETRY_SECONDS", 0.001
+        "punt_vox.daemon.music_player.lux_subscription._RETRY_SECONDS", 0.001
     )
     recovered = _RecordingListener()
     listeners: list[_RecordingListener | _RaisingListener] = [
@@ -352,7 +352,7 @@ async def test_run_re_registers_the_menu_on_reconnect_after_expiry(
     # each fresh connection's handshake re-registers -- here two connections, two
     # registrations.
     monkeypatch.setattr(
-        "punt_vox.voxd.music_player.lux_subscription._RETRY_SECONDS", 0.001
+        "punt_vox.daemon.music_player.lux_subscription._RETRY_SECONDS", 0.001
     )
     menu = _FakeMenu()
     listeners: list[_RecordingListener | _RaisingListener] = [
@@ -395,7 +395,7 @@ async def test_run_logs_the_reconnect_when_luxd_is_down(
     # A down luxd is retried; the [lux] warning names the attempt and backoff so a
     # reconnect storm is legible in vox.log.
     monkeypatch.setattr(
-        "punt_vox.voxd.music_player.lux_subscription._RETRY_SECONDS", 0.001
+        "punt_vox.daemon.music_player.lux_subscription._RETRY_SECONDS", 0.001
     )
     listener = _RecordingListener()
     attempts: list[int] = []
@@ -429,7 +429,7 @@ async def test_run_throttles_repeated_outage_ticks_to_debug(
     # HubOutageLog opens the outage at WARNING once and quiets later ticks
     # to DEBUG, so a long luxd outage stays legible without flooding vox.log.
     monkeypatch.setattr(
-        "punt_vox.voxd.music_player.lux_subscription._RETRY_SECONDS", 0.001
+        "punt_vox.daemon.music_player.lux_subscription._RETRY_SECONDS", 0.001
     )
     listener = _RecordingListener()
     attempts: list[int] = []
@@ -506,7 +506,7 @@ async def test_retry_cancellation_emits_one_terminal_summary(
         raise asyncio.CancelledError
 
     monkeypatch.setattr(
-        "punt_vox.voxd.music_player.lux_receive_retry.asyncio.sleep", cancel
+        "punt_vox.daemon.music_player.lux_receive_retry.asyncio.sleep", cancel
     )
     sub = LuxSubscription(_FakeCommands(), _FakeOpener(), _FakeMenu(), connect)
     with caplog.at_level(logging.DEBUG), pytest.raises(asyncio.CancelledError):
@@ -527,7 +527,7 @@ async def test_shared_outage_is_used_by_both_subscription_and_menu(
     # the subscription's first retry opens the outage at WARNING, and the
     # menu's own tick during the same outage inherits the window at DEBUG.
     monkeypatch.setattr(
-        "punt_vox.voxd.music_player.lux_subscription._RETRY_SECONDS", 0.001
+        "punt_vox.daemon.music_player.lux_subscription._RETRY_SECONDS", 0.001
     )
     outage = HubOutageLog(logging.getLogger("test.shared-outage"))
     listener = _RecordingListener()

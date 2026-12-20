@@ -267,7 +267,7 @@ def test_a_forbidden_import_is_refused_by_the_policy() -> None:
     """A core module importing the daemon is outside every rule above."""
     declared = _declared()
     source = declared.layer(f"{NAMESPACE}.core.types.provider_protocols")
-    target = declared.layer(f"{NAMESPACE}.voxd.dedup")
+    target = declared.layer(f"{NAMESPACE}.daemon.dedup")
     assert source == "core_domain"
     assert target == "daemon_domain"
     assert target not in declared.allowed(source)
@@ -328,21 +328,21 @@ def _init_with(root: Path, line: str) -> Path:
 @pytest.mark.parametrize(
     "line",
     [
-        "from punt_vox.voxd.dedup import ChimeDedup",
-        "from .voxd.dedup import ChimeDedup",
+        "from punt_vox.daemon.dedup import ChimeDedup",
+        "from .daemon.dedup import ChimeDedup",
     ],
 )
 def test_the_root_package_check_catches_a_forbidden_import(
     tmp_path: Path, line: str
 ) -> None:
     init = _init_with(tmp_path, line)
-    assert _root_violations(init) == {"punt_vox.voxd.dedup": "daemon_domain"}
+    assert _root_violations(init) == {"punt_vox.daemon.dedup": "daemon_domain"}
 
 
 def test_the_root_package_check_catches_a_relative_package_import(
     tmp_path: Path,
 ) -> None:
-    init = _init_with(tmp_path, "from . import voxd")
+    init = _init_with(tmp_path, "from . import daemon")
     assert _root_violations(init) != {}
 
 
@@ -441,14 +441,14 @@ def _fixture(root: Path) -> str:
         {
             "core_domain": (["types"], sorted(rules["core_domain"])),
             "core_adapters": (["paths"], sorted(rules["core_adapters"])),
-            "daemon_domain": (["voxd"], sorted(rules["daemon_domain"])),
+            "daemon_domain": (["daemon"], sorted(rules["daemon_domain"])),
         },
     )
     _write_module(root, "punt_vox.__init__")
-    _write_module(root, "punt_vox.voxd.__init__")
-    _write_module(root, "punt_vox.voxd.dedup", "X = 1\n")
+    _write_module(root, "punt_vox.daemon.__init__")
+    _write_module(root, "punt_vox.daemon.dedup", "X = 1\n")
     _write_module(root, "punt_vox.paths", "Y = 1\n")
-    _write_module(root, "punt_vox.types", "from punt_vox.voxd.dedup import X\n")
+    _write_module(root, "punt_vox.types", "from punt_vox.daemon.dedup import X\n")
     _git(root, "init", "-q")
     _git(root, "add", "-A")
     _git(root, "commit", "-qm", "base")
@@ -461,7 +461,7 @@ def test_the_gate_fails_a_forbidden_import(tmp_path: Path) -> None:
     result = _gate(tmp_path, "--base-ref", base)
     assert result.returncode != 0
     assert (
-        "punt_vox.types -> punt_vox.voxd.dedup  (core_domain -> daemon_domain)"
+        "punt_vox.types -> punt_vox.daemon.dedup  (core_domain -> daemon_domain)"
         in result.stdout
     )
 

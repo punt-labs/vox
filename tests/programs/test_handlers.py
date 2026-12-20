@@ -18,19 +18,19 @@ from typing import TYPE_CHECKING, Self, cast, final
 
 import pytest
 
-from punt_vox.voxd.programs import creation_notes
-from punt_vox.voxd.programs.album_id import AlbumId
-from punt_vox.voxd.programs.album_list_reader import AlbumListReader
-from punt_vox.voxd.programs.catalog import Album
-from punt_vox.voxd.programs.command_handler import ProgramCommandHandler
-from punt_vox.voxd.programs.filesystem_store import FilesystemPartStore
-from punt_vox.voxd.programs.list_handler import ListHandler
-from punt_vox.voxd.programs.on_handler import OnHandler
-from punt_vox.voxd.programs.producer_errors import ProducerBadInputError
-from punt_vox.voxd.programs.select_handler import SelectHandler
-from punt_vox.voxd.programs.status_handler import StatusHandler
-from punt_vox.voxd.programs.stop_handler import StopHandler
-from punt_vox.voxd.programs.transport_handler import TransportHandler
+from punt_vox.daemon.programs import creation_notes
+from punt_vox.daemon.programs.album_id import AlbumId
+from punt_vox.daemon.programs.album_list_reader import AlbumListReader
+from punt_vox.daemon.programs.catalog import Album
+from punt_vox.daemon.programs.command_handler import ProgramCommandHandler
+from punt_vox.daemon.programs.filesystem_store import FilesystemPartStore
+from punt_vox.daemon.programs.list_handler import ListHandler
+from punt_vox.daemon.programs.on_handler import OnHandler
+from punt_vox.daemon.programs.producer_errors import ProducerBadInputError
+from punt_vox.daemon.programs.select_handler import SelectHandler
+from punt_vox.daemon.programs.status_handler import StatusHandler
+from punt_vox.daemon.programs.stop_handler import StopHandler
+from punt_vox.daemon.programs.transport_handler import TransportHandler
 
 from .conftest import QuietProducer, make_creations, make_service, seed_album
 from .creation_fakes import GatedProducer, ScriptedProducer, always_transient
@@ -40,10 +40,10 @@ if TYPE_CHECKING:
 
     from starlette.websockets import WebSocket
 
-    from punt_vox.voxd.programs.album_manifest import AlbumManifest
-    from punt_vox.voxd.programs.part_entry import PartEntry
-    from punt_vox.voxd.programs.service import ProgramService
-    from punt_vox.voxd.types import MessageHandler
+    from punt_vox.daemon.programs.album_manifest import AlbumManifest
+    from punt_vox.daemon.programs.part_entry import PartEntry
+    from punt_vox.daemon.programs.service import ProgramService
+    from punt_vox.daemon.types import MessageHandler
 
 
 @final

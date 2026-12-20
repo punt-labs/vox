@@ -1,4 +1,4 @@
-"""Tests for MP3 cache (src/punt_vox/cache.py)."""
+"""Tests for MP3 cache (src/punt_vox/daemon/quip_cache.py)."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ from pathlib import Path
 from threading import Barrier, Lock
 from unittest.mock import patch
 
-from punt_vox import cache
-from punt_vox.cache import (
+from punt_vox.daemon import quip_cache as cache
+from punt_vox.daemon.quip_cache import (
     CacheInfo,
     CacheKey,
     cache_clear,
@@ -98,7 +98,7 @@ class TestCacheKey:
             usedforsecurity=False,
         ).hexdigest()
         _fake_mp3(tmp_path / f"{legacy_digest}.mp3")
-        with patch("punt_vox.cache.CACHE_DIR", tmp_path):
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
             assert cache_get(CacheKey(text, voice, provider)) is None
         text2 = "greetings"
         legacy_digest_2 = hashlib.md5(
@@ -119,7 +119,7 @@ class TestCacheKey:
         ).encode()
         digest = hashlib.md5(payload, usedforsecurity=False).hexdigest()
         _fake_mp3(tmp_path / f"{digest}.mp3")
-        with patch("punt_vox.cache.CACHE_DIR", tmp_path):
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
             assert cache_get(key) is None
 
     def test_unset_settings_differ_from_zero_and_false(self) -> None:
@@ -143,11 +143,11 @@ class TestCacheKey:
 
 class TestCacheGet:
     def test_miss_returns_none(self, tmp_path: Path) -> None:
-        with patch("punt_vox.cache.CACHE_DIR", tmp_path):
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
             assert cache_get(CacheKey("nonexistent", None, None)) is None
 
     def test_hit_returns_path(self, tmp_path: Path) -> None:
-        with patch("punt_vox.cache.CACHE_DIR", tmp_path):
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
             key = CacheKey("hello", "matilda", "elevenlabs")
             cached = tmp_path / key.filename
             _fake_mp3(cached)
@@ -156,7 +156,7 @@ class TestCacheGet:
             assert result == cached
 
     def test_hit_updates_mtime(self, tmp_path: Path) -> None:
-        with patch("punt_vox.cache.CACHE_DIR", tmp_path):
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
             key = CacheKey("hello", None, None)
             cached = tmp_path / key.filename
             _fake_mp3(cached)
@@ -172,7 +172,7 @@ class TestCacheGet:
             assert new_mtime > old_mtime
 
     def test_empty_file_treated_as_miss(self, tmp_path: Path) -> None:
-        with patch("punt_vox.cache.CACHE_DIR", tmp_path):
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
             key = CacheKey("hello", None, None)
             cached = tmp_path / key.filename
             cached.write_bytes(b"")
@@ -190,8 +190,8 @@ class TestCacheGet:
             raise FileNotFoundError
 
         with (
-            patch("punt_vox.cache.CACHE_DIR", tmp_path),
-            patch("punt_vox.cache.os.utime", side_effect=remove_entry),
+            patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path),
+            patch("punt_vox.daemon.quip_cache.os.utime", side_effect=remove_entry),
         ):
             assert cache_get(key) is None
         assert not cached.exists()
@@ -209,7 +209,7 @@ class TestCachePut:
         _fake_mp3(source, size=200)
 
         key = CacheKey("hello", "matilda", "elevenlabs")
-        with patch("punt_vox.cache.CACHE_DIR", cache_dir):
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", cache_dir):
             result = cache_put(key, source)
 
         assert result is not None
@@ -221,7 +221,7 @@ class TestCachePut:
         cache_dir = tmp_path / "cache"
         source = tmp_path / "nonexistent.mp3"
 
-        with patch("punt_vox.cache.CACHE_DIR", cache_dir):
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", cache_dir):
             assert cache_put(CacheKey("hello", None, None), source) is None
 
     def test_empty_source_returns_none(self, tmp_path: Path) -> None:
@@ -229,7 +229,7 @@ class TestCachePut:
         source = tmp_path / "empty.mp3"
         source.write_bytes(b"")
 
-        with patch("punt_vox.cache.CACHE_DIR", cache_dir):
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", cache_dir):
             assert cache_put(CacheKey("hello", None, None), source) is None
 
     def test_creates_cache_dir(self, tmp_path: Path) -> None:
@@ -237,7 +237,7 @@ class TestCachePut:
         source = tmp_path / "source.mp3"
         _fake_mp3(source)
 
-        with patch("punt_vox.cache.CACHE_DIR", cache_dir):
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", cache_dir):
             result = cache_put(CacheKey("hello", None, None), source)
 
         assert result is not None
@@ -254,7 +254,7 @@ class TestCachePut:
         destination = key.path_in(cache_dir)
         destination.symlink_to(target)
 
-        with patch("punt_vox.cache.CACHE_DIR", cache_dir):
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", cache_dir):
             assert cache_put(key, source) is None
 
         assert destination.is_symlink()
@@ -274,8 +274,8 @@ class TestEviction:
         _fake_mp3(source)
 
         with (
-            patch("punt_vox.cache.CACHE_DIR", cache_dir),
-            patch("punt_vox.cache.MAX_ENTRIES", 3),
+            patch("punt_vox.daemon.quip_cache.CACHE_DIR", cache_dir),
+            patch("punt_vox.daemon.quip_cache.MAX_ENTRIES", 3),
         ):
             # Fill cache with 3 entries
             for i in range(3):
@@ -302,21 +302,21 @@ class TestEviction:
 
 class TestCacheClear:
     def test_clear_returns_count(self, tmp_path: Path) -> None:
-        with patch("punt_vox.cache.CACHE_DIR", tmp_path):
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
             for i in range(5):
                 _fake_mp3(tmp_path / f"file_{i}.mp3")
             count = cache_clear()
             assert count == 5
 
     def test_clear_deletes_files(self, tmp_path: Path) -> None:
-        with patch("punt_vox.cache.CACHE_DIR", tmp_path):
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
             for i in range(3):
                 _fake_mp3(tmp_path / f"file_{i}.mp3")
             cache_clear()
             assert list(tmp_path.glob("*.mp3")) == []
 
     def test_clear_includes_tmp_files(self, tmp_path: Path) -> None:
-        with patch("punt_vox.cache.CACHE_DIR", tmp_path):
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
             _fake_mp3(tmp_path / "file.mp3")
             (tmp_path / "orphan.tmp").write_bytes(b"\x00" * 10)
             count = cache_clear()
@@ -325,12 +325,12 @@ class TestCacheClear:
             assert list(tmp_path.glob("*.tmp")) == []
 
     def test_clear_empty_cache(self, tmp_path: Path) -> None:
-        with patch("punt_vox.cache.CACHE_DIR", tmp_path):
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
             assert cache_clear() == 0
 
     def test_clear_nonexistent_dir(self, tmp_path: Path) -> None:
         nonexistent = tmp_path / "nope"
-        with patch("punt_vox.cache.CACHE_DIR", nonexistent):
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", nonexistent):
             assert cache_clear() == 0
 
 
@@ -341,14 +341,14 @@ class TestCacheClear:
 
 class TestCacheStatus:
     def test_status_empty(self, tmp_path: Path) -> None:
-        with patch("punt_vox.cache.CACHE_DIR", tmp_path):
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
             info = cache_status()
             assert info.entries == 0
             assert info.size_bytes == 0
             assert info.path == tmp_path
 
     def test_status_with_files(self, tmp_path: Path) -> None:
-        with patch("punt_vox.cache.CACHE_DIR", tmp_path):
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
             _fake_mp3(tmp_path / "a.mp3", size=100)
             _fake_mp3(tmp_path / "b.mp3", size=200)
             info = cache_status()
@@ -357,7 +357,7 @@ class TestCacheStatus:
             assert isinstance(info, CacheInfo)
 
     def test_status_includes_tmp_files(self, tmp_path: Path) -> None:
-        with patch("punt_vox.cache.CACHE_DIR", tmp_path):
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
             _fake_mp3(tmp_path / "a.mp3", size=100)
             (tmp_path / "orphan.tmp").write_bytes(b"\x00" * 50)
             info = cache_status()
@@ -366,7 +366,7 @@ class TestCacheStatus:
 
     def test_status_nonexistent_dir(self, tmp_path: Path) -> None:
         nonexistent = tmp_path / "nope"
-        with patch("punt_vox.cache.CACHE_DIR", nonexistent):
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", nonexistent):
             info = cache_status()
             assert info.entries == 0
             assert info.size_bytes == 0

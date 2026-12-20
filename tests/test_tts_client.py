@@ -1,4 +1,4 @@
-"""Tests for punt_vox.tts_client."""
+"""Tests for punt_vox.daemon.tts_client."""
 
 from __future__ import annotations
 
@@ -19,8 +19,8 @@ from punt_vox.core.types.provider_protocols import (
     MergeStrategy,
     generate_filename,
 )
-from punt_vox.providers.elevenlabs import ElevenLabsProvider
-from punt_vox.tts_client import TTSClient, stitch_audio
+from punt_vox.daemon.providers.elevenlabs import ElevenLabsProvider
+from punt_vox.daemon.tts_client import TTSClient, stitch_audio
 
 TRAILING_SILENCE_MS = 150
 

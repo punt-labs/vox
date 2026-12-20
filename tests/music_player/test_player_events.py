@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import final
 
-from punt_vox.voxd.music_player.player_events import (
+from punt_vox.daemon.music_player.player_events import (
     Next,
     Pause,
     PlayAlbum,
@@ -18,7 +18,7 @@ from punt_vox.voxd.music_player.player_events import (
     Resume,
     StopMusic,
 )
-from punt_vox.voxd.programs.album_id import AlbumId
+from punt_vox.daemon.programs.album_id import AlbumId
 
 
 @final

@@ -25,7 +25,7 @@ import pytest
 
 from punt_vox.core.types.programs.end_file_reason import EndFileReason
 from punt_vox.core.types.programs.mpv_event import MpvCommand
-from punt_vox.voxd.programs.mpv.orphan_reaper import (
+from punt_vox.daemon.programs.mpv.orphan_reaper import (
     OrphanReaper,
     OrphanUnreachableError,
 )

@@ -1,4 +1,4 @@
-"""Tests for punt_vox.providers.voice_resolver."""
+"""Tests for punt_vox.daemon.providers.voice_resolver."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from punt_vox.core.types.provider_protocols import VoiceNotFoundError
-from punt_vox.providers.voice_resolver import VoiceResolver
+from punt_vox.daemon.providers.voice_resolver import VoiceResolver
 
 
 def _make_loader(voices: dict[str, str]) -> MagicMock:

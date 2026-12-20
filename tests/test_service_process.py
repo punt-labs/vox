@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from _lifecycle_fakes import FakeClock
 
+from punt_vox.daemon.port_file import PortFile
 from punt_vox.service.backend import PortProbeError
 from punt_vox.service.deadline import Deadline
 from punt_vox.service.installer import ServiceInstaller
@@ -19,7 +20,6 @@ from punt_vox.service.proc_sockets import ProcSockets
 from punt_vox.service.process import DEFAULT_PORT, ProcessManager
 from punt_vox.service.stale_port_file import StalePortFile
 from punt_vox.service.termination import Termination
-from punt_vox.voxd.port_file import PortFile
 
 
 @pytest.fixture(autouse=True)

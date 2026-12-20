@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.voxd.voice_call.call_log`."""
+"""Tests for :mod:`punt_vox.daemon.voice_call.call_log`."""
 
 from __future__ import annotations
 
@@ -9,14 +9,14 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.voxd.voice_call.call_context import CallContext
-from punt_vox.voxd.voice_call.call_log import CallLog
-from punt_vox.voxd.voice_call.call_outcome import CallEnd, CallOutcome
-from punt_vox.voxd.voice_call.tool_reply import ToolReply
+from punt_vox.daemon.voice_call.call_context import CallContext
+from punt_vox.daemon.voice_call.call_log import CallLog
+from punt_vox.daemon.voice_call.call_outcome import CallEnd, CallOutcome
+from punt_vox.daemon.voice_call.tool_reply import ToolReply
 
 from .fakes import FakeSessions, snapshot
 
-_LOGGER = "punt_vox.voxd.voice_call.call_log"
+_LOGGER = "punt_vox.daemon.voice_call.call_log"
 _TRACE = Path("/traces/call-abc.jsonl")
 
 

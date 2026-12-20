@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.providers.live_check` -- doctor's authenticated probe.
+"""Tests for :mod:`punt_vox.daemon.providers.live_check`: doctor's live probe.
 
 A key that is merely present is not a key the provider accepts: each
 ready row is confirmed by the provider's own authenticated health check, and a
@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Self, cast, final
 
 from punt_vox.core.types.provider import ProviderReadiness
 from punt_vox.core.types.provider_protocols import HealthCheck
-from punt_vox.providers.live_check import LiveCheck
+from punt_vox.daemon.providers.live_check import LiveCheck
 
 if TYPE_CHECKING:
     from collections.abc import Callable

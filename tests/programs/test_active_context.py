@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.voxd.programs.active_context import ActiveContext, ActiveSelection
-from punt_vox.voxd.programs.part import Part
-from punt_vox.voxd.programs.part_location import PartLocation
-from punt_vox.voxd.programs.selection import Selection
+from punt_vox.daemon.programs.active_context import ActiveContext, ActiveSelection
+from punt_vox.daemon.programs.part import Part
+from punt_vox.daemon.programs.part_location import PartLocation
+from punt_vox.daemon.programs.selection import Selection
 
 from .conftest import GrowingShelf
 

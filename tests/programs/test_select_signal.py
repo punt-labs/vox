@@ -4,15 +4,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from punt_vox.voxd.programs import Part
-from punt_vox.voxd.programs.active_context import ActiveContext, ActiveSelection
-from punt_vox.voxd.programs.control_channel import ControlChannel
-from punt_vox.voxd.programs.idle_playback import IdlePlayback
-from punt_vox.voxd.programs.rotate_policy import RotatePolicy
-from punt_vox.voxd.programs.select_signal import SwitchSelection
-from punt_vox.voxd.programs.selection import Selection
-from punt_vox.voxd.programs.selection_playback import SelectionPlayback
-from punt_vox.voxd.programs.source_projection import SourceProjection
+from punt_vox.daemon.programs import Part
+from punt_vox.daemon.programs.active_context import ActiveContext, ActiveSelection
+from punt_vox.daemon.programs.control_channel import ControlChannel
+from punt_vox.daemon.programs.idle_playback import IdlePlayback
+from punt_vox.daemon.programs.rotate_policy import RotatePolicy
+from punt_vox.daemon.programs.select_signal import SwitchSelection
+from punt_vox.daemon.programs.selection import Selection
+from punt_vox.daemon.programs.selection_playback import SelectionPlayback
+from punt_vox.daemon.programs.source_projection import SourceProjection
 
 
 def _selection() -> Selection:

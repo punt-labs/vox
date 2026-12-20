@@ -1,12 +1,12 @@
-"""Tests for :mod:`punt_vox.voxd.voice_call.echo_guard`."""
+"""Tests for :mod:`punt_vox.daemon.voice_call.echo_guard`."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.voice_call.echo_guard import EchoGuard
-from punt_vox.voxd.voice_call.echo_match import EchoMatch
-from punt_vox.voxd.voice_call.spoken_words import SpokenWords
+from punt_vox.daemon.voice_call.echo_guard import EchoGuard
+from punt_vox.daemon.voice_call.echo_match import EchoMatch
+from punt_vox.daemon.voice_call.spoken_words import SpokenWords
 
 _QUESTION = "Which worker would you like me to start on that?"
 _SECOND = bytes(16_000 * 2)

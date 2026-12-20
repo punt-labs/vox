@@ -13,12 +13,12 @@ from unittest.mock import ANY, AsyncMock, MagicMock
 
 import pytest
 
-from punt_vox.voxd.conversation_mode.audio_chunk import AudioChunk
-from punt_vox.voxd.pcm_output import OutputDeviceLostError
-from punt_vox.voxd.sounddevice_import import SoundDeviceImport
-from punt_vox.voxd.voice_agent import Conversation
-from punt_vox.voxd.voice_agent.contracts import SessionOptions
-from punt_vox.voxd.voice_agent.events import (
+from punt_vox.daemon.conversation_mode.audio_chunk import AudioChunk
+from punt_vox.daemon.pcm_output import OutputDeviceLostError
+from punt_vox.daemon.sounddevice_import import SoundDeviceImport
+from punt_vox.daemon.voice_agent import Conversation
+from punt_vox.daemon.voice_agent.contracts import SessionOptions
+from punt_vox.daemon.voice_agent.events import (
     AgentResponse,
     AgentResponseCorrection,
     AgentToolResponse,
@@ -29,26 +29,26 @@ from punt_vox.voxd.voice_agent.events import (
     Ping,
     UserTranscript,
 )
-from punt_vox.voxd.voice_agent.fault import ConvAIError
-from punt_vox.voxd.voice_agent.trace import EventTrace
-from punt_vox.voxd.voice_call.agent_link import AgentLink
-from punt_vox.voxd.voice_call.boss_tools import BossTools
-from punt_vox.voxd.voice_call.call import VoiceAgentCall
-from punt_vox.voxd.voice_call.handoff_tool import HandoffTool
-from punt_vox.voxd.voice_call.mic_input import MicInput
-from punt_vox.voxd.voice_call.progress import ProgressEvents
-from punt_vox.voxd.voice_call.speaker import AgentSpeaker
-from punt_vox.voxd.voice_call.tool_call_runner import ToolCallRunner
+from punt_vox.daemon.voice_agent.fault import ConvAIError
+from punt_vox.daemon.voice_agent.trace import EventTrace
+from punt_vox.daemon.voice_call.agent_link import AgentLink
+from punt_vox.daemon.voice_call.boss_tools import BossTools
+from punt_vox.daemon.voice_call.call import VoiceAgentCall
+from punt_vox.daemon.voice_call.handoff_tool import HandoffTool
+from punt_vox.daemon.voice_call.mic_input import MicInput
+from punt_vox.daemon.voice_call.progress import ProgressEvents
+from punt_vox.daemon.voice_call.speaker import AgentSpeaker
+from punt_vox.daemon.voice_call.tool_call_runner import ToolCallRunner
 
 from .fakes import FakePlayback, FakeWorkers, LatePlayback, payload
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, AsyncIterator
 
-    from punt_vox.voxd.conversation_mode.mic_audio_source import MicAudioSource
-    from punt_vox.voxd.playback import PlaybackQueue
-    from punt_vox.voxd.voice_call.agent_link import Opener
-    from punt_vox.voxd.voice_call.contracts import CallInput
+    from punt_vox.daemon.conversation_mode.mic_audio_source import MicAudioSource
+    from punt_vox.daemon.playback import PlaybackQueue
+    from punt_vox.daemon.voice_call.agent_link import Opener
+    from punt_vox.daemon.voice_call.contracts import CallInput
 
 
 class _Silent:
@@ -330,7 +330,7 @@ async def test_a_live_call_logs_its_conversation_id(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     call = _call(_Peer([]))
-    with caplog.at_level(logging.INFO, logger="punt_vox.voxd.voice_call.call_log"):
+    with caplog.at_level(logging.INFO, logger="punt_vox.daemon.voice_call.call_log"):
         await call.run(_dial)
     assert "Call live: conversation conv_1" in [r.message for r in caplog.records]
 
@@ -368,7 +368,7 @@ async def test_each_tool_call_is_logged_with_its_outcome(
         ]
     )
     call = _call(peer)
-    with caplog.at_level(logging.INFO, logger="punt_vox.voxd.voice_call.call_log"):
+    with caplog.at_level(logging.INFO, logger="punt_vox.daemon.voice_call.call_log"):
         await call.run(_dial)
     lines = [r.message for r in caplog.records if r.message.startswith("Call tool")]
     assert lines == [
@@ -406,7 +406,7 @@ async def test_an_unreadable_tool_error_reply_does_not_end_the_call(
     call._runner = ToolCallRunner(
         cast("BossTools", _BrokenTools()), MagicMock(spec=EventTrace)
     )
-    with caplog.at_level(logging.INFO, logger="punt_vox.voxd.voice_call.call_log"):
+    with caplog.at_level(logging.INFO, logger="punt_vox.daemon.voice_call.call_log"):
         await call.run(_dial)
     assert call.status()["state"] == "ended"
     assert call.status()["error"] is None
@@ -432,7 +432,7 @@ async def test_a_silent_microphone_fails_the_live_call_naming_the_remedies(
             raise EOFError
 
     call = _call(_OpenLine([]), _dead_mic())
-    with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.voice_call"):
+    with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.voice_call"):
         async with asyncio.timeout(10):
             await call.run(_dial)
     status = call.status()

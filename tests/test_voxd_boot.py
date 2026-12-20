@@ -6,12 +6,12 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from punt_vox.voxd.boot import DaemonBoot
-from punt_vox.voxd.pcm_output import sounddevice_output_stream
-from punt_vox.voxd.voice_agent.call_overrides import CallOverrides
+from punt_vox.daemon.boot import DaemonBoot
+from punt_vox.daemon.pcm_output import sounddevice_output_stream
+from punt_vox.daemon.voice_agent.call_overrides import CallOverrides
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.config import DaemonConfig
+    from punt_vox.daemon.config import DaemonConfig
 
 
 class _UntouchedConfig:

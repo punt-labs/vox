@@ -16,19 +16,19 @@ from test_call_line import ended_call, live_call
 
 from punt_vox.client import vox_client as client_module
 from punt_vox.core.types.synthesis import SynthesisSpec
-from punt_vox.voxd.call_line import Admission, CallDroppedError, CallLine
-from punt_vox.voxd.chimes import ChimeResolver
-from punt_vox.voxd.dedup import ChimeDedup, OnceDedup
-from punt_vox.voxd.output_discard import OutputDiscard
-from punt_vox.voxd.play_handler import PlayHandler
-from punt_vox.voxd.playback import PlaybackItem, PlaybackQueue
-from punt_vox.voxd.synthesis import SynthesisPipeline
-from punt_vox.voxd.synthesis_backend import SynthesisBackend
-from punt_vox.voxd.synthesis_result import SynthesisOutcome
-from punt_vox.voxd.synthesize_handler import SynthesizeHandler
-from punt_vox.voxd.system_handlers import ChimeHandler
-from punt_vox.voxd.system_playback_host import SystemPlaybackHost
-from punt_vox.voxd.turn import ACK_S, Turn
+from punt_vox.daemon.call_line import Admission, CallDroppedError, CallLine
+from punt_vox.daemon.chimes import ChimeResolver
+from punt_vox.daemon.dedup import ChimeDedup, OnceDedup
+from punt_vox.daemon.output_discard import OutputDiscard
+from punt_vox.daemon.play_handler import PlayHandler
+from punt_vox.daemon.playback import PlaybackItem, PlaybackQueue
+from punt_vox.daemon.synthesis import SynthesisPipeline
+from punt_vox.daemon.synthesis_backend import SynthesisBackend
+from punt_vox.daemon.synthesis_result import SynthesisOutcome
+from punt_vox.daemon.synthesize_handler import SynthesizeHandler
+from punt_vox.daemon.system_handlers import ChimeHandler
+from punt_vox.daemon.system_playback_host import SystemPlaybackHost
+from punt_vox.daemon.turn import ACK_S, Turn
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Coroutine
@@ -548,7 +548,7 @@ def test_an_older_chime_dropped_after_a_replacement_keeps_the_replacement_window
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     clock = iter([100.0, 106.0, 107.0])
-    monkeypatch.setattr("punt_vox.voxd.dedup.time.monotonic", lambda: next(clock))
+    monkeypatch.setattr("punt_vox.daemon.dedup.time.monotonic", lambda: next(clock))
     dedup = ChimeDedup()  # A 5 s window.
     older = dedup.reserve("done")  # 100.0: queued, still waiting
     replacement = dedup.reserve("done")  # 106.0: its window has expired

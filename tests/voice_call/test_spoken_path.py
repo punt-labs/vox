@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.voice_call.spoken_path import SpokenPath
+from punt_vox.daemon.voice_call.spoken_path import SpokenPath
 
 
 def test_speaks_the_last_segment_first() -> None:

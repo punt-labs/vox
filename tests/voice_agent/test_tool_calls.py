@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.voice_agent.events import ClientToolCall
-from punt_vox.voxd.voice_agent.tool_calls import ToolCalls
+from punt_vox.daemon.voice_agent.events import ClientToolCall
+from punt_vox.daemon.voice_agent.tool_calls import ToolCalls
 
 
 def test_tool_calls_admit_once_and_claim_one_response() -> None:

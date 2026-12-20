@@ -20,32 +20,32 @@ from punt_vox.core.client_errors import (
     VoxdProtocolError,
     VoxdRefusedError,
 )
+from punt_vox.daemon.call_composition import CallComposition
+from punt_vox.daemon.call_line import CallLine
+from punt_vox.daemon.hook_context_handlers import HookContextHandlers
+from punt_vox.daemon.hook_gaps import HookGaps
+from punt_vox.daemon.hook_sessions import HookContextStore
+from punt_vox.daemon.hook_snapshot import WorkerHookCheckpoint
+from punt_vox.daemon.playback import PlaybackQueue
+from punt_vox.daemon.system_playback_host import SystemPlaybackHost
+from punt_vox.daemon.voice_call.greeting import CallGreeting
+from punt_vox.daemon.voice_call.progress import ProgressEvents
+from punt_vox.daemon.voice_call.return_brief import ReturnBrief
+from punt_vox.daemon.workers.actor import WorkerActor
+from punt_vox.daemon.workers.claude import ClaudeProfile
+from punt_vox.daemon.workers.cleanup_handlers import CleanupHandlers
+from punt_vox.daemon.workers.handlers import WorkerHandlers
+from punt_vox.daemon.workers.records import WorkerRecords
+from punt_vox.daemon.workers.recovery import WorkerRecovery
+from punt_vox.daemon.workers.registry import WorkerRegistry
+from punt_vox.daemon.workers.steer_request import SteerRequest
+from punt_vox.daemon.workers.wiring import WorkerSubsystem
 from punt_vox.hook_context_client import HookContextClient
 from punt_vox.hook_context_relay import HookContextRelay, main
-from punt_vox.voxd.call_composition import CallComposition
-from punt_vox.voxd.call_line import CallLine
-from punt_vox.voxd.hook_context_handlers import HookContextHandlers
-from punt_vox.voxd.hook_gaps import HookGaps
-from punt_vox.voxd.hook_sessions import HookContextStore
-from punt_vox.voxd.hook_snapshot import WorkerHookCheckpoint
-from punt_vox.voxd.playback import PlaybackQueue
-from punt_vox.voxd.system_playback_host import SystemPlaybackHost
-from punt_vox.voxd.voice_call.greeting import CallGreeting
-from punt_vox.voxd.voice_call.progress import ProgressEvents
-from punt_vox.voxd.voice_call.return_brief import ReturnBrief
-from punt_vox.voxd.workers.actor import WorkerActor
-from punt_vox.voxd.workers.claude import ClaudeProfile
-from punt_vox.voxd.workers.cleanup_handlers import CleanupHandlers
-from punt_vox.voxd.workers.handlers import WorkerHandlers
-from punt_vox.voxd.workers.records import WorkerRecords
-from punt_vox.voxd.workers.recovery import WorkerRecovery
-from punt_vox.voxd.workers.registry import WorkerRegistry
-from punt_vox.voxd.workers.steer_request import SteerRequest
-from punt_vox.voxd.workers.wiring import WorkerSubsystem
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.hook_gaps import HookGapReport
-    from punt_vox.voxd.workers.contracts import HarnessProfile
+    from punt_vox.daemon.hook_gaps import HookGapReport
+    from punt_vox.daemon.workers.contracts import HarnessProfile
 
 
 def _profile_progress(worker: str, harness: HarnessProfile) -> dict[str, object]:
@@ -232,9 +232,12 @@ async def test_restart_preserves_result_and_current_decision(tmp_path: Path) -> 
         )
         after = HookContextStore()
         with (
-            patch("punt_vox.voxd.workers.wiring.user_state_dir", return_value=tmp_path),
             patch(
-                "punt_vox.voxd.workers.wiring.TmuxWorkerProvider", return_value=provider
+                "punt_vox.daemon.workers.wiring.user_state_dir", return_value=tmp_path
+            ),
+            patch(
+                "punt_vox.daemon.workers.wiring.TmuxWorkerProvider",
+                return_value=provider,
             ),
         ):
             adopted = WorkerSubsystem.recover(after, policy, CleanupHandlers())
@@ -316,8 +319,10 @@ async def test_startup_reconciles_dead_worker_before_hook_admission(
     provider.alive = False
     after = HookContextStore()
     with (
-        patch("punt_vox.voxd.workers.wiring.user_state_dir", return_value=tmp_path),
-        patch("punt_vox.voxd.workers.wiring.TmuxWorkerProvider", return_value=provider),
+        patch("punt_vox.daemon.workers.wiring.user_state_dir", return_value=tmp_path),
+        patch(
+            "punt_vox.daemon.workers.wiring.TmuxWorkerProvider", return_value=provider
+        ),
         patch.object(ClaudeProfile, "cleanup") as cleanup,
     ):
         actor = WorkerSubsystem.recover(
@@ -358,8 +363,10 @@ async def test_natural_exit_removes_only_worker_trust(
     store = HookContextStore()
     ClaudeProfile(store).prepare(Path(worker.worktree))
     with (
-        patch("punt_vox.voxd.workers.wiring.user_state_dir", return_value=tmp_path),
-        patch("punt_vox.voxd.workers.wiring.TmuxWorkerProvider", return_value=provider),
+        patch("punt_vox.daemon.workers.wiring.user_state_dir", return_value=tmp_path),
+        patch(
+            "punt_vox.daemon.workers.wiring.TmuxWorkerProvider", return_value=provider
+        ),
     ):
         actor = WorkerSubsystem.recover(
             store, WorkerSubsystem.policy(), CleanupHandlers()
@@ -387,8 +394,10 @@ async def test_inconclusive_restart_does_not_reopen_active_hook_admission(
         "hook_event_name": "SessionStart",
     }
     with (
-        patch("punt_vox.voxd.workers.wiring.user_state_dir", return_value=tmp_path),
-        patch("punt_vox.voxd.workers.wiring.TmuxWorkerProvider", return_value=provider),
+        patch("punt_vox.daemon.workers.wiring.user_state_dir", return_value=tmp_path),
+        patch(
+            "punt_vox.daemon.workers.wiring.TmuxWorkerProvider", return_value=provider
+        ),
         patch.object(ClaudeProfile, "cleanup"),
     ):
         if observed_exit:
@@ -434,8 +443,10 @@ async def test_positive_liveness_restores_hooks_despite_progress_error(
     store = HookContextStore()
     socket = AsyncMock()
     with (
-        patch("punt_vox.voxd.workers.wiring.user_state_dir", return_value=tmp_path),
-        patch("punt_vox.voxd.workers.wiring.TmuxWorkerProvider", return_value=provider),
+        patch("punt_vox.daemon.workers.wiring.user_state_dir", return_value=tmp_path),
+        patch(
+            "punt_vox.daemon.workers.wiring.TmuxWorkerProvider", return_value=provider
+        ),
     ):
         with patch.object(FakeWorkerProvider, "status", side_effect=TimeoutError):
             actor = WorkerSubsystem.recover(
@@ -469,8 +480,10 @@ async def test_unknown_startup_liveness_accepts_terminal_hooks_only(
     }
     socket = AsyncMock()
     with (
-        patch("punt_vox.voxd.workers.wiring.user_state_dir", return_value=tmp_path),
-        patch("punt_vox.voxd.workers.wiring.TmuxWorkerProvider", return_value=provider),
+        patch("punt_vox.daemon.workers.wiring.user_state_dir", return_value=tmp_path),
+        patch(
+            "punt_vox.daemon.workers.wiring.TmuxWorkerProvider", return_value=provider
+        ),
         patch.object(FakeWorkerProvider, "progress", side_effect=_profile_progress),
     ):
         with patch.object(FakeWorkerProvider, "status", side_effect=TimeoutError):
@@ -517,8 +530,10 @@ async def test_quarantined_worker_delivers_permission_notification(
         "relay_seq": 1,
     }
     with (
-        patch("punt_vox.voxd.workers.wiring.user_state_dir", return_value=tmp_path),
-        patch("punt_vox.voxd.workers.wiring.TmuxWorkerProvider", return_value=provider),
+        patch("punt_vox.daemon.workers.wiring.user_state_dir", return_value=tmp_path),
+        patch(
+            "punt_vox.daemon.workers.wiring.TmuxWorkerProvider", return_value=provider
+        ),
         patch.object(FakeWorkerProvider, "progress", side_effect=_profile_progress),
     ):
         with patch.object(FakeWorkerProvider, "status", side_effect=TimeoutError):
@@ -600,8 +615,10 @@ async def test_quarantined_progress_retries_before_return_opener(
         "relay_seq": 3,
     }
     with (
-        patch("punt_vox.voxd.workers.wiring.user_state_dir", return_value=tmp_path),
-        patch("punt_vox.voxd.workers.wiring.TmuxWorkerProvider", return_value=provider),
+        patch("punt_vox.daemon.workers.wiring.user_state_dir", return_value=tmp_path),
+        patch(
+            "punt_vox.daemon.workers.wiring.TmuxWorkerProvider", return_value=provider
+        ),
         patch.object(FakeWorkerProvider, "progress", side_effect=_profile_progress),
     ):
         with patch.object(FakeWorkerProvider, "status", side_effect=TimeoutError):
@@ -710,8 +727,10 @@ async def test_listing_unpins_exited_worker_without_losing_checkpoint(
     store = HookContextStore()
     base = {"session_id": worker.id, "cwd": worker.worktree}
     with (
-        patch("punt_vox.voxd.workers.wiring.user_state_dir", return_value=tmp_path),
-        patch("punt_vox.voxd.workers.wiring.TmuxWorkerProvider", return_value=provider),
+        patch("punt_vox.daemon.workers.wiring.user_state_dir", return_value=tmp_path),
+        patch(
+            "punt_vox.daemon.workers.wiring.TmuxWorkerProvider", return_value=provider
+        ),
         patch.object(FakeWorkerProvider, "progress", side_effect=_profile_progress),
         patch.object(ClaudeProfile, "cleanup") as cleanup,
     ):
@@ -816,8 +835,10 @@ async def test_steer_exit_releases_pinned_worker_context(tmp_path: Path) -> None
         replace(worker, provider="tmux", harness="claude", last_report=checkpoint)
     )
     with (
-        patch("punt_vox.voxd.workers.wiring.user_state_dir", return_value=tmp_path),
-        patch("punt_vox.voxd.workers.wiring.TmuxWorkerProvider", return_value=provider),
+        patch("punt_vox.daemon.workers.wiring.user_state_dir", return_value=tmp_path),
+        patch(
+            "punt_vox.daemon.workers.wiring.TmuxWorkerProvider", return_value=provider
+        ),
         patch.object(ClaudeProfile, "cleanup"),
     ):
         actor = WorkerSubsystem.recover(
@@ -895,8 +916,10 @@ async def test_retirement_does_not_evict_context_during_late_session_end(
             )
 
     with (
-        patch("punt_vox.voxd.workers.wiring.user_state_dir", return_value=tmp_path),
-        patch("punt_vox.voxd.workers.wiring.TmuxWorkerProvider", return_value=provider),
+        patch("punt_vox.daemon.workers.wiring.user_state_dir", return_value=tmp_path),
+        patch(
+            "punt_vox.daemon.workers.wiring.TmuxWorkerProvider", return_value=provider
+        ),
         patch.object(
             ClaudeProfile, "cleanup", autospec=True, side_effect=finish_cleanup
         ),
@@ -985,8 +1008,10 @@ async def test_malformed_gap_checkpoint_does_not_block_fresh_hooks(
 
     restarted = HookContextStore()
     with (
-        patch("punt_vox.voxd.workers.wiring.user_state_dir", return_value=tmp_path),
-        patch("punt_vox.voxd.workers.wiring.TmuxWorkerProvider", return_value=provider),
+        patch("punt_vox.daemon.workers.wiring.user_state_dir", return_value=tmp_path),
+        patch(
+            "punt_vox.daemon.workers.wiring.TmuxWorkerProvider", return_value=provider
+        ),
         patch.object(FakeWorkerProvider, "progress", side_effect=_profile_progress),
     ):
         actor = WorkerSubsystem.recover(
@@ -1039,8 +1064,10 @@ async def test_malformed_ordering_checkpoint_does_not_block_fresh_hooks(
     )
     after = HookContextStore()
     with (
-        patch("punt_vox.voxd.workers.wiring.user_state_dir", return_value=tmp_path),
-        patch("punt_vox.voxd.workers.wiring.TmuxWorkerProvider", return_value=provider),
+        patch("punt_vox.daemon.workers.wiring.user_state_dir", return_value=tmp_path),
+        patch(
+            "punt_vox.daemon.workers.wiring.TmuxWorkerProvider", return_value=provider
+        ),
         patch.object(FakeWorkerProvider, "progress", side_effect=_profile_progress),
     ):
         actor = WorkerSubsystem.recover(
@@ -1140,9 +1167,15 @@ async def test_delivered_session_start_is_durable_without_list(tmp_path: Path) -
         record = registry.start("edit", str(tmp_path), provider="fake", harness="test")
         assert record.state == "starting"
         with (
-            patch("punt_vox.voxd.workers.context.HookContextStore", return_value=store),
-            patch("punt_vox.voxd.workers.wiring.WorkerRegistry", return_value=registry),
-            patch("punt_vox.voxd.workers.wiring.user_state_dir", return_value=tmp_path),
+            patch(
+                "punt_vox.daemon.workers.context.HookContextStore", return_value=store
+            ),
+            patch(
+                "punt_vox.daemon.workers.wiring.WorkerRegistry", return_value=registry
+            ),
+            patch(
+                "punt_vox.daemon.workers.wiring.user_state_dir", return_value=tmp_path
+            ),
         ):
             handlers = CallComposition.routes(
                 PlaybackQueue(SystemPlaybackHost()),

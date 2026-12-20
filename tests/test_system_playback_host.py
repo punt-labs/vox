@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.voxd.system_playback_host`."""
+"""Tests for :mod:`punt_vox.daemon.system_playback_host`."""
 
 from __future__ import annotations
 
@@ -7,12 +7,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock
 
-from punt_vox.voxd.audio_context import AudioContext, AudioFile
-from punt_vox.voxd.conversation_mode.device_table import DeviceTable
-from punt_vox.voxd.pcm_output import sounddevice_output_stream
-from punt_vox.voxd.pcm_silent import SilentOutputStream
-from punt_vox.voxd.pcm_stream import PcmStreamSink
-from punt_vox.voxd.system_playback_host import SystemPlaybackHost
+from punt_vox.daemon.audio_context import AudioContext, AudioFile
+from punt_vox.daemon.conversation_mode.device_table import DeviceTable
+from punt_vox.daemon.pcm_output import sounddevice_output_stream
+from punt_vox.daemon.pcm_silent import SilentOutputStream
+from punt_vox.daemon.pcm_stream import PcmStreamSink
+from punt_vox.daemon.system_playback_host import SystemPlaybackHost
 
 if TYPE_CHECKING:
     import pytest

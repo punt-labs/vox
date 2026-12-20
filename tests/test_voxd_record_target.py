@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.voxd.record_target import RecordTarget
+from punt_vox.daemon.record_target import RecordTarget
 
 
 @pytest.fixture
@@ -51,7 +51,7 @@ class TestRecordTarget:
         def no_copy(*_args: object, **_kwargs: object) -> None:
             raise AssertionError("fresh synthesis must move, not copy")
 
-        monkeypatch.setattr("punt_vox.voxd.record_target.shutil.copyfileobj", no_copy)
+        monkeypatch.setattr("punt_vox.daemon.record_target.shutil.copyfileobj", no_copy)
 
         src = tmp_path / "ephemeral.mp3"
         src.write_bytes(b"fresh-audio")

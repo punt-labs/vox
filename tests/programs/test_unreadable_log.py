@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from punt_vox.voxd.programs.unreadable_log import UnreadableLog
+from punt_vox.daemon.programs.unreadable_log import UnreadableLog
 
 if TYPE_CHECKING:
     import pytest
@@ -13,7 +13,9 @@ if TYPE_CHECKING:
 
 def test_a_new_fault_is_logged_once(caplog: pytest.LogCaptureFixture) -> None:
     log = UnreadableLog()
-    with caplog.at_level(logging.ERROR, logger="punt_vox.voxd.programs.unreadable_log"):
+    with caplog.at_level(
+        logging.ERROR, logger="punt_vox.daemon.programs.unreadable_log"
+    ):
         log.report("a1", "album-a1", "bad json")
         log.report("a1", "album-a1", "bad json")
     assert len(caplog.records) == 1
@@ -22,7 +24,9 @@ def test_a_new_fault_is_logged_once(caplog: pytest.LogCaptureFixture) -> None:
 
 def test_a_changed_error_is_logged_again(caplog: pytest.LogCaptureFixture) -> None:
     log = UnreadableLog()
-    with caplog.at_level(logging.ERROR, logger="punt_vox.voxd.programs.unreadable_log"):
+    with caplog.at_level(
+        logging.ERROR, logger="punt_vox.daemon.programs.unreadable_log"
+    ):
         log.report("a1", "album-a1", "bad json")
         log.report("a1", "album-a1", "missing key")
     assert [r.getMessage().endswith("missing key") for r in caplog.records] == [
@@ -35,7 +39,9 @@ def test_clear_makes_the_same_fault_news_again(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     log = UnreadableLog()
-    with caplog.at_level(logging.ERROR, logger="punt_vox.voxd.programs.unreadable_log"):
+    with caplog.at_level(
+        logging.ERROR, logger="punt_vox.daemon.programs.unreadable_log"
+    ):
         log.report("a1", "album-a1", "bad json")
         log.clear("a1")
         log.report("a1", "album-a1", "bad json")
@@ -46,7 +52,9 @@ def test_a_renamed_album_is_not_reported_again(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     log = UnreadableLog()
-    with caplog.at_level(logging.ERROR, logger="punt_vox.voxd.programs.unreadable_log"):
+    with caplog.at_level(
+        logging.ERROR, logger="punt_vox.daemon.programs.unreadable_log"
+    ):
         log.report("a1", "jazz-a1", "bad json")
         log.report("a1", "renamed-a1", "bad json")
     assert len(caplog.records) == 1
@@ -56,7 +64,9 @@ def test_a_renamed_album_clears_under_its_id(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     log = UnreadableLog()
-    with caplog.at_level(logging.ERROR, logger="punt_vox.voxd.programs.unreadable_log"):
+    with caplog.at_level(
+        logging.ERROR, logger="punt_vox.daemon.programs.unreadable_log"
+    ):
         log.report("a1", "jazz-a1", "bad json")
         log.clear("a1")
         log.report("a1", "renamed-a1", "bad json")

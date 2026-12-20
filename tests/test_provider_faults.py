@@ -1,4 +1,4 @@
-"""Tests for punt_vox.providers.provider_faults -- the pre-answer failure types."""
+"""Tests for punt_vox.daemon.providers.provider_faults: pre-answer failure types."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from punt_vox.core.types.provider_errors import (
     ProviderAuthError,
     ProviderUnavailableError,
 )
-from punt_vox.providers.provider_faults import (
+from punt_vox.daemon.providers.provider_faults import (
     PERMANENT_ERRORS,
     TRANSPORT_ERRORS,
     ProviderTransportError,

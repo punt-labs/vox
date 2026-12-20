@@ -6,12 +6,12 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from punt_vox.voxd.voice_agent.session import Conversation
-from punt_vox.voxd.voice_call.progress import (
+from punt_vox.daemon.voice_agent.session import Conversation
+from punt_vox.daemon.voice_call.progress import (
     CallProgress,
     ProgressEvents,
 )
-from punt_vox.voxd.voice_call.progress_types import WorkerProgress
+from punt_vox.daemon.voice_call.progress_types import WorkerProgress
 
 
 async def test_fanout_bounded_and_unsubscribed() -> None:

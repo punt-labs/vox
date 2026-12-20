@@ -33,12 +33,12 @@ from punt_vox.__main__ import app
 from punt_vox.core import usage
 from punt_vox.core.types.provider_protocols import AudioProviderId
 from punt_vox.core.types.synthesis import SynthesisSpec
-from punt_vox.providers.local_play import EspeakDirectPlayer, SayDirectPlayer
+from punt_vox.daemon.call_line import CallLine
+from punt_vox.daemon.output_discard import OutputDiscard
+from punt_vox.daemon.providers.local_play import EspeakDirectPlayer, SayDirectPlayer
+from punt_vox.daemon.synthesis import SynthesisPipeline
+from punt_vox.daemon.synthesis_backend import SynthesisBackend
 from punt_vox.server_call_gate import MicCallGate
-from punt_vox.voxd.call_line import CallLine
-from punt_vox.voxd.output_discard import OutputDiscard
-from punt_vox.voxd.synthesis import SynthesisPipeline
-from punt_vox.voxd.synthesis_backend import SynthesisBackend
 
 if TYPE_CHECKING:
     from opentelemetry.sdk.trace import ReadableSpan
@@ -313,8 +313,8 @@ async def test_direct_subprocess_error_signal(
         playback_mutex=asyncio.Lock(),
     )
     with (
-        patch("punt_vox.voxd.synthesis_backend.get_provider", return_value=player),
-        patch("punt_vox.providers.local_play.subprocess.run", operation),
+        patch("punt_vox.daemon.synthesis_backend.get_provider", return_value=player),
+        patch("punt_vox.daemon.providers.local_play.subprocess.run", operation),
     ):
         result = await pipeline.try_direct_play(
             "private speech",
@@ -385,10 +385,10 @@ async def test_synthesis_signals(
         playback_mutex=asyncio.Lock(),
     )
     with (
-        patch("punt_vox.cache.CACHE_DIR", tmp_path / "cache"),
-        patch("punt_vox.voxd.synthesis_backend.get_provider"),
+        patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path / "cache"),
+        patch("punt_vox.daemon.synthesis_backend.get_provider"),
         patch(
-            "punt_vox.voxd.synthesis.TempFileSynthesis.run",
+            "punt_vox.daemon.synthesis.TempFileSynthesis.run",
             AsyncMock(return_value=source),
         ),
     ):
@@ -424,8 +424,8 @@ async def test_synthesis_failure(
     )
     error = ValueError("private provider error")
     with (
-        patch("punt_vox.cache.CACHE_DIR", tmp_path / "cache"),
-        patch("punt_vox.voxd.synthesis_backend.get_provider", side_effect=error),
+        patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path / "cache"),
+        patch("punt_vox.daemon.synthesis_backend.get_provider", side_effect=error),
         pytest.raises(ValueError) as raised,
     ):
         await pipeline.synthesize_to_file(

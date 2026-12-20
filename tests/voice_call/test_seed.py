@@ -7,13 +7,13 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from punt_vox.voxd.voice_call.brief import CallBrief
-from punt_vox.voxd.voice_call.seed import CallSeed
+from punt_vox.daemon.voice_call.brief import CallBrief
+from punt_vox.daemon.voice_call.seed import CallSeed
 
 from .fakes import payload
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.workers.types import WorkerPayload
+    from punt_vox.daemon.workers.types import WorkerPayload
 
 
 def _state(prompt: str) -> dict[str, Any]:
@@ -239,8 +239,8 @@ def test_a_prompt_over_the_total_cap_is_refused_with_the_byte_counts(
 def test_the_over_limit_error_names_the_limit_applied_and_the_session_block(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from punt_vox.voxd.voice_call.prompt_notes import PromptNotes
-    from punt_vox.voxd.voice_call.session_block import SessionBlock
+    from punt_vox.daemon.voice_call.prompt_notes import PromptNotes
+    from punt_vox.daemon.voice_call.session_block import SessionBlock
 
     from .fakes import snapshot
 
@@ -257,7 +257,7 @@ def test_the_over_limit_error_names_the_limit_applied_and_the_session_block(
 
 
 def test_a_session_call_with_the_largest_brief_is_not_refused_for_its_persona() -> None:
-    from punt_vox.voxd.voice_call.session_block import SessionBlock
+    from punt_vox.daemon.voice_call.session_block import SessionBlock
 
     from .fakes import snapshot
 

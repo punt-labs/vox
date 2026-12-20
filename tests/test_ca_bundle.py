@@ -1,4 +1,4 @@
-"""Tests for punt_vox.providers.ca_bundle -- naming the trust anchors TLS used."""
+"""Tests for punt_vox.daemon.providers.ca_bundle: the trust anchors TLS used."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
 from punt_vox.core.types.caller_errors import CaBundleError
-from punt_vox.providers.ca_bundle import CaBundle
+from punt_vox.daemon.providers.ca_bundle import CaBundle
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -254,7 +254,9 @@ class TestVerifyFailureKind:
     ) -> None:
         cause = _ip_mismatch(tmp_path)
 
-        with caplog.at_level(logging.ERROR, logger="punt_vox.providers.ca_bundle"):
+        with caplog.at_level(
+            logging.ERROR, logger="punt_vox.daemon.providers.ca_bundle"
+        ):
             CaBundle.in_effect(default="certifi").untrusted(cause)
 
         assert _DIALED_IP in caplog.text
@@ -284,7 +286,9 @@ class TestVerifyFailureKind:
             verify_code=_HOSTNAME_MISMATCH,
         )
 
-        with caplog.at_level(logging.ERROR, logger="punt_vox.providers.ca_bundle"):
+        with caplog.at_level(
+            logging.ERROR, logger="punt_vox.daemon.providers.ca_bundle"
+        ):
             CaBundle.in_effect(default="certifi").untrusted(cause)
 
         assert "internal.example" in caplog.text
@@ -358,7 +362,7 @@ def _untrusted(bundle: CaBundle) -> CaBundleError:
 def test_logs_the_path_once_at_error(
     translate: Callable[[CaBundle], CaBundleError], caplog: pytest.LogCaptureFixture
 ) -> None:
-    with caplog.at_level(logging.ERROR, logger="punt_vox.providers.ca_bundle"):
+    with caplog.at_level(logging.ERROR, logger="punt_vox.daemon.providers.ca_bundle"):
         translate(CaBundle(_PATH))
 
     assert [r.levelno for r in caplog.records if _PATH in r.getMessage()] == [
@@ -373,13 +377,13 @@ def test_a_path_cannot_forge_a_log_line(
     translate: Callable[[CaBundle], CaBundleError], caplog: pytest.LogCaptureFixture
 ) -> None:
     """The path comes from the environment; its newline is escaped, not written."""
-    with caplog.at_level(logging.ERROR, logger="punt_vox.providers.ca_bundle"):
+    with caplog.at_level(logging.ERROR, logger="punt_vox.daemon.providers.ca_bundle"):
         translate(CaBundle("/etc/ca.pem\nERROR forged record\r"))
 
     [message] = [
         r.getMessage()
         for r in caplog.records
-        if r.name == "punt_vox.providers.ca_bundle"
+        if r.name == "punt_vox.daemon.providers.ca_bundle"
     ]
     assert "\n" not in message
     assert "\r" not in message
@@ -390,7 +394,7 @@ def test_a_path_cannot_forge_a_log_line(
 def test_default_bundle_failure_is_logged_at_error(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    with caplog.at_level(logging.ERROR, logger="punt_vox.providers.ca_bundle"):
+    with caplog.at_level(logging.ERROR, logger="punt_vox.daemon.providers.ca_bundle"):
         CaBundle.in_effect(default="certifi").untrusted(_verify_error())
 
     assert [r.levelno for r in caplog.records] == [logging.ERROR]

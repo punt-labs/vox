@@ -17,22 +17,22 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from punt_vox.voxd.daemon_settings import DaemonSettings
-from punt_vox.voxd.programs.active_context import ActiveSelection
-from punt_vox.voxd.programs.album_id import AlbumId
-from punt_vox.voxd.programs.album_list_reader import AlbumListReader
-from punt_vox.voxd.programs.catalog import Album, Catalog
-from punt_vox.voxd.programs.catalog_rescan import CatalogRescan
-from punt_vox.voxd.programs.change_signal import ChangeSignal
-from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
-from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
-from punt_vox.voxd.programs.part_location import PartLocation
-from punt_vox.voxd.programs.rotate_policy import RotatePolicy
-from punt_vox.voxd.programs.selection import Selection
-from punt_vox.voxd.programs.selection_playback import SelectionPlayback
-from punt_vox.voxd.programs.selection_shelf import AlbumShelf
-from punt_vox.voxd.programs.store_errors import AlbumNotFoundError
-from punt_vox.voxd.programs.wiring import ProgramSubsystem
+from punt_vox.daemon.daemon_settings import DaemonSettings
+from punt_vox.daemon.programs.active_context import ActiveSelection
+from punt_vox.daemon.programs.album_id import AlbumId
+from punt_vox.daemon.programs.album_list_reader import AlbumListReader
+from punt_vox.daemon.programs.catalog import Album, Catalog
+from punt_vox.daemon.programs.catalog_rescan import CatalogRescan
+from punt_vox.daemon.programs.change_signal import ChangeSignal
+from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.daemon.programs.mpv.mpv_engine import MpvEngine
+from punt_vox.daemon.programs.part_location import PartLocation
+from punt_vox.daemon.programs.rotate_policy import RotatePolicy
+from punt_vox.daemon.programs.selection import Selection
+from punt_vox.daemon.programs.selection_playback import SelectionPlayback
+from punt_vox.daemon.programs.selection_shelf import AlbumShelf
+from punt_vox.daemon.programs.store_errors import AlbumNotFoundError
+from punt_vox.daemon.programs.wiring import ProgramSubsystem
 
 from .conftest import (
     InMemoryPartStore,
@@ -48,8 +48,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from threading import Event
 
-    from punt_vox.voxd.programs.album_manifest import AlbumManifest, ManifestDraft
-    from punt_vox.voxd.programs.types import AlbumListRow, ListRead
+    from punt_vox.daemon.programs.album_manifest import AlbumManifest, ManifestDraft
+    from punt_vox.daemon.programs.types import AlbumListRow, ListRead
 
 
 def _subsystem(
@@ -423,7 +423,7 @@ class TestCatalogRescan:
         seed_album(root, 1, album_id="a3f1c9")
         folders = _FaultyFolders(FilesystemProgramStore(root))
         rescan = CatalogRescan(folders)
-        logger = "punt_vox.voxd.programs.catalog_rescan"
+        logger = "punt_vox.daemon.programs.catalog_rescan"
 
         with caplog.at_level(logging.INFO, logger=logger):
             rescan.reconciled({}, frozenset())  # the listing fails
@@ -686,7 +686,7 @@ class TestUnlistableRoot:
         seed_album(root, 1, album_id="a3f1c9")
         subsystem = _subsystem(root)
         await _list(subsystem)
-        logger = "punt_vox.voxd.programs.catalog_rescan"
+        logger = "punt_vox.daemon.programs.catalog_rescan"
         root.chmod(0)
         try:
             with caplog.at_level(logging.INFO, logger=logger):

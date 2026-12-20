@@ -118,8 +118,8 @@ try:
     app()
 finally:
     for name in (
-        "punt_vox.voxd.voice_call.call",
-        "punt_vox.voxd.voice_call.inputs",
+        "punt_vox.daemon.voice_call.call",
+        "punt_vox.daemon.voice_call.inputs",
         "elevenlabs",
     ):
         if name in sys.modules:
@@ -4107,7 +4107,7 @@ class TestCacheCommands:
         assert "4" in result.output
         assert "/daemon/home/.cache/vox" in result.output
 
-    @patch("punt_vox.cache.cache_status")
+    @patch("punt_vox.daemon.quip_cache.cache_status")
     @patch(f"{_CLI}.VoxClientSync")
     def test_status_does_not_touch_local_cache(
         self, mock_client_cls: MagicMock, mock_local_status: MagicMock
@@ -4152,7 +4152,7 @@ class TestCacheCommands:
         mock_client_cls.return_value.cache_clear.assert_called_once_with()
         assert "9" in result.output
 
-    @patch("punt_vox.cache.cache_clear")
+    @patch("punt_vox.daemon.quip_cache.cache_clear")
     @patch(f"{_CLI}.VoxClientSync")
     def test_clear_does_not_touch_local_cache(
         self, mock_client_cls: MagicMock, mock_local_clear: MagicMock

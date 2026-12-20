@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.voxd.music_player.single_flight`."""
+"""Tests for :mod:`punt_vox.daemon.music_player.single_flight`."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING
 
-from punt_vox.voxd.music_player.single_flight import SingleFlightRefresh
+from punt_vox.daemon.music_player.single_flight import SingleFlightRefresh
 
 if TYPE_CHECKING:
     import pytest

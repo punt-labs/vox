@@ -1,10 +1,14 @@
-"""Tests for punt_vox.normalize — programmer string normalization."""
+"""Tests for punt_vox.daemon.speech.normalize — programmer string normalization."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.normalize import SpeechText, normalize_for_speech, strip_vibe_tags
+from punt_vox.daemon.speech.normalize import (
+    SpeechText,
+    normalize_for_speech,
+    strip_vibe_tags,
+)
 
 # ---------------------------------------------------------------------------
 # snake_case splitting

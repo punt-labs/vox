@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 
 from punt_vox.core.types.programs.wire import JsonObject
-from punt_vox.voxd.programs.part import Part, PartStatus
-from punt_vox.voxd.programs.part_entry import PartEntry
+from punt_vox.daemon.programs.part import Part, PartStatus
+from punt_vox.daemon.programs.part_entry import PartEntry
 
 _READY = PartEntry(1, "001.mp3", PartStatus.READY, duration_ms=120_000, prompt="p")
 _FAILED = PartEntry(2, "002.mp3", PartStatus.FAILED, reason="bad_prompt", prompt="q")

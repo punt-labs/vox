@@ -11,10 +11,10 @@ import pytest
 
 from levels import meter
 from levels.transition import Transition
-from punt_vox.providers.elevenlabs_music import ElevenLabsMusicProvider
-from punt_vox.voxd.chimes import ChimeResolver
-from punt_vox.voxd.programs.music_volume import MUSIC_VOLUME
-from punt_vox.voxd.programs.music_wiring import PlaylistMusic
+from punt_vox.daemon.chimes import ChimeResolver
+from punt_vox.daemon.programs.music_volume import MUSIC_VOLUME
+from punt_vox.daemon.programs.music_wiring import PlaylistMusic
+from punt_vox.daemon.providers.elevenlabs_music import ElevenLabsMusicProvider
 
 pytestmark = [pytest.mark.levels, pytest.mark.integration]
 
@@ -26,7 +26,7 @@ MAX_TRUE_PEAK_DBTP = 0.0
 MAX_LEADING_SILENCE_S = 1.0
 MAX_INTERNAL_SILENCE_S = 2.0
 MIN_CHIME_HEADROOM_LU = 3.0
-# voxd/audio_context.py plays chimes at afplay -v 0.8 / ffplay -volume 80, both linear.
+# daemon/audio_context.py plays chimes at afplay -v 0.8 / ffplay -volume 80 (linear).
 CHIME_GAIN_DB = 20 * math.log10(0.8)
 
 

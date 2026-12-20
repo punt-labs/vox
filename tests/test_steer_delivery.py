@@ -6,10 +6,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from punt_vox.voxd.workers.contracts import WorkerInput, WorkerProvider
-from punt_vox.voxd.workers.model import WorkerRecord
-from punt_vox.voxd.workers.steer_delivery import SteerDelivery
-from punt_vox.voxd.workers.steering_types import DecisionChoice
+from punt_vox.daemon.workers.contracts import WorkerInput, WorkerProvider
+from punt_vox.daemon.workers.model import WorkerRecord
+from punt_vox.daemon.workers.steer_delivery import SteerDelivery
+from punt_vox.daemon.workers.steering_types import DecisionChoice
 
 
 @pytest.mark.parametrize("choice", ["approve", "deny"])

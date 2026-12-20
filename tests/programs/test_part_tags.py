@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from mutagen.id3 import ID3
 
-from punt_vox.voxd.programs.part_tags import PartTags
+from punt_vox.daemon.programs.part_tags import PartTags
 
 if TYPE_CHECKING:
     from pathlib import Path

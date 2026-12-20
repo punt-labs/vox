@@ -19,20 +19,20 @@ from typing import TYPE_CHECKING
 from punt_vox.core.lux_common import LiveScene
 from punt_vox.core.lux_common.scene_push import PatchScene
 from punt_vox.core.types.programs.status import ProgramStatus
-from punt_vox.voxd.music_player.album_display import AlbumDisplay
-from punt_vox.voxd.music_player.album_roster import AlbumRoster
-from punt_vox.voxd.music_player.now_playing_block import MarkdownText
-from punt_vox.voxd.music_player.playback_notice import PlaybackNotice
-from punt_vox.voxd.music_player.player_view import PlayerView
-from punt_vox.voxd.music_player.scene import AlbumListScene
-from punt_vox.voxd.music_player.track_count_cache import TrackCountCache
+from punt_vox.daemon.music_player.album_display import AlbumDisplay
+from punt_vox.daemon.music_player.album_roster import AlbumRoster
+from punt_vox.daemon.music_player.now_playing_block import MarkdownText
+from punt_vox.daemon.music_player.playback_notice import PlaybackNotice
+from punt_vox.daemon.music_player.player_view import PlayerView
+from punt_vox.daemon.music_player.scene import AlbumListScene
+from punt_vox.daemon.music_player.track_count_cache import TrackCountCache
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
     from punt_lux.wire.operations import RenderRequest
 
-    from punt_vox.voxd.programs.catalog import Album
+    from punt_vox.daemon.programs.catalog import Album
 
     type AlbumFactory = Callable[..., Album]
     type PlayingFactory = Callable[[Album, int, int], ProgramStatus]

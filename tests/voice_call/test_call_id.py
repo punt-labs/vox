@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.voxd.voice_call.call_id`."""
+"""Tests for :mod:`punt_vox.daemon.voice_call.call_id`."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from punt_vox.voxd.voice_call.call_id import CallId
+from punt_vox.daemon.voice_call.call_id import CallId
 
 
 def test_a_named_id_is_returned() -> None:

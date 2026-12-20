@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from punt_vox.voxd.voice_call.brief import CallBrief
-from punt_vox.voxd.voice_call.greeting import CallGreeting
-from punt_vox.voxd.voice_call.opening import CallOpening
-from punt_vox.voxd.voice_call.seed import CallSeed
+from punt_vox.daemon.voice_call.brief import CallBrief
+from punt_vox.daemon.voice_call.greeting import CallGreeting
+from punt_vox.daemon.voice_call.opening import CallOpening
+from punt_vox.daemon.voice_call.seed import CallSeed
 
 from .fakes import payload
 

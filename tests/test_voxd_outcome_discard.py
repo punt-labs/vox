@@ -7,8 +7,8 @@ import contextlib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from punt_vox.voxd.outcome_discard import OutcomeDiscard
-from punt_vox.voxd.synthesis_result import SynthesisOutcome
+from punt_vox.daemon.outcome_discard import OutcomeDiscard
+from punt_vox.daemon.synthesis_result import SynthesisOutcome
 
 if TYPE_CHECKING:
     import pytest

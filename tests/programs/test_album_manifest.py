@@ -10,11 +10,11 @@ import pytest
 
 from punt_vox.core.types.programs import Format
 from punt_vox.core.types.programs.wire import JsonObject
-from punt_vox.voxd.programs import Part, PartStatus
-from punt_vox.voxd.programs.album_id import AlbumId
-from punt_vox.voxd.programs.album_manifest import AlbumManifest, ManifestDraft
-from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
-from punt_vox.voxd.programs.part_entry import PartEntry
+from punt_vox.daemon.programs import Part, PartStatus
+from punt_vox.daemon.programs.album_id import AlbumId
+from punt_vox.daemon.programs.album_manifest import AlbumManifest, ManifestDraft
+from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint
+from punt_vox.daemon.programs.part_entry import PartEntry
 
 _CREATED = datetime(2026, 7, 8, 2, 14, 7, tzinfo=UTC)
 _FINGERPRINT = PromptFingerprint("9f2a7c31")

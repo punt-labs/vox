@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.record_handler -- daemon-side store writes."""
+"""Tests for punt_vox.daemon.record_handler -- daemon-side store writes."""
 # pyright: reportPrivateUsage=false
 
 from __future__ import annotations
@@ -15,16 +15,16 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
-from punt_vox import cache
 from punt_vox.core.types.caller_errors import CaBundleError
 from punt_vox.core.types.provider_errors import ProviderAuthError, UnknownProviderError
-from punt_vox.voxd.outcome_discard import OutcomeDiscard
-from punt_vox.voxd.output_discard import OutputDiscard
-from punt_vox.voxd.record_handler import RecordHandler
-from punt_vox.voxd.record_store import RecordStore, RecordWrite
-from punt_vox.voxd.synthesis import SynthesisPipeline
-from punt_vox.voxd.synthesis_backend import SynthesisBackend
-from punt_vox.voxd.synthesis_result import SynthesisOutcome
+from punt_vox.daemon import quip_cache as cache
+from punt_vox.daemon.outcome_discard import OutcomeDiscard
+from punt_vox.daemon.output_discard import OutputDiscard
+from punt_vox.daemon.record_handler import RecordHandler
+from punt_vox.daemon.record_store import RecordStore, RecordWrite
+from punt_vox.daemon.synthesis import SynthesisPipeline
+from punt_vox.daemon.synthesis_backend import SynthesisBackend
+from punt_vox.daemon.synthesis_result import SynthesisOutcome
 
 
 def _handler(
@@ -325,8 +325,8 @@ class TestRecordHandler:
         """After a client vanishes mid-record, a NEW connection still works."""
         from starlette.testclient import TestClient
 
-        from punt_vox.voxd.app_factory import DaemonApp
-        from punt_vox.voxd.synthesis import SynthesisPipeline
+        from punt_vox.daemon.synthesis import SynthesisPipeline
+        from punt_vox.testing.app_factory import DaemonApp
 
         async def fake_synth(
             _self: SynthesisPipeline, _text: str, _spec: object
@@ -503,10 +503,10 @@ class TestRecordHandler:
             side_effect=AssertionError("unexpected provider call")
         )
         monkeypatch.setattr(
-            "punt_vox.voxd.synthesis_backend.SynthesisCache.for_request", cache_lookup
+            "punt_vox.daemon.synthesis_backend.SynthesisCache.for_request", cache_lookup
         )
         monkeypatch.setattr(
-            "punt_vox.voxd.synthesis_backend.get_provider", provider_factory
+            "punt_vox.daemon.synthesis_backend.get_provider", provider_factory
         )
 
         await handler(

@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
 
-from punt_vox.voxd.voice_agent import (
+from punt_vox.daemon.voice_agent import (
     ClientTool,
     ConvAIControl,
     ConvAIError,
@@ -19,7 +19,7 @@ from punt_vox.voxd.voice_agent import (
     SessionOptions,
     VoiceAgent,
 )
-from punt_vox.voxd.voice_agent.events import (
+from punt_vox.daemon.voice_agent.events import (
     AgentResponse,
     AgentToolResponse,
     ClientToolCall,

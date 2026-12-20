@@ -12,9 +12,9 @@ from uuid import uuid4
 
 import pytest
 
-from punt_vox.voxd.workers.bootstrap import WorkerBootstrap
-from punt_vox.voxd.workers.broker_reaper import BrokerReaper
-from punt_vox.voxd.workers.environment import WorkerEnvironment
+from punt_vox.daemon.workers.bootstrap import WorkerBootstrap
+from punt_vox.daemon.workers.broker_reaper import BrokerReaper
+from punt_vox.daemon.workers.environment import WorkerEnvironment
 
 
 def test_environment_socket_is_private_single_use_and_removed() -> None:

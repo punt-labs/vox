@@ -1,10 +1,10 @@
-"""Tests for :mod:`punt_vox.voxd.voice_call.spoken_words`."""
+"""Tests for :mod:`punt_vox.daemon.voice_call.spoken_words`."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.voice_call.spoken_words import SpokenWords, Utterance
+from punt_vox.daemon.voice_call.spoken_words import SpokenWords, Utterance
 
 _LONG = "Schedule the deployment for Monday morning at the main office"
 

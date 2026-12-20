@@ -1,4 +1,4 @@
-"""Tests for punt_vox.providers.lazy_sdk -- an SDK client built on first use."""
+"""Tests for punt_vox.daemon.providers.lazy_sdk -- an SDK client built on first use."""
 
 from __future__ import annotations
 
@@ -13,9 +13,9 @@ from elevenlabs.client import ElevenLabs
 
 from punt_vox.core.types.caller_errors import CaBundleError, ProviderConfigError
 from punt_vox.core.types.provider_errors import ProviderUnavailableError
-from punt_vox.providers.api_key import MalformedApiKeyError
-from punt_vox.providers.lazy_sdk import LazySdk
-from punt_vox.providers.provider_faults import (
+from punt_vox.daemon.providers.api_key import MalformedApiKeyError
+from punt_vox.daemon.providers.lazy_sdk import LazySdk
+from punt_vox.daemon.providers.provider_faults import (
     ProviderTransportError,
     UnsendableHeaderError,
 )

@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.system_handlers -- the chime handler's INFO budget."""
+"""Tests for punt_vox.daemon.system_handlers -- the chime handler's INFO budget."""
 
 from __future__ import annotations
 
@@ -14,19 +14,19 @@ import pytest
 from elevenlabs.core import ApiError
 from starlette.websockets import WebSocketDisconnect
 
-from punt_vox.providers.elevenlabs import ElevenLabsProvider
-from punt_vox.voxd.call_line import CallLine
-from punt_vox.voxd.chimes import ChimeResolver
-from punt_vox.voxd.dedup import ChimeDedup
-from punt_vox.voxd.health import DaemonHealth
-from punt_vox.voxd.output_health import OutputHealth
-from punt_vox.voxd.playback import PlaybackQueue
-from punt_vox.voxd.system_handlers import (
+from punt_vox.daemon.call_line import CallLine
+from punt_vox.daemon.chimes import ChimeResolver
+from punt_vox.daemon.dedup import ChimeDedup
+from punt_vox.daemon.health import DaemonHealth
+from punt_vox.daemon.output_health import OutputHealth
+from punt_vox.daemon.playback import PlaybackQueue
+from punt_vox.daemon.providers.elevenlabs import ElevenLabsProvider
+from punt_vox.daemon.system_handlers import (
     ChimeHandler,
     HealthHandler,
     VoicesHandler,
 )
-from punt_vox.voxd.system_playback_host import SystemPlaybackHost
+from punt_vox.daemon.system_playback_host import SystemPlaybackHost
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -73,7 +73,7 @@ class TestChimeInfoBudget:
         consumer = asyncio.create_task(pb.consumer())
         ws = _CollectingWs()
         try:
-            with caplog.at_level(logging.INFO, logger="punt_vox.voxd"):
+            with caplog.at_level(logging.INFO, logger="punt_vox.daemon"):
                 await asyncio.wait_for(
                     handler({"signal": "done"}, cast("WebSocket", ws)), timeout=5.0
                 )
@@ -87,7 +87,7 @@ class TestChimeInfoBudget:
         infos = [
             r
             for r in caplog.records
-            if r.levelno == logging.INFO and r.name == "punt_vox.voxd.system_handlers"
+            if r.levelno == logging.INFO and r.name == "punt_vox.daemon.system_handlers"
         ]
         assert len(infos) == 1
         assert infos[0].getMessage() == "played chime: done"
@@ -104,13 +104,13 @@ class TestChimeInfoBudget:
             chimes=ChimeResolver(), chime_dedup=dedup, playback=pb, call_line=CallLine()
         )
         ws = _CollectingWs()
-        with caplog.at_level(logging.INFO, logger="punt_vox.voxd"):
+        with caplog.at_level(logging.INFO, logger="punt_vox.daemon"):
             await handler({"signal": "done"}, cast("WebSocket", ws))
 
         infos = [
             r
             for r in caplog.records
-            if r.levelno == logging.INFO and r.name == "punt_vox.voxd.system_handlers"
+            if r.levelno == logging.INFO and r.name == "punt_vox.daemon.system_handlers"
         ]
         assert infos == []  # deduped -> DEBUG only
         assert ws.sent == [{"type": "done", "id": ""}]
@@ -155,7 +155,7 @@ class TestChimeReply:
         [record] = [
             r
             for r in caplog.records
-            if r.name == "punt_vox.voxd.wire_reply" and r.levelno >= logging.WARNING
+            if r.name == "punt_vox.daemon.wire_reply" and r.levelno >= logging.WARNING
         ]
         assert record.getMessage() == "rejected op id='c9': invalid_request"
         assert record.exc_info is None
@@ -220,7 +220,7 @@ class TestHealthReply:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> DaemonHealth:
         monkeypatch.setattr(
-            "punt_vox.voxd.health.time", SimpleNamespace(monotonic=lambda: 0.0)
+            "punt_vox.daemon.health.time", SimpleNamespace(monotonic=lambda: 0.0)
         )
         return DaemonHealth(PlaybackQueue(SystemPlaybackHost()), lambda: 0, 0)
 
@@ -299,7 +299,7 @@ class TestVoicesHandler:
         """
         ws = _CollectingWs()
         msg: dict[str, object] = {"id": "v1", "provider": "openai", key: 123}
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             await VoicesHandler()(msg, cast("WebSocket", ws))
 
         assert ws.sent[-1]["type"] == "error"
@@ -374,9 +374,9 @@ class TestVoicesHandler:
         def boom(*_args: object, **_kwargs: object) -> object:
             raise OSError("voice service unreachable")
 
-        monkeypatch.setattr("punt_vox.voxd.system_handlers.get_provider", boom)
+        monkeypatch.setattr("punt_vox.daemon.system_handlers.get_provider", boom)
         ws = _CollectingWs()
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             await VoicesHandler()(
                 {"id": "v2", "provider": "polly"}, cast("WebSocket", ws)
             )
@@ -413,9 +413,9 @@ class TestVoicesHandler:
         def boom(*_args: object, **_kwargs: object) -> object:
             raise RuntimeError("unexpected vendor failure")
 
-        monkeypatch.setattr("punt_vox.voxd.system_handlers.get_provider", boom)
+        monkeypatch.setattr("punt_vox.daemon.system_handlers.get_provider", boom)
         ws = _CollectingWs()
-        with caplog.at_level(logging.ERROR, logger="punt_vox.voxd"):
+        with caplog.at_level(logging.ERROR, logger="punt_vox.daemon"):
             await VoicesHandler()(
                 {"id": "v3", "provider": "polly"}, cast("WebSocket", ws)
             )
@@ -428,7 +428,7 @@ class TestVoicesHandler:
         # and the cause is never silently lost -- the exception detail is attached.
         assert any(
             r.levelno == logging.ERROR
-            and r.name == "punt_vox.voxd.system_handlers"
+            and r.name == "punt_vox.daemon.system_handlers"
             and r.exc_info is not None
             and "unexpected vendor failure" in str(r.exc_info[1])
             for r in caplog.records
@@ -470,7 +470,7 @@ class TestVoicesHandler:
         message names the missing field.
         """
         ws = _CollectingWs()
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             await VoicesHandler()({"id": "v0"}, cast("WebSocket", ws))
 
         assert ws.sent[-1]["type"] == "error"
@@ -510,9 +510,9 @@ class TestVoicesHandler:
         def boom(*_args: object, **_kwargs: object) -> object:
             raise ProviderUnavailableError.missing("polly", Unmet(detail))
 
-        monkeypatch.setattr("punt_vox.voxd.system_handlers.get_provider", boom)
+        monkeypatch.setattr("punt_vox.daemon.system_handlers.get_provider", boom)
         ws = _CollectingWs()
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             await VoicesHandler()(
                 {"id": "vf2", "provider": "polly"}, cast("WebSocket", ws)
             )
@@ -544,9 +544,9 @@ class TestVoicesHandler:
                 "ploly", ["elevenlabs", "openai", "polly"]
             )
 
-        monkeypatch.setattr("punt_vox.voxd.system_handlers.get_provider", boom)
+        monkeypatch.setattr("punt_vox.daemon.system_handlers.get_provider", boom)
         ws = _CollectingWs()
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             await VoicesHandler()(
                 {"id": "vf4", "provider": "ploly"}, cast("WebSocket", ws)
             )
@@ -584,9 +584,9 @@ class TestVoicesHandler:
         def factory(*_args: object, **_kwargs: object) -> object:
             return provider
 
-        monkeypatch.setattr("punt_vox.voxd.system_handlers.get_provider", factory)
+        monkeypatch.setattr("punt_vox.daemon.system_handlers.get_provider", factory)
         ws = _CollectingWs()
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             await VoicesHandler()(
                 {"id": "vf5", "provider": "openai"}, cast("WebSocket", ws)
             )
@@ -621,9 +621,9 @@ class TestVoicesHandler:
         def factory(*_args: object, **_kwargs: object) -> object:
             return provider
 
-        monkeypatch.setattr("punt_vox.voxd.system_handlers.get_provider", factory)
+        monkeypatch.setattr("punt_vox.daemon.system_handlers.get_provider", factory)
         ws = _CollectingWs()
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon"):
             await VoicesHandler()(
                 {"id": "v401", "provider": "elevenlabs"}, cast("WebSocket", ws)
             )

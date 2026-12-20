@@ -1,6 +1,6 @@
 """Durable hook gap tracking."""
 
-from punt_vox.voxd.hook_gaps import HookGaps
+from punt_vox.daemon.hook_gaps import HookGaps
 
 
 def test_restored_gap_can_be_healed_without_replaying_deliveries() -> None:

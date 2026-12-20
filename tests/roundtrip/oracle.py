@@ -13,9 +13,9 @@ from punt_vox.core.types.provider_protocols import (
     MergeStrategy,
     TTSProvider,
 )
-from punt_vox.normalize import normalize_for_speech
-from punt_vox.text_splitter import TextSplitter
-from punt_vox.tts_client import TTSClient
+from punt_vox.daemon.speech.normalize import normalize_for_speech
+from punt_vox.daemon.text_splitter import TextSplitter
+from punt_vox.daemon.tts_client import TTSClient
 
 THRESHOLD = 0.02
 # espeak-ng en-us at 131 WPM / small.en CPU int8 WER: garden 0, river 0,

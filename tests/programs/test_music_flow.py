@@ -14,10 +14,10 @@ from typing import TYPE_CHECKING, Self, cast, final
 
 import pytest
 
-from punt_vox.voxd.daemon_settings import DaemonSettings
-from punt_vox.voxd.programs import wiring
-from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
-from punt_vox.voxd.programs.wiring import ProgramSubsystem
+from punt_vox.daemon.daemon_settings import DaemonSettings
+from punt_vox.daemon.programs import wiring
+from punt_vox.daemon.programs.mpv.mpv_engine import MpvEngine
+from punt_vox.daemon.programs.wiring import ProgramSubsystem
 
 from .conftest import FakeSleeper
 from .creation_fakes import GatedProducer, ScriptedProducer, unavailable
@@ -27,8 +27,8 @@ if TYPE_CHECKING:
 
     from starlette.websockets import WebSocket
 
-    from punt_vox.voxd.programs.producer import Producer
-    from punt_vox.voxd.types import MessageHandler
+    from punt_vox.daemon.programs.producer import Producer
+    from punt_vox.daemon.types import MessageHandler
 
 _PROMPTS: dict[str, object] = {
     "base_prompt": "warm pads",

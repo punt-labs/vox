@@ -1,4 +1,4 @@
-"""Tests for punt_vox.providers.provider_refusal -- a refusal with its reason."""
+"""Tests for punt_vox.daemon.providers.provider_refusal -- a refusal with its reason."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import pytest
 
 from punt_vox.core.types.caller_errors import CALLER_ERRORS
 from punt_vox.core.types.provider_errors import ProviderAuthError
-from punt_vox.providers.provider_refusal import ProviderRefusalError
+from punt_vox.daemon.providers.provider_refusal import ProviderRefusalError
 
 
 def test_is_a_provider_auth_error() -> None:

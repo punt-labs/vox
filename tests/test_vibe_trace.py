@@ -101,7 +101,7 @@ class TestVibeTraceLog:
         def deny_chmod(_self: object, _mode: int) -> None:
             raise PermissionError(1, "Operation not permitted")
 
-        monkeypatch.setattr("punt_vox.private_state.Path.chmod", deny_chmod)
+        monkeypatch.setattr("punt_vox.daemon.private_state.Path.chmod", deny_chmod)
 
         trace.record("music off")
 
@@ -216,7 +216,7 @@ class TestVibeTraceLog:
         def deny_fchmod(_fd: int, _mode: int) -> None:
             raise PermissionError(1, "Operation not permitted")
 
-        monkeypatch.setattr("punt_vox.private_state.os.fchmod", deny_fchmod)
+        monkeypatch.setattr("punt_vox.daemon.private_state.os.fchmod", deny_fchmod)
         trace = VibeTraceLog(tmp_path / "vibe-trace.log")
 
         trace.record("music off")

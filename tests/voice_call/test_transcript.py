@@ -1,13 +1,13 @@
-"""Tests for :mod:`punt_vox.voxd.voice_call.transcript`."""
+"""Tests for :mod:`punt_vox.daemon.voice_call.transcript`."""
 
 from __future__ import annotations
 
-from punt_vox.voxd.voice_agent.events import (
+from punt_vox.daemon.voice_agent.events import (
     AgentResponse,
     AgentResponseCorrection,
     UserTranscript,
 )
-from punt_vox.voxd.voice_call.transcript import CallTranscript
+from punt_vox.daemon.voice_call.transcript import CallTranscript
 
 
 def test_turns_are_kept_in_order_with_their_roles() -> None:

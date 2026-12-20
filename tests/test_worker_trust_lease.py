@@ -11,8 +11,8 @@ from unittest.mock import Mock, patch
 import pytest
 
 from punt_vox.core.atomic_file import AtomicFile
-from punt_vox.voxd.workers.claude_lease import ClaudeConfigLease
-from punt_vox.voxd.workers.trust import ClaudeTrust
+from punt_vox.daemon.workers.claude_lease import ClaudeConfigLease
+from punt_vox.daemon.workers.trust import ClaudeTrust
 
 
 def test_trust_edit_refuses_a_live_native_writer(
@@ -72,7 +72,7 @@ def test_native_heartbeat_respects_ownership(tmp_path: Path, outcome: str) -> No
     stop = Mock(spec=Event)
     stop.wait.side_effect = [False, True]
     with patch(
-        "punt_vox.voxd.workers.claude_lease.os.utime",
+        "punt_vox.daemon.workers.claude_lease.os.utime",
         side_effect=OSError("touch failed") if outcome == "utime_error" else None,
     ) as touch:
         ClaudeConfigLease(tmp_path / ".claude.json")._refresh(stop, identity)
@@ -89,7 +89,7 @@ def test_missing_native_lease_has_no_owner(tmp_path: Path) -> None:
 def test_heartbeat_start_failure_releases_its_lease(tmp_path: Path) -> None:
     with (
         patch(
-            "punt_vox.voxd.workers.claude_lease.Thread.start",
+            "punt_vox.daemon.workers.claude_lease.Thread.start",
             side_effect=RuntimeError("thread failed"),
         ),
         pytest.raises(RuntimeError, match="thread failed"),

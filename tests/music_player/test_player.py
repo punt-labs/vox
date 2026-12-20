@@ -4,7 +4,7 @@ An install shows and raises; a change refreshes and never installs.
 No entry point -- ``notify_changed``, the
 failure presenters, or ``install`` alike -- may block on disk for a track
 count. All of them read
-:class:`~punt_vox.voxd.music_player.track_count_cache.TrackCountCache` instead,
+:class:`~punt_vox.daemon.music_player.track_count_cache.TrackCountCache` instead,
 which is refreshed off the hot path via ``asyncio.to_thread`` and resubmits
 once the refresh lands, so a render fired the instant a state change (or a
 menu click, or a hub handshake) arrives can be a render or two behind the true
@@ -19,16 +19,16 @@ from typing import TYPE_CHECKING, final
 import pytest
 
 from punt_vox.core.types.programs.status import ProgramStatus
-from punt_vox.voxd.music_player.player import MusicPlayer
-from punt_vox.voxd.music_player.track_count_cache import TrackCountCache
-from punt_vox.voxd.programs.album_id import AlbumId
+from punt_vox.daemon.music_player.player import MusicPlayer
+from punt_vox.daemon.music_player.track_count_cache import TrackCountCache
+from punt_vox.daemon.programs.album_id import AlbumId
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_lux.wire.operations import RenderRequest
 
-    from punt_vox.voxd.programs.catalog import Album
+    from punt_vox.daemon.programs.catalog import Album
 
     type AlbumFactory = Callable[..., Album]
     type PlayingFactory = Callable[[Album, int, int], ProgramStatus]

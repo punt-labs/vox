@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.wire_reply -- id-stamped sends and logged rejections."""
+"""Tests for punt_vox.daemon.wire_reply -- id-stamped sends and logged rejections."""
 
 from __future__ import annotations
 
@@ -10,9 +10,9 @@ from unittest.mock import AsyncMock, MagicMock
 from starlette.websockets import WebSocketDisconnect
 
 from punt_vox.core.types.caller_errors import ProviderConfigError
-from punt_vox.voxd.sounddevice_import import IncompleteInstallError
-from punt_vox.voxd.wire_fault import SafeFault
-from punt_vox.voxd.wire_reply import WireReply
+from punt_vox.daemon.sounddevice_import import IncompleteInstallError
+from punt_vox.daemon.wire_fault import SafeFault
+from punt_vox.daemon.wire_reply import WireReply
 
 if TYPE_CHECKING:
     import pytest
@@ -65,7 +65,7 @@ class TestRefuse:
     def test_an_incomplete_install_is_marked_and_logged(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        caplog.set_level(logging.ERROR, logger="punt_vox.voxd.wire_reply")
+        caplog.set_level(logging.ERROR, logger="punt_vox.daemon.wire_reply")
         ws, sent = _capturing_ws()
         missing = IncompleteInstallError("the PortAudio library is missing")
         asyncio.run(WireReply(ws, "r1").refuse(missing))
@@ -85,7 +85,7 @@ class TestRefuse:
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
         """vox.log keeps the chained cause, such as a dlopen failure."""
-        caplog.set_level(logging.ERROR, logger="punt_vox.voxd.wire_reply")
+        caplog.set_level(logging.ERROR, logger="punt_vox.daemon.wire_reply")
         ws, _sent = _capturing_ws()
         try:
             raise IncompleteInstallError("the PortAudio library is missing") from (

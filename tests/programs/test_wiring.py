@@ -6,11 +6,11 @@ import asyncio
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
-from punt_vox.voxd.daemon_settings import DaemonSettings
-from punt_vox.voxd.programs.album_list_reader import AlbumListReader
-from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
-from punt_vox.voxd.programs.service import ProgramService
-from punt_vox.voxd.programs.wiring import ProgramSubsystem
+from punt_vox.daemon.daemon_settings import DaemonSettings
+from punt_vox.daemon.programs.album_list_reader import AlbumListReader
+from punt_vox.daemon.programs.mpv.mpv_engine import MpvEngine
+from punt_vox.daemon.programs.service import ProgramService
+from punt_vox.daemon.programs.wiring import ProgramSubsystem
 
 from .conftest import QuietProducer, seed_album
 
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
     import pytest
 
-    from punt_vox.voxd.programs.types import AlbumListRow
+    from punt_vox.daemon.programs.types import AlbumListRow
 
 
 def _subsystem(root: Path) -> ProgramSubsystem:

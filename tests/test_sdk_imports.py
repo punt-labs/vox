@@ -15,8 +15,8 @@ _SRC = Path(__file__).resolve().parent.parent / "src" / "punt_vox"
 
 # The SDK top-level package, and the one module allowed to import it.
 _OWNER: dict[str, str] = {
-    "elevenlabs": "providers/elevenlabs_client.py",
-    "openai": "providers/openai.py",
+    "elevenlabs": "daemon/providers/elevenlabs_client.py",
+    "openai": "daemon/providers/openai.py",
 }
 
 

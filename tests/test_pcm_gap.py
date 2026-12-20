@@ -21,18 +21,18 @@ from typing import TYPE_CHECKING, cast
 import pytest
 from test_pcm_stream import BLOCK, DeviceThread, FakeDevice, open_sink
 
-from punt_vox.voxd import pcm_watch
-from punt_vox.voxd.pcm_audio import PCM_SAMPLE_RATE_HZ, PcmBuffer
-from punt_vox.voxd.pcm_gap import FADE_FRAMES
-from punt_vox.voxd.pcm_output import OutputDeviceLostError
-from punt_vox.voxd.pcm_stream import PcmStreamSink
-from punt_vox.voxd.voice_agent.events import Audio
-from punt_vox.voxd.voice_call.speaker import AgentSpeaker
+from punt_vox.daemon import pcm_watch
+from punt_vox.daemon.pcm_audio import PCM_SAMPLE_RATE_HZ, PcmBuffer
+from punt_vox.daemon.pcm_gap import FADE_FRAMES
+from punt_vox.daemon.pcm_output import OutputDeviceLostError
+from punt_vox.daemon.pcm_stream import PcmStreamSink
+from punt_vox.daemon.voice_agent.events import Audio
+from punt_vox.daemon.voice_call.speaker import AgentSpeaker
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
-    from punt_vox.voxd.playback import PlaybackQueue
+    from punt_vox.daemon.playback import PlaybackQueue
 
 AMPLITUDE = 12_000
 PERIOD = 40  # frames per cycle: a 400 Hz tone, whose peak is easy to cut at
@@ -705,7 +705,7 @@ class TestFinishNeverWaitsOnADeadDevice:
         device.opened.pull(1)
         sink.finish()  # the other four blocks are never pulled: a stalled device
         with (
-            caplog.at_level(logging.WARNING, logger="punt_vox.voxd.pcm_watch"),
+            caplog.at_level(logging.WARNING, logger="punt_vox.daemon.pcm_watch"),
             pytest.raises(OutputDeviceLostError),
         ):
             await asyncio.wait_for(sink.wait(), timeout=2)

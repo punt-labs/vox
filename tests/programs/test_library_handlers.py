@@ -17,17 +17,17 @@ from typing import TYPE_CHECKING, cast, final
 
 from starlette.websockets import WebSocketDisconnect
 
-from punt_vox.voxd.programs.album_manifest_file import AlbumManifestFile
-from punt_vox.voxd.programs.catalog import Catalog
-from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
-from punt_vox.voxd.programs.library import MusicLibrary
-from punt_vox.voxd.programs.library_handlers import (
+from punt_vox.daemon.programs.album_manifest_file import AlbumManifestFile
+from punt_vox.daemon.programs.catalog import Catalog
+from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.daemon.programs.library import MusicLibrary
+from punt_vox.daemon.programs.library_handlers import (
     MusicManifestHandler,
     MusicNewHandler,
     MusicRemoveHandler,
 )
-from punt_vox.voxd.programs.producer import PartSpec
-from punt_vox.voxd.programs.producer_errors import ProducerBadInputError
+from punt_vox.daemon.programs.producer import PartSpec
+from punt_vox.daemon.programs.producer_errors import ProducerBadInputError
 
 from .conftest import QuietProducer, seed_album
 
@@ -37,8 +37,8 @@ if TYPE_CHECKING:
     import pytest
     from starlette.websockets import WebSocket
 
-    from punt_vox.voxd.programs.part import Part
-    from punt_vox.voxd.programs.producer import Producer
+    from punt_vox.daemon.programs.part import Part
+    from punt_vox.daemon.programs.producer import Producer
 
 
 def _capturing_ws() -> tuple[WebSocket, list[dict[str, object]]]:
@@ -446,7 +446,7 @@ class TestLibraryFaultClassification:
         monkeypatch.setattr(MusicLibrary, "album", vanished)
         ws, sent = _capturing_ws()
         msg: dict[str, object] = {"id": "m9", "album": "a3f1c9"}
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             asyncio.run(MusicManifestHandler(library)(msg, ws))
         assert sent[-1]["type"] == "error"
         assert any(
@@ -472,7 +472,7 @@ class TestLibraryFaultClassification:
         (root / locator / "manifest.json").write_bytes(b"\xff\xfe not utf-8")
         ws, sent = _capturing_ws()
         msg: dict[str, object] = {"id": "m8", "album": "a3f1c9"}
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             asyncio.run(MusicManifestHandler(library)(msg, ws))
         assert sent[-1]["type"] == "error"
         assert sent[-1]["id"] == "m8"  # a clean, id-stamped frame, not a torn socket
@@ -501,7 +501,7 @@ class TestLibraryFaultClassification:
         monkeypatch.setattr(MusicLibrary, "remove", disk_fault)
         ws, sent = _capturing_ws()
         msg: dict[str, object] = {"type": "music_remove", "id": "r9", "album": "a3f1c9"}
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             asyncio.run(MusicRemoveHandler(library, frozenset)(msg, ws))
         assert sent[-1]["type"] == "error"
         assert any(

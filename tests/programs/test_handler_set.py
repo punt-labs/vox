@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
-from punt_vox.voxd.programs.handler_set import ProgramHandlerSet
-from punt_vox.voxd.programs.library import MusicLibrary
-from punt_vox.voxd.programs.on_handler import OnHandler
+from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.daemon.programs.handler_set import ProgramHandlerSet
+from punt_vox.daemon.programs.library import MusicLibrary
+from punt_vox.daemon.programs.on_handler import OnHandler
 
 from .conftest import QuietProducer, make_service
 

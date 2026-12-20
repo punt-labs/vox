@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 
-from punt_vox.voxd.workers.own_checkout import OwnCheckout
+from punt_vox.daemon.workers.own_checkout import OwnCheckout
 
 
 def _worktree(tmp_path: Path) -> Path:

@@ -1,4 +1,4 @@
-"""Tests for punt_vox.providers.transport_faults -- classifying transport failures."""
+"""Tests for punt_vox.daemon.providers.transport_faults: transport failure kinds."""
 
 from __future__ import annotations
 
@@ -10,11 +10,11 @@ import httpx2
 import pytest
 
 from punt_vox.core.types.caller_errors import CaBundleError, ProviderConfigError
-from punt_vox.providers.provider_faults import (
+from punt_vox.daemon.providers.provider_faults import (
     ProviderTransportError,
     UnsendableHeaderError,
 )
-from punt_vox.providers.transport_faults import TransportFaults
+from punt_vox.daemon.providers.transport_faults import TransportFaults
 
 _PATH = "/etc/private/host-ca.pem"
 

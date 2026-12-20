@@ -1,8 +1,8 @@
-"""Tests for :mod:`punt_vox.voxd.voice_call.echo_match`."""
+"""Tests for :mod:`punt_vox.daemon.voice_call.echo_match`."""
 
 from __future__ import annotations
 
-from punt_vox.voxd.voice_call.echo_match import EchoMatch
+from punt_vox.daemon.voice_call.echo_match import EchoMatch
 
 
 def test_the_wire_form_has_counts_and_rounded_figures_never_words() -> None:

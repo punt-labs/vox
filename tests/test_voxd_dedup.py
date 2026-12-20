@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.dedup -- ChimeDedup, OnceDedup, DedupHit."""
+"""Tests for punt_vox.daemon.dedup -- ChimeDedup, OnceDedup, DedupHit."""
 # pyright: reportPrivateUsage=false
 
 from __future__ import annotations
@@ -7,7 +7,7 @@ import logging
 
 import pytest
 
-from punt_vox.voxd.dedup import ChimeDedup, DedupHit, OnceDedup
+from punt_vox.daemon.dedup import ChimeDedup, DedupHit, OnceDedup
 
 
 class TestOnceDedup:
@@ -49,8 +49,8 @@ class TestOnceDedup:
         def fake_time() -> float:
             return 1_700_000_000.0 + (clock[0] - 1000.0)
 
-        monkeypatch.setattr("punt_vox.voxd.dedup.time.monotonic", fake_monotonic)
-        monkeypatch.setattr("punt_vox.voxd.dedup.time.time", fake_time)
+        monkeypatch.setattr("punt_vox.daemon.dedup.time.monotonic", fake_monotonic)
+        monkeypatch.setattr("punt_vox.daemon.dedup.time.time", fake_time)
 
         first = dedup.check_and_record("hello world", ttl_seconds=10)
         assert first is None
@@ -92,14 +92,14 @@ class TestOnceDedup:
         """original_played_at is wall clock (time.time), not monotonic."""
         dedup = OnceDedup()
 
-        monkeypatch.setattr("punt_vox.voxd.dedup.time.monotonic", lambda: 5000.0)
-        monkeypatch.setattr("punt_vox.voxd.dedup.time.time", lambda: 1_700_000_000.0)
+        monkeypatch.setattr("punt_vox.daemon.dedup.time.monotonic", lambda: 5000.0)
+        monkeypatch.setattr("punt_vox.daemon.dedup.time.time", lambda: 1_700_000_000.0)
 
         first = dedup.check_and_record("text", ttl_seconds=100)
         assert first is None
 
-        monkeypatch.setattr("punt_vox.voxd.dedup.time.monotonic", lambda: 5050.0)
-        monkeypatch.setattr("punt_vox.voxd.dedup.time.time", lambda: 1_700_000_050.0)
+        monkeypatch.setattr("punt_vox.daemon.dedup.time.monotonic", lambda: 5050.0)
+        monkeypatch.setattr("punt_vox.daemon.dedup.time.time", lambda: 1_700_000_050.0)
 
         hit = dedup.check_and_record("text", ttl_seconds=100)
         assert hit is not None
@@ -129,13 +129,13 @@ class TestOnceDedup:
         original caller requested. This prevents pathological
         ``once=99999999`` callers from wedging long-lived entries.
         """
-        from punt_vox.voxd.dedup import _ONCE_DEDUP_MAX_TTL_SECONDS
+        from punt_vox.daemon.dedup import _ONCE_DEDUP_MAX_TTL_SECONDS
 
         dedup = OnceDedup()
 
         clock = [1000.0]
-        monkeypatch.setattr("punt_vox.voxd.dedup.time.monotonic", lambda: clock[0])
-        monkeypatch.setattr("punt_vox.voxd.dedup.time.time", lambda: 1_700_000_000.0)
+        monkeypatch.setattr("punt_vox.daemon.dedup.time.monotonic", lambda: clock[0])
+        monkeypatch.setattr("punt_vox.daemon.dedup.time.time", lambda: 1_700_000_000.0)
 
         dedup.check_and_record("text-a", ttl_seconds=600)
         assert len(dedup._seen) == 1
@@ -174,7 +174,7 @@ class TestOnceDedup:
     ) -> None:
         """Failure from an older playback cannot clear a replacement entry."""
         clock = [1000.0]
-        monkeypatch.setattr("punt_vox.voxd.dedup.time.monotonic", lambda: clock[0])
+        monkeypatch.setattr("punt_vox.daemon.dedup.time.monotonic", lambda: clock[0])
         dedup = OnceDedup()
         assert dedup.check_and_record("text", ttl_seconds=60) is None
         rollback = dedup.rollback_for("text")
@@ -195,8 +195,8 @@ class TestOnceDedup:
         """
         dedup = OnceDedup()
         clock = [1000.0]
-        monkeypatch.setattr("punt_vox.voxd.dedup.time.monotonic", lambda: clock[0])
-        monkeypatch.setattr("punt_vox.voxd.dedup.time.time", lambda: 1_700_000_000.0)
+        monkeypatch.setattr("punt_vox.daemon.dedup.time.monotonic", lambda: clock[0])
+        monkeypatch.setattr("punt_vox.daemon.dedup.time.time", lambda: 1_700_000_000.0)
 
         # First caller records with a long window.
         first = dedup.check_and_record("text", ttl_seconds=600)
@@ -220,14 +220,14 @@ class TestOnceDedup:
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
         """Callers passing a TTL above the cap are clamped with a log warning."""
-        from punt_vox.voxd.dedup import _ONCE_DEDUP_MAX_TTL_SECONDS
+        from punt_vox.daemon.dedup import _ONCE_DEDUP_MAX_TTL_SECONDS
 
         dedup = OnceDedup()
         clock = [1000.0]
-        monkeypatch.setattr("punt_vox.voxd.dedup.time.monotonic", lambda: clock[0])
-        monkeypatch.setattr("punt_vox.voxd.dedup.time.time", lambda: 1_700_000_000.0)
+        monkeypatch.setattr("punt_vox.daemon.dedup.time.monotonic", lambda: clock[0])
+        monkeypatch.setattr("punt_vox.daemon.dedup.time.time", lambda: 1_700_000_000.0)
 
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.dedup"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.dedup"):
             first = dedup.check_and_record("text", ttl_seconds=99_999_999)
         assert first is None
         assert "clamping" in caplog.text
@@ -239,12 +239,12 @@ class TestOnceDedup:
 
     def test_hard_cap_on_dict_size(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """When more than _ONCE_DEDUP_MAX_ENTRIES inserted, oldest evicted."""
-        from punt_vox.voxd.dedup import _ONCE_DEDUP_MAX_ENTRIES
+        from punt_vox.daemon.dedup import _ONCE_DEDUP_MAX_ENTRIES
 
         dedup = OnceDedup()
         clock = [1000.0]
-        monkeypatch.setattr("punt_vox.voxd.dedup.time.monotonic", lambda: clock[0])
-        monkeypatch.setattr("punt_vox.voxd.dedup.time.time", lambda: 1_700_000_000.0)
+        monkeypatch.setattr("punt_vox.daemon.dedup.time.monotonic", lambda: clock[0])
+        monkeypatch.setattr("punt_vox.daemon.dedup.time.time", lambda: 1_700_000_000.0)
 
         # Fill the cache past the cap. Each insert advances the clock
         # slightly so the eviction order is deterministic.
@@ -286,7 +286,7 @@ class TestChimeDedup:
     ) -> None:
         dedup = ChimeDedup(window=5.0)
         clock = [1000.0]
-        monkeypatch.setattr("punt_vox.voxd.dedup.time.monotonic", lambda: clock[0])
+        monkeypatch.setattr("punt_vox.daemon.dedup.time.monotonic", lambda: clock[0])
         assert (dedup.reserve("done") is not None) is True
         clock[0] = 1010.0  # past 5s window
         assert (dedup.reserve("done") is not None) is True

@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from unittest.mock import create_autospec
 
-from punt_vox.voxd.programs.lifecycle_signal import TurnOff
-from punt_vox.voxd.programs.playback_signal import StepForward
-from punt_vox.voxd.programs.select_signal import SwitchSelection
-from punt_vox.voxd.programs.source_projection import SourceProjection
-from punt_vox.voxd.programs.step_admission import StepAdmission
+from punt_vox.daemon.programs.lifecycle_signal import TurnOff
+from punt_vox.daemon.programs.playback_signal import StepForward
+from punt_vox.daemon.programs.select_signal import SwitchSelection
+from punt_vox.daemon.programs.source_projection import SourceProjection
+from punt_vox.daemon.programs.step_admission import StepAdmission
 
 
 def test_last_source_change_decides_until_consumed() -> None:

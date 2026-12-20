@@ -7,9 +7,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from punt_vox.voxd.music_player.command_ports import ProgramSeam
-from punt_vox.voxd.music_player.music_event_receiver import MusicEventReceiver
-from punt_vox.voxd.music_player.presenter_ports import ScenePresenter
+from punt_vox.daemon.music_player.command_ports import ProgramSeam
+from punt_vox.daemon.music_player.music_event_receiver import MusicEventReceiver
+from punt_vox.daemon.music_player.presenter_ports import ScenePresenter
 
 _PRIVATE = "SYNTHETIC-PRIVATE-ALBUM-34C1"
 

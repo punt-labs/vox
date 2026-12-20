@@ -24,7 +24,7 @@ CLIENT_ENTRY_POINTS = (
 # Top-level packages that only the daemon side may load.
 FORBIDDEN_SDKS = ("boto3", "botocore", "elevenlabs", "openai", "pydub", "sounddevice")
 # vox packages that only the daemon side may load.
-FORBIDDEN_VOX_PACKAGES = ("punt_vox.providers", "punt_vox.voxd")
+FORBIDDEN_VOX_PACKAGES = ("punt_vox.daemon.providers", "punt_vox.daemon")
 
 
 class Probe(NamedTuple):

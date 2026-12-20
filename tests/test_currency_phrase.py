@@ -2,7 +2,7 @@
 
 import pytest
 
-from punt_vox._currency_phrase import CurrencyPhrase
+from punt_vox.daemon.speech._currency_phrase import CurrencyPhrase
 
 
 def _speak(core: str) -> str:

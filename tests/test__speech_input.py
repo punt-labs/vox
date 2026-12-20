@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from punt_vox._speech_input import SpeechInput
+from punt_vox.daemon.speech._speech_input import SpeechInput
 
 
 def test_preserves_comparison_spacing_and_quote_prefixes() -> None:

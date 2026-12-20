@@ -7,8 +7,8 @@ from collections.abc import Callable
 
 import pytest
 
-from punt_vox._currency_dashed_word import DashedPiece, DashedWords
-from punt_vox._currency_suffix import SuffixCurrency
+from punt_vox.daemon.speech._currency_dashed_word import DashedPiece, DashedWords
+from punt_vox.daemon.speech._currency_suffix import SuffixCurrency
 
 
 @pytest.mark.parametrize(

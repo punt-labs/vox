@@ -6,15 +6,15 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from punt_vox.voxd.conversation_mode.audio_chunk import AudioChunk
-from punt_vox.voxd.voice_call.inputs import ScriptInput, ScriptTurn
-from punt_vox.voxd.voice_call.mic_input import MicInput
+from punt_vox.daemon.conversation_mode.audio_chunk import AudioChunk
+from punt_vox.daemon.voice_call.inputs import ScriptInput, ScriptTurn
+from punt_vox.daemon.voice_call.mic_input import MicInput
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
     from pathlib import Path
 
-    from punt_vox.voxd.conversation_mode.mic_audio_source import MicAudioSource
+    from punt_vox.daemon.conversation_mode.mic_audio_source import MicAudioSource
 
 
 async def test_script_speaks_padded_frames_then_silence() -> None:
@@ -116,7 +116,7 @@ async def test_mic_silent_for_three_seconds_fails_naming_the_remedies(
     mic = _mic([_FRAME] * (_THREE_SECONDS + 10))
     with (
         caplog.at_level(
-            logging.WARNING, logger="punt_vox.voxd.voice_call.capture_probe"
+            logging.WARNING, logger="punt_vox.daemon.voice_call.capture_probe"
         ),
         pytest.raises(ValueError, match="no microphone signal") as failure,
     ):
@@ -152,7 +152,9 @@ async def test_mic_logs_the_capture_level_of_the_first_second(
 ) -> None:
     loud = b"\x00\x40" * 320  # every sample 16384
     mic = _mic([loud] * 50 + [_FRAME] * 10)
-    with caplog.at_level(logging.INFO, logger="punt_vox.voxd.voice_call.capture_level"):
+    with caplog.at_level(
+        logging.INFO, logger="punt_vox.daemon.voice_call.capture_level"
+    ):
         async for _ in mic.chunks():
             pass
     levels = [r for r in caplog.records if "capture level" in r.message]

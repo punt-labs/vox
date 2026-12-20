@@ -10,7 +10,7 @@ without an IPC of its own.
 
 from __future__ import annotations
 
-from punt_vox.voxd.programs.suspension import PlaybackSuspension
+from punt_vox.daemon.programs.suspension import PlaybackSuspension
 
 from ._mpv_fakes import FakePlayer
 

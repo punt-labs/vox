@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.voxd.voice_call.handoff_file`: the durable copy."""
+"""Tests for :mod:`punt_vox.daemon.voice_call.handoff_file`: the durable copy."""
 
 from __future__ import annotations
 
@@ -8,10 +8,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.voxd.voice_call.brief import CallBrief
-from punt_vox.voxd.voice_call.handoff import Handoff
-from punt_vox.voxd.voice_call.handoff_file import HandoffFile
-from punt_vox.voxd.voice_call.handoff_note import NoteFields, NoteKind
+from punt_vox.daemon.voice_call.brief import CallBrief
+from punt_vox.daemon.voice_call.handoff import Handoff
+from punt_vox.daemon.voice_call.handoff_file import HandoffFile
+from punt_vox.daemon.voice_call.handoff_note import NoteFields, NoteKind
 
 if TYPE_CHECKING:
     from pathlib import Path

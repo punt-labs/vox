@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.voxd.voice_call.heard_call`."""
+"""Tests for :mod:`punt_vox.daemon.voice_call.heard_call`."""
 
 from __future__ import annotations
 
@@ -7,19 +7,19 @@ from array import array
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from punt_vox.voxd.voice_agent.events import (
+from punt_vox.daemon.voice_agent.events import (
     AgentResponse,
     AgentResponseCorrection,
     Audio,
     UserTranscript,
 )
-from punt_vox.voxd.voice_call.echo_guard import EchoGuard
-from punt_vox.voxd.voice_call.heard_call import HeardCall
-from punt_vox.voxd.voice_call.mic_input import MicInput
+from punt_vox.daemon.voice_call.echo_guard import EchoGuard
+from punt_vox.daemon.voice_call.heard_call import HeardCall
+from punt_vox.daemon.voice_call.mic_input import MicInput
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.conversation_mode.mic_audio_source import MicAudioSource
-    from punt_vox.voxd.voice_call.speaker import AgentSpeaker
+    from punt_vox.daemon.conversation_mode.mic_audio_source import MicAudioSource
+    from punt_vox.daemon.voice_call.speaker import AgentSpeaker
 
 _QUESTION = "Which worker would you like me to start on that?"
 # A live call over open speakers with no echo cancellation, recorded by the

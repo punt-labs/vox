@@ -10,8 +10,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from punt_vox.voxd.programs.album_list_reader import AlbumListReader
-from punt_vox.voxd.programs.catalog import Album
+from punt_vox.daemon.programs.album_list_reader import AlbumListReader
+from punt_vox.daemon.programs.catalog import Album
 
 from .conftest import make_creations, make_service, seed_album
 from .creation_fakes import (
@@ -26,9 +26,9 @@ from .creation_fakes import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.voxd.programs.album_id import AlbumId
-    from punt_vox.voxd.programs.album_manifest import AlbumManifest
-    from punt_vox.voxd.programs.types import AlbumListRow
+    from punt_vox.daemon.programs.album_id import AlbumId
+    from punt_vox.daemon.programs.album_manifest import AlbumManifest
+    from punt_vox.daemon.programs.types import AlbumListRow
 
 
 @pytest.mark.parametrize("worker_fails", [False, True])

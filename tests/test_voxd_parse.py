@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd._parse -- wire-frame helpers (parse + safe_send)."""
+"""Tests for punt_vox.daemon._parse -- wire-frame helpers (parse + safe_send)."""
 
 from __future__ import annotations
 
@@ -9,14 +9,14 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
-from punt_vox.voxd._parse import (
+from punt_vox.daemon._parse import (
     parse_optional_str,
     parse_present_str,
     parse_required_str,
     safe_send,
 )
 
-_LOGGER = "punt_vox.voxd._parse"
+_LOGGER = "punt_vox.daemon._parse"
 
 
 class TestParseOptionalStr:

@@ -8,9 +8,9 @@ from unittest.mock import Mock
 
 from test_workers import FakeWorkerProvider, _registry
 
-from punt_vox.voxd.hook_session_context import SessionContext
-from punt_vox.voxd.hook_sessions import HookContextStore
-from punt_vox.voxd.workers.recovery import WorkerRecovery
+from punt_vox.daemon.hook_session_context import SessionContext
+from punt_vox.daemon.hook_sessions import HookContextStore
+from punt_vox.daemon.workers.recovery import WorkerRecovery
 
 if TYPE_CHECKING:
     from pathlib import Path

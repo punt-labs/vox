@@ -1,4 +1,4 @@
-"""Tests for :class:`punt_vox.voxd.playback_wire.PlaybackWire`."""
+"""Tests for :class:`punt_vox.daemon.playback_wire.PlaybackWire`."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 
 from punt_vox.core import dirs, paths
-from punt_vox.voxd.playback_result import PlaybackResult
-from punt_vox.voxd.playback_wire import PlaybackWire
+from punt_vox.daemon.playback_result import PlaybackResult
+from punt_vox.daemon.playback_wire import PlaybackWire
 
 _HOST = "/home/someone/private"
 

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.voxd.workers.branch_status import BranchStatus
+from punt_vox.daemon.workers.branch_status import BranchStatus
 
 _IDENT = ("-c", "user.email=t@t", "-c", "user.name=t")
 

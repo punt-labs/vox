@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.voxd.conversation_mode.input_device`.
+"""Tests for :mod:`punt_vox.daemon.conversation_mode.input_device`.
 
 The value class alone: the stream it starts or refuses is exercised through
 the backend in ``test_portaudio.py``.
@@ -10,7 +10,7 @@ import math
 
 import pytest
 
-from punt_vox.voxd.conversation_mode.input_device import InputDevice
+from punt_vox.daemon.conversation_mode.input_device import InputDevice
 
 
 def test_an_empty_device_name_is_refused() -> None:

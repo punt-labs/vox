@@ -12,9 +12,9 @@ import sys
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.voxd.conversation_mode.device_pair import DevicePair
-from punt_vox.voxd.conversation_mode.input_device import InputDevice
-from punt_vox.voxd.conversation_mode.output_device import OutputDevice
+from punt_vox.daemon.conversation_mode.device_pair import DevicePair
+from punt_vox.daemon.conversation_mode.input_device import InputDevice
+from punt_vox.daemon.conversation_mode.output_device import OutputDevice
 
 __all__ = [
     "FAKE_DEVICE",

@@ -1,4 +1,4 @@
-"""Tests for punt_vox.providers.elevenlabs."""
+"""Tests for punt_vox.daemon.providers.elevenlabs."""
 
 from __future__ import annotations
 
@@ -18,14 +18,14 @@ from elevenlabs.core import ApiError
 from punt_vox.core.types.caller_errors import CaBundleError
 from punt_vox.core.types.provider_errors import ProviderAuthError
 from punt_vox.core.types.provider_protocols import AudioRequest, VoiceNotFoundError
-from punt_vox.providers.chunked import ChunkedSynthesis
-from punt_vox.providers.elevenlabs import ElevenLabsProvider
-from punt_vox.providers.elevenlabs_catalog import ElevenLabsCatalog
-from punt_vox.providers.elevenlabs_catalog_entry import (
+from punt_vox.daemon.providers.chunked import ChunkedSynthesis
+from punt_vox.daemon.providers.elevenlabs import ElevenLabsProvider
+from punt_vox.daemon.providers.elevenlabs_catalog import ElevenLabsCatalog
+from punt_vox.daemon.providers.elevenlabs_catalog_entry import (
     _VOICE_CACHE_TTL_S,  # pyright: ignore[reportPrivateUsage]
 )
-from punt_vox.providers.provider_faults import ProviderTransportError
-from punt_vox.providers.provider_status import ProviderStatusError
+from punt_vox.daemon.providers.provider_faults import ProviderTransportError
+from punt_vox.daemon.providers.provider_status import ProviderStatusError
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -52,7 +52,7 @@ class TestElevenLabsSharedCatalog:
     ) -> None:
         monkeypatch.setenv("ELEVENLABS_API_KEY", uuid4().hex)
         with patch(
-            "punt_vox.providers.elevenlabs_client.ElevenLabs",
+            "punt_vox.daemon.providers.elevenlabs_client.ElevenLabs",
             return_value=mock_elevenlabs_client,
         ):
             voice_id = "XrExE9yKIg1WjnnlVkGX"
@@ -71,7 +71,7 @@ class TestElevenLabsSharedCatalog:
         monkeypatch.setenv("ELEVENLABS_API_KEY", uuid4().hex)
         request = AudioRequest(text="hello", voice="matilda")
         with patch(
-            "punt_vox.providers.elevenlabs_client.ElevenLabs",
+            "punt_vox.daemon.providers.elevenlabs_client.ElevenLabs",
             return_value=mock_elevenlabs_client,
         ):
             ElevenLabsProvider().synthesize(request, tmp_path / "first.mp3")
@@ -652,7 +652,7 @@ class TestElevenLabsVoiceCacheTTL:
 
     @pytest.fixture
     def clock(self) -> Iterator[MagicMock]:
-        with patch("punt_vox.providers.voice_resolver.time") as resolver_clock:
+        with patch("punt_vox.daemon.providers.voice_resolver.time") as resolver_clock:
             resolver_clock.monotonic.return_value = 100.0
             yield resolver_clock.monotonic
 
@@ -676,7 +676,7 @@ class TestElevenLabsVoiceCacheTTL:
         """The original TTL also expires a catalog shared by new clients."""
         monkeypatch.setenv("ELEVENLABS_API_KEY", uuid4().hex)
         with patch(
-            "punt_vox.providers.elevenlabs_client.ElevenLabs",
+            "punt_vox.daemon.providers.elevenlabs_client.ElevenLabs",
             return_value=mock_elevenlabs_client,
         ):
             ElevenLabsProvider().resolve_voice("matilda")

@@ -7,7 +7,7 @@ import dataclasses
 import pytest
 
 from punt_vox.core.types.worker_cleanup import CleanupReport
-from punt_vox.voxd.workers.startup_result import WorkerStartupResult
+from punt_vox.daemon.workers.startup_result import WorkerStartupResult
 
 
 def test_the_result_keeps_what_startup_produced() -> None:

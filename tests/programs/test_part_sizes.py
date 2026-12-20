@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.voxd.containment import ContainmentRoot
-from punt_vox.voxd.programs.part_sizes import PartSizes
+from punt_vox.daemon.containment import ContainmentRoot
+from punt_vox.daemon.programs.part_sizes import PartSizes
 
 if TYPE_CHECKING:
     from pathlib import Path

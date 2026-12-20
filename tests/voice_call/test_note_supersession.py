@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from punt_vox.voxd.voice_call.note_supersession import NoteSupersession
+from punt_vox.daemon.voice_call.note_supersession import NoteSupersession
 
 
 def test_a_later_note_of_the_same_question_retires_the_earlier_key() -> None:

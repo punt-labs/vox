@@ -8,18 +8,18 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
-from punt_vox.voxd.daemon_settings import DaemonSettings
-from punt_vox.voxd.programs.change_signal import ChangeSignal
-from punt_vox.voxd.programs.creation import Creations
-from punt_vox.voxd.programs.creation.creation_run import CreationRun
-from punt_vox.voxd.programs.creation.part_attempts import PartAttempts
-from punt_vox.voxd.programs.filesystem_store import (
+from punt_vox.daemon.daemon_settings import DaemonSettings
+from punt_vox.daemon.programs.change_signal import ChangeSignal
+from punt_vox.daemon.programs.creation import Creations
+from punt_vox.daemon.programs.creation.creation_run import CreationRun
+from punt_vox.daemon.programs.creation.part_attempts import PartAttempts
+from punt_vox.daemon.programs.filesystem_store import (
     FilesystemPartStore,
     FilesystemProgramStore,
 )
-from punt_vox.voxd.programs.part import PartStatus
-from punt_vox.voxd.programs.producer_errors import ProducerBadInputError
-from punt_vox.voxd.wire_text import SafeText
+from punt_vox.daemon.programs.part import PartStatus
+from punt_vox.daemon.programs.producer_errors import ProducerBadInputError
+from punt_vox.daemon.wire_text import SafeText
 
 from .conftest import FakeSleeper
 from .creation_fakes import (
@@ -38,8 +38,8 @@ if TYPE_CHECKING:
 
     import pytest
 
-    from punt_vox.voxd.programs.creation import AlbumRequest
-    from punt_vox.voxd.programs.producer import PartSpec, Producer
+    from punt_vox.daemon.programs.creation import AlbumRequest
+    from punt_vox.daemon.programs.producer import PartSpec, Producer
 
 _LOCATOR = "techno-ambient-a3f1c9"
 

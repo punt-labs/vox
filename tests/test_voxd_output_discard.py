@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.output_discard -- an abandoned output file never stays.
+"""Tests for punt_vox.daemon.output_discard -- an abandoned output file never stays.
 
 The end-to-end cancel paths run through ``test_voxd_temp_synthesis.py`` and
 ``test_voxd_synthesis.py``; these drive the callback on a settled future.
@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.voxd.output_discard import OutputDiscard
+from punt_vox.daemon.output_discard import OutputDiscard
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
     from punt_vox.core.types.provider_protocols import AudioResult
 
-_LOGGER = "punt_vox.voxd.output_discard"
+_LOGGER = "punt_vox.daemon.output_discard"
 
 
 class _UnprintableError(Exception):

@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from punt_vox.voxd.hook_exchanges import Exchange
-from punt_vox.voxd.voice_call.session_history import SessionHistory
-from punt_vox.voxd.voice_call.tool_catalog import ToolCatalog
+from punt_vox.daemon.hook_exchanges import Exchange
+from punt_vox.daemon.voice_call.session_history import SessionHistory
+from punt_vox.daemon.voice_call.tool_catalog import ToolCatalog
 
 from .fakes import FakeSessions, snapshot
 

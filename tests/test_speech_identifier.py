@@ -6,7 +6,7 @@ import importlib.resources
 
 import pytest
 
-from punt_vox._speech_identifier import SpeechIdentifier
+from punt_vox.daemon.speech._speech_identifier import SpeechIdentifier
 
 _ASSET = SpeechIdentifier.from_asset()
 

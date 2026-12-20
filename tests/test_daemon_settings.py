@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.voxd.daemon_settings import DaemonSettings
+from punt_vox.daemon.daemon_settings import DaemonSettings
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -67,6 +67,6 @@ class TestInstalled:
     ) -> None:
         _write(tmp_path / "settings.json", {"parts_at_once": 5})
         monkeypatch.setattr(
-            "punt_vox.voxd.daemon_settings.config_dir", lambda: tmp_path
+            "punt_vox.daemon.daemon_settings.config_dir", lambda: tmp_path
         )
         assert DaemonSettings.installed().parts_at_once == 5

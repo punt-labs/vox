@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.pcm_audio import PcmBuffer, PcmDuration
+from punt_vox.daemon.pcm_audio import PcmBuffer, PcmDuration
 
 
 class TestPcmBuffer:

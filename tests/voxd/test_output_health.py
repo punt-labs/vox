@@ -15,8 +15,8 @@ import pytest
 
 from punt_vox.core.music_directory import MusicDirectory
 from punt_vox.core.types.health import OutputDiagnostics
-from punt_vox.voxd import output_health
-from punt_vox.voxd.output_health import OutputHealth
+from punt_vox.daemon import output_health
+from punt_vox.daemon.output_health import OutputHealth
 
 
 def test_stalled_probe_does_not_hold_process_open() -> None:
@@ -25,8 +25,8 @@ import asyncio
 from pathlib import Path
 from threading import Event
 from unittest.mock import patch
-from punt_vox.voxd import output_health
-from punt_vox.voxd.output_health import OutputHealth
+from punt_vox.daemon import output_health
+from punt_vox.daemon.output_health import OutputHealth
 
 entered = Event()
 
@@ -101,7 +101,7 @@ def test_missing_output_beneath_unwritable_ancestor_is_not_creatable(
 ) -> None:
     root = tmp_path / "missing" / "albums"
     with patch(
-        "punt_vox.voxd.output_health.tempfile.TemporaryDirectory",
+        "punt_vox.daemon.output_health.tempfile.TemporaryDirectory",
         side_effect=PermissionError,
     ) as open_probe:
         assert OutputHealth(root).probe()["output_dir"] == "not_writable"

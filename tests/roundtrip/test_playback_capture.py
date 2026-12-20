@@ -13,8 +13,8 @@ import pytest
 
 from punt_vox.client.vox_client import VoxClient
 from punt_vox.core.types.synthesis import SynthesisSpec
-from punt_vox.normalize import normalize_for_speech
-from punt_vox.text_splitter import TextSplitter
+from punt_vox.daemon.speech.normalize import normalize_for_speech
+from punt_vox.daemon.text_splitter import TextSplitter
 from roundtrip.backends import load_whisper, whisper_transcript
 from roundtrip.oracle import assert_transcript, decode, words
 from roundtrip.playback_capture import (

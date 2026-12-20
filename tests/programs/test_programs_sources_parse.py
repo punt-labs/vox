@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-import punt_vox.voxd.programs as programs
+import punt_vox.daemon.programs as programs
 
 _ROOT = Path(programs.__file__).parent
 _SOURCES = sorted(_ROOT.rglob("*.py"))

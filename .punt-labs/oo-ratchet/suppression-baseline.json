@@ -9,9 +9,6 @@
     "per_file_ignores": 46
   },
   "by_file": {
-    "src/punt_vox/_audio.py": {
-      "noqa": 1
-    },
     "src/punt_vox/core/provider_credential_requirements.py": {
       "noqa": 2
     },
@@ -21,17 +18,23 @@
     "src/punt_vox/core/types/synthesis_errors.py": {
       "pyright_ignore": 1
     },
+    "src/punt_vox/daemon/_audio.py": {
+      "noqa": 1
+    },
+    "src/punt_vox/daemon/music_player/player_event_codec.py": {
+      "pyright_ignore": 1
+    },
+    "src/punt_vox/daemon/providers/polly.py": {
+      "pyright_ignore": 1
+    },
+    "src/punt_vox/daemon/providers/provider_status.py": {
+      "pyright_ignore": 1
+    },
     "src/punt_vox/doctor_call_claude.py": {
       "noqa": 1
     },
     "src/punt_vox/doctor_call_workers.py": {
       "noqa": 1
-    },
-    "src/punt_vox/providers/polly.py": {
-      "pyright_ignore": 1
-    },
-    "src/punt_vox/providers/provider_status.py": {
-      "pyright_ignore": 1
     },
     "src/punt_vox/server.py": {
       "noqa": 3,
@@ -42,9 +45,6 @@
     },
     "src/punt_vox/service/launchctl_query.py": {
       "noqa": 1
-    },
-    "src/punt_vox/voxd/music_player/player_event_codec.py": {
-      "pyright_ignore": 1
     },
     "tests/*": {
       "per_file_ignores": 10
@@ -67,7 +67,7 @@
     "src/punt_vox/doctor_mpv.py": {
       "per_file_ignores": 1
     },
-    "src/punt_vox/voxd/daemon.py": {
+    "src/punt_vox/daemon/daemon.py": {
       "per_file_ignores": 1
     },
     "src/punt_vox/hooks.py": {
@@ -79,48 +79,48 @@
     "src/punt_vox/service/systemd.py": {
       "per_file_ignores": 1
     },
-    "src/punt_vox/voxd/workers/policy.py": {
+    "src/punt_vox/daemon/workers/policy.py": {
       "per_file_ignores": 2
     },
-    "src/punt_vox/voxd/workers/worktrees.py": {
+    "src/punt_vox/daemon/workers/worktrees.py": {
       "per_file_ignores": 2
     },
-    "src/punt_vox/voxd/workers/command.py": {
+    "src/punt_vox/daemon/workers/command.py": {
       "per_file_ignores": 1
     },
-    "src/punt_vox/voxd/workers/bootstrap.py": {
+    "src/punt_vox/daemon/workers/bootstrap.py": {
       "per_file_ignores": 1
     },
-    "src/punt_vox/providers/__init__.py": {
+    "src/punt_vox/daemon/providers/__init__.py": {
       "per_file_ignores": 1
     },
-    "src/punt_vox/voxd/conversation_mode/input_device.py": {
+    "src/punt_vox/daemon/conversation_mode/input_device.py": {
       "per_file_ignores": 1
     },
-    "src/punt_vox/voxd/conversation_mode/portaudio.py": {
+    "src/punt_vox/daemon/conversation_mode/portaudio.py": {
       "per_file_ignores": 1
     },
-    "src/punt_vox/voxd/conversation_mode/device_table.py": {
+    "src/punt_vox/daemon/conversation_mode/device_table.py": {
       "per_file_ignores": 1
     },
-    "src/punt_vox/voxd/pcm_output.py": {
+    "src/punt_vox/daemon/pcm_output.py": {
       "per_file_ignores": 1
     },
-    "src/punt_vox/voxd/mic_probe.py": {
+    "src/punt_vox/daemon/mic_probe.py": {
       "per_file_ignores": 1
     },
-    "src/punt_vox/providers/say.py": {
+    "src/punt_vox/daemon/providers/say.py": {
       "per_file_ignores": 2
     },
-    "src/punt_vox/providers/espeak.py": {
+    "src/punt_vox/daemon/providers/espeak.py": {
       "per_file_ignores": 1
     },
-    "src/punt_vox/providers/convert.py": {
+    "src/punt_vox/daemon/providers/convert.py": {
       "per_file_ignores": 2
     },
-    "src/punt_vox/providers/local_play.py": {
+    "src/punt_vox/daemon/providers/local_play.py": {
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-20T09:59:41Z"
+  "updated_at": "2026-12-20T12:48:04Z"
 }

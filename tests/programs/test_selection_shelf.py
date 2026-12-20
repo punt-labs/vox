@@ -7,11 +7,11 @@ from typing import TYPE_CHECKING, Self, final
 
 import pytest
 
-from punt_vox.voxd.programs.catalog import Album
-from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
-from punt_vox.voxd.programs.part import Part
-from punt_vox.voxd.programs.selection_shelf import AlbumShelf, FixedShelf
-from punt_vox.voxd.programs.store_errors import AlbumNotFoundError
+from punt_vox.daemon.programs.catalog import Album
+from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.daemon.programs.part import Part
+from punt_vox.daemon.programs.selection_shelf import AlbumShelf, FixedShelf
+from punt_vox.daemon.programs.store_errors import AlbumNotFoundError
 
 from .conftest import (
     FlakyProgramStore,
@@ -24,8 +24,8 @@ from .conftest import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.voxd.programs.album_manifest import ManifestDraft
-    from punt_vox.voxd.programs.store import PartStore
+    from punt_vox.daemon.programs.album_manifest import ManifestDraft
+    from punt_vox.daemon.programs.store import PartStore
 
 
 @final

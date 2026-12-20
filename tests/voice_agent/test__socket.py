@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING
 import pytest
 from websockets.asyncio.server import serve
 
-from punt_vox.voxd.voice_agent import ConvAIError
-from punt_vox.voxd.voice_agent._socket import Socket
+from punt_vox.daemon.voice_agent import ConvAIError
+from punt_vox.daemon.voice_agent._socket import Socket
 
 if TYPE_CHECKING:
     from websockets.asyncio.server import ServerConnection

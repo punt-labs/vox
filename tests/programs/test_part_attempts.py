@@ -7,14 +7,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.voxd.programs.creation.part_attempts import ATTEMPTS, PartAttempts
-from punt_vox.voxd.programs.creation.unrecorded_track import UnrecordedTrackError
-from punt_vox.voxd.programs.part import PartStatus
-from punt_vox.voxd.programs.producer_errors import (
+from punt_vox.daemon.programs.creation.part_attempts import ATTEMPTS, PartAttempts
+from punt_vox.daemon.programs.creation.unrecorded_track import UnrecordedTrackError
+from punt_vox.daemon.programs.part import PartStatus
+from punt_vox.daemon.programs.producer_errors import (
     ProducerTransientError,
     ProducerUnavailableError,
 )
-from punt_vox.voxd.wire_text import SafeText
+from punt_vox.daemon.wire_text import SafeText
 
 from .conftest import FakeSleeper
 from .creation_fakes import (
@@ -29,9 +29,9 @@ from .creation_fakes import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.voxd.programs.creation import AlbumRequest
-    from punt_vox.voxd.programs.part_entry import PartEntry
-    from punt_vox.voxd.programs.store import PartStore
+    from punt_vox.daemon.programs.creation import AlbumRequest
+    from punt_vox.daemon.programs.part_entry import PartEntry
+    from punt_vox.daemon.programs.store import PartStore
 
 
 def _entry(request: AlbumRequest, index: int) -> PartEntry:

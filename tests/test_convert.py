@@ -1,10 +1,10 @@
-"""Tests for :mod:`punt_vox.providers.convert`."""
+"""Tests for :mod:`punt_vox.daemon.providers.convert`."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.providers.convert import rate_to_wpm
+from punt_vox.daemon.providers.convert import rate_to_wpm
 
 
 @pytest.mark.parametrize(

@@ -22,11 +22,11 @@ from punt_lux.client.rest_transport import HubUnavailableError
 from punt_lux.wire.model.frame_generation import FrameGeneration
 from punt_lux.wire.operations import OpError, RenderRequest, SceneShown
 
-from punt_vox.voxd.music_player.album_display import AlbumDisplay
-from punt_vox.voxd.music_player.album_roster import AlbumRoster
-from punt_vox.voxd.music_player.lux_scene_publisher import LuxScenePublisher
-from punt_vox.voxd.music_player.player_view import PlayerView
-from punt_vox.voxd.music_player.scene import AlbumListScene
+from punt_vox.daemon.music_player.album_display import AlbumDisplay
+from punt_vox.daemon.music_player.album_roster import AlbumRoster
+from punt_vox.daemon.music_player.lux_scene_publisher import LuxScenePublisher
+from punt_vox.daemon.music_player.player_view import PlayerView
+from punt_vox.daemon.music_player.scene import AlbumListScene
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from punt_lux.wire.operations import UpdateRequest
 
     from punt_vox.core.types.programs.status import ProgramStatus
-    from punt_vox.voxd.programs.catalog import Album
+    from punt_vox.daemon.programs.catalog import Album
 
     type AlbumFactory = Callable[..., Album]
     type PlayingFactory = Callable[[Album, int, int], ProgramStatus]
@@ -257,7 +257,7 @@ class TestRefreshDoesNotReinstall:
         records = [
             r
             for r in caplog.records
-            if r.name == "punt_vox.voxd.music_player.lux_scene_publisher"
+            if r.name == "punt_vox.daemon.music_player.lux_scene_publisher"
         ]
         assert [r.levelno for r in records] == [logging.INFO, *[logging.DEBUG] * 5]
         assert records[0].getMessage() == "[lux] installed vox.music scene (1 elements)"

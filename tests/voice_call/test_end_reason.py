@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import get_args
 
-from punt_vox.voxd.voice_call.end_reason import EndReason
+from punt_vox.daemon.voice_call.end_reason import EndReason
 
 
 def test_the_end_reasons_are_the_four_voxd_names() -> None:

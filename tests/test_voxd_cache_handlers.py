@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.cache_handlers -- cache_status and cache_clear.
+"""Tests for punt_vox.daemon.cache_handlers -- cache_status and cache_clear.
 
 Each handler holds its cache operation as an injected collaborator, so a test
 drives it with a lambda that returns a canned ``CacheInfo`` / count or raises an
@@ -22,14 +22,14 @@ from typing import TYPE_CHECKING, cast, final
 
 import pytest
 
-from punt_vox import cache
-from punt_vox.cache import CacheInfo, CacheKey
 from punt_vox.core import dirs, paths
 from punt_vox.core.types.synthesis import SynthesisSpec
-from punt_vox.voxd.cache_handlers import CacheHandler
-from punt_vox.voxd.cache_reply_types import CacheClearedReply, CacheStatusReply
-from punt_vox.voxd.synthesis_cache import SynthesisCache
-from punt_vox.voxd.synthesis_result import SynthesisOutcome
+from punt_vox.daemon import quip_cache as cache
+from punt_vox.daemon.cache_handlers import CacheHandler
+from punt_vox.daemon.cache_reply_types import CacheClearedReply, CacheStatusReply
+from punt_vox.daemon.quip_cache import CacheInfo, CacheKey
+from punt_vox.daemon.synthesis_cache import SynthesisCache
+from punt_vox.daemon.synthesis_result import SynthesisOutcome
 
 if TYPE_CHECKING:
     from starlette.websockets import WebSocket
@@ -191,7 +191,7 @@ class TestCacheStatus:
             raise OSError("permission denied on cache dir")
 
         ws, sent = _capturing_ws()
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             asyncio.run(CacheHandler.status(boom)({"id": "s9"}, ws))
         assert sent[-1]["type"] == "error"
         assert sent[-1]["id"] == "s9"
@@ -232,7 +232,7 @@ class TestCacheClear:
             raise PermissionError("[Errno 13] Permission denied")
 
         ws, sent = _capturing_ws()
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             asyncio.run(CacheHandler.clear(boom)({"id": "c9"}, ws))
         assert sent[-1]["type"] == "error"
         assert sent[-1]["id"] == "c9"

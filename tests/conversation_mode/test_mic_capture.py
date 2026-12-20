@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.voxd.conversation_mode.mic_capture`."""
+"""Tests for :mod:`punt_vox.daemon.conversation_mode.mic_capture`."""
 
 from __future__ import annotations
 
@@ -10,12 +10,12 @@ import pytest
 
 from conversation_mode._fake_sounddevice import FakeSoundDevice
 from conversation_mode._mic_fakes import FakeBackend, FakeInputStream
-from punt_vox.voxd.conversation_mode.block_queue import BlockQueue
-from punt_vox.voxd.conversation_mode.device_pair import DevicePair
-from punt_vox.voxd.conversation_mode.input_device import InputDevice
-from punt_vox.voxd.conversation_mode.mic_capture import MicCapture
-from punt_vox.voxd.conversation_mode.output_device import OutputDevice
-from punt_vox.voxd.conversation_mode.portaudio import PortAudio
+from punt_vox.daemon.conversation_mode.block_queue import BlockQueue
+from punt_vox.daemon.conversation_mode.device_pair import DevicePair
+from punt_vox.daemon.conversation_mode.input_device import InputDevice
+from punt_vox.daemon.conversation_mode.mic_capture import MicCapture
+from punt_vox.daemon.conversation_mode.output_device import OutputDevice
+from punt_vox.daemon.conversation_mode.portaudio import PortAudio
 
 
 async def test_open_holds_the_device_before_any_chunk_is_read() -> None:
@@ -213,7 +213,7 @@ def test_close_logs_a_device_that_refuses_its_teardown(
 
     capture = MicCapture(_Refusing(), BlockQueue(1), chunk_s=0.1)
     with caplog.at_level(
-        logging.WARNING, logger="punt_vox.voxd.conversation_mode.mic_capture"
+        logging.WARNING, logger="punt_vox.daemon.conversation_mode.mic_capture"
     ):
         capture.close()
 

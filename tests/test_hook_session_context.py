@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.voxd.hook_session_context import SessionContext
-from punt_vox.voxd.hook_turns import HookTurns
+from punt_vox.daemon.hook_session_context import SessionContext
+from punt_vox.daemon.hook_turns import HookTurns
 
 if TYPE_CHECKING:
     from collections.abc import Callable

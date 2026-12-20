@@ -6,7 +6,7 @@ from dataclasses import FrozenInstanceError, asdict
 
 import pytest
 
-from punt_vox.voxd.voice_call.progress_types import WorkerProgress
+from punt_vox.daemon.voice_call.progress_types import WorkerProgress
 
 
 def test_finished_progress_has_no_notification_and_allows_empty_text() -> None:

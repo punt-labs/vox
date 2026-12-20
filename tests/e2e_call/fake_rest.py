@@ -9,7 +9,7 @@ from threading import Thread
 from typing import TYPE_CHECKING, Self, cast, final
 from urllib.parse import parse_qs, urlsplit
 
-from punt_vox.voxd.voice_agent.call_overrides import CallOverrides
+from punt_vox.daemon.voice_agent.call_overrides import CallOverrides
 
 if TYPE_CHECKING:
     from types import TracebackType

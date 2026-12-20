@@ -7,13 +7,13 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from punt_vox.voxd.hook_exchanges import Exchange
-from punt_vox.voxd.voice_call.call_context import CallContext
+from punt_vox.daemon.hook_exchanges import Exchange
+from punt_vox.daemon.voice_call.call_context import CallContext
 
 from .fakes import FakeSessions, snapshot
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.hook_snapshot import HookContextSnapshot
+    from punt_vox.daemon.hook_snapshot import HookContextSnapshot
 
 _FAILURE = {"relay_seq": 1, "tool": "Bash", "result": "boom"}
 _DECISION = {"notification_type": "idle_prompt", "message": "Which?", "seq": 1}

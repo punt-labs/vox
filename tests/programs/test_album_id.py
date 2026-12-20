@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.programs.album_id import AlbumId
+from punt_vox.daemon.programs.album_id import AlbumId
 
 
 class TestConstruction:

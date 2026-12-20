@@ -13,8 +13,8 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.voxd.programs.mpv.mpv_launcher import MpvLauncher
-from punt_vox.voxd.programs.music_volume import MUSIC_VOLUME
+from punt_vox.daemon.programs.mpv.mpv_launcher import MpvLauncher
+from punt_vox.daemon.programs.music_volume import MUSIC_VOLUME
 
 from .conftest import FakeSleeper
 

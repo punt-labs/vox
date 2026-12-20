@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.chunked_fetch -- the ordered, bounded get transport.
+"""Tests for punt_vox.daemon.chunked_fetch -- the ordered, bounded get transport.
 
 These assert the properties of ``docs/vox-chunked-transfer.tex`` by name against a
 real file under ``tmp_path`` and a fake WebSocket capturing frames, driving
@@ -21,9 +21,9 @@ from typing import TYPE_CHECKING, final
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
-from punt_vox.voxd.chunked_fetch import ChunkedTransfer
-from punt_vox.voxd.fetch_digest import FetchDigest
-from punt_vox.voxd.wire_reply import WireReply
+from punt_vox.daemon.chunked_fetch import ChunkedTransfer
+from punt_vox.daemon.fetch_digest import FetchDigest
+from punt_vox.daemon.wire_reply import WireReply
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -331,7 +331,7 @@ class TestPeerGone:
             return real_b64(data)
 
         monkeypatch.setattr(
-            "punt_vox.voxd.chunked_fetch.base64.b64encode", counting_b64
+            "punt_vox.daemon.chunked_fetch.base64.b64encode", counting_b64
         )
 
         sent: list[dict[str, object]] = []
@@ -390,7 +390,7 @@ class TestAudit:
             raise OSError("nope")
 
         monkeypatch.setattr(FetchDigest, "_open", staticmethod(boom))
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             _run(path, "r.mp3")
         assert any(
             r.levelno == logging.ERROR
@@ -411,7 +411,7 @@ class TestAudit:
         path.write_bytes(b"abcdefghij")
         handle = _FailingReadFile(b"abcdefghij")
         monkeypatch.setattr(FetchDigest, "_open", staticmethod(handle.open_for_test))
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             _run(path, "r.mp3", on_begin=handle.fail)
         assert any(
             r.levelno == logging.ERROR and "operation failed" in r.getMessage()

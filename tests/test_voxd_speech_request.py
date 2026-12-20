@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from punt_vox.voxd.speech_request import SpeechRequest
+from punt_vox.daemon.speech_request import SpeechRequest
 
 
 @pytest.mark.parametrize(

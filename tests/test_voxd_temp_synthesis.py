@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.temp_synthesis -- a temp file no failure strands.
+"""Tests for punt_vox.daemon.temp_synthesis -- a temp file no failure strands.
 
 The cancel paths run through the pipeline in ``test_voxd_synthesis.py``; these
 drive the class directly.
@@ -15,8 +15,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from punt_vox.voxd.output_discard import OutputDiscard
-from punt_vox.voxd.temp_synthesis import TempFileSynthesis
+from punt_vox.daemon.output_discard import OutputDiscard
+from punt_vox.daemon.temp_synthesis import TempFileSynthesis
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -42,7 +42,7 @@ def _synthesis_running(
     synthesize: Callable[[object, Path], None], voice: str = "matilda"
 ) -> TempFileSynthesis:
     """Return a synthesis whose client runs *synthesize* in the worker thread."""
-    with patch("punt_vox.voxd.temp_synthesis.TTSClient") as client_cls:
+    with patch("punt_vox.daemon.temp_synthesis.TTSClient") as client_cls:
         client_cls.return_value.synthesize.side_effect = synthesize
         return TempFileSynthesis(MagicMock(), MagicMock(voice=voice), 5, OutputDiscard)
 
@@ -112,7 +112,7 @@ def test_cancelled_then_unprintable_failure_leaves_no_file(
                 return
             await asyncio.sleep(0.01)
 
-    with caplog.at_level(level, logger="punt_vox.voxd.output_discard"):
+    with caplog.at_level(level, logger="punt_vox.daemon.output_discard"):
         asyncio.run(_drive())
 
     assert list(temp_dir.iterdir()) == []

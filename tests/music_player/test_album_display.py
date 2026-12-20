@@ -16,12 +16,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.voxd.music_player.album_display import AlbumDisplay
+from punt_vox.daemon.music_player.album_display import AlbumDisplay
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.voxd.programs.catalog import Album
+    from punt_vox.daemon.programs.catalog import Album
 
     type AlbumFactory = Callable[..., Album]
 

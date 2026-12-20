@@ -14,7 +14,7 @@ from __future__ import annotations
 import asyncio
 
 from punt_vox.core.types.programs.mpv_event import EndFileReason
-from punt_vox.voxd.programs.interrupt_race import InterruptRace
+from punt_vox.daemon.programs.interrupt_race import InterruptRace
 
 from ._mpv_fakes import FakePlayHandle
 

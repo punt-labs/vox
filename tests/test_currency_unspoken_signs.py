@@ -8,8 +8,8 @@ from unittest import mock
 
 import pytest
 
-from punt_vox._currency_suffix import SuffixCurrency
-from punt_vox.normalize import SpeechText
+from punt_vox.daemon.speech._currency_suffix import SuffixCurrency
+from punt_vox.daemon.speech.normalize import SpeechText
 
 _RAW_SIGN_BEFORE_DIGIT = re.compile(r"[€$£¥₹₩₽]\d")
 

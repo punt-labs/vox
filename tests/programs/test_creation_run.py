@@ -5,10 +5,10 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
-from punt_vox.voxd.programs.creation.album_ledger import AlbumLedger
-from punt_vox.voxd.programs.creation.creation_run import CreationRun
-from punt_vox.voxd.programs.creation.part_attempts import PartAttempts
-from punt_vox.voxd.wire_text import SafeText
+from punt_vox.daemon.programs.creation.album_ledger import AlbumLedger
+from punt_vox.daemon.programs.creation.creation_run import CreationRun
+from punt_vox.daemon.programs.creation.part_attempts import PartAttempts
+from punt_vox.daemon.wire_text import SafeText
 
 from .conftest import FakeSleeper
 from .creation_fakes import (
@@ -22,8 +22,8 @@ from .creation_fakes import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.voxd.programs.creation import AlbumRequest
-    from punt_vox.voxd.programs.producer import PartSpec, Producer
+    from punt_vox.daemon.programs.creation import AlbumRequest
+    from punt_vox.daemon.programs.producer import PartSpec, Producer
 
 _ALL = range(1, 13)
 

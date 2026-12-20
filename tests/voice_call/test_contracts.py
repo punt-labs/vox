@@ -4,9 +4,9 @@ import inspect
 
 import pytest
 
-from punt_vox.voxd.voice_call.contracts import ProjectAllowlist, WorkerControl
-from punt_vox.voxd.workers.actor import WorkerActor
-from punt_vox.voxd.workers.policy import WorkerRepoPolicy
+from punt_vox.daemon.voice_call.contracts import ProjectAllowlist, WorkerControl
+from punt_vox.daemon.workers.actor import WorkerActor
+from punt_vox.daemon.workers.policy import WorkerRepoPolicy
 
 
 @pytest.mark.parametrize(

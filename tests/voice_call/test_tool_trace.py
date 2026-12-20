@@ -7,9 +7,9 @@ import json
 
 import pytest
 
-from punt_vox.voxd.voice_agent.events import ClientToolCall
-from punt_vox.voxd.voice_agent.trace import EventTrace
-from punt_vox.voxd.voice_call.tool_trace import ToolTrace
+from punt_vox.daemon.voice_agent.events import ClientToolCall
+from punt_vox.daemon.voice_agent.trace import EventTrace
+from punt_vox.daemon.voice_call.tool_trace import ToolTrace
 
 
 def _record(tool: str, result: str, **parameters: object) -> list[dict[str, object]]:

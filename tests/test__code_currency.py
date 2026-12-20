@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox._code_currency import CodeCurrency
+from punt_vox.daemon.speech._code_currency import CodeCurrency
 
 
 @pytest.mark.parametrize(

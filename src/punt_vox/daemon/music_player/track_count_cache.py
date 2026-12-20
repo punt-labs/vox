@@ -1,0 +1,297 @@
+"""Refresh cached track counts without blocking playback or the Lux listener.
+
+Manifest reads run on a thread the cache owns (a ReadWorker), serialized behind
+a lock with a bounded wait. A timeout releases the lock but cannot stop that
+thread, so while a read is stuck no further read is scheduled: a hung disk costs
+that one thread, never a slot of the loop's shared executor. The newest refresh
+requested meanwhile is remembered and runs as soon as the thread is free, so
+albums added during the stall are counted. Reads therefore finish in the order
+they started and each simply replaces the counts. A landing notifies the
+originating loop so committed counts become visible without another event.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from functools import partial
+from typing import TYPE_CHECKING, Self, final
+
+from punt_vox.daemon.music_player.count_reader import CountReader
+from punt_vox.daemon.music_player.count_store import CountStore
+from punt_vox.daemon.music_player.deferred_refresh import DeferredRefresh
+from punt_vox.daemon.music_player.landing_announcer import LandingAnnouncer
+from punt_vox.daemon.music_player.read_worker import ReadWorker
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from punt_vox.daemon.programs.album_id import AlbumId
+    from punt_vox.daemon.programs.catalog import Album
+
+__all__ = ["TrackCountCache"]
+
+logger = logging.getLogger(__name__)
+
+# Stateless: one shared instance rather than a new one per refresh.
+_READER: CountReader = CountReader()
+
+
+@final
+class _NoObserver:
+    """Null Object (PY-DP-9): the observer of a cache nobody is watching.
+
+    A cache built without one -- every test that only reads counts back --
+    still has to answer the same call when a write lands. Doing nothing is
+    the honest answer there, and a stand-in that answers it keeps the notify
+    path free of an is-there-an-observer branch only tests would ever take.
+    """
+
+    __slots__ = ()
+
+    def __new__(cls) -> Self:
+        """Create a no observer."""
+        return super().__new__(cls)
+
+    def __call__(self) -> None:
+        """Absorb the repaint request; there is nobody to pass it to."""
+
+
+# Stateless, so one shared instance stands in for every unwatched cache.
+_NOBODY: _NoObserver = _NoObserver()
+
+# A disk read across a real catalog should never legitimately take this long;
+# past this, the caller treats the worker thread as stuck rather than block on
+# it indefinitely.
+_REFRESH_TIMEOUT_SECONDS: float = 5.0
+
+# A read is called stuck once it has run this fraction of the deadline. Below
+# the whole deadline on purpose: the caller that times out began waiting before
+# the thread began reading, so at its timeout the read has run a hair less than
+# the deadline. Nothing is lost by calling a merely slow read stuck, because the
+# skipped refresh is remembered and runs when the thread frees.
+_STUCK_FRACTION: float = 0.5
+
+
+def _stuck_after() -> float:
+    """Return how long a read must have run to be called stuck, read at call time."""
+    return _REFRESH_TIMEOUT_SECONDS * _STUCK_FRACTION
+
+
+@final
+class TrackCountCache:
+    """The last-known ready-track count per album, refreshed off the hot path.
+
+    ``@final``, with a leading underscore on every method but :meth:`get`,
+    :meth:`serialized_refresh`, :meth:`close` and the two state properties, to
+    signal internal-use-only -- Python enforces no such thing, and a caller
+    holding this instance can still call :meth:`_refresh` directly, which runs
+    inline and blocks its event loop. The convention is what keeps it
+    internal-only in practice.
+    """
+
+    __slots__ = (
+        "_announcer",
+        "_deferred",
+        "_lock",
+        "_requests",
+        "_store",
+        "_worker",
+    )
+    # The counts themselves. Held rather than inherited so this class keeps one
+    # job -- deciding when to read disk. See
+    # :mod:`punt_vox.daemon.music_player.count_store`.
+    _store: CountStore
+    # Guards :meth:`serialized_refresh` so overlapping callers run one at a
+    # time instead of racing to overwrite the store with whichever thread
+    # happens to finish last. Released early by a timeout -- see module
+    # docstring.
+    _lock: asyncio.Lock
+    # Asks for a repaint when a write lands, from whichever thread wrote it; the
+    # observer is a Null Object when nobody is watching (see ``__new__``).
+    _announcer: LandingAnnouncer
+    # Runs every manifest read on a thread this cache owns, so one that never
+    # returns strands that thread and nothing else.
+    _worker: ReadWorker
+    # The newest refresh skipped while a read was stuck, run when it frees up.
+    _deferred: DeferredRefresh
+    # How many refreshes have been requested. A resumed snapshot compares it at
+    # run time: a request made since the snapshot was taken is newer than it.
+    _requests: int
+
+    def __new__(cls, on_late_landing: Callable[[], None] = _NOBODY) -> Self:
+        """Build the cache; *on_late_landing* is how it asks for a repaint.
+
+        Called on the event loop when a refresh the caller had already given
+        up waiting for finally lands its counts -- see
+        :meth:`LandingAnnouncer.announce`. It defaults to a Null Object (PY-DP-9) so
+        a cache built with no observer, as every test that only reads counts
+        does, simply has nobody to tell.
+        """
+        self = super().__new__(cls)
+        self._store = CountStore()
+        self._lock = asyncio.Lock()
+        self._announcer = LandingAnnouncer(on_late_landing)
+        self._worker = ReadWorker("track-count-cache", self._resume_pending)
+        self._deferred = DeferredRefresh()
+        self._requests = 0
+        return self
+
+    @property
+    def stuck_since(self) -> float | None:
+        """Return the monotonic time the stuck read began, or ``None`` if none is.
+
+        ``None`` is the healthy state, not a missing value: no read has run
+        longer than the stuck threshold.
+        """
+        return self._worker.stuck_since(_stuck_after())
+
+    @property
+    def is_degraded(self) -> bool:
+        """Return whether counts are stale because a read is stuck."""
+        return self._worker.stuck_since(_stuck_after()) is not None
+
+    def close(self) -> None:
+        """Stop the worker at daemon shutdown and silence everything it feeds.
+
+        A read already running cannot be interrupted, but nothing it finishes
+        reaches the loop afterwards: no idle resume, no repaint request. Later
+        refreshes return quietly.
+        """
+        self._worker.shutdown()
+        self._announcer.close()
+        self._deferred.discard()
+
+    def get(self, album_id: AlbumId) -> int:
+        """Return the last-known ready-track count for ``album_id``, or zero."""
+        return self._store.get(album_id)
+
+    async def serialized_refresh(self, albums: tuple[Album, ...]) -> None:
+        """Refresh off the event loop via :meth:`_refresh`, one caller at a time.
+
+        This is the entry point the real, async path always uses. The one
+        production caller today, the single-flighted background repaint, only
+        ever has one logical refresh in flight at a time -- but that guarantee
+        is the caller's, not this method's: a timed-out call's orphaned
+        dispatch (see module docstring) keeps running and keeps holding the
+        lock well after its own caller gave up, so the very next call from
+        that same single-flighted caller still has to wait its turn behind it
+        rather than race it. Without serialization, both would independently
+        build a ``fresh`` dict from their own snapshot and unconditionally
+        overwrite the store -- whichever thread happens to finish LAST wins,
+        not whichever started most recently. The lock is acquired here,
+        on the event loop, before the thread dispatch -- never inside
+        :meth:`_refresh` itself, which runs in a worker thread once dispatched
+        and cannot await an ``asyncio.Lock`` there -- so a caller that arrives
+        while the orphan is still running simply waits its turn instead of
+        racing it.
+
+        Bounded by :data:`_REFRESH_TIMEOUT_SECONDS`: a stuck disk read gives up
+        the wait rather than blocking this caller (and everyone serialized
+        behind it) forever. The caller is answered with whatever the cache
+        already held, while the abandoned worker thread goes on reading. Its
+        write, if it ever lands, announces itself through
+        :meth:`LandingAnnouncer.announce` so those counts reach the display rather
+        than sitting in memory correct and invisible.
+
+        While a read is stuck (:attr:`stuck_since`) no new one is scheduled:
+        this call returns at once and remembers its albums, replacing any
+        remembered earlier, and :meth:`_resume_pending` runs them the moment
+        the thread is free.
+
+        Only OUR deadline is swallowed. A real disk-level timeout (``OSError``
+        with ``errno.ETIMEDOUT``, e.g. a hung NFS mount) is also a
+        ``TimeoutError`` in Python (a built-in ``OSError`` subclass), and would
+        be caught by an unqualified ``except TimeoutError`` just the same --
+        silently misreporting a genuine fault as "gave up waiting" and hiding
+        it from :meth:`~punt_vox.daemon.music_player.player.MusicPlayer.
+        _try_refresh_cache`. :meth:`asyncio.wait_for` only cancels its inner
+        task when ITS OWN deadline elapses, so checking ``task.cancelled()``
+        distinguishes the two: cancelled means the deadline fired and this is
+        our timeout; not cancelled means the task ran to completion and raised
+        that ``TimeoutError`` itself, which is re-raised unchanged.
+        """
+        self._requests += 1
+        if (began := self.stuck_since) is not None:
+            self._deferred.defer(albums, time.monotonic() - began)
+            return
+        self._deferred.discard()  # this refresh is newer than anything deferred
+        self._announcer.bind_running_loop()
+        task = asyncio.ensure_future(self._locked_refresh(albums))
+        await self._wait_bounded(task, len(albums))
+
+    @staticmethod
+    async def _wait_bounded(task: asyncio.Future[None], album_count: int) -> None:
+        """Wait for *task* up to the deadline, then abandon it and its thread."""
+        try:
+            await asyncio.wait_for(task, timeout=_REFRESH_TIMEOUT_SECONDS)
+        except TimeoutError:
+            if not task.cancelled():
+                raise  # a genuine fault from the read itself, not our deadline
+            logger.warning(
+                "music: track-count refresh for %d albums exceeded %.1fs; "
+                "abandoning the wait (its counts repaint if and when they land)",
+                album_count,
+                _REFRESH_TIMEOUT_SECONDS,
+            )
+
+    async def _locked_refresh(self, albums: tuple[Album, ...]) -> None:
+        """Hold :attr:`_lock` across the dispatch, so overlapping callers queue.
+
+        The read that held the lock may have been abandoned by its caller's
+        timeout, which frees the lock but not the thread.  So the stuck check
+        is repeated here, once the lock is ours: submitting now would queue this
+        refresh behind that read to run after its own caller gave up.
+        """
+        async with self._lock:
+            if (began := self.stuck_since) is not None:
+                self._deferred.defer(albums, time.monotonic() - began)
+                return
+            await self._worker.run(partial(self._refresh, albums))
+
+    def _resume_pending(self) -> None:
+        """Run the refresh skipped while the thread was stuck, now that it is free.
+
+        Called on the event loop each time a read returns; a no-op unless a
+        refresh is waiting.
+        """
+        albums = self._deferred.take()
+        if albums is None:
+            return
+        task = asyncio.ensure_future(self._resume(albums, self._requests))
+        task.add_done_callback(self._log_resumed)
+
+    async def _resume(self, albums: tuple[Album, ...], requested: int) -> None:
+        """Refresh *albums*, unless a newer request arrived since they were taken.
+
+        Taking the snapshot and running this task are separate loop turns; a
+        request in between is newer than the snapshot, and replaying the
+        snapshot after it would overwrite its counts with older ones.
+        """
+        if requested == self._requests:
+            await self.serialized_refresh(albums)
+
+    @staticmethod
+    def _log_resumed(task: asyncio.Future[None]) -> None:
+        """Surface a fault in the resumed refresh, which no caller awaits."""
+        if not task.cancelled() and (exc := task.exception()) is not None:
+            logger.error("music: the deferred track-count refresh failed", exc_info=exc)
+
+    def _refresh(self, albums: tuple[Album, ...]) -> None:
+        """Re-read every album's live count from disk; the one blocking call here.
+
+        Intended to run only via :meth:`serialized_refresh` -- a direct call
+        runs inline, blocking whatever event loop called it, and races any
+        concurrent :meth:`serialized_refresh` in flight. Only ``LookupError``
+        (the store's documented "this album was deleted" contract) drops an
+        album from the refreshed set; any other fault -- a transient
+        ``OSError`` from a permission blip or a descriptor exhaustion --
+        propagates rather than silently freezing that album's count at its
+        last-known value.
+
+        The counts replace the store's, and the write announces itself: whether
+        a caller is still waiting is the caller's state, not this cache's.
+        """
+        self._store.replace(_READER.read(albums))
+        self._announcer.announce()

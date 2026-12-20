@@ -196,7 +196,7 @@ def _daemon(env: dict[str, str]) -> Generator[Daemon]:
     stderr_path = home / "voxd.stderr"
     with stderr_path.open("wb") as stderr:
         process = subprocess.Popen(
-            [sys.executable, "-m", "punt_vox.voxd.daemon", "--port", str(port)],
+            [sys.executable, "-m", "punt_vox.daemon.daemon", "--port", str(port)],
             env=env,
             stdout=subprocess.DEVNULL,
             stderr=stderr,

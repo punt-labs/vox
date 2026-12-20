@@ -12,8 +12,8 @@ import pytest
 from levels import meter
 from pydub.generators import Sine
 
-from punt_vox._audio import AudioSegment
-from punt_vox.voxd.programs.loudness_level import LoudnessTarget, TrackLoudness
+from punt_vox.daemon._audio import AudioSegment
+from punt_vox.daemon.programs.loudness_level import LoudnessTarget, TrackLoudness
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -110,7 +110,7 @@ class TestTrackLoudness:
     ) -> None:
         pid_file = _hanging_ffmpeg(tmp_path / "bin", monkeypatch)
         monkeypatch.setattr(
-            "punt_vox.voxd.programs.loudness_level._MEASURE_TIMEOUT_S", 1.0
+            "punt_vox.daemon.programs.loudness_level._MEASURE_TIMEOUT_S", 1.0
         )
 
         with pytest.raises(TimeoutError):

@@ -14,7 +14,7 @@ import logging
 import pytest
 from punt_lux.wire.operations import RenderRequest
 
-from punt_vox.voxd.music_player.scene_mailbox import SceneMailbox
+from punt_vox.daemon.music_player.scene_mailbox import SceneMailbox
 
 
 def _scene(scene_id: str) -> RenderRequest:

@@ -16,13 +16,13 @@ from pydub.exceptions import CouldntEncodeError
 from pydub.generators import Sine
 from pydub.silence import detect_leading_silence
 
-from punt_vox._audio import AudioSegment
-from punt_vox.voxd.programs.edge_trim import EdgeTrim, EdgeTrimmedMusic
-from punt_vox.voxd.programs.loudness_level import LoudnessTarget
-from punt_vox.voxd.programs.music_producer import LengthPolicy, MusicProducer
-from punt_vox.voxd.programs.music_volume import MUSIC_VOLUME
-from punt_vox.voxd.programs.part_tags import PartTags
-from punt_vox.voxd.programs.producer import PartSpec
+from punt_vox.daemon._audio import AudioSegment
+from punt_vox.daemon.programs.edge_trim import EdgeTrim, EdgeTrimmedMusic
+from punt_vox.daemon.programs.loudness_level import LoudnessTarget
+from punt_vox.daemon.programs.music_producer import LengthPolicy, MusicProducer
+from punt_vox.daemon.programs.music_volume import MUSIC_VOLUME
+from punt_vox.daemon.programs.part_tags import PartTags
+from punt_vox.daemon.programs.producer import PartSpec
 
 
 def _track(path: Path, lead_ms: int, tone_ms: int, tail_ms: int) -> Path:
@@ -290,7 +290,9 @@ class TestEdgeTrim:
         def _refuse(*_: object) -> None:
             raise PermissionError("read-only directory")
 
-        monkeypatch.setattr("punt_vox.voxd.programs.edge_trim.shutil.copymode", _refuse)
+        monkeypatch.setattr(
+            "punt_vox.daemon.programs.edge_trim.shutil.copymode", _refuse
+        )
 
         with caplog.at_level(logging.WARNING):
             EdgeTrim().apply(track)

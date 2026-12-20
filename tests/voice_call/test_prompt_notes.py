@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from punt_vox.voxd.voice_call.brief import CallBrief
-from punt_vox.voxd.voice_call.prompt_notes import PromptNotes
-from punt_vox.voxd.voice_call.seed_text import SeedText
-from punt_vox.voxd.voice_call.session_block import SessionBlock
+from punt_vox.daemon.voice_call.brief import CallBrief
+from punt_vox.daemon.voice_call.prompt_notes import PromptNotes
+from punt_vox.daemon.voice_call.seed_text import SeedText
+from punt_vox.daemon.voice_call.session_block import SessionBlock
 
 from .fakes import snapshot
 

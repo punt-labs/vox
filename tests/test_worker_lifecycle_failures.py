@@ -18,17 +18,17 @@ from starlette.websockets import WebSocket
 from test_workers import FakeWorkerProvider, TrivialProfile, _fake_policy, _registry
 
 from punt_vox.core.config import ConfigStore
-from punt_vox.voxd.call_composition import CallComposition
-from punt_vox.voxd.call_line import CallLine
-from punt_vox.voxd.playback import PlaybackQueue
-from punt_vox.voxd.system_playback_host import SystemPlaybackHost
-from punt_vox.voxd.workers.git_failure import DiscardError
-from punt_vox.voxd.workers.policy import WorkerRepoPolicy
-from punt_vox.voxd.workers.records import WorkerRecords
-from punt_vox.voxd.workers.registry import WorkerRegistry
-from punt_vox.voxd.workers.startup import WorkerStartup
-from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
-from punt_vox.voxd.workers.worktrees import WorkerWorktrees
+from punt_vox.daemon.call_composition import CallComposition
+from punt_vox.daemon.call_line import CallLine
+from punt_vox.daemon.playback import PlaybackQueue
+from punt_vox.daemon.system_playback_host import SystemPlaybackHost
+from punt_vox.daemon.workers.git_failure import DiscardError
+from punt_vox.daemon.workers.policy import WorkerRepoPolicy
+from punt_vox.daemon.workers.records import WorkerRecords
+from punt_vox.daemon.workers.registry import WorkerRegistry
+from punt_vox.daemon.workers.startup import WorkerStartup
+from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
+from punt_vox.daemon.workers.worktrees import WorkerWorktrees
 
 # These tests fake git, so there is no repository to ask about unsaved work.
 pytestmark = pytest.mark.usefixtures("no_unsaved_work")
@@ -43,7 +43,7 @@ def test_corrupt_worker_record_does_not_block_healthy_workers(tmp_path: Path) ->
     restored = _registry(tmp_path, provider)
     assert restored.list() == [healthy]
     assert bad.read_text() == "broken JSON"
-    with patch("punt_vox.voxd.workers.wiring.user_state_dir", return_value=tmp_path):
+    with patch("punt_vox.daemon.workers.wiring.user_state_dir", return_value=tmp_path):
         routes = CallComposition.routes(
             PlaybackQueue(SystemPlaybackHost()),
             hold_music=nullcontext,
@@ -99,7 +99,7 @@ def test_rollback_checkpoint_failure_cannot_mask_launch_error(
     registry = _registry(tmp_path, provider)
     with (
         patch.object(WorkerRecords, "save", side_effect=[None, OSError("disk failed")]),
-        caplog.at_level(logging.WARNING, logger="punt_vox.voxd.workers.registry"),
+        caplog.at_level(logging.WARNING, logger="punt_vox.daemon.workers.registry"),
         pytest.raises(OSError, match="launch failed"),
     ):
         registry.start("edit", str(tmp_path), provider="fake", harness="test")
@@ -123,7 +123,7 @@ def test_rollback_checkpoint_warning_scrubs_paths(
             "save",
             side_effect=[None, OSError(28, "no space", "/Users/x/private/file")],
         ),
-        caplog.at_level(logging.WARNING, logger="punt_vox.voxd.workers.registry"),
+        caplog.at_level(logging.WARNING, logger="punt_vox.daemon.workers.registry"),
         pytest.raises(OSError, match="launch failed"),
     ):
         registry.start("edit", str(tmp_path), provider="fake", harness="test")
@@ -179,10 +179,11 @@ async def test_allowlist_routes_stay_live_when_worker_recovery_fails(
     policy = WorkerRepoPolicy(ConfigStore(config_dir))
     with (
         patch(
-            "punt_vox.voxd.workers.context.WorkerSubsystem.policy", return_value=policy
+            "punt_vox.daemon.workers.context.WorkerSubsystem.policy",
+            return_value=policy,
         ),
         patch(
-            "punt_vox.voxd.workers.context.WorkerSubsystem.recover",
+            "punt_vox.daemon.workers.context.WorkerSubsystem.recover",
             side_effect=RuntimeError("tmux gone"),
         ),
     ):
@@ -258,7 +259,9 @@ def test_timed_out_launch_discards_the_worktree_git_finished_anyway(
         return late
 
     with (
-        patch("punt_vox.voxd.workers.worktrees.subprocess.Popen", side_effect=slow_git),
+        patch(
+            "punt_vox.daemon.workers.worktrees.subprocess.Popen", side_effect=slow_git
+        ),
         pytest.raises(
             ValueError,
             match="worker start timed out creating the worktree after 90 s",
@@ -330,7 +333,7 @@ def test_failed_stop_keeps_the_worktree_and_says_why(
     worktrees = MagicMock(spec=WorkerWorktrees)
     registry = _registry(tmp_path, provider, worktrees)
     with (
-        caplog.at_level(logging.WARNING, logger="punt_vox.voxd.workers.worktrees"),
+        caplog.at_level(logging.WARNING, logger="punt_vox.daemon.workers.worktrees"),
         pytest.raises(OSError, match="launch failed"),
     ):
         registry.start("edit", str(tmp_path), provider="fake", harness="test")
@@ -391,7 +394,7 @@ def test_tmux_kill_failure_on_rollback_keeps_the_worktree(tmp_path: Path) -> Non
                 subprocess.CompletedProcess([], 1, "", "server exited unexpectedly"),
             ],
         ),
-        patch("punt_vox.voxd.workers.tmux.os.getpgid", return_value=123),
+        patch("punt_vox.daemon.workers.tmux.os.getpgid", return_value=123),
         pytest.raises(OSError, match="launch failed"),
     ):
         registry.start("edit", str(tmp_path), provider="tmux", harness="test")

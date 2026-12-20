@@ -5,7 +5,7 @@ import logging
 
 import pytest
 
-from punt_vox.voxd.music_player.lux_fault_boundary import LuxFaultBoundary
+from punt_vox.daemon.music_player.lux_fault_boundary import LuxFaultBoundary
 
 
 def test_success_has_no_diagnostic(caplog: pytest.LogCaptureFixture) -> None:

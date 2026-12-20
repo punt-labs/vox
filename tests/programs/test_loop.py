@@ -21,17 +21,17 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs.mpv_event import EndFileReason
 from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
-from punt_vox.voxd.programs import Part
-from punt_vox.voxd.programs.active_context import ActiveContext
-from punt_vox.voxd.programs.control_channel import ControlChannel
-from punt_vox.voxd.programs.idle_playback import IdlePlayback
-from punt_vox.voxd.programs.lifecycle_signal import TurnOff
-from punt_vox.voxd.programs.loop import ProgramLoop
-from punt_vox.voxd.programs.playback_health import PlaybackHealth
-from punt_vox.voxd.programs.playback_signal import Rotate, StepForward
-from punt_vox.voxd.programs.selection import Selection
-from punt_vox.voxd.programs.selection_playback import SelectionPlayback
-from punt_vox.voxd.programs.suspension import PlaybackSuspension
+from punt_vox.daemon.programs import Part
+from punt_vox.daemon.programs.active_context import ActiveContext
+from punt_vox.daemon.programs.control_channel import ControlChannel
+from punt_vox.daemon.programs.idle_playback import IdlePlayback
+from punt_vox.daemon.programs.lifecycle_signal import TurnOff
+from punt_vox.daemon.programs.loop import ProgramLoop
+from punt_vox.daemon.programs.playback_health import PlaybackHealth
+from punt_vox.daemon.programs.playback_signal import Rotate, StepForward
+from punt_vox.daemon.programs.selection import Selection
+from punt_vox.daemon.programs.selection_playback import SelectionPlayback
+from punt_vox.daemon.programs.suspension import PlaybackSuspension
 
 from ._mpv_fakes import FakePlayer, FakePlayHandle
 from .conftest import AvoidRepeatPolicy, FakeSleeper, GrowingShelf
@@ -39,7 +39,7 @@ from .conftest import AvoidRepeatPolicy, FakeSleeper, GrowingShelf
 if TYPE_CHECKING:
     import pytest
 
-    from punt_vox.voxd.programs.playback_source import PlaybackSource
+    from punt_vox.daemon.programs.playback_source import PlaybackSource
 
 
 def _turn_off(channel: ControlChannel) -> TurnOff:
@@ -143,7 +143,7 @@ class TestTrackLoadIsLogged:
     async def test_each_load_logs_one_info_line_naming_album_and_part(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        with caplog.at_level(logging.INFO, logger="punt_vox.voxd.programs.loop"):
+        with caplog.at_level(logging.INFO, logger="punt_vox.daemon.programs.loop"):
             harness = _Harness(_playback([Part("id001", 1)]))
             await harness.player.wait_for(1)
             await harness.stop()
@@ -163,7 +163,7 @@ class TestTrackLoadIsLogged:
         suspension = PlaybackSuspension(player)
         player.suspension = suspension
         loop = ProgramLoop(channel, player, FakeSleeper(), PlaybackHealth(), suspension)
-        with caplog.at_level(logging.INFO, logger="punt_vox.voxd.programs.loop"):
+        with caplog.at_level(logging.INFO, logger="punt_vox.daemon.programs.loop"):
             serve = asyncio.create_task(channel.serve())
             run = asyncio.create_task(loop.run())
             await inner.wait_for(1)
@@ -178,7 +178,7 @@ class TestTrackLoadIsLogged:
     async def test_a_load_while_paused_says_paused(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        with caplog.at_level(logging.INFO, logger="punt_vox.voxd.programs.loop"):
+        with caplog.at_level(logging.INFO, logger="punt_vox.daemon.programs.loop"):
             harness = _Harness(_playback([Part("id001", 1)]))
             await harness.player.wait_for(1)
             harness.suspension.pause()

@@ -13,12 +13,12 @@ import pytest
 from elevenlabs.core import ApiError
 
 from punt_vox.core.types.provider_errors import ProviderAuthError
-from punt_vox.providers.elevenlabs_catalog_entry import (
+from punt_vox.daemon.providers.elevenlabs_catalog_entry import (
     _VOICE_CACHE_TTL_S,  # pyright: ignore[reportPrivateUsage]
     ElevenLabsCatalogEntry,
 )
-from punt_vox.providers.elevenlabs_client import ElevenLabsClient
-from punt_vox.providers.elevenlabs_voices import ElevenLabsVoices
+from punt_vox.daemon.providers.elevenlabs_client import ElevenLabsClient
+from punt_vox.daemon.providers.elevenlabs_voices import ElevenLabsVoices
 
 
 def test_catalog_does_not_keep_the_request_client() -> None:
@@ -44,7 +44,7 @@ def test_refresh_uses_current_client(mock_elevenlabs_client: MagicMock) -> None:
         voices=[SimpleNamespace(name="New Name", voice_id="A" * 20)]
     )
     entry = ElevenLabsCatalogEntry()
-    with patch("punt_vox.providers.voice_resolver.time") as clock:
+    with patch("punt_vox.daemon.providers.voice_resolver.time") as clock:
         clock.monotonic.return_value = 100.0
         names = entry.lookup(
             ElevenLabsClient(sdk=mock_elevenlabs_client), ElevenLabsVoices.list_all
@@ -84,7 +84,7 @@ def test_concurrent_lookups_share_the_first_fetch(
     entering.__exit__.side_effect = release
     get_all.side_effect = fetch
     with patch(
-        "punt_vox.providers.elevenlabs_catalog_entry.Lock", return_value=entering
+        "punt_vox.daemon.providers.elevenlabs_catalog_entry.Lock", return_value=entering
     ):
         entry = ElevenLabsCatalogEntry()
     client = ElevenLabsClient(sdk=mock_elevenlabs_client)

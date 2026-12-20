@@ -20,15 +20,15 @@ from punt_lux.wire.operations.callback_fields import CallbackFields
 from punt_lux.wire.operations.callbacks import RegisterCallbackRequest
 
 from punt_vox.core.lux_common import MenuEntry
+from punt_vox.daemon.music_player.album_roster import AlbumRoster
+from punt_vox.daemon.music_player.lux_menu import LuxMenuRegistrar
+from punt_vox.daemon.music_player.player import MusicPlayer
+from punt_vox.daemon.music_player.player_view import PlayerView
+from punt_vox.daemon.music_player.scene import AlbumListScene
+from punt_vox.daemon.music_player.track_count_cache import TrackCountCache
 from punt_vox.panel.menu_entry import PanelMenuEntry
 from punt_vox.panel.panel_guard import PanelGuard
 from punt_vox.panel.service import VoxPanelService
-from punt_vox.voxd.music_player.album_roster import AlbumRoster
-from punt_vox.voxd.music_player.lux_menu import LuxMenuRegistrar
-from punt_vox.voxd.music_player.player import MusicPlayer
-from punt_vox.voxd.music_player.player_view import PlayerView
-from punt_vox.voxd.music_player.scene import AlbumListScene
-from punt_vox.voxd.music_player.track_count_cache import TrackCountCache
 
 if TYPE_CHECKING:
     from punt_lux.client import LuxClient

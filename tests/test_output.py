@@ -1,4 +1,4 @@
-"""Tests for punt_vox.output."""
+"""Tests for punt_vox.daemon.output."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from punt_vox.core.types.provider_protocols import AudioRequest
-from punt_vox.output import OutputResolver, default_output_dir
+from punt_vox.daemon.output import OutputResolver, default_output_dir
 
 
 class TestDefaultOutputDir:
@@ -54,7 +54,7 @@ class TestResolveOutputPath:
 
     def test_falls_back_to_default_output_dir(self, tmp_path: Path) -> None:
         with patch(
-            "punt_vox.output.default_output_dir", return_value=tmp_path / "audio"
+            "punt_vox.daemon.output.default_output_dir", return_value=tmp_path / "audio"
         ):
             request = AudioRequest(text="hello", voice="joanna")
             result = OutputResolver.resolve(request)

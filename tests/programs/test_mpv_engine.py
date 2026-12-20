@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
-from punt_vox.voxd.programs.mpv.mpv_program_player import MpvProgramPlayer
-from punt_vox.voxd.programs.mpv.mpv_supervisor import MpvSupervisor
+from punt_vox.daemon.programs.mpv.mpv_engine import MpvEngine
+from punt_vox.daemon.programs.mpv.mpv_program_player import MpvProgramPlayer
+from punt_vox.daemon.programs.mpv.mpv_supervisor import MpvSupervisor
 
 from .conftest import FakeSleeper
 
@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
     import pytest
 
-    from punt_vox.voxd.programs.player_directory import PlayerDirectory
+    from punt_vox.daemon.programs.player_directory import PlayerDirectory
 
 
 def test_an_unstarted_engine_is_healthy(tmp_path: Path) -> None:

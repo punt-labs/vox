@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.voice_agent import ConvAIError
-from punt_vox.voxd.voice_agent._decode import EventDecoder, Message
+from punt_vox.daemon.voice_agent import ConvAIError
+from punt_vox.daemon.voice_agent._decode import EventDecoder, Message
 
 
 def test_client_error_does_not_expose_vendor_message() -> None:

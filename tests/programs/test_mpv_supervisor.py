@@ -17,9 +17,9 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs.mpv_version import MPV_MIN_VERSION
 from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
-from punt_vox.voxd.programs.mpv import mpv_supervisor as sup_mod
-from punt_vox.voxd.programs.mpv.mpv_supervisor import MpvState, MpvSupervisor
-from punt_vox.voxd.programs.mpv.orphan_reaper import (
+from punt_vox.daemon.programs.mpv import mpv_supervisor as sup_mod
+from punt_vox.daemon.programs.mpv.mpv_supervisor import MpvState, MpvSupervisor
+from punt_vox.daemon.programs.mpv.orphan_reaper import (
     OrphanReaper,
     OrphanUnreachableError,
 )

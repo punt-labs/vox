@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.path_status -- absence vs access-fault classification.
+"""Tests for punt_vox.daemon.path_status -- absence vs access-fault classification.
 
 The load-bearing property: a benign missing path (``ENOENT``) classifies as an
 absent status whose predicates are all False, but any *other* ``OSError`` --
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.voxd.path_status import PathStatus
+from punt_vox.daemon.path_status import PathStatus
 
 
 class TestClassification:

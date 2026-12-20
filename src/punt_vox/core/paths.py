@@ -48,7 +48,7 @@ def recordings_dir() -> Path:
     Every ``record`` write lands here under a name the daemon controls; the
     directory is created 0700 so no other local user can read a recording. It
     is the containment root for the path checks in
-    :class:`~punt_vox.voxd.record_store.RecordStore` -- a wire client never
+    :class:`~punt_vox.daemon.record_store.RecordStore` -- a wire client never
     names a path outside it.
     """
     return user_state_dir() / "recordings"

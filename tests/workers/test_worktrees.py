@@ -10,9 +10,9 @@ from uuid import uuid4
 
 import pytest
 
-from punt_vox.voxd.workers.branch_status import BranchStatus
-from punt_vox.voxd.workers.git_failure import DiscardError, WorktreeInUseError
-from punt_vox.voxd.workers.worktrees import WorkerWorktrees
+from punt_vox.daemon.workers.branch_status import BranchStatus
+from punt_vox.daemon.workers.git_failure import DiscardError, WorktreeInUseError
+from punt_vox.daemon.workers.worktrees import WorkerWorktrees
 
 pytestmark = pytest.mark.subprocess
 

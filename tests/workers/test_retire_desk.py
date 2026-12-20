@@ -9,8 +9,8 @@ from typing import cast
 
 import pytest
 
-from punt_vox.voxd.workers.retire_desk import RetireDesk
-from punt_vox.voxd.workers.types import RetireReport
+from punt_vox.daemon.workers.retire_desk import RetireDesk
+from punt_vox.daemon.workers.types import RetireReport
 
 
 def _report(name: str) -> RetireReport:

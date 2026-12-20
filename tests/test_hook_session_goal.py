@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.hook_sessions import HookContextStore
+from punt_vox.daemon.hook_sessions import HookContextStore
 
 
 def _prompt(sequence: int, text: str) -> dict[str, object]:

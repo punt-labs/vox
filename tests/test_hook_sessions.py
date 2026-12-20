@@ -7,8 +7,8 @@ import logging
 import pytest
 
 from punt_vox.core.hook_context_event import MAX_SEQUENCE
-from punt_vox.voxd.hook_session_context import SessionContext
-from punt_vox.voxd.hook_sessions import HookContextStore, HookSessions
+from punt_vox.daemon.hook_session_context import SessionContext
+from punt_vox.daemon.hook_sessions import HookContextStore, HookSessions
 
 
 def test_worker_context_only_ages_out_after_release() -> None:

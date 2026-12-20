@@ -1,10 +1,10 @@
-"""Tests for :mod:`punt_vox.voxd.conversation_mode.probe_backend`."""
+"""Tests for :mod:`punt_vox.daemon.conversation_mode.probe_backend`."""
 
 from __future__ import annotations
 
-from punt_vox.voxd.conversation_mode.device_table import DeviceTable
-from punt_vox.voxd.conversation_mode.portaudio import PortAudio
-from punt_vox.voxd.conversation_mode.probe_backend import ProbeBackend
+from punt_vox.daemon.conversation_mode.device_table import DeviceTable
+from punt_vox.daemon.conversation_mode.portaudio import PortAudio
+from punt_vox.daemon.conversation_mode.probe_backend import ProbeBackend
 
 
 def test_portaudio_is_a_probe_backend() -> None:

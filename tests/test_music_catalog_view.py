@@ -12,7 +12,7 @@ from punt_vox.client.programs import ProgramClient
 from punt_vox.core.music_catalog_view import SavedAlbums
 from punt_vox.core.types.programs.control import ProgramSummary
 from punt_vox.core.types.programs.wire import JsonObject
-from punt_vox.voxd.programs.types import AlbumListRow
+from punt_vox.daemon.programs.types import AlbumListRow
 
 
 def _summary(album_id: str, name: str | None = None) -> ProgramSummary:

@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.voxd.pcm_playing`.
+"""Tests for :mod:`punt_vox.daemon.pcm_playing`.
 
 The module holds only protocols. These tests drive the real sink the playback
 host opens, typed as the protocols, so mypy and pyright prove the sink
@@ -12,14 +12,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.voxd.conversation_mode.device_table import DeviceTable
-from punt_vox.voxd.pcm_audio import BYTES_PER_FRAME, PCM_SAMPLE_RATE_HZ
-from punt_vox.voxd.pcm_report import FlushReport
-from punt_vox.voxd.pcm_silent import SilentOutputStream
-from punt_vox.voxd.system_playback_host import SystemPlaybackHost
+from punt_vox.daemon.conversation_mode.device_table import DeviceTable
+from punt_vox.daemon.pcm_audio import BYTES_PER_FRAME, PCM_SAMPLE_RATE_HZ
+from punt_vox.daemon.pcm_report import FlushReport
+from punt_vox.daemon.pcm_silent import SilentOutputStream
+from punt_vox.daemon.system_playback_host import SystemPlaybackHost
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.pcm_playing import PcmStream, StreamOutcome
+    from punt_vox.daemon.pcm_playing import PcmStream, StreamOutcome
 
 _TENTH_SECOND = b"\x00" * (PCM_SAMPLE_RATE_HZ * BYTES_PER_FRAME // 10)
 

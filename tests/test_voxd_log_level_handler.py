@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.log_level_handler -- the set_log_level wire op.
+"""Tests for punt_vox.daemon.log_level_handler -- the set_log_level wire op.
 
 The handler holds its level-applier as an injected collaborator, so a test drives
 it with a recorder instead of the process root logger. These pin the wire
@@ -13,7 +13,7 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, cast, final
 
-from punt_vox.voxd.log_level_handler import LogLevelHandler
+from punt_vox.daemon.log_level_handler import LogLevelHandler
 
 if TYPE_CHECKING:
     from starlette.websockets import WebSocket

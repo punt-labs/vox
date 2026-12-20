@@ -16,18 +16,18 @@ from punt_vox.core.types.provider_errors import (
     ProviderAuthError,
     ProviderUnavailableError,
 )
-from punt_vox.providers.elevenlabs_music import ElevenLabsMusicProvider
-from punt_vox.providers.provider_faults import ProviderTransportError
-from punt_vox.providers.provider_status import ProviderStatusError
-from punt_vox.voxd.programs import Part
-from punt_vox.voxd.programs.music_producer import LengthPolicy, MusicProducer
-from punt_vox.voxd.programs.part_tags import PartTags
-from punt_vox.voxd.programs.producer import PartSpec
-from punt_vox.voxd.programs.producer_errors import (
+from punt_vox.daemon.programs import Part
+from punt_vox.daemon.programs.music_producer import LengthPolicy, MusicProducer
+from punt_vox.daemon.programs.part_tags import PartTags
+from punt_vox.daemon.programs.producer import PartSpec
+from punt_vox.daemon.programs.producer_errors import (
     ProducerBadInputError,
     ProducerTransientError,
     ProducerUnavailableError,
 )
+from punt_vox.daemon.providers.elevenlabs_music import ElevenLabsMusicProvider
+from punt_vox.daemon.providers.provider_faults import ProviderTransportError
+from punt_vox.daemon.providers.provider_status import ProviderStatusError
 
 
 def _spec(prompt: str = "x", index: int = 1) -> PartSpec:

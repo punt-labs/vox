@@ -13,8 +13,8 @@ from unittest.mock import patch
 
 import pytest
 
+from punt_vox.daemon.config import DaemonConfig
 from punt_vox.desktop_install import DesktopInstaller
-from punt_vox.voxd.config import DaemonConfig
 
 _MOD = "punt_vox.desktop_install"
 _SECRET = "sk-elevenlabs-supersecret-value"

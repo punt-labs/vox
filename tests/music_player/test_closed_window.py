@@ -21,8 +21,8 @@ from punt_lux.wire.model.frame_generation import FrameGeneration
 from punt_lux.wire.operations import Ok, OpError, SceneShown
 
 from punt_vox.core.types.programs.status import ProgramStatus
-from punt_vox.voxd.music_player.composition import MusicPlayerSubsystem
-from punt_vox.voxd.programs.change_signal import ChangeSignal
+from punt_vox.daemon.music_player.composition import MusicPlayerSubsystem
+from punt_vox.daemon.programs.change_signal import ChangeSignal
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -32,9 +32,9 @@ if TYPE_CHECKING:
     from punt_lux.client.hub_client import CallbackHandler, ConnectHandler, EventHandler
     from punt_lux.wire.operations import RenderRequest, UpdateRequest
 
-    from punt_vox.voxd.music_player.hub_ports import HubListener
-    from punt_vox.voxd.programs.album_id import AlbumId
-    from punt_vox.voxd.programs.catalog import Album
+    from punt_vox.daemon.music_player.hub_ports import HubListener
+    from punt_vox.daemon.programs.album_id import AlbumId
+    from punt_vox.daemon.programs.catalog import Album
 
     type AlbumFactory = Callable[..., Album]
     type PlayingFactory = Callable[[Album, int, int], ProgramStatus]

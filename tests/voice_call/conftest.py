@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.voice_agent.call_overrides import PCM_OUTPUT_ENV
-from punt_vox.voxd.voice_call.brief_screen import BriefScreen
+from punt_vox.daemon.voice_agent.call_overrides import PCM_OUTPUT_ENV
+from punt_vox.daemon.voice_call.brief_screen import BriefScreen
 
 
 @pytest.fixture(autouse=True)

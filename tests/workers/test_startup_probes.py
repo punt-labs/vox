@@ -2,7 +2,7 @@
 
 import pytest
 
-from punt_vox.voxd.workers.startup_probes import StartupProbes
+from punt_vox.daemon.workers.startup_probes import StartupProbes
 
 
 def test_startup_command_budget_propagates_and_resets() -> None:

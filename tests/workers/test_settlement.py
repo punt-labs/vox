@@ -8,16 +8,16 @@ from unittest.mock import Mock, patch
 
 from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 
-from punt_vox.voxd.workers.cleanup import WorkerCleanup
-from punt_vox.voxd.workers.consent import DiscardMode
-from punt_vox.voxd.workers.discard import WorkerDiscard
-from punt_vox.voxd.workers.policy import WorkerRepoPolicy
-from punt_vox.voxd.workers.settlement import SettledDebts, WorkerSettlement
+from punt_vox.daemon.workers.cleanup import WorkerCleanup
+from punt_vox.daemon.workers.consent import DiscardMode
+from punt_vox.daemon.workers.discard import WorkerDiscard
+from punt_vox.daemon.workers.policy import WorkerRepoPolicy
+from punt_vox.daemon.workers.settlement import SettledDebts, WorkerSettlement
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.voxd.workers.model import WorkerRecord
+    from punt_vox.daemon.workers.model import WorkerRecord
 
 
 def _discarded(

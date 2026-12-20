@@ -19,28 +19,28 @@ from typing import Self, final
 import pytest
 
 from punt_vox.core.types.programs import Format, Reason
-from punt_vox.voxd.daemon_settings import DaemonSettings
-from punt_vox.voxd.programs import (
+from punt_vox.daemon.daemon_settings import DaemonSettings
+from punt_vox.daemon.programs import (
     COMPLETE,
     Advance,
     AdvanceResult,
     Part,
 )
-from punt_vox.voxd.programs.album_id import AlbumId
-from punt_vox.voxd.programs.album_manifest import AlbumManifest, ManifestDraft
-from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
-from punt_vox.voxd.programs.catalog import Album
-from punt_vox.voxd.programs.creation import Creations
-from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
-from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
-from punt_vox.voxd.programs.part import PartStatus
-from punt_vox.voxd.programs.part_entry import PartEntry
-from punt_vox.voxd.programs.producer import PartSpec, Producer
-from punt_vox.voxd.programs.selection import Selection
-from punt_vox.voxd.programs.selection_playback import SelectionPlayback
-from punt_vox.voxd.programs.service import ProgramService
-from punt_vox.voxd.programs.store_errors import AlbumNotFoundError
-from punt_vox.voxd.wire_text import SafeText
+from punt_vox.daemon.programs.album_id import AlbumId
+from punt_vox.daemon.programs.album_manifest import AlbumManifest, ManifestDraft
+from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint
+from punt_vox.daemon.programs.catalog import Album
+from punt_vox.daemon.programs.creation import Creations
+from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.daemon.programs.mpv.mpv_engine import MpvEngine
+from punt_vox.daemon.programs.part import PartStatus
+from punt_vox.daemon.programs.part_entry import PartEntry
+from punt_vox.daemon.programs.producer import PartSpec, Producer
+from punt_vox.daemon.programs.selection import Selection
+from punt_vox.daemon.programs.selection_playback import SelectionPlayback
+from punt_vox.daemon.programs.service import ProgramService
+from punt_vox.daemon.programs.store_errors import AlbumNotFoundError
+from punt_vox.daemon.wire_text import SafeText
 
 _EPOCH = datetime(2026, 7, 8, 2, 0, 0, tzinfo=UTC)
 _FINGERPRINT = PromptFingerprint("deadbeef")

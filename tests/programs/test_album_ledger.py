@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from punt_vox.voxd.programs.creation.album_ledger import AlbumLedger
-from punt_vox.voxd.programs.creation.unrecorded_track import (
+from punt_vox.daemon.programs.creation.album_ledger import AlbumLedger
+from punt_vox.daemon.programs.creation.unrecorded_track import (
     UnrecordedTrack,
     UnrecordedTrackError,
 )
-from punt_vox.voxd.programs.part import PartStatus
-from punt_vox.voxd.programs.part_entry import PartEntry
+from punt_vox.daemon.programs.part import PartStatus
+from punt_vox.daemon.programs.part_entry import PartEntry
 
 
 def _lost(index: int) -> UnrecordedTrack:

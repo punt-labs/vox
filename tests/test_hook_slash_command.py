@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.hook_slash_command import SlashCommand
+from punt_vox.daemon.hook_slash_command import SlashCommand
 
 
 @pytest.mark.parametrize(

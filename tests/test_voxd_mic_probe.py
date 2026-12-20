@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.mic_probe -- the daemon-side microphone probe RPC.
+"""Tests for punt_vox.daemon.mic_probe -- the daemon-side microphone probe RPC.
 
 No test opens an audio device: the handler takes an injectable capture
 function and every test supplies a fake.
@@ -23,9 +23,9 @@ from conversation_mode._mic_fakes import (
 
 from punt_vox.core.types.capture import CaptureWindow
 from punt_vox.core.types.mic import MicProbeReport
-from punt_vox.voxd.conversation_mode.device_table import DeviceTable
-from punt_vox.voxd.conversation_mode.portaudio import PortAudio
-from punt_vox.voxd.mic_probe import MicProbeError, MicProbeHandler, SoundDeviceCapture
+from punt_vox.daemon.conversation_mode.device_table import DeviceTable
+from punt_vox.daemon.conversation_mode.portaudio import PortAudio
+from punt_vox.daemon.mic_probe import MicProbeError, MicProbeHandler, SoundDeviceCapture
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from sounddevice import DeviceInfo
     from starlette.websockets import WebSocket
 
-    from punt_vox.voxd.conversation_mode.input_device import InputDevice
+    from punt_vox.daemon.conversation_mode.input_device import InputDevice
 
 
 @final
@@ -334,12 +334,12 @@ async def test_probe_logs_a_silent_or_empty_capture_as_a_warning(
             ),
         )
 
-    with caplog.at_level("INFO", logger="punt_vox.voxd.mic_probe"):
+    with caplog.at_level("INFO", logger="punt_vox.daemon.mic_probe"):
         await MicProbeHandler(capture=capture)(
             {"type": "mic_probe", "id": "m4"}, cast("WebSocket", _CollectingWs())
         )
 
-    (record,) = [r for r in caplog.records if r.name == "punt_vox.voxd.mic_probe"]
+    (record,) = [r for r in caplog.records if r.name == "punt_vox.daemon.mic_probe"]
     assert record.levelname == level
     assert f"peak={peak}" in record.getMessage()
     assert f"samples={samples}" in record.getMessage()

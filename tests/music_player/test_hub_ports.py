@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING, cast
 
 from punt_lux.client.hub_client import LuxHubClient
 
-from punt_vox.voxd.music_player.hub_ports import HubListener, MenuRegistrar
-from punt_vox.voxd.music_player.lux_menu import LuxMenuRegistrar
+from punt_vox.daemon.music_player.hub_ports import HubListener, MenuRegistrar
+from punt_vox.daemon.music_player.lux_menu import LuxMenuRegistrar
 
 if TYPE_CHECKING:
     from punt_lux.client import LuxClient

@@ -9,8 +9,8 @@ from unittest.mock import AsyncMock
 import pytest
 from websockets.asyncio.client import ClientConnection
 
-from punt_vox.voxd.voice_agent.trace import EventTrace
-from punt_vox.voxd.voice_agent.writer import ConversationWriter
+from punt_vox.daemon.voice_agent.trace import EventTrace
+from punt_vox.daemon.voice_agent.writer import ConversationWriter
 
 
 async def test_wire_payload_is_not_copied_into_default_trace() -> None:

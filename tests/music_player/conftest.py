@@ -17,13 +17,13 @@ from punt_vox.core.types.programs.format import Format
 from punt_vox.core.types.programs.identifiers import ProgramName
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.core.types.programs.status_views import NowPlaying
-from punt_vox.voxd.programs.album_id import AlbumId
-from punt_vox.voxd.programs.album_manifest import AlbumManifest, ManifestDraft
-from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
-from punt_vox.voxd.programs.catalog import Album
-from punt_vox.voxd.programs.part import Part, PartStatus
-from punt_vox.voxd.programs.part_entry import PartEntry
-from punt_vox.voxd.programs.store import PartStore, ProgramStore
+from punt_vox.daemon.programs.album_id import AlbumId
+from punt_vox.daemon.programs.album_manifest import AlbumManifest, ManifestDraft
+from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint
+from punt_vox.daemon.programs.catalog import Album
+from punt_vox.daemon.programs.part import Part, PartStatus
+from punt_vox.daemon.programs.part_entry import PartEntry
+from punt_vox.daemon.programs.store import PartStore, ProgramStore
 
 _FINGERPRINT = PromptFingerprint.from_prompts("base", ())
 _EPOCH = datetime(2026, 1, 1, tzinfo=UTC)

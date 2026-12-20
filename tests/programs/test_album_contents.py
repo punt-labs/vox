@@ -13,10 +13,10 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.voxd.containment import ContainmentRoot
-from punt_vox.voxd.programs.album_contents import AlbumContents, PartFile
-from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
-from punt_vox.voxd.programs.part import Part
+from punt_vox.daemon.containment import ContainmentRoot
+from punt_vox.daemon.programs.album_contents import AlbumContents, PartFile
+from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.daemon.programs.part import Part
 
 from .conftest import seed_album
 

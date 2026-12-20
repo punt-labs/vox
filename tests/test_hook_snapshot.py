@@ -2,8 +2,8 @@
 
 import pytest
 
-from punt_vox.voxd.hook_session_context import SessionContext
-from punt_vox.voxd.hook_snapshot import CheckpointOrdering
+from punt_vox.daemon.hook_session_context import SessionContext
+from punt_vox.daemon.hook_snapshot import CheckpointOrdering
 
 
 def test_checkpoint_rejects_result_beyond_observed_sequences() -> None:

@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.voxd.port_file import PortFile
+from punt_vox.daemon.port_file import PortFile
 
 
 def test_shutdown_removes_its_own_port_file(tmp_path: Path) -> None:
@@ -205,7 +205,7 @@ def test_a_failed_cleanup_after_a_failed_port_publish_keeps_the_original_error(
     monkeypatch.setattr(Path, "unlink", refuse_the_pid_unlink)
     port_file = PortFile(tmp_path)
     with (
-        caplog.at_level(logging.WARNING, logger="punt_vox.voxd.port_file"),
+        caplog.at_level(logging.WARNING, logger="punt_vox.daemon.port_file"),
         pytest.raises(OSError, match="cross-device"),
     ):
         port_file.write(8421)
@@ -259,7 +259,7 @@ def test_an_unreadable_port_file_is_logged_not_raised(
         return real_stat(self, follow_symlinks=follow_symlinks)
 
     monkeypatch.setattr(Path, "stat", denied)
-    with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.port_file"):
+    with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.port_file"):
         a.remove()
     warning = next(r for r in caplog.records if r.levelno == logging.WARNING)
     assert "serve.port" in warning.getMessage()
@@ -276,7 +276,7 @@ def test_a_lock_that_cannot_be_taken_is_logged_not_raised(
         raise OSError(errno.ENOLCK, "No locks available")
 
     monkeypatch.setattr(fcntl, "flock", no_locks)
-    with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.port_file"):
+    with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.port_file"):
         a.remove()
     warning = next(r for r in caplog.records if r.levelno == logging.WARNING)
     assert "serve.port" in warning.getMessage()

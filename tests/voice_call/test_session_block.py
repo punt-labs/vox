@@ -9,9 +9,9 @@ from typing import cast
 
 import pytest
 
-from punt_vox.voxd.hook_exchanges import Exchange
-from punt_vox.voxd.voice_call.session_block import SEED_BYTES, SessionBlock
-from punt_vox.voxd.voice_call.session_notes import SessionNotes
+from punt_vox.daemon.hook_exchanges import Exchange
+from punt_vox.daemon.voice_call.session_block import SEED_BYTES, SessionBlock
+from punt_vox.daemon.voice_call.session_notes import SessionNotes
 
 from .fakes import snapshot
 
@@ -371,7 +371,7 @@ def test_the_log_reports_the_lengths_actually_rendered(
 
 
 def test_exchanges_that_all_fit_are_all_shown_even_when_one_less_would_not() -> None:
-    from punt_vox.voxd.voice_call.session_notes import SessionNotes
+    from punt_vox.daemon.voice_call.session_notes import SessionNotes
 
     turns = tuple(Exchange(f"q{n}", f"a{n}", n) for n in range(1, 8))
     notes = SessionNotes.from_snapshot(snapshot(), turns)

@@ -11,14 +11,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
-from punt_vox.voxd.programs.idle_playback import IdlePlayback
-from punt_vox.voxd.programs.mpv.mpv_supervisor import MpvSupervisor
-from punt_vox.voxd.programs.part import Part
-from punt_vox.voxd.programs.playback_health import PlaybackHealth
-from punt_vox.voxd.programs.rotate_policy import RotatePolicy
-from punt_vox.voxd.programs.selection import Selection
-from punt_vox.voxd.programs.selection_playback import SelectionPlayback
-from punt_vox.voxd.programs.status_sources import FaultSource, SelectionStatus
+from punt_vox.daemon.programs.idle_playback import IdlePlayback
+from punt_vox.daemon.programs.mpv.mpv_supervisor import MpvSupervisor
+from punt_vox.daemon.programs.part import Part
+from punt_vox.daemon.programs.playback_health import PlaybackHealth
+from punt_vox.daemon.programs.rotate_policy import RotatePolicy
+from punt_vox.daemon.programs.selection import Selection
+from punt_vox.daemon.programs.selection_playback import SelectionPlayback
+from punt_vox.daemon.programs.status_sources import FaultSource, SelectionStatus
 
 from .conftest import FakeSleeper
 

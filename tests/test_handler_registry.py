@@ -1,22 +1,22 @@
-"""Tests for punt_vox.voxd.handler_registry -- the dispatch table's routes."""
+"""Tests for punt_vox.daemon.handler_registry -- the dispatch table's routes."""
 
 from __future__ import annotations
 
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from punt_vox.voxd.daemon_settings import DaemonSettings
-from punt_vox.voxd.handler_registry import HandlerRegistry
-from punt_vox.voxd.health import DaemonHealth
-from punt_vox.voxd.mic_probe import MicProbeHandler
-from punt_vox.voxd.output_discard import OutputDiscard
-from punt_vox.voxd.playback import PlaybackQueue
-from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
-from punt_vox.voxd.programs.wiring import ProgramSubsystem
-from punt_vox.voxd.synthesis import SynthesisPipeline
-from punt_vox.voxd.synthesis_backend import SynthesisBackend
-from punt_vox.voxd.system_playback_host import SystemPlaybackHost
-from punt_vox.voxd.workers.handlers import WorkerHandlers
+from punt_vox.daemon.daemon_settings import DaemonSettings
+from punt_vox.daemon.handler_registry import HandlerRegistry
+from punt_vox.daemon.health import DaemonHealth
+from punt_vox.daemon.mic_probe import MicProbeHandler
+from punt_vox.daemon.output_discard import OutputDiscard
+from punt_vox.daemon.playback import PlaybackQueue
+from punt_vox.daemon.programs.mpv.mpv_engine import MpvEngine
+from punt_vox.daemon.programs.wiring import ProgramSubsystem
+from punt_vox.daemon.synthesis import SynthesisPipeline
+from punt_vox.daemon.synthesis_backend import SynthesisBackend
+from punt_vox.daemon.system_playback_host import SystemPlaybackHost
+from punt_vox.daemon.workers.handlers import WorkerHandlers
 
 
 def test_build_routes_the_mic_probe(tmp_path: Path) -> None:

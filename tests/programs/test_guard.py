@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.programs.guard import GuardViolationError
+from punt_vox.daemon.programs.guard import GuardViolationError
 
 
 class TestGuardViolationError:

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.voxd.sounddevice_import import IncompleteInstallError, SoundDeviceImport
+from punt_vox.daemon.sounddevice_import import IncompleteInstallError, SoundDeviceImport
 
 
 class TestSoundDeviceImport:

@@ -9,9 +9,9 @@ from unittest.mock import patch
 
 import pytest
 
-from punt_vox.voxd.programs.album_tag_matches import AlbumTagMatches
-from punt_vox.voxd.programs.album_tags import TagQuery
-from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.daemon.programs.album_tag_matches import AlbumTagMatches
+from punt_vox.daemon.programs.album_tags import TagQuery
+from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
 
 from .conftest import seed_album
 
@@ -46,7 +46,7 @@ class TestAlbumTagMatches:
         matches = AlbumTagMatches(store.scan(), TagQuery(style="techno"))
 
         with patch(
-            "punt_vox.voxd.programs.album_manifest_file.os",
+            "punt_vox.daemon.programs.album_manifest_file.os",
             O_RDONLY=os.O_RDONLY,
             O_NOFOLLOW=os.O_NOFOLLOW,
         ) as manifest_os:
@@ -57,7 +57,7 @@ class TestAlbumTagMatches:
             tmp_path / locator / "manifest.json", os.O_RDONLY | os.O_NOFOLLOW
         )
         assert (
-            "punt_vox.voxd.programs.selection_shelf",
+            "punt_vox.daemon.programs.selection_shelf",
             logging.WARNING,
             f"skipping missing album a3f1c9: no saved album at directory {locator!r}",
         ) in caplog.record_tuples

@@ -17,17 +17,17 @@ from punt_vox.__main__ import app
 from punt_vox.commands.worker_requests import WorkerRequests
 from punt_vox.core.client_errors import VoxdProtocolError
 from punt_vox.core.types.worker_deadlines import WorkerDeadlines
-from punt_vox.voxd.workers.actor import WorkerActor
-from punt_vox.voxd.workers.git_failure import DiscardError, WorktreeInUseError
-from punt_vox.voxd.workers.handlers import WorkerHandlers
-from punt_vox.voxd.workers.records import WorkerRecords
-from punt_vox.voxd.workers.worktrees import WorkerWorktrees
+from punt_vox.daemon.workers.actor import WorkerActor
+from punt_vox.daemon.workers.git_failure import DiscardError, WorktreeInUseError
+from punt_vox.daemon.workers.handlers import WorkerHandlers
+from punt_vox.daemon.workers.records import WorkerRecords
+from punt_vox.daemon.workers.worktrees import WorkerWorktrees
 
 if TYPE_CHECKING:
     from unittest.mock import _patch
 
-    from punt_vox.voxd.workers.model import WorkerRecord
-    from punt_vox.voxd.workers.registry import WorkerRegistry
+    from punt_vox.daemon.workers.model import WorkerRecord
+    from punt_vox.daemon.workers.registry import WorkerRegistry
 
 
 def _git(repo: Path, *args: str) -> str:

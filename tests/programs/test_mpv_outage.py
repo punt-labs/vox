@@ -11,12 +11,12 @@ import logging
 from typing import TYPE_CHECKING
 
 from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
-from punt_vox.voxd.programs.mpv.mpv_outage import MpvOutage
+from punt_vox.daemon.programs.mpv.mpv_outage import MpvOutage
 
 if TYPE_CHECKING:
     import pytest
 
-_LOGGER = "punt_vox.voxd.programs.mpv.mpv_outage"
+_LOGGER = "punt_vox.daemon.programs.mpv.mpv_outage"
 
 
 def _records(caplog: pytest.LogCaptureFixture) -> list[tuple[int, str]]:

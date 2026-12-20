@@ -14,7 +14,7 @@ enum names the ways a loaded part can end:
   so the one channel the loop awaits carries every way a part can end.
 
 These are pure value types (PY-IC-9): no socket, no I/O, no state machine. The
-connection that uses them lives in ``voxd/programs/mpv/``.
+connection that uses them lives in ``daemon/programs/mpv/``.
 """
 
 from __future__ import annotations

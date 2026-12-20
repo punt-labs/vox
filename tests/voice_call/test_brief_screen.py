@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from punt_vox.voxd.voice_call.brief_screen import BriefScreen
+from punt_vox.daemon.voice_call.brief_screen import BriefScreen
 
 from .work_meter import WorkMeter
 
@@ -191,7 +191,7 @@ _REGEX_CASES = [
 # Run in the child: read both texts, time the screen on each, report the kind.
 _TIMING_SCRIPT = """
 import json, sys, time
-from punt_vox.voxd.voice_call.brief_screen import BriefScreen
+from punt_vox.daemon.voice_call.brief_screen import BriefScreen
 
 job = json.load(sys.stdin)
 small, large = job["small"], job["large"]

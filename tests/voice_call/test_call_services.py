@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import inspect
 
-from punt_vox.voxd.voice_call.launcher import CallLauncher
+from punt_vox.daemon.voice_call.launcher import CallLauncher
 
 
 def test_the_launcher_constructor_takes_at_most_four_positional_parameters() -> None:

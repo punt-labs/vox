@@ -10,8 +10,8 @@ from typing import Protocol, cast
 
 import pytest
 
-from punt_vox.providers.elevenlabs_stt import ElevenLabsSTTProvider
-from punt_vox.voxd.conversation_mode.audio_chunk import AudioChunk
+from punt_vox.daemon.conversation_mode.audio_chunk import AudioChunk
+from punt_vox.daemon.providers.elevenlabs_stt import ElevenLabsSTTProvider
 from roundtrip.oracle import decode
 
 _CACHE_HOME = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))

@@ -10,7 +10,12 @@ import pytest
 
 from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.core.sibling_lock import SiblingLock
-from punt_vox.voxd.voice_agent import ClientTool, ConvAIControl, ConvAIError, VoiceAgent
+from punt_vox.daemon.voice_agent import (
+    ClientTool,
+    ConvAIControl,
+    ConvAIError,
+    VoiceAgent,
+)
 
 from .fake_wire import API_KEY, SIGNED_URL
 
@@ -29,7 +34,9 @@ def test_a_fake_call_and_a_live_call_keep_separate_registrations(
     tmp_path: Path, wire: Requests, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Under one HOME, the override's registration never meets the live one."""
-    monkeypatch.setattr("punt_vox.voxd.voice_agent.agent.config_dir", lambda: tmp_path)
+    monkeypatch.setattr(
+        "punt_vox.daemon.voice_agent.agent.config_dir", lambda: tmp_path
+    )
     live = tmp_path / _COMPLETED_REGISTRATION
     port = int(wire.url.rsplit(":", 1)[1])
     fake = tmp_path / f"voice-agent.loopback-v4-{port}.json"
@@ -67,7 +74,9 @@ def test_teardown_under_the_override_removes_the_registration_and_keeps_its_lock
     a fresh one both hold the lock, so the lock sibling stays and a second
     teardown on the same port still serializes on it.
     """
-    monkeypatch.setattr("punt_vox.voxd.voice_agent.agent.config_dir", lambda: tmp_path)
+    monkeypatch.setattr(
+        "punt_vox.daemon.voice_agent.agent.config_dir", lambda: tmp_path
+    )
     monkeypatch.setenv("VOX_CONVAI_BASE_URL", wire.url)
     with ConvAIControl(_API_KEY) as control:
         VoiceAgent(control).connection((_CLOCK,))
@@ -157,7 +166,7 @@ def test_changed_agent_settings_replace_the_agent_without_a_teardown(
         agent = VoiceAgent(control, path=tmp_path / _COMPLETED_REGISTRATION)
         agent.connection((_CLOCK,))
         monkeypatch.setattr(
-            "punt_vox.voxd.voice_agent.agent_body._OVERRIDABLE",
+            "punt_vox.daemon.voice_agent.agent_body._OVERRIDABLE",
             {"prompt": {"prompt": True, "tool_ids": True, "tool_ids_strict": False}},
         )
         assert agent.connection((_CLOCK,)) == (_SIGNED_URL, ("tool_clock",))

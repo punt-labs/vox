@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 from pydub import AudioSegment
 
-from punt_vox.normalize import normalize_for_speech
-from punt_vox.providers.espeak import EspeakProvider
-from punt_vox.text_splitter import TextSplitter
+from punt_vox.daemon.providers.espeak import EspeakProvider
+from punt_vox.daemon.speech.normalize import normalize_for_speech
+from punt_vox.daemon.text_splitter import TextSplitter
 from roundtrip import oracle
 from roundtrip.backends import WhisperModel, whisper_transcript
 from roundtrip.oracle import (

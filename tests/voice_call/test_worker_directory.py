@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.voice_call.worker_directory import WorkerDirectory
+from punt_vox.daemon.voice_call.worker_directory import WorkerDirectory
 
 from .fakes import FakeWorkers, payload
 

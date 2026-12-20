@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.crash_logging -- uncaught exceptions reach vox.log."""
+"""Tests for punt_vox.daemon.crash_logging -- uncaught exceptions reach vox.log."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 
 from punt_observe.logging.handler import PrivateFileHandler
 
-from punt_vox.voxd.crash_logging import CrashLogger
+from punt_vox.daemon.crash_logging import CrashLogger
 
 
 def _file_logger(tmp_path: Path) -> tuple[logging.Logger, Path]:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from punt_vox.voxd.conversation_mode.audio_chunk import AudioChunk
+from punt_vox.daemon.conversation_mode.audio_chunk import AudioChunk
 
 
 def test_duration_and_pcm_round_trip() -> None:
