@@ -19,21 +19,21 @@ import json
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Literal, Self, final
 
+from punt_vox.core.music_state_view import MusicStateView
+from punt_vox.core.types.programs.control import StartRequest
+from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.music_args import MusicArgs
 from punt_vox.music_faults import DAEMON_ERRORS, MusicFault
 from punt_vox.music_phrases import MusicMarquee
-from punt_vox.music_state_view import MusicStateView
 from punt_vox.server_music_catalog import CatalogVerbs
 from punt_vox.server_music_replay import ReplayVerbs
 from punt_vox.server_music_transport import TransportVerbs
-from punt_vox.types_programs.control import StartRequest
-from punt_vox.types_programs.prompts import PromptSet
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from punt_vox.catalog_gateway import CatalogGateway
-    from punt_vox.program_gateway import ProgramGateway
+    from punt_vox.core.catalog_gateway import CatalogGateway
+    from punt_vox.core.program_gateway import ProgramGateway
     from punt_vox.vibe_command import MusicPreference
 
 __all__ = ["MusicSubcommand", "MusicTool"]

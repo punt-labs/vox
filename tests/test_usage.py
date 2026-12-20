@@ -28,12 +28,13 @@ from typer.core import TyperGroup
 from typer.exceptions import Exit
 from typer.testing import CliRunner
 
-from punt_vox import hooks, server, usage
+from punt_vox import hooks, server
 from punt_vox.__main__ import app
+from punt_vox.core import usage
+from punt_vox.core.types.provider_protocols import AudioProviderId
+from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.providers.local_play import EspeakDirectPlayer, SayDirectPlayer
 from punt_vox.server_call_gate import MicCallGate
-from punt_vox.types import AudioProviderId
-from punt_vox.types_synthesis import SynthesisSpec
 from punt_vox.voxd.call_line import CallLine
 from punt_vox.voxd.output_discard import OutputDiscard
 from punt_vox.voxd.synthesis import SynthesisPipeline
@@ -593,7 +594,7 @@ def test_facade_import_is_lazy(tmp_path: Path) -> None:
             sys.executable,
             "-c",
             (
-                "import sys; import punt_vox.usage; "
+                "import sys; import punt_vox.core.usage; "
                 "assert not any(n.startswith('opentelemetry') for n in sys.modules)"
             ),
         ],

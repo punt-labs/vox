@@ -17,9 +17,9 @@ import pytest
 from test_workers import FakeWorkerProvider, _registry
 
 from punt_vox.commands.worker_requests import WorkerRequests
-from punt_vox.config import ConfigStore
+from punt_vox.core.config import ConfigStore
+from punt_vox.core.types.worker_deadlines import WorkerDeadlines
 from punt_vox.daemon_control import DaemonControl
-from punt_vox.types_worker_deadlines import WorkerDeadlines
 from punt_vox.voxd.workers.actor import WorkerActor
 from punt_vox.voxd.workers.contracts import HarnessProfile, WorkerLaunch
 from punt_vox.voxd.workers.git_failure import DiscardError

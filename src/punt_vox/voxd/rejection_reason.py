@@ -5,8 +5,8 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import ClassVar, Protocol, runtime_checkable
 
-from punt_vox.types_errors import VoiceNotFoundError
-from punt_vox.types_provider_errors import (
+from punt_vox.core.types.errors import VoiceNotFoundError
+from punt_vox.core.types.provider_errors import (
     ProviderAuthError,
     ProviderUnavailableError,
     UnknownProviderError,

@@ -12,7 +12,7 @@ from collections import OrderedDict
 from threading import Lock
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.hook_context_event import MAX_SEQUENCE, HookIdentity, HookRedaction
+from punt_vox.core.hook_context_event import MAX_SEQUENCE, HookIdentity, HookRedaction
 from punt_vox.voxd.hook_session_context import SessionContext
 
 if TYPE_CHECKING:

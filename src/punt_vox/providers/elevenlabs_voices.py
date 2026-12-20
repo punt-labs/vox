@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import final
 
+from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.providers.voice_resolver import VoiceResolver
-from punt_vox.types_synthesis import SynthesisSpec
 
 DESCRIPTION_SEPARATOR = " - "
 

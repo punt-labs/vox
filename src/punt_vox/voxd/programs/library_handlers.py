@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.types_programs.prompts import PromptSet
+from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.voxd._parse import parse_optional_str
 from punt_vox.voxd.programs.album_export_reader import AlbumExportReader
 from punt_vox.voxd.programs.album_id import AlbumId

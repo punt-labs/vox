@@ -1,4 +1,4 @@
-"""Tests for punt_vox.types_capture -- what one microphone capture measured."""
+"""Tests for punt_vox.core.types.capture -- what one microphone capture measured."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import dataclasses
 
 import pytest
 
-from punt_vox.types_capture import CaptureWindow
+from punt_vox.core.types.capture import CaptureWindow
 
 
 def test_signal_window_delivered_and_has_signal() -> None:

@@ -14,7 +14,7 @@ from .conftest import FakeSleeper, QuietProducer, make_creations
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.types_programs.playback_fault import PlaybackFault
+    from punt_vox.core.types.programs.playback_fault import PlaybackFault
     from punt_vox.voxd.programs.player import Player
     from punt_vox.voxd.programs.player_directory import PlayerDirectory
 

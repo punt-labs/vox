@@ -1,4 +1,4 @@
-"""Tests for punt_vox.rooted_git -- git confined to one repository root."""
+"""Tests for punt_vox.core.rooted_git -- git confined to one repository root."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from _git_sandbox import (
     stale_gitfile,
 )
 
-from punt_vox.rooted_git import GitError, RootedGit
+from punt_vox.core.rooted_git import GitError, RootedGit
 
 
 def _empty_git_dir(root: Path) -> Path:
@@ -230,7 +230,7 @@ class TestRun:
             return None
 
         with (
-            patch("punt_vox.rooted_git.shutil.which", nowhere),
+            patch("punt_vox.core.rooted_git.shutil.which", nowhere),
             pytest.raises(GitError, match="git executable not found"),
         ):
             RootedGit(tmp_path).output("status")
@@ -247,7 +247,7 @@ class TestRun:
             raise subprocess.TimeoutExpired(argv, timeout)
 
         with (
-            patch("punt_vox.rooted_git.subprocess.run", hang),
+            patch("punt_vox.core.rooted_git.subprocess.run", hang),
             pytest.raises(GitError, match=r"no answer within 20 s") as failure,
         ):
             RootedGit(tmp_path).says("check-ignore", "-q", "--", "notes.txt")
@@ -267,6 +267,6 @@ class TestRun:
             # Git's streams arrive as bytes, as subprocess.run captures them.
             return subprocess.CompletedProcess(argv, 0, b"", b"")
 
-        with patch("punt_vox.rooted_git.subprocess.run", record):
+        with patch("punt_vox.core.rooted_git.subprocess.run", record):
             RootedGit(root).output("status")
         return seen

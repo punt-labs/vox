@@ -1,4 +1,4 @@
-"""Tests for punt_vox.frontmatter -- single-file YAML frontmatter I/O."""
+"""Tests for punt_vox.core.frontmatter -- single-file YAML frontmatter I/O."""
 
 from __future__ import annotations
 
@@ -17,12 +17,12 @@ from unittest.mock import patch
 
 import pytest
 
-from punt_vox.config_file import ConfigFile
-from punt_vox.config_text import ConfigText
-from punt_vox.frontmatter import Frontmatter
-from punt_vox.frontmatter_block import FrontmatterBlock
-from punt_vox.sibling_lock import SiblingLock
-from punt_vox.types_errors import ConfigValueError
+from punt_vox.core.config_file import ConfigFile
+from punt_vox.core.config_text import ConfigText
+from punt_vox.core.frontmatter import Frontmatter
+from punt_vox.core.frontmatter_block import FrontmatterBlock
+from punt_vox.core.sibling_lock import SiblingLock
+from punt_vox.core.types.errors import ConfigValueError
 
 
 def _concurrent_writer(
@@ -50,7 +50,7 @@ def _concurrent_writer(
 
     with (
         patch.object(ConfigText, "read", paused_read),
-        patch("punt_vox.sibling_lock.fcntl.flock", observed_flock),
+        patch("punt_vox.core.sibling_lock.fcntl.flock", observed_flock),
     ):
         Frontmatter(path).write_field(key, value)
 
@@ -150,7 +150,7 @@ class TestRead:
         path = tmp_path / "vox.md"
         path.write_text('---\nvoice: "charlie"\n---\n')
         monkeypatch.setattr(ConfigText, "read", _boom)
-        with caplog.at_level(logging.WARNING, logger="punt_vox.config_file"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.core.config_file"):
             assert Frontmatter(path).read_fields() == {}
         messages = [r.getMessage() for r in caplog.records]
         assert any("unreadable" in m and str(path) in m for m in messages)
@@ -164,7 +164,7 @@ class TestRead:
         path = tmp_path / "vox.md"
         path.write_text('---\nvoice: "charlie"\n---\n')
         monkeypatch.setattr(ConfigText, "read", _boom)
-        with caplog.at_level(logging.WARNING, logger="punt_vox.config_file"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.core.config_file"):
             assert Frontmatter(path).read_field("voice") is None
         assert any(str(path) in r.getMessage() for r in caplog.records)
 
@@ -559,7 +559,7 @@ class TestWrite:
         """
         fm = Frontmatter(tmp_path / "vox.md")
         fm.write_fields({"voice": "fin"})  # create the file so the next write logs
-        with caplog.at_level(logging.DEBUG, logger="punt_vox.frontmatter"):
+        with caplog.at_level(logging.DEBUG, logger="punt_vox.core.frontmatter"):
             fm.write_fields({"vibe": "[frustrated] [weary]", "voice": "roger"})
         messages = [r.getMessage() for r in caplog.records]
         assert any("vibe = <20 chars>" in m for m in messages)
@@ -575,7 +575,7 @@ class TestWrite:
     ) -> None:
         path = tmp_path / "vox.md"
         path.write_text("no frontmatter fence here\n")
-        with caplog.at_level(logging.WARNING, logger="punt_vox.frontmatter"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.core.frontmatter"):
             Frontmatter(path).write_field("voice", "fin")
         assert Frontmatter(path).read_field("voice") == "fin"
         assert any("Malformed config" in r.getMessage() for r in caplog.records)
@@ -626,7 +626,7 @@ class TestWrite:
         """
         path = tmp_path / "vox.md"
         path.write_text("# Notes\n\nabove\n\n---\n\nbelow\n")
-        with caplog.at_level(logging.WARNING, logger="punt_vox.frontmatter"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.core.frontmatter"):
             Frontmatter(path).write_field("voice", "fin")
         assert path.read_text() == '---\nvoice: "fin"\n---\n'
         assert any("Malformed config" in r.getMessage() for r in caplog.records)

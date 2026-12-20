@@ -13,10 +13,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import punt_vox.config as config_mod
-import punt_vox.dirs as dirs_mod
-from punt_vox.config import ConfigStore
-from punt_vox.dirs import find_repo_root
+import punt_vox.core.config as config_mod
+import punt_vox.core.dirs as dirs_mod
+from punt_vox.core.config import ConfigStore
+from punt_vox.core.dirs import find_repo_root
 
 
 def _real_config_dir() -> Path:

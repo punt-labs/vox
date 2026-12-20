@@ -10,8 +10,8 @@ from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware import Middleware
 from fastmcp.tools import ToolResult
 
-from punt_vox import usage
-from punt_vox.logging_config import reapply_client_log_level
+from punt_vox.core import usage
+from punt_vox.core.logging_config import reapply_client_log_level
 from punt_vox.server_enablement import EnablementTool
 from punt_vox.server_input_error import CallerInputError
 

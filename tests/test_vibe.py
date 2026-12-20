@@ -1,10 +1,10 @@
-"""Tests for punt_vox.vibe -- VibeChange resolution rules."""
+"""Tests for punt_vox.core.vibe -- VibeChange resolution rules."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.vibe import VALID_VIBE_MODES, VibeChange
+from punt_vox.core.vibe import VALID_VIBE_MODES, VibeChange
 
 
 class TestVibeChangeResolve:

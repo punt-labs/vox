@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import get_type_hints
 
-from punt_vox.types_voice_roster import FeaturedVoice
+from punt_vox.core.types.voice_roster import FeaturedVoice
 
 
 def test_featured_voice_requires_a_name_and_blurb() -> None:

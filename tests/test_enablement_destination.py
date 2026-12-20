@@ -14,8 +14,8 @@ from _git_sandbox import commit_all, git
 from _installers import INSTALLERS
 from _vox_repos import init_repo_with_baseline
 
+from punt_vox.core.sibling_lock import SiblingLock
 from punt_vox.enablement_wiring import RepoEnablements
-from punt_vox.sibling_lock import SiblingLock
 
 _HOST = "CLAUDE.local.md"
 

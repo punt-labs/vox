@@ -56,8 +56,8 @@ def _make_router(
     recordings_dir) and ProgramSubsystem scans the on-disk catalog at init. The
     router tests exercise message dispatch, not audio or file effects.
     """
-    from punt_vox.dirs import default_output_dir
-    from punt_vox.paths import recordings_dir
+    from punt_vox.core.dirs import default_output_dir
+    from punt_vox.core.paths import recordings_dir
     from punt_vox.voxd.record_store import RecordStore
 
     pb = PlaybackQueue(SystemPlaybackHost())

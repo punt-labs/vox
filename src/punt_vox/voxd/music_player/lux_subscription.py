@@ -25,7 +25,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.lux_common import HubOutageLog, MenuEntry
+from punt_vox.core.lux_common import HubOutageLog, MenuEntry
 from punt_vox.voxd.music_player.lux_fault_boundary import LuxFaultBoundary
 from punt_vox.voxd.music_player.lux_receive_retry import LuxReceiveRetry
 from punt_vox.voxd.music_player.lux_trace import LuxTrace

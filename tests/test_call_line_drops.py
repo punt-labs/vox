@@ -15,7 +15,7 @@ import pytest
 from test_call_line import ended_call, live_call
 
 from punt_vox import client as client_module
-from punt_vox.types_synthesis import SynthesisSpec
+from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.voxd.call_line import Admission, CallDroppedError, CallLine
 from punt_vox.voxd.chimes import ChimeResolver
 from punt_vox.voxd.dedup import ChimeDedup, OnceDedup

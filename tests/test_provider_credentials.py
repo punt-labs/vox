@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.provider_credentials`.
+"""Tests for :mod:`punt_vox.core.provider_credentials`.
 
 These cover the readiness object -- the "can this provider run here" answer
 that replaces four partial copies scattered across the daemon, the credential
@@ -18,17 +18,17 @@ from unittest.mock import patch
 
 import pytest
 
-from punt_vox.provider_credential_requirements import (
+from punt_vox.core.provider_credential_requirements import (
     ApiKeyRequirement,
     AwsRequirement,
     BinaryRequirement,
 )
-from punt_vox.provider_credentials import (
+from punt_vox.core.provider_credentials import (
     PROVIDER_KEY_NAMES,
     ProviderCredentials,
 )
-from punt_vox.types_provider import ProviderReadiness
-from punt_vox.types_provider_errors import ProviderUnavailableError
+from punt_vox.core.types.provider import ProviderReadiness
+from punt_vox.core.types.provider_errors import ProviderUnavailableError
 
 _ELEVEN_MSG = (
     "provider 'elevenlabs' is configured but voxd has no "
@@ -119,7 +119,7 @@ class TestAwsRequirement:
             patch("boto3.Session", side_effect=_CorruptConfigError("bad yaml")),
             caplog.at_level(
                 logging.WARNING,
-                logger="punt_vox.provider_credential_requirements",
+                logger="punt_vox.core.provider_credential_requirements",
             ),
         ):
             result = AwsRequirement().satisfied()
@@ -128,7 +128,7 @@ class TestAwsRequirement:
         warnings = [
             r
             for r in caplog.records
-            if r.name == "punt_vox.provider_credential_requirements"
+            if r.name == "punt_vox.core.provider_credential_requirements"
         ]
         assert len(warnings) == 1
         message = warnings[0].getMessage()
@@ -395,7 +395,7 @@ class TestRequireAndReportShareOneMap:
     ``require`` (the daemon gate that raises for the F2 refusal) and
     ``report`` (the readiness verdict for status/doctor) are one function
     called two ways -- they walk the same
-    :class:`~punt_vox.provider_credentials.CredentialRequirement` dispatch
+    :class:`~punt_vox.core.provider_credentials.CredentialRequirement` dispatch
     -- so a provider that ``require`` rejects must ``report`` as
     not-ready, and every provider ``report`` calls ready must be one
     ``require`` lets through.  Two-way property, asserted per provider

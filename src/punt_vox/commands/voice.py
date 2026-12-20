@@ -1,7 +1,7 @@
 """``vox voice`` -- list or set the session voice for the active provider.
 
 The CLI command and MCP voice tool share the voice-selection rules in
-:class:`~punt_vox.voice_roster.VoiceRoster`.
+:class:`~punt_vox.core.voice_roster.VoiceRoster`.
 """
 
 from __future__ import annotations
@@ -9,10 +9,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.commands._result import CommandResult, Ctx, SwitchList
-from punt_vox.types_synthesis import SynthesisSpec
-from punt_vox.types_synthesis_errors import ProviderNotConfiguredError
-from punt_vox.voice_roster import RosterError, VoiceRoster
-from punt_vox.voice_target import VoiceTarget
+from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.core.types.synthesis_errors import ProviderNotConfiguredError
+from punt_vox.core.voice_roster import RosterError, VoiceRoster
+from punt_vox.core.voice_target import VoiceTarget
 
 if TYPE_CHECKING:
     from punt_vox.commands.voice_settings import VoiceSettings

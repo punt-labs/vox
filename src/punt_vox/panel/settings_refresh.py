@@ -6,8 +6,8 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdRejectionError
-from punt_vox.models import MODEL_TABLE
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdRejectionError
+from punt_vox.core.models import MODEL_TABLE
 from punt_vox.panel.panel_notice import PanelNotice
 from punt_vox.panel.state import PanelState
 

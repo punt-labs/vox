@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import NamedTuple, final
 
-from punt_vox.rooted_git import RootedGit
+from punt_vox.core.rooted_git import RootedGit
 from punt_vox.voxd.workers.disk_files import DiskFiles
 from punt_vox.voxd.workers.unsaved_work import UnsavedWork
 
@@ -21,7 +21,7 @@ class Tips(NamedTuple):
 class BranchStatus:
     """Probe a repository's branches; a broken probe is an error, never absence.
 
-    Every question raises :class:`~punt_vox.rooted_git.GitError` (a
+    Every question raises :class:`~punt_vox.core.rooted_git.GitError` (a
     ``ValueError``) when git cannot answer, and a checkout that holds files
     git cannot read is an error too: unknown is never read as clean.
     """

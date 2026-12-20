@@ -11,11 +11,11 @@ this module never merges, marks, or manages a section inside the user's file
 preserved verbatim.
 
 :class:`ClaudeMdImport` implements the full § 2.4 write contract. It composes an
-:class:`~punt_vox.pinned_directory.PinnedDirectory` for the byte-preserving,
+:class:`~punt_vox.core.pinned_directory.PinnedDirectory` for the byte-preserving,
 atomic, mode-preserving read and write, and a
 :class:`~punt_vox.markdown_doc.MarkdownDoc` for the top-level match
 (terminator-insensitive, code-block-aware with balanced-pair fences and the
-unterminated-opener guard), and a :class:`~punt_vox.sibling_lock.SiblingLock` to
+unterminated-opener guard), and a :class:`~punt_vox.core.sibling_lock.SiblingLock` to
 serialize the read-modify-write against parallel invocations. A
 :class:`~punt_vox.host_link.HostLink` decides what a write replaces: a host that
 is a link is followed only into its own directory or below it (TED-15), and the
@@ -23,7 +23,7 @@ lock is named from the host path as written, never from the link's target.
 
 That decision is made again after the lock is taken, and the read and the write
 go through the target's directory opened without following a link
-(:class:`~punt_vox.pinned_directory.PinnedDirectory`): a target swapped for a
+(:class:`~punt_vox.core.pinned_directory.PinnedDirectory`): a target swapped for a
 link while the lock was awaited is refused, never written through.
 """
 
@@ -32,11 +32,11 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
+from punt_vox.core.host_rule import NO_RULE, HostRule
+from punt_vox.core.new_file_mode import NewFileMode
+from punt_vox.core.pinned_directory import PinnedDirectory
 from punt_vox.host_link import HostLink
-from punt_vox.host_rule import NO_RULE, HostRule
 from punt_vox.markdown_doc import MarkdownDoc
-from punt_vox.new_file_mode import NewFileMode
-from punt_vox.pinned_directory import PinnedDirectory
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Literal, Self
 
 from punt_vox._audio import AudioSegment, MP3Assembly
-from punt_vox.types import (
+from punt_vox.core.types.provider_protocols import (
     AudioRequest,
     AudioResult,
     MergeStrategy,

@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from punt_vox.config import ConfigStore
+from punt_vox.core.config import ConfigStore
 
 from .bare_path import BarePath
 from .fake_agent import FakeConvAIAgent

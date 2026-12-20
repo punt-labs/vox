@@ -16,7 +16,7 @@ not accumulate toward the cap (I4).
 
 The IPC command names and the ``end-file`` reason values are the contract this
 design rests on; the pinned minimum mpv version that carries them is
-:data:`punt_vox.types_programs.mpv_version.MPV_MIN_VERSION`. The spawn
+:data:`punt_vox.core.types.programs.mpv_version.MPV_MIN_VERSION`. The spawn
 argv and socket-connect mechanics live in :class:`MpvLauncher`; this module is
 the lifecycle machine that decides *when* to launch.
 """
@@ -29,8 +29,8 @@ import logging
 from enum import StrEnum
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.types_programs.mpv_event import MpvCommand
-from punt_vox.types_programs.playback_fault import PlaybackFault, PlaybackFaultKind
+from punt_vox.core.types.programs.mpv_event import MpvCommand
+from punt_vox.core.types.programs.playback_fault import PlaybackFault, PlaybackFaultKind
 from punt_vox.voxd.programs.mpv.mpv_launcher import MpvLauncher
 from punt_vox.voxd.programs.mpv.mpv_outage import MpvOutage
 from punt_vox.voxd.programs.mpv.orphan_reaper import (

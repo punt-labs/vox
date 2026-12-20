@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Self, final
 
-from punt_vox.types_programs import (
+from punt_vox.core.types.programs import (
     CommandOutcome,
     JsonObject,
     ProgramStatus,
@@ -23,7 +23,7 @@ from punt_vox.types_programs import (
 
 if TYPE_CHECKING:
     from punt_vox.client_command import CommandChannel
-    from punt_vox.types_programs.control import SelectionRequest, StartRequest
+    from punt_vox.core.types.programs.control import SelectionRequest, StartRequest
 
 __all__ = ["ProgramClient"]
 

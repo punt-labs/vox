@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING, final
 
 from _installers import INSTALLERS
 
-from punt_vox.enablement_state import EnablementState
-from punt_vox.enablement_status import EffectiveEnablement
+from punt_vox.core.enablement_state import EnablementState
+from punt_vox.core.enablement_status import EffectiveEnablement
 from punt_vox.enablement_wiring import RepoEnablements
 
 if TYPE_CHECKING:
@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
     import pytest
 
-    from punt_vox.enablement_status import StateReader
+    from punt_vox.core.enablement_status import StateReader
 
 
 def test_equal_enablements_hash_alike(tmp_path: Path) -> None:

@@ -7,9 +7,9 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import asdict
 from typing import TYPE_CHECKING, Final, Self, cast, final
 
-from punt_vox.atomic_file import AtomicFile
+from punt_vox.core.atomic_file import AtomicFile
+from punt_vox.core.sibling_lock import SiblingLock
 from punt_vox.private_state import PrivateState
-from punt_vox.sibling_lock import SiblingLock
 from punt_vox.voxd.voice_agent.contracts import Registration
 from punt_vox.voxd.voice_agent.fault import ConvAIError
 from punt_vox.voxd.voice_agent.reply import Reply

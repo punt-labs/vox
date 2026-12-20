@@ -21,7 +21,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.install_incomplete import IncompleteInstall
+from punt_vox.core.install_incomplete import IncompleteInstall
 
 if TYPE_CHECKING:
     from types import TracebackType

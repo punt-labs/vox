@@ -1255,7 +1255,7 @@ A dedicated config file at `~/.punt-labs/vox/keys.env` (same path on macOS and L
 
 ### Why a Flat File, Not TOML/YAML
 
-The file is never sourced by a shell. Both paths use [`parse_keys_env()`](src/punt_vox/keys.py): one `KEY=VALUE` per line, no shell quoting or escaping, with blank lines and `#` comments ignored.
+The file is never sourced by a shell. Both paths use [`parse_keys_env()`](src/punt_vox/core/keys.py): one `KEY=VALUE` per line, no shell quoting or escaping, with blank lines and `#` comments ignored.
 
 ## DES-026: Stable Auth Token Across Daemon Restarts
 

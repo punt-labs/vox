@@ -15,12 +15,12 @@ from typing import TYPE_CHECKING, NoReturn, Self, final
 import typer
 from websockets.exceptions import WebSocketException
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.output_formatter import OutputFormatter
+    from punt_vox.core.output_formatter import OutputFormatter
 
 __all__ = ["GATEWAY_ERRORS", "CliGuard"]
 

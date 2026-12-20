@@ -1,12 +1,12 @@
-"""Tests for punt_vox.types_vox_config: the config snapshot and the store interface."""
+"""Tests for punt_vox.core.types.vox_config: the config snapshot and store interface."""
 
 from __future__ import annotations
 
 import logging
 from typing import TYPE_CHECKING
 
-from punt_vox.repo_config import RepoConfig
-from punt_vox.types_vox_config import CommandStore, VoxConfig
+from punt_vox.core.repo_config import RepoConfig
+from punt_vox.core.types.vox_config import CommandStore, VoxConfig
 
 if TYPE_CHECKING:
     import pytest

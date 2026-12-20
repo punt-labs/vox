@@ -8,14 +8,14 @@ import pytest
 
 from punt_vox.claude_code_installer import ClaudeCodeInstaller
 from punt_vox.claude_md import ClaudeMdImport
-from punt_vox.host_rule import HostRule
+from punt_vox.core.host_rule import HostRule
 from punt_vox.plugin_contract import InstallSite
 from punt_vox.settings_registration import SettingsRegistration
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.enablement_status import EnablementScope
+    from punt_vox.core.enablement_status import EnablementScope
 
 
 @pytest.mark.parametrize(

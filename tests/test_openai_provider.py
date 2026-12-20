@@ -11,13 +11,13 @@ from unittest.mock import MagicMock, patch
 import openai
 import pytest
 
+from punt_vox.core.types.caller_errors import CaBundleError
+from punt_vox.core.types.provider_errors import ProviderUnavailableError
+from punt_vox.core.types.provider_protocols import AudioRequest, VoiceNotFoundError
 from punt_vox.providers.api_key import MalformedApiKeyError
 from punt_vox.providers.openai import OpenAIProvider
 from punt_vox.providers.provider_faults import ProviderTransportError
 from punt_vox.providers.provider_refusal import ProviderRefusalError
-from punt_vox.types import AudioRequest, VoiceNotFoundError
-from punt_vox.types_caller_errors import CaBundleError
-from punt_vox.types_provider_errors import ProviderUnavailableError
 
 
 class TestOpenAIProviderName:
@@ -237,7 +237,7 @@ class TestOpenAIProviderSynthesize:
         """
         import openai
 
-        from punt_vox.types_provider_errors import ProviderAuthError
+        from punt_vox.core.types.provider_errors import ProviderAuthError
 
         mock_openai_client.audio.speech.create.side_effect = openai.AuthenticationError(
             message="invalid api key",
@@ -269,7 +269,7 @@ class TestOpenAIProviderSynthesize:
         status."""
         import openai
 
-        from punt_vox.types_provider_errors import ProviderAuthError
+        from punt_vox.core.types.provider_errors import ProviderAuthError
 
         mock_openai_client.audio.speech.create.side_effect = (
             openai.PermissionDeniedError(

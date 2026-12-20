@@ -11,9 +11,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from punt_vox.client_errors import VoxdConnectionError
-from punt_vox.config import ConfigStore
-from punt_vox.dirs import find_config_dir
+from punt_vox.core.client_errors import VoxdConnectionError
+from punt_vox.core.config import ConfigStore
+from punt_vox.core.dirs import find_config_dir
+from punt_vox.core.types.vox_config import VoxConfig
 from punt_vox.hook_payload import NotificationPayload, StopPayload
 from punt_vox.hooks import (
     _chime_via_voxd,  # pyright: ignore[reportPrivateUsage]
@@ -40,7 +41,6 @@ from punt_vox.quips import (
     SUBAGENT_START_PHRASES,
     SUBAGENT_STOP_PHRASES,
 )
-from punt_vox.types_vox_config import VoxConfig
 from punt_vox.vibe_nudge import DEFAULT_THRESHOLD, VIBE_NUDGE_REMINDER
 
 # ---------------------------------------------------------------------------
@@ -405,7 +405,7 @@ class TestHandleVibeNudge:
     ) -> None:
         # The nudge fire is greppable: the default sink writes [vibe-trace] to
         # <state>/logs/vibe-trace.log, which proves the auto-vibe link fired.
-        monkeypatch.setattr("punt_vox.vibe_trace.log_dir", lambda: tmp_path)
+        monkeypatch.setattr("punt_vox.core.vibe_trace.log_dir", lambda: tmp_path)
         config = self._seed(tmp_path, mode="auto", turns=DEFAULT_THRESHOLD - 1)
         handle_vibe_nudge(config, tmp_path)
         lines = (tmp_path / "vibe-trace.log").read_text(encoding="utf-8").splitlines()
@@ -1079,7 +1079,7 @@ class TestConfigAbsentIsQuiet:
         try:
             with (
                 caplog.at_level(logging.DEBUG, logger="punt_vox.hooks"),
-                patch("punt_vox.config.find_config_dir", return_value=None),
+                patch("punt_vox.core.config.find_config_dir", return_value=None),
                 patch.object(sys, "stdin", r),
             ):
                 stop_cmd()
@@ -1235,7 +1235,7 @@ class TestCommandsResolveFromCwd:
             patch("punt_vox.hooks._read_hook_input", return_value=payload),
             patch("punt_vox.hooks._emit") as mock_emit,
             patch(
-                "punt_vox.config.find_config_dir", wraps=find_config_dir
+                "punt_vox.core.config.find_config_dir", wraps=find_config_dir
             ) as mock_find,
         ):
             stop_cmd()
@@ -1257,7 +1257,7 @@ class TestCommandsResolveFromCwd:
         with (
             patch("punt_vox.hooks._read_hook_input", return_value=payload),
             patch(
-                "punt_vox.config.find_config_dir", wraps=find_config_dir
+                "punt_vox.core.config.find_config_dir", wraps=find_config_dir
             ) as mock_find,
         ):
             notification_cmd()
@@ -1389,7 +1389,7 @@ class TestCommandsResolveFromCwd:
         payload = {"stop_hook_active": False}
         with (
             patch("punt_vox.hooks._read_hook_input", return_value=payload),
-            patch("punt_vox.dirs.Path.cwd", return_value=isolated),
+            patch("punt_vox.core.dirs.Path.cwd", return_value=isolated),
             patch("punt_vox.hooks._emit") as mock_emit,
         ):
             stop_cmd()

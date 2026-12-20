@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Self
 
-from punt_vox.paths import run_dir as _user_run_dir
+from punt_vox.core.paths import run_dir as _user_run_dir
 from punt_vox.service.backend import PortProbeError
 from punt_vox.service.daemon_process import DaemonProcess
 from punt_vox.service.deadline import Deadline

@@ -1,8 +1,8 @@
-"""Tests for the shared hook envelope in src/punt_vox/hook_envelope.py."""
+"""Tests for the shared hook envelope in src/punt_vox/core/hook_envelope.py."""
 
 from __future__ import annotations
 
-from punt_vox.hook_envelope import HookEnvelope
+from punt_vox.core.hook_envelope import HookEnvelope
 
 
 class TestHookEnvelope:

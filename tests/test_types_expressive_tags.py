@@ -1,10 +1,10 @@
-"""Tests for punt_vox.types_expressive_tags: which models read bracket tags."""
+"""Tests for punt_vox.core.types.expressive_tags: which models read bracket tags."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.types_expressive_tags import ExpressiveTags
+from punt_vox.core.types.expressive_tags import ExpressiveTags
 
 
 def test_eleven_v3_reads_bracket_tags() -> None:

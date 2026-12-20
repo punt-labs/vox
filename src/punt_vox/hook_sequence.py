@@ -6,8 +6,8 @@ import fcntl
 import hashlib
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.atomic_file import AtomicFile
-from punt_vox.hook_context_event import MAX_SEQUENCE
+from punt_vox.core.atomic_file import AtomicFile
+from punt_vox.core.hook_context_event import MAX_SEQUENCE
 
 if TYPE_CHECKING:
     from pathlib import Path

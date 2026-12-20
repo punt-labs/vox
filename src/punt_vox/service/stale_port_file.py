@@ -3,7 +3,7 @@
 The cleanup is pinned to one read of the file: it opens ``serve.port`` once,
 under the same sibling ``flock`` voxd holds while it publishes the file, and
 takes both the file's identity (device, inode, mtime and ctime -- see
-:class:`~punt_vox.file_identity.FileIdentity`) and the port it names from
+:class:`~punt_vox.core.file_identity.FileIdentity`) and the port it names from
 that one open file. Whatever the caller then does with the port -- probe it,
 kill its holder -- the file it later removes is exactly the file whose port
 it acted on, and only if it is still that file: a voxd that publishes at any
@@ -17,10 +17,10 @@ import os
 from typing import TYPE_CHECKING, Literal, Self, final
 
 from punt_vox.client_port import PortText
-from punt_vox.file_identity import FileIdentity
+from punt_vox.core.file_identity import FileIdentity
+from punt_vox.core.sibling_lock import SiblingLock
 from punt_vox.service.backend import PortProbeError
 from punt_vox.service.port_file_cleanup import PortFileCleanup
-from punt_vox.sibling_lock import SiblingLock
 
 if TYPE_CHECKING:
     from pathlib import Path

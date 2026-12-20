@@ -26,13 +26,13 @@ from _vox_repos import (
     repo_with_tracked_local_state,
 )
 
-from punt_vox.atomic_file import AtomicFile
-from punt_vox.gitignore_entry import VoxGitignore
-from punt_vox.ignore_text import IgnoreText
-from punt_vox.personal_target_guard import PersonalTargetGuard
-from punt_vox.regular_text_file import RegularTextFile
-from punt_vox.rooted_git import GitError, RootedGit
-from punt_vox.sibling_lock import SiblingLock
+from punt_vox.core.atomic_file import AtomicFile
+from punt_vox.core.gitignore_entry import VoxGitignore
+from punt_vox.core.ignore_text import IgnoreText
+from punt_vox.core.personal_target_guard import PersonalTargetGuard
+from punt_vox.core.regular_text_file import RegularTextFile
+from punt_vox.core.rooted_git import GitError, RootedGit
+from punt_vox.core.sibling_lock import SiblingLock
 
 _git = git
 _init_repo_with_baseline = init_repo_with_baseline
@@ -351,7 +351,9 @@ class TestAnIgnoredTargetWithAnUncoveredLock:
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         """The target is safe on its own; only the lock is left uncovered."""
-        with caplog.at_level(logging.WARNING, logger="punt_vox.personal_target_guard"):
+        with caplog.at_level(
+            logging.WARNING, logger="punt_vox.core.personal_target_guard"
+        ):
             self._verify_and_cover(repo)
 
         assert ".CLAUDE.local.md.punt-import.lock" in caplog.text
@@ -365,7 +367,9 @@ class TestAnIgnoredTargetWithAnUncoveredLock:
         repo = init_repo(tmp_path / "negated")
         (repo / ".gitignore").write_text("!.*.punt-import.lock\n", encoding="utf-8")
 
-        with caplog.at_level(logging.WARNING, logger="punt_vox.personal_target_guard"):
+        with caplog.at_level(
+            logging.WARNING, logger="punt_vox.core.personal_target_guard"
+        ):
             self._verify_and_cover(repo)
 
         assert ".CLAUDE.local.md.punt-import.lock is not gitignored" in caplog.text

@@ -16,15 +16,15 @@ from typing import TYPE_CHECKING, cast, final
 import pytest
 from _program_fakes import FakeProgramGateway
 
-from punt_vox.client_errors import VoxdConnectionError
+from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.music_phrases import MusicMarquee
 from punt_vox.server_music_transport import TransportVerbs
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.program_gateway import ProgramGateway
-    from punt_vox.types_programs.control import CommandOutcome
+    from punt_vox.core.program_gateway import ProgramGateway
+    from punt_vox.core.types.programs.control import CommandOutcome
 
 
 @final

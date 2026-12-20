@@ -10,11 +10,11 @@ from __future__ import annotations
 from functools import partial
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.dirs import find_repo_root
+from punt_vox.core.dirs import find_repo_root
+from punt_vox.core.enablement_state import EnablementState
 from punt_vox.doctor_guide import GuideCheck
 from punt_vox.doctor_guide_row import Freshness
 from punt_vox.doctor_result import CheckResult
-from punt_vox.enablement_state import EnablementState
 from punt_vox.enablement_wiring import RepoEnablements
 from punt_vox.guide_stamp import GuideStamp, GuideStampVerdict
 from punt_vox.installer_registry import InstallerMissingError, InstallerRegistry

@@ -205,7 +205,7 @@ fi
 # the version here at the same hard tier as presence.
 #
 # CANONICAL MINIMUM: the single source of truth is MPV_MIN_VERSION in
-# src/punt_vox/types_programs/mpv_version.py. This gate runs BEFORE the
+# src/punt_vox/core/types/programs/mpv_version.py. This gate runs BEFORE the
 # punt-vox package is installed (Step 4), so it cannot import that tuple; the
 # value is mirrored here by hand -- bump both together.
 MPV_MIN_VERSION="0.35.0"

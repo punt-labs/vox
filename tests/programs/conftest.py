@@ -18,7 +18,7 @@ from typing import Self, final
 
 import pytest
 
-from punt_vox.types_programs import Format, Reason
+from punt_vox.core.types.programs import Format, Reason
 from punt_vox.voxd.daemon_settings import DaemonSettings
 from punt_vox.voxd.programs import (
     COMPLETE,

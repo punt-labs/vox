@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.lux_common.scene_patch`.
+"""Tests for :mod:`punt_vox.core.lux_common.scene_patch`.
 
 The properties that matter are the ones luxd's patch seam imposes: a patch can
 only address an element that is already installed, containers are descended
@@ -15,7 +15,7 @@ from typing import cast
 import pytest
 from punt_lux.wire.operations import RenderRequest
 
-from punt_vox.lux_common.scene_patch import ElementPatch, ScenePatchSet, SceneTree
+from punt_vox.core.lux_common.scene_patch import ElementPatch, ScenePatchSet, SceneTree
 
 
 def _scene(*elements: dict[str, object]) -> RenderRequest:

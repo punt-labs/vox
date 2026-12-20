@@ -1,7 +1,7 @@
 """Tests for :func:`punt_vox.commands.model` -- the pure command function.
 
 The command function is exercised directly through a real
-:class:`~punt_vox.config.ConfigStore` on a tmp dir; no CLI runner, no MCP
+:class:`~punt_vox.core.config.ConfigStore` on a tmp dir; no CLI runner, no MCP
 round-trip, no daemon.
 """
 
@@ -12,7 +12,7 @@ from typing import cast
 from unittest.mock import MagicMock
 
 from punt_vox.commands import Ctx, model
-from punt_vox.config import ConfigStore
+from punt_vox.core.config import ConfigStore
 
 
 def _ctx(tmp_path: Path, voices: list[str] | None = None) -> Ctx:
@@ -137,7 +137,7 @@ class TestSet:
 
     async def test_roster_fetch_error_aborts_the_write(self, tmp_path: Path) -> None:
         """A daemon fault on the cascade roster fetch returns an error envelope."""
-        from punt_vox.client_errors import VoxdConnectionError
+        from punt_vox.core.client_errors import VoxdConnectionError
 
         client = MagicMock()
         client.voices.side_effect = VoxdConnectionError("voxd unreachable")

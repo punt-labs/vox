@@ -9,7 +9,7 @@ import pytest
 from punt_lux.client.rest_transport import HubUnavailableError
 from punt_lux.wire.operations import Ok, OpError
 
-from punt_vox.lux_common import HubOutageLog, MenuEntry
+from punt_vox.core.lux_common import HubOutageLog, MenuEntry
 from punt_vox.panel.panel_scene import PanelScene
 from punt_vox.voxd.music_player.lux_menu import LuxMenuRegistrar
 

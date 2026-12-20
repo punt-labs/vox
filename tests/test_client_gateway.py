@@ -16,15 +16,15 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from punt_vox.client_driver import SyncDriver
 from punt_vox.client_gateway import ClientProgramGateway
-from punt_vox.types_programs import Mode, ProgramStatus
-from punt_vox.types_programs.control import (
+from punt_vox.core.types.programs import Mode, ProgramStatus
+from punt_vox.core.types.programs.control import (
     CommandOutcome,
     ProgramSummary,
     SelectionRequest,
     StartRequest,
 )
-from punt_vox.types_programs.identifiers import ProgramName
-from punt_vox.types_programs.status_views import NowPlaying
+from punt_vox.core.types.programs.identifiers import ProgramName
+from punt_vox.core.types.programs.status_views import NowPlaying
 
 if TYPE_CHECKING:
     import pytest

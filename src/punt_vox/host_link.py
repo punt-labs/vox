@@ -17,10 +17,10 @@ from collections import deque
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
-from punt_vox.host_rule import NO_RULE, HostRule
-from punt_vox.path_containment import Containment
-from punt_vox.pinned_directory import PinnedDirectory
-from punt_vox.sibling_lock import SiblingLock
+from punt_vox.core.host_rule import NO_RULE, HostRule
+from punt_vox.core.path_containment import Containment
+from punt_vox.core.pinned_directory import PinnedDirectory
+from punt_vox.core.sibling_lock import SiblingLock
 from punt_vox.vox_owned import VoxOwned
 
 if TYPE_CHECKING:

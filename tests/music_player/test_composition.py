@@ -19,7 +19,7 @@ from unittest.mock import MagicMock
 
 from punt_lux.wire.operations import Ok, OpError, SceneShown
 
-from punt_vox.types_programs.status import ProgramStatus
+from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.voxd import music_player
 from punt_vox.voxd.music_player import composition
 from punt_vox.voxd.music_player.composition import MusicPlayerSubsystem

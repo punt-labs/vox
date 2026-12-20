@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
 
-from punt_vox.client_errors import VoxdProtocolError, VoxdRefusedError
+from punt_vox.core.client_errors import VoxdProtocolError, VoxdRefusedError
 from punt_vox.doctor_daemon_answer import DaemonAnswer
 
 

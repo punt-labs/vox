@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.voxd.programs.creation import ATTEMPTS, PartAttempts
+from punt_vox.voxd.programs.creation.part_attempts import ATTEMPTS, PartAttempts
 from punt_vox.voxd.programs.creation.unrecorded_track import UnrecordedTrackError
 from punt_vox.voxd.programs.part import PartStatus
 from punt_vox.voxd.programs.producer_errors import (

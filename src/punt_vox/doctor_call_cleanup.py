@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import Self, final
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.types.worker_cleanup import CleanupReport
 from punt_vox.doctor_daemon_answer import DaemonAnswer
 from punt_vox.doctor_result import OK, WARN, CheckResult
-from punt_vox.types_worker_cleanup import CleanupReport
 
 __all__ = ["WorkerCleanupCheck"]
 

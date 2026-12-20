@@ -7,13 +7,6 @@ from typing import TYPE_CHECKING, Self, final
 
 import typer
 
-from punt_vox.client_errors import (
-    VoxdConnectionError,
-    VoxdHandshakeRejectedError,
-    VoxdProtocolError,
-    VoxdRefusedError,
-    VoxdRejectionError,
-)
 from punt_vox.commands.voice_call_brief_guard import BriefGuard
 from punt_vox.commands.voice_call_context import ContextNotice
 from punt_vox.commands.voice_call_detach import (
@@ -25,6 +18,13 @@ from punt_vox.commands.voice_call_detach import (
 from punt_vox.commands.voice_call_follow import CallFollower
 from punt_vox.commands.voice_call_probe import CallProbe
 from punt_vox.commands.voice_call_seal import SealWait
+from punt_vox.core.client_errors import (
+    VoxdConnectionError,
+    VoxdHandshakeRejectedError,
+    VoxdProtocolError,
+    VoxdRefusedError,
+    VoxdRejectionError,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable

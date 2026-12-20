@@ -24,8 +24,8 @@ import logging
 import os
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
-from punt_vox.file_identity import FileIdentity
-from punt_vox.sibling_lock import SiblingLock
+from punt_vox.core.file_identity import FileIdentity
+from punt_vox.core.sibling_lock import SiblingLock
 
 if TYPE_CHECKING:
     from pathlib import Path

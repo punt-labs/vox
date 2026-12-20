@@ -18,16 +18,16 @@ from typing import TYPE_CHECKING, Protocol, Self, final
 
 from websockets.exceptions import WebSocketException
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.program_gateway import ProgramGateway
+from punt_vox.core.vibe import VibeChange
 from punt_vox.music_hint import MusicHint
-from punt_vox.program_gateway import ProgramGateway
-from punt_vox.vibe import VibeChange
 
 if TYPE_CHECKING:
     # Annotation-only: the daemon Program types are named in signatures but never
     # constructed or type-tested here, so they carry no runtime dependency.
-    from punt_vox.types_programs import CommandOutcome, ProgramStatus
-    from punt_vox.types_programs.control import CatalogRead, SelectionRequest
+    from punt_vox.core.types.programs import CommandOutcome, ProgramStatus
+    from punt_vox.core.types.programs.control import CatalogRead, SelectionRequest
     from punt_vox.vibe_ports import TraceLog, VibeConfig
 
 __all__ = ["MusicPreference", "VibeCommand", "VibeSession"]

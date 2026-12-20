@@ -31,8 +31,8 @@ import logging
 import os
 from typing import TYPE_CHECKING, Final, Literal, Self, final
 
-from punt_vox.log_sanitize import SANITIZER
-from punt_vox.types_caller_errors import CaBundleError
+from punt_vox.core.log_sanitize import SANITIZER
+from punt_vox.core.types.caller_errors import CaBundleError
 
 if TYPE_CHECKING:
     import ssl

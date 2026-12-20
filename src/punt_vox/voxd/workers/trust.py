@@ -7,8 +7,8 @@ import os
 from pathlib import Path
 from typing import Self, cast, final
 
-from punt_vox.atomic_file import AtomicFile
-from punt_vox.sibling_lock import SiblingLock
+from punt_vox.core.atomic_file import AtomicFile
+from punt_vox.core.sibling_lock import SiblingLock
 from punt_vox.voxd.workers.claude_lease import ClaudeConfigLease
 
 

@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
-from punt_vox.paths import log_dir as _paths_log_dir
+from punt_vox.core.paths import log_dir as _paths_log_dir
 from punt_vox.service.backend import PortProbeError
 from punt_vox.service.daemon_probe import DaemonProbe
 from punt_vox.service.deadline import Deadline
@@ -24,9 +24,9 @@ from punt_vox.service.voxd_bind import VoxdBind
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from punt_vox.core.types.health import HealthStatus
     from punt_vox.service.backend import InstallableBackend
     from punt_vox.service.query_answer import QueryAnswer
-    from punt_vox.types_health import HealthStatus
 
 logger = logging.getLogger(__name__)
 

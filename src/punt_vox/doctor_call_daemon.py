@@ -11,14 +11,14 @@ from __future__ import annotations
 from pathlib import PurePath
 from typing import Self, cast, final
 
-from punt_vox.client_errors import (
+from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdProtocolError,
 )
+from punt_vox.core.install_incomplete import VoxdIncompleteInstallError
+from punt_vox.core.types.mic import MicProbeReport
 from punt_vox.doctor_daemon_answer import DaemonAnswer
 from punt_vox.doctor_result import OK, WARN, CheckResult
-from punt_vox.install_incomplete import VoxdIncompleteInstallError
-from punt_vox.types_mic import MicProbeReport
 
 __all__ = ["MicCaptureCheck", "WorkerReposCheck"]
 

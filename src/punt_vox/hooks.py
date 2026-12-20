@@ -32,12 +32,13 @@ from typing import cast
 
 import typer
 
-from punt_vox import usage
 from punt_vox.client_sync import VoxClientSync
-from punt_vox.config import ConfigStore
+from punt_vox.core.config import ConfigStore
+from punt_vox.core.hook_envelope import HookEnvelope
+from punt_vox.core.hook_log_context import HookLogContext
+from punt_vox.core.types.vox_config import VoxConfig
+from punt_vox.core.usage import register, span
 from punt_vox.hook_cli import LOG_DIR_COMMAND, HookCli
-from punt_vox.hook_envelope import HookEnvelope
-from punt_vox.hook_log_context import HookLogContext
 from punt_vox.hook_payload import (
     NotificationPayload,
     StopPayload,
@@ -54,7 +55,6 @@ from punt_vox.quips import (
     SUBAGENT_START_PHRASES,
     SUBAGENT_STOP_PHRASES,
 )
-from punt_vox.types_vox_config import VoxConfig
 
 logger = logging.getLogger(__name__)
 
@@ -124,13 +124,13 @@ hook_app = HookCli.app(_read_hook_input)
 def _hook_callback(ctx: typer.Context) -> None:
     """Initialize logging for hook events, not for path lookups."""
     if ctx.invoked_subcommand not in (None, LOG_DIR_COMMAND):
-        from punt_vox.logging_config import configure_client_logging
+        from punt_vox.core.logging_config import configure_client_logging
 
         configure_client_logging(role="hook")
         ctx.call_on_close(HookLogContext.clear)
 
 
-usage.register(
+register(
     "hook", lambda: (info.name or "other" for info in hook_app.registered_commands)
 )
 
@@ -457,7 +457,7 @@ def stop_cmd() -> None:
     if config_dir is None:
         logger.debug("hook stop: no vox config for cwd; staying silent")
         return
-    with usage.span("hook", "stop"):
+    with span("hook", "stop"):
         stored = ConfigStore(config_dir, start=cwd).read()
         config = _with_repo_name(stored, cwd)
         result = handle_stop(payload, config, config_dir)
@@ -472,7 +472,7 @@ def vibe_nudge_cmd() -> None:
     if resolved is None:
         return
     config, config_dir, cwd = resolved
-    with usage.span("hook", "vibe-nudge"):
+    with span("hook", "vibe-nudge"):
         result = handle_vibe_nudge(config, ConfigStore.nudge_write_dir(config_dir, cwd))
         if result is not None:
             _emit(result)
@@ -487,7 +487,7 @@ def notification_cmd() -> None:
     if config_dir is None:
         logger.debug("hook notification: no vox config for cwd; staying silent")
         return
-    with usage.span("hook", "notification"):
+    with span("hook", "notification"):
         stored = ConfigStore(config_dir, start=cwd).read()
         config = _with_repo_name(stored, cwd)
         handle_notification(payload, config)
@@ -498,7 +498,7 @@ def pre_compact_cmd() -> None:
     """PreCompact hook: playful 'be right back' message."""
     resolved = _resolve_continuous_config()
     if resolved is not None:
-        with usage.span("hook", "pre-compact"):
+        with span("hook", "pre-compact"):
             handle_pre_compact(resolved[0])
 
 
@@ -507,7 +507,7 @@ def user_prompt_submit_cmd() -> None:
     """UserPromptSubmit hook: acknowledgment in continuous mode."""
     resolved = _resolve_continuous_config()
     if resolved is not None:
-        with usage.span("hook", "user-prompt-submit"):
+        with span("hook", "user-prompt-submit"):
             handle_user_prompt_submit(resolved[0])
 
 
@@ -516,7 +516,7 @@ def subagent_start_cmd() -> None:
     """SubagentStart hook: announce subagent spawn."""
     resolved = _resolve_continuous_config()
     if resolved is not None:
-        with usage.span("hook", "subagent-start"):
+        with span("hook", "subagent-start"):
             handle_subagent_start(resolved[0])
 
 
@@ -525,7 +525,7 @@ def subagent_stop_cmd() -> None:
     """SubagentStop hook: announce subagent completion."""
     resolved = _resolve_continuous_config()
     if resolved is not None:
-        with usage.span("hook", "subagent-stop"):
+        with span("hook", "subagent-stop"):
             handle_subagent_stop(resolved[0])
 
 
@@ -536,12 +536,12 @@ def session_end_cmd() -> None:
     if resolved is None:
         return
     config, config_dir, cwd = resolved
-    with usage.span("hook", "session-end"):
+    with span("hook", "session-end"):
         handle_session_end(config, ConfigStore.nudge_write_dir(config_dir, cwd))
 
 
 @hook_app.command("_chime", hidden=True)
 def chime_cmd(signal: str) -> None:
     """Play a chime in a detached process."""
-    with usage.span("hook", "_chime"):
+    with span("hook", "_chime"):
         _chime_via_voxd(signal)

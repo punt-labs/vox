@@ -22,8 +22,8 @@ import pytest
 from typer.testing import CliRunner
 
 from punt_vox import hook_context_relay
-from punt_vox.client_errors import VoxdConnectionError
-from punt_vox.hook_log_context import HookLogContext
+from punt_vox.core.client_errors import VoxdConnectionError
+from punt_vox.core.hook_log_context import HookLogContext
 from punt_vox.hooks import hook_app
 
 _SESSION = "sess-1234"
@@ -87,7 +87,7 @@ def hook_log(
     factory = logging.getLogRecordFactory()
     with (
         patch(
-            "punt_vox.logging_config.configure_client_logging",
+            "punt_vox.core.logging_config.configure_client_logging",
             side_effect=_install_like_configure,
         ),
         patch("punt_vox.hooks._make_client") as make_client,
@@ -186,7 +186,7 @@ def test_bind_survives_a_failing_lookup(
     failure: Exception, tmp_path: Path, hook_log: pytest.LogCaptureFixture
 ) -> None:
     repo = _plain_repo(tmp_path / "vox")
-    with patch("punt_vox.hook_log_context.find_repo_name", side_effect=failure):
+    with patch("punt_vox.core.hook_log_context.find_repo_name", side_effect=failure):
         _run("stop", repo, _PAYLOADS["stop"])
     messages = _records(hook_log)
     assert any("lookup failed" in m and type(failure).__name__ in m for m in messages)

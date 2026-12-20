@@ -6,8 +6,8 @@ import contextlib
 from pathlib import Path
 from typing import Self, final
 
-from punt_vox.new_file_mode import NewFileMode
-from punt_vox.pinned_directory import PinnedDirectory
+from punt_vox.core.new_file_mode import NewFileMode
+from punt_vox.core.pinned_directory import PinnedDirectory
 
 __all__ = ["ToolOwnedFile"]
 

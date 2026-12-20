@@ -3,7 +3,7 @@
 A take is stored under the client's explicit ``--name`` or, when there is none,
 the content-addressed default for its text. :class:`RecordingName` is a value
 object whose construction *is* the validation: an explicit name must be a
-:class:`~punt_vox.bare_name.BareName` and must not be empty or whitespace-only,
+:class:`~punt_vox.core.bare_name.BareName` and must not be empty or whitespace-only,
 since a blank id would list as an empty row no one can read or retype. It
 governs naming a new take only; references to an existing recording are judged
 by ``BareName`` alone, so a blank-named take recorded earlier stays reachable.
@@ -13,8 +13,8 @@ from __future__ import annotations
 
 from typing import Final, Self, final
 
-from punt_vox.bare_name import BareName
-from punt_vox.types import generate_filename
+from punt_vox.core.bare_name import BareName
+from punt_vox.core.types.provider_protocols import generate_filename
 
 __all__ = ["RecordingName"]
 

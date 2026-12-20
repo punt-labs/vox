@@ -18,9 +18,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.atomic_file import AtomicFile
-from punt_vox.types_programs.identifiers import ProgramName
-from punt_vox.types_programs.wire import JsonObject
+from punt_vox.core.atomic_file import AtomicFile
+from punt_vox.core.types.programs.identifiers import ProgramName
+from punt_vox.core.types.programs.wire import JsonObject
 from punt_vox.voxd.containment import ContainmentRoot
 from punt_vox.voxd.path_status import PathStatus
 from punt_vox.voxd.programs.album_manifest import AlbumManifest, ManifestDraft
@@ -305,7 +305,7 @@ class FilesystemProgramStore:
 
         A locator is always one plain directory-name segment produced by ``scan``
         or ``create``, never a path. The shared :class:`ContainmentRoot` gate --
-        the same :class:`~punt_vox.bare_name.BareName` structural check every
+        the same :class:`~punt_vox.core.bare_name.BareName` structural check every
         store surface uses -- rejects anything that is not one filename segment:
         empty, ``.``, ``..``, ``a/b``, an absolute path, and separator-bearing
         spellings like ``./foo`` or ``foo/`` are all refused, so a locator can

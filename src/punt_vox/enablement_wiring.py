@@ -13,21 +13,21 @@ from __future__ import annotations
 from functools import partial
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.core.dirs import find_repo_root
+from punt_vox.core.enablement_state import EnablementState
+from punt_vox.core.gitignore_entry import VoxGitignore
+from punt_vox.core.host_rule import HostRule
+from punt_vox.core.personal_target_guard import PersonalTargetGuard
 from punt_vox.deposited_files import DepositedGuide, VoxMarker
-from punt_vox.dirs import find_repo_root
 from punt_vox.enablement import RepoEnablement
 from punt_vox.enablement_parts import EnablementMarkers, ScopeFiles
-from punt_vox.enablement_state import EnablementState
-from punt_vox.gitignore_entry import VoxGitignore
-from punt_vox.host_rule import HostRule
 from punt_vox.installer_registry import InstallerRegistry
-from punt_vox.personal_target_guard import PersonalTargetGuard
 from punt_vox.plugin_contract import InstallSite
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.enablement_status import EnablementScope
+    from punt_vox.core.enablement_status import EnablementScope
     from punt_vox.plugin_contract import Installer, ToolFiles
 
 __all__ = ["RepoEnablements"]

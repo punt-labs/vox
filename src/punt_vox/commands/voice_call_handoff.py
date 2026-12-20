@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Self, cast, final
 
-from punt_vox.client_errors import VoxdProtocolError
 from punt_vox.commands.voice_call_unresolved import UnresolvedItem
 from punt_vox.commands.voice_call_wire_line import WireLine
+from punt_vox.core.client_errors import VoxdProtocolError
 
 __all__ = ["HandoffView"]
 

@@ -1,29 +1,37 @@
-"""Decode paged recordings replies."""
+"""The recordings wire: fetch one recording, and decode paged listings."""
 
 from __future__ import annotations
 
 import asyncio
+import uuid
 from typing import TYPE_CHECKING, final
 
-from punt_vox.client_errors import VoxdProtocolError
 from punt_vox.client_results import RecordingSummary
-from punt_vox.types_programs import JsonObject
+from punt_vox.core.client_errors import VoxdProtocolError
+from punt_vox.core.types.programs import JsonObject
+from punt_vox.core.types.recording import RecordingFetchRequest
 
 if TYPE_CHECKING:
     from punt_vox.client_exchange import VoxdExchange
 
-__all__ = ["RecordingListing"]
+__all__ = ["RecordingWire"]
 
 
 @final
-class RecordingListing:
-    """Collect a complete listing, with a deadline for each page."""
+class RecordingWire:
+    """The recordings frames: a fetch request, and a listing read page by page."""
 
     @staticmethod
-    async def read(
+    def fetch_request(ref: str) -> dict[str, object]:
+        """Return a ``fetch`` frame for the recording *ref*, with a fresh id."""
+        msg = RecordingFetchRequest(type="fetch", id=uuid.uuid4().hex[:12], ref=ref)
+        return dict(msg)
+
+    @staticmethod
+    async def read_listing(
         exchange: VoxdExchange, *, timeout: float
     ) -> tuple[RecordingSummary, ...]:
-        """Bound the wait for the first page and for each subsequent page."""
+        """Collect a complete listing, bounding the wait for each page."""
         loop = asyncio.get_running_loop()
         rows: list[RecordingSummary] = []
         page = 0
@@ -34,7 +42,7 @@ class RecordingListing:
                 obj.require_int("page") != page
             ):
                 raise VoxdProtocolError(f"expected recordings page {page}")
-            rows.extend(map(RecordingListing._row, obj.require_list("entries")))
+            rows.extend(map(RecordingWire._row, obj.require_list("entries")))
             if not obj.require_bool("more"):
                 return tuple(rows)
             page += 1

@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from punt_lux.client.end_server import EndServer
     from punt_lux.client.hub_client import CallbackHandler, ConnectHandler, EventHandler
 
-    from punt_vox.lux_common import MenuEntry
+    from punt_vox.core.lux_common import MenuEntry
 
 __all__ = [
     "HubListener",

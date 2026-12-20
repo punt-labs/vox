@@ -15,13 +15,13 @@ from typer.testing import CliRunner
 from punt_vox.__main__ import app
 from punt_vox.cli_enablement import EnablementCli, build_enablement_commands
 from punt_vox.cli_io import OutputFlags
-from punt_vox.dirs import find_config_dir, writable_config_dir
+from punt_vox.core.dirs import find_config_dir, writable_config_dir
+from punt_vox.core.output_formatter import OutputFormatter
 from punt_vox.installer_registry import InstallerRegistry
-from punt_vox.output_formatter import OutputFormatter
 
 if TYPE_CHECKING:
+    from punt_vox.core.enablement_status import EffectiveEnablement
     from punt_vox.enablement import RepoEnablement
-    from punt_vox.enablement_status import EffectiveEnablement
 
 _IMPORT = "@.punt-labs/vox/CLAUDE.md"
 
@@ -309,7 +309,7 @@ def repo_tracking_a_state_variant(
     monkeypatch.setattr(
         "punt_vox.cli_enablement.writable_config_dir", writable_config_dir
     )
-    monkeypatch.setattr("punt_vox.dirs.find_config_dir", find_config_dir)
+    monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", find_config_dir)
     return own
 
 

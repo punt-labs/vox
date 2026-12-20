@@ -11,10 +11,10 @@ import httpx
 import pytest
 from elevenlabs.core import ApiError  # pyright: ignore[reportMissingTypeStubs]
 
+from punt_vox.core.types.provider_protocols import MusicProvider
 from punt_vox.providers.elevenlabs_music import ElevenLabsMusicProvider
 from punt_vox.providers.provider_faults import ProviderTransportError
 from punt_vox.providers.provider_status import ProviderStatusError
-from punt_vox.types import MusicProvider
 from punt_vox.voxd.api_key_env import ApiKeyEnv
 from punt_vox.voxd.programs.music_producer import LengthPolicy, MusicProducer
 from punt_vox.voxd.programs.part_tags import PartTags

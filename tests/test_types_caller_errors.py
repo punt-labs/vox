@@ -1,16 +1,16 @@
-"""Tests for punt_vox.types_caller_errors -- the closed verbatim set."""
+"""Tests for punt_vox.core.types.caller_errors -- the closed verbatim set."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.types_caller_errors import (
+from punt_vox.core.types.caller_errors import (
     CALLER_ERRORS,
     CaBundleError,
     ProviderConfigError,
 )
-from punt_vox.types_errors import VoiceNotFoundError
-from punt_vox.types_provider_errors import (
+from punt_vox.core.types.errors import VoiceNotFoundError
+from punt_vox.core.types.provider_errors import (
     ProviderAuthError,
     ProviderUnavailableError,
     UnknownProviderError,

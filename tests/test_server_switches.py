@@ -23,11 +23,11 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
-from punt_vox.config import ConfigStore
-from punt_vox.seed_notices import SeedNotices
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.config import ConfigStore
+from punt_vox.core.seed_notices import SeedNotices
+from punt_vox.core.voice_target import VoiceTarget
 from punt_vox.server_switches import ModelTool, ProviderTool, VoiceTool
-from punt_vox.voice_target import VoiceTarget
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -233,7 +233,7 @@ def test_model_set_roster_fetch_error_returns_error_envelope(tmp_path: Path) -> 
     """
     from unittest.mock import MagicMock
 
-    from punt_vox.client_errors import VoxdConnectionError
+    from punt_vox.core.client_errors import VoxdConnectionError
 
     client = MagicMock()
     client.voices.side_effect = VoxdConnectionError("voxd unreachable")
@@ -412,7 +412,7 @@ def test_provider_set_roster_fetch_error_returns_error_envelope(
     """
     from unittest.mock import MagicMock
 
-    from punt_vox.client_errors import VoxdConnectionError
+    from punt_vox.core.client_errors import VoxdConnectionError
 
     client = MagicMock()
     client.voices.side_effect = VoxdConnectionError("voxd unreachable")

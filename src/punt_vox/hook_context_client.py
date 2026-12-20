@@ -6,8 +6,8 @@ import os
 from typing import cast, final
 from uuid import uuid4
 
-from punt_vox.client_errors import VoxdProtocolError
 from punt_vox.client_transport import VoxdTransport
+from punt_vox.core.client_errors import VoxdProtocolError
 from punt_vox.hook_delivery_retry import HookDeliveryResult, HookDeliveryRetry
 
 

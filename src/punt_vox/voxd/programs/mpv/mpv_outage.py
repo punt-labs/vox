@@ -17,7 +17,7 @@ from __future__ import annotations
 import logging
 from typing import Self, final
 
-from punt_vox.types_programs.playback_fault import PlaybackFaultKind
+from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
 
 __all__ = ["MpvOutage"]
 

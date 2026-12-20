@@ -14,7 +14,7 @@ from typer.testing import CliRunner
 from punt_vox.__main__ import app
 from punt_vox.cli_text_input import TextInput
 from punt_vox.client_driver import SyncDriver
-from punt_vox.output_formatter import OutputFormatter
+from punt_vox.core.output_formatter import OutputFormatter
 
 
 class TestTextInputResolve:

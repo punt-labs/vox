@@ -18,14 +18,14 @@ from typing import TYPE_CHECKING, Self, cast, final
 import websockets
 import websockets.asyncio.client
 
-from punt_vox.client_errors import (
+from punt_vox.client_fetch import FetchVerifier
+from punt_vox.core.client_errors import (
     FetchWriteError,
     VoxdConnectionError,
     VoxdProtocolError,
     VoxdRejectionError,
 )
-from punt_vox.client_fetch import FetchVerifier
-from punt_vox.install_incomplete import VoxdIncompleteInstallError
+from punt_vox.core.install_incomplete import VoxdIncompleteInstallError
 
 if TYPE_CHECKING:
     from typing import IO

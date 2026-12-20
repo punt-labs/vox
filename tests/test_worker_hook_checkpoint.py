@@ -15,7 +15,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 
-from punt_vox.client_errors import (
+from punt_vox.core.client_errors import (
     VoxdHandshakeRejectedError,
     VoxdProtocolError,
     VoxdRefusedError,

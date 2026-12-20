@@ -16,16 +16,16 @@ import pytest
 from _installers import INSTALLERS
 from _vox_repos import init_repo_with_baseline
 
+from punt_vox.core.gitignore_entry import VoxGitignore
+from punt_vox.core.pinned_directory import PinnedDirectory
+from punt_vox.core.regular_text_file import RegularTextFile
+from punt_vox.core.sibling_lock import SiblingLock
 from punt_vox.enablement import RepoEnablement
 from punt_vox.enablement_wiring import RepoEnablements
-from punt_vox.gitignore_entry import VoxGitignore
-from punt_vox.pinned_directory import PinnedDirectory
-from punt_vox.regular_text_file import RegularTextFile
-from punt_vox.sibling_lock import SiblingLock
 from punt_vox.tool_owned_file import ToolOwnedFile
 
 if TYPE_CHECKING:
-    from punt_vox.enablement_status import EnablementScope
+    from punt_vox.core.enablement_status import EnablementScope
 
 _SCOPES: tuple[EnablementScope, ...] = ("project", "local")
 

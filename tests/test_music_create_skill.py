@@ -15,7 +15,7 @@ from typing import Self
 
 import pytest
 
-from punt_vox.types_programs.control import StartRequest
+from punt_vox.core.types.programs.control import StartRequest
 
 _PLUGIN = Path(__file__).resolve().parent.parent / "plugin"
 _SKILL_DIR = _PLUGIN / "skills" / "music-create"

@@ -13,14 +13,14 @@ from typing import Self, cast, final
 
 import typer
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.hook_context_event import HookIdentity
+from punt_vox.core.logging_config import configure_client_logging
+from punt_vox.core.paths import user_state_dir
 from punt_vox.hook_context_admission import HookContextAdmission
 from punt_vox.hook_context_client import HookContextClient
-from punt_vox.hook_context_event import HookIdentity
 from punt_vox.hook_context_stage import HookContextStage
 from punt_vox.hook_sequence import HookSequence
-from punt_vox.logging_config import configure_client_logging
-from punt_vox.paths import user_state_dir
 
 logger = logging.getLogger(__name__)
 

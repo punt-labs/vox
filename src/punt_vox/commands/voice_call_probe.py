@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.client_errors import (
+from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdProtocolError,
     VoxdRefusedError,

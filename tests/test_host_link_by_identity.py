@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
+from punt_vox.core.host_rule import HostRule
+from punt_vox.core.pinned_directory import PinnedDirectory
 from punt_vox.host_link import HostLink
-from punt_vox.host_rule import HostRule
-from punt_vox.pinned_directory import PinnedDirectory
 
 
 def _layout(tmp_path: Path) -> tuple[Path, Path]:

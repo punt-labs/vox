@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import get_args
 
-from punt_vox.types_provider_names import PROVIDER_NAMES, ProviderName
+from punt_vox.core.types.provider_names import PROVIDER_NAMES, ProviderName
 
 
 def test_the_tuple_and_the_literal_name_the_same_providers() -> None:

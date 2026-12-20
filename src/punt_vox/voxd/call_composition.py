@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.paths import calls_dir
+from punt_vox.core.paths import calls_dir
 from punt_vox.voxd.voice_agent.session import Conversation
 from punt_vox.voxd.voice_call.agent_operations import AgentOperations
 from punt_vox.voxd.voice_call.launcher import CallLauncher

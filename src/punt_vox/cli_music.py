@@ -21,15 +21,15 @@ from punt_vox.cli_music_catalog import CatalogCli
 from punt_vox.cli_music_control import ProgramControl
 from punt_vox.cli_output_command import OutputCommand
 from punt_vox.client_gateway import ClientProgramGateway
-from punt_vox.music_catalog_view import SavedAlbums
-from punt_vox.music_state_view import MusicStateView
-from punt_vox.output_formatter import OutputFormatter
-from punt_vox.program_gateway import ProgramGateway
-from punt_vox.types_programs.control import (
+from punt_vox.core.music_catalog_view import SavedAlbums
+from punt_vox.core.music_state_view import MusicStateView
+from punt_vox.core.output_formatter import OutputFormatter
+from punt_vox.core.program_gateway import ProgramGateway
+from punt_vox.core.types.programs.control import (
     SelectionRequest,
     StartRequest,
 )
-from punt_vox.types_programs.prompts import PromptSet
+from punt_vox.core.types.programs.prompts import PromptSet
 
 if TYPE_CHECKING:
     from punt_vox.cli_io import OutputFlags

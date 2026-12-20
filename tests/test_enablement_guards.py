@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.gitignore_entry import VoxGitignore
-from punt_vox.personal_target_guard import PersonalTargetGuard
+from punt_vox.core.gitignore_entry import VoxGitignore
+from punt_vox.core.personal_target_guard import PersonalTargetGuard
 
 if TYPE_CHECKING:
     from pathlib import Path

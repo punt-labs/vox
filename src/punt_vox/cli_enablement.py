@@ -16,20 +16,20 @@ from typing import TYPE_CHECKING, Annotated, ClassVar, Self, cast, final
 import typer
 
 from punt_vox.cli_output_command import OutputCommand
-from punt_vox.config import ConfigStore, SpeakMode
-from punt_vox.dirs import writable_config_dir
+from punt_vox.core.config import ConfigStore, SpeakMode
+from punt_vox.core.dirs import writable_config_dir
+from punt_vox.core.enablement_status import EffectiveEnablement, EnablementScope
+from punt_vox.core.repo_config import RepoConfig
+from punt_vox.core.seed_notices import SeedNotices
 from punt_vox.enablement import RepoEnablement
-from punt_vox.enablement_status import EffectiveEnablement, EnablementScope
 from punt_vox.enablement_wiring import RepoEnablements
 from punt_vox.installer_registry import InstallerMissingError, InstallerRegistry
-from punt_vox.repo_config import RepoConfig
-from punt_vox.seed_notices import SeedNotices
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.cli_io import OutputFlags
-    from punt_vox.output_formatter import OutputFormatter
+    from punt_vox.core.output_formatter import OutputFormatter
 
 __all__ = ["EnablementCli", "build_enablement_commands"]
 
@@ -227,7 +227,7 @@ class EnablementCli:
         value = self._NOTIFY_VALUES[mode]
 
         # Read first: a refused change must not seed the nested repo's config.
-        RepoConfig().read_what_a_write_starts_from()
+        RepoConfig(strict=True).read_what_a_write_starts_from()
         store = ConfigStore(writable_config_dir())
         updates: dict[str, str] = {"notify": value}
         if self._speech_follows(store, value):

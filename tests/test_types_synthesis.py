@@ -1,10 +1,10 @@
-"""Tests for punt_vox.types_synthesis -- SynthesisSpec dataclass."""
+"""Tests for punt_vox.core.types.synthesis -- SynthesisSpec dataclass."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.types_synthesis import DEFAULT_RATE, SynthesisSpec
+from punt_vox.core.types.synthesis import DEFAULT_RATE, SynthesisSpec
 
 
 class TestSynthesisSpecValidate:

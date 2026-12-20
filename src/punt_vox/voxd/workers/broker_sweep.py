@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from punt_vox.types_worker_cleanup import CleanupReport
+from punt_vox.core.types.worker_cleanup import CleanupReport
 
 
 @dataclass(frozen=True, slots=True)

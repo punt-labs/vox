@@ -12,7 +12,7 @@
     "added_at": "2026-11-23T19:45:00Z"
   },
   {
-    "file": "src/punt_vox/enablement_state.py",
+    "file": "src/punt_vox/core/enablement_state.py",
     "ceiling": 1,
     "justify": "PL-1761: git check-ignore and ls-files subprocess calls with resolved git binary",
     "added_at": "2026-11-28T06:48:57.999077Z"

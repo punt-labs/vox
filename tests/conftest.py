@@ -19,8 +19,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 from pydub import AudioSegment
 
-from punt_vox.dirs import find_config_dir
-from punt_vox.hook_log_context import HookLogContext
+from punt_vox.core.dirs import find_config_dir
+from punt_vox.core.hook_log_context import HookLogContext
 from punt_vox.providers.elevenlabs import ElevenLabsProvider
 from punt_vox.providers.espeak import EspeakProvider, EspeakVoiceConfig
 from punt_vox.providers.openai import OpenAIProvider
@@ -232,9 +232,9 @@ def hermetic_config(  # pyright: ignore[reportUnusedFunction]
         """Stand-in for ``find_config_dir`` that never escapes the tmp dir."""
         return config_dir
 
-    monkeypatch.setattr("punt_vox.config.DEFAULT_CONFIG_DIR", config_dir)
-    monkeypatch.setattr("punt_vox.dirs.find_config_dir", _resolve)
-    monkeypatch.setattr("punt_vox.dirs.writable_config_dir", _resolve)
+    monkeypatch.setattr("punt_vox.core.config.DEFAULT_CONFIG_DIR", config_dir)
+    monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", _resolve)
+    monkeypatch.setattr("punt_vox.core.dirs.writable_config_dir", _resolve)
     return config_dir
 
 
@@ -253,7 +253,7 @@ def outside_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         path = (start or Path.cwd()).resolve()
         return tuple(p for p in (path, *path.parents) if p == root or root in p.parents)
 
-    monkeypatch.setattr("punt_vox.dirs._ancestors", _bounded)
+    monkeypatch.setattr("punt_vox.core.dirs._ancestors", _bounded)
     return root
 
 
@@ -287,7 +287,7 @@ def hermetic_vibe_trace(  # pyright: ignore[reportUnusedFunction]
     """
     logs = tmp_path_factory.mktemp("vibe-trace-state") / "logs"
     logs.mkdir()
-    monkeypatch.setattr("punt_vox.vibe_trace.log_dir", lambda: logs)
+    monkeypatch.setattr("punt_vox.core.vibe_trace.log_dir", lambda: logs)
     return logs
 
 
@@ -304,7 +304,7 @@ def hermetic_client_log(  # pyright: ignore[reportUnusedFunction]
     """
     logs = tmp_path_factory.mktemp("client-log-state") / "logs"
     logs.mkdir()
-    monkeypatch.setattr("punt_vox.logging_config.log_dir", lambda: logs)
+    monkeypatch.setattr("punt_vox.core.logging_config.log_dir", lambda: logs)
     return logs
 
 

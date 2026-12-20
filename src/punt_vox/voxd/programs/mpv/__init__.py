@@ -14,7 +14,7 @@ the design (``docs/mpv-program-player.md``) and the model
   connection.
 
 The pinned minimum mpv version the IPC contract rests on is
-:data:`punt_vox.types_programs.mpv_version.MPV_MIN_VERSION`.
+:data:`punt_vox.core.types.programs.mpv_version.MPV_MIN_VERSION`.
 """
 
 from __future__ import annotations

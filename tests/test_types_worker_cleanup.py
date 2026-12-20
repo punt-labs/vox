@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.types_worker_cleanup import CleanupReport
+from punt_vox.core.types.worker_cleanup import CleanupReport
 
 
 def test_no_problems_is_a_finished_cleanup() -> None:

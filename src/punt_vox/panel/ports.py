@@ -16,14 +16,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from punt_vox.voice_target import RosterClient
+from punt_vox.core.voice_target import RosterClient
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.client import SynthesizeResult
-    from punt_vox.types_synthesis import SynthesisSpec
-    from punt_vox.types_vox_config import VoxConfig
+    from punt_vox.core.types.synthesis import SynthesisSpec
+    from punt_vox.core.types.vox_config import VoxConfig
 
 __all__ = [
     "HubListener",

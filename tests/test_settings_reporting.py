@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.config import ConfigStore
-from punt_vox.config_unreadable_error import ConfigUnreadableError
+from punt_vox.core.config import ConfigStore
+from punt_vox.core.config_unreadable_error import ConfigUnreadableError
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

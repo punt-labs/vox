@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.types_provider`.
+"""Tests for :mod:`punt_vox.core.types.provider`.
 
 The wire types are the client's view of the daemon's readiness verdict;
 every constructor path, every ``from_wire`` decode, and every
@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.types_programs import JsonObject
-from punt_vox.types_provider import (
+from punt_vox.core.types.programs import JsonObject
+from punt_vox.core.types.provider import (
     PROVIDER_STATUS_REASONS,
     ProviderReadiness,
     ProviderStatusPayload,

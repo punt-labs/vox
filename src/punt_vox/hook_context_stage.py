@@ -7,9 +7,9 @@ import json
 import secrets
 from typing import TYPE_CHECKING, cast
 
-from punt_vox.atomic_file import AtomicFile
-from punt_vox.hook_context_event import HookRedaction
-from punt_vox.hook_context_projection import (
+from punt_vox.core.atomic_file import AtomicFile
+from punt_vox.core.hook_context_event import HookRedaction
+from punt_vox.core.hook_context_projection import (
     HOOK_TOOL_EVENTS,
     HookText,
     HookToolSubject,
@@ -18,7 +18,7 @@ from punt_vox.hook_context_projection import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.hook_context_event import HookIdentity
+    from punt_vox.core.hook_context_event import HookIdentity
 
 _HOOK_PAYLOAD_BUDGET = 240 * 1024
 

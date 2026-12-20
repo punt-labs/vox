@@ -6,7 +6,7 @@ import dataclasses
 
 import pytest
 
-from punt_vox.types_worker_cleanup import CleanupReport
+from punt_vox.core.types.worker_cleanup import CleanupReport
 from punt_vox.voxd.workers.startup_result import WorkerStartupResult
 
 

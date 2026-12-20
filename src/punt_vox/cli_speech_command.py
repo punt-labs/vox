@@ -4,7 +4,7 @@
 ``vox say`` also takes three ways to pass a per-call API key. On each verb's
 signature they push it far past the parameter cap. :class:`SpeechCommand`
 adds the voice options to the verb and hands it one
-:class:`~punt_vox.types_cli_synthesis.VoiceSettings`;
+:class:`~punt_vox.core.types.cli_synthesis.VoiceSettings`;
 :class:`KeyedSpeechCommand` also hands it one
 :class:`~punt_vox.api_key_resolver.ApiKeyResolver`.
 """
@@ -30,7 +30,7 @@ from punt_vox.cli_options import (
     VoiceOpt,
 )
 from punt_vox.cli_output_command import OutputCommand
-from punt_vox.types_cli_synthesis import VoiceSettings
+from punt_vox.core.types.cli_synthesis import VoiceSettings
 
 if TYPE_CHECKING:
     from typer._click import Context

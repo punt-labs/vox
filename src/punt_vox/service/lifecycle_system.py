@@ -13,7 +13,7 @@ import platform
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.paths import installed_version, log_dir
+from punt_vox.core.paths import installed_version, log_dir
 from punt_vox.service.clock import Poll, SystemClock
 from punt_vox.service.daemon_probe import DaemonProbe
 from punt_vox.service.installer import ServiceInstaller

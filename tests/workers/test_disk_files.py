@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.rooted_git import RootedGit
+from punt_vox.core.rooted_git import RootedGit
 from punt_vox.voxd.workers.disk_files import DiskFiles
 
 pytestmark = pytest.mark.subprocess

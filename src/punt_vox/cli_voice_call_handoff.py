@@ -8,11 +8,11 @@ from typing import Annotated, Final, Self, final
 import typer
 
 from punt_vox.cli_io import OutputFlags
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.commands.voice_call_control import CallControl
 from punt_vox.commands.voice_call_handoff import HandoffView
 from punt_vox.commands.voice_call_seal import SealWait
-from punt_vox.output_formatter import OutputFormatter
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.output_formatter import OutputFormatter
 
 __all__ = ["HandoffCli"]
 

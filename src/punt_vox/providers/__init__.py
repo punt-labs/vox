@@ -24,8 +24,8 @@ warnings.filterwarnings(
 )
 
 if TYPE_CHECKING:
-    from punt_vox.provider_credentials import ProviderCredentials
-    from punt_vox.types import TTSProvider
+    from punt_vox.core.provider_credentials import ProviderCredentials
+    from punt_vox.core.types.provider_protocols import TTSProvider
 
 __all__ = [
     "DEFAULT_VOICES",
@@ -77,10 +77,10 @@ class ProviderRegistry:
         credentials: ProviderCredentials | None = None,
     ) -> Self:
         """Create a provider registry."""
-        # Deferred import to keep credentials -> types_provider_errors ->
-        # types_errors dependency chain out of this module's header, which
+        # Deferred import to keep credentials -> core.types.provider_errors ->
+        # core.types.errors dependency chain out of this module's header, which
         # is a load-bearing entry point re-exported from ``punt_vox`` top-level.
-        from punt_vox.provider_credentials import ProviderCredentials
+        from punt_vox.core.provider_credentials import ProviderCredentials
 
         self = super().__new__(cls)
         self._factories = {}
@@ -116,9 +116,9 @@ class ProviderRegistry:
             UnknownProviderError: If the resolved provider name is not registered.
         """
         # Deferred so this module's header stays importable without the
-        # types_provider_errors -> types_errors chain (matches the
+        # core.types.provider_errors -> core.types.errors chain (matches the
         # ProviderCredentials import in __new__).
-        from punt_vox.types_provider_errors import UnknownProviderError
+        from punt_vox.core.types.provider_errors import UnknownProviderError
 
         resolved = name.lower()
         if resolved not in self._factories:

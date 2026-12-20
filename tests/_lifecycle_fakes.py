@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 from unittest.mock import MagicMock
 
+from punt_vox.core.types.health import HealthStatus
 from punt_vox.service.backend import (
     KILL_GRACE_FLOOR_S,
     BackendCommandError,
@@ -38,7 +39,6 @@ from punt_vox.service.lifecycle_system import LifecycleSystem
 from punt_vox.service.not_asked import NotAskedError
 from punt_vox.service.port_file_cleanup import PortFileCleanup
 from punt_vox.service.termination import Termination
-from punt_vox.types_health import HealthStatus
 
 if TYPE_CHECKING:
     from punt_vox.service.backend import ProcessHandle

@@ -7,10 +7,10 @@ from dataclasses import replace
 
 import pytest
 
-from punt_vox.types_programs import Mode, ProgramName, ProgramStatus
-from punt_vox.types_programs.playback_fault import PlaybackFault, PlaybackFaultKind
-from punt_vox.types_programs.status_views import NowPlaying
-from punt_vox.types_programs.wire import JsonObject
+from punt_vox.core.types.programs import Mode, ProgramName, ProgramStatus
+from punt_vox.core.types.programs.playback_fault import PlaybackFault, PlaybackFaultKind
+from punt_vox.core.types.programs.status_views import NowPlaying
+from punt_vox.core.types.programs.wire import JsonObject
 
 
 def _playing(name: str = "ambient_techno", of: int = 12) -> ProgramStatus:

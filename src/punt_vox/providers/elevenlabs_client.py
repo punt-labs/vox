@@ -26,6 +26,7 @@ from elevenlabs.types import (
     VoiceSettings,
 )
 
+from punt_vox.core.types.provider_protocols import HealthCheck
 from punt_vox.providers.elevenlabs_answer import ElevenLabsAnswer
 from punt_vox.providers.elevenlabs_credential import ElevenLabsCredential
 from punt_vox.providers.lazy_sdk import LazySdk
@@ -33,7 +34,6 @@ from punt_vox.providers.provider_faults import TRANSPORT_ERRORS
 from punt_vox.providers.provider_refusal import ProviderRefusalError
 from punt_vox.providers.provider_status import ProviderStatusError
 from punt_vox.providers.stream_file import StreamFile
-from punt_vox.types import HealthCheck
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable

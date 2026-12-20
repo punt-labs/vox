@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_lux.client.end_server import EndServer
 
-from punt_vox.lux_common import HubOutageLog
+from punt_vox.core.lux_common import HubOutageLog
 from punt_vox.voxd.music_player.lux_clients import VoxLuxClients
 from punt_vox.voxd.music_player.lux_menu import LuxMenuRegistrar
 from punt_vox.voxd.music_player.lux_scene_publisher import LuxScenePublisher

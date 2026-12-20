@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
-from punt_vox.types_programs.prompts import PromptSet
+from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.voxd.programs.command_handler import ProgramCommandHandler
 
 if TYPE_CHECKING:
-    from punt_vox.types_programs.control import CommandOutcome
+    from punt_vox.core.types.programs.control import CommandOutcome
 
 __all__ = ["OnHandler"]
 

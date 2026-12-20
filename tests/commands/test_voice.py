@@ -1,6 +1,6 @@
 """Tests for :obj:`punt_vox.commands.voice` -- the pure command function.
 
-Exercised directly through a real :class:`~punt_vox.config.ConfigStore` on
+Exercised directly through a real :class:`~punt_vox.core.config.ConfigStore` on
 a tmp dir and a stub voxd client; no CLI runner, no MCP round-trip.
 """
 
@@ -12,11 +12,11 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.commands import Ctx, voice
-from punt_vox.config import ConfigStore
-from punt_vox.sibling_lock import SiblingLock
-from punt_vox.voice_target import VoiceTarget
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.config import ConfigStore
+from punt_vox.core.sibling_lock import SiblingLock
+from punt_vox.core.voice_target import VoiceTarget
 
 
 def _ctx(tmp_path: Path, *, voices: list[str] | None = None) -> Ctx:

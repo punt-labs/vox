@@ -12,14 +12,20 @@
     "src/punt_vox/_audio.py": {
       "noqa": 1
     },
+    "src/punt_vox/core/provider_credential_requirements.py": {
+      "noqa": 2
+    },
+    "src/punt_vox/core/types/errors.py": {
+      "pyright_ignore": 1
+    },
+    "src/punt_vox/core/types/synthesis_errors.py": {
+      "pyright_ignore": 1
+    },
     "src/punt_vox/doctor_call_claude.py": {
       "noqa": 1
     },
     "src/punt_vox/doctor_call_workers.py": {
       "noqa": 1
-    },
-    "src/punt_vox/provider_credential_requirements.py": {
-      "noqa": 2
     },
     "src/punt_vox/providers/polly.py": {
       "pyright_ignore": 1
@@ -36,12 +42,6 @@
     },
     "src/punt_vox/service/launchctl_query.py": {
       "noqa": 1
-    },
-    "src/punt_vox/types_errors.py": {
-      "pyright_ignore": 1
-    },
-    "src/punt_vox/types_synthesis_errors.py": {
-      "pyright_ignore": 1
     },
     "src/punt_vox/voxd/music_player/player_event_codec.py": {
       "pyright_ignore": 1
@@ -61,7 +61,7 @@
     "src/punt_vox/__main__.py": {
       "per_file_ignores": 2
     },
-    "src/punt_vox/rooted_git.py": {
+    "src/punt_vox/core/rooted_git.py": {
       "per_file_ignores": 1
     },
     "src/punt_vox/doctor_mpv.py": {
@@ -122,5 +122,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-20T03:15:44Z"
+  "updated_at": "2026-12-20T09:59:41Z"
 }

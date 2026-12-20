@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Final, Self, final
 
-from punt_vox.paths import config_dir
-from punt_vox.types_programs.wire import JsonObject
+from punt_vox.core.paths import config_dir
+from punt_vox.core.types.programs.wire import JsonObject
 
 if TYPE_CHECKING:
     from pathlib import Path

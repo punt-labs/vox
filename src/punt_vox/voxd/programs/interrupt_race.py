@@ -3,7 +3,7 @@
 ``InterruptRace`` decides how a playing part *stopped* and returns a
 :class:`TrackEnd`: a user interrupt (skip / off / play-a-part / switch) wins
 outright; otherwise the load's ended-future resolved with an
-:class:`~punt_vox.types_programs.mpv_event.EndFileReason` -- ``eof`` (advance),
+:class:`~punt_vox.core.types.programs.mpv_event.EndFileReason` -- ``eof`` (advance),
 ``error`` (a bad file the loop records then advances past), or the synthetic
 ``crashed`` (mpv died; the loop replays the current part). The ended-future
 always resolves with a *result*, never an exception -- a crash resolves it with

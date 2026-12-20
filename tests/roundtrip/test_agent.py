@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.paths import recordings_dir, run_dir
+from punt_vox.core.paths import recordings_dir, run_dir
 from roundtrip.backends import load_whisper, whisper_transcript
 from roundtrip.claude_session import ClaudeSession
 from roundtrip.oracle import THRESHOLD, assert_transcript, decode

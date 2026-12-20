@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
+from punt_vox.core.types.provider_protocols import generate_filename
 from punt_vox.recording_name import RecordingName
-from punt_vox.types import generate_filename
 
 
 @pytest.mark.parametrize("name", ["", "  ", "\t", " \n ", "\u3000"])

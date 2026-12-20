@@ -20,9 +20,9 @@ from punt_vox.music_faults import DAEMON_ERRORS, MusicFault
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from punt_vox.core.program_gateway import ProgramGateway
+    from punt_vox.core.types.programs.control import CommandOutcome
     from punt_vox.music_phrases import MusicMarquee
-    from punt_vox.program_gateway import ProgramGateway
-    from punt_vox.types_programs.control import CommandOutcome
 
 __all__ = ["TransportVerbs"]
 

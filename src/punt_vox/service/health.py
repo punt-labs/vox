@@ -17,9 +17,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.client_endpoint import RunFiles
-from punt_vox.client_errors import VoxdConnectionError
 from punt_vox.client_sync import VoxClientSync
-from punt_vox.paths import run_dir
+from punt_vox.core.client_errors import VoxdConnectionError
+from punt_vox.core.paths import run_dir
 from punt_vox.service.not_asked import NotAskedError
 from punt_vox.service.process import DEFAULT_PORT
 from punt_vox.service.voxd_bind import VoxdBind

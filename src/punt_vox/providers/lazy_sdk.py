@@ -13,11 +13,11 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.core.types.caller_errors import CaBundleError, ProviderConfigError
+from punt_vox.core.types.provider_errors import ProviderUnavailableError
 from punt_vox.providers.ca_bundle import CaBundle
 from punt_vox.providers.provider_faults import UnsendableHeaderError
 from punt_vox.providers.transport_faults import TransportFaults
-from punt_vox.types_caller_errors import CaBundleError, ProviderConfigError
-from punt_vox.types_provider_errors import ProviderUnavailableError
 
 if TYPE_CHECKING:
     from collections.abc import Callable

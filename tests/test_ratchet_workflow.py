@@ -32,7 +32,7 @@ GOAL_CHECKS = ("layers", "design", "oo", "coupling", "suppressions")
 # raise one only for an audited exception, in the same commit as the exception.
 ALLOWANCE_CEILING = {
     "layers": 0,
-    "design": 25,
+    "design": 23,
     "design-advisory": 513,
     "oo": 1,
     "coupling": 94,
@@ -262,7 +262,7 @@ def test_goal_allowances_stay_at_or_under_their_ceiling() -> None:
     [
         ("punt_vox.cli_music", "cli_entry"),
         ("punt_vox.client", "client_adapters"),
-        ("punt_vox.client_errors", "core_domain"),
+        ("punt_vox.core.client_errors", "core_domain"),
         ("punt_vox.tts_client", "daemon_application"),
         ("punt_vox.text_splitter", "daemon_application"),
         ("punt_vox.voxd.app_factory", "testing"),

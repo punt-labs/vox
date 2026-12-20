@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from punt_vox.claude_md import ClaudeMdImport
-from punt_vox.sibling_lock import SiblingLock
+from punt_vox.core.sibling_lock import SiblingLock
 
 _REPO = "@.punt-labs/vox/CLAUDE.md"
 
@@ -363,7 +363,7 @@ def test_write_uses_temp_then_replace_not_target(
         seen["src"], seen["dst"] = src, dst
         real_replace(src, dst, **kwargs)
 
-    monkeypatch.setattr("punt_vox.pinned_directory.os.replace", spy_replace)
+    monkeypatch.setattr("punt_vox.core.pinned_directory.os.replace", spy_replace)
     assert _writer(tmp_path).register() is True
     # The rename source is a temp beside the host; the destination is its name.
     assert seen["dst"] == host.name
@@ -391,7 +391,7 @@ def test_register_locks_the_sibling_not_the_target(
             locked.append(os.fstat(fd).st_ino)
         real_flock(fd, operation)
 
-    monkeypatch.setattr("punt_vox.sibling_lock.fcntl.flock", spy_flock)
+    monkeypatch.setattr("punt_vox.core.sibling_lock.fcntl.flock", spy_flock)
     assert _writer(tmp_path).register() is True
 
     lock = host.parent / ".CLAUDE.md.punt-import.lock"
@@ -415,7 +415,7 @@ def test_prune_takes_the_sibling_lock(
             locked.append(os.fstat(fd).st_ino)
         real_flock(fd, operation)
 
-    monkeypatch.setattr("punt_vox.sibling_lock.fcntl.flock", spy_flock)
+    monkeypatch.setattr("punt_vox.core.sibling_lock.fcntl.flock", spy_flock)
     assert _writer(tmp_path).prune() is True
     assert (host.parent / ".CLAUDE.md.punt-import.lock").stat().st_ino in locked
     assert host.stat().st_ino not in locked

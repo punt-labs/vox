@@ -21,11 +21,11 @@ from typing import TYPE_CHECKING, Literal, cast, final
 from punt_lux.client.rest_transport import HubUnavailableError
 from punt_lux.wire.operations import Ok
 
-from punt_vox.client_errors import VoxdProtocolError
-from punt_vox.lux_common import MenuEntry
+from punt_vox.core.client_errors import VoxdProtocolError
+from punt_vox.core.lux_common import MenuEntry
+from punt_vox.core.types.errors import ConfigValueError
 from punt_vox.panel.control_push import ControlPush
 from punt_vox.panel.panel_scene import PanelScene
-from punt_vox.types_errors import ConfigValueError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

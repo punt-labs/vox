@@ -17,7 +17,7 @@ from contextlib import contextmanager
 from dataclasses import replace
 from typing import TYPE_CHECKING, Final, Self, final
 
-from punt_vox.types_programs.status import ProgramStatus
+from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.voxd.programs.active_context import ActiveContext, ActiveSelection
 from punt_vox.voxd.programs.album_creator import AlbumCreator
 from punt_vox.voxd.programs.album_tags import TagQuery
@@ -42,7 +42,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine, Generator
     from pathlib import Path
 
-    from punt_vox.types_programs.prompts import PromptSet
+    from punt_vox.core.types.programs.prompts import PromptSet
     from punt_vox.voxd.programs.album_id import AlbumId
     from punt_vox.voxd.programs.creation import Creations, CreationStart
     from punt_vox.voxd.programs.creation.unrecorded_track import UnrecordedTrack

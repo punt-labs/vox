@@ -23,14 +23,14 @@ import shutil
 import subprocess
 from typing import Self, final
 
+from punt_vox.core.types.programs.mpv_version import MPV_MIN_VERSION
 from punt_vox.doctor_result import CheckResult
-from punt_vox.types_programs.mpv_version import MPV_MIN_VERSION
 
 __all__ = ["MPV_HINTS", "MPV_MIN_STR", "MpvCheck"]
 
 
 # The authoritative minimum mpv version is ``MPV_MIN_VERSION`` in
-# ``punt_vox.types_programs.mpv_version``, shared with the daemon's mpv player;
+# ``punt_vox.core.types.programs.mpv_version``, shared with the daemon's mpv player;
 # this module derives the display string from that single source of truth.
 MPV_MIN_STR: str = ".".join(str(part) for part in MPV_MIN_VERSION)
 

@@ -20,7 +20,7 @@ import pytest
 from test_finished import _commit, _finished, _git
 from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 
-from punt_vox.types_worker_deadlines import WorkerDeadlines
+from punt_vox.core.types.worker_deadlines import WorkerDeadlines
 from punt_vox.voxd.workers.actor import WorkerActor
 from punt_vox.voxd.workers.branch_status import BranchStatus
 from punt_vox.voxd.workers.cleanup_queue import WorkerCleanupQueue

@@ -9,11 +9,11 @@ from __future__ import annotations
 
 from typing import Self, final
 
-from punt_vox.cascade import Cascade, RosterError
 from punt_vox.commands._result import CommandResult, Ctx, SwitchList
-from punt_vox.models import MODEL_TABLE, resolve_model
-from punt_vox.types_synthesis_errors import ProviderNotConfiguredError
-from punt_vox.voice_target import VoiceTarget
+from punt_vox.core.cascade import Cascade, RosterError
+from punt_vox.core.models import MODEL_TABLE, resolve_model
+from punt_vox.core.types.synthesis_errors import ProviderNotConfiguredError
+from punt_vox.core.voice_target import VoiceTarget
 
 
 @final

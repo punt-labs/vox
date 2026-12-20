@@ -27,7 +27,7 @@ from punt_vox.voxd.wire_reply import WireReply
 if TYPE_CHECKING:
     from starlette.websockets import WebSocket
 
-    from punt_vox.types_programs.control import CommandOutcome
+    from punt_vox.core.types.programs.control import CommandOutcome
     from punt_vox.voxd.programs.service import ProgramService
 
 __all__ = ["ProgramCommandHandler"]

@@ -14,8 +14,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
+from punt_vox.core.types.caller_errors import CaBundleError
 from punt_vox.providers.ca_bundle import CaBundle
-from punt_vox.types_caller_errors import CaBundleError
 
 if TYPE_CHECKING:
     from collections.abc import Callable

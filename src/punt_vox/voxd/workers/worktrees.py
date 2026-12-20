@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Final, final
 from uuid import UUID
 
-from punt_vox.types_worker_deadlines import WorkerDeadlines
+from punt_vox.core.types.worker_deadlines import WorkerDeadlines
 from punt_vox.voxd.workers.branch_status import BranchStatus, Tips
 from punt_vox.voxd.workers.consent import DiscardMode
 from punt_vox.voxd.workers.git_failure import (

@@ -36,8 +36,8 @@ from typing import TYPE_CHECKING, Self, final
 from punt_lux.client.rest_transport import HubUnavailableError
 from punt_lux.wire.operations import Ok
 
-from punt_vox.lux_common import LiveScene
-from punt_vox.lux_common.scene_push import NoPush
+from punt_vox.core.lux_common import LiveScene
+from punt_vox.core.lux_common.scene_push import NoPush
 from punt_vox.voxd.music_player.lux_fault_boundary import LuxFaultBoundary
 from punt_vox.voxd.music_player.lux_trace import LuxTrace
 from punt_vox.voxd.music_player.scene_mailbox import SceneMailbox
@@ -49,7 +49,7 @@ if TYPE_CHECKING:
     from punt_lux.wire.model.frame_generation import FrameGeneration
     from punt_lux.wire.operations import RenderRequest
 
-    from punt_vox.lux_common import ScenePush
+    from punt_vox.core.lux_common import ScenePush
     from punt_vox.voxd.music_player.scene_mailbox import SceneDelivery
 
 __all__ = ["LuxScenePublisher"]

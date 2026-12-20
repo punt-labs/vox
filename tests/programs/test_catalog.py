@@ -13,7 +13,7 @@ import shutil
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from punt_vox.types_programs import Format
+from punt_vox.core.types.programs import Format
 from punt_vox.voxd.programs import PartStatus
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.album_manifest import AlbumManifest, ManifestDraft

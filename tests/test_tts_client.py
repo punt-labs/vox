@@ -12,15 +12,15 @@ from unittest.mock import MagicMock
 import pytest
 from pydub import AudioSegment
 
-from punt_vox.providers.elevenlabs import ElevenLabsProvider
-from punt_vox.tts_client import TTSClient, stitch_audio
-from punt_vox.types import (
+from punt_vox.core.types.provider_protocols import (
     AudioProviderId,
     AudioRequest,
     AudioResult,
     MergeStrategy,
     generate_filename,
 )
+from punt_vox.providers.elevenlabs import ElevenLabsProvider
+from punt_vox.tts_client import TTSClient, stitch_audio
 
 TRAILING_SILENCE_MS = 150
 

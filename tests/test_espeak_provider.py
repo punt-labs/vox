@@ -9,12 +9,16 @@ from unittest.mock import MagicMock, patch
 import pytest
 from conftest import _get_valid_mp3_bytes  # pyright: ignore[reportPrivateUsage]
 
+from punt_vox.core.types.provider_protocols import (
+    AudioProviderId,
+    AudioRequest,
+    VoiceNotFoundError,
+)
 from punt_vox.providers.espeak import (
     EspeakProvider,
     EspeakVoiceConfig,
 )
 from punt_vox.providers.local_play import EspeakDirectPlayer
-from punt_vox.types import AudioProviderId, AudioRequest, VoiceNotFoundError
 
 
 class TestEspeakVoiceConfig:

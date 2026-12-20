@@ -19,7 +19,7 @@ from punt_lux.wire.operations import Ok, OpError
 from punt_lux.wire.operations.callback_fields import CallbackFields
 from punt_lux.wire.operations.callbacks import RegisterCallbackRequest
 
-from punt_vox.lux_common import MenuEntry
+from punt_vox.core.lux_common import MenuEntry
 from punt_vox.panel.menu_entry import PanelMenuEntry
 from punt_vox.panel.panel_guard import PanelGuard
 from punt_vox.panel.service import VoxPanelService

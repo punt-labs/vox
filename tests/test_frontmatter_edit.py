@@ -1,4 +1,4 @@
-"""Tests for punt_vox.frontmatter_edit -- one edit and what admits it."""
+"""Tests for punt_vox.core.frontmatter_edit -- one edit and what admits it."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.frontmatter_block import FrontmatterBlock
-from punt_vox.frontmatter_edit import FrontmatterEdit
+from punt_vox.core.frontmatter_block import FrontmatterBlock
+from punt_vox.core.frontmatter_edit import FrontmatterEdit
 
 _PATH = Path("/config/vox.md")
 _FENCED = FrontmatterBlock('---\nvoice: "charlie"\n---\n')
@@ -76,7 +76,7 @@ def test_block_edits_a_fenced_file_in_place() -> None:
 def test_block_rebuilds_an_unfenced_file_with_a_warning(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    with caplog.at_level(logging.WARNING, logger="punt_vox.frontmatter_edit"):
+    with caplog.at_level(logging.WARNING, logger="punt_vox.core.frontmatter_edit"):
         block = _plain({}).block(_UNFENCED, {"notify": "y"})
     assert block.text == '---\nnotify: "y"\n---\n'
     assert any(str(_PATH) in r.getMessage() for r in caplog.records)

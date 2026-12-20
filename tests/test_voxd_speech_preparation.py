@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.types_synthesis import SynthesisSpec
+from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.voxd.speech_preparation import SpeechPreparation
 
 

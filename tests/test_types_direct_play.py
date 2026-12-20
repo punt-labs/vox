@@ -1,13 +1,13 @@
-"""Tests for punt_vox.types_direct_play: the runtime direct-play capabilities."""
+"""Tests for punt_vox.core.types.direct_play: the runtime direct-play capabilities."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from punt_vox.types_direct_play import DirectPlayProvider, DirectPlaySource
+from punt_vox.core.types.direct_play import DirectPlayProvider, DirectPlaySource
 
 if TYPE_CHECKING:
-    from punt_vox.types import AudioRequest
+    from punt_vox.core.types.provider_protocols import AudioRequest
 
 
 class _Player:

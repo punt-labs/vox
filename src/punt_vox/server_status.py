@@ -7,20 +7,20 @@ from typing import TYPE_CHECKING, Self, final
 
 from websockets.exceptions import WebSocketException
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
-from punt_vox.config import ConfigStore
-from punt_vox.logging_config import log_health
-from punt_vox.music_state_view import MusicStateView
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.config import ConfigStore
+from punt_vox.core.logging_config import log_health
+from punt_vox.core.music_state_view import MusicStateView
+from punt_vox.core.types.provider import ProviderReadiness
+from punt_vox.core.types.synthesis_errors import ProviderNotConfiguredError
+from punt_vox.core.vibe_trace import VibeTraceLog
 from punt_vox.server_enablement import EnablementTool
-from punt_vox.types_provider import ProviderReadiness
-from punt_vox.types_synthesis_errors import ProviderNotConfiguredError
-from punt_vox.vibe_trace import VibeTraceLog
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.client_sync import VoxClientSync
-    from punt_vox.program_gateway import ProgramGateway
+    from punt_vox.core.program_gateway import ProgramGateway
     from punt_vox.server import SessionConfig
     from punt_vox.vibe_command import MusicPreference
 
@@ -117,7 +117,7 @@ class StatusTool:
         """Return the ``provider_status`` block for the state-declared provider.
 
         Three cases, each a distinct :attr:`ProviderReadiness.reason` from
-        the closed :data:`~punt_vox.types_provider.ProviderStatusReason`
+        the closed :data:`~punt_vox.core.types.provider.ProviderStatusReason`
         set (whose enumeration comment lists which code path produces
         each value):
 
@@ -131,7 +131,7 @@ class StatusTool:
           across the ``mic:status`` boundary.
         * ``ok`` / ``no_credentials`` / ``unknown_provider`` -- built by
           the daemon in :meth:`ProviderCredentials.report` and carried
-          through :class:`~punt_vox.types_provider.ProviderStatusPayload`
+          through :class:`~punt_vox.core.types.provider.ProviderStatusPayload`
           verbatim (see F2, F4).  The daemon owns the verdict; the server
           just picks out the row for the declared provider.
         """

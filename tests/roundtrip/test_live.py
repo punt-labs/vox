@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 
+from punt_vox.core.types.provider_protocols import TTSProvider
 from punt_vox.normalize import normalize_for_speech
 from punt_vox.providers.elevenlabs import ElevenLabsProvider
 from punt_vox.providers.openai import OpenAIProvider
 from punt_vox.providers.polly import PollyProvider
-from punt_vox.types import TTSProvider
 from roundtrip.backends import transcriber
 from roundtrip.oracle import assert_transcript, decode, synthesize, words
 from roundtrip.test_offline import CORPUS

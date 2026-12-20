@@ -19,7 +19,7 @@ from typer.core import TyperArgument, TyperGroup, TyperOption
 from punt_vox.__main__ import app
 from punt_vox.cli_io import OutputFlags
 from punt_vox.cli_speech_command import SpeechCommand
-from punt_vox.output_formatter import OutputFormatter
+from punt_vox.core.output_formatter import OutputFormatter
 
 if TYPE_CHECKING:
     from typer._click import Command, Parameter

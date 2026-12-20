@@ -28,7 +28,7 @@ import os
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
 from punt_vox.client_port import PortText
-from punt_vox.file_identity import FileIdentity
+from punt_vox.core.file_identity import FileIdentity
 from punt_vox.service.backend import PortProbeError
 from punt_vox.service.not_asked import NotAskedError
 

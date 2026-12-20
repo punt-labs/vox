@@ -6,7 +6,7 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Self
 
-from punt_vox.models import MODEL_TABLE
+from punt_vox.core.models import MODEL_TABLE
 from punt_vox.providers import get_provider
 from punt_vox.voxd._parse import parse_optional_str, parse_required_str
 from punt_vox.voxd.chimes import ChimeResolver

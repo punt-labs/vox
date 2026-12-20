@@ -1,4 +1,4 @@
-"""Tests for ``punt_vox.models`` -- the model enum table and shorthand resolver.
+"""Tests for ``punt_vox.core.models`` -- the model enum table and shorthand resolver.
 
 The table is provider-scoped, so an ``elevenlabs`` shorthand never resolves
 against an ``openai`` call, and a provider with no user-selectable model
@@ -13,8 +13,8 @@ from types import MappingProxyType
 
 import pytest
 
-from punt_vox.models import MODEL_TABLE, ModelTable, ProviderModels, resolve_model
-from punt_vox.types_synthesis_errors import ModelNotAvailableError
+from punt_vox.core.models import MODEL_TABLE, ModelTable, ProviderModels, resolve_model
+from punt_vox.core.types.synthesis_errors import ModelNotAvailableError
 
 _EMPTY: MappingProxyType[str, str] = MappingProxyType({})
 

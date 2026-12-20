@@ -16,7 +16,7 @@ import pytest
 from _installers import INSTALLERS
 
 from punt_vox.claude_md import ClaudeMdImport
-from punt_vox.config import ConfigStore
+from punt_vox.core.config import ConfigStore
 from punt_vox.enablement_wiring import RepoEnablements
 from punt_vox.guide_stamp import GuideStamp
 from punt_vox.hook_payload import StopPayload

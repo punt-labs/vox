@@ -10,10 +10,10 @@ from __future__ import annotations
 
 from typing import Self, final
 
-from punt_vox.cascade import Cascade, RosterError
 from punt_vox.commands._result import CommandResult, Ctx, SwitchList
-from punt_vox.types_errors import ConfigValueError
-from punt_vox.types_provider_names import PROVIDER_NAMES
+from punt_vox.core.cascade import Cascade, RosterError
+from punt_vox.core.types.errors import ConfigValueError
+from punt_vox.core.types.provider_names import PROVIDER_NAMES
 
 
 @final

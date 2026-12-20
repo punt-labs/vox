@@ -11,10 +11,10 @@ from weakref import WeakValueDictionary
 
 import pytest
 
+from punt_vox.core.types.provider_protocols import AudioRequest, VoiceNotFoundError
 from punt_vox.providers.elevenlabs import ElevenLabsProvider
 from punt_vox.providers.elevenlabs_catalog import ElevenLabsCatalog
 from punt_vox.providers.elevenlabs_client import ElevenLabsClient
-from punt_vox.types import AudioRequest, VoiceNotFoundError
 
 
 class TestElevenLabsSharedCatalog:

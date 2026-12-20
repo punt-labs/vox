@@ -1,17 +1,17 @@
-"""Tests for punt_vox.music_directory -- the platform music directory."""
+"""Tests for punt_vox.core.music_directory -- the platform music directory."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
-from punt_vox.music_directory import MusicDirectory
+from punt_vox.core.music_directory import MusicDirectory
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-_HOME = "punt_vox.music_directory.Path.home"
-_PLATFORM = "punt_vox.music_directory.sys.platform"
+_HOME = "punt_vox.core.music_directory.Path.home"
+_PLATFORM = "punt_vox.core.music_directory.sys.platform"
 
 
 class TestXdgSetting:

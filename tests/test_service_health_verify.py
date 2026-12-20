@@ -17,7 +17,8 @@ from unittest.mock import MagicMock
 import pytest
 from _lifecycle_fakes import FakeClock
 
-from punt_vox.client_errors import VoxdConnectionError
+from punt_vox.core.client_errors import VoxdConnectionError
+from punt_vox.core.types.health import HealthStatus
 from punt_vox.service.backend import PortProbeError
 from punt_vox.service.clock import Poll
 from punt_vox.service.daemon_probe import DaemonProbe
@@ -27,7 +28,6 @@ from punt_vox.service.health_verify import HealthVerifier, ServiceHealthError
 from punt_vox.service.launchd import LaunchdBackend
 from punt_vox.service.query_answer import QueryAnswer
 from punt_vox.service.systemd import PrivilegedRun, SystemdBackend
-from punt_vox.types_health import HealthStatus
 
 if TYPE_CHECKING:
     from collections.abc import Callable

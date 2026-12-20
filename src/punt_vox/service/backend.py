@@ -17,11 +17,11 @@ from typing import TYPE_CHECKING, Protocol, Self, final
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
+    from punt_vox.core.types.health import HealthStatus
     from punt_vox.service.deadline import Deadline
     from punt_vox.service.port_file_cleanup import PortFileCleanup
     from punt_vox.service.query_answer import QueryAnswer
     from punt_vox.service.termination import Termination
-    from punt_vox.types_health import HealthStatus
 
 __all__ = [
     "KILL_GRACE_FLOOR_S",

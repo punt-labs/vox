@@ -21,11 +21,11 @@ from programs.conftest import make_service, seed_album
 from punt_vox.client_command import CommandChannel
 from punt_vox.client_exchange import VoxdExchange
 from punt_vox.client_programs import ProgramClient
+from punt_vox.core.vibe_trace import VibeTraceLog
 from punt_vox.music_args import MusicArgs
 from punt_vox.music_phrases import MusicMarquee
 from punt_vox.server_music_replay import ReplayVerbs
 from punt_vox.vibe_command import MusicPreference
-from punt_vox.vibe_trace import VibeTraceLog
 from punt_vox.voxd.programs.album_list_reader import AlbumListReader
 from punt_vox.voxd.programs.list_handler import ListHandler
 from punt_vox.voxd.programs.select_handler import SelectHandler
@@ -36,8 +36,8 @@ if TYPE_CHECKING:
     from starlette.websockets import WebSocket
 
     from punt_vox.client_transport import VoxdTransport
-    from punt_vox.program_gateway import ProgramGateway
-    from punt_vox.types_programs.control import (
+    from punt_vox.core.program_gateway import ProgramGateway
+    from punt_vox.core.types.programs.control import (
         CommandOutcome,
         ProgramSummary,
         SelectionRequest,

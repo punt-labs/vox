@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
+from punt_vox.core.types.caller_errors import CALLER_ERRORS
+from punt_vox.core.types.provider_errors import ProviderAuthError
 from punt_vox.providers.provider_refusal import ProviderRefusalError
-from punt_vox.types_caller_errors import CALLER_ERRORS
-from punt_vox.types_provider_errors import ProviderAuthError
 
 
 def test_is_a_provider_auth_error() -> None:

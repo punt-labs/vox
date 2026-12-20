@@ -10,11 +10,11 @@ from _git_sandbox import init_repo
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
-from punt_vox.dirs import (
+from punt_vox.core.dirs import (
     find_config_dir as real_find_config_dir,
     writable_config_dir as real_writable_config_dir,
 )
-from punt_vox.repo_config import RepoConfig
+from punt_vox.core.repo_config import RepoConfig
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -28,8 +28,10 @@ pytestmark = pytest.mark.skipif(
 @pytest.fixture
 def repo(outside_repo: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Return a clean repo whose settings are found by the real directory walk."""
-    monkeypatch.setattr("punt_vox.dirs.find_config_dir", real_find_config_dir)
-    monkeypatch.setattr("punt_vox.dirs.writable_config_dir", real_writable_config_dir)
+    monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", real_find_config_dir)
+    monkeypatch.setattr(
+        "punt_vox.core.dirs.writable_config_dir", real_writable_config_dir
+    )
     monkeypatch.setattr(
         "punt_vox.cli_enablement.writable_config_dir", real_writable_config_dir
     )

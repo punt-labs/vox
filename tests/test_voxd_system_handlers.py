@@ -499,7 +499,7 @@ class TestVoicesHandler:
         """
         from _unmet_credential import Unmet
 
-        from punt_vox.types_provider_errors import ProviderUnavailableError
+        from punt_vox.core.types.provider_errors import ProviderUnavailableError
 
         detail = (
             "provider 'polly' is configured but voxd has no AWS credentials "
@@ -537,7 +537,7 @@ class TestVoicesHandler:
         message crosses verbatim, and the audit line is a WARNING
         rejected op rather than an ERROR operation failed.
         """
-        from punt_vox.types_provider_errors import UnknownProviderError
+        from punt_vox.core.types.provider_errors import UnknownProviderError
 
         def boom(*_args: object, **_kwargs: object) -> object:
             raise UnknownProviderError.unknown(
@@ -572,7 +572,7 @@ class TestVoicesHandler:
         branch of ``reject_or_fault``. Either way the sentence must
         cross the wire.
         """
-        from punt_vox.types_errors import VoiceNotFoundError
+        from punt_vox.core.types.errors import VoiceNotFoundError
 
         def list_voices() -> list[str]:
             raise VoiceNotFoundError("bella", ["alloy", "ash", "ballad"])

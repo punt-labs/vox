@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from punt_vox.types_worker_cleanup import CleanupReport
+    from punt_vox.core.types.worker_cleanup import CleanupReport
     from punt_vox.voxd.workers.model import WorkerRecord
 
 __all__ = ["WorkerStartupResult"]

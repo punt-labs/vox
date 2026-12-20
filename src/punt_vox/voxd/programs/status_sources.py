@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
-    from punt_vox.types_programs.playback_fault import PlaybackFault
+    from punt_vox.core.types.programs.playback_fault import PlaybackFault
 
 __all__ = ["FaultSource", "SelectionStatus"]
 

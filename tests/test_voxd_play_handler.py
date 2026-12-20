@@ -129,7 +129,7 @@ class TestPlayHandler:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Player stderr: in-jail paths relativize, out-of-jail paths strip."""
-        from punt_vox import paths
+        from punt_vox.core import paths
 
         state = (tmp_path / "state").resolve()
         store = RecordStore(state / "recordings")

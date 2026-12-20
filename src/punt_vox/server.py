@@ -16,13 +16,20 @@ from typing import TYPE_CHECKING
 
 from fastmcp import FastMCP
 
-from punt_vox import __version__, usage
+from punt_vox import __version__
 from punt_vox.client_catalog_gateway import ClientCatalogGateway
 from punt_vox.client_gateway import ClientProgramGateway
 from punt_vox.client_sync import VoxClientSync
-from punt_vox.config import ConfigStore, SpeakMode
+from punt_vox.core.config import ConfigStore, SpeakMode
+from punt_vox.core.logging_config import configure_client_logging
+from punt_vox.core.session_spec import SessionSpec
+from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.core.types.synthesis_errors import (
+    ModelNotAvailableError,
+    ProviderNotConfiguredError,
+)
+from punt_vox.core.usage import McpTool
 from punt_vox.installer_registry import InstallerRegistry
-from punt_vox.logging_config import configure_client_logging
 from punt_vox.server_audio_tools import RecTool
 from punt_vox.server_call_gate import MicCallGate
 from punt_vox.server_enablement import EnablementTool
@@ -32,20 +39,14 @@ from punt_vox.server_music_tool import MusicTool
 from punt_vox.server_status import StatusTool
 from punt_vox.server_switches import ModelTool, ProviderTool, VoiceTool
 from punt_vox.server_vibe import VibeTool
-from punt_vox.session_spec import SessionSpec
 from punt_vox.synthesis_batch import SegmentBatch
-from punt_vox.types_synthesis import SynthesisSpec
-from punt_vox.types_synthesis_errors import (
-    ModelNotAvailableError,
-    ProviderNotConfiguredError,
-)
 
 if TYPE_CHECKING:  # annotation-only -- kept off the runtime import graph (PY-TS-7)
     from collections.abc import Callable
 
-    from punt_vox.catalog_gateway import CatalogGateway
-    from punt_vox.program_gateway import ProgramGateway
-    from punt_vox.vibe import VibeChange
+    from punt_vox.core.catalog_gateway import CatalogGateway
+    from punt_vox.core.program_gateway import ProgramGateway
+    from punt_vox.core.vibe import VibeChange
 
 logger = logging.getLogger(__name__)
 
@@ -362,14 +363,14 @@ _music_pref = VibeTool.preference()
 
 def _find_config_dir() -> Path:
     """Return the config dir a read from cwd uses: the repo's, else the global."""
-    from punt_vox.dirs import resolve_config_dir
+    from punt_vox.core.dirs import resolve_config_dir
 
     return resolve_config_dir()
 
 
 def _writable_config_dir() -> Path:
     """Return the per-repo config dir a setting write from cwd lands in."""
-    from punt_vox.dirs import writable_config_dir
+    from punt_vox.core.dirs import writable_config_dir
 
     return writable_config_dir()
 
@@ -472,7 +473,7 @@ def unmute(
     # Normalize input: text -> single segment. Validate BEFORE the vibe write
     # so an error path (missing text/segments) does not leave the session
     # holding new vibe tags the caller never got to synthesize under.
-    with CallerInputError.raised_for(usage.McpTool.unmute.value):
+    with CallerInputError.raised_for(McpTool.unmute.value):
         spec.validate()
         if segments is None:
             if text is None:
@@ -622,18 +623,18 @@ status = _status_tool.status
 # tell the calling agent what a reply carries and how to shape a segment list, so
 # the docstring is passed whole. FastMCP still parses the Args section, so each
 # parameter's entry there also becomes its description in the input schema.
-_TOOLS: tuple[tuple[usage.McpTool, Callable[..., str]], ...] = (
-    (usage.McpTool.unmute, unmute),
-    (usage.McpTool.rec, _rec_tool.dispatch),
-    (usage.McpTool.vibe, vibe),
-    (usage.McpTool.music, _music_tool.dispatch),
-    (usage.McpTool.enablement, _enablement_tool.dispatch),
-    (usage.McpTool.model, _model_tool.dispatch),
-    (usage.McpTool.provider, _provider_tool.dispatch),
-    (usage.McpTool.voice, _voice_tool.dispatch),
-    (usage.McpTool.notify, notify),
-    (usage.McpTool.speak, speak),
-    (usage.McpTool.status, status),
+_TOOLS: tuple[tuple[McpTool, Callable[..., str]], ...] = (
+    (McpTool.unmute, unmute),
+    (McpTool.rec, _rec_tool.dispatch),
+    (McpTool.vibe, vibe),
+    (McpTool.music, _music_tool.dispatch),
+    (McpTool.enablement, _enablement_tool.dispatch),
+    (McpTool.model, _model_tool.dispatch),
+    (McpTool.provider, _provider_tool.dispatch),
+    (McpTool.voice, _voice_tool.dispatch),
+    (McpTool.notify, notify),
+    (McpTool.speak, speak),
+    (McpTool.status, status),
 )
 for _tool, _fn in _TOOLS:
     mcp.tool(_fn, name=_tool.value, description=_fn.__doc__)

@@ -68,7 +68,7 @@ class TestStopPayload:
     def test_non_string_agent_id_warns_with_type_only(
         self, bad: object, caplog: pytest.LogCaptureFixture
     ) -> None:
-        with caplog.at_level(logging.WARNING, logger="punt_vox.hook_envelope"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.core.hook_envelope"):
             StopPayload.parse({"agent_id": bad})
         messages = [r.getMessage() for r in caplog.records]
         assert any(
@@ -79,7 +79,7 @@ class TestStopPayload:
     def test_string_agent_id_does_not_warn(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        with caplog.at_level(logging.WARNING, logger="punt_vox.hook_envelope"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.core.hook_envelope"):
             StopPayload.parse({"agent_id": "a", "agent_type": "worker"})
         assert caplog.records == []
 
@@ -95,7 +95,7 @@ class TestStopPayload:
     def test_stop_hook_active_wrong_type_warns(
         self, bad: object, caplog: pytest.LogCaptureFixture
     ) -> None:
-        with caplog.at_level(logging.WARNING, logger="punt_vox.hook_envelope"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.core.hook_envelope"):
             StopPayload.parse({"stop_hook_active": bad})
         messages = [r.getMessage() for r in caplog.records]
         assert any(
@@ -107,7 +107,7 @@ class TestStopPayload:
     def test_stop_hook_active_valid_type_does_not_warn(
         self, ok: object, caplog: pytest.LogCaptureFixture
     ) -> None:
-        with caplog.at_level(logging.WARNING, logger="punt_vox.hook_envelope"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.core.hook_envelope"):
             StopPayload.parse({"stop_hook_active": ok})
         assert caplog.records == []
 
@@ -149,7 +149,7 @@ class TestNotificationPayload:
     def test_wrong_type_text_warns_with_key_and_type_only(
         self, key: str, caplog: pytest.LogCaptureFixture
     ) -> None:
-        with caplog.at_level(logging.WARNING, logger="punt_vox.hook_envelope"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.core.hook_envelope"):
             NotificationPayload.parse({key: ["secret-value"]})
         messages = [r.getMessage() for r in caplog.records]
         assert any(
@@ -157,7 +157,7 @@ class TestNotificationPayload:
         )
 
     def test_absent_text_does_not_warn(self, caplog: pytest.LogCaptureFixture) -> None:
-        with caplog.at_level(logging.WARNING, logger="punt_vox.hook_envelope"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.core.hook_envelope"):
             NotificationPayload.parse({})
         assert caplog.records == []
 

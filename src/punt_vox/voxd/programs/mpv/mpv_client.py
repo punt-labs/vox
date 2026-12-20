@@ -6,7 +6,7 @@ loop awaits for the currently-loaded part. It knows nothing about restarts or
 process spawning -- that is the ``MpvSupervisor``'s job. When the socket closes
 (mpv crashed), the reader fails every pending command
 future *and* resolves the loop's ended-future with the synthetic
-:class:`~punt_vox.types_programs.mpv_event.EndFileReason` ``crashed`` -- the two
+:class:`~punt_vox.core.types.programs.mpv_event.EndFileReason` ``crashed`` -- the two
 halves of the I7 guarantee that a crash leaves no ``await`` orphaned.
 
 Framing is safe without a mutex: this runs on one event loop in one thread, and
@@ -23,18 +23,18 @@ import contextlib
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.types_programs.mpv_event import (
+from punt_vox.core.types.programs.mpv_event import (
     EndFileReason,
     MpvEvent,
     MpvResponse,
 )
-from punt_vox.types_programs.wire import JsonObject
+from punt_vox.core.types.programs.wire import JsonObject
 from punt_vox.voxd.wire_text import SafeText
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.types_programs.mpv_event import MpvCommand
+    from punt_vox.core.types.programs.mpv_event import MpvCommand
 
 __all__ = ["MpvClient"]
 

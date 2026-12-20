@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Self
 
-from punt_vox.log_sanitize import SANITIZER
+from punt_vox.core.log_sanitize import SANITIZER
 from punt_vox.voxd._parse import safe_send
 from punt_vox.voxd.rejection_reason import RejectionReason
 from punt_vox.voxd.sounddevice_import import IncompleteInstallError

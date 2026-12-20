@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.lux_common.scene_push`.
+"""Tests for :mod:`punt_vox.core.lux_common.scene_push`.
 
 Each push completes itself: an install shows, a patch updates and re-installs when
 luxd refuses the batch, and the null push touches the client not at all.
@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING, cast, final
 from punt_lux.client.rest_transport import HubUnavailableError
 from punt_lux.wire.operations import OpError, RenderRequest, SceneShown
 
-from punt_vox.lux_common.scene_patch import ElementPatch, ScenePatchSet
-from punt_vox.lux_common.scene_push import InstallScene, NoPush, PatchScene
+from punt_vox.core.lux_common.scene_patch import ElementPatch, ScenePatchSet
+from punt_vox.core.lux_common.scene_push import InstallScene, NoPush, PatchScene
 
 if TYPE_CHECKING:
     from punt_lux.client import LuxClient

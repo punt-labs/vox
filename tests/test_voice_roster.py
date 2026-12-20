@@ -6,9 +6,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from punt_vox.types_synthesis_errors import ProviderNotConfiguredError
-from punt_vox.voice_roster import RosterError, VoiceRoster
-from punt_vox.voice_target import RosterClient, VoiceTarget
+from punt_vox.core.types.synthesis_errors import ProviderNotConfiguredError
+from punt_vox.core.voice_roster import RosterError, VoiceRoster
+from punt_vox.core.voice_target import RosterClient, VoiceTarget
 
 
 def test_voice_selection_matches_advertised_names_case_insensitively() -> None:

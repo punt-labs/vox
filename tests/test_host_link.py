@@ -333,7 +333,7 @@ def test_a_rule_that_owns_nothing_climbs_no_ancestor(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Nothing owned means nothing to match, so no directory is opened for it."""
-    from punt_vox.pinned_directory import PinnedDirectory
+    from punt_vox.core.pinned_directory import PinnedDirectory
 
     def climbed(*_args: object, **_kwargs: object) -> None:
         pytest.fail("the ancestors were climbed for a rule that owns nothing")

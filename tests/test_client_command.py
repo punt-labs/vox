@@ -7,8 +7,8 @@ from unittest.mock import AsyncMock
 import pytest
 
 from punt_vox.client_command import CommandChannel
-from punt_vox.client_errors import VoxdProtocolError
 from punt_vox.client_transport import VoxdTransport
+from punt_vox.core.client_errors import VoxdProtocolError
 
 
 def _transport(reply: dict[str, object]) -> AsyncMock:

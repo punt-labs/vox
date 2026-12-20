@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
-from punt_vox.types_audio import FETCH_CHUNK_BYTES
+from punt_vox.core.types.audio import FETCH_CHUNK_BYTES
 from punt_vox.voxd import recording_handlers
 from punt_vox.voxd.fetch_digest import FetchDigest
 from punt_vox.voxd.record_store import RecordingEntry, RecordStore

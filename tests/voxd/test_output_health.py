@@ -13,8 +13,8 @@ from unittest.mock import patch
 
 import pytest
 
-from punt_vox.music_directory import MusicDirectory
-from punt_vox.types_health import OutputDiagnostics
+from punt_vox.core.music_directory import MusicDirectory
+from punt_vox.core.types.health import OutputDiagnostics
 from punt_vox.voxd import output_health
 from punt_vox.voxd.output_health import OutputHealth
 

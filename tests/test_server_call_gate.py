@@ -19,8 +19,8 @@ from fastmcp import Client, FastMCP
 from mcp import MCPError
 from mcp_types import TextContent
 
-from punt_vox import logging_config, paths
-from punt_vox.config import ConfigStore
+from punt_vox.core import logging_config, paths
+from punt_vox.core.config import ConfigStore
 from punt_vox.server import mcp
 from punt_vox.server_call_gate import MicCallGate
 from punt_vox.server_enablement import EnablementTool

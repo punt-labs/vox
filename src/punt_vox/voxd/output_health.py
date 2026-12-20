@@ -9,13 +9,13 @@ from concurrent.futures import Future
 from threading import Thread
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.music_directory import MusicDirectory
+from punt_vox.core.music_directory import MusicDirectory
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from punt_vox.types_health import OutputDiagnostics, OutputVerdict
+    from punt_vox.core.types.health import OutputDiagnostics, OutputVerdict
 
 logger = logging.getLogger(__name__)
 

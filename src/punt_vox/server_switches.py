@@ -16,14 +16,14 @@ import json
 import logging
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.cascade import Cascade, RosterError
-from punt_vox.config_writer import ConfigWriter
-from punt_vox.models import MODEL_TABLE, resolve_model
-from punt_vox.types_provider_names import PROVIDER_NAMES, ProviderName
-from punt_vox.types_synthesis import SynthesisSpec
-from punt_vox.types_synthesis_errors import ProviderNotConfiguredError
-from punt_vox.voice_roster import VoiceRoster
-from punt_vox.voice_target import VoiceTarget
+from punt_vox.core.cascade import Cascade, RosterError
+from punt_vox.core.config_writer import ConfigWriter
+from punt_vox.core.models import MODEL_TABLE, resolve_model
+from punt_vox.core.types.provider_names import PROVIDER_NAMES, ProviderName
+from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.core.types.synthesis_errors import ProviderNotConfiguredError
+from punt_vox.core.voice_roster import VoiceRoster
+from punt_vox.core.voice_target import VoiceTarget
 
 if TYPE_CHECKING:
     from collections.abc import Callable

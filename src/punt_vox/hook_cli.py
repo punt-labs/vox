@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING, final
 
 import typer
 
+from punt_vox.core.paths import log_dir
 from punt_vox.hook_context_relay import HookContextCommand
-from punt_vox.paths import log_dir
 
 if TYPE_CHECKING:
     from collections.abc import Callable

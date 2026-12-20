@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.lux_common import LuxNotice
+from punt_vox.core.lux_common import LuxNotice
 
 if TYPE_CHECKING:
     from punt_vox.voxd.programs.album_id import AlbumId

@@ -22,13 +22,13 @@ from punt_vox.client_programs import ProgramClient
 
 if TYPE_CHECKING:
     from punt_vox.client import VoxClient
-    from punt_vox.types_programs.control import (
+    from punt_vox.core.types.programs.control import (
         CommandOutcome,
         ProgramSummary,
         SelectionRequest,
         StartRequest,
     )
-    from punt_vox.types_programs.status import ProgramStatus
+    from punt_vox.core.types.programs.status import ProgramStatus
 
 __all__ = ["ClientProgramGateway"]
 

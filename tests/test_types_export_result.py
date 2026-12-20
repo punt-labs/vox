@@ -1,11 +1,11 @@
-"""Tests for punt_vox.types_export_result -- the role a catalog export plays."""
+"""Tests for punt_vox.core.types.export_result -- the role a catalog export plays."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 from punt_vox.album_export import AlbumExport
-from punt_vox.types_export_result import ExportResult
+from punt_vox.core.types.export_result import ExportResult
 
 
 def _reported(result: ExportResult, album_id: str) -> tuple[dict[str, object], str]:

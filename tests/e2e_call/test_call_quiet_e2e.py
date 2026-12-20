@@ -22,7 +22,7 @@ from punt_vox import VoxError
 from punt_vox.client_play_result import PlayResult
 from punt_vox.client_results import SynthesizeResult
 from punt_vox.client_sync import VoxClientSync
-from punt_vox.types_synthesis import SynthesisSpec
+from punt_vox.core.types.synthesis import SynthesisSpec
 
 from .steps import (
     HangUp,

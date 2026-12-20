@@ -8,10 +8,10 @@ from typing import TYPE_CHECKING, final
 import typer
 from typer._click.exceptions import UsageError
 
-from punt_vox.config_text import ConfigEncodingError
-from punt_vox.config_unreadable_error import ConfigUnreadableError
-from punt_vox.output_formatter import OutputFormatter
-from punt_vox.tracked_paths import TrackedSpellingError
+from punt_vox.core.config_text import ConfigEncodingError
+from punt_vox.core.config_unreadable_error import ConfigUnreadableError
+from punt_vox.core.output_formatter import OutputFormatter
+from punt_vox.core.tracked_paths import TrackedSpellingError
 
 if TYPE_CHECKING:
     from collections.abc import Generator

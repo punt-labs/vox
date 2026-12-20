@@ -9,7 +9,7 @@ import pytest
 from punt_lux.client.rest_transport import HubUnavailableError
 
 from panel.doubles import FAILURE_TEXT, PANEL_LOGGER, FakeService
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.panel.panel_guard import PanelGuard
 
 if TYPE_CHECKING:

@@ -1,8 +1,8 @@
-"""Tests for :mod:`punt_vox.lux_common.notice`."""
+"""Tests for :mod:`punt_vox.core.lux_common.notice`."""
 
 from __future__ import annotations
 
-from punt_vox.lux_common.notice import LuxNotice
+from punt_vox.core.lux_common.notice import LuxNotice
 
 
 class TestSilent:

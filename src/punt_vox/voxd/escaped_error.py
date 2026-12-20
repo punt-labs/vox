@@ -5,7 +5,7 @@ from __future__ import annotations
 import traceback
 from typing import Self, final
 
-from punt_vox.log_sanitize import SANITIZER
+from punt_vox.core.log_sanitize import SANITIZER
 
 __all__ = ["EscapedError"]
 

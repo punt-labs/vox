@@ -18,13 +18,13 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING, Final, Self, final
 
+from punt_vox.core.types.provider import ProviderReadiness
 from punt_vox.providers import get_provider
-from punt_vox.types_provider import ProviderReadiness
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from punt_vox.types import HealthCheck, TTSProvider
+    from punt_vox.core.types.provider_protocols import HealthCheck, TTSProvider
 
 __all__ = ["LiveCheck"]
 

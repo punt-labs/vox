@@ -6,7 +6,7 @@ import os
 
 import pytest
 
-from punt_vox.types import SynthesisSpec
+from punt_vox.core.types.provider_protocols import SynthesisSpec
 from punt_vox.voxd.synthesis_backend import SynthesisBackend
 from punt_vox.voxd.synthesis_cache import SynthesisCache
 

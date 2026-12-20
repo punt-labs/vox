@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.keys import HEADER_CARRIED_KEY_NAMES, PROVIDER_KEY_NAMES, parse_keys_env
+from punt_vox.core.keys import (
+    HEADER_CARRIED_KEY_NAMES,
+    PROVIDER_KEY_NAMES,
+    parse_keys_env,
+)
 from punt_vox.service.key_admission import KeyAdmission
 from punt_vox.service.keys_env_merge import KeysEnvMerge
 

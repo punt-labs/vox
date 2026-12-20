@@ -9,13 +9,17 @@ from unittest.mock import MagicMock, patch
 import pytest
 from conftest import _get_valid_mp3_bytes  # pyright: ignore[reportPrivateUsage]
 
+from punt_vox.core.types.provider_protocols import (
+    AudioProviderId,
+    AudioRequest,
+    VoiceNotFoundError,
+)
 from punt_vox.providers.local_play import SayDirectPlayer
 from punt_vox.providers.say import (
     SayProvider,
     SayVoiceConfig,
     _locale_to_iso,  # pyright: ignore[reportPrivateUsage]
 )
-from punt_vox.types import AudioProviderId, AudioRequest, VoiceNotFoundError
 
 
 class TestSayVoiceConfig:

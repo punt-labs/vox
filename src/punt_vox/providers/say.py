@@ -12,12 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Self
 
-from punt_vox.normalize import strip_vibe_tags
-from punt_vox.output import OutputResolver
-from punt_vox.providers.convert import ffmpeg_to_mp3, rate_to_wpm
-from punt_vox.providers.local_play import SayDirectPlayer
-from punt_vox.providers.voice_resolver import VoiceResolver
-from punt_vox.types import (
+from punt_vox.core.types.provider_protocols import (
     AudioProviderId,
     AudioRequest,
     AudioResult,
@@ -25,6 +20,11 @@ from punt_vox.types import (
     TTSProvider,
     VoiceNotFoundError,
 )
+from punt_vox.normalize import strip_vibe_tags
+from punt_vox.output import OutputResolver
+from punt_vox.providers.convert import ffmpeg_to_mp3, rate_to_wpm
+from punt_vox.providers.local_play import SayDirectPlayer
+from punt_vox.providers.voice_resolver import VoiceResolver
 
 logger = logging.getLogger(__name__)
 

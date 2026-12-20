@@ -5,9 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Self, final
 
-from punt_vox.dirs import find_repo_root
-from punt_vox.enablement_state import EnablementState
-from punt_vox.hook_envelope import HookEnvelope
+from punt_vox.core.dirs import find_repo_root
+from punt_vox.core.enablement_state import EnablementState
+from punt_vox.core.hook_envelope import HookEnvelope
 
 
 @final

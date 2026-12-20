@@ -5,8 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import patch
 
+from punt_vox.core.types.provider_protocols import AudioRequest
 from punt_vox.output import OutputResolver, default_output_dir
-from punt_vox.types import AudioRequest
 
 
 class TestDefaultOutputDir:
@@ -21,7 +21,8 @@ class TestDefaultOutputDir:
         with (
             patch.dict("os.environ", {}, clear=False),
             patch(
-                "punt_vox.music_directory.MusicDirectory.resolve", return_value=music
+                "punt_vox.core.music_directory.MusicDirectory.resolve",
+                return_value=music,
             ),
         ):
             import os

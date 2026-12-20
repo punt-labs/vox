@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     import asyncio
     from pathlib import Path
 
-    from punt_vox.types import AudioResult
+    from punt_vox.core.types.provider_protocols import AudioResult
 
 __all__ = ["OutputDiscard"]
 

@@ -3,10 +3,11 @@
 A part can stop several ways, and the playback loop reacts differently to each.
 A user interrupt (skip / off / play-a-part / retune switch) means the loop does
 not advance -- the next source decides what plays. Otherwise the load's
-ended-future resolved with an :class:`~punt_vox.types_programs.mpv_event.EndFileReason`:
-``eof`` is a clean natural end (advance); ``error`` is a bad/corrupt file the
-loop records observably then advances past (F3); and the synthetic ``crashed``
-means mpv died, so the loop replays the current part rather than advancing (I6).
+ended-future resolved with an
+:class:`~punt_vox.core.types.programs.mpv_event.EndFileReason`: ``eof`` is a
+clean natural end (advance); ``error`` is a bad/corrupt file the loop records
+observably then advances past (F3); and the synthetic ``crashed`` means mpv
+died, so the loop replays the current part rather than advancing (I6).
 Folding these into one immutable value keeps :class:`InterruptRace` returning
 *what happened* and leaves *what to do about it* to the loop.
 """
@@ -16,7 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import final
 
-from punt_vox.types_programs.mpv_event import EndFileReason
+from punt_vox.core.types.programs.mpv_event import EndFileReason
 
 __all__ = ["TrackEnd"]
 

@@ -2,7 +2,7 @@
 
 The multi-voice ``unmute``/``rec new`` tools accept a ``segments`` list where each
 segment may override ``voice``, ``language``, and ``vibe_tags`` on top of the
-call-level :class:`~punt_vox.types_synthesis.SynthesisSpec`.  :class:`SegmentBatch`
+call-level :class:`~punt_vox.core.types.synthesis.SynthesisSpec`.  :class:`SegmentBatch`
 validates the whole batch before the tools hand off a synth/record ``handler``.
 """
 
@@ -16,8 +16,8 @@ from typing import Self, final
 
 from websockets.exceptions import WebSocketException
 
-from punt_vox.client_errors import VoxdConnectionError, VoxdProtocolError
-from punt_vox.types_synthesis import SynthesisSpec
+from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
+from punt_vox.core.types.synthesis import SynthesisSpec
 
 logger = logging.getLogger(__name__)
 

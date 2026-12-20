@@ -16,14 +16,14 @@ from typing import Any, cast
 
 import pytest
 
-from punt_vox.provider_credential_requirements import ApiKeyRequirement
-from punt_vox.provider_credentials import ProviderCredentials
-from punt_vox.providers import ProviderRegistry
-from punt_vox.types import TTSProvider
-from punt_vox.types_provider_errors import (
+from punt_vox.core.provider_credential_requirements import ApiKeyRequirement
+from punt_vox.core.provider_credentials import ProviderCredentials
+from punt_vox.core.types.provider_errors import (
     ProviderUnavailableError,
     UnknownProviderError,
 )
+from punt_vox.core.types.provider_protocols import TTSProvider
+from punt_vox.providers import ProviderRegistry
 
 
 class _NoopProvider:

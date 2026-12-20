@@ -21,12 +21,12 @@ import math
 from io import BytesIO
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.core.types.provider_protocols import HealthCheck
 from punt_vox.providers.elevenlabs_client import (
     ElevenLabsClient,
     SpeechToTextChunkResponseModel,
     SpeechToTextWordResponseModel,
 )
-from punt_vox.types import HealthCheck
 from punt_vox.voxd.conversation_mode.audio_chunk import AudioChunk
 from punt_vox.voxd.conversation_mode.stt_provider import TranscriptEvent
 

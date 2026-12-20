@@ -22,8 +22,8 @@ from typing import TYPE_CHECKING, Annotated, Literal, Self, final
 
 import typer
 
-from punt_vox.client_errors import VoxdRefusedError, VoxError
 from punt_vox.client_sync import VoxClientSync
+from punt_vox.core.client_errors import VoxdRefusedError, VoxError
 from punt_vox.service.daemon_status import DaemonState, DaemonStatus
 from punt_vox.service.installer import ServiceInstaller
 from punt_vox.service.lifecycle import DaemonLifecycle
@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.cli_io import OutputFlags
-    from punt_vox.output_formatter import OutputFormatter
+    from punt_vox.core.output_formatter import OutputFormatter
     from punt_vox.service.lifecycle_report import LifecycleReport
 
 __all__ = ["DaemonCli"]

@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.config import ConfigStore
-from punt_vox.seed_notices import SeedNotices
+from punt_vox.core.config import ConfigStore
+from punt_vox.core.seed_notices import SeedNotices
 from punt_vox.server import SessionConfig
 from punt_vox.server_modes import ModeTools
 
@@ -166,6 +166,6 @@ def test_a_refusal_logs_a_warning_without_a_traceback(
 
     _tools(SessionConfig(), tmp_path).speak("y")
 
-    records = [r for r in caplog.records if r.name == "punt_vox.config_writer"]
+    records = [r for r in caplog.records if r.name == "punt_vox.core.config_writer"]
     assert [r.levelname for r in records] == ["WARNING"]
     assert records[0].exc_info is None

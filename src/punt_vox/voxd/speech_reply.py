@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
-from punt_vox.types_synthesis import DEFAULT_RATE
+from punt_vox.core.types.synthesis import DEFAULT_RATE
 from punt_vox.voxd.wire_reply import WireReply
 
 if TYPE_CHECKING:
-    from punt_vox.types_synthesis import SynthesisSpec
+    from punt_vox.core.types.synthesis import SynthesisSpec
 
 
 @final

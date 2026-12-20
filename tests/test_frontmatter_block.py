@@ -1,11 +1,11 @@
-"""Tests for punt_vox.frontmatter_block -- the YAML frontmatter grammar."""
+"""Tests for punt_vox.core.frontmatter_block -- the YAML frontmatter grammar."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.frontmatter_block import FrontmatterBlock
-from punt_vox.types_errors import ConfigValueError
+from punt_vox.core.frontmatter_block import FrontmatterBlock
+from punt_vox.core.types.errors import ConfigValueError
 
 _FENCED = '---\nvoice: "charlie"\nnotify: ""\n---\n'
 _BODY_FIELDS = '\n# Notes\n\nnotify: "y"\nvoice: "fin"\n'

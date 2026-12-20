@@ -1,4 +1,4 @@
-"""Tests for the durable vibe-trace sink (src/punt_vox/vibe_trace.py)."""
+"""Tests for the durable vibe-trace sink (src/punt_vox/core/vibe_trace.py)."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ from collections.abc import Buffer
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from punt_vox import paths
-from punt_vox.vibe_trace import VibeTraceLog
+from punt_vox.core import paths
+from punt_vox.core.vibe_trace import VibeTraceLog
 
 if TYPE_CHECKING:
     import pytest
@@ -182,8 +182,8 @@ class TestVibeTraceLog:
         first ``record`` must leave state root, vox dir, and logs all private.
         """
         state_root = tmp_path / ".punt-labs" / "vox"
-        monkeypatch.setattr("punt_vox.paths.user_state_dir", lambda: state_root)
-        monkeypatch.setattr("punt_vox.vibe_trace.log_dir", paths.log_dir)
+        monkeypatch.setattr("punt_vox.core.paths.user_state_dir", lambda: state_root)
+        monkeypatch.setattr("punt_vox.core.vibe_trace.log_dir", paths.log_dir)
 
         VibeTraceLog.default().record("music off")
 

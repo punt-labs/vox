@@ -13,7 +13,7 @@ from punt_vox.voxd.programs.producer import PartSpec
 if TYPE_CHECKING:
     from collections.abc import Set as AbstractSet
 
-    from punt_vox.types_programs.prompts import PromptSet
+    from punt_vox.core.types.programs.prompts import PromptSet
     from punt_vox.voxd.programs.album_tags import AlbumTags
     from punt_vox.voxd.programs.store import PartStore
 

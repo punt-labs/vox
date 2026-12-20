@@ -22,14 +22,14 @@ from __future__ import annotations
 import contextlib
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.types_programs.mpv_event import MpvCommand
+from punt_vox.core.types.programs.mpv_event import MpvCommand
 from punt_vox.voxd.containment import ContainmentRoot
 from punt_vox.voxd.wire_text import SafeText
 
 if TYPE_CHECKING:
     import asyncio
 
-    from punt_vox.types_programs.mpv_event import EndFileReason, MpvResponse
+    from punt_vox.core.types.programs.mpv_event import EndFileReason, MpvResponse
     from punt_vox.voxd.programs.mpv.mpv_client import MpvClient
     from punt_vox.voxd.programs.mpv.mpv_supervisor import MpvSupervisor
     from punt_vox.voxd.programs.part import Part

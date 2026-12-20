@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from punt_vox.claude_md import ClaudeMdImport
+from punt_vox.core.sibling_lock import SiblingLock
 from punt_vox.host_link import HostLink
-from punt_vox.sibling_lock import SiblingLock
 
 if TYPE_CHECKING:
     from collections.abc import Callable

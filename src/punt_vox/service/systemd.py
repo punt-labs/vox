@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
-from punt_vox.paths import user_state_dir as _paths_user_state_dir
+from punt_vox.core.paths import user_state_dir as _paths_user_state_dir
 from punt_vox.service.backend import BackendCommandError, PrivilegeDeniedError
 from punt_vox.service.query_answer import QueryAnswer
 from punt_vox.service.systemd_unit import SystemdUnit

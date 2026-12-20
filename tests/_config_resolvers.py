@@ -1,4 +1,4 @@
-"""Stand-ins for the ``punt_vox.dirs`` config-dir resolvers."""
+"""Stand-ins for the ``punt_vox.core.dirs`` config-dir resolvers."""
 
 from __future__ import annotations
 

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Self
 
 from punt_vox.cache import CacheKey, cache_get, cache_put
-from punt_vox.types_synthesis import SynthesisSpec
+from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.voxd.escaped_error import EscapedError
 from punt_vox.voxd.outcome_discard import OutcomeDiscard
 from punt_vox.voxd.synthesis_result import SynthesisOutcome

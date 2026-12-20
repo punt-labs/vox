@@ -7,20 +7,20 @@ from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Self, override
 
-from punt_vox.normalize import strip_vibe_tags
-from punt_vox.output import OutputResolver
-from punt_vox.providers.chunked import ChunkedSynthesis
-from punt_vox.providers.elevenlabs_catalog import ElevenLabsCatalog
-from punt_vox.providers.elevenlabs_client import ElevenLabsClient, VoiceSettings
-from punt_vox.types import (
+from punt_vox.core.types.caller_errors import ProviderConfigError
+from punt_vox.core.types.expressive_tags import ExpressiveTags
+from punt_vox.core.types.provider_protocols import (
     AudioProviderId,
     AudioRequest,
     AudioResult,
     HealthCheck,
     TTSProvider,
 )
-from punt_vox.types_caller_errors import ProviderConfigError
-from punt_vox.types_expressive_tags import ExpressiveTags
+from punt_vox.normalize import strip_vibe_tags
+from punt_vox.output import OutputResolver
+from punt_vox.providers.chunked import ChunkedSynthesis
+from punt_vox.providers.elevenlabs_catalog import ElevenLabsCatalog
+from punt_vox.providers.elevenlabs_client import ElevenLabsClient, VoiceSettings
 
 if TYPE_CHECKING:
     from punt_vox.providers.elevenlabs_client import ElevenLabs

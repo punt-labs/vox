@@ -13,7 +13,7 @@ import contextlib
 import uuid
 from typing import TYPE_CHECKING, Any, Self, final
 
-from punt_vox.client_errors import VoxdProtocolError
+from punt_vox.core.client_errors import VoxdProtocolError
 
 if TYPE_CHECKING:
     from collections.abc import Generator

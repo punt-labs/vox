@@ -7,18 +7,18 @@ import threading
 from dataclasses import replace
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.cascade import Cascade, RosterError, RosterRejectedError
+from punt_vox.core.cascade import Cascade, RosterError, RosterRejectedError
+from punt_vox.core.voice_target import VoiceTarget
 from punt_vox.panel.control_push import ControlPush
 from punt_vox.panel.panel_notice import PanelNotice
 from punt_vox.panel.state import PanelState
-from punt_vox.voice_target import VoiceTarget
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from punt_vox.core.voice_target import RosterClient
     from punt_vox.panel.panel_scene import PanelScene
     from punt_vox.panel.ports import SettingsStore
-    from punt_vox.voice_target import RosterClient
 
 logger = logging.getLogger(__name__)
 

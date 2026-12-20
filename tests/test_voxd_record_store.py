@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.types import generate_filename
+from punt_vox.core.types.provider_protocols import generate_filename
 from punt_vox.voxd.record_store import RecordStore
 
 

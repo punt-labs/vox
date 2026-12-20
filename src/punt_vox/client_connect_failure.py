@@ -10,11 +10,11 @@ such a cause chained: a traceback renders ``__cause__`` in full, so a failure
 to parse the URI is raised ``from None``.
 
 It also decides the error's type. A refusal on every address -- nothing
-listens -- is :class:`~punt_vox.client_errors.VoxdRefusedError`, the one
+listens -- is :class:`~punt_vox.core.client_errors.VoxdRefusedError`, the one
 failure that means "not running". A listener that rejected the handshake is
-:class:`~punt_vox.client_errors.VoxdHandshakeRejectedError`: something is
+:class:`~punt_vox.core.client_errors.VoxdHandshakeRejectedError`: something is
 there. Anything else, from a timeout to an unreachable host, is a plain
-:class:`~punt_vox.client_errors.VoxdConnectionError`.
+:class:`~punt_vox.core.client_errors.VoxdConnectionError`.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from typing import ClassVar, Self, cast, final
 
 from websockets.exceptions import InvalidURI, WebSocketException
 
-from punt_vox.client_errors import (
+from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdHandshakeRejectedError,
     VoxdRefusedError,

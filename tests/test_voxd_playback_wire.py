@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox import dirs, paths
+from punt_vox.core import dirs, paths
 from punt_vox.voxd.playback_result import PlaybackResult
 from punt_vox.voxd.playback_wire import PlaybackWire
 

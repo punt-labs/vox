@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import ClassVar, Self, final
 
-from punt_vox.folded_name import FoldedName
+from punt_vox.core.folded_name import FoldedName
 from punt_vox.vendored_collision import VendoredInventoryError
 
 __all__ = ["VendoredInventory"]

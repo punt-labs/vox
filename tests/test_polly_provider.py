@@ -14,13 +14,13 @@ from botocore.exceptions import (
     NoRegionError,
 )
 
+from punt_vox.core.types.provider_protocols import AudioRequest, VoiceNotFoundError
 from punt_vox.providers.polly import (
     PollyProvider,
     VoiceConfig,
     _best_engine,  # pyright: ignore[reportPrivateUsage]
     _infer_iso_from_bcp47,  # pyright: ignore[reportPrivateUsage]
 )
-from punt_vox.types import AudioRequest, VoiceNotFoundError
 
 
 def _make_describe_voices_response(
@@ -118,7 +118,7 @@ class TestPollyProviderSynthesize:
     ) -> None:
         from botocore.exceptions import ClientError
 
-        from punt_vox.types_provider_errors import ProviderAuthError
+        from punt_vox.core.types.provider_errors import ProviderAuthError
 
         mock_boto_client.describe_voices.side_effect = ClientError(
             error_response=cast(
@@ -223,7 +223,7 @@ class TestPollyProviderSynthesize:
         """
         from botocore.exceptions import NoCredentialsError
 
-        from punt_vox.types_provider_errors import ProviderAuthError
+        from punt_vox.core.types.provider_errors import ProviderAuthError
 
         mock_boto_client.synthesize_speech.side_effect = NoCredentialsError()
         request = AudioRequest(text="hello", voice="joanna")
@@ -254,7 +254,7 @@ class TestPollyProviderSynthesize:
         """
         from botocore.exceptions import ClientError
 
-        from punt_vox.types_provider_errors import ProviderAuthError
+        from punt_vox.core.types.provider_errors import ProviderAuthError
 
         mock_boto_client.synthesize_speech.side_effect = ClientError(
             # partial payload is fine at runtime; type stub is strict

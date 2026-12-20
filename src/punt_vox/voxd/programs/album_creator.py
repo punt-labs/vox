@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final, Self, final
 
-from punt_vox.types_programs.vibe_label import VibeLabel
+from punt_vox.core.types.programs.vibe_label import VibeLabel
 from punt_vox.voxd.programs.album_binder import AlbumBinder
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint, TagQuery
 from punt_vox.voxd.programs.creation import AlbumRequest, AlbumTally, CreationStart
 
 if TYPE_CHECKING:
-    from punt_vox.types_programs.prompts import PromptSet
+    from punt_vox.core.types.programs.prompts import PromptSet
     from punt_vox.voxd.programs.catalog import Catalog
     from punt_vox.voxd.programs.creation import Creations
     from punt_vox.voxd.programs.creation.unrecorded_track import UnrecordedTrack

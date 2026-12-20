@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
-from punt_vox.config import ConfigStore
-from punt_vox.paths import user_state_dir
+from punt_vox.core.config import ConfigStore
+from punt_vox.core.paths import user_state_dir
 from punt_vox.voxd.workers.actor import WorkerActor
 from punt_vox.voxd.workers.claude import ClaudeProfile
 from punt_vox.voxd.workers.cleanup_handlers import CleanupHandlers

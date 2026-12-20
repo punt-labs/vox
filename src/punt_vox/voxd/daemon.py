@@ -19,7 +19,7 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Route, WebSocketRoute
 
-from punt_vox.paths import run_dir
+from punt_vox.core.paths import run_dir
 from punt_vox.voxd.config import DaemonConfig
 from punt_vox.voxd.daemon_lifetime import DaemonLifetime
 from punt_vox.voxd.output_discard import OutputDiscard
@@ -87,7 +87,7 @@ class VoxDaemon:
         (``~/Music/vox/<name>/``) so desktop music players scan the pools with
         no ``programs/`` segment in the way.
         """
-        from punt_vox.dirs import default_output_dir
+        from punt_vox.core.dirs import default_output_dir
 
         return default_output_dir()
 

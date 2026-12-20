@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.types_programs.control import CommandOutcome
+from punt_vox.core.types.programs.control import CommandOutcome
 
 if TYPE_CHECKING:
     from punt_vox.voxd.programs.album_tags import AlbumTags

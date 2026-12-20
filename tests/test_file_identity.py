@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING
 
-from punt_vox.file_identity import FileIdentity
+from punt_vox.core.file_identity import FileIdentity
 
 if TYPE_CHECKING:
     from pathlib import Path

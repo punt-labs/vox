@@ -16,11 +16,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.models import MODEL_TABLE
+from punt_vox.core.models import MODEL_TABLE
+from punt_vox.core.types.provider_names import PROVIDER_NAMES
 from punt_vox.panel.model_control import ModelControl
 from punt_vox.panel.provider_control import ProviderControl
 from punt_vox.panel.voice_control import VoiceControl
-from punt_vox.types_provider_names import PROVIDER_NAMES
 
 if TYPE_CHECKING:
     from punt_vox.panel.state import PanelState

@@ -14,14 +14,14 @@ from unittest.mock import AsyncMock, MagicMock, call
 import pytest
 import websockets
 
-from punt_vox.client_errors import (
+from punt_vox.client_exchange import VoxdExchange
+from punt_vox.core.client_errors import (
     FetchWriteError,
     VoxdConnectionError,
     VoxdProtocolError,
     VoxdRejectionError,
 )
-from punt_vox.client_exchange import VoxdExchange
-from punt_vox.install_incomplete import VoxdIncompleteInstallError
+from punt_vox.core.install_incomplete import VoxdIncompleteInstallError
 
 _VOICES: dict[str, object] = {"type": "voices", "provider": "polly"}
 

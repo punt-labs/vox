@@ -14,7 +14,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Final, Literal, Self, TypedDict, final
 
 if TYPE_CHECKING:
-    from punt_vox.types_health import HealthStatus
+    from punt_vox.core.types.health import HealthStatus
 
 __all__ = [
     "LifecycleOutcome",

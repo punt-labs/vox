@@ -15,6 +15,9 @@ import httpx
 import pytest
 from elevenlabs.core import ApiError
 
+from punt_vox.core.types.caller_errors import CaBundleError
+from punt_vox.core.types.provider_errors import ProviderAuthError
+from punt_vox.core.types.provider_protocols import AudioRequest, VoiceNotFoundError
 from punt_vox.providers.chunked import ChunkedSynthesis
 from punt_vox.providers.elevenlabs import ElevenLabsProvider
 from punt_vox.providers.elevenlabs_catalog import ElevenLabsCatalog
@@ -23,9 +26,6 @@ from punt_vox.providers.elevenlabs_catalog_entry import (
 )
 from punt_vox.providers.provider_faults import ProviderTransportError
 from punt_vox.providers.provider_status import ProviderStatusError
-from punt_vox.types import AudioRequest, VoiceNotFoundError
-from punt_vox.types_caller_errors import CaBundleError
-from punt_vox.types_provider_errors import ProviderAuthError
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -347,7 +347,7 @@ class TestElevenLabsProviderSynthesize:
         """
         from elevenlabs.core import ApiError  # pyright: ignore[reportMissingTypeStubs]
 
-        from punt_vox.types_provider_errors import ProviderAuthError
+        from punt_vox.core.types.provider_errors import ProviderAuthError
 
         mock_elevenlabs_client.text_to_speech.stream.side_effect = ApiError(
             status_code=401,

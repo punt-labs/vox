@@ -8,9 +8,9 @@ way. These tests pin that derivation and the unreachable projection.
 
 from __future__ import annotations
 
-from punt_vox.music_state_view import MusicStateView
-from punt_vox.types_programs import Mode, ProgramName, ProgramStatus
-from punt_vox.types_programs.status_views import NowPlaying
+from punt_vox.core.music_state_view import MusicStateView
+from punt_vox.core.types.programs import Mode, ProgramName, ProgramStatus
+from punt_vox.core.types.programs.status_views import NowPlaying
 
 
 def _playing() -> ProgramStatus:

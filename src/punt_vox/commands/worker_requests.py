@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, cast, final
 
-from punt_vox.client_errors import VoxdProtocolError
-from punt_vox.types_worker_deadlines import WorkerDeadlines
+from punt_vox.core.client_errors import VoxdProtocolError
+from punt_vox.core.types.worker_deadlines import WorkerDeadlines
 
 if TYPE_CHECKING:
     from punt_vox.commands.daemon_rpc import DaemonRpc

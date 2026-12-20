@@ -13,10 +13,10 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.types_programs.format import Format
-from punt_vox.types_programs.identifiers import ProgramName
-from punt_vox.types_programs.status import ProgramStatus
-from punt_vox.types_programs.status_views import NowPlaying
+from punt_vox.core.types.programs.format import Format
+from punt_vox.core.types.programs.identifiers import ProgramName
+from punt_vox.core.types.programs.status import ProgramStatus
+from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.voxd.programs.album_id import AlbumId
 from punt_vox.voxd.programs.album_manifest import AlbumManifest, ManifestDraft
 from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint

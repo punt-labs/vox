@@ -19,7 +19,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Self, final
 
-from punt_vox import dirs, paths
+from punt_vox.core import dirs, paths
 
 __all__ = ["DataRootRelative", "relativize_to_data_root"]
 

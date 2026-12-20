@@ -8,8 +8,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from punt_vox.core.types.provider_protocols import VoiceNotFoundError
 from punt_vox.providers.voice_resolver import VoiceResolver
-from punt_vox.types import VoiceNotFoundError
 
 
 def _make_loader(voices: dict[str, str]) -> MagicMock:

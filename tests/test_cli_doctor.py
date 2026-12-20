@@ -11,8 +11,8 @@ from _installers import INSTALLERS
 
 from punt_vox.cli_doctor import DoctorCli
 from punt_vox.client_sync import VoxClientSync
+from punt_vox.core.output_formatter import OutputFormatter
 from punt_vox.doctor_result import CheckResult
-from punt_vox.output_formatter import OutputFormatter
 
 
 def test_required_check_failure_emits_the_report_before_exiting(

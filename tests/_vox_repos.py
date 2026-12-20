@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from _git_sandbox import commit_all, git, init_repo
 
-from punt_vox.gitignore_entry import VoxGitignore
+from punt_vox.core.gitignore_entry import VoxGitignore
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -6,8 +6,8 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self
 
+from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.providers.api_key import ApiKeyCheck
-from punt_vox.types_synthesis import SynthesisSpec
 from punt_vox.voxd._parse import (
     parse_optional_float,
     parse_optional_int,

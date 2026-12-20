@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.config_text import ConfigEncodingError, ConfigText
+from punt_vox.core.config_text import ConfigEncodingError, ConfigText
 
 if TYPE_CHECKING:
     from pathlib import Path

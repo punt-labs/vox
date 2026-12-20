@@ -1,11 +1,11 @@
-"""Tests for :mod:`punt_vox.session_state`."""
+"""Tests for :mod:`punt_vox.core.session_state`."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Self, final
 
-from punt_vox.session_state import SessionState
+from punt_vox.core.session_state import SessionState
 
 
 @final

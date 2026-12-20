@@ -22,9 +22,10 @@ from typing import TYPE_CHECKING, cast, final
 
 import pytest
 
-from punt_vox import cache, dirs, paths
+from punt_vox import cache
 from punt_vox.cache import CacheInfo, CacheKey
-from punt_vox.types_synthesis import SynthesisSpec
+from punt_vox.core import dirs, paths
+from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.voxd.cache_handlers import CacheHandler
 from punt_vox.voxd.cache_reply_types import CacheClearedReply, CacheStatusReply
 from punt_vox.voxd.synthesis_cache import SynthesisCache

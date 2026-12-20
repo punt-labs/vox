@@ -9,12 +9,12 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Self, final
 
+from punt_vox.core.voice_target import VoiceTarget
 from punt_vox.panel.panel_scene import PanelScene
-from punt_vox.voice_target import VoiceTarget
 
 if TYPE_CHECKING:
+    from punt_vox.core.voice_target import RosterClient
     from punt_vox.panel.ports import SettingsSource
-    from punt_vox.voice_target import RosterClient
 
 __all__ = ["PanelState"]
 

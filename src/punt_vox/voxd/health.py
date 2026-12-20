@@ -7,8 +7,8 @@ import time
 from collections.abc import Callable
 from typing import Self
 
-from punt_vox.logging_config import daemon_log_level
-from punt_vox.paths import installed_version
+from punt_vox.core.logging_config import daemon_log_level
+from punt_vox.core.paths import installed_version
 from punt_vox.voxd.playback import PlaybackQueue
 from punt_vox.voxd.playback_wire import PlaybackWire
 
