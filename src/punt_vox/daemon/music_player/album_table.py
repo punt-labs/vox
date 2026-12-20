@@ -25,11 +25,11 @@ is a multi-album radio the catalog cannot name to one row, no row is selected.
 decorator on its row-selection event: selecting a row publishes ``music.play``, and
 lux delivers the selected row's key cell to voxd as ``payload['anchor']``. A user
 click both selects the row (lux's built-in selection sync) and plays the album; the
-next scene re-push then re-seats the selection onto the now-playing album. Today
-lux's publish path emits an empty payload, so the click is inert; ``lux-r4pp``
-(branch ``feat/publish-event-payload``) adds the passthrough, after which ``anchor``
-arrives and click-to-play works with no change on this side. The wire shape is the
-final one either way -- only the payload content changes.
+next scene re-push then re-seats the selection onto the now-playing album. A lux
+whose publish path emits an empty payload delivers no ``anchor``, so the click is
+inert; a lux that passes the payload through delivers it, and click-to-play works
+with no change on this side. The wire shape is the same either way -- only the
+payload content differs.
 """
 
 from __future__ import annotations
@@ -90,8 +90,8 @@ class AlbumTable:
 
         The ``handlers`` entry attaches a ``publish`` decorator to the row-selection
         event: a selection publishes ``music.play``, carrying the selected row's key
-        cell (the friendly album name) once lux's publish-payload passthrough lands
-        (``lux-r4pp``). ``key_column`` is the Album column, so ``anchor`` is that
+        cell (the friendly album name) when lux passes the publish payload through.
+        ``key_column`` is the Album column, so ``anchor`` is that
         name; voxd resolves it to an id catalogue-side. ``flags`` turns on the
         Display-local column sort while keeping the default borders/row-backgrounds.
         """

@@ -86,10 +86,10 @@ class PlayerEventCodec:
         A ``music.play`` resolves its ``payload['anchor']`` name to an album id
         against the held catalog; ``music.stop`` and the transport topics carry
         nothing.
-        An unknown topic, an empty ``music.play`` payload (the transitional state
-        before the lux publish-payload passthrough lands, ``lux-r4pp``: no ``anchor``
-        yet, so the click is inert), or an anchor naming no catalogued album raises
-        (PY-EH-8), and the subscription boundary logs and drops it.
+        An unknown topic, a ``music.play`` payload with no ``anchor`` (a lux that
+        publishes the click without its payload, so the click is inert), or an
+        anchor naming no catalogued album raises (PY-EH-8), and the subscription
+        boundary logs and drops it.
 
         A well-formed anchor that names no catalogued album is a different
         failure from a malformed frame -- the album vanished, or the row cache is
@@ -111,10 +111,10 @@ class PlayerEventCodec:
     def _anchor(payload: Mapping[str, object]) -> str:
         """Return the click's anchor: the selected row's name cell.
 
-        Tolerates and ignores any sibling keys lux carries alongside it
-        (``row_ids``, and shapes still settling in ``lux-r4pp``). An absent
-        anchor is the empty-payload transitional state -- inert -- and raises
-        plain ``ValueError`` so the boundary drops it silently.
+        Any other keys lux sends alongside the anchor (``row_ids`` and the
+        like) are ignored. An absent anchor is an empty payload -- an inert
+        click -- and raises plain ``ValueError`` so the boundary drops it
+        silently.
         """
         anchor = payload.get(ANCHOR_KEY)
         if not isinstance(anchor, str) or not anchor:

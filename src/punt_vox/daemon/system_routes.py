@@ -26,7 +26,7 @@ __all__ = ["SystemRoutes"]
 
 @final
 class SystemRoutes:
-    """The ``{message type -> handler}`` slice that needs no subsystem wiring."""
+    """The system routes, holding the queue, call line, health and output health."""
 
     __slots__ = ("_call_line", "_health", "_output_health", "_playback")
     _playback: PlaybackQueue
