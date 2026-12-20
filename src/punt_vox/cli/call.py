@@ -58,5 +58,15 @@ class CallCli:
         app = VoiceCallCli.build_app(OptionFile, call)
         app.command("status")(CallStatusCli(self._output, call).status)
         app.command("handoff")(HandoffCli(self._output, control).handoff)
-        app.command("context")(CallContextCommand(HookContextClient.snapshot).show)
+        app.command("context")(CallContextCommand(self._hook_snapshot).show)
         return app
+
+    @staticmethod
+    async def _hook_snapshot(session: str) -> dict[str, object]:
+        """Fetch *session*'s hook context, resolving the client when it runs.
+
+        The root app is built at import, so binding ``HookContextClient.snapshot``
+        then would freeze the lookup; resolving it per call keeps the query
+        replaceable after import.
+        """
+        return await HookContextClient.snapshot(session)

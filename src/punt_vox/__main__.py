@@ -220,7 +220,7 @@ def vibe_cmd(
 # enable / disable / notify — per-repo enablement + notification level
 #
 # vox enable / vox disable (+ --purge) and vox notify normal|continuous live in
-# cli_enablement as bound methods, registered here as top-level commands so they
+# cli/enablement.py as bound methods, registered here as top-level commands so they
 # read `vox enable`, not `vox enablement enable`.
 # ---------------------------------------------------------------------------
 
@@ -560,14 +560,14 @@ def mcp() -> None:
 
 
 # ---------------------------------------------------------------------------
-# music subcommand group (consume-only; implementation in cli_music)
+# music subcommand group (consume-only; implementation in cli/music.py)
 # ---------------------------------------------------------------------------
 
 app.add_typer(MusicCli.build_app(_formatter, _flags), name="music")
 
 
 # ---------------------------------------------------------------------------
-# rec subcommand group (recordings store; implementation in cli_rec)
+# rec subcommand group (recordings store; implementation in cli/rec.py)
 # ---------------------------------------------------------------------------
 
 app.add_typer(build_rec_app(_formatter, _flags), name="rec")
@@ -581,14 +581,14 @@ app.add_typer(CallCli((_formatter, _flags)).build_app(), name="call")
 
 
 # ---------------------------------------------------------------------------
-# daemon subcommand group (implementation in cli_daemon)
+# daemon subcommand group (implementation in cli/daemon.py)
 # ---------------------------------------------------------------------------
 
 app.add_typer(DaemonCli.typer_app(_formatter, _flags), name="daemon")
 
 
 # ---------------------------------------------------------------------------
-# desktop subcommand group (implementation in cli_desktop)
+# desktop subcommand group (implementation in cli/desktop.py)
 # ---------------------------------------------------------------------------
 
 app.add_typer(build_desktop_app(_formatter, _flags), name="desktop")
