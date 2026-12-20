@@ -5,10 +5,10 @@ from unittest.mock import ANY, AsyncMock, Mock
 import pytest
 import typer
 
-from punt_vox.commands.voice_call_control import CallControl
-from punt_vox.commands.voice_call_follow import CallFollower
-from punt_vox.commands.voice_call_startup import CallStartup
-from punt_vox.commands.voice_call_status import CallStatusView
+from punt_vox.cli.commands.voice_call_control import CallControl
+from punt_vox.cli.commands.voice_call_follow import CallFollower
+from punt_vox.cli.commands.voice_call_startup import CallStartup
+from punt_vox.cli.commands.voice_call_status import CallStatusView
 
 
 def test_failed_start_reports_its_returned_status_without_polling() -> None:

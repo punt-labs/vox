@@ -15,7 +15,7 @@ import typer
 from starlette.testclient import TestClient
 from typer.testing import CliRunner
 
-from punt_vox.cli_call import CallCli
+from punt_vox.cli.call import CallCli
 from punt_vox.core.client_errors import VoxdProtocolError
 from punt_vox.daemon.hook_sessions import HookContextStore
 from punt_vox.plugins.claude_code.hook_context_client import HookContextClient
@@ -600,7 +600,7 @@ def test_context_cli_passes_session_and_prints_the_snapshot() -> None:
     """The CLI sends the explicit session and prints machine-readable output."""
     snapshot = {"goal": "inspect", "gaps": {"missing_count": 0}}
     with patch(
-        "punt_vox.cli_call_context.HookContextClient.snapshot",
+        "punt_vox.cli.call_context.HookContextClient.snapshot",
         return_value=snapshot,
     ) as query:
         result = CliRunner().invoke(
@@ -675,7 +675,7 @@ async def test_send_event_requires_a_delivery_receipt() -> None:
 def test_context_cli_reports_a_missing_snapshot() -> None:
     """A rejected query cannot be mistaken for an empty, successful result."""
     with patch(
-        "punt_vox.cli_call_context.HookContextClient.snapshot",
+        "punt_vox.cli.call_context.HookContextClient.snapshot",
         side_effect=VoxdProtocolError("no context"),
     ):
         result = CliRunner().invoke(

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.commands.repo_path import RepoPath
+from punt_vox.cli.commands.repo_path import RepoPath
 
 if TYPE_CHECKING:
     from pathlib import Path

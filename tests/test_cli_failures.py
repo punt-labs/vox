@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.cli_failures import CliFailures
+from punt_vox.cli.failures import CliFailures
 
 
 def test_unrelated_decode_errors_are_not_presented_as_config_errors() -> None:

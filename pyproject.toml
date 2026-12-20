@@ -343,14 +343,14 @@ roots = ["src/punt_vox"]
 
 [tool.oo-ratchet.layers.cli_adapters]
 prefixes = [
-    "api_key_file",
-    "api_key_resolver",
-    "json_request",
-    "option_file",
-    "recording_download",
-    "segment_array",
-    "segment_file",
-    "usage_parser",
+    "cli.api_key_file",
+    "cli.api_key_resolver",
+    "cli.json_request",
+    "cli.option_file",
+    "cli.recording_download",
+    "cli.segment_array",
+    "cli.segment_file",
+    "cli.usage_parser",
 ]
 imports = [
     "cli_application",
@@ -366,7 +366,7 @@ imports = [
 
 [tool.oo-ratchet.layers.cli_application]
 prefixes = [
-    "commands",
+    "cli.commands",
 ]
 imports = [
     "cli_domain",
@@ -378,7 +378,7 @@ imports = [
 
 [tool.oo-ratchet.layers.cli_domain]
 prefixes = [
-    "music_control_verb",
+    "cli.music_control_verb",
 ]
 imports = [
     "core_domain",
@@ -388,33 +388,7 @@ imports = [
 [tool.oo-ratchet.layers.cli_entry]
 prefixes = [
     "__main__",
-    "cli_cache",
-    "cli_call",
-    "cli_call_context",
-    "cli_daemon",
-    "cli_desktop",
-    "cli_doctor",
-    "cli_enablement",
-    "cli_failures",
-    "cli_group",
-    "cli_guard",
-    "cli_installers",
-    "cli_io",
-    "cli_music",
-    "cli_music_catalog",
-    "cli_music_control",
-    "cli_option_bundle",
-    "cli_options",
-    "cli_output_command",
-    "cli_rec",
-    "cli_speech_command",
-    "cli_status",
-    "cli_synthesis",
-    "cli_text_input",
-    "cli_voice_call_handoff",
-    "cli_voice_call_status",
-    "cli_worker_repos",
-    "speech_stdin",
+    "cli",
 ]
 imports = [
     "cli_adapters",

@@ -14,7 +14,7 @@ from _installers import INSTALLERS
 from fastmcp.utilities.logging import configure_logging as configure_fastmcp_logging
 from punt_observe import logging as shared_logging
 
-from punt_vox.cli_io import OutputFlags
+from punt_vox.cli.io import OutputFlags
 from punt_vox.core import logging_config
 from punt_vox.core.output_formatter import OutputFormatter
 from punt_vox.daemon import boot

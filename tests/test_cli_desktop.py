@@ -17,7 +17,7 @@ from typer.testing import CliRunner, Result
 from punt_vox.__main__ import app
 
 _INSTALL_MOD = "punt_vox.setup.desktop_install"
-_CLI_MOD = "punt_vox.cli_desktop"
+_CLI_MOD = "punt_vox.cli.desktop"
 
 
 def _failing_replace(monkeypatch: pytest.MonkeyPatch, exc: BaseException) -> None:

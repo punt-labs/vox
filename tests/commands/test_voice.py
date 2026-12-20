@@ -1,4 +1,4 @@
-"""Tests for :obj:`punt_vox.commands.voice` -- the pure command function.
+"""Tests for :obj:`punt_vox.cli.commands.voice` -- the pure command function.
 
 Exercised directly through a real :class:`~punt_vox.core.config.ConfigStore` on
 a tmp dir and a stub voxd client; no CLI runner, no MCP round-trip.
@@ -12,7 +12,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from punt_vox.commands import Ctx, voice
+from punt_vox.cli.commands import Ctx, voice
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.config import ConfigStore
 from punt_vox.core.sibling_lock import SiblingLock

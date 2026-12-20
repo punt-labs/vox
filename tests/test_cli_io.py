@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 import typer
 
-from punt_vox.cli_io import OutputFlags
+from punt_vox.cli.io import OutputFlags
 from punt_vox.core.output_formatter import OutputFormatter
 
 

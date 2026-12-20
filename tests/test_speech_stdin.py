@@ -6,8 +6,8 @@ import io
 import sys
 from typing import TYPE_CHECKING
 
+from punt_vox.cli.speech_stdin import SpeechStdin
 from punt_vox.core.output_formatter import OutputFormatter
-from punt_vox.speech_stdin import SpeechStdin
 
 if TYPE_CHECKING:
     import pytest

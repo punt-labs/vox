@@ -9,7 +9,7 @@ import typer
 from _cli_text import plain
 from typer.testing import CliRunner
 
-from punt_vox.commands.voice_call_group import CallFlagValues, VoiceCallGroup
+from punt_vox.cli.commands.voice_call_group import CallFlagValues, VoiceCallGroup
 
 runner = CliRunner()
 

@@ -15,12 +15,12 @@ import pytest
 from click import unstyle
 from typer.testing import CliRunner
 
-from punt_vox.cli_call import CallCli
+from punt_vox.cli.call import CallCli
+from punt_vox.cli.commands.voice_call_detach import CallDetach, DetachSignalError
+from punt_vox.cli.commands.voice_call_follow import CallFollower
+from punt_vox.cli.commands.voice_call_seal import SealWait
+from punt_vox.cli.commands.voice_call_status import CallStatusView
 from punt_vox.client.daemon_control import DaemonControl
-from punt_vox.commands.voice_call_detach import CallDetach, DetachSignalError
-from punt_vox.commands.voice_call_follow import CallFollower
-from punt_vox.commands.voice_call_seal import SealWait
-from punt_vox.commands.voice_call_status import CallStatusView
 from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdProtocolError,
@@ -31,7 +31,7 @@ from punt_vox.daemon.voice_agent.wire import REQUEST_TIMEOUT_S
 from punt_vox.daemon.voice_call.boss_tools import BossTools
 
 runner = CliRunner(env={"COLUMNS": "200"})
-_FOLLOW = "punt_vox.commands.voice_call_follow"
+_FOLLOW = "punt_vox.cli.commands.voice_call_follow"
 
 _LIVE: dict[str, object] = {
     "state": "live",
@@ -71,7 +71,7 @@ class _Voxd:
 @pytest.fixture
 def no_poll_delay() -> Iterator[None]:
     with patch(
-        "punt_vox.commands.voice_call_follow.asyncio.sleep", new_callable=AsyncMock
+        "punt_vox.cli.commands.voice_call_follow.asyncio.sleep", new_callable=AsyncMock
     ):
         yield
 
@@ -827,7 +827,8 @@ def test_a_terminal_status_line_fits_the_terminal_width(
     """A wrapped line would strand rows the next in-place rewrite cannot reach."""
     with (
         patch(
-            "punt_vox.commands.voice_call_follow.sys.stdout.isatty", return_value=True
+            "punt_vox.cli.commands.voice_call_follow.sys.stdout.isatty",
+            return_value=True,
         ),
         patch(
             f"{_FOLLOW}.shutil.get_terminal_size",

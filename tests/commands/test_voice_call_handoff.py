@@ -2,8 +2,8 @@
 
 import pytest
 
-from punt_vox.commands.voice_call_handoff import HandoffView
-from punt_vox.commands.voice_call_status import CallStatusView
+from punt_vox.cli.commands.voice_call_handoff import HandoffView
+from punt_vox.cli.commands.voice_call_status import CallStatusView
 from punt_vox.core.client_errors import VoxdProtocolError
 
 _COMPLETE: dict[str, object] = {

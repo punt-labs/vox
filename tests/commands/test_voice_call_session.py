@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.commands.voice_call_session import CallSession
+from punt_vox.cli.commands.voice_call_session import CallSession
 
 
 def test_a_session_call_names_its_session() -> None:

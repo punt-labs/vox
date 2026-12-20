@@ -125,9 +125,9 @@ asyncio.run(call_status())
 """,
     ),
     "teardown budget": Probe(
-        "punt_vox.commands.voice_call_teardown",
+        "punt_vox.cli.commands.voice_call_teardown",
         """
-from punt_vox.commands.voice_call_teardown import TeardownBudget
+from punt_vox.cli.commands.voice_call_teardown import TeardownBudget
 assert TeardownBudget().seconds() > 0
 """,
     ),

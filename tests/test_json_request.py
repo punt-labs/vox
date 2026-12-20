@@ -9,7 +9,7 @@ from typer._coercion import TypeDescriptor
 from typer.core import TyperCommand, TyperGroup, TyperOption
 from typer.models import OptionInfo
 
-from punt_vox.json_request import JsonRequest
+from punt_vox.cli.json_request import JsonRequest
 
 
 @pytest.mark.parametrize(

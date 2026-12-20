@@ -17,8 +17,8 @@ from uuid import uuid4
 import pytest
 from starlette.websockets import WebSocket
 
+from punt_vox.cli.commands.worker_requests import WorkerRequests
 from punt_vox.client.daemon_control import DaemonControl
-from punt_vox.commands.worker_requests import WorkerRequests
 from punt_vox.core.client_errors import VoxdProtocolError
 from punt_vox.core.config import ConfigStore
 from punt_vox.daemon.hook_sessions import HookContextStore

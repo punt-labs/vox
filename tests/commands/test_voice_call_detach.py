@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.commands.voice_call_detach`."""
+"""Tests for :mod:`punt_vox.cli.commands.voice_call_detach`."""
 
 from __future__ import annotations
 
@@ -10,13 +10,13 @@ import time
 import pytest
 import typer
 
-from punt_vox.commands.voice_call_detach import (
+from punt_vox.cli.commands.voice_call_detach import (
     CallDetach,
     DetachSignalError,
     StopSignals,
 )
-from punt_vox.commands.voice_call_follow import CallFollower
-from punt_vox.commands.voice_call_status import CallStatusView
+from punt_vox.cli.commands.voice_call_follow import CallFollower
+from punt_vox.cli.commands.voice_call_status import CallStatusView
 
 
 async def _signalled_while_busy(number: signal.Signals) -> None:

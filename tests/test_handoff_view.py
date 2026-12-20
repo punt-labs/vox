@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from punt_vox.commands.voice_call_handoff import HandoffView
+from punt_vox.cli.commands.voice_call_handoff import HandoffView
 from punt_vox.daemon.voice_call.brief import CallBrief
 from punt_vox.daemon.voice_call.handoff import Handoff
 from punt_vox.daemon.voice_call.handoff_file import HandoffFile

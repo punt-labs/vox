@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from punt_vox.commands.voice_call_context import ContextNotice
+from punt_vox.cli.commands.voice_call_context import ContextNotice
 
 
 def test_a_session_call_says_this_session() -> None:

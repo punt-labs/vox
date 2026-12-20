@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.commands.voice_call_wire_line import WireLine
+from punt_vox.cli.commands.voice_call_wire_line import WireLine
 
 
 @pytest.mark.parametrize("breaker", ["\n", "\r", "\x1b", chr(0x2028), chr(0x2029)])

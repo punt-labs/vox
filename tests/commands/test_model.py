@@ -1,4 +1,4 @@
-"""Tests for :func:`punt_vox.commands.model` -- the pure command function.
+"""Tests for :func:`punt_vox.cli.commands.model` -- the pure command function.
 
 The command function is exercised directly through a real
 :class:`~punt_vox.core.config.ConfigStore` on a tmp dir; no CLI runner, no MCP
@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import cast
 from unittest.mock import MagicMock
 
-from punt_vox.commands import Ctx, model
+from punt_vox.cli.commands import Ctx, model
 from punt_vox.core.config import ConfigStore
 
 

@@ -8,8 +8,8 @@ import pytest
 import typer
 from _program_fakes import FakeProgramGateway
 
-from punt_vox import music_control_verb as control
-from punt_vox.cli_music_control import ProgramControl
+from punt_vox.cli.music_control import ProgramControl
+from punt_vox.cli.music_control_verb import PLAY, STOP
 from punt_vox.core.output_formatter import OutputFormatter
 from punt_vox.core.types.programs.control import SelectionRequest
 
@@ -48,7 +48,7 @@ def test_command_runs_the_call_and_reports_the_verb(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     gateway = FakeProgramGateway()
-    _control(gateway, json_output=False).command(control.STOP, lambda g: g.stop())
+    _control(gateway, json_output=False).command(STOP, lambda g: g.stop())
     assert gateway.verbs() == ["stop"]
     assert capsys.readouterr().out.strip()
 
@@ -58,7 +58,7 @@ def test_replay_last_with_no_history_fails_with_the_saved_albums(
 ) -> None:
     gateway = FakeProgramGateway(select_error="nothing has played yet")
     with pytest.raises(typer.Exit):
-        _control(gateway).replay_last(control.PLAY, SelectionRequest())
+        _control(gateway).replay_last(PLAY, SelectionRequest())
     assert gateway.verbs() == ["select", "catalog"]
     assert "nothing has played yet" in json.loads(capsys.readouterr().out)["error"]
 
@@ -70,5 +70,5 @@ def test_replay_last_keeps_the_first_error_when_the_catalog_also_fails(
         select_error="nothing has played yet", catalog_error="daemon down"
     )
     with pytest.raises(typer.Exit):
-        _control(gateway).replay_last(control.PLAY, SelectionRequest())
+        _control(gateway).replay_last(PLAY, SelectionRequest())
     assert json.loads(capsys.readouterr().out) == {"error": "nothing has played yet"}
