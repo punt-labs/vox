@@ -548,20 +548,26 @@ imports fails without the flag.
 | Symbol | Finding | Split in PR 9 |
 |--------|---------|----------------|
 | `server.py:unmute` | 12 parameters > 5 | `mcp/unmute_tool.py`: an `UnmuteTool` with `dispatch(args: UnmuteArgs)`, `UnmuteArgs` a frozen dataclass |
-| `server_audio_tools.py:RecTool.dispatch` | 12 parameters > 5 | `mcp/rec_tool.py`: `dispatch(args: RecArgs)` (`RecArgs` exists); `mcp/session_defaults.py` takes the `SessionDefaults` protocol |
-| `server_music_tool.py:MusicTool.dispatch` | 9 parameters > 5 | `mcp/music_tool.py`: `dispatch(args: MusicArgs)` (`MusicArgs` exists) |
+| `server_audio_tools.py:RecTool.dispatch` | 12 parameters > 5 | `mcp/audio_tools.py`: `RecTool.dispatch(args: RecArgs)`; `RecTool` and the `SessionDefaults` protocol stay in that module |
+| `server_music_tool.py:MusicTool.dispatch` | 9 parameters > 5 | `mcp/music_tool.py`: `dispatch(args: MusicArgs)`; `MusicSubcommand` lives with `MusicArgs` in `mcp/music_args.py` |
 
 `server.py` (658 lines) also splits by what it holds: `mcp/session_config.py`
-(`SessionConfig`), `mcp/config_dir.py` (finding the writable config
-directory), `mcp/unmute_tool.py`, `mcp/vibe_tool.py` and `mcp/server.py` (the
-FastMCP app, tool registration, `run_server`).
+(`SessionConfig`), `mcp/config_dir.py` (`ConfigDir`, finding the writable
+config directory), `mcp/unmute_tool.py`, `mcp/vibe_tool.py`,
+`mcp/flat_tool.py` and `mcp/server.py` (the FastMCP app, tool registration,
+`run_server`).
 
 FastMCP builds each tool's input schema from the registered function's
-signature, so the registered functions keep the tools' flat argument lists
-for the agent. PR 9 starts with a test that pins the `tools/list` input
-schema of `unmute`, `rec` and `music` on `main`; the split must leave that
-test unchanged. The registered function then only builds the args object and
-calls `dispatch`.
+signature, and the size-cap rule counts the parameters of every function, so
+a flat twelve-parameter registered function would itself be a finding.
+`FlatTool` (`mcp/flat_tool.py`) instead builds the registered function from
+the args dataclass: one positional-or-keyword parameter per field, with its
+type and default, named for the tool, and refusing a field it cannot
+represent (`default_factory`, `init=False`). The agent still sees the flat
+argument list. PR 9 starts with a test that pins the `tools/list`
+description and input schema of `unmute`, `rec` and `music` as `main` served
+them; the split leaves that test unchanged, and `tests/test_mcp_tool_errors.py`
+pins that a validation error still names its tool.
 
 ## How it is enforced
 
