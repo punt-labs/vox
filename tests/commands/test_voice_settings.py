@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from punt_vox.commands.voice_settings import VoiceSettings
+from punt_vox.cli.commands.voice_settings import VoiceSettings
 from punt_vox.core.types.vox_config import VoxConfig
 
 

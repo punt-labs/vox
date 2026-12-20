@@ -23,8 +23,8 @@ from typer.testing import CliRunner
 from websockets.exceptions import WebSocketException
 
 from punt_vox.__main__ import app
-from punt_vox.cli_io import OutputFlags
-from punt_vox.cli_rec import RecCli, RecordGateway, build_rec_app
+from punt_vox.cli.io import OutputFlags
+from punt_vox.cli.rec import RecCli, RecordGateway, build_rec_app
 from punt_vox.client.play_result import PlayResult
 from punt_vox.client.results import RecordingSummary, RecordResult
 from punt_vox.client.sync import VoxClientSync
@@ -195,7 +195,7 @@ def test_new_uses_configured_provider_from_state(
     ],
     ids=["repo-default", "explicit-provider", "explicit-model"],
 )
-@patch("punt_vox.cli_rec.VoxClientSync")
+@patch("punt_vox.cli.rec.VoxClientSync")
 def test_rec_new_provider_ignores_environment(
     mock_client_cls: MagicMock,
     provider_args: list[str],

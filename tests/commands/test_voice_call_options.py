@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 import typer
 
-from punt_vox.commands.voice_call_options import VoiceCallOptions
-from punt_vox.commands.voice_call_script import ScriptTurn, VoiceCallScript
+from punt_vox.cli.commands.voice_call_options import VoiceCallOptions
+from punt_vox.cli.commands.voice_call_script import ScriptTurn, VoiceCallScript
 
 
 def test_options_cannot_combine_script_and_echo_control() -> None:

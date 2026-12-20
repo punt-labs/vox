@@ -23,10 +23,10 @@ from _lifecycle_fakes import FakeWorld, lifecycle
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
-from punt_vox.cli_daemon import DaemonCli
+from punt_vox.cli.commands.worker_requests import WorkerRequests
+from punt_vox.cli.daemon import DaemonCli
 from punt_vox.client.daemon_control import DaemonControl
 from punt_vox.client.results import RecordResult, SynthesizeResult
-from punt_vox.commands.worker_requests import WorkerRequests
 from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdProtocolError,
@@ -56,8 +56,8 @@ if TYPE_CHECKING:
 
 
 _CLI = "punt_vox.__main__"
-_CLI_DAEMON = "punt_vox.cli_daemon"
-_CLI_DESKTOP = "punt_vox.cli_desktop"
+_CLI_DAEMON = "punt_vox.cli.daemon"
+_CLI_DESKTOP = "punt_vox.cli.desktop"
 
 
 @pytest.mark.parametrize("command", [("say",), ("rec", "new")])
@@ -144,7 +144,7 @@ finally:
 class TestSayCommand:
     @pytest.mark.parametrize("command", [["say"], ["rec", "new"]])
     @pytest.mark.parametrize("quiet_position", [None, "global", "command"])
-    @patch("punt_vox.cli_rec.VoxClientSync")
+    @patch("punt_vox.cli.rec.VoxClientSync")
     @patch(f"{_CLI}.VoxClientSync")
     def test_ignored_rate_warning_goes_to_stderr_with_json_output(
         self,
@@ -190,7 +190,7 @@ class TestSayCommand:
 
     @pytest.mark.parametrize("command", [["say"], ["rec", "new"]])
     @pytest.mark.parametrize("rate", ["0", "-1"])
-    @patch("punt_vox.cli_rec.VoxClientSync")
+    @patch("punt_vox.cli.rec.VoxClientSync")
     @patch(f"{_CLI}.VoxClientSync")
     def test_nonpositive_rate_rejected_before_client(
         self,
@@ -224,7 +224,7 @@ class TestSayCommand:
     @pytest.mark.parametrize("command", [["say"], ["rec", "new"]])
     @pytest.mark.parametrize("flags", [[], ["--json"]])
     @pytest.mark.parametrize("text", ["positional speech", "-", ""])
-    @patch("punt_vox.cli_rec.VoxClientSync")
+    @patch("punt_vox.cli.rec.VoxClientSync")
     @patch(f"{_CLI}.VoxClientSync")
     def test_text_and_from_are_mutually_exclusive(
         self,
@@ -257,7 +257,7 @@ class TestSayCommand:
         say_client.assert_not_called()
         rec_client.assert_not_called()
 
-    @patch("punt_vox.cli_rec.VoxClientSync")
+    @patch("punt_vox.cli.rec.VoxClientSync")
     @patch(f"{_CLI}.VoxClientSync")
     def test_say_and_rec_new_forward_the_same_segments_and_settings(
         self,
@@ -1006,13 +1006,13 @@ class TestApiKeyInputPaths:
         """
         import typer
 
-        from punt_vox.api_key_resolver import (
+        from punt_vox.cli.api_key_resolver import (
             ApiKeyResolver,
         )
 
         fake_stdin = MagicMock()
         fake_stdin.isatty.return_value = True
-        monkeypatch.setattr("punt_vox.api_key_resolver.sys.stdin", fake_stdin)
+        monkeypatch.setattr("punt_vox.cli.api_key_resolver.sys.stdin", fake_stdin)
 
         try:
             ApiKeyResolver._read_stdin()
@@ -1430,7 +1430,7 @@ class TestVibeCommand:
 def test_config_edit_invalid_utf8_json(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, args: list[str], filename: str
 ) -> None:
-    monkeypatch.setattr("punt_vox.cli_enablement.writable_config_dir", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.cli.enablement.writable_config_dir", lambda: tmp_path)
     monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", resolver_at(tmp_path))
     monkeypatch.setattr("punt_vox.core.dirs.writable_config_dir", resolver_at(tmp_path))
 
@@ -1470,7 +1470,7 @@ class TestUnreadableSettingsFile:
         for name in ("resolve_config_dir", "find_config_dir", "writable_config_dir"):
             monkeypatch.setattr(f"punt_vox.core.dirs.{name}", resolver_at(tmp_path))
         monkeypatch.setattr(
-            "punt_vox.cli_enablement.writable_config_dir", resolver_at(tmp_path)
+            "punt_vox.cli.enablement.writable_config_dir", resolver_at(tmp_path)
         )
         return tmp_path / "vox.md"
 
@@ -1592,7 +1592,7 @@ class TestUnreadableSettingsFile:
             "punt_vox.core.dirs.writable_config_dir", real_writable_config_dir
         )
         monkeypatch.setattr(
-            "punt_vox.cli_enablement.writable_config_dir", real_writable_config_dir
+            "punt_vox.cli.enablement.writable_config_dir", real_writable_config_dir
         )
         global_local = hermetic_home / ".punt-labs" / "vox" / "vox.local.md"
         global_local.parent.mkdir(parents=True)
@@ -1720,7 +1720,7 @@ class TestNotifyCommand:
 
         monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
         monkeypatch.setattr(
-            "punt_vox.cli_enablement.writable_config_dir", lambda: tmp_path
+            "punt_vox.cli.enablement.writable_config_dir", lambda: tmp_path
         )
 
         runner = CliRunner()
@@ -1734,7 +1734,7 @@ class TestNotifyCommand:
 
         monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
         monkeypatch.setattr(
-            "punt_vox.cli_enablement.writable_config_dir", lambda: tmp_path
+            "punt_vox.cli.enablement.writable_config_dir", lambda: tmp_path
         )
 
         runner = CliRunner()
@@ -1761,7 +1761,7 @@ class TestNotifyCommand:
         (inner / ".git").mkdir(parents=True)
         monkeypatch.chdir(inner)
         monkeypatch.setattr(
-            "punt_vox.cli_enablement.writable_config_dir", real_writable_config_dir
+            "punt_vox.cli.enablement.writable_config_dir", real_writable_config_dir
         )
         monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", real_find_config_dir)
 
@@ -1790,7 +1790,7 @@ class TestNotifyCommand:
         monkeypatch.chdir(repo)
         monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", real_find_config_dir)
         monkeypatch.setattr(
-            "punt_vox.cli_enablement.writable_config_dir", real_writable_config_dir
+            "punt_vox.cli.enablement.writable_config_dir", real_writable_config_dir
         )
 
         result = CliRunner().invoke(app, ["notify", "normal"])
@@ -1818,7 +1818,7 @@ class TestNotifyCommand:
         monkeypatch.setattr("punt_vox.core.config.DEFAULT_CONFIG_DIR", relative_config)
         monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", real_find_config_dir)
         monkeypatch.setattr(
-            "punt_vox.cli_enablement.writable_config_dir", real_writable_config_dir
+            "punt_vox.cli.enablement.writable_config_dir", real_writable_config_dir
         )
 
         result = CliRunner().invoke(app, ["notify", "continuous", "--json"])
@@ -1838,7 +1838,7 @@ class TestNotifyCommand:
         monkeypatch.chdir(repo)
         monkeypatch.setattr("punt_vox.core.dirs.find_config_dir", real_find_config_dir)
         monkeypatch.setattr(
-            "punt_vox.cli_enablement.writable_config_dir", real_writable_config_dir
+            "punt_vox.cli.enablement.writable_config_dir", real_writable_config_dir
         )
 
         result = CliRunner().invoke(app, ["notify", "continuous", "--json"])
@@ -1885,7 +1885,7 @@ class TestNotifyCommand:
         vox_md.write_text('---\nspeak: "n"\nnotify: "n"\n---\n')
         monkeypatch.setattr(cfg, "DEFAULT_CONFIG_DIR", tmp_path)
         monkeypatch.setattr(
-            "punt_vox.cli_enablement.writable_config_dir", lambda: tmp_path
+            "punt_vox.cli.enablement.writable_config_dir", lambda: tmp_path
         )
 
         runner = CliRunner()
@@ -1897,7 +1897,7 @@ class TestNotifyCommand:
 
     def test_notify_invalid(self, tmp_path: Path, monkeypatch: MagicMock) -> None:
         monkeypatch.setattr(
-            "punt_vox.cli_enablement.writable_config_dir", lambda: tmp_path
+            "punt_vox.cli.enablement.writable_config_dir", lambda: tmp_path
         )
 
         runner = CliRunner()
@@ -2356,7 +2356,7 @@ class TestVersionCommand:
 
 
 class TestStatusCommand:
-    @patch("punt_vox.cli_daemon.VoxClientSync")
+    @patch("punt_vox.cli.daemon.VoxClientSync")
     def test_status_daemon_running(
         self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
     ) -> None:
@@ -2377,7 +2377,7 @@ class TestStatusCommand:
         assert "Log level: debug\n" in result.output
         mock_instance.health.assert_called_once_with()
 
-    @patch("punt_vox.cli_daemon.VoxClientSync")
+    @patch("punt_vox.cli.daemon.VoxClientSync")
     def test_status_daemon_not_running(
         self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
     ) -> None:
@@ -2399,7 +2399,7 @@ class TestStatusCommand:
         assert result.exit_code == 0
         assert json.loads(result.output)["log_level"] == "unknown"
 
-    @patch("punt_vox.cli_daemon.VoxClientSync")
+    @patch("punt_vox.cli.daemon.VoxClientSync")
     def test_status_daemon_did_not_report_level(
         self, mock_client_cls: MagicMock
     ) -> None:
@@ -2411,7 +2411,7 @@ class TestStatusCommand:
         assert "Daemon:    running\n" in result.output
         assert "Log level: unknown (daemon did not report a level)\n" in result.output
 
-    @patch("punt_vox.cli_daemon.VoxClientSync")
+    @patch("punt_vox.cli.daemon.VoxClientSync")
     def test_status_daemon_health_unavailable(self, mock_client_cls: MagicMock) -> None:
         mock_client_cls.return_value.health.side_effect = VoxdProtocolError("bad reply")
 
@@ -2421,7 +2421,7 @@ class TestStatusCommand:
         assert "Daemon:    unknown\n" in result.output
         assert "Log level: unknown (daemon health unavailable)\n" in result.output
 
-    @patch("punt_vox.cli_daemon.VoxClientSync")
+    @patch("punt_vox.cli.daemon.VoxClientSync")
     def test_status_names_the_allowlisted_worker_repos(
         self, mock_client_cls: MagicMock
     ) -> None:
@@ -2444,7 +2444,7 @@ class TestStatusCommand:
         assert "worker_repos_error" not in payload
         assert request.await_args_list == [call("repos"), call("repos")]
 
-    @patch("punt_vox.cli_daemon.VoxClientSync")
+    @patch("punt_vox.cli.daemon.VoxClientSync")
     def test_status_says_how_to_allowlist_when_none_is(
         self, mock_client_cls: MagicMock
     ) -> None:
@@ -2464,7 +2464,7 @@ class TestStatusCommand:
         )
         assert json.loads(as_json.output)["worker_repos"] == []
 
-    @patch("punt_vox.cli_daemon.VoxClientSync")
+    @patch("punt_vox.cli.daemon.VoxClientSync")
     def test_status_never_reads_the_allowlist_from_local_config(
         self, mock_client_cls: MagicMock
     ) -> None:
@@ -2488,7 +2488,7 @@ class TestStatusCommand:
         assert payload["worker_repos"] is None
         assert payload["worker_repos_error"] == "daemon not reachable"
 
-    @patch("punt_vox.cli_daemon.VoxClientSync")
+    @patch("punt_vox.cli.daemon.VoxClientSync")
     def test_status_reports_a_malformed_worker_allowlist(
         self, mock_client_cls: MagicMock
     ) -> None:
@@ -2515,7 +2515,7 @@ class TestStatusCommand:
             "worker_repos must be a list of repository paths"
         )
 
-    @patch("punt_vox.cli_daemon.VoxClientSync")
+    @patch("punt_vox.cli.daemon.VoxClientSync")
     def test_status_renders_a_fault_reply_and_a_bad_shape_as_the_error_line(
         self, mock_client_cls: MagicMock
     ) -> None:
@@ -2736,7 +2736,7 @@ class TestDoctorCommand:
         assert result.output == ""
 
     def test_verbose_enables_debug_logging(self, tmp_path: Path) -> None:
-        with patch("punt_vox.cli_io.configure_client_logging") as configure:
+        with patch("punt_vox.cli.io.configure_client_logging") as configure:
             result = self._run_doctor(tmp_path, args=("doctor", "--verbose"))
         assert result.exit_code == 0, click.unstyle(result.stderr)
         assert "Daemon: running" in result.stdout
@@ -3569,7 +3569,7 @@ class TestGlobalFlags:
         assert result.exit_code == 0
         assert result.output.strip() == ""
 
-    @patch("punt_vox.cli_daemon.VoxClientSync")
+    @patch("punt_vox.cli.daemon.VoxClientSync")
     def test_quiet_suppresses_status(self, mock_client_cls: MagicMock) -> None:
         from punt_vox.core.client_errors import VoxdConnectionError
 
@@ -3581,7 +3581,7 @@ class TestGlobalFlags:
         assert result.exit_code == 0
         assert result.output.strip() == ""
 
-    @patch("punt_vox.cli_daemon.VoxClientSync")
+    @patch("punt_vox.cli.daemon.VoxClientSync")
     def test_json_still_emits_with_quiet(self, mock_client_cls: MagicMock) -> None:
         mock_instance = mock_client_cls.return_value
         mock_instance.health.return_value = HealthStatus.from_wire(
@@ -3609,7 +3609,7 @@ class TestGlobalFlags:
         data = json.loads(result.output)
         assert "version" in data
 
-    @patch("punt_vox.cli_daemon.VoxClientSync")
+    @patch("punt_vox.cli.daemon.VoxClientSync")
     def test_json_after_status(self, mock_client_cls: MagicMock) -> None:
         # Status reads provider from local vox.md, not daemon health. This runner has no
         # provider configured, so the JSON field is unknown.
@@ -3626,7 +3626,7 @@ class TestGlobalFlags:
 
     @pytest.mark.parametrize("json_output", [False, True], ids=["text", "json"])
     @patch("punt_vox.setup.desktop_install.platform")
-    @patch("punt_vox.cli_daemon.VoxClientSync")
+    @patch("punt_vox.cli.daemon.VoxClientSync")
     def test_status_reports_unsupported_desktop(
         self,
         mock_client_cls: MagicMock,
@@ -4048,7 +4048,7 @@ class TestCacheCommands:
     @pytest.mark.parametrize("flag", ["--json", "-q", "--quiet", "-v", "--verbose"])
     @pytest.mark.parametrize("global_flag", [False, True])
     @patch(f"{_CLI}.VoxClientSync")
-    @patch("punt_vox.cli_io.configure_client_logging")
+    @patch("punt_vox.cli.io.configure_client_logging")
     def test_output_flags(
         self,
         mock_logging: MagicMock,

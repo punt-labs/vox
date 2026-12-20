@@ -32,7 +32,7 @@ GOAL_CHECKS = ("layers", "design", "oo", "coupling", "suppressions")
 # raise one only for an audited exception, in the same commit as the exception.
 ALLOWANCE_CEILING = {
     "layers": 0,
-    "design": 5,
+    "design": 0,
     "design-advisory": 513,
     "oo": 0,
     "coupling": 91,
@@ -260,7 +260,7 @@ def test_goal_allowances_stay_at_or_under_their_ceiling() -> None:
 @pytest.mark.parametrize(
     ("module", "expected"),
     [
-        ("punt_vox.cli_music", "cli_entry"),
+        ("punt_vox.cli.music", "cli_entry"),
         ("punt_vox.client.vox_client", "client_adapters"),
         ("punt_vox.core.client_errors", "core_domain"),
         ("punt_vox.daemon.tts_client", "daemon_application"),

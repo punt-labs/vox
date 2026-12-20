@@ -6,7 +6,7 @@ from typing import Self, final
 
 import pytest
 
-from punt_vox.commands.worker_requests import WorkerRequests
+from punt_vox.cli.commands.worker_requests import WorkerRequests
 from punt_vox.core.client_errors import VoxdProtocolError
 from punt_vox.core.types.worker_deadlines import WorkerDeadlines
 

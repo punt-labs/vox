@@ -15,7 +15,7 @@ from test_workers import TrivialProfile
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
-from punt_vox.commands.worker_requests import WorkerRequests
+from punt_vox.cli.commands.worker_requests import WorkerRequests
 from punt_vox.core.config import ConfigStore
 from punt_vox.daemon.repo_spellings import RepoSpellings
 from punt_vox.daemon.workers.contracts import WorkerLaunch

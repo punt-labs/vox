@@ -11,10 +11,10 @@ from unittest.mock import MagicMock, patch
 import pytest
 import typer
 
-from punt_vox.commands.voice_call_detach import DetachSignalError, StopSignals
-from punt_vox.commands.voice_call_follow import CallFollower
-from punt_vox.commands.voice_call_placement import CallPlacement
-from punt_vox.commands.voice_call_status import CallStatusView
+from punt_vox.cli.commands.voice_call_detach import DetachSignalError, StopSignals
+from punt_vox.cli.commands.voice_call_follow import CallFollower
+from punt_vox.cli.commands.voice_call_placement import CallPlacement
+from punt_vox.cli.commands.voice_call_status import CallStatusView
 from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdProtocolError,
@@ -24,7 +24,7 @@ from punt_vox.core.client_errors import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
-    from punt_vox.commands.voice_call_control import CallControl
+    from punt_vox.cli.commands.voice_call_control import CallControl
 
 _ID = "abc123"
 _TERM = 128 + signal.SIGTERM

@@ -18,7 +18,7 @@ from punt_vox.mcp.session_config import SessionConfig
 @pytest.mark.parametrize("mode", ["private-mode\nforged", ""])
 def test_cli_rejection(mode: str, caplog: pytest.LogCaptureFixture) -> None:
     with (
-        patch("punt_vox.cli_io.configure_client_logging"),
+        patch("punt_vox.cli.io.configure_client_logging"),
         caplog.at_level(logging.INFO),
     ):
         result = CliRunner().invoke(app, ["speak", mode])

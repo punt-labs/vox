@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Annotated
 
 import typer
 
-from punt_vox.cli_option_bundle import OptionBundle
+from punt_vox.cli.option_bundle import OptionBundle
 
 if TYPE_CHECKING:
     from typer._click import Context

@@ -1,11 +1,11 @@
-"""Tests for :mod:`punt_vox.commands._result` — the shared command types."""
+"""Tests for :mod:`punt_vox.cli.commands._result` — the shared command types."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.commands import CommandResult, Ctx
-from punt_vox.commands._result import SwitchList
+from punt_vox.cli.commands import CommandResult, Ctx
+from punt_vox.cli.commands._result import SwitchList
 
 
 class TestCommandResult:

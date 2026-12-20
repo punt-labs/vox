@@ -15,12 +15,12 @@ import pytest
 from click import unstyle
 from typer.testing import CliRunner
 
-from punt_vox.cli_call import CallCli
+from punt_vox.cli.call import CallCli
+from punt_vox.cli.commands.voice_call_detach import CallDetach, DetachSignalError
+from punt_vox.cli.commands.voice_call_follow import CallFollower
+from punt_vox.cli.commands.voice_call_seal import SealWait
+from punt_vox.cli.commands.voice_call_status import CallStatusView
 from punt_vox.client.daemon_control import DaemonControl
-from punt_vox.commands.voice_call_detach import CallDetach, DetachSignalError
-from punt_vox.commands.voice_call_follow import CallFollower
-from punt_vox.commands.voice_call_seal import SealWait
-from punt_vox.commands.voice_call_status import CallStatusView
 from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdProtocolError,
@@ -31,7 +31,7 @@ from punt_vox.daemon.voice_agent.wire import REQUEST_TIMEOUT_S
 from punt_vox.daemon.voice_call.boss_tools import BossTools
 
 runner = CliRunner(env={"COLUMNS": "200"})
-_FOLLOW = "punt_vox.commands.voice_call_follow"
+_FOLLOW = "punt_vox.cli.commands.voice_call_follow"
 
 _LIVE: dict[str, object] = {
     "state": "live",
@@ -71,7 +71,7 @@ class _Voxd:
 @pytest.fixture
 def no_poll_delay() -> Iterator[None]:
     with patch(
-        "punt_vox.commands.voice_call_follow.asyncio.sleep", new_callable=AsyncMock
+        "punt_vox.cli.commands.voice_call_follow.asyncio.sleep", new_callable=AsyncMock
     ):
         yield
 
@@ -88,7 +88,7 @@ def _script(tmp_path: Path, *lines: str) -> Path:
 
 def test_call_start_no_longer_routes_to_the_pi_agent() -> None:
     with patch.object(DaemonControl, "request", new_callable=AsyncMock) as rpc:
-        result = runner.invoke(CallCli.build_app(), ["start", "--context", "-"])
+        result = runner.invoke(CallCli().build_app(), ["start", "--context", "-"])
 
     assert result.exit_code == 2, result.output
     assert "No such command 'start'" in unstyle(result.output)
@@ -99,7 +99,7 @@ def test_call_start_no_longer_routes_to_the_pi_agent() -> None:
 def test_call_teardown_requests_explicit_agent_deletion(state: str) -> None:
     voxd = _Voxd({"state": state})
     with _voxd(voxd):
-        result = runner.invoke(CallCli.build_app(), ["teardown"])
+        result = runner.invoke(CallCli().build_app(), ["teardown"])
 
     assert result.exit_code == 0, result.output
     assert voxd.sent == [("teardown", {})]
@@ -110,7 +110,7 @@ def test_call_teardown_that_leaves_resources_behind_exits_one_naming_them() -> N
     leftover = VoxdProtocolError("tool tool_a: lacks this host's marker; not deleted")
     with patch.object(DaemonControl, "request", side_effect=leftover):
         result = CliRunner(env={"COLUMNS": "200"}).invoke(
-            CallCli.build_app(), ["teardown"]
+            CallCli().build_app(), ["teardown"]
         )
     assert result.exit_code == 1
     assert "tool tool_a: lacks this host's marker" in result.output
@@ -122,7 +122,7 @@ def test_call_teardown_wait_covers_a_full_catalog_of_slow_deletes() -> None:
     resources = 1 + len(BossTools.CATALOG)
     worst_case_s = resources * 2 * REQUEST_TIMEOUT_S
     with patch.object(DaemonControl, "request", return_value={"state": "idle"}) as rpc:
-        result = runner.invoke(CallCli.build_app(), ["teardown"])
+        result = runner.invoke(CallCli().build_app(), ["teardown"])
     assert result.exit_code == 0, result.output
     assert rpc.await_args is not None
     assert rpc.await_args.kwargs["timeout"] > worst_case_s
@@ -130,7 +130,7 @@ def test_call_teardown_wait_covers_a_full_catalog_of_slow_deletes() -> None:
 
 def test_call_teardown_allows_the_serial_provider_deletion_budget() -> None:
     with patch.object(DaemonControl, "request", return_value={"state": "idle"}) as rpc:
-        result = runner.invoke(CallCli.build_app(), ["teardown"])
+        result = runner.invoke(CallCli().build_app(), ["teardown"])
 
     assert result.exit_code == 0, result.output
     assert rpc.await_args is not None
@@ -142,7 +142,7 @@ def test_bare_call_with_a_script_starts_follows_and_reports(tmp_path: Path) -> N
     script = _script(tmp_path, '{"pcm_path": "greet.pcm", "pause_s": 2}', "")
     voxd = _Voxd(_LIVE, _LIVE, _ENDED)
     with _voxd(voxd):
-        result = runner.invoke(CallCli.build_app(), ["--script", str(script)])
+        result = runner.invoke(CallCli().build_app(), ["--script", str(script)])
     assert result.exit_code == 0, result.output
     operation, fields = voxd.sent[0]
     assert operation == "start_scoped"
@@ -161,7 +161,7 @@ def test_bare_call_with_a_script_starts_follows_and_reports(tmp_path: Path) -> N
 def test_bare_call_without_a_script_starts_a_mic_call() -> None:
     voxd = _Voxd(_ENDED)
     with _voxd(voxd):
-        result = runner.invoke(CallCli.build_app(), [])
+        result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 0, result.output
     assert [op for op, _ in voxd.sent] == ["start_scoped"]
     assert set(voxd.sent[0][1]) == {"call_id"}
@@ -174,7 +174,7 @@ def test_a_call_placed_inside_a_session_sends_the_session_id(
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "session-1234")
     voxd = _Voxd({**_ENDED, "context": "session"})
     with _voxd(voxd):
-        result = runner.invoke(CallCli.build_app(), ["--headset"])
+        result = runner.invoke(CallCli().build_app(), ["--headset"])
     assert result.exit_code == 0, result.output
     assert voxd.sent[0][1]["session_id"] == "session-1234"
 
@@ -188,7 +188,7 @@ def test_a_call_outside_a_session_sends_no_session_id(
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", value)
     voxd = _Voxd(_ENDED)
     with _voxd(voxd):
-        result = runner.invoke(CallCli.build_app(), ["--headset"])
+        result = runner.invoke(CallCli().build_app(), ["--headset"])
     assert result.exit_code == 0, result.output
     assert "session_id" not in voxd.sent[0][1]
 
@@ -197,12 +197,12 @@ def test_a_call_outside_a_session_sends_no_session_id(
 def test_bare_call_forwards_echo_declaration(flag: str, mode: str) -> None:
     voxd = _Voxd(_ENDED)
     with _voxd(voxd):
-        result = runner.invoke(CallCli.build_app(), [flag])
+        result = runner.invoke(CallCli().build_app(), [flag])
 
     assert result.exit_code == 0, result.output
     assert [op for op, _ in voxd.sent] == ["start_scoped"]
     assert voxd.sent[0][1]["echo_control"] == mode
-    bad = runner.invoke(CallCli.build_app(), [flag, "status"])
+    bad = runner.invoke(CallCli().build_app(), [flag, "status"])
     assert bad.exit_code == 2
     assert "applies only to bare" in bad.output
 
@@ -211,7 +211,7 @@ def test_a_failed_call_exits_one_with_its_error() -> None:
     failed: dict[str, object] = {**_ENDED, "state": "failed", "error": "ConvAI refused"}
     voxd = _Voxd(failed)
     with _voxd(voxd):
-        result = runner.invoke(CallCli.build_app(), [])
+        result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 1
     assert "error: ConvAI refused" in result.output
 
@@ -222,7 +222,7 @@ def test_a_failed_call_exits_one_with_its_error() -> None:
 )
 def test_a_refusing_or_absent_voxd_exits_one(failure: Exception) -> None:
     with patch.object(DaemonControl, "request", side_effect=failure):
-        result = runner.invoke(CallCli.build_app(), [])
+        result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 1
     assert f"Call unavailable: {failure}" in result.output
 
@@ -236,7 +236,7 @@ def test_ctrl_c_while_following_leaves_the_call_live() -> None:
         raise KeyboardInterrupt
 
     with _voxd(voxd), patch.object(CallFollower, "follow", follow):
-        result = runner.invoke(CallCli.build_app(), [])
+        result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 130, result.output
     assert [op for op, _ in voxd.sent] == ["start_scoped"]
     assert _still_live_lines(result.output) == 1, result.output
@@ -258,7 +258,7 @@ def test_a_stop_signal_while_following_leaves_the_call_live(
         raise DetachSignalError(number)
 
     with _voxd(voxd), patch.object(CallFollower, "follow", follow):
-        result = runner.invoke(CallCli.build_app(), [])
+        result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 128 + number, result.output
     assert [op for op, _ in voxd.sent] == ["start_scoped"]
     assert _still_live_lines(result.output) == 1, result.output
@@ -272,7 +272,7 @@ def _still_live_lines(output: str) -> int:
 def test_ctrl_c_while_the_call_starts_hangs_it_up() -> None:
     request = AsyncMock(side_effect=[KeyboardInterrupt, _ENDED])
     with patch.object(DaemonControl, "request", request):
-        result = runner.invoke(CallCli.build_app(), [])
+        result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 0, result.output
     assert [c.args[0] for c in request.call_args_list] == [
         "start_scoped",
@@ -287,7 +287,7 @@ def test_ctrl_c_while_the_call_starts_hangs_it_up() -> None:
 def test_a_hangup_voxd_refuses_exits_one() -> None:
     request = AsyncMock(side_effect=[KeyboardInterrupt, VoxdConnectionError("down")])
     with patch.object(DaemonControl, "request", request):
-        result = runner.invoke(CallCli.build_app(), [])
+        result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 1
     assert "Could not hang up: down; run `vox call status`." in result.output
 
@@ -296,7 +296,7 @@ def test_status_with_voxd_down_exits_one() -> None:
     with patch.object(
         DaemonControl, "request", side_effect=VoxdConnectionError("down")
     ):
-        result = runner.invoke(CallCli.build_app(), ["status"])
+        result = runner.invoke(CallCli().build_app(), ["status"])
     assert result.exit_code == 1
     assert "Call unavailable: down" in result.output
 
@@ -304,7 +304,7 @@ def test_status_with_voxd_down_exits_one() -> None:
 def test_stop_hangs_up_the_running_call() -> None:
     voxd = _Voxd(_LIVE)
     with _voxd(voxd):
-        result = runner.invoke(CallCli.build_app(), ["stop"])
+        result = runner.invoke(CallCli().build_app(), ["stop"])
     assert result.exit_code == 0, result.output
     assert voxd.sent == [
         ("status", {}),
@@ -316,7 +316,7 @@ def test_stop_hangs_up_the_running_call() -> None:
 def test_stop_does_not_send_hangup_when_no_call_is_active() -> None:
     voxd = _Voxd({"state": "idle"})
     with _voxd(voxd):
-        result = runner.invoke(CallCli.build_app(), ["stop"])
+        result = runner.invoke(CallCli().build_app(), ["stop"])
 
     assert result.exit_code == 2, result.output
     assert "no call is active" in result.output
@@ -326,7 +326,7 @@ def test_stop_does_not_send_hangup_when_no_call_is_active() -> None:
 def test_stop_refuses_a_live_call_without_an_id() -> None:
     voxd = _Voxd({"state": "live"})
     with _voxd(voxd):
-        result = runner.invoke(CallCli.build_app(), ["stop"])
+        result = runner.invoke(CallCli().build_app(), ["stop"])
 
     assert result.exit_code == 1, result.output
     assert "upgrade or restart voxd" in result.output
@@ -341,7 +341,7 @@ def test_stop_does_not_retry_when_the_call_was_replaced() -> None:
         ]
     )
     with patch.object(DaemonControl, "request", request):
-        result = runner.invoke(CallCli.build_app(), ["stop"])
+        result = runner.invoke(CallCli().build_app(), ["stop"])
     assert result.exit_code == 1
     assert "Call unavailable: the requested call is no longer current" in result.output
     assert [item.args[0] for item in request.await_args_list] == [
@@ -356,7 +356,7 @@ def test_start_refuses_an_old_daemon_without_dialing_a_legacy_call() -> None:
         side_effect=VoxdRejectionError("unknown message type: call_start_scoped")
     )
     with patch.object(DaemonControl, "request", request):
-        result = runner.invoke(CallCli.build_app(), [])
+        result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 1
     assert "upgrade or restart voxd" in result.output
     request.assert_awaited_once()
@@ -366,7 +366,7 @@ def test_start_refuses_an_old_daemon_without_dialing_a_legacy_call() -> None:
 
 def test_status_prints_the_line_and_transcript() -> None:
     with _voxd(_Voxd(_ENDED)):
-        result = runner.invoke(CallCli.build_app(), ["status"])
+        result = runner.invoke(CallCli().build_app(), ["status"])
     assert result.exit_code == 0, result.output
     assert result.output.splitlines()[0] == (
         "call ended | 1 tool calls | agent: Started a worker on demo."
@@ -378,7 +378,7 @@ def test_status_prints_the_line_and_transcript() -> None:
 def test_status_names_who_ended_the_call(who: str) -> None:
     """The human view says who ended the call, on the line and in the report."""
     with _voxd(_Voxd({**_ENDED, "ended_by": who})):
-        result = runner.invoke(CallCli.build_app(), ["status"])
+        result = runner.invoke(CallCli().build_app(), ["status"])
     assert result.exit_code == 0, result.output
     lines = result.output.splitlines()
     assert lines[0] == (
@@ -421,7 +421,7 @@ def test_a_failed_call_names_nobody_as_who_ended_it() -> None:
 def test_status_displays_a_reply_without_a_call_id(state: str) -> None:
     voxd = _Voxd({"state": state})
     with _voxd(voxd):
-        result = runner.invoke(CallCli.build_app(), ["status"])
+        result = runner.invoke(CallCli().build_app(), ["status"])
 
     assert result.exit_code == 0, result.output
     assert result.output.strip() == f"call {state} | 0 tool calls"
@@ -430,7 +430,7 @@ def test_status_displays_a_reply_without_a_call_id(state: str) -> None:
 
 def test_display_status_still_refuses_a_malformed_id() -> None:
     with _voxd(_Voxd({**_LIVE, "call_id": " "})):
-        result = runner.invoke(CallCli.build_app(), ["status"])
+        result = runner.invoke(CallCli().build_app(), ["status"])
 
     assert result.exit_code == 1, result.output
     assert "Invalid call ID" in result.output
@@ -438,7 +438,7 @@ def test_display_status_still_refuses_a_malformed_id() -> None:
 
 def test_script_before_a_subcommand_is_a_usage_error(tmp_path: Path) -> None:
     script = _script(tmp_path, '{"pcm_path": "a.pcm"}')
-    result = runner.invoke(CallCli.build_app(), ["--script", str(script), "status"])
+    result = runner.invoke(CallCli().build_app(), ["--script", str(script), "status"])
     assert result.exit_code == 2
     assert "applies only to bare `vox call`" in result.output
 
@@ -456,7 +456,7 @@ def test_malformed_script_lines_are_usage_errors(
 ) -> None:
     script = _script(tmp_path, line)
     with patch.object(DaemonControl, "request") as request:
-        result = runner.invoke(CallCli.build_app(), ["--script", str(script)])
+        result = runner.invoke(CallCli().build_app(), ["--script", str(script)])
     assert result.exit_code == 2
     assert message in result.output
     request.assert_not_called()
@@ -467,13 +467,13 @@ def test_an_absolute_pcm_path_is_kept(tmp_path: Path) -> None:
     script = _script(tmp_path, json.dumps({"pcm_path": str(pcm)}))
     voxd = _Voxd(_ENDED)
     with _voxd(voxd):
-        runner.invoke(CallCli.build_app(), ["--script", str(script)])
+        runner.invoke(CallCli().build_app(), ["--script", str(script)])
     assert voxd.sent[0][1]["script"] == [{"pcm_path": str(pcm)}]
 
 
 def test_an_unreadable_script_is_a_usage_error(tmp_path: Path) -> None:
     result = runner.invoke(
-        CallCli.build_app(), ["--script", str(tmp_path / "missing.jsonl")]
+        CallCli().build_app(), ["--script", str(tmp_path / "missing.jsonl")]
     )
     assert result.exit_code == 2
     assert "Cannot read --script file" in unstyle(result.output)
@@ -483,7 +483,7 @@ def test_a_non_utf8_script_is_a_usage_error(tmp_path: Path) -> None:
     script = tmp_path / "greet.jsonl"
     script.write_bytes(b"\xffnot-json\n")
     with patch.object(DaemonControl, "request") as request:
-        result = runner.invoke(CallCli.build_app(), ["--script", str(script)])
+        result = runner.invoke(CallCli().build_app(), ["--script", str(script)])
     assert result.exit_code == 2, result.output
     assert "save it as UTF-8" in " ".join(unstyle(result.output).split())
     request.assert_not_called()
@@ -537,7 +537,7 @@ def _lost_then(*replies: object) -> tuple[_Voxd, AbstractContextManager[object]]
 def test_a_lost_status_with_the_call_still_live_says_so_and_exits_three() -> None:
     voxd, patched = _lost_then(VoxdConnectionError("voxd restarted"), _LIVE)
     with patched:
-        result = runner.invoke(CallCli.build_app(), [])
+        result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 3, result.output
     assert [op for op, _ in voxd.sent] == ["start_scoped", "status", "status"]
     assert _still_live_lines(result.output) == 1, result.output
@@ -550,7 +550,7 @@ def test_a_lost_status_with_a_refusing_voxd_says_the_call_is_gone() -> None:
         VoxdConnectionError("voxd restarted"), VoxdRefusedError("nothing listens")
     )
     with patched:
-        result = runner.invoke(CallCli.build_app(), [])
+        result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 3, result.output
     assert "voxd is unreachable" in result.output
     assert _still_live_lines(result.output) == 0, result.output
@@ -562,7 +562,7 @@ def test_a_lost_status_with_a_dropped_probe_does_not_say_the_call_is_gone() -> N
         VoxdConnectionError("voxd restarted"), VoxdConnectionError("handshake rejected")
     )
     with patched:
-        result = runner.invoke(CallCli.build_app(), [])
+        result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 3, result.output
     assert "status unavailable; the call may still be live" in result.output
     assert "`vox call status`" in result.output
@@ -576,7 +576,7 @@ def test_a_lost_status_with_an_unreadable_probe_says_the_call_may_be_live() -> N
         VoxdConnectionError("voxd restarted"), {"state": "stopping"}
     )
     with patched:
-        result = runner.invoke(CallCli.build_app(), [])
+        result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 3, result.output
     assert "status lost; the call may still be live" in result.output
 
@@ -585,7 +585,7 @@ def test_a_lost_status_with_an_unreadable_probe_says_the_call_may_be_live() -> N
 def test_a_lost_status_that_the_probe_finds_ended_reports_the_end() -> None:
     _, patched = _lost_then(VoxdConnectionError("voxd restarted"), _ENDED)
     with patched:
-        result = runner.invoke(CallCli.build_app(), [])
+        result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 0, result.output
     assert "agent: Started a worker on demo." in result.output
     assert _still_live_lines(result.output) == 0, result.output
@@ -607,7 +607,7 @@ def test_a_stop_signal_while_the_call_starts_leaves_it_with_its_echoed_id(
         return {**_LIVE, "call_id": placed[0]}
 
     with patch.object(DaemonControl, "request", side_effect=request):
-        result = runner.invoke(CallCli.build_app(), [])
+        result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 128 + number, result.output
     assert f"call: {placed[0]}" in result.output
     assert _still_live_lines(result.output) == 1, result.output
@@ -628,7 +628,7 @@ def test_a_stop_signal_while_the_call_starts_claims_nothing_from_an_idle_voxd() 
         return answer
 
     with patch.object(DaemonControl, "request", side_effect=request):
-        result = runner.invoke(CallCli.build_app(), [])
+        result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 128 + signal.SIGTERM, result.output
     assert f"call {placed[0]} was being placed when this CLI exited" in result.output
     assert "`vox call status` to check it, `vox call stop` to end it" in result.output
@@ -647,7 +647,7 @@ def test_a_stop_signal_after_the_call_ended_reports_the_end_not_a_live_call() ->
         raise DetachSignalError(signal.SIGTERM)
 
     with _voxd(voxd), patch.object(SealWait, "ended", sealing):
-        result = runner.invoke(CallCli.build_app(), [])
+        result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 0, result.output
     assert "agent: Started a worker on demo." in result.output
     assert _still_live_lines(result.output) == 0, result.output
@@ -666,7 +666,7 @@ def test_a_second_signal_during_the_recovery_probe_still_says_the_call_may_be_li
 ) -> None:
     _, patched = _lost_then(VoxdConnectionError("voxd restarted"), second)
     with patched:
-        result = runner.invoke(CallCli.build_app(), [])
+        result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == code, result.output
     assert "the call may still be live" in result.output
     assert word in result.output
@@ -679,7 +679,7 @@ def test_one_event_loop_runs_the_start_and_the_follow() -> None:
         _voxd(voxd),
         patch.object(CallFollower, "run", side_effect=CallFollower.run) as run,
     ):
-        result = runner.invoke(CallCli.build_app(), [])
+        result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 0, result.output
     assert run.call_count == 1
 
@@ -692,13 +692,13 @@ def test_a_stop_signal_arriving_as_the_start_is_accepted_leaves_the_call_live() 
         return _LIVE
 
     with patch.object(DaemonControl, "request", side_effect=request):
-        result = runner.invoke(CallCli.build_app(), [])
+        result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 128 + signal.SIGTERM, result.output
     assert _still_live_lines(result.output) == 1, result.output
 
 
 def test_the_help_states_the_rule_for_leaving_a_call_and_the_clock() -> None:
-    result = runner.invoke(CallCli.build_app(), ["--help"])
+    result = runner.invoke(CallCli().build_app(), ["--help"])
     text = " ".join(unstyle(result.output).split())
     assert "clock starts when voxd launches the call" in text, text
     assert "including the time to connect" in text, text
@@ -711,7 +711,7 @@ def test_a_call_that_failed_to_connect_reports_its_trace() -> None:
     failed = {**_ENDED, "state": "failed", "error": "no agent", "trace": "/tmp/t.jsonl"}
     request = AsyncMock(return_value=failed)
     with patch.object(DaemonControl, "request", request):
-        result = runner.invoke(CallCli.build_app(), [])
+        result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 1
     assert "Call unavailable" in result.output
     assert "error: no agent" in result.output
@@ -721,7 +721,7 @@ def test_a_call_that_failed_to_connect_reports_its_trace() -> None:
 def test_a_start_refused_beside_a_live_call_reports_no_other_call() -> None:
     request = AsyncMock(side_effect=[VoxdRejectionError("already running"), _ENDED])
     with patch.object(DaemonControl, "request", request):
-        result = runner.invoke(CallCli.build_app(), [])
+        result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 1
     assert "Started a worker" not in result.output
 
@@ -731,7 +731,7 @@ def test_echo_refusal_does_not_read_a_previous_failed_call() -> None:
         side_effect=VoxdRejectionError("Live calls require echo protection")
     )
     with patch.object(DaemonControl, "request", request):
-        result = runner.invoke(CallCli.build_app(), [])
+        result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 1
     assert "Live calls require echo protection" in result.output
     request.assert_awaited_once()
@@ -749,7 +749,7 @@ def test_echo_refusal_does_not_read_a_previous_failed_call() -> None:
 def test_conflicting_call_input_flags_are_rejected(
     flags: list[str], message: str
 ) -> None:
-    result = runner.invoke(CallCli.build_app(), flags)
+    result = runner.invoke(CallCli().build_app(), flags)
     assert result.exit_code == 2
     assert message in result.output
 
@@ -759,7 +759,7 @@ def test_following_stops_when_voxd_reports_another_call() -> None:
     first = {**_LIVE, "trace": "/tmp/first.jsonl"}
     voxd = _Voxd(first, {**_LIVE, "call_id": "second", "trace": "/tmp/second.jsonl"})
     with _voxd(voxd):
-        result = runner.invoke(CallCli.build_app(), [])
+        result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 0, result.output
     assert [op for op, _ in voxd.sent] == ["start_scoped", "status"]
     assert "trace: /tmp/first.jsonl" in result.output
@@ -769,7 +769,7 @@ def test_following_stops_when_voxd_reports_another_call() -> None:
 def test_a_second_ctrl_c_while_hanging_up_a_starting_call_exits_130() -> None:
     request = AsyncMock(side_effect=[KeyboardInterrupt, KeyboardInterrupt])
     with patch.object(DaemonControl, "request", request):
-        result = runner.invoke(CallCli.build_app(), [])
+        result = runner.invoke(CallCli().build_app(), [])
     assert result.exit_code == 130
     assert "the call may still be live" in result.output
 
@@ -777,7 +777,7 @@ def test_a_second_ctrl_c_while_hanging_up_a_starting_call_exits_130() -> None:
 def test_max_duration_is_sent_to_voxd_with_the_start() -> None:
     voxd = _Voxd(_ENDED)
     with _voxd(voxd):
-        result = runner.invoke(CallCli.build_app(), ["--max-duration", "90"])
+        result = runner.invoke(CallCli().build_app(), ["--max-duration", "90"])
     assert result.exit_code == 0, result.output
     assert voxd.sent[0][1]["max_duration"] == 90.0
 
@@ -785,19 +785,19 @@ def test_max_duration_is_sent_to_voxd_with_the_start() -> None:
 def test_a_call_without_max_duration_sends_no_limit() -> None:
     voxd = _Voxd(_ENDED)
     with _voxd(voxd):
-        runner.invoke(CallCli.build_app(), [])
+        runner.invoke(CallCli().build_app(), [])
     assert "max_duration" not in voxd.sent[0][1]
 
 
 @pytest.mark.parametrize("seconds", ["0", "-3"])
 def test_a_max_duration_of_no_time_is_rejected(seconds: str) -> None:
-    result = runner.invoke(CallCli.build_app(), ["--max-duration", seconds])
+    result = runner.invoke(CallCli().build_app(), ["--max-duration", seconds])
     assert result.exit_code == 2
     assert "must be above 0 seconds" in result.output
 
 
 def test_max_duration_before_a_subcommand_is_rejected() -> None:
-    result = runner.invoke(CallCli.build_app(), ["--max-duration", "5", "status"])
+    result = runner.invoke(CallCli().build_app(), ["--max-duration", "5", "status"])
     assert result.exit_code == 2
     assert "applies only to bare `vox call`" in result.output
 
@@ -827,7 +827,8 @@ def test_a_terminal_status_line_fits_the_terminal_width(
     """A wrapped line would strand rows the next in-place rewrite cannot reach."""
     with (
         patch(
-            "punt_vox.commands.voice_call_follow.sys.stdout.isatty", return_value=True
+            "punt_vox.cli.commands.voice_call_follow.sys.stdout.isatty",
+            return_value=True,
         ),
         patch(
             f"{_FOLLOW}.shutil.get_terminal_size",
@@ -856,7 +857,7 @@ def test_call_teardown_wait_covers_two_registrations_of_the_whole_catalog() -> N
     resources = 1 + len(BossTools.CATALOG)
     worst_case_s = 2 * resources * 2 * REQUEST_TIMEOUT_S
     with patch.object(DaemonControl, "request", return_value={"state": "idle"}) as rpc:
-        result = runner.invoke(CallCli.build_app(), ["teardown"])
+        result = runner.invoke(CallCli().build_app(), ["teardown"])
     assert result.exit_code == 0, result.output
     assert rpc.await_args is not None
     assert rpc.await_args.kwargs["timeout"] >= worst_case_s + 60.0
@@ -880,7 +881,7 @@ def test_a_session_call_says_what_context_voxd_gave_it(
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "session-1234")
     voxd = _Voxd({**_ENDED, "context": mode})
     with _voxd(voxd):
-        result = runner.invoke(CallCli.build_app(), ["--headset"])
+        result = runner.invoke(CallCli().build_app(), ["--headset"])
     assert result.exit_code == 0, result.output
     assert line in result.output.splitlines()
 
@@ -889,6 +890,6 @@ def test_a_session_call_says_what_context_voxd_gave_it(
 def test_a_plain_terminal_call_prints_no_context_line() -> None:
     voxd = _Voxd({**_ENDED, "context": "fresh:no-session-id"})
     with _voxd(voxd):
-        result = runner.invoke(CallCli.build_app(), ["--headset"])
+        result = runner.invoke(CallCli().build_app(), ["--headset"])
     assert result.exit_code == 0, result.output
     assert "context:" not in result.output

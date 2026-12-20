@@ -1,4 +1,4 @@
-"""Tests for punt_vox.api_key_file."""
+"""Tests for punt_vox.cli.api_key_file."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 import typer
 
-from punt_vox.api_key_file import ApiKeyFile
+from punt_vox.cli.api_key_file import ApiKeyFile
 
 if TYPE_CHECKING:
     from pathlib import Path

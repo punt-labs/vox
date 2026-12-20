@@ -9,8 +9,8 @@ import pytest
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
-from punt_vox.cli_call import CallCli
-from punt_vox.cli_io import OutputFlags
+from punt_vox.cli.call import CallCli
+from punt_vox.cli.io import OutputFlags
 from punt_vox.client.daemon_control import DaemonControl
 from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.core.output_formatter import OutputFormatter
@@ -33,7 +33,7 @@ def test_call_status_uses_the_supplied_output_pair() -> None:
     flags = OutputFlags(formatter)
     flags.apply(json_output=True, verbose=False, quiet=False)
     with patch.object(DaemonControl, "request", side_effect=[_ended_status()]):
-        result = runner.invoke(CallCli.build_app((formatter, flags)), ["status"])
+        result = runner.invoke(CallCli((formatter, flags)).build_app(), ["status"])
 
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout) == _ended_status()
@@ -41,7 +41,7 @@ def test_call_status_uses_the_supplied_output_pair() -> None:
 
 def test_standalone_call_status_applies_command_output_flags() -> None:
     with patch.object(DaemonControl, "request", side_effect=[_ended_status()]):
-        result = runner.invoke(CallCli.build_app(), ["status", "--json"])
+        result = runner.invoke(CallCli().build_app(), ["status", "--json"])
 
     assert result.exit_code == 0, result.output
     assert not result.stderr

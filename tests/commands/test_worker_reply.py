@@ -7,8 +7,8 @@ from typing import Self, final
 import pytest
 import typer
 
-from punt_vox.commands.worker_reply import WorkerReply
-from punt_vox.commands.worker_requests import WorkerRequests
+from punt_vox.cli.commands.worker_reply import WorkerReply
+from punt_vox.cli.commands.worker_requests import WorkerRequests
 from punt_vox.core.client_errors import VoxdProtocolError
 
 

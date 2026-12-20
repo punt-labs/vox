@@ -149,7 +149,7 @@ class RecArgs:
 class RecTool:
     """Dispatch one ``rec`` subcommand to its recordings-store handler.
 
-    Twin of the ``vox rec`` CLI (:class:`~punt_vox.cli_rec.RecCli`): every verb
+    Twin of the ``vox rec`` CLI (:class:`~punt_vox.cli.rec.RecCli`): every verb
     formats a JSON reply and calls exactly one :class:`VoxClientSync` op -- the
     same op the CLI hits. The client factory is a seam a test replaces with an
     in-memory stand-in, and the session provider yields the live synthesis

@@ -13,8 +13,8 @@ import pytest
 from starlette.websockets import WebSocket
 from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 
+from punt_vox.cli.commands.worker_requests import WorkerRequests
 from punt_vox.client.daemon_control import DaemonControl
-from punt_vox.commands.worker_requests import WorkerRequests
 from punt_vox.daemon.hook_sessions import HookContextStore
 from punt_vox.daemon.voice_call.boss_tools import BossTools
 from punt_vox.daemon.workers.actor import WorkerActor

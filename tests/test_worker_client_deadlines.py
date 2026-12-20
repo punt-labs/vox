@@ -7,9 +7,9 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from punt_vox.cli.commands.worker_requests import WorkerRequests
 from punt_vox.client.daemon_control import DaemonControl
 from punt_vox.client.transport import VoxdTransport
-from punt_vox.commands.worker_requests import WorkerRequests
 
 
 @pytest.mark.asyncio

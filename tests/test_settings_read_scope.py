@@ -33,7 +33,7 @@ def repo(outside_repo: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "punt_vox.core.dirs.writable_config_dir", real_writable_config_dir
     )
     monkeypatch.setattr(
-        "punt_vox.cli_enablement.writable_config_dir", real_writable_config_dir
+        "punt_vox.cli.enablement.writable_config_dir", real_writable_config_dir
     )
     repo = init_repo(outside_repo / "clean")
     monkeypatch.chdir(repo)
