@@ -154,11 +154,10 @@ def test_decision_receipt_heard_invariant_requires_question_at_delivery() -> Non
         "hook_event_name": "Notification",
         "notification_type": "permission_prompt",
     }
-    store.ingest(payload, worker_input=True)
+    store.ingest_worker(payload)
     for seq in (4, 5):
-        store.ingest(
+        store.ingest_worker(
             {**payload, "relay_seq": seq, "hook_event_name": "PostToolUse"},
-            worker_input=True,
         )
     assert profile.inputs_since("worker", 2) == []
     assert profile.inputs_since("worker", 3) == [WorkerInput(4, "", decision=True)]

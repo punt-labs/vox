@@ -44,22 +44,22 @@ def test_worker_sequence_excludes_unadmitted_context_and_is_monotonic() -> None:
         store.snapshot("session-a")
     store.ingest(_event("PostToolUse", 10))
     assert store.worker_sequence("session-a") == 0
-    store.ingest(_event("Stop", 6), worker_input=True)
-    store.ingest(_event("PostToolUse", 5), worker_input=True)
+    store.ingest_worker(_event("Stop", 6))
+    store.ingest_worker(_event("PostToolUse", 5))
     assert store.worker_sequence("session-a") == 6
     assert store.snapshot("session-a")["gaps"]["highest_seen"] == 10
     store.ingest(_event("PostToolUse", 12))
     assert store.worker_sequence("session-a") == 6
     with pytest.raises(ValueError, match="relay_seq"):
-        store.ingest(_event("Stop", 0), worker_input=True)
+        store.ingest_worker(_event("Stop", 0))
     assert store.worker_sequence("session-a") == 6
-    store.ingest(_event("Stop", 11), worker_input=True)
+    store.ingest_worker(_event("Stop", 11))
     assert store.worker_sequence("session-a") == 11
 
 
 def test_the_store_stamps_each_worker_event_with_its_own_clock() -> None:
     store = HookContextStore(clock=lambda: 42.5)
-    store.ingest(_event("SessionStart", 1), worker_input=True)
+    store.ingest_worker(_event("SessionStart", 1))
     assert store.snapshot("session-a")["last_event_at"] == 42.5
 
 

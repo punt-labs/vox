@@ -115,9 +115,8 @@ async def test_worker_delivery_retries_a_daemon_response_timeout() -> None:
 
 def test_checkpoint_writer_matches_recovery_schema() -> None:
     store = HookContextStore()
-    store.ingest(
+    store.ingest_worker(
         {"session_id": "worker", "hook_event_name": "SessionStart", "relay_seq": 1},
-        worker_input=True,
     )
     checkpoint = store.checkpoint("worker")
     assert checkpoint is not None
@@ -145,9 +144,8 @@ def test_checkpoint_missing_tool_history_is_not_restored(tmp_path: Path) -> None
     registry = _registry(tmp_path, FakeWorkerProvider())
     worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
     store = HookContextStore()
-    store.ingest(
+    store.ingest_worker(
         {"session_id": worker.id, "hook_event_name": "SessionStart", "relay_seq": 1},
-        worker_input=True,
     )
     checkpoint = store.checkpoint(worker.id)
     assert checkpoint is not None
@@ -300,9 +298,8 @@ async def test_startup_reconciles_dead_worker_before_hook_admission(
     registry = _registry(tmp_path, provider)
     worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
     before = HookContextStore()
-    before.ingest(
+    before.ingest_worker(
         {"session_id": worker.id, "hook_event_name": "SessionStart", "relay_seq": 1},
-        worker_input=True,
     )
     checkpoint = before.checkpoint(worker.id)
     assert checkpoint is not None
@@ -580,11 +577,10 @@ async def test_quarantined_progress_retries_before_return_opener(
     records = WorkerRecords(tmp_path / "workers")
     base = {"session_id": worker.id, "cwd": worker.worktree}
     before = HookContextStore()
-    before.ingest(
+    before.ingest_worker(
         {**base, "hook_event_name": "SessionStart", "relay_seq": 1},
-        worker_input=True,
     )
-    before.ingest(
+    before.ingest_worker(
         {
             **base,
             "hook_event_name": "Notification",
@@ -592,7 +588,6 @@ async def test_quarantined_progress_retries_before_return_opener(
             "notification_type": "permission_prompt",
             "message": "Allow the tool?",
         },
-        worker_input=True,
     )
     checkpoint = before.checkpoint(worker.id)
     assert checkpoint is not None
@@ -825,9 +820,8 @@ async def test_steer_exit_releases_pinned_worker_context(tmp_path: Path) -> None
     )
     records = WorkerRecords(tmp_path / "workers")
     store = HookContextStore()
-    store.ingest(
+    store.ingest_worker(
         {"session_id": worker.id, "hook_event_name": "SessionStart", "relay_seq": 1},
-        worker_input=True,
     )
     checkpoint = store.checkpoint(worker.id)
     assert checkpoint is not None
@@ -875,14 +869,13 @@ async def test_retirement_does_not_evict_context_during_late_session_end(
     )
     store = HookContextStore()
     base = {"session_id": worker.id, "cwd": worker.worktree}
-    store.ingest(
+    store.ingest_worker(
         {
             **base,
             "hook_event_name": "Stop",
             "relay_seq": 1,
             "last_assistant_message": "Saved result.",
         },
-        worker_input=True,
     )
     checkpoint = store.checkpoint(worker.id)
     assert checkpoint is not None
@@ -982,9 +975,8 @@ async def test_malformed_gap_checkpoint_does_not_block_fresh_hooks(
     registry = _registry(tmp_path, provider)
     worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
     store = HookContextStore()
-    store.ingest(
+    store.ingest_worker(
         {"session_id": worker.id, "hook_event_name": "SessionStart", "relay_seq": 1},
-        worker_input=True,
     )
     checkpoint = store.checkpoint(worker.id)
     assert checkpoint is not None
@@ -1046,9 +1038,8 @@ async def test_malformed_ordering_checkpoint_does_not_block_fresh_hooks(
     registry = _registry(tmp_path, provider)
     worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
     before = HookContextStore()
-    before.ingest(
+    before.ingest_worker(
         {"session_id": worker.id, "hook_event_name": "SessionStart", "relay_seq": 1},
-        worker_input=True,
     )
     checkpoint = before.checkpoint(worker.id)
     assert checkpoint is not None
@@ -1090,9 +1081,8 @@ async def test_malformed_ordering_checkpoint_does_not_block_fresh_hooks(
 
 def test_restore_keeps_managed_sessions_outside_ordinary_cache() -> None:
     previous = HookContextStore()
-    previous.ingest(
+    previous.ingest_worker(
         {"session_id": "original", "hook_event_name": "SessionStart", "relay_seq": 1},
-        worker_input=True,
     )
     checkpoint = previous.checkpoint("original")
     assert checkpoint is not None
@@ -1113,9 +1103,8 @@ async def test_failed_trust_cleanup_still_releases_terminal_context(
     store = HookContextStore()
     registry = _registry(tmp_path, FakeWorkerProvider())
     worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
-    store.ingest(
+    store.ingest_worker(
         {"session_id": worker.id, "hook_event_name": "SessionStart", "relay_seq": 1},
-        worker_input=True,
     )
     with patch.object(
         TrivialProfile, "cleanup", side_effect=ClaudeProfile(store).cleanup

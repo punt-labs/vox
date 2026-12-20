@@ -111,7 +111,7 @@ class WorkerHooks:
         if exited:
             self._restore_exit(record)
         try:
-            self._store.ingest(payload, worker_input=True)
+            self._store.ingest_worker(payload)
             if exited:
                 checkpoint = self._store.checkpoint(record.id)
                 if checkpoint is not None:

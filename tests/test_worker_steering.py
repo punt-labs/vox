@@ -58,11 +58,10 @@ async def test_prompt_epoch_is_checked_under_delivery_lock_after_roster_lookup(
         if choice is not None
         else "idle_prompt",
     }
-    store.ingest(
+    store.ingest_worker(
         {**question, "relay_seq": 1, "hook_event_name": "SessionStart"},
-        worker_input=True,
     )
-    store.ingest(question, worker_input=True)
+    store.ingest_worker(question)
     original = WorkerActor.workers
 
     async def snapshot_then_next_prompt(self: WorkerActor) -> list[WorkerPayload]:
@@ -279,27 +278,25 @@ def test_profile_receipts_latest_prompt_and_clipping(
         ),
     ):
         for seq, text in [(5, words), (3, "stale"), (6, "different"), (7, words)]:
-            store.ingest(
+            store.ingest_worker(
                 {
                     "session_id": "w",
                     "hook_event_name": "UserPromptSubmit",
                     "relay_seq": seq,
                     "prompt": text,
                 },
-                worker_input=True,
             )
             expected = 7 if seq == 7 and length <= 1000 else None
             assert registry.receipt(worker.id, words, 5) == expected
         expected_text = words if length <= 1000 else "x" * 1000 + "..."
         assert profile.last_input("w") == WorkerInput(7, expected_text)
-        store.ingest(
+        store.ingest_worker(
             {
                 "session_id": "w",
                 "hook_event_name": "UserPromptSubmit",
                 "relay_seq": 8,
                 "prompt": "",
             },
-            worker_input=True,
         )
         assert profile.last_input("w") == WorkerInput(8, "")
 
@@ -315,14 +312,13 @@ def test_intermediate_input_remains_a_receipt_after_newer_prompt(
     registry = _registry(tmp_path, provider)
     worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
     for sequence, text in [(5, "steered"), (6, "later unrelated prompt")]:
-        store.ingest(
+        store.ingest_worker(
             {
                 "session_id": worker.id,
                 "hook_event_name": "UserPromptSubmit",
                 "relay_seq": sequence,
                 "prompt": text,
             },
-            worker_input=True,
         )
     with (
         patch.object(TrivialProfile, "last_input", side_effect=profile.last_input),
