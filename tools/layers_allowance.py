@@ -1,6 +1,6 @@
 """Decide whether the post-merge layers tripwire may allow a policy widening.
 
-A widening of a layer's imports lands through a pull request a reviewer labelled
+A widening of a layer's imports lands through a pull request labelled
 ``layers-policy-change``, and the pull-request job accepts it for that label.
 The tripwire on ``main`` has to accept the same change once it lands, but only on
 the word of the pull request that produced the pushed commit: the API also lists

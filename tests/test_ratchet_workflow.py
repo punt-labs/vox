@@ -8,6 +8,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from oo_ratchet.core.domain.declared_layers import DeclaredLayers
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/lint.yml"
@@ -225,6 +226,17 @@ def test_pull_requests_rerun_when_the_label_changes() -> None:
     assert "pull-requests: read" in text
 
 
+def test_base_ref_reaches_the_shell_only_through_the_environment() -> None:
+    """An expression in a run script is pasted in as text, so a ref could inject."""
+    text = WORKFLOW.read_text()
+    assert text.count("${{ github.base_ref }}") == 1
+    assert "BASE_REF: ${{ github.base_ref }}" in text
+
+
+def test_the_checkout_keeps_no_credentials() -> None:
+    assert "persist-credentials: false" in WORKFLOW.read_text()
+
+
 def test_design_layers_is_never_read_from_the_environment() -> None:
     assert "\nDESIGN_LAYERS =\n" in MAKEFILE.read_text()
 
@@ -245,26 +257,6 @@ def test_goal_allowances_stay_at_or_under_their_ceiling() -> None:
     assert "mode" not in goal["design-advisory"]
 
 
-def layer_of(module: str) -> str | None:
-    """Return the layer whose longest prefix matches ``module``.
-
-    ``None`` is the answer the gate gives too: the module matches no prefix.
-    Prefixes are exact names relative to the namespace, so ``client`` claims
-    ``client`` and ``client.x`` but never ``client_errors``.
-    """
-    layers = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["oo-ratchet"][
-        "layers"
-    ]
-    relative = module.removeprefix("punt_vox.")
-    matches = [
-        (len(prefix), layer)
-        for layer, spec in layers.items()
-        for prefix in spec["prefixes"]
-        if relative == prefix or relative.startswith(f"{prefix}.")
-    ]
-    return max(matches)[1] if matches else None
-
-
 @pytest.mark.parametrize(
     ("module", "expected"),
     [
@@ -283,4 +275,7 @@ def test_design_layer_boundaries(
     module: str,
     expected: str | None,  # None means the module matches no layer.
 ) -> None:
-    assert layer_of(module) == expected
+    table = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["oo-ratchet"][
+        "layers"
+    ]
+    assert DeclaredLayers(table).layer(module) == expected

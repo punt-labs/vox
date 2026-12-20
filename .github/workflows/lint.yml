@@ -25,6 +25,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -50,22 +51,25 @@ jobs:
       # script injection.
       #
       # A change to the layer policy (a module moved to another layer, or a
-      # layer's imports widened) lands alone, in a PR a reviewer labelled
+      # layer's imports widened) lands alone, in a PR labelled
       # layers-policy-change. Only that label passes --allow-config-change to
-      # the layers gate, and gives both design scans the merge base's layer
-      # table, so imports already on main do not count as new layer-import
-      # findings; every other design rule still blocks. A module moved to a new
-      # name changes no policy and needs no label.
+      # the layers gate, and swaps the whole layer table check-design reads for
+      # the merge base's, so every design rule that depends on the layer table
+      # is judged under the base table, not the PR's. check-goal, with zero
+      # headroom, is the backstop for those rules. A module moved to a new name
+      # changes no policy and needs no label. base_ref reaches the shell via the
+      # BASE_REF env var, never interpolated into the command.
       - name: OO ratchet (PR — merge-base compare)
         if: github.event_name == 'pull_request'
         env:
           HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
           LAYERS_POLICY_CHANGE: ${{ contains(github.event.pull_request.labels.*.name, 'layers-policy-change') }}
         run: |
-          git fetch --no-tags origin "${{ github.base_ref }}"
-          BASE="$(git merge-base "origin/${{ github.base_ref }}" HEAD)"
+          git fetch --no-tags origin "${BASE_REF}"
+          BASE="$(git merge-base "origin/${BASE_REF}" HEAD)"
           if [ -z "${BASE}" ]; then
-            echo "FATAL: cannot resolve merge-base with origin/${{ github.base_ref }}" >&2
+            echo "FATAL: cannot resolve merge-base with origin/${BASE_REF}" >&2
             exit 1
           fi
           OO_ARGS="--base-ref ${BASE} --require-base"

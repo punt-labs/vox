@@ -9,8 +9,10 @@ derive, and ``docs/design/package-structure.csv`` must agree with the tables.
 
 from __future__ import annotations
 
+import ast
 import csv
 import json
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -28,6 +30,8 @@ from tools.layer_policy import (
     Cell,
     LayerRules,
     ModuleGrid,
+    TomlWriter,
+    main,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +40,11 @@ EXPECTED_MAP = Path(__file__).with_name("layer_map.json")
 GRID_CSV = ROOT / "docs/design/package-structure.csv"
 PLUGINS = "plugins"
 BASELINES = ROOT / ".punt-labs/oo-ratchet"
+PYPROJECT = ROOT / "pyproject.toml"
+RINGS_TOML = BASELINES / "rings.toml"
+# oo-ratchet places no module without a dot, so the gate never sees the root
+# package's imports; the CSV puts the root in the client entry cell.
+ROOT_LAYER = "client_entry"
 
 type Specs = dict[str, dict[str, list[str]]]
 
@@ -262,6 +271,88 @@ def test_a_forbidden_import_is_refused_by_the_policy() -> None:
     assert source == "core_domain"
     assert target == "daemon_domain"
     assert target not in declared.allowed(source)
+
+
+def _package_imports(path: Path) -> set[str]:
+    """Return every ``punt_vox.*`` module the file at ``path`` imports."""
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.Import):
+            found.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module == NAMESPACE:
+            found.update(f"{NAMESPACE}.{alias.name}" for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            found.add(node.module)
+    return {name for name in found if name.startswith(f"{NAMESPACE}.")}
+
+
+def _root_violations(init: Path) -> dict[str, str | None]:
+    """Return each import of ``init`` outside the root layer's allowed imports.
+
+    The value is the target's layer; ``None`` means it matches no layer.
+    """
+    declared = _declared()
+    allowed = LayerRules().derive([*_specs(), ROOT_LAYER])[ROOT_LAYER]
+    targets = {name: declared.layer(name) for name in _package_imports(init)}
+    return {name: layer for name, layer in targets.items() if layer not in allowed}
+
+
+def test_the_csv_places_the_root_package_in_the_client_entry_cell() -> None:
+    assert ModuleGrid.from_csv().cells[NAMESPACE].layer == ROOT_LAYER
+
+
+def test_the_root_package_imports_only_what_its_layer_allows() -> None:
+    init = PACKAGE / "__init__.py"
+    assert _package_imports(init), "the root package imports nothing to check"
+    assert _root_violations(init) == {}
+
+
+def test_the_root_package_check_catches_a_forbidden_import(tmp_path: Path) -> None:
+    init = tmp_path / "__init__.py"
+    shutil.copyfile(PACKAGE / "__init__.py", init)
+    with init.open("a") as handle:
+        handle.write("from punt_vox.voxd.dedup import ChimeDedup\n")
+    assert _root_violations(init) == {"punt_vox.voxd.dedup": "daemon_domain"}
+
+
+def _pyproject_layer_tables() -> str:
+    """Return the ``[tool.oo-ratchet.layers.*]`` text of pyproject.toml."""
+    text = PYPROJECT.read_text()
+    start = text.index("[tool.oo-ratchet.layers.")
+    end = text.index("\n[", text.rindex("[tool.oo-ratchet.layers.")) + 1
+    return text[start:end]
+
+
+def test_the_pyproject_tables_are_what_the_generator_writes() -> None:
+    expected = TomlWriter().tables(ModuleGrid.from_csv())
+    assert _pyproject_layer_tables() == expected
+
+
+def test_rings_toml_is_what_the_generator_writes() -> None:
+    expected = TomlWriter().rings(ModuleGrid.from_csv())
+    assert RINGS_TOML.read_bytes() == expected.encode()
+
+
+@pytest.mark.parametrize("argv", [[], ["bogus"], ["tables", "rings"]])
+def test_the_generator_refuses_a_bad_argument(
+    argv: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = main(["layer_policy.py", *argv])
+    assert (code, capsys.readouterr().err) == (
+        2,
+        "usage: layer_policy.py tables|rings\n",
+    )
+
+
+@pytest.mark.subprocess
+def test_the_generator_script_exits_2_on_a_bad_argument() -> None:
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "tools/layer_policy.py"), "bogus"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 2, result.stdout + result.stderr
 
 
 def _gate(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:

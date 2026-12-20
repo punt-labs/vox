@@ -100,12 +100,14 @@ DESIGN_BASE ?= --base-ref origin/main
 # A plain assignment: an environment variable cannot weaken the gate to `diff`;
 # only a command-line `make check-design DESIGN_VERB=diff` can.
 DESIGN_VERB = check
-# A TOML file whose layer table both design scans use instead of the configured
+# A TOML file whose layer table check-design uses instead of the configured
 # one.  CI sets it to the base commit's pyproject.toml for a pull request
 # labelled `layers-policy-change`: a reviewed policy change would otherwise turn
 # imports already on main into layer-import findings, which check-layers guards.
-# Every other gate-capable rule still blocks.  A plain assignment, so only the
-# command line or the CI step can set it.
+# The swap replaces the whole layer table, so every design rule that depends on
+# it is judged under the base table, not the PR's; check-goal, with zero
+# headroom, is the backstop.  A plain assignment, so only the command line or
+# the CI step can set it.
 DESIGN_LAYERS =
 # The four rings across components in oo-ratchet's fixed form.  The per-cell
 # tables in pyproject.toml turn off the domain-io and thick-entry checks; this
@@ -153,7 +155,7 @@ check-design-rings: ## Design gate on the four-ring table — thick-entry and th
 	uv run oo-ratchet design check src/punt_vox/ $(DESIGN_BASE) --layers $(RINGS)
 
 design-rings: ## Report the four-ring findings (domain-io, thick-entry); never part of check
-	-uv run oo-ratchet design list src/punt_vox/ --layers $(RINGS)
+	uv run oo-ratchet design list src/punt_vox/ --layers $(RINGS)
 
 check-goal: ## Goal targets — each check at or under its allowance; warns when a change loosened one
 	uv run oo-ratchet goal show src/punt_vox/ $(GOAL_BASE)
