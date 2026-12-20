@@ -274,15 +274,24 @@ def test_a_forbidden_import_is_refused_by_the_policy() -> None:
 
 
 def _package_imports(path: Path) -> set[str]:
-    """Return every ``punt_vox.*`` module the file at ``path`` imports."""
+    """Return every ``punt_vox.*`` module the root ``__init__.py`` at ``path`` imports.
+
+    A relative import in the root package is resolved against ``punt_vox``;
+    one that climbs above it cannot name a ``punt_vox`` module, so it is refused.
+    """
     found: set[str] = set()
     for node in ast.walk(ast.parse(path.read_text())):
         if isinstance(node, ast.Import):
             found.update(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module == NAMESPACE:
-            found.update(f"{NAMESPACE}.{alias.name}" for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            found.add(node.module)
+        elif isinstance(node, ast.ImportFrom):
+            assert node.level <= 1, f"relative import above {NAMESPACE}: {path}"
+            module = node.module or ""
+            if node.level == 1:
+                module = f"{NAMESPACE}.{module}".rstrip(".")
+            if module == NAMESPACE:
+                found.update(f"{NAMESPACE}.{alias.name}" for alias in node.names)
+            else:
+                found.add(module)
     return {name for name in found if name.startswith(f"{NAMESPACE}.")}
 
 
@@ -307,12 +316,42 @@ def test_the_root_package_imports_only_what_its_layer_allows() -> None:
     assert _root_violations(init) == {}
 
 
-def test_the_root_package_check_catches_a_forbidden_import(tmp_path: Path) -> None:
-    init = tmp_path / "__init__.py"
+def _init_with(root: Path, line: str) -> Path:
+    """Return a copy of the root ``__init__.py`` with ``line`` appended."""
+    init = root / "__init__.py"
     shutil.copyfile(PACKAGE / "__init__.py", init)
     with init.open("a") as handle:
-        handle.write("from punt_vox.voxd.dedup import ChimeDedup\n")
+        handle.write(f"{line}\n")
+    return init
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "from punt_vox.voxd.dedup import ChimeDedup",
+        "from .voxd.dedup import ChimeDedup",
+    ],
+)
+def test_the_root_package_check_catches_a_forbidden_import(
+    tmp_path: Path, line: str
+) -> None:
+    init = _init_with(tmp_path, line)
     assert _root_violations(init) == {"punt_vox.voxd.dedup": "daemon_domain"}
+
+
+def test_the_root_package_check_catches_a_relative_package_import(
+    tmp_path: Path,
+) -> None:
+    init = _init_with(tmp_path, "from . import voxd")
+    assert _root_violations(init) != {}
+
+
+def test_the_root_package_check_refuses_an_import_above_the_root(
+    tmp_path: Path,
+) -> None:
+    init = _init_with(tmp_path, "from .. import elsewhere")
+    with pytest.raises(AssertionError, match="relative import above punt_vox"):
+        _package_imports(init)
 
 
 def _pyproject_layer_tables() -> str:
