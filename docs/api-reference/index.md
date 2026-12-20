@@ -16,7 +16,7 @@ See the [Vox README](https://github.com/punt-labs/vox) for installation and CLI 
 
 ::: punt_vox.core.types.synthesis.SynthesisSpec
 
-::: punt_vox.client.vox_client.SynthesizeResult
+::: punt_vox.client.results.SynthesizeResult
 
 ## Programs and health
 

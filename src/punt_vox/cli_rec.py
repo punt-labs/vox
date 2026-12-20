@@ -40,7 +40,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from typing import IO
 
-    from punt_vox.client.vox_client import PlayResult, RecordingSummary, RecordResult
+    from punt_vox.client.play_result import PlayResult
+    from punt_vox.client.results import RecordingSummary, RecordResult
     from punt_vox.core.types.synthesis import SynthesisSpec
 
 __all__ = ["RecCli", "build_rec_app"]

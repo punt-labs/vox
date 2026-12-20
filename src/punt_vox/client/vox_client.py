@@ -21,21 +21,23 @@ if TYPE_CHECKING:
 
     from punt_vox.core.voice_target import VoiceTarget
 
-from punt_vox.client.album_export import AlbumExport as AlbumExport, ExportManifest
+from punt_vox.client.album_export import AlbumExport, ExportManifest
 from punt_vox.client.command import CommandChannel
-from punt_vox.client.play_result import PlayResult as PlayResult
+from punt_vox.client.play_result import PlayResult
 from punt_vox.client.recordings import RecordingWire
 from punt_vox.client.results import (
-    CacheStatus as CacheStatus,
-    RecordingSummary as RecordingSummary,
-    RecordResult as RecordResult,
-    SynthesizeResult as SynthesizeResult,
+    CacheStatus,
+    RecordingSummary,
+    RecordResult,
+    SynthesizeResult,
 )
 from punt_vox.client.transport import VoxdTransport
 from punt_vox.core.types.health import HealthStatus
 from punt_vox.core.types.programs import JsonObject, PromptSet
 from punt_vox.core.types.provider import ProviderStatusPayload
 from punt_vox.core.types.synthesis import SynthesisSpec
+
+__all__ = ["VoxClient"]
 
 logger = logging.getLogger(__name__)
 

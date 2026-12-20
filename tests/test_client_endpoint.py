@@ -23,7 +23,7 @@ from punt_vox.service.health import HealthTarget
 
 @pytest.mark.parametrize(
     ("content", "port"),
-    [("1", 1), ("9999", 9999), ("65535", 65535), (" \uff10\uff11\n", 1)],
+    [("1", 1), ("9999", 9999), ("65535", 65535), (" 8421\n", 8421)],
 )
 def test_read_port_file(content: str, port: int, tmp_path: Path) -> None:
     port_file = tmp_path / "serve.port"
@@ -110,7 +110,16 @@ def test_an_unreadable_serve_port_is_not_a_refusal(
 
 @pytest.mark.parametrize(
     "content",
-    ["garbage", "", "84 21", "-1", "0", "65536", pytest.param("9" * 4301, id="long")],
+    [
+        "garbage",
+        "",
+        "84 21",
+        "-1",
+        "0",
+        "65536",
+        "\uff10\uff11",
+        pytest.param("9" * 4301, id="long"),
+    ],
 )
 def test_a_corrupt_serve_port_is_not_a_refusal(
     content: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -140,3 +149,15 @@ def test_a_remote_voxd_host_with_no_port_is_not_a_refusal(
     _local_only(tmp_path, monkeypatch)
     monkeypatch.setenv("VOXD_HOST", "voxd.example")
     _not_a_refusal("set VOXD_PORT")
+
+
+def test_no_port_error_names_the_host_the_check_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """VOXD_HOST changed after construction: the error names the host it checked."""
+    _local_only(tmp_path, monkeypatch)
+    monkeypatch.setenv("VOXD_HOST", "old.example")
+    endpoint = VoxdEndpoint(None, None, "tok")
+    monkeypatch.setenv("VOXD_HOST", "new.example")
+    with pytest.raises(VoxdConnectionError, match=r"no port for voxd at new\.example"):
+        endpoint.uri()

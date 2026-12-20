@@ -38,7 +38,7 @@ class RunFiles:
         """
         port_file = _user_run_dir() / "serve.port"
         try:
-            return PortText(RunFiles._read(port_file)).number()
+            return PortText(RunFiles._read(port_file)).number
         except FileNotFoundError:
             return None
         except OSError as exc:
@@ -92,7 +92,7 @@ class VoxdEndpoint:
         ``VoxdConnectionError`` naming why.
         """
         env = DaemonEnv.read()
-        uri = f"ws://{self._authority_host()}:{self._resolve_port(env)}/ws"
+        uri = f"ws://{self._authority(self._host)}:{self._resolve_port(env)}/ws"
         token = self._resolve_token(env)
         if token:
             uri += f"?token={token}"
@@ -115,15 +115,18 @@ class VoxdEndpoint:
         except ValueError as exc:
             raise VoxdConnectionError(str(exc)) from None
 
-    def _unpublished(self, env: DaemonEnv) -> VoxdConnectionError:
+    @staticmethod
+    def _unpublished(env: DaemonEnv) -> VoxdConnectionError:
         """Return the error for no port anywhere: a refusal only for this host.
 
         The local ``serve.port`` says nothing about a daemon ``VOXD_HOST``
-        names, so its absence there is no evidence that nothing listens.
+        names, so its absence there is no evidence that nothing listens. The
+        message names the host from *env*, the snapshot the check read, not
+        the one held since construction, so a changed ``VOXD_HOST`` is named.
         """
         if env.names_host():
             return VoxdConnectionError(
-                f"no port for voxd at {self._host}: set VOXD_PORT (the local "
+                f"no port for voxd at {env.host()}: set VOXD_PORT (the local "
                 "serve.port says nothing about another host)"
             )
         return VoxdNotPublishedError(
@@ -137,15 +140,16 @@ class VoxdEndpoint:
             return self._token
         return env.token() or RunFiles.token()
 
-    def _authority_host(self) -> str:
-        """Return the host as a URI authority: an IPv6 literal goes in brackets.
+    @staticmethod
+    def _authority(host: str) -> str:
+        """Return *host* as a URI authority: an IPv6 literal goes in brackets.
 
         Unbracketed, ``ws://::1:8421/...`` is no URI at all. A zone stays as
         written (``[fe80::1%lo]``): websockets hands the bracketed text to
         ``getaddrinfo`` undecoded, so a ``%25``-encoded zone would not resolve.
         """
         try:
-            literal = ipaddress.ip_address(self._host)
+            literal = ipaddress.ip_address(host)
         except ValueError:
-            return self._host
-        return f"[{self._host}]" if literal.version == 6 else self._host
+            return host
+        return f"[{host}]" if literal.version == 6 else host

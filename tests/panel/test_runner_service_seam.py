@@ -49,7 +49,7 @@ if TYPE_CHECKING:
     from punt_lux.client.hub_client import CallbackHandler, ConnectHandler, EventHandler
     from punt_lux.wire.operations import RenderRequest, SceneShown, UpdateRequest
 
-    from punt_vox.client.vox_client import SynthesizeResult
+    from punt_vox.client.results import SynthesizeResult
     from punt_vox.core.types.synthesis import SynthesisSpec
     from punt_vox.core.voice_target import VoiceTarget
     from punt_vox.panel.ports import HubListener

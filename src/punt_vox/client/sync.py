@@ -13,11 +13,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
+from punt_vox.client.album_export import AlbumExport
 from punt_vox.client.driver import SyncDriver
-from punt_vox.client.vox_client import (
-    AlbumExport,
+from punt_vox.client.play_result import PlayResult
+from punt_vox.client.results import (
     CacheStatus,
-    PlayResult,
     RecordingSummary,
     RecordResult,
     SynthesizeResult,

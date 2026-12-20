@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Self, final
 
 __all__ = ["PortText"]
@@ -9,28 +10,42 @@ __all__ = ["PortText"]
 
 @final
 class PortText:
-    """The decimal text representation of a TCP port, as read from a file or env."""
+    """A TCP port in 1-65535, parsed from the ASCII decimal text of a file or env."""
 
-    __slots__ = ("_text",)
+    __slots__ = ("_number",)
 
-    _text: str
+    # ASCII only: ``str.isdecimal`` accepts any Unicode digit ('١٢٣' is 123),
+    # but a port file or ``VOXD_PORT`` is written in ASCII.
+    _DIGITS = re.compile(r"[0-9]+")
+
+    _number: int
 
     def __new__(cls, text: str) -> Self:
-        """Hold *text* unvalidated: :meth:`number` decides whether it is a port."""
+        """Parse *text* as a port, or raise ``ValueError`` naming the text."""
         self = super().__new__(cls)
-        self._text = text
+        self._number = cls._parse(text)
         return self
 
+    @property
     def number(self) -> int:
-        """Return the port in 1-65535 the text names, or raise ``ValueError``."""
-        preview = f"{self._text[:32]!r}{'...' if len(self._text) > 32 else ''}"
-        msg = f"{preview} is not a port (1-65535)"
-        if not self._text.isdecimal():
-            raise ValueError(msg)
+        """Return the port number, already validated to be in 1-65535."""
+        return self._number
+
+    @classmethod
+    def _parse(cls, text: str) -> int:
+        """Return the port *text* names, or raise ``ValueError``."""
+        if not cls._DIGITS.fullmatch(text):
+            raise cls._refusal(text)
         try:
-            port = int(self._text)
-        except ValueError:
-            raise ValueError(msg) from None
+            port = int(text)
+        except ValueError:  # more digits than int() converts
+            raise cls._refusal(text) from None
         if not 1 <= port <= 65535:
-            raise ValueError(msg)
+            raise cls._refusal(text)
         return port
+
+    @staticmethod
+    def _refusal(text: str) -> ValueError:
+        """Return the error naming *text*, previewing only its first 32 chars."""
+        preview = f"{text[:32]!r}{'...' if len(text) > 32 else ''}"
+        return ValueError(f"{preview} is not a port (1-65535)")

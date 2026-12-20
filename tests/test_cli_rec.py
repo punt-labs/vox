@@ -25,8 +25,9 @@ from websockets.exceptions import WebSocketException
 from punt_vox.__main__ import app
 from punt_vox.cli_io import OutputFlags
 from punt_vox.cli_rec import RecCli, RecordGateway, build_rec_app
+from punt_vox.client.play_result import PlayResult
+from punt_vox.client.results import RecordingSummary, RecordResult
 from punt_vox.client.sync import VoxClientSync
-from punt_vox.client.vox_client import PlayResult, RecordingSummary, RecordResult
 from punt_vox.core.client_errors import FetchWriteError, VoxdProtocolError
 from punt_vox.core.output_formatter import OutputFormatter
 

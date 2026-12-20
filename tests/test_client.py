@@ -16,12 +16,10 @@ import pytest
 from punt_vox import VoiceTarget
 from punt_vox.client.driver import SyncDriver
 from punt_vox.client.gateway import ClientProgramGateway
+from punt_vox.client.results import CacheStatus
 from punt_vox.client.sync import VoxClientSync
 from punt_vox.client.transport import VoxdTransport
-from punt_vox.client.vox_client import (
-    CacheStatus,
-    VoxClient,
-)
+from punt_vox.client.vox_client import VoxClient
 from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdHandshakeRejectedError,

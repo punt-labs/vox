@@ -26,7 +26,8 @@ import pytest
 from _cli_introspect import speech_context
 
 from punt_vox.cli_rec import RecCli
-from punt_vox.client.vox_client import PlayResult, RecordingSummary, RecordResult
+from punt_vox.client.play_result import PlayResult
+from punt_vox.client.results import RecordingSummary, RecordResult
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.output_formatter import OutputFormatter
 from punt_vox.server import mcp
