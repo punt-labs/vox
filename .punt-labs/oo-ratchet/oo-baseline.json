@@ -675,7 +675,7 @@
   },
   "src/punt_vox/client/endpoint.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.9,
+    "avg_params": 1.0,
     "max_complexity": 4.0,
     "avg_complexity": 2.6,
     "module_size": 92.0,

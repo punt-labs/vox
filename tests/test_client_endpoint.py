@@ -151,13 +151,38 @@ def test_a_remote_voxd_host_with_no_port_is_not_a_refusal(
     _not_a_refusal("set VOXD_PORT")
 
 
-def test_no_port_error_names_the_host_the_check_read(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("built_with", "explicit_host", "env_at_connect", "connects_to"),
+    [
+        pytest.param(
+            "other.example",
+            "explicit.example",
+            "other.example",
+            "explicit.example",
+            id="explicit-host-beats-voxd-host",
+        ),
+        pytest.param(
+            "old.example",
+            None,
+            "new.example",
+            "old.example",
+            id="voxd-host-changed-after-construction",
+        ),
+    ],
+)
+def test_no_port_error_names_the_host_the_endpoint_connects_to(
+    built_with: str,
+    explicit_host: str | None,  # None: the host comes from VOXD_HOST at construction
+    env_at_connect: str,
+    connects_to: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """VOXD_HOST changed after construction: the error names the host it checked."""
+    """The message names the host ``uri()`` would dial, not the current VOXD_HOST."""
     _local_only(tmp_path, monkeypatch)
-    monkeypatch.setenv("VOXD_HOST", "old.example")
-    endpoint = VoxdEndpoint(None, None, "tok")
-    monkeypatch.setenv("VOXD_HOST", "new.example")
-    with pytest.raises(VoxdConnectionError, match=r"no port for voxd at new\.example"):
+    monkeypatch.setenv("VOXD_HOST", built_with)
+    endpoint = VoxdEndpoint(explicit_host, None, "tok")
+    monkeypatch.setenv("VOXD_HOST", env_at_connect)
+    with pytest.raises(VoxdConnectionError) as caught:
         endpoint.uri()
+    assert f"no port for voxd at {connects_to}:" in str(caught.value)

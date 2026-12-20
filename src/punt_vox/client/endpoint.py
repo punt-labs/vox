@@ -104,7 +104,7 @@ class VoxdEndpoint:
             return self._port
         port = self._env_port(env) or RunFiles.port()
         if port is None:
-            raise self._unpublished(env)
+            raise self._unpublished(env, self._host)
         return port
 
     @staticmethod
@@ -116,17 +116,18 @@ class VoxdEndpoint:
             raise VoxdConnectionError(str(exc)) from None
 
     @staticmethod
-    def _unpublished(env: DaemonEnv) -> VoxdConnectionError:
+    def _unpublished(env: DaemonEnv, host: str) -> VoxdConnectionError:
         """Return the error for no port anywhere: a refusal only for this host.
 
         The local ``serve.port`` says nothing about a daemon ``VOXD_HOST``
         names, so its absence there is no evidence that nothing listens. The
-        message names the host from *env*, the snapshot the check read, not
-        the one held since construction, so a changed ``VOXD_HOST`` is named.
+        message names *host*, the destination ``uri()`` dials, never the
+        current ``VOXD_HOST``: an explicit host, or one fixed at construction,
+        is where the connect goes even when the environment now says otherwise.
         """
         if env.names_host():
             return VoxdConnectionError(
-                f"no port for voxd at {env.host()}: set VOXD_PORT (the local "
+                f"no port for voxd at {host}: set VOXD_PORT (the local "
                 "serve.port says nothing about another host)"
             )
         return VoxdNotPublishedError(
