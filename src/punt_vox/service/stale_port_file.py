@@ -104,7 +104,7 @@ class StalePortFile:
             msg = f"cannot read {path}: {exc}"
             raise PortProbeError(msg) from exc
         try:
-            port = PortText.parse(text)
+            port = PortText(text).number()
         except ValueError as exc:
             if decode_errors == "strict":
                 logger.warning("Ignoring stale %s: %s", path, exc)

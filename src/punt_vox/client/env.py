@@ -68,7 +68,7 @@ class DaemonEnv:
         if not (raw := self._values["VOXD_PORT"]):
             return None
         try:
-            return PortText.parse(raw)
+            return PortText(raw).number()
         except ValueError as exc:
             raise ValueError(f"VOXD_PORT={exc}") from None
 

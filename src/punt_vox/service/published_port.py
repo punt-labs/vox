@@ -83,7 +83,7 @@ class PublishedPort:
             return cls(None, refusal=NotAskedError.unpublished())
         text, uid, seen = read
         try:
-            port = PortText.parse(text)
+            port = PortText(text).number()
         except ValueError as exc:
             logger.warning("Ignoring stale %s: %s", port_file, exc)
             return cls(None, refusal=NotAskedError.unparseable())

@@ -38,7 +38,7 @@ class RunFiles:
         """
         port_file = _user_run_dir() / "serve.port"
         try:
-            return PortText.parse(RunFiles._read(port_file))
+            return PortText(RunFiles._read(port_file)).number()
         except FileNotFoundError:
             return None
         except OSError as exc:
