@@ -72,7 +72,7 @@ class ModelTable:
 
     Held as one dict-of-:class:`ProviderModels` -- adding a provider is one
     entry in :data:`MODEL_TABLE` and a code change to the ``ProviderName``
-    Literal in ``types_provider_names.py``, never a runtime discovery step (§3.1).
+    Literal in ``core/types/provider_names.py``, never a runtime discovery step (§3.1).
     All lookup paths route through :meth:`for_provider` so an unknown provider
     reads as modelless (an empty :class:`ProviderModels`) rather than raising,
     matching the "no user-selectable model" contract §3.1 states for

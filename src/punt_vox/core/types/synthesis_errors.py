@@ -2,7 +2,8 @@
 
 These live in their own module (rather than in :mod:`~punt_vox.core.types.errors`,
 alongside :class:`ConfigValueError` and :class:`VoiceNotFoundError`) so
-:mod:`types_errors` stays under the three-classes-per-module limit (PY-OO-2).
+:mod:`~punt_vox.core.types.errors` stays under the three-classes-per-module
+limit (PY-OO-2).
 The distinction is more than an OO score: config errors, voice-lookup errors,
 and synthesis-authority errors are three separate concerns and mixing them in
 one module was already crowding the boundary.
