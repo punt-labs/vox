@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import get_type_hints
 
-from punt_vox.voxd.programs.types import AlbumListRow
+from punt_vox.daemon.programs.types import AlbumListRow
 
 
 def test_album_list_row_requires_all_wire_fields() -> None:

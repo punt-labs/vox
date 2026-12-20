@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from punt_vox.voxd.programs.control_channel import ControlChannel
-from punt_vox.voxd.programs.idle_playback import IdlePlayback
-from punt_vox.voxd.programs.playback_signal import StepBack, StepForward
-from punt_vox.voxd.programs.playback_source import PlaybackSource
+from punt_vox.daemon.programs.control_channel import ControlChannel
+from punt_vox.daemon.programs.idle_playback import IdlePlayback
+from punt_vox.daemon.programs.playback_signal import StepBack, StepForward
+from punt_vox.daemon.programs.playback_source import PlaybackSource
 
 
 def test_satisfies_the_playback_source_protocol() -> None:

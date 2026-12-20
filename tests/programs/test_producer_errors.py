@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.programs.producer_errors import (
+from punt_vox.daemon.programs.producer_errors import (
     ProducerBadInputError,
     ProducerTransientError,
     ProducerUnavailableError,

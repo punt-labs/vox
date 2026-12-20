@@ -12,11 +12,11 @@ from unittest.mock import patch
 
 import pytest
 
-from punt_vox.cache import CacheKey
 from punt_vox.core.types.synthesis import SynthesisSpec
-from punt_vox.voxd.outcome_discard import OutcomeDiscard
-from punt_vox.voxd.synthesis_cache import SynthesisCache
-from punt_vox.voxd.synthesis_result import SynthesisOutcome
+from punt_vox.daemon.outcome_discard import OutcomeDiscard
+from punt_vox.daemon.quip_cache import CacheKey
+from punt_vox.daemon.synthesis_cache import SynthesisCache
+from punt_vox.daemon.synthesis_result import SynthesisOutcome
 
 
 @pytest.mark.parametrize("fails", [False, True])
@@ -45,7 +45,7 @@ async def test_cancelled_cache_store_keeps_audio_until_worker_finishes(
         discarded.set()
 
     with (
-        patch("punt_vox.voxd.synthesis_cache.cache_put", delayed_put),
+        patch("punt_vox.daemon.synthesis_cache.cache_put", delayed_put),
         patch.object(OutcomeDiscard, "__call__", discard_output),
     ):
         store = asyncio.create_task(lookup.store(output))
@@ -101,7 +101,7 @@ async def test_cancelled_cache_copy_is_released(
         collected.set_result(work)
 
     with (
-        patch("punt_vox.voxd.synthesis_cache.shutil.copyfileobj", delayed_copy),
+        patch("punt_vox.daemon.synthesis_cache.shutil.copyfileobj", delayed_copy),
         patch.object(SynthesisCache, "_discard_unclaimed", collect_outcome),
         patch.object(SynthesisCache, "_copy_cached", copy_after_eviction),
     ):
@@ -153,7 +153,7 @@ async def test_snapshot_errors_leave_no_temp_audio(
 
     with (
         patch(
-            "punt_vox.voxd.synthesis_cache.tempfile.NamedTemporaryFile", failing_temp
+            "punt_vox.daemon.synthesis_cache.tempfile.NamedTemporaryFile", failing_temp
         ),
         pytest.raises(OSError, match=r"cannot (open|close) temp audio"),
     ):
@@ -171,7 +171,7 @@ class TestSynthesisCache:
         lookup = SynthesisCache.for_request(
             "hello", SynthesisSpec(provider="openai"), 5
         )
-        with patch("punt_vox.cache.CACHE_DIR", tmp_path):
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
             assert await lookup.outcome() is None
             path = key.path_in(tmp_path)
             path.write_bytes(b"audio")
@@ -189,7 +189,7 @@ class TestSynthesisCache:
         key = CacheKey("hello", "", "openai")
         path = key.path_in(tmp_path)
         path.touch()
-        with patch("punt_vox.cache.CACHE_DIR", tmp_path):
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
             assert await SynthesisCache(key, SynthesisSpec(), 5).outcome() is None
         assert not path.exists()
 
@@ -197,8 +197,8 @@ class TestSynthesisCache:
         spec = SynthesisSpec(api_key="scoped")
         lookup = SynthesisCache(CacheKey("hello", "", "openai"), spec, 5)
         with (
-            patch("punt_vox.voxd.synthesis_cache.cache_get") as get,
-            patch("punt_vox.voxd.synthesis_cache.cache_put") as put,
+            patch("punt_vox.daemon.synthesis_cache.cache_get") as get,
+            patch("punt_vox.daemon.synthesis_cache.cache_put") as put,
         ):
             assert await lookup.outcome() is None
             assert await lookup.outcome() is None
@@ -210,7 +210,7 @@ class TestSynthesisCache:
         lookup = SynthesisCache(CacheKey("hello", "", "openai"), SynthesisSpec(), 5)
         with (
             patch(
-                "punt_vox.voxd.synthesis_cache.cache_get",
+                "punt_vox.daemon.synthesis_cache.cache_get",
                 side_effect=PermissionError("cache denied"),
             ),
             pytest.raises(PermissionError, match="cache denied"),
@@ -226,7 +226,7 @@ class TestSynthesisCache:
         lookup = SynthesisCache(CacheKey("hello", "", "openai"), SynthesisSpec(), 5)
         denied = PermissionError("cache write denied")
         with (
-            patch("punt_vox.voxd.synthesis_cache.cache_put", side_effect=denied),
+            patch("punt_vox.daemon.synthesis_cache.cache_put", side_effect=denied),
             pytest.raises(PermissionError, match="cache write denied") as raised,
         ):
             await lookup.store(output)
@@ -257,7 +257,7 @@ class TestSynthesisCache:
         )
         source = tmp_path / "source.mp3"
         source.write_bytes(b"audio")
-        with patch("punt_vox.cache.CACHE_DIR", tmp_path / "cache"):
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path / "cache"):
             stored = await lookup.store(SynthesisOutcome(source, False))
             outcome = await lookup.outcome()
         assert outcome is not None
@@ -271,6 +271,6 @@ class TestSynthesisCache:
         lookup = SynthesisCache.for_request("hello", SynthesisSpec(), 5)
         source = tmp_path / "empty.mp3"
         source.touch()
-        with patch("punt_vox.cache.CACHE_DIR", tmp_path / "cache"):
+        with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path / "cache"):
             assert await lookup.store(SynthesisOutcome(source, False)) is None
             assert await lookup.outcome() is None

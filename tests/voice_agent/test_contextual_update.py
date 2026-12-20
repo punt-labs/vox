@@ -8,9 +8,9 @@ from unittest.mock import AsyncMock
 import pytest
 from websockets.asyncio.client import ClientConnection
 
-from punt_vox.voxd.voice_agent.events import Metadata
-from punt_vox.voxd.voice_agent.session import Conversation
-from punt_vox.voxd.voice_agent.trace import EventTrace
+from punt_vox.daemon.voice_agent.events import Metadata
+from punt_vox.daemon.voice_agent.session import Conversation
+from punt_vox.daemon.voice_agent.trace import EventTrace
 
 
 async def test_context_is_hidden_wire_event_with_private_trace() -> None:

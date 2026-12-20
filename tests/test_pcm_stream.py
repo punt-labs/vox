@@ -19,20 +19,20 @@ from typing import Self, final
 import pytest
 from conversation_mode._fake_sounddevice import FakeSoundDevice
 
-from punt_vox.voxd import pcm_watch
-from punt_vox.voxd.conversation_mode.device_table import DeviceTable
-from punt_vox.voxd.pcm_audio import PCM_SAMPLE_RATE_HZ
-from punt_vox.voxd.pcm_device import OutputCallback
-from punt_vox.voxd.pcm_gap import FADE_FRAMES
-from punt_vox.voxd.pcm_loss import DeviceLoss
-from punt_vox.voxd.pcm_output import (
+from punt_vox.daemon import pcm_watch
+from punt_vox.daemon.conversation_mode.device_table import DeviceTable
+from punt_vox.daemon.pcm_audio import PCM_SAMPLE_RATE_HZ
+from punt_vox.daemon.pcm_device import OutputCallback
+from punt_vox.daemon.pcm_gap import FADE_FRAMES
+from punt_vox.daemon.pcm_loss import DeviceLoss
+from punt_vox.daemon.pcm_output import (
     OutputDeviceLostError,
     StreamCompleted,
     sounddevice_output_stream,
 )
-from punt_vox.voxd.pcm_stream import PcmStreamSink
-from punt_vox.voxd.playback import PlaybackQueue
-from punt_vox.voxd.system_playback_host import SystemPlaybackHost
+from punt_vox.daemon.pcm_stream import PcmStreamSink
+from punt_vox.daemon.playback import PlaybackQueue
+from punt_vox.daemon.system_playback_host import SystemPlaybackHost
 
 BLOCK = 320
 OLD = b"\x11\x11"
@@ -668,7 +668,7 @@ class TestDeviceFailures:
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
         """Silence pulled before any audio is not playback; the first audio is."""
-        caplog.set_level(logging.INFO, logger="punt_vox.voxd.pcm_stream")
+        caplog.set_level(logging.INFO, logger="punt_vox.daemon.pcm_stream")
         sink, device = await open_sink()
         device.opened.pull()
         await asyncio.sleep(0)
@@ -688,7 +688,7 @@ class TestDeviceFailures:
         from the device thread; with the loop closed they are dropped, and
         the callback neither raises nor logs a device failure.
         """
-        caplog.set_level(logging.INFO, logger="punt_vox.voxd.pcm_stream")
+        caplog.set_level(logging.INFO, logger="punt_vox.daemon.pcm_stream")
         sink, device = await open_sink()
         sink.feed(ms_of(OLD, 10))
         sink.finish()
@@ -703,7 +703,7 @@ class TestDeviceFailures:
     async def test_failed_close_still_reports(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        caplog.set_level(logging.INFO, logger="punt_vox.voxd.pcm_stream")
+        caplog.set_level(logging.INFO, logger="punt_vox.daemon.pcm_stream")
         sink, device = await open_sink()
         sink.finish()
         device.opened.pull(1)  # the device plays out, then reports finished

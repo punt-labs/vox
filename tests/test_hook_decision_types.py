@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from punt_vox.voxd.hook_decision_types import PendingDecision
+from punt_vox.daemon.hook_decision_types import PendingDecision
 
 
 def test_pending_decision_requires_type_message_and_sequence() -> None:

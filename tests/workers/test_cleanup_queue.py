@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import pytest
 
-from punt_vox.voxd.workers.cleanup_queue import WorkerCleanupQueue
+from punt_vox.daemon.workers.cleanup_queue import WorkerCleanupQueue
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -65,7 +65,7 @@ def test_jobs_for_different_workers_run_at_once() -> None:
 def test_failed_job_log_names_the_worker(caplog: pytest.LogCaptureFixture) -> None:
     """An exception escaping a job is logged under the worker it belonged to."""
     queue = WorkerCleanupQueue()
-    with caplog.at_level(logging.ERROR, logger="punt_vox.voxd.workers.cleanup_queue"):
+    with caplog.at_level(logging.ERROR, logger="punt_vox.daemon.workers.cleanup_queue"):
         job = queue.submit("w-42", lambda: _raise(RuntimeError("save exploded")))
         assert job is not None
         with pytest.raises(RuntimeError, match="save exploded"):
@@ -110,7 +110,7 @@ def test_a_rerun_lane_that_cannot_start_still_settles_the_awaited_job(
 
     with (
         patch.object(Thread, "start", _lane_start_failing_after(refuse)),
-        caplog.at_level(logging.ERROR, logger="punt_vox.voxd.workers.cleanup_queue"),
+        caplog.at_level(logging.ERROR, logger="punt_vox.daemon.workers.cleanup_queue"),
     ):
         first = queue.submit("w-1", hold)
         assert first is not None
@@ -138,7 +138,7 @@ def test_a_lane_that_cannot_start_on_submit_fails_the_job_and_releases(
     refuse.set()
     with (
         patch.object(Thread, "start", _lane_start_failing_after(refuse)),
-        caplog.at_level(logging.ERROR, logger="punt_vox.voxd.workers.cleanup_queue"),
+        caplog.at_level(logging.ERROR, logger="punt_vox.daemon.workers.cleanup_queue"),
     ):
         job = queue.submit("w-2", lambda: None)
     assert job is not None
@@ -193,7 +193,9 @@ def test_a_rerun_dropped_at_shutdown_is_logged_with_the_worker(
     assert job is not None
     assert started.wait(1)
     assert queue.submit("w-4", lambda: None) is None
-    with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.workers.cleanup_queue"):
+    with caplog.at_level(
+        logging.WARNING, logger="punt_vox.daemon.workers.cleanup_queue"
+    ):
         queue.shutdown()
     release.set()
     job.result(timeout=1)
@@ -232,7 +234,9 @@ def test_a_rerun_detached_before_shutdown_never_starts_after_it(
     with (
         patch.object(WorkerCleanupQueue, "_detach", detach_then_pause),
         patch.object(WorkerCleanupQueue, "_start", wraps=queue._start) as start,
-        caplog.at_level(logging.WARNING, logger="punt_vox.voxd.workers.cleanup_queue"),
+        caplog.at_level(
+            logging.WARNING, logger="punt_vox.daemon.workers.cleanup_queue"
+        ),
     ):
         job = queue.submit("w-6", hold)
         assert job is not None

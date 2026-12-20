@@ -20,15 +20,15 @@ from punt_vox.client.daemon_control import DaemonControl
 from punt_vox.commands.worker_requests import WorkerRequests
 from punt_vox.core.config import ConfigStore
 from punt_vox.core.types.worker_deadlines import WorkerDeadlines
-from punt_vox.voxd.workers.actor import WorkerActor
-from punt_vox.voxd.workers.contracts import HarnessProfile, WorkerLaunch
-from punt_vox.voxd.workers.git_failure import DiscardError
-from punt_vox.voxd.workers.model import WorkerRecord
-from punt_vox.voxd.workers.policy import WorkerRepoPolicy
-from punt_vox.voxd.workers.registry import WorkerRegistry
-from punt_vox.voxd.workers.worktrees import WorkerWorktrees
+from punt_vox.daemon.workers.actor import WorkerActor
+from punt_vox.daemon.workers.contracts import HarnessProfile, WorkerLaunch
+from punt_vox.daemon.workers.git_failure import DiscardError
+from punt_vox.daemon.workers.model import WorkerRecord
+from punt_vox.daemon.workers.policy import WorkerRepoPolicy
+from punt_vox.daemon.workers.registry import WorkerRegistry
+from punt_vox.daemon.workers.worktrees import WorkerWorktrees
 
-POPEN = "punt_vox.voxd.workers.worktrees.subprocess.Popen"
+POPEN = "punt_vox.daemon.workers.worktrees.subprocess.Popen"
 
 # These tests fake git, so there is no repository to ask about unsaved work.
 pytestmark = pytest.mark.usefixtures("no_unsaved_work")
@@ -82,7 +82,7 @@ def test_worktree_create_logs_its_elapsed_time_with_the_repository_name(
     repo = tmp_path / "shiny-repo"
     repo.mkdir()
     with (
-        caplog.at_level(logging.INFO, logger="punt_vox.voxd.workers.worktrees"),
+        caplog.at_level(logging.INFO, logger="punt_vox.daemon.workers.worktrees"),
         patch(POPEN, return_value=_git_process()),
     ):
         WorkerWorktrees().create(repo, tmp_path / "worktree", "vox-worker/x")
@@ -97,7 +97,7 @@ def test_worktree_create_past_its_deadline_is_a_spoken_value_error(
 ) -> None:
     with (
         patch(POPEN, return_value=_git_process(late=True)),
-        patch("punt_vox.voxd.workers.worktrees.os.killpg"),
+        patch("punt_vox.daemon.workers.worktrees.os.killpg"),
         pytest.raises(
             ValueError,
             match=r"^worker start timed out creating the worktree after 90 s$",
@@ -202,7 +202,7 @@ def test_discard_failure_logs_the_command_and_scrubbed_stderr(
     refused = DiscardError()
     refused.attempt("remove", lambda: _raise(failure))
     with (
-        caplog.at_level(logging.WARNING, logger="punt_vox.voxd.workers.worktrees"),
+        caplog.at_level(logging.WARNING, logger="punt_vox.daemon.workers.worktrees"),
         patch.object(WorkerWorktrees, "discard", side_effect=refused),
     ):
         record = WorkerWorktrees().discard_recorded(_record(tmp_path, worker_id))
@@ -227,12 +227,12 @@ def test_worktree_create_timeout_logs_its_elapsed_time(
     repo = tmp_path / "shiny-repo"
     repo.mkdir()
     with (
-        caplog.at_level(logging.INFO, logger="punt_vox.voxd.workers.worktrees"),
+        caplog.at_level(logging.INFO, logger="punt_vox.daemon.workers.worktrees"),
         patch(
-            "punt_vox.voxd.workers.worktrees.time.monotonic", side_effect=[0.0, 90.0]
+            "punt_vox.daemon.workers.worktrees.time.monotonic", side_effect=[0.0, 90.0]
         ),
         patch(POPEN, return_value=_git_process(late=True)),
-        patch("punt_vox.voxd.workers.worktrees.os.killpg"),
+        patch("punt_vox.daemon.workers.worktrees.os.killpg"),
         pytest.raises(ValueError, match="timed out creating the worktree after 90 s"),
     ):
         WorkerWorktrees().create(repo, tmp_path / "worktree", "vox-worker/x")
@@ -248,8 +248,10 @@ def test_worktree_create_git_failure_logs_its_elapsed_time(
     repo = tmp_path / "shiny-repo"
     repo.mkdir()
     with (
-        caplog.at_level(logging.INFO, logger="punt_vox.voxd.workers.worktrees"),
-        patch("punt_vox.voxd.workers.worktrees.time.monotonic", side_effect=[0.0, 2.5]),
+        caplog.at_level(logging.INFO, logger="punt_vox.daemon.workers.worktrees"),
+        patch(
+            "punt_vox.daemon.workers.worktrees.time.monotonic", side_effect=[0.0, 2.5]
+        ),
         patch(POPEN, return_value=_git_process(128, "fatal")),
         pytest.raises(ValueError, match="could not create the worktree: fatal"),
     ):
@@ -314,7 +316,7 @@ def test_discard_records_every_failed_step(
     record = _registered_record(tmp_path, worker_id)
     run, _ = _git_failing_at(Path(record.worktree), "remove", "branch")
     with (
-        caplog.at_level(logging.WARNING, logger="punt_vox.voxd.workers.worktrees"),
+        caplog.at_level(logging.WARNING, logger="punt_vox.daemon.workers.worktrees"),
         patch("subprocess.run", side_effect=run),
     ):
         record = WorkerWorktrees().discard_recorded(record)
@@ -336,7 +338,7 @@ def test_worktree_create_git_failure_is_a_spoken_value_error(
     repo.mkdir()
     stderr = f"fatal: a branch named 'vox-worker/x' already exists\nhint: see {repo}\n"
     with (
-        caplog.at_level(logging.WARNING, logger="punt_vox.voxd.workers.worktrees"),
+        caplog.at_level(logging.WARNING, logger="punt_vox.daemon.workers.worktrees"),
         patch(POPEN, return_value=_git_process(128, stderr)),
         pytest.raises(ValueError) as raised,
     ):
@@ -380,7 +382,7 @@ def test_worktree_create_timeout_kills_the_whole_process_group(
     process = _git_process(late=True)
     with (
         patch(POPEN, return_value=process),
-        patch("punt_vox.voxd.workers.worktrees.os.killpg") as killpg,
+        patch("punt_vox.daemon.workers.worktrees.os.killpg") as killpg,
         pytest.raises(ValueError, match="timed out creating the worktree"),
     ):
         WorkerWorktrees().create(tmp_path, tmp_path / "worktree", "vox-worker/x")
@@ -395,7 +397,8 @@ def test_worktree_create_timeout_tolerates_a_group_already_gone(
     with (
         patch(POPEN, return_value=process),
         patch(
-            "punt_vox.voxd.workers.worktrees.os.killpg", side_effect=ProcessLookupError
+            "punt_vox.daemon.workers.worktrees.os.killpg",
+            side_effect=ProcessLookupError,
         ),
         pytest.raises(ValueError, match="timed out creating the worktree"),
     ):
@@ -410,8 +413,10 @@ def test_worktree_create_logs_its_elapsed_time_when_git_cannot_start(
     repo = tmp_path / "shiny-repo"
     repo.mkdir()
     with (
-        caplog.at_level(logging.INFO, logger="punt_vox.voxd.workers.worktrees"),
-        patch("punt_vox.voxd.workers.worktrees.time.monotonic", side_effect=[0.0, 0.1]),
+        caplog.at_level(logging.INFO, logger="punt_vox.daemon.workers.worktrees"),
+        patch(
+            "punt_vox.daemon.workers.worktrees.time.monotonic", side_effect=[0.0, 0.1]
+        ),
         patch(POPEN, side_effect=FileNotFoundError(2, "No such file", "git")),
         pytest.raises(FileNotFoundError),
     ):
@@ -546,7 +551,9 @@ async def test_start_refused_behind_a_slow_listing_names_the_controller(
             await asyncio.to_thread(listing.wait, 1)
             with (
                 patch.object(WorkerDeadlines, "LOCK_WAIT", 0.05),
-                caplog.at_level(logging.WARNING, logger="punt_vox.voxd.workers.actor"),
+                caplog.at_level(
+                    logging.WARNING, logger="punt_vox.daemon.workers.actor"
+                ),
                 pytest.raises(ValueError, match=r"^the worker controller is busy"),
             ):
                 async with asyncio.timeout(1):

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.programs.music_volume import MUSIC_VOLUME, MusicVolume
+from punt_vox.daemon.programs.music_volume import MUSIC_VOLUME, MusicVolume
 
 
 def test_mpv_volume_is_cubic() -> None:

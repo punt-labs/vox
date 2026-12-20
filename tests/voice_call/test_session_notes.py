@@ -6,16 +6,16 @@ import json
 import logging
 from typing import TYPE_CHECKING, cast
 
-from punt_vox.voxd.hook_exchanges import Exchange
-from punt_vox.voxd.voice_call.session_block import SessionBlock
-from punt_vox.voxd.voice_call.session_greeting import SessionGreeting
+from punt_vox.daemon.hook_exchanges import Exchange
+from punt_vox.daemon.voice_call.session_block import SessionBlock
+from punt_vox.daemon.voice_call.session_greeting import SessionGreeting
 
 from .fakes import snapshot
 
 if TYPE_CHECKING:
     import pytest
 
-    from punt_vox.voxd.voice_call.session_block import SessionBlock as Block
+    from punt_vox.daemon.voice_call.session_block import SessionBlock as Block
 
 _KEY = "sk-" + "a1B2c3D4e5F6g7H8i9J0k1L2"
 _KIND = "an API key"

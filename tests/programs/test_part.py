@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.programs import Part, PartStatus
+from punt_vox.daemon.programs import Part, PartStatus
 
 
 class TestPart:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from punt_vox.commands.voice_call_teardown import TeardownBudget
 from punt_vox.core.types.voice_call_catalog import CatalogToolNames
-from punt_vox.voxd.voice_call.tool_catalog import ToolCatalog
+from punt_vox.daemon.voice_call.tool_catalog import ToolCatalog
 
 
 def test_names_match_the_daemon_catalog() -> None:

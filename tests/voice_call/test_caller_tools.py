@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from punt_vox.voxd.voice_call.caller_tools import CallerTools
-from punt_vox.voxd.voice_call.session_history import NO_HISTORY
+from punt_vox.daemon.voice_call.caller_tools import CallerTools
+from punt_vox.daemon.voice_call.session_history import NO_HISTORY
 
 
 def test_operations_name_the_four_caller_tools() -> None:

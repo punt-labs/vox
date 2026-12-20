@@ -21,16 +21,16 @@ from pydub import AudioSegment
 
 from punt_vox.core.dirs import find_config_dir
 from punt_vox.core.hook_log_context import HookLogContext
-from punt_vox.providers.elevenlabs import ElevenLabsProvider
-from punt_vox.providers.espeak import EspeakProvider, EspeakVoiceConfig
-from punt_vox.providers.openai import OpenAIProvider
-from punt_vox.providers.polly import PollyProvider, VoiceConfig
-from punt_vox.providers.say import SayProvider, SayVoiceConfig
-from punt_vox.tts_client import TTSClient
-from punt_vox.voxd.record_store import RecordStore
-from punt_vox.voxd.workers.branch_status import BranchStatus
-from punt_vox.voxd.workers.contracts import HarnessProfile
-from punt_vox.voxd.workers.unsaved_work import UnsavedWork
+from punt_vox.daemon.providers.elevenlabs import ElevenLabsProvider
+from punt_vox.daemon.providers.espeak import EspeakProvider, EspeakVoiceConfig
+from punt_vox.daemon.providers.openai import OpenAIProvider
+from punt_vox.daemon.providers.polly import PollyProvider, VoiceConfig
+from punt_vox.daemon.providers.say import SayProvider, SayVoiceConfig
+from punt_vox.daemon.record_store import RecordStore
+from punt_vox.daemon.tts_client import TTSClient
+from punt_vox.daemon.workers.branch_status import BranchStatus
+from punt_vox.daemon.workers.contracts import HarnessProfile
+from punt_vox.daemon.workers.unsaved_work import UnsavedWork
 
 if TYPE_CHECKING:
     from starlette.websockets import WebSocket
@@ -522,8 +522,8 @@ ANNA_SAY = SayVoiceConfig(name="Anna", locale="de_DE")
 def say_provider() -> SayProvider:
     """Create a SayProvider with platform and say command mocked."""
     with (
-        patch("punt_vox.providers.say.platform") as mock_platform,
-        patch("punt_vox.providers.say.shutil") as mock_shutil,
+        patch("punt_vox.daemon.providers.say.platform") as mock_platform,
+        patch("punt_vox.daemon.providers.say.shutil") as mock_shutil,
     ):
         mock_platform.system.return_value = "Darwin"
         mock_shutil.which.return_value = "/usr/bin/say"
@@ -554,7 +554,7 @@ FRENCH_ESPEAK = EspeakVoiceConfig(name="fr", language="fr")
 def espeak_provider() -> EspeakProvider:
     """Create an EspeakProvider with espeak-ng binary mocked."""
     with patch(
-        "punt_vox.providers.espeak._find_espeak_binary",
+        "punt_vox.daemon.providers.espeak._find_espeak_binary",
         return_value="/usr/bin/espeak-ng",
     ):
         provider = EspeakProvider()

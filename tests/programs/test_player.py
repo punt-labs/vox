@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from punt_vox.voxd.programs.player import Player, PlayHandle
+from punt_vox.daemon.programs.player import Player, PlayHandle
 
 
 def test_protocols_are_importable() -> None:

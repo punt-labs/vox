@@ -1,4 +1,4 @@
-"""Tests for punt_vox.providers.chunked."""
+"""Tests for punt_vox.daemon.providers.chunked."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from punt_vox.providers.chunked import ChunkedSynthesis
+from punt_vox.daemon.providers.chunked import ChunkedSynthesis
 
 
 def _make_synthesize_chunk() -> MagicMock:

@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.audit_log_level -- the INFO audit-floor clamp.
+"""Tests for punt_vox.daemon.audit_log_level -- the INFO audit-floor clamp.
 
 The daemon's log level must never rise above INFO, or a token-holding client
 could blind the audit trail (Synthesize/Record/Play INFO, rejected-op WARNING,
@@ -12,7 +12,7 @@ import logging
 
 import pytest
 
-from punt_vox.voxd.audit_log_level import AuditFloorLevel
+from punt_vox.daemon.audit_log_level import AuditFloorLevel
 
 
 class TestPassesThrough:

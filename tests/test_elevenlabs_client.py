@@ -1,4 +1,4 @@
-"""Tests for punt_vox.providers.elevenlabs_client -- the shared, lazily built SDK."""
+"""Tests for punt_vox.daemon.providers.elevenlabs_client: the shared, lazy SDK."""
 
 from __future__ import annotations
 
@@ -21,11 +21,11 @@ from punt_vox.core.types.provider_errors import (
     ProviderAuthError,
     ProviderUnavailableError,
 )
-from punt_vox.providers.api_key import MalformedApiKeyError
-from punt_vox.providers.elevenlabs_client import ElevenLabsClient
-from punt_vox.providers.provider_faults import ProviderTransportError
-from punt_vox.providers.provider_refusal import ProviderRefusalError
-from punt_vox.providers.provider_status import ProviderStatusError
+from punt_vox.daemon.providers.api_key import MalformedApiKeyError
+from punt_vox.daemon.providers.elevenlabs_client import ElevenLabsClient
+from punt_vox.daemon.providers.provider_faults import ProviderTransportError
+from punt_vox.daemon.providers.provider_refusal import ProviderRefusalError
+from punt_vox.daemon.providers.provider_status import ProviderStatusError
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -115,7 +115,9 @@ class TestBuild:
         def _raise(**_kwargs: object) -> object:
             raise cause
 
-        monkeypatch.setattr("punt_vox.providers.elevenlabs_client.ElevenLabs", _raise)
+        monkeypatch.setattr(
+            "punt_vox.daemon.providers.elevenlabs_client.ElevenLabs", _raise
+        )
 
         with pytest.raises(PermissionError) as info:
             ElevenLabsClient().call(_identity)
@@ -142,7 +144,9 @@ class TestBuild:
             built.append(object())
             return built[-1]
 
-        monkeypatch.setattr("punt_vox.providers.elevenlabs_client.ElevenLabs", _fake)
+        monkeypatch.setattr(
+            "punt_vox.daemon.providers.elevenlabs_client.ElevenLabs", _fake
+        )
         client = ElevenLabsClient()
 
         first = client.call(_identity)
@@ -158,7 +162,7 @@ class TestBuild:
             raise AssertionError
 
         monkeypatch.setattr(
-            "punt_vox.providers.elevenlabs_client.ElevenLabs", _forbidden
+            "punt_vox.daemon.providers.elevenlabs_client.ElevenLabs", _forbidden
         )
         sdk = MagicMock()
 
@@ -174,7 +178,9 @@ class TestBuild:
             captured.update(kwargs)
             return object()
 
-        monkeypatch.setattr("punt_vox.providers.elevenlabs_client.ElevenLabs", _fake)
+        monkeypatch.setattr(
+            "punt_vox.daemon.providers.elevenlabs_client.ElevenLabs", _fake
+        )
         monkeypatch.setenv("ELEVENLABS_API_KEY", "at-construction")
         client = ElevenLabsClient()
         monkeypatch.setenv("ELEVENLABS_API_KEY", "swapped-later")
@@ -190,7 +196,9 @@ class TestBuild:
             captured.update(kwargs)
             return object()
 
-        monkeypatch.setattr("punt_vox.providers.elevenlabs_client.ElevenLabs", _fake)
+        monkeypatch.setattr(
+            "punt_vox.daemon.providers.elevenlabs_client.ElevenLabs", _fake
+        )
         monkeypatch.setenv("ELEVENLABS_API_KEY", "env-key")
 
         ElevenLabsClient(api_key="explicit").call(_identity)
@@ -215,7 +223,9 @@ class TestMalformedKey:
         def _build(**kwargs: object) -> None:
             built.append(kwargs)
 
-        monkeypatch.setattr("punt_vox.providers.elevenlabs_client.ElevenLabs", _build)
+        monkeypatch.setattr(
+            "punt_vox.daemon.providers.elevenlabs_client.ElevenLabs", _build
+        )
 
         with (
             caplog.at_level(logging.DEBUG),
@@ -241,7 +251,9 @@ class TestAbsentKey:
         def _build(**kwargs: object) -> None:
             built.append(kwargs)
 
-        monkeypatch.setattr("punt_vox.providers.elevenlabs_client.ElevenLabs", _build)
+        monkeypatch.setattr(
+            "punt_vox.daemon.providers.elevenlabs_client.ElevenLabs", _build
+        )
         client = ElevenLabsClient()
         monkeypatch.setenv("ELEVENLABS_API_KEY", "later")
 
@@ -261,7 +273,9 @@ class TestAbsentKey:
         def _build(**kwargs: object) -> None:
             built.append(kwargs)
 
-        monkeypatch.setattr("punt_vox.providers.elevenlabs_client.ElevenLabs", _build)
+        monkeypatch.setattr(
+            "punt_vox.daemon.providers.elevenlabs_client.ElevenLabs", _build
+        )
         client = (
             ElevenLabsClient(api_key="") if source == "argument" else ElevenLabsClient()
         )

@@ -2,13 +2,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from punt_vox.voxd.voice_agent.events import Audio
-from punt_vox.voxd.voice_call.speaker import AgentSpeaker
+from punt_vox.daemon.voice_agent.events import Audio
+from punt_vox.daemon.voice_call.speaker import AgentSpeaker
 
 from .fakes import FakePlayback, UnconfirmedPlayback
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.playback import PlaybackQueue
+    from punt_vox.daemon.playback import PlaybackQueue
 
 
 async def test_interruption_flushes_and_drops_the_cut_response() -> None:

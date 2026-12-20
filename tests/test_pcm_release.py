@@ -9,11 +9,11 @@ from typing import TYPE_CHECKING, Self, final
 
 import pytest
 
-from punt_vox.voxd.pcm_output import DeviceCall
-from punt_vox.voxd.pcm_release import StreamRelease
+from punt_vox.daemon.pcm_output import DeviceCall
+from punt_vox.daemon.pcm_release import StreamRelease
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.pcm_device import OutputStream
+    from punt_vox.daemon.pcm_device import OutputStream
 
 
 @final
@@ -118,7 +118,7 @@ class TestAfterCancelledOpen:
             raise RuntimeError(msg)
 
         starting = await DeviceCall.run(failing)
-        with caplog.at_level(logging.ERROR, logger="punt_vox.voxd.pcm_release"):
+        with caplog.at_level(logging.ERROR, logger="punt_vox.daemon.pcm_release"):
             await StreamRelease.after_cancelled_open(starting)
         assert "after a cancelled open" in caplog.text
         assert "device busy" in caplog.text

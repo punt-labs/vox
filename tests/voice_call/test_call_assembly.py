@@ -7,18 +7,18 @@ from uuid import uuid4
 
 import pytest
 
-from punt_vox.voxd.voice_agent.session import Conversation
-from punt_vox.voxd.voice_call.call_assembly import CallAssembly
-from punt_vox.voxd.voice_call.call_services import CallServices
-from punt_vox.voxd.voice_call.progress import ProgressEvents
+from punt_vox.daemon.voice_agent.session import Conversation
+from punt_vox.daemon.voice_call.call_assembly import CallAssembly
+from punt_vox.daemon.voice_call.call_services import CallServices
+from punt_vox.daemon.voice_call.progress import ProgressEvents
 
 from .fakes import FakePlayback, FakeSessions, FakeWorkers
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.voxd.playback import PlaybackQueue
-    from punt_vox.voxd.voice_call.contracts import ProjectAllowlist
+    from punt_vox.daemon.playback import PlaybackQueue
+    from punt_vox.daemon.voice_call.contracts import ProjectAllowlist
 
 
 def _assembly(trace_dir: Path) -> CallAssembly:

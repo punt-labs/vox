@@ -7,21 +7,21 @@ from typing import TYPE_CHECKING, final
 
 from starlette.applications import Starlette
 
-from punt_vox.voxd.daemon_lifetime import DaemonLifetime
-from punt_vox.voxd.daemon_settings import DaemonSettings
-from punt_vox.voxd.playback import PlaybackQueue
-from punt_vox.voxd.port_file import PortFile
-from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
-from punt_vox.voxd.programs.wiring import ProgramSubsystem
-from punt_vox.voxd.system_playback_host import SystemPlaybackHost
+from punt_vox.daemon.daemon_lifetime import DaemonLifetime
+from punt_vox.daemon.daemon_settings import DaemonSettings
+from punt_vox.daemon.playback import PlaybackQueue
+from punt_vox.daemon.port_file import PortFile
+from punt_vox.daemon.programs.mpv.mpv_engine import MpvEngine
+from punt_vox.daemon.programs.wiring import ProgramSubsystem
+from punt_vox.daemon.system_playback_host import SystemPlaybackHost
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     import pytest
 
-    from punt_vox.voxd.programs.part import Part
-    from punt_vox.voxd.programs.producer import PartSpec
+    from punt_vox.daemon.programs.part import Part
+    from punt_vox.daemon.programs.producer import PartSpec
 
 
 @final

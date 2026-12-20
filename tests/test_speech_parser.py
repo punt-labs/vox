@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox._speech_parser import (
+from punt_vox.daemon.speech._speech_parser import (
     ALT_OPENING,
     SOURCE_OFFSET,
     LabelBounds,

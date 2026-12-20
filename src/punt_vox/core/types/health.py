@@ -21,7 +21,7 @@ class OutputDiagnostics(TypedDict):
 class HealthStatus:
     """The voxd daemon's health snapshot, as ``health()`` returns it.
 
-    Mirrors the daemon's health payload (``voxd/health.py``): a liveness
+    Mirrors the daemon's health payload (``daemon/health.py``): a liveness
     summary (``status``, ``uptime_seconds``, ``queued``, ``active_sessions``)
     plus the running process's identity (``port``, ``pid``,
     ``daemon_version``) so a caller can confirm the daemon is up, on which

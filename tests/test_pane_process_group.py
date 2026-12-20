@@ -11,13 +11,13 @@ from uuid import uuid4
 import pytest
 from starlette.websockets import WebSocket
 
-from punt_vox.voxd.call_composition import CallComposition
-from punt_vox.voxd.call_line import CallLine
-from punt_vox.voxd.playback import PlaybackQueue
-from punt_vox.voxd.system_playback_host import SystemPlaybackHost
-from punt_vox.voxd.workers.command import WorkerCommand
-from punt_vox.voxd.workers.pane_process_group import PaneProcessGroup
-from punt_vox.voxd.workers.records import WorkerRecords
+from punt_vox.daemon.call_composition import CallComposition
+from punt_vox.daemon.call_line import CallLine
+from punt_vox.daemon.playback import PlaybackQueue
+from punt_vox.daemon.system_playback_host import SystemPlaybackHost
+from punt_vox.daemon.workers.command import WorkerCommand
+from punt_vox.daemon.workers.pane_process_group import PaneProcessGroup
+from punt_vox.daemon.workers.records import WorkerRecords
 
 _PS = ["/bin/ps", "-ax", "-o", "pgid=,stat="]
 
@@ -215,7 +215,7 @@ async def test_orphan_scan_failure_keeps_worker_and_call_handlers_available(
         "",
     ]
     with (
-        patch("punt_vox.voxd.workers.wiring.user_state_dir", return_value=tmp_path),
+        patch("punt_vox.daemon.workers.wiring.user_state_dir", return_value=tmp_path),
         patch.object(
             WorkerCommand,
             "run",
@@ -232,12 +232,11 @@ async def test_orphan_scan_failure_keeps_worker_and_call_handlers_available(
         ) as scan,
         ExitStack() as lifetime,
     ):
-        handlers = CallComposition.routes(
+        handlers = CallComposition(
             PlaybackQueue(SystemPlaybackHost()),
-            lifetime,
             hold_music=nullcontext,
             call_line=CallLine(),
-        )
+        ).routes(lifetime)
         ws = AsyncMock(spec=WebSocket)
         await handlers["worker_list"]({"type": "worker_list", "id": "w"}, ws)
         assert ws.send_json.call_args.args[0] == {

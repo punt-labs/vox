@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.core.types.programs.mpv_event import EndFileReason
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.programs.part import Part
+    from punt_vox.daemon.programs.part import Part
 
 
 @final

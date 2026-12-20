@@ -14,7 +14,7 @@ from typing import cast
 
 import pytest
 
-from punt_vox.voxd.voice_call.handoff_file import HandoffFile
+from punt_vox.daemon.voice_call.handoff_file import HandoffFile
 
 from .fake_agent import FakeConvAIAgent
 from .fake_rest import FakeConvAIRest

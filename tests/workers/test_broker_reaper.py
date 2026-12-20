@@ -7,9 +7,9 @@ import tempfile
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
-from punt_vox.voxd.workers.broker_reaper import BrokerReaper
-from punt_vox.voxd.workers.environment import WorkerEnvironment
-from punt_vox.voxd.workers.startup_probes import StartupProbes
+from punt_vox.daemon.workers.broker_reaper import BrokerReaper
+from punt_vox.daemon.workers.environment import WorkerEnvironment
+from punt_vox.daemon.workers.startup_probes import StartupProbes
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -69,7 +69,7 @@ def test_an_exhausted_budget_skips_discovery_entirely(
 ) -> None:
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     with patch(
-        "punt_vox.voxd.workers.broker_reaper.Path.glob",
+        "punt_vox.daemon.workers.broker_reaper.Path.glob",
         side_effect=AssertionError("the temporary directory was enumerated"),
     ):
         sweep = StartupProbes.run(lambda: BrokerReaper.run(NAMESPACE), 0.0)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from punt_vox.voxd.programs.album_manifest_file import (
+from punt_vox.daemon.programs.album_manifest_file import (
     _MAX_MANIFEST_BYTES,
     AlbumManifestFile,
 )

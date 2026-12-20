@@ -1,10 +1,10 @@
-"""Tests for punt_vox.providers.provider_status -- an answered request's failure."""
+"""Tests for punt_vox.daemon.providers.provider_status: an answered call's failure."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.providers.provider_status import ProviderStatusError
+from punt_vox.daemon.providers.provider_status import ProviderStatusError
 
 
 def test_is_not_a_value_error() -> None:

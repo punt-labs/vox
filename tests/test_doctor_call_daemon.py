@@ -148,13 +148,13 @@ def test_mic_check_never_captures_in_the_doctor_process(
 ) -> None:
     """The check's only I/O is the daemon request: no capture code is even imported."""
     monkeypatch.delitem(sys.modules, "sounddevice", raising=False)
-    monkeypatch.delitem(sys.modules, "punt_vox.voxd.mic_probe", raising=False)
+    monkeypatch.delitem(sys.modules, "punt_vox.daemon.mic_probe", raising=False)
     with patch.object(DaemonControl, "request", return_value=_reply(5)) as rpc:
         MicCaptureCheck().run()
 
     rpc.assert_awaited_once()
     assert "sounddevice" not in sys.modules
-    assert "punt_vox.voxd.mic_probe" not in sys.modules
+    assert "punt_vox.daemon.mic_probe" not in sys.modules
 
 
 def test_mic_check_names_the_restart_when_the_daemon_predates_the_probe() -> None:

@@ -27,8 +27,8 @@ from punt_vox.core.client_errors import (
     VoxdRefusedError,
     VoxdRejectionError,
 )
-from punt_vox.voxd.voice_agent.wire import REQUEST_TIMEOUT_S
-from punt_vox.voxd.voice_call.boss_tools import BossTools
+from punt_vox.daemon.voice_agent.wire import REQUEST_TIMEOUT_S
+from punt_vox.daemon.voice_call.boss_tools import BossTools
 
 runner = CliRunner(env={"COLUMNS": "200"})
 _FOLLOW = "punt_vox.commands.voice_call_follow"

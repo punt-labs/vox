@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from punt_vox.core.types.synthesis import DEFAULT_RATE, SynthesisSpec
-from punt_vox.voxd.speech_reply import SpeechReply
+from punt_vox.daemon.speech_reply import SpeechReply
 
 if TYPE_CHECKING:
     from starlette.websockets import WebSocket

@@ -15,21 +15,21 @@ from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 
 from punt_vox.client.daemon_control import DaemonControl
 from punt_vox.commands.worker_requests import WorkerRequests
-from punt_vox.voxd.hook_sessions import HookContextStore
-from punt_vox.voxd.voice_call.boss_tools import BossTools
-from punt_vox.voxd.workers.actor import WorkerActor
-from punt_vox.voxd.workers.claude import ClaudeProfile
-from punt_vox.voxd.workers.contracts import WorkerInput
-from punt_vox.voxd.workers.handlers import WorkerHandlers
-from punt_vox.voxd.workers.registry import WorkerRegistry
-from punt_vox.voxd.workers.steer_request import SteerRequest
-from punt_vox.voxd.workers.steering import WorkerSteering
-from punt_vox.voxd.workers.steering_types import DecisionChoice
-from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
+from punt_vox.daemon.hook_sessions import HookContextStore
+from punt_vox.daemon.voice_call.boss_tools import BossTools
+from punt_vox.daemon.workers.actor import WorkerActor
+from punt_vox.daemon.workers.claude import ClaudeProfile
+from punt_vox.daemon.workers.contracts import WorkerInput
+from punt_vox.daemon.workers.handlers import WorkerHandlers
+from punt_vox.daemon.workers.registry import WorkerRegistry
+from punt_vox.daemon.workers.steer_request import SteerRequest
+from punt_vox.daemon.workers.steering import WorkerSteering
+from punt_vox.daemon.workers.steering_types import DecisionChoice
+from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.workers.contracts import HarnessProfile
-    from punt_vox.voxd.workers.types import WorkerPayload
+    from punt_vox.daemon.workers.contracts import HarnessProfile
+    from punt_vox.daemon.workers.types import WorkerPayload
 
 
 @pytest.mark.parametrize(
@@ -149,12 +149,12 @@ def test_receipt_types_import_without_worker_implementations() -> None:
             sys.executable,
             "-c",
             (
-                "from punt_vox.voxd.workers.steering_types import SteerReceipt; "
+                "from punt_vox.daemon.workers.steering_types import SteerReceipt; "
                 "import sys; "
                 "assert SteerReceipt.__required_keys__ == "
                 "{'worker_id', 'heard', 'receipt_seq', 'urgent', 'choice'}; "
-                "assert 'punt_vox.voxd.workers.steering' not in sys.modules; "
-                "assert 'punt_vox.voxd.workers.registry' not in sys.modules"
+                "assert 'punt_vox.daemon.workers.steering' not in sys.modules; "
+                "assert 'punt_vox.daemon.workers.registry' not in sys.modules"
             ),
         ],
         capture_output=True,
@@ -221,10 +221,10 @@ def test_settle_order(urgent: bool) -> None:
         calls.append(delay)
 
     with (
-        patch("punt_vox.voxd.workers.tmux.uuid4", return_value="input"),
+        patch("punt_vox.daemon.workers.tmux.uuid4", return_value="input"),
         patch.object(TmuxWorkerProvider, "_run", side_effect=run),
         patch(
-            "punt_vox.voxd.workers.tmux.time.sleep",
+            "punt_vox.daemon.workers.tmux.time.sleep",
             side_effect=settle,
         ),
     ):

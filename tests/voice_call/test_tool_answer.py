@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.voice_call.tool_answer -- outcome to spoken JSON."""
+"""Tests for punt_vox.daemon.voice_call.tool_answer -- outcome to spoken JSON."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import json
 import logging
 from typing import TYPE_CHECKING
 
-from punt_vox.voxd.voice_call.tool_answer import ToolAnswer
+from punt_vox.daemon.voice_call.tool_answer import ToolAnswer
 
 if TYPE_CHECKING:
     import pytest

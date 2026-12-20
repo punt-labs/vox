@@ -21,17 +21,17 @@ from test_finished import _commit, _finished, _git
 from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 
 from punt_vox.core.types.worker_deadlines import WorkerDeadlines
-from punt_vox.voxd.workers.actor import WorkerActor
-from punt_vox.voxd.workers.branch_status import BranchStatus
-from punt_vox.voxd.workers.cleanup_queue import WorkerCleanupQueue
-from punt_vox.voxd.workers.consent import DiscardMode
-from punt_vox.voxd.workers.discard import WorkerDiscard
-from punt_vox.voxd.workers.finished import FinishedWorkers
-from punt_vox.voxd.workers.git_failure import DiscardError, WorktreeInUseError
-from punt_vox.voxd.workers.model import WorkerRecord
-from punt_vox.voxd.workers.registry import WorkerRegistry
-from punt_vox.voxd.workers.unsaved_work import UnsavedWork
-from punt_vox.voxd.workers.worktrees import WorkerWorktrees
+from punt_vox.daemon.workers.actor import WorkerActor
+from punt_vox.daemon.workers.branch_status import BranchStatus
+from punt_vox.daemon.workers.cleanup_queue import WorkerCleanupQueue
+from punt_vox.daemon.workers.consent import DiscardMode
+from punt_vox.daemon.workers.discard import WorkerDiscard
+from punt_vox.daemon.workers.finished import FinishedWorkers
+from punt_vox.daemon.workers.git_failure import DiscardError, WorktreeInUseError
+from punt_vox.daemon.workers.model import WorkerRecord
+from punt_vox.daemon.workers.registry import WorkerRegistry
+from punt_vox.daemon.workers.unsaved_work import UnsavedWork
+from punt_vox.daemon.workers.worktrees import WorkerWorktrees
 
 pytestmark = pytest.mark.subprocess
 

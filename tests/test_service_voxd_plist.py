@@ -9,10 +9,10 @@ from unittest.mock import patch
 
 import pytest
 
+from punt_vox.daemon.voice_call.handlers import _SHUTDOWN_END_TIMEOUT_S
 from punt_vox.service.backend import BackendCommandError
 from punt_vox.service.lifecycle import DaemonLifecycle
 from punt_vox.service.voxd_plist import VoxdPlist
-from punt_vox.voxd.voice_call.handlers import _SHUTDOWN_END_TIMEOUT_S
 
 if TYPE_CHECKING:
     from pathlib import Path

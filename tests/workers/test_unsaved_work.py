@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.workers.unsaved_work import UnsavedWork
+from punt_vox.daemon.workers.unsaved_work import UnsavedWork
 
 
 def test_nothing_unsaved_is_merged_and_absent() -> None:

@@ -15,7 +15,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from _unmet_credential import Unmet
 
-from punt_vox import cache
 from punt_vox.core.types.caller_errors import CaBundleError, ProviderConfigError
 from punt_vox.core.types.errors import VoiceNotFoundError
 from punt_vox.core.types.provider_errors import (
@@ -23,16 +22,17 @@ from punt_vox.core.types.provider_errors import (
     ProviderUnavailableError,
     UnknownProviderError,
 )
-from punt_vox.providers.provider_faults import UnsendableHeaderError
-from punt_vox.voxd.call_line import CallLine
-from punt_vox.voxd.dedup import OnceDedup
-from punt_vox.voxd.output_discard import OutputDiscard
-from punt_vox.voxd.playback import PlaybackItem, PlaybackQueue
-from punt_vox.voxd.synthesis import SynthesisPipeline
-from punt_vox.voxd.synthesis_backend import SynthesisBackend
-from punt_vox.voxd.synthesis_result import SynthesisOutcome
-from punt_vox.voxd.synthesize_handler import SynthesizeHandler
-from punt_vox.voxd.system_playback_host import SystemPlaybackHost
+from punt_vox.daemon import quip_cache as cache
+from punt_vox.daemon.call_line import CallLine
+from punt_vox.daemon.dedup import OnceDedup
+from punt_vox.daemon.output_discard import OutputDiscard
+from punt_vox.daemon.playback import PlaybackItem, PlaybackQueue
+from punt_vox.daemon.providers.provider_faults import UnsendableHeaderError
+from punt_vox.daemon.synthesis import SynthesisPipeline
+from punt_vox.daemon.synthesis_backend import SynthesisBackend
+from punt_vox.daemon.synthesis_result import SynthesisOutcome
+from punt_vox.daemon.synthesize_handler import SynthesizeHandler
+from punt_vox.daemon.system_playback_host import SystemPlaybackHost
 
 
 def _make_synthesize_handler(
@@ -78,7 +78,7 @@ class TestHandleSynthesizeShortCircuit:
         failures = [r for r in caplog.records if r.levelno >= logging.WARNING]
         assert len(failures) == 1
         record = failures[0]
-        assert record.name == "punt_vox.voxd.wire_reply"
+        assert record.name == "punt_vox.daemon.wire_reply"
         assert record.levelno == logging.WARNING
         assert record.exc_info is None
         assert "real-local-rejection" in record.getMessage()
@@ -135,7 +135,7 @@ class TestHandleSynthesizeShortCircuit:
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         monkeypatch.setattr(
-            "punt_vox.voxd.synthesis_backend.get_provider",
+            "punt_vox.daemon.synthesis_backend.get_provider",
             MagicMock(side_effect=rejection),
         )
         handler = _make_synthesize_handler()
@@ -157,9 +157,9 @@ class TestHandleSynthesizeShortCircuit:
         [record] = [
             r
             for r in caplog.records
-            if r.name == "punt_vox.voxd.wire_reply" and r.levelno >= logging.WARNING
+            if r.name == "punt_vox.daemon.wire_reply" and r.levelno >= logging.WARNING
         ]
-        assert record.name == "punt_vox.voxd.wire_reply"
+        assert record.name == "punt_vox.daemon.wire_reply"
         assert record.levelno == logging.WARNING
         assert record.exc_info is None
         assert "typed-local" in record.getMessage()
@@ -306,10 +306,10 @@ class TestSynthesizeParseGuard:
 
         with (
             patch(
-                "punt_vox.voxd.synthesis_backend.SynthesisCache.for_request"
+                "punt_vox.daemon.synthesis_backend.SynthesisCache.for_request"
             ) as cache_lookup,
             patch(
-                "punt_vox.voxd.synthesis_backend.get_provider",
+                "punt_vox.daemon.synthesis_backend.get_provider",
                 side_effect=RuntimeError("provider rejected blank text"),
             ) as provider_factory,
         ):
@@ -414,7 +414,7 @@ class TestSynthesisFaultClassification:
         handler = _make_synthesize_handler(synthesis=mock_synth)
         ws, sent = self._capturing_ws()
         msg: dict[str, object] = {"id": "s1", "text": "hi", "provider": "elevenlabs"}
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             await handler(msg, ws)
         self._assert_faulted(caplog, sent, "provider 500")
 
@@ -429,7 +429,7 @@ class TestSynthesisFaultClassification:
         handler = _make_synthesize_handler(synthesis=mock_synth)
         ws, sent = self._capturing_ws()
         msg: dict[str, object] = {"id": "s2", "text": "hi", "provider": "espeak"}
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             await handler(msg, ws)
         self._assert_faulted(caplog, sent, "espeak crash")
 
@@ -442,7 +442,7 @@ class TestSynthesisFaultClassification:
         handler = _make_synthesize_handler(synthesis=mock_synth)
         ws, sent = self._capturing_ws()
         msg: dict[str, object] = {"id": "s3", "text": "hi", "provider": "espeak"}
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             await handler(msg, ws)
         self._assert_faulted(caplog, sent, "rc=3")
 
@@ -465,7 +465,7 @@ class TestHandleSynthesizeOnceFlag:
         mock_synth.synthesize_to_file = fake_synthesize
 
         monkeypatch.setattr(
-            "punt_vox.voxd.synthesize_handler.LOCAL_PROVIDERS", set[str]()
+            "punt_vox.daemon.synthesize_handler.LOCAL_PROVIDERS", set[str]()
         )
 
         handler = _make_synthesize_handler(synthesis=mock_synth)
@@ -508,7 +508,7 @@ class TestHandleSynthesizeOnceFlag:
             ]
         )
         monkeypatch.setattr(
-            "punt_vox.voxd.audio_context.AudioFile.player_command",
+            "punt_vox.daemon.audio_context.AudioFile.player_command",
             player_command,
         )
         playback = PlaybackQueue(SystemPlaybackHost())
@@ -655,7 +655,7 @@ class TestHandleSynthesizeCachedSignal:
         mock_synth = MagicMock(spec=SynthesisPipeline)
         mock_synth.synthesize_to_file = fake_synthesize
         monkeypatch.setattr(
-            "punt_vox.voxd.synthesize_handler.LOCAL_PROVIDERS", set[str]()
+            "punt_vox.daemon.synthesize_handler.LOCAL_PROVIDERS", set[str]()
         )
         handler = _make_synthesize_handler(synthesis=mock_synth)
 
@@ -821,7 +821,7 @@ class TestDedupHitLogIsInjectionSafe:
             "once": 600,
         }
         await handler(first, ws)
-        with caplog.at_level(logging.INFO, logger="punt_vox.voxd"):
+        with caplog.at_level(logging.INFO, logger="punt_vox.daemon"):
             await handler(forged, ws)
 
         hits = [r for r in caplog.records if "Dedup hit" in r.getMessage()]
@@ -1012,13 +1012,13 @@ class TestSynthesizeHandlerTypedErrorRouting:
     ) -> None:
         handler, _ = self._handler_that_raises(rejection)
 
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon"):
             sent = await self._drive(handler)
 
         records = [r for r in caplog.records if "req-1" in r.getMessage()]
         assert len(records) == 1
         assert records[0].levelno == logging.WARNING
-        assert records[0].name == "punt_vox.voxd.wire_reply"
+        assert records[0].name == "punt_vox.daemon.wire_reply"
         assert str(rejection) not in records[0].getMessage()
         assert "hi" not in records[0].getMessage()
         assert sent[-1] == {"type": "error", "id": "req-1", "message": str(rejection)}
@@ -1045,7 +1045,7 @@ class TestSynthesizeHandlerTypedErrorRouting:
             "once": 30,
         }
 
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon"):
             await handler(msg, websocket)
 
         records = [r for r in caplog.records if "local-rejection" in r.getMessage()]
@@ -1067,7 +1067,7 @@ class TestSynthesizeHandlerTypedErrorRouting:
             VoiceNotFoundError("b\nFATAL forged audit line", ["alloy"])
         )
 
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon"):
             await self._drive(handler)
 
         rejected = [r for r in caplog.records if "req-1" in r.getMessage()]
@@ -1096,7 +1096,7 @@ class TestSynthesizeHandlerTypedErrorRouting:
         # message did NOT preserve the internal detail.
         handler, _ = self._handler_that_raises(RuntimeError("unclassified"))
 
-        with caplog.at_level(logging.ERROR, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.ERROR, logger="punt_vox.daemon.wire_reply"):
             sent = await self._drive(handler)
 
         assert sent[-1]["type"] == "error"

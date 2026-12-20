@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.voxd.voice_call.tool_reply`."""
+"""Tests for :mod:`punt_vox.daemon.voice_call.tool_reply`."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from punt_vox.voxd.voice_call.tool_reply import ToolReply
+from punt_vox.daemon.voice_call.tool_reply import ToolReply
 
 
 def test_ok_carries_the_wire_text_and_no_error() -> None:

@@ -1,11 +1,11 @@
-"""Tests for punt_vox.voxd.chimes -- ChimeResolver."""
+"""Tests for punt_vox.daemon.chimes -- ChimeResolver."""
 
 from __future__ import annotations
 
 from pathlib import Path
 from unittest.mock import patch
 
-from punt_vox.voxd.chimes import ChimeResolver
+from punt_vox.daemon.chimes import ChimeResolver
 
 
 class TestChimeResolver:
@@ -33,7 +33,7 @@ class TestChimeResolver:
         resolver = ChimeResolver()
         fake_path = Path("/tmp/chime_done.mp3")
         with (
-            patch("punt_vox.voxd.chimes.importlib.resources.files") as mock_files,
+            patch("punt_vox.daemon.chimes.importlib.resources.files") as mock_files,
             patch.object(Path, "exists", return_value=True),
         ):
             mock_files.return_value.joinpath.return_value = fake_path
@@ -43,7 +43,7 @@ class TestChimeResolver:
     def test_resolve_returns_none_when_asset_missing(self) -> None:
         resolver = ChimeResolver()
         with (
-            patch("punt_vox.voxd.chimes.importlib.resources.files") as mock_files,
+            patch("punt_vox.daemon.chimes.importlib.resources.files") as mock_files,
             patch.object(Path, "exists", return_value=False),
         ):
             mock_files.return_value.joinpath.return_value = Path("/missing.mp3")
@@ -53,7 +53,7 @@ class TestChimeResolver:
     def test_resolve_handles_file_not_found_error(self) -> None:
         resolver = ChimeResolver()
         with patch(
-            "punt_vox.voxd.chimes.importlib.resources.files",
+            "punt_vox.daemon.chimes.importlib.resources.files",
             side_effect=FileNotFoundError,
         ):
             assert resolver.resolve("done") is None
@@ -61,7 +61,7 @@ class TestChimeResolver:
     def test_resolve_handles_type_error(self) -> None:
         resolver = ChimeResolver()
         with patch(
-            "punt_vox.voxd.chimes.importlib.resources.files",
+            "punt_vox.daemon.chimes.importlib.resources.files",
             side_effect=TypeError,
         ):
             assert resolver.resolve("done") is None

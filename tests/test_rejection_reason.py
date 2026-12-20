@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.rejection_reason -- the fixed audit-code vocabulary."""
+"""Tests for punt_vox.daemon.rejection_reason -- the fixed audit-code vocabulary."""
 
 from __future__ import annotations
 
@@ -16,9 +16,9 @@ from punt_vox.core.types.provider_errors import (
     ProviderUnavailableError,
     UnknownProviderError,
 )
-from punt_vox.providers.api_key import MalformedApiKeyError
-from punt_vox.providers.provider_faults import UnsendableHeaderError
-from punt_vox.voxd.rejection_reason import RejectionReason
+from punt_vox.daemon.providers.api_key import MalformedApiKeyError
+from punt_vox.daemon.providers.provider_faults import UnsendableHeaderError
+from punt_vox.daemon.rejection_reason import RejectionReason
 
 
 @pytest.mark.parametrize(

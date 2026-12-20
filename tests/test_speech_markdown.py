@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 from markdown_it.rules_inline import backtick
 
-from punt_vox._inline_code import InlineCode
-from punt_vox._markdown_offsets import MarkdownOffsets
-from punt_vox._speech_markdown import SpeechMarkdown
+from punt_vox.daemon.speech._inline_code import InlineCode
+from punt_vox.daemon.speech._markdown_offsets import MarkdownOffsets
+from punt_vox.daemon.speech._speech_markdown import SpeechMarkdown
 
 
 @pytest.mark.parametrize(

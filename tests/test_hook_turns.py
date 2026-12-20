@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from punt_vox.voxd.hook_exchanges import Exchange
-from punt_vox.voxd.hook_turns import HookTurns
+from punt_vox.daemon.hook_exchanges import Exchange
+from punt_vox.daemon.hook_turns import HookTurns
 
 
 def test_the_newest_prompt_is_the_goal_and_the_newest_reply_the_assistant() -> None:

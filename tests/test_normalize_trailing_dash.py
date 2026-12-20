@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.normalize import SpeechText
+from punt_vox.daemon.speech.normalize import SpeechText
 
 
 def _speak(text: str, *, expressive: bool = False) -> str:

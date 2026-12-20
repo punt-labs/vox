@@ -13,9 +13,9 @@ from uuid import uuid4
 import pytest
 from websockets.asyncio.server import serve
 
-from punt_vox.voxd.voice_agent.trace import EventTrace
-from punt_vox.voxd.voice_call.active_call import ActiveCall
-from punt_vox.voxd.voice_call.handlers import _SHUTDOWN_END_TIMEOUT_S
+from punt_vox.daemon.voice_agent.trace import EventTrace
+from punt_vox.daemon.voice_call.active_call import ActiveCall
+from punt_vox.daemon.voice_call.handlers import _SHUTDOWN_END_TIMEOUT_S
 
 from .fakes import FakePlayback, FakeWorkers, LatePlayback
 from .test_call import (
@@ -33,9 +33,9 @@ if TYPE_CHECKING:
 
     from websockets.asyncio.server import ServerConnection
 
-    from punt_vox.voxd.voice_call.handlers import CallHandlers
+    from punt_vox.daemon.voice_call.handlers import CallHandlers
 
-_LOGGER = "punt_vox.voxd.voice_call.call_log"
+_LOGGER = "punt_vox.daemon.voice_call.call_log"
 
 
 @pytest.fixture(autouse=True)
@@ -201,7 +201,7 @@ async def test_a_connect_timeout_is_the_reason_when_the_agent_never_answers(
     caplog: pytest.LogCaptureFixture,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("punt_vox.voxd.voice_call.handlers._CONNECT_TIMEOUT_S", 0.3)
+    monkeypatch.setattr("punt_vox.daemon.voice_call.handlers._CONNECT_TIMEOUT_S", 0.3)
 
     async def peer(socket: ServerConnection) -> None:
         await socket.recv()  # No metadata ever comes back.
@@ -334,7 +334,7 @@ async def test_shutdown_that_outlasts_its_wait_logs_the_call_and_returns(
 
     caplog.set_level(logging.WARNING)
     monkeypatch.setattr(
-        "punt_vox.voxd.voice_call.handlers._SHUTDOWN_END_TIMEOUT_S", 0.2
+        "punt_vox.daemon.voice_call.handlers._SHUTDOWN_END_TIMEOUT_S", 0.2
     )
     async with asyncio.timeout(10), _held_call(tmp_path) as (handlers, started):
         monkeypatch.setattr(ActiveCall, "cancel", slow)

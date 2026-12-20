@@ -17,10 +17,10 @@ from typer.testing import CliRunner
 from punt_vox.__main__ import app
 from punt_vox.commands.worker_requests import WorkerRequests
 from punt_vox.core.config import ConfigStore
-from punt_vox.repo_spellings import RepoSpellings
-from punt_vox.voxd.workers.contracts import WorkerLaunch
-from punt_vox.voxd.workers.policy import WorkerRepoPolicy
-from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
+from punt_vox.daemon.repo_spellings import RepoSpellings
+from punt_vox.daemon.workers.contracts import WorkerLaunch
+from punt_vox.daemon.workers.policy import WorkerRepoPolicy
+from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
 
 pytestmark = pytest.mark.subprocess
 

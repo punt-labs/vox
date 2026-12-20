@@ -287,12 +287,12 @@ function demo(pr):
 #                  sits. Otherwise the file decides, and these can change
 #                  what is
 #                  heard (demo_exempt files are not counted): under
-#                  src/punt_vox/providers/, src/punt_vox/voxd/ (every file:
+#                  src/punt_vox/daemon/ (every file:
 #                  port_file.py publishes the port clients need to speak),
-#                  the cache, quips, normalize.py,
+#                  quips,
 #                  hooks.py, server.py, client/, plugin/, a dependency or
 #                  lock file, the Makefile, or the service installer and
-#                  its unit, environment and key files. Outside voxd/, a
+#                  its unit, environment and key files. Outside daemon/, a
 #                  file that only reads or reports state (service/*status*,
 #                  *health*, *probe*, lifecycle_status.py, doctor*,
 #                  cli_status.py, cli_doctor.py) is not audible;

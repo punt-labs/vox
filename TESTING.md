@@ -242,7 +242,7 @@ tests/
   test_music_phrases.py      # Music phrase pools
   test_music_prompts.py      # Music prompt building
 
-  music_player/              # Lux music-player surface (voxd/music_player/)
+  music_player/              # Lux music-player surface (daemon/music_player/)
     conftest.py
     test_player.py, test_player_view.py, test_player_events.py
     test_scene.py, test_scene_mailbox.py, test_lux_scene_publisher.py
@@ -250,7 +250,7 @@ tests/
     test_lux_trace.py, test_composition.py, test_publish_button.py
     test_album_row.py, test_transport_row.py, test_playback_notice.py
 
-  programs/                  # Music/background-audio programs (voxd/programs/)
+  programs/                  # Music/background-audio programs (daemon/programs/)
     conftest.py
     test_program.py, test_state.py, test_mode.py, test_mode_transition_log.py
     test_loop.py, test_filler.py, test_fill_guard.py, test_fill_reconciler.py

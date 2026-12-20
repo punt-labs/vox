@@ -12,8 +12,8 @@ from unittest.mock import AsyncMock, patch
 from starlette.websockets import WebSocketDisconnect
 
 from punt_vox.client.vox_client import VoxClient
-from punt_vox.voxd.rec_list_handler import RecListHandler
-from punt_vox.voxd.record_store import RecordingEntry, RecordStore
+from punt_vox.daemon.rec_list_handler import RecListHandler
+from punt_vox.daemon.record_store import RecordingEntry, RecordStore
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -180,7 +180,7 @@ class TestRecList:
 
         monkeypatch.setattr(RecordStore, "entry_batches", boom)
         ws, sent = recording_socket
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             asyncio.run(RecListHandler(recording_store)({"id": "l9"}, ws))
         assert sent[-1]["type"] == "error"
         assert sent[-1]["id"] == "l9"

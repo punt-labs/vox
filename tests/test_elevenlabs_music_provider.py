@@ -1,4 +1,4 @@
-"""Tests for punt_vox.providers.elevenlabs_music."""
+"""Tests for punt_vox.daemon.providers.elevenlabs_music."""
 
 from __future__ import annotations
 
@@ -12,18 +12,18 @@ import pytest
 from elevenlabs.core import ApiError  # pyright: ignore[reportMissingTypeStubs]
 
 from punt_vox.core.types.provider_protocols import MusicProvider
-from punt_vox.providers.elevenlabs_music import ElevenLabsMusicProvider
-from punt_vox.providers.provider_faults import ProviderTransportError
-from punt_vox.providers.provider_status import ProviderStatusError
-from punt_vox.voxd.api_key_env import ApiKeyEnv
-from punt_vox.voxd.programs.music_producer import LengthPolicy, MusicProducer
-from punt_vox.voxd.programs.part_tags import PartTags
-from punt_vox.voxd.programs.producer import PartSpec
-from punt_vox.voxd.programs.producer_errors import (
+from punt_vox.daemon.api_key_env import ApiKeyEnv
+from punt_vox.daemon.programs.music_producer import LengthPolicy, MusicProducer
+from punt_vox.daemon.programs.part_tags import PartTags
+from punt_vox.daemon.programs.producer import PartSpec
+from punt_vox.daemon.programs.producer_errors import (
     ProducerBadInputError,
     ProducerTransientError,
     ProducerUnavailableError,
 )
+from punt_vox.daemon.providers.elevenlabs_music import ElevenLabsMusicProvider
+from punt_vox.daemon.providers.provider_faults import ProviderTransportError
+from punt_vox.daemon.providers.provider_status import ProviderStatusError
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -335,7 +335,7 @@ class TestConstructor:
             return MagicMock()
 
         monkeypatch.setattr(
-            "punt_vox.providers.elevenlabs_client.ElevenLabs", fake_elevenlabs
+            "punt_vox.daemon.providers.elevenlabs_client.ElevenLabs", fake_elevenlabs
         )
 
         ElevenLabsMusicProvider()
@@ -358,7 +358,7 @@ class TestConstructor:
             return client
 
         monkeypatch.setattr(
-            "punt_vox.providers.elevenlabs_client.ElevenLabs", fake_elevenlabs
+            "punt_vox.daemon.providers.elevenlabs_client.ElevenLabs", fake_elevenlabs
         )
         provider = ElevenLabsMusicProvider()
 
@@ -386,7 +386,7 @@ class TestConstructor:
             return client
 
         monkeypatch.setattr(
-            "punt_vox.providers.elevenlabs_client.ElevenLabs", fake_elevenlabs
+            "punt_vox.daemon.providers.elevenlabs_client.ElevenLabs", fake_elevenlabs
         )
         provider = ElevenLabsMusicProvider()
 
@@ -411,7 +411,7 @@ class TestConstructor:
             return client
 
         monkeypatch.setattr(
-            "punt_vox.providers.elevenlabs_client.ElevenLabs", fake_elevenlabs
+            "punt_vox.daemon.providers.elevenlabs_client.ElevenLabs", fake_elevenlabs
         )
         provider = ElevenLabsMusicProvider(api_key="explicit-key")
 

@@ -25,10 +25,10 @@ from collections.abc import Coroutine
 
 import httpx
 
-from punt_vox.voxd.pcm_audio import PCM_SAMPLE_RATE_HZ
-from punt_vox.voxd.pcm_playing import PcmStream
-from punt_vox.voxd.playback import PlaybackQueue
-from punt_vox.voxd.system_playback_host import SystemPlaybackHost
+from punt_vox.daemon.pcm_audio import PCM_SAMPLE_RATE_HZ
+from punt_vox.daemon.pcm_playing import PcmStream
+from punt_vox.daemon.playback import PlaybackQueue
+from punt_vox.daemon.system_playback_host import SystemPlaybackHost
 
 TEXT = (
     "This is a streamed reply from the voice agent. It keeps talking for a "
@@ -40,7 +40,7 @@ TTS_URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice}/stream"
 
 STALL_S = 5.0
 
-logger = logging.getLogger("punt_vox.voxd.pcm_flush_demo")
+logger = logging.getLogger("punt_vox.daemon.pcm_flush_demo")
 
 
 async def feed_elevenlabs(sink: PcmStream, key: str) -> None:

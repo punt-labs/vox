@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.programs import Advance, Part
-from punt_vox.voxd.programs.rotate_policy import RotatePolicy
+from punt_vox.daemon.programs import Advance, Part
+from punt_vox.daemon.programs.rotate_policy import RotatePolicy
 
 
 def _parts(*indices: int) -> tuple[Part, ...]:

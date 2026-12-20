@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from punt_vox.voxd.programs.creation_notes import CreationNotes
-from punt_vox.voxd.programs.types import AlbumListRow
+from punt_vox.daemon.programs.creation_notes import CreationNotes
+from punt_vox.daemon.programs.types import AlbumListRow
 
 
 def _row(

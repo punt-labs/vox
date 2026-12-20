@@ -1,10 +1,10 @@
-"""Tests for punt_vox.providers.error_body -- the reason a JSON error body gives."""
+"""Tests for punt_vox.daemon.providers.error_body: a JSON error body's reason."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.providers.error_body import ErrorBody
+from punt_vox.daemon.providers.error_body import ErrorBody
 
 
 @pytest.mark.parametrize(

@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.data_root_boundary -- the wire-boundary relativizer.
+"""Tests for punt_vox.daemon.data_root_boundary -- the wire-boundary relativizer.
 
 The daemon is conceptually chrooted to two data roots: the state dir
 (``~/.punt-labs/vox``) and the output dir (``$VOX_OUTPUT_DIR`` or ``~/Music/vox``).
@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from punt_vox.core import dirs, paths
-from punt_vox.voxd.data_root_boundary import (
+from punt_vox.daemon.data_root_boundary import (
     DataRootRelative,
     relativize_to_data_root,
 )

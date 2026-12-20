@@ -11,11 +11,11 @@ from uuid import uuid4
 import pytest
 from test_workers import FakeWorkerProvider, _registry
 
-from punt_vox.voxd.workers.broker_reaper import BrokerReaper
-from punt_vox.voxd.workers.reaper import WorkerReaper
-from punt_vox.voxd.workers.records import WorkerRecords
-from punt_vox.voxd.workers.steer_request import SteerRequest
-from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
+from punt_vox.daemon.workers.broker_reaper import BrokerReaper
+from punt_vox.daemon.workers.reaper import WorkerReaper
+from punt_vox.daemon.workers.records import WorkerRecords
+from punt_vox.daemon.workers.steer_request import SteerRequest
+from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
 
 
 def test_unknown_worker_controls_are_clear(tmp_path: Path) -> None:
@@ -60,7 +60,7 @@ def test_startup_only_reaps_marked_orphans(tmp_path: Path) -> None:
     )
     with (
         patch(
-            "punt_vox.voxd.workers.reaper.WorkerCommand.run",
+            "punt_vox.daemon.workers.reaper.WorkerCommand.run",
             side_effect=[listed, other, owned],
         ),
         patch.object(TmuxWorkerProvider, "stop") as stop,
@@ -74,7 +74,7 @@ def test_startup_runs_other_reaper_when_tmux_is_unavailable(
 ) -> None:
     records = WorkerRecords(tmp_path / "workers")
     with (
-        patch("punt_vox.voxd.workers.reaper.WorkerCommand.run", side_effect=OSError),
+        patch("punt_vox.daemon.workers.reaper.WorkerCommand.run", side_effect=OSError),
         patch.object(BrokerReaper, "run", side_effect=PermissionError) as brokers,
     ):
         WorkerReaper.run(records, TmuxWorkerProvider())
@@ -112,7 +112,7 @@ def test_startup_keeps_reaping_after_one_orphan_cannot_stop(
     ]
     with (
         patch(
-            "punt_vox.voxd.workers.reaper.WorkerCommand.run",
+            "punt_vox.daemon.workers.reaper.WorkerCommand.run",
             side_effect=[listed, *owners],
         ),
         patch.object(

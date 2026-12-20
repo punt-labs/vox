@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.fetch_handler -- chunked store/album-part retrieval.
+"""Tests for punt_vox.daemon.fetch_handler -- chunked store/album-part retrieval.
 
 The handler resolves a bare recording ``ref`` or a catalog ``album`` id + bare
 ``part`` name once (containment-checked before the first byte), then delegates to
@@ -17,14 +17,14 @@ from typing import TYPE_CHECKING, cast, final
 
 import pytest
 
-from punt_vox.voxd.fetch_handler import FetchHandler
-from punt_vox.voxd.path_status import PathStatus
-from punt_vox.voxd.programs.album_export_reader import AlbumExportReader
-from punt_vox.voxd.programs.catalog import Catalog
-from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
-from punt_vox.voxd.programs.library import MusicLibrary
-from punt_vox.voxd.programs.part import Part
-from punt_vox.voxd.record_store import RecordStore
+from punt_vox.daemon.fetch_handler import FetchHandler
+from punt_vox.daemon.path_status import PathStatus
+from punt_vox.daemon.programs.album_export_reader import AlbumExportReader
+from punt_vox.daemon.programs.catalog import Catalog
+from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.daemon.programs.library import MusicLibrary
+from punt_vox.daemon.programs.part import Part
+from punt_vox.daemon.record_store import RecordStore
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     import pytest
     from starlette.websockets import WebSocket
 
-    from punt_vox.voxd.programs.producer import PartSpec
+    from punt_vox.daemon.programs.producer import PartSpec
 
 
 @final
@@ -126,7 +126,7 @@ class TestRecordingFetch:
 
         monkeypatch.setattr(PathStatus, "of", classmethod(boom))
         ws, sent = _capturing_ws()
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon"):
             asyncio.run(handler({"id": "f7", "ref": "a1b2c3.mp3"}, ws))
 
         assert sent[-1]["type"] == "error"

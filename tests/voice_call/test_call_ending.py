@@ -7,13 +7,13 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from punt_vox.voxd.voice_call.call_ending import CallEnding
-from punt_vox.voxd.voice_call.call_outcome import CallOutcome
+from punt_vox.daemon.voice_call.call_ending import CallEnding
+from punt_vox.daemon.voice_call.call_outcome import CallOutcome
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.voice_call.call import VoiceAgentCall
-    from punt_vox.voxd.voice_call.call_outcome import CallState
-    from punt_vox.voxd.voice_call.end_reason import EndReason
+    from punt_vox.daemon.voice_call.call import VoiceAgentCall
+    from punt_vox.daemon.voice_call.call_outcome import CallState
+    from punt_vox.daemon.voice_call.end_reason import EndReason
 
 
 class _Call:

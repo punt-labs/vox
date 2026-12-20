@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from punt_vox.voxd.voice_call.brief import CallBrief
-from punt_vox.voxd.voice_call.greeting import CallGreeting
-from punt_vox.voxd.voice_call.return_brief import ReturnBrief
+from punt_vox.daemon.voice_call.brief import CallBrief
+from punt_vox.daemon.voice_call.greeting import CallGreeting
+from punt_vox.daemon.voice_call.return_brief import ReturnBrief
 
 from .fakes import payload
 

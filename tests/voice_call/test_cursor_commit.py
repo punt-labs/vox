@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.voxd.voice_call.cursor_commit import CursorCommit
+from punt_vox.daemon.voice_call.cursor_commit import CursorCommit
 
 if TYPE_CHECKING:
     from pathlib import Path

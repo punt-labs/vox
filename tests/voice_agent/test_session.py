@@ -11,14 +11,14 @@ import pytest
 from websockets.asyncio.client import ClientConnection
 from websockets.asyncio.server import serve
 
-from punt_vox.voxd.voice_agent import (
+from punt_vox.daemon.voice_agent import (
     ConvAIError,
     Conversation,
     EventTrace,
     SessionOptions,
 )
-from punt_vox.voxd.voice_agent._socket import MAX_MESSAGE_BYTES
-from punt_vox.voxd.voice_agent.events import (
+from punt_vox.daemon.voice_agent._socket import MAX_MESSAGE_BYTES
+from punt_vox.daemon.voice_agent.events import (
     AgentResponse,
     AgentResponseCorrection,
     AgentToolResponse,
@@ -313,7 +313,7 @@ async def test_cancelled_tool_result_closes_the_conversation(
 async def test_missing_metadata_times_out_and_closes_socket(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("punt_vox.voxd.voice_agent.session._METADATA_TIMEOUT_S", 0.05)
+    monkeypatch.setattr("punt_vox.daemon.voice_agent.session._METADATA_TIMEOUT_S", 0.05)
     closed = asyncio.Event()
 
     async def peer(socket: ServerConnection) -> None:

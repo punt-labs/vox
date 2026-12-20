@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.voxd.conversation_mode.mic_audio_source`.
+"""Tests for :mod:`punt_vox.daemon.conversation_mode.mic_audio_source`.
 
 No real audio hardware, no ``sounddevice`` C extension calls -- every test
 drives :class:`MicAudioSource` through
@@ -24,10 +24,10 @@ from conversation_mode._mic_fakes import (
     FakeBackend,
     FakeInputStream,
 )
-from punt_vox.voxd.conversation_mode.audio_chunk import SAMPLE_RATE_HZ
-from punt_vox.voxd.conversation_mode.device_pair import DevicePair
-from punt_vox.voxd.conversation_mode.input_device import InputDevice
-from punt_vox.voxd.conversation_mode.mic_audio_source import MicAudioSource
+from punt_vox.daemon.conversation_mode.audio_chunk import SAMPLE_RATE_HZ
+from punt_vox.daemon.conversation_mode.device_pair import DevicePair
+from punt_vox.daemon.conversation_mode.input_device import InputDevice
+from punt_vox.daemon.conversation_mode.mic_audio_source import MicAudioSource
 
 
 async def _advance_to_first_await() -> None:

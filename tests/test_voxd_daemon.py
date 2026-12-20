@@ -23,19 +23,19 @@ from programs.conftest import seed_album
 from punt_vox.client.vox_client import VoxClient
 from punt_vox.core.types.programs.mode import Mode
 from punt_vox.core.types.programs.prompts import PromptSet
-from punt_vox.voxd.background_tasks import BackgroundTasks
-from punt_vox.voxd.daemon import VoxDaemon, entrypoint
-from punt_vox.voxd.daemon_lifetime import DaemonLifetime
-from punt_vox.voxd.daemon_settings import DaemonSettings
-from punt_vox.voxd.health import DaemonHealth
-from punt_vox.voxd.playback import PlaybackQueue
-from punt_vox.voxd.port_file import PortFile
-from punt_vox.voxd.programs.album_id import AlbumId
-from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
-from punt_vox.voxd.programs.wiring import ProgramSubsystem
-from punt_vox.voxd.router import WebSocketRouter
-from punt_vox.voxd.system_handlers import HealthHandler
-from punt_vox.voxd.system_playback_host import SystemPlaybackHost
+from punt_vox.daemon.background_tasks import BackgroundTasks
+from punt_vox.daemon.daemon import VoxDaemon, entrypoint
+from punt_vox.daemon.daemon_lifetime import DaemonLifetime
+from punt_vox.daemon.daemon_settings import DaemonSettings
+from punt_vox.daemon.health import DaemonHealth
+from punt_vox.daemon.playback import PlaybackQueue
+from punt_vox.daemon.port_file import PortFile
+from punt_vox.daemon.programs.album_id import AlbumId
+from punt_vox.daemon.programs.mpv.mpv_engine import MpvEngine
+from punt_vox.daemon.programs.wiring import ProgramSubsystem
+from punt_vox.daemon.router import WebSocketRouter
+from punt_vox.daemon.system_handlers import HealthHandler
+from punt_vox.daemon.system_playback_host import SystemPlaybackHost
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -46,10 +46,10 @@ if TYPE_CHECKING:
     from punt_lux.client.hub_client import CallbackHandler, ConnectHandler, EventHandler
     from starlette.applications import Starlette
 
-    from punt_vox.voxd.music_player.hub_ports import HubListener
-    from punt_vox.voxd.programs.part import Part
-    from punt_vox.voxd.programs.producer import PartSpec
-    from punt_vox.voxd.programs.service import ProgramService
+    from punt_vox.daemon.music_player.hub_ports import HubListener
+    from punt_vox.daemon.programs.part import Part
+    from punt_vox.daemon.programs.producer import PartSpec
+    from punt_vox.daemon.programs.service import ProgramService
 
 
 _ONE = PromptSet(base="one", variations=())
@@ -212,7 +212,7 @@ async def test_lifespan_starts_tasks_and_applies_a_command(
     app = rig.app()
     service = rig.programs.service
 
-    with caplog.at_level(logging.INFO, logger="punt_vox.voxd.daemon_lifetime"):
+    with caplog.at_level(logging.INFO, logger="punt_vox.daemon.daemon_lifetime"):
         async with rig.lifetime.lifespan(app):
             # (a) the background tasks (incl. the mpv supervisor and the scene
             # publisher) were announced. mpv is absent in the test sandbox, so its
@@ -357,14 +357,14 @@ async def test_lifespan_logs_a_port_file_cleanup_failure(
     rig = _daemon(tmp_path)
     app = rig.app()
 
-    with caplog.at_level(logging.ERROR, logger="punt_vox.voxd.daemon_lifetime"):
+    with caplog.at_level(logging.ERROR, logger="punt_vox.daemon.daemon_lifetime"):
         async with rig.lifetime.lifespan(app):
             await asyncio.sleep(0)
 
     failures = [
         r
         for r in caplog.records
-        if r.name == "punt_vox.voxd.daemon_lifetime" and r.levelno == logging.ERROR
+        if r.name == "punt_vox.daemon.daemon_lifetime" and r.levelno == logging.ERROR
     ]
     assert len(failures) == 1
     assert "serve.port" in failures[0].getMessage()
@@ -390,5 +390,5 @@ def test_voxd_console_script_runs_the_daemon_entrypoint() -> None:
     """The installed ``voxd`` command loads the daemon module's entrypoint."""
     (script,) = entry_points(group="console_scripts", name="voxd")
 
-    assert script.value == "punt_vox.voxd.daemon:entrypoint"
+    assert script.value == "punt_vox.daemon.daemon:entrypoint"
     assert script.load() is entrypoint

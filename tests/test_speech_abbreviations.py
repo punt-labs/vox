@@ -2,7 +2,7 @@
 
 import pytest
 
-from punt_vox._speech_abbreviations import SpeechAbbreviations
+from punt_vox.daemon.speech._speech_abbreviations import SpeechAbbreviations
 
 
 @pytest.mark.parametrize(

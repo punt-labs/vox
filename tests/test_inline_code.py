@@ -2,7 +2,7 @@
 
 from typing import SupportsIndex
 
-from punt_vox._inline_code import InlineCode
+from punt_vox.daemon.speech._inline_code import InlineCode
 
 
 def test_transform_keeps_fences_and_delimiters() -> None:

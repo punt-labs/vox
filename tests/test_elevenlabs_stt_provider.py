@@ -1,4 +1,4 @@
-"""Tests for punt_vox.providers.elevenlabs_stt."""
+"""Tests for punt_vox.daemon.providers.elevenlabs_stt."""
 
 from __future__ import annotations
 
@@ -19,11 +19,11 @@ from elevenlabs.types import (
 
 from punt_vox.core.types.caller_errors import CaBundleError
 from punt_vox.core.types.provider_errors import ProviderAuthError
-from punt_vox.providers.elevenlabs_stt import ElevenLabsSTTProvider
-from punt_vox.providers.provider_faults import ProviderTransportError
-from punt_vox.providers.provider_status import ProviderStatusError
-from punt_vox.voxd.conversation_mode.audio_chunk import AudioChunk
-from punt_vox.voxd.conversation_mode.stt_provider import TranscriptEvent
+from punt_vox.daemon.conversation_mode.audio_chunk import AudioChunk
+from punt_vox.daemon.conversation_mode.stt_provider import TranscriptEvent
+from punt_vox.daemon.providers.elevenlabs_stt import ElevenLabsSTTProvider
+from punt_vox.daemon.providers.provider_faults import ProviderTransportError
+from punt_vox.daemon.providers.provider_status import ProviderStatusError
 
 
 @pytest.mark.parametrize("confidence", [-0.1, 1.1])
@@ -312,7 +312,7 @@ class TestElevenLabsSTTProviderOffTheLoop:
             return client
 
         monkeypatch.setattr(
-            "punt_vox.providers.elevenlabs_client.ElevenLabs", _fake_sdk
+            "punt_vox.daemon.providers.elevenlabs_client.ElevenLabs", _fake_sdk
         )
         provider = ElevenLabsSTTProvider()
 

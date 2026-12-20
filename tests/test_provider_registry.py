@@ -1,4 +1,4 @@
-"""Tests for :class:`~punt_vox.providers.ProviderRegistry`.
+"""Tests for :class:`~punt_vox.daemon.providers.ProviderRegistry`.
 
 The registry stopped reading state and stopped probing the environment
 (design §3.3): ``get`` now requires an explicit provider name and calls
@@ -23,7 +23,7 @@ from punt_vox.core.types.provider_errors import (
     UnknownProviderError,
 )
 from punt_vox.core.types.provider_protocols import TTSProvider
-from punt_vox.providers import ProviderRegistry
+from punt_vox.daemon.providers import ProviderRegistry
 
 
 class _NoopProvider:
@@ -181,7 +181,7 @@ class TestDefaultRegistry:
     def test_get_provider_requires_credentials(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from punt_vox.providers import get_provider
+        from punt_vox.daemon.providers import get_provider
 
         monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
         with pytest.raises(ProviderUnavailableError):
@@ -190,7 +190,7 @@ class TestDefaultRegistry:
     def test_get_provider_rejects_unknown_name(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from punt_vox.providers import get_provider
+        from punt_vox.daemon.providers import get_provider
 
         monkeypatch.setenv("ELEVENLABS_API_KEY", "sk-x")
         with pytest.raises(UnknownProviderError, match="Unknown provider 'ploly'"):

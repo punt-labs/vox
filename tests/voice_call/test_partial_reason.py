@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.voice_call.call_outcome import CallEnd, CallOutcome
-from punt_vox.voxd.voice_call.partial_reason import PartialReason
+from punt_vox.daemon.voice_call.call_outcome import CallEnd, CallOutcome
+from punt_vox.daemon.voice_call.partial_reason import PartialReason
 
 
 def _text(

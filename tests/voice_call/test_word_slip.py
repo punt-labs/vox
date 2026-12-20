@@ -1,10 +1,10 @@
-"""Tests for :mod:`punt_vox.voxd.voice_call.word_slip`."""
+"""Tests for :mod:`punt_vox.daemon.voice_call.word_slip`."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.voice_call.word_slip import WordSlip
+from punt_vox.daemon.voice_call.word_slip import WordSlip
 
 
 @pytest.mark.parametrize(

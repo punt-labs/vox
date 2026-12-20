@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
-from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
+from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
 
 
 def test_service_worker_launch_uses_separate_user_scope(tmp_path: Path) -> None:

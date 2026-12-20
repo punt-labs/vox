@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from punt_vox.voxd.music_player.lux_trace import LuxTrace
+from punt_vox.daemon.music_player.lux_trace import LuxTrace
 
 if TYPE_CHECKING:
     import pytest

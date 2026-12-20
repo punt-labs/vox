@@ -6,7 +6,7 @@ import pytest
 from punt_lux.client.rest_transport import HubUnavailableError
 
 from punt_vox.core.lux_common import HubOutageLog
-from punt_vox.voxd.music_player.lux_receive_retry import LuxReceiveRetry
+from punt_vox.daemon.music_player.lux_receive_retry import LuxReceiveRetry
 
 
 @pytest.mark.parametrize("error", [HubUnavailableError, ValueError])

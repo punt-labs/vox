@@ -6,7 +6,7 @@ import logging
 from shutil import rmtree
 from typing import TYPE_CHECKING, Self, cast, final
 
-from punt_vox.voxd.programs.select_handler import SelectHandler
+from punt_vox.daemon.programs.select_handler import SelectHandler
 
 from .conftest import make_service, seed_album
 
@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     import pytest
     from starlette.websockets import WebSocket
 
-    from punt_vox.voxd.programs.service import ProgramService
+    from punt_vox.daemon.programs.service import ProgramService
 
 
 @final
@@ -266,7 +266,7 @@ class TestSelectHandler:
 
         monkeypatch.setattr(type(service), "replay", disk_fault)
         ws = FakeWebSocket()
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             await SelectHandler(service)(
                 {"id": "x", "style": "trance"}, cast("WebSocket", ws)
             )

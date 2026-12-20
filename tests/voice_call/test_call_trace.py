@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.voxd.voice_call.call_trace`."""
+"""Tests for :mod:`punt_vox.daemon.voice_call.call_trace`."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 
-from punt_vox.voxd.voice_call.call_trace import CallTrace
+from punt_vox.daemon.voice_call.call_trace import CallTrace
 
 if TYPE_CHECKING:
     from pathlib import Path

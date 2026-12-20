@@ -2,7 +2,7 @@ from subprocess import CompletedProcess
 
 import pytest
 
-from punt_vox.voxd.workers.tmux_probe import TmuxProbe
+from punt_vox.daemon.workers.tmux_probe import TmuxProbe
 
 
 @pytest.mark.parametrize(

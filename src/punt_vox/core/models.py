@@ -8,7 +8,7 @@ Polly, ``say``, and ``espeak`` have no user-selectable model.
 The table lives here so the CLI (``vox model``) and the MCP tool
 (``mic:model``) share one resolution function -- a shorthand that resolves on
 one surface must resolve identically on the other. Retires the scattered
-model-name constants at ``providers/elevenlabs.py:35, 39-43``.
+model-name constants at ``daemon/providers/elevenlabs.py:35, 39-43``.
 """
 
 from __future__ import annotations

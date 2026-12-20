@@ -1,4 +1,4 @@
-"""Tests for the per-user privacy guard (src/punt_vox/private_state.py)."""
+"""Tests for the per-user privacy guard (src/punt_vox/daemon/private_state.py)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from punt_vox.private_state import PrivateState
+from punt_vox.daemon.private_state import PrivateState
 
 if TYPE_CHECKING:
     import pytest
@@ -58,7 +58,7 @@ class TestEnsurePrivateTree:
                 real_mkdir(self)
             real_mkdir(self, *args, **kwargs)  # type: ignore[arg-type]
 
-        monkeypatch.setattr("punt_vox.private_state.Path.mkdir", racing_mkdir)
+        monkeypatch.setattr("punt_vox.daemon.private_state.Path.mkdir", racing_mkdir)
         PrivateState(target).ensure_private_tree()  # no FileExistsError
         for directory in (tmp_path / "a", target.parent):
             assert directory.is_dir()
@@ -87,7 +87,7 @@ class TestEnsurePrivateTree:
         def deny_chmod(_self: object, _mode: int) -> None:
             raise PermissionError(1, "Operation not permitted")
 
-        monkeypatch.setattr("punt_vox.private_state.Path.chmod", deny_chmod)
+        monkeypatch.setattr("punt_vox.daemon.private_state.Path.chmod", deny_chmod)
         PrivateState(parent / "state.log").ensure_private_tree()  # no exception
 
 
@@ -120,7 +120,7 @@ class TestOpenPrivate:
         def deny_fchmod(_fd: int, _mode: int) -> None:
             raise PermissionError(1, "Operation not permitted")
 
-        monkeypatch.setattr("punt_vox.private_state.os.fchmod", deny_fchmod)
+        monkeypatch.setattr("punt_vox.daemon.private_state.os.fchmod", deny_fchmod)
         fd = PrivateState(target).open_private(_OPEN_FLAGS)
         try:
             assert os.write(fd, b"x\n") == 2

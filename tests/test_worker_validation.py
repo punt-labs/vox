@@ -16,13 +16,13 @@ from test_workers import TrivialProfile
 
 from punt_vox.core.config import ConfigStore
 from punt_vox.core.config_unreadable_error import ConfigUnreadableError
-from punt_vox.repo_spellings import RepoSpellings
-from punt_vox.voxd.workers.command import WorkerCommand
-from punt_vox.voxd.workers.policy import WorkerRepoPolicy
-from punt_vox.voxd.workers.records import WorkerRecords
-from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
-from punt_vox.voxd.workers.tmux_probe import TmuxProbe
-from punt_vox.voxd.workers.trust import ClaudeTrust
+from punt_vox.daemon.repo_spellings import RepoSpellings
+from punt_vox.daemon.workers.command import WorkerCommand
+from punt_vox.daemon.workers.policy import WorkerRepoPolicy
+from punt_vox.daemon.workers.records import WorkerRecords
+from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
+from punt_vox.daemon.workers.tmux_probe import TmuxProbe
+from punt_vox.daemon.workers.trust import ClaudeTrust
 
 
 @pytest.mark.parametrize("raw", ["42", "['/repo', None]"])
@@ -30,7 +30,7 @@ def test_invalid_allowlists_fail_before_git(tmp_path: Path, raw: str) -> None:
     config = Mock(spec=ConfigStore)
     config.read_field.return_value = raw
     with (
-        patch("punt_vox.voxd.workers.policy.subprocess.run") as git,
+        patch("punt_vox.daemon.workers.policy.subprocess.run") as git,
         pytest.raises(ValueError, match="list of repository paths"),
     ):
         WorkerRepoPolicy(config).resolve(str(tmp_path))
@@ -91,7 +91,7 @@ def test_strict_record_reader_refuses_corruption_without_removing_it(
 
 def test_unknown_cgroup_fails_launch_closed() -> None:
     with (
-        patch("punt_vox.voxd.workers.command.sys.platform", "linux"),
+        patch("punt_vox.daemon.workers.command.sys.platform", "linux"),
         patch.object(Path, "read_text", side_effect=OSError("proc unavailable")),
         pytest.raises(RuntimeError, match="Cannot identify"),
     ):
@@ -109,7 +109,9 @@ def test_stop_tolerates_a_pane_process_disappearing() -> None:
                 subprocess.CompletedProcess([], 0),
             ],
         ) as run,
-        patch("punt_vox.voxd.workers.tmux.os.getpgid", side_effect=ProcessLookupError),
+        patch(
+            "punt_vox.daemon.workers.tmux.os.getpgid", side_effect=ProcessLookupError
+        ),
         patch.object(TmuxProbe, "wait_for_exit") as finish,
     ):
         TmuxWorkerProvider().stop("worker")
@@ -128,7 +130,7 @@ def test_stop_does_not_report_an_unverified_pane_as_stopped() -> None:
                 subprocess.CompletedProcess([], 0),
             ],
         ) as run,
-        patch("punt_vox.voxd.workers.tmux.os.getpgid", return_value=42),
+        patch("punt_vox.daemon.workers.tmux.os.getpgid", return_value=42),
         patch.object(
             TmuxProbe, "wait_for_exit", side_effect=RuntimeError("unverified group")
         ) as finish,
@@ -163,7 +165,7 @@ def test_allow_stores_the_resolved_top_level(
     monkeypatch.setenv("HOME", str(tmp_path))
     policy = WorkerRepoPolicy(ConfigStore(tmp_path / "config"))
     with patch(
-        "punt_vox.voxd.workers.policy.subprocess.run",
+        "punt_vox.daemon.workers.policy.subprocess.run",
         return_value=_git_toplevel(repo.resolve()),
     ):
         assert policy.allow("~/alias") == (str(repo.resolve()),)
@@ -178,7 +180,7 @@ def test_allow_refuses_a_subdirectory_and_a_missing_path(tmp_path: Path) -> None
     policy = WorkerRepoPolicy(ConfigStore(tmp_path / "config"))
     with (
         patch(
-            "punt_vox.voxd.workers.policy.subprocess.run",
+            "punt_vox.daemon.workers.policy.subprocess.run",
             return_value=_git_toplevel(repo.resolve()),
         ),
         pytest.raises(ValueError, match="not a git repository top level"),
@@ -195,7 +197,7 @@ def test_allow_refuses_a_directory_outside_git(tmp_path: Path) -> None:
     policy = WorkerRepoPolicy(ConfigStore(tmp_path / "config"))
     with (
         patch(
-            "punt_vox.voxd.workers.policy.subprocess.run",
+            "punt_vox.daemon.workers.policy.subprocess.run",
             side_effect=subprocess.CalledProcessError(128, ["git"]),
         ),
         pytest.raises(ValueError, match="not a git repository top level"),
@@ -250,7 +252,7 @@ def test_allow_refuses_bad_entries_before_git(
 ) -> None:
     policy = WorkerRepoPolicy(ConfigStore(tmp_path / "config"))
     with (
-        patch("punt_vox.voxd.workers.policy.subprocess.run") as git,
+        patch("punt_vox.daemon.workers.policy.subprocess.run") as git,
         pytest.raises(ValueError, match=f"worker_repos entry {reason}: {entry!r}"),
     ):
         policy.allow(entry)
@@ -274,7 +276,7 @@ def test_allow_round_trips_a_path_with_an_apostrophe(tmp_path: Path) -> None:
     config = ConfigStore(tmp_path / "config")
     policy = WorkerRepoPolicy(config)
     with patch(
-        "punt_vox.voxd.workers.policy.subprocess.run",
+        "punt_vox.daemon.workers.policy.subprocess.run",
         return_value=_git_toplevel(repo.resolve()),
     ):
         assert policy.allow(str(repo)) == (str(repo.resolve()),)
@@ -290,7 +292,7 @@ def test_allow_refuses_a_path_with_a_double_quote_by_name(tmp_path: Path) -> Non
     repo.mkdir()
     policy = WorkerRepoPolicy(ConfigStore(tmp_path / "config"))
     with (
-        patch("punt_vox.voxd.workers.policy.subprocess.run") as git,
+        patch("punt_vox.daemon.workers.policy.subprocess.run") as git,
         pytest.raises(
             ValueError, match=f"worker_repos entry has a double quote: {str(repo)!r}"
         ),
@@ -326,7 +328,7 @@ def test_an_unreadable_allowlist_file_raises_instead_of_reading_as_empty(
             policy.disallow(RepoSpellings(str(tmp_path)))
         with (
             patch(
-                "punt_vox.voxd.workers.policy.subprocess.run",
+                "punt_vox.daemon.workers.policy.subprocess.run",
                 return_value=_git_toplevel(tmp_path.resolve()),
             ),
             pytest.raises(ConfigUnreadableError),
@@ -360,7 +362,7 @@ def test_allow_refuses_a_file_without_a_closing_fence_and_leaves_it_intact(
     policy = WorkerRepoPolicy(config)
     with (
         patch(
-            "punt_vox.voxd.workers.policy.subprocess.run",
+            "punt_vox.daemon.workers.policy.subprocess.run",
             return_value=_git_toplevel(repo.resolve()),
         ),
         pytest.raises(OSError, match="no closing ---") as refused,
@@ -377,7 +379,7 @@ def test_allow_edits_in_place_and_keeps_the_other_fields(tmp_path: Path) -> None
     repo.mkdir()
     policy = WorkerRepoPolicy(config)
     with patch(
-        "punt_vox.voxd.workers.policy.subprocess.run",
+        "punt_vox.daemon.workers.policy.subprocess.run",
         return_value=_git_toplevel(repo.resolve()),
     ):
         policy.allow(str(repo))
@@ -408,8 +410,8 @@ def test_git_failures_are_told_apart_and_stderr_is_logged(
     repo.mkdir()
     policy = WorkerRepoPolicy(ConfigStore(tmp_path / "config"))
     with (
-        patch("punt_vox.voxd.workers.policy.subprocess.run", side_effect=failure),
-        caplog.at_level(logging.WARNING, logger="punt_vox.voxd.workers.policy"),
+        patch("punt_vox.daemon.workers.policy.subprocess.run", side_effect=failure),
+        caplog.at_level(logging.WARNING, logger="punt_vox.daemon.workers.policy"),
         pytest.raises(ValueError, match=message),
     ):
         policy.allow(str(repo))
@@ -428,7 +430,7 @@ def test_allow_edits_an_unfenced_file_in_place_when_it_holds_the_field(
     repo.mkdir()
     policy = WorkerRepoPolicy(config)
     with patch(
-        "punt_vox.voxd.workers.policy.subprocess.run",
+        "punt_vox.daemon.workers.policy.subprocess.run",
         return_value=_git_toplevel(repo.resolve()),
     ):
         assert policy.allow(str(repo)) == (str(repo.resolve()),)
@@ -447,7 +449,7 @@ def test_allow_refuses_to_rebuild_an_unfenced_file_that_lacks_the_field(
     policy = WorkerRepoPolicy(config)
     with (
         patch(
-            "punt_vox.voxd.workers.policy.subprocess.run",
+            "punt_vox.daemon.workers.policy.subprocess.run",
             return_value=_git_toplevel(repo.resolve()),
         ),
         pytest.raises(OSError, match="no closing ---"),
@@ -489,8 +491,10 @@ def test_allow_holds_the_file_lock_across_read_and_write(tmp_path: Path) -> None
         return _git_toplevel(Path(argv[2]).resolve())
 
     with (
-        patch("punt_vox.voxd.workers.allowlist.ast.literal_eval", eval_then_race),
-        patch("punt_vox.voxd.workers.policy.subprocess.run", side_effect=git_toplevel),
+        patch("punt_vox.daemon.workers.allowlist.ast.literal_eval", eval_then_race),
+        patch(
+            "punt_vox.daemon.workers.policy.subprocess.run", side_effect=git_toplevel
+        ),
     ):
         policy.allow(str(repo_a))
     started[0].join(10)
@@ -554,7 +558,7 @@ def test_stop_raises_when_a_live_session_cannot_be_killed() -> None:
                 ),
             ),
         ),
-        patch("punt_vox.voxd.workers.tmux.os.getpgid", return_value=123),
+        patch("punt_vox.daemon.workers.tmux.os.getpgid", return_value=123),
         patch.object(TmuxProbe, "wait_for_exit") as finish,
         pytest.raises(RuntimeError, match=r"^Worker session could not be killed$"),
     ):
@@ -617,7 +621,7 @@ def test_stop_treats_a_session_vanishing_mid_stop_as_finished(
     results.append(gone)
     with (
         patch.object(TmuxWorkerProvider, "_run", side_effect=results),
-        patch("punt_vox.voxd.workers.tmux.os.getpgid", return_value=123),
+        patch("punt_vox.daemon.workers.tmux.os.getpgid", return_value=123),
         patch.object(TmuxProbe, "wait_for_exit") as finish,
     ):
         TmuxWorkerProvider().stop("worker")

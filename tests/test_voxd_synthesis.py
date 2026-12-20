@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.synthesis -- SynthesisPipeline and helpers."""
+"""Tests for punt_vox.daemon.synthesis -- SynthesisPipeline and helpers."""
 # pyright: reportPrivateUsage=false
 
 from __future__ import annotations
@@ -23,20 +23,20 @@ from conftest import _get_valid_mp3_bytes  # pyright: ignore[reportPrivateUsage]
 
 from punt_vox.core.types.provider_protocols import AudioRequest, TTSProvider
 from punt_vox.core.types.synthesis import SynthesisSpec
-from punt_vox.normalize import SpeechText
-from punt_vox.providers.openai import OpenAIProvider
-from punt_vox.voxd.api_key_env import ApiKeyEnv
-from punt_vox.voxd.call_line import CallLine
-from punt_vox.voxd.direct_play import DirectPlayInvocation
-from punt_vox.voxd.outcome_discard import OutcomeDiscard
-from punt_vox.voxd.output_discard import OutputDiscard
-from punt_vox.voxd.playback import PlaybackQueue
-from punt_vox.voxd.speech_preparation import SpeechPreparation
-from punt_vox.voxd.synthesis import SynthesisPipeline
-from punt_vox.voxd.synthesis_backend import SynthesisBackend
-from punt_vox.voxd.synthesis_cache import SynthesisCache
-from punt_vox.voxd.synthesis_result import SynthesisOutcome
-from punt_vox.voxd.system_playback_host import SystemPlaybackHost
+from punt_vox.daemon.api_key_env import ApiKeyEnv
+from punt_vox.daemon.call_line import CallLine
+from punt_vox.daemon.direct_play import DirectPlayInvocation
+from punt_vox.daemon.outcome_discard import OutcomeDiscard
+from punt_vox.daemon.output_discard import OutputDiscard
+from punt_vox.daemon.playback import PlaybackQueue
+from punt_vox.daemon.providers.openai import OpenAIProvider
+from punt_vox.daemon.speech.normalize import SpeechText
+from punt_vox.daemon.speech_preparation import SpeechPreparation
+from punt_vox.daemon.synthesis import SynthesisPipeline
+from punt_vox.daemon.synthesis_backend import SynthesisBackend
+from punt_vox.daemon.synthesis_cache import SynthesisCache
+from punt_vox.daemon.synthesis_result import SynthesisOutcome
+from punt_vox.daemon.system_playback_host import SystemPlaybackHost
 
 
 @pytest.mark.asyncio
@@ -60,11 +60,11 @@ async def test_session_vibe_at_elevenlabs_chunk_boundary(
     inline_prefix: str,
 ) -> None:
     monkeypatch.setenv("ELEVENLABS_API_KEY", "test-elevenlabs")
-    monkeypatch.setattr("punt_vox.cache.CACHE_DIR", tmp_path / "cache")
+    monkeypatch.setattr("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path / "cache")
     sentence = "The last train is waiting."
     body = " ".join([sentence] * 410)
     with patch(
-        "punt_vox.providers.elevenlabs_client.ElevenLabs",
+        "punt_vox.daemon.providers.elevenlabs_client.ElevenLabs",
         return_value=mock_elevenlabs_client,
     ):
         outcome = await _make_pipeline().synthesize_to_file(
@@ -94,10 +94,10 @@ async def test_session_vibe_does_not_reuse_literal_or_legacy_audio(
     pipeline = _make_pipeline()
     spec = SynthesisSpec(provider="elevenlabs", model="eleven_v3")
     with (
-        patch("punt_vox.cache.CACHE_DIR", tmp_path),
+        patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path),
         patch.dict(os.environ, {"ELEVENLABS_API_KEY": "test-elevenlabs"}),
         patch(
-            "punt_vox.providers.elevenlabs_client.ElevenLabs",
+            "punt_vox.daemon.providers.elevenlabs_client.ElevenLabs",
             return_value=mock_elevenlabs_client,
         ),
     ):
@@ -142,13 +142,13 @@ async def test_session_vibe_does_not_replay_pre_upgrade_cache_entry(
     ).encode()
     legacy_digest = hashlib.md5(legacy_payload, usedforsecurity=False).hexdigest()
     (tmp_path / f"{legacy_digest}.mp3").write_bytes(_get_valid_mp3_bytes())
-    monkeypatch.setattr("punt_vox.cache.CACHE_DIR", tmp_path)
+    monkeypatch.setattr("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path)
     monkeypatch.setenv("ELEVENLABS_API_KEY", "test-elevenlabs")
     spec = SynthesisSpec(
         provider="elevenlabs", model="eleven_v3", vibe_tags=prefix.strip()
     )
     with patch(
-        "punt_vox.providers.elevenlabs_client.ElevenLabs",
+        "punt_vox.daemon.providers.elevenlabs_client.ElevenLabs",
         return_value=mock_elevenlabs_client,
     ):
         outcome = await _make_pipeline().synthesize_to_file(body, spec)
@@ -185,10 +185,10 @@ def test_cache_isolates_synthesis_settings(
         source = tmp_path / "synthesized.mp3"
         source.write_bytes(b"rate=90")
         with (
-            patch("punt_vox.cache.CACHE_DIR", tmp_path / "cache"),
-            patch("punt_vox.voxd.synthesis_backend.get_provider"),
+            patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path / "cache"),
+            patch("punt_vox.daemon.synthesis_backend.get_provider"),
             patch(
-                "punt_vox.voxd.synthesis.TempFileSynthesis.run",
+                "punt_vox.daemon.synthesis.TempFileSynthesis.run",
                 new_callable=AsyncMock,
                 return_value=source,
             ) as synthesize,
@@ -275,7 +275,7 @@ class TestTryDirectPlay:
         results: list[dict[str, object]],
     ) -> int | Exception | None:
         with patch(
-            "punt_vox.voxd.synthesis_backend.get_provider", return_value=provider
+            "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
         ):
             return asyncio.run(
                 pipeline.try_direct_play(
@@ -316,7 +316,7 @@ class TestTryDirectPlay:
         provider = MagicMock()
         provider.play_directly = MagicMock(return_value=2)
 
-        with caplog.at_level(logging.ERROR, logger="punt_vox.voxd"):
+        with caplog.at_level(logging.ERROR, logger="punt_vox.daemon"):
             rc = self._run(provider, pipeline, results)
 
         assert rc == 2
@@ -332,9 +332,9 @@ class TestTryDirectPlay:
         results: list[dict[str, object]] = []
 
         with (
-            caplog.at_level(logging.ERROR, logger="punt_vox.voxd"),
+            caplog.at_level(logging.ERROR, logger="punt_vox.daemon"),
             patch(
-                "punt_vox.voxd.synthesis_backend.get_provider",
+                "punt_vox.daemon.synthesis_backend.get_provider",
                 side_effect=ValueError("unknown provider"),
             ),
         ):
@@ -353,7 +353,7 @@ class TestTryDirectPlay:
         [record] = [
             r
             for r in caplog.records
-            if r.name == "punt_vox.voxd.synthesis" and r.levelno >= logging.ERROR
+            if r.name == "punt_vox.daemon.synthesis" and r.levelno >= logging.ERROR
         ]
         assert record.exc_info is not None
         assert isinstance(record.exc_info[1], ValueError)
@@ -367,9 +367,9 @@ class TestTryDirectPlay:
         spec = _default_spec(provider="espeak\nFATAL forged entry")
 
         with (
-            caplog.at_level(logging.ERROR, logger="punt_vox.voxd"),
+            caplog.at_level(logging.ERROR, logger="punt_vox.daemon"),
             patch(
-                "punt_vox.voxd.synthesis_backend.get_provider",
+                "punt_vox.daemon.synthesis_backend.get_provider",
                 side_effect=ValueError("boom"),
             ),
         ):
@@ -401,7 +401,7 @@ class TestTryDirectPlay:
         sentinel_lock.__aexit__ = AsyncMock(return_value=None)
 
         with patch(
-            "punt_vox.voxd.synthesis_backend.get_provider", return_value=provider
+            "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
         ):
             old_lock = pipeline._env_lock
             pipeline._env_lock = sentinel_lock
@@ -431,7 +431,7 @@ class TestTryDirectPlay:
         sentinel_lock.__aexit__ = AsyncMock(return_value=None)
 
         with patch(
-            "punt_vox.voxd.synthesis_backend.get_provider", return_value=provider
+            "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
         ):
             old_lock = pipeline._env_lock
             pipeline._env_lock = sentinel_lock
@@ -455,15 +455,15 @@ class TestDirectPlayProtocol:
 
     def test_polly_is_not_direct_play(self) -> None:
         from punt_vox.core.types.direct_play import DirectPlayProvider
-        from punt_vox.providers.polly import PollyProvider
+        from punt_vox.daemon.providers.polly import PollyProvider
 
-        with patch("punt_vox.providers.polly.boto3.client"):
+        with patch("punt_vox.daemon.providers.polly.boto3.client"):
             provider = PollyProvider()
         assert not isinstance(provider, DirectPlayProvider)
 
     def test_openai_is_not_direct_play(self) -> None:
         from punt_vox.core.types.direct_play import DirectPlayProvider
-        from punt_vox.providers.openai import OpenAIProvider
+        from punt_vox.daemon.providers.openai import OpenAIProvider
 
         with patch.dict("os.environ", {"OPENAI_API_KEY": "sk-test"}):
             provider = OpenAIProvider()
@@ -471,7 +471,7 @@ class TestDirectPlayProtocol:
 
     def test_elevenlabs_is_not_direct_play(self) -> None:
         from punt_vox.core.types.direct_play import DirectPlayProvider
-        from punt_vox.providers.elevenlabs import ElevenLabsProvider
+        from punt_vox.daemon.providers.elevenlabs import ElevenLabsProvider
 
         with patch.dict("os.environ", {"ELEVENLABS_API_KEY": "test"}):
             provider = ElevenLabsProvider()
@@ -480,10 +480,10 @@ class TestDirectPlayProtocol:
     def test_espeak_provider_is_not_direct_play(self) -> None:
         """EspeakProvider is not a DirectPlayProvider."""
         from punt_vox.core.types.direct_play import DirectPlayProvider
-        from punt_vox.providers.espeak import EspeakProvider
+        from punt_vox.daemon.providers.espeak import EspeakProvider
 
         with patch(
-            "punt_vox.providers.espeak._find_espeak_binary",
+            "punt_vox.daemon.providers.espeak._find_espeak_binary",
             return_value="/usr/bin/espeak-ng",
         ):
             provider = EspeakProvider()
@@ -491,11 +491,11 @@ class TestDirectPlayProtocol:
 
     def test_espeak_provider_hands_out_its_direct_player(self) -> None:
         from punt_vox.core.types.direct_play import DirectPlayProvider, DirectPlaySource
-        from punt_vox.providers.espeak import EspeakProvider
-        from punt_vox.providers.local_play import EspeakDirectPlayer
+        from punt_vox.daemon.providers.espeak import EspeakProvider
+        from punt_vox.daemon.providers.local_play import EspeakDirectPlayer
 
         with patch(
-            "punt_vox.providers.espeak._find_espeak_binary",
+            "punt_vox.daemon.providers.espeak._find_espeak_binary",
             return_value="/usr/bin/espeak-ng",
         ):
             provider = EspeakProvider()
@@ -506,12 +506,12 @@ class TestDirectPlayProtocol:
 
     def test_say_provider_hands_out_its_direct_player(self) -> None:
         from punt_vox.core.types.direct_play import DirectPlayProvider, DirectPlaySource
-        from punt_vox.providers.local_play import SayDirectPlayer
-        from punt_vox.providers.say import SayProvider
+        from punt_vox.daemon.providers.local_play import SayDirectPlayer
+        from punt_vox.daemon.providers.say import SayProvider
 
         with (
-            patch("punt_vox.providers.say.platform") as mock_platform,
-            patch("punt_vox.providers.say.shutil") as mock_shutil,
+            patch("punt_vox.daemon.providers.say.platform") as mock_platform,
+            patch("punt_vox.daemon.providers.say.shutil") as mock_shutil,
         ):
             mock_platform.system.return_value = "Darwin"
             mock_shutil.which.return_value = "/usr/bin/say"
@@ -586,7 +586,7 @@ class TestDirectPlaySerialization:
 
         async def _drive() -> None:
             with patch(
-                "punt_vox.voxd.synthesis_backend.get_provider", return_value=provider
+                "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ):
                 await asyncio.gather(
                     pipeline.try_direct_play(
@@ -676,7 +676,7 @@ class TestApiKeyPassthroughIntegration:
         """Send a record message over a real WebSocket and return the response."""
         from starlette.testclient import TestClient
 
-        from punt_vox.voxd.app_factory import DaemonApp
+        from punt_vox.testing.app_factory import DaemonApp
 
         stub_provider_cls = self._build_stub_provider(observed)
 
@@ -690,11 +690,11 @@ class TestApiKeyPassthroughIntegration:
             return stub_provider_cls()
 
         monkeypatch.setattr(
-            "punt_vox.voxd.synthesis_backend.get_provider", fake_get_provider
+            "punt_vox.daemon.synthesis_backend.get_provider", fake_get_provider
         )
 
         # Disable the cache so every call reaches the stub factory.
-        from punt_vox.cache import CacheKey as _CacheKey
+        from punt_vox.daemon.quip_cache import CacheKey as _CacheKey
 
         def _cache_miss(_key: _CacheKey) -> Path | None:
             return None
@@ -702,10 +702,10 @@ class TestApiKeyPassthroughIntegration:
         def _cache_noop(_key: _CacheKey, _path: Path) -> None:
             return None
 
-        monkeypatch.setattr("punt_vox.voxd.synthesis_cache.cache_get", _cache_miss)
-        monkeypatch.setattr("punt_vox.voxd.synthesis_cache.cache_put", _cache_noop)
+        monkeypatch.setattr("punt_vox.daemon.synthesis_cache.cache_get", _cache_miss)
+        monkeypatch.setattr("punt_vox.daemon.synthesis_cache.cache_put", _cache_noop)
 
-        app = DaemonApp.build()
+        app = DaemonApp().app()
 
         with tempfile.TemporaryDirectory() as out_dir:
             msg: dict[str, object] = {
@@ -845,7 +845,7 @@ class TestCacheApiKeyBypass:
         """Send a ``record`` message over a real WebSocket."""
         from starlette.testclient import TestClient
 
-        from punt_vox.voxd.app_factory import DaemonApp
+        from punt_vox.testing.app_factory import DaemonApp
 
         provider_cls = self._build_counting_provider(calls)
 
@@ -859,10 +859,10 @@ class TestCacheApiKeyBypass:
             return provider_cls()
 
         monkeypatch.setattr(
-            "punt_vox.voxd.synthesis_backend.get_provider", fake_get_provider
+            "punt_vox.daemon.synthesis_backend.get_provider", fake_get_provider
         )
 
-        app = DaemonApp.build()
+        app = DaemonApp().app()
 
         with tempfile.TemporaryDirectory() as out_dir:
             msg: dict[str, object] = {
@@ -893,13 +893,13 @@ class TestCacheApiKeyBypass:
         monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path,
     ) -> None:
-        monkeypatch.setattr("punt_vox.cache.CACHE_DIR", tmp_path / "cache")
+        monkeypatch.setattr("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path / "cache")
         monkeypatch.setenv("ELEVENLABS_API_KEY", "")
 
         get_calls: list[tuple[object, ...]] = []
         put_calls: list[tuple[object, ...]] = []
 
-        from punt_vox.cache import CacheKey as _CacheKey2
+        from punt_vox.daemon.quip_cache import CacheKey as _CacheKey2
 
         def spy_cache_get(_key: _CacheKey2) -> Path | None:
             get_calls.append((_key,))
@@ -910,8 +910,8 @@ class TestCacheApiKeyBypass:
             assert isinstance(source, Path)
             return source
 
-        monkeypatch.setattr("punt_vox.voxd.synthesis_cache.cache_get", spy_cache_get)
-        monkeypatch.setattr("punt_vox.voxd.synthesis_cache.cache_put", spy_cache_put)
+        monkeypatch.setattr("punt_vox.daemon.synthesis_cache.cache_get", spy_cache_get)
+        monkeypatch.setattr("punt_vox.daemon.synthesis_cache.cache_put", spy_cache_put)
 
         calls: list[str | None] = []
 
@@ -942,7 +942,7 @@ class TestCacheApiKeyBypass:
         tmp_path: Path,
     ) -> None:
         monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
-        monkeypatch.setattr("punt_vox.cache.CACHE_DIR", tmp_path / "cache")
+        monkeypatch.setattr("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path / "cache")
         calls: list[str | None] = []
 
         resp1 = self._run_record(
@@ -987,7 +987,7 @@ class TestCacheApiKeyBypass:
         tmp_path: Path,
     ) -> None:
         monkeypatch.setenv("ELEVENLABS_API_KEY", "")
-        monkeypatch.setattr("punt_vox.cache.CACHE_DIR", tmp_path / "cache")
+        monkeypatch.setattr("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path / "cache")
         calls: list[str | None] = []
 
         resp1 = self._run_record(
@@ -1026,11 +1026,11 @@ class TestSynthesizeFailFast:
 
         with (
             patch(
-                "punt_vox.voxd.synthesis_backend.get_provider", return_value=provider
+                "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ),
-            patch("punt_vox.voxd.synthesis_cache.cache_get", return_value=None),
-            patch("punt_vox.voxd.synthesis_cache.cache_put") as mock_cache_put,
-            patch("punt_vox.voxd.temp_synthesis.TTSClient") as mock_client_cls,
+            patch("punt_vox.daemon.synthesis_cache.cache_get", return_value=None),
+            patch("punt_vox.daemon.synthesis_cache.cache_put") as mock_cache_put,
+            patch("punt_vox.daemon.temp_synthesis.TTSClient") as mock_client_cls,
         ):
             mock_client = MagicMock()
             mock_client.synthesize = fake_synth
@@ -1072,10 +1072,10 @@ class TestSynthesizeFailFast:
 
         with (
             patch(
-                "punt_vox.voxd.synthesis_backend.get_provider", return_value=provider
+                "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ),
-            patch("punt_vox.voxd.synthesis_cache.cache_get", return_value=None),
-            patch("punt_vox.voxd.temp_synthesis.TTSClient") as mock_client_cls,
+            patch("punt_vox.daemon.synthesis_cache.cache_get", return_value=None),
+            patch("punt_vox.daemon.temp_synthesis.TTSClient") as mock_client_cls,
         ):
             mock_client_cls.return_value.synthesize = failing_synth
             with pytest.raises(type(error)):
@@ -1115,10 +1115,10 @@ class TestSynthesizeFailFast:
         provider.name = "elevenlabs"
         with (
             patch(
-                "punt_vox.voxd.synthesis_backend.get_provider", return_value=provider
+                "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ),
-            patch("punt_vox.voxd.synthesis_cache.cache_get", return_value=None),
-            patch("punt_vox.voxd.temp_synthesis.TTSClient") as mock_client_cls,
+            patch("punt_vox.daemon.synthesis_cache.cache_get", return_value=None),
+            patch("punt_vox.daemon.temp_synthesis.TTSClient") as mock_client_cls,
         ):
             mock_client_cls.return_value.synthesize = slow_synth
             asyncio.run(_drive())
@@ -1159,12 +1159,12 @@ class TestSynthesizeFailFast:
         provider = MagicMock()
         provider.name = "elevenlabs"
         with (
-            caplog.at_level(logging.DEBUG, logger="punt_vox.voxd.output_discard"),
+            caplog.at_level(logging.DEBUG, logger="punt_vox.daemon.output_discard"),
             patch(
-                "punt_vox.voxd.synthesis_backend.get_provider", return_value=provider
+                "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ),
-            patch("punt_vox.voxd.synthesis_cache.cache_get", return_value=None),
-            patch("punt_vox.voxd.temp_synthesis.TTSClient") as mock_client_cls,
+            patch("punt_vox.daemon.synthesis_cache.cache_get", return_value=None),
+            patch("punt_vox.daemon.temp_synthesis.TTSClient") as mock_client_cls,
         ):
             mock_client_cls.return_value.synthesize = failing_synth
             asyncio.run(_drive())
@@ -1206,12 +1206,12 @@ class TestSynthesizeFailFast:
         provider = MagicMock()
         provider.name = "elevenlabs"
         with (
-            caplog.at_level(logging.DEBUG, logger="punt_vox.voxd.output_discard"),
+            caplog.at_level(logging.DEBUG, logger="punt_vox.daemon.output_discard"),
             patch(
-                "punt_vox.voxd.synthesis_backend.get_provider", return_value=provider
+                "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ),
-            patch("punt_vox.voxd.synthesis_cache.cache_get", return_value=None),
-            patch("punt_vox.voxd.temp_synthesis.TTSClient") as mock_client_cls,
+            patch("punt_vox.daemon.synthesis_cache.cache_get", return_value=None),
+            patch("punt_vox.daemon.temp_synthesis.TTSClient") as mock_client_cls,
         ):
             mock_client_cls.return_value.synthesize = failing_synth
             asyncio.run(_drive())
@@ -1251,7 +1251,7 @@ class TestSynthesizeCacheObservability:
         synthesized (one entry per real TTS call, so a cache hit adds none).
         Outcome audio lands under ``tmp_path`` so pytest removes it.
         """
-        monkeypatch.setattr("punt_vox.cache.CACHE_DIR", tmp_path)
+        monkeypatch.setattr("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path)
         audio_dir = tmp_path / "outcomes"
         audio_dir.mkdir()
         monkeypatch.setattr(tempfile, "tempdir", str(audio_dir))
@@ -1271,9 +1271,10 @@ class TestSynthesizeCacheObservability:
 
         with (
             patch(
-                "punt_vox.voxd.synthesis_backend.get_provider", return_value=MagicMock()
+                "punt_vox.daemon.synthesis_backend.get_provider",
+                return_value=MagicMock(),
             ),
-            patch("punt_vox.voxd.temp_synthesis.TTSClient", return_value=mock_client),
+            patch("punt_vox.daemon.temp_synthesis.TTSClient", return_value=mock_client),
         ):
             outcomes = asyncio.run(_drive())
         return outcomes, synth_calls
@@ -1283,7 +1284,7 @@ class TestSynthesizeCacheObservability:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         cache_dir = tmp_path / "cache"
-        monkeypatch.setattr("punt_vox.cache.CACHE_DIR", cache_dir)
+        monkeypatch.setattr("punt_vox.daemon.quip_cache.CACHE_DIR", cache_dir)
         monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
 
         def synthesize(_: AudioRequest, path: Path) -> None:
@@ -1293,9 +1294,9 @@ class TestSynthesizeCacheObservability:
         mock_client.synthesize.side_effect = synthesize
         error = OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
         with (
-            patch("punt_vox.voxd.synthesis_backend.get_provider"),
-            patch("punt_vox.voxd.temp_synthesis.TTSClient", return_value=mock_client),
-            patch("punt_vox.cache.shutil.copy2", side_effect=error) as copy,
+            patch("punt_vox.daemon.synthesis_backend.get_provider"),
+            patch("punt_vox.daemon.temp_synthesis.TTSClient", return_value=mock_client),
+            patch("punt_vox.daemon.quip_cache.shutil.copy2", side_effect=error) as copy,
             pytest.raises(OSError) as raised,
         ):
             await _make_pipeline().synthesize_to_file(
@@ -1316,7 +1317,7 @@ class TestSynthesizeCacheObservability:
         api_key: str | None,
         expected_calls: int,
     ) -> None:
-        monkeypatch.setattr("punt_vox.cache.CACHE_DIR", tmp_path)
+        monkeypatch.setattr("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path)
         spec = _default_spec(provider="openai", api_key=api_key)
 
         async def drive() -> list[SynthesisOutcome]:
@@ -1332,9 +1333,9 @@ class TestSynthesizeCacheObservability:
                 return output
 
             with (
-                patch("punt_vox.voxd.synthesis_backend.get_provider") as provider,
+                patch("punt_vox.daemon.synthesis_backend.get_provider") as provider,
                 patch(
-                    "punt_vox.voxd.synthesis.TempFileSynthesis.run",
+                    "punt_vox.daemon.synthesis.TempFileSynthesis.run",
                     side_effect=synthesize,
                 ) as synth,
             ):
@@ -1408,7 +1409,7 @@ class TestSynthesizeCacheObservability:
     ) -> None:
         """A fresh anonymous synth logs exactly one plain-sentence INFO."""
         spec = _default_spec(provider="openai")
-        with caplog.at_level(logging.INFO, logger="punt_vox.voxd"):
+        with caplog.at_level(logging.INFO, logger="punt_vox.daemon"):
             outcomes, _ = self._run(tmp_path, monkeypatch, [("hello", spec)])
 
         assert outcomes[0].cached is False
@@ -1423,7 +1424,7 @@ class TestSynthesizeCacheObservability:
     ) -> None:
         """A per-call api_key request is not cached, so no ", cached" suffix."""
         spec = _default_spec(provider="openai", api_key="sk-scope")
-        with caplog.at_level(logging.INFO, logger="punt_vox.voxd"):
+        with caplog.at_level(logging.INFO, logger="punt_vox.daemon"):
             outcomes, _ = self._run(tmp_path, monkeypatch, [("hello", spec)])
 
         assert outcomes[0].cached is False
@@ -1439,7 +1440,7 @@ class TestSynthesizeCacheObservability:
         text = "Run `myTool --dry_run` for [the guide](https://example.com). " * 200
         spec = _default_spec(provider="openai")
         with patch(
-            "punt_vox.voxd.speech_preparation.SpeechText.for_synthesis",
+            "punt_vox.daemon.speech_preparation.SpeechText.for_synthesis",
             wraps=SpeechText.for_synthesis,
         ) as normalize:
             outcomes, synth_calls = self._run(
@@ -1471,7 +1472,7 @@ class TestOpenAIProviderKeyCapture:
             client.audio.speech.create.return_value.content = b"audio"
             return client
 
-        monkeypatch.setattr("punt_vox.providers.openai.openai.OpenAI", _build)
+        monkeypatch.setattr("punt_vox.daemon.providers.openai.openai.OpenAI", _build)
 
         with ApiKeyEnv("openai", "sk-B").applied():
             provider = OpenAIProvider()

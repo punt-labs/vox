@@ -14,14 +14,14 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from punt_vox.core.types.programs import Format
-from punt_vox.voxd.programs import PartStatus
-from punt_vox.voxd.programs.album_id import AlbumId
-from punt_vox.voxd.programs.album_manifest import AlbumManifest, ManifestDraft
-from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint, TagQuery
-from punt_vox.voxd.programs.catalog import Album, Catalog
-from punt_vox.voxd.programs.change_signal import ChangeSignal
-from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
-from punt_vox.voxd.programs.part_entry import PartEntry
+from punt_vox.daemon.programs import PartStatus
+from punt_vox.daemon.programs.album_id import AlbumId
+from punt_vox.daemon.programs.album_manifest import AlbumManifest, ManifestDraft
+from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint, TagQuery
+from punt_vox.daemon.programs.catalog import Album, Catalog
+from punt_vox.daemon.programs.change_signal import ChangeSignal
+from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.daemon.programs.part_entry import PartEntry
 
 from .conftest import InMemoryProgramStore, seed_album
 
@@ -257,7 +257,7 @@ class TestFollowedFolders:
             return next(drawn)
 
         monkeypatch.setattr(
-            "punt_vox.voxd.programs.album_id.secrets.token_hex", token_hex
+            "punt_vox.daemon.programs.album_id.secrets.token_hex", token_hex
         )
 
         assert catalog.mint_id() == AlbumId("c0ffee")

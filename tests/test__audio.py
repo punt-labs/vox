@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 from pydub import AudioSegment
 
-from punt_vox._audio import MP3Assembly
+from punt_vox.daemon._audio import MP3Assembly
 
 if TYPE_CHECKING:
     from pathlib import Path

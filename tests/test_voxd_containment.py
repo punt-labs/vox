@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.containment -- the shared bare-name validator.
+"""Tests for punt_vox.daemon.containment -- the shared bare-name validator.
 
 Every daemon-owned store resolves a client-supplied bare name through one
 ``ContainmentRoot``. These tests pin the structural rejections and the
@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.voxd.containment import ContainmentRoot
-from punt_vox.voxd.programs.part_location import PartLocation
+from punt_vox.daemon.containment import ContainmentRoot
+from punt_vox.daemon.programs.part_location import PartLocation
 
 # Hostile names no store may ever turn into a path outside its root.
 _HOSTILE = [

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.voxd.voice_call.call_limit import CallLimit
+from punt_vox.daemon.voice_call.call_limit import CallLimit
 
 from .fakes import FakePlayback, FakeWorkers
 from .test_call import _handlers, _rpc

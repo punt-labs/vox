@@ -6,7 +6,7 @@ five providers and drift apart. Its answers reach the daemon gate
 (:meth:`ProviderCredentials.require`), the status/enable proposal path
 (:meth:`report_all`, :meth:`preferred`), the ``keys.env`` writer
 (:data:`PROVIDER_KEY_NAMES`), and the per-call key injection in
-``voxd/api_key_env.py`` (``_KEY_VARS``, from :meth:`api_key_env_vars`, read
+``daemon/api_key_env.py`` (``_KEY_VARS``, from :meth:`api_key_env_vars`, read
 through ``ApiKeyEnv``) through one object.
 
 The per-provider requirement is behaviour, not a row in a table --
@@ -163,7 +163,7 @@ class ProviderCredentials:
     def api_key_env_vars(self) -> dict[str, str]:
         """Return ``provider -> env-var`` for every API-key-authenticated provider.
 
-        The one place :mod:`punt_vox.voxd.synthesis`' per-call
+        The one place :mod:`punt_vox.daemon.synthesis`' per-call
         ``api_key`` context reaches for its provider-to-env-var map,
         so the readiness gate and the env-injection helper cannot
         list different variables for the same provider. Adding an

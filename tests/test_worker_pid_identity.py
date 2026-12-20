@@ -8,8 +8,8 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from punt_vox.voxd.workers.bootstrap import WorkerBootstrap
-from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
+from punt_vox.daemon.workers.bootstrap import WorkerBootstrap
+from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
 
 
 def test_stop_never_signals_a_recycled_process_group() -> None:
@@ -28,9 +28,9 @@ def test_stop_never_signals_a_recycled_process_group() -> None:
                 subprocess.CompletedProcess([], 0),
             ],
         ),
-        patch("punt_vox.voxd.workers.tmux.os.getpgid", return_value=42),
-        patch("punt_vox.voxd.workers.tmux.os.getpgrp", return_value=1),
-        patch("punt_vox.voxd.workers.tmux.os.killpg", side_effect=signal_group),
+        patch("punt_vox.daemon.workers.tmux.os.getpgid", return_value=42),
+        patch("punt_vox.daemon.workers.tmux.os.getpgrp", return_value=1),
+        patch("punt_vox.daemon.workers.tmux.os.killpg", side_effect=signal_group),
     ):
         TmuxWorkerProvider().stop("worker")
 
@@ -38,11 +38,11 @@ def test_stop_never_signals_a_recycled_process_group() -> None:
 def test_bootstrap_installs_an_owner_local_hangup_handler() -> None:
     child = Mock()
     with (
-        patch("punt_vox.voxd.workers.bootstrap.os.getpgrp", return_value=42),
-        patch("punt_vox.voxd.workers.bootstrap.os.getpid", return_value=42),
-        patch("punt_vox.voxd.workers.bootstrap.subprocess.Popen", return_value=child),
-        patch("punt_vox.voxd.workers.bootstrap.os.killpg") as kill,
-        patch("punt_vox.voxd.workers.bootstrap.signal.signal") as install,
+        patch("punt_vox.daemon.workers.bootstrap.os.getpgrp", return_value=42),
+        patch("punt_vox.daemon.workers.bootstrap.os.getpid", return_value=42),
+        patch("punt_vox.daemon.workers.bootstrap.subprocess.Popen", return_value=child),
+        patch("punt_vox.daemon.workers.bootstrap.os.killpg") as kill,
+        patch("punt_vox.daemon.workers.bootstrap.signal.signal") as install,
     ):
         WorkerBootstrap._supervise(["harness"], {})
         assert install.call_count >= 1

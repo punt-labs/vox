@@ -15,16 +15,16 @@ from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
+from punt_vox.daemon.hook_context_handlers import HookContextHandlers
+from punt_vox.daemon.hook_sessions import HookContextStore
+from punt_vox.daemon.workers.hooks import WorkerHooks
+from punt_vox.daemon.workers.records import WorkerRecords
 from punt_vox.hook_context_client import HookContextClient
-from punt_vox.voxd.hook_context_handlers import HookContextHandlers
-from punt_vox.voxd.hook_sessions import HookContextStore
-from punt_vox.voxd.workers.hooks import WorkerHooks
-from punt_vox.voxd.workers.records import WorkerRecords
 
 if TYPE_CHECKING:
     from websockets.asyncio.server import ServerConnection
 
-    from punt_vox.voxd.workers.contracts import HarnessProfile
+    from punt_vox.daemon.workers.contracts import HarnessProfile
 
 
 @pytest.mark.asyncio

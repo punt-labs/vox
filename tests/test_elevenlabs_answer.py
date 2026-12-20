@@ -1,4 +1,4 @@
-"""Tests for :class:`~punt_vox.providers.elevenlabs_answer.ElevenLabsAnswer`."""
+"""Tests for :class:`~punt_vox.daemon.providers.elevenlabs_answer.ElevenLabsAnswer`."""
 
 from __future__ import annotations
 
@@ -6,9 +6,9 @@ import logging
 
 import pytest
 
-from punt_vox.providers.elevenlabs_answer import ElevenLabsAnswer
-from punt_vox.providers.provider_refusal import ProviderRefusalError
-from punt_vox.providers.provider_status import ProviderStatusError
+from punt_vox.daemon.providers.elevenlabs_answer import ElevenLabsAnswer
+from punt_vox.daemon.providers.provider_refusal import ProviderRefusalError
+from punt_vox.daemon.providers.provider_status import ProviderStatusError
 
 
 class TestError:

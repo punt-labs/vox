@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.workers.consent import DiscardMode
+from punt_vox.daemon.workers.consent import DiscardMode
 
 
 @pytest.mark.parametrize("outcome", ["skipped", "error"])

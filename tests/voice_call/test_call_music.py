@@ -13,24 +13,24 @@ from programs.conftest import QuietProducer, seed_album
 from starlette.websockets import WebSocket
 from websockets.asyncio.server import serve
 
-from punt_vox.voxd.daemon_settings import DaemonSettings
-from punt_vox.voxd.handler_registry import HandlerRegistry
-from punt_vox.voxd.health import DaemonHealth
-from punt_vox.voxd.music_player.player_view import PlayerView
-from punt_vox.voxd.music_player.transport_row import TransportRow
-from punt_vox.voxd.output_discard import OutputDiscard
-from punt_vox.voxd.playback import PlaybackQueue
-from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
-from punt_vox.voxd.programs.mpv.mpv_program_player import MpvProgramPlayer
-from punt_vox.voxd.programs.wiring import ProgramSubsystem
-from punt_vox.voxd.synthesis import SynthesisPipeline
-from punt_vox.voxd.synthesis_backend import SynthesisBackend
-from punt_vox.voxd.system_playback_host import SystemPlaybackHost
-from punt_vox.voxd.voice_agent import Conversation
-from punt_vox.voxd.voice_agent.fault import ConvAIError
-from punt_vox.voxd.voice_call.agent_operations import AgentOperations
-from punt_vox.voxd.workers.handlers import WorkerHandlers
-from punt_vox.voxd.workers.wiring import WorkerSubsystem
+from punt_vox.daemon.daemon_settings import DaemonSettings
+from punt_vox.daemon.handler_registry import HandlerRegistry
+from punt_vox.daemon.health import DaemonHealth
+from punt_vox.daemon.music_player.player_view import PlayerView
+from punt_vox.daemon.music_player.transport_row import TransportRow
+from punt_vox.daemon.output_discard import OutputDiscard
+from punt_vox.daemon.playback import PlaybackQueue
+from punt_vox.daemon.programs.mpv.mpv_engine import MpvEngine
+from punt_vox.daemon.programs.mpv.mpv_program_player import MpvProgramPlayer
+from punt_vox.daemon.programs.wiring import ProgramSubsystem
+from punt_vox.daemon.synthesis import SynthesisPipeline
+from punt_vox.daemon.synthesis_backend import SynthesisBackend
+from punt_vox.daemon.system_playback_host import SystemPlaybackHost
+from punt_vox.daemon.voice_agent import Conversation
+from punt_vox.daemon.voice_agent.fault import ConvAIError
+from punt_vox.daemon.voice_call.agent_operations import AgentOperations
+from punt_vox.daemon.workers.handlers import WorkerHandlers
+from punt_vox.daemon.workers.wiring import WorkerSubsystem
 
 from .fakes import FakeWorkers
 
@@ -40,7 +40,7 @@ if TYPE_CHECKING:
 
     from websockets.asyncio.server import ServerConnection
 
-    from punt_vox.voxd.voice_agent.contracts import ClientTool
+    from punt_vox.daemon.voice_agent.contracts import ClientTool
 
     type _Rpc = Callable[..., Awaitable[dict[str, object]]]
 
@@ -77,7 +77,7 @@ async def test_call_music_lifecycle(
     monkeypatch.setattr(WorkerSubsystem, "recover", Mock(return_value=workers))
     monkeypatch.setattr(WorkerSubsystem, "policy", Mock(return_value=workers))
     monkeypatch.setattr(WorkerHandlers, "handlers", Mock(return_value={}))
-    monkeypatch.setattr("punt_vox.voxd.call_composition.calls_dir", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.daemon.call_composition.calls_dir", lambda: tmp_path)
     monkeypatch.setattr(AgentOperations, "prepare", AsyncMock())
     pause_player = Mock()
     resume_player = Mock(side_effect=resumed.set)

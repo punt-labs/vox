@@ -13,9 +13,9 @@ import sys
 
 import pytest
 
-from punt_vox.voxd.pcm_output import require_loadable, sounddevice_output_stream
-from punt_vox.voxd.pcm_silent import SilentOutputStream
-from punt_vox.voxd.sounddevice_import import IncompleteInstallError
+from punt_vox.daemon.pcm_output import require_loadable, sounddevice_output_stream
+from punt_vox.daemon.pcm_silent import SilentOutputStream
+from punt_vox.daemon.sounddevice_import import IncompleteInstallError
 
 
 def test_the_portaudio_output_without_sounddevice_is_an_incomplete_install(

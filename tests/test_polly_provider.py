@@ -1,4 +1,4 @@
-"""Tests for punt_vox.providers.polly."""
+"""Tests for punt_vox.daemon.providers.polly."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from botocore.exceptions import (
 )
 
 from punt_vox.core.types.provider_protocols import AudioRequest, VoiceNotFoundError
-from punt_vox.providers.polly import (
+from punt_vox.daemon.providers.polly import (
     PollyProvider,
     VoiceConfig,
     _best_engine,  # pyright: ignore[reportPrivateUsage]
@@ -323,7 +323,7 @@ class TestPollyProviderName:
 
 
 class TestPollyProviderCheckHealth:
-    @patch("punt_vox.providers.polly.boto3")
+    @patch("punt_vox.daemon.providers.polly.boto3")
     def test_all_pass(self, mock_boto3: MagicMock) -> None:
         mock_sts = MagicMock()
         mock_sts.get_caller_identity.return_value = {"Account": "123456789012"}
@@ -343,7 +343,7 @@ class TestPollyProviderCheckHealth:
         assert len(checks) == 2
         assert all(c.passed for c in checks)
 
-    @patch("punt_vox.providers.polly.boto3")
+    @patch("punt_vox.daemon.providers.polly.boto3")
     def test_no_credentials(self, mock_boto3: MagicMock) -> None:
         mock_sts = MagicMock()
         mock_sts.get_caller_identity.side_effect = NoCredentialsError()
@@ -383,7 +383,7 @@ class TestPollyProviderCheckHealth:
             ),
         ],
     )
-    @patch("punt_vox.providers.polly.boto3")
+    @patch("punt_vox.daemon.providers.polly.boto3")
     def test_both_probes_report_failures(
         self,
         mock_boto3: MagicMock,

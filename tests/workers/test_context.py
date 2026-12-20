@@ -10,14 +10,14 @@ from unittest.mock import patch
 from starlette.testclient import TestClient
 from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 
-from punt_vox.voxd.app_factory import DaemonApp
-from punt_vox.voxd.hook_sessions import HookContextStore
-from punt_vox.voxd.workers.actor import WorkerActor
-from punt_vox.voxd.workers.cleanup_handlers import CleanupHandlers
-from punt_vox.voxd.workers.reaper import WorkerReaper
-from punt_vox.voxd.workers.records import WorkerRecords
-from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
-from punt_vox.voxd.workers.wiring import WorkerSubsystem
+from punt_vox.daemon.hook_sessions import HookContextStore
+from punt_vox.daemon.workers.actor import WorkerActor
+from punt_vox.daemon.workers.cleanup_handlers import CleanupHandlers
+from punt_vox.daemon.workers.reaper import WorkerReaper
+from punt_vox.daemon.workers.records import WorkerRecords
+from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
+from punt_vox.daemon.workers.wiring import WorkerSubsystem
+from punt_vox.testing.app_factory import DaemonApp
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -65,7 +65,7 @@ def test_daemon_shutdown_is_bounded_and_leaves_unfinished_cleanup_pending(
         patch.object(WorkerSubsystem, "recover", return_value=WorkerActor(registry)),
     ):
         try:
-            with TestClient(DaemonApp.build()):
+            with TestClient(DaemonApp().app()):
                 registry.list()
                 assert all(event.wait(1) for event in started.values())
                 before_shutdown = time.monotonic()
@@ -88,7 +88,7 @@ def test_worker_recovery_failure_keeps_health_playback_and_ordinary_hooks(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     with patch.object(WorkerRecords, "load", side_effect=OSError("disk unavailable")):
-        app = DaemonApp.build()
+        app = DaemonApp().app()
     _rpc_health(app)
     with TestClient(app).websocket_connect("/ws") as websocket:
         for request, expected in (
@@ -132,13 +132,13 @@ async def test_daemon_starts_within_budget_despite_multiple_stalled_probes(
         return False
 
     with (
-        patch("punt_vox.voxd.workers.wiring.user_state_dir", return_value=tmp_path),
+        patch("punt_vox.daemon.workers.wiring.user_state_dir", return_value=tmp_path),
         patch.object(TmuxWorkerProvider, "status", side_effect=stalled) as status,
         patch.object(TmuxWorkerProvider, "stop") as stop,
     ):
         try:
             async with asyncio.timeout(2.5):
-                app = await asyncio.to_thread(DaemonApp.build)
+                app = await asyncio.to_thread(DaemonApp().app)
                 assert status.call_count == 2
                 await asyncio.to_thread(_rpc_health, app)
         finally:

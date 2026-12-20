@@ -1,0 +1,208 @@
+"""One serialized actor over the registry, shared by worker RPCs, hooks and calls."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from pathlib import Path
+from typing import TYPE_CHECKING, Self, final
+
+from punt_vox.core.types.worker_deadlines import WorkerDeadlines
+from punt_vox.daemon.workers.codec import WorkerRecordCodec
+from punt_vox.daemon.workers.consent import DiscardMode
+from punt_vox.daemon.workers.hooks import WorkerHooks
+from punt_vox.daemon.workers.merge_states import MergeStates
+from punt_vox.daemon.workers.retire_desk import RetireDesk
+from punt_vox.daemon.workers.steer_request import SteerRequest
+from punt_vox.daemon.workers.steering import WorkerSteering
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable
+    from concurrent.futures import Future
+
+    from punt_vox.daemon.hook_sessions import HookContextStore
+    from punt_vox.daemon.voice_call.progress import ProgressEvents
+    from punt_vox.daemon.workers.model import WorkerRecord
+    from punt_vox.daemon.workers.registry import WorkerRegistry
+    from punt_vox.daemon.workers.steering_types import SteerReceipt
+    from punt_vox.daemon.workers.types import RetireReport, WorkerPayload
+
+logger = logging.getLogger(__name__)
+
+
+@final
+class WorkerActor:
+    """Serialize mutations while running blocking provider I/O off the event loop."""
+
+    __slots__ = ("_desk", "_lock", "_registry", "_steering", "_store")
+    _desk: RetireDesk
+    _registry: WorkerRegistry
+    _lock: asyncio.Lock
+    _steering: WorkerSteering
+    _store: HookContextStore | None  # PY-TS-14: standalone actors have no hooks.
+
+    def __new__(
+        cls,
+        registry: WorkerRegistry,
+        store: HookContextStore | None = None,  # PY-TS-14: standalone actors omit it.
+    ) -> Self:
+        """Bind one registry and its serialization lock."""
+        self = super().__new__(cls)
+        self._registry = registry
+        self._store = store
+        if store is not None:
+            registry.release_with(store.release_worker)
+        self._lock = asyncio.Lock()
+        self._desk = RetireDesk()
+        self._steering = WorkerSteering(registry, self._lock)
+        return self
+
+    async def start(
+        self,
+        task: str,
+        project: str,
+        *,
+        provider: str = "tmux",
+        harness: str = "claude",
+    ) -> WorkerPayload:
+        """Start one persistent worker in an allowlisted project.
+
+        Every worker RPC holds the lock while it runs, so a start queued
+        behind another call waits at most ``WorkerDeadlines.LOCK_WAIT`` and
+        is then refused with the reason; the client's budget covers one
+        start, not a start behind a slow call.
+        """
+        await self._acquire_for_start(project)
+        try:
+            record = await asyncio.to_thread(
+                self._registry.start, task, project, provider=provider, harness=harness
+            )
+        finally:
+            self._lock.release()
+        return WorkerRecordCodec.public(record)
+
+    async def _acquire_for_start(self, project: str) -> None:
+        """Take the actor lock within the start bound or refuse with the reason.
+
+        The lock may be held by any worker call, not only a start, so the
+        refusal names the controller, and the daemon log names the project
+        by its last path component, as the worktree log does.
+        """
+        try:
+            await asyncio.wait_for(self._lock.acquire(), WorkerDeadlines.LOCK_WAIT)
+        except TimeoutError:
+            logger.warning(
+                "Worker start for %s refused: the controller was busy for %s s",
+                Path(project).name,
+                WorkerDeadlines.LOCK_WAIT,
+            )
+            raise ValueError(
+                "the worker controller is busy; try again once it is free"
+            ) from None
+
+    async def stop(self, worker_id: str) -> WorkerPayload:
+        """Stop one worker; its worktree and branch are retained.
+
+        The reply waits only for the job the registry hands back: harness
+        cleanup. A retried discard is queued and reported pending instead.
+        """
+        async with self._lock:
+            record, cleanup = await asyncio.to_thread(
+                self._registry.request_stop, worker_id
+            )
+            if self._store is not None:
+                self._store.release_worker(worker_id)
+        return WorkerRecordCodec.public(await self._settled(record, cleanup))
+
+    async def retire(self, worker_id: str, *, force: bool = False) -> RetireReport:
+        """Remove a finished worker's worktree and branch and clear its record.
+
+        The cleanup job owns the decision: it checks for unmerged commits,
+        edits and ignored files itself, right before it deletes, so nothing
+        here depends on this reply staying connected. The whole retire, from
+        the queued job to clearing the record, runs as a task the reply only
+        waits on, so a cancelled reply never leaves a deleted worktree with a
+        record that still lists it.
+        """
+        mode = DiscardMode.FORCE if force else DiscardMode.RETIRE
+
+        async def retire_in_turn() -> RetireReport:
+            # The desk lets one retire at a time into a worker, so this
+            # caller's mode never reaches another caller's job. Only the
+            # record changes under the lock; git runs on the cleanup lane.
+            async with self._lock:
+                job = await asyncio.to_thread(
+                    self._registry.finishing.request, worker_id, mode=mode
+                )
+                if self._store is not None:
+                    self._store.release_worker(worker_id)
+            await self._await_job(job)
+            async with self._lock:
+                record = await asyncio.to_thread(
+                    self._registry.finishing.conclude, worker_id, force=force
+                )
+            return WorkerRecordCodec.retired(record)
+
+        return await self._named(worker_id, self._desk.run(worker_id, retire_in_turn))
+
+    @staticmethod
+    async def _named(worker_id: str, retire: Awaitable[RetireReport]) -> RetireReport:
+        """Say a missing worker may be one an earlier retire already cleared."""
+        try:
+            return await retire
+        except ValueError as exc:
+            if str(exc).startswith("no such worker"):
+                raise ValueError(
+                    f"no such worker {worker_id} (already retired, or never started)"
+                ) from exc
+            raise
+
+    @staticmethod
+    async def _await_job(
+        job: Future[None] | None,  # PY-TS-14: no job means nothing to wait on.
+    ) -> None:
+        """Wait for a cleanup job without letting a cancelled reply abort it."""
+        if job is not None:
+            await asyncio.shield(asyncio.wrap_future(job))
+
+    async def _settled(
+        self,
+        record: WorkerRecord,
+        cleanup: Future[None] | None,  # PY-TS-14: no job means nothing to wait on.
+    ) -> WorkerRecord:
+        """Wait for the stop's own cleanup job, off the lock, then reread."""
+        if cleanup is None:
+            return record
+        await asyncio.shield(asyncio.wrap_future(cleanup))
+        return self._registry.hook_records.get(record.id)
+
+    def shutdown(self) -> None:
+        """Close the worker subsystem's cleanup queue."""
+        self._registry.shutdown()
+
+    async def workers(self) -> list[WorkerPayload]:
+        """Reconcile and return every known worker, with merge state when git is quick.
+
+        Records that need no git come back whatever git does: the merge-state
+        probes of the finished workers share one time budget.
+        """
+        async with self._lock:
+            records = await asyncio.to_thread(self._registry.list)
+        states = await MergeStates.probe(
+            self._registry.finishing, records, WorkerDeadlines.LISTING_GIT
+        )
+        return [states.annotate(WorkerRecordCodec.public(r)) for r in records]
+
+    async def steer(self, request: SteerRequest) -> SteerReceipt:
+        """Deliver words verbatim and report whether the worker heard them."""
+        return await self._steering.deliver(request)
+
+    async def steer_request(self, msg: dict[str, object]) -> SteerReceipt:
+        """Validate and deliver one wire steering request."""
+        return await self._steering.deliver(SteerRequest.from_wire(msg))
+
+    def hooks(
+        self, store: HookContextStore, events: ProgressEvents | None = None
+    ) -> WorkerHooks:
+        """Return hook ingestion that checkpoints under this actor's lock."""
+        return WorkerHooks(store, self._registry, self._lock, events)

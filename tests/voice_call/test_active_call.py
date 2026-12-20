@@ -7,10 +7,10 @@ from pathlib import Path
 from typing import cast
 from uuid import uuid4
 
-from punt_vox.voxd.voice_call.active_call import ActiveCall
-from punt_vox.voxd.voice_call.call import VoiceAgentCall
-from punt_vox.voxd.voice_call.call_ending import CallEnding
-from punt_vox.voxd.voice_call.call_outcome import CallOutcome
+from punt_vox.daemon.voice_call.active_call import ActiveCall
+from punt_vox.daemon.voice_call.call import VoiceAgentCall
+from punt_vox.daemon.voice_call.call_ending import CallEnding
+from punt_vox.daemon.voice_call.call_outcome import CallOutcome
 
 
 class _Call:

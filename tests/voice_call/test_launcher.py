@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.voxd.voice_call.launcher`.
+"""Tests for :mod:`punt_vox.daemon.voice_call.launcher`.
 
 The launcher assembles one call from a ``call_start`` request. These tests
 drive :meth:`CallLauncher.launch` with a peer that hangs up at once, a fake
@@ -27,17 +27,17 @@ from conversation_mode._mic_fakes import (
     fake_sounddevice,
 )
 
-from punt_vox.voxd.voice_agent.events import AgentToolResponse, Metadata
-from punt_vox.voxd.voice_agent.fault import ConvAIError
-from punt_vox.voxd.voice_agent.session import Conversation
-from punt_vox.voxd.voice_call.agent_operations import AgentOperations
-from punt_vox.voxd.voice_call.call_services import CallServices
-from punt_vox.voxd.voice_call.call_trace import CallTrace
-from punt_vox.voxd.voice_call.handoff import Handoff
-from punt_vox.voxd.voice_call.inputs import ScriptInput
-from punt_vox.voxd.voice_call.launcher import CallLauncher
-from punt_vox.voxd.voice_call.progress import ProgressEvents
-from punt_vox.voxd.voice_call.return_brief import ReturnBrief
+from punt_vox.daemon.voice_agent.events import AgentToolResponse, Metadata
+from punt_vox.daemon.voice_agent.fault import ConvAIError
+from punt_vox.daemon.voice_agent.session import Conversation
+from punt_vox.daemon.voice_call.agent_operations import AgentOperations
+from punt_vox.daemon.voice_call.call_services import CallServices
+from punt_vox.daemon.voice_call.call_trace import CallTrace
+from punt_vox.daemon.voice_call.handoff import Handoff
+from punt_vox.daemon.voice_call.inputs import ScriptInput
+from punt_vox.daemon.voice_call.launcher import CallLauncher
+from punt_vox.daemon.voice_call.progress import ProgressEvents
+from punt_vox.daemon.voice_call.return_brief import ReturnBrief
 
 from .fakes import FakePlayback, FakeSessions, FakeWorkers, snapshot
 
@@ -48,14 +48,14 @@ if TYPE_CHECKING:
 
     from sounddevice import DeviceInfo
 
-    from punt_vox.voxd.playback import PlaybackQueue
-    from punt_vox.voxd.voice_agent.contracts import SessionOptions
-    from punt_vox.voxd.voice_agent.trace import EventTrace
-    from punt_vox.voxd.voice_call.agent_link import Opener
-    from punt_vox.voxd.voice_call.call_outcome import CallOutcome
-    from punt_vox.voxd.voice_call.contracts import ProjectAllowlist
+    from punt_vox.daemon.playback import PlaybackQueue
+    from punt_vox.daemon.voice_agent.contracts import SessionOptions
+    from punt_vox.daemon.voice_agent.trace import EventTrace
+    from punt_vox.daemon.voice_call.agent_link import Opener
+    from punt_vox.daemon.voice_call.call_outcome import CallOutcome
+    from punt_vox.daemon.voice_call.contracts import ProjectAllowlist
 
-_LOG = "punt_vox.voxd.voice_call.call_log"
+_LOG = "punt_vox.daemon.voice_call.call_log"
 
 
 class _Connector:
@@ -530,7 +530,7 @@ class TestTaskFailure:
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
         """The done callback logs it; a later cancel does not log it again."""
-        caplog.set_level(logging.WARNING, logger="punt_vox.voxd.voice_call")
+        caplog.set_level(logging.WARNING, logger="punt_vox.daemon.voice_call")
         launcher = _launcher(
             tmp_path,
             connector=_Connector(),
@@ -551,7 +551,7 @@ class TestTaskFailure:
             "Call task ended with RuntimeError: hold music player is not installed "
             "at <path>"
         )
-        assert lines == [("punt_vox.voxd.voice_call.call_task", ended)]
+        assert lines == [("punt_vox.daemon.voice_call.call_task", ended)]
 
     async def test_a_failed_task_nobody_awaits_never_reports_an_unretrieved_exception(
         self, tmp_path: Path
@@ -768,7 +768,7 @@ class TestDepartureNotSaved:
         caplog: pytest.LogCaptureFixture,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        caplog.set_level(logging.WARNING, logger="punt_vox.voxd.voice_call.call_task")
+        caplog.set_level(logging.WARNING, logger="punt_vox.daemon.voice_call.call_task")
 
         def refuse(_brief: ReturnBrief, _reported: dict[str, int]) -> None:
             raise PermissionError(
@@ -786,7 +786,7 @@ class TestDepartureNotSaved:
         (line,) = [
             r.message
             for r in caplog.records
-            if r.name == "punt_vox.voxd.voice_call.call_task"
+            if r.name == "punt_vox.daemon.voice_call.call_task"
         ]
         assert "/Users" not in line
         assert line == (

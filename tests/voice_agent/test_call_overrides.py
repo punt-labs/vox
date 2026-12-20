@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.voxd.pcm_output import sounddevice_output_stream
-from punt_vox.voxd.pcm_silent import SilentOutputStream
-from punt_vox.voxd.voice_agent.call_overrides import CallOverrides
+from punt_vox.daemon.pcm_output import sounddevice_output_stream
+from punt_vox.daemon.pcm_silent import SilentOutputStream
+from punt_vox.daemon.voice_agent.call_overrides import CallOverrides
 
-_LOGGER = "punt_vox.voxd.voice_agent.call_overrides"
+_LOGGER = "punt_vox.daemon.voice_agent.call_overrides"
 
 
 def test_pcm_output_silent_selects_the_device_with_a_warning(

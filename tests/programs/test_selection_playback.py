@@ -8,11 +8,11 @@ Selection is a caught boundary.
 
 from __future__ import annotations
 
-from punt_vox.voxd.programs.part import Part
-from punt_vox.voxd.programs.playback_source import PlaybackSource
-from punt_vox.voxd.programs.rotate_policy import RotatePolicy
-from punt_vox.voxd.programs.selection import Selection
-from punt_vox.voxd.programs.selection_playback import SelectionPlayback
+from punt_vox.daemon.programs.part import Part
+from punt_vox.daemon.programs.playback_source import PlaybackSource
+from punt_vox.daemon.programs.rotate_policy import RotatePolicy
+from punt_vox.daemon.programs.selection import Selection
+from punt_vox.daemon.programs.selection_playback import SelectionPlayback
 
 from .conftest import AvoidRepeatPolicy, GrowingShelf
 

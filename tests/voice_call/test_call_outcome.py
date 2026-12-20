@@ -1,10 +1,10 @@
-"""Tests for :mod:`punt_vox.voxd.voice_call.call_outcome`."""
+"""Tests for :mod:`punt_vox.daemon.voice_call.call_outcome`."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.voice_call.call_outcome import CallEnd, CallOutcome
+from punt_vox.daemon.voice_call.call_outcome import CallEnd, CallOutcome
 
 
 @pytest.mark.parametrize(

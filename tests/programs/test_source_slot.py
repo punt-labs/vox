@@ -7,9 +7,9 @@ role: what is retargeted through the protocol is what the slot then reads.
 
 from __future__ import annotations
 
-from punt_vox.voxd.programs.control_channel import ControlChannel
-from punt_vox.voxd.programs.idle_playback import IdlePlayback
-from punt_vox.voxd.programs.source_slot import SourceSlot
+from punt_vox.daemon.programs.control_channel import ControlChannel
+from punt_vox.daemon.programs.idle_playback import IdlePlayback
+from punt_vox.daemon.programs.source_slot import SourceSlot
 
 
 def _slot(source: IdlePlayback) -> SourceSlot:

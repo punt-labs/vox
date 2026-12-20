@@ -22,13 +22,13 @@ from punt_vox.client.command import CommandChannel
 from punt_vox.client.exchange import VoxdExchange
 from punt_vox.client.programs import ProgramClient
 from punt_vox.core.vibe_trace import VibeTraceLog
+from punt_vox.daemon.programs.album_list_reader import AlbumListReader
+from punt_vox.daemon.programs.list_handler import ListHandler
+from punt_vox.daemon.programs.select_handler import SelectHandler
 from punt_vox.music_args import MusicArgs
 from punt_vox.music_phrases import MusicMarquee
 from punt_vox.server_music_replay import ReplayVerbs
 from punt_vox.vibe_command import MusicPreference
-from punt_vox.voxd.programs.album_list_reader import AlbumListReader
-from punt_vox.voxd.programs.list_handler import ListHandler
-from punt_vox.voxd.programs.select_handler import SelectHandler
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -42,7 +42,7 @@ if TYPE_CHECKING:
         ProgramSummary,
         SelectionRequest,
     )
-    from punt_vox.voxd.programs.service import ProgramService
+    from punt_vox.daemon.programs.service import ProgramService
 
 
 @final

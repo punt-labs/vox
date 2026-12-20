@@ -1,10 +1,10 @@
-"""Tests for :mod:`punt_vox.voxd.voice_call.caller_voice`."""
+"""Tests for :mod:`punt_vox.daemon.voice_call.caller_voice`."""
 
 from __future__ import annotations
 
 from array import array
 
-from punt_vox.voxd.voice_call.caller_voice import CallerVoice
+from punt_vox.daemon.voice_call.caller_voice import CallerVoice
 
 _LOUD = array("h", [8000] * 320).tobytes()
 _QUIET = array("h", [100] * 320).tobytes()

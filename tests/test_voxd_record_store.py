@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.record_store -- containment + atomic placement.
+"""Tests for punt_vox.daemon.record_store -- containment + atomic placement.
 
 The containment tests are the  (P1) security assertions: a wire client
 supplies at most a bare name, and no name -- absolute, separated, traversing,
@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from punt_vox.core.types.provider_protocols import generate_filename
-from punt_vox.voxd.record_store import RecordStore
+from punt_vox.daemon.record_store import RecordStore
 
 
 @pytest.fixture

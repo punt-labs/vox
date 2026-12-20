@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.workers.steer_request import SteerRequest
+from punt_vox.daemon.workers.steer_request import SteerRequest
 
 
 def test_plain_text_request_defaults_to_ordinary_follow_up() -> None:

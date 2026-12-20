@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.playback -- PlaybackQueue and audio helpers."""
+"""Tests for punt_vox.daemon.playback -- PlaybackQueue and audio helpers."""
 # pyright: reportPrivateUsage=false, reportMissingImports=false, reportCallIssue=false, reportAttributeAccessIssue=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
 
 from __future__ import annotations
@@ -13,14 +13,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from conftest import _get_valid_mp3_bytes  # pyright: ignore[reportPrivateUsage]
 
-from punt_vox.voxd.call_line import CallLine
-from punt_vox.voxd.playback import (
+from punt_vox.daemon.call_line import CallLine
+from punt_vox.daemon.playback import (
     _PLAYBACK_TIMEOUT_DEFAULT_S,
     PlaybackItem,
     PlaybackQueue,
 )
-from punt_vox.voxd.playback_result import PlaybackResult
-from punt_vox.voxd.system_playback_host import SystemPlaybackHost
+from punt_vox.daemon.playback_result import PlaybackResult
+from punt_vox.daemon.system_playback_host import SystemPlaybackHost
 
 
 def _make_playback_queue() -> PlaybackQueue:
@@ -214,9 +214,9 @@ class TestPlayAudioObservability:
         proc = _fake_proc(rc=1, stderr=b"some stderr")
 
         with (
-            caplog.at_level(logging.ERROR, logger="punt_vox.voxd"),
+            caplog.at_level(logging.ERROR, logger="punt_vox.daemon"),
             patch(
-                "punt_vox.voxd.playback.asyncio.create_subprocess_exec",
+                "punt_vox.daemon.playback.asyncio.create_subprocess_exec",
                 AsyncMock(return_value=proc),
             ),
         ):
@@ -239,13 +239,13 @@ class TestPlayAudioObservability:
         ticks = iter([100.0, 100.001])
 
         with (
-            caplog.at_level(logging.WARNING, logger="punt_vox.voxd"),
+            caplog.at_level(logging.WARNING, logger="punt_vox.daemon"),
             patch(
-                "punt_vox.voxd.playback.asyncio.create_subprocess_exec",
+                "punt_vox.daemon.playback.asyncio.create_subprocess_exec",
                 AsyncMock(return_value=proc),
             ),
             patch(
-                "punt_vox.voxd.playback._monotonic",
+                "punt_vox.daemon.playback._monotonic",
                 side_effect=lambda: next(ticks),
             ),
         ):
@@ -263,9 +263,9 @@ class TestPlayAudioObservability:
         pq = _make_playback_queue()
 
         with (
-            caplog.at_level(logging.ERROR, logger="punt_vox.voxd"),
+            caplog.at_level(logging.ERROR, logger="punt_vox.daemon"),
             patch(
-                "punt_vox.voxd.playback.asyncio.create_subprocess_exec",
+                "punt_vox.daemon.playback.asyncio.create_subprocess_exec",
                 AsyncMock(side_effect=FileNotFoundError("no binary")),
             ),
         ):
@@ -284,7 +284,7 @@ class TestPlayAudioObservability:
         audio.write_bytes(b"")
         pq = _make_playback_queue()
 
-        with caplog.at_level(logging.ERROR, logger="punt_vox.voxd"):
+        with caplog.at_level(logging.ERROR, logger="punt_vox.daemon"):
             asyncio.run(pq.play_audio(audio))
 
         assert "0-byte" in caplog.text
@@ -301,11 +301,11 @@ class TestPlayAudioObservability:
 
         with (
             patch(
-                "punt_vox.voxd.playback.asyncio.create_subprocess_exec",
+                "punt_vox.daemon.playback.asyncio.create_subprocess_exec",
                 AsyncMock(return_value=proc),
             ),
             patch(
-                "punt_vox.voxd.playback._monotonic",
+                "punt_vox.daemon.playback._monotonic",
                 side_effect=lambda: next(ticks),
             ),
         ):
@@ -321,7 +321,7 @@ class TestProbeDuration:
     """``AudioFile.duration`` extracts audio duration via ffprobe."""
 
     def test_returns_duration_for_valid_audio(self, tmp_path: Path) -> None:
-        from punt_vox.voxd.audio_context import AudioFile
+        from punt_vox.daemon.audio_context import AudioFile
 
         audio = tmp_path / "silence.mp3"
         audio.write_bytes(_get_valid_mp3_bytes())
@@ -330,14 +330,14 @@ class TestProbeDuration:
         assert duration > 0.0
 
     def test_returns_none_for_missing_file(self, tmp_path: Path) -> None:
-        from punt_vox.voxd.audio_context import AudioFile
+        from punt_vox.daemon.audio_context import AudioFile
 
         missing = tmp_path / "nonexistent.mp3"
         duration = asyncio.run(AudioFile.duration(missing))
         assert duration is None
 
     def test_returns_none_for_bad_format(self, tmp_path: Path) -> None:
-        from punt_vox.voxd.audio_context import AudioFile
+        from punt_vox.daemon.audio_context import AudioFile
 
         bad = tmp_path / "garbage.mp3"
         bad.write_bytes(b"not audio data at all")
@@ -346,26 +346,26 @@ class TestProbeDuration:
         assert duration is None or isinstance(duration, float)
 
     def test_returns_none_when_ffprobe_missing(self, tmp_path: Path) -> None:
-        from punt_vox.voxd.audio_context import AudioFile
+        from punt_vox.daemon.audio_context import AudioFile
 
         audio = tmp_path / "silence.mp3"
         audio.write_bytes(_get_valid_mp3_bytes())
         with patch(
-            "punt_vox.voxd.playback.asyncio.create_subprocess_exec",
+            "punt_vox.daemon.playback.asyncio.create_subprocess_exec",
             AsyncMock(side_effect=FileNotFoundError("ffprobe")),
         ):
             duration = asyncio.run(AudioFile.duration(audio))
         assert duration is None
 
     def test_returns_none_on_timeout(self, tmp_path: Path) -> None:
-        from punt_vox.voxd.audio_context import AudioFile
+        from punt_vox.daemon.audio_context import AudioFile
 
         audio = tmp_path / "silence.mp3"
         audio.write_bytes(_get_valid_mp3_bytes())
         proc = MagicMock()
         proc.communicate = AsyncMock(side_effect=TimeoutError)
         with patch(
-            "punt_vox.voxd.playback.asyncio.create_subprocess_exec",
+            "punt_vox.daemon.playback.asyncio.create_subprocess_exec",
             AsyncMock(return_value=proc),
         ):
             duration = asyncio.run(AudioFile.duration(audio))
@@ -374,11 +374,11 @@ class TestProbeDuration:
     def test_logs_duration_at_debug(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
-        from punt_vox.voxd.audio_context import AudioFile
+        from punt_vox.daemon.audio_context import AudioFile
 
         audio = tmp_path / "silence.mp3"
         audio.write_bytes(_get_valid_mp3_bytes())
-        with caplog.at_level(logging.DEBUG, logger="punt_vox.voxd"):
+        with caplog.at_level(logging.DEBUG, logger="punt_vox.daemon"):
             duration = asyncio.run(AudioFile.duration(audio))
         if duration is not None:
             assert "Probed duration" in caplog.text
@@ -404,19 +404,19 @@ class TestPlayAudioProportionalTimeout:
 
         with (
             patch(
-                "punt_vox.voxd.audio_context.AudioFile.duration",
+                "punt_vox.daemon.audio_context.AudioFile.duration",
                 AsyncMock(return_value=150.0),
             ),
             patch(
-                "punt_vox.voxd.playback.asyncio.create_subprocess_exec",
+                "punt_vox.daemon.playback.asyncio.create_subprocess_exec",
                 AsyncMock(return_value=proc),
             ),
             patch(
-                "punt_vox.voxd.playback._monotonic",
+                "punt_vox.daemon.playback._monotonic",
                 side_effect=lambda: next(ticks),
             ),
             patch(
-                "punt_vox.voxd.playback.asyncio.wait_for",
+                "punt_vox.daemon.playback.asyncio.wait_for",
                 side_effect=spy_wait_for,
             ),
         ):
@@ -441,19 +441,19 @@ class TestPlayAudioProportionalTimeout:
 
         with (
             patch(
-                "punt_vox.voxd.audio_context.AudioFile.duration",
+                "punt_vox.daemon.audio_context.AudioFile.duration",
                 AsyncMock(return_value=None),
             ),
             patch(
-                "punt_vox.voxd.playback.asyncio.create_subprocess_exec",
+                "punt_vox.daemon.playback.asyncio.create_subprocess_exec",
                 AsyncMock(return_value=proc),
             ),
             patch(
-                "punt_vox.voxd.playback._monotonic",
+                "punt_vox.daemon.playback._monotonic",
                 side_effect=lambda: next(ticks),
             ),
             patch(
-                "punt_vox.voxd.playback.asyncio.wait_for",
+                "punt_vox.daemon.playback.asyncio.wait_for",
                 side_effect=spy_wait_for,
             ),
         ):
@@ -479,19 +479,19 @@ class TestPlayAudioProportionalTimeout:
 
         with (
             patch(
-                "punt_vox.voxd.audio_context.AudioFile.duration",
+                "punt_vox.daemon.audio_context.AudioFile.duration",
                 AsyncMock(return_value=5.0),
             ),
             patch(
-                "punt_vox.voxd.playback.asyncio.create_subprocess_exec",
+                "punt_vox.daemon.playback.asyncio.create_subprocess_exec",
                 AsyncMock(return_value=proc),
             ),
             patch(
-                "punt_vox.voxd.playback._monotonic",
+                "punt_vox.daemon.playback._monotonic",
                 side_effect=lambda: next(ticks),
             ),
             patch(
-                "punt_vox.voxd.playback.asyncio.wait_for",
+                "punt_vox.daemon.playback.asyncio.wait_for",
                 side_effect=spy_wait_for,
             ),
         ):
@@ -507,17 +507,17 @@ class TestPlayerCommandVolume:
     two-tier static rebalance."""
 
     def test_afplay_carries_the_voice_volume_flag(self) -> None:
-        from punt_vox.voxd.audio_context import AudioFile
+        from punt_vox.daemon.audio_context import AudioFile
 
-        with patch("punt_vox.voxd.audio_context._is_darwin", return_value=True):
+        with patch("punt_vox.daemon.audio_context._is_darwin", return_value=True):
             cmd = AudioFile.player_command(Path("/tmp/clip.mp3"))
 
         assert cmd == ["afplay", "-v", "0.8", "/tmp/clip.mp3"]
 
     def test_ffplay_carries_the_voice_volume_flag(self) -> None:
-        from punt_vox.voxd.audio_context import AudioFile
+        from punt_vox.daemon.audio_context import AudioFile
 
-        with patch("punt_vox.voxd.audio_context._is_darwin", return_value=False):
+        with patch("punt_vox.daemon.audio_context._is_darwin", return_value=False):
             cmd = AudioFile.player_command(Path("/tmp/clip.mp3"))
 
         assert cmd == [
@@ -544,9 +544,9 @@ class TestAudioContext:
     def test_macos_snapshot_records_session_facts(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from punt_vox.voxd.audio_context import AudioContext
+        from punt_vox.daemon.audio_context import AudioContext
 
-        monkeypatch.setattr("punt_vox.voxd.audio_context._is_darwin", lambda: True)
+        monkeypatch.setattr("punt_vox.daemon.audio_context._is_darwin", lambda: True)
         # Reset the per-process manager cache so a stubbed managername runs.
         monkeypatch.setattr(AudioContext, "_MGR_CACHE", None)
         monkeypatch.setattr(
@@ -566,9 +566,9 @@ class TestAudioContext:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A Background/System manager is the operator-visible failure signal."""
-        from punt_vox.voxd.audio_context import AudioContext
+        from punt_vox.daemon.audio_context import AudioContext
 
-        monkeypatch.setattr("punt_vox.voxd.audio_context._is_darwin", lambda: True)
+        monkeypatch.setattr("punt_vox.daemon.audio_context._is_darwin", lambda: True)
         monkeypatch.setattr(AudioContext, "_MGR_CACHE", None)
         monkeypatch.setattr(
             AudioContext,
@@ -587,9 +587,9 @@ class TestAudioContext:
         macOS diagnostics omit Linux-only XDG_RUNTIME_DIR, PULSE_SERVER, and
         DBUS_SESSION_BUS_ADDRESS keys to keep the log relevant.
         """
-        from punt_vox.voxd.audio_context import AudioContext
+        from punt_vox.daemon.audio_context import AudioContext
 
-        monkeypatch.setattr("punt_vox.voxd.audio_context._is_darwin", lambda: True)
+        monkeypatch.setattr("punt_vox.daemon.audio_context._is_darwin", lambda: True)
         monkeypatch.setattr(AudioContext, "_MGR_CACHE", None)
         monkeypatch.setattr(
             AudioContext,
@@ -611,9 +611,9 @@ class TestAudioContext:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Linux keeps the audio-socket env vars ffplay needs."""
-        from punt_vox.voxd.audio_context import AudioContext
+        from punt_vox.daemon.audio_context import AudioContext
 
-        monkeypatch.setattr("punt_vox.voxd.audio_context._is_darwin", lambda: False)
+        monkeypatch.setattr("punt_vox.daemon.audio_context._is_darwin", lambda: False)
         monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/1000")
         monkeypatch.setenv("PULSE_SERVER", "unix:/run/user/1000/pulse/native")
         monkeypatch.delenv("DBUS_SESSION_BUS_ADDRESS", raising=False)
@@ -630,7 +630,7 @@ class TestAudioContext:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """The manager cannot change without re-bootstrap; probe once, cache."""
-        from punt_vox.voxd.audio_context import AudioContext
+        from punt_vox.daemon.audio_context import AudioContext
 
         monkeypatch.setattr(AudioContext, "_MGR_CACHE", None)
         calls: list[int] = []
@@ -659,7 +659,7 @@ class TestAudioContext:
         signal-that-stops-reporting failure mode this diagnostic exists to
         catch.  A subsequent probe that succeeds must supersede the failure.
         """
-        from punt_vox.voxd.audio_context import AudioContext
+        from punt_vox.daemon.audio_context import AudioContext
 
         monkeypatch.setattr(AudioContext, "_MGR_CACHE", None)
         results = iter(["unknown", "Aqua"])
@@ -686,7 +686,7 @@ class TestAudioContext:
         """A missing launchctl must never raise from the diagnostic path."""
         import subprocess
 
-        from punt_vox.voxd.audio_context import AudioContext
+        from punt_vox.daemon.audio_context import AudioContext
 
         def _raise_oserror(*_args: object, **_kwargs: object) -> object:
             raise FileNotFoundError("no launchctl")
@@ -700,7 +700,7 @@ class TestAudioContext:
         """An empty stdout stripped to nothing surfaces as ``unknown``."""
         import subprocess
 
-        from punt_vox.voxd.audio_context import AudioContext
+        from punt_vox.daemon.audio_context import AudioContext
 
         class _Result:
             stdout = "\n"

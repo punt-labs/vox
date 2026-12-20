@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from punt_vox.voxd.voice_call.agent_operations import AgentOperations
+from punt_vox.daemon.voice_call.agent_operations import AgentOperations
 
 
 async def test_teardown_can_retry_after_connection_failure() -> None:

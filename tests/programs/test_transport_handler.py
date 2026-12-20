@@ -7,8 +7,8 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from starlette.websockets import WebSocket
 
-from punt_vox.voxd.programs.service import ProgramService
-from punt_vox.voxd.programs.transport_handler import TransportHandler
+from punt_vox.daemon.programs.service import ProgramService
+from punt_vox.daemon.programs.transport_handler import TransportHandler
 
 
 @pytest.mark.parametrize(

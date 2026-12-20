@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from punt_vox.voxd.hook_exchanges import Exchange, HookExchanges
+from punt_vox.daemon.hook_exchanges import Exchange, HookExchanges
 
 
 def _window() -> HookExchanges:

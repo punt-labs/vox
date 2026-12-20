@@ -21,23 +21,23 @@ from punt_vox.client.daemon_control import DaemonControl
 from punt_vox.commands.worker_requests import WorkerRequests
 from punt_vox.core.client_errors import VoxdProtocolError
 from punt_vox.core.config import ConfigStore
-from punt_vox.process_env import ProcessEnv
-from punt_vox.voxd.hook_sessions import HookContextStore
-from punt_vox.voxd.workers.actor import WorkerActor
-from punt_vox.voxd.workers.allowlist_handlers import AllowlistHandlers
-from punt_vox.voxd.workers.claude import ClaudeProfile
-from punt_vox.voxd.workers.command import WorkerCommand
-from punt_vox.voxd.workers.consent import DiscardMode
-from punt_vox.voxd.workers.contracts import HarnessProfile, WorkerInput, WorkerLaunch
-from punt_vox.voxd.workers.handlers import WorkerHandlers
-from punt_vox.voxd.workers.model import WorkerRecord
-from punt_vox.voxd.workers.policy import WorkerRepoPolicy
-from punt_vox.voxd.workers.records import WorkerRecords
-from punt_vox.voxd.workers.registry import WorkerRegistry
-from punt_vox.voxd.workers.steering_types import DecisionChoice
-from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
-from punt_vox.voxd.workers.trust import ClaudeTrust
-from punt_vox.voxd.workers.worktrees import WorkerWorktrees
+from punt_vox.daemon.hook_sessions import HookContextStore
+from punt_vox.daemon.process_env import ProcessEnv
+from punt_vox.daemon.workers.actor import WorkerActor
+from punt_vox.daemon.workers.allowlist_handlers import AllowlistHandlers
+from punt_vox.daemon.workers.claude import ClaudeProfile
+from punt_vox.daemon.workers.command import WorkerCommand
+from punt_vox.daemon.workers.consent import DiscardMode
+from punt_vox.daemon.workers.contracts import HarnessProfile, WorkerInput, WorkerLaunch
+from punt_vox.daemon.workers.handlers import WorkerHandlers
+from punt_vox.daemon.workers.model import WorkerRecord
+from punt_vox.daemon.workers.policy import WorkerRepoPolicy
+from punt_vox.daemon.workers.records import WorkerRecords
+from punt_vox.daemon.workers.registry import WorkerRegistry
+from punt_vox.daemon.workers.steering_types import DecisionChoice
+from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
+from punt_vox.daemon.workers.trust import ClaudeTrust
+from punt_vox.daemon.workers.worktrees import WorkerWorktrees
 
 
 class FakeWorkerProvider:
@@ -336,7 +336,7 @@ def test_tmux_urgent_keys_and_safe_launch_error(tmp_path: Path) -> None:
     provider = TmuxWorkerProvider()
     with (
         patch.object(TmuxWorkerProvider, "_run") as run,
-        patch("punt_vox.voxd.workers.tmux.uuid4", return_value="input"),
+        patch("punt_vox.daemon.workers.tmux.uuid4", return_value="input"),
     ):
         provider.steer("worker", "words", urgent=True, profile=TrivialProfile())
     assert [c.args for c in run.call_args_list] == [
@@ -350,7 +350,7 @@ def test_tmux_urgent_keys_and_safe_launch_error(tmp_path: Path) -> None:
     with (
         patch.object(WorkerCommand, "_scoped", return_value=False),
         patch(
-            "punt_vox.voxd.workers.tmux.subprocess.run",
+            "punt_vox.daemon.workers.tmux.subprocess.run",
             side_effect=subprocess.CalledProcessError(1, ["secret-value"]),
         ),
         pytest.raises(RuntimeError, match=r"^Worker tmux operation failed$"),
@@ -408,7 +408,7 @@ async def test_call_side_allow_repos_disallow_roundtrip(tmp_path: Path) -> None:
 
     assert await rpc("repos") == {"type": "worker_result", "id": "rpc", "result": []}
     with patch(
-        "punt_vox.voxd.workers.policy.subprocess.run",
+        "punt_vox.daemon.workers.policy.subprocess.run",
         return_value=MagicMock(stdout=f"{repo.resolve()}\n"),
     ):
         allowed = await rpc("allow", project=str(repo))
@@ -516,7 +516,7 @@ async def test_worker_start_faults_without_the_path_on_an_unreadable_config(
     (config_dir / "vox.md").chmod(0)
     ws = AsyncMock(spec=WebSocket)
     try:
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             await _worker_handlers(config_dir, tmp_path).handle(
                 _start_request(tmp_path), ws
             )
@@ -531,7 +531,7 @@ async def test_worker_start_faults_without_the_path_on_a_non_utf8_config(
 ) -> None:
     config_dir = _broken_config(tmp_path, b'---\nworker_repos: "[]"\n\xff\n---\n')
     ws = AsyncMock(spec=WebSocket)
-    with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+    with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
         await _worker_handlers(config_dir, tmp_path).handle(
             _start_request(tmp_path), ws
         )
@@ -556,7 +556,7 @@ async def test_worker_start_faults_without_the_path_on_a_malformed_config(
             "resolve",
             side_effect=_unfenced(config_dir / "vox.md"),
         ),
-        caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"),
+        caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"),
     ):
         await _worker_handlers(config_dir, tmp_path).handle(
             _start_request(tmp_path), ws
@@ -580,10 +580,10 @@ async def test_allowlist_rpcs_fault_without_the_path_on_an_unreadable_config(
             caplog.clear()
             with (
                 patch(
-                    "punt_vox.voxd.workers.policy.subprocess.run",
+                    "punt_vox.daemon.workers.policy.subprocess.run",
                     return_value=MagicMock(stdout=f"{repo.resolve()}\n"),
                 ),
-                caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"),
+                caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"),
             ):
                 await handlers[f"worker_{operation}"](
                     {"type": f"worker_{operation}", "id": "r", "project": str(repo)},
@@ -612,10 +612,10 @@ async def test_allowlist_rpcs_fault_without_the_path_on_a_malformed_config(
         caplog.clear()
         with (
             patch(
-                "punt_vox.voxd.workers.policy.subprocess.run",
+                "punt_vox.daemon.workers.policy.subprocess.run",
                 return_value=MagicMock(stdout=f"{repo.resolve()}\n"),
             ),
-            caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"),
+            caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"),
         ):
             await handlers[str(request["type"])](request, ws)
         _assert_path_free_fault(ws.send_json.call_args.args[0], tmp_path, caplog)
@@ -634,7 +634,7 @@ async def test_repos_faults_on_an_unclosed_config_as_every_edit_does(
     config_dir = _broken_config(tmp_path, b"---\nworker_repos: \"['/repo']\"\n")
     handlers = AllowlistHandlers(WorkerRepoPolicy(ConfigStore(config_dir))).handlers()
     ws = AsyncMock(spec=WebSocket)
-    with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+    with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
         await handlers["worker_repos"]({"type": "worker_repos", "id": "r"}, ws)
     _assert_path_free_fault(ws.send_json.call_args.args[0], tmp_path, caplog)
 

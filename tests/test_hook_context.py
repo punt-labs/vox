@@ -17,11 +17,11 @@ from typer.testing import CliRunner
 
 from punt_vox.cli_call import CallCli
 from punt_vox.core.client_errors import VoxdProtocolError
+from punt_vox.daemon.hook_sessions import HookContextStore
 from punt_vox.hook_context_client import HookContextClient
 from punt_vox.hook_context_relay import HookContextCommand, HookContextRelay, main
 from punt_vox.hook_sequence import HookSequence
-from punt_vox.voxd.app_factory import DaemonApp
-from punt_vox.voxd.hook_sessions import HookContextStore
+from punt_vox.testing.app_factory import DaemonApp
 
 
 def _event(event: str, sequence: int, **fields: object) -> dict[str, object]:
@@ -528,7 +528,7 @@ def test_open_failure_outlives_rolling_tool_results() -> None:
 
 def test_daemon_rpc_refuses_ledger_and_shares_store_across_connections() -> None:
     """The production dispatch entries share only live, per-daemon state."""
-    with TestClient(DaemonApp.build()) as client:
+    with TestClient(DaemonApp().app()) as client:
         with client.websocket_connect("/ws") as ws:
             ws.send_json(
                 {
@@ -675,7 +675,7 @@ def test_daemon_rpc_rejects_invalid_hook_requests(
 ) -> None:
     """Invalid events and absent sessions produce request-scoped errors."""
     with (
-        TestClient(DaemonApp.build()) as client,
+        TestClient(DaemonApp().app()) as client,
         client.websocket_connect("/ws") as ws,
     ):
         ws.send_json({**rpc, "id": "rejected"})

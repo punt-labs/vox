@@ -25,17 +25,17 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from punt_vox.voxd.music_player import (
+from punt_vox.daemon.music_player import (
     deferred_refresh as deferred_refresh_module,
     track_count_cache as track_count_cache_module,
 )
-from punt_vox.voxd.music_player.track_count_cache import TrackCountCache
-from punt_vox.voxd.programs.album_id import AlbumId
+from punt_vox.daemon.music_player.track_count_cache import TrackCountCache
+from punt_vox.daemon.programs.album_id import AlbumId
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
 
-    from punt_vox.voxd.programs.catalog import Album
+    from punt_vox.daemon.programs.catalog import Album
 
     type AlbumFactory = Callable[..., Album]
 
@@ -123,7 +123,7 @@ class TestRefresh:
 class TestSerializedRefresh:
     """The entry point every real caller uses: off the event loop, one at a time.
 
-    :meth:`~punt_vox.voxd.music_player.player.MusicPlayer.install` (the lux
+    :meth:`~punt_vox.daemon.music_player.player.MusicPlayer.install` (the lux
     listener's event loop) and the single-flighted background repaint (the
     control-channel writer's event loop) can both reach this cache at once --
     an install landing while a Part-completion refresh is mid-flight. Without

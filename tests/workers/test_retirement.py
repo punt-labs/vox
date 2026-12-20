@@ -11,25 +11,25 @@ from unittest.mock import MagicMock, Mock, patch
 import pytest
 from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 
-from punt_vox.voxd.hook_sessions import HookContextStore
-from punt_vox.voxd.workers.actor import WorkerActor
-from punt_vox.voxd.workers.cleanup_queue import WorkerCleanupQueue
-from punt_vox.voxd.workers.consent import DiscardMode
-from punt_vox.voxd.workers.git_failure import DiscardError
-from punt_vox.voxd.workers.inventory import WorkerInventory
-from punt_vox.voxd.workers.policy import WorkerRepoPolicy
-from punt_vox.voxd.workers.records import WorkerRecords
-from punt_vox.voxd.workers.retirement import WorkerRetirement
-from punt_vox.voxd.workers.settlement import SettledDebts, WorkerSettlement
-from punt_vox.voxd.workers.worktrees import WorkerWorktrees
+from punt_vox.daemon.hook_sessions import HookContextStore
+from punt_vox.daemon.workers.actor import WorkerActor
+from punt_vox.daemon.workers.cleanup_queue import WorkerCleanupQueue
+from punt_vox.daemon.workers.consent import DiscardMode
+from punt_vox.daemon.workers.git_failure import DiscardError
+from punt_vox.daemon.workers.inventory import WorkerInventory
+from punt_vox.daemon.workers.policy import WorkerRepoPolicy
+from punt_vox.daemon.workers.records import WorkerRecords
+from punt_vox.daemon.workers.retirement import WorkerRetirement
+from punt_vox.daemon.workers.settlement import SettledDebts, WorkerSettlement
+from punt_vox.daemon.workers.worktrees import WorkerWorktrees
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from concurrent.futures import Future
     from pathlib import Path
 
-    from punt_vox.voxd.workers.model import WorkerRecord
-    from punt_vox.voxd.workers.registry import WorkerRegistry
+    from punt_vox.daemon.workers.model import WorkerRecord
+    from punt_vox.daemon.workers.registry import WorkerRegistry
 
 
 def _settled(registry: WorkerRegistry) -> None:
@@ -306,7 +306,7 @@ def test_unsaved_settlement_outcome_log_names_the_worker(
         WorkerSettlement({"test": TrivialProfile()}, Mock(spec=WorkerRepoPolicy)),
         inventory,
     )
-    with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.workers.retirement"):
+    with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.workers.retirement"):
         job = retirement.schedule(record.id)
         assert job is not None
         job.result(timeout=1)

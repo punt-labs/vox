@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from punt_vox.voxd.programs.sleeper import RealSleeper
+from punt_vox.daemon.programs.sleeper import RealSleeper
 
 
 async def test_real_sleeper_returns_after_sleeping() -> None:

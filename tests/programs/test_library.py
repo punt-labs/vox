@@ -18,36 +18,36 @@ import pytest
 
 from punt_vox.core.types.programs import Format
 from punt_vox.core.types.programs.mode import Mode
-from punt_vox.voxd.containment import ContainmentRoot
-from punt_vox.voxd.programs.album_export_reader import AlbumExportReader
-from punt_vox.voxd.programs.album_id import AlbumId
-from punt_vox.voxd.programs.album_manifest import ManifestDraft
-from punt_vox.voxd.programs.album_tags import AlbumTags, PromptFingerprint
-from punt_vox.voxd.programs.catalog import Catalog
-from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
-from punt_vox.voxd.programs.library import MusicLibrary
-from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
-from punt_vox.voxd.programs.part import Part, PartStatus
-from punt_vox.voxd.programs.part_entry import PartEntry
-from punt_vox.voxd.programs.part_location import PartLocation
-from punt_vox.voxd.programs.producer import PartSpec
-from punt_vox.voxd.programs.producer_errors import (
+from punt_vox.daemon.containment import ContainmentRoot
+from punt_vox.daemon.programs.album_export_reader import AlbumExportReader
+from punt_vox.daemon.programs.album_id import AlbumId
+from punt_vox.daemon.programs.album_manifest import ManifestDraft
+from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint
+from punt_vox.daemon.programs.catalog import Catalog
+from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.daemon.programs.library import MusicLibrary
+from punt_vox.daemon.programs.mpv.mpv_engine import MpvEngine
+from punt_vox.daemon.programs.part import Part, PartStatus
+from punt_vox.daemon.programs.part_entry import PartEntry
+from punt_vox.daemon.programs.part_location import PartLocation
+from punt_vox.daemon.programs.producer import PartSpec
+from punt_vox.daemon.programs.producer_errors import (
     ProducerBadInputError,
     ProducerTransientError,
     ProducerUnavailableError,
 )
-from punt_vox.voxd.programs.service import ProgramService
+from punt_vox.daemon.programs.service import ProgramService
 
 from .conftest import FakeSleeper, QuietProducer, make_creations, seed_album
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.voxd.programs.album_manifest import AlbumManifest
-    from punt_vox.voxd.programs.catalog import Album
-    from punt_vox.voxd.programs.catalog_rescan import FolderStamps
-    from punt_vox.voxd.programs.producer import Producer
-    from punt_vox.voxd.programs.store import PartStore, ProgramStore
+    from punt_vox.daemon.programs.album_manifest import AlbumManifest
+    from punt_vox.daemon.programs.catalog import Album
+    from punt_vox.daemon.programs.catalog_rescan import FolderStamps
+    from punt_vox.daemon.programs.producer import Producer
+    from punt_vox.daemon.programs.store import PartStore, ProgramStore
 
 _POOL_SIZE = Format.PLAYLIST.pool_size
 _HOSTILE_PARTS = ["/etc/passwd", "../../../etc/x", "a/b.mp3", "..", "", "n\x00.mp3"]

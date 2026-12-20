@@ -19,27 +19,27 @@ from starlette.websockets import WebSocket
 from test_workers import FakeWorkerProvider, _registry
 from websockets.asyncio.server import serve
 
-from punt_vox.voxd.call_line import CallLine
-from punt_vox.voxd.hook_sessions import HookContextStore
-from punt_vox.voxd.pcm_loss import DeviceLoss
-from punt_vox.voxd.voice_agent import Conversation
-from punt_vox.voxd.voice_agent.fault import ConvAIError
-from punt_vox.voxd.voice_call.agent_operations import AgentOperations
-from punt_vox.voxd.voice_call.boss_tools import BossTools
-from punt_vox.voxd.voice_call.call_services import CallServices
-from punt_vox.voxd.voice_call.connector import CallConnector
-from punt_vox.voxd.voice_call.greeting import CallGreeting
-from punt_vox.voxd.voice_call.handlers import CallHandlers
-from punt_vox.voxd.voice_call.launcher import CallLauncher
-from punt_vox.voxd.voice_call.progress import ProgressEvents
-from punt_vox.voxd.voice_call.return_brief import ReturnBrief
-from punt_vox.voxd.voice_call.seed import CallSeed
-from punt_vox.voxd.voice_call.speaker import AgentSpeaker
-from punt_vox.voxd.workers.claude import ClaudeProfile
-from punt_vox.voxd.workers.cleanup_handlers import CleanupHandlers
-from punt_vox.voxd.workers.records import WorkerRecords
-from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
-from punt_vox.voxd.workers.wiring import WorkerSubsystem
+from punt_vox.daemon.call_line import CallLine
+from punt_vox.daemon.hook_sessions import HookContextStore
+from punt_vox.daemon.pcm_loss import DeviceLoss
+from punt_vox.daemon.voice_agent import Conversation
+from punt_vox.daemon.voice_agent.fault import ConvAIError
+from punt_vox.daemon.voice_call.agent_operations import AgentOperations
+from punt_vox.daemon.voice_call.boss_tools import BossTools
+from punt_vox.daemon.voice_call.call_services import CallServices
+from punt_vox.daemon.voice_call.connector import CallConnector
+from punt_vox.daemon.voice_call.greeting import CallGreeting
+from punt_vox.daemon.voice_call.handlers import CallHandlers
+from punt_vox.daemon.voice_call.launcher import CallLauncher
+from punt_vox.daemon.voice_call.progress import ProgressEvents
+from punt_vox.daemon.voice_call.return_brief import ReturnBrief
+from punt_vox.daemon.voice_call.seed import CallSeed
+from punt_vox.daemon.voice_call.speaker import AgentSpeaker
+from punt_vox.daemon.workers.claude import ClaudeProfile
+from punt_vox.daemon.workers.cleanup_handlers import CleanupHandlers
+from punt_vox.daemon.workers.records import WorkerRecords
+from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
+from punt_vox.daemon.workers.wiring import WorkerSubsystem
 
 from .fakes import (
     FakePlayback,
@@ -55,12 +55,12 @@ if TYPE_CHECKING:
 
     from websockets.asyncio.server import ServerConnection
 
-    from punt_vox.voxd.playback import PlaybackQueue
-    from punt_vox.voxd.voice_agent.contracts import SessionOptions
-    from punt_vox.voxd.voice_agent.trace import EventTrace
-    from punt_vox.voxd.voice_call.agent_link import Opener
-    from punt_vox.voxd.voice_call.connector import AgentConnector
-    from punt_vox.voxd.voice_call.contracts import ProjectAllowlist, WorkerControl
+    from punt_vox.daemon.playback import PlaybackQueue
+    from punt_vox.daemon.voice_agent.contracts import SessionOptions
+    from punt_vox.daemon.voice_agent.trace import EventTrace
+    from punt_vox.daemon.voice_call.agent_link import Opener
+    from punt_vox.daemon.voice_call.connector import AgentConnector
+    from punt_vox.daemon.voice_call.contracts import ProjectAllowlist, WorkerControl
 
 _METADATA = {
     "type": "conversation_initiation_metadata",
@@ -229,7 +229,7 @@ async def test_remote_hangup_ends_the_call(
 
     pcm = tmp_path / "turn.pcm"
     pcm.write_bytes(bytes(640))
-    caplog.set_level(logging.INFO, logger="punt_vox.voxd.voice_call")
+    caplog.set_level(logging.INFO, logger="punt_vox.daemon.voice_call")
     async with asyncio.timeout(10), serve(peer, "127.0.0.1", 0) as server:
         port = server.sockets[0].getsockname()[1]
         workers = FakeWorkers()
@@ -407,7 +407,7 @@ async def test_the_agent_ending_the_call_is_credited_to_the_agent(
 
     pcm = tmp_path / "turn.pcm"
     pcm.write_bytes(bytes(640))
-    caplog.set_level(logging.INFO, logger="punt_vox.voxd.voice_call")
+    caplog.set_level(logging.INFO, logger="punt_vox.daemon.voice_call")
     async with asyncio.timeout(10), serve(peer, "127.0.0.1", 0) as server:
         port = server.sockets[0].getsockname()[1]
         handlers = _handlers(
@@ -455,7 +455,7 @@ async def test_an_end_call_the_agent_did_not_run_is_not_its_hang_up(
 
     pcm = tmp_path / "turn.pcm"
     pcm.write_bytes(bytes(640))
-    caplog.set_level(logging.INFO, logger="punt_vox.voxd.voice_call")
+    caplog.set_level(logging.INFO, logger="punt_vox.daemon.voice_call")
     async with asyncio.timeout(10), serve(peer, "127.0.0.1", 0) as server:
         port = server.sockets[0].getsockname()[1]
         handlers = _handlers(
@@ -634,7 +634,7 @@ async def test_return_call_opens_with_recovered_worker_result(
 
     policy = WorkerSubsystem.policy()
     with (
-        patch("punt_vox.voxd.workers.wiring.user_state_dir", return_value=tmp_path),
+        patch("punt_vox.daemon.workers.wiring.user_state_dir", return_value=tmp_path),
         patch.object(TmuxWorkerProvider, "status", return_value=True) as status,
         patch.object(ClaudeProfile, "cleanup", side_effect=hold_cleanup),
     ):
@@ -1228,7 +1228,7 @@ async def test_a_failed_provisioning_is_reported_to_the_caller(
     echo_control: str,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    caplog.set_level(logging.INFO, logger="punt_vox.voxd.voice_call.call_log")
+    caplog.set_level(logging.INFO, logger="punt_vox.daemon.voice_call.call_log")
     connector = _SlowConnector()
     connector.release.set()
     workers = FakeWorkers()
@@ -1278,7 +1278,7 @@ async def test_a_call_that_never_connects_times_out(
         await socket.recv()
         await hold.wait()
 
-    monkeypatch.setattr("punt_vox.voxd.voice_call.handlers._CONNECT_TIMEOUT_S", 0.2)
+    monkeypatch.setattr("punt_vox.daemon.voice_call.handlers._CONNECT_TIMEOUT_S", 0.2)
     async with asyncio.timeout(5), serve(peer, "127.0.0.1", 0) as server:
         port = server.sockets[0].getsockname()[1]
         workers = FakeWorkers()

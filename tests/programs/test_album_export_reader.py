@@ -7,18 +7,18 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.voxd.containment import ContainmentRoot
-from punt_vox.voxd.programs.album_export_reader import AlbumExportReader
-from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
-from punt_vox.voxd.programs.store_errors import AlbumNotFoundError
+from punt_vox.daemon.containment import ContainmentRoot
+from punt_vox.daemon.programs.album_export_reader import AlbumExportReader
+from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.daemon.programs.store_errors import AlbumNotFoundError
 
 from .conftest import seed_album
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.voxd.programs.album_id import AlbumId
-    from punt_vox.voxd.programs.catalog import Album
+    from punt_vox.daemon.programs.album_id import AlbumId
+    from punt_vox.daemon.programs.catalog import Album
 
 
 async def test_catalogued_album_with_missing_manifest_is_still_a_fault(

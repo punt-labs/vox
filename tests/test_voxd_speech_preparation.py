@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.speech_preparation -- request text to provider request."""
+"""Tests for punt_vox.daemon.speech_preparation -- request text to provider request."""
 # pyright: reportPrivateUsage=false
 
 from __future__ import annotations
@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 
 from punt_vox.core.types.synthesis import SynthesisSpec
-from punt_vox.voxd.speech_preparation import SpeechPreparation
+from punt_vox.daemon.speech_preparation import SpeechPreparation
 
 
 class TestSpeechBodyMemo:
@@ -616,7 +616,7 @@ class TestApplyVibeForSynthesis:
             return True
 
         monkeypatch.setattr(
-            "punt_vox.voxd.speech_preparation.SpeechPreparation.model_supports_expressive_tags",
+            "punt_vox.daemon.speech_preparation.SpeechPreparation.model_supports_expressive_tags",
             _always_expressive,
         )
 

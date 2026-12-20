@@ -17,13 +17,13 @@ from fastmcp.server.middleware import Middleware
 from mcp import MCPError
 from pydantic import Field
 
-from punt_vox.voxd.voice_call.boss_tools import BossTools
-from punt_vox.voxd.voice_call.caller_tools import CallerTools
-from punt_vox.voxd.voice_call.lookup import docs_lookup
-from punt_vox.voxd.voice_call.lookup.docs_lookup import DeepWikiDocs
-from punt_vox.voxd.voice_call.lookup.snippet import Snippet
-from punt_vox.voxd.voice_call.lookup.tools import PROVIDER_DEADLINE_S, ResearchTools
-from punt_vox.voxd.voice_call.lookup.web_search import ExaSearch
+from punt_vox.daemon.voice_call.boss_tools import BossTools
+from punt_vox.daemon.voice_call.caller_tools import CallerTools
+from punt_vox.daemon.voice_call.lookup import docs_lookup
+from punt_vox.daemon.voice_call.lookup.docs_lookup import DeepWikiDocs
+from punt_vox.daemon.voice_call.lookup.snippet import Snippet
+from punt_vox.daemon.voice_call.lookup.tools import PROVIDER_DEADLINE_S, ResearchTools
+from punt_vox.daemon.voice_call.lookup.web_search import ExaSearch
 
 from .fakes import FakeWorkers
 
@@ -324,7 +324,7 @@ async def test_an_http_status_error_from_the_client_is_a_spoken_error() -> None:
 
     docs = DeepWikiDocs(FastMCPTransport(FastMCP("docs")))
     with (
-        patch("punt_vox.voxd.voice_call.lookup.docs_lookup.Client", failing_client),
+        patch("punt_vox.daemon.voice_call.lookup.docs_lookup.Client", failing_client),
         pytest.raises(ValueError, match="documentation lookup") as caught,
     ):
         await docs.ask("pallets/flask", "q")
@@ -367,7 +367,7 @@ async def test_a_failed_lookup_logs_its_class_and_code_but_no_upstream_text(
 
     docs = DeepWikiDocs(FastMCPTransport(FastMCP("docs")))
     with (
-        patch("punt_vox.voxd.voice_call.lookup.docs_lookup.Client", failing_client),
+        patch("punt_vox.daemon.voice_call.lookup.docs_lookup.Client", failing_client),
         caplog.at_level(logging.WARNING, logger=docs_lookup.__name__),
         pytest.raises(ValueError, match="documentation lookup"),
     ):
@@ -660,7 +660,7 @@ async def test_a_timeout_from_the_documentation_server_stays_a_timeout() -> None
         return _Raises()
 
     with (
-        patch("punt_vox.voxd.voice_call.lookup.docs_lookup.Client", hung_client),
+        patch("punt_vox.daemon.voice_call.lookup.docs_lookup.Client", hung_client),
         pytest.raises(TimeoutError),
     ):
         await docs.ask("pallets/flask", "q")

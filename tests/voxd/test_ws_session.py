@@ -13,12 +13,12 @@ import pytest
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
 from punt_vox.core.types.audio import FETCH_CHUNK_BYTES
-from punt_vox.voxd import recording_handlers
-from punt_vox.voxd.fetch_digest import FetchDigest
-from punt_vox.voxd.record_store import RecordingEntry, RecordStore
-from punt_vox.voxd.recording_handlers import RecordingHandlers
-from punt_vox.voxd.router import WebSocketRouter
-from punt_vox.voxd.ws_session import WebSocketSession
+from punt_vox.daemon import recording_handlers
+from punt_vox.daemon.fetch_digest import FetchDigest
+from punt_vox.daemon.record_store import RecordingEntry, RecordStore
+from punt_vox.daemon.recording_handlers import RecordingHandlers
+from punt_vox.daemon.router import WebSocketRouter
+from punt_vox.daemon.ws_session import WebSocketSession
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 @pytest.fixture
 def router(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> WebSocketRouter:
     monkeypatch.setattr(recording_handlers, "recordings_dir", lambda: tmp_path)
-    handlers = RecordingHandlers.build(Mock(), Mock(), Mock(), Mock())
+    handlers = RecordingHandlers(Mock(), Mock(), Mock(), Mock()).handlers()
     return WebSocketRouter(handlers=handlers, auth_token=None)
 
 

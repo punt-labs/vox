@@ -1,10 +1,10 @@
-"""Tests for :mod:`punt_vox.voxd.conversation_mode.output_device`."""
+"""Tests for :mod:`punt_vox.daemon.conversation_mode.output_device`."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.conversation_mode.output_device import OutputDevice
+from punt_vox.daemon.conversation_mode.output_device import OutputDevice
 
 
 def test_reports_its_name_and_rate() -> None:

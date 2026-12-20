@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.hook_session_context import SessionContext
-from punt_vox.voxd.voice_call.worker_activity import WorkerActivity
-from punt_vox.voxd.workers.model import WorkerState
+from punt_vox.daemon.hook_session_context import SessionContext
+from punt_vox.daemon.voice_call.worker_activity import WorkerActivity
+from punt_vox.daemon.workers.model import WorkerState
 
 from .fakes import payload
 

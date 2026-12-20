@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.voice_agent import ConvAIError
-from punt_vox.voxd.voice_agent._decode import EventDecoder, Message
-from punt_vox.voxd.voice_agent.events import AgentToolResponse
+from punt_vox.daemon.voice_agent import ConvAIError
+from punt_vox.daemon.voice_agent._decode import EventDecoder, Message
+from punt_vox.daemon.voice_agent.events import AgentToolResponse
 
 
 @pytest.mark.parametrize(

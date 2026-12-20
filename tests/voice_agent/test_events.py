@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from punt_vox.voxd.voice_agent._decode import EventDecoder, Message
-from punt_vox.voxd.voice_agent.events import AgentResponse, UserTranscript
+from punt_vox.daemon.voice_agent._decode import EventDecoder, Message
+from punt_vox.daemon.voice_agent.events import AgentResponse, UserTranscript
 
 
 def test_response_and_transcript_can_omit_their_event_ids() -> None:

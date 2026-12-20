@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.voxd.voice_call.mic_input`."""
+"""Tests for :mod:`punt_vox.daemon.voice_call.mic_input`."""
 
 from __future__ import annotations
 
@@ -7,13 +7,13 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from punt_vox.voxd.conversation_mode.audio_chunk import AudioChunk
-from punt_vox.voxd.voice_call.mic_input import MicInput
+from punt_vox.daemon.conversation_mode.audio_chunk import AudioChunk
+from punt_vox.daemon.voice_call.mic_input import MicInput
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
-    from punt_vox.voxd.conversation_mode.mic_audio_source import MicAudioSource
+    from punt_vox.daemon.conversation_mode.mic_audio_source import MicAudioSource
 
 
 class _FakeMicSource:

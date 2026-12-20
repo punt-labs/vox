@@ -11,12 +11,12 @@ import pytest
 from starlette.websockets import WebSocket
 from websockets.asyncio.server import serve
 
-from punt_vox.voxd.call_line import CallDroppedError, CallLine
-from punt_vox.voxd.chimes import ChimeResolver
-from punt_vox.voxd.dedup import ChimeDedup
-from punt_vox.voxd.playback import PlaybackQueue
-from punt_vox.voxd.system_handlers import ChimeHandler
-from punt_vox.voxd.system_playback_host import SystemPlaybackHost
+from punt_vox.daemon.call_line import CallDroppedError, CallLine
+from punt_vox.daemon.chimes import ChimeResolver
+from punt_vox.daemon.dedup import ChimeDedup
+from punt_vox.daemon.playback import PlaybackQueue
+from punt_vox.daemon.system_handlers import ChimeHandler
+from punt_vox.daemon.system_playback_host import SystemPlaybackHost
 
 from .fakes import FakePlayback, FakeWorkers
 from .test_call import _METADATA, _Connector, _handlers, _rpc

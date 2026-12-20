@@ -1,9 +1,9 @@
-"""Tests for :mod:`punt_vox.voxd.voice_call.no_echo_watch`."""
+"""Tests for :mod:`punt_vox.daemon.voice_call.no_echo_watch`."""
 
 from __future__ import annotations
 
-from punt_vox.voxd.voice_call.echo_match import EchoMatch
-from punt_vox.voxd.voice_call.no_echo_watch import NoEchoWatch
+from punt_vox.daemon.voice_call.echo_match import EchoMatch
+from punt_vox.daemon.voice_call.no_echo_watch import NoEchoWatch
 
 
 def test_nothing_is_an_echo_and_nobody_is_muted() -> None:

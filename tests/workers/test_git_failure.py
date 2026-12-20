@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-from punt_vox.voxd.workers.git_failure import GitFailure
+from punt_vox.daemon.workers.git_failure import GitFailure
 
 
 def test_called_process_error_names_the_command_and_stderr() -> None:

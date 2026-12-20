@@ -13,15 +13,15 @@ import pytest
 from test_workers import FakeWorkerProvider, TrivialProfile, _fake_policy
 
 from punt_vox.core.config import ConfigStore
-from punt_vox.voxd.hook_exchanges import Exchange
-from punt_vox.voxd.voice_call.boss_tools import BossTools
-from punt_vox.voxd.voice_call.caller_tools import CallerTools
-from punt_vox.voxd.voice_call.session_history import SessionHistory
-from punt_vox.voxd.workers.actor import WorkerActor
-from punt_vox.voxd.workers.policy import WorkerRepoPolicy
-from punt_vox.voxd.workers.records import WorkerRecords
-from punt_vox.voxd.workers.registry import WorkerRegistry
-from punt_vox.voxd.workers.worktrees import WorkerWorktrees
+from punt_vox.daemon.hook_exchanges import Exchange
+from punt_vox.daemon.voice_call.boss_tools import BossTools
+from punt_vox.daemon.voice_call.caller_tools import CallerTools
+from punt_vox.daemon.voice_call.session_history import SessionHistory
+from punt_vox.daemon.workers.actor import WorkerActor
+from punt_vox.daemon.workers.policy import WorkerRepoPolicy
+from punt_vox.daemon.workers.records import WorkerRecords
+from punt_vox.daemon.workers.registry import WorkerRegistry
+from punt_vox.daemon.workers.worktrees import WorkerWorktrees
 
 from .fakes import FakeSessions, FakeWorkers, payload, snapshot
 

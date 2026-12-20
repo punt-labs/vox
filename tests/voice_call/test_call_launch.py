@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from punt_vox.voxd.voice_call.call_launch import CallLaunch
-from punt_vox.voxd.voice_call.launcher import CallLauncher
+from punt_vox.daemon.voice_call.call_launch import CallLaunch
+from punt_vox.daemon.voice_call.launcher import CallLauncher
 
 
 def test_the_contract_names_what_the_handlers_call() -> None:

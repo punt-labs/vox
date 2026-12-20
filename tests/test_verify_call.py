@@ -13,11 +13,11 @@ from typing import TYPE_CHECKING, Protocol, cast
 
 import pytest
 
-from punt_vox.voxd.hook_exchanges import HookExchanges
-from punt_vox.voxd.voice_call.session_block import SessionBlock
+from punt_vox.daemon.hook_exchanges import HookExchanges
+from punt_vox.daemon.voice_call.session_block import SessionBlock
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.hook_snapshot import HookContextSnapshot
+    from punt_vox.daemon.hook_snapshot import HookContextSnapshot
 
 _TOOLS = Path(__file__).resolve().parents[1] / "tools"
 

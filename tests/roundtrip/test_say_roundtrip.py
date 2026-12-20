@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.providers.say import SayProvider
+from punt_vox.daemon.providers.say import SayProvider
 from roundtrip.backends import WhisperModel, whisper_transcript
 from roundtrip.oracle import assert_transcript, decode, synthesize
 from roundtrip.test_offline import CORPUS, REFERENCES

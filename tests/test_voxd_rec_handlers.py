@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.voxd.rec_handlers import RecRemoveHandler
-from punt_vox.voxd.record_store import RecordStore
+from punt_vox.daemon.rec_handlers import RecRemoveHandler
+from punt_vox.daemon.record_store import RecordStore
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -56,7 +56,7 @@ class TestRecRemove:
         the ERROR "operation failed" reserved for a daemon-side fault.
         """
         ws, sent = recording_socket
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             asyncio.run(
                 RecRemoveHandler(recording_store)({"id": "r1", "ref": "nope.mp3"}, ws)
             )
@@ -91,7 +91,7 @@ class TestRecRemove:
 
         monkeypatch.setattr(RecordStore, "remove", denied_remove)
         ws, sent = recording_socket
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             asyncio.run(
                 RecRemoveHandler(recording_store)({"id": "r7", "ref": "denied.mp3"}, ws)
             )
@@ -132,7 +132,7 @@ class TestRecRemove:
 
         monkeypatch.setattr(RecordStore, "remove", racing_remove)
         ws, sent = recording_socket
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             asyncio.run(
                 RecRemoveHandler(recording_store)({"id": "r8", "ref": "racy.mp3"}, ws)
             )
@@ -193,7 +193,7 @@ class TestRecRemove:
         victim = tmp_path / "victim.txt"
         victim.write_text("keep me")
         ws, sent = recording_socket
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             asyncio.run(RecRemoveHandler(recording_store)({"id": "r9", "ref": ref}, ws))
         assert sent[-1]["type"] == "error"
         # A hostile ref is a client rejection: audited "rejected op", not "fault".

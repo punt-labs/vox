@@ -29,7 +29,7 @@ from pathlib import Path
 
 from openai import OpenAI
 
-from punt_vox.providers.openai import OpenAIProvider
+from punt_vox.daemon.providers.openai import OpenAIProvider
 from punt_vox.core.types.provider_protocols import AudioRequest
 
 if version("punt-vox") != sys.argv[1]:

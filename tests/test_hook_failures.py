@@ -1,7 +1,7 @@
 """Ordered unresolved tool failures."""
 
 from punt_vox.core.hook_context_projection import ToolUpdate
-from punt_vox.voxd.hook_failures import HookFailures
+from punt_vox.daemon.hook_failures import HookFailures
 
 
 def test_stale_failure_cannot_reopen_after_successful_retry() -> None:

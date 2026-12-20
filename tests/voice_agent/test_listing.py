@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.voxd.voice_agent import ConvAIControl, ConvAIError
+from punt_vox.daemon.voice_agent import ConvAIControl, ConvAIError
 
 from .fake_wire import API_KEY
 

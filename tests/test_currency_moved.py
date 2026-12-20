@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox._currency_moved import MovedSigns, _render_cached, _renderings
+from punt_vox.daemon.speech._currency_moved import (
+    MovedSigns,
+    _render_cached,
+    _renderings,
+)
 
 _NO_TAGS = r"(?!)"
 

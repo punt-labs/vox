@@ -9,11 +9,11 @@ import pytest
 from starlette.websockets import WebSocket
 from test_workers import FakeWorkerProvider, _registry
 
-from punt_vox.voxd.hook_context_handlers import HookContextHandlers
-from punt_vox.voxd.hook_sessions import HookContextStore
-from punt_vox.voxd.workers.claude import ClaudeProfile
-from punt_vox.voxd.workers.contracts import WorkerInput
-from punt_vox.voxd.workers.handlers import WorkerHandlers
+from punt_vox.daemon.hook_context_handlers import HookContextHandlers
+from punt_vox.daemon.hook_sessions import HookContextStore
+from punt_vox.daemon.workers.claude import ClaudeProfile
+from punt_vox.daemon.workers.contracts import WorkerInput
+from punt_vox.daemon.workers.handlers import WorkerHandlers
 
 
 @pytest.mark.asyncio

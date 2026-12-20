@@ -8,7 +8,7 @@ from threading import Thread
 
 import pytest
 
-from punt_vox.voxd.voice_call.departure_cursor import DepartureCursor
+from punt_vox.daemon.voice_call.departure_cursor import DepartureCursor
 
 
 def test_missing_cursor_uses_baseline_without_warning(

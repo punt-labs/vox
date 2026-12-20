@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.wire_text -- the free-form path-token sanitizer.
+"""Tests for punt_vox.daemon.wire_text -- the free-form path-token sanitizer.
 
 Player stderr, an ``OSError`` string, and a generation reason all embed absolute
 host paths -- the home directory and the username inside it. ``SafeText`` scans a
@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from punt_vox.core import dirs, paths
-from punt_vox.voxd.wire_text import SafeText
+from punt_vox.daemon.wire_text import SafeText
 
 
 @pytest.fixture

@@ -6,13 +6,13 @@ from typing import cast
 import httpx
 import pytest
 
-from punt_vox.voxd.voice_agent import ClientTool, ConvAIControl, ConvAIError
-from punt_vox.voxd.voice_agent.agent_body import AgentBody
-from punt_vox.voxd.voice_agent.call_overrides import CallOverrides
-from punt_vox.voxd.voice_agent.settings import AgentSettings
+from punt_vox.daemon.voice_agent import ClientTool, ConvAIControl, ConvAIError
+from punt_vox.daemon.voice_agent.agent_body import AgentBody
+from punt_vox.daemon.voice_agent.call_overrides import CallOverrides
+from punt_vox.daemon.voice_agent.settings import AgentSettings
 
 _API = "https://api.elevenlabs.io"
-_OVERRIDES_LOGGER = "punt_vox.voxd.voice_agent.call_overrides"
+_OVERRIDES_LOGGER = "punt_vox.daemon.voice_agent.call_overrides"
 
 
 def test_credential_identity_uses_scrypt_scoped_to_the_endpoint() -> None:

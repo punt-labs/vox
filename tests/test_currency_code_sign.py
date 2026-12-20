@@ -2,7 +2,7 @@
 
 import pytest
 
-from punt_vox._currency_code_sign import CodeCurrencySign
+from punt_vox.daemon.speech._currency_code_sign import CodeCurrencySign
 
 
 @pytest.mark.parametrize(

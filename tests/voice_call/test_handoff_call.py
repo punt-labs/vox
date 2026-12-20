@@ -18,13 +18,13 @@ from conversation_mode._mic_fakes import fake_sounddevice
 from starlette.websockets import WebSocket
 from websockets.asyncio.server import serve
 
-from punt_vox.voxd.call_line import CallLine
-from punt_vox.voxd.voice_agent.session import Conversation
-from punt_vox.voxd.voice_call.agent_operations import AgentOperations
-from punt_vox.voxd.voice_call.call_services import CallServices
-from punt_vox.voxd.voice_call.handlers import CallHandlers
-from punt_vox.voxd.voice_call.launcher import CallLauncher
-from punt_vox.voxd.voice_call.progress import ProgressEvents
+from punt_vox.daemon.call_line import CallLine
+from punt_vox.daemon.voice_agent.session import Conversation
+from punt_vox.daemon.voice_call.agent_operations import AgentOperations
+from punt_vox.daemon.voice_call.call_services import CallServices
+from punt_vox.daemon.voice_call.handlers import CallHandlers
+from punt_vox.daemon.voice_call.launcher import CallLauncher
+from punt_vox.daemon.voice_call.progress import ProgressEvents
 
 from .fakes import FakePlayback, FakeSessions, FakeWorkers, UnconfirmedPlayback
 
@@ -33,8 +33,8 @@ if TYPE_CHECKING:
 
     from websockets.asyncio.server import ServerConnection
 
-    from punt_vox.voxd.playback import PlaybackQueue
-    from punt_vox.voxd.voice_call.contracts import ProjectAllowlist
+    from punt_vox.daemon.playback import PlaybackQueue
+    from punt_vox.daemon.voice_call.contracts import ProjectAllowlist
 
 _ID = "a1" * 16
 _MARKER = "BRIEF-ONLY-MARKER-7731"

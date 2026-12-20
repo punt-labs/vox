@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.play_handler -- daemon-host playback of store files."""
+"""Tests for punt_vox.daemon.play_handler -- daemon-host playback of store files."""
 
 from __future__ import annotations
 
@@ -8,11 +8,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
-from punt_vox.voxd.call_line import CallLine
-from punt_vox.voxd.play_handler import PlayHandler
-from punt_vox.voxd.playback import PlaybackItem
-from punt_vox.voxd.playback_result import PlaybackResult
-from punt_vox.voxd.record_store import RecordStore
+from punt_vox.daemon.call_line import CallLine
+from punt_vox.daemon.play_handler import PlayHandler
+from punt_vox.daemon.playback import PlaybackItem
+from punt_vox.daemon.playback_result import PlaybackResult
+from punt_vox.daemon.record_store import RecordStore
 
 if TYPE_CHECKING:
     import pytest
@@ -103,7 +103,7 @@ class TestPlayHandler:
         ws, sent = _capturing_ws()
 
         msg: dict[str, object] = {"type": "play", "id": "p1", "ref": "a1b2c3.mp3"}
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.wire_reply"):
             asyncio.run(
                 PlayHandler(playback=playback, store=store, call_line=CallLine())(
                     msg, ws
@@ -171,7 +171,7 @@ class TestPlayHandler:
         ws, sent = _capturing_ws()
 
         msg: dict[str, object] = {"type": "play", "id": "p1", "ref": "a1b2c3.mp3"}
-        with caplog.at_level(logging.ERROR, logger="punt_vox.voxd.wire_reply"):
+        with caplog.at_level(logging.ERROR, logger="punt_vox.daemon.wire_reply"):
             asyncio.run(
                 PlayHandler(playback=playback, store=store, call_line=CallLine())(
                     msg, ws

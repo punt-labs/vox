@@ -1,4 +1,4 @@
-"""Tests for punt_vox.providers.stream_file -- all of the stream, or nothing."""
+"""Tests for punt_vox.daemon.providers.stream_file -- all of the stream, or nothing."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.providers.stream_file import StreamFile
+from punt_vox.daemon.providers.stream_file import StreamFile
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

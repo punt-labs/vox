@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from punt_vox.voxd.programs import COMPLETE, Advance, Complete, Part, PlaybackPolicy
+from punt_vox.daemon.programs import COMPLETE, Advance, Complete, Part, PlaybackPolicy
 
 
 def test_advance_carries_the_part() -> None:

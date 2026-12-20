@@ -8,12 +8,12 @@ from unittest.mock import AsyncMock, patch
 from starlette.websockets import WebSocket
 
 from punt_vox.core.types.worker_cleanup import CleanupReport
-from punt_vox.voxd.call_composition import CallComposition
-from punt_vox.voxd.call_line import CallLine
-from punt_vox.voxd.playback import PlaybackQueue
-from punt_vox.voxd.system_playback_host import SystemPlaybackHost
-from punt_vox.voxd.workers.cleanup_handlers import CleanupHandlers
-from punt_vox.voxd.workers.wiring import WorkerSubsystem
+from punt_vox.daemon.call_composition import CallComposition
+from punt_vox.daemon.call_line import CallLine
+from punt_vox.daemon.playback import PlaybackQueue
+from punt_vox.daemon.system_playback_host import SystemPlaybackHost
+from punt_vox.daemon.workers.cleanup_handlers import CleanupHandlers
+from punt_vox.daemon.workers.wiring import WorkerSubsystem
 
 
 async def _ask(handlers: CleanupHandlers) -> dict[str, object]:
@@ -54,11 +54,11 @@ def test_wire_round_trip_keeps_the_problems() -> None:
 
 async def test_cleanup_route_stays_live_when_worker_recovery_fails() -> None:
     with patch.object(WorkerSubsystem, "recover", side_effect=RuntimeError("tmux")):
-        routes = CallComposition.routes(
+        routes = CallComposition(
             PlaybackQueue(SystemPlaybackHost()),
             hold_music=nullcontext,
             call_line=CallLine(),
-        )
+        ).routes()
     websocket = AsyncMock(spec=WebSocket)
 
     await routes["worker_cleanup"]({"type": "worker_cleanup", "id": "c"}, websocket)

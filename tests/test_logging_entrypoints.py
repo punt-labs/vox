@@ -17,9 +17,9 @@ from punt_vox import hooks, mcp_lifecycle, server
 from punt_vox.cli_io import OutputFlags
 from punt_vox.core import logging_config
 from punt_vox.core.output_formatter import OutputFormatter
+from punt_vox.daemon import boot
+from punt_vox.daemon.config import DaemonConfig
 from punt_vox.panel import applet
-from punt_vox.voxd import boot
-from punt_vox.voxd.config import DaemonConfig
 
 
 @pytest.fixture

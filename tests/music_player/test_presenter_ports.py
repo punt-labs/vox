@@ -18,13 +18,13 @@ from typing import TYPE_CHECKING, Literal, Never, final
 import pytest
 
 from punt_vox.core.types.programs.status import ProgramStatus
-from punt_vox.voxd.music_player.lux_subscription import LuxSubscription
-from punt_vox.voxd.music_player.player import MusicPlayer
-from punt_vox.voxd.music_player.presenter_ports import (
+from punt_vox.daemon.music_player.lux_subscription import LuxSubscription
+from punt_vox.daemon.music_player.player import MusicPlayer
+from punt_vox.daemon.music_player.presenter_ports import (
     FailurePresenter,
     ScenePresenter,
 )
-from punt_vox.voxd.programs.album_id import AlbumId
+from punt_vox.daemon.programs.album_id import AlbumId
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from punt_lux.wire.operations import RenderRequest
 
     from punt_vox.core.lux_common import MenuEntry
-    from punt_vox.voxd.programs.catalog import Album
+    from punt_vox.daemon.programs.catalog import Album
 
 type _Operation = Literal["submit", "reinstall"]
 

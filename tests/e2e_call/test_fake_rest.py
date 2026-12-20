@@ -8,7 +8,7 @@ import threading
 import httpx
 import pytest
 
-from punt_vox.voxd.voice_agent.call_overrides import CallOverrides
+from punt_vox.daemon.voice_agent.call_overrides import CallOverrides
 
 from .fake_rest import FakeConvAIRest
 

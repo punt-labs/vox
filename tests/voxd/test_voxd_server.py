@@ -13,7 +13,7 @@ import pytest
 import uvicorn
 from starlette.applications import Starlette
 
-from punt_vox.voxd.server import DaemonServer
+from punt_vox.daemon.server import DaemonServer
 
 if TYPE_CHECKING:
     from socket import socket

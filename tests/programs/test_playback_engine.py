@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self
 
-from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
-from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
-from punt_vox.voxd.programs.playback_engine import PlaybackEngine
-from punt_vox.voxd.programs.service import ProgramService
+from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.daemon.programs.mpv.mpv_engine import MpvEngine
+from punt_vox.daemon.programs.playback_engine import PlaybackEngine
+from punt_vox.daemon.programs.service import ProgramService
 
 from .conftest import FakeSleeper, QuietProducer, make_creations
 
@@ -15,8 +15,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.core.types.programs.playback_fault import PlaybackFault
-    from punt_vox.voxd.programs.player import Player
-    from punt_vox.voxd.programs.player_directory import PlayerDirectory
+    from punt_vox.daemon.programs.player import Player
+    from punt_vox.daemon.programs.player_directory import PlayerDirectory
 
 
 class _RecordingEngine:

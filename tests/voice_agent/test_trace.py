@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from punt_vox.voxd.voice_agent import EventTrace
+from punt_vox.daemon.voice_agent import EventTrace
 
 
 def test_trace_redacts_nested_credentials() -> None:

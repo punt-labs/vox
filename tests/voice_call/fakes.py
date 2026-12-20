@@ -6,17 +6,17 @@ import asyncio
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, cast
 
-from punt_vox.voxd.pcm_loss import DeviceLoss
-from punt_vox.voxd.pcm_output import OutputDeviceLostError
+from punt_vox.daemon.pcm_loss import DeviceLoss
+from punt_vox.daemon.pcm_output import OutputDeviceLostError
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
-    from punt_vox.voxd.hook_exchanges import Exchange
-    from punt_vox.voxd.hook_snapshot import HookContextSnapshot
-    from punt_vox.voxd.workers.steer_request import SteerRequest
-    from punt_vox.voxd.workers.steering_types import DecisionChoice, SteerReceipt
-    from punt_vox.voxd.workers.types import WorkerPayload
+    from punt_vox.daemon.hook_exchanges import Exchange
+    from punt_vox.daemon.hook_snapshot import HookContextSnapshot
+    from punt_vox.daemon.workers.steer_request import SteerRequest
+    from punt_vox.daemon.workers.steering_types import DecisionChoice, SteerReceipt
+    from punt_vox.daemon.workers.types import WorkerPayload
 
 
 def payload(worker_id: str, task: str = "edit", **report: object) -> WorkerPayload:

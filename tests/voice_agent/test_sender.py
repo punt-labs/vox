@@ -10,8 +10,8 @@ from unittest.mock import AsyncMock
 import pytest
 from websockets.asyncio.client import ClientConnection
 
-from punt_vox.voxd.voice_agent.sender import ConversationSender
-from punt_vox.voxd.voice_agent.trace import EventTrace
+from punt_vox.daemon.voice_agent.sender import ConversationSender
+from punt_vox.daemon.voice_agent.trace import EventTrace
 
 
 async def test_text_context_and_error_result_framing() -> None:

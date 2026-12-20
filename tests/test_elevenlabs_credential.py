@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from punt_vox.providers.elevenlabs_credential import ElevenLabsCredential
+from punt_vox.daemon.providers.elevenlabs_credential import ElevenLabsCredential
 
 if TYPE_CHECKING:
     import pytest

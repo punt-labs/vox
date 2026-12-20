@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from punt_vox.voxd.hook_tool_history import HookToolHistory
+from punt_vox.daemon.hook_tool_history import HookToolHistory
 
 
 def test_empty_history() -> None:

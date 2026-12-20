@@ -8,7 +8,7 @@ import pytest
 
 from levels import meter
 from levels.transition import Transition
-from punt_vox.voxd.programs.music_volume import MUSIC_VOLUME
+from punt_vox.daemon.programs.music_volume import MUSIC_VOLUME
 
 pytestmark = pytest.mark.levels
 

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from levels import meter
-from punt_vox.voxd.chimes import ChimeResolver
+from punt_vox.daemon.chimes import ChimeResolver
 
 pytestmark = pytest.mark.levels
 

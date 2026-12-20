@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING, final
 from levels import meter
 from pydub.generators import Sine
 
-from punt_vox._audio import AudioSegment
-from punt_vox.voxd.programs.music_wiring import PlaylistMusic
+from punt_vox.daemon._audio import AudioSegment
+from punt_vox.daemon.programs.music_wiring import PlaylistMusic
 
 if TYPE_CHECKING:
     from pathlib import Path

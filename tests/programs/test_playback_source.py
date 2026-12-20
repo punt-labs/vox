@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from typing import final
 
-from punt_vox.voxd.programs.part import Part
-from punt_vox.voxd.programs.playback_source import PlaybackSource
+from punt_vox.daemon.programs.part import Part
+from punt_vox.daemon.programs.playback_source import PlaybackSource
 
 
 @final

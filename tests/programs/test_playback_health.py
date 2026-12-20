@@ -10,8 +10,8 @@ process-level mpv faults (``PLAYER_UNAVAILABLE``/``PLAYER_CRASH``/``PLAYER_FAILE
 from __future__ import annotations
 
 from punt_vox.core.types.programs.wire import JsonObject
-from punt_vox.voxd.programs.part import Part
-from punt_vox.voxd.programs.playback_health import (
+from punt_vox.daemon.programs.part import Part
+from punt_vox.daemon.programs.playback_health import (
     PlaybackFault,
     PlaybackFaultKind,
     PlaybackHealth,

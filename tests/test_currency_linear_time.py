@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from punt_vox.normalize import SpeechText
+from punt_vox.daemon.speech.normalize import SpeechText
 
 _MARK = "́"
 # Four times the input takes about four times as long when linear and about

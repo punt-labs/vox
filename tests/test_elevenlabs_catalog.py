@@ -12,9 +12,9 @@ from weakref import WeakValueDictionary
 import pytest
 
 from punt_vox.core.types.provider_protocols import AudioRequest, VoiceNotFoundError
-from punt_vox.providers.elevenlabs import ElevenLabsProvider
-from punt_vox.providers.elevenlabs_catalog import ElevenLabsCatalog
-from punt_vox.providers.elevenlabs_client import ElevenLabsClient
+from punt_vox.daemon.providers.elevenlabs import ElevenLabsProvider
+from punt_vox.daemon.providers.elevenlabs_catalog import ElevenLabsCatalog
+from punt_vox.daemon.providers.elevenlabs_client import ElevenLabsClient
 
 
 class TestElevenLabsSharedCatalog:
@@ -47,7 +47,8 @@ class TestElevenLabsSharedCatalog:
             return clients[api_key]
 
         with patch(
-            "punt_vox.providers.elevenlabs_client.ElevenLabs", side_effect=sdk_for_key
+            "punt_vox.daemon.providers.elevenlabs_client.ElevenLabs",
+            side_effect=sdk_for_key,
         ):
             monkeypatch.setenv("ELEVENLABS_API_KEY", first_key)
             first = ElevenLabsProvider()
@@ -66,7 +67,7 @@ class TestElevenLabsSharedCatalog:
     ) -> None:
         providers = []
         with patch(
-            "punt_vox.providers.elevenlabs_client.ElevenLabs",
+            "punt_vox.daemon.providers.elevenlabs_client.ElevenLabs",
             return_value=mock_elevenlabs_client,
         ):
             for _ in range(9):
@@ -96,7 +97,7 @@ class TestElevenLabsSharedCatalog:
             SimpleNamespace(voices=[renamed_voice, initial[1], new_voice]),
         ]
         with patch(
-            "punt_vox.providers.elevenlabs_client.ElevenLabs",
+            "punt_vox.daemon.providers.elevenlabs_client.ElevenLabs",
             return_value=mock_elevenlabs_client,
         ):
             first = ElevenLabsProvider()

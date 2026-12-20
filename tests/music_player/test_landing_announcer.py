@@ -6,7 +6,7 @@ import asyncio
 import threading
 from unittest.mock import MagicMock
 
-from punt_vox.voxd.music_player.landing_announcer import LandingAnnouncer
+from punt_vox.daemon.music_player.landing_announcer import LandingAnnouncer
 
 
 class TestAnnounce:

@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.wire_fault -- the prefix-free fault message policy.
+"""Tests for punt_vox.daemon.wire_fault -- the prefix-free fault message policy.
 
 ``SafeFault`` splits a server-side fault into a wire message that never carries
 an absolute prefix and a raw log detail that keeps the full text for the operator.
@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from punt_vox.core import dirs, paths
-from punt_vox.voxd.wire_fault import SafeFault
+from punt_vox.daemon.wire_fault import SafeFault
 
 
 @pytest.fixture
@@ -144,9 +144,9 @@ class TestResolveFailureDoesNotEscape:
         def boom(_candidate: object) -> object:
             raise RuntimeError("arbitrary failure inside relativize")
 
-        monkeypatch.setattr("punt_vox.voxd.wire_fault.relativize_to_data_root", boom)
+        monkeypatch.setattr("punt_vox.daemon.wire_fault.relativize_to_data_root", boom)
         exc = OSError(13, "Permission denied", "/looping/path.mp3")
-        with caplog.at_level(logging.ERROR, logger="punt_vox.voxd.wire_fault"):
+        with caplog.at_level(logging.ERROR, logger="punt_vox.daemon.wire_fault"):
             fault = SafeFault.from_exception(exc)
         assert fault.wire_message == "operation failed"
         # The raw detail is still retained for the log.

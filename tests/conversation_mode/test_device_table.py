@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.voxd.conversation_mode.device_table`."""
+"""Tests for :mod:`punt_vox.daemon.conversation_mode.device_table`."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from conversation_mode._fake_sounddevice import FakePortAudioError, FakeSoundDevice
-from punt_vox.voxd.conversation_mode.device_table import DeviceTable
+from punt_vox.daemon.conversation_mode.device_table import DeviceTable
 
 if TYPE_CHECKING:
     from sounddevice import DeviceInfo

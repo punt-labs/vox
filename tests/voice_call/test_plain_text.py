@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.voxd.voice_call.plain_text import PlainText
+from punt_vox.daemon.voice_call.plain_text import PlainText
 
 _BREAKS = ["\n", "\r", "\t", "\x00", "\x1b", "\x85", chr(0x2028), chr(0x2029)]
 

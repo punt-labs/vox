@@ -1,4 +1,4 @@
-"""Tests for :class:`punt_vox.voxd.reply_channel.ReplyChannel`."""
+"""Tests for :class:`punt_vox.daemon.reply_channel.ReplyChannel`."""
 
 from __future__ import annotations
 
@@ -6,10 +6,10 @@ import asyncio
 from typing import TYPE_CHECKING, Self, final
 from unittest.mock import MagicMock
 
-from punt_vox.voxd.wire_reply import WireReply
+from punt_vox.daemon.wire_reply import WireReply
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.reply_channel import ReplyChannel
+    from punt_vox.daemon.reply_channel import ReplyChannel
 
 
 @final

@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.health -- DaemonHealth class."""
+"""Tests for punt_vox.daemon.health -- DaemonHealth class."""
 # pyright: reportPrivateUsage=false
 
 from __future__ import annotations
@@ -7,11 +7,11 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from punt_vox.voxd.health import DaemonHealth
-from punt_vox.voxd.playback import PlaybackQueue
-from punt_vox.voxd.playback_result import PlaybackResult
-from punt_vox.voxd.playback_wire import PlaybackWire
-from punt_vox.voxd.system_playback_host import SystemPlaybackHost
+from punt_vox.daemon.health import DaemonHealth
+from punt_vox.daemon.playback import PlaybackQueue
+from punt_vox.daemon.playback_result import PlaybackResult
+from punt_vox.daemon.playback_wire import PlaybackWire
+from punt_vox.daemon.system_playback_host import SystemPlaybackHost
 
 if TYPE_CHECKING:
     import pytest
@@ -188,11 +188,11 @@ class TestHealthPayloadMinimal:
 
         from starlette.testclient import TestClient
 
-        from punt_vox.voxd.app_factory import DaemonApp
+        from punt_vox.testing.app_factory import DaemonApp
 
         health = _make_health()
         health.set_daemon_version("1.2.3-fingerprint-sentinel")
-        app = DaemonApp.build(health=health)
+        app = DaemonApp(health=health).app()
 
         with TestClient(app) as client:
             response = client.get("/health")
@@ -205,7 +205,7 @@ class TestHealthPayloadMinimal:
 
         from starlette.testclient import TestClient
 
-        from punt_vox.voxd.app_factory import DaemonApp
+        from punt_vox.testing.app_factory import DaemonApp
 
         playback = PlaybackQueue(SystemPlaybackHost())
         playback.set_last_result(
@@ -218,7 +218,7 @@ class TestHealthPayloadMinimal:
             )
         )
         health = DaemonHealth(playback, lambda: 0, 0)
-        app = DaemonApp.build(playback=playback, health=health)
+        app = DaemonApp(playback=playback, health=health).app()
 
         with TestClient(app) as client:
             response = client.get("/health")

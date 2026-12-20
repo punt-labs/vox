@@ -1,4 +1,4 @@
-"""Tests for punt_vox.providers.espeak."""
+"""Tests for punt_vox.daemon.providers.espeak."""
 
 from __future__ import annotations
 
@@ -14,11 +14,11 @@ from punt_vox.core.types.provider_protocols import (
     AudioRequest,
     VoiceNotFoundError,
 )
-from punt_vox.providers.espeak import (
+from punt_vox.daemon.providers.espeak import (
     EspeakProvider,
     EspeakVoiceConfig,
 )
-from punt_vox.providers.local_play import EspeakDirectPlayer
+from punt_vox.daemon.providers.local_play import EspeakDirectPlayer
 
 
 class TestEspeakVoiceConfig:
@@ -32,7 +32,7 @@ class TestEspeakProviderGuard:
     def test_no_binary_raises(self) -> None:
         with (
             patch(
-                "punt_vox.providers.espeak._find_espeak_binary",
+                "punt_vox.daemon.providers.espeak._find_espeak_binary",
                 return_value=None,
             ),
             pytest.raises(ValueError, match="espeak-ng or espeak not found"),
@@ -41,7 +41,7 @@ class TestEspeakProviderGuard:
 
     def test_binary_found_succeeds(self) -> None:
         with patch(
-            "punt_vox.providers.espeak._find_espeak_binary",
+            "punt_vox.daemon.providers.espeak._find_espeak_binary",
             return_value="/usr/bin/espeak-ng",
         ):
             provider = EspeakProvider()
@@ -56,7 +56,7 @@ class TestEspeakProviderName:
 def _make_provider_with_voices(fake_output: str) -> EspeakProvider:
     """Create a fresh EspeakProvider whose _fetch_voices parses fake_output."""
     with patch(
-        "punt_vox.providers.espeak._find_espeak_binary",
+        "punt_vox.daemon.providers.espeak._find_espeak_binary",
         return_value="/usr/bin/espeak-ng",
     ):
         provider = EspeakProvider()
@@ -64,11 +64,11 @@ def _make_provider_with_voices(fake_output: str) -> EspeakProvider:
     provider._voices._loaded_at = 0.0  # pyright: ignore[reportPrivateUsage]
     with (
         patch(
-            "punt_vox.providers.espeak._find_espeak_binary",
+            "punt_vox.daemon.providers.espeak._find_espeak_binary",
             return_value="/usr/bin/espeak-ng",
         ),
         patch(
-            "punt_vox.providers.espeak.subprocess.run",
+            "punt_vox.daemon.providers.espeak.subprocess.run",
             return_value=subprocess.CompletedProcess(
                 ["espeak-ng", "--voices"],
                 0,
@@ -181,10 +181,10 @@ class TestEspeakDefaultVoiceDynamic:
 
         with (
             patch(
-                "punt_vox.providers.espeak._find_espeak_binary",
+                "punt_vox.daemon.providers.espeak._find_espeak_binary",
                 return_value="/usr/bin/espeak-ng",
             ),
-            patch("punt_vox.providers.espeak.subprocess.run") as run,
+            patch("punt_vox.daemon.providers.espeak.subprocess.run") as run,
         ):
             run.side_effect = voice_list_result
             assert EspeakProvider().default_voice == "en"
@@ -273,7 +273,7 @@ class TestEspeakProviderSynthesize:
         mp3 = _get_valid_mp3_bytes()
         out = tmp_output_dir / "test.mp3"
         mock = self._mock_subprocess(mp3)
-        with patch("punt_vox.providers.espeak.subprocess.run", mock):
+        with patch("punt_vox.daemon.providers.espeak.subprocess.run", mock):
             result = espeak_provider.synthesize(
                 AudioRequest(text="hello", voice="en"),
                 out,
@@ -289,7 +289,7 @@ class TestEspeakProviderSynthesize:
         mp3 = _get_valid_mp3_bytes()
         out = tmp_output_dir / "test.mp3"
         mock = self._mock_subprocess(mp3)
-        with patch("punt_vox.providers.espeak.subprocess.run", mock):
+        with patch("punt_vox.daemon.providers.espeak.subprocess.run", mock):
             result = espeak_provider.synthesize(
                 AudioRequest(text="hello", voice="en"),
                 out,
@@ -308,7 +308,7 @@ class TestEspeakProviderSynthesize:
         mp3 = _get_valid_mp3_bytes()
         out = tmp_output_dir / "test.mp3"
         mock_run = self._mock_subprocess(mp3)
-        with patch("punt_vox.providers.espeak.subprocess.run", mock_run):
+        with patch("punt_vox.daemon.providers.espeak.subprocess.run", mock_run):
             espeak_provider.synthesize(
                 AudioRequest(text=text, voice="en", rate=90),
                 out,
@@ -337,7 +337,7 @@ class TestEspeakProviderSynthesize:
             return original(args, **kwargs)  # type: ignore[no-any-return]
 
         with patch(
-            "punt_vox.providers.espeak.subprocess.run",
+            "punt_vox.daemon.providers.espeak.subprocess.run",
             side_effect=tracking,
         ):
             espeak_provider.synthesize(
@@ -355,7 +355,7 @@ class TestEspeakProviderSynthesize:
         mp3 = _get_valid_mp3_bytes()
         out = tmp_output_dir / "test.mp3"
         mock = self._mock_subprocess(mp3)
-        with patch("punt_vox.providers.espeak.subprocess.run", mock):
+        with patch("punt_vox.daemon.providers.espeak.subprocess.run", mock):
             result = espeak_provider.synthesize(
                 AudioRequest(text="Hallo", voice="german"),
                 out,
@@ -377,7 +377,7 @@ class TestEspeakDirectPlayerPlayDirectly:
         mock = MagicMock(
             return_value=subprocess.CompletedProcess([], 0, b"", b""),
         )
-        with patch("punt_vox.providers.local_play.subprocess.run", mock):
+        with patch("punt_vox.daemon.providers.local_play.subprocess.run", mock):
             rc = player.play_directly(
                 AudioRequest(text=text, voice="en"),
             )
@@ -397,7 +397,7 @@ class TestEspeakDirectPlayerPlayDirectly:
         mock = MagicMock(
             return_value=subprocess.CompletedProcess([], 3, b"", b"boom"),
         )
-        with patch("punt_vox.providers.local_play.subprocess.run", mock):
+        with patch("punt_vox.daemon.providers.local_play.subprocess.run", mock):
             rc = player.play_directly(
                 AudioRequest(text="hello", voice="en"),
             )
@@ -414,7 +414,7 @@ class TestEspeakDirectPlayerPlayDirectly:
         mock = MagicMock(
             return_value=subprocess.CompletedProcess([], 0, b"", b""),
         )
-        with patch("punt_vox.providers.local_play.subprocess.run", mock):
+        with patch("punt_vox.daemon.providers.local_play.subprocess.run", mock):
             player.play_directly(
                 AudioRequest(text="[serious] Hello world", voice="en"),
             )
@@ -431,7 +431,7 @@ class TestEspeakDirectPlayerPlayDirectly:
             voices=espeak_provider._voices,  # pyright: ignore[reportPrivateUsage]
         )
         with patch(
-            "punt_vox.providers.local_play.subprocess.run",
+            "punt_vox.daemon.providers.local_play.subprocess.run",
             side_effect=FileNotFoundError("no espeak"),
         ):
             rc = player.play_directly(
@@ -443,7 +443,7 @@ class TestEspeakDirectPlayerPlayDirectly:
 class TestEspeakProviderCheckHealth:
     def test_binary_found(self) -> None:
         with patch(
-            "punt_vox.providers.espeak._find_espeak_binary",
+            "punt_vox.daemon.providers.espeak._find_espeak_binary",
             return_value="/usr/bin/espeak-ng",
         ):
             provider = EspeakProvider()
@@ -453,7 +453,7 @@ class TestEspeakProviderCheckHealth:
         )
         provider._voices._loaded_at = 1.0  # pyright: ignore[reportPrivateUsage]
         with patch(
-            "punt_vox.providers.espeak._find_espeak_binary",
+            "punt_vox.daemon.providers.espeak._find_espeak_binary",
             return_value="/usr/bin/espeak-ng",
         ):
             checks = provider.check_health()
@@ -464,7 +464,7 @@ class TestEspeakProviderCheckHealth:
 
     def test_default_voice_unavailable(self) -> None:
         with patch(
-            "punt_vox.providers.espeak._find_espeak_binary",
+            "punt_vox.daemon.providers.espeak._find_espeak_binary",
             return_value="/usr/bin/espeak-ng",
         ):
             provider = EspeakProvider()
@@ -473,7 +473,7 @@ class TestEspeakProviderCheckHealth:
         provider._voices._loaded_at = 0.0  # pyright: ignore[reportPrivateUsage]
         provider._voices._force_refreshed_at = 0.0  # pyright: ignore[reportPrivateUsage]
         with patch(
-            "punt_vox.providers.espeak._find_espeak_binary",
+            "punt_vox.daemon.providers.espeak._find_espeak_binary",
             return_value="/usr/bin/espeak-ng",
         ):
             checks = provider.check_health()
@@ -482,12 +482,12 @@ class TestEspeakProviderCheckHealth:
 
     def test_binary_not_found(self) -> None:
         with patch(
-            "punt_vox.providers.espeak._find_espeak_binary",
+            "punt_vox.daemon.providers.espeak._find_espeak_binary",
             return_value="/usr/bin/espeak-ng",
         ):
             provider = EspeakProvider()
         with patch(
-            "punt_vox.providers.espeak._find_espeak_binary",
+            "punt_vox.daemon.providers.espeak._find_espeak_binary",
             return_value=None,
         ):
             checks = provider.check_health()

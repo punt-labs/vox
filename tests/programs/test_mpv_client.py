@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Self, final
 import pytest
 
 from punt_vox.core.types.programs.mpv_event import EndFileReason, MpvCommand
-from punt_vox.voxd.programs.mpv.mpv_client import MpvClient
+from punt_vox.daemon.programs.mpv.mpv_client import MpvClient
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator

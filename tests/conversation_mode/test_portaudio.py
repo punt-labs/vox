@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.voxd.conversation_mode.portaudio`.
+"""Tests for :mod:`punt_vox.daemon.conversation_mode.portaudio`.
 
 No real audio hardware: a fake ``sounddevice`` module is installed in
 ``sys.modules`` so the on-demand imports inside :class:`PortAudio` resolve
@@ -17,11 +17,11 @@ import pytest
 
 from conversation_mode._fake_sounddevice import FakePortAudioError, FakeSoundDevice
 from conversation_mode._mic_fakes import FakeInputStream
-from punt_vox.voxd.conversation_mode.device_pair import DevicePair
-from punt_vox.voxd.conversation_mode.device_table import DeviceTable
-from punt_vox.voxd.conversation_mode.input_device import InputDevice
-from punt_vox.voxd.conversation_mode.output_device import OutputDevice
-from punt_vox.voxd.conversation_mode.portaudio import PortAudio
+from punt_vox.daemon.conversation_mode.device_pair import DevicePair
+from punt_vox.daemon.conversation_mode.device_table import DeviceTable
+from punt_vox.daemon.conversation_mode.input_device import InputDevice
+from punt_vox.daemon.conversation_mode.output_device import OutputDevice
+from punt_vox.daemon.conversation_mode.portaudio import PortAudio
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from sounddevice import DeviceInfo
 
 # The close-after-start-failure warning is logged by the device, not the backend.
-_DEVICE_MODULE = "punt_vox.voxd.conversation_mode.input_device"
+_DEVICE_MODULE = "punt_vox.daemon.conversation_mode.input_device"
 
 
 class _FakePortAudioError(Exception):

@@ -10,14 +10,14 @@ from unittest.mock import Mock
 import pytest
 from test_workers import FakeWorkerProvider, _registry
 
-from punt_vox.voxd.workers.consent import DiscardMode
-from punt_vox.voxd.workers.discard import WorkerDiscard
-from punt_vox.voxd.workers.policy import WorkerRepoPolicy
+from punt_vox.daemon.workers.consent import DiscardMode
+from punt_vox.daemon.workers.discard import WorkerDiscard
+from punt_vox.daemon.workers.policy import WorkerRepoPolicy
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.voxd.workers.model import WorkerRecord, WorkerState
+    from punt_vox.daemon.workers.model import WorkerRecord, WorkerState
 
 
 def _discarded(
@@ -57,7 +57,7 @@ def test_mark_keeps_the_worktree_when_the_pane_may_still_be_live(
 ) -> None:
     """A launch whose provider could not be stopped is not terminal."""
     starting = _record(tmp_path)
-    with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.workers.discard"):
+    with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.workers.discard"):
         kept = WorkerDiscard.mark(starting)
     assert kept.last_report["discard_skipped"] == "provider stop failed"
     assert not WorkerDiscard.queued(kept)
@@ -116,7 +116,7 @@ def test_run_records_an_unexpected_policy_error_with_its_traceback(
     )
     policy = Mock(spec=WorkerRepoPolicy)
     policy.discard_recorded.side_effect = RuntimeError("policy exploded")
-    with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.workers.discard"):
+    with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.workers.discard"):
         failed = WorkerDiscard.run(pending, policy)
     assert failed.last_report["discard_error"] == "RuntimeError: policy exploded"
     assert not WorkerDiscard.queued(failed)

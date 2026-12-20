@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from punt_vox.voxd.workers.broker_sweep import BrokerSweep
+from punt_vox.daemon.workers.broker_sweep import BrokerSweep
 
 
 def test_a_clean_sweep_reports_a_finished_cleanup() -> None:

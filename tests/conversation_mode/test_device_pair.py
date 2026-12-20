@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.voxd.conversation_mode.device_pair`."""
+"""Tests for :mod:`punt_vox.daemon.conversation_mode.device_pair`."""
 
 from __future__ import annotations
 
@@ -6,9 +6,9 @@ import logging
 
 import pytest
 
-from punt_vox.voxd.conversation_mode.device_pair import DevicePair
-from punt_vox.voxd.conversation_mode.input_device import InputDevice
-from punt_vox.voxd.conversation_mode.output_device import OutputDevice
+from punt_vox.daemon.conversation_mode.device_pair import DevicePair
+from punt_vox.daemon.conversation_mode.input_device import InputDevice
+from punt_vox.daemon.conversation_mode.output_device import OutputDevice
 
 
 def _pair(input_name: str, output_name: str) -> DevicePair:

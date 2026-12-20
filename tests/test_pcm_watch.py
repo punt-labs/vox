@@ -7,9 +7,9 @@ import logging
 
 import pytest
 
-from punt_vox.voxd import pcm_watch
-from punt_vox.voxd.pcm_output import OutputDeviceLostError
-from punt_vox.voxd.pcm_watch import DeviceWatch
+from punt_vox.daemon import pcm_watch
+from punt_vox.daemon.pcm_output import OutputDeviceLostError
+from punt_vox.daemon.pcm_watch import DeviceWatch
 
 
 class TestUntil:
@@ -35,7 +35,7 @@ class TestUntil:
         monkeypatch.setattr(pcm_watch, "STALL_WAIT_S", 0.01)
         watch = DeviceWatch(asyncio.get_running_loop())
         with (
-            caplog.at_level(logging.WARNING, logger="punt_vox.voxd.pcm_watch"),
+            caplog.at_level(logging.WARNING, logger="punt_vox.daemon.pcm_watch"),
             pytest.raises(OutputDeviceLostError),
         ):
             await asyncio.wait_for(watch.until(asyncio.Event()), timeout=2)
@@ -71,7 +71,7 @@ class TestPlayedOut:
     ) -> None:
         monkeypatch.setattr(pcm_watch, "PLAYOUT_WAIT_S", 0.01)
         watch = DeviceWatch(asyncio.get_running_loop())
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd.pcm_watch"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.pcm_watch"):
             assert not await watch.played_out()
         assert watch.loss is not None
         assert "did not finish playing" in caplog.text

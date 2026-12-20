@@ -7,11 +7,11 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.programs.prompts import PromptSet
-from punt_vox.voxd.programs.album_tags import AlbumTags
-from punt_vox.voxd.programs.creation import AlbumRequest
-from punt_vox.voxd.programs.filesystem_store import FilesystemProgramStore
-from punt_vox.voxd.programs.part import Part
-from punt_vox.voxd.programs.producer_errors import (
+from punt_vox.daemon.programs.album_tags import AlbumTags
+from punt_vox.daemon.programs.creation import AlbumRequest
+from punt_vox.daemon.programs.filesystem_store import FilesystemProgramStore
+from punt_vox.daemon.programs.part import Part
+from punt_vox.daemon.programs.producer_errors import (
     ProducerBadInputError,
     ProducerTransientError,
     ProducerUnavailableError,
@@ -23,10 +23,10 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from punt_vox.voxd.programs.album_manifest import AlbumManifest
-    from punt_vox.voxd.programs.part_entry import PartEntry
-    from punt_vox.voxd.programs.producer import PartSpec
-    from punt_vox.voxd.programs.store import PartStore
+    from punt_vox.daemon.programs.album_manifest import AlbumManifest
+    from punt_vox.daemon.programs.part_entry import PartEntry
+    from punt_vox.daemon.programs.producer import PartSpec
+    from punt_vox.daemon.programs.store import PartStore
 
 __all__ = [
     "FaultyRecordStore",

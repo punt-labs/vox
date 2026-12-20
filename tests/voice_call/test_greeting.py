@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from punt_vox.voxd.voice_call.greeting import CallGreeting
+from punt_vox.daemon.voice_call.greeting import CallGreeting
 
 _HELLO = "Hi, it's Vox. What are we working on?"
 

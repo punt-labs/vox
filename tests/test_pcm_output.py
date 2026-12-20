@@ -10,17 +10,17 @@ from typing import TYPE_CHECKING, Self, cast, final
 
 import pytest
 
-from punt_vox.voxd.pcm_output import (
+from punt_vox.daemon.pcm_output import (
     DeviceCall,
     StreamCompleted,
     sounddevice_output_stream,
 )
-from punt_vox.voxd.sounddevice_import import IncompleteInstallError
+from punt_vox.daemon.sounddevice_import import IncompleteInstallError
 
 if TYPE_CHECKING:
     from collections.abc import Buffer
 
-    from punt_vox.voxd.pcm_device import OutputCallback
+    from punt_vox.daemon.pcm_device import OutputCallback
 
 
 class FakeCallbackStopError(Exception):

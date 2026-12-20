@@ -5,12 +5,12 @@ from unittest.mock import patch
 
 from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 
-from punt_vox.voxd.workers.cleanup import WorkerCleanup
+from punt_vox.daemon.workers.cleanup import WorkerCleanup
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.voxd.workers.contracts import HarnessProfile
+    from punt_vox.daemon.workers.contracts import HarnessProfile
 
 
 def test_failed_cleanup_keeps_result_and_is_retryable(tmp_path: Path) -> None:

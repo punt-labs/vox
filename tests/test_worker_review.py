@@ -11,13 +11,13 @@ from unittest.mock import patch
 import pytest
 from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 
+from punt_vox.daemon.hook_sessions import HookContextStore
+from punt_vox.daemon.workers.claude import ClaudeProfile
+from punt_vox.daemon.workers.model import WorkerRecord
+from punt_vox.daemon.workers.records import WorkerRecords
+from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
+from punt_vox.daemon.workers.tmux_probe import TmuxProbe
 from punt_vox.hook_context_relay import HookContextRelay
-from punt_vox.voxd.hook_sessions import HookContextStore
-from punt_vox.voxd.workers.claude import ClaudeProfile
-from punt_vox.voxd.workers.model import WorkerRecord
-from punt_vox.voxd.workers.records import WorkerRecords
-from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
-from punt_vox.voxd.workers.tmux_probe import TmuxProbe
 
 
 def test_worker_environment_keeps_other_tool_credentials_private() -> None:

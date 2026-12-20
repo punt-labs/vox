@@ -1,4 +1,4 @@
-"""Tests for punt_vox.providers.say."""
+"""Tests for punt_vox.daemon.providers.say."""
 
 from __future__ import annotations
 
@@ -14,8 +14,8 @@ from punt_vox.core.types.provider_protocols import (
     AudioRequest,
     VoiceNotFoundError,
 )
-from punt_vox.providers.local_play import SayDirectPlayer
-from punt_vox.providers.say import (
+from punt_vox.daemon.providers.local_play import SayDirectPlayer
+from punt_vox.daemon.providers.say import (
     SayProvider,
     SayVoiceConfig,
     _locale_to_iso,  # pyright: ignore[reportPrivateUsage]
@@ -43,8 +43,8 @@ class TestLocaleToIso:
 class TestSayProviderPlatformGuard:
     def test_non_darwin_raises(self) -> None:
         with (
-            patch("punt_vox.providers.say.platform") as mock_platform,
-            patch("punt_vox.providers.say.shutil"),
+            patch("punt_vox.daemon.providers.say.platform") as mock_platform,
+            patch("punt_vox.daemon.providers.say.shutil"),
         ):
             mock_platform.system.return_value = "Linux"
             with pytest.raises(ValueError, match="requires macOS"):
@@ -52,8 +52,8 @@ class TestSayProviderPlatformGuard:
 
     def test_no_say_command_raises(self) -> None:
         with (
-            patch("punt_vox.providers.say.platform") as mock_platform,
-            patch("punt_vox.providers.say.shutil") as mock_shutil,
+            patch("punt_vox.daemon.providers.say.platform") as mock_platform,
+            patch("punt_vox.daemon.providers.say.shutil") as mock_shutil,
         ):
             mock_platform.system.return_value = "Darwin"
             mock_shutil.which.return_value = None
@@ -62,8 +62,8 @@ class TestSayProviderPlatformGuard:
 
     def test_darwin_with_say_succeeds(self) -> None:
         with (
-            patch("punt_vox.providers.say.platform") as mock_platform,
-            patch("punt_vox.providers.say.shutil") as mock_shutil,
+            patch("punt_vox.daemon.providers.say.platform") as mock_platform,
+            patch("punt_vox.daemon.providers.say.shutil") as mock_shutil,
         ):
             mock_platform.system.return_value = "Darwin"
             mock_shutil.which.return_value = "/usr/bin/say"
@@ -169,7 +169,7 @@ class TestSayProviderSynthesize:
         mp3_bytes = _get_valid_mp3_bytes()
         out = tmp_output_dir / "test.mp3"
         mock = self._mock_subprocess(mp3_bytes)
-        with patch("punt_vox.providers.say.subprocess.run", mock):
+        with patch("punt_vox.daemon.providers.say.subprocess.run", mock):
             result = say_provider.synthesize(
                 AudioRequest(text="hello", voice="fred"),
                 out,
@@ -185,7 +185,7 @@ class TestSayProviderSynthesize:
         mp3_bytes = _get_valid_mp3_bytes()
         out = tmp_output_dir / "test.mp3"
         mock = self._mock_subprocess(mp3_bytes)
-        with patch("punt_vox.providers.say.subprocess.run", mock):
+        with patch("punt_vox.daemon.providers.say.subprocess.run", mock):
             result = say_provider.synthesize(
                 AudioRequest(text="hello", voice="fred"),
                 out,
@@ -205,7 +205,7 @@ class TestSayProviderSynthesize:
         mp3_bytes = _get_valid_mp3_bytes()
         out = tmp_output_dir / "test.mp3"
         mock_run = self._mock_subprocess(mp3_bytes)
-        with patch("punt_vox.providers.say.subprocess.run", mock_run):
+        with patch("punt_vox.daemon.providers.say.subprocess.run", mock_run):
             say_provider.synthesize(
                 AudioRequest(text=text, voice="fred", rate=90),
                 out,
@@ -226,7 +226,7 @@ class TestSayProviderSynthesize:
         mp3_bytes = _get_valid_mp3_bytes()
         out = tmp_output_dir / "test.mp3"
         mock_run = self._mock_subprocess(mp3_bytes)
-        with patch("punt_vox.providers.say.subprocess.run", mock_run):
+        with patch("punt_vox.daemon.providers.say.subprocess.run", mock_run):
             say_provider.synthesize(
                 AudioRequest(text="hello", voice="fred"),
                 out,
@@ -255,7 +255,7 @@ class TestSayProviderSynthesize:
             return original_mock(args, **kwargs)  # type: ignore[no-any-return]
 
         with patch(
-            "punt_vox.providers.say.subprocess.run",
+            "punt_vox.daemon.providers.say.subprocess.run",
             side_effect=tracking,
         ):
             say_provider.synthesize(
@@ -273,7 +273,7 @@ class TestSayProviderSynthesize:
         mp3_bytes = _get_valid_mp3_bytes()
         out = tmp_output_dir / "test.mp3"
         mock = self._mock_subprocess(mp3_bytes)
-        with patch("punt_vox.providers.say.subprocess.run", mock):
+        with patch("punt_vox.daemon.providers.say.subprocess.run", mock):
             result = say_provider.synthesize(
                 AudioRequest(text="Hallo", voice="anna"),
                 out,
@@ -288,7 +288,7 @@ class TestSayProviderSynthesize:
         mp3_bytes = _get_valid_mp3_bytes()
         out = tmp_output_dir / "test.mp3"
         mock = self._mock_subprocess(mp3_bytes)
-        with patch("punt_vox.providers.say.subprocess.run", mock):
+        with patch("punt_vox.daemon.providers.say.subprocess.run", mock):
             result = say_provider.synthesize(
                 AudioRequest(text="hello", voice="fred", language="en"),
                 out,
@@ -303,7 +303,7 @@ class TestSayDirectPlayerPlayDirectly:
         mock = MagicMock(
             return_value=subprocess.CompletedProcess([], 0, b"", b""),
         )
-        with patch("punt_vox.providers.local_play.subprocess.run", mock):
+        with patch("punt_vox.daemon.providers.local_play.subprocess.run", mock):
             rc = player.play_directly(
                 AudioRequest(text=text, voice="fred"),
             )
@@ -319,7 +319,7 @@ class TestSayDirectPlayerPlayDirectly:
         mock = MagicMock(
             return_value=subprocess.CompletedProcess([], 5, b"", b"oops"),
         )
-        with patch("punt_vox.providers.local_play.subprocess.run", mock):
+        with patch("punt_vox.daemon.providers.local_play.subprocess.run", mock):
             rc = player.play_directly(
                 AudioRequest(text="hello", voice="fred"),
             )
@@ -330,7 +330,7 @@ class TestSayDirectPlayerPlayDirectly:
         mock = MagicMock(
             return_value=subprocess.CompletedProcess([], 0, b"", b""),
         )
-        with patch("punt_vox.providers.local_play.subprocess.run", mock):
+        with patch("punt_vox.daemon.providers.local_play.subprocess.run", mock):
             player.play_directly(
                 AudioRequest(text="[serious] Hello world", voice="fred"),
             )
@@ -342,8 +342,8 @@ class TestSayDirectPlayerPlayDirectly:
 class TestSayProviderCheckHealth:
     def test_darwin_with_say(self) -> None:
         with (
-            patch("punt_vox.providers.say.platform") as mock_platform,
-            patch("punt_vox.providers.say.shutil") as mock_shutil,
+            patch("punt_vox.daemon.providers.say.platform") as mock_platform,
+            patch("punt_vox.daemon.providers.say.shutil") as mock_shutil,
         ):
             mock_platform.system.return_value = "Darwin"
             mock_shutil.which.return_value = "/usr/bin/say"
@@ -360,8 +360,8 @@ class TestSayProviderCheckHealth:
 
     def test_default_voice_unavailable(self) -> None:
         with (
-            patch("punt_vox.providers.say.platform") as mock_platform,
-            patch("punt_vox.providers.say.shutil") as mock_shutil,
+            patch("punt_vox.daemon.providers.say.platform") as mock_platform,
+            patch("punt_vox.daemon.providers.say.shutil") as mock_shutil,
         ):
             mock_platform.system.return_value = "Darwin"
             mock_shutil.which.return_value = "/usr/bin/say"
@@ -371,8 +371,8 @@ class TestSayProviderCheckHealth:
         provider._voices._cache.clear()  # pyright: ignore[reportPrivateUsage]
         provider._voices._loaded_at = 0.0  # pyright: ignore[reportPrivateUsage]
         with (
-            patch("punt_vox.providers.say.platform") as mock_platform,
-            patch("punt_vox.providers.say.shutil") as mock_shutil,
+            patch("punt_vox.daemon.providers.say.platform") as mock_platform,
+            patch("punt_vox.daemon.providers.say.shutil") as mock_shutil,
         ):
             mock_platform.system.return_value = "Darwin"
             mock_shutil.which.return_value = "/usr/bin/say"
@@ -383,13 +383,13 @@ class TestSayProviderCheckHealth:
 
     def test_non_darwin(self) -> None:
         with (
-            patch("punt_vox.providers.say.platform") as mock_platform,
-            patch("punt_vox.providers.say.shutil") as mock_shutil,
+            patch("punt_vox.daemon.providers.say.platform") as mock_platform,
+            patch("punt_vox.daemon.providers.say.shutil") as mock_shutil,
         ):
             mock_platform.system.return_value = "Darwin"
             mock_shutil.which.return_value = "/usr/bin/say"
             provider = SayProvider()
-        with patch("punt_vox.providers.say.platform") as mock_platform:
+        with patch("punt_vox.daemon.providers.say.platform") as mock_platform:
             mock_platform.system.return_value = "Linux"
             checks = provider.check_health()
         assert len(checks) == 1
@@ -398,15 +398,15 @@ class TestSayProviderCheckHealth:
 
     def test_darwin_without_say(self) -> None:
         with (
-            patch("punt_vox.providers.say.platform") as mock_platform,
-            patch("punt_vox.providers.say.shutil") as mock_shutil,
+            patch("punt_vox.daemon.providers.say.platform") as mock_platform,
+            patch("punt_vox.daemon.providers.say.shutil") as mock_shutil,
         ):
             mock_platform.system.return_value = "Darwin"
             mock_shutil.which.return_value = "/usr/bin/say"
             provider = SayProvider()
         with (
-            patch("punt_vox.providers.say.platform") as mock_platform,
-            patch("punt_vox.providers.say.shutil") as mock_shutil,
+            patch("punt_vox.daemon.providers.say.platform") as mock_platform,
+            patch("punt_vox.daemon.providers.say.shutil") as mock_shutil,
         ):
             mock_platform.system.return_value = "Darwin"
             mock_shutil.which.return_value = None

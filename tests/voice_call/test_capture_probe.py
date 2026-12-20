@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.voxd.voice_call.capture_probe`."""
+"""Tests for :mod:`punt_vox.daemon.voice_call.capture_probe`."""
 
 from __future__ import annotations
 
@@ -8,14 +8,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.voxd.conversation_mode.audio_chunk import AudioChunk
-from punt_vox.voxd.voice_call.capture_probe import CaptureProbe
+from punt_vox.daemon.conversation_mode.audio_chunk import AudioChunk
+from punt_vox.daemon.voice_call.capture_probe import CaptureProbe
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
-_LOGGER = "punt_vox.voxd.voice_call.capture_probe"
-_LEVEL_LOGGER = "punt_vox.voxd.voice_call.capture_level"
+_LOGGER = "punt_vox.daemon.voice_call.capture_probe"
+_LEVEL_LOGGER = "punt_vox.daemon.voice_call.capture_level"
 _FRAME_S = 0.02
 _SILENCE = bytes(640)  # 20 ms of 16 kHz mono S16LE zeros
 _VOICE = b"\x10\x00" * 320  # 20 ms at sample value 16
@@ -153,7 +153,9 @@ async def test_watch_forwards_pcm_and_fails_a_silent_stream() -> None:
 async def test_a_stream_that_never_delivers_fails_within_the_limit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("punt_vox.voxd.voice_call.capture_probe._SILENCE_LIMIT_S", 0.05)
+    monkeypatch.setattr(
+        "punt_vox.daemon.voice_call.capture_probe._SILENCE_LIMIT_S", 0.05
+    )
 
     async def never() -> AsyncGenerator[AudioChunk]:
         await asyncio.sleep(3600)
@@ -178,7 +180,7 @@ async def test_sparse_silent_blocks_fail_within_the_wall_budget(
     """
     limit = 0.3
     monkeypatch.setattr(
-        "punt_vox.voxd.voice_call.capture_probe._SILENCE_LIMIT_S", limit
+        "punt_vox.daemon.voice_call.capture_probe._SILENCE_LIMIT_S", limit
     )
 
     async def sparse() -> AsyncGenerator[AudioChunk]:
@@ -226,7 +228,7 @@ async def test_time_the_consumer_spends_away_does_not_count_against_the_budget(
     """
     limit = 0.2
     monkeypatch.setattr(
-        "punt_vox.voxd.voice_call.capture_probe._SILENCE_LIMIT_S", limit
+        "punt_vox.daemon.voice_call.capture_probe._SILENCE_LIMIT_S", limit
     )
 
     async def prompt() -> AsyncGenerator[AudioChunk]:

@@ -11,16 +11,16 @@ from uuid import uuid4
 
 import pytest
 
-from punt_vox.voxd.workers.broker_reaper import BrokerReaper
-from punt_vox.voxd.workers.broker_sweep import BrokerSweep
-from punt_vox.voxd.workers.command import WorkerCommand
-from punt_vox.voxd.workers.command_timeout import WorkerCommandTimeoutError
-from punt_vox.voxd.workers.environment import WorkerEnvironment
-from punt_vox.voxd.workers.pane_exit_timeout import PaneExitTimeoutError
-from punt_vox.voxd.workers.reaper import WorkerReaper, _Reaped
-from punt_vox.voxd.workers.records import WorkerRecords
-from punt_vox.voxd.workers.startup_probes import StartupProbes
-from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
+from punt_vox.daemon.workers.broker_reaper import BrokerReaper
+from punt_vox.daemon.workers.broker_sweep import BrokerSweep
+from punt_vox.daemon.workers.command import WorkerCommand
+from punt_vox.daemon.workers.command_timeout import WorkerCommandTimeoutError
+from punt_vox.daemon.workers.environment import WorkerEnvironment
+from punt_vox.daemon.workers.pane_exit_timeout import PaneExitTimeoutError
+from punt_vox.daemon.workers.reaper import WorkerReaper, _Reaped
+from punt_vox.daemon.workers.records import WorkerRecords
+from punt_vox.daemon.workers.startup_probes import StartupProbes
+from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -36,7 +36,7 @@ def test_reaper_keeps_worker_when_tmux_owner_cannot_be_verified(tmp_path: Path) 
     session = f"vox-worker-{worker}"
     with (
         patch(
-            "punt_vox.voxd.workers.reaper.WorkerCommand.run",
+            "punt_vox.daemon.workers.reaper.WorkerCommand.run",
             side_effect=[
                 CompletedProcess([], 0, session),
                 CompletedProcess(
@@ -55,7 +55,7 @@ def test_reaper_keeps_worker_when_tmux_owner_cannot_be_verified(tmp_path: Path) 
 def test_report_names_a_session_cleanup_that_did_not_run(tmp_path: Path) -> None:
     records = WorkerRecords(tmp_path / "workers")
     with patch(
-        "punt_vox.voxd.workers.reaper.WorkerCommand.run",
+        "punt_vox.daemon.workers.reaper.WorkerCommand.run",
         side_effect=RuntimeError("Worker tmux operation failed"),
     ):
         report = WorkerReaper.run(records, TmuxWorkerProvider())
@@ -67,7 +67,7 @@ def test_report_names_a_broker_cleanup_that_did_not_run(tmp_path: Path) -> None:
     records = WorkerRecords(tmp_path / "workers")
     with (
         patch(
-            "punt_vox.voxd.workers.reaper.WorkerCommand.run",
+            "punt_vox.daemon.workers.reaper.WorkerCommand.run",
             return_value=CompletedProcess([], 0, ""),
         ),
         patch.object(BrokerReaper, "run", side_effect=PermissionError),
@@ -84,7 +84,7 @@ def test_report_counts_an_orphan_that_could_not_be_stopped(tmp_path: Path) -> No
     owner = f"VOX_WORKER_OWNER={records.namespace}:{worker}"
     with (
         patch(
-            "punt_vox.voxd.workers.reaper.WorkerCommand.run",
+            "punt_vox.daemon.workers.reaper.WorkerCommand.run",
             side_effect=[
                 CompletedProcess([], 0, handle),
                 CompletedProcess([], 0, owner),
@@ -100,7 +100,7 @@ def test_report_counts_an_orphan_that_could_not_be_stopped(tmp_path: Path) -> No
 def test_report_is_empty_when_every_session_was_checked(tmp_path: Path) -> None:
     records = WorkerRecords(tmp_path / "workers")
     with patch(
-        "punt_vox.voxd.workers.reaper.WorkerCommand.run",
+        "punt_vox.daemon.workers.reaper.WorkerCommand.run",
         return_value=CompletedProcess([], 0, "personal\n"),
     ):
         report = WorkerReaper.run(records, TmuxWorkerProvider())
@@ -113,7 +113,7 @@ def test_report_names_a_list_sessions_failure_that_is_not_an_absent_server(
 ) -> None:
     records = WorkerRecords(tmp_path / "workers")
     broken = CompletedProcess([], 1, "", "protocol version mismatch")
-    with patch("punt_vox.voxd.workers.reaper.WorkerCommand.run", return_value=broken):
+    with patch("punt_vox.daemon.workers.reaper.WorkerCommand.run", return_value=broken):
         report = WorkerReaper.run(records, TmuxWorkerProvider())
 
     assert report.problems == (
@@ -124,7 +124,7 @@ def test_report_names_a_list_sessions_failure_that_is_not_an_absent_server(
 def test_an_absent_tmux_server_is_a_finished_cleanup(tmp_path: Path) -> None:
     records = WorkerRecords(tmp_path / "workers")
     absent = CompletedProcess([], 1, "", "no server running on /tmp/tmux-1/vox-workers")
-    with patch("punt_vox.voxd.workers.reaper.WorkerCommand.run", return_value=absent):
+    with patch("punt_vox.daemon.workers.reaper.WorkerCommand.run", return_value=absent):
         report = WorkerReaper.run(records, TmuxWorkerProvider())
 
     assert report.finished()
@@ -137,7 +137,7 @@ def test_a_tmux_error_reading_the_owner_is_not_a_checked_session(
     handle = f"vox-worker-{uuid4()}"
     with (
         patch(
-            "punt_vox.voxd.workers.reaper.WorkerCommand.run",
+            "punt_vox.daemon.workers.reaper.WorkerCommand.run",
             side_effect=[
                 CompletedProcess([], 0, handle),
                 CompletedProcess([], 1, "", "server exited unexpectedly"),
@@ -158,7 +158,7 @@ def test_a_session_without_the_owner_variable_is_checked_and_left_alone(
     handle = f"vox-worker-{uuid4()}"
     with (
         patch(
-            "punt_vox.voxd.workers.reaper.WorkerCommand.run",
+            "punt_vox.daemon.workers.reaper.WorkerCommand.run",
             side_effect=[
                 CompletedProcess([], 0, handle),
                 CompletedProcess([], 1, "", "unknown variable: VOX_WORKER_OWNER"),
@@ -184,7 +184,7 @@ def test_any_failure_on_one_handle_still_reaps_the_rest_and_the_brokers(
     ]
     with (
         patch(
-            "punt_vox.voxd.workers.reaper.WorkerCommand.run",
+            "punt_vox.daemon.workers.reaper.WorkerCommand.run",
             side_effect=[CompletedProcess([], 0, "\n".join(handles)), *owners],
         ),
         patch.object(
@@ -206,7 +206,7 @@ def test_a_session_cut_off_by_the_budget_is_not_checked_rather_than_unstoppable(
     records = WorkerRecords(tmp_path / "workers")
     handle = f"vox-worker-{uuid4()}"
     with patch(
-        "punt_vox.voxd.workers.reaper.WorkerCommand.run",
+        "punt_vox.daemon.workers.reaper.WorkerCommand.run",
         side_effect=[CompletedProcess([], 0, handle), TimeoutError("budget")],
     ):
         report = WorkerReaper.run(records, TmuxWorkerProvider())
@@ -227,7 +227,7 @@ def test_a_broker_that_cannot_be_removed_is_reported_without_its_path(
     broker.mkdir(mode=0o700)
     broker.chmod(0o700)
     (broker / "socket").write_text("not a socket")
-    with patch("punt_vox.voxd.workers.reaper.WorkerCommand.run", return_value=ABSENT):
+    with patch("punt_vox.daemon.workers.reaper.WorkerCommand.run", return_value=ABSENT):
         report = WorkerReaper.run(records, TmuxWorkerProvider())
 
     assert report.problems == ("1 abandoned broker could not be removed (OSError)",)
@@ -243,7 +243,7 @@ def test_a_removable_abandoned_broker_is_a_finished_cleanup(
     broker = tmp_path / f"{prefix}4194999-abcdefgh"
     broker.mkdir(mode=0o700)
     broker.chmod(0o700)
-    with patch("punt_vox.voxd.workers.reaper.WorkerCommand.run", return_value=ABSENT):
+    with patch("punt_vox.daemon.workers.reaper.WorkerCommand.run", return_value=ABSENT):
         report = WorkerReaper.run(records, TmuxWorkerProvider())
 
     assert report.finished()
@@ -265,7 +265,7 @@ def test_a_stop_that_ran_out_of_budget_is_unconfirmed_not_failed(
     records = WorkerRecords(tmp_path / "workers")
     with (
         patch(
-            "punt_vox.voxd.workers.reaper.WorkerCommand.run",
+            "punt_vox.daemon.workers.reaper.WorkerCommand.run",
             side_effect=_one_orphan(records),
         ),
         patch.object(TmuxWorkerProvider, "stop", side_effect=PaneExitTimeoutError),
@@ -283,7 +283,7 @@ def test_a_stop_cut_off_by_the_probe_budget_is_unconfirmed_not_failed(
     records = WorkerRecords(tmp_path / "workers")
     with (
         patch(
-            "punt_vox.voxd.workers.reaper.WorkerCommand.run",
+            "punt_vox.daemon.workers.reaper.WorkerCommand.run",
             side_effect=_one_orphan(records),
         ),
         patch.object(TmuxWorkerProvider, "stop", side_effect=TimeoutError),
@@ -301,7 +301,7 @@ def test_the_list_sessions_diagnostic_is_logged_sanitized_and_bounded(
     records = WorkerRecords(tmp_path / "workers")
     noisy = "bad\x1b[31m thing " + "x" * 500 + "\nsecond line"
     broken = CompletedProcess([], 1, "", noisy)
-    with patch("punt_vox.voxd.workers.reaper.WorkerCommand.run", return_value=broken):
+    with patch("punt_vox.daemon.workers.reaper.WorkerCommand.run", return_value=broken):
         report = WorkerReaper.run(records, TmuxWorkerProvider())
 
     reason = report.problems[0].partition(": ")[2]
@@ -328,9 +328,9 @@ def test_a_probe_error_on_a_broker_owner_is_unchecked_not_a_failed_removal(
     records = WorkerRecords(tmp_path / "workers")
     broker = _dead_broker(tmp_path, records)
     with (
-        patch("punt_vox.voxd.workers.reaper.WorkerCommand.run", return_value=ABSENT),
+        patch("punt_vox.daemon.workers.reaper.WorkerCommand.run", return_value=ABSENT),
         patch(
-            "punt_vox.voxd.workers.broker_reaper.os.kill", side_effect=PermissionError
+            "punt_vox.daemon.workers.broker_reaper.os.kill", side_effect=PermissionError
         ),
     ):
         report = WorkerReaper.run(records, TmuxWorkerProvider())
@@ -345,7 +345,7 @@ def test_a_tmux_command_timeout_is_an_unconfirmed_stop_like_a_budget_timeout(
     records = WorkerRecords(tmp_path / "workers")
     with (
         patch(
-            "punt_vox.voxd.workers.reaper.WorkerCommand.run",
+            "punt_vox.daemon.workers.reaper.WorkerCommand.run",
             side_effect=_one_orphan(records),
         ),
         patch.object(TmuxWorkerProvider, "stop", side_effect=WorkerCommandTimeoutError),
@@ -360,7 +360,7 @@ def test_a_tmux_command_timeout_is_an_unconfirmed_stop_like_a_budget_timeout(
 def test_a_timed_out_tmux_subprocess_raises_the_command_timeout_error() -> None:
     expired = subprocess.TimeoutExpired(["tmux"], 1.0)
     with (
-        patch("punt_vox.voxd.workers.command.subprocess.run", side_effect=expired),
+        patch("punt_vox.daemon.workers.command.subprocess.run", side_effect=expired),
         pytest.raises(WorkerCommandTimeoutError),
     ):
         WorkerCommand("list-sessions").run(check=False)
@@ -392,7 +392,7 @@ def test_a_stop_still_running_at_the_deadline_is_unconfirmed_not_unchecked(
 
     with (
         patch(
-            "punt_vox.voxd.workers.reaper.WorkerCommand.run",
+            "punt_vox.daemon.workers.reaper.WorkerCommand.run",
             side_effect=_one_orphan(records),
         ),
         patch.object(TmuxWorkerProvider, "stop", side_effect=blocked),
@@ -426,7 +426,7 @@ def test_reap_session_classifies_a_stop_failure(
     progress: dict[str, _Reaped] = {}
     with (
         patch(
-            "punt_vox.voxd.workers.reaper.WorkerCommand.run",
+            "punt_vox.daemon.workers.reaper.WorkerCommand.run",
             side_effect=_one_orphan(records)[1:],
         ),
         patch.object(WorkerReaper, "_orphan", return_value=True),

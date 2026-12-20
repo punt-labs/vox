@@ -12,10 +12,10 @@ from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
 from punt_vox.core.types.health import HealthStatus
+from punt_vox.daemon.output_health import OutputHealth
 from punt_vox.doctor_output import OutputDirCheck
 from punt_vox.doctor_result import CheckResult
-from punt_vox.voxd.app_factory import DaemonApp
-from punt_vox.voxd.output_health import OutputHealth
+from punt_vox.testing.app_factory import DaemonApp
 
 _MUSIC_ON_ADVICE = "created when 'vox music on' saves its first album"
 
@@ -31,7 +31,7 @@ def test_doctor_uses_the_running_daemons_output_dir(
         daemon_output = tmp_path / "daemon-output"
         daemon_output.mkdir()
         monkeypatch.setenv("VOX_OUTPUT_DIR", str(daemon_output))
-    daemon = DaemonApp.build(auth_token="doctor-test")
+    daemon = DaemonApp(auth_token="doctor-test").app()
 
     shell_output = tmp_path / "shell-output"
     if not daemon_override:
@@ -141,7 +141,7 @@ class TestOutputDir:
 
     def test_unwritable_dir_reports_failure(self, tmp_path: Path) -> None:
         with patch(
-            "punt_vox.voxd.output_health.tempfile.TemporaryFile", side_effect=OSError
+            "punt_vox.daemon.output_health.tempfile.TemporaryFile", side_effect=OSError
         ):
             results = _check_output(tmp_path)
         assert results[0].passed is False
@@ -151,7 +151,7 @@ class TestOutputDir:
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
         with patch(
-            "punt_vox.voxd.output_health.tempfile.TemporaryFile"
+            "punt_vox.daemon.output_health.tempfile.TemporaryFile"
         ) as temporary_file:
             probe = temporary_file.return_value.__enter__.return_value
             probe.write.side_effect = OSError(errno.ENOSPC, "No space left on device")

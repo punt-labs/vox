@@ -6,16 +6,16 @@ from typing import TYPE_CHECKING
 
 from punt_vox.core.types.programs.playback_fault import PlaybackFaultKind
 from punt_vox.core.types.programs.status import ProgramStatus
-from punt_vox.voxd.programs.active_context import ActiveSelection
-from punt_vox.voxd.programs.control_channel import ControlChannel
-from punt_vox.voxd.programs.idle_playback import IdlePlayback
-from punt_vox.voxd.programs.mpv.mpv_supervisor import MpvSupervisor
-from punt_vox.voxd.programs.part import Part
-from punt_vox.voxd.programs.playback_health import PlaybackHealth
-from punt_vox.voxd.programs.selection import Selection
-from punt_vox.voxd.programs.selection_playback import SelectionPlayback
-from punt_vox.voxd.programs.status_projection import StatusProjection
-from punt_vox.voxd.programs.store_errors import AlbumNotFoundError
+from punt_vox.daemon.programs.active_context import ActiveSelection
+from punt_vox.daemon.programs.control_channel import ControlChannel
+from punt_vox.daemon.programs.idle_playback import IdlePlayback
+from punt_vox.daemon.programs.mpv.mpv_supervisor import MpvSupervisor
+from punt_vox.daemon.programs.part import Part
+from punt_vox.daemon.programs.playback_health import PlaybackHealth
+from punt_vox.daemon.programs.selection import Selection
+from punt_vox.daemon.programs.selection_playback import SelectionPlayback
+from punt_vox.daemon.programs.status_projection import StatusProjection
+from punt_vox.daemon.programs.store_errors import AlbumNotFoundError
 
 from .conftest import (
     AvoidRepeatPolicy,

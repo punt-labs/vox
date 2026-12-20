@@ -11,9 +11,9 @@ The row's glyphs, publish topics, and disabled flags are pure functions of the
 from __future__ import annotations
 
 from punt_vox.core.types.programs.status_views import NowPlaying
-from punt_vox.voxd.music_player.player_view import PlayerMode, PlayerView
-from punt_vox.voxd.music_player.transport_row import TransportRow
-from punt_vox.voxd.programs.album_id import AlbumId
+from punt_vox.daemon.music_player.player_view import PlayerMode, PlayerView
+from punt_vox.daemon.music_player.transport_row import TransportRow
+from punt_vox.daemon.programs.album_id import AlbumId
 
 _ALBUM = AlbumId("aa11bb")
 

@@ -9,7 +9,7 @@ non-printable before the name can be held, so an illegal segment can never exist
 as a ``BareName``.
 
 Every seam that joins an untrusted segment onto a trusted root builds a
-``BareName`` first -- the daemon's :class:`~punt_vox.voxd.containment.ContainmentRoot`
+``BareName`` first -- the daemon's :class:`~punt_vox.daemon.containment.ContainmentRoot`
 and the client's ``music get`` writer alike -- so a name is judged by identical
 rules on both sides of the wire. This module is stdlib-only, so the lightweight
 client layer can import it without reaching into daemon code.

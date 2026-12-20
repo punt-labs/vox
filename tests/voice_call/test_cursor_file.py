@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from punt_vox.voxd.voice_call.cursor_file import CursorFile
+from punt_vox.daemon.voice_call.cursor_file import CursorFile
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -37,7 +37,7 @@ def test_cursor_syncs_directory_after_renaming(tmp_path: Path) -> None:
         syncs.append((os.fstat(fd).st_ino, path.exists()))
         fsync(fd)
 
-    with patch("punt_vox.voxd.voice_call.cursor_file.os.fsync", side_effect=observe):
+    with patch("punt_vox.daemon.voice_call.cursor_file.os.fsync", side_effect=observe):
         CursorFile(path).replace("{}")
 
     assert syncs == [
@@ -62,7 +62,7 @@ def test_first_cursor_syncs_each_new_directories_parent(tmp_path: Path) -> None:
         syncs.append(inode)
         fsync(fd)
 
-    with patch("punt_vox.voxd.voice_call.cursor_file.os.fsync", side_effect=observe):
+    with patch("punt_vox.daemon.voice_call.cursor_file.os.fsync", side_effect=observe):
         CursorFile(path).replace("{}")
 
     assert syncs == [

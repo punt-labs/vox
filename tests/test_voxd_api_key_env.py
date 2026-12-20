@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.api_key_env -- a per-call key set for one block."""
+"""Tests for punt_vox.daemon.api_key_env -- a per-call key set for one block."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import os
 
 import pytest
 
-from punt_vox.voxd.api_key_env import ApiKeyEnv
+from punt_vox.daemon.api_key_env import ApiKeyEnv
 
 _VAR = "OPENAI_API_KEY"
 

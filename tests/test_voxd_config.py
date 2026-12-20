@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.config -- daemon paths, key loading, startup permissions."""
+"""Tests for punt_vox.daemon.config: paths, key loading, startup permissions."""
 # pyright: reportPrivateUsage=false
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from punt_vox.core.paths import ensure_user_dirs
-from punt_vox.voxd.config import (
+from punt_vox.daemon.config import (
     DaemonConfig,
     _config_dir,
     _log_dir,
@@ -57,7 +57,7 @@ class TestLogEnvironment:
         checkout = tmp_path / "private-checkout-name"
         checkout.mkdir()
         monkeypatch.chdir(checkout)
-        with caplog.at_level(logging.DEBUG, logger="punt_vox.voxd.config"):
+        with caplog.at_level(logging.DEBUG, logger="punt_vox.daemon.config"):
             config.log_environment()
 
         assert "voxd starting" in caplog.text
@@ -170,7 +170,7 @@ class TestLoadKeysFileFormat:
         (tmp_path / "keys.env").write_bytes(b"OPENAI_API_KEY=sk-x\n\xff\xfe\n")
         monkeypatch.delenv("OPENAI_API_KEY", raising=False)
 
-        with caplog.at_level(logging.DEBUG, logger="punt_vox.voxd.config"):
+        with caplog.at_level(logging.DEBUG, logger="punt_vox.daemon.config"):
             loaded = _load_keys(tmp_path)
 
         assert loaded == frozenset()
@@ -194,7 +194,7 @@ class TestLoadKeysFileFormat:
             raise OSError(msg)
 
         monkeypatch.setattr(Path, "read_text", refuse)
-        with caplog.at_level(logging.DEBUG, logger="punt_vox.voxd.config"):
+        with caplog.at_level(logging.DEBUG, logger="punt_vox.daemon.config"):
             loaded = _load_keys(tmp_path)
 
         assert loaded == frozenset()
@@ -386,7 +386,7 @@ class TestSearchKey:
     def test_a_key_in_keys_env_reaches_the_search_tool(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from punt_vox.voxd.voice_call.lookup.web_search import ExaSearch
+        from punt_vox.daemon.voice_call.lookup.web_search import ExaSearch
 
         (tmp_path / "keys.env").write_text("EXA_API_KEY=exa-from-file\n")
         monkeypatch.delenv("EXA_API_KEY", raising=False)

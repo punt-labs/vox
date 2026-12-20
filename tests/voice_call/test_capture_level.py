@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.voxd.voice_call.capture_level`."""
+"""Tests for :mod:`punt_vox.daemon.voice_call.capture_level`."""
 
 from __future__ import annotations
 
@@ -6,12 +6,12 @@ import logging
 from array import array
 from typing import TYPE_CHECKING
 
-from punt_vox.voxd.voice_call.capture_level import CaptureLevel
+from punt_vox.daemon.voice_call.capture_level import CaptureLevel
 
 if TYPE_CHECKING:
     import pytest
 
-_LOGGER = "punt_vox.voxd.voice_call.capture_level"
+_LOGGER = "punt_vox.daemon.voice_call.capture_level"
 
 
 def _lines(caplog: pytest.LogCaptureFixture) -> list[str]:

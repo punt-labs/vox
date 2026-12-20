@@ -11,21 +11,21 @@ from typing import TYPE_CHECKING, Self, final
 
 import pytest
 
-from punt_vox.voxd.programs import Part
-from punt_vox.voxd.programs.active_context import ActiveContext, ActiveSelection
-from punt_vox.voxd.programs.change_signal import ChangeSignal
-from punt_vox.voxd.programs.control_channel import ControlChannel
-from punt_vox.voxd.programs.guard import GuardViolationError
-from punt_vox.voxd.programs.idle_playback import IdlePlayback
-from punt_vox.voxd.programs.lifecycle_signal import TurnOff
-from punt_vox.voxd.programs.playback_signal import Rotate, StepBack, StepForward
-from punt_vox.voxd.programs.rotate_policy import RotatePolicy
-from punt_vox.voxd.programs.select_signal import SwitchSelection
-from punt_vox.voxd.programs.selection import Selection
-from punt_vox.voxd.programs.selection_playback import SelectionPlayback
+from punt_vox.daemon.programs import Part
+from punt_vox.daemon.programs.active_context import ActiveContext, ActiveSelection
+from punt_vox.daemon.programs.change_signal import ChangeSignal
+from punt_vox.daemon.programs.control_channel import ControlChannel
+from punt_vox.daemon.programs.guard import GuardViolationError
+from punt_vox.daemon.programs.idle_playback import IdlePlayback
+from punt_vox.daemon.programs.lifecycle_signal import TurnOff
+from punt_vox.daemon.programs.playback_signal import Rotate, StepBack, StepForward
+from punt_vox.daemon.programs.rotate_policy import RotatePolicy
+from punt_vox.daemon.programs.select_signal import SwitchSelection
+from punt_vox.daemon.programs.selection import Selection
+from punt_vox.daemon.programs.selection_playback import SelectionPlayback
 
 if TYPE_CHECKING:
-    from punt_vox.voxd.programs.playback_source import PlaybackSource
+    from punt_vox.daemon.programs.playback_source import PlaybackSource
 
 
 @final

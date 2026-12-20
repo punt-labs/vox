@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.voxd.conversation_mode.counted_output`."""
+"""Tests for :mod:`punt_vox.daemon.conversation_mode.counted_output`."""
 
 from __future__ import annotations
 
@@ -7,16 +7,16 @@ from typing import TYPE_CHECKING, Self, final
 import pytest
 
 from conversation_mode._fake_sounddevice import FakeSoundDevice
-from punt_vox.voxd.conversation_mode.counted_output import (
+from punt_vox.daemon.conversation_mode.counted_output import (
     CountedOutput,
     CountedOutputStream,
 )
-from punt_vox.voxd.conversation_mode.device_table import DeviceTable
+from punt_vox.daemon.conversation_mode.device_table import DeviceTable
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.voxd.pcm_device import OutputCallback
+    from punt_vox.daemon.pcm_device import OutputCallback
 
 
 @final

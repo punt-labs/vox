@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from punt_vox.voxd.programs.part import Part
-from punt_vox.voxd.programs.selection import SelectedPart, Selection
+from punt_vox.daemon.programs.part import Part
+from punt_vox.daemon.programs.selection import SelectedPart, Selection
 
 from .conftest import GrowingShelf
 

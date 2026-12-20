@@ -1,8 +1,8 @@
-"""Tests for :mod:`punt_vox.process_env`."""
+"""Tests for :mod:`punt_vox.daemon.process_env`."""
 
 from __future__ import annotations
 
-from punt_vox.process_env import ProcessEnv
+from punt_vox.daemon.process_env import ProcessEnv
 
 _PARENT = {
     "PATH": "/usr/bin",

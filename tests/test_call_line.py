@@ -11,16 +11,16 @@ from uuid import uuid4
 
 import pytest
 
-from punt_vox.voxd.call_line import CallLine
-from punt_vox.voxd.voice_call.active_call import ActiveCall
-from punt_vox.voxd.voice_call.call_ending import CallEnding
+from punt_vox.daemon.call_line import CallLine
+from punt_vox.daemon.voice_call.active_call import ActiveCall
+from punt_vox.daemon.voice_call.call_ending import CallEnding
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
-    from punt_vox.voxd.voice_call.call import VoiceAgentCall
+    from punt_vox.daemon.voice_call.call import VoiceAgentCall
 
-_LOGGER = "punt_vox.voxd.call_line"
+_LOGGER = "punt_vox.daemon.call_line"
 
 
 def active_call(task: asyncio.Task[None]) -> ActiveCall:

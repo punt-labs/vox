@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from punt_vox.voxd.voice_call.utterance_breaks import UtteranceBreaks
+from punt_vox.daemon.voice_call.utterance_breaks import UtteranceBreaks
 
 
 def test_the_first_chunk_and_a_new_turn_begin_an_utterance() -> None:

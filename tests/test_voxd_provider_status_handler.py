@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.voxd.provider_status_handler`.
+"""Tests for :mod:`punt_vox.daemon.provider_status_handler`.
 
 The handler is the daemon's answer to "what is ready and what should a
 fresh repo pick?". Two request shapes fold through one code path;
@@ -15,8 +15,8 @@ from typing import TYPE_CHECKING, Self, cast, final
 
 from punt_vox.core.provider_credentials import ProviderCredentials
 from punt_vox.core.types.provider_protocols import HealthCheck
-from punt_vox.providers.live_check import LiveCheck
-from punt_vox.voxd.provider_status_handler import ProviderStatusHandler
+from punt_vox.daemon.provider_status_handler import ProviderStatusHandler
+from punt_vox.daemon.providers.live_check import LiveCheck
 
 if TYPE_CHECKING:
     from starlette.websockets import WebSocket

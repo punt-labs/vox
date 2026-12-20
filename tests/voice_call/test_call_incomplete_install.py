@@ -14,7 +14,7 @@ from uuid import uuid4
 
 import pytest
 
-from punt_vox.voxd.voice_agent.call_overrides import PCM_OUTPUT_ENV
+from punt_vox.daemon.voice_agent.call_overrides import PCM_OUTPUT_ENV
 
 from .fakes import FakePlayback, FakeWorkers
 from .test_call import _handlers, _rpc

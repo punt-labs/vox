@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.voxd.voice_call.handoff`: the notes of a briefed call."""
+"""Tests for :mod:`punt_vox.daemon.voice_call.handoff`: the notes of a briefed call."""
 
 from __future__ import annotations
 
@@ -7,11 +7,11 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from punt_vox.voxd.voice_call.brief import CallBrief
-from punt_vox.voxd.voice_call.call_outcome import CallEnd, CallOutcome
-from punt_vox.voxd.voice_call.handoff import Handoff
-from punt_vox.voxd.voice_call.handoff_file import HandoffFile
-from punt_vox.voxd.voice_call.handoff_note import NoteFields, NoteKind
+from punt_vox.daemon.voice_call.brief import CallBrief
+from punt_vox.daemon.voice_call.call_outcome import CallEnd, CallOutcome
+from punt_vox.daemon.voice_call.handoff import Handoff
+from punt_vox.daemon.voice_call.handoff_file import HandoffFile
+from punt_vox.daemon.voice_call.handoff_note import NoteFields, NoteKind
 
 if TYPE_CHECKING:
     from pathlib import Path

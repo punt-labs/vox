@@ -7,15 +7,15 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.voxd.pcm_audio import PCM_SAMPLE_RATE_HZ
-from punt_vox.voxd.pcm_output import OutputDeviceLostError
-from punt_vox.voxd.pcm_silent import SilentOutputStream
-from punt_vox.voxd.pcm_stream import PcmStreamSink
+from punt_vox.daemon.pcm_audio import PCM_SAMPLE_RATE_HZ
+from punt_vox.daemon.pcm_output import OutputDeviceLostError
+from punt_vox.daemon.pcm_silent import SilentOutputStream
+from punt_vox.daemon.pcm_stream import PcmStreamSink
 
 if TYPE_CHECKING:
     from collections.abc import Buffer, Callable
 
-    from punt_vox.voxd.pcm_device import OutputCallback
+    from punt_vox.daemon.pcm_device import OutputCallback
 
 
 def _ms(ms: int) -> bytes:
@@ -83,7 +83,7 @@ async def test_a_crashing_callback_stops_the_device_and_fails_the_wait(
 ) -> None:
     """A callback error ends the stream as PortAudio's would: wait() raises."""
     sink = PcmStreamSink(asyncio.get_running_loop())
-    with caplog.at_level("ERROR", logger="punt_vox.voxd.pcm_silent"):
+    with caplog.at_level("ERROR", logger="punt_vox.daemon.pcm_silent"):
         await sink.open(_crashing_device)
         with pytest.raises(OutputDeviceLostError):
             async with asyncio.timeout(2):

@@ -7,12 +7,12 @@ from typing import TYPE_CHECKING
 
 from test_workers import FakeWorkerProvider, _registry
 
-from punt_vox.voxd.workers.markers import ReportMarkers
+from punt_vox.daemon.workers.markers import ReportMarkers
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.voxd.workers.model import WorkerRecord
+    from punt_vox.daemon.workers.model import WorkerRecord
 
 
 def _record(tmp_path: Path) -> WorkerRecord:

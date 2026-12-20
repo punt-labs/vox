@@ -8,10 +8,15 @@ from typing import TYPE_CHECKING
 import pytest
 
 from punt_vox.core.atomic_file import AtomicFile
-from punt_vox.voxd.voice_agent import ClientTool, ConvAIControl, ConvAIError, VoiceAgent
-from punt_vox.voxd.voice_agent.disposal import Disposal
-from punt_vox.voxd.voice_agent.fault import ForeignResourceError
-from punt_vox.voxd.voice_agent.host_marker import HostMarker
+from punt_vox.daemon.voice_agent import (
+    ClientTool,
+    ConvAIControl,
+    ConvAIError,
+    VoiceAgent,
+)
+from punt_vox.daemon.voice_agent.disposal import Disposal
+from punt_vox.daemon.voice_agent.fault import ForeignResourceError
+from punt_vox.daemon.voice_agent.host_marker import HostMarker
 
 from .fake_wire import API_KEY, SIGNED_URL
 

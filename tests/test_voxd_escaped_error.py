@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from punt_vox.voxd.escaped_error import EscapedError
+from punt_vox.daemon.escaped_error import EscapedError
 
 
 def test_renders_the_type_and_the_message() -> None:

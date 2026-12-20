@@ -5,8 +5,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, final
 
-from punt_vox.voxd.programs.change_listener import ChangeListener
-from punt_vox.voxd.programs.change_signal import ChangeSignal
+from punt_vox.daemon.programs.change_listener import ChangeListener
+from punt_vox.daemon.programs.change_signal import ChangeSignal
 
 if TYPE_CHECKING:
     import pytest

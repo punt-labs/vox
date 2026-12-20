@@ -7,20 +7,20 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.voxd.voice_call.boss_tools import BossTools
-from punt_vox.voxd.voice_call.brief import CallBrief
-from punt_vox.voxd.voice_call.caller_tools import CallerTools
-from punt_vox.voxd.voice_call.handoff import Handoff
-from punt_vox.voxd.voice_call.handoff_file import HandoffFile
-from punt_vox.voxd.voice_call.handoff_tool import HandoffTool
-from punt_vox.voxd.voice_call.seed_text import SeedText
+from punt_vox.daemon.voice_call.boss_tools import BossTools
+from punt_vox.daemon.voice_call.brief import CallBrief
+from punt_vox.daemon.voice_call.caller_tools import CallerTools
+from punt_vox.daemon.voice_call.handoff import Handoff
+from punt_vox.daemon.voice_call.handoff_file import HandoffFile
+from punt_vox.daemon.voice_call.handoff_tool import HandoffTool
+from punt_vox.daemon.voice_call.seed_text import SeedText
 
 from .fakes import FakeWorkers, payload
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.voxd.workers.types import WorkerPayload
+    from punt_vox.daemon.workers.types import WorkerPayload
 
 _BRIEF = CallBrief.from_wire(
     {"topic": "the importer", "questions": [{"id": "db", "ask": "Which database?"}]}

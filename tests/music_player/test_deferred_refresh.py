@@ -5,15 +5,15 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from punt_vox.voxd.music_player import deferred_refresh as deferred_refresh_module
-from punt_vox.voxd.music_player.deferred_refresh import DeferredRefresh
+from punt_vox.daemon.music_player import deferred_refresh as deferred_refresh_module
+from punt_vox.daemon.music_player.deferred_refresh import DeferredRefresh
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     import pytest
 
-    from punt_vox.voxd.programs.catalog import Album
+    from punt_vox.daemon.programs.catalog import Album
 
     type AlbumFactory = Callable[..., Album]
 

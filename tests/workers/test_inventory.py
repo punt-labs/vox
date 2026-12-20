@@ -9,16 +9,16 @@ from unittest.mock import patch
 import pytest
 from test_workers import FakeWorkerProvider, _registry
 
-from punt_vox.voxd.hook_sessions import HookContextStore
-from punt_vox.voxd.voice_call.progress import ProgressEvents
-from punt_vox.voxd.workers.hooks import WorkerHooks
-from punt_vox.voxd.workers.inventory import WorkerInventory
-from punt_vox.voxd.workers.records import WorkerRecords
+from punt_vox.daemon.hook_sessions import HookContextStore
+from punt_vox.daemon.voice_call.progress import ProgressEvents
+from punt_vox.daemon.workers.hooks import WorkerHooks
+from punt_vox.daemon.workers.inventory import WorkerInventory
+from punt_vox.daemon.workers.records import WorkerRecords
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.voxd.workers.model import WorkerRecord
+    from punt_vox.daemon.workers.model import WorkerRecord
 
 
 def test_exited_worker_admits_only_terminal_hooks_from_its_worktree(

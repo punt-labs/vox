@@ -1,10 +1,10 @@
-"""Tests for punt_vox.text_splitter."""
+"""Tests for punt_vox.daemon.text_splitter."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.text_splitter import TextSplitter
+from punt_vox.daemon.text_splitter import TextSplitter
 
 
 class TestConstruction:

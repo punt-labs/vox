@@ -25,14 +25,14 @@ import pytest
 
 from punt_vox.core.types.programs import Format, Mode
 from punt_vox.core.types.programs.prompts import PromptSet
-from punt_vox.voxd.programs.album_id import AlbumId
-from punt_vox.voxd.programs.album_tags import PromptFingerprint, TagQuery
-from punt_vox.voxd.programs.filesystem_store import (
+from punt_vox.daemon.programs.album_id import AlbumId
+from punt_vox.daemon.programs.album_tags import PromptFingerprint, TagQuery
+from punt_vox.daemon.programs.filesystem_store import (
     FilesystemPartStore,
     FilesystemProgramStore,
 )
-from punt_vox.voxd.programs.library import MusicLibrary
-from punt_vox.voxd.programs.playback_signal import Rotate
+from punt_vox.daemon.programs.library import MusicLibrary
+from punt_vox.daemon.programs.playback_signal import Rotate
 
 from .conftest import QuietProducer, make_creations, make_service, seed_album
 from .creation_fakes import GatedProducer
@@ -42,10 +42,10 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.core.types.programs.status_views import NowPlaying
-    from punt_vox.voxd.programs.creation import Creations
-    from punt_vox.voxd.programs.part_entry import PartEntry
-    from punt_vox.voxd.programs.producer import Producer
-    from punt_vox.voxd.programs.service import ProgramService
+    from punt_vox.daemon.programs.creation import Creations
+    from punt_vox.daemon.programs.part_entry import PartEntry
+    from punt_vox.daemon.programs.producer import Producer
+    from punt_vox.daemon.programs.service import ProgramService
 
 _ONE = PromptSet(base="one", variations=())
 _TWO = PromptSet(base="two", variations=())

@@ -16,8 +16,8 @@ import pytest
 from test_workers import TrivialProfile
 from test_workers_subprocess import _until_file
 
-from punt_vox.voxd.workers.contracts import WorkerLaunch
-from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
+from punt_vox.daemon.workers.contracts import WorkerLaunch
+from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
 
 pytestmark = pytest.mark.subprocess
 

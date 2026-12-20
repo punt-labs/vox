@@ -6,15 +6,15 @@ import io
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, cast
 
-from punt_vox.voxd.voice_agent.contracts import SessionOptions
-from punt_vox.voxd.voice_agent.trace import EventTrace
-from punt_vox.voxd.voice_call.agent_link import AgentLink
-from punt_vox.voxd.voice_call.handoff_tool import HandoffTool
+from punt_vox.daemon.voice_agent.contracts import SessionOptions
+from punt_vox.daemon.voice_agent.trace import EventTrace
+from punt_vox.daemon.voice_call.agent_link import AgentLink
+from punt_vox.daemon.voice_call.handoff_tool import HandoffTool
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
-    from punt_vox.voxd.voice_call.agent_link import Opener
+    from punt_vox.daemon.voice_call.agent_link import Opener
 
 
 async def test_open_passes_the_url_options_and_the_links_own_trace() -> None:

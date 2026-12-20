@@ -1,4 +1,4 @@
-"""Tests for punt_vox.voxd.router -- WebSocket message routing."""
+"""Tests for punt_vox.daemon.router -- WebSocket message routing."""
 # pyright: reportPrivateUsage=false
 
 from __future__ import annotations
@@ -10,29 +10,29 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
-from punt_vox.voxd.call_line import CallLine
-from punt_vox.voxd.chimes import ChimeResolver
-from punt_vox.voxd.daemon_settings import DaemonSettings
-from punt_vox.voxd.dedup import ChimeDedup, OnceDedup
-from punt_vox.voxd.health import DaemonHealth
-from punt_vox.voxd.output_discard import OutputDiscard
-from punt_vox.voxd.playback import PlaybackQueue
-from punt_vox.voxd.programs.mpv.mpv_engine import MpvEngine
-from punt_vox.voxd.programs.wiring import ProgramSubsystem
-from punt_vox.voxd.record_handler import RecordHandler
-from punt_vox.voxd.router import WebSocketRouter
-from punt_vox.voxd.synthesis import SynthesisPipeline
-from punt_vox.voxd.synthesis_backend import SynthesisBackend
-from punt_vox.voxd.synthesize_handler import SynthesizeHandler
-from punt_vox.voxd.system_handlers import ChimeHandler, HealthHandler, VoicesHandler
-from punt_vox.voxd.system_playback_host import SystemPlaybackHost
-from punt_vox.voxd.types import MessageHandler
+from punt_vox.daemon.call_line import CallLine
+from punt_vox.daemon.chimes import ChimeResolver
+from punt_vox.daemon.daemon_settings import DaemonSettings
+from punt_vox.daemon.dedup import ChimeDedup, OnceDedup
+from punt_vox.daemon.health import DaemonHealth
+from punt_vox.daemon.output_discard import OutputDiscard
+from punt_vox.daemon.playback import PlaybackQueue
+from punt_vox.daemon.programs.mpv.mpv_engine import MpvEngine
+from punt_vox.daemon.programs.wiring import ProgramSubsystem
+from punt_vox.daemon.record_handler import RecordHandler
+from punt_vox.daemon.router import WebSocketRouter
+from punt_vox.daemon.synthesis import SynthesisPipeline
+from punt_vox.daemon.synthesis_backend import SynthesisBackend
+from punt_vox.daemon.synthesize_handler import SynthesizeHandler
+from punt_vox.daemon.system_handlers import ChimeHandler, HealthHandler, VoicesHandler
+from punt_vox.daemon.system_playback_host import SystemPlaybackHost
+from punt_vox.daemon.types import MessageHandler
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.voxd.programs.part import Part
-    from punt_vox.voxd.programs.producer import PartSpec
+    from punt_vox.daemon.programs.part import Part
+    from punt_vox.daemon.programs.producer import PartSpec
 
 
 @final
@@ -58,7 +58,7 @@ def _make_router(
     """
     from punt_vox.core.dirs import default_output_dir
     from punt_vox.core.paths import recordings_dir
-    from punt_vox.voxd.record_store import RecordStore
+    from punt_vox.daemon.record_store import RecordStore
 
     pb = PlaybackQueue(SystemPlaybackHost())
     hl = DaemonHealth(pb, lambda: 0, 0)
@@ -132,14 +132,14 @@ class TestWsRoutePeerClose:
         fake_ws.receive_text = _receive_text
         fake_ws.application_state = WebSocketState.DISCONNECTED
 
-        with caplog.at_level(logging.ERROR, logger="punt_vox.voxd"):
+        with caplog.at_level(logging.ERROR, logger="punt_vox.daemon"):
             await router.handle_connection(cast("object", fake_ws))  # type: ignore[arg-type]
 
         ws_error_records = [
             rec
             for rec in caplog.records
             if rec.levelno == logging.ERROR
-            and rec.name == "punt_vox.voxd.router"
+            and rec.name == "punt_vox.daemon.router"
             and "WebSocket error" in rec.getMessage()
         ]
         assert ws_error_records == []
@@ -172,14 +172,14 @@ class TestWsRoutePeerClose:
         fake_ws.receive_text = _receive_text
         fake_ws.application_state = WebSocketState.CONNECTED
 
-        with caplog.at_level(logging.ERROR, logger="punt_vox.voxd"):
+        with caplog.at_level(logging.ERROR, logger="punt_vox.daemon"):
             await router.handle_connection(cast("object", fake_ws))  # type: ignore[arg-type]
 
         ws_error_records = [
             rec
             for rec in caplog.records
             if rec.levelno == logging.ERROR
-            and rec.name == "punt_vox.voxd.router"
+            and rec.name == "punt_vox.daemon.router"
             and "WebSocket error" in rec.getMessage()
         ]
         assert len(ws_error_records) == 1
@@ -208,7 +208,7 @@ class TestWsRouteAuth:
         fake_ws.client = ("198.51.100.7", 4242)
         fake_ws.close = _close
 
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon"):
             await router.handle_connection(cast("object", fake_ws))  # type: ignore[arg-type]
 
         assert closed == [1008]
@@ -253,7 +253,7 @@ class TestWsRouteOrigin:
         fake_ws.close = _close
         fake_ws.accept = _accept
 
-        with caplog.at_level(logging.WARNING, logger="punt_vox.voxd"):
+        with caplog.at_level(logging.WARNING, logger="punt_vox.daemon"):
             await router.handle_connection(cast("object", fake_ws))  # type: ignore[arg-type]
 
         assert closed == [1008]

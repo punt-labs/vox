@@ -7,11 +7,11 @@ from unittest.mock import patch
 
 from test_workers import FakeWorkerProvider, _registry
 
-from punt_vox.voxd.hook_sessions import HookContextStore
-from punt_vox.voxd.workers.command import WorkerCommand
-from punt_vox.voxd.workers.records import WorkerRecords
-from punt_vox.voxd.workers.startup import WorkerStartup
-from punt_vox.voxd.workers.tmux import TmuxWorkerProvider
+from punt_vox.daemon.hook_sessions import HookContextStore
+from punt_vox.daemon.workers.command import WorkerCommand
+from punt_vox.daemon.workers.records import WorkerRecords
+from punt_vox.daemon.workers.startup import WorkerStartup
+from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
 
 if TYPE_CHECKING:
     from pathlib import Path

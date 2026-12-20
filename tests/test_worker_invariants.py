@@ -11,16 +11,16 @@ from unittest.mock import MagicMock, patch
 import pytest
 from test_workers import FakeWorkerProvider, _registry
 
-from punt_vox.voxd.hook_decisions import HookDecisions
-from punt_vox.voxd.hook_sessions import HookContextStore
-from punt_vox.voxd.voice_call.steering import SteeringTool
-from punt_vox.voxd.workers.claude import ClaudeProfile
-from punt_vox.voxd.workers.codec import WorkerRecordCodec
-from punt_vox.voxd.workers.contracts import WorkerInput, WorkerProvider
-from punt_vox.voxd.workers.model import WorkerRecord
-from punt_vox.voxd.workers.steer_delivery import SteerDelivery
-from punt_vox.voxd.workers.steer_request import SteerRequest
-from punt_vox.voxd.workers.steering_types import DecisionChoice
+from punt_vox.daemon.hook_decisions import HookDecisions
+from punt_vox.daemon.hook_sessions import HookContextStore
+from punt_vox.daemon.voice_call.steering import SteeringTool
+from punt_vox.daemon.workers.claude import ClaudeProfile
+from punt_vox.daemon.workers.codec import WorkerRecordCodec
+from punt_vox.daemon.workers.contracts import WorkerInput, WorkerProvider
+from punt_vox.daemon.workers.model import WorkerRecord
+from punt_vox.daemon.workers.steer_delivery import SteerDelivery
+from punt_vox.daemon.workers.steer_request import SteerRequest
+from punt_vox.daemon.workers.steering_types import DecisionChoice
 
 
 def test_worker_record_is_a_frozen_domain_value(tmp_path: Path) -> None:

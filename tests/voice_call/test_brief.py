@@ -1,4 +1,4 @@
-"""Tests for :mod:`punt_vox.voxd.voice_call.brief`: the session's brief, validated."""
+"""Tests for :mod:`punt_vox.daemon.voice_call.brief`: the session's brief, validated."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from punt_vox.voxd.voice_call.brief import CallBrief
+from punt_vox.daemon.voice_call.brief import CallBrief
 
 
 def _wire(**changes: object) -> dict[str, object]:
@@ -201,7 +201,9 @@ def test_a_token_in_a_question_is_refused_naming_the_question() -> None:
 
 def test_ordinary_names_and_paths_are_not_token_shaped() -> None:
     wire = _wire(
-        background="See src/punt_vox/voxd/voice_call/handoff_tool_registry.py, PL-1779."
+        background=(
+            "See src/punt_vox/daemon/voice_call/handoff_tool_registry.py, PL-1779."
+        )
     )
     assert CallBrief.from_wire(wire).topic
 
@@ -284,7 +286,7 @@ def test_an_ordinary_brief_about_tokens_paths_and_urls_still_passes() -> None:
     wire = _wire(
         topic="whether the importer should retry on a 429",
         background=(
-            "See https://example.com/docs/api and src/punt_vox/voxd/voice_call/"
+            "See https://example.com/docs/api and src/punt_vox/daemon/voice_call/"
             "handoff_tool_registry.py. The task-force-planning notes say the "
             "tokenizer is slow; the password reset flow is out of scope."
         ),

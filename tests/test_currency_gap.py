@@ -2,8 +2,8 @@
 
 import pytest
 
-from punt_vox._currency_gap import AmountGap
-from punt_vox._link_labels import VIBE_TAG_RE
+from punt_vox.daemon.speech._currency_gap import AmountGap
+from punt_vox.daemon.speech._link_labels import VIBE_TAG_RE
 
 
 def _respace(prose: str) -> str:

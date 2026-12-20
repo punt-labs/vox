@@ -1,4 +1,4 @@
-"""Tests for punt_vox.providers.api_key -- a key checked before it reaches a header."""
+"""Tests for punt_vox.daemon.providers.api_key: a key checked before a header."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ import pytest
 
 from punt_vox.core.types.caller_errors import CALLER_ERRORS, ProviderConfigError
 from punt_vox.core.types.provider_errors import ProviderUnavailableError
-from punt_vox.providers.api_key import ApiKeyCheck, MalformedApiKeyError
-from punt_vox.providers.provider_faults import PERMANENT_ERRORS
+from punt_vox.daemon.providers.api_key import ApiKeyCheck, MalformedApiKeyError
+from punt_vox.daemon.providers.provider_faults import PERMANENT_ERRORS
 
 _KEY = "SECRETKEY123"
 
