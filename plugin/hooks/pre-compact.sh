@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PreCompact — pipe stdin to the vox subprocess.
-# Business logic lives in src/punt_vox/hooks.py (handle_pre_compact).
+# Business logic lives in src/punt_vox/plugins/claude_code/hooks.py (handle_pre_compact).
 _stdin=$(cat)
 # shellcheck source=plugin/hooks/payload.sh
 source "$(dirname "${BASH_SOURCE[0]}")/payload.sh" || exit 0

@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from punt_vox.core.client_errors import VoxdHandshakeRejectedError, VoxdRefusedError
-from punt_vox.hook_delivery_retry import HookDeliveryRetry
+from punt_vox.plugins.claude_code.hook_delivery_retry import HookDeliveryRetry
 
 
 async def test_retries_transient_refusal_then_stops_on_handshake_rejection() -> None:

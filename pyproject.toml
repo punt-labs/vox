@@ -242,7 +242,7 @@ ignore = [
 "src/punt_vox/setup/doctor_mpv.py" = ["S603"]
 "src/punt_vox/server.py" = ["PLC0415"]
 "src/punt_vox/daemon/daemon.py" = ["PLC0415"]
-"src/punt_vox/hooks.py" = ["PLC0415", "S603"]
+"src/punt_vox/plugins/claude_code/hooks.py" = ["PLC0415", "S603"]
 "src/punt_vox/setup/service/process.py" = ["S603"]
 "src/punt_vox/setup/service/systemd.py" = ["S603"]
 # git check-ignore: the call agent's secret guard asks git what it ignores.
@@ -884,19 +884,19 @@ imports = [
 
 [tool.oo-ratchet.layers.plugins_claude_code_adapters]
 prefixes = [
-    "claude_code_installer",
-    "claude_md",
-    "hook_context_admission",
-    "hook_context_client",
-    "hook_context_stage",
-    "hook_delivery_retry",
-    "hook_sequence",
-    "hook_speech",
-    "host_link",
-    "nudge_hook",
-    "settings_json",
-    "settings_registration",
-    "vox_owned",
+    "plugins.claude_code.claude_md",
+    "plugins.claude_code.hook_context_admission",
+    "plugins.claude_code.hook_context_client",
+    "plugins.claude_code.hook_context_stage",
+    "plugins.claude_code.hook_delivery_retry",
+    "plugins.claude_code.hook_sequence",
+    "plugins.claude_code.hook_speech",
+    "plugins.claude_code.host_link",
+    "plugins.claude_code.installer",
+    "plugins.claude_code.nudge_hook",
+    "plugins.claude_code.settings_json",
+    "plugins.claude_code.settings_registration",
+    "plugins.claude_code.vox_owned",
 ]
 imports = [
     "client_adapters",
@@ -911,13 +911,7 @@ imports = [
 
 [tool.oo-ratchet.layers.plugins_claude_code_domain]
 prefixes = [
-    "hook_payload",
-    "markdown_doc",
-    "markdown_fence",
-    "permission_rules",
-    "quips",
-    "settings_document",
-    "vibe_nudge",
+    "plugins",
 ]
 imports = [
     "core_domain",
@@ -926,9 +920,9 @@ imports = [
 
 [tool.oo-ratchet.layers.plugins_claude_code_entry]
 prefixes = [
-    "hook_cli",
-    "hook_context_relay",
-    "hooks",
+    "plugins.claude_code.hook_cli",
+    "plugins.claude_code.hook_context_relay",
+    "plugins.claude_code.hooks",
 ]
 imports = [
     "client_adapters",
@@ -1150,7 +1144,7 @@ allow = 0
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 9
+allow = 8
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"

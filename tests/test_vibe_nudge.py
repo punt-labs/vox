@@ -1,10 +1,10 @@
-"""Tests for the auto-vibe cadence logic (src/punt_vox/vibe_nudge.py)."""
+"""Tests for the auto-vibe cadence logic (plugins/claude_code/vibe_nudge.py)."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.vibe_nudge import (
+from punt_vox.plugins.claude_code.vibe_nudge import (
     DEFAULT_THRESHOLD,
     VIBE_NUDGE_REMINDER,
     NudgeDecision,

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # UserPromptSubmit — pipe stdin to the vox subprocess and pass its stdout through.
-# Business logic lives in src/punt_vox/hooks.py (handle_vibe_nudge). This hook is
+# Business logic lives in src/punt_vox/plugins/claude_code/hooks.py (handle_vibe_nudge). This hook is
 # SYNCHRONOUS (never async): only synchronous UserPromptSubmit stdout is injected
 # as additionalContext. It is non-blocking: it only injects context.
 _stdin=$(cat)

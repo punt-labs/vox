@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.claude_md import ClaudeMdImport
 from punt_vox.core.sibling_lock import SiblingLock
+from punt_vox.plugins.claude_code.claude_md import ClaudeMdImport
 
 _REPO = "@.punt-labs/vox/CLAUDE.md"
 

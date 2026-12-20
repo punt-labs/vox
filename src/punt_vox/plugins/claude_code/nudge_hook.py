@@ -16,7 +16,7 @@ from typing import Self, final
 from punt_vox.core.config import ConfigStore
 from punt_vox.core.types.vox_config import VoxConfig
 from punt_vox.core.vibe_trace import VibeTraceLog
-from punt_vox.vibe_nudge import NudgeDecision, VibeNudge
+from punt_vox.plugins.claude_code.vibe_nudge import NudgeDecision, VibeNudge
 
 __all__ = ["NudgeHook"]
 

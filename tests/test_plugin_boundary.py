@@ -24,34 +24,38 @@ GRID_CSV = ROOT / "docs/design/package-structure.csv"
 NAMESPACE = "punt_vox"
 SETUP = "setup"
 PLUGIN_PREFIX = "plugins_"
+CLAUDE_CODE_PACKAGE = f"{NAMESPACE}.plugins.claude_code"
 # The modules the design places in plugins_claude_code, pinned apart from the
 # CSV: a relabel there fails the agreement test and still trips the import check.
 CLAUDE_CODE_PLUGIN = frozenset(
-    f"{NAMESPACE}.{name}"
-    for name in [
-        "claude_code_installer",
-        "claude_md",
-        "hook_cli",
-        "hook_context_admission",
-        "hook_context_client",
-        "hook_context_relay",
-        "hook_context_stage",
-        "hook_delivery_retry",
-        "hook_payload",
-        "hook_sequence",
-        "hook_speech",
-        "hooks",
-        "host_link",
-        "markdown_doc",
-        "markdown_fence",
-        "nudge_hook",
-        "permission_rules",
-        "quips",
-        "settings_document",
-        "settings_json",
-        "settings_registration",
-        "vibe_nudge",
-        "vox_owned",
+    [f"{NAMESPACE}.plugins", CLAUDE_CODE_PACKAGE]
+    + [
+        f"{CLAUDE_CODE_PACKAGE}.{name}"
+        for name in [
+            "installer",
+            "claude_md",
+            "hook_cli",
+            "hook_context_admission",
+            "hook_context_client",
+            "hook_context_relay",
+            "hook_context_stage",
+            "hook_delivery_retry",
+            "hook_payload",
+            "hook_sequence",
+            "hook_speech",
+            "hooks",
+            "host_link",
+            "markdown_doc",
+            "markdown_fence",
+            "nudge_hook",
+            "permission_rules",
+            "quips",
+            "settings_document",
+            "settings_json",
+            "settings_registration",
+            "vibe_nudge",
+            "vox_owned",
+        ]
     ]
 )
 
@@ -194,25 +198,29 @@ _WIRING = f"{NAMESPACE}.{SETUP}.enablement_wiring"
 @pytest.mark.parametrize(
     ("added", "expected"),
     [
-        ("from punt_vox.claude_md import ClaudeMdImport\n", "punt_vox.claude_md"),
+        (
+            "from punt_vox.plugins.claude_code.claude_md import ClaudeMdImport\n",
+            "punt_vox.plugins.claude_code.claude_md",
+        ),
         (
             (
                 "if TYPE_CHECKING:\n"
-                "    from punt_vox.settings_registration import SettingsRegistration\n"
+                "    from punt_vox.plugins.claude_code.settings_registration"
+                " import SettingsRegistration\n"
             ),
-            "punt_vox.settings_registration",
+            "punt_vox.plugins.claude_code.settings_registration",
         ),
         (
-            "def _late() -> None:\n    import punt_vox.claude_md\n",
-            "punt_vox.claude_md",
+            "def _late() -> None:\n    import punt_vox.plugins.claude_code.claude_md\n",
+            "punt_vox.plugins.claude_code.claude_md",
         ),
         (
-            "from .. import settings_registration\n",
-            "punt_vox.settings_registration",
+            "from ..plugins.claude_code import settings_registration\n",
+            "punt_vox.plugins.claude_code.settings_registration",
         ),
         (
-            "importlib.import_module('punt_vox.claude_md')\n",
-            "punt_vox.claude_md",
+            "importlib.import_module('punt_vox.plugins.claude_code.claude_md')\n",
+            "punt_vox.plugins.claude_code.claude_md",
         ),
     ],
     ids=["direct", "type-checking", "lazy", "relative", "import-module"],
@@ -233,13 +241,15 @@ def test_a_relabel_in_the_csv_cannot_hide_a_plugin_import(
 ) -> None:
     """Moving ``claude_md`` out of the plugin fails both checks above."""
     text = GRID_CSV.read_text().replace(
-        "src/punt_vox/claude_md.py,plugins_claude_code,",
-        "src/punt_vox/claude_md.py,setup,",
+        "src/punt_vox/plugins/claude_code/claude_md.py,plugins_claude_code,",
+        "src/punt_vox/plugins/claude_code/claude_md.py,setup,",
     )
     relabelled = tmp_path / "package-structure.csv"
     relabelled.write_text(text)
     monkeypatch.setattr(f"{__name__}.GRID_CSV", relabelled)
     grid = Grid()
-    source = "from punt_vox.claude_md import ClaudeMdImport\n"
-    assert "punt_vox.claude_md" in grid.plugin_imports(ModuleImports(_WIRING, source))
+    source = "from punt_vox.plugins.claude_code.claude_md import ClaudeMdImport\n"
+    assert "punt_vox.plugins.claude_code.claude_md" in grid.plugin_imports(
+        ModuleImports(_WIRING, source)
+    )
     assert grid.claude_code_modules() != CLAUDE_CODE_PLUGIN

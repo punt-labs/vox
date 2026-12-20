@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from punt_vox.hook_context_client import HookContextClient
+from punt_vox.plugins.claude_code.hook_context_client import HookContextClient
 
 from .steps import HangUp, SendToolCall, WaitForToolResult
 from .test_call_e2e import _AGENT_ENDS_STEPS, _run_call, _script

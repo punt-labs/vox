@@ -33,7 +33,7 @@ from punt_vox.core.repo_config import RepoConfig
 from punt_vox.core.types.errors import ConfigValueError
 from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.core.vibe import VibeChange
-from punt_vox.hooks import hook_app
+from punt_vox.plugins.claude_code.hooks import hook_app
 
 if TYPE_CHECKING:
     from collections.abc import Coroutine

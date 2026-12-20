@@ -1,4 +1,4 @@
-"""Tests for punt_vox.hook_context_admission -- which repo opts a hook in."""
+"""Tests for hook_context_admission: which repo opts a hook in."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from unittest.mock import patch
 import pytest
 from _git_sandbox import init_repo
 
-from punt_vox.hook_context_admission import HookContextAdmission
+from punt_vox.plugins.claude_code.hook_context_admission import HookContextAdmission
 
 
 def _repo(root: Path, *, enabled: bool) -> Path:
@@ -64,7 +64,10 @@ class TestOutsideAnyRepository:
         def nowhere(_start: Path) -> None:
             return None
 
-        with patch("punt_vox.hook_context_admission.find_repo_root", nowhere):
+        with patch(
+            "punt_vox.plugins.claude_code.hook_context_admission.find_repo_root",
+            nowhere,
+        ):
             yield
 
     @pytest.fixture

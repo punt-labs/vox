@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.claude_md import ClaudeMdImport
 from punt_vox.core.new_file_mode import NewFileMode
 from punt_vox.core.pinned_directory import PinnedDirectory
-from punt_vox.settings_registration import SettingsRegistration
+from punt_vox.plugins.claude_code.claude_md import ClaudeMdImport
+from punt_vox.plugins.claude_code.settings_registration import SettingsRegistration
 from punt_vox.setup.tool_owned_file import ToolOwnedFile
 
 _IMPORT = "@.punt-labs/vox/CLAUDE.md"

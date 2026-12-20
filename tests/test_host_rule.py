@@ -8,7 +8,7 @@ import pytest
 
 from punt_vox.core.host_rule import NO_RULE, HostRule
 from punt_vox.core.pinned_directory import PinnedDirectory
-from punt_vox.host_link import HostLink
+from punt_vox.plugins.claude_code.host_link import HostLink
 
 
 def _linked(tmp_path: Path, target: str) -> HostLink:

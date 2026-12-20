@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SubagentStart/SubagentStop — pipe stdin to the vox subprocess.
-# Business logic lives in src/punt_vox/hooks.py.
+# Business logic lives in src/punt_vox/plugins/claude_code/hooks.py.
 _stdin=$(cat)
 
 # Claude Code passes cwd and hook_event_name in JSON stdin, not as env vars.

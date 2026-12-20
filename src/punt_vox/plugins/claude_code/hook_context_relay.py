@@ -17,10 +17,10 @@ from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.hook_context_event import HookIdentity
 from punt_vox.core.logging_config import configure_client_logging
 from punt_vox.core.paths import user_state_dir
-from punt_vox.hook_context_admission import HookContextAdmission
-from punt_vox.hook_context_client import HookContextClient
-from punt_vox.hook_context_stage import HookContextStage
-from punt_vox.hook_sequence import HookSequence
+from punt_vox.plugins.claude_code.hook_context_admission import HookContextAdmission
+from punt_vox.plugins.claude_code.hook_context_client import HookContextClient
+from punt_vox.plugins.claude_code.hook_context_stage import HookContextStage
+from punt_vox.plugins.claude_code.hook_sequence import HookSequence
 
 logger = logging.getLogger(__name__)
 
@@ -92,7 +92,13 @@ class HookContextRelay:
             json.dump(staged, source, ensure_ascii=True, allow_nan=False)
             source.seek(0)
             subprocess.Popen(
-                [sys.executable, "-E", "-P", "-m", "punt_vox.hook_context_relay"],
+                [
+                    sys.executable,
+                    "-E",
+                    "-P",
+                    "-m",
+                    "punt_vox.plugins.claude_code.hook_context_relay",
+                ],
                 cwd=state_dir,
                 stdin=source,
                 stdout=subprocess.DEVNULL,

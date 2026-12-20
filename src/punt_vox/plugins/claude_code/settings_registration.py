@@ -2,12 +2,12 @@
 
 ``tool-enable-disable.md`` § 2.8 lets ``enable`` touch one file outside vox's own
 subtree -- ``<repo>/.claude/settings.json`` -- and only additively. The
-deterministic entry set (:data:`punt_vox.permission_rules.VOX_RULES`) is vox's
-identity in that file:
-a broad ``permissions.allow`` rule per surface (CLI, MCP, skills) plus exact
-``permissions.ask`` carve-outs for the unsafe verbs, so an enabled repo never
-prompts for vox's safe tools. Nothing is granted outside the
-repo, and the ``vox-dev`` rules are left to maintainers to add by hand.
+deterministic entry set
+(:data:`punt_vox.plugins.claude_code.permission_rules.VOX_RULES`) is vox's
+identity in that file: a broad ``permissions.allow`` rule per surface (CLI,
+MCP, skills) plus exact ``permissions.ask`` carve-outs for the unsafe verbs,
+so an enabled repo never prompts for vox's safe tools. Nothing is granted
+outside the repo, and the ``vox-dev`` rules are left to maintainers to add by hand.
 :class:`SettingsRegistration` adds the missing members with the
 order-preserving merge of [permissions.md § 6] and removes them by exact
 value-match, both under the shared sibling lock (``.settings.json.punt-import.lock``)
@@ -28,13 +28,13 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.core.new_file_mode import NewFileMode
 from punt_vox.core.pinned_directory import PinnedDirectory
 from punt_vox.core.sibling_lock import SiblingLock
-from punt_vox.permission_rules import VOX_RULES
-from punt_vox.settings_json import SettingsJson
+from punt_vox.plugins.claude_code.permission_rules import VOX_RULES
+from punt_vox.plugins.claude_code.settings_json import SettingsJson
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from punt_vox.settings_document import SettingsDocument
+    from punt_vox.plugins.claude_code.settings_document import SettingsDocument
 
 __all__ = ["SettingsRegistration"]
 

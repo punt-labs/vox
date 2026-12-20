@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from punt_vox.hook_context_client import HookContextClient
+from punt_vox.plugins.claude_code.hook_context_client import HookContextClient
 
 
 async def test_worker_session_identity_requires_server_admission(

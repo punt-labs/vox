@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
-from punt_vox.markdown_fence import CodeBlockMap
+from punt_vox.plugins.claude_code.markdown_fence import CodeBlockMap
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -17,11 +17,11 @@ __all__ = ["MarkdownDoc"]
 class MarkdownDoc:
     """A Markdown document that knows which of its physical lines are top-level.
 
-    :class:`~punt_vox.markdown_fence.CodeBlockMap` classifies the lines once at
-    construction; :meth:`occurrences` and :meth:`without` are the two queries the
-    import writer needs, and :meth:`with_inserted` places a tool-owned import
-    in sorted order among sibling tool imports (TED-13) while refusing to write
-    into a fence that never closes (TED-14).
+    :class:`~punt_vox.plugins.claude_code.markdown_fence.CodeBlockMap`
+    classifies the lines once at construction; :meth:`occurrences` and
+    :meth:`without` are the two queries the import writer needs, and
+    :meth:`with_inserted` places a tool-owned import in sorted order among
+    sibling tool imports while refusing to write into a fence that never closes.
     """
 
     __slots__ = ("_blocks", "_lines", "_name")

@@ -1,4 +1,4 @@
-"""Tests for the auto-vibe nudge hook (src/punt_vox/nudge_hook.py)."""
+"""Tests for the auto-vibe nudge hook (plugins/claude_code/nudge_hook.py)."""
 
 from __future__ import annotations
 
@@ -11,8 +11,11 @@ import pytest
 
 from punt_vox.core.config import ConfigStore
 from punt_vox.core.types.vox_config import VoxConfig
-from punt_vox.nudge_hook import NudgeHook
-from punt_vox.vibe_nudge import DEFAULT_THRESHOLD, VIBE_NUDGE_REMINDER
+from punt_vox.plugins.claude_code.nudge_hook import NudgeHook
+from punt_vox.plugins.claude_code.vibe_nudge import (
+    DEFAULT_THRESHOLD,
+    VIBE_NUDGE_REMINDER,
+)
 
 
 def _redirect_trace(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
@@ -101,7 +104,9 @@ class TestNudgeHook:
         config = _config(mode="auto", turns=DEFAULT_THRESHOLD - 1)
         with (
             patch.object(ConfigStore, "write_field", side_effect=OSError("read-only")),
-            caplog.at_level(logging.WARNING, logger="punt_vox.nudge_hook"),
+            caplog.at_level(
+                logging.WARNING, logger="punt_vox.plugins.claude_code.nudge_hook"
+            ),
         ):
             assert NudgeHook(tmp_path).run(config) is None
         assert any("vibe-nudge" in r.getMessage() for r in caplog.records)

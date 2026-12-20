@@ -38,14 +38,14 @@ from punt_vox.core.hook_envelope import HookEnvelope
 from punt_vox.core.hook_log_context import HookLogContext
 from punt_vox.core.types.vox_config import VoxConfig
 from punt_vox.core.usage import register, span
-from punt_vox.hook_cli import LOG_DIR_COMMAND, HookCli
-from punt_vox.hook_payload import (
+from punt_vox.plugins.claude_code.hook_cli import LOG_DIR_COMMAND, HookCli
+from punt_vox.plugins.claude_code.hook_payload import (
     NotificationPayload,
     StopPayload,
 )
-from punt_vox.hook_speech import HookSpeech
-from punt_vox.nudge_hook import NudgeHook
-from punt_vox.quips import (
+from punt_vox.plugins.claude_code.hook_speech import HookSpeech
+from punt_vox.plugins.claude_code.nudge_hook import NudgeHook
+from punt_vox.plugins.claude_code.quips import (
     ACKNOWLEDGE_PHRASES,
     FAREWELL_PHRASES,
     IDLE_PHRASES,
@@ -117,7 +117,7 @@ def _read_hook_bytes(fd: int) -> bytes:
     return b"".join(chunks)
 
 
-hook_app = HookCli.app(_read_hook_input)
+hook_app = HookCli(_read_hook_input).app()
 
 
 @hook_app.callback(invoke_without_command=True)

@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.settings_document import SettingsDocument
-from punt_vox.settings_json import SettingsJson
+from punt_vox.plugins.claude_code.settings_document import SettingsDocument
+from punt_vox.plugins.claude_code.settings_json import SettingsJson
 
 _ORIGIN = Path("/repo/.claude/settings.json")
 

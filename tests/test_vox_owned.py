@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from punt_vox.core.pinned_directory import PinnedDirectory
-from punt_vox.vox_owned import VoxOwned
+from punt_vox.plugins.claude_code.vox_owned import VoxOwned
 
 
 def _owned(tmp_path: Path) -> VoxOwned:

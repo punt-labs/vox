@@ -42,7 +42,7 @@ from verify_script import (
 )
 from verify_workers import Cleanup, WorkerFleet
 
-from punt_vox.hook_context_client import HookContextClient
+from punt_vox.plugins.claude_code.hook_context_client import HookContextClient
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

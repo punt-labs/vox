@@ -9,8 +9,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from punt_vox.claude_md import ClaudeMdImport
-from punt_vox.settings_registration import SettingsRegistration
+from punt_vox.plugins.claude_code.claude_md import ClaudeMdImport
+from punt_vox.plugins.claude_code.settings_registration import SettingsRegistration
 from punt_vox.setup.deposited_files import VoxMarker
 
 if TYPE_CHECKING:

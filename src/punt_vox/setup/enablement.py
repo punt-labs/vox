@@ -165,7 +165,7 @@ class RepoEnablement:
         refused too, before the deposit is applied and the lock is taken.
         The markers and the host refuse a link at their own leaf, with a message
         of their own, and the host may be a link, which
-        :class:`~punt_vox.host_link.HostLink` decides.
+        :class:`~punt_vox.plugins.claude_code.host_link.HostLink` decides.
 
         *removing* is disable in personal scope, which rewrites the host and the
         settings only when they exist, so a link at a path it would not write

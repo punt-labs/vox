@@ -15,11 +15,11 @@ from pathlib import Path
 import pytest
 from _installers import INSTALLERS
 
-from punt_vox.claude_md import ClaudeMdImport
 from punt_vox.core.config import ConfigStore
-from punt_vox.hook_payload import StopPayload
-from punt_vox.hooks import handle_stop
-from punt_vox.settings_registration import SettingsRegistration
+from punt_vox.plugins.claude_code.claude_md import ClaudeMdImport
+from punt_vox.plugins.claude_code.hook_payload import StopPayload
+from punt_vox.plugins.claude_code.hooks import handle_stop
+from punt_vox.plugins.claude_code.settings_registration import SettingsRegistration
 from punt_vox.setup.enablement_wiring import RepoEnablements
 from punt_vox.setup.guide_stamp import GuideStamp
 

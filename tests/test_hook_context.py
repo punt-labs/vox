@@ -18,9 +18,13 @@ from typer.testing import CliRunner
 from punt_vox.cli_call import CallCli
 from punt_vox.core.client_errors import VoxdProtocolError
 from punt_vox.daemon.hook_sessions import HookContextStore
-from punt_vox.hook_context_client import HookContextClient
-from punt_vox.hook_context_relay import HookContextCommand, HookContextRelay, main
-from punt_vox.hook_sequence import HookSequence
+from punt_vox.plugins.claude_code.hook_context_client import HookContextClient
+from punt_vox.plugins.claude_code.hook_context_relay import (
+    HookContextCommand,
+    HookContextRelay,
+    main,
+)
+from punt_vox.plugins.claude_code.hook_sequence import HookSequence
 from punt_vox.testing.app_factory import DaemonApp
 
 
@@ -100,7 +104,12 @@ def test_relay_stages_without_waiting_for_delivery(
     staged: list[object] = []
 
     def capture(args: list[str], **kwargs: object) -> None:
-        assert args[1:] == ["-E", "-P", "-m", "punt_vox.hook_context_relay"]
+        assert args[1:] == [
+            "-E",
+            "-P",
+            "-m",
+            "punt_vox.plugins.claude_code.hook_context_relay",
+        ]
         assert kwargs["start_new_session"] is True
         assert kwargs["cwd"] == tmp_path
         source = cast("TextIO", kwargs["stdin"])
@@ -108,8 +117,14 @@ def test_relay_stages_without_waiting_for_delivery(
             staged.append(json.load(stream))
 
     with (
-        patch("punt_vox.hook_context_relay.user_state_dir", return_value=tmp_path),
-        patch("punt_vox.hook_context_relay.subprocess.Popen", side_effect=capture),
+        patch(
+            "punt_vox.plugins.claude_code.hook_context_relay.user_state_dir",
+            return_value=tmp_path,
+        ),
+        patch(
+            "punt_vox.plugins.claude_code.hook_context_relay.subprocess.Popen",
+            side_effect=capture,
+        ),
     ):
         HookContextRelay(
             {
@@ -144,8 +159,13 @@ def test_relay_compacts_a_large_tool_result_without_losing_retry_identity(
         assert len(encoded) < 256 * 1024
         store.ingest(json.loads(encoded))
 
-    monkeypatch.setattr("punt_vox.hook_context_relay.user_state_dir", lambda: tmp_path)
-    monkeypatch.setattr("punt_vox.hook_context_relay.subprocess.Popen", capture)
+    monkeypatch.setattr(
+        "punt_vox.plugins.claude_code.hook_context_relay.user_state_dir",
+        lambda: tmp_path,
+    )
+    monkeypatch.setattr(
+        "punt_vox.plugins.claude_code.hook_context_relay.subprocess.Popen", capture
+    )
     HookContextRelay(
         {
             "session_id": "session-a",
@@ -174,8 +194,13 @@ def test_relay_distinguishes_credential_inputs_without_retaining_them(
         assert "second-example" not in encoded
         store.ingest(json.loads(encoded))
 
-    monkeypatch.setattr("punt_vox.hook_context_relay.user_state_dir", lambda: tmp_path)
-    monkeypatch.setattr("punt_vox.hook_context_relay.subprocess.Popen", capture)
+    monkeypatch.setattr(
+        "punt_vox.plugins.claude_code.hook_context_relay.user_state_dir",
+        lambda: tmp_path,
+    )
+    monkeypatch.setattr(
+        "punt_vox.plugins.claude_code.hook_context_relay.subprocess.Popen", capture
+    )
     for event, password, has_failure in (
         ("PostToolUseFailure", "first-example", True),
         ("PostToolUse", "second-example", True),
@@ -216,8 +241,13 @@ def test_oversized_progress_preserves_context_and_sequence(
         assert len(encoded) < 256 * 1024
         store.ingest(json.loads(encoded))
 
-    monkeypatch.setattr("punt_vox.hook_context_relay.user_state_dir", lambda: tmp_path)
-    monkeypatch.setattr("punt_vox.hook_context_relay.subprocess.Popen", capture)
+    monkeypatch.setattr(
+        "punt_vox.plugins.claude_code.hook_context_relay.user_state_dir",
+        lambda: tmp_path,
+    )
+    monkeypatch.setattr(
+        "punt_vox.plugins.claude_code.hook_context_relay.subprocess.Popen", capture
+    )
     HookContextRelay(
         {
             "session_id": "session-a",
@@ -254,7 +284,10 @@ def test_stamping_failure_is_on_stderr(capfd: pytest.CaptureFixture[str]) -> Non
     """A failed stamp cannot be mistaken for a successfully relayed event."""
     command = HookContextCommand(lambda: {"session_id": "a", "hook_event_name": "Stop"})
     with (
-        patch("punt_vox.hook_context_relay.HookSequence.next", side_effect=OSError),
+        patch(
+            "punt_vox.plugins.claude_code.hook_context_relay.HookSequence.next",
+            side_effect=OSError,
+        ),
         pytest.raises(typer.Exit) as failure,
     ):
         command.run()
@@ -280,9 +313,11 @@ def test_detached_relay_logs_nesting_failure_without_input(
 ) -> None:
     """The detached child records a failure without logging hook content."""
     with (
-        patch("punt_vox.hook_context_relay.configure_client_logging"),
         patch(
-            "punt_vox.hook_context_relay.json.load",
+            "punt_vox.plugins.claude_code.hook_context_relay.configure_client_logging"
+        ),
+        patch(
+            "punt_vox.plugins.claude_code.hook_context_relay.json.load",
             side_effect=RecursionError("private"),
         ),
     ):
@@ -604,7 +639,10 @@ async def test_context_client_validates_reply_and_closes_connection(
         return {"id": request["id"], "type": reply_type, "snapshot": snapshot}
 
     transport.send_and_recv.side_effect = reply
-    with patch("punt_vox.hook_context_client.VoxdTransport", return_value=transport):
+    with patch(
+        "punt_vox.plugins.claude_code.hook_context_client.VoxdTransport",
+        return_value=transport,
+    ):
         if error is None:
             assert await HookContextClient.snapshot("session-a") == snapshot
         else:
@@ -626,7 +664,10 @@ async def test_send_event_requires_a_delivery_receipt() -> None:
         return {"id": request["id"], "type": "hook_event_accepted"}
 
     transport.send_and_recv.side_effect = reply
-    with patch("punt_vox.hook_context_client.VoxdTransport", return_value=transport):
+    with patch(
+        "punt_vox.plugins.claude_code.hook_context_client.VoxdTransport",
+        return_value=transport,
+    ):
         await HookContextClient.send_event(payload)
     transport.close.assert_awaited_once()
 

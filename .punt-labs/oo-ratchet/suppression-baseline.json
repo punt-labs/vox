@@ -70,7 +70,7 @@
     "src/punt_vox/daemon/daemon.py": {
       "per_file_ignores": 1
     },
-    "src/punt_vox/hooks.py": {
+    "src/punt_vox/plugins/claude_code/hooks.py": {
       "per_file_ignores": 2
     },
     "src/punt_vox/setup/service/process.py": {
@@ -122,5 +122,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-20T14:26:26Z"
+  "updated_at": "2026-12-20T15:07:41Z"
 }

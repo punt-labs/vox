@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SessionEnd — pipe stdin to the vox subprocess.
-# Business logic lives in src/punt_vox/hooks.py (handle_session_end).
+# Business logic lives in src/punt_vox/plugins/claude_code/hooks.py (handle_session_end).
 _stdin=$(cat)
 # shellcheck source=plugin/hooks/payload.sh
 source "$(dirname "${BASH_SOURCE[0]}")/payload.sh" || exit 0

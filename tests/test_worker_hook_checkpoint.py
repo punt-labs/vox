@@ -40,8 +40,8 @@ from punt_vox.daemon.workers.recovery import WorkerRecovery
 from punt_vox.daemon.workers.registry import WorkerRegistry
 from punt_vox.daemon.workers.steer_request import SteerRequest
 from punt_vox.daemon.workers.wiring import WorkerSubsystem
-from punt_vox.hook_context_client import HookContextClient
-from punt_vox.hook_context_relay import HookContextRelay, main
+from punt_vox.plugins.claude_code.hook_context_client import HookContextClient
+from punt_vox.plugins.claude_code.hook_context_relay import HookContextRelay, main
 
 if TYPE_CHECKING:
     from punt_vox.daemon.hook_gaps import HookGapReport
@@ -1143,7 +1143,10 @@ def test_hook_sender_does_not_open_the_worker_registry(tmp_path: Path) -> None:
             "__new__",
             side_effect=AssertionError("hook sender opened worker records"),
         ),
-        patch("punt_vox.hook_context_admission.find_repo_root", return_value=tmp_path),
+        patch(
+            "punt_vox.plugins.claude_code.hook_context_admission.find_repo_root",
+            return_value=tmp_path,
+        ),
     ):
         assert not HookContextRelay(
             {"session_id": "unknown", "cwd": str(tmp_path)}
@@ -1317,7 +1320,9 @@ async def test_failed_checkpoint_is_not_acknowledged(tmp_path: Path) -> None:
 def test_invalid_staged_admission_metadata_is_rejected(contents: str) -> None:
     with (
         patch("sys.stdin", io.StringIO(contents)),
-        patch("punt_vox.hook_context_relay.configure_client_logging"),
+        patch(
+            "punt_vox.plugins.claude_code.hook_context_relay.configure_client_logging"
+        ),
     ):
         assert main() == 1
 
@@ -1326,7 +1331,9 @@ def test_detached_delivery_preserves_admission_metadata() -> None:
     payload = {"session_id": "worker", "cwd": "/repo", "_vox_worker_only": True}
     with (
         patch("sys.stdin", io.StringIO(json.dumps(payload))),
-        patch("punt_vox.hook_context_relay.configure_client_logging"),
+        patch(
+            "punt_vox.plugins.claude_code.hook_context_relay.configure_client_logging"
+        ),
         patch.object(HookContextClient, "send_event", new_callable=AsyncMock) as send,
     ):
         assert main() == 0

@@ -1,4 +1,4 @@
-"""Tests for the typed hook payloads in src/punt_vox/hook_payload.py."""
+"""Tests for the typed hook payloads in plugins/claude_code/hook_payload.py."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import logging
 
 import pytest
 
-from punt_vox.hook_payload import (
+from punt_vox.plugins.claude_code.hook_payload import (
     NotificationPayload,
     StopPayload,
 )

@@ -6,10 +6,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.claude_code_installer import ClaudeCodeInstaller
-from punt_vox.claude_md import ClaudeMdImport
 from punt_vox.core.host_rule import HostRule
-from punt_vox.settings_registration import SettingsRegistration
+from punt_vox.plugins.claude_code.claude_md import ClaudeMdImport
+from punt_vox.plugins.claude_code.installer import ClaudeCodeInstaller
+from punt_vox.plugins.claude_code.settings_registration import SettingsRegistration
 from punt_vox.setup.plugin_contract import InstallSite
 
 if TYPE_CHECKING:
