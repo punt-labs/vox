@@ -14,8 +14,8 @@ from collections.abc import Callable, Coroutine
 from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from punt_vox.client_driver import SyncDriver
-from punt_vox.client_gateway import ClientProgramGateway
+from punt_vox.client.driver import SyncDriver
+from punt_vox.client.gateway import ClientProgramGateway
 from punt_vox.core.types.programs import Mode, ProgramStatus
 from punt_vox.core.types.programs.control import (
     CommandOutcome,
@@ -75,7 +75,7 @@ def _gateway(programs: AsyncMock) -> ClientProgramGateway:
     def drive(
         op: Callable[[MagicMock], Coroutine[Any, Any, Any]], **_kw: object
     ) -> Any:
-        with patch("punt_vox.client_gateway.ProgramClient", return_value=programs):
+        with patch("punt_vox.client.gateway.ProgramClient", return_value=programs):
             return asyncio.run(op(MagicMock()))
 
     driver = MagicMock(spec=SyncDriver)
@@ -184,8 +184,8 @@ def test_to_daemon_dials_the_environment_daemon(
     programs = AsyncMock()
     programs.status.return_value = ProgramStatus.idle()
     with (
-        patch("punt_vox.client_driver.VoxClient", return_value=AsyncMock()) as made,
-        patch("punt_vox.client_gateway.ProgramClient", return_value=programs),
+        patch("punt_vox.client.driver.VoxClient", return_value=AsyncMock()) as made,
+        patch("punt_vox.client.gateway.ProgramClient", return_value=programs),
     ):
         status = ClientProgramGateway.to_daemon().status()
 

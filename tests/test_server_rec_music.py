@@ -26,7 +26,7 @@ import pytest
 from _cli_introspect import speech_context
 
 from punt_vox.cli_rec import RecCli
-from punt_vox.client import PlayResult, RecordingSummary, RecordResult
+from punt_vox.client.vox_client import PlayResult, RecordingSummary, RecordResult
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.output_formatter import OutputFormatter
 from punt_vox.server import mcp
@@ -36,7 +36,7 @@ from punt_vox.server_input_error import CallerInputError
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.client_sync import VoxClientSync
+    from punt_vox.client.sync import VoxClientSync
     from punt_vox.core.types.synthesis import SynthesisSpec
 
 

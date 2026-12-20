@@ -18,8 +18,8 @@ from typing import TYPE_CHECKING, Annotated, Self, final
 import typer
 
 from punt_vox.cli_guard import CliGuard
-from punt_vox.client_catalog_gateway import ClientCatalogGateway
-from punt_vox.client_sync import VoxClientSync
+from punt_vox.client.catalog_gateway import ClientCatalogGateway
+from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.types.programs.control import StartRequest
 from punt_vox.core.types.programs.prompts import PromptSet
 

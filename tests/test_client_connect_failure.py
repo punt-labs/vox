@@ -7,7 +7,7 @@ from websockets.datastructures import Headers
 from websockets.exceptions import InvalidMessage, InvalidStatus, InvalidURI
 from websockets.http11 import Response
 
-from punt_vox.client_connect_failure import ConnectFailure
+from punt_vox.client.connect_failure import ConnectFailure
 from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdHandshakeRejectedError,

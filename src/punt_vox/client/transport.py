@@ -1,11 +1,11 @@
 """The voxd WebSocket transport: one connection and its framing.
 
 :class:`VoxdTransport` owns one connection to voxd -- connecting to the URI
-its :class:`~punt_vox.client_endpoint.VoxdEndpoint` resolves, and closing;
-and the request/reply exchanges the RPC surface in :mod:`punt_vox.client` is
+its :class:`~punt_vox.client.endpoint.VoxdEndpoint` resolves, and closing;
+and the request/reply exchanges the RPC surface in :mod:`punt_vox.client.vox_client` is
 built on. The frames of one exchange are read by
-:class:`~punt_vox.client_exchange.VoxdExchange`.
-Split out of :mod:`punt_vox.client` so connection lifecycle and wire framing
+:class:`~punt_vox.client.exchange.VoxdExchange`.
+Split out of :mod:`punt_vox.client.vox_client` so connection lifecycle and wire framing
 live apart from the request vocabulary.
 """
 
@@ -20,9 +20,9 @@ from typing import TYPE_CHECKING, Any, Self
 import websockets
 import websockets.asyncio.client
 
-from punt_vox.client_connect_failure import ConnectFailure
-from punt_vox.client_endpoint import VoxdEndpoint
-from punt_vox.client_exchange import VoxdExchange
+from punt_vox.client.connect_failure import ConnectFailure
+from punt_vox.client.endpoint import VoxdEndpoint
+from punt_vox.client.exchange import VoxdExchange
 from punt_vox.core.client_errors import VoxdProtocolError
 
 if TYPE_CHECKING:
@@ -36,7 +36,7 @@ __all__ = ["VoxdTransport"]
 class VoxdTransport:
     """Own the voxd WebSocket: connect/close and framed send/recv.
 
-    The URI comes from :class:`~punt_vox.client_endpoint.VoxdEndpoint`; the
+    The URI comes from :class:`~punt_vox.client.endpoint.VoxdEndpoint`; the
     RPC surface that frames requests lives in :class:`VoxClient`.
     """
 

@@ -6,7 +6,7 @@ import logging
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
-from punt_vox.client import PlayResult, SynthesizeResult
+from punt_vox.client.vox_client import PlayResult, SynthesizeResult
 from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.core.types.vox_config import VoxConfig
 from punt_vox.hook_speech import HookSpeech

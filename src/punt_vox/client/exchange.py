@@ -6,7 +6,7 @@ transport failure is wrapped as a :class:`~punt_vox.VoxError` naming the op, so
 a dropped socket or a silent daemon never escapes a CLI command's
 ``(VoxdConnectionError, VoxdProtocolError)`` catch as a raw traceback. The
 connection itself -- connecting, reconnecting, discarding -- is owned by
-:class:`~punt_vox.client_transport.VoxdTransport`.
+:class:`~punt_vox.client.transport.VoxdTransport`.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Self, cast, final
 import websockets
 import websockets.asyncio.client
 
-from punt_vox.client_fetch import FetchVerifier
+from punt_vox.client.fetch import FetchVerifier
 from punt_vox.core.client_errors import (
     FetchWriteError,
     VoxdConnectionError,

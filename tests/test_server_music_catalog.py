@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Self, final
 
 import pytest
 
-from punt_vox.album_export import AlbumExport
+from punt_vox.client.album_export import AlbumExport
 from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.music_args import MusicArgs
 from punt_vox.server_music_catalog import CatalogVerbs

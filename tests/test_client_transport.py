@@ -1,4 +1,4 @@
-"""Tests for punt_vox.client_transport.VoxdTransport: connect and receive."""
+"""Tests for punt_vox.client.transport.VoxdTransport: connect and receive."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ import pytest
 import websockets
 import websockets.asyncio.server
 
-from punt_vox.client_transport import VoxdTransport
+from punt_vox.client.transport import VoxdTransport
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 
 _PYPROJECT = Path(__file__).resolve().parents[1] / "pyproject.toml"
@@ -83,7 +83,7 @@ def test_a_non_utf8_run_file_is_a_content_free_connection_error(
 ) -> None:
     for var in ("VOXD_HOST", "VOXD_PORT", "VOXD_TOKEN"):
         monkeypatch.delenv(var, raising=False)
-    monkeypatch.setattr("punt_vox.client_endpoint._user_run_dir", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.client.endpoint._user_run_dir", lambda: tmp_path)
     (tmp_path / "serve.port").write_text("8421", encoding="utf-8")
     (tmp_path / "serve.token").write_text(_TOKEN, encoding="utf-8")
     (tmp_path / name).write_bytes(_TOKEN.encode() + b"\xff")
@@ -132,7 +132,7 @@ def test_a_silent_daemon_times_out_naming_the_frame_and_the_op(
 
     with (
         patch(
-            "punt_vox.client_transport.websockets.asyncio.client.connect",
+            "punt_vox.client.transport.websockets.asyncio.client.connect",
             AsyncMock(return_value=ws),
         ),
         pytest.raises(VoxdProtocolError, match=re.escape(expected)),
@@ -148,7 +148,7 @@ def test_a_non_object_playback_frame_is_a_protocol_error() -> None:
 
     with (
         patch(
-            "punt_vox.client_transport.websockets.asyncio.client.connect",
+            "punt_vox.client.transport.websockets.asyncio.client.connect",
             AsyncMock(return_value=ws),
         ),
         pytest.raises(VoxdProtocolError, match="expected a JSON object from voxd"),
@@ -247,7 +247,7 @@ def test_a_failed_request_never_closes_a_connection_another_request_opened() -> 
 
     async def run() -> dict[str, object]:
         with patch(
-            "punt_vox.client_transport.websockets.asyncio.client.connect", connect
+            "punt_vox.client.transport.websockets.asyncio.client.connect", connect
         ):
             with pytest.raises(VoxdConnectionError):
                 await transport.send_and_recv(msg, timeout=1)
@@ -278,7 +278,7 @@ def test_abandoning_a_request_never_waits_for_a_silent_peer_to_close() -> None:
         started = loop.time()
         with (
             patch(
-                "punt_vox.client_transport.websockets.asyncio.client.connect",
+                "punt_vox.client.transport.websockets.asyncio.client.connect",
                 AsyncMock(return_value=ws),
             ),
             pytest.raises(TimeoutError),

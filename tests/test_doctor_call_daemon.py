@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
+from punt_vox.client.daemon_control import DaemonControl
 from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdProtocolError,
@@ -15,7 +16,6 @@ from punt_vox.core.client_errors import (
 from punt_vox.core.install_incomplete import VoxdIncompleteInstallError
 from punt_vox.core.types.capture import CaptureWindow
 from punt_vox.core.types.mic import MicProbeReport
-from punt_vox.daemon_control import DaemonControl
 from punt_vox.doctor_call_daemon import MicCaptureCheck, WorkerReposCheck
 
 

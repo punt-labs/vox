@@ -81,8 +81,8 @@ def test_result_types_are_public() -> None:
 
 def test_public_api_is_reexported_from_owning_modules() -> None:
     """Each name is the same object the owning submodule defines."""
-    from punt_vox.client import SynthesizeResult, VoxClient
-    from punt_vox.client_sync import VoxClientSync
+    from punt_vox.client.sync import VoxClientSync
+    from punt_vox.client.vox_client import SynthesizeResult, VoxClient
     from punt_vox.core.client_errors import (
         VoxdConnectionError,
         VoxdProtocolError,

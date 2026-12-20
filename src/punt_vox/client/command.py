@@ -18,7 +18,7 @@ from punt_vox.core.client_errors import VoxdProtocolError
 if TYPE_CHECKING:
     from collections.abc import Generator
 
-    from punt_vox.client_transport import VoxdTransport
+    from punt_vox.client.transport import VoxdTransport
 
 __all__ = ["CommandChannel"]
 

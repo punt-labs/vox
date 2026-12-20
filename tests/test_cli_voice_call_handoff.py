@@ -10,8 +10,8 @@ from _cli_text import plain
 from typer.testing import CliRunner, Result
 
 from punt_vox.cli_call import CallCli
+from punt_vox.client.daemon_control import DaemonControl
 from punt_vox.core.client_errors import VoxdProtocolError
-from punt_vox.daemon_control import DaemonControl
 
 runner = CliRunner(env={"COLUMNS": "200"})
 

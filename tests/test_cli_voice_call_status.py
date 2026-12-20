@@ -11,9 +11,9 @@ from typer.testing import CliRunner
 from punt_vox.__main__ import app
 from punt_vox.cli_call import CallCli
 from punt_vox.cli_io import OutputFlags
+from punt_vox.client.daemon_control import DaemonControl
 from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.core.output_formatter import OutputFormatter
-from punt_vox.daemon_control import DaemonControl
 
 runner = CliRunner()
 

@@ -17,11 +17,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.client_driver import SyncDriver
-from punt_vox.client_programs import ProgramClient
+from punt_vox.client.driver import SyncDriver
+from punt_vox.client.programs import ProgramClient
 
 if TYPE_CHECKING:
-    from punt_vox.client import VoxClient
+    from punt_vox.client.vox_client import VoxClient
     from punt_vox.core.types.programs.control import (
         CommandOutcome,
         ProgramSummary,

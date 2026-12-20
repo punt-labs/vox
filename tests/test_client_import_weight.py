@@ -14,8 +14,8 @@ pytestmark = pytest.mark.subprocess
 SRC = Path(__file__).resolve().parents[1] / "src"
 
 CLIENT_ENTRY_POINTS = (
-    "punt_vox.client",
-    "punt_vox.client_sync",
+    "punt_vox.client.vox_client",
+    "punt_vox.client.sync",
     "punt_vox.hook_cli",
     "punt_vox.__main__",
     "punt_vox.server",

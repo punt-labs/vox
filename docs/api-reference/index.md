@@ -10,13 +10,13 @@ See the [Vox README](https://github.com/punt-labs/vox) for installation and CLI 
 
 ## Clients and synthesis
 
-::: punt_vox.client.VoxClient
+::: punt_vox.client.vox_client.VoxClient
 
-::: punt_vox.client_sync.VoxClientSync
+::: punt_vox.client.sync.VoxClientSync
 
 ::: punt_vox.core.types.synthesis.SynthesisSpec
 
-::: punt_vox.client.SynthesizeResult
+::: punt_vox.client.vox_client.SynthesizeResult
 
 ## Programs and health
 

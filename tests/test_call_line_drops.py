@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from test_call_line import ended_call, live_call
 
-from punt_vox import client as client_module
+from punt_vox.client import vox_client as client_module
 from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.voxd.call_line import Admission, CallDroppedError, CallLine
 from punt_vox.voxd.chimes import ChimeResolver

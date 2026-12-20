@@ -3,7 +3,7 @@
 Distinct from :class:`~punt_vox.core.program_gateway.ProgramGateway` (playback
 control): these operations mutate the saved-album catalog, not the running
 Program. The surface is a thin adapter over this Protocol; production backs it
-with :class:`~punt_vox.client_catalog_gateway.ClientCatalogGateway` (WebSocket to
+with :class:`~punt_vox.client.catalog_gateway.ClientCatalogGateway` (WebSocket to
 ``voxd``), while a test injects an in-memory fake. The daemon owns the catalog
 and every path decision.
 """

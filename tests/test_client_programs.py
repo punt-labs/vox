@@ -1,4 +1,4 @@
-"""Tests for punt_vox.client_programs -- the Program verbs on the voxd wire."""
+"""Tests for punt_vox.client.programs -- the Program verbs on the voxd wire."""
 
 from __future__ import annotations
 
@@ -6,15 +6,15 @@ from typing import TYPE_CHECKING, Any, Self, cast, final
 
 import pytest
 
-from punt_vox.client_command import CommandChannel
-from punt_vox.client_programs import ProgramClient
+from punt_vox.client.command import CommandChannel
+from punt_vox.client.programs import ProgramClient
 from punt_vox.core.client_errors import VoxdProtocolError
 from punt_vox.core.types.programs.control import SelectionRequest, StartRequest
 from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.core.types.programs.status import ProgramStatus
 
 if TYPE_CHECKING:
-    from punt_vox.client_transport import VoxdTransport
+    from punt_vox.client.transport import VoxdTransport
 
 
 @final

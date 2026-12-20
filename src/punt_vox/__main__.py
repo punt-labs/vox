@@ -25,7 +25,7 @@ from punt_vox.cli_rec import build_rec_app
 from punt_vox.cli_speech_command import KeyedSpeechCommand
 from punt_vox.cli_status import StatusCli
 from punt_vox.cli_synthesis import CliSynthesis
-from punt_vox.client_sync import VoxClientSync
+from punt_vox.client.sync import VoxClientSync
 from punt_vox.commands import CommandResult, Ctx
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.output_formatter import OutputFormatter

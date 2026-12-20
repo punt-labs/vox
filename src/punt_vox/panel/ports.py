@@ -21,7 +21,7 @@ from punt_vox.core.voice_target import RosterClient
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.client import SynthesizeResult
+    from punt_vox.client.vox_client import SynthesizeResult
     from punt_vox.core.types.synthesis import SynthesisSpec
     from punt_vox.core.types.vox_config import VoxConfig
 

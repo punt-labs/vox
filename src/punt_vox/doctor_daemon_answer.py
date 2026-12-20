@@ -5,12 +5,12 @@ from __future__ import annotations
 import asyncio
 from typing import Self, final
 
+from punt_vox.client.daemon_control import DaemonControl
 from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdProtocolError,
     VoxdRefusedError,
 )
-from punt_vox.daemon_control import DaemonControl
 
 __all__ = ["DaemonAnswer"]
 

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from punt_vox.client import SynthesizeResult, VoxClient
-from punt_vox.client_sync import VoxClientSync
+from punt_vox.client.sync import VoxClientSync
+from punt_vox.client.vox_client import SynthesizeResult, VoxClient
 from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdProtocolError,

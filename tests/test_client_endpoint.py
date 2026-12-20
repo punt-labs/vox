@@ -8,7 +8,7 @@ from unittest.mock import patch
 import pytest
 from websockets.uri import parse_uri
 
-from punt_vox.client_endpoint import RunFiles, VoxdEndpoint
+from punt_vox.client.endpoint import RunFiles, VoxdEndpoint
 from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdNotPublishedError,
@@ -28,24 +28,24 @@ from punt_vox.service.health import HealthTarget
 def test_read_port_file(content: str, port: int, tmp_path: Path) -> None:
     port_file = tmp_path / "serve.port"
     port_file.write_text(content)
-    with patch("punt_vox.client_endpoint._user_run_dir", return_value=tmp_path):
+    with patch("punt_vox.client.endpoint._user_run_dir", return_value=tmp_path):
         assert RunFiles.port() == port
 
 
 def test_read_port_file_missing(tmp_path: Path) -> None:
-    with patch("punt_vox.client_endpoint._user_run_dir", return_value=tmp_path):
+    with patch("punt_vox.client.endpoint._user_run_dir", return_value=tmp_path):
         assert RunFiles.port() is None
 
 
 def test_read_token_file(tmp_path: Path) -> None:
     token_file = tmp_path / "serve.token"
     token_file.write_text("secret123")
-    with patch("punt_vox.client_endpoint._user_run_dir", return_value=tmp_path):
+    with patch("punt_vox.client.endpoint._user_run_dir", return_value=tmp_path):
         assert RunFiles.token() == "secret123"
 
 
 def test_read_token_file_missing(tmp_path: Path) -> None:
-    with patch("punt_vox.client_endpoint._user_run_dir", return_value=tmp_path):
+    with patch("punt_vox.client.endpoint._user_run_dir", return_value=tmp_path):
         assert RunFiles.token() is None
 
 
@@ -87,7 +87,7 @@ def test_no_published_port_is_a_refusal_naming_the_fix(
 
 def _local_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Run files under *tmp_path*; no VOXD_HOST or VOXD_PORT override."""
-    monkeypatch.setattr("punt_vox.client_endpoint._user_run_dir", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.client.endpoint._user_run_dir", lambda: tmp_path)
     monkeypatch.delenv("VOXD_HOST", raising=False)
     monkeypatch.delenv("VOXD_PORT", raising=False)
 

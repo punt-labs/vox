@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from punt_vox.client_play_result import PlayResult
+from punt_vox.client.play_result import PlayResult
 
 
 def test_a_done_frame_with_no_drop_decodes_as_played() -> None:

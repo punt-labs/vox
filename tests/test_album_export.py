@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.album_export import AlbumExport, ExportManifest
+from punt_vox.client.album_export import AlbumExport, ExportManifest
 
 
 def _reply(parts: list[str], missing: list[str] | None = None) -> dict[str, object]:

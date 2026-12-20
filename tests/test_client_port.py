@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.client_port import PortText
+from punt_vox.client.port import PortText
 
 
 @pytest.mark.parametrize(

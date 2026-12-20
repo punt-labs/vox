@@ -121,7 +121,7 @@ def test_health_target_client_reads_run_file_token(
 def _run_dir(monkeypatch: pytest.MonkeyPatch, path: Path) -> None:
     """Point both the token reader and the error's path at *path*."""
     monkeypatch.setattr("punt_vox.service.health.run_dir", lambda: path)
-    monkeypatch.setattr("punt_vox.client_endpoint._user_run_dir", lambda: path)
+    monkeypatch.setattr("punt_vox.client.endpoint._user_run_dir", lambda: path)
 
 
 def test_no_token_file_raises_daemon_not_up_and_builds_no_client(

@@ -11,7 +11,7 @@ from _program_fakes import FakeProgramGateway
 
 import punt_vox.core.config
 import punt_vox.server
-from punt_vox.client_sync import VoxClientSync
+from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.core.vibe_trace import VibeTraceLog
 from punt_vox.server import SessionConfig

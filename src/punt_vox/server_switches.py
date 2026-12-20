@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from punt_vox.client_sync import VoxClientSync
+    from punt_vox.client.sync import VoxClientSync
     from punt_vox.server import SessionConfig
 
 __all__ = [

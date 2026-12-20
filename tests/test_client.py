@@ -1,4 +1,4 @@
-"""Tests for punt_vox.client -- WebSocket client for voxd."""
+"""Tests for punt_vox.client.vox_client -- WebSocket client for voxd."""
 
 from __future__ import annotations
 
@@ -14,14 +14,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from punt_vox import VoiceTarget
-from punt_vox.client import (
+from punt_vox.client.driver import SyncDriver
+from punt_vox.client.gateway import ClientProgramGateway
+from punt_vox.client.sync import VoxClientSync
+from punt_vox.client.transport import VoxdTransport
+from punt_vox.client.vox_client import (
     CacheStatus,
     VoxClient,
 )
-from punt_vox.client_driver import SyncDriver
-from punt_vox.client_gateway import ClientProgramGateway
-from punt_vox.client_sync import VoxClientSync
-from punt_vox.client_transport import VoxdTransport
 from punt_vox.core.client_errors import (
     VoxdConnectionError,
     VoxdHandshakeRejectedError,
@@ -96,7 +96,7 @@ class TestVoxClientConnect:
     async def test_connect_success(self) -> None:
         mock_ws = _make_mock_ws()
         with patch(
-            "punt_vox.client_transport.websockets.asyncio.client.connect",
+            "punt_vox.client.transport.websockets.asyncio.client.connect",
             new_callable=AsyncMock,
             return_value=mock_ws,
         ):
@@ -109,7 +109,7 @@ class TestVoxClientConnect:
     @pytest.mark.asyncio
     async def test_connect_refused_raises(self) -> None:
         with patch(
-            "punt_vox.client_transport.websockets.asyncio.client.connect",
+            "punt_vox.client.transport.websockets.asyncio.client.connect",
             new_callable=AsyncMock,
             side_effect=OSError("Connection refused"),
         ):
@@ -126,9 +126,9 @@ class TestVoxClientConnect:
 
         mock_ws = _make_mock_ws()
         with (
-            patch("punt_vox.client_endpoint._user_run_dir", return_value=tmp_path),
+            patch("punt_vox.client.endpoint._user_run_dir", return_value=tmp_path),
             patch(
-                "punt_vox.client_transport.websockets.asyncio.client.connect",
+                "punt_vox.client.transport.websockets.asyncio.client.connect",
                 new_callable=AsyncMock,
                 return_value=mock_ws,
             ) as mock_connect,
@@ -143,7 +143,7 @@ class TestVoxClientConnect:
 
     @pytest.mark.asyncio
     async def test_connect_no_port_file_raises(self, tmp_path: Path) -> None:
-        with patch("punt_vox.client_endpoint._user_run_dir", return_value=tmp_path):
+        with patch("punt_vox.client.endpoint._user_run_dir", return_value=tmp_path):
             client = VoxClient()
             with pytest.raises(VoxdRefusedError, match=r"no serve\.port is published"):
                 await client.connect()
@@ -156,7 +156,7 @@ class TestVoxClientContextManager:
     async def test_enter_connects_and_returns_self(self) -> None:
         mock_ws = _make_mock_ws()
         with patch(
-            "punt_vox.client_transport.websockets.asyncio.client.connect",
+            "punt_vox.client.transport.websockets.asyncio.client.connect",
             new_callable=AsyncMock,
             return_value=mock_ws,
         ):
@@ -171,7 +171,7 @@ class TestVoxClientContextManager:
     async def test_exit_closes_even_when_body_raises(self) -> None:
         mock_ws = _make_mock_ws()
         with patch(
-            "punt_vox.client_transport.websockets.asyncio.client.connect",
+            "punt_vox.client.transport.websockets.asyncio.client.connect",
             new_callable=AsyncMock,
             return_value=mock_ws,
         ):
@@ -191,7 +191,7 @@ class TestVoxClientBuildUri:
         assert uri == "ws://127.0.0.1:8421/ws?token=abc"
 
     def test_uri_without_token(self) -> None:
-        with patch("punt_vox.client_endpoint.RunFiles.token", return_value=None):
+        with patch("punt_vox.client.endpoint.RunFiles.token", return_value=None):
             client = VoxClient(port=8421)
             uri = client._transport._endpoint.uri()  # pyright: ignore[reportPrivateUsage]
             assert uri == "ws://127.0.0.1:8421/ws"
@@ -410,7 +410,7 @@ class TestVoxClientSynthesize:
         client = VoxClient(port=8421, token="tok")
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
-        with patch("punt_vox.client._TIMEOUT_SYNTHESIS", 0.01):
+        with patch("punt_vox.client.vox_client._TIMEOUT_SYNTHESIS", 0.01):
             # The default (0.01s) is shorter than the 0.05s delay -- an
             # explicit timeout=1.0 must still cover it.
             result = await client.synthesize("Hello world", timeout=1.0)
@@ -433,7 +433,7 @@ class TestVoxClientSynthesize:
         client._transport._ws = mock_ws  # pyright: ignore[reportPrivateUsage]
 
         with (
-            patch("punt_vox.client._TIMEOUT_SYNTHESIS", 0.01),
+            patch("punt_vox.client.vox_client._TIMEOUT_SYNTHESIS", 0.01),
             pytest.raises(VoxdProtocolError, match="Timeout"),
         ):
             await client.synthesize("Hello world")
@@ -802,7 +802,7 @@ class TestVoxClientRecord:
             ]
 
         monkeypatch.setattr(
-            "punt_vox.client_transport.VoxdTransport.send_and_drain", fake_drain
+            "punt_vox.client.transport.VoxdTransport.send_and_drain", fake_drain
         )
         client = VoxClient(port=8421, token="tok")
 
@@ -839,7 +839,7 @@ class TestVoxClientRecord:
             ]
 
         monkeypatch.setattr(
-            "punt_vox.client_transport.VoxdTransport.send_and_drain", fake_drain
+            "punt_vox.client.transport.VoxdTransport.send_and_drain", fake_drain
         )
         client = VoxClient(port=8421, token="tok")
 
@@ -956,7 +956,7 @@ class TestVoxClientPlayFetch:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """fetch waits on the dedicated _TIMEOUT_FETCH, not the synthesis one."""
-        from punt_vox.client import _TIMEOUT_FETCH
+        from punt_vox.client.vox_client import _TIMEOUT_FETCH
 
         captured: dict[str, float] = {}
 
@@ -967,7 +967,7 @@ class TestVoxClientPlayFetch:
             return 0
 
         monkeypatch.setattr(
-            "punt_vox.client_transport.VoxdTransport.fetch_into", fake_stream
+            "punt_vox.client.transport.VoxdTransport.fetch_into", fake_stream
         )
         client = VoxClient(port=8421, token="tok")
 
@@ -1096,7 +1096,7 @@ class TestVoxClientPlayFetch:
             await client.fetch("x.mp3")
 
         with patch(
-            "punt_vox.client_transport.websockets.asyncio.client.connect",
+            "punt_vox.client.transport.websockets.asyncio.client.connect",
             new_callable=AsyncMock,
             return_value=second_ws,
         ):
@@ -1726,10 +1726,10 @@ class TestVoxClientReconnect:
         )
 
         with (
-            patch("punt_vox.client_endpoint.RunFiles.port", return_value=8421),
-            patch("punt_vox.client_endpoint.RunFiles.token", return_value="tok"),
+            patch("punt_vox.client.endpoint.RunFiles.port", return_value=8421),
+            patch("punt_vox.client.endpoint.RunFiles.token", return_value="tok"),
             patch(
-                "punt_vox.client_transport.websockets.asyncio.client.connect",
+                "punt_vox.client.transport.websockets.asyncio.client.connect",
                 new_callable=AsyncMock,
                 return_value=mock_ws_new,
             ),
@@ -1762,7 +1762,7 @@ class TestVoxClientSync:
         mock_ws.recv = AsyncMock(return_value=json.dumps(health_resp))
 
         with patch(
-            "punt_vox.client_transport.websockets.asyncio.client.connect",
+            "punt_vox.client.transport.websockets.asyncio.client.connect",
             new_callable=AsyncMock,
             return_value=mock_ws,
         ):
@@ -1782,7 +1782,7 @@ class TestVoxClientSync:
             )
         )
         with patch(
-            "punt_vox.client_transport.websockets.asyncio.client.connect",
+            "punt_vox.client.transport.websockets.asyncio.client.connect",
             new_callable=AsyncMock,
             return_value=mock_ws,
         ):
@@ -1802,7 +1802,7 @@ class TestVoxClientSync:
         mock_ws = _make_mock_ws()
         mock_ws.recv = AsyncMock(side_effect=never)
         with patch(
-            "punt_vox.client_transport.websockets.asyncio.client.connect",
+            "punt_vox.client.transport.websockets.asyncio.client.connect",
             new_callable=AsyncMock,
             return_value=mock_ws,
         ):
@@ -1822,7 +1822,7 @@ class TestVoxClientSync:
         )
 
         with patch(
-            "punt_vox.client_transport.websockets.asyncio.client.connect",
+            "punt_vox.client.transport.websockets.asyncio.client.connect",
             new_callable=AsyncMock,
             return_value=mock_ws,
         ):
@@ -1847,7 +1847,7 @@ class TestVoxClientSync:
         )
 
         with patch(
-            "punt_vox.client_transport.websockets.asyncio.client.connect",
+            "punt_vox.client.transport.websockets.asyncio.client.connect",
             new_callable=AsyncMock,
             return_value=mock_ws,
         ):
@@ -1876,11 +1876,11 @@ class TestVoxClientSync:
 
         with (
             patch(
-                "punt_vox.client_transport.websockets.asyncio.client.connect",
+                "punt_vox.client.transport.websockets.asyncio.client.connect",
                 new_callable=AsyncMock,
                 return_value=mock_ws,
             ),
-            patch("punt_vox.client._TIMEOUT_SYNTHESIS", 0.01),
+            patch("punt_vox.client.vox_client._TIMEOUT_SYNTHESIS", 0.01),
         ):
             sync_client = VoxClientSync(port=8421, token="tok")
             # The default (0.01s) is shorter than the 0.05s delay --
@@ -1899,7 +1899,7 @@ class TestVoxClientSync:
         )
 
         with patch(
-            "punt_vox.client_transport.websockets.asyncio.client.connect",
+            "punt_vox.client.transport.websockets.asyncio.client.connect",
             new_callable=AsyncMock,
             return_value=mock_ws,
         ):
@@ -1921,7 +1921,7 @@ class TestVoxClientSync:
         )
 
         with patch(
-            "punt_vox.client_transport.websockets.asyncio.client.connect",
+            "punt_vox.client.transport.websockets.asyncio.client.connect",
             new_callable=AsyncMock,
             return_value=mock_ws,
         ):
@@ -1947,7 +1947,7 @@ class TestVoxClientSync:
         )
 
         with patch(
-            "punt_vox.client_transport.websockets.asyncio.client.connect",
+            "punt_vox.client.transport.websockets.asyncio.client.connect",
             new_callable=AsyncMock,
             return_value=mock_ws,
         ):
@@ -1968,10 +1968,10 @@ class TestVoxClientSyncFrameDispatch:
     asserts on the return value is blind to every one of these -- the
     mocked websocket returns whatever the test told it to regardless of
     what was sent. Only the sent frame proves the arguments survived
-    both the sync-to-async bridge in ``client_driver.py`` and VoxClient's
+    both the sync-to-async bridge in ``client/driver.py`` and VoxClient's
     own message assembly.
 
-    Each test wires ``punt_vox.client_transport.websockets.asyncio.client.connect``
+    Each test wires ``punt_vox.client.transport.websockets.asyncio.client.connect``
     to an ``AsyncMock`` websocket that yields the RESPONSE frames the
     real daemon would send for the op under test. It calls the sync
     method with concrete arguments, then reads
@@ -2053,7 +2053,7 @@ class TestVoxClientSyncFrameDispatch:
         """
         mock_ws = cls._mock_ws_yielding(*response_frames)
         with patch(
-            "punt_vox.client_transport.websockets.asyncio.client.connect",
+            "punt_vox.client.transport.websockets.asyncio.client.connect",
             new_callable=AsyncMock,
             return_value=mock_ws,
         ):
@@ -2217,7 +2217,7 @@ class TestVoxClientSyncFrameDispatch:
         )
         with (
             patch(
-                "punt_vox.client_transport.websockets.asyncio.client.connect",
+                "punt_vox.client.transport.websockets.asyncio.client.connect",
                 new_callable=AsyncMock,
                 return_value=mock_ws,
             ),
@@ -2414,32 +2414,32 @@ class TestEnvVarResolution:
     def test_voxd_port_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("VOXD_PORT", "9999")
         client = VoxClient(token="tok")
-        assert client._transport._endpoint._resolve_port() == 9999  # pyright: ignore[reportPrivateUsage]
+        assert client._transport._endpoint.uri().endswith(":9999/ws?token=tok")  # pyright: ignore[reportPrivateUsage]
 
     def test_voxd_port_invalid_is_named_not_a_refusal(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         monkeypatch.setenv("VOXD_PORT", "not_a_number")
-        monkeypatch.setattr("punt_vox.client_endpoint._user_run_dir", lambda: tmp_path)
+        monkeypatch.setattr("punt_vox.client.endpoint._user_run_dir", lambda: tmp_path)
         client = VoxClient(token="tok")
         with pytest.raises(VoxdConnectionError, match="VOXD_PORT") as caught:
-            client._transport._endpoint._resolve_port()  # pyright: ignore[reportPrivateUsage]
+            client._transport._endpoint.uri()  # pyright: ignore[reportPrivateUsage]
         assert not isinstance(caught.value, VoxdRefusedError)
 
     def test_voxd_port_explicit_wins(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("VOXD_PORT", "9999")
         client = VoxClient(port=1234, token="tok")
-        assert client._transport._endpoint._resolve_port() == 1234  # pyright: ignore[reportPrivateUsage]
+        assert client._transport._endpoint.uri().endswith(":1234/ws?token=tok")  # pyright: ignore[reportPrivateUsage]
 
     def test_voxd_token_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("VOXD_TOKEN", "remote-secret")
         client = VoxClient(port=8421)
-        assert client._transport._endpoint._resolve_token() == "remote-secret"  # pyright: ignore[reportPrivateUsage]
+        assert client._transport._endpoint.uri().endswith("?token=remote-secret")  # pyright: ignore[reportPrivateUsage]
 
     def test_voxd_token_explicit_wins(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("VOXD_TOKEN", "remote-secret")
         client = VoxClient(port=8421, token="local-secret")
-        assert client._transport._endpoint._resolve_token() == "local-secret"  # pyright: ignore[reportPrivateUsage]
+        assert client._transport._endpoint.uri().endswith("?token=local-secret")  # pyright: ignore[reportPrivateUsage]
 
     def test_sync_client_inherits_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("VOXD_HOST", "10.0.0.1")
@@ -2456,7 +2456,7 @@ class TestEnvVarResolution:
 async def test_connect_refused_is_a_refusal() -> None:
     """Nothing listens at the endpoint: the one failure that means "not running"."""
     with patch(
-        "punt_vox.client_transport.websockets.asyncio.client.connect",
+        "punt_vox.client.transport.websockets.asyncio.client.connect",
         new_callable=AsyncMock,
         side_effect=ConnectionRefusedError(111, "Connection refused"),
     ):
@@ -2469,7 +2469,7 @@ async def test_connect_refused_is_a_refusal() -> None:
 async def test_connect_timeout_is_not_a_refusal() -> None:
     """A handshake that never completes means something may be there."""
     with patch(
-        "punt_vox.client_transport.websockets.asyncio.client.connect",
+        "punt_vox.client.transport.websockets.asyncio.client.connect",
         new_callable=AsyncMock,
         side_effect=TimeoutError("timed out during opening handshake"),
     ):
@@ -2530,7 +2530,7 @@ async def test_connect_refused_on_every_address_is_a_refusal() -> None:
     """The per-address errors reach the classifier, never a bare aggregate."""
     group = ExceptionGroup("create_connection failed", [_refused(), _refused()])
     with patch(
-        "punt_vox.client_transport.websockets.asyncio.client.connect",
+        "punt_vox.client.transport.websockets.asyncio.client.connect",
         new_callable=AsyncMock,
         side_effect=group,
     ) as connect:
@@ -2622,7 +2622,7 @@ async def test_connect_ignores_a_proxy_in_the_environment(
 @pytest.mark.asyncio
 async def test_connect_asks_websockets_for_no_proxy() -> None:
     with patch(
-        "punt_vox.client_transport.websockets.asyncio.client.connect",
+        "punt_vox.client.transport.websockets.asyncio.client.connect",
         new_callable=AsyncMock,
         side_effect=_refused(),
     ) as connect:

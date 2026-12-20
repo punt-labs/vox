@@ -438,26 +438,7 @@ imports = [
 
 [tool.oo-ratchet.layers.client_adapters]
 prefixes = [
-    "album_export",
     "client",
-    "client_call",
-    "client_catalog_gateway",
-    "client_command",
-    "client_connect_failure",
-    "client_driver",
-    "client_endpoint",
-    "client_env",
-    "client_exchange",
-    "client_fetch",
-    "client_gateway",
-    "client_play_result",
-    "client_port",
-    "client_programs",
-    "client_recordings",
-    "client_results",
-    "client_sync",
-    "client_transport",
-    "daemon_control",
 ]
 imports = [
     "core_adapters",

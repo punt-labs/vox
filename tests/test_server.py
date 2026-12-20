@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from punt_vox.core.types.provider import ProviderStatusPayload
 
 import punt_vox.server
-from punt_vox.client import RecordResult, SynthesizeResult
+from punt_vox.client.vox_client import RecordResult, SynthesizeResult
 from punt_vox.core.atomic_file import AtomicFile
 from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.core.config import ConfigStore

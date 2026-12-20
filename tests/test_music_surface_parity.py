@@ -23,10 +23,10 @@ from unittest.mock import MagicMock
 import pytest
 from _program_fakes import FakeProgramGateway
 
-from punt_vox.album_export import AlbumExport
 from punt_vox.cli_io import OutputFlags
 from punt_vox.cli_music import MusicCli
 from punt_vox.cli_music_catalog import CatalogCli
+from punt_vox.client.album_export import AlbumExport
 from punt_vox.core.output_formatter import OutputFormatter
 from punt_vox.core.types.programs import ProgramName, ProgramStatus
 from punt_vox.core.types.programs.control import ProgramSummary

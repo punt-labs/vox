@@ -19,7 +19,7 @@ from punt_vox.server_enablement import EnablementTool
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.client_sync import VoxClientSync
+    from punt_vox.client.sync import VoxClientSync
     from punt_vox.core.program_gateway import ProgramGateway
     from punt_vox.server import SessionConfig
     from punt_vox.vibe_command import MusicPreference

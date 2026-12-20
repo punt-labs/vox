@@ -32,7 +32,7 @@ from typing import cast
 
 import typer
 
-from punt_vox.client_sync import VoxClientSync
+from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.config import ConfigStore
 from punt_vox.core.hook_envelope import HookEnvelope
 from punt_vox.core.hook_log_context import HookLogContext

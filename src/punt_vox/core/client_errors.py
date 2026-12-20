@@ -15,7 +15,7 @@ class VoxError(Exception):
 class VoxdConnectionError(VoxError):
     """Raised when the client cannot connect to voxd.
 
-    :class:`~punt_vox.client_connect_failure.ConnectFailure` builds it from
+    :class:`~punt_vox.client.connect_failure.ConnectFailure` builds it from
     what a connect raised, never carrying the URI's token.
     """
 

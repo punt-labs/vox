@@ -20,7 +20,7 @@ import httpx
 import uvicorn
 from programs.conftest import seed_album
 
-from punt_vox.client import VoxClient
+from punt_vox.client.vox_client import VoxClient
 from punt_vox.core.types.programs.mode import Mode
 from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.voxd.background_tasks import BackgroundTasks

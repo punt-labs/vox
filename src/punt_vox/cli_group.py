@@ -9,10 +9,10 @@ from typer._click.exceptions import UsageError
 from typer.core import TyperGroup
 
 from punt_vox.cli_failures import CliFailures
+from punt_vox.client.daemon_control import DaemonControl
 from punt_vox.commands.worker import WorkerCli
 from punt_vox.commands.worker_requests import WorkerRequests
 from punt_vox.core import usage
-from punt_vox.daemon_control import DaemonControl
 from punt_vox.json_request import JsonRequest
 
 if TYPE_CHECKING:

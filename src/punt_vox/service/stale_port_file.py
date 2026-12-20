@@ -16,7 +16,7 @@ import logging
 import os
 from typing import TYPE_CHECKING, Literal, Self, final
 
-from punt_vox.client_port import PortText
+from punt_vox.client.port import PortText
 from punt_vox.core.file_identity import FileIdentity
 from punt_vox.core.sibling_lock import SiblingLock
 from punt_vox.service.backend import PortProbeError

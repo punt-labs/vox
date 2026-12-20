@@ -22,7 +22,7 @@ from punt_vox.core.types.programs import (
 )
 
 if TYPE_CHECKING:
-    from punt_vox.client_command import CommandChannel
+    from punt_vox.client.command import CommandChannel
     from punt_vox.core.types.programs.control import SelectionRequest, StartRequest
 
 __all__ = ["ProgramClient"]
