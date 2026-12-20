@@ -96,7 +96,7 @@ class LazySdk[T]:
         try:
             return request(self.get())
         except self._transport as exc:
-            fault = TransportFaults.translate(exc)
+            fault = TransportFaults(exc).translate()
             cause = None if isinstance(fault, UnsendableHeaderError) else exc
             raise fault from cause
 

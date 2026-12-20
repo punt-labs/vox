@@ -69,7 +69,7 @@ def test_decode_play_resolves_the_anchor_name_to_the_album_id(
     # The anchor is the clicked row's Album cell -- the display name; the codec
     # resolves it to the album's id against the fresh catalog.
     album = album_of("aa11bb", name="Techno Mix")
-    event = PlayerEventCodec().decode("music.play", {"anchor": "Techno Mix"}, (album,))
+    event = PlayerEventCodec((album,)).decode("music.play", {"anchor": "Techno Mix"})
     assert event == PlayAlbum(AlbumId("aa11bb"))
 
 
@@ -78,7 +78,7 @@ def test_decode_play_resolves_an_unnamed_albums_fallback(
 ) -> None:
     # An unnamed album titles as "Album"; sole in the catalog, that cell resolves.
     album = album_of("aa11bb", name=None)
-    event = PlayerEventCodec().decode("music.play", {"anchor": "Album"}, (album,))
+    event = PlayerEventCodec((album,)).decode("music.play", {"anchor": "Album"})
     assert event == PlayAlbum(AlbumId("aa11bb"))
 
 
@@ -87,7 +87,7 @@ def test_decode_play_tolerates_extra_payload_keys(album_of: AlbumFactory) -> Non
     # lux-r4pp); the codec reads only ``anchor`` and ignores the rest.
     album = album_of("aa11bb", name="Techno Mix")
     payload = {"anchor": "Techno Mix", "row_ids": ["Techno Mix"], "kind": "sel"}
-    event = PlayerEventCodec().decode("music.play", payload, (album,))
+    event = PlayerEventCodec((album,)).decode("music.play", payload)
     assert event == PlayAlbum(AlbumId("aa11bb"))
 
 
@@ -97,13 +97,13 @@ def test_decode_empty_play_payload_is_inert(album_of: AlbumFactory) -> None:
     # a silent wrong-album play.
     album = album_of("aa11bb", name="Techno Mix")
     with pytest.raises(ValueError, match="carries no 'anchor'"):
-        PlayerEventCodec().decode("music.play", {}, (album,))
+        PlayerEventCodec((album,)).decode("music.play", {})
 
 
 def test_decode_rejects_a_non_string_anchor(album_of: AlbumFactory) -> None:
     album = album_of("aa11bb", name="Techno Mix")
     with pytest.raises(ValueError, match="carries no 'anchor'"):
-        PlayerEventCodec().decode("music.play", {"anchor": 123}, (album,))
+        PlayerEventCodec((album,)).decode("music.play", {"anchor": 123})
 
 
 def test_decode_rejects_an_anchor_naming_no_album(album_of: AlbumFactory) -> None:
@@ -112,8 +112,22 @@ def test_decode_rejects_an_anchor_naming_no_album(album_of: AlbumFactory) -> Non
     # surface a transient warning rather than the silent drop malformed frames get.
     album = album_of("aa11bb", name="Techno Mix")
     with pytest.raises(AnchorUnresolvedError) as info:
-        PlayerEventCodec().decode("music.play", {"anchor": "Ghost Album"}, (album,))
+        PlayerEventCodec((album,)).decode("music.play", {"anchor": "Ghost Album"})
     assert info.value.anchor == "Ghost Album"
+
+
+def test_decode_resolves_only_against_the_catalog_it_holds(
+    album_of: AlbumFactory,
+) -> None:
+    # Each receive builds a codec over the catalog of that moment; an album
+    # outside the held snapshot does not resolve, even if it exists elsewhere.
+    held = PlayerEventCodec((album_of("aa11bb", name="Techno Mix"),))
+    other = PlayerEventCodec((album_of("cc22dd", name="Ambient"),))
+    assert other.decode("music.play", {"anchor": "Ambient"}) == PlayAlbum(
+        AlbumId("cc22dd")
+    )
+    with pytest.raises(AnchorUnresolvedError):
+        held.decode("music.play", {"anchor": "Ambient"})
 
 
 def test_anchor_unresolved_error_str_carries_the_descriptive_message() -> None:
@@ -126,20 +140,20 @@ def test_anchor_unresolved_error_str_carries_the_descriptive_message() -> None:
 
 
 def test_decode_stop_builds_a_stop_music() -> None:
-    assert PlayerEventCodec().decode("music.stop", {}, ()) == StopMusic()
+    assert PlayerEventCodec(()).decode("music.stop", {}) == StopMusic()
 
 
 def test_decode_rejects_an_unknown_topic() -> None:
     with pytest.raises(ValueError, match="unknown music topic"):
-        PlayerEventCodec().decode("music.bogus", {}, ())
+        PlayerEventCodec(()).decode("music.bogus", {})
 
 
 def test_decode_transport_topics_build_their_events() -> None:
-    codec = PlayerEventCodec()
-    assert codec.decode("music.prev", {}, ()) == Prev()
-    assert codec.decode("music.next", {}, ()) == Next()
-    assert codec.decode("music.pause", {}, ()) == Pause()
-    assert codec.decode("music.resume", {}, ()) == Resume()
+    codec = PlayerEventCodec(())
+    assert codec.decode("music.prev", {}) == Prev()
+    assert codec.decode("music.next", {}) == Next()
+    assert codec.decode("music.pause", {}) == Pause()
+    assert codec.decode("music.resume", {}) == Resume()
 
 
 def test_a_decoded_event_dispatches_to_a_single_transition(
@@ -149,8 +163,8 @@ def test_a_decoded_event_dispatches_to_a_single_transition(
     album = album_of("aa11bb", name="Techno Mix")
     service = _FakeCommands()
     events: list[PlayerEvent] = [
-        PlayerEventCodec().decode("music.play", {"anchor": "Techno Mix"}, (album,)),
-        PlayerEventCodec().decode("music.stop", {}, ()),
+        PlayerEventCodec((album,)).decode("music.play", {"anchor": "Techno Mix"}),
+        PlayerEventCodec(()).decode("music.stop", {}),
     ]
     for event in events:
         event.apply(service)

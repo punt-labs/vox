@@ -102,7 +102,7 @@ class CallLauncher:
         brief = CallBrief.from_wire(msg["brief"]) if "brief" in msg else None
         limit = CallLimit.from_wire(msg)
         context = CallContext.for_request(msg, self._services.sessions)
-        audio = await CallAudio.from_message(msg)
+        audio = await CallAudio(msg).call_input()
         with CallLog.starting(msg, context):  # A start line always gets an end line.
             await self._operations.prepare()
             await asyncio.to_thread(self._assembly.prepare)

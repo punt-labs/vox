@@ -26,8 +26,7 @@ logger = logging.getLogger(__name__)
 class MusicEventReceiver:
     """Own the event boundary and its client-visible failure presentation."""
 
-    __slots__ = ("_codec", "_presenter", "_service")
-    _codec: PlayerEventCodec
+    __slots__ = ("_presenter", "_service")
     _presenter: ScenePresenter
     _service: ProgramSeam
 
@@ -36,7 +35,6 @@ class MusicEventReceiver:
         self = super().__new__(cls)
         self._service = service
         self._presenter = presenter
-        self._codec = PlayerEventCodec()
         return self
 
     def receive(self, topic: str, payload: Mapping[str, object]) -> None:
@@ -44,9 +42,9 @@ class MusicEventReceiver:
         operation = topic if topic in MusicTopic else "unknown"
         logger.info("[lux] received %s; applying", operation)
         with LuxFaultBoundary(logger, "dropping music event: reason=unexpected_error"):
-            albums = self._service.catalog_albums()
+            codec = PlayerEventCodec(self._service.catalog_albums())
             try:
-                event = self._codec.decode(topic, payload, albums)
+                event = codec.decode(topic, payload)
             except AnchorUnresolvedError as exc:
                 logger.warning(
                     "[lux] anchor on %s names no catalogued album; surfacing", operation

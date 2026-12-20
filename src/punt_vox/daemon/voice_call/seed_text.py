@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Final, final
-
-if TYPE_CHECKING:
-    from punt_vox.daemon.voice_call.brief import CallBrief
+from typing import Final, final
 
 __all__ = ["SeedText"]
 
@@ -130,10 +127,3 @@ stop a worker unless the person explicitly asks you to.\
         "vox worker allow with its path on the machine that runs vox. Then do not "
         "offer to start workers."
     )
-
-    @classmethod
-    def notes(cls, brief: CallBrief | None) -> str:
-        """Return the clarification and the quoted notes; nothing for no brief."""
-        if brief is None:
-            return ""
-        return f"{cls.CLARIFY}\n{brief.render()}"

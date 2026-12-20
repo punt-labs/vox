@@ -69,29 +69,33 @@ _PROXY_REFUSALS: Final = (
 
 @final
 class TransportFaults:
-    """Classify a transport failure from any provider SDK."""
+    """One transport failure from any provider SDK, and the error it means."""
 
-    __slots__ = ()
+    __slots__ = ("_chain",)
+    _chain: _FaultChain
 
-    @classmethod
-    def translate(
-        cls, exc: Exception
-    ) -> CaBundleError | ProviderConfigError | ProviderTransportError:
-        """Return the error to raise for the transport failure *exc*.
+    def __new__(cls, exc: Exception) -> Self:
+        """Hold *exc* and every exception beneath it, outermost first."""
+        self = super().__new__(cls)
+        self._chain = _FaultChain(exc)
+        return self
+
+    def translate(self) -> CaBundleError | ProviderConfigError | ProviderTransportError:
+        """Return the error to raise for the held transport failure.
 
         Raise it ``from exc`` -- unless it is an :class:`UnsendableHeaderError`,
         which is raised ``from None``.
         """
-        chain = _FaultChain(exc)
+        chain = self._chain
         cert = chain.first(ssl.SSLCertVerificationError)
         if isinstance(cert, ssl.SSLCertVerificationError):
             return CaBundle.in_effect(default=chain.trust_default).untrusted(cert)
         if (fault := chain.first(_HEADER_FAULTS)) is not None:
-            return cls._unsendable_header(fault)
+            return self._unsendable_header(fault)
         if (fault := chain.first(_PROXY_FAULTS)) is not None:
-            return cls._proxy_fault(fault, chain.innermost)
+            return self._proxy_fault(fault, chain.innermost)
         if (fault := chain.first(_CONFIG_FAULTS)) is not None:
-            return cls._misconfigured(fault)
+            return self._misconfigured(fault)
         inner = chain.innermost
         return ProviderTransportError(
             f"provider unreachable ({type(inner).__name__}: {inner}); check the network"

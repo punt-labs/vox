@@ -59,7 +59,7 @@ class TestVerifyFailure:
     @pytest.mark.usefixtures("bundle_set")
     @pytest.mark.parametrize("depth", [1, 2, 3])
     def test_with_bundle_set_names_ssl_cert_file(self, depth: int) -> None:
-        translated = TransportFaults.translate(_chained(depth))
+        translated = TransportFaults(_chained(depth)).translate()
 
         assert isinstance(translated, CaBundleError)
         assert "SSL_CERT_FILE" in str(translated)
@@ -71,19 +71,19 @@ class TestVerifyFailure:
         top = httpx.ConnectError("wrapped")
         top.__context__ = ssl.SSLCertVerificationError(1, "verify failed")
 
-        assert isinstance(TransportFaults.translate(top), CaBundleError)
+        assert isinstance(TransportFaults(top).translate(), CaBundleError)
 
     @pytest.mark.usefixtures("bundle_unset")
     def test_without_bundle_is_still_permanent(self) -> None:
         """No SSL_CERT_FILE: the default bundle failed, and a retry fails the same."""
-        translated = TransportFaults.translate(_chained(2))
+        translated = TransportFaults(_chained(2)).translate()
 
         assert isinstance(translated, CaBundleError)
         assert not isinstance(translated, ConnectionError)
 
     @pytest.mark.usefixtures("bundle_unset")
     def test_without_bundle_names_the_default_bundle(self) -> None:
-        assert "default CA bundle" in str(TransportFaults.translate(_chained(2)))
+        assert "default CA bundle" in str(TransportFaults(_chained(2)).translate())
 
     def test_with_only_ssl_cert_dir_names_it(
         self, monkeypatch: pytest.MonkeyPatch
@@ -91,19 +91,19 @@ class TestVerifyFailure:
         monkeypatch.delenv("SSL_CERT_FILE", raising=False)
         monkeypatch.setenv("SSL_CERT_DIR", "/etc/private/certs")
 
-        assert "SSL_CERT_DIR" in str(TransportFaults.translate(_chained(2)))
+        assert "SSL_CERT_DIR" in str(TransportFaults(_chained(2)).translate())
 
     @pytest.mark.usefixtures("bundle_unset")
     def test_found_beneath_an_sdk_wrapper(self) -> None:
         """OpenAI wraps httpx's error in its own; the verify failure is below both."""
-        translated = TransportFaults.translate(_wrapped(_chained(2)))
+        translated = TransportFaults(_wrapped(_chained(2))).translate()
 
         assert isinstance(translated, CaBundleError)
 
     @pytest.mark.usefixtures("bundle_unset")
     def test_httpx_failure_names_certifi(self) -> None:
         """The ElevenLabs SDK's httpx falls back to certifi's bundle."""
-        message = str(TransportFaults.translate(_chained(2)))
+        message = str(TransportFaults(_chained(2)).translate())
 
         assert "(certifi)" in message
 
@@ -113,7 +113,7 @@ class TestVerifyFailure:
         connect = httpx2.ConnectError("[SSL: CERTIFICATE_VERIFY_FAILED]")
         connect.__cause__ = ssl.SSLCertVerificationError(1, "verify failed")
 
-        message = str(TransportFaults.translate(_wrapped(connect)))
+        message = str(TransportFaults(_wrapped(connect)).translate())
 
         assert "system trust store" in message
         assert "(certifi)" not in message
@@ -146,7 +146,7 @@ class TestConfigurationFault:
     def test_is_a_permanent_config_error(
         self, fault: httpx.RequestError | httpx2.RequestError
     ) -> None:
-        translated = TransportFaults.translate(fault)
+        translated = TransportFaults(fault).translate()
 
         assert isinstance(translated, ProviderConfigError)
         assert not isinstance(translated, ConnectionError)
@@ -157,7 +157,7 @@ class TestConfigurationFault:
         self, fault: httpx.RequestError | httpx2.RequestError
     ) -> None:
         assert isinstance(
-            TransportFaults.translate(_wrapped(fault)), ProviderConfigError
+            TransportFaults(_wrapped(fault)).translate(), ProviderConfigError
         )
 
     @pytest.mark.usefixtures("bundle_unset")
@@ -165,7 +165,7 @@ class TestConfigurationFault:
         """A URL can carry credentials; the message crosses the wire."""
         fault = httpx.UnsupportedProtocol("unsupported 'ftp://user:s3cret@host/'")
 
-        message = str(TransportFaults.translate(fault))
+        message = str(TransportFaults(fault).translate())
 
         assert "UnsupportedProtocol" in message
         assert "s3cret" not in message
@@ -176,7 +176,7 @@ class TestTransientFailure:
 
     @pytest.mark.usefixtures("bundle_set")
     def test_plain_connect_error_is_transient_even_with_bundle_set(self) -> None:
-        translated = TransportFaults.translate(httpx.ConnectError("refused"))
+        translated = TransportFaults(httpx.ConnectError("refused")).translate()
 
         assert isinstance(translated, ProviderTransportError)
         assert "refused" in str(translated)
@@ -185,7 +185,7 @@ class TestTransientFailure:
     def test_is_a_connection_error(self) -> None:
         """Callers already treating OSError as transient need no new case."""
         assert isinstance(
-            TransportFaults.translate(httpx.ReadTimeout("slow")), ConnectionError
+            TransportFaults(httpx.ReadTimeout("slow")).translate(), ConnectionError
         )
 
     @pytest.mark.usefixtures("bundle_set")
@@ -195,12 +195,12 @@ class TestTransientFailure:
         first.__cause__ = second
         second.__cause__ = first
 
-        assert isinstance(TransportFaults.translate(first), ProviderTransportError)
+        assert isinstance(TransportFaults(first).translate(), ProviderTransportError)
 
     @pytest.mark.usefixtures("bundle_unset")
     def test_message_points_at_the_network(self) -> None:
         assert "check the network" in str(
-            TransportFaults.translate(httpx.ConnectError("refused"))
+            TransportFaults(httpx.ConnectError("refused")).translate()
         )
 
     @pytest.mark.usefixtures("bundle_unset")
@@ -209,7 +209,7 @@ class TestTransientFailure:
         connect = httpx.ConnectError("httpx wrapper text")
         connect.__context__ = ConnectionRefusedError(111, "Connection refused")
 
-        message = str(TransportFaults.translate(_wrapped(connect)))
+        message = str(TransportFaults(_wrapped(connect)).translate())
 
         assert "ConnectionRefusedError" in message
         assert "Connection refused" in message
@@ -244,7 +244,7 @@ class TestProxyFault:
     def test_credential_refusal_is_permanent(
         self, kind: type[httpx.ProxyError | httpx2.ProxyError], text: str
     ) -> None:
-        translated = TransportFaults.translate(_wrapped(kind(text)))
+        translated = TransportFaults(_wrapped(kind(text))).translate()
 
         assert isinstance(translated, ProviderConfigError)
         assert "HTTPS_PROXY" in str(translated)
@@ -255,7 +255,7 @@ class TestProxyFault:
     def test_proxy_failure_is_transient(
         self, kind: type[httpx.ProxyError | httpx2.ProxyError], text: str
     ) -> None:
-        translated = TransportFaults.translate(_wrapped(kind(text)))
+        translated = TransportFaults(_wrapped(kind(text))).translate()
 
         assert isinstance(translated, ProviderTransportError)
         assert text in str(translated)
@@ -263,7 +263,7 @@ class TestProxyFault:
     @pytest.mark.usefixtures("bundle_unset")
     def test_transient_proxy_message_points_at_the_proxy(self) -> None:
         """Not "check the network": the network to the proxy worked."""
-        message = str(TransportFaults.translate(httpx.ProxyError("503 Unavailable")))
+        message = str(TransportFaults(httpx.ProxyError("503 Unavailable")).translate())
 
         assert "proxy" in message
         assert "HTTPS_PROXY" in message
@@ -274,7 +274,7 @@ class TestProxyFault:
         outer = httpx.ProxyError("503 Service Unavailable")
         outer.__cause__ = Exception("503 Service Unavailable")
 
-        assert isinstance(TransportFaults.translate(outer), ProviderTransportError)
+        assert isinstance(TransportFaults(outer).translate(), ProviderTransportError)
 
 
 class TestHeaderFault:
@@ -293,7 +293,7 @@ class TestHeaderFault:
     def test_is_permanent_and_names_the_api_key(
         self, kind: type[httpx.LocalProtocolError | httpx2.LocalProtocolError]
     ) -> None:
-        translated = TransportFaults.translate(self._fault(kind))
+        translated = TransportFaults(self._fault(kind)).translate()
 
         assert isinstance(translated, UnsendableHeaderError)
         assert isinstance(translated, ProviderConfigError)
@@ -308,7 +308,7 @@ class TestHeaderFault:
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         with caplog.at_level(logging.DEBUG):
-            translated = TransportFaults.translate(self._fault(kind))
+            translated = TransportFaults(self._fault(kind)).translate()
 
         assert caplog.records
         assert all(self._KEY not in r.getMessage() for r in caplog.records)

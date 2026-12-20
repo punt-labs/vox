@@ -34,6 +34,12 @@ def test_a_briefed_session_call_puts_the_block_before_the_brief() -> None:
     assert text.index("coding session you are continuing") < text.index("Notes from")
 
 
+def test_a_brief_leads_with_the_clarification_then_its_notes() -> None:
+    brief = CallBrief.from_wire({"topic": "the importer database"})
+    text = PromptNotes(brief, None).text()
+    assert text == f"{SeedText.CLARIFY}\n{brief.render()}"
+
+
 def test_the_budget_and_the_cap_grow_by_what_the_notes_and_persona_need() -> None:
     fresh = PromptNotes(None, None)
     assert (fresh.budget(10_000), fresh.cap(15_000)) == (10_000, 15_000)

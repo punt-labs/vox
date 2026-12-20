@@ -28,8 +28,15 @@ class PromptNotes:
         block = "" if session is None else session.render()
         self._role = SeedText.ROLE if session is None else SeedText.SESSION_ROLE
         self._session_bytes = len(block.encode())
-        self._text = "\n".join(filter(None, (block, SeedText.notes(brief))))
+        self._text = "\n".join(filter(None, (block, cls._brief_notes(brief))))
         return self
+
+    @staticmethod
+    def _brief_notes(brief: CallBrief | None) -> str:
+        """Return the clarification and the quoted notes; nothing for no brief."""
+        if brief is None:
+            return ""
+        return f"{SeedText.CLARIFY}\n{brief.render()}"
 
     def role(self) -> str:
         """Return the persona: the session's own, or Vox's on a fresh call."""

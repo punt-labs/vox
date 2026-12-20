@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.daemon.conversation_mode.mic_audio_source import MicAudioSource
 from punt_vox.daemon.pcm_output import require_loadable, sounddevice_output_stream
@@ -19,12 +19,18 @@ __all__ = ["CallAudio"]
 
 @final
 class CallAudio:
-    """Build a call's input from its start request."""
+    """One call's start request, and the caller audio it asks for."""
 
-    __slots__ = ()
+    __slots__ = ("_msg",)
+    _msg: dict[str, object]  # PY-TS-14: wire request; the input parsers narrow it.
 
-    @staticmethod
-    async def from_message(msg: dict[str, object]) -> CallInput:
+    def __new__(cls, msg: dict[str, object]) -> Self:
+        """Hold the ``call_start`` request the input is chosen from."""
+        self = super().__new__(cls)
+        self._msg = msg
+        return self
+
+    async def call_input(self) -> CallInput:
         """Return the scripted input when the request names a script, else the mic.
 
         Every call plays the agent, so an output that cannot load refuses the
@@ -38,6 +44,6 @@ class CallAudio:
         """
         output = CallOverrides.pcm_output(sounddevice_output_stream)
         await asyncio.to_thread(require_loadable, output)
-        if "script" in msg:
-            return await asyncio.to_thread(ScriptInput.from_wire, msg["script"])
-        return MicInput.from_wire(msg, MicAudioSource.with_portaudio())
+        if "script" in self._msg:
+            return await asyncio.to_thread(ScriptInput.from_wire, self._msg["script"])
+        return MicInput.from_wire(self._msg, MicAudioSource.with_portaudio())

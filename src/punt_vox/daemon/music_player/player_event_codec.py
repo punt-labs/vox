@@ -29,7 +29,6 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from punt_vox.daemon.music_player.player_events import PlayerEvent
-    from punt_vox.daemon.programs.album_id import AlbumId
     from punt_vox.daemon.programs.catalog import Album
 
 __all__ = ["AnchorUnresolvedError", "PlayerEventCodec"]
@@ -70,28 +69,63 @@ class AnchorUnresolvedError(ValueError):
 
 @final
 class PlayerEventCodec:
-    """Decode a lux pub-sub ``(topic, payload)`` into a typed :data:`PlayerEvent`."""
+    """Decode a lux pub-sub ``(topic, payload)`` against one catalog snapshot."""
 
-    __slots__ = ()
+    __slots__ = ("_albums",)
+    _albums: tuple[Album, ...]
 
-    def decode(
-        self, topic: str, payload: Mapping[str, object], albums: tuple[Album, ...]
-    ) -> PlayerEvent:
+    def __new__(cls, albums: tuple[Album, ...]) -> Self:
+        """Hold the catalog a ``music.play`` anchor is resolved against."""
+        self = super().__new__(cls)
+        self._albums = albums
+        return self
+
+    def decode(self, topic: str, payload: Mapping[str, object]) -> PlayerEvent:
         """Return the event ``topic`` names, or raise on an unknown topic/payload.
 
         A ``music.play`` resolves its ``payload['anchor']`` name to an album id
-        against ``albums``; ``music.stop`` and the transport topics carry nothing.
+        against the held catalog; ``music.stop`` and the transport topics carry
+        nothing.
         An unknown topic, an empty ``music.play`` payload (the transitional state
         before the lux publish-payload passthrough lands, ``lux-r4pp``: no ``anchor``
         yet, so the click is inert), or an anchor naming no catalogued album raises
         (PY-EH-8), and the subscription boundary logs and drops it.
 
+        A well-formed anchor that names no catalogued album is a different
+        failure from a malformed frame -- the album vanished, or the row cache is
+        stale -- and raises :class:`AnchorUnresolvedError` so the boundary can
+        surface a transient warning instead of a silent drop.
+
         Raises:
             ValueError: If the event name or payload is unsupported.
         """
+        if topic != MusicTopic.PLAY:
+            return self._control(topic)
+        anchor = self._anchor(payload)
+        try:
+            return PlayAlbum(AlbumNames(self._albums).resolve(anchor).id)
+        except ValueError as exc:
+            raise AnchorUnresolvedError(anchor) from exc
+
+    @staticmethod
+    def _anchor(payload: Mapping[str, object]) -> str:
+        """Return the click's anchor: the selected row's name cell.
+
+        Tolerates and ignores any sibling keys lux carries alongside it
+        (``row_ids``, and shapes still settling in ``lux-r4pp``). An absent
+        anchor is the empty-payload transitional state -- inert -- and raises
+        plain ``ValueError`` so the boundary drops it silently.
+        """
+        anchor = payload.get(ANCHOR_KEY)
+        if not isinstance(anchor, str) or not anchor:
+            msg = f"music.play payload carries no {ANCHOR_KEY!r} anchor: {payload!r}"
+            raise ValueError(msg)
+        return anchor
+
+    @staticmethod
+    def _control(topic: str) -> PlayerEvent:
+        """Return the event a topic that carries nothing names, or raise."""
         match topic:
-            case MusicTopic.PLAY:
-                return PlayAlbum(self._resolve(payload, albums))
             case MusicTopic.STOP:
                 return StopMusic()
             case MusicTopic.PREV:
@@ -105,26 +139,3 @@ class PlayerEventCodec:
             case _:
                 msg = f"unknown music topic: {topic!r}"
                 raise ValueError(msg)
-
-    def _resolve(
-        self, payload: Mapping[str, object], albums: tuple[Album, ...]
-    ) -> AlbumId:
-        """Return the album id the click's anchor names, resolved via the catalog.
-
-        Reads ``payload['anchor']`` (the selected row's name cell), tolerating and
-        ignoring any sibling keys lux carries alongside it (``row_ids``, and shapes
-        still settling in ``lux-r4pp``). An absent anchor is the empty-payload
-        transitional state -- inert -- and raises plain ``ValueError`` so the
-        boundary drops it silently. A well-formed anchor that names no catalogued
-        album is a different failure -- the album vanished, or the row cache is
-        stale -- and raises :class:`AnchorUnresolvedError` so the boundary can
-        surface a transient warning instead of a silent drop.
-        """
-        anchor = payload.get(ANCHOR_KEY)
-        if not isinstance(anchor, str) or not anchor:
-            msg = f"music.play payload carries no {ANCHOR_KEY!r} anchor: {payload!r}"
-            raise ValueError(msg)
-        try:
-            return AlbumNames(albums).resolve(anchor).id
-        except ValueError as exc:
-            raise AnchorUnresolvedError(anchor) from exc
