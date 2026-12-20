@@ -8,7 +8,7 @@ import pytest
 
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.types.synthesis import SynthesisSpec
-from punt_vox.synthesis_batch import SegmentBatch
+from punt_vox.mcp.synthesis_batch import SegmentBatch
 
 
 def _echo(seg_text: str, seg_spec: SynthesisSpec) -> dict[str, object]:

@@ -14,15 +14,15 @@ from punt_vox.core.music_state_view import MusicStateView
 from punt_vox.core.types.provider import ProviderReadiness
 from punt_vox.core.types.synthesis_errors import ProviderNotConfiguredError
 from punt_vox.core.vibe_trace import VibeTraceLog
-from punt_vox.server_enablement import EnablementTool
+from punt_vox.mcp.enablement import EnablementTool
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.client.sync import VoxClientSync
     from punt_vox.core.program_gateway import ProgramGateway
-    from punt_vox.server import SessionConfig
-    from punt_vox.vibe_command import MusicPreference
+    from punt_vox.mcp.session_config import SessionConfig
+    from punt_vox.mcp.vibe_command import MusicPreference
 
 __all__ = ["StatusTool"]
 

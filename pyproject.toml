@@ -240,7 +240,7 @@ ignore = [
 "src/punt_vox/__main__.py" = ["PLC0415", "S603"]
 "src/punt_vox/core/rooted_git.py" = ["S603"]
 "src/punt_vox/setup/doctor_mpv.py" = ["S603"]
-"src/punt_vox/server.py" = ["PLC0415"]
+"src/punt_vox/mcp/server.py" = ["PLC0415"]
 "src/punt_vox/daemon/daemon.py" = ["PLC0415"]
 "src/punt_vox/plugins/claude_code/hooks.py" = ["PLC0415", "S603"]
 "src/punt_vox/setup/service/process.py" = ["S603"]
@@ -818,9 +818,9 @@ imports = [
 
 [tool.oo-ratchet.layers.mcp_application]
 prefixes = [
-    "synthesis_batch",
-    "vibe_command",
-    "vibe_ports",
+    "mcp.synthesis_batch",
+    "mcp.vibe_command",
+    "mcp.vibe_ports",
 ]
 imports = [
     "core_application",
@@ -832,10 +832,10 @@ imports = [
 
 [tool.oo-ratchet.layers.mcp_domain]
 prefixes = [
-    "music_args",
-    "music_faults",
-    "music_hint",
-    "music_phrases",
+    "mcp.music_args",
+    "mcp.music_faults",
+    "mcp.music_hint",
+    "mcp.music_phrases",
 ]
 imports = [
     "core_domain",
@@ -844,20 +844,7 @@ imports = [
 
 [tool.oo-ratchet.layers.mcp_entry]
 prefixes = [
-    "mcp_lifecycle",
-    "server",
-    "server_audio_tools",
-    "server_call_gate",
-    "server_enablement",
-    "server_input_error",
-    "server_modes",
-    "server_music_catalog",
-    "server_music_replay",
-    "server_music_tool",
-    "server_music_transport",
-    "server_status",
-    "server_switches",
-    "server_vibe",
+    "mcp",
 ]
 imports = [
     "client_adapters",
@@ -1144,7 +1131,7 @@ allow = 0
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 8
+allow = 5
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"
@@ -1156,7 +1143,7 @@ allow = 91
 
 [tool.oo-ratchet.goal.suppressions]
 mode = "enforce"
-allow = 61
+allow = 57
 
 [tool.oo-ratchet.goal.design-advisory]
 allow = 513

@@ -15,14 +15,14 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.music_faults import DAEMON_ERRORS, MusicFault
+from punt_vox.mcp.music_faults import DAEMON_ERRORS, MusicFault
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.core.program_gateway import ProgramGateway
     from punt_vox.core.types.programs.control import CommandOutcome
-    from punt_vox.music_phrases import MusicMarquee
+    from punt_vox.mcp.music_phrases import MusicMarquee
 
 __all__ = ["TransportVerbs"]
 

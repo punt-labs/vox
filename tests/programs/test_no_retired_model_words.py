@@ -9,11 +9,11 @@ import pytest
 _SRC = Path(__file__).resolve().parents[2] / "src" / "punt_vox"
 _MUSIC_SOURCES = sorted(
     [
-        *(_SRC / "voxd" / "programs").rglob("*.py"),
-        *(_SRC / "voxd" / "music_player").rglob("*.py"),
-        _SRC / "music_hint.py",
-        _SRC / "vibe_command.py",
-        _SRC / "server_music_tool.py",
+        *(_SRC / "daemon" / "programs").rglob("*.py"),
+        *(_SRC / "daemon" / "music_player").rglob("*.py"),
+        _SRC / "mcp" / "music_hint.py",
+        _SRC / "mcp" / "vibe_command.py",
+        _SRC / "mcp" / "music_tool.py",
         _SRC / "cli_music.py",
     ]
 )
@@ -33,6 +33,13 @@ _RETIRED = (
     "the Z Selection",
     "literal fallback",
 )
+
+
+@pytest.mark.parametrize("package", ["programs", "music_player"])
+def test_music_package_is_scanned(package: str) -> None:
+    # A stale directory makes rglob yield nothing and the scan pass vacuously.
+    root = _SRC / "daemon" / package
+    assert any(path.is_relative_to(root) for path in _MUSIC_SOURCES)
 
 
 @pytest.mark.parametrize("path", _MUSIC_SOURCES, ids=lambda p: p.name)

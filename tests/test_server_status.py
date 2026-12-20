@@ -10,13 +10,12 @@ import pytest
 from _program_fakes import FakeProgramGateway
 
 import punt_vox.core.config
-import punt_vox.server
 from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.core.vibe_trace import VibeTraceLog
-from punt_vox.server import SessionConfig
-from punt_vox.server_status import StatusTool
-from punt_vox.vibe_command import MusicPreference
+from punt_vox.mcp.session_config import SessionConfig
+from punt_vox.mcp.status import StatusTool
+from punt_vox.mcp.vibe_command import MusicPreference
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -28,7 +27,7 @@ if TYPE_CHECKING:
 def _empty_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Point the session's refresh at an empty config dir, repository and global."""
     monkeypatch.setattr(punt_vox.core.config, "DEFAULT_CONFIG_DIR", tmp_path)
-    monkeypatch.setattr(punt_vox.server, "_find_config_dir", lambda: tmp_path)
+    monkeypatch.setattr("punt_vox.mcp.config_dir.ConfigDir.resolve", lambda: tmp_path)
 
 
 def _unreachable_client() -> VoxClientSync:

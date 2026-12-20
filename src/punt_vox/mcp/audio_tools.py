@@ -10,7 +10,7 @@ CLI hits, so both surfaces share one code path and no logic is reimplemented
 here.
 
 Held apart from server.py so that module stays under the module-size and
-class-count thresholds, mirroring ``server_music_tool.py``: a tool module owns
+class-count thresholds, mirroring ``music_tool.py``: a tool module owns
 both its verbs and its own daemon-error envelope.
 """
 
@@ -31,8 +31,8 @@ from punt_vox.core.types.synthesis_errors import (
     ModelNotAvailableError,
     ProviderNotConfiguredError,
 )
-from punt_vox.server_input_error import CallerInputError
-from punt_vox.synthesis_batch import SegmentBatch
+from punt_vox.mcp.input_error import CallerInputError
+from punt_vox.mcp.synthesis_batch import SegmentBatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -57,7 +57,7 @@ def _error(message: str) -> str:
 class SessionDefaults(Protocol):
     """The session fields ``rec new`` reads to fill unset synthesis defaults.
 
-    A structural view of :class:`~punt_vox.server.SessionConfig`; server.py
+    A structural view of :class:`~punt_vox.mcp.session_config.SessionConfig`; server.py
     hands in a closure yielding the live session so this module never imports
     it, keeping the dependency arrow pointing one way.
     """
@@ -93,7 +93,43 @@ class RecArgs:
     the bare store ``ref``.
     """
 
-    subcommand: str
+    # The agent-facing tool description FastMCP serves; its Args section
+    # names these fields, and each entry becomes that property's description.
+    TOOL_DESCRIPTION: ClassVar[
+        str
+    ] = """Create, list, play, fetch, or delete stored recordings.
+
+    The recordings store is one daemon-owned directory of MP3s; every reply
+    carries a bare store id, never a daemon path.
+
+    Args:
+        subcommand: The verb -- ``new`` synthesizes into the store; ``list``
+            shows it; ``play``/``get``/``remove`` act on a bare store ``ref``.
+        text: Simple text to synthesize (``new``). Ignored when segments set.
+        voice: Default voice; falls back to the session voice or provider.
+        language: Default ISO 639-1 language code (e.g. 'de', 'ko').
+        segments: Segment objects, each with "text" and optional "voice",
+            "language", and "vibe_tags".
+        rate: Speech rate as a percentage. Defaults to 90.
+        name: Bare filename to store under (no path). Content-addressed when
+            omitted. Single-segment only.
+        stability: ElevenLabs voice stability (0.0-1.0).
+        similarity: ElevenLabs voice similarity boost (0.0-1.0).
+        style: ElevenLabs voice style/expressiveness (0.0-1.0).
+        speaker_boost: ElevenLabs speaker boost toggle.
+        ref: The bare store id ``play``/``get``/``remove`` act on.
+
+    Returns:
+        JSON string: a list of ``{"id", "bytes", "cached"}`` for ``new``,
+        ``{"recordings": [...]}`` for ``list``, ``{"played"}``/
+        ``{"id", "bytes", "base64"}``/``{"removed"}`` for the ref verbs, and
+        an ``{"error": ...}`` envelope on invalid options or daemon faults.
+
+    Raises:
+        ValueError: The synthesis segment batch is malformed.
+    """
+
+    subcommand: RecSubcommand
     text: str | None = None
     voice: str | None = None
     language: str | None = None
@@ -138,70 +174,12 @@ class RecTool:
         self._session_provider = session_provider
         return self
 
-    def dispatch(
-        self,
-        subcommand: RecSubcommand,
-        text: str | None = None,
-        voice: str | None = None,
-        language: str | None = None,
-        segments: list[dict[str, str]] | None = None,
-        rate: int = 90,
-        name: str | None = None,
-        stability: float | None = None,
-        similarity: float | None = None,
-        style: float | None = None,
-        speaker_boost: bool | None = None,  # noqa: FBT001 -- MCP schema requires bool
-        ref: str | None = None,
-    ) -> str:
-        """Create, list, play, fetch, or delete stored recordings.
-
-        The recordings store is one daemon-owned directory of MP3s; every reply
-        carries a bare store id, never a daemon path.
-
-        Args:
-            subcommand: The verb -- ``new`` synthesizes into the store; ``list``
-                shows it; ``play``/``get``/``remove`` act on a bare store ``ref``.
-            text: Simple text to synthesize (``new``). Ignored when segments set.
-            voice: Default voice; falls back to the session voice or provider.
-            language: Default ISO 639-1 language code (e.g. 'de', 'ko').
-            segments: Segment objects, each with "text" and optional "voice",
-                "language", and "vibe_tags".
-            rate: Speech rate as a percentage. Defaults to 90.
-            name: Bare filename to store under (no path). Content-addressed when
-                omitted. Single-segment only.
-            stability: ElevenLabs voice stability (0.0-1.0).
-            similarity: ElevenLabs voice similarity boost (0.0-1.0).
-            style: ElevenLabs voice style/expressiveness (0.0-1.0).
-            speaker_boost: ElevenLabs speaker boost toggle.
-            ref: The bare store id ``play``/``get``/``remove`` act on.
-
-        Returns:
-            JSON string: a list of ``{"id", "bytes", "cached"}`` for ``new``,
-            ``{"recordings": [...]}`` for ``list``, ``{"played"}``/
-            ``{"id", "bytes", "base64"}``/``{"removed"}`` for the ref verbs, and
-            an ``{"error": ...}`` envelope on invalid options or daemon faults.
-
-        Raises:
-            ValueError: The synthesis segment batch is malformed.
-        """
+    def dispatch(self, args: RecArgs) -> str:
+        """Run one ``rec`` call; ``RecArgs.TOOL_DESCRIPTION`` is its contract."""
         self._session_provider().refresh_from_config()
-        args = RecArgs(
-            subcommand,
-            text,
-            voice,
-            language,
-            segments,
-            rate,
-            name,
-            stability,
-            similarity,
-            style,
-            speaker_boost,
-            ref,
-        )
-        handler = self._HANDLERS.get(subcommand)
+        handler = self._HANDLERS.get(args.subcommand)
         if handler is None:
-            return _error(f"unknown rec subcommand: {subcommand!r}")
+            return _error(f"unknown rec subcommand: {args.subcommand!r}")
         return handler(self, args)
 
     def _new(self, args: RecArgs) -> str:

@@ -1,4 +1,4 @@
-"""Tests for the single ``music`` MCP tool (server_music_tool.MusicTool).
+"""Tests for the single ``music`` MCP tool (punt_vox.mcp.music_tool.MusicTool).
 
 MusicTool is a humble object: each subcommand is driven directly with an
 in-memory ``FakeProgramGateway`` (playback) and an in-memory catalog fake --
@@ -23,8 +23,9 @@ from punt_vox.core.types.programs.control import ProgramSummary, StartRequest
 from punt_vox.core.types.programs.prompts import POOL_SIZE, PromptSet
 from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.core.vibe_trace import VibeTraceLog
-from punt_vox.server_music_tool import MusicSubcommand, MusicTool
-from punt_vox.vibe_command import MusicPreference
+from punt_vox.mcp.music_args import MusicArgs, MusicSubcommand
+from punt_vox.mcp.music_tool import MusicTool
+from punt_vox.mcp.vibe_command import MusicPreference
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -94,7 +95,7 @@ def _rotating_status() -> ProgramStatus:
 
 def test_dispatch_doc_offers_no_fallback_prompt() -> None:
     """The agent-facing doc says prompts are always written, never defaulted."""
-    doc = " ".join((MusicTool.dispatch.__doc__ or "").split())
+    doc = " ".join(MusicArgs.TOOL_DESCRIPTION.split())
     assert "instrumental, loopable" not in doc
     assert "fall back" not in doc
     assert "music-create" in doc
@@ -105,7 +106,9 @@ def test_dispatch_doc_offers_no_fallback_prompt() -> None:
 
 def test_on_routes_to_program_start() -> None:
     program = FakeProgramGateway()
-    result = json.loads(_tool(program=program).dispatch("on", style="techno"))
+    result = json.loads(
+        _tool(program=program).dispatch(MusicArgs("on", style="techno"))
+    )
 
     assert result["applied"] is True
     assert program.verbs() == ["start"]
@@ -115,7 +118,9 @@ def test_on_routes_to_program_start() -> None:
 
 def test_on_forwards_the_authored_pool() -> None:
     program = FakeProgramGateway()
-    _tool(program=program).dispatch("on", base_prompt="deep techno", variations=_pool())
+    _tool(program=program).dispatch(
+        MusicArgs("on", base_prompt="deep techno", variations=_pool())
+    )
 
     request = program.calls[0].request
     assert request is not None and request.prompts is not None
@@ -125,7 +130,7 @@ def test_on_forwards_the_authored_pool() -> None:
 
 def test_on_without_prompts_sends_none_for_the_daemon_to_refuse() -> None:
     program = FakeProgramGateway()
-    _tool(program=program).dispatch("on", style="techno")
+    _tool(program=program).dispatch(MusicArgs("on", style="techno"))
 
     request = program.calls[0].request
     assert request is not None and request.prompts is None
@@ -133,7 +138,7 @@ def test_on_without_prompts_sends_none_for_the_daemon_to_refuse() -> None:
 
 def test_on_carries_the_vibe_passed_with_it() -> None:
     program = FakeProgramGateway()
-    _tool(program=program).dispatch("on", vibe="  focused  ")
+    _tool(program=program).dispatch(MusicArgs("on", vibe="  focused  "))
 
     request = program.calls[0].request
     assert request is not None and request.vibe == "focused"
@@ -142,7 +147,7 @@ def test_on_carries_the_vibe_passed_with_it() -> None:
 def test_on_without_a_vibe_sends_no_vibe() -> None:
     """With no mood passed, the album is tagged and named from its style."""
     program = FakeProgramGateway()
-    _tool(program=program).dispatch("on")
+    _tool(program=program).dispatch(MusicArgs("on"))
 
     request = program.calls[0].request
     assert request is not None and request.vibe is None
@@ -151,7 +156,7 @@ def test_on_without_a_vibe_sends_no_vibe() -> None:
 def test_on_without_a_vibe_notes_it_in_the_reply() -> None:
     """A mood-less album is not silent: the reply says how it is tagged."""
     for vibe in (None, "   "):
-        reply = json.loads(_tool().dispatch("on", style="techno", vibe=vibe))
+        reply = json.loads(_tool().dispatch(MusicArgs("on", style="techno", vibe=vibe)))
         assert reply["note"] == StartRequest.NO_VIBE_NOTE
 
 
@@ -160,7 +165,7 @@ def test_on_refuses_the_hint_placeholder_as_a_vibe() -> None:
     program = FakeProgramGateway()
     reply = json.loads(
         _tool(program=program).dispatch(
-            "on", style="techno", vibe="<the new mood in one or two words>"
+            MusicArgs("on", style="techno", vibe="<the new mood in one or two words>")
         )
     )
     assert "placeholder" in reply["error"]
@@ -171,7 +176,9 @@ def test_on_refuses_the_hint_placeholder_as_a_vibe() -> None:
 def test_on_refuses_a_style_with_no_usable_text(vibe: str | None) -> None:
     """A punctuation-only style cannot tag or name an album: it fails visibly."""
     program = FakeProgramGateway()
-    reply = json.loads(_tool(program=program).dispatch("on", style="!!!", vibe=vibe))
+    reply = json.loads(
+        _tool(program=program).dispatch(MusicArgs("on", style="!!!", vibe=vibe))
+    )
     assert "style '!!!' has no usable text" in reply["error"]
     assert program.calls == []
 
@@ -187,31 +194,39 @@ def test_on_refuses_a_style_with_no_usable_text(vibe: str | None) -> None:
 def test_on_refuses_a_bracketless_or_recased_placeholder_as_a_vibe(vibe: str) -> None:
     """The placeholder is refused however its brackets and case were copied."""
     program = FakeProgramGateway()
-    reply = json.loads(_tool(program=program).dispatch("on", style="techno", vibe=vibe))
+    reply = json.loads(
+        _tool(program=program).dispatch(MusicArgs("on", style="techno", vibe=vibe))
+    )
     assert "placeholder" in reply["error"]
     assert program.calls == []
 
 
 def test_on_with_a_vibe_voxd_reduces_to_nothing_notes_it() -> None:
     """A punctuation-only vibe has no usable text, so it is no vibe at all."""
-    reply = json.loads(_tool().dispatch("on", style="techno", vibe="!!! ... ???"))
+    reply = json.loads(
+        _tool().dispatch(MusicArgs("on", style="techno", vibe="!!! ... ???"))
+    )
     assert reply["note"] == StartRequest.NO_VIBE_NOTE
 
 
 def test_on_with_a_title_and_no_vibe_notes_the_title_names_it() -> None:
     """A title names the album, so the note must not claim the style does."""
-    reply = json.loads(_tool().dispatch("on", style="techno", title="Midnight Drive"))
+    reply = json.loads(
+        _tool().dispatch(MusicArgs("on", style="techno", title="Midnight Drive"))
+    )
     assert reply["note"] == StartRequest.NO_VIBE_TITLED_NOTE
 
 
 def test_on_with_a_vibe_carries_no_note() -> None:
-    reply = json.loads(_tool().dispatch("on", style="techno", vibe="wintery"))
+    reply = json.loads(
+        _tool().dispatch(MusicArgs("on", style="techno", vibe="wintery"))
+    )
     assert "note" not in reply
 
 
 def test_on_title_becomes_the_request_name() -> None:
     program = FakeProgramGateway()
-    _tool(program=program).dispatch("on", title="  Midnight Drive  ")
+    _tool(program=program).dispatch(MusicArgs("on", title="  Midnight Drive  "))
 
     request = program.calls[0].request
     assert request is not None and request.name == "Midnight Drive"
@@ -220,7 +235,7 @@ def test_on_title_becomes_the_request_name() -> None:
 def test_on_absent_title_sends_no_name() -> None:
     # No authored title -> the daemon mints the timestamp fallback name.
     program = FakeProgramGateway()
-    _tool(program=program).dispatch("on", style="techno")
+    _tool(program=program).dispatch(MusicArgs("on", style="techno"))
 
     request = program.calls[0].request
     assert request is not None and request.name is None
@@ -228,14 +243,14 @@ def test_on_absent_title_sends_no_name() -> None:
 
 def test_on_malformed_prompt_shape_is_a_clean_error() -> None:
     result = json.loads(
-        _tool().dispatch("on", base_prompt="x", variations=["only one"])
+        _tool().dispatch(MusicArgs("on", base_prompt="x", variations=["only one"]))
     )
     assert "error" in result
 
 
 def test_stop_routes_to_program_stop() -> None:
     program = FakeProgramGateway()
-    result = json.loads(_tool(program=program).dispatch("stop"))
+    result = json.loads(_tool(program=program).dispatch(MusicArgs("stop")))
 
     assert result["applied"] is True
     assert program.verbs() == ["stop"]
@@ -244,7 +259,7 @@ def test_stop_routes_to_program_stop() -> None:
 def test_play_routes_to_program_select() -> None:
     program = FakeProgramGateway()
     result = json.loads(
-        _tool(program=program).dispatch("play", style="trance", vibe="calm")
+        _tool(program=program).dispatch(MusicArgs("play", style="trance", vibe="calm"))
     )
 
     assert result["applied"] is True
@@ -256,7 +271,7 @@ def test_play_routes_to_program_select() -> None:
 def test_play_no_argument_replays_the_last_played() -> None:
     """A bare `mic:music play` sends the empty request the daemon replays."""
     program = FakeProgramGateway()
-    result = json.loads(_tool(program=program).dispatch("play"))
+    result = json.loads(_tool(program=program).dispatch(MusicArgs("play")))
 
     assert result["applied"] is True
     assert program.calls[0].verb == "select"
@@ -274,7 +289,7 @@ def test_play_no_argument_without_history_errors_and_lists() -> None:
         ),
         select_error="no album played yet; specify an album by id, name, or style/vibe",
     )
-    result = json.loads(_tool(program=program).dispatch("play"))
+    result = json.loads(_tool(program=program).dispatch(MusicArgs("play")))
 
     assert "no album played yet" in result["error"]
     assert "a3f1c9" in result["error"]  # the saved-album list is included
@@ -287,7 +302,7 @@ def test_play_named_style_never_reads_the_catalog() -> None:
     pref = MusicPreference(VibeTraceLog.default(), "techno")
 
     result = json.loads(
-        _tool(program=program, pref=pref).dispatch("play", style="klezmer")
+        _tool(program=program, pref=pref).dispatch(MusicArgs("play", style="klezmer"))
     )
 
     assert result["applied"] is True
@@ -305,7 +320,7 @@ def test_play_lookup_failure_clears_the_stored_style() -> None:
     pref = MusicPreference(VibeTraceLog.default(), "techno")
 
     result = json.loads(
-        _tool(program=program, pref=pref).dispatch("play", album_id="a3f1c9")
+        _tool(program=program, pref=pref).dispatch(MusicArgs("play", album_id="a3f1c9"))
     )
 
     assert result["applied"] is True
@@ -319,7 +334,9 @@ def test_play_lookup_failure_reply_carries_a_warning(
     """The caller learns the genre is unknown; vox.log records the fault."""
     program = FakeProgramGateway(catalog_error="catalog down")
 
-    result = json.loads(_tool(program=program).dispatch("play", album_id="a3f1c9"))
+    result = json.loads(
+        _tool(program=program).dispatch(MusicArgs("play", album_id="a3f1c9"))
+    )
 
     assert result["applied"] is True
     assert result["warning"] == "genre lookup failed; vibe hint suppressed"
@@ -328,7 +345,7 @@ def test_play_lookup_failure_reply_carries_a_warning(
 
 
 def test_play_with_a_resolved_genre_carries_no_warning() -> None:
-    result = json.loads(_tool().dispatch("play", style="klezmer"))
+    result = json.loads(_tool().dispatch(MusicArgs("play", style="klezmer")))
 
     assert "warning" not in result
 
@@ -347,7 +364,9 @@ def test_play_spanning_several_genres_clears_the_stored_style() -> None:
     )
     pref = MusicPreference(VibeTraceLog.default(), "techno")
 
-    result = json.loads(_tool(program=program, pref=pref).dispatch("play", vibe="calm"))
+    result = json.loads(
+        _tool(program=program, pref=pref).dispatch(MusicArgs("play", vibe="calm"))
+    )
 
     assert result["applied"] is True
     assert pref.style is None
@@ -355,7 +374,7 @@ def test_play_spanning_several_genres_clears_the_stored_style() -> None:
 
 def test_next_routes_to_program_advance() -> None:
     program = FakeProgramGateway()
-    result = json.loads(_tool(program=program).dispatch("next"))
+    result = json.loads(_tool(program=program).dispatch(MusicArgs("next")))
 
     assert result["applied"] is True
     assert program.verbs() == ["advance"]
@@ -368,7 +387,7 @@ def test_list_routes_to_program_catalog() -> None:
         ),
     )
     program = FakeProgramGateway(catalog=catalog)
-    result = json.loads(_tool(program=program).dispatch("list"))
+    result = json.loads(_tool(program=program).dispatch(MusicArgs("list")))
 
     assert [p["id"] for p in result["programs"]] == ["a3f1c9"]
     assert "a3f1c9" in result["message"]
@@ -389,7 +408,7 @@ def test_list_reports_an_album_being_made_and_its_unmade_tracks() -> None:
         ),
     )
     result = json.loads(
-        _tool(program=FakeProgramGateway(catalog=catalog)).dispatch("list")
+        _tool(program=FakeProgramGateway(catalog=catalog)).dispatch(MusicArgs("list"))
     )
     (album,) = result["programs"]
     assert (album["making"], album["unmade"], album["last_unmade"]) == (
@@ -401,7 +420,7 @@ def test_list_reports_an_album_being_made_and_its_unmade_tracks() -> None:
 
 def test_status_routes_to_program_status() -> None:
     program = FakeProgramGateway()
-    result = json.loads(_tool(program=program).dispatch("status"))
+    result = json.loads(_tool(program=program).dispatch(MusicArgs("status")))
 
     assert program.verbs() == ["status"]
     assert result["music_mode"] == "off"
@@ -412,7 +431,7 @@ def test_status_routes_to_program_status() -> None:
 def test_status_reports_the_daemons_authoritative_state() -> None:
     """The reported fields are the ones the daemon handed back, not a cache."""
     program = FakeProgramGateway(status=_rotating_status())
-    result = json.loads(_tool(program=program).dispatch("status"))
+    result = json.loads(_tool(program=program).dispatch(MusicArgs("status")))
 
     assert result["music_mode"] == "on"
     assert result["program"]["mode"] == "playing"
@@ -421,7 +440,7 @@ def test_status_reports_the_daemons_authoritative_state() -> None:
 
 def test_status_is_a_query_and_never_disturbs_playback() -> None:
     program = FakeProgramGateway(status=_rotating_status())
-    _tool(program=program).dispatch("status")
+    _tool(program=program).dispatch(MusicArgs("status"))
 
     assert program.verbs() == ["status"]  # no start/stop/select/advance
 
@@ -429,7 +448,7 @@ def test_status_is_a_query_and_never_disturbs_playback() -> None:
 def test_status_reports_an_unreachable_daemon_as_an_error() -> None:
     """A daemon fault reaches the caller through the payload, never only a log."""
     program = FakeProgramGateway(status_error="voxd unreachable")
-    result = json.loads(_tool(program=program).dispatch("status"))
+    result = json.loads(_tool(program=program).dispatch(MusicArgs("status")))
 
     assert result["error"] == "voxd unreachable"
 
@@ -441,7 +460,9 @@ def test_status_reports_an_unreachable_daemon_as_an_error() -> None:
 
 def test_new_builds_promptset_single_and_reaches_the_catalog() -> None:
     catalog = _FakeCatalog()
-    result = json.loads(_tool(catalog=catalog).dispatch("new", base_prompt="warm pads"))
+    result = json.loads(
+        _tool(catalog=catalog).dispatch(MusicArgs("new", base_prompt="warm pads"))
+    )
 
     assert set(result) == {"album_id"}
     verb, prompts = catalog.calls[0]
@@ -454,7 +475,9 @@ def test_new_builds_promptset_single_and_reaches_the_catalog() -> None:
 def test_new_canonicalises_a_blank_title_to_none() -> None:
     """A blank/whitespace title is canonicalised to None, so the daemon
     content-addresses the album rather than binding a whitespace handle."""
-    result = json.loads(_tool().dispatch("new", base_prompt="warm pads", title="   "))
+    result = json.loads(
+        _tool().dispatch(MusicArgs("new", base_prompt="warm pads", title="   "))
+    )
     # The _FakeCatalog content-addresses to "000000" when the name is None;
     # an uncanonicalised "   " would bind that whitespace handle instead.
     assert result["album_id"] == "000000"
@@ -465,7 +488,7 @@ def test_new_titles_the_album() -> None:
     catalog = _FakeCatalog()
     result = json.loads(
         _tool(catalog=catalog).dispatch(
-            "new", base_prompt="warm pads", title="  Warm Pads  "
+            MusicArgs("new", base_prompt="warm pads", title="  Warm Pads  ")
         )
     )
     # The _FakeCatalog keys the album on the name it was handed (trimmed title).
@@ -474,7 +497,7 @@ def test_new_titles_the_album() -> None:
 
 def test_new_without_base_prompt_is_an_error() -> None:
     catalog = _FakeCatalog()
-    result = json.loads(_tool(catalog=catalog).dispatch("new"))
+    result = json.loads(_tool(catalog=catalog).dispatch(MusicArgs("new")))
 
     assert "error" in result
     assert catalog.calls == []
@@ -483,7 +506,9 @@ def test_new_without_base_prompt_is_an_error() -> None:
 def test_get_exports_to_dest_and_returns_the_locator() -> None:
     catalog = _FakeCatalog({"7f3a91": "warm-pads-7f3a91"})
     result = json.loads(
-        _tool(catalog=catalog).dispatch("get", album_id="7f3a91", dest="/out")
+        _tool(catalog=catalog).dispatch(
+            MusicArgs("get", album_id="7f3a91", dest="/out")
+        )
     )
 
     assert result == {"album_id": "7f3a91", "path": "/out/warm-pads-7f3a91"}
@@ -491,7 +516,9 @@ def test_get_exports_to_dest_and_returns_the_locator() -> None:
 
 def test_get_requires_album_id_and_dest() -> None:
     catalog = _FakeCatalog()
-    result = json.loads(_tool(catalog=catalog).dispatch("get", album_id="7f3a91"))
+    result = json.loads(
+        _tool(catalog=catalog).dispatch(MusicArgs("get", album_id="7f3a91"))
+    )
 
     assert "error" in result
     assert catalog.calls == []
@@ -499,14 +526,16 @@ def test_get_requires_album_id_and_dest() -> None:
 
 def test_remove_deletes_via_the_catalog() -> None:
     catalog = _FakeCatalog({"7f3a91": "warm-pads-7f3a91"})
-    result = json.loads(_tool(catalog=catalog).dispatch("remove", album_id="7f3a91"))
+    result = json.loads(
+        _tool(catalog=catalog).dispatch(MusicArgs("remove", album_id="7f3a91"))
+    )
 
     assert result == {"removed": "7f3a91"}
     assert ("remove", "7f3a91") in catalog.calls
 
 
 def test_remove_without_album_id_is_an_error() -> None:
-    result = json.loads(_tool().dispatch("remove"))
+    result = json.loads(_tool().dispatch(MusicArgs("remove")))
     assert "error" in result
 
 
@@ -520,9 +549,9 @@ def test_catalog_verbs_leave_the_active_program_untouched() -> None:
     catalog = _FakeCatalog({"7f3a91": "warm-pads-7f3a91"})
     tool = _tool(program=program, catalog=catalog)
 
-    tool.dispatch("new", base_prompt="warm pads")
-    tool.dispatch("get", album_id="7f3a91", dest="/out")
-    tool.dispatch("remove", album_id="7f3a91")
+    tool.dispatch(MusicArgs("new", base_prompt="warm pads"))
+    tool.dispatch(MusicArgs("get", album_id="7f3a91", dest="/out"))
+    tool.dispatch(MusicArgs("remove", album_id="7f3a91"))
 
     assert program.calls == []  # no start/stop/select/advance/catalog
 
@@ -531,9 +560,9 @@ def test_playback_verbs_never_touch_the_catalog_gateway() -> None:
     catalog = _FakeCatalog()
     tool = _tool(catalog=catalog)
 
-    tool.dispatch("on")
-    tool.dispatch("stop")
-    tool.dispatch("next")
+    tool.dispatch(MusicArgs("on"))
+    tool.dispatch(MusicArgs("stop"))
+    tool.dispatch(MusicArgs("next"))
 
     assert catalog.calls == []
 
@@ -545,7 +574,9 @@ def test_playback_verbs_never_touch_the_catalog_gateway() -> None:
 
 
 def test_unknown_subcommand_returns_an_error() -> None:
-    result = json.loads(_tool().dispatch(cast("MusicSubcommand", "sideways")))
+    result = json.loads(
+        _tool().dispatch(MusicArgs(cast("MusicSubcommand", "sideways")))
+    )
     assert "error" in result
 
 
@@ -557,14 +588,16 @@ def test_every_advertised_subcommand_is_dispatchable(subcommand: str) -> None:
     argument against it before dispatch, so the two sides must stay in step: a
     verb missing from either is a call that can never succeed.
     """
-    result = json.loads(_tool().dispatch(cast("MusicSubcommand", subcommand)))
+    result = json.loads(
+        _tool().dispatch(MusicArgs(cast("MusicSubcommand", subcommand)))
+    )
 
     assert result.get("error") != f"unknown music subcommand: {subcommand!r}"
 
 
 def test_blank_style_on_reaches_the_daemon_as_none() -> None:
     program = FakeProgramGateway()
-    _tool(program=program).dispatch("on", style="   ")
+    _tool(program=program).dispatch(MusicArgs("on", style="   "))
 
     request = program.calls[0].request
     assert request is not None and request.style is None

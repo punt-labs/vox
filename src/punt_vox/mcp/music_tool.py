@@ -10,48 +10,33 @@ seam; catalog verbs drive the :class:`CatalogGateway` seam, the same two seams
 the ``vox music`` CLI hits, so both surfaces share one code path.
 
 Held apart from ``server.py`` so that module stays under the module-size and
-class-count thresholds, mirroring how ``server_audio_tools.py`` was split out.
+class-count thresholds, mirroring how ``audio_tools.py`` was split out.
 """
 
 from __future__ import annotations
 
 import json
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Literal, Self, final
+from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.music_state_view import MusicStateView
 from punt_vox.core.types.programs.control import StartRequest
 from punt_vox.core.types.programs.prompts import PromptSet
-from punt_vox.music_args import MusicArgs
-from punt_vox.music_faults import DAEMON_ERRORS, MusicFault
-from punt_vox.music_phrases import MusicMarquee
-from punt_vox.server_music_catalog import CatalogVerbs
-from punt_vox.server_music_replay import ReplayVerbs
-from punt_vox.server_music_transport import TransportVerbs
+from punt_vox.mcp.music_args import MusicArgs
+from punt_vox.mcp.music_catalog import CatalogVerbs
+from punt_vox.mcp.music_faults import DAEMON_ERRORS, MusicFault
+from punt_vox.mcp.music_phrases import MusicMarquee
+from punt_vox.mcp.music_replay import ReplayVerbs
+from punt_vox.mcp.music_transport import TransportVerbs
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
     from punt_vox.core.catalog_gateway import CatalogGateway
     from punt_vox.core.program_gateway import ProgramGateway
-    from punt_vox.vibe_command import MusicPreference
+    from punt_vox.mcp.vibe_command import MusicPreference
 
-__all__ = ["MusicSubcommand", "MusicTool"]
-
-MusicSubcommand = Literal[
-    "on",
-    "stop",
-    "play",
-    "next",
-    "prev",
-    "pause",
-    "resume",
-    "new",
-    "list",
-    "status",
-    "get",
-    "remove",
-]
+__all__ = ["MusicTool"]
 
 
 @final
@@ -108,89 +93,12 @@ class MusicTool:
         )
         return self
 
-    def dispatch(
-        self,
-        subcommand: MusicSubcommand,
-        style: str | None = None,
-        vibe: str | None = None,
-        name: str | None = None,
-        title: str | None = None,
-        album_id: str | None = None,
-        base_prompt: str | None = None,
-        variations: list[str] | None = None,
-        dest: str | None = None,
-    ) -> str:
-        """Route one ``music`` call to its subcommand handler.
-
-        Making and playing are separate. ``on`` starts a creation of an
-        album's tracks and returns at once; it plays nothing, so tell the user
-        the album is being made. Once ``list`` shows a finished track in that
-        album, call ``play`` with its ``album_id``; tracks finished later join
-        playback by themselves. ``status`` reports playback only; failed
-        tracks, which are never made again, show in ``list``.
-
-        vox never interprets a genre -- YOU, the calling agent, author the
-        prompts. On ``on`` (and on any style/vibe change) supply ``base_prompt``
-        plus exactly 12 literal, genre-accurate ``variations`` (one per track);
-        voxd makes track ``i`` from ``base_prompt`` + ``variations[i]``.
-        Always write them: follow the ``music-create`` skill, which holds the
-        authoring rules and one template per genre. Without the skill, two
-        rules still hold: vary within the genre (form, tempo, mode, lead
-        instrument, mood), never drifting to genre-alien instruments; and
-        never name an artist, band, composer or copyrighted work -- ElevenLabs
-        rejects those with ``bad_prompt``, so describe the music itself.
-
-        Args:
-            subcommand: The verb -- ``on`` makes an album; ``play``/``stop``/
-                ``next``/``prev``/``pause``/``resume`` drive playback;
-                ``new``/``get``/``remove`` mutate the saved catalog; ``list``
-                shows it and ``status`` reports what is playing.
-            style: Style tag the album ``on`` makes is filed under, and the
-                tag radio ``play`` selects by.
-            vibe: The mood of the album ``on`` makes -- it tags the album
-                and, with no ``title``, leads its name (omit it and the
-                album is named from its style); the vibe tag radio for
-                ``play``.
-            name: Existing album handle ``play`` replays by name.
-            title: Human album title the authoring verbs (``on``/``new``)
-                give the album they create; it becomes the album's unique
-                ``name`` and rides the ID3 ``TALB``/``TIT2`` frames.
-            album_id: Bare album id for ``play``/``get``/``remove``.
-            base_prompt: Authored base for ``on`` (with the 12 ``variations``)
-                and the verbatim single prompt for ``new``.
-            variations: The 12 ``on`` track variations; requires ``base_prompt``.
-            dest: Destination directory ``get`` exports the album into.
-
-        Returns:
-            JSON string: ``{"message", "applied", "started"}`` for ``on`` --
-            ``started`` lists the tracks being made, ``album`` and
-            ``album_id`` name the album they go into (the id is what ``play``
-            takes), and an empty ``started`` comes with ``applied`` false and
-            a "no tracks to make" message saying why, and a ``note`` is added
-            when no ``vibe`` was passed;
-            ``{"message", "applied"}`` for the playback verbs (``play``
-            adds a ``warning`` when its genre lookup failed and no vibe hint
-            will follow); ``{"message", "programs"}`` for ``list``, each album carrying
-            ``making`` and the ``unmade`` track count;
-            ``{"message", "program", "music_mode"}`` for ``status``;
-            ``{"album_id"}``/``{"album_id", "path"}``/``{"removed"}`` for the
-            catalog verbs; and an ``{"error": ...}`` envelope on a daemon fault
-            or malformed prompt. The playback verbs emit no agent prose; ``on``
-            is reported to the user, because it plays nothing.
-        """
-        args = MusicArgs(
-            subcommand=subcommand,
-            style=style,
-            vibe=vibe,
-            name=name,
-            title=title,
-            album_id=album_id,
-            base_prompt=base_prompt,
-            variations=variations,
-            dest=dest,
-        )
-        if (route := self._routes.get(subcommand)) is None:
-            return MusicFault.rejecting(f"unknown music subcommand: {subcommand!r}")
+    def dispatch(self, args: MusicArgs) -> str:
+        """Run one ``music`` call; ``MusicArgs.TOOL_DESCRIPTION`` is its contract."""
+        if (route := self._routes.get(args.subcommand)) is None:
+            return MusicFault.rejecting(
+                f"unknown music subcommand: {args.subcommand!r}"
+            )
         return route(args)
 
     def _on(self, args: MusicArgs) -> str:

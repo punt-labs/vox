@@ -24,7 +24,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from punt_vox.server import SessionConfig, notify, speak
+from punt_vox.mcp.server import notify, speak
+from punt_vox.mcp.session_config import SessionConfig
 
 
 @pytest.fixture(autouse=True)
@@ -33,7 +34,7 @@ def _fresh_session(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignore[
 
     Stubs refresh_from_config to a no-op; tests set state via _set_state only.
     """
-    import punt_vox.server as srv
+    import punt_vox.mcp.server as srv
 
     monkeypatch.setattr(srv, "_session", SessionConfig())
     monkeypatch.setattr(SessionConfig, "refresh_from_config", MagicMock())
@@ -53,7 +54,7 @@ def _set_state(
     set to True (the user has made an explicit choice) unless
     speak_explicit is explicitly passed as False.
     """
-    import punt_vox.server as srv
+    import punt_vox.mcp.server as srv
 
     if notify_mode is not None:
         srv._session._notify = notify_mode
@@ -66,7 +67,7 @@ def _set_state(
 
 def _read_state() -> dict[str, str | bool | None]:
     """Read the full post-state from session."""
-    import punt_vox.server as srv
+    import punt_vox.mcp.server as srv
 
     return {
         "notify": srv._session.notify,

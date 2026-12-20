@@ -7,7 +7,7 @@ import json
 import pytest
 
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
-from punt_vox.music_faults import DAEMON_ERRORS, MusicFault
+from punt_vox.mcp.music_faults import DAEMON_ERRORS, MusicFault
 
 
 class TestDaemonErrors:

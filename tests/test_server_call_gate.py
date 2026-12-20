@@ -21,9 +21,9 @@ from mcp_types import TextContent
 
 from punt_vox.core import logging_config, paths
 from punt_vox.core.config import ConfigStore
-from punt_vox.server import mcp
-from punt_vox.server_call_gate import MicCallGate
-from punt_vox.server_enablement import EnablementTool
+from punt_vox.mcp.call_gate import MicCallGate
+from punt_vox.mcp.enablement import EnablementTool
+from punt_vox.mcp.server import mcp
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -235,7 +235,7 @@ async def test_a_failing_gate_step_leaves_one_traceback(
 def gate_log(vox_log: Path) -> Iterator[BufferingHandler]:
     """Keep the gate's records as logged, with vox.log configured as in the server."""
     kept = BufferingHandler(capacity=1000)
-    gate_logger = logging.getLogger("punt_vox.server_call_gate")
+    gate_logger = logging.getLogger("punt_vox.mcp.call_gate")
     gate_logger.addHandler(kept)
     yield kept
     gate_logger.removeHandler(kept)

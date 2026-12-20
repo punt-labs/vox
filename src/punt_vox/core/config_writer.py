@@ -11,7 +11,7 @@ they *never* raise across their MCP boundary -- every fault becomes a JSON
 on every tool.
 
 Holding the guard here (rather than duplicating three try/except pairs in
-``server_switches.py``) means the invariant lives in one place; each switch
+``mcp/switches.py``) means the invariant lives in one place; each switch
 tool composes a :class:`ConfigWriter` at construction and calls
 ``self._config.refresh(...)`` and a guarded write on its
 config-side paths.

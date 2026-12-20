@@ -18,7 +18,7 @@ CLIENT_ENTRY_POINTS = (
     "punt_vox.client.sync",
     "punt_vox.plugins.claude_code.hook_cli",
     "punt_vox.__main__",
-    "punt_vox.server",
+    "punt_vox.mcp.server",
 )
 
 # Top-level packages that only the daemon side may load.
@@ -106,11 +106,11 @@ assert output.strip() == "", output
 """,
     ),
     "mcp status tool in process": Probe(
-        "punt_vox.server",
+        "punt_vox.mcp.server",
         """
 import asyncio
 from fastmcp import Client
-from punt_vox.server import mcp
+from punt_vox.mcp.server import mcp
 
 
 async def call_status():

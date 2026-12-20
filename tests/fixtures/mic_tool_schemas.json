@@ -1,0 +1,460 @@
+{
+  "music": {
+    "description": "Route one ``music`` call to its subcommand handler.\n\nMaking and playing are separate. ``on`` starts a creation of an\nalbum's tracks and returns at once; it plays nothing, so tell the user\nthe album is being made. Once ``list`` shows a finished track in that\nalbum, call ``play`` with its ``album_id``; tracks finished later join\nplayback by themselves. ``status`` reports playback only; failed\ntracks, which are never made again, show in ``list``.\n\nvox never interprets a genre -- YOU, the calling agent, author the\nprompts. On ``on`` (and on any style/vibe change) supply ``base_prompt``\nplus exactly 12 literal, genre-accurate ``variations`` (one per track);\nvoxd makes track ``i`` from ``base_prompt`` + ``variations[i]``.\nAlways write them: follow the ``music-create`` skill, which holds the\nauthoring rules and one template per genre. Without the skill, two\nrules still hold: vary within the genre (form, tempo, mode, lead\ninstrument, mood), never drifting to genre-alien instruments; and\nnever name an artist, band, composer or copyrighted work -- ElevenLabs\nrejects those with ``bad_prompt``, so describe the music itself.\n\nArgs:\n    subcommand: The verb -- ``on`` makes an album; ``play``/``stop``/\n        ``next``/``prev``/``pause``/``resume`` drive playback;\n        ``new``/``get``/``remove`` mutate the saved catalog; ``list``\n        shows it and ``status`` reports what is playing.\n    style: Style tag the album ``on`` makes is filed under, and the\n        tag radio ``play`` selects by.\n    vibe: The mood of the album ``on`` makes -- it tags the album\n        and, with no ``title``, leads its name (omit it and the\n        album is named from its style); the vibe tag radio for\n        ``play``.\n    name: Existing album handle ``play`` replays by name.\n    title: Human album title the authoring verbs (``on``/``new``)\n        give the album they create; it becomes the album's unique\n        ``name`` and rides the ID3 ``TALB``/``TIT2`` frames.\n    album_id: Bare album id for ``play``/``get``/``remove``.\n    base_prompt: Authored base for ``on`` (with the 12 ``variations``)\n        and the verbatim single prompt for ``new``.\n    variations: The 12 ``on`` track variations; requires ``base_prompt``.\n    dest: Destination directory ``get`` exports the album into.\n\nReturns:\n    JSON string: ``{\"message\", \"applied\", \"started\"}`` for ``on`` --\n    ``started`` lists the tracks being made, ``album`` and\n    ``album_id`` name the album they go into (the id is what ``play``\n    takes), and an empty ``started`` comes with ``applied`` false and\n    a \"no tracks to make\" message saying why, and a ``note`` is added\n    when no ``vibe`` was passed;\n    ``{\"message\", \"applied\"}`` for the playback verbs (``play``\n    adds a ``warning`` when its genre lookup failed and no vibe hint\n    will follow); ``{\"message\", \"programs\"}`` for ``list``, each album carrying\n    ``making`` and the ``unmade`` track count;\n    ``{\"message\", \"program\", \"music_mode\"}`` for ``status``;\n    ``{\"album_id\"}``/``{\"album_id\", \"path\"}``/``{\"removed\"}`` for the\n    catalog verbs; and an ``{\"error\": ...}`` envelope on a daemon fault\n    or malformed prompt. The playback verbs emit no agent prose; ``on``\n    is reported to the user, because it plays nothing.\n",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "album_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Bare album id for ``play``/``get``/``remove``."
+        },
+        "base_prompt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Authored base for ``on`` (with the 12 ``variations``)\nand the verbatim single prompt for ``new``."
+        },
+        "dest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Destination directory ``get`` exports the album into."
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Existing album handle ``play`` replays by name."
+        },
+        "style": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Style tag the album ``on`` makes is filed under, and the\ntag radio ``play`` selects by."
+        },
+        "subcommand": {
+          "description": "The verb -- ``on`` makes an album; ``play``/``stop``/\n``next``/``prev``/``pause``/``resume`` drive playback;\n``new``/``get``/``remove`` mutate the saved catalog; ``list``\nshows it and ``status`` reports what is playing.",
+          "enum": [
+            "on",
+            "stop",
+            "play",
+            "next",
+            "prev",
+            "pause",
+            "resume",
+            "new",
+            "list",
+            "status",
+            "get",
+            "remove"
+          ],
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Human album title the authoring verbs (``on``/``new``)\ngive the album they create; it becomes the album's unique\n``name`` and rides the ID3 ``TALB``/``TIT2`` frames."
+        },
+        "variations": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The 12 ``on`` track variations; requires ``base_prompt``."
+        },
+        "vibe": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The mood of the album ``on`` makes -- it tags the album\nand, with no ``title``, leads its name (omit it and the\nalbum is named from its style); the vibe tag radio for\n``play``."
+        }
+      },
+      "required": [
+        "subcommand"
+      ],
+      "type": "object"
+    }
+  },
+  "rec": {
+    "description": "Create, list, play, fetch, or delete stored recordings.\n\nThe recordings store is one daemon-owned directory of MP3s; every reply\ncarries a bare store id, never a daemon path.\n\nArgs:\n    subcommand: The verb -- ``new`` synthesizes into the store; ``list``\n        shows it; ``play``/``get``/``remove`` act on a bare store ``ref``.\n    text: Simple text to synthesize (``new``). Ignored when segments set.\n    voice: Default voice; falls back to the session voice or provider.\n    language: Default ISO 639-1 language code (e.g. 'de', 'ko').\n    segments: Segment objects, each with \"text\" and optional \"voice\",\n        \"language\", and \"vibe_tags\".\n    rate: Speech rate as a percentage. Defaults to 90.\n    name: Bare filename to store under (no path). Content-addressed when\n        omitted. Single-segment only.\n    stability: ElevenLabs voice stability (0.0-1.0).\n    similarity: ElevenLabs voice similarity boost (0.0-1.0).\n    style: ElevenLabs voice style/expressiveness (0.0-1.0).\n    speaker_boost: ElevenLabs speaker boost toggle.\n    ref: The bare store id ``play``/``get``/``remove`` act on.\n\nReturns:\n    JSON string: a list of ``{\"id\", \"bytes\", \"cached\"}`` for ``new``,\n    ``{\"recordings\": [...]}`` for ``list``, ``{\"played\"}``/\n    ``{\"id\", \"bytes\", \"base64\"}``/``{\"removed\"}`` for the ref verbs, and\n    an ``{\"error\": ...}`` envelope on invalid options or daemon faults.\n\nRaises:\n    ValueError: The synthesis segment batch is malformed.\n",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "language": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Default ISO 639-1 language code (e.g. 'de', 'ko')."
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Bare filename to store under (no path). Content-addressed when\nomitted. Single-segment only."
+        },
+        "rate": {
+          "default": 90,
+          "description": "Speech rate as a percentage. Defaults to 90.",
+          "type": "integer"
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The bare store id ``play``/``get``/``remove`` act on."
+        },
+        "segments": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Segment objects, each with \"text\" and optional \"voice\",\n\"language\", and \"vibe_tags\"."
+        },
+        "similarity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ElevenLabs voice similarity boost (0.0-1.0)."
+        },
+        "speaker_boost": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ElevenLabs speaker boost toggle."
+        },
+        "stability": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ElevenLabs voice stability (0.0-1.0)."
+        },
+        "style": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ElevenLabs voice style/expressiveness (0.0-1.0)."
+        },
+        "subcommand": {
+          "description": "The verb -- ``new`` synthesizes into the store; ``list``\nshows it; ``play``/``get``/``remove`` act on a bare store ``ref``.",
+          "enum": [
+            "new",
+            "list",
+            "play",
+            "get",
+            "remove"
+          ],
+          "type": "string"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Simple text to synthesize (``new``). Ignored when segments set."
+        },
+        "voice": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Default voice; falls back to the session voice or provider."
+        }
+      },
+      "required": [
+        "subcommand"
+      ],
+      "type": "object"
+    }
+  },
+  "unmute": {
+    "description": "Synthesize and play audio sequentially.\n\nPass either a simple ``text`` string or a ``segments`` list for\nmulti-voice sequential playback. Top-level ``voice`` is the default\nfor this call; per-segment ``voice`` overrides it. Session-wide\nswitches live on their own tools: change the TTS model with\n``mic:model``, the provider with ``mic:provider``, and the session\nvoice with ``mic:voice`` -- ``unmute``'s ``voice`` argument is a\nper-call override on this synthesis, not a session-voice write.\n\nArgs:\n    text: Simple text to speak. Ignored when segments is provided.\n    voice: Per-call voice for this synthesis. If omitted, uses the\n        session voice (set via ``mic:voice``) or provider default.\n    language: Default ISO 639-1 language code (e.g. 'de', 'ko').\n        Per-segment \"language\" overrides this.\n    segments: List of segment objects, each with \"text\" (required)\n        and optional \"voice\", \"language\", and \"vibe_tags\".\n        Per-segment \"vibe_tags\" override the top-level default.\n\nExample:\n        [{\"voice\": \"roger\", \"text\": \"Hello.\", \"vibe_tags\": \"[excited]\"},\n         {\"text\": \"Hi.\"}]\n    rate: Speech rate as percentage. Defaults to 90.\n    pause_ms: Pause between segments in milliseconds. Defaults to 500.\n    ephemeral: Accepted and ignored; voxd manages its own playback files.\n    stability: ElevenLabs voice stability (0.0-1.0).\n    similarity: ElevenLabs voice similarity boost (0.0-1.0).\n    style: ElevenLabs voice style/expressiveness (0.0-1.0).\n    speaker_boost: ElevenLabs speaker boost toggle.\n    vibe_tags: ElevenLabs expressive tags (e.g. \"[warm] [satisfied]\").\n        When provided, writes tags to config.\n\nReturns:\n    JSON string with synthesis results.\n\nRaises:\n    CallerInputError: The synthesis settings or segment batch are malformed.\n",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "ephemeral": {
+          "default": true,
+          "type": "boolean"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Default ISO 639-1 language code (e.g. 'de', 'ko').\nPer-segment \"language\" overrides this."
+        },
+        "pause_ms": {
+          "default": 500,
+          "type": "integer"
+        },
+        "rate": {
+          "default": 90,
+          "type": "integer"
+        },
+        "segments": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "List of segment objects, each with \"text\" (required)\nand optional \"voice\", \"language\", and \"vibe_tags\".\nPer-segment \"vibe_tags\" override the top-level default."
+        },
+        "similarity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "speaker_boost": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stability": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "style": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Simple text to speak. Ignored when segments is provided."
+        },
+        "vibe_tags": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "voice": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Per-call voice for this synthesis. If omitted, uses the\nsession voice (set via ``mic:voice``) or provider default."
+        }
+      },
+      "type": "object"
+    }
+  },
+  "vibe": {
+    "description": "Set session mood and expressive tags.\n\nControls how TTS voices sound during the session. Mood is a\nhuman-readable description; tags are ElevenLabs performance cues.\n\nArgs:\n    mood: Human-readable mood (e.g. \"3am debugging\", \"excited\").\n        Stored as the ``vibe`` config field.\n    tags: ElevenLabs expressive tags (e.g. \"[tired] [slow]\").\n        Stored as ``vibe_tags``.\n    mode: Vibe detection mode: \"auto\", \"manual\", or \"off\".\n        In auto mode a prompt-time reminder nudges you to set the\n        vibe from the conversation; manual uses the mood/tags you\n        set here.\n\nReturns:\n    JSON string with the updated vibe state. When music is playing, the\n    reply also carries the music state and a ``music_hint`` directive telling\n    you to make an album in the new mood and play it once a track is\n    finished (see the ``/vibe`` skill).\n",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Vibe detection mode: \"auto\", \"manual\", or \"off\".\nIn auto mode a prompt-time reminder nudges you to set the\nvibe from the conversation; manual uses the mood/tags you\nset here."
+        },
+        "mood": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Human-readable mood (e.g. \"3am debugging\", \"excited\").\nStored as the ``vibe`` config field."
+        },
+        "tags": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ElevenLabs expressive tags (e.g. \"[tired] [slow]\").\nStored as ``vibe_tags``."
+        }
+      },
+      "type": "object"
+    }
+  }
+}

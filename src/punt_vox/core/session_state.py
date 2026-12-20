@@ -2,7 +2,7 @@
 
 Extracted into its own module so both :class:`~punt_vox.core.types.vox_config.VoxConfig`
 (the on-disk snapshot hooks and the CLI read) and
-:class:`~punt_vox.server.SessionConfig` (the in-memory MCP session that a
+:class:`~punt_vox.mcp.session_config.SessionConfig` (the in-memory MCP session that a
 tool may have mutated) satisfy it without inheritance, and so callers who
 only need the type contract can import it without pulling in
 :mod:`~punt_vox.core.models` and the rest of the ``session_spec`` machinery.
@@ -20,7 +20,7 @@ class SessionState(Protocol):
     """The state fields a :class:`~punt_vox.core.session_spec.SessionSpec` reads.
 
     Structural so :class:`~punt_vox.core.types.vox_config.VoxConfig`
-    (dataclass attributes) and :class:`~punt_vox.server.SessionConfig`
+    (dataclass attributes) and :class:`~punt_vox.mcp.session_config.SessionConfig`
     (properties) both satisfy it without an inheritance relationship neither
     of them wants.
     """
