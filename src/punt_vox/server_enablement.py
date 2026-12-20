@@ -16,12 +16,11 @@ from punt_vox.enablement import RepoEnablement
 from punt_vox.enablement_state import EnablementState
 from punt_vox.enablement_status import EffectiveEnablement, EnablementScope
 from punt_vox.enablement_wiring import RepoEnablements
+from punt_vox.installer_registry import InstallerMissingError, InstallerRegistry
 from punt_vox.seed_notices import SeedNotices
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
-
-    from punt_vox.installer_registry import InstallerRegistry
 
 __all__ = ["EnablementTool"]
 
@@ -77,8 +76,7 @@ class EnablementTool:
         """
         try:
             enablement = EnablementTool._open(self._source, action, scope)
-        except (LookupError, ValueError) as exc:
-            # LookupError: no installer is registered for the AI tool.
+        except (InstallerMissingError, ValueError) as exc:
             return self._error(str(exc))
         with SeedNotices.collected() as notices:
             try:
@@ -122,7 +120,7 @@ class EnablementTool:
         Raises:
             ValueError: If the action or scope is not one the tool accepts, or
                 the source cannot build the enablement for this checkout.
-            LookupError: If the source's registry holds no installer for the
+            InstallerMissingError: If the source's registry holds no installer for the
                 AI tool.
         """
         if action not in ("enable", "disable"):

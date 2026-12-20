@@ -21,6 +21,7 @@ from punt_vox.dirs import writable_config_dir
 from punt_vox.enablement import RepoEnablement
 from punt_vox.enablement_status import EffectiveEnablement, EnablementScope
 from punt_vox.enablement_wiring import RepoEnablements
+from punt_vox.installer_registry import InstallerMissingError, InstallerRegistry
 from punt_vox.repo_config import RepoConfig
 from punt_vox.seed_notices import SeedNotices
 
@@ -28,7 +29,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.cli_io import OutputFlags
-    from punt_vox.installer_registry import InstallerRegistry
     from punt_vox.output_formatter import OutputFormatter
 
 __all__ = ["EnablementCli", "build_enablement_commands"]
@@ -295,8 +295,7 @@ class EnablementCli:
         try:
             enablement = RepoEnablements.for_cwd(installers, scope)
             state = action(enablement)
-        except (LookupError, OSError, ValueError) as exc:
-            # LookupError: no installer is registered for the AI tool.
+        except (InstallerMissingError, OSError, ValueError) as exc:
             typer.echo(f"vox: {exc}", err=True)
             raise typer.Exit(code=1) from exc
         return enablement, state

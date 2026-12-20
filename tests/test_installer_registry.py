@@ -9,7 +9,7 @@ from _installers import INSTALLERS
 
 from punt_vox.claude_code_installer import ClaudeCodeInstaller
 from punt_vox.enablement_wiring import RepoEnablements
-from punt_vox.installer_registry import InstallerRegistry
+from punt_vox.installer_registry import InstallerMissingError, InstallerRegistry
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -25,12 +25,14 @@ def test_a_registered_installer_is_found_by_its_name() -> None:
 def test_an_unknown_name_is_refused_and_names_what_is_registered() -> None:
     registry = InstallerRegistry()
     registry.register("claude-code", ClaudeCodeInstaller())
-    with pytest.raises(LookupError, match=r"'cursor' \(registered: claude-code\)"):
+    with pytest.raises(
+        InstallerMissingError, match=r"'cursor' \(registered: claude-code\)"
+    ):
         registry.installer("cursor")
 
 
 def test_an_empty_registry_says_nothing_is_registered() -> None:
-    with pytest.raises(LookupError, match=r"registered: none"):
+    with pytest.raises(InstallerMissingError, match=r"registered: none"):
         InstallerRegistry().installer(InstallerRegistry.DEFAULT)
 
 
@@ -48,6 +50,6 @@ def test_the_vox_registry_holds_claude_code_under_the_default_name() -> None:
 
 def test_enablement_without_the_tool_installer_fails_loudly(tmp_path: Path) -> None:
     """A registry missing the tool must not enable vox with no import or settings."""
-    with pytest.raises(LookupError, match="claude-code"):
+    with pytest.raises(InstallerMissingError, match="claude-code"):
         RepoEnablements(tmp_path, InstallerRegistry())
     assert list(tmp_path.iterdir()) == []

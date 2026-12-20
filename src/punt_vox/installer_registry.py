@@ -7,7 +7,16 @@ from typing import TYPE_CHECKING, ClassVar, Self, final
 if TYPE_CHECKING:
     from punt_vox.plugin_contract import Installer
 
-__all__ = ["InstallerRegistry"]
+__all__ = ["InstallerMissingError", "InstallerRegistry"]
+
+
+@final
+class InstallerMissingError(LookupError):
+    """No installer is registered for the AI tool a caller looked up.
+
+    A wiring fault each surface reports in one line; its own class, so a
+    ``KeyError`` bug elsewhere in enablement is never mistaken for it.
+    """
 
 
 @final
@@ -47,11 +56,11 @@ class InstallerRegistry:
         """Return the installer registered for *name*.
 
         Raises:
-            LookupError: No installer is registered for *name*.
+            InstallerMissingError: No installer is registered for *name*.
         """
         try:
             return self._installers[name]
         except KeyError:
             known = ", ".join(sorted(self._installers)) or "none"
             msg = f"no installer registered for {name!r} (registered: {known})"
-            raise LookupError(msg) from None
+            raise InstallerMissingError(msg) from None
