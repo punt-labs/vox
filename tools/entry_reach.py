@@ -1,9 +1,13 @@
 """Compute which ``punt_vox`` modules a program can load by import.
 
 A program starts at one module.  :class:`ModuleReach` follows every import from
-there: top-level and function-level imports, ``TYPE_CHECKING`` blocks, literal
-``importlib.import_module`` and ``__import__`` calls, relative imports, and the
-packages above each loaded module (loading ``a.b.c`` runs ``a`` and ``a.b``).
+there: top-level and function-level imports, ``TYPE_CHECKING`` blocks,
+``import_module`` and ``__import__`` calls under any alias, relative imports,
+and the packages above each loaded module (loading ``a.b.c`` runs ``a`` and
+``a.b``).  Anything
+it cannot resolve -- a computed module name, a relative import above the top
+package, a module with no file -- raises :class:`LookupError` rather than
+dropping out of the walk.
 Which programs exist and which components each may load is policy, stated in
 ``tools/layer_policy.py``; ``tests/test_entry_reach.py`` joins the two.
 
@@ -14,6 +18,7 @@ The module imports nothing from its siblings, so ``mypy tools/`` and the tests
 from __future__ import annotations
 
 import ast
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
@@ -35,48 +40,148 @@ type ImportPair = tuple[str, str]
 class ImportScanner:
     """Read the ``punt_vox`` imports out of one module's source."""
 
-    DYNAMIC = frozenset({"import_module", "__import__"})
-
     def imports(self, source: str, module: str, *, is_package: bool) -> set[ImportPair]:
         """Return every ``punt_vox`` import in ``source``, relative ones resolved.
 
         ``module`` is the importing module's dotted name; a package's own
-        ``__init__`` resolves relative imports against itself.
+        ``__init__`` resolves relative imports against itself.  A dynamic import
+        whose module the source does not spell out raises :class:`LookupError`,
+        since it could load any module at all.
         """
-        package = module if is_package else module.rpartition(".")[0]
-        found: set[ImportPair] = set()
-        for node in ast.walk(ast.parse(source)):
-            found.update(self._pairs(node, package))
+        tree = ast.parse(source)
+        scan = _ModuleScan(module, is_package=is_package, names=_Bindings.of(tree))
+        found = {pair for node in ast.walk(tree) for pair in scan.pairs(node)}
         return {pair for pair in found if pair[0].split(".")[0] == NAMESPACE}
 
-    def _pairs(self, node: ast.AST, package: str) -> Iterator[ImportPair]:
+
+@final
+@dataclass(frozen=True, slots=True)
+class _Bindings:
+    """The local names a module binds to ``importlib``'s module loaders."""
+
+    loaders: frozenset[str]
+
+    @classmethod
+    def of(cls, tree: ast.Module) -> Self:
+        """Collect the bindings from every import in ``tree``, wherever it sits."""
+        bound = {
+            alias.asname or alias.name
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom)
+            and node.module == "importlib"
+            and node.level == 0
+            for alias in node.names
+            if alias.name == "import_module"
+        }
+        return cls(frozenset({"import_module", "__import__", *bound}))
+
+
+@final
+class _ModuleScan:
+    """The imports of one module, read node by node."""
+
+    __slots__ = ("__module", "__names", "__package")
+
+    __module: str
+    __names: _Bindings
+    __package: str
+
+    def __new__(cls, module: str, *, is_package: bool, names: _Bindings) -> Self:
+        """Scan ``module``, whose own ``__package__`` follows from ``is_package``."""
+        self = super().__new__(cls)
+        self.__module = module
+        self.__names = names
+        self.__package = module if is_package else module.rpartition(".")[0]
+        return self
+
+    def pairs(self, node: ast.AST) -> Iterator[ImportPair]:
+        """Yield the imports ``node`` makes, or raise if one cannot be read."""
         match node:
             case ast.ImportFrom(module=base, names=names, level=level):
-                anchor = self._anchor(package, level, base or "")
+                anchor = self._anchor(self.__package, level, base or "")
                 yield from ((anchor, alias.name) for alias in names)
             case ast.Import(names=names):
                 yield from ((alias.name, "") for alias in names)
-            case ast.Call(func=func, args=[ast.Constant(value=str(name)), *_]) if (
-                self._is_dynamic(func)
-            ):
-                yield (name, "")
+            case ast.Call(func=func) if self._is_loader(func):
+                yield (self._loaded(node), "")
             case _:
                 return
 
-    @staticmethod
-    def _anchor(package: str, level: int, base: str) -> str:
-        """Return the absolute module a ``from`` import at ``level`` names."""
-        if not level:
-            return base
-        anchor = package.rsplit(".", level - 1)[0]
-        return f"{anchor}.{base}" if base else anchor
-
-    def _is_dynamic(self, func: ast.expr) -> bool:
+    def _is_loader(self, func: ast.expr) -> bool:
+        """Any ``.import_module`` attribute counts: an unseen alias fails closed."""
         match func:
-            case ast.Attribute(attr=name) | ast.Name(id=name):
-                return name in self.DYNAMIC
+            case ast.Name(id=name):
+                return name in self.__names.loaders
+            case ast.Attribute(attr="import_module" | "__import__"):
+                return True
             case _:
                 return False
+
+    def _loaded(self, call: ast.Call) -> str:
+        """Return the module an ``import_module`` or ``__import__`` call loads."""
+        name = self._literal(call, self._argument(call, 0, "name"))
+        if self._is_dunder_import(call.func):
+            depth = self._argument(call, 4, "level")
+            if not (depth is None or self._is_constant(depth, 0)):
+                raise self._unresolved(call)
+            return name
+        if not name.startswith("."):
+            return name
+        relative = name.lstrip(".")
+        return self._anchor(self._package_of(call), len(name) - len(relative), relative)
+
+    def _package_of(self, call: ast.Call) -> str:
+        """Return the package a relative ``import_module`` name resolves against."""
+        match self._argument(call, 1, "package"):
+            case ast.Constant(value=str(package)):
+                return package
+            case ast.Name(id="__package__"):
+                return self.__package
+            case ast.Name(id="__name__"):
+                return self.__module
+            case _:
+                raise self._unresolved(call)
+
+    def _literal(self, call: ast.Call, node: ast.expr | None) -> str:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return node.value
+        raise self._unresolved(call)
+
+    def _anchor(self, package: str, level: int, base: str) -> str:
+        """Return the absolute module ``base`` names at ``level`` dots up."""
+        if not level:
+            return base
+        parts = package.split(".") if package else []
+        if level > len(parts):
+            msg = f"{self.__module}: a relative import climbs beyond the top package"
+            raise LookupError(msg)
+        anchor = ".".join(parts[: len(parts) - level + 1])
+        return f"{anchor}.{base}" if base else anchor
+
+    def _unresolved(self, call: ast.Call) -> LookupError:
+        return LookupError(
+            f"{self.__module}:{call.lineno}: cannot tell which module "
+            f"{ast.unparse(call)} loads"
+        )
+
+    @staticmethod
+    def _argument(call: ast.Call, index: int, keyword: str) -> ast.expr | None:
+        """Return the argument at ``index`` or named ``keyword``; ``None`` if absent."""
+        if len(call.args) > index:
+            return call.args[index]
+        return next((k.value for k in call.keywords if k.arg == keyword), None)
+
+    @staticmethod
+    def _is_dunder_import(func: ast.expr) -> bool:
+        match func:
+            case ast.Name(id="__import__") | ast.Attribute(attr="__import__"):
+                return True
+            case _:
+                return False
+
+    @staticmethod
+    def _is_constant(node: ast.expr, value: int) -> bool:
+        return isinstance(node, ast.Constant) and node.value == value
 
 
 @final
@@ -119,14 +224,18 @@ class ModuleReach:
         """Return a module's source and whether it is a package.
 
         A directory without ``__init__.py`` is a namespace package, which runs
-        no code when imported.
+        no code when imported.  A name with no file and no directory raises
+        :class:`LookupError`: reading it as empty would end the walk unseen.
         """
         path = src.joinpath(*module.split("."))
         if (file := path.with_suffix(".py")).is_file():
             return file.read_text(), False
         if (init := path / "__init__.py").is_file():
             return init.read_text(), True
-        return "", True
+        if path.is_dir():
+            return "", True
+        msg = f"{module} is not a module or package under {src}"
+        raise LookupError(msg)
 
     def reach(self, entry: str) -> frozenset[str]:
         """Return every module ``entry`` can load, ``entry`` and its parents included.

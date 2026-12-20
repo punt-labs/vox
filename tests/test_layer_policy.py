@@ -292,7 +292,7 @@ def _import_violations(reach: ModuleReach) -> dict[str, list[str]]:
         return ROOT_LAYER if module == NAMESPACE else str(declared.layer(module))
 
     found: dict[str, list[str]] = {}
-    for module in _modules():
+    for module in [NAMESPACE, *_modules()]:
         source = layer(module)
         allowed = rules[source] | {source}
         if wrong := sorted(
@@ -319,6 +319,18 @@ def test_the_import_check_catches_a_core_module_importing_the_daemon() -> None:
     )
     assert _import_violations(reach) == {
         module: [f"{NAMESPACE}.daemon.dedup (daemon_domain)"]
+    }
+
+
+def test_the_import_check_catches_the_root_package_importing_the_daemon() -> None:
+    """The root ``__init__`` stands in ``client_entry`` and may not load the daemon."""
+    source = "from punt_vox.daemon.dedup import ChimeDedup\n"
+    reach = ModuleReach(
+        frozenset(_modules()),
+        lambda name: (source, True) if name == NAMESPACE else ("", True),
+    )
+    assert _import_violations(reach) == {
+        NAMESPACE: [f"{NAMESPACE}.daemon.dedup (daemon_domain)"]
     }
 
 

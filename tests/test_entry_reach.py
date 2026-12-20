@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import ast
 import json
+import sys
 import tomllib
 from itertools import pairwise
 from pathlib import Path
@@ -77,7 +78,11 @@ def test_every_project_script_is_a_program() -> None:
 
 
 def _dash_m_targets() -> set[str]:
-    """Return every ``punt_vox`` module the package runs with ``python -m``."""
+    """Return every ``punt_vox`` module the package runs with ``python -m``.
+
+    A ``-m`` not followed by a string literal raises :class:`ValueError`: the
+    scan cannot tell which program it starts.
+    """
     found: set[str] = set()
     for path in PACKAGE.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text())):
@@ -85,13 +90,14 @@ def _dash_m_targets() -> set[str]:
                 continue
             items = node.args if isinstance(node, ast.Call) else node.elts
             values = [e.value if isinstance(e, ast.Constant) else None for e in items]
-            found.update(
-                target
-                for flag, target in pairwise(values)
-                if flag == "-m"
-                and isinstance(target, str)
-                and target.split(".")[0] == NAMESPACE
-            )
+            for flag, target in pairwise([*values, None]):
+                if flag != "-m":
+                    continue
+                if not isinstance(target, str):
+                    msg = f"{path}:{node.lineno}: -m is not followed by a module name"
+                    raise ValueError(msg)
+                if target.split(".")[0] == NAMESPACE:
+                    found.add(target)
     return found
 
 
@@ -106,8 +112,29 @@ def test_every_dash_m_target_is_a_program() -> None:
     assert missing == set()
 
 
-def test_the_dash_m_scan_finds_the_hook_relay() -> None:
-    assert f"{NAMESPACE}.plugins.claude_code.hook_context_relay" in _dash_m_targets()
+def test_the_dash_m_scan_finds_both_known_targets() -> None:
+    assert {
+        f"{NAMESPACE}.plugins.claude_code.hook_context_relay",
+        f"{NAMESPACE}.daemon.workers.bootstrap",
+    } <= _dash_m_targets()
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "argv = [sys.executable, '-m', target]\n",
+        "run(sys.executable, '-m', f'punt_vox.{name}')\n",
+        "argv = [sys.executable, '-m']\n",
+    ],
+)
+def test_the_dash_m_scan_refuses_a_target_it_cannot_read(
+    source: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A ``-m`` whose module is not a string literal could start any program."""
+    (tmp_path / "spawn.py").write_text(source)
+    monkeypatch.setattr(sys.modules[__name__], "PACKAGE", tmp_path)
+    with pytest.raises(ValueError, match=r"spawn\.py"):
+        _dash_m_targets()
 
 
 def test_the_vox_entry_may_load_its_subcommands(grid: ModuleGrid) -> None:
@@ -182,7 +209,6 @@ def test_imports_inside_functions_and_dynamic_imports_count() -> None:
         "    import punt_vox.relay\n"
         "    importlib.import_module('punt_vox.mcp.server')\n"
         "    __import__('punt_vox.daemon.talk')\n"
-        "    other.import_module(name)\n"
         "    import_module('json')\n"
     )
     assert ImportScanner().imports(source, "punt_vox.cli_x", is_package=False) == {
@@ -191,6 +217,87 @@ def test_imports_inside_functions_and_dynamic_imports_count() -> None:
         ("punt_vox.mcp.server", ""),
         ("punt_vox.daemon.talk", ""),
     }
+
+
+def _scan(source: str, module: str = "punt_vox.mcp.lifecycle") -> set[tuple[str, str]]:
+    return ImportScanner().imports(source, module, is_package=False)
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        (
+            "from importlib import import_module as im\nim('punt_vox.cli.options')\n",
+            "punt_vox.cli.options",
+        ),
+        (
+            "import importlib as il\nil.import_module('punt_vox.cli.options')\n",
+            "punt_vox.cli.options",
+        ),
+        ("importlib.import_module(name='punt_vox.cli')\n", "punt_vox.cli"),
+        ("importlib.import_module('.server', __package__)\n", "punt_vox.mcp.server"),
+        ("importlib.import_module('.server', 'punt_vox.mcp')\n", "punt_vox.mcp.server"),
+        (
+            "importlib.import_module(package=__package__, name='..cli')\n",
+            "punt_vox.cli",
+        ),
+        ("importlib.import_module('.x', __name__)\n", "punt_vox.mcp.lifecycle.x"),
+    ],
+)
+def test_a_dynamic_import_resolves_every_literal_form(
+    source: str, expected: str
+) -> None:
+    assert _scan(source) == {(expected, "")}
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "importlib.import_module(name)\n",
+        "importlib.import_module(f'punt_vox.{name}')\n",
+        "importlib.import_module(name=name)\n",
+        "importlib.import_module()\n",
+        "import importlib as il\nil.import_module(name)\n",
+        "from importlib import import_module as im\nim(name)\n",
+        "other.import_module(name)\n",
+        "__import__(name)\n",
+        "__import__('server', globals(), None, (), 1)\n",
+        "__import__('server', level=depth)\n",
+        "importlib.import_module('.server')\n",
+        "importlib.import_module('.server', package)\n",
+        "importlib.import_module(name='.server', package=package)\n",
+        "importlib.import_module('....server', __package__)\n",
+    ],
+)
+def test_a_dynamic_import_it_cannot_resolve_is_refused(source: str) -> None:
+    """An unresolved name could load any module, so the scan stops."""
+    with pytest.raises(LookupError, match=r"punt_vox\.mcp\.lifecycle"):
+        _scan(source)
+
+
+@pytest.mark.parametrize(
+    ("source", "module", "is_package"),
+    [
+        ("from ... import x\n", "punt_vox.client.connection", False),
+        ("from .. import x\n", "punt_vox", True),
+        ("from . import x\n", "toplevel", False),
+    ],
+)
+def test_a_relative_import_above_the_top_package_is_refused(
+    source: str, module: str, *, is_package: bool
+) -> None:
+    with pytest.raises(LookupError, match="beyond the top"):
+        ImportScanner().imports(source, module, is_package=is_package)
+
+
+def test_the_tree_refuses_a_module_that_is_not_there(tree: ModuleReach) -> None:
+    """A reader that returned empty source would let the walk end unseen."""
+    with pytest.raises(LookupError, match=r"punt_vox\.no_such_module"):
+        tree.reach(f"{NAMESPACE}.no_such_module")
+
+
+def test_the_real_tree_reads_the_root_package_imports(tree: ModuleReach) -> None:
+    assert f"{NAMESPACE}.client.vox_client" in tree.imported(NAMESPACE)
 
 
 def test_reach_loads_every_package_above_a_module() -> None:
