@@ -418,12 +418,16 @@ is wired, before it merges.
   moved component), never typed: PR 6 moves 473 files (the 474 `daemon` rows
   minus the deleted `playback.py`). PR 2 adds a test that every key of the
   three baselines names a file that exists, so a stale key left by a move
-  fails `make check`. `oo rebaseline --file <new path>` records the new key
-  but has no rename map, so the old key may stay behind. PR 1, the first
-  rename (`core.py`), settles the mechanism: it first runs `--file <old path>`
-  for the vanished file and checks the key is gone. If the tool keeps the old
-  key, the leader asks the oo-ratchet repo for a rename option before PR 4,
-  because hand edits to `oo-baseline.json` are forbidden.
+  fails `make check`. In oo-ratchet 0.11.1 the bless step
+  (`core/application/waive.py`, `RebaselineFiles`) drops a renamed file's old
+  row only when it is given a comparison base. `coupling rebaseline` exposes
+  that as `--base-ref`; `oo rebaseline` does not, and refuses `--file` for a
+  path that no longer exists. So the leader asks the oo-ratchet repo to add
+  `--base-ref` to `oo rebaseline` (the operation already supports it), and the
+  OO command above gains `--base-ref origin/main` once it ships. PR 1 renames
+  one file and records the one old `core.py` key it cannot drop; PR 4, the
+  first large move, does not start until the option exists, because hand
+  edits to `oo-baseline.json` are forbidden.
 - Pays down one real finding inside the moved component (a
   `stateless-function-bag` or `split-cohesion` entry from
   `oo-ratchet design list`), so `check-oo` sees an improvement and the PR is
