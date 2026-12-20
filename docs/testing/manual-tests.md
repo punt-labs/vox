@@ -2,7 +2,7 @@
 
 Vox produces audio. Where an automated tier exercises a change through its real entry point, that tier is the proof and this flight is not run (`docs/WORKFLOW.md`, "Exercise before merge"). Some things no tier can judge: which voice speaks, the delivery, whether the music sat under the voice, whether the chime fired at the right moment. For those, tests against logs and exit codes are not sufficient — the operator must hear the output and confirm it matches expectations. This document defines the canonical manual test flight: a short sequence that exercises the synthesis, cache, multi-segment, music, mix, recordings-store, and music-catalog paths through real audio hardware.
 
-Run it when a PR's tier-coverage comment lists an audible gap: a change in `src/punt_vox/voxd/`, `src/punt_vox/providers/`, `src/punt_vox/core.py`, `src/punt_vox/hooks.py`, or `src/punt_vox/server.py` that alters what is heard and that no tier exercises. Run only the steps that cover the gap, plus any earlier step they depend on (the download step needs the recording the step before it makes).
+Run it when a PR's tier-coverage comment lists an audible gap: a change in `src/punt_vox/voxd/`, `src/punt_vox/providers/`, `src/punt_vox/tts_client.py`, `src/punt_vox/hooks.py`, or `src/punt_vox/server.py` that alters what is heard and that no tier exercises. Run only the steps that cover the gap, plus any earlier step they depend on (the download step needs the recording the step before it makes).
 
 ## Hard rule: ask the operator after every audible step
 
@@ -64,7 +64,7 @@ The audio should be byte-identical to step 1.
 
 ### Step 3 — long text, sentence splitting
 
-Chunking only triggers when the text **exceeds the active provider's per-request character limit** — `eleven_v3` (default): 5,000; ElevenLabs turbo/multilingual: 10,000; `eleven_flash_v2_5`: 40,000; OpenAI: 4,096. Below that, `split_text()` returns the text as a single chunk and nothing is split. So this step needs a genuinely long input — a short sentence will not exercise the path.
+Chunking only triggers when the text **exceeds the active provider's per-request character limit** — `eleven_v3` (default): 5,000; ElevenLabs turbo/multilingual: 10,000; `eleven_flash_v2_5`: 40,000; OpenAI: 4,096. Below that, `TextSplitter.split()` returns the text as a single chunk and nothing is split. So this step needs a genuinely long input — a short sentence will not exercise the path.
 
 Use the **CLI** (`vox say`) to generate a block that clearly exceeds the 5,000-char `eleven_v3` limit:
 
@@ -72,7 +72,7 @@ Use the **CLI** (`vox say`) to generate a block that clearly exceeds the 5,000-c
 vox say "$(python3 -c 'print("This is the first sentence, long enough to carry weight. Here is a second sentence with several more words in it. And a third sentence to add length. " * 60)')"
 ```
 
-`core.py:split_text()` splits on sentence boundaries; the daemon synthesizes each chunk in parallel and stitches them back into one stream. (To keep the listen short while still exercising split+merge, use `vox say --provider openai --voice alloy "<long text>"` — its 4,096 limit chunks a smaller block — or run `vox rec new "<long text>"` then `vox rec get <id>` and inspect the single merged file.)
+`text_splitter.py:TextSplitter.split()` splits on sentence boundaries; the daemon synthesizes each chunk in parallel and stitches them back into one stream. (To keep the listen short while still exercising split+merge, use `vox say --provider openai --voice alloy "<long text>"` — its 4,096 limit chunks a smaller block — or run `vox rec new "<long text>"` then `vox rec get <id>` and inspect the single merged file.)
 
 **Ask the operator:** "Did the whole passage play as one continuous stream with natural sentence pauses and no audible seam or gap at the chunk boundaries?"
 

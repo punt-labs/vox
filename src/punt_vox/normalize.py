@@ -2,7 +2,7 @@
 
 Converts programmer-facing strings (snake_case, camelCase, abbreviations)
 to natural spoken English before passing text to TTS providers.  Applied
-once per segment, before ``SynthesisRequest`` construction.
+once per segment, before ``AudioRequest`` construction.
 """
 
 from __future__ import annotations

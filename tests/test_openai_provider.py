@@ -11,109 +11,13 @@ from unittest.mock import MagicMock, patch
 import openai
 import pytest
 
-from punt_vox.core import (
-    _split_at_words,  # pyright: ignore[reportPrivateUsage]
-    split_text,
-)
 from punt_vox.providers.api_key import MalformedApiKeyError
 from punt_vox.providers.openai import OpenAIProvider
 from punt_vox.providers.provider_faults import ProviderTransportError
 from punt_vox.providers.provider_refusal import ProviderRefusalError
-from punt_vox.types import SynthesisRequest, VoiceNotFoundError
+from punt_vox.types import AudioRequest, VoiceNotFoundError
 from punt_vox.types_caller_errors import CaBundleError
 from punt_vox.types_provider_errors import ProviderUnavailableError
-
-
-class TestSplitText:
-    def test_short_text_no_split(self) -> None:
-        result = split_text("Hello world.", max_chars=4096)
-        assert result == ["Hello world."]
-
-    def test_exact_limit_no_split(self) -> None:
-        text = "a" * 4096
-        result = split_text(text, max_chars=4096)
-        assert result == [text]
-
-    def test_sentence_boundary_split(self) -> None:
-        # Two sentences that together exceed the limit.
-        s1 = "A" * 50 + "."
-        s2 = "B" * 50 + "."
-        text = f"{s1} {s2}"
-        result = split_text(text, max_chars=60)
-        assert len(result) == 2
-        assert result[0] == s1
-        assert result[1] == s2
-
-    def test_multiple_sentence_accumulation(self) -> None:
-        # Three short sentences: first two fit together, third forces new chunk.
-        text = "One. Two. Three."
-        result = split_text(text, max_chars=10)
-        assert len(result) >= 2
-        # All original text is preserved across chunks.
-        assert "".join(result).replace(" ", "") == text.replace(" ", "")
-
-    def test_word_boundary_fallback(self) -> None:
-        # A single sentence exceeding the limit — no sentence breaks available.
-        words = ["word"] * 20
-        text = " ".join(words)  # 99 chars
-        result = split_text(text, max_chars=30)
-        assert len(result) > 1
-        for chunk in result:
-            assert len(chunk) <= 30
-
-    def test_empty_string(self) -> None:
-        result = split_text("", max_chars=4096)
-        assert result == [""]
-
-    def test_exclamation_and_question_splits(self) -> None:
-        text = "Stop! Why? Because."
-        result = split_text(text, max_chars=8)
-        assert len(result) >= 2
-        # Verify punctuation is preserved.
-        combined = " ".join(result)
-        assert "Stop!" in combined
-        assert "Why?" in combined
-
-    def test_oversized_word_gets_character_split(self) -> None:
-        text = "a" * 100
-        result = split_text(text, max_chars=30)
-        assert len(result) == 4  # 30+30+30+10
-        for chunk in result:
-            assert len(chunk) <= 30
-        assert "".join(result) == text
-
-    def test_trailing_punctuation_whitespace_no_empty_chunks(self) -> None:
-        # re.split() can yield empty strings at boundaries; verify none leak through.
-        text = "Hello. World. "
-        result = split_text(text, max_chars=8)
-        for chunk in result:
-            assert chunk  # no empty strings
-
-    def test_all_chunks_within_limit(self) -> None:
-        text = "short " + "x" * 50 + " words here"
-        result = split_text(text, max_chars=20)
-        for chunk in result:
-            assert len(chunk) <= 20
-
-
-class TestSplitAtWords:
-    def test_oversized_word_split(self) -> None:
-        result = _split_at_words("a" * 100, max_chars=30)
-        assert len(result) == 4
-        for chunk in result:
-            assert len(chunk) <= 30
-        assert "".join(result) == "a" * 100
-
-    def test_mixed_normal_and_oversized(self) -> None:
-        text = "hello " + "x" * 50 + " world"
-        result = _split_at_words(text, max_chars=20)
-        for chunk in result:
-            assert len(chunk) <= 20
-        assert "".join(c.strip() for c in result) == text.replace(" ", "")
-
-    def test_normal_words_unchanged(self) -> None:
-        result = _split_at_words("one two three", max_chars=20)
-        assert result == ["one two three"]
 
 
 class TestOpenAIProviderName:
@@ -187,7 +91,7 @@ class TestOpenAIProviderSynthesize:
     ) -> None:
         model = "gpt-4o-mini-tts"
         provider = OpenAIProvider(model=model, client=mock_openai_client)
-        request = SynthesisRequest(text="hello", voice=voice.upper())
+        request = AudioRequest(text="hello", voice=voice.upper())
         out = tmp_output_dir / "mini.mp3"
 
         result = provider.synthesize(request, out)
@@ -202,7 +106,7 @@ class TestOpenAIProviderSynthesize:
         openai_provider: OpenAIProvider,
         tmp_output_dir: Path,
     ) -> None:
-        request = SynthesisRequest(text="hello", voice="alloy", rate=90)
+        request = AudioRequest(text="hello", voice="alloy", rate=90)
         out = tmp_output_dir / "test.mp3"
 
         result = openai_provider.synthesize(request, out)
@@ -218,7 +122,7 @@ class TestOpenAIProviderSynthesize:
         tmp_output_dir: Path,
     ) -> None:
         """rate=90 should become speed=0.9."""
-        request = SynthesisRequest(text="test", voice="echo", rate=90)
+        request = AudioRequest(text="test", voice="echo", rate=90)
         out = tmp_output_dir / "rate.mp3"
 
         openai_provider.synthesize(request, out)
@@ -233,7 +137,7 @@ class TestOpenAIProviderSynthesize:
         tmp_output_dir: Path,
     ) -> None:
         """rate=10 should be clamped to speed=0.25."""
-        request = SynthesisRequest(text="test", voice="alloy", rate=10)
+        request = AudioRequest(text="test", voice="alloy", rate=10)
         out = tmp_output_dir / "slow.mp3"
 
         openai_provider.synthesize(request, out)
@@ -248,7 +152,7 @@ class TestOpenAIProviderSynthesize:
         tmp_output_dir: Path,
     ) -> None:
         """rate=500 should be clamped to speed=4.0."""
-        request = SynthesisRequest(text="test", voice="alloy", rate=500)
+        request = AudioRequest(text="test", voice="alloy", rate=500)
         out = tmp_output_dir / "fast.mp3"
 
         openai_provider.synthesize(request, out)
@@ -262,7 +166,7 @@ class TestOpenAIProviderSynthesize:
         tmp_output_dir: Path,
     ) -> None:
         provider = OpenAIProvider(model="tts-1-hd", client=mock_openai_client)
-        request = SynthesisRequest(text="test", voice="alloy")
+        request = AudioRequest(text="test", voice="alloy")
         out = tmp_output_dir / "model.mp3"
 
         provider.synthesize(request, out)
@@ -276,7 +180,7 @@ class TestOpenAIProviderSynthesize:
         openai_provider: OpenAIProvider,
         tmp_output_dir: Path,
     ) -> None:
-        request = SynthesisRequest(text="test", voice="coral")
+        request = AudioRequest(text="test", voice="coral")
         out = tmp_output_dir / "voice.mp3"
 
         openai_provider.synthesize(request, out)
@@ -289,7 +193,7 @@ class TestOpenAIProviderSynthesize:
         openai_provider: OpenAIProvider,
         tmp_output_dir: Path,
     ) -> None:
-        request = SynthesisRequest(text="hello world", voice="sage")
+        request = AudioRequest(text="hello world", voice="sage")
         out = tmp_output_dir / "meta.mp3"
 
         result = openai_provider.synthesize(request, out)
@@ -306,7 +210,7 @@ class TestOpenAIProviderSynthesize:
         """Text exceeding 4096 chars should trigger chunked synthesis."""
         provider = OpenAIProvider(client=mock_openai_client)
         long_text = "Hello. " * 1000  # ~7000 chars
-        request = SynthesisRequest(text=long_text.strip(), voice="alloy")
+        request = AudioRequest(text=long_text.strip(), voice="alloy")
         out = tmp_output_dir / "chunked.mp3"
 
         result = provider.synthesize(request, out)
@@ -342,7 +246,7 @@ class TestOpenAIProviderSynthesize:
         )
 
         provider = OpenAIProvider(client=mock_openai_client)
-        request = SynthesisRequest(text="hello", voice="alloy")
+        request = AudioRequest(text="hello", voice="alloy")
         with pytest.raises(ProviderAuthError) as exc_info:
             provider.synthesize(request, tmp_output_dir / "auth.mp3")
 
@@ -376,7 +280,7 @@ class TestOpenAIProviderSynthesize:
         )
 
         provider = OpenAIProvider(client=mock_openai_client)
-        request = SynthesisRequest(text="hello", voice="alloy")
+        request = AudioRequest(text="hello", voice="alloy")
         with pytest.raises(ProviderAuthError) as exc_info:
             provider.synthesize(request, tmp_output_dir / "denied.mp3")
 
@@ -407,7 +311,7 @@ class TestOpenAIProviderSynthesize:
             response=MagicMock(status_code=401),
             body=body,
         )
-        request = SynthesisRequest(text="hello", voice="alloy")
+        request = AudioRequest(text="hello", voice="alloy")
 
         with (
             caplog.at_level(logging.DEBUG, logger="punt_vox.providers.openai"),
@@ -431,7 +335,7 @@ class TestOpenAIProviderSynthesize:
         mock_openai_client.audio.speech.create.side_effect = self._denied(
             "unsupported_country_region_territory"
         )
-        request = SynthesisRequest(text="hello", voice="alloy")
+        request = AudioRequest(text="hello", voice="alloy")
 
         with (
             caplog.at_level(logging.ERROR, logger="punt_vox.providers.openai"),
@@ -454,7 +358,7 @@ class TestOpenAIProviderSynthesize:
     ) -> None:
         """The code crosses the wire: only a plain identifier is quoted."""
         mock_openai_client.audio.speech.create.side_effect = self._denied(code)
-        request = SynthesisRequest(text="hello", voice="alloy")
+        request = AudioRequest(text="hello", voice="alloy")
 
         with pytest.raises(ProviderRefusalError) as info:
             OpenAIProvider(client=mock_openai_client).synthesize(
@@ -477,7 +381,7 @@ class TestOpenAIProviderSynthesize:
 
         provider = OpenAIProvider(client=mock_openai_client)
         with pytest.raises(RuntimeError, match="no audio"):
-            provider.synthesize(SynthesisRequest(text="hello", voice="alloy"), out)
+            provider.synthesize(AudioRequest(text="hello", voice="alloy"), out)
 
         assert list(tmp_output_dir.iterdir()) == []
 
@@ -499,7 +403,7 @@ class TestOpenAIProviderSynthesize:
 
         monkeypatch.setattr(Path, "replace", _spy)
 
-        openai_provider.synthesize(SynthesisRequest(text="hello", voice="alloy"), out)
+        openai_provider.synthesize(AudioRequest(text="hello", voice="alloy"), out)
 
         assert [target for _, target in landed] == [out]
         assert landed[0][0].parent == out.parent
@@ -679,7 +583,7 @@ class TestOpenAIProviderLanguageSupport:
         openai_provider: OpenAIProvider,
         tmp_output_dir: Path,
     ) -> None:
-        request = SynthesisRequest(text="Guten Tag", voice="nova", language="de")
+        request = AudioRequest(text="Guten Tag", voice="nova", language="de")
         result = openai_provider.synthesize(request, tmp_output_dir / "test.mp3")
         assert result.language == "de"
 
@@ -688,7 +592,7 @@ class TestOpenAIProviderLanguageSupport:
         openai_provider: OpenAIProvider,
         tmp_output_dir: Path,
     ) -> None:
-        request = SynthesisRequest(text="hello", voice="nova")
+        request = AudioRequest(text="hello", voice="nova")
         result = openai_provider.synthesize(request, tmp_output_dir / "test.mp3")
         assert result.language is None
 
@@ -722,7 +626,7 @@ class TestOpenAIProviderBadCaBundle:
     def test_synthesize_names_the_variable_not_the_path(
         self, missing_ca: Path, tmp_path: Path
     ) -> None:
-        request = SynthesisRequest(text="hello", voice="nova")
+        request = AudioRequest(text="hello", voice="nova")
 
         with pytest.raises(CaBundleError, match="SSL_CERT_FILE") as info:
             OpenAIProvider().synthesize(request, tmp_path / "out.mp3")
@@ -744,7 +648,7 @@ class TestOpenAIProviderBadCaBundle:
         error.__cause__ = ssl.SSLCertVerificationError(1, "verify failed")
         client = MagicMock()
         client.audio.speech.create.side_effect = error
-        request = SynthesisRequest(text="hello", voice="nova")
+        request = AudioRequest(text="hello", voice="nova")
 
         with pytest.raises(CaBundleError, match="SSL_CERT_FILE"):
             OpenAIProvider(client=client).synthesize(request, tmp_path / "out.mp3")
@@ -757,7 +661,7 @@ class TestOpenAIProviderBadCaBundle:
         client.audio.speech.create.side_effect = openai.APIConnectionError(
             request=MagicMock()
         )
-        request = SynthesisRequest(text="hello", voice="nova")
+        request = AudioRequest(text="hello", voice="nova")
 
         with pytest.raises(ProviderTransportError):
             OpenAIProvider(client=client).synthesize(request, tmp_path / "out.mp3")
@@ -812,7 +716,7 @@ class TestOpenAIProviderMalformedKey:
         tmp_path: Path,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        request = SynthesisRequest(text="hello", voice="nova")
+        request = AudioRequest(text="hello", voice="nova")
 
         with (
             caplog.at_level(logging.DEBUG),
@@ -853,7 +757,7 @@ class TestOpenAIProviderAbsentKey:
 
         with pytest.raises(ProviderUnavailableError, match="OPENAI_API_KEY"):
             provider.synthesize(
-                SynthesisRequest(text="hello", voice="nova"), tmp_path / "out.mp3"
+                AudioRequest(text="hello", voice="nova"), tmp_path / "out.mp3"
             )
 
         assert built == []
@@ -872,7 +776,7 @@ class TestOpenAIProviderAbsentKey:
 
         with pytest.raises(ProviderUnavailableError, match="OPENAI_API_KEY"):
             OpenAIProvider().synthesize(
-                SynthesisRequest(text="hello", voice="nova"), tmp_path / "out.mp3"
+                AudioRequest(text="hello", voice="nova"), tmp_path / "out.mp3"
             )
 
         assert built == []

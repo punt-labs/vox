@@ -153,7 +153,9 @@ Synthesis types & \modpath{types\_synthesis.py} & \texttt{SynthesisSpec}
 TTS client & \modpath{tts\_client.py} & \texttt{TTSClient}---provider-agnostic
              orchestration: text splitting, batch synthesis, pair
              stitching, audio merge \\
-Config     & \modpath{config.py}     & \texttt{ConfigStore}/\texttt{VoxConfig}:
+Text split & \modpath{text\_splitter.py} & \texttt{TextSplitter}: sentence-
+             then word-boundary chunks under a character limit \\
+Config    & \modpath{config.py}     & \texttt{ConfigStore}/\texttt{VoxConfig}:
              read/write the split config (\texttt{vox.md} durable +
              \texttt{vox.local.md} ephemeral); \texttt{DURABLE\_KEYS} /
              \texttt{EPHEMERAL\_KEYS} routing \\
@@ -589,8 +591,9 @@ required members:
 \end{center}
 
 No provider SDK imports appear outside the provider's own file.
-Providers do import shared utilities from \texttt{tts\_client.py}
-(\texttt{split\_text}, \texttt{stitch\_audio}) for chunking, but
+Providers do import shared utilities (\texttt{TextSplitter} from
+\texttt{text\_splitter.py}, \texttt{stitch\_audio} from
+\texttt{tts\_client.py}) for chunking, but
 the SDK libraries (\texttt{elevenlabs}, \texttt{openai},
 \texttt{boto3}) are confined to their respective files.
 
@@ -815,7 +818,7 @@ share a single \texttt{voxd} instance.
 
 \subsection{Text Splitting}
 
-\texttt{split\_text(text, max\_chars)} guarantees every chunk is
+\texttt{TextSplitter(max\_chars).split(text)} guarantees every chunk is
 $\leq$ \texttt{max\_chars}:
 
 \begin{enumerate}

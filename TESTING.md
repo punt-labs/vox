@@ -109,6 +109,7 @@ tests/
   test_types_synthesis.py    # AudioRequest / AudioResult / MergeStrategy
   test_types_health.py       # HealthCheck domain type
   test_tts_client.py         # TTSClient orchestration: batching, SSML, stitching, merge
+  test_text_splitter.py      # Sentence and word-boundary text chunking
   test_synthesis_batch.py    # Parallel sentence-chunk batching
   test_chunked.py            # Chunked (long-text) synthesis splitting
   test_normalize.py          # Text normalization for speech

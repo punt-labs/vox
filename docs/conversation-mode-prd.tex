@@ -934,7 +934,7 @@ an implementation mission dispatches, and it has not been made.
 \section{Sentence-streamed synthesis: one pipeline, not two}
 
 Confirmed by Spike 3, built and measured, not merely proposed: vox's
-existing batch TTS path (\texttt{core.py:split\_text} $\to$
+existing batch TTS path (\texttt{text\_splitter.py:TextSplitter.split} $\to$
 \texttt{providers/chunked.py:chunked\_synthesize} $\to$
 \texttt{stitch\_audio}) and Conversation Mode's incremental path are the
 same segmentation problem with one difference --- whether the full input

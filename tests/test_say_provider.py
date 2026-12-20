@@ -15,7 +15,7 @@ from punt_vox.providers.say import (
     SayVoiceConfig,
     _locale_to_iso,  # pyright: ignore[reportPrivateUsage]
 )
-from punt_vox.types import AudioProviderId, SynthesisRequest, VoiceNotFoundError
+from punt_vox.types import AudioProviderId, AudioRequest, VoiceNotFoundError
 
 
 class TestSayVoiceConfig:
@@ -167,7 +167,7 @@ class TestSayProviderSynthesize:
         mock = self._mock_subprocess(mp3_bytes)
         with patch("punt_vox.providers.say.subprocess.run", mock):
             result = say_provider.synthesize(
-                SynthesisRequest(text="hello", voice="fred"),
+                AudioRequest(text="hello", voice="fred"),
                 out,
             )
         assert result.path == out
@@ -183,7 +183,7 @@ class TestSayProviderSynthesize:
         mock = self._mock_subprocess(mp3_bytes)
         with patch("punt_vox.providers.say.subprocess.run", mock):
             result = say_provider.synthesize(
-                SynthesisRequest(text="hello", voice="fred"),
+                AudioRequest(text="hello", voice="fred"),
                 out,
             )
         assert result.provider == AudioProviderId.say
@@ -203,7 +203,7 @@ class TestSayProviderSynthesize:
         mock_run = self._mock_subprocess(mp3_bytes)
         with patch("punt_vox.providers.say.subprocess.run", mock_run):
             say_provider.synthesize(
-                SynthesisRequest(text=text, voice="fred", rate=90),
+                AudioRequest(text=text, voice="fred", rate=90),
                 out,
             )
         say_call = mock_run.call_args_list[0]
@@ -224,7 +224,7 @@ class TestSayProviderSynthesize:
         mock_run = self._mock_subprocess(mp3_bytes)
         with patch("punt_vox.providers.say.subprocess.run", mock_run):
             say_provider.synthesize(
-                SynthesisRequest(text="hello", voice="fred"),
+                AudioRequest(text="hello", voice="fred"),
                 out,
             )
         ffmpeg_call = mock_run.call_args_list[1]
@@ -255,7 +255,7 @@ class TestSayProviderSynthesize:
             side_effect=tracking,
         ):
             say_provider.synthesize(
-                SynthesisRequest(text="hello", voice="fred"),
+                AudioRequest(text="hello", voice="fred"),
                 out,
             )
         assert len(aiff_paths) == 1
@@ -271,7 +271,7 @@ class TestSayProviderSynthesize:
         mock = self._mock_subprocess(mp3_bytes)
         with patch("punt_vox.providers.say.subprocess.run", mock):
             result = say_provider.synthesize(
-                SynthesisRequest(text="Hallo", voice="anna"),
+                AudioRequest(text="Hallo", voice="anna"),
                 out,
             )
         assert result.language == "de"
@@ -286,7 +286,7 @@ class TestSayProviderSynthesize:
         mock = self._mock_subprocess(mp3_bytes)
         with patch("punt_vox.providers.say.subprocess.run", mock):
             result = say_provider.synthesize(
-                SynthesisRequest(text="hello", voice="fred", language="en"),
+                AudioRequest(text="hello", voice="fred", language="en"),
                 out,
             )
         assert result.language == "en"
@@ -301,7 +301,7 @@ class TestSayDirectPlayerPlayDirectly:
         )
         with patch("punt_vox.providers.local_play.subprocess.run", mock):
             rc = player.play_directly(
-                SynthesisRequest(text=text, voice="fred"),
+                AudioRequest(text=text, voice="fred"),
             )
         assert rc == 0
         args = mock.call_args[0][0]
@@ -317,7 +317,7 @@ class TestSayDirectPlayerPlayDirectly:
         )
         with patch("punt_vox.providers.local_play.subprocess.run", mock):
             rc = player.play_directly(
-                SynthesisRequest(text="hello", voice="fred"),
+                AudioRequest(text="hello", voice="fred"),
             )
         assert rc == 5
 
@@ -328,7 +328,7 @@ class TestSayDirectPlayerPlayDirectly:
         )
         with patch("punt_vox.providers.local_play.subprocess.run", mock):
             player.play_directly(
-                SynthesisRequest(text="[serious] Hello world", voice="fred"),
+                AudioRequest(text="[serious] Hello world", voice="fred"),
             )
         args = mock.call_args[0][0]
         assert mock.call_args.kwargs["input"] == b"Hello world"

@@ -20,7 +20,7 @@ from punt_vox.providers.polly import (
     _best_engine,  # pyright: ignore[reportPrivateUsage]
     _infer_iso_from_bcp47,  # pyright: ignore[reportPrivateUsage]
 )
-from punt_vox.types import SynthesisRequest, VoiceNotFoundError
+from punt_vox.types import AudioRequest, VoiceNotFoundError
 
 
 def _make_describe_voices_response(
@@ -134,7 +134,7 @@ class TestPollyProviderSynthesize:
         output = tmp_path / "audio.mp3"
 
         with pytest.raises(ProviderAuthError) as rejected:
-            provider.synthesize(SynthesisRequest(text="Hello"), output)
+            provider.synthesize(AudioRequest(text="Hello"), output)
 
         assert rejected.value.provider_name == "polly"
         assert rejected.value.status_code == 403
@@ -146,7 +146,7 @@ class TestPollyProviderSynthesize:
         polly_provider: PollyProvider,
         tmp_output_dir: Path,
     ) -> None:
-        request = SynthesisRequest(text="hello", voice="joanna", rate=75)
+        request = AudioRequest(text="hello", voice="joanna", rate=75)
         out = tmp_output_dir / "test.mp3"
         result = polly_provider.synthesize(request, out)
         assert result.path == out
@@ -159,7 +159,7 @@ class TestPollyProviderSynthesize:
         polly_provider: PollyProvider,
         tmp_output_dir: Path,
     ) -> None:
-        request = SynthesisRequest(text="Hallo", voice="hans", rate=60)
+        request = AudioRequest(text="Hallo", voice="hans", rate=60)
         out = tmp_output_dir / "hallo.mp3"
         polly_provider.synthesize(request, out)
         call_kwargs = mock_boto_client.synthesize_speech.call_args.kwargs
@@ -172,7 +172,7 @@ class TestPollyProviderSynthesize:
         polly_provider: PollyProvider,
         tmp_output_dir: Path,
     ) -> None:
-        request = SynthesisRequest(text="AT&T <b> >")
+        request = AudioRequest(text="AT&T <b> >")
         out = tmp_output_dir / "escaped.mp3"
         result = polly_provider.synthesize(request, out)
         call_kwargs = mock_boto_client.synthesize_speech.call_args.kwargs
@@ -187,7 +187,7 @@ class TestPollyProviderSynthesize:
         polly_provider: PollyProvider,
         tmp_output_dir: Path,
     ) -> None:
-        request = SynthesisRequest(text="Hello", voice="tatyana")
+        request = AudioRequest(text="Hello", voice="tatyana")
         out = tmp_output_dir / "privet.mp3"
         polly_provider.synthesize(request, out)
         call_kwargs = mock_boto_client.synthesize_speech.call_args.kwargs
@@ -200,7 +200,7 @@ class TestPollyProviderSynthesize:
         polly_provider: PollyProvider,
         tmp_output_dir: Path,
     ) -> None:
-        request = SynthesisRequest(text="hello", voice="seoyeon")
+        request = AudioRequest(text="hello", voice="seoyeon")
         out = tmp_output_dir / "korean.mp3"
         result = polly_provider.synthesize(request, out)
         assert result.text == "hello"
@@ -226,7 +226,7 @@ class TestPollyProviderSynthesize:
         from punt_vox.types_provider_errors import ProviderAuthError
 
         mock_boto_client.synthesize_speech.side_effect = NoCredentialsError()
-        request = SynthesisRequest(text="hello", voice="joanna")
+        request = AudioRequest(text="hello", voice="joanna")
         with pytest.raises(ProviderAuthError) as exc_info:
             polly_provider.synthesize(request, tmp_output_dir / "auth.mp3")
 
@@ -267,7 +267,7 @@ class TestPollyProviderSynthesize:
             ),
             operation_name="SynthesizeSpeech",
         )
-        request = SynthesisRequest(text="hello", voice="joanna")
+        request = AudioRequest(text="hello", voice="joanna")
         with pytest.raises(ProviderAuthError) as exc_info:
             polly_provider.synthesize(request, tmp_output_dir / "expired.mp3")
 
@@ -306,7 +306,7 @@ class TestPollyProviderSynthesize:
             ),
             operation_name="SynthesizeSpeech",
         )
-        request = SynthesisRequest(text="hello", voice="joanna")
+        request = AudioRequest(text="hello", voice="joanna")
         with pytest.raises(ClientError) as exc_info:
             polly_provider.synthesize(request, tmp_output_dir / "throttled.mp3")
         # TypedDict access on the SDK stub is nullable; cast to plain
@@ -536,7 +536,7 @@ class TestPollyProviderSynthesizeLanguage:
         polly_provider: PollyProvider,
         tmp_output_dir: Path,
     ) -> None:
-        request = SynthesisRequest(text="hello", voice="joanna")
+        request = AudioRequest(text="hello", voice="joanna")
         result = polly_provider.synthesize(request, tmp_output_dir / "test.mp3")
         assert result.language == "en"
 
@@ -545,7 +545,7 @@ class TestPollyProviderSynthesizeLanguage:
         polly_provider: PollyProvider,
         tmp_output_dir: Path,
     ) -> None:
-        request = SynthesisRequest(text="hello", voice="joanna", language="en")
+        request = AudioRequest(text="hello", voice="joanna", language="en")
         result = polly_provider.synthesize(request, tmp_output_dir / "test.mp3")
         assert result.language == "en"
 
@@ -554,6 +554,6 @@ class TestPollyProviderSynthesizeLanguage:
         polly_provider: PollyProvider,
         tmp_output_dir: Path,
     ) -> None:
-        request = SynthesisRequest(text="Guten Tag", voice="hans", language="de")
+        request = AudioRequest(text="Guten Tag", voice="hans", language="de")
         result = polly_provider.synthesize(request, tmp_output_dir / "test.mp3")
         assert result.language == "de"

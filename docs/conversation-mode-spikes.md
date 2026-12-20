@@ -92,7 +92,7 @@ canned string? Does speaking start on sentence one while the agent is still
 producing sentence three?
 
 **Design constraint, added after reviewing vox's existing batch TTS
-pipeline (`core.py:split_text`, `providers/chunked.py:chunked_synthesize`):
+pipeline (`text_splitter.py:TextSplitter.split`, `providers/chunked.py:ChunkedSynthesis`):
 this spike must not build a second, parallel pipeline.** Today's batch path
 (split known-in-advance text into sentence-bounded chunks → synthesize each
 → stitch into one file) and Conversation Mode's incremental path (segment
@@ -110,7 +110,7 @@ finding is exactly as valuable as a working prototype — report it either way.
 **What it builds:** a segmenter (built from or replacing `split_text`) sat
 between a live Claude Code session's streamed output and ElevenLabs'
 streaming TTS input, structured so the existing batch callers
-(`providers/elevenlabs.py`, `providers/openai.py` via `chunked_synthesize`)
+(`providers/elevenlabs.py`, `providers/openai.py` via `ChunkedSynthesis`)
 could plausibly call the same underlying pipeline with a single-shot input
 instead of their current separate synthesize-all-then-stitch path — a sketch
 of how that convergence would work is part of the deliverable, even if the
@@ -352,7 +352,7 @@ along the way.** Building the segmenter surfaced a genuine gap between
   it always sees the whole string.
 - The fix, not a workaround: give the segmenter one policy-independent
   core (`_absorb()`, sentence-boundary detection via the exact
-  `_SENTENCE_SPLIT_RE`/`_split_at_words` `core.py` already uses) and two
+  `_SENTENCE_SPLIT_RE`/`_split_at_words` `tts_client.py` already uses) and two
   **flush policies** over it — `GREEDY` (accumulate to `max_chars`,
   exactly `split_text`'s behavior, and *carries its accumulator across
   `feed()` calls* so a multi-call stream converges on the identical
@@ -385,7 +385,7 @@ along the way.** Building the segmenter surfaced a genuine gap between
   5), just smaller than first claimed, and the record above is corrected
   rather than left standing — the accurate version of the same point is in
   finding (c).
-- **What would need to change for real callers to use it:** `core.py`
+- **What would need to change for real callers to use it:** `tts_client.py`
   would gain the segmenter (exported, not the private regex reached into
   by this spike) and a `policy` parameter threaded through
   `chunked_synthesize`, defaulting to `GREEDY` so existing callers are
@@ -548,7 +548,7 @@ it is the one no unit-level spike could substitute for. Built a minimal
 two-script call loop (`.tmp/spikes/conversation-mode/spike5-integration/`
 — `listen_turn.py`, `speak_turn.py`, `calibrate.py`,
 `calibrate_bargein.py`, `interrupt_trial.py`) reusing Spikes 1–4's proven
-pieces: real ElevenLabs STT and streaming TTS, `punt_vox.core.split_text`
+pieces: real ElevenLabs STT and streaming TTS, `punt_vox.text_splitter.TextSplitter`
 for sentence segmentation (the actual production function, per Spike 3's
 unification finding — not a reimplementation), and an RMS/noise-floor
 detector descended from Spike 2's. Held several genuine live turns with

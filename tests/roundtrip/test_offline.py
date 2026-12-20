@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 from pydub import AudioSegment
 
-from punt_vox.core import split_text
 from punt_vox.normalize import normalize_for_speech
 from punt_vox.providers.espeak import EspeakProvider
+from punt_vox.text_splitter import TextSplitter
 from roundtrip import oracle
 from roundtrip.backends import WhisperModel, whisper_transcript
 from roundtrip.oracle import (
@@ -57,7 +57,7 @@ async def test_offline_roundtrip(
     text: str, expected: str, tmp_path: Path, whisper_model: WhisperModel
 ) -> None:
     if text == CORPUS[-1]:
-        assert len(split_text(normalize_for_speech(text), 240)) > 1
+        assert len(TextSplitter(240).split(normalize_for_speech(text))) > 1
     path = synthesize(EspeakProvider(), text, tmp_path)
     decode(path)
     actual = await whisper_transcript(whisper_model, path)

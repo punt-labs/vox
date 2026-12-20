@@ -23,7 +23,7 @@ from conftest import _get_valid_mp3_bytes  # pyright: ignore[reportPrivateUsage]
 
 from punt_vox.normalize import SpeechText
 from punt_vox.providers.openai import OpenAIProvider
-from punt_vox.types import AudioRequest, SynthesisRequest, TTSProvider
+from punt_vox.types import AudioRequest, TTSProvider
 from punt_vox.types_synthesis import SynthesisSpec
 from punt_vox.voxd.api_key_env import ApiKeyEnv
 from punt_vox.voxd.call_line import CallLine
@@ -1286,7 +1286,7 @@ class TestSynthesizeCacheObservability:
         monkeypatch.setattr("punt_vox.cache.CACHE_DIR", cache_dir)
         monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
 
-        def synthesize(_: SynthesisRequest, path: Path) -> None:
+        def synthesize(_: AudioRequest, path: Path) -> None:
             path.write_bytes(_get_valid_mp3_bytes())
 
         mock_client = MagicMock()
@@ -1477,7 +1477,7 @@ class TestOpenAIProviderKeyCapture:
             provider = OpenAIProvider()
         monkeypatch.setenv("OPENAI_API_KEY", "sk-C")
         provider.synthesize(
-            SynthesisRequest(text="hello", voice="nova"), tmp_path / "out.mp3"
+            AudioRequest(text="hello", voice="nova"), tmp_path / "out.mp3"
         )
 
         assert built == ["sk-B"]

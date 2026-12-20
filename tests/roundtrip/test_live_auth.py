@@ -12,7 +12,7 @@ from botocore.config import Config
 from punt_vox.providers.elevenlabs import ElevenLabsProvider
 from punt_vox.providers.openai import OpenAIProvider
 from punt_vox.providers.polly import PollyProvider
-from punt_vox.types import SynthesisRequest
+from punt_vox.types import AudioRequest
 from punt_vox.types_provider_errors import ProviderAuthError
 
 pytestmark = [pytest.mark.integration, pytest.mark.roundtrip]
@@ -41,7 +41,7 @@ class TestCloudAuth:
     ) -> None:
         monkeypatch.setenv(key, "vox-nightly-deliberately-invalid")
         provider = factory()
-        request = SynthesisRequest(text="Please do not speak this.", voice=voice)
+        request = AudioRequest(text="Please do not speak this.", voice=voice)
 
         with pytest.raises(ProviderAuthError) as rejected:
             provider.synthesize(request, output)
@@ -64,7 +64,7 @@ class TestCloudAuth:
             provider = PollyProvider(boto_client=client)
             with pytest.raises(ProviderAuthError) as rejected:
                 provider.synthesize(
-                    SynthesisRequest(text="Please do not speak this."), output
+                    AudioRequest(text="Please do not speak this."), output
                 )
 
         assert rejected.value.provider_name == "polly"

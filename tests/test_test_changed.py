@@ -14,38 +14,38 @@ from tools.test_changed import changed_files, imports_module, main, select_tests
 @pytest.mark.parametrize(
     "source",
     [
-        "import punt_vox.core",
-        "import punt_vox.core as core",
-        "from punt_vox.core import TTSClient",
-        "from punt_vox import core",
-        "from punt_vox import (\n core as c,\n config,\n)",
+        "import punt_vox.tts_client",
+        "import punt_vox.tts_client as tts_client",
+        "from punt_vox.tts_client import TTSClient",
+        "from punt_vox import tts_client",
+        "from punt_vox import (\n tts_client as c,\n config,\n)",
     ],
 )
 def test_matches_import_forms(source: str) -> None:
-    assert imports_module(source, {"punt_vox.core"})
+    assert imports_module(source, {"punt_vox.tts_client"})
 
 
 @pytest.mark.parametrize(
-    "source", ["", "import punt_vox.core_extra", "from other import core"]
+    "source", ["", "import punt_vox.tts_client_extra", "from other import tts_client"]
 )
 def test_ignores_unrelated_imports(source: str) -> None:
-    assert not imports_module(source, {"punt_vox.core"})
+    assert not imports_module(source, {"punt_vox.tts_client"})
 
 
 def test_bad_python_fails_closed() -> None:
     with pytest.raises(SyntaxError):
-        imports_module("from (", {"punt_vox.core"})
+        imports_module("from (", {"punt_vox.tts_client"})
 
 
 def test_selects_changed_tests_and_importers(tmp_path: Path) -> None:
     tests = tmp_path / "tests"
     tests.mkdir()
-    (tests / "test_core.py").write_text("from punt_vox import core\n")
+    (tests / "test_tts_client.py").write_text("from punt_vox import tts_client\n")
     (tests / "test_other.py").touch()
     assert select_tests(
         tmp_path,
-        ["src/punt_vox/core.py", "tests/test_other.py", "tests/test_deleted.py"],
-    ) == ["tests/test_core.py", "tests/test_other.py"]
+        ["src/punt_vox/tts_client.py", "tests/test_other.py", "tests/test_deleted.py"],
+    ) == ["tests/test_other.py", "tests/test_tts_client.py"]
 
 
 @pytest.mark.parametrize(
@@ -69,9 +69,11 @@ def test_no_matching_changes(tmp_path: Path) -> None:
 def test_git_diff_is_nul_delimited(
     monkeypatch: pytest.MonkeyPatch, ref: str | None
 ) -> None:
-    output = MagicMock(return_value=b"tests/test_one two.py\0src/punt_vox/core.py\0")
+    output = MagicMock(
+        return_value=b"tests/test_one two.py\0src/punt_vox/tts_client.py\0"
+    )
     monkeypatch.setattr("tools.test_changed.subprocess.check_output", output)
-    assert changed_files(ref) == ["tests/test_one two.py", "src/punt_vox/core.py"]
+    assert changed_files(ref) == ["tests/test_one two.py", "src/punt_vox/tts_client.py"]
     command = output.call_args.args[0]
     assert ("--cached" if ref is None else "origin/main...HEAD") in command
     assert "-z" in command
@@ -87,7 +89,7 @@ def test_git_error_propagates(monkeypatch: pytest.MonkeyPatch) -> None:
         changed_files("bad-ref")
 
 
-@pytest.mark.parametrize("selected", [[], None, ["tests/test_core.py"]])
+@pytest.mark.parametrize("selected", [[], None, ["tests/test_tts_client.py"]])
 @pytest.mark.parametrize("status", [0, 1, 5])
 @pytest.mark.parametrize("workers", [None, "auto"])
 def test_cli_runs_only_selected_tests(

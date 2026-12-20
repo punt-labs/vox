@@ -15,6 +15,7 @@ import httpx
 import pytest
 from elevenlabs.core import ApiError
 
+from punt_vox.providers.chunked import ChunkedSynthesis
 from punt_vox.providers.elevenlabs import ElevenLabsProvider
 from punt_vox.providers.elevenlabs_catalog import ElevenLabsCatalog
 from punt_vox.providers.elevenlabs_catalog_entry import (
@@ -22,7 +23,7 @@ from punt_vox.providers.elevenlabs_catalog_entry import (
 )
 from punt_vox.providers.provider_faults import ProviderTransportError
 from punt_vox.providers.provider_status import ProviderStatusError
-from punt_vox.types import SynthesisRequest, VoiceNotFoundError
+from punt_vox.types import AudioRequest, VoiceNotFoundError
 from punt_vox.types_caller_errors import CaBundleError
 from punt_vox.types_provider_errors import ProviderAuthError
 
@@ -56,7 +57,7 @@ class TestElevenLabsSharedCatalog:
         ):
             voice_id = "XrExE9yKIg1WjnnlVkGX"
             result = ElevenLabsProvider().synthesize(
-                SynthesisRequest(text="hello", voice=voice_id), tmp_path / "id.mp3"
+                AudioRequest(text="hello", voice=voice_id), tmp_path / "id.mp3"
             )
         assert result.voice == voice_id
         mock_elevenlabs_client.voices.get_all.assert_not_called()
@@ -68,7 +69,7 @@ class TestElevenLabsSharedCatalog:
         tmp_path: Path,
     ) -> None:
         monkeypatch.setenv("ELEVENLABS_API_KEY", uuid4().hex)
-        request = SynthesisRequest(text="hello", voice="matilda")
+        request = AudioRequest(text="hello", voice="matilda")
         with patch(
             "punt_vox.providers.elevenlabs_client.ElevenLabs",
             return_value=mock_elevenlabs_client,
@@ -154,7 +155,7 @@ class TestElevenLabsProviderResolveVoice:
 
         for name in [*exc_info.value.available, "drew"]:
             provider.synthesize(
-                SynthesisRequest(text="Hello", voice=name), tmp_path / "voice.mp3"
+                AudioRequest(text="Hello", voice=name), tmp_path / "voice.mp3"
             )
             bound = mock_elevenlabs_client.text_to_speech.stream.call_args
             assert bound.kwargs["voice_id"] == expected.get(
@@ -177,7 +178,7 @@ class TestElevenLabsProviderResolveVoice:
         suggestion = "abcdefghijklmnopqrst - bright, calm"
         assert exc_info.value.available == [suggestion, "drew"]
         provider.synthesize(
-            SynthesisRequest(text="Hello", voice=suggestion), tmp_path / "voice.mp3"
+            AudioRequest(text="Hello", voice=suggestion), tmp_path / "voice.mp3"
         )
         assert (
             mock_elevenlabs_client.text_to_speech.stream.call_args.kwargs["voice_id"]
@@ -230,7 +231,7 @@ class TestElevenLabsProviderSynthesize:
         elevenlabs_provider: ElevenLabsProvider,
         tmp_output_dir: Path,
     ) -> None:
-        request = SynthesisRequest(text="hello", voice="matilda", rate=100)
+        request = AudioRequest(text="hello", voice="matilda", rate=100)
         out = tmp_output_dir / "test.mp3"
         result = elevenlabs_provider.synthesize(request, out)
         assert result.path == out
@@ -242,7 +243,7 @@ class TestElevenLabsProviderSynthesize:
         elevenlabs_provider: ElevenLabsProvider,
         tmp_output_dir: Path,
     ) -> None:
-        request = SynthesisRequest(text="hello world", voice="matilda", rate=100)
+        request = AudioRequest(text="hello world", voice="matilda", rate=100)
         out = tmp_output_dir / "meta.mp3"
         result = elevenlabs_provider.synthesize(request, out)
         assert result.text == "hello world"
@@ -257,7 +258,7 @@ class TestElevenLabsProviderSynthesize:
         provider = ElevenLabsProvider(
             model="eleven_turbo_v2_5", client=mock_elevenlabs_client
         )
-        request = SynthesisRequest(text="test", voice="matilda", rate=100)
+        request = AudioRequest(text="test", voice="matilda", rate=100)
         out = tmp_output_dir / "model.mp3"
         provider.synthesize(request, out)
         call_kwargs = mock_elevenlabs_client.text_to_speech.stream.call_args.kwargs
@@ -269,7 +270,7 @@ class TestElevenLabsProviderSynthesize:
         elevenlabs_provider: ElevenLabsProvider,
         tmp_output_dir: Path,
     ) -> None:
-        request = SynthesisRequest(
+        request = AudioRequest(
             text="test",
             voice="matilda",
             rate=100,
@@ -295,7 +296,7 @@ class TestElevenLabsProviderSynthesize:
         tmp_output_dir: Path,
     ) -> None:
         """An untouched field stays unset, so the voice keeps its own value."""
-        request = SynthesisRequest(text="test", voice="matilda", stability=0.4)
+        request = AudioRequest(text="test", voice="matilda", stability=0.4)
         elevenlabs_provider.synthesize(request, tmp_output_dir / "partial.mp3")
         call_kwargs = mock_elevenlabs_client.text_to_speech.stream.call_args.kwargs
         vs = call_kwargs["voice_settings"]
@@ -308,7 +309,7 @@ class TestElevenLabsProviderSynthesize:
         elevenlabs_provider: ElevenLabsProvider,
         tmp_output_dir: Path,
     ) -> None:
-        request = SynthesisRequest(text="test", voice="matilda", rate=100)
+        request = AudioRequest(text="test", voice="matilda", rate=100)
         out = tmp_output_dir / "no_settings.mp3"
         elevenlabs_provider.synthesize(request, out)
         call_kwargs = mock_elevenlabs_client.text_to_speech.stream.call_args.kwargs
@@ -324,7 +325,7 @@ class TestElevenLabsProviderSynthesize:
             model="eleven_turbo_v2", client=mock_elevenlabs_client
         )
         long_text = "Hello. " * 2000
-        request = SynthesisRequest(text=long_text.strip(), voice="matilda", rate=100)
+        request = AudioRequest(text=long_text.strip(), voice="matilda", rate=100)
         out = tmp_output_dir / "chunked.mp3"
         result = provider.synthesize(request, out)
         assert result.path == out
@@ -353,7 +354,7 @@ class TestElevenLabsProviderSynthesize:
             body={"detail": {"message": "invalid api key"}},
         )
         provider = ElevenLabsProvider(client=mock_elevenlabs_client)
-        request = SynthesisRequest(text="hello", voice="matilda", rate=100)
+        request = AudioRequest(text="hello", voice="matilda", rate=100)
         with pytest.raises(ProviderAuthError) as exc_info:
             provider.synthesize(request, tmp_output_dir / "auth.mp3")
 
@@ -382,7 +383,7 @@ class TestElevenLabsProviderSynthesize:
             body={"detail": {"message": "rate limited"}},
         )
         provider = ElevenLabsProvider(client=mock_elevenlabs_client)
-        request = SynthesisRequest(text="hello", voice="matilda", rate=100)
+        request = AudioRequest(text="hello", voice="matilda", rate=100)
         with pytest.raises(ProviderStatusError) as exc_info:
             provider.synthesize(request, tmp_output_dir / "rate.mp3")
         assert exc_info.value.status_code == 429
@@ -437,10 +438,10 @@ class TestElevenLabsProviderRate:
         default = tmp_output_dir / "default.mp3"
         requested = tmp_output_dir / "requested.mp3"
         elevenlabs_provider.synthesize(
-            SynthesisRequest(text="test", voice="matilda", stability=0.5), default
+            AudioRequest(text="test", voice="matilda", stability=0.5), default
         )
         elevenlabs_provider.synthesize(
-            SynthesisRequest(text="test", voice="matilda", stability=0.5, rate=rate),
+            AudioRequest(text="test", voice="matilda", stability=0.5, rate=rate),
             requested,
         )
         default_call, requested_call = stream.call_args_list
@@ -538,7 +539,7 @@ class TestElevenLabsProviderCharLimits:
         self, mock_elevenlabs_client: MagicMock, tmp_path: Path, tag_letters: int
     ) -> None:
         provider = ElevenLabsProvider(model="eleven_v3", client=mock_elevenlabs_client)
-        request = SynthesisRequest(text="Hello.", vibe_tags=f"[{'a' * tag_letters}]")
+        request = AudioRequest(text="Hello.", vibe_tags=f"[{'a' * tag_letters}]")
         with pytest.raises(
             ValueError, match="vibe cue leaves too little room for speech"
         ):
@@ -550,7 +551,7 @@ class TestElevenLabsProviderCharLimits:
     ) -> None:
         provider = ElevenLabsProvider(model="eleven_v3", client=mock_elevenlabs_client)
         cue = f"[{'a' * 4991}]"
-        request = SynthesisRequest(text="Hello.", vibe_tags=cue)
+        request = AudioRequest(text="Hello.", vibe_tags=cue)
         provider.synthesize(request, tmp_path / "speech.mp3")
         outbound = mock_elevenlabs_client.text_to_speech.stream.call_args.kwargs["text"]
         assert outbound == f"{cue} Hello."
@@ -560,9 +561,9 @@ class TestElevenLabsProviderCharLimits:
         """eleven_v3 should chunk text exceeding 5,000 chars."""
         provider = ElevenLabsProvider(model="eleven_v3", client=MagicMock())
         text = "a" * 5_001
-        request = SynthesisRequest(text=text, voice="XrExE9yKIg1WjnnlVkGX")
+        request = AudioRequest(text=text, voice="XrExE9yKIg1WjnnlVkGX")
         with (
-            patch("punt_vox.providers.elevenlabs.chunked_synthesize") as mock_chunked,
+            patch.object(ChunkedSynthesis, "synthesize") as mock_chunked,
             patch.object(provider, "_single_synthesize"),
         ):
             provider.synthesize(request, Path("/tmp/out.mp3"))
@@ -572,10 +573,10 @@ class TestElevenLabsProviderCharLimits:
         """eleven_flash_v2_5 should use single call for text under 40k."""
         provider = ElevenLabsProvider(model="eleven_flash_v2_5", client=MagicMock())
         text = "a" * 10_000
-        request = SynthesisRequest(text=text, voice="XrExE9yKIg1WjnnlVkGX")
+        request = AudioRequest(text=text, voice="XrExE9yKIg1WjnnlVkGX")
         with (
             patch.object(provider, "_single_synthesize") as mock_single,
-            patch("punt_vox.providers.elevenlabs.chunked_synthesize"),
+            patch.object(ChunkedSynthesis, "synthesize"),
         ):
             provider.synthesize(request, Path("/tmp/out.mp3"))
             mock_single.assert_called_once()
@@ -624,7 +625,7 @@ class TestElevenLabsProviderLanguageSupport:
         elevenlabs_provider: ElevenLabsProvider,
         tmp_output_dir: Path,
     ) -> None:
-        request = SynthesisRequest(
+        request = AudioRequest(
             text="Guten Tag", voice="matilda", rate=100, language="de"
         )
         result = elevenlabs_provider.synthesize(
@@ -638,7 +639,7 @@ class TestElevenLabsProviderLanguageSupport:
         elevenlabs_provider: ElevenLabsProvider,
         tmp_output_dir: Path,
     ) -> None:
-        request = SynthesisRequest(text="hello", voice="matilda", rate=100)
+        request = AudioRequest(text="hello", voice="matilda", rate=100)
         result = elevenlabs_provider.synthesize(
             request,
             tmp_output_dir / "test.mp3",
@@ -772,7 +773,7 @@ class TestElevenLabsProviderBadCaBundle:
         self, missing_ca: Path, tmp_output_dir: Path
     ) -> None:
         provider = ElevenLabsProvider()
-        request = SynthesisRequest(text="hello", voice="matilda")
+        request = AudioRequest(text="hello", voice="matilda")
 
         with pytest.raises(CaBundleError) as info:
             provider.synthesize(request, tmp_output_dir / "out.mp3")
@@ -829,7 +830,7 @@ class TestElevenLabsProviderStreamFailures:
         tmp_output_dir: Path,
     ) -> None:
         self._fail_with(mock_elevenlabs_client, ApiError(status_code=401))
-        request = SynthesisRequest(text="hello", voice="matilda")
+        request = AudioRequest(text="hello", voice="matilda")
 
         with pytest.raises(ProviderAuthError):
             provider.synthesize(request, tmp_output_dir / "auth.mp3")
@@ -841,7 +842,7 @@ class TestElevenLabsProviderStreamFailures:
         tmp_output_dir: Path,
     ) -> None:
         self._fail_with(mock_elevenlabs_client, ApiError(status_code=500))
-        request = SynthesisRequest(text="hello", voice="matilda")
+        request = AudioRequest(text="hello", voice="matilda")
 
         with pytest.raises(ProviderStatusError):
             provider.synthesize(request, tmp_output_dir / "fault.mp3")
@@ -858,7 +859,7 @@ class TestElevenLabsProviderStreamFailures:
         out = tmp_output_dir / "partial.mp3"
 
         with pytest.raises(ProviderTransportError):
-            provider.synthesize(SynthesisRequest(text="hello", voice="matilda"), out)
+            provider.synthesize(AudioRequest(text="hello", voice="matilda"), out)
 
         assert list(tmp_output_dir.iterdir()) == []
 
@@ -875,7 +876,7 @@ class TestElevenLabsProviderStreamFailures:
 
         with pytest.raises(ProviderTransportError) as info:
             provider.synthesize(
-                SynthesisRequest(text="hello", voice="matilda"),
+                AudioRequest(text="hello", voice="matilda"),
                 tmp_output_dir / "net.mp3",
             )
 
@@ -895,7 +896,7 @@ class TestElevenLabsProviderStreamFailures:
 
         with pytest.raises(CaBundleError, match="SSL_CERT_FILE") as info:
             provider.synthesize(
-                SynthesisRequest(text="hello", voice="matilda"),
+                AudioRequest(text="hello", voice="matilda"),
                 tmp_output_dir / "tls.mp3",
             )
 
@@ -912,7 +913,7 @@ class TestElevenLabsProviderStreamFailures:
         )
         out = tmp_output_dir / "whole.mp3"
 
-        provider.synthesize(SynthesisRequest(text="hello", voice="matilda"), out)
+        provider.synthesize(AudioRequest(text="hello", voice="matilda"), out)
 
         assert out.read_bytes() == b"abcd"
         assert list(tmp_output_dir.iterdir()) == [out]
@@ -935,7 +936,7 @@ class TestElevenLabsProviderVoiceFetchTransport:
 
         with pytest.raises(CaBundleError, match="SSL_CERT_FILE"):
             provider.synthesize(
-                SynthesisRequest(text="hello", voice="matilda"),
+                AudioRequest(text="hello", voice="matilda"),
                 tmp_output_dir / "out.mp3",
             )
 

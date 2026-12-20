@@ -245,7 +245,6 @@ ignore = [
 "src/punt_vox/hooks.py" = ["PLC0415", "S603"]
 "src/punt_vox/service/process.py" = ["S603"]
 "src/punt_vox/service/systemd.py" = ["S603"]
-"src/punt_vox/playback.py" = ["S603"]
 # git check-ignore: the call agent's secret guard asks git what it ignores.
 "src/punt_vox/voxd/workers/policy.py" = ["S603", "S607"]
 "src/punt_vox/voxd/workers/worktrees.py" = ["S603", "S607"]
@@ -703,7 +702,8 @@ application = [
     "punt_vox.voice_roster",
     "punt_vox.commands",
     "punt_vox.commands.*",
-    "punt_vox.core",
+    "punt_vox.text_splitter",
+    "punt_vox.tts_client",
     "punt_vox.doctor_desktop",
     "punt_vox.doctor_guide",
     "punt_vox.doctor_guide_row",

@@ -14,7 +14,7 @@ import pytest
 from punt_vox.providers.elevenlabs import ElevenLabsProvider
 from punt_vox.providers.elevenlabs_catalog import ElevenLabsCatalog
 from punt_vox.providers.elevenlabs_client import ElevenLabsClient
-from punt_vox.types import SynthesisRequest, VoiceNotFoundError
+from punt_vox.types import AudioRequest, VoiceNotFoundError
 
 
 class TestElevenLabsSharedCatalog:
@@ -41,7 +41,7 @@ class TestElevenLabsSharedCatalog:
                 mock_elevenlabs_client.text_to_speech.stream.side_effect
             )
 
-        request = SynthesisRequest(text="hello", voice="shared name")
+        request = AudioRequest(text="hello", voice="shared name")
 
         def sdk_for_key(*, api_key: str) -> MagicMock:
             return clients[api_key]

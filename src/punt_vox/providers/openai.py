@@ -12,16 +12,16 @@ import openai
 from punt_vox.normalize import strip_vibe_tags
 from punt_vox.output import OutputResolver
 from punt_vox.providers.api_key import ApiKeyCheck
-from punt_vox.providers.chunked import chunked_synthesize
+from punt_vox.providers.chunked import ChunkedSynthesis
 from punt_vox.providers.lazy_sdk import LazySdk
 from punt_vox.providers.provider_faults import TRANSPORT_ERRORS
 from punt_vox.providers.provider_refusal import ProviderRefusalError
 from punt_vox.providers.stream_file import StreamFile
 from punt_vox.types import (
     AudioProviderId,
+    AudioRequest,
+    AudioResult,
     HealthCheck,
-    SynthesisRequest,
-    SynthesisResult,
     TTSProvider,
     VoiceNotFoundError,
 )
@@ -115,14 +115,12 @@ class OpenAIProvider(TTSProvider):
         """Return whether the selected model supports expressive tags."""
         return False
 
-    def generate_audio(self, request: SynthesisRequest) -> SynthesisResult:
+    def generate_audio(self, request: AudioRequest) -> AudioResult:
         """Synthesize the request into its resolved output path."""
         output_path = OutputResolver.resolve(request)
         return self.synthesize(request, output_path)
 
-    def synthesize(
-        self, request: SynthesisRequest, output_path: Path
-    ) -> SynthesisResult:
+    def synthesize(self, request: AudioRequest, output_path: Path) -> AudioResult:
         """Synthesize text to an MP3 file using OpenAI TTS."""
         text = strip_vibe_tags(request.text)
 
@@ -131,19 +129,16 @@ class OpenAIProvider(TTSProvider):
         speed = self._rate_to_speed(rate)
 
         if len(text) > _MAX_CHARS:
-            chunked_synthesize(
-                text=text,
-                char_limit=_MAX_CHARS,
-                synthesize_chunk=lambda chunk, path: self._single_synthesize(
-                    chunk, path, voice, speed
-                ),
-                output_path=output_path,
+            ChunkedSynthesis(_MAX_CHARS).synthesize(
+                text,
+                lambda chunk, path: self._single_synthesize(chunk, path, voice, speed),
+                output_path,
             )
         else:
             self._single_synthesize(text, output_path, voice, speed)
 
         logger.info("Wrote %s", output_path)
-        return SynthesisResult(
+        return AudioResult(
             path=output_path,
             text=text,
             provider=AudioProviderId.openai,

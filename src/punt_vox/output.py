@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from punt_vox.dirs import default_output_dir
-from punt_vox.types import SynthesisRequest, generate_filename
+from punt_vox.types import AudioRequest, generate_filename
 
 __all__ = ["OutputResolver", "default_output_dir"]
 
@@ -14,7 +14,7 @@ class OutputResolver:
     """Resolves output file paths for TTS synthesis requests."""
 
     @staticmethod
-    def resolve(request: SynthesisRequest) -> Path:
+    def resolve(request: AudioRequest) -> Path:
         """Resolve output path for a synthesis request."""
         metadata = request.metadata
         output_path = metadata.get("output_path")

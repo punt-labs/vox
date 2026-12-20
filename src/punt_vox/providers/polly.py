@@ -23,9 +23,9 @@ from punt_vox.output import OutputResolver
 from punt_vox.providers.voice_resolver import VoiceResolver
 from punt_vox.types import (
     AudioProviderId,
+    AudioRequest,
+    AudioResult,
     HealthCheck,
-    SynthesisRequest,
-    SynthesisResult,
     TTSProvider,
 )
 from punt_vox.types_provider_errors import ProviderAuthError
@@ -204,14 +204,12 @@ class PollyProvider(TTSProvider):
         """Return whether the selected model supports expressive tags."""
         return False
 
-    def generate_audio(self, request: SynthesisRequest) -> SynthesisResult:
+    def generate_audio(self, request: AudioRequest) -> AudioResult:
         """Synthesize the request into its resolved output path."""
         output_path = OutputResolver.resolve(request)
         return self.synthesize(request, output_path)
 
-    def synthesize(
-        self, request: SynthesisRequest, output_path: Path
-    ) -> SynthesisResult:
+    def synthesize(self, request: AudioRequest, output_path: Path) -> AudioResult:
         """Synthesize text to an MP3 file using AWS Polly.
 
         Resolves the voice name to Polly parameters internally, wraps
@@ -248,7 +246,7 @@ class PollyProvider(TTSProvider):
             f.write(response["AudioStream"].read())
         logger.info("Wrote %s", output_path)
         language = request.language or _infer_iso_from_bcp47(voice_cfg.language_code)
-        return SynthesisResult(
+        return AudioResult(
             path=output_path,
             text=text,
             provider=AudioProviderId.polly,

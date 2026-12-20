@@ -9,14 +9,14 @@ from typing import TYPE_CHECKING, Any, Self, override
 
 from punt_vox.normalize import strip_vibe_tags
 from punt_vox.output import OutputResolver
-from punt_vox.providers.chunked import chunked_synthesize
+from punt_vox.providers.chunked import ChunkedSynthesis
 from punt_vox.providers.elevenlabs_catalog import ElevenLabsCatalog
 from punt_vox.providers.elevenlabs_client import ElevenLabsClient, VoiceSettings
 from punt_vox.types import (
     AudioProviderId,
+    AudioRequest,
+    AudioResult,
     HealthCheck,
-    SynthesisRequest,
-    SynthesisResult,
     TTSProvider,
 )
 from punt_vox.types_caller_errors import ProviderConfigError
@@ -106,14 +106,12 @@ class ElevenLabsProvider(TTSProvider):
         """
         return ExpressiveTags("elevenlabs", model).supported()
 
-    def generate_audio(self, request: SynthesisRequest) -> SynthesisResult:
+    def generate_audio(self, request: AudioRequest) -> AudioResult:
         """Synthesize the request into its resolved output path."""
         output_path = OutputResolver.resolve(request)
         return self.synthesize(request, output_path)
 
-    def synthesize(
-        self, request: SynthesisRequest, output_path: Path
-    ) -> SynthesisResult:
+    def synthesize(self, request: AudioRequest, output_path: Path) -> AudioResult:
         """Synthesize text to an MP3 file using ElevenLabs."""
         # Strip expressive tags for models that don't interpret them,
         # so the TTS engine doesn't speak "[serious]" as a literal word.
@@ -128,7 +126,7 @@ class ElevenLabsProvider(TTSProvider):
         self._synthesize_text(request, output_path, voice_id)
 
         logger.info("Wrote %s", output_path)
-        return SynthesisResult(
+        return AudioResult(
             path=output_path,
             text=request.text,
             provider=AudioProviderId.elevenlabs,
@@ -183,7 +181,7 @@ class ElevenLabsProvider(TTSProvider):
     # -- Private helpers --------------------------------------------------
 
     def _synthesize_text(
-        self, request: SynthesisRequest, output_path: Path, voice_id: str
+        self, request: AudioRequest, output_path: Path, voice_id: str
     ) -> None:
         tags = (request.vibe_tags or "").strip()
         prefix = f"{tags} " if tags else ""
@@ -201,12 +199,14 @@ class ElevenLabsProvider(TTSProvider):
             )
 
         if len(request.text) > body_limit:
-            chunked_synthesize(request.text, body_limit, synthesize_chunk, output_path)
+            ChunkedSynthesis(body_limit).synthesize(
+                request.text, synthesize_chunk, output_path
+            )
         else:
             synthesize_chunk(request.text, output_path)
 
     @staticmethod
-    def _build_voice_settings(request: SynthesisRequest) -> VoiceSettings | None:
+    def _build_voice_settings(request: AudioRequest) -> VoiceSettings | None:
         """Build VoiceSettings from request fields, or None for defaults.
 
         None is the "use the voice's own settings" contract: the request set no
@@ -227,7 +227,7 @@ class ElevenLabsProvider(TTSProvider):
 
     def _single_synthesize(
         self,
-        request: SynthesisRequest,
+        request: AudioRequest,
         output_path: Path,
         voice_id: str,
     ) -> None:

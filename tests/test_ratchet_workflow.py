@@ -198,7 +198,7 @@ def test_goal_allowances_stay_at_or_under_their_ceiling() -> None:
         ("punt_vox.cli_music", "entry"),
         ("punt_vox.client", "adapters"),
         ("punt_vox.client_errors", "domain"),
-        ("punt_vox.core", "application"),
+        ("punt_vox.tts_client", "application"),
         ("punt_vox.voxd.voice_agent.session", "adapters"),
         ("punt_vox.undeclared", None),
     ],

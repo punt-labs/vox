@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from punt_vox.output import OutputResolver, default_output_dir
-from punt_vox.types import SynthesisRequest
+from punt_vox.types import AudioRequest
 
 
 class TestDefaultOutputDir:
@@ -34,7 +34,7 @@ class TestDefaultOutputDir:
 class TestResolveOutputPath:
     def test_uses_explicit_output_path(self, tmp_path: Path) -> None:
         explicit = tmp_path / "explicit.mp3"
-        request = SynthesisRequest(
+        request = AudioRequest(
             text="hello",
             voice="joanna",
             metadata={"output_path": str(explicit)},
@@ -43,7 +43,7 @@ class TestResolveOutputPath:
         assert result == explicit
 
     def test_uses_output_dir_from_metadata(self, tmp_path: Path) -> None:
-        request = SynthesisRequest(
+        request = AudioRequest(
             text="hello",
             voice="joanna",
             metadata={"output_dir": str(tmp_path)},
@@ -55,6 +55,6 @@ class TestResolveOutputPath:
         with patch(
             "punt_vox.output.default_output_dir", return_value=tmp_path / "audio"
         ):
-            request = SynthesisRequest(text="hello", voice="joanna")
+            request = AudioRequest(text="hello", voice="joanna")
             result = OutputResolver.resolve(request)
         assert result.parent == tmp_path / "audio"

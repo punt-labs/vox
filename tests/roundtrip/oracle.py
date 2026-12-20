@@ -8,9 +8,10 @@ from typing import Protocol, cast
 
 from pydub import AudioSegment
 
-from punt_vox.core import TTSClient, split_text
 from punt_vox.normalize import normalize_for_speech
-from punt_vox.types import MergeStrategy, SynthesisRequest, TTSProvider
+from punt_vox.text_splitter import TextSplitter
+from punt_vox.tts_client import TTSClient
+from punt_vox.types import AudioRequest, MergeStrategy, TTSProvider
 
 THRESHOLD = 0.02
 # espeak-ng en-us at 131 WPM / small.en CPU int8 WER: garden 0, river 0,
@@ -60,11 +61,11 @@ def decode(path: Path) -> AudioSegment:
 
 def synthesize(provider: TTSProvider, text: str, directory: Path) -> Path:
     spoken = normalize_for_speech(text)
-    chunks = split_text(spoken, max_chars=240)
+    chunks = TextSplitter(240).split(spoken)
     requests = [
-        SynthesisRequest(text=chunk, language="en", voice="en-us", rate=75)
+        AudioRequest(text=chunk, language="en", voice="en-us", rate=75)
         if provider.name == "espeak"
-        else SynthesisRequest(text=chunk, language="en", rate=90)
+        else AudioRequest(text=chunk, language="en", rate=90)
         for chunk in chunks
     ]
     results = TTSClient(provider).synthesize_batch(

@@ -27,8 +27,6 @@ __all__ = [
     "MusicProvider",
     "MusicRequest",
     "MusicResult",
-    "SynthesisRequest",
-    "SynthesisResult",
     "SynthesisSpec",
     "TTSProvider",
     "VoiceNotFoundError",
@@ -119,10 +117,6 @@ class MergeStrategy(Enum):
     ONE_FILE_PER_BATCH = "single"
 
 
-SynthesisRequest = AudioRequest
-SynthesisResult = AudioResult
-
-
 result_to_dict = AudioResult.to_dict
 
 
@@ -153,7 +147,7 @@ class TTSProvider(AudioProvider, Protocol):
             output_path: Where to write the audio file.
 
         Returns:
-            A SynthesisResult with the path and metadata.
+            An AudioResult with the path and metadata.
         """
         ...
 
