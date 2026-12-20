@@ -363,9 +363,9 @@ call, worker, voice, model); voxd's operations are its handlers in
 
 ## Migration
 
-No PR in this section starts until the operator has ratified this document,
-including the three rulings it asks for: keeping `json` in the domain ring,
-letting `mcp` import `setup`, and the root `__init__.py` question below.
+The plan proceeds with the three recommendations this document makes: `json`
+stays in the domain ring, `mcp` may import `setup`, and the root
+`__init__.py` keeps the library API (option 1 below).
 
 Each step is one pull request. A move PR moves files with `git mv`, changes
 every importer in `src/`, `tests/`, `scripts/`, `tools/` and
