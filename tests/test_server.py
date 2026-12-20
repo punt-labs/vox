@@ -1333,9 +1333,46 @@ class TestSuiteDoesNotTouchRealDaemon:
         with pytest.raises(_ReplacedClientReachedError):
             call()
 
+    @pytest.mark.parametrize(
+        "call",
+        [
+            pytest.param(
+                lambda: punt_vox.mcp.server._model_tool.dispatch("flash"), id="model"
+            ),
+            pytest.param(
+                lambda: punt_vox.mcp.server._provider_tool.dispatch("openai"),
+                id="provider",
+            ),
+            pytest.param(
+                lambda: punt_vox.mcp.server._voice_tool.dispatch("roger"),
+                id="voice",
+            ),
+        ],
+    )
+    def test_every_switch_write_reaches_a_replaced_writable_dir(
+        self, monkeypatch: pytest.MonkeyPatch, call: Callable[[], str]
+    ) -> None:
+        """A switch write reads ``ConfigDir.writable`` at call time, not at import."""
+        import punt_vox.mcp.server as srv
+
+        def reached() -> NoReturn:
+            raise _ReplacedWritableDirReachedError
+
+        client = MagicMock()
+        client.voices.return_value = ["roger"]
+        monkeypatch.setattr(srv, "_voxd_client", lambda: client)
+        monkeypatch.setattr(srv, "_session", SessionConfig(_provider="elevenlabs"))
+        monkeypatch.setattr(srv.ConfigDir, "writable", reached)
+        with pytest.raises(_ReplacedWritableDirReachedError):
+            call()
+
 
 class _ReplacedClientReachedError(Exception):
     """Raised by a replaced ``_voxd_client`` to prove a tool called it."""
+
+
+class _ReplacedWritableDirReachedError(Exception):
+    """Raised by a replaced ``ConfigDir.writable`` to prove a write looked it up."""
 
 
 # ---------------------------------------------------------------------------
