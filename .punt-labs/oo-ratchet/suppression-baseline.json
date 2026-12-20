@@ -1,7 +1,7 @@
 {
-  "total": 61,
+  "total": 57,
   "by_category": {
-    "noqa": 10,
+    "noqa": 6,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 5,
@@ -29,13 +29,6 @@
     },
     "src/punt_vox/daemon/providers/provider_status.py": {
       "pyright_ignore": 1
-    },
-    "src/punt_vox/server.py": {
-      "noqa": 3,
-      "per_file_ignores": 1
-    },
-    "src/punt_vox/server_audio_tools.py": {
-      "noqa": 1
     },
     "src/punt_vox/setup/doctor_call_claude.py": {
       "noqa": 1
@@ -65,6 +58,9 @@
       "per_file_ignores": 1
     },
     "src/punt_vox/setup/doctor_mpv.py": {
+      "per_file_ignores": 1
+    },
+    "src/punt_vox/mcp/server.py": {
       "per_file_ignores": 1
     },
     "src/punt_vox/daemon/daemon.py": {
@@ -122,5 +118,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-20T15:07:41Z"
+  "updated_at": "2026-12-20T16:45:37Z"
 }

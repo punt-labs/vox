@@ -52,3 +52,4 @@
 {"ts":"2026-12-20T12:48:04Z","verdict":"rebaseline","before":61,"total":61,"by_category":{"noqa":10,"type_ignore":0,"pylint_disable":0,"pyright_ignore":5,"file_level":0,"per_file_ignores":46},"reason":"move-only (PL-786)","source":"PL-786 PR 6","commit":"8ff83e43"}
 {"ts":"2026-12-20T14:26:26Z","verdict":"rebaseline","before":61,"total":61,"by_category":{"noqa":10,"type_ignore":0,"pylint_disable":0,"pyright_ignore":5,"file_level":0,"per_file_ignores":46},"reason":"move-only (PL-786)","source":"PL-786 PR 7","commit":"d4868590"}
 {"ts":"2026-12-20T15:07:41Z","verdict":"rebaseline","before":61,"total":61,"by_category":{"noqa":10,"type_ignore":0,"pylint_disable":0,"pyright_ignore":5,"file_level":0,"per_file_ignores":46},"reason":"move-only (PL-786)","source":"PL-786 PR 8","commit":"2fdbdd62"}
+{"ts":"2026-12-20T16:45:37Z","total":57,"by_category":{"noqa":6,"type_ignore":0,"pylint_disable":0,"pyright_ignore":5,"file_level":0,"per_file_ignores":46}}
