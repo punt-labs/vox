@@ -1,4 +1,4 @@
-"""Tests for the saved-album module (server_music_catalog).
+"""Tests for the saved-album module (punt_vox.mcp.music_catalog).
 
 CatalogVerbs is a humble object: it is driven with an in-memory catalog fake --
 no daemon, no filesystem -- so the required-argument guards, the fault envelope,

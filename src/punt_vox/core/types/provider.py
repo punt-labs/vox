@@ -43,17 +43,17 @@ __all__ = [
 # value not in it.  A new reason -- or a new producer of an
 # existing reason -- must land at the same time in the Literal, the
 # raise/assemble site that produces it, and every render
-# branch in :mod:`punt_vox.setup.doctor` and :mod:`punt_vox.mcp.server`.  Grep
+# branch in :mod:`punt_vox.setup.doctor` and :mod:`punt_vox.mcp.status`.  Grep
 # ``ProviderReadiness(\n\s*reason=`` and ``reason="<value>"`` to verify
 # every construction site is one of the producers listed here.
 #     ok               ProviderCredentials.report when satisfied() True
-#     unconfigured     server._provider_status_block when session.provider None
+#     unconfigured     StatusTool._provider_block when session.provider None
 #     unknown_provider ProviderCredentials.report on a name with no requirement
 #     no_credentials   ProviderCredentials.report when satisfied() False
 #     check_failed     LiveCheck.confirm when the provider's own authenticated
 #                      health check fails (``provider_status`` with ``verify``)
-#     voxd_unavailable server._provider_status_block on _DAEMON_ERRORS
-#     voxd_unavailable server._provider_status_block when the daemon reply
+#     voxd_unavailable StatusTool._provider_block on _DAEMON_ERRORS
+#     voxd_unavailable StatusTool._provider_block when the daemon reply
 #                      omits the requested provider row (protocol-bug path)
 type ProviderStatusReason = Literal[
     "ok",

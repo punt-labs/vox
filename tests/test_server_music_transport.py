@@ -1,4 +1,4 @@
-"""Tests for the transport verbs (server_music_transport.TransportVerbs).
+"""Tests for the transport verbs (punt_vox.mcp.music_transport.TransportVerbs).
 
 Each verb is driven directly with the in-memory ``FakeProgramGateway`` -- no
 daemon, no socket -- so the gateway call each verb makes, the phrase it reports,

@@ -1,4 +1,4 @@
-"""Tests for the replay verbs (server_music_replay.ReplayVerbs).
+"""Tests for the replay verbs (punt_vox.mcp.music_replay.ReplayVerbs).
 
 Driven directly with the in-memory ``FakeProgramGateway`` and a real
 :class:`MusicPreference`, so the genre each replay records, the warning a failed

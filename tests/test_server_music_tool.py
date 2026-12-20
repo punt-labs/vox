@@ -1,4 +1,4 @@
-"""Tests for the single ``music`` MCP tool (server_music_tool.MusicTool).
+"""Tests for the single ``music`` MCP tool (punt_vox.mcp.music_tool.MusicTool).
 
 MusicTool is a humble object: each subcommand is driven directly with an
 in-memory ``FakeProgramGateway`` (playback) and an in-memory catalog fake --
