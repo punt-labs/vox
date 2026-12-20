@@ -185,7 +185,7 @@ Hook envelope & \modpath{hook\_envelope.py} & Typed wrapper for a hook's
 Hook payload & \modpath{plugins/claude\_code/hook\_payload.py} & Parses the raw hook stdin
              payload into typed fields \\
 Chime      & \modpath{chime.py}      & Mood-aware chime file selection \\
-Music (CLI) & \modpath{cli\_music.py}  & Client-side \cmd{music} command
+Music (CLI) & \modpath{cli/music.py}  & Client-side \cmd{music} command
              surface: on / off / play / list / next / loop and
              \texttt{playlist:N} part addressing \\
 Program client & \modpath{program\_gateway.py} & Translate music/Program
@@ -1566,7 +1566,7 @@ the process restarts (next Claude Code session).
   \texttt{keys\_env} \\
 \texttt{test\_signal.py}            & \texttt{Signal}/\texttt{SignalLog}
   classification and accumulation \\
-\texttt{cli\_music.py} tests, \texttt{tests/programs/} & The client-side
+\texttt{cli/music.py} tests, \texttt{tests/programs/} & The client-side
   music command surface and the \texttt{daemon/programs/} suite: creation
   (\texttt{test\_creations}, \texttt{test\_part\_attempts}), the
   single-writer control channel, playback over finished tracks

@@ -270,7 +270,7 @@ Vox spans three domains: (1) **audio/synthesis** — provider SDKs, audio format
 | Provider implementations (Polly, OpenAI, ElevenLabs, say, espeak) | `gvr` | `rmh` |
 | `voxd` audio daemon (WebSocket, queue, cache, playback) | `rmh` | `bwk` (Pike) |
 | MCP server (`mcp/`) tool surface | `rmh` | `mdm` (Pike) |
-| CLI (`__main__.py`) command authoring | `mdm` | `rmh` |
+| CLI (`__main__.py`, `cli/`) command authoring | `mdm` | `rmh` |
 | Hook scripts (`plugin/hooks/*.sh`) — bash, signal classification | `mdm` | `rop` (McIlroy) |
 | System daemon install (`setup/service/`, launchd/systemd) | `adb` (Lovelace) | `djb` (Bernstein) |
 | Provider auth / API-key handling / secrets | `djb` | `rmh` |
