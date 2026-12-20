@@ -19,7 +19,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 from pydub import AudioSegment
 
-from punt_vox.core import TTSClient
 from punt_vox.dirs import find_config_dir
 from punt_vox.hook_log_context import HookLogContext
 from punt_vox.providers.elevenlabs import ElevenLabsProvider
@@ -27,6 +26,7 @@ from punt_vox.providers.espeak import EspeakProvider, EspeakVoiceConfig
 from punt_vox.providers.openai import OpenAIProvider
 from punt_vox.providers.polly import PollyProvider, VoiceConfig
 from punt_vox.providers.say import SayProvider, SayVoiceConfig
+from punt_vox.tts_client import TTSClient
 from punt_vox.voxd.record_store import RecordStore
 from punt_vox.voxd.workers.branch_status import BranchStatus
 from punt_vox.voxd.workers.contracts import HarnessProfile

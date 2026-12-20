@@ -5,7 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from punt_vox.providers.chunked import chunked_synthesize
+import pytest
+
+from punt_vox.providers.chunked import ChunkedSynthesis
 
 
 def _make_synthesize_chunk() -> MagicMock:
@@ -26,18 +28,13 @@ def _make_synthesize_chunk() -> MagicMock:
     return MagicMock(side_effect=_write_mp3)
 
 
-class TestChunkedSynthesize:
+class TestChunkedSynthesis:
     def test_single_chunk_no_stitch(self, tmp_path: Path) -> None:
         """Text under the limit calls synthesize_chunk once."""
         mock_synth = _make_synthesize_chunk()
         output = tmp_path / "out.mp3"
 
-        chunked_synthesize(
-            text="Hello world.",
-            char_limit=4096,
-            synthesize_chunk=mock_synth,
-            output_path=output,
-        )
+        ChunkedSynthesis(4096).synthesize("Hello world.", mock_synth, output)
 
         assert mock_synth.call_count == 1
         assert output.exists()
@@ -49,12 +46,7 @@ class TestChunkedSynthesize:
 
         # 14 chars per sentence, limit 20 -> at least 2 chunks
         text = "Hello world. Goodbye world."
-        chunked_synthesize(
-            text=text,
-            char_limit=20,
-            synthesize_chunk=mock_synth,
-            output_path=output,
-        )
+        ChunkedSynthesis(20).synthesize(text, mock_synth, output)
 
         assert mock_synth.call_count >= 2
         assert output.exists()
@@ -64,12 +56,7 @@ class TestChunkedSynthesize:
         mock_synth = _make_synthesize_chunk()
         output = tmp_path / "out.mp3"
 
-        chunked_synthesize(
-            text="Short.",
-            char_limit=4096,
-            synthesize_chunk=mock_synth,
-            output_path=output,
-        )
+        ChunkedSynthesis(4096).synthesize("Short.", mock_synth, output)
 
         args = mock_synth.call_args
         assert args is not None
@@ -77,3 +64,12 @@ class TestChunkedSynthesize:
         assert chunk_text == "Short."
         assert isinstance(chunk_path, Path)
         assert chunk_path.suffix == ".mp3"
+
+    def test_whitespace_over_limit_names_the_text_length(self, tmp_path: Path) -> None:
+        """Text that splits into no chunks raises with its length, not from stitch."""
+        mock_synth = _make_synthesize_chunk()
+
+        with pytest.raises(ValueError, match="30 chars"):
+            ChunkedSynthesis(20).synthesize(" " * 30, mock_synth, tmp_path / "o.mp3")
+
+        assert mock_synth.call_count == 0

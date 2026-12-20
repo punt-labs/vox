@@ -9,16 +9,15 @@ import pytest
 from punt_vox.types import (
     SUPPORTED_LANGUAGES,
     AudioProviderId,
+    AudioRequest,
+    AudioResult,
     HealthCheck,
     MergeStrategy,
     MusicProvider,
     MusicRequest,
     MusicResult,
-    SynthesisRequest,
-    SynthesisResult,
     VoiceNotFoundError,
     generate_filename,
-    result_to_dict,
     validate_language,
 )
 
@@ -46,60 +45,60 @@ class TestMergeStrategy:
         assert MergeStrategy.ONE_FILE_PER_BATCH.value == "single"
 
 
-class TestSynthesisRequest:
+class TestAudioRequest:
     def test_default_rate(self) -> None:
-        req = SynthesisRequest(text="hello", voice="joanna")
+        req = AudioRequest(text="hello", voice="joanna")
         assert req.rate is None
 
     def test_custom_rate(self) -> None:
-        req = SynthesisRequest(text="hello", voice="joanna", rate=100)
+        req = AudioRequest(text="hello", voice="joanna", rate=100)
         assert req.rate == 100
 
     def test_frozen(self) -> None:
-        req = SynthesisRequest(text="hello", voice="joanna")
+        req = AudioRequest(text="hello", voice="joanna")
         with pytest.raises(AttributeError):
             req.text = "world"  # type: ignore[misc]
 
     def test_voice_is_string(self) -> None:
-        req = SynthesisRequest(text="hello", voice="hans")
+        req = AudioRequest(text="hello", voice="hans")
         assert req.voice == "hans"
 
     def test_language_default_none(self) -> None:
-        req = SynthesisRequest(text="hello", voice="joanna")
+        req = AudioRequest(text="hello", voice="joanna")
         assert req.language is None
 
     def test_language_set(self) -> None:
-        req = SynthesisRequest(text="Guten Tag", voice="daniel", language="de")
+        req = AudioRequest(text="Guten Tag", voice="daniel", language="de")
         assert req.language == "de"
 
 
-class TestSynthesisResult:
+class TestAudioResult:
     def test_to_dict(self) -> None:
-        result = SynthesisResult(
+        result = AudioResult(
             path=Path("/tmp/test.mp3"),
             text="hello",
             provider=AudioProviderId.openai,
             voice="Joanna",
         )
-        d = result_to_dict(result)
+        d = result.to_dict()
         assert d["path"] == "/tmp/test.mp3"
         assert d["text"] == "hello"
         assert d["voice"] == "Joanna"
         assert "language" not in d
 
     def test_to_dict_with_language(self) -> None:
-        result = SynthesisResult(
+        result = AudioResult(
             path=Path("/tmp/test.mp3"),
             text="Guten Tag",
             provider=AudioProviderId.openai,
             voice="Daniel",
             language="de",
         )
-        d = result_to_dict(result)
+        d = result.to_dict()
         assert d["language"] == "de"
 
     def test_language_default_none(self) -> None:
-        result = SynthesisResult(
+        result = AudioResult(
             path=Path("/tmp/test.mp3"),
             text="hello",
             provider=AudioProviderId.openai,

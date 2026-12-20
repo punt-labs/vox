@@ -245,7 +245,6 @@ ignore = [
 "src/punt_vox/hooks.py" = ["PLC0415", "S603"]
 "src/punt_vox/service/process.py" = ["S603"]
 "src/punt_vox/service/systemd.py" = ["S603"]
-"src/punt_vox/playback.py" = ["S603"]
 # git check-ignore: the call agent's secret guard asks git what it ignores.
 "src/punt_vox/voxd/workers/policy.py" = ["S603", "S607"]
 "src/punt_vox/voxd/workers/worktrees.py" = ["S603", "S607"]
@@ -401,7 +400,6 @@ adapters = [
     "punt_vox.new_file_mode",
     "punt_vox.pinned_directory",
     "punt_vox.lock_site",
-    "punt_vox.playback",
     "punt_vox.private_state",
     "punt_vox.providers",
     "punt_vox.providers.*",
@@ -560,7 +558,6 @@ adapters = [
     "punt_vox.main_checkout_config",
     "punt_vox.tracked_config",
     "punt_vox.personal_target_guard",
-    "punt_vox.provider_proposal",
     "punt_vox.recording_download",
     "punt_vox.recording_name",
     "punt_vox.regular_text_file",
@@ -636,10 +633,8 @@ adapters = [
     "punt_vox.service.published_health",
     "punt_vox.service.published_port",
     "punt_vox.service.service_cgroup",
-    "punt_vox.audible_notify",
     "punt_vox.config_writer",
     "punt_vox.nudge_hook",
-    "punt_vox.resolve",
     "punt_vox.session_spec",
     "punt_vox.voxd.conversation_mode.device_table",
     "punt_vox.voxd.conversation_mode.probe_backend",
@@ -707,7 +702,8 @@ application = [
     "punt_vox.voice_roster",
     "punt_vox.commands",
     "punt_vox.commands.*",
-    "punt_vox.core",
+    "punt_vox.text_splitter",
+    "punt_vox.tts_client",
     "punt_vox.doctor_desktop",
     "punt_vox.doctor_guide",
     "punt_vox.doctor_guide_row",
@@ -1030,15 +1026,15 @@ allow = 3
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"
-allow = 2
+allow = 1
 
 [tool.oo-ratchet.goal.coupling]
 mode = "enforce"
-allow = 95
+allow = 94
 
 [tool.oo-ratchet.goal.suppressions]
 mode = "enforce"
-allow = 62
+allow = 61
 
 [tool.oo-ratchet.goal.design-advisory]
 allow = 146

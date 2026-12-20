@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.core import TTSClient
+from punt_vox.tts_client import TTSClient
 
 if TYPE_CHECKING:
     from collections.abc import Callable

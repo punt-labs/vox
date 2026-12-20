@@ -27,13 +27,10 @@ __all__ = [
     "MusicProvider",
     "MusicRequest",
     "MusicResult",
-    "SynthesisRequest",
-    "SynthesisResult",
     "SynthesisSpec",
     "TTSProvider",
     "VoiceNotFoundError",
     "generate_filename",
-    "result_to_dict",
     "validate_language",
 ]
 
@@ -119,13 +116,6 @@ class MergeStrategy(Enum):
     ONE_FILE_PER_BATCH = "single"
 
 
-SynthesisRequest = AudioRequest
-SynthesisResult = AudioResult
-
-
-result_to_dict = AudioResult.to_dict
-
-
 @runtime_checkable
 class TTSProvider(AudioProvider, Protocol):
     """Provider-agnostic interface for text-to-speech engines."""
@@ -153,7 +143,7 @@ class TTSProvider(AudioProvider, Protocol):
             output_path: Where to write the audio file.
 
         Returns:
-            A SynthesisResult with the path and metadata.
+            An AudioResult with the path and metadata.
         """
         ...
 

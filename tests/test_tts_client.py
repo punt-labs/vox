@@ -1,4 +1,4 @@
-"""Tests for punt_vox.core."""
+"""Tests for punt_vox.tts_client."""
 
 from __future__ import annotations
 
@@ -12,13 +12,13 @@ from unittest.mock import MagicMock
 import pytest
 from pydub import AudioSegment
 
-from punt_vox.core import TTSClient, stitch_audio
 from punt_vox.providers.elevenlabs import ElevenLabsProvider
+from punt_vox.tts_client import TTSClient, stitch_audio
 from punt_vox.types import (
     AudioProviderId,
+    AudioRequest,
+    AudioResult,
     MergeStrategy,
-    SynthesisRequest,
-    SynthesisResult,
     generate_filename,
 )
 
@@ -29,7 +29,7 @@ class TestTTSClientSynthesize:
     def test_synthesize_creates_file(
         self, tts_client: TTSClient, tmp_output_dir: Path
     ) -> None:
-        request = SynthesisRequest(text="hello", voice="joanna", rate=75)
+        request = AudioRequest(text="hello", voice="joanna", rate=75)
         out = tmp_output_dir / "test.mp3"
 
         result = tts_client.synthesize(request, out)
@@ -44,7 +44,7 @@ class TestTTSClientSynthesize:
         tts_client: TTSClient,
         tmp_output_dir: Path,
     ) -> None:
-        request = SynthesisRequest(text="Hallo", voice="hans", rate=60)
+        request = AudioRequest(text="Hallo", voice="hans", rate=60)
         out = tmp_output_dir / "hallo.mp3"
 
         tts_client.synthesize(request, out)
@@ -60,7 +60,7 @@ class TestTTSClientSynthesize:
         tts_client: TTSClient,
         tmp_output_dir: Path,
     ) -> None:
-        request = SynthesisRequest(text="Привет", voice="tatyana")
+        request = AudioRequest(text="Привет", voice="tatyana")
         out = tmp_output_dir / "privet.mp3"
 
         tts_client.synthesize(request, out)
@@ -73,7 +73,7 @@ class TestTTSClientSynthesize:
     def test_synthesize_creates_parent_dirs(
         self, tts_client: TTSClient, tmp_path: Path
     ) -> None:
-        request = SynthesisRequest(text="hello", voice="joanna")
+        request = AudioRequest(text="hello", voice="joanna")
         out = tmp_path / "nested" / "dir" / "test.mp3"
 
         result = tts_client.synthesize(request, out)
@@ -83,7 +83,7 @@ class TestTTSClientSynthesize:
     def test_synthesize_result_metadata(
         self, tts_client: TTSClient, tmp_output_dir: Path
     ) -> None:
-        request = SynthesisRequest(text="안녕하세요", voice="seoyeon")
+        request = AudioRequest(text="안녕하세요", voice="seoyeon")
         out = tmp_output_dir / "korean.mp3"
 
         result = tts_client.synthesize(request, out)
@@ -103,8 +103,8 @@ class TestTTSClientSynthesizeBatch:
         self, tts_client: TTSClient, tmp_output_dir: Path
     ) -> None:
         requests = [
-            SynthesisRequest(text="hello", voice="joanna"),
-            SynthesisRequest(text="world", voice="joanna"),
+            AudioRequest(text="hello", voice="joanna"),
+            AudioRequest(text="world", voice="joanna"),
         ]
 
         results = tts_client.synthesize_batch(
@@ -119,8 +119,8 @@ class TestTTSClientSynthesizeBatch:
         self, tts_client: TTSClient, tmp_output_dir: Path
     ) -> None:
         requests = [
-            SynthesisRequest(text="hello", voice="joanna"),
-            SynthesisRequest(text="world", voice="joanna"),
+            AudioRequest(text="hello", voice="joanna"),
+            AudioRequest(text="world", voice="joanna"),
         ]
 
         results = tts_client.synthesize_batch(
@@ -134,8 +134,8 @@ class TestTTSClientSynthesizeBatch:
         self, tts_client: TTSClient, tmp_output_dir: Path
     ) -> None:
         requests = [
-            SynthesisRequest(text="hello", voice="joanna"),
-            SynthesisRequest(text="world", voice="joanna"),
+            AudioRequest(text="hello", voice="joanna"),
+            AudioRequest(text="world", voice="joanna"),
         ]
 
         results = tts_client.synthesize_batch(
@@ -149,8 +149,8 @@ class TestTTSClientSynthesizeBatch:
         self, tts_client: TTSClient, tmp_output_dir: Path
     ) -> None:
         requests = [
-            SynthesisRequest(text="hello", voice="joanna"),
-            SynthesisRequest(text="world", voice="hans"),
+            AudioRequest(text="hello", voice="joanna"),
+            AudioRequest(text="world", voice="hans"),
         ]
 
         results = tts_client.synthesize_batch(
@@ -158,7 +158,7 @@ class TestTTSClientSynthesizeBatch:
         )
 
         assert results == [
-            SynthesisResult(
+            AudioResult(
                 path=tmp_output_dir / generate_filename("hello | world", "batch_"),
                 text="hello | world",
                 provider=AudioProviderId.polly,
@@ -171,8 +171,8 @@ class TestTTSClientSynthesizePair:
     def test_pair_creates_file(
         self, tts_client: TTSClient, tmp_output_dir: Path
     ) -> None:
-        req1 = SynthesisRequest(text="strong", voice="joanna")
-        req2 = SynthesisRequest(text="stark", voice="hans")
+        req1 = AudioRequest(text="strong", voice="joanna")
+        req2 = AudioRequest(text="stark", voice="hans")
         out = tmp_output_dir / "pair.mp3"
 
         result = tts_client.synthesize_pair(req1, req2, out, 500)
@@ -183,8 +183,8 @@ class TestTTSClientSynthesizePair:
     def test_pair_result_contains_both_texts(
         self, tts_client: TTSClient, tmp_output_dir: Path
     ) -> None:
-        req1 = SynthesisRequest(text="strong", voice="joanna")
-        req2 = SynthesisRequest(text="stark", voice="hans")
+        req1 = AudioRequest(text="strong", voice="joanna")
+        req2 = AudioRequest(text="stark", voice="hans")
         out = tmp_output_dir / "pair.mp3"
 
         result = tts_client.synthesize_pair(req1, req2, out)
@@ -197,8 +197,8 @@ class TestTTSClientSynthesizePair:
         tts_client: TTSClient,
         tmp_output_dir: Path,
     ) -> None:
-        req1 = SynthesisRequest(text="strong", voice="joanna")
-        req2 = SynthesisRequest(text="stark", voice="hans")
+        req1 = AudioRequest(text="strong", voice="joanna")
+        req2 = AudioRequest(text="stark", voice="hans")
         out = tmp_output_dir / "pair.mp3"
 
         tts_client.synthesize_pair(req1, req2, out)
@@ -218,12 +218,12 @@ class TestTTSClientSynthesizePairBatch:
     ) -> None:
         pairs = [
             (
-                SynthesisRequest(text="strong", voice="joanna"),
-                SynthesisRequest(text="stark", voice="hans"),
+                AudioRequest(text="strong", voice="joanna"),
+                AudioRequest(text="stark", voice="hans"),
             ),
             (
-                SynthesisRequest(text="house", voice="joanna"),
-                SynthesisRequest(text="Haus", voice="hans"),
+                AudioRequest(text="house", voice="joanna"),
+                AudioRequest(text="Haus", voice="hans"),
             ),
         ]
 
@@ -240,12 +240,12 @@ class TestTTSClientSynthesizePairBatch:
     ) -> None:
         pairs = [
             (
-                SynthesisRequest(text="strong", voice="joanna"),
-                SynthesisRequest(text="stark", voice="hans"),
+                AudioRequest(text="strong", voice="joanna"),
+                AudioRequest(text="stark", voice="hans"),
             ),
             (
-                SynthesisRequest(text="house", voice="joanna"),
-                SynthesisRequest(text="Haus", voice="hans"),
+                AudioRequest(text="house", voice="joanna"),
+                AudioRequest(text="Haus", voice="hans"),
             ),
         ]
 
@@ -255,7 +255,7 @@ class TestTTSClientSynthesizePairBatch:
 
         text = "strong-stark | house-Haus"
         assert results == [
-            SynthesisResult(
+            AudioResult(
                 path=tmp_output_dir / generate_filename(text, "pairs_"),
                 text=text,
                 provider=AudioProviderId.polly,
@@ -313,15 +313,15 @@ class TestStitchAudio:
 
         if mode == "synthesize":
 
-            def synthesize(request: SynthesisRequest, path: Path) -> SynthesisResult:
+            def synthesize(request: AudioRequest, path: Path) -> AudioResult:
                 shutil.copyfile(source, path)
-                return SynthesisResult(
+                return AudioResult(
                     path=path, text=request.text, provider=AudioProviderId.elevenlabs
                 )
 
             provider = MagicMock()
             provider.synthesize.side_effect = synthesize
-            TTSClient(provider).synthesize(SynthesisRequest(text="test"), out)
+            TTSClient(provider).synthesize(AudioRequest(text="test"), out)
         else:
             stitch_audio([source], out)
 
@@ -420,7 +420,7 @@ class TestTrailingSilence:
     def test_synthesize_pads_output(
         self, tts_client: TTSClient, tmp_output_dir: Path
     ) -> None:
-        request = SynthesisRequest(text="hello", voice="joanna", rate=75)
+        request = AudioRequest(text="hello", voice="joanna", rate=75)
         out = tmp_output_dir / "test.mp3"
 
         tts_client.synthesize(request, out)
@@ -435,8 +435,8 @@ class TestTrailingSilence:
         self, tts_client: TTSClient, tmp_output_dir: Path
     ) -> None:
         requests = [
-            SynthesisRequest(text="hello", voice="joanna"),
-            SynthesisRequest(text="world", voice="joanna"),
+            AudioRequest(text="hello", voice="joanna"),
+            AudioRequest(text="world", voice="joanna"),
         ]
 
         results = tts_client.synthesize_batch(
@@ -465,7 +465,7 @@ class TestVibeTagStripping:
         tmp_output_dir: Path,
     ) -> None:
         """Polly should never see bracketed vibe tags in the SSML text."""
-        request = SynthesisRequest(text="[serious] Hello world", voice="joanna")
+        request = AudioRequest(text="[serious] Hello world", voice="joanna")
         out = tmp_output_dir / "stripped.mp3"
 
         result = tts_client.synthesize(request, out)
@@ -482,7 +482,7 @@ class TestVibeTagStripping:
         tmp_output_dir: Path,
     ) -> None:
         """Brackets with uppercase or numbers should survive stripping."""
-        request = SynthesisRequest(text="See [Figure 1] for details", voice="joanna")
+        request = AudioRequest(text="See [Figure 1] for details", voice="joanna")
         out = tmp_output_dir / "preserved.mp3"
 
         result = tts_client.synthesize(request, out)
@@ -499,7 +499,7 @@ class TestVibeTagStripping:
         """ElevenLabs eleven_v3 preserves tags — the model interprets them."""
         provider = ElevenLabsProvider(model="eleven_v3", client=mock_elevenlabs_client)
         client = TTSClient(provider)
-        request = SynthesisRequest(text="[serious] Hello world", voice="matilda")
+        request = AudioRequest(text="[serious] Hello world", voice="matilda")
         out = tmp_output_dir / "kept.mp3"
 
         result = client.synthesize(request, out)
@@ -518,7 +518,7 @@ class TestVibeTagStripping:
             model="eleven_flash_v2_5", client=mock_elevenlabs_client
         )
         client = TTSClient(provider)
-        request = SynthesisRequest(text="[warm] Hello world", voice="matilda")
+        request = AudioRequest(text="[warm] Hello world", voice="matilda")
         out = tmp_output_dir / "stripped.mp3"
 
         result = client.synthesize(request, out)
@@ -535,7 +535,7 @@ class TestVibeTagStripping:
         tmp_output_dir: Path,
     ) -> None:
         """Multiple vibe tags at various positions should all be stripped."""
-        request = SynthesisRequest(
+        request = AudioRequest(
             text="[warm] Start [excited] middle [calm] end",
             voice="joanna",
         )

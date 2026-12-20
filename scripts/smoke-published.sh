@@ -30,14 +30,14 @@ from pathlib import Path
 from openai import OpenAI
 
 from punt_vox.providers.openai import OpenAIProvider
-from punt_vox.types import SynthesisRequest
+from punt_vox.types import AudioRequest
 
 if version("punt-vox") != sys.argv[1]:
     raise SystemExit("Installed package does not match the release tag")
 
 line = "The garden gate is open. Please bring the flowers inside."
 path = Path("smoke.mp3")
-OpenAIProvider().synthesize(SynthesisRequest(text=line, language="en"), path)
+OpenAIProvider().synthesize(AudioRequest(text=line, language="en"), path)
 with path.open("rb") as audio:
     transcript = OpenAI(timeout=20, max_retries=0).audio.transcriptions.create(
         model="gpt-4o-mini-transcribe", file=audio, language="en"

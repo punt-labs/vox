@@ -12,8 +12,8 @@ from pathlib import Path
 import pytest
 
 from punt_vox.client import VoxClient
-from punt_vox.core import split_text
 from punt_vox.normalize import normalize_for_speech
+from punt_vox.text_splitter import TextSplitter
 from punt_vox.types_synthesis import SynthesisSpec
 from roundtrip.backends import load_whisper, whisper_transcript
 from roundtrip.oracle import assert_transcript, decode, words
@@ -79,7 +79,7 @@ def elevenlabs_passage() -> str:
         + filler * 6
         + "The library closes in the evening."
     )
-    chunks = split_text(normalize_for_speech(text), 5000)
+    chunks = TextSplitter(5000).split(normalize_for_speech(text))
     assert len(chunks) == 2
     assert "captain" in words(chunks[0]) and "mountain" in words(chunks[1])
     return text

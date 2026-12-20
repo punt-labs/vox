@@ -106,13 +106,13 @@ tests/
 
   # Domain types, orchestration, text
   test_types.py              # Domain types re-exported from types.py
-  test_types_synthesis.py    # SynthesisRequest / SynthesisResult / MergeStrategy
+  test_types_synthesis.py    # AudioRequest / AudioResult / MergeStrategy
   test_types_health.py       # HealthCheck domain type
-  test_core.py               # TTSClient orchestration: batching, SSML, stitching, merge
+  test_tts_client.py         # TTSClient orchestration: batching, SSML, stitching, merge
+  test_text_splitter.py      # Sentence and word-boundary text chunking
   test_synthesis_batch.py    # Parallel sentence-chunk batching
   test_chunked.py            # Chunked (long-text) synthesis splitting
   test_normalize.py          # Text normalization for speech
-  test_resolve.py            # Leading expressive tags and vibe application
   test_voice_resolver.py     # Per-instance VoiceResolver cache load path
   test_provider_registry.py  # Provider registry selection order
   test_public_api.py         # __init__.py public library surface (__all__)
@@ -120,7 +120,6 @@ tests/
   # Output, playback, cache
   test_output.py             # Output path resolution
   test_output_formatter.py   # MCP tool-output formatting for the UI panel
-  test_playback.py           # Audio playback (afplay/ffplay)
   test_cache.py              # Content-addressed MP3 quip cache
 
   # Config, state, paths, files
@@ -158,7 +157,6 @@ tests/
   test_hook_scripts.py       # plugin/hooks/*.sh shell entry points
   test_nudge_hook.py         # Vibe-nudge hook
   test_vibe_nudge.py         # Vibe-nudge cadence: threshold fire, reset, auto-only gating
-  test_audible_notify.py     # Audible notification gating
   test_suppress_output.py    # PostToolUse output suppression
   test_control.py            # Control-action (zero-text) handling
   test_deposited_files.py    # Repo guide deposit + stamp verification
@@ -283,7 +281,7 @@ The tiers below reflect that shape, not a copy of biff's.
 
 | Tier / marker | What it covers | How to run | Runs in CI? | Current count |
 |---------------|----------------|------------|-------------|---------------|
-| Default/unmarked | Unit and mocked in-process cross-component tests; no live services or credentials | `make test` | Yes, combined coverage job | 9,163 |
+| Default/unmarked | Unit and mocked in-process cross-component tests; no live services or credentials | `make test` | Yes, combined coverage job | 15,350 |
 | `subprocess` | Real local shell and Python process tests | `uv run pytest -m subprocess` | Yes, combined coverage job | 318 |
 | `slow` (cross-cutting) | Heavy local process/filesystem overhead; currently concurrent logging-process rotation | `uv run pytest -m slow` | Yes, combined coverage job | 2 |
 | `e2e` | Installed-wheel CLI and MCP packaging smoke, not live audio | `make install` then `make test-e2e` | Yes, combined coverage and separate `packaging-e2e` jobs | 11 |
@@ -298,15 +296,15 @@ The tiers below reflect that shape, not a copy of biff's.
 | Live audio (no marker) | Manual, human-judged audio quality; not `e2e` | Follow `docs/testing/manual-tests.md` | No | N/A (manual) |
 
 Counts are collected test cases as of this revision, not execution results:
-8,058 default / 8,290 collected across all markers. Cross-cutting markers
+15,350 default / 16,184 collected across all markers. Cross-cutting markers
 overlap, so the counts are not additive.
 
 ### Default/unmarked: unit and mocked cross-component tests
 
 No marker, no external service dependency. This is the vast majority of the
-suite (9,305 of 9,593 collected tests as of this revision) and runs on every `uv run pytest`, `make test`,
+suite (15,350 of 16,184 collected tests as of this revision) and runs on every `uv run pytest`, `make test`,
 and `make check`. A handful of unmarked tests still spawn real local
-subprocesses -- `test_core.py` invokes `ffmpeg` directly outside the
+subprocesses -- `test_tts_client.py` invokes `ffmpeg` directly outside the
 cached-MP3-bytes fixture path, and `test_public_api.py` runs a `python -c`
 import-lightness probe -- but none reach the network or a credentialed API, so
 the tier's contract ("safe to run anywhere, no external service dependency") holds. Tests that spawn a real *shell script* under test move to
@@ -315,9 +313,9 @@ in-process code stay here.
 
 | What it covers | Representative files |
 |-----------------|----------------------|
-| Pure functions, domain types | `test_types*.py`, `test_normalize.py`, `test_resolve.py` |
-| Mocked-provider-boundary synthesis | `test_polly_provider.py`, `test_openai_provider.py`, `test_elevenlabs_provider.py`, `test_say_provider.py`, `test_espeak_provider.py`, `test_core.py` |
-| Real pydub/ffmpeg encode, mocked network | `test_chunked.py`, `test_core.py`, `test_public_api.py` (see [The MP3 Problem](#the-mp3-problem) -- within the mocked-provider fixture path the one real ffmpeg encode is cached once per session, not per test; tests that call `ffmpeg` directly, outside that fixture path, pay their own per-invocation cost) |
+| Pure functions, domain types | `test_types*.py`, `test_normalize.py` |
+| Mocked-provider-boundary synthesis | `test_polly_provider.py`, `test_openai_provider.py`, `test_elevenlabs_provider.py`, `test_say_provider.py`, `test_espeak_provider.py`, `test_tts_client.py` |
+| Real pydub/ffmpeg encode, mocked network | `test_chunked.py`, `test_tts_client.py`, `test_public_api.py` (see [The MP3 Problem](#the-mp3-problem) -- within the mocked-provider fixture path the one real ffmpeg encode is cached once per session, not per test; tests that call `ffmpeg` directly, outside that fixture path, pay their own per-invocation cost) |
 | WebSocket client/daemon wire protocol (in-process) | `test_client*.py`, `test_wire_reply.py`, `test_voxd_*.py` |
 | Hook dispatch logic (config/audio patched) | `test_hooks.py`, `test_hook_envelope.py`, `test_hook_payload.py`, `test_nudge_hook.py` |
 | Static shell-script assertions (no subprocess) | `test_hook_scripts.py` -- reads and greps the `.sh` files as text; does not execute them |

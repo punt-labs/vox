@@ -14,7 +14,7 @@ from punt_vox.providers.espeak import (
     EspeakVoiceConfig,
 )
 from punt_vox.providers.local_play import EspeakDirectPlayer
-from punt_vox.types import AudioProviderId, SynthesisRequest, VoiceNotFoundError
+from punt_vox.types import AudioProviderId, AudioRequest, VoiceNotFoundError
 
 
 class TestEspeakVoiceConfig:
@@ -271,7 +271,7 @@ class TestEspeakProviderSynthesize:
         mock = self._mock_subprocess(mp3)
         with patch("punt_vox.providers.espeak.subprocess.run", mock):
             result = espeak_provider.synthesize(
-                SynthesisRequest(text="hello", voice="en"),
+                AudioRequest(text="hello", voice="en"),
                 out,
             )
         assert result.path == out
@@ -287,7 +287,7 @@ class TestEspeakProviderSynthesize:
         mock = self._mock_subprocess(mp3)
         with patch("punt_vox.providers.espeak.subprocess.run", mock):
             result = espeak_provider.synthesize(
-                SynthesisRequest(text="hello", voice="en"),
+                AudioRequest(text="hello", voice="en"),
                 out,
             )
         assert result.provider == AudioProviderId.espeak
@@ -306,7 +306,7 @@ class TestEspeakProviderSynthesize:
         mock_run = self._mock_subprocess(mp3)
         with patch("punt_vox.providers.espeak.subprocess.run", mock_run):
             espeak_provider.synthesize(
-                SynthesisRequest(text=text, voice="en", rate=90),
+                AudioRequest(text=text, voice="en", rate=90),
                 out,
             )
         espeak_args = mock_run.call_args_list[0][0][0]
@@ -337,7 +337,7 @@ class TestEspeakProviderSynthesize:
             side_effect=tracking,
         ):
             espeak_provider.synthesize(
-                SynthesisRequest(text="hello", voice="en"),
+                AudioRequest(text="hello", voice="en"),
                 out,
             )
         assert len(wav_paths) == 1
@@ -353,7 +353,7 @@ class TestEspeakProviderSynthesize:
         mock = self._mock_subprocess(mp3)
         with patch("punt_vox.providers.espeak.subprocess.run", mock):
             result = espeak_provider.synthesize(
-                SynthesisRequest(text="Hallo", voice="german"),
+                AudioRequest(text="Hallo", voice="german"),
                 out,
             )
         assert result.language == "de"
@@ -375,7 +375,7 @@ class TestEspeakDirectPlayerPlayDirectly:
         )
         with patch("punt_vox.providers.local_play.subprocess.run", mock):
             rc = player.play_directly(
-                SynthesisRequest(text=text, voice="en"),
+                AudioRequest(text=text, voice="en"),
             )
         assert rc == 0
         args = mock.call_args[0][0]
@@ -395,7 +395,7 @@ class TestEspeakDirectPlayerPlayDirectly:
         )
         with patch("punt_vox.providers.local_play.subprocess.run", mock):
             rc = player.play_directly(
-                SynthesisRequest(text="hello", voice="en"),
+                AudioRequest(text="hello", voice="en"),
             )
         assert rc == 3
 
@@ -412,7 +412,7 @@ class TestEspeakDirectPlayerPlayDirectly:
         )
         with patch("punt_vox.providers.local_play.subprocess.run", mock):
             player.play_directly(
-                SynthesisRequest(text="[serious] Hello world", voice="en"),
+                AudioRequest(text="[serious] Hello world", voice="en"),
             )
         args = mock.call_args[0][0]
         assert "Hello world" in args
@@ -431,7 +431,7 @@ class TestEspeakDirectPlayerPlayDirectly:
             side_effect=FileNotFoundError("no espeak"),
         ):
             rc = player.play_directly(
-                SynthesisRequest(text="hello", voice="en"),
+                AudioRequest(text="hello", voice="en"),
             )
         assert rc == 1
 

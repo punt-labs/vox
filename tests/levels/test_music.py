@@ -26,7 +26,7 @@ MAX_TRUE_PEAK_DBTP = 0.0
 MAX_LEADING_SILENCE_S = 1.0
 MAX_INTERNAL_SILENCE_S = 2.0
 MIN_CHIME_HEADROOM_LU = 3.0
-# playback.py plays chimes at afplay -v 0.8 / ffplay -volume 80, both linear.
+# voxd/audio_context.py plays chimes at afplay -v 0.8 / ffplay -volume 80, both linear.
 CHIME_GAIN_DB = 20 * math.log10(0.8)
 
 

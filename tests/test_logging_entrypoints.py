@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import runpy
 import sys
 from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -65,13 +64,6 @@ def test_panel_worker_role(configured: MagicMock) -> None:
     worker.run = AsyncMock()
     with patch.object(applet.VoxPanelApplet, "unattended", return_value=worker):
         applet.main(session_pid=0)
-    assert configured.call_args.args == ("vox", "worker")
-
-
-def test_playback_worker_role(configured: MagicMock) -> None:
-    with patch.object(sys, "argv", ["playback"]), pytest.raises(SystemExit) as exit_:
-        runpy.run_module("punt_vox.playback", run_name="__main__")
-    assert exit_.value.code == 1
     assert configured.call_args.args == ("vox", "worker")
 
 

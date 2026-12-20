@@ -1,12 +1,12 @@
 {
-  "total": 62,
+  "total": 61,
   "by_category": {
     "noqa": 10,
     "type_ignore": 0,
     "pylint_disable": 0,
     "pyright_ignore": 5,
     "file_level": 0,
-    "per_file_ignores": 47
+    "per_file_ignores": 46
   },
   "by_file": {
     "src/punt_vox/_audio.py": {
@@ -79,9 +79,6 @@
     "src/punt_vox/service/systemd.py": {
       "per_file_ignores": 1
     },
-    "src/punt_vox/playback.py": {
-      "per_file_ignores": 1
-    },
     "src/punt_vox/voxd/workers/policy.py": {
       "per_file_ignores": 2
     },
@@ -125,5 +122,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-17T04:49:00Z"
+  "updated_at": "2026-12-20T03:15:44Z"
 }

@@ -19,9 +19,9 @@ from punt_vox.providers.local_play import SayDirectPlayer
 from punt_vox.providers.voice_resolver import VoiceResolver
 from punt_vox.types import (
     AudioProviderId,
+    AudioRequest,
+    AudioResult,
     HealthCheck,
-    SynthesisRequest,
-    SynthesisResult,
     TTSProvider,
     VoiceNotFoundError,
 )
@@ -130,14 +130,12 @@ class SayProvider(TTSProvider):
         """Return a ``say`` player that shares this provider's voices."""
         return SayDirectPlayer(voices=self._voices)
 
-    def generate_audio(self, request: SynthesisRequest) -> SynthesisResult:
+    def generate_audio(self, request: AudioRequest) -> AudioResult:
         """Synthesize the request into its resolved output path."""
         output_path = OutputResolver.resolve(request)
         return self.synthesize(request, output_path)
 
-    def synthesize(
-        self, request: SynthesisRequest, output_path: Path
-    ) -> SynthesisResult:
+    def synthesize(self, request: AudioRequest, output_path: Path) -> AudioResult:
         """Synthesize text to an MP3 file using macOS say command.
 
         Produces AIFF via say, then converts to MP3 via ffmpeg.
@@ -177,7 +175,7 @@ class SayProvider(TTSProvider):
         logger.info("Wrote %s", output_path)
 
         language = request.language or _locale_to_iso(voice_cfg.locale)
-        return SynthesisResult(
+        return AudioResult(
             path=output_path,
             text=text,
             provider=AudioProviderId.say,

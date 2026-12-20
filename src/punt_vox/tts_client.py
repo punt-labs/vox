@@ -1,9 +1,8 @@
-"""Core synthesis orchestration — batching, pair stitching, merging."""
+"""Provider-agnostic TTS client: batching, pair stitching, merging."""
 
 from __future__ import annotations
 
 import logging
-import re
 import tempfile
 from collections.abc import Callable, Iterable
 from functools import partial
@@ -12,101 +11,16 @@ from typing import Literal, Self
 
 from punt_vox._audio import AudioSegment, MP3Assembly
 from punt_vox.types import (
+    AudioRequest,
+    AudioResult,
     MergeStrategy,
-    SynthesisRequest,
-    SynthesisResult,
     TTSProvider,
     generate_filename,
 )
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["TTSClient", "split_text", "stitch_audio"]
-
-# Sentence-ending punctuation followed by a space.
-_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
-
-
-def split_text(text: str, max_chars: int) -> list[str]:
-    """Split text into chunks that fit within the character limit.
-
-    Every returned chunk is guaranteed ``<= max_chars``.
-
-    Strategy:
-    1. If the text fits, return it as-is.
-    2. Split at sentence boundaries (after . ! ? followed by whitespace).
-    3. Accumulate sentences into chunks up to max_chars.
-    4. If a single sentence exceeds max_chars, split at word boundaries.
-
-    Note: whitespace between sentences is normalized to a single space
-    when two sentences are accumulated into the same chunk. This is
-    intentional — TTS engines treat all whitespace identically.
-    """
-    if len(text) <= max_chars:
-        return [text]
-
-    sentences = _SENTENCE_SPLIT_RE.split(text)
-    chunks: list[str] = []
-    current = ""
-
-    for sentence in sentences:
-        if not sentence:
-            continue
-
-        # If a single sentence exceeds the limit, split at word boundaries.
-        if len(sentence) > max_chars:
-            # Flush current buffer first.
-            if current:
-                chunks.append(current)
-                current = ""
-            chunks.extend(_split_at_words(sentence, max_chars))
-            continue
-
-        candidate = f"{current} {sentence}" if current else sentence
-        if len(candidate) <= max_chars:
-            current = candidate
-        else:
-            chunks.append(current)
-            current = sentence
-
-    if current:
-        chunks.append(current)
-
-    return chunks
-
-
-def _split_at_words(text: str, max_chars: int) -> list[str]:
-    """Split text at word boundaries to fit within max_chars.
-
-    Words exceeding max_chars are split into fixed-size character chunks
-    so every returned piece is guaranteed ``<= max_chars``.
-    """
-    words = text.split()
-    chunks: list[str] = []
-    current = ""
-
-    for word in words:
-        if len(word) > max_chars:
-            if current:
-                chunks.append(current)
-                current = ""
-            chunks.extend(
-                word[i : i + max_chars] for i in range(0, len(word), max_chars)
-            )
-            continue
-
-        candidate = f"{current} {word}" if current else word
-        if len(candidate) <= max_chars:
-            current = candidate
-        else:
-            if current:
-                chunks.append(current)
-            current = word
-
-    if current:
-        chunks.append(current)
-
-    return chunks
+__all__ = ["TTSClient", "stitch_audio"]
 
 
 class TTSClient:
@@ -126,9 +40,7 @@ class TTSClient:
         self._provider = provider
         return self
 
-    def synthesize(
-        self, request: SynthesisRequest, output_path: Path
-    ) -> SynthesisResult:
+    def synthesize(self, request: AudioRequest, output_path: Path) -> AudioResult:
         """Synthesize a single text to an audio file."""
         result = self._provider.synthesize(request, output_path)
         MP3Assembly(output_path).export_padded(output_path)
@@ -136,11 +48,11 @@ class TTSClient:
 
     def synthesize_batch(
         self,
-        requests: list[SynthesisRequest],
+        requests: list[AudioRequest],
         output_dir: Path,
         merge_strategy: MergeStrategy = MergeStrategy.ONE_FILE_PER_INPUT,
         pause_ms: int = 500,
-    ) -> list[SynthesisResult]:
+    ) -> list[AudioResult]:
         """Synthesize multiple texts, optionally merging into one file.
 
         Args:
@@ -152,7 +64,7 @@ class TTSClient:
                 when merging into a single file.
 
         Returns:
-            List of SynthesisResult. When merge_strategy is
+            List of AudioResult. When merge_strategy is
             ONE_FILE_PER_BATCH, the list contains a single result.
         """
         if not requests:
@@ -169,11 +81,11 @@ class TTSClient:
 
     def synthesize_pair(
         self,
-        first: SynthesisRequest,
-        second: SynthesisRequest,
+        first: AudioRequest,
+        second: AudioRequest,
         output_path: Path,
         pause_ms: int = 500,
-    ) -> SynthesisResult:
+    ) -> AudioResult:
         """Synthesize two requests and stitch them with a pause.
 
         Produces a single MP3: [first audio] [pause] [second audio].
@@ -190,7 +102,7 @@ class TTSClient:
 
         voice_parts = [v for v in (result_1.voice, result_2.voice) if v]
         combined_voice = "+".join(voice_parts) if voice_parts else None
-        return SynthesisResult(
+        return AudioResult(
             path=output_path,
             text=f"{first.text} | {second.text}",
             provider=result_1.provider,
@@ -200,11 +112,11 @@ class TTSClient:
 
     def synthesize_pair_batch(
         self,
-        pairs: list[tuple[SynthesisRequest, SynthesisRequest]],
+        pairs: list[tuple[AudioRequest, AudioRequest]],
         output_dir: Path,
         merge_strategy: MergeStrategy = MergeStrategy.ONE_FILE_PER_INPUT,
         pause_ms: int = 500,
-    ) -> list[SynthesisResult]:
+    ) -> list[AudioResult]:
         """Synthesize multiple pairs, optionally merging into one file."""
         if not pairs:
             return []
@@ -223,10 +135,10 @@ class TTSClient:
 
     def _synthesize_batch_separate(
         self,
-        requests: list[SynthesisRequest],
+        requests: list[AudioRequest],
         output_dir: Path,
-    ) -> list[SynthesisResult]:
-        results: list[SynthesisResult] = []
+    ) -> list[AudioResult]:
+        results: list[AudioResult] = []
         for req in requests:
             filename = generate_filename(req.text)
             path = output_dir / filename
@@ -235,15 +147,15 @@ class TTSClient:
 
     @staticmethod
     def _merge_batch(
-        segments: Iterable[tuple[str, Callable[[Path], SynthesisResult]]],
+        segments: Iterable[tuple[str, Callable[[Path], AudioResult]]],
         output_dir: Path,
         pause_ms: int,
         *,
         kind: Literal["batch", "pairs"],
-    ) -> list[SynthesisResult]:
+    ) -> list[AudioResult]:
         paired = kind == "pairs"
         segment_prefix = "pair" if paired else "seg"
-        results: list[SynthesisResult] = []
+        results: list[AudioResult] = []
         texts: list[str] = []
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
@@ -266,7 +178,7 @@ class TTSClient:
             raise RuntimeError(f"Missing provider for {name} result")
 
         return [
-            SynthesisResult(
+            AudioResult(
                 path=output_path,
                 text=text,
                 provider=provider_id,
@@ -276,11 +188,11 @@ class TTSClient:
 
     def _pair_batch_separate(
         self,
-        pairs: list[tuple[SynthesisRequest, SynthesisRequest]],
+        pairs: list[tuple[AudioRequest, AudioRequest]],
         output_dir: Path,
         pause_ms: int,
-    ) -> list[SynthesisResult]:
-        results: list[SynthesisResult] = []
+    ) -> list[AudioResult]:
+        results: list[AudioResult] = []
         for pair in pairs:
             combined = f"{pair[0].text}_{pair[1].text}"
             out_path = output_dir / generate_filename(combined, prefix="pair_")
@@ -289,9 +201,9 @@ class TTSClient:
 
     def _pair_synthesizer(
         self,
-        pair: tuple[SynthesisRequest, SynthesisRequest],
+        pair: tuple[AudioRequest, AudioRequest],
         pause_ms: int,
-    ) -> Callable[[Path], SynthesisResult]:
+    ) -> Callable[[Path], AudioResult]:
         first, second = pair
         return partial(self.synthesize_pair, first, second, pause_ms=pause_ms)
 

@@ -33,9 +33,9 @@ ALLOWANCE_CEILING = {
     "layers": 1,
     "design": 3,
     "design-advisory": 146,
-    "oo": 2,
-    "coupling": 95,
-    "suppressions": 62,
+    "oo": 1,
+    "coupling": 94,
+    "suppressions": 61,
 }
 # Anything that would let a failing gate leave its step green.
 NEUTRALISERS = ("||", "true", "continue-on-error", "DESIGN_VERB")
@@ -198,7 +198,7 @@ def test_goal_allowances_stay_at_or_under_their_ceiling() -> None:
         ("punt_vox.cli_music", "entry"),
         ("punt_vox.client", "adapters"),
         ("punt_vox.client_errors", "domain"),
-        ("punt_vox.core", "application"),
+        ("punt_vox.tts_client", "application"),
         ("punt_vox.voxd.voice_agent.session", "adapters"),
         ("punt_vox.undeclared", None),
     ],
