@@ -121,9 +121,11 @@ host over the network (\texttt{VOXD\_HOST} / \texttt{VOXD\_PORT} /
 \subsection{Component Map}
 
 The \texttt{src/punt\_vox/} package holds the component packages
-\modpath{core/}, \modpath{client/} and \modpath{daemon/} (the daemon's
-providers in \modpath{daemon/providers/}), the system-service package
-\modpath{service/}, and the remaining top-level modules.  The
+\modpath{core/}, \modpath{client/}, \modpath{daemon/} (the daemon's
+providers in \modpath{daemon/providers/}) and \modpath{setup/}
+(enablement, \texttt{vox doctor}, desktop install and the
+system-service package \modpath{setup/service/}), and the remaining
+top-level modules.  The
 components, their rings and their import rules are set out in
 \texttt{docs/design/package-structure.md}.  Domain types were split out of a single
 \texttt{types.py} into purpose-scoped modules.  The tables below list
@@ -212,7 +214,7 @@ API key resolver & \modpath{api\_key\_resolver.py} & \texttt{ApiKeyResolver}
              mutually-exclusive sources (\texttt{--api-key-file},
              \texttt{--api-key-stdin}, \texttt{VOX\_API\_KEY},
              \texttt{--api-key}) \\
-Doctor     & \modpath{doctor.py}     & \texttt{vox doctor} health checks:
+Doctor     & \modpath{setup/doctor.py} & \texttt{vox doctor} health checks:
              Python, player binary, provider keys, daemon staleness \\
 Daemon restarter & \modpath{daemon\_restarter.py} & Detects a stale
              running \texttt{voxd} (version mismatch) and restarts it via
@@ -290,7 +292,7 @@ Applet     & \modpath{applet.py}     & Lux display applet: element tree
              per-track prompt, and ID3 tagging); the per-command handlers;
              and \texttt{service.py} (composition root) \\
 \midrule
-\modpath{service/} & \texttt{installer.py} & \texttt{ServiceInstaller}
+\modpath{setup/service/} & \texttt{installer.py} & \texttt{ServiceInstaller}
              composing the platform backends; \texttt{install} /
              \texttt{uninstall} / health verification \\
         & \texttt{launchd.py} & macOS \texttt{LaunchdBackend} ---
