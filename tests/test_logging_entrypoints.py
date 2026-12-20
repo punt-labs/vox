@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import logging
 import sys
 from collections.abc import Iterator
@@ -217,7 +218,7 @@ def test_mcp_lifecycle_records_a_server_module_that_fails_to_build(
     # an unrepresentable field with TypeError.
     boom = TypeError("SYNTHETIC-PRIVATE-DETAIL")
     with (
-        patch.object(lifecycle.importlib, "import_module", side_effect=boom),
+        patch.object(importlib, "import_module", side_effect=boom),
         caplog.at_level(logging.INFO),
         pytest.raises(TypeError),
     ):
