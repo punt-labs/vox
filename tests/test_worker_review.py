@@ -17,7 +17,7 @@ from punt_vox.daemon.workers.model import WorkerRecord
 from punt_vox.daemon.workers.records import WorkerRecords
 from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
 from punt_vox.daemon.workers.tmux_probe import TmuxProbe
-from punt_vox.hook_context_relay import HookContextRelay
+from punt_vox.plugins.claude_code.hook_context_relay import HookContextRelay
 
 
 def test_worker_environment_keeps_other_tool_credentials_private() -> None:
@@ -140,7 +140,10 @@ def test_managed_worker_hooks_need_no_repository_marker(tmp_path: Path) -> None:
     worktree.mkdir(parents=True)
     payload: dict[str, object] = {"session_id": record.id, "cwd": str(worktree)}
     with (
-        patch("punt_vox.hook_context_admission.find_repo_root", return_value=worktree),
+        patch(
+            "punt_vox.plugins.claude_code.hook_context_admission.find_repo_root",
+            return_value=worktree,
+        ),
     ):
         assert not HookContextRelay(payload).enabled()
         assert registry.admits_hook(record.id, str(worktree))

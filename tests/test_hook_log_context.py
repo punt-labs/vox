@@ -21,10 +21,10 @@ from unittest.mock import patch
 import pytest
 from typer.testing import CliRunner
 
-from punt_vox import hook_context_relay
 from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.core.hook_log_context import HookLogContext
-from punt_vox.hooks import hook_app
+from punt_vox.plugins.claude_code import hook_context_relay
+from punt_vox.plugins.claude_code.hooks import hook_app
 
 _SESSION = "sess-1234"
 
@@ -90,7 +90,7 @@ def hook_log(
             "punt_vox.core.logging_config.configure_client_logging",
             side_effect=_install_like_configure,
         ),
-        patch("punt_vox.hooks._make_client") as make_client,
+        patch("punt_vox.plugins.claude_code.hooks._make_client") as make_client,
         caplog.at_level(logging.DEBUG),
     ):
         make_client.return_value.chime.side_effect = None
@@ -109,8 +109,8 @@ def _run(event: str, cwd: Path | None, payload: dict[str, object], *extra: str) 
 def _run_raw(event: str, body: bytes, *extra: str) -> str:
     fake_sys = SimpleNamespace(stdin=_Stdin(), executable=sys.executable)
     with (
-        patch("punt_vox.hooks._read_hook_bytes", return_value=body),
-        patch("punt_vox.hooks.sys", fake_sys),
+        patch("punt_vox.plugins.claude_code.hooks._read_hook_bytes", return_value=body),
+        patch("punt_vox.plugins.claude_code.hooks.sys", fake_sys),
     ):
         result = CliRunner().invoke(hook_app, [event, *extra])
     assert result.exit_code == 0, result.output
@@ -124,7 +124,8 @@ def test_every_record_names_repo_and_session(
     repo = _plain_repo(tmp_path / "vox")
     # vibe-nudge logs only when it cannot persist its cadence, so force that.
     with patch(
-        "punt_vox.nudge_hook.ConfigStore.write_field", side_effect=OSError("disk")
+        "punt_vox.plugins.claude_code.nudge_hook.ConfigStore.write_field",
+        side_effect=OSError("disk"),
     ):
         _run(event, repo, _PAYLOADS[event])
     messages = [
@@ -315,7 +316,7 @@ def test_parent_exports_its_context_for_children(
         seen["repo"] = os.environ["VOX_HOOK_REPO"]
         seen["session"] = os.environ["VOX_HOOK_SESSION"]
 
-    with patch("punt_vox.hooks.handle_stop", side_effect=capture):
+    with patch("punt_vox.plugins.claude_code.hooks.handle_stop", side_effect=capture):
         _run("stop", _plain_repo(tmp_path / "vox"), _PAYLOADS["stop"])
     assert seen == {"repo": "vox", "session": _SESSION}
 
@@ -326,7 +327,8 @@ def test_chime_child_warning_carries_the_parent_context(
     monkeypatch.setenv("VOX_HOOK_REPO", "vox")
     monkeypatch.setenv("VOX_HOOK_SESSION", _SESSION)
     with patch(
-        "punt_vox.hooks._make_client", side_effect=VoxdConnectionError("refused")
+        "punt_vox.plugins.claude_code.hooks._make_client",
+        side_effect=VoxdConnectionError("refused"),
     ):
         _run_raw("_chime", b"", "done")
     skipped = [m for m in _records(hook_log) if "skipping chime" in m]
@@ -342,11 +344,11 @@ def test_relay_child_warning_carries_the_parent_context(
     monkeypatch.setattr(sys, "stdin", io.StringIO('{"hook_event_name": "Stop"}'))
     with (
         patch(
-            "punt_vox.hook_context_relay.configure_client_logging",
+            "punt_vox.plugins.claude_code.hook_context_relay.configure_client_logging",
             side_effect=_install_like_configure,
         ),
         patch(
-            "punt_vox.hook_context_relay.HookContextClient.send_event",
+            "punt_vox.plugins.claude_code.hook_context_relay.HookContextClient.send_event",
             side_effect=VoxdConnectionError("refused"),
         ),
     ):

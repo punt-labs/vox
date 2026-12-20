@@ -21,7 +21,7 @@ from punt_vox.core.host_rule import NO_RULE, HostRule
 from punt_vox.core.path_containment import Containment
 from punt_vox.core.pinned_directory import PinnedDirectory
 from punt_vox.core.sibling_lock import SiblingLock
-from punt_vox.vox_owned import VoxOwned
+from punt_vox.plugins.claude_code.vox_owned import VoxOwned
 
 if TYPE_CHECKING:
     from collections.abc import Generator

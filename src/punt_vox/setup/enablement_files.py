@@ -1,9 +1,10 @@
 """What enablement needs from the files it writes, as structural interfaces.
 
 :class:`~punt_vox.setup.enablement.RepoEnablement` depends on these, not on the
-adapters that implement them: :class:`~punt_vox.claude_md.ClaudeMdImport`,
-:class:`~punt_vox.settings_registration.SettingsRegistration` and
-:class:`~punt_vox.setup.deposited_files.VoxMarker`.
+adapters that implement them:
+:class:`~punt_vox.plugins.claude_code.claude_md.ClaudeMdImport`,
+:class:`~punt_vox.plugins.claude_code.settings_registration.SettingsRegistration`
+and :class:`~punt_vox.setup.deposited_files.VoxMarker`.
 """
 
 from __future__ import annotations

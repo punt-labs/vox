@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 
 from punt_vox.core.sibling_lock import SiblingLock
-from punt_vox.permission_rules import VOX_RULES
-from punt_vox.settings_registration import SettingsRegistration
+from punt_vox.plugins.claude_code.permission_rules import VOX_RULES
+from punt_vox.plugins.claude_code.settings_registration import SettingsRegistration
 
 _ENTRY = "Bash(vox:*)"
 
@@ -418,7 +418,9 @@ def test_refuses_the_real_home_even_when_home_is_overridden(
     def fake_getpwuid(_uid: int) -> pwd.struct_passwd:
         return account
 
-    monkeypatch.setattr("punt_vox.settings_registration.pwd.getpwuid", fake_getpwuid)
+    monkeypatch.setattr(
+        "punt_vox.plugins.claude_code.settings_registration.pwd.getpwuid", fake_getpwuid
+    )
     with pytest.raises(ValueError, match="home directory"):
         _reg(tmp_path).register()
     assert not (tmp_path / ".claude").exists()

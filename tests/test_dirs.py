@@ -21,7 +21,7 @@ from punt_vox.core.dirs import (
 )
 from punt_vox.core.rooted_git import RootedGit
 from punt_vox.core.seed_notices import SeedNotices
-from punt_vox.nudge_hook import NudgeHook
+from punt_vox.plugins.claude_code.nudge_hook import NudgeHook
 
 # ---------------------------------------------------------------------------
 # DEFAULT_CONFIG_DIR

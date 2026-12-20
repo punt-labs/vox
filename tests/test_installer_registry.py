@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 from _installers import INSTALLERS
 
-from punt_vox.claude_code_installer import ClaudeCodeInstaller
+from punt_vox.plugins.claude_code.installer import ClaudeCodeInstaller
 from punt_vox.setup.enablement_wiring import RepoEnablements
 from punt_vox.setup.installer_registry import InstallerMissingError, InstallerRegistry
 

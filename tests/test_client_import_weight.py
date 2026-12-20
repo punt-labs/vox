@@ -16,7 +16,7 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 CLIENT_ENTRY_POINTS = (
     "punt_vox.client.vox_client",
     "punt_vox.client.sync",
-    "punt_vox.hook_cli",
+    "punt_vox.plugins.claude_code.hook_cli",
     "punt_vox.__main__",
     "punt_vox.server",
 )
@@ -83,7 +83,7 @@ RUNTIME_PROBES = {
     "vox --help": Probe("punt_vox.__main__", _CLI + 'run(["--help"])\n'),
     "vox version": Probe("punt_vox.__main__", _CLI + 'run(["version"])\n'),
     "vox hook stop in voice mode": Probe(
-        "punt_vox.hooks",
+        "punt_vox.plugins.claude_code.hooks",
         _CLI
         + _ENABLED_REPO.format(speak="y")
         + """
@@ -92,13 +92,13 @@ assert json.loads(output)["decision"] == "block", output
 """,
     ),
     "vox hook stop in chime mode": Probe(
-        "punt_vox.hooks",
+        "punt_vox.plugins.claude_code.hooks",
         _CLI
         + _ENABLED_REPO.format(speak="n")
         + """
 from unittest.mock import patch
 
-with patch("punt_vox.hooks.subprocess.Popen") as spawn:
+with patch("punt_vox.plugins.claude_code.hooks.subprocess.Popen") as spawn:
     output = run(["hook", "stop"], payload).output
 assert spawn.call_count == 1, spawn.call_args_list
 assert spawn.call_args.args[0][-2:] == ["_chime", "done"], spawn.call_args

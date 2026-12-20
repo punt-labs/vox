@@ -1,7 +1,7 @@
 """The permission rules ``vox enable`` grants in a repo's ``.claude/settings.json``.
 
 Pure data, kept apart from the settings-file mechanics in
-:mod:`punt_vox.settings_registration`.
+:mod:`punt_vox.plugins.claude_code.settings_registration`.
 """
 
 from __future__ import annotations

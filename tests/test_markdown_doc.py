@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_vox.markdown_doc import MarkdownDoc
+from punt_vox.plugins.claude_code.markdown_doc import MarkdownDoc
 
 _VOX = "@.punt-labs/vox/CLAUDE.md"
 

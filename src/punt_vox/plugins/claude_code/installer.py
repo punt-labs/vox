@@ -11,8 +11,8 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, ClassVar, final
 
-from punt_vox.claude_md import ClaudeMdImport
-from punt_vox.settings_registration import SettingsRegistration
+from punt_vox.plugins.claude_code.claude_md import ClaudeMdImport
+from punt_vox.plugins.claude_code.settings_registration import SettingsRegistration
 from punt_vox.setup.plugin_contract import ToolFiles
 
 if TYPE_CHECKING:

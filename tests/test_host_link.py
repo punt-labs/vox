@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.host_link import HostLink
+from punt_vox.plugins.claude_code.host_link import HostLink
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

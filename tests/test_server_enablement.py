@@ -12,8 +12,8 @@ from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
 from punt_vox.core.enablement_status import EffectiveEnablement, EnablementScope
+from punt_vox.plugins.claude_code.settings_registration import SettingsRegistration
 from punt_vox.server_enablement import EnablementTool
-from punt_vox.settings_registration import SettingsRegistration
 from punt_vox.setup.enablement import RepoEnablement
 from punt_vox.setup.enablement_wiring import RepoEnablements
 

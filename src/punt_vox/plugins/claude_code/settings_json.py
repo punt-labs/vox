@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.settings_document import SettingsDocument
+from punt_vox.plugins.claude_code.settings_document import SettingsDocument
 
 if TYPE_CHECKING:
     from pathlib import Path

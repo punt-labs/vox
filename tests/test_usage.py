@@ -28,7 +28,7 @@ from typer.core import TyperGroup
 from typer.exceptions import Exit
 from typer.testing import CliRunner
 
-from punt_vox import hooks, server
+from punt_vox import server
 from punt_vox.__main__ import app
 from punt_vox.core import usage
 from punt_vox.core.types.provider_protocols import AudioProviderId
@@ -38,6 +38,7 @@ from punt_vox.daemon.output_discard import OutputDiscard
 from punt_vox.daemon.providers.local_play import EspeakDirectPlayer, SayDirectPlayer
 from punt_vox.daemon.synthesis import SynthesisPipeline
 from punt_vox.daemon.synthesis_backend import SynthesisBackend
+from punt_vox.plugins.claude_code import hooks
 from punt_vox.server_call_gate import MicCallGate
 
 if TYPE_CHECKING:

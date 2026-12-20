@@ -10,7 +10,7 @@ from unittest.mock import patch
 import pytest
 from test_workers import FakeWorkerProvider, _registry
 
-from punt_vox.hook_context_relay import HookContextRelay
+from punt_vox.plugins.claude_code.hook_context_relay import HookContextRelay
 
 
 @pytest.mark.parametrize("event", ["SessionStart", "UserPromptSubmit", "PostToolUse"])
@@ -25,8 +25,14 @@ def test_compaction_preserves_managed_worker_admission(
         source = cast("TextIO", kwargs["stdin"])
         captured.append(json.load(source))
 
-    monkeypatch.setattr("punt_vox.hook_context_relay.user_state_dir", lambda: tmp_path)
-    with patch("punt_vox.hook_context_relay.subprocess.Popen", side_effect=capture):
+    monkeypatch.setattr(
+        "punt_vox.plugins.claude_code.hook_context_relay.user_state_dir",
+        lambda: tmp_path,
+    )
+    with patch(
+        "punt_vox.plugins.claude_code.hook_context_relay.subprocess.Popen",
+        side_effect=capture,
+    ):
         HookContextRelay(
             {
                 "session_id": worker.id,

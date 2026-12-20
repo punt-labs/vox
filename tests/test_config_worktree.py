@@ -20,7 +20,7 @@ from punt_vox.__main__ import app
 from punt_vox.core.config import PERSONAL_KEYS, ConfigStore
 from punt_vox.core.dirs import find_config_dir, writable_config_dir
 from punt_vox.core.types.vox_config import VoxConfig
-from punt_vox.nudge_hook import NudgeHook
+from punt_vox.plugins.claude_code.nudge_hook import NudgeHook
 
 _TRACKED = '---\nnotify: "y"\nspeak: "y"\n---\n'
 
@@ -686,7 +686,7 @@ def test_a_relative_config_dir_below_the_worktree_root_still_inherits(
 def test_an_enabled_repo_with_no_settings_files_still_reads_its_config_in_hooks(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from punt_vox import hooks
+    from punt_vox.plugins.claude_code import hooks
 
     repo = tmp_path / "enabled"
     (repo / ".git").mkdir(parents=True)
@@ -737,7 +737,7 @@ def test_a_hook_reading_the_global_dir_resolves_the_main_checkout_from_its_cwd(
 def test_a_hook_never_writes_the_nudge_counter_into_the_global_dir(
     command: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from punt_vox import hooks
+    from punt_vox.plugins.claude_code import hooks
 
     repo = tmp_path / "enabled"
     (repo / ".git").mkdir(parents=True)
@@ -777,7 +777,7 @@ def test_a_config_path_error_in_the_nudge_write_dir_never_stops_the_hook(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from punt_vox import hooks
+    from punt_vox.plugins.claude_code import hooks
 
     repo = tmp_path / "enabled"
     (repo / ".git").mkdir(parents=True)
