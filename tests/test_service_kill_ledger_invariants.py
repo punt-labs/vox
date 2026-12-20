@@ -12,7 +12,7 @@ any number of times. This suite enumerates:
   each in turn.
 
 Each sequence is replayed on a fresh ledger, and every
-:class:`~punt_vox.service.kill_ledger.LedgerInvariant` is checked after every
+:class:`~punt_vox.setup.service.kill_ledger.LedgerInvariant` is checked after every
 step -- after ``signalling()`` as well as after ``settle()`` and each
 ``confirm()`` -- against an oracle derived from the sequence alone, not from
 the ledger's own tables.
@@ -28,8 +28,8 @@ from typing import TYPE_CHECKING
 import pytest
 from _lifecycle_fakes import FakeHandle, FakeWorld
 
-from punt_vox.service.kill_ledger import KillLedger, KillOutcome, LedgerInvariant
-from punt_vox.service.termination import Termination
+from punt_vox.setup.service.kill_ledger import KillLedger, KillOutcome, LedgerInvariant
+from punt_vox.setup.service.termination import Termination
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -1,4 +1,4 @@
-"""Boundary tests for punt_vox.service.launchctl -- the launchctl subprocess.
+"""Boundary tests for punt_vox.setup.service.launchctl -- the launchctl subprocess.
 
 These tests mock the ``launchctl`` subprocess (``print``/``bootout``/
 ``bootstrap``) and exercise the race that leaves voxd down on a
@@ -22,9 +22,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 from _lifecycle_fakes import FakeClock
 
-from punt_vox.service.clock import SystemClock
-from punt_vox.service.launchctl import LaunchctlAgent
-from punt_vox.service.launchctl_query import LaunchctlError
+from punt_vox.setup.service.clock import SystemClock
+from punt_vox.setup.service.launchctl import LaunchctlAgent
+from punt_vox.setup.service.launchctl_query import LaunchctlError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -94,7 +94,7 @@ def _dispatch(
 # ---------------------------------------------------------------------------
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_is_registered_true_when_print_exits_zero(
     mock_run: MagicMock, agent: LaunchctlAgent
 ) -> None:
@@ -103,7 +103,7 @@ def test_is_registered_true_when_print_exits_zero(
     assert agent.is_registered() is True
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_is_registered_false_when_print_nonzero(
     mock_run: MagicMock, agent: LaunchctlAgent
 ) -> None:
@@ -112,7 +112,7 @@ def test_is_registered_false_when_print_nonzero(
     assert agent.is_registered() is False
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_is_loaded_true_when_list_exits_zero(
     mock_run: MagicMock, agent: LaunchctlAgent
 ) -> None:
@@ -122,7 +122,7 @@ def test_is_loaded_true_when_list_exits_zero(
     assert _verb(mock_run.call_args_list[0]) == "list"
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_is_loaded_false_when_list_nonzero(
     mock_run: MagicMock, agent: LaunchctlAgent
 ) -> None:
@@ -131,18 +131,18 @@ def test_is_loaded_false_when_list_nonzero(
     assert agent.is_loaded() is False
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_wait_returns_immediately_when_already_unregistered(
     mock_run: MagicMock, agent: LaunchctlAgent
 ) -> None:
     """A clear domain returns True on the first poll without sleeping."""
     mock_run.return_value = _completed(113)  # not registered
-    with patch("punt_vox.service.clock.time.sleep") as mock_sleep:
+    with patch("punt_vox.setup.service.clock.time.sleep") as mock_sleep:
         assert agent.wait_until_unregistered().holds is True
     mock_sleep.assert_not_called()
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_wait_times_out_when_job_never_clears(
     mock_run: MagicMock, agent: LaunchctlAgent, fast_bound: None
 ) -> None:
@@ -156,7 +156,7 @@ def test_wait_times_out_when_job_never_clears(
 # ---------------------------------------------------------------------------
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_bootout_waits_for_unregister(
     mock_run: MagicMock, agent: LaunchctlAgent
 ) -> None:
@@ -171,7 +171,7 @@ def test_bootout_waits_for_unregister(
         assert call[0][0][0] == "launchctl"
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_bootout_of_loaded_job_failing_raises(
     mock_run: MagicMock, agent: LaunchctlAgent
 ) -> None:
@@ -181,7 +181,7 @@ def test_bootout_of_loaded_job_failing_raises(
         agent.bootout()
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_bootout_of_unloaded_job_is_idempotent(
     mock_run: MagicMock, agent: LaunchctlAgent
 ) -> None:
@@ -197,13 +197,13 @@ def test_bootout_of_unloaded_job_is_idempotent(
 _PRINT = "gui/501/com.punt-labs.voxd = {\n\tstate = running\n\tpid = 4242\n}\n"
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_pid_reads_running_pid(mock_run: MagicMock, agent: LaunchctlAgent) -> None:
     mock_run.return_value = _completed(0, stdout=_PRINT)
     assert agent.pid() == 4242
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_pid_absent_when_job_has_no_process(
     mock_run: MagicMock, agent: LaunchctlAgent
 ) -> None:
@@ -211,7 +211,7 @@ def test_pid_absent_when_job_has_no_process(
     assert agent.pid() is None
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_pid_absent_when_unregistered(
     mock_run: MagicMock, agent: LaunchctlAgent
 ) -> None:
@@ -219,7 +219,7 @@ def test_pid_absent_when_unregistered(
     assert agent.pid() is None
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_pid_malformed_raises(mock_run: MagicMock, agent: LaunchctlAgent) -> None:
     mock_run.return_value = _completed(0, stdout="\tpid = four\n")
     with pytest.raises(LaunchctlError, match="malformed pid"):
@@ -231,7 +231,7 @@ def test_pid_malformed_raises(mock_run: MagicMock, agent: LaunchctlAgent) -> Non
 # ---------------------------------------------------------------------------
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_bootstrap_happy_path(mock_run: MagicMock, agent: LaunchctlAgent) -> None:
     """Clean domain, bootstrap succeeds first try -- no error, one bootstrap."""
     mock_run.side_effect = _dispatch(print_rc=113, bootstrap_rcs=[0])
@@ -243,7 +243,7 @@ def test_bootstrap_happy_path(mock_run: MagicMock, agent: LaunchctlAgent) -> Non
     assert bootstrap_call[0][0][2].startswith("gui/")
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_bootstrap_retries_once_on_exit_5(
     mock_run: MagicMock, agent: LaunchctlAgent
 ) -> None:
@@ -254,7 +254,7 @@ def test_bootstrap_retries_once_on_exit_5(
     assert verbs.count("bootstrap") == 2  # first hit 5, retry succeeded
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_bootstrap_raises_when_job_never_unregisters(
     mock_run: MagicMock, agent: LaunchctlAgent, fast_bound: None
 ) -> None:
@@ -264,7 +264,7 @@ def test_bootstrap_raises_when_job_never_unregisters(
         agent.bootstrap()
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_bootstrap_raises_when_exit_5_persists(
     mock_run: MagicMock, agent: LaunchctlAgent
 ) -> None:
@@ -274,7 +274,7 @@ def test_bootstrap_raises_when_exit_5_persists(
         agent.bootstrap()
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_bootstrap_raises_on_non_io_error(
     mock_run: MagicMock, agent: LaunchctlAgent
 ) -> None:
@@ -291,7 +291,7 @@ def test_bootstrap_raises_on_non_io_error(
 # ---------------------------------------------------------------------------
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_bootstrap_after_a_stop_succeeds_when_a_kickstart_would_block(
     mock_run: MagicMock, agent: LaunchctlAgent
 ) -> None:
@@ -324,7 +324,7 @@ def test_bootstrap_after_a_stop_succeeds_when_a_kickstart_would_block(
 
 
 @pytest.mark.parametrize("probe", ["is_registered", "is_loaded", "pid"])
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_failed_query_raises_not_absent(
     mock_run: MagicMock, agent: LaunchctlAgent, probe: str
 ) -> None:
@@ -335,7 +335,7 @@ def test_failed_query_raises_not_absent(
 
 
 @patch(
-    "punt_vox.service.launchctl_query.subprocess.run",
+    "punt_vox.setup.service.launchctl_query.subprocess.run",
     side_effect=subprocess.TimeoutExpired(cmd="launchctl", timeout=10),
 )
 def test_hung_launchctl_raises(_mock_run: MagicMock, agent: LaunchctlAgent) -> None:
@@ -344,7 +344,7 @@ def test_hung_launchctl_raises(_mock_run: MagicMock, agent: LaunchctlAgent) -> N
         agent.is_loaded()
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_every_launchctl_call_has_a_timeout(
     mock_run: MagicMock, agent: LaunchctlAgent
 ) -> None:
@@ -354,7 +354,7 @@ def test_every_launchctl_call_has_a_timeout(
     assert all(c.kwargs.get("timeout") for c in mock_run.call_args_list)
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_bootout_of_unloaded_job_does_not_claim_a_bootout(
     mock_run: MagicMock,
     agent: LaunchctlAgent,
@@ -362,7 +362,7 @@ def test_bootout_of_unloaded_job_does_not_claim_a_bootout(
 ) -> None:
     """A non-zero bootout of a job that was not loaded logs no "Booted out"."""
     mock_run.side_effect = _dispatch(print_rc=113, bootstrap_rcs=[], bootout_rc=3)
-    with caplog.at_level("DEBUG", logger="punt_vox.service.launchctl"):
+    with caplog.at_level("DEBUG", logger="punt_vox.setup.service.launchctl"):
         agent.bootout()
     assert not any("Booted out" in r.getMessage() for r in caplog.records)
 
@@ -372,7 +372,7 @@ def test_bootout_of_unloaded_job_does_not_claim_a_bootout(
 # ---------------------------------------------------------------------------
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_wait_bounds_each_print_by_what_remains_of_the_wait(
     mock_run: MagicMock, agent: LaunchctlAgent, fast_bound: None
 ) -> None:
@@ -385,7 +385,7 @@ def test_wait_bounds_each_print_by_what_remains_of_the_wait(
 
 
 @patch(
-    "punt_vox.service.launchctl_query.subprocess.run",
+    "punt_vox.setup.service.launchctl_query.subprocess.run",
     side_effect=subprocess.TimeoutExpired(cmd="launchctl", timeout=0.02),
 )
 def test_wait_reads_a_print_cut_short_by_the_wait_as_still_registered(
@@ -395,7 +395,7 @@ def test_wait_reads_a_print_cut_short_by_the_wait_as_still_registered(
     assert agent.wait_until_unregistered().holds is False
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_running_within_bounds_both_queries_by_the_budget(
     mock_run: MagicMock, agent: LaunchctlAgent
 ) -> None:
@@ -407,7 +407,7 @@ def test_running_within_bounds_both_queries_by_the_budget(
     assert all(0 < t <= 0.3 for t in timeouts)
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_running_within_false_when_loaded_nowhere(
     mock_run: MagicMock, agent: LaunchctlAgent
 ) -> None:
@@ -416,7 +416,7 @@ def test_running_within_false_when_loaded_nowhere(
 
 
 @patch(
-    "punt_vox.service.launchctl_query.subprocess.run",
+    "punt_vox.setup.service.launchctl_query.subprocess.run",
     side_effect=subprocess.TimeoutExpired(cmd="launchctl", timeout=0.3),
 )
 def test_running_within_a_query_cut_short_confirms_nothing(
@@ -427,7 +427,7 @@ def test_running_within_a_query_cut_short_confirms_nothing(
     assert answer.unanswered == f"launchctl list {_LABEL}"
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_running_within_a_failed_query_still_raises(
     mock_run: MagicMock, agent: LaunchctlAgent
 ) -> None:
@@ -436,7 +436,7 @@ def test_running_within_a_failed_query_still_raises(
         agent.running_within(1.0)
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_running_within_gives_print_only_what_list_left(
     mock_run: MagicMock, agent: LaunchctlAgent, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -461,7 +461,7 @@ def test_running_within_gives_print_only_what_list_left(
     assert print_call.kwargs["timeout"] <= 0.1 + 1e-9
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_bootout_confirmed_raises_naming_a_print_that_timed_out(
     mock_run: MagicMock, agent: LaunchctlAgent, fast_bound: None
 ) -> None:
@@ -479,7 +479,7 @@ def test_bootout_confirmed_raises_naming_a_print_that_timed_out(
         agent.bootout_confirmed()
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_bootout_confirmed_raises_when_the_job_stays_registered(
     mock_run: MagicMock, agent: LaunchctlAgent, fast_bound: None
 ) -> None:
@@ -488,7 +488,7 @@ def test_bootout_confirmed_raises_when_the_job_stays_registered(
         agent.bootout_confirmed()
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_bootout_for_stop_only_warns_when_the_job_lingers(
     mock_run: MagicMock, agent: LaunchctlAgent, fast_bound: None
 ) -> None:
@@ -546,7 +546,7 @@ def _registered_then_hung(
     return side_effect
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_bootstrap_wait_names_a_launchctl_that_answered_then_hung(
     mock_run: MagicMock, agent: LaunchctlAgent, fake_time: FakeClock
 ) -> None:
@@ -561,7 +561,7 @@ def test_bootstrap_wait_names_a_launchctl_that_answered_then_hung(
     assert "did not leave" not in str(info.value)
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_exit5_retry_wait_names_a_launchctl_that_answered_then_hung(
     mock_run: MagicMock, agent: LaunchctlAgent, fake_time: FakeClock
 ) -> None:
@@ -576,7 +576,7 @@ def test_exit5_retry_wait_names_a_launchctl_that_answered_then_hung(
     assert "did not clear" not in str(info.value)
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_bootout_warning_names_a_launchctl_that_answered_then_hung(
     mock_run: MagicMock,
     agent: LaunchctlAgent,
@@ -595,7 +595,7 @@ def test_bootout_warning_names_a_launchctl_that_answered_then_hung(
         raise subprocess.TimeoutExpired(cmd="launchctl", timeout=0.15)
 
     mock_run.side_effect = run
-    with caplog.at_level("WARNING", logger="punt_vox.service.launchctl"):
+    with caplog.at_level("WARNING", logger="punt_vox.setup.service.launchctl"):
         agent.bootout()
     warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
     assert any(

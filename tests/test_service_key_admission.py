@@ -1,10 +1,10 @@
-"""Tests for punt_vox.service.key_admission: the rules on values keys.env may take."""
+"""Test punt_vox.setup.service.key_admission: the rules on values keys.env may take."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.service.key_admission import AwsCredentials, KeyAdmission
+from punt_vox.setup.service.key_admission import AwsCredentials, KeyAdmission
 
 _NAMES = frozenset(
     {"OPENAI_API_KEY", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_PROFILE"}

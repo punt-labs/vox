@@ -15,7 +15,7 @@ import pytest
 from _installers import INSTALLERS
 from _vox_repos import init_repo_with_baseline
 
-from punt_vox.enablement_wiring import RepoEnablements
+from punt_vox.setup.enablement_wiring import RepoEnablements
 
 if TYPE_CHECKING:
     from pathlib import Path

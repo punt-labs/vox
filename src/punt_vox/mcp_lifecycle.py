@@ -19,7 +19,7 @@ from punt_vox.core.logging_config import configure_client_logging
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.installer_registry import InstallerRegistry
+    from punt_vox.setup.installer_registry import InstallerRegistry
 
 __all__ = ["McpLifecycle"]
 

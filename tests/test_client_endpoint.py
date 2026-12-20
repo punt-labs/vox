@@ -14,7 +14,7 @@ from punt_vox.core.client_errors import (
     VoxdNotPublishedError,
     VoxdRefusedError,
 )
-from punt_vox.service.health import HealthTarget
+from punt_vox.setup.service.health import HealthTarget
 
 # ---------------------------------------------------------------------------
 # Port / token file readers

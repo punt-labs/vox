@@ -239,12 +239,12 @@ ignore = [
 "typings/*" = ["A002", "N818"]
 "src/punt_vox/__main__.py" = ["PLC0415", "S603"]
 "src/punt_vox/core/rooted_git.py" = ["S603"]
-"src/punt_vox/doctor_mpv.py" = ["S603"]
+"src/punt_vox/setup/doctor_mpv.py" = ["S603"]
 "src/punt_vox/server.py" = ["PLC0415"]
 "src/punt_vox/daemon/daemon.py" = ["PLC0415"]
 "src/punt_vox/hooks.py" = ["PLC0415", "S603"]
-"src/punt_vox/service/process.py" = ["S603"]
-"src/punt_vox/service/systemd.py" = ["S603"]
+"src/punt_vox/setup/service/process.py" = ["S603"]
+"src/punt_vox/setup/service/systemd.py" = ["S603"]
 # git check-ignore: the call agent's secret guard asks git what it ignores.
 "src/punt_vox/daemon/workers/policy.py" = ["S603", "S607"]
 "src/punt_vox/daemon/workers/worktrees.py" = ["S603", "S607"]
@@ -944,54 +944,54 @@ imports = [
 
 [tool.oo-ratchet.layers.setup_adapters]
 prefixes = [
-    "deposited_files",
-    "desktop_config",
-    "desktop_install",
-    "desktop_registration",
-    "doctor",
-    "doctor_call",
-    "doctor_call_claude",
-    "doctor_call_cleanup",
-    "doctor_call_daemon",
-    "doctor_call_scope",
-    "doctor_call_workers",
-    "doctor_daemon_answer",
-    "doctor_guide_files",
-    "enablement_wiring",
-    "guide_stamp",
-    "service.attributed_health",
-    "service.clock",
-    "service.daemon_probe",
-    "service.daemon_process",
-    "service.health",
-    "service.health_request",
-    "service.health_verify",
-    "service.installer",
-    "service.keys_env",
-    "service.keys_env_catalog",
-    "service.launchctl",
-    "service.launchctl_query",
-    "service.launchd",
-    "service.lifecycle",
-    "service.lifecycle_start",
-    "service.lifecycle_status",
-    "service.lifecycle_stop",
-    "service.lifecycle_system",
-    "service.not_asked",
-    "service.proc_sockets",
-    "service.process",
-    "service.process_identity",
-    "service.published_health",
-    "service.published_port",
-    "service.service_cgroup",
-    "service.signal_escalation",
-    "service.stale_port_file",
-    "service.systemd",
-    "service.systemd_unit",
-    "service.voxd_plist",
-    "tool_owned_file",
-    "vendored_inventory",
-    "vendored_subtree",
+    "setup.deposited_files",
+    "setup.desktop_config",
+    "setup.desktop_install",
+    "setup.desktop_registration",
+    "setup.doctor",
+    "setup.doctor_call",
+    "setup.doctor_call_claude",
+    "setup.doctor_call_cleanup",
+    "setup.doctor_call_daemon",
+    "setup.doctor_call_scope",
+    "setup.doctor_call_workers",
+    "setup.doctor_daemon_answer",
+    "setup.doctor_guide_files",
+    "setup.enablement_wiring",
+    "setup.guide_stamp",
+    "setup.service.attributed_health",
+    "setup.service.clock",
+    "setup.service.daemon_probe",
+    "setup.service.daemon_process",
+    "setup.service.health",
+    "setup.service.health_request",
+    "setup.service.health_verify",
+    "setup.service.installer",
+    "setup.service.keys_env",
+    "setup.service.keys_env_catalog",
+    "setup.service.launchctl",
+    "setup.service.launchctl_query",
+    "setup.service.launchd",
+    "setup.service.lifecycle",
+    "setup.service.lifecycle_start",
+    "setup.service.lifecycle_status",
+    "setup.service.lifecycle_stop",
+    "setup.service.lifecycle_system",
+    "setup.service.not_asked",
+    "setup.service.proc_sockets",
+    "setup.service.process",
+    "setup.service.process_identity",
+    "setup.service.published_health",
+    "setup.service.published_port",
+    "setup.service.service_cgroup",
+    "setup.service.signal_escalation",
+    "setup.service.stale_port_file",
+    "setup.service.systemd",
+    "setup.service.systemd_unit",
+    "setup.service.voxd_plist",
+    "setup.tool_owned_file",
+    "setup.vendored_inventory",
+    "setup.vendored_subtree",
 ]
 imports = [
     "client_adapters",
@@ -1004,25 +1004,25 @@ imports = [
 
 [tool.oo-ratchet.layers.setup_application]
 prefixes = [
-    "doctor_desktop",
-    "doctor_guide",
-    "doctor_guide_row",
-    "doctor_import_line",
-    "doctor_mpv",
-    "doctor_output",
-    "enablement",
-    "enablement_files",
-    "enablement_guards",
-    "enablement_parts",
-    "installer_registry",
-    "linked_paths",
-    "path_kind",
-    "plugin_contract",
-    "refresh_blocker",
-    "service",
-    "vendored_collision",
-    "vendored_ports",
-    "written_paths",
+    "setup.doctor_desktop",
+    "setup.doctor_guide",
+    "setup.doctor_guide_row",
+    "setup.doctor_import_line",
+    "setup.doctor_mpv",
+    "setup.doctor_output",
+    "setup.enablement",
+    "setup.enablement_files",
+    "setup.enablement_guards",
+    "setup.enablement_parts",
+    "setup.installer_registry",
+    "setup.linked_paths",
+    "setup.path_kind",
+    "setup.plugin_contract",
+    "setup.refresh_blocker",
+    "setup.service",
+    "setup.vendored_collision",
+    "setup.vendored_ports",
+    "setup.written_paths",
 ]
 imports = [
     "core_application",
@@ -1032,24 +1032,23 @@ imports = [
 
 [tool.oo-ratchet.layers.setup_domain]
 prefixes = [
-    "doctor_result",
-    "enablement_reading",
-    "service.backend",
-    "service.daemon_status",
-    "service.deadline",
-    "service.key_admission",
-    "service.key_value_policy",
-    "service.keys_env_merge",
-    "service.keys_env_report",
-    "service.kill_ledger",
-    "service.lifecycle_report",
-    "service.listen_address",
-    "service.port_file_cleanup",
-    "service.query_answer",
-    "service.still_up",
-    "service.termination",
-    "service.types",
-    "service.voxd_bind",
+    "setup",
+    "setup.service.backend",
+    "setup.service.daemon_status",
+    "setup.service.deadline",
+    "setup.service.key_admission",
+    "setup.service.key_value_policy",
+    "setup.service.keys_env_merge",
+    "setup.service.keys_env_report",
+    "setup.service.kill_ledger",
+    "setup.service.lifecycle_report",
+    "setup.service.listen_address",
+    "setup.service.port_file_cleanup",
+    "setup.service.query_answer",
+    "setup.service.still_up",
+    "setup.service.termination",
+    "setup.service.types",
+    "setup.service.voxd_bind",
 ]
 imports = [
     "core_domain",
@@ -1151,11 +1150,11 @@ allow = 0
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"
-allow = 10
+allow = 9
 
 [tool.oo-ratchet.goal.oo]
 mode = "enforce"
-allow = 1
+allow = 0
 
 [tool.oo-ratchet.goal.coupling]
 mode = "enforce"

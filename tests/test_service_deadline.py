@@ -6,8 +6,8 @@ from typing import Self, final
 
 import pytest
 
-from punt_vox.service.backend import PortProbeError
-from punt_vox.service.deadline import Deadline
+from punt_vox.setup.service.backend import PortProbeError
+from punt_vox.setup.service.deadline import Deadline
 
 
 @final

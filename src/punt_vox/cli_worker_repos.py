@@ -8,7 +8,7 @@ from typing import Self, final
 from punt_vox.client.daemon_control import DaemonControl
 from punt_vox.commands.worker_requests import WorkerRequests
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
-from punt_vox.service.daemon_status import DaemonState
+from punt_vox.setup.service.daemon_status import DaemonState
 
 _UNREACHABLE = "daemon not reachable"
 

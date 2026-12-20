@@ -20,9 +20,9 @@ from punt_vox.core.gitignore_entry import VoxGitignore
 from punt_vox.core.pinned_directory import PinnedDirectory
 from punt_vox.core.regular_text_file import RegularTextFile
 from punt_vox.core.sibling_lock import SiblingLock
-from punt_vox.enablement import RepoEnablement
-from punt_vox.enablement_wiring import RepoEnablements
-from punt_vox.tool_owned_file import ToolOwnedFile
+from punt_vox.setup.enablement import RepoEnablement
+from punt_vox.setup.enablement_wiring import RepoEnablements
+from punt_vox.setup.tool_owned_file import ToolOwnedFile
 
 if TYPE_CHECKING:
     from punt_vox.core.enablement_status import EnablementScope

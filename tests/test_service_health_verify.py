@@ -19,20 +19,20 @@ from _lifecycle_fakes import FakeClock
 
 from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.core.types.health import HealthStatus
-from punt_vox.service.backend import PortProbeError
-from punt_vox.service.clock import Poll
-from punt_vox.service.daemon_probe import DaemonProbe
-from punt_vox.service.health import HealthTarget
-from punt_vox.service.health_request import HealthRequest
-from punt_vox.service.health_verify import HealthVerifier, ServiceHealthError
-from punt_vox.service.launchd import LaunchdBackend
-from punt_vox.service.query_answer import QueryAnswer
-from punt_vox.service.systemd import PrivilegedRun, SystemdBackend
+from punt_vox.setup.service.backend import PortProbeError
+from punt_vox.setup.service.clock import Poll
+from punt_vox.setup.service.daemon_probe import DaemonProbe
+from punt_vox.setup.service.health import HealthTarget
+from punt_vox.setup.service.health_request import HealthRequest
+from punt_vox.setup.service.health_verify import HealthVerifier, ServiceHealthError
+from punt_vox.setup.service.launchd import LaunchdBackend
+from punt_vox.setup.service.query_answer import QueryAnswer
+from punt_vox.setup.service.systemd import PrivilegedRun, SystemdBackend
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.service.backend import InstallableBackend
+    from punt_vox.setup.service.backend import InstallableBackend
 
 _SERVICE_PATH = "/Library/LaunchAgents/com.punt-labs.voxd.plist"
 
@@ -290,7 +290,7 @@ def test_both_phases_share_one_absolute_deadline() -> None:
 
 def _systemd_hung(monkeypatch: pytest.MonkeyPatch) -> InstallableBackend:
     monkeypatch.setattr(
-        "punt_vox.service.systemd.subprocess.run",
+        "punt_vox.setup.service.systemd.subprocess.run",
         MagicMock(side_effect=subprocess.TimeoutExpired("systemctl", 0.1)),
     )
     return SystemdBackend(
@@ -300,7 +300,7 @@ def _systemd_hung(monkeypatch: pytest.MonkeyPatch) -> InstallableBackend:
 
 def _launchd_hung(monkeypatch: pytest.MonkeyPatch) -> InstallableBackend:
     monkeypatch.setattr(
-        "punt_vox.service.launchctl_query.subprocess.run",
+        "punt_vox.setup.service.launchctl_query.subprocess.run",
         MagicMock(side_effect=subprocess.TimeoutExpired("launchctl", 0.1)),
     )
     return LaunchdBackend(lambda: ["/usr/local/bin/voxd"])
@@ -351,7 +351,7 @@ def test_verify_blames_the_unit_when_only_the_last_sliver_timed_out(
     if platform == "systemd":
         ran = subprocess.CompletedProcess(["systemctl"], 3, "inactive\n", "")
         _answers_until_the_last_sliver(
-            monkeypatch, "punt_vox.service.systemd.subprocess.run", ran
+            monkeypatch, "punt_vox.setup.service.systemd.subprocess.run", ran
         )
         backend = SystemdBackend(
             lambda: ["/usr/local/bin/voxd"], PrivilegedRun(MagicMock(), lambda: False)
@@ -359,7 +359,7 @@ def test_verify_blames_the_unit_when_only_the_last_sliver_timed_out(
     else:
         ran = subprocess.CompletedProcess(["launchctl"], 113, "", "")
         _answers_until_the_last_sliver(
-            monkeypatch, "punt_vox.service.launchctl_query.subprocess.run", ran
+            monkeypatch, "punt_vox.setup.service.launchctl_query.subprocess.run", ran
         )
         backend = LaunchdBackend(lambda: ["/usr/local/bin/voxd"])
     probe = _probe(HealthStatus(status="ok"))
@@ -381,7 +381,7 @@ def test_verify_names_a_manager_that_answered_then_hung(
             return subprocess.CompletedProcess(argv, 3, "inactive\n", "")
         raise subprocess.TimeoutExpired(cmd=argv[0], timeout=1.0)
 
-    monkeypatch.setattr("punt_vox.service.systemd.subprocess.run", run)
+    monkeypatch.setattr("punt_vox.setup.service.systemd.subprocess.run", run)
     backend = SystemdBackend(
         lambda: ["/usr/local/bin/voxd"], PrivilegedRun(MagicMock(), lambda: False)
     )
@@ -406,7 +406,7 @@ def test_verify_names_a_launchd_that_answered_then_hung(
             return subprocess.CompletedProcess(argv, 113, "", "")
         raise subprocess.TimeoutExpired(cmd=argv[0], timeout=1.0)
 
-    monkeypatch.setattr("punt_vox.service.launchctl_query.subprocess.run", run)
+    monkeypatch.setattr("punt_vox.setup.service.launchctl_query.subprocess.run", run)
     backend = LaunchdBackend(lambda: ["/usr/local/bin/voxd"])
     probe = _probe(HealthStatus(status="ok"))
     with pytest.raises(ServiceHealthError, match="last seen not active") as info:

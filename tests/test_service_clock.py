@@ -1,11 +1,11 @@
-"""Tests for punt_vox.service.clock -- the bounded poll every wait shares."""
+"""Tests for punt_vox.setup.service.clock -- the bounded poll every wait shares."""
 
 from __future__ import annotations
 
 from _lifecycle_fakes import FakeClock
 
-from punt_vox.service.clock import Poll, SystemClock
-from punt_vox.service.query_answer import QueryAnswer
+from punt_vox.setup.service.clock import Poll, SystemClock
+from punt_vox.setup.service.query_answer import QueryAnswer
 
 
 def test_until_returns_the_moment_the_condition_holds() -> None:

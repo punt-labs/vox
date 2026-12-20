@@ -9,7 +9,7 @@ never an import in ``setup``.
 from __future__ import annotations
 
 from punt_vox.claude_code_installer import ClaudeCodeInstaller
-from punt_vox.installer_registry import InstallerRegistry
+from punt_vox.setup.installer_registry import InstallerRegistry
 
 __all__ = ["installer_registry"]
 

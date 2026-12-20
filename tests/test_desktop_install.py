@@ -1,4 +1,4 @@
-"""Tests for punt_vox.desktop_install.DesktopInstaller.
+"""Tests for punt_vox.setup.desktop_install.DesktopInstaller.
 
 Threat under test (PL-PP-4): the Claude Desktop registration must never
 carry a plaintext provider API key. The daemon reads its key from
@@ -14,9 +14,9 @@ from unittest.mock import patch
 import pytest
 
 from punt_vox.daemon.config import DaemonConfig
-from punt_vox.desktop_install import DesktopInstaller
+from punt_vox.setup.desktop_install import DesktopInstaller
 
-_MOD = "punt_vox.desktop_install"
+_MOD = "punt_vox.setup.desktop_install"
 _SECRET = "sk-elevenlabs-supersecret-value"
 
 

@@ -9,7 +9,7 @@ from unittest.mock import patch
 from _installers import INSTALLERS
 
 from punt_vox import server
-from punt_vox.installer_registry import InstallerRegistry
+from punt_vox.setup.installer_registry import InstallerRegistry
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -20,7 +20,9 @@ if TYPE_CHECKING:
 def test_the_registry_from_start_up_enables_the_repository(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("punt_vox.enablement_wiring.find_repo_root", lambda: tmp_path)
+    monkeypatch.setattr(
+        "punt_vox.setup.enablement_wiring.find_repo_root", lambda: tmp_path
+    )
     with (
         patch.object(server, "_find_config_dir", return_value=None),
         patch.object(server.mcp, "run"),
@@ -44,7 +46,9 @@ def test_a_call_before_start_up_fails_loudly(
     The tool never raises across its boundary, so FastMCP never sees the
     lookup fault; it never enables half of vox either.
     """
-    monkeypatch.setattr("punt_vox.enablement_wiring.find_repo_root", lambda: tmp_path)
+    monkeypatch.setattr(
+        "punt_vox.setup.enablement_wiring.find_repo_root", lambda: tmp_path
+    )
     with patch.object(server, "_installers", InstallerRegistry()):
         reply = json.loads(server._enablement_tool.dispatch("enable", "project"))
     assert "claude-code" in reply["error"]

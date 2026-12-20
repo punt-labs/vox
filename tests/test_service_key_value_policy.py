@@ -1,10 +1,10 @@
-"""Tests for punt_vox.service.key_value_policy -- what a keys.env value may hold."""
+"""Test punt_vox.setup.service.key_value_policy -- what a keys.env value may hold."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.service.key_value_policy import Refusal, ValuePolicy
+from punt_vox.setup.service.key_value_policy import Refusal, ValuePolicy
 
 
 @pytest.mark.parametrize("value", ["sk-abc", "AKIA0123456789", "!~#$%^&*()"])

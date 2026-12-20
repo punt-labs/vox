@@ -8,8 +8,8 @@ import pytest
 
 from punt_vox.client.daemon_control import DaemonControl
 from punt_vox.core.client_errors import VoxdRefusedError
-from punt_vox.doctor_call import CallChecks
-from punt_vox.doctor_result import WARN, CheckResult
+from punt_vox.setup.doctor_call import CallChecks
+from punt_vox.setup.doctor_result import WARN, CheckResult
 
 
 @pytest.mark.parametrize("tmux_found", [True, False])
@@ -24,9 +24,9 @@ def test_call_checks_report_host_requirements(
 
     with (
         patch("sys.platform", "linux"),
-        patch("punt_vox.doctor_call_workers.Path") as path,
+        patch("punt_vox.setup.doctor_call_workers.Path") as path,
         patch("shutil.which", side_effect=which),
-        patch("punt_vox.doctor_call_scope.httpx.get") as request,
+        patch("punt_vox.setup.doctor_call_scope.httpx.get") as request,
         patch.object(DaemonControl, "request", side_effect=VoxdRefusedError("down")),
     ):
         path.return_value.is_dir.return_value = False
@@ -61,7 +61,7 @@ def test_call_checks_includes_systemd_result(monkeypatch: pytest.MonkeyPatch) ->
         patch("shutil.which", return_value=None),
         patch.object(DaemonControl, "request", side_effect=VoxdRefusedError("down")),
         patch(
-            "punt_vox.doctor_call.CallWorkerChecks.run",
+            "punt_vox.setup.doctor_call.CallWorkerChecks.run",
             side_effect=lambda: [worker_result],
         ),
     ):

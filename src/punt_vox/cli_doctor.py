@@ -6,13 +6,13 @@ from typing import TYPE_CHECKING, final
 
 import typer
 
-from punt_vox.doctor import DoctorCheck
-from punt_vox.doctor_result import CheckResults
+from punt_vox.setup.doctor import DoctorCheck
+from punt_vox.setup.doctor_result import CheckResults
 
 if TYPE_CHECKING:
     from punt_vox.client.sync import VoxClientSync
     from punt_vox.core.output_formatter import OutputFormatter
-    from punt_vox.installer_registry import InstallerRegistry
+    from punt_vox.setup.installer_registry import InstallerRegistry
 
 
 @final

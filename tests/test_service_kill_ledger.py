@@ -1,11 +1,11 @@
-"""Tests for punt_vox.service.kill_ledger -- what stop did, recorded as it acted."""
+"""Test punt_vox.setup.service.kill_ledger -- what stop did, recorded as it acted."""
 
 from __future__ import annotations
 
 from _lifecycle_fakes import FakeHandle, FakeWorld
 
-from punt_vox.service.kill_ledger import KillLedger, KillOutcome
-from punt_vox.service.termination import Termination
+from punt_vox.setup.service.kill_ledger import KillLedger, KillOutcome
+from punt_vox.setup.service.termination import Termination
 
 
 def _handle(world: FakeWorld, pid: int) -> FakeHandle:

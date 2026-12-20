@@ -1,10 +1,10 @@
-"""Tests for punt_vox.service.backend -- the typed failures the lifecycle reads."""
+"""Test punt_vox.setup.service.backend -- the typed failures the lifecycle reads."""
 
 from __future__ import annotations
 
 from _lifecycle_fakes import FakeBackend, FakeProbe, FakeWorld
 
-from punt_vox.service.backend import (
+from punt_vox.setup.service.backend import (
     BackendCommandError,
     LifecycleProbe,
     PortProbeError,

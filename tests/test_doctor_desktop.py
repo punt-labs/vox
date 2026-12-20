@@ -1,4 +1,4 @@
-"""Tests for punt_vox.doctor_desktop.DesktopCheck.
+"""Tests for punt_vox.setup.doctor_desktop.DesktopCheck.
 
 ``tests/test_doctor.py`` drives the same verdicts through
 ``DoctorCheck.check_claude_desktop``; these pin the extracted class's own
@@ -12,8 +12,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
-from punt_vox.desktop_install import DesktopInstaller
-from punt_vox.doctor_desktop import DesktopCheck
+from punt_vox.setup.desktop_install import DesktopInstaller
+from punt_vox.setup.doctor_desktop import DesktopCheck
 
 if TYPE_CHECKING:
     from pathlib import Path

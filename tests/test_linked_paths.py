@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.linked_paths import LinkFreePaths
+from punt_vox.setup.linked_paths import LinkFreePaths
 
 
 def test_absent_and_plain_paths_pass(tmp_path: Path) -> None:

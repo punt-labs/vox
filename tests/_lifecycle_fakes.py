@@ -22,27 +22,27 @@ from typing import TYPE_CHECKING, Self, final
 from unittest.mock import MagicMock
 
 from punt_vox.core.types.health import HealthStatus
-from punt_vox.service.backend import (
+from punt_vox.setup.service.backend import (
     KILL_GRACE_FLOOR_S,
     BackendCommandError,
     PortProbeError,
     PrivilegeDeniedError,
 )
-from punt_vox.service.clock import Poll
-from punt_vox.service.daemon_probe import DaemonProbe
-from punt_vox.service.deadline import Deadline
-from punt_vox.service.health import DaemonNotUpError, HealthTarget
-from punt_vox.service.health_request import HealthRequest
-from punt_vox.service.lifecycle import DaemonLifecycle
-from punt_vox.service.lifecycle_report import LifecycleOutcome
-from punt_vox.service.lifecycle_system import LifecycleSystem
-from punt_vox.service.not_asked import NotAskedError
-from punt_vox.service.port_file_cleanup import PortFileCleanup
-from punt_vox.service.termination import Termination
+from punt_vox.setup.service.clock import Poll
+from punt_vox.setup.service.daemon_probe import DaemonProbe
+from punt_vox.setup.service.deadline import Deadline
+from punt_vox.setup.service.health import DaemonNotUpError, HealthTarget
+from punt_vox.setup.service.health_request import HealthRequest
+from punt_vox.setup.service.lifecycle import DaemonLifecycle
+from punt_vox.setup.service.lifecycle_report import LifecycleOutcome
+from punt_vox.setup.service.lifecycle_system import LifecycleSystem
+from punt_vox.setup.service.not_asked import NotAskedError
+from punt_vox.setup.service.port_file_cleanup import PortFileCleanup
+from punt_vox.setup.service.termination import Termination
 
 if TYPE_CHECKING:
-    from punt_vox.service.backend import ProcessHandle
-    from punt_vox.service.lifecycle_report import LifecycleReport
+    from punt_vox.setup.service.backend import ProcessHandle
+    from punt_vox.setup.service.lifecycle_report import LifecycleReport
 
 WHEEL = "5.0.6"
 STALE = "5.0.5"

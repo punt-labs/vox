@@ -1,4 +1,4 @@
-"""Tests for punt_vox.service.voxd_bind.VoxdBind.
+"""Tests for punt_vox.setup.service.voxd_bind.VoxdBind.
 
 Install and health share this one check, so a bind install accepts is a bind
 health can poll, and a bind health would refuse never reaches a unit file.
@@ -10,8 +10,8 @@ import ipaddress
 
 import pytest
 
-from punt_vox.service.backend import PortProbeError
-from punt_vox.service.voxd_bind import VoxdBind
+from punt_vox.setup.service.backend import PortProbeError
+from punt_vox.setup.service.voxd_bind import VoxdBind
 
 
 @pytest.mark.parametrize("raw", ["", "  "])

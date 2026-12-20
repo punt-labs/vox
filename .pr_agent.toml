@@ -28,7 +28,7 @@ Do not grade PR titles, PR descriptions, commit messages, or CHANGELOG wording.
 Do not grade agent process rules from CLAUDE.md, AGENTS.md, WORKFLOW.md, or WORKFLOW-PR-LOOP.md (missions, issue tracking, review cycles, delegation).
 """
 smart_router_extra_instructions = """
-High risk: src/punt_vox/daemon/ (audio daemon), src/punt_vox/service/ (launchd/systemd install, keys.env),
+High risk: src/punt_vox/daemon/ (audio daemon), src/punt_vox/setup/service/ (launchd/systemd install, keys.env),
 provider auth and API-key handling (src/punt_vox/core/provider_credentials.py, src/punt_vox/core/provider_credential_requirements.py, src/punt_vox/api_key_resolver.py, src/punt_vox/core/keys.py),
 plugin/hooks/*.sh, and install.sh.
 Low risk: docs-only diffs (*.md, docs/) and test-only diffs (tests/).

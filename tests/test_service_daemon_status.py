@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from punt_vox.core.types.health import HealthStatus
-from punt_vox.service.daemon_status import DaemonState, DaemonStatus
+from punt_vox.setup.service.daemon_status import DaemonState, DaemonStatus
 
 
 def test_running_reports_the_health_snapshot_and_exits_zero() -> None:

@@ -1,10 +1,10 @@
-"""Tests for punt_vox.service.listen_address -- which listeners serve the host."""
+"""Tests for punt_vox.setup.service.listen_address -- which listeners serve the host."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.service.listen_address import ListenAddress
+from punt_vox.setup.service.listen_address import ListenAddress
 
 V4 = "0100007F"  # 127.0.0.1 as /proc/net/tcp prints it
 V4_ANY = "00000000"

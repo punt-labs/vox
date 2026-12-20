@@ -1,13 +1,13 @@
-"""Tests for punt_vox.service.lifecycle_system -- the observation verbs share."""
+"""Tests for punt_vox.setup.service.lifecycle_system -- the observation verbs share."""
 
 from __future__ import annotations
 
 import pytest
 from _lifecycle_fakes import WHEEL, FakeBackend, FakeClock, FakeProbe, FakeWorld
 
-from punt_vox.service.backend import PortProbeError
-from punt_vox.service.clock import Poll
-from punt_vox.service.lifecycle_system import LifecycleSystem
+from punt_vox.setup.service.backend import PortProbeError
+from punt_vox.setup.service.clock import Poll
+from punt_vox.setup.service.lifecycle_system import LifecycleSystem
 
 
 def _system(world: FakeWorld) -> LifecycleSystem:

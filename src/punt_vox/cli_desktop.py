@@ -26,8 +26,8 @@ import typer
 
 from punt_vox.cli_output_command import OutputCommand
 from punt_vox.core.dirs import default_output_dir
-from punt_vox.desktop_config import DesktopConfig
-from punt_vox.desktop_install import DesktopInstaller
+from punt_vox.setup.desktop_config import DesktopConfig
+from punt_vox.setup.desktop_install import DesktopInstaller
 
 if TYPE_CHECKING:
     from punt_vox.cli_io import OutputFlags

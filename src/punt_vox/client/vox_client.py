@@ -582,8 +582,8 @@ class VoxClient:
 
         With *provider* omitted (or ``None``) the reply carries every
         registered provider's readiness plus the daemon's ``preferred``
-        proposal -- the shape :mod:`punt_vox.doctor` renders and
-        :mod:`punt_vox.enablement` consults.  With *provider* set, the
+        proposal -- the shape :mod:`punt_vox.setup.doctor` renders and
+        :mod:`punt_vox.setup.enablement` consults.  With *provider* set, the
         reply carries just that one row (still a
         :class:`~punt_vox.core.types.provider.ProviderStatusPayload`, so the
         parsing path does not fork); ``preferred`` rides on both shapes

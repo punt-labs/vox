@@ -1,4 +1,4 @@
-"""Tests for punt_vox.service.daemon_process -- pinned voxd process handles."""
+"""Tests for punt_vox.setup.service.daemon_process -- pinned voxd process handles."""
 
 from __future__ import annotations
 
@@ -17,16 +17,16 @@ import pytest
 from _lifecycle_fakes import FakeClock
 
 from punt_vox.core.paths import run_dir
-from punt_vox.service.backend import PortProbeError
-from punt_vox.service.daemon_process import (
+from punt_vox.setup.service.backend import PortProbeError
+from punt_vox.setup.service.daemon_process import (
     DaemonProcess,
     PidfdProcess,
     StartTimeProcess,
 )
-from punt_vox.service.process import ProcessManager
-from punt_vox.service.process_identity import ProcessIdentity
-from punt_vox.service.signal_escalation import SignalEscalation
-from punt_vox.service.termination import Termination
+from punt_vox.setup.service.process import ProcessManager
+from punt_vox.setup.service.process_identity import ProcessIdentity
+from punt_vox.setup.service.signal_escalation import SignalEscalation
+from punt_vox.setup.service.termination import Termination
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterator
@@ -142,7 +142,9 @@ class _Pidfd:
         self.sent: list[signal.Signals] = []
         self._exits_on = exits_on
         self._r, self._w = os.pipe()
-        monkeypatch.setattr("punt_vox.service.daemon_process.sys.platform", "linux")
+        monkeypatch.setattr(
+            "punt_vox.setup.service.daemon_process.sys.platform", "linux"
+        )
         monkeypatch.setattr(os, "pidfd_open", self._open, raising=False)
         monkeypatch.setattr(signal, "pidfd_send_signal", self.send, raising=False)
 
@@ -190,7 +192,7 @@ def test_pidfd_handle_refuses_cmdline_mismatch(
 
 
 def test_pidfd_handle_gone_pid_is_none(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("punt_vox.service.daemon_process.sys.platform", "linux")
+    monkeypatch.setattr("punt_vox.setup.service.daemon_process.sys.platform", "linux")
 
     def _gone(pid: int, flags: int = 0) -> int:
         raise ProcessLookupError(pid)
@@ -288,7 +290,7 @@ def kills(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[tuple[int, int]]]:
     def record(pid: int, sig: int) -> None:
         sent.append((pid, sig))
 
-    monkeypatch.setattr("punt_vox.service.daemon_process.os.kill", record)
+    monkeypatch.setattr("punt_vox.setup.service.daemon_process.os.kill", record)
     yield sent
 
 
@@ -349,7 +351,7 @@ def test_daemon_process_falls_back_without_pidfd(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A kernel older than 5.3 (ENOSYS) gets the start-time handle."""
-    monkeypatch.setattr("punt_vox.service.daemon_process.sys.platform", "linux")
+    monkeypatch.setattr("punt_vox.setup.service.daemon_process.sys.platform", "linux")
 
     def _enosys(pid: int, flags: int = 0) -> int:
         raise OSError(errno.ENOSYS, "not implemented")
@@ -363,7 +365,7 @@ def test_daemon_process_falls_back_when_python_lacks_pidfd_open(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """An interpreter built without os.pidfd_open gets the start-time handle."""
-    monkeypatch.setattr("punt_vox.service.daemon_process.sys.platform", "linux")
+    monkeypatch.setattr("punt_vox.setup.service.daemon_process.sys.platform", "linux")
     monkeypatch.delattr(os, "pidfd_open", raising=False)
     handle = DaemonProcess(FakeClock(), _Identities(_VOXD)).open(4242)
     assert isinstance(handle, StartTimeProcess)
@@ -372,7 +374,7 @@ def test_daemon_process_falls_back_when_python_lacks_pidfd_open(
 def test_daemon_process_macos_uses_start_time(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("punt_vox.service.daemon_process.sys.platform", "darwin")
+    monkeypatch.setattr("punt_vox.setup.service.daemon_process.sys.platform", "darwin")
     handle = DaemonProcess(FakeClock(), _Identities(_VOXD)).open(4242)
     assert isinstance(handle, StartTimeProcess)
 
@@ -418,7 +420,7 @@ def test_pidfd_open_failure_is_port_probe_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A pidfd_open error other than ENOSYS fails the probe, typed."""
-    monkeypatch.setattr("punt_vox.service.daemon_process.sys.platform", "linux")
+    monkeypatch.setattr("punt_vox.setup.service.daemon_process.sys.platform", "linux")
 
     def _emfile(pid: int, flags: int = 0) -> int:
         raise OSError(errno.EMFILE, "Too many open files")
@@ -474,7 +476,7 @@ def test_start_time_permission_denied_is_refused(
     def denied(pid: int, sig: int) -> None:
         raise PermissionError(errno.EPERM, "denied")
 
-    monkeypatch.setattr("punt_vox.service.daemon_process.os.kill", denied)
+    monkeypatch.setattr("punt_vox.setup.service.daemon_process.os.kill", denied)
     handle = StartTimeProcess.open(4242, _Identities(_VOXD), FakeClock())
     assert handle is not None
     assert handle.terminate(0.5) is Termination.REFUSED
@@ -521,7 +523,7 @@ def test_pidfd_wait_oserror_is_port_probe_error(
     def _ebadf(*args: object) -> object:
         raise OSError(errno.EBADF, "Bad file descriptor")
 
-    monkeypatch.setattr("punt_vox.service.daemon_process.select.select", _ebadf)
+    monkeypatch.setattr("punt_vox.setup.service.daemon_process.select.select", _ebadf)
     with pytest.raises(PortProbeError, match="Bad file descriptor"):
         handle.exited()
 
@@ -532,7 +534,7 @@ def test_start_time_kill_oserror_is_port_probe_error(
     def _einval(pid: int, sig: int) -> None:
         raise OSError(errno.EINVAL, "Invalid argument")
 
-    monkeypatch.setattr("punt_vox.service.daemon_process.os.kill", _einval)
+    monkeypatch.setattr("punt_vox.setup.service.daemon_process.os.kill", _einval)
     handle = StartTimeProcess.open(4242, _Identities(_VOXD), FakeClock())
     assert handle is not None
     with pytest.raises(PortProbeError, match="Invalid argument"):

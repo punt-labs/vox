@@ -18,9 +18,9 @@ from _lifecycle_fakes import (
     lifecycle,
 )
 
-from punt_vox.service.backend import BackendCommandError
-from punt_vox.service.clock import Poll
-from punt_vox.service.lifecycle_report import LifecycleOutcome as Outcome
+from punt_vox.setup.service.backend import BackendCommandError
+from punt_vox.setup.service.clock import Poll
+from punt_vox.setup.service.lifecycle_report import LifecycleOutcome as Outcome
 
 
 def test_t1_not_installed() -> None:

@@ -49,14 +49,14 @@ from punt_vox.core.enablement_status import EnablementScope
 from punt_vox.core.gitignore_entry import VoxGitignore
 from punt_vox.core.personal_target_guard import PersonalTargetGuard
 from punt_vox.core.rooted_git import GitError
-from punt_vox.deposited_files import DepositedGuide
-from punt_vox.doctor_guide_files import GuideFiles
-from punt_vox.enablement import RepoEnablement
-from punt_vox.enablement_wiring import RepoEnablements
-from punt_vox.guide_stamp import GuideStamp
 from punt_vox.server import mcp
 from punt_vox.server_enablement import EnablementTool
 from punt_vox.settings_registration import SettingsRegistration
+from punt_vox.setup.deposited_files import DepositedGuide
+from punt_vox.setup.doctor_guide_files import GuideFiles
+from punt_vox.setup.enablement import RepoEnablement
+from punt_vox.setup.enablement_wiring import RepoEnablements
+from punt_vox.setup.guide_stamp import GuideStamp
 
 _HOOKS_DIR = Path(__file__).resolve().parent.parent / "plugin" / "hooks"
 
@@ -81,9 +81,9 @@ def _point_repo(monkeypatch: pytest.MonkeyPatch, repo: Path) -> None:
     def _fake_root(_start: Path | None = None) -> Path:
         return repo
 
-    monkeypatch.setattr("punt_vox.enablement_wiring.find_repo_root", _fake_root)
+    monkeypatch.setattr("punt_vox.setup.enablement_wiring.find_repo_root", _fake_root)
     monkeypatch.setattr("punt_vox.core.enablement_state.find_repo_root", _fake_root)
-    monkeypatch.setattr("punt_vox.doctor_guide_files.find_repo_root", _fake_root)
+    monkeypatch.setattr("punt_vox.setup.doctor_guide_files.find_repo_root", _fake_root)
 
 
 # ---------------------------------------------------------------------------

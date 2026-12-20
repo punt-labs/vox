@@ -1,4 +1,4 @@
-"""Tests for punt_vox.service.attributed_health -- the attributed door for the token.
+"""Test punt_vox.setup.service.attributed_health -- the attributed door for the token.
 
 Driven through ``DaemonProbe.health``, which composes the request: the gate
 is what the probe's callers see.
@@ -12,10 +12,10 @@ import pytest
 from _lifecycle_fakes import FakeClock, holding_voxd, probe_over
 
 from punt_vox.core.types.health import HealthStatus
-from punt_vox.service.backend import PortProbeError
-from punt_vox.service.clock import Poll
-from punt_vox.service.daemon_probe import DaemonProbe
-from punt_vox.service.not_asked import NotAskedError
+from punt_vox.setup.service.backend import PortProbeError
+from punt_vox.setup.service.clock import Poll
+from punt_vox.setup.service.daemon_probe import DaemonProbe
+from punt_vox.setup.service.not_asked import NotAskedError
 
 
 def test_health_sends_no_request_without_a_visible_voxd() -> None:

@@ -1,4 +1,4 @@
-"""Tests for punt_vox.service.signal_escalation -- the shared kill sequence."""
+"""Tests for punt_vox.setup.service.signal_escalation -- the shared kill sequence."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from typing import Self, final
 
 import pytest
 
-from punt_vox.service.signal_escalation import SignalEscalation
-from punt_vox.service.termination import Termination
+from punt_vox.setup.service.signal_escalation import SignalEscalation
+from punt_vox.setup.service.termination import Termination
 
 
 @final

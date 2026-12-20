@@ -12,14 +12,14 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, ClassVar, final
 
 from punt_vox.claude_md import ClaudeMdImport
-from punt_vox.plugin_contract import ToolFiles
 from punt_vox.settings_registration import SettingsRegistration
+from punt_vox.setup.plugin_contract import ToolFiles
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from punt_vox.core.enablement_status import EnablementScope
-    from punt_vox.plugin_contract import InstallSite
+    from punt_vox.setup.plugin_contract import InstallSite
 
 __all__ = ["ClaudeCodeInstaller"]
 

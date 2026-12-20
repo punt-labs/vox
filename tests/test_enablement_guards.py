@@ -17,7 +17,7 @@ from punt_vox.core.personal_target_guard import PersonalTargetGuard
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.enablement_guards import GitignoreFile, PersonalGuard
+    from punt_vox.setup.enablement_guards import GitignoreFile, PersonalGuard
 
 
 def _git_repo(path: Path) -> Path:

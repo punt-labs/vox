@@ -3,7 +3,7 @@
 The daemon subcommand group manages the ``voxd`` system service on the local
 host (macOS LaunchAgent / Linux systemd). :class:`DaemonCli` is a humble
 object: each verb parses ``--json`` / ``--verbose`` / ``--quiet`` through the
-shared :class:`OutputFlags`, dispatches to :mod:`punt_vox.service`, and
+shared :class:`OutputFlags`, dispatches to :mod:`punt_vox.setup.service`, and
 formats via the shared :class:`OutputFormatter`. ``start``, ``stop`` and
 ``restart`` each emit the :class:`LifecycleReport` the service layer returns
 and exit with its code.
@@ -24,17 +24,17 @@ import typer
 
 from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.client_errors import VoxdRefusedError, VoxError
-from punt_vox.service.daemon_status import DaemonState, DaemonStatus
-from punt_vox.service.installer import ServiceInstaller
-from punt_vox.service.lifecycle import DaemonLifecycle
-from punt_vox.service.lifecycle_report import LifecycleRefusedError
+from punt_vox.setup.service.daemon_status import DaemonState, DaemonStatus
+from punt_vox.setup.service.installer import ServiceInstaller
+from punt_vox.setup.service.lifecycle import DaemonLifecycle
+from punt_vox.setup.service.lifecycle_report import LifecycleRefusedError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.cli_io import OutputFlags
     from punt_vox.core.output_formatter import OutputFormatter
-    from punt_vox.service.lifecycle_report import LifecycleReport
+    from punt_vox.setup.service.lifecycle_report import LifecycleReport
 
 __all__ = ["DaemonCli"]
 

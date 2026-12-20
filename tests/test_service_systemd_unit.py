@@ -1,4 +1,4 @@
-"""Tests for punt_vox.service.systemd_unit -- the voxd unit file."""
+"""Tests for punt_vox.setup.service.systemd_unit -- the voxd unit file."""
 
 from __future__ import annotations
 
@@ -7,9 +7,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from punt_vox.service.backend import BackendCommandError
-from punt_vox.service.process import DEFAULT_PORT
-from punt_vox.service.systemd_unit import SystemdUnit
+from punt_vox.setup.service.backend import BackendCommandError
+from punt_vox.setup.service.process import DEFAULT_PORT
+from punt_vox.setup.service.systemd_unit import SystemdUnit
 
 
 @pytest.fixture()
@@ -107,7 +107,7 @@ def test_systemd_unit_multiline_env_indented(unit: SystemdUnit) -> None:
 
 
 @patch.dict("os.environ", {"PATH": "/usr/bin:/bin"}, clear=True)
-@patch("punt_vox.service.systemd_unit.pwd.getpwnam")
+@patch("punt_vox.setup.service.systemd_unit.pwd.getpwnam")
 def test_systemd_unit_xdg_fallback_without_env(
     mock_getpwnam: MagicMock,
     unit: SystemdUnit,
@@ -138,7 +138,7 @@ def test_systemd_audio_env_lines_xdg_from_env(unit: SystemdUnit) -> None:
 
 
 @patch.dict("os.environ", {}, clear=True)
-@patch("punt_vox.service.systemd_unit.pwd.getpwnam")
+@patch("punt_vox.setup.service.systemd_unit.pwd.getpwnam")
 def test_systemd_audio_env_lines_xdg_fallback(
     mock_getpwnam: MagicMock,
     unit: SystemdUnit,
@@ -153,7 +153,7 @@ def test_systemd_audio_env_lines_xdg_fallback(
 
 @patch.dict("os.environ", {}, clear=True)
 @patch(
-    "punt_vox.service.systemd_unit.pwd.getpwnam",
+    "punt_vox.setup.service.systemd_unit.pwd.getpwnam",
     side_effect=KeyError("no such user"),
 )
 def test_systemd_audio_env_lines_fallback_unknown_user(
@@ -244,7 +244,7 @@ def test_unsafe_bind_is_warned_not_dropped_silently(
     unit: SystemdUnit, caplog: pytest.LogCaptureFixture
 ) -> None:
     """A VOXD_BIND the unit cannot carry is warned about."""
-    with caplog.at_level("WARNING", logger="punt_vox.service.systemd_unit"):
+    with caplog.at_level("WARNING", logger="punt_vox.setup.service.systemd_unit"):
         content = unit.content("someone")
     assert "VOXD_BIND" not in content
     assert any("VOXD_BIND" in r.getMessage() for r in caplog.records)

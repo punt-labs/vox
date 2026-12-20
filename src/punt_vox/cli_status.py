@@ -8,8 +8,8 @@ from punt_vox.cli_daemon import DaemonCli
 from punt_vox.cli_worker_repos import WorkerReposStatus
 from punt_vox.core.enablement_state import EnablementState
 from punt_vox.core.enablement_status import EffectiveEnablement
-from punt_vox.desktop_registration import DesktopRegistration
-from punt_vox.service.daemon_status import DaemonState
+from punt_vox.setup.desktop_registration import DesktopRegistration
+from punt_vox.setup.service.daemon_status import DaemonState
 
 if TYPE_CHECKING:
     from punt_vox.core.output_formatter import OutputFormatter

@@ -1,4 +1,4 @@
-"""Tests for punt_vox.service.installer — top-level install/uninstall."""
+"""Tests for punt_vox.setup.service.installer — top-level install/uninstall."""
 # pyright: reportUnknownLambdaType=false
 
 from __future__ import annotations
@@ -11,35 +11,35 @@ import pytest
 
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.types.health import HealthStatus
-from punt_vox.service.backend import (
+from punt_vox.setup.service.backend import (
     BackendCommandError,
     PortProbeError,
     PrivilegeDeniedError,
 )
-from punt_vox.service.daemon_probe import DaemonProbe
-from punt_vox.service.health_verify import HealthVerifier
-from punt_vox.service.installer import ServiceInstaller
-from punt_vox.service.launchd import LaunchdBackend
-from punt_vox.service.process import DEFAULT_PORT, ProcessManager
-from punt_vox.service.query_answer import QueryAnswer
-from punt_vox.service.systemd import SystemdBackend
+from punt_vox.setup.service.daemon_probe import DaemonProbe
+from punt_vox.setup.service.health_verify import HealthVerifier
+from punt_vox.setup.service.installer import ServiceInstaller
+from punt_vox.setup.service.launchd import LaunchdBackend
+from punt_vox.setup.service.process import DEFAULT_PORT, ProcessManager
+from punt_vox.setup.service.query_answer import QueryAnswer
+from punt_vox.setup.service.systemd import SystemdBackend
 
 # ---------------------------------------------------------------------------
 # Platform detection
 # ---------------------------------------------------------------------------
 
 
-@patch("punt_vox.service.installer.platform.system", return_value="Darwin")
+@patch("punt_vox.setup.service.installer.platform.system", return_value="Darwin")
 def test_detect_platform_macos(_mock: MagicMock) -> None:
     assert ServiceInstaller.detect_platform() == "macos"
 
 
-@patch("punt_vox.service.installer.platform.system", return_value="Linux")
+@patch("punt_vox.setup.service.installer.platform.system", return_value="Linux")
 def test_detect_platform_linux(_mock: MagicMock) -> None:
     assert ServiceInstaller.detect_platform() == "linux"
 
 
-@patch("punt_vox.service.installer.platform.system", return_value="Windows")
+@patch("punt_vox.setup.service.installer.platform.system", return_value="Windows")
 def test_detect_platform_unsupported(_mock: MagicMock) -> None:
     with pytest.raises(SystemExit):
         ServiceInstaller.detect_platform()
@@ -98,10 +98,10 @@ def _setup_fake_env(
     (bin_dir / "python").write_text("#!/bin/sh\n")
     (bin_dir / "python").chmod(0o755)
     monkeypatch.setattr(
-        "punt_vox.service.installer.sys.executable", str(bin_dir / "python")
+        "punt_vox.setup.service.installer.sys.executable", str(bin_dir / "python")
     )
 
-    monkeypatch.setattr("punt_vox.service.installer.os.geteuid", lambda: 1000)
+    monkeypatch.setattr("punt_vox.setup.service.installer.os.geteuid", lambda: 1000)
 
     if bypass_health:
         monkeypatch.setattr(HealthVerifier, "verify", lambda self: _OK)
@@ -167,7 +167,7 @@ def _clients(
         captured.append(kwargs)
         return client
 
-    monkeypatch.setattr("punt_vox.service.health.VoxClientSync", _factory)
+    monkeypatch.setattr("punt_vox.setup.service.health.VoxClientSync", _factory)
     return captured
 
 
@@ -513,10 +513,10 @@ def test_install_refuses_to_run_as_root(
     (bin_dir / "python").write_text("#!/bin/sh\n")
     (bin_dir / "python").chmod(0o755)
     monkeypatch.setattr(
-        "punt_vox.service.installer.sys.executable", str(bin_dir / "python")
+        "punt_vox.setup.service.installer.sys.executable", str(bin_dir / "python")
     )
 
-    monkeypatch.setattr("punt_vox.service.installer.os.geteuid", lambda: 0)
+    monkeypatch.setattr("punt_vox.setup.service.installer.os.geteuid", lambda: 0)
 
     inst = ServiceInstaller()
     with pytest.raises(SystemExit, match="without sudo"):
@@ -810,7 +810,7 @@ def test_uninstall_reports_a_serve_port_it_could_not_clear(
 
 def test_uninstall_refuses_to_run_as_root(monkeypatch: pytest.MonkeyPatch) -> None:
     """uninstall() raises SystemExit as root, before any backend is touched."""
-    monkeypatch.setattr("punt_vox.service.installer.os.geteuid", lambda: 0)
+    monkeypatch.setattr("punt_vox.setup.service.installer.os.geteuid", lambda: 0)
 
     def no_backend(plat: str) -> object:
         msg = "uninstall reached the backend as root"

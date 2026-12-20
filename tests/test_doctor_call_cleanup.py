@@ -8,7 +8,7 @@ import pytest
 
 from punt_vox.client.daemon_control import DaemonControl
 from punt_vox.core.client_errors import VoxdProtocolError
-from punt_vox.doctor_call_cleanup import WorkerCleanupCheck
+from punt_vox.setup.doctor_call_cleanup import WorkerCleanupCheck
 
 
 def test_cleanup_check_passes_when_startup_cleanup_finished() -> None:

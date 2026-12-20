@@ -1,4 +1,4 @@
-"""Tests for punt_vox.vendored_collision, the refusals a vendored deposit raises."""
+"""Test punt_vox.setup.vendored_collision, the refusals a vendored deposit raises."""
 
 from __future__ import annotations
 
@@ -7,9 +7,12 @@ from typing import TYPE_CHECKING
 import pytest
 from _installers import INSTALLERS
 
-from punt_vox.enablement_wiring import RepoEnablements
-from punt_vox.vendored_collision import VendoredCollisionError, VendoredInventoryError
-from punt_vox.vendored_inventory import VendoredInventory
+from punt_vox.setup.enablement_wiring import RepoEnablements
+from punt_vox.setup.vendored_collision import (
+    VendoredCollisionError,
+    VendoredInventoryError,
+)
+from punt_vox.setup.vendored_inventory import VendoredInventory
 
 if TYPE_CHECKING:
     from pathlib import Path

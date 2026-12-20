@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from punt_vox.doctor_mpv import MPV_HINTS, MPV_MIN_STR, MpvCheck
+from punt_vox.setup.doctor_mpv import MPV_HINTS, MPV_MIN_STR, MpvCheck
 
 
 class TestMpvCheckRun:
@@ -14,7 +14,7 @@ class TestMpvCheckRun:
     def _proc(stdout: str) -> MagicMock:
         return MagicMock(stdout=stdout)
 
-    @patch("punt_vox.doctor_mpv.shutil.which", return_value=None)
+    @patch("punt_vox.setup.doctor_mpv.shutil.which", return_value=None)
     def test_missing_binary_fails(self, _which: MagicMock) -> None:
         result = MpvCheck().run()
         assert result.passed is False
@@ -22,10 +22,10 @@ class TestMpvCheckRun:
         assert "mpv" in result.message
         assert "not found" in result.message
 
-    @patch("punt_vox.doctor_mpv.shutil.which", return_value="/opt/mpv")
+    @patch("punt_vox.setup.doctor_mpv.shutil.which", return_value="/opt/mpv")
     def test_present_recent_passes(self, _which: MagicMock) -> None:
         with patch(
-            "punt_vox.doctor_mpv.subprocess.run",
+            "punt_vox.setup.doctor_mpv.subprocess.run",
             return_value=self._proc("mpv 0.40.0 Copyright"),
         ):
             result = MpvCheck().run()
@@ -33,10 +33,10 @@ class TestMpvCheckRun:
         assert "0.40.0" in result.message
         assert "/opt/mpv" not in result.message  # out-of-jail path never leaks
 
-    @patch("punt_vox.doctor_mpv.shutil.which", return_value="/opt/mpv")
+    @patch("punt_vox.setup.doctor_mpv.shutil.which", return_value="/opt/mpv")
     def test_too_old_fails_with_hint(self, _which: MagicMock) -> None:
         with patch(
-            "punt_vox.doctor_mpv.subprocess.run",
+            "punt_vox.setup.doctor_mpv.subprocess.run",
             return_value=self._proc("mpv 0.10.0 Copyright"),
         ):
             result = MpvCheck().run()
@@ -44,10 +44,10 @@ class TestMpvCheckRun:
         assert "too old" in result.message
         assert MPV_MIN_STR in result.message
 
-    @patch("punt_vox.doctor_mpv.shutil.which", return_value="/opt/mpv")
+    @patch("punt_vox.setup.doctor_mpv.shutil.which", return_value="/opt/mpv")
     def test_unreadable_version_fails(self, _which: MagicMock) -> None:
         with patch(
-            "punt_vox.doctor_mpv.subprocess.run",
+            "punt_vox.setup.doctor_mpv.subprocess.run",
             return_value=self._proc("gibberish"),
         ):
             result = MpvCheck().run()

@@ -1,11 +1,11 @@
-"""Tests for punt_vox.service.lifecycle_report -- the closed outcome table."""
+"""Tests for punt_vox.setup.service.lifecycle_report -- the closed outcome table."""
 
 from __future__ import annotations
 
 import pytest
 
 from punt_vox.core.types.health import HealthStatus
-from punt_vox.service.lifecycle_report import LifecycleOutcome, LifecycleReport
+from punt_vox.setup.service.lifecycle_report import LifecycleOutcome, LifecycleReport
 
 # Design section 4.4, verbatim: the five successes; every other outcome fails.
 _OK = {"stopped", "already_stopped", "started", "already_running", "restarted"}

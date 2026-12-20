@@ -1,8 +1,8 @@
-"""Tests for punt_vox.service.query_answer -- a bounded query's answer."""
+"""Tests for punt_vox.setup.service.query_answer -- a bounded query's answer."""
 
 from __future__ import annotations
 
-from punt_vox.service.query_answer import QueryAnswer
+from punt_vox.setup.service.query_answer import QueryAnswer
 
 
 def test_an_answered_query_is_not_timed_out() -> None:

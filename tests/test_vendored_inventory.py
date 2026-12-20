@@ -1,10 +1,10 @@
-"""Tests for :class:`punt_vox.vendored_inventory.VendoredInventory`."""
+"""Tests for :class:`punt_vox.setup.vendored_inventory.VendoredInventory`."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.vendored_inventory import VendoredInventory
+from punt_vox.setup.vendored_inventory import VendoredInventory
 
 
 def test_shipped_lists_the_guide_and_the_inventory() -> None:

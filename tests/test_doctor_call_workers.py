@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from punt_vox.doctor_call_workers import CallWorkerChecks
+from punt_vox.setup.doctor_call_workers import CallWorkerChecks
 
 
 @pytest.mark.parametrize(
@@ -32,7 +32,7 @@ def test_call_checks_report_systemd_worker_requirement(
 
     with (
         patch("sys.platform", platform),
-        patch("punt_vox.doctor_call_workers.Path") as path,
+        patch("punt_vox.setup.doctor_call_workers.Path") as path,
         patch("shutil.which", side_effect=which),
         patch(
             "subprocess.run",
@@ -69,7 +69,7 @@ def test_call_checks_report_systemd_worker_requirement(
 def test_missing_systemd_run_is_advisory() -> None:
     with (
         patch("sys.platform", "linux"),
-        patch("punt_vox.doctor_call_workers.Path") as path,
+        patch("punt_vox.setup.doctor_call_workers.Path") as path,
         patch("shutil.which", return_value=None),
         patch("subprocess.run") as probe,
     ):
@@ -103,7 +103,7 @@ def test_systemd_probe_errors_are_advisory(
 
     with (
         patch("sys.platform", "linux"),
-        patch("punt_vox.doctor_call_workers.Path") as path,
+        patch("punt_vox.setup.doctor_call_workers.Path") as path,
         patch("shutil.which", side_effect=which),
         patch(
             "subprocess.run",

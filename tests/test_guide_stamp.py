@@ -6,7 +6,7 @@ import hashlib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from punt_vox.guide_stamp import GuideStamp, GuideStampVerdict
+from punt_vox.setup.guide_stamp import GuideStamp, GuideStampVerdict
 
 if TYPE_CHECKING:
     import pytest

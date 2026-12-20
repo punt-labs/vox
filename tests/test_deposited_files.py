@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.deposited_files import DepositedGuide
-from punt_vox.guide_stamp import GuideStamp, GuideStampVerdict
+from punt_vox.setup.deposited_files import DepositedGuide
+from punt_vox.setup.guide_stamp import GuideStamp, GuideStampVerdict
 
 _ASSETS = Path(__file__).resolve().parents[1] / "src" / "punt_vox" / "assets"
 _SHIPPED_GUIDE = _ASSETS / "agent-guide.md"

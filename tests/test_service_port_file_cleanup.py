@@ -1,10 +1,10 @@
-"""Tests for punt_vox.service.port_file_cleanup -- a serve.port clear's result."""
+"""Tests for punt_vox.setup.service.port_file_cleanup -- a serve.port clear's result."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.service.port_file_cleanup import PortFileCleanup
+from punt_vox.setup.service.port_file_cleanup import PortFileCleanup
 
 
 @pytest.mark.parametrize(

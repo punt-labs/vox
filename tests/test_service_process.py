@@ -1,4 +1,4 @@
-"""Tests for punt_vox.service.process — process management."""
+"""Tests for punt_vox.setup.service.process — process management."""
 # pyright: reportUnknownLambdaType=false
 
 from __future__ import annotations
@@ -12,14 +12,14 @@ import pytest
 from _lifecycle_fakes import FakeClock
 
 from punt_vox.daemon.port_file import PortFile
-from punt_vox.service.backend import PortProbeError
-from punt_vox.service.deadline import Deadline
-from punt_vox.service.installer import ServiceInstaller
-from punt_vox.service.port_file_cleanup import PortFileCleanup
-from punt_vox.service.proc_sockets import ProcSockets
-from punt_vox.service.process import DEFAULT_PORT, ProcessManager
-from punt_vox.service.stale_port_file import StalePortFile
-from punt_vox.service.termination import Termination
+from punt_vox.setup.service.backend import PortProbeError
+from punt_vox.setup.service.deadline import Deadline
+from punt_vox.setup.service.installer import ServiceInstaller
+from punt_vox.setup.service.port_file_cleanup import PortFileCleanup
+from punt_vox.setup.service.proc_sockets import ProcSockets
+from punt_vox.setup.service.process import DEFAULT_PORT, ProcessManager
+from punt_vox.setup.service.stale_port_file import StalePortFile
+from punt_vox.setup.service.termination import Termination
 
 
 @pytest.fixture(autouse=True)
@@ -58,7 +58,9 @@ def test_voxd_exec_args_resolves_relative_to_sys_executable(
     fake_python.write_text('#!/bin/sh\nexec /usr/bin/python3 "$@"')
     fake_python.chmod(0o755)
 
-    monkeypatch.setattr("punt_vox.service.installer.sys.executable", str(fake_python))
+    monkeypatch.setattr(
+        "punt_vox.setup.service.installer.sys.executable", str(fake_python)
+    )
     args = ServiceInstaller._voxd_exec_args()
     assert args[0] == str(fake_voxd)
     assert "--port" in args
@@ -83,7 +85,7 @@ def test_voxd_exec_args_ignores_stale_voxd_on_path(
 
     monkeypatch.setenv("PATH", f"{stale_dir}:{current}:/usr/bin:/bin")
     monkeypatch.setattr(
-        "punt_vox.service.installer.sys.executable",
+        "punt_vox.setup.service.installer.sys.executable",
         str(current / "python"),
     )
 
@@ -109,7 +111,9 @@ def test_voxd_exec_args_missing_binary_raises(
     fake_python.write_text("#!/bin/sh\n")
     fake_python.chmod(0o755)
 
-    monkeypatch.setattr("punt_vox.service.installer.sys.executable", str(fake_python))
+    monkeypatch.setattr(
+        "punt_vox.setup.service.installer.sys.executable", str(fake_python)
+    )
     with pytest.raises(SystemExit, match="voxd binary not found") as raised:
         ServiceInstaller._voxd_exec_args()
     assert _REINSTALL in str(raised.value)
@@ -129,7 +133,9 @@ def test_voxd_exec_args_rejects_non_executable(
     voxd.write_text("#!/bin/sh\n")
     voxd.chmod(0o644)
 
-    monkeypatch.setattr("punt_vox.service.installer.sys.executable", str(fake_python))
+    monkeypatch.setattr(
+        "punt_vox.setup.service.installer.sys.executable", str(fake_python)
+    )
     with pytest.raises(SystemExit, match="not executable") as raised:
         ServiceInstaller._voxd_exec_args()
     assert _REINSTALL in str(raised.value)
@@ -147,7 +153,9 @@ def test_voxd_exec_args_rejects_directory(
     fake_python.chmod(0o755)
     (bin_dir / "voxd").mkdir()
 
-    monkeypatch.setattr("punt_vox.service.installer.sys.executable", str(fake_python))
+    monkeypatch.setattr(
+        "punt_vox.setup.service.installer.sys.executable", str(fake_python)
+    )
     with pytest.raises(SystemExit, match="voxd binary not found") as raised:
         ServiceInstaller._voxd_exec_args()
     assert _REINSTALL in str(raised.value)
@@ -162,8 +170,8 @@ def _ran(returncode: int, stdout: str = "", stderr: str = "") -> MagicMock:
     return MagicMock(returncode=returncode, stdout=stdout, stderr=stderr)
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Darwin")
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Darwin")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_find_pid_on_port_macos(mock_run: MagicMock, _mock_sys: MagicMock) -> None:
     mgr = ProcessManager()
     mock_run.return_value = _ran(0, "12345\n")
@@ -171,8 +179,8 @@ def test_find_pid_on_port_macos(mock_run: MagicMock, _mock_sys: MagicMock) -> No
     assert mock_run.call_args.kwargs["timeout"] == 5
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Darwin")
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Darwin")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_find_pid_on_port_macos_multiple(
     mock_run: MagicMock, _mock_sys: MagicMock
 ) -> None:
@@ -181,8 +189,8 @@ def test_find_pid_on_port_macos_multiple(
     assert mgr.find_pid_on_port(8421) == [12345, 67890]
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Darwin")
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Darwin")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_find_pid_on_port_ignores_non_decimal_digits(
     mock_run: MagicMock, _mock_sys: MagicMock
 ) -> None:
@@ -191,8 +199,8 @@ def test_find_pid_on_port_ignores_non_decimal_digits(
     assert ProcessManager().find_pid_on_port(8421) == [123, 456]
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Linux")
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Linux")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_find_pid_on_port_linux(mock_run: MagicMock, _mock_sys: MagicMock) -> None:
     mgr = ProcessManager()
     mock_run.return_value = _ran(0, "8421/tcp:  6789\n")
@@ -200,8 +208,8 @@ def test_find_pid_on_port_linux(mock_run: MagicMock, _mock_sys: MagicMock) -> No
     assert mock_run.call_args.args[0] == ["fuser", "8421/tcp"]
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Linux")
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Linux")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_find_pid_on_port_exit_1_empty_is_empty(
     mock_run: MagicMock, _mock_sys: MagicMock
 ) -> None:
@@ -210,8 +218,8 @@ def test_find_pid_on_port_exit_1_empty_is_empty(
     assert ProcessManager().find_pid_on_port(8421) == []
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Linux")
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Linux")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_find_pid_on_port_error_exit_raises(
     mock_run: MagicMock, _mock_sys: MagicMock
 ) -> None:
@@ -221,9 +229,9 @@ def test_find_pid_on_port_error_exit_raises(
         ProcessManager().find_pid_on_port(8421)
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Darwin")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Darwin")
 @patch(
-    "punt_vox.service.process.subprocess.run",
+    "punt_vox.setup.service.process.subprocess.run",
     side_effect=subprocess.TimeoutExpired(cmd="lsof", timeout=5),
 )
 def test_find_pid_on_port_timeout_raises(
@@ -234,9 +242,9 @@ def test_find_pid_on_port_timeout_raises(
         ProcessManager().find_pid_on_port(8421)
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Linux")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Linux")
 @patch(
-    "punt_vox.service.process.subprocess.run",
+    "punt_vox.setup.service.process.subprocess.run",
     side_effect=FileNotFoundError(2, "No such file or directory"),
 )
 def test_find_pid_on_port_fuser_missing_raises_naming_psmisc(
@@ -252,8 +260,8 @@ def test_find_pid_on_port_fuser_missing_raises_naming_psmisc(
 # ---------------------------------------------------------------------------
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Darwin")
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Darwin")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_holds_port_macos_asks_lsof_about_one_pid(
     mock_run: MagicMock, _mock_sys: MagicMock
 ) -> None:
@@ -287,8 +295,8 @@ def test_holds_port_macos_asks_lsof_about_one_pid(
         pytest.param("IPv4", "127.0.0.2:8421", "127.0.0.1", False, id="other-loopback"),
     ],
 )
-@patch("punt_vox.service.process.platform.system", return_value="Darwin")
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Darwin")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_holds_port_macos_matches_the_listeners_address(
     mock_run: MagicMock,
     _mock_sys: MagicMock,
@@ -305,8 +313,8 @@ def test_holds_port_macos_matches_the_listeners_address(
     assert "-Fnt" in mock_run.call_args.args[0]
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Darwin")
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Darwin")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_holds_port_macos_silent_exit_1_is_not_held(
     mock_run: MagicMock, _mock_sys: MagicMock
 ) -> None:
@@ -314,8 +322,8 @@ def test_holds_port_macos_silent_exit_1_is_not_held(
     assert ProcessManager().holds_port(123, "127.0.0.1", 8421) is False
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Darwin")
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Darwin")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_holds_port_macos_lsof_failure_raises(
     mock_run: MagicMock, _mock_sys: MagicMock
 ) -> None:
@@ -324,8 +332,8 @@ def test_holds_port_macos_lsof_failure_raises(
         ProcessManager().holds_port(123, "127.0.0.1", 8421)
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Darwin")
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Darwin")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_holds_port_is_cut_to_the_deadline(
     mock_run: MagicMock, _mock_sys: MagicMock
 ) -> None:
@@ -368,7 +376,7 @@ def _proc_tree(
     (fd_dir / "5").symlink_to(f"socket:[{inode}]")
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Linux")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Linux")
 def test_holds_port_linux_matches_the_listen_inode(
     _mock_sys: MagicMock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -396,7 +404,7 @@ def test_holds_port_linux_matches_the_listen_inode(
         ),
     ],
 )
-@patch("punt_vox.service.process.platform.system", return_value="Linux")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Linux")
 def test_holds_port_linux_malformed_table_row_raises(
     _mock_sys: MagicMock,
     tmp_path: Path,
@@ -413,7 +421,7 @@ def test_holds_port_linux_malformed_table_row_raises(
     assert row.strip()[:24] in str(caught.value)
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Linux")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Linux")
 def test_holds_port_linux_non_ascii_table_raises(
     _mock_sys: MagicMock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -461,7 +469,7 @@ def test_holds_port_linux_non_ascii_table_raises(
         pytest.param("tcp", "00000000", "::1", False, id="v4-wildcard-not-v6"),
     ],
 )
-@patch("punt_vox.service.process.platform.system", return_value="Linux")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Linux")
 def test_holds_port_linux_matches_the_listeners_address(
     _mock_sys: MagicMock,
     tmp_path: Path,
@@ -476,7 +484,7 @@ def test_holds_port_linux_matches_the_listeners_address(
     assert ProcessManager().holds_port(123, host, 8421) is held
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Linux")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Linux")
 def test_holds_port_linux_an_fd_closed_mid_scan_is_skipped(
     _mock_sys: MagicMock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -496,7 +504,7 @@ def test_holds_port_linux_an_fd_closed_mid_scan_is_skipped(
     assert ProcessManager().holds_port(123, "127.0.0.1", 8421) is True
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Linux")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Linux")
 def test_holds_port_linux_scoped_ipv6_target_is_held(
     _mock_sys: MagicMock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -508,8 +516,8 @@ def test_holds_port_linux_scoped_ipv6_target_is_held(
     assert ProcessManager().holds_port(123, "::1%1", 8421) is True
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Darwin")
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Darwin")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_holds_port_macos_scoped_ipv6_target_is_held(
     mock_run: MagicMock, _mock_sys: MagicMock
 ) -> None:
@@ -523,13 +531,15 @@ def test_holds_port_with_an_unformable_host_is_a_failed_probe(
 ) -> None:
     """The gates catch PortProbeError only: a host that is not an IP literal
     must close the door as a failed probe, never escape as a bare error."""
-    monkeypatch.setattr("punt_vox.service.process.platform.system", lambda: system)
+    monkeypatch.setattr(
+        "punt_vox.setup.service.process.platform.system", lambda: system
+    )
     monkeypatch.setattr(ProcSockets, "_PROC", tmp_path)
     with pytest.raises(PortProbeError, match="cannot form the listener address"):
         ProcessManager().holds_port(123, "localhost", 8421)
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Linux")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Linux")
 def test_holds_port_linux_another_process_socket_is_not_held(
     _mock_sys: MagicMock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -540,7 +550,7 @@ def test_holds_port_linux_another_process_socket_is_not_held(
     assert ProcessManager().holds_port(124, "127.0.0.1", 8421) is False
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Linux")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Linux")
 def test_holds_port_linux_unreadable_fd_dir_raises(
     _mock_sys: MagicMock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -551,7 +561,7 @@ def test_holds_port_linux_unreadable_fd_dir_raises(
         ProcessManager().holds_port(999, "127.0.0.1", 8421)
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Linux")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Linux")
 def test_holds_port_linux_after_the_deadline_never_reads(
     _mock_sys: MagicMock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -564,7 +574,7 @@ def test_holds_port_linux_after_the_deadline_never_reads(
         bounded.holds_port(123, "127.0.0.1", 8421)
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Linux")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Linux")
 def test_holds_port_linux_stops_between_fds_when_the_deadline_passes(
     _mock_sys: MagicMock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -587,7 +597,7 @@ def test_holds_port_linux_stops_between_fds_when_the_deadline_passes(
     assert clock.monotonic() < 2.0  # stopped early, not after all eight fds
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Linux")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Linux")
 def test_holds_port_linux_stops_between_tables_when_the_deadline_passes(
     _mock_sys: MagicMock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -613,7 +623,7 @@ def test_holds_port_linux_stops_between_tables_when_the_deadline_passes(
 # ---------------------------------------------------------------------------
 
 
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_owner_uid_reads_the_real_uid(mock_run: MagicMock) -> None:
     mock_run.return_value = _ran(0, "  1001\n")
     assert ProcessManager().owner_uid(123) == 1001
@@ -622,20 +632,20 @@ def test_owner_uid_reads_the_real_uid(mock_run: MagicMock) -> None:
     assert "uid=" in argv
 
 
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_owner_uid_gone_pid_is_none(mock_run: MagicMock) -> None:
     mock_run.return_value = _ran(1)
     assert ProcessManager().owner_uid(123) is None
 
 
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_owner_uid_ps_failure_raises(mock_run: MagicMock) -> None:
     mock_run.return_value = _ran(2, stderr="ps: illegal option")
     with pytest.raises(PortProbeError, match="ps exited 2"):
         ProcessManager().owner_uid(123)
 
 
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_owner_uid_unparseable_raises(mock_run: MagicMock) -> None:
     mock_run.return_value = _ran(0, "not a uid\n")
     with pytest.raises(PortProbeError, match="cannot inspect pid 123"):
@@ -649,7 +659,7 @@ def test_owner_uid_unparseable_raises(mock_run: MagicMock) -> None:
 _LSTART = "Tue Nov  4 15:53:01 2026"
 
 
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_identity_parses_start_time_and_command(mock_run: MagicMock) -> None:
     mock_run.return_value = _ran(0, f"{_LSTART} /opt/bin/voxd --port 8421\n")
     seen = ProcessManager().identity(123)
@@ -660,26 +670,26 @@ def test_identity_parses_start_time_and_command(mock_run: MagicMock) -> None:
     assert argv == ["ps", "-ww", "-p", "123", "-o", "lstart=", "-o", "command="]
 
 
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_identity_gone_pid_is_none(mock_run: MagicMock) -> None:
     mock_run.return_value = _ran(1)
     assert ProcessManager().identity(123) is None
 
 
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_identity_ps_failure_raises(mock_run: MagicMock) -> None:
     mock_run.return_value = _ran(2, stderr="ps: illegal option")
     with pytest.raises(PortProbeError, match="ps exited 2"):
         ProcessManager().identity(123)
 
 
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_is_vox_daemon_process_true(mock_run: MagicMock) -> None:
     mock_run.return_value = _ran(0, f"{_LSTART} /usr/local/bin/voxd --port 8421")
     assert ProcessManager().is_vox_daemon_process(123) is True
 
 
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_is_vox_daemon_process_python_launched_voxd(mock_run: MagicMock) -> None:
     """A voxd run through its interpreter still names voxd on the command line."""
     cmd = "/home/u/.local/share/uv/tools/punt-vox/bin/python /home/u/.local/bin/voxd"
@@ -687,7 +697,7 @@ def test_is_vox_daemon_process_python_launched_voxd(mock_run: MagicMock) -> None
     assert ProcessManager().is_vox_daemon_process(123) is True
 
 
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_is_vox_daemon_process_retired_serve_form_is_not_voxd(
     mock_run: MagicMock,
 ) -> None:
@@ -696,14 +706,14 @@ def test_is_vox_daemon_process_retired_serve_form_is_not_voxd(
     assert ProcessManager().is_vox_daemon_process(123) is False
 
 
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_is_vox_daemon_process_false(mock_run: MagicMock) -> None:
     mock_run.return_value = _ran(0, f"{_LSTART} nginx: master process")
     assert ProcessManager().is_vox_daemon_process(123) is False
 
 
 @patch(
-    "punt_vox.service.process.subprocess.run",
+    "punt_vox.setup.service.process.subprocess.run",
     side_effect=subprocess.TimeoutExpired(cmd="ps", timeout=5),
 )
 def test_is_vox_daemon_process_timeout_raises(_mock_run: MagicMock) -> None:
@@ -712,7 +722,7 @@ def test_is_vox_daemon_process_timeout_raises(_mock_run: MagicMock) -> None:
         ProcessManager().is_vox_daemon_process(123)
 
 
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_is_vox_daemon_process_ps_failure_raises(mock_run: MagicMock) -> None:
     mock_run.return_value = _ran(2)
     with pytest.raises(PortProbeError):
@@ -988,8 +998,8 @@ def test_ensure_port_free_reads_port_file_before_kill_stale_daemon(
 # ---------------------------------------------------------------------------
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Linux")
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Linux")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_find_pid_exit_1_with_stderr_raises(
     mock_run: MagicMock, _mock_sys: MagicMock
 ) -> None:
@@ -999,7 +1009,7 @@ def test_find_pid_exit_1_with_stderr_raises(
         ProcessManager().find_pid_on_port(8421)
 
 
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_identity_exit_1_with_stderr_raises(mock_run: MagicMock) -> None:
     """A ps error exiting 1 must not read as "gone"."""
     mock_run.return_value = _ran(1, stderr="ps: fatal error")
@@ -1007,7 +1017,7 @@ def test_identity_exit_1_with_stderr_raises(mock_run: MagicMock) -> None:
         ProcessManager().identity(123)
 
 
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_identity_unparseable_ps_line_is_port_probe_error(mock_run: MagicMock) -> None:
     """A malformed ps line fails the probe, never escapes as ValueError."""
     mock_run.return_value = _ran(0, "garbage")
@@ -1015,8 +1025,8 @@ def test_identity_unparseable_ps_line_is_port_probe_error(mock_run: MagicMock) -
         ProcessManager().identity(123)
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Darwin")
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Darwin")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_find_pid_on_port_macos_lists_listeners_only(
     mock_run: MagicMock, _mock_sys: MagicMock
 ) -> None:
@@ -1070,7 +1080,7 @@ def test_read_port_file_unparseable_is_a_stale_hint(
     monkeypatch.setattr(ProcessManager, "_run_dir", staticmethod(lambda: tmp_path))
     port_file = tmp_path / "serve.port"
     port_file.write_text(content)
-    with caplog.at_level("WARNING", logger="punt_vox.service.stale_port_file"):
+    with caplog.at_level("WARNING", logger="punt_vox.setup.service.stale_port_file"):
         port = ProcessManager().read_port_file()
     assert port is None
     preview = repr(content[:32]) + ("..." if len(content) > 32 else "")
@@ -1161,8 +1171,8 @@ def test_discard_port_file_read_failure_raises(
 # ---------------------------------------------------------------------------
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Linux")
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Linux")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_probe_timeout_is_cut_to_what_the_deadline_leaves(
     mock_run: MagicMock, _mock_sys: MagicMock
 ) -> None:
@@ -1174,8 +1184,8 @@ def test_probe_timeout_is_cut_to_what_the_deadline_leaves(
     assert mock_run.call_args.kwargs["timeout"] == pytest.approx(1.5)
 
 
-@patch("punt_vox.service.process.platform.system", return_value="Linux")
-@patch("punt_vox.service.process.subprocess.run")
+@patch("punt_vox.setup.service.process.platform.system", return_value="Linux")
+@patch("punt_vox.setup.service.process.subprocess.run")
 def test_probe_after_the_deadline_never_runs(
     mock_run: MagicMock, _mock_sys: MagicMock
 ) -> None:
@@ -1257,7 +1267,7 @@ def test_kill_stale_daemon_survives_a_cleanup_failure_after_the_kill(
 
     monkeypatch.setattr(StalePortFile, "discard", refuse)
     mgr = ProcessManager()
-    with caplog.at_level("WARNING", logger="punt_vox.service.process"):
+    with caplog.at_level("WARNING", logger="punt_vox.setup.service.process"):
         assert mgr.kill_stale_daemon() is True
     assert mgr.port_file_note.startswith("daemon stopped; could not clear serve.port")
     assert "read-only" in mgr.port_file_note

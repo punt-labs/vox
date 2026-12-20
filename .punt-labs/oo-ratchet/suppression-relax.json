@@ -1,12 +1,12 @@
 [
   {
-    "file": "src/punt_vox/doctor_call_claude.py",
+    "file": "src/punt_vox/setup/doctor_call_claude.py",
     "ceiling": 1,
     "justify": "Doctor invokes only the locally resolved Claude executable with fixed auth status arguments, no shell or input from configuration.",
     "added_at": "2026-11-23T13:11:47.257489Z"
   },
   {
-    "file": "src/punt_vox/doctor_call_workers.py",
+    "file": "src/punt_vox/setup/doctor_call_workers.py",
     "ceiling": 1,
     "justify": "S603: Doctor runs the local systemd-run executable resolved on PATH with a fixed --version argument, no shell or caller input.",
     "added_at": "2026-11-23T19:45:00Z"

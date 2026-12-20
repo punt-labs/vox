@@ -17,11 +17,11 @@ from punt_vox.cli_enablement import EnablementCli, build_enablement_commands
 from punt_vox.cli_io import OutputFlags
 from punt_vox.core.dirs import find_config_dir, writable_config_dir
 from punt_vox.core.output_formatter import OutputFormatter
-from punt_vox.installer_registry import InstallerRegistry
+from punt_vox.setup.installer_registry import InstallerRegistry
 
 if TYPE_CHECKING:
     from punt_vox.core.enablement_status import EffectiveEnablement
-    from punt_vox.enablement import RepoEnablement
+    from punt_vox.setup.enablement import RepoEnablement
 
 _IMPORT = "@.punt-labs/vox/CLAUDE.md"
 
@@ -30,7 +30,7 @@ def _point_repo_at(monkeypatch: pytest.MonkeyPatch, root: Path | None) -> None:
     def fake_root(start: Path | None = None) -> Path | None:
         return root
 
-    monkeypatch.setattr("punt_vox.enablement_wiring.find_repo_root", fake_root)
+    monkeypatch.setattr("punt_vox.setup.enablement_wiring.find_repo_root", fake_root)
 
 
 def test_enable_writes_marker_and_import(
@@ -284,7 +284,9 @@ def test_enable_with_write_failure_exits_cleanly(
     def deny_write(_self: object, _text: str) -> None:
         raise PermissionError(13, "Permission denied")
 
-    monkeypatch.setattr("punt_vox.tool_owned_file.ToolOwnedFile.write", deny_write)
+    monkeypatch.setattr(
+        "punt_vox.setup.tool_owned_file.ToolOwnedFile.write", deny_write
+    )
     result = CliRunner().invoke(app, ["enable", "--scope", "project"])
     assert result.exit_code == 1
     assert "vox: " in result.output

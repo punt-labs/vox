@@ -10,7 +10,7 @@ from punt_vox.core.enablement_status import EffectiveEnablement
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.enablement_reading import EnablementReading
+    from punt_vox.setup.enablement_reading import EnablementReading
 
 
 def test_the_resolved_state_satisfies_the_reading(tmp_path: Path) -> None:

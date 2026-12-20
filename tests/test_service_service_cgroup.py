@@ -1,4 +1,4 @@
-"""Tests for punt_vox.service.service_cgroup -- is a pid in voxd.service's cgroup."""
+"""Test punt_vox.setup.service.service_cgroup -- is a pid in voxd.service's cgroup."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ from unittest.mock import MagicMock
 import pytest
 from _lifecycle_fakes import probe_over
 
-from punt_vox.service.backend import PortProbeError
-from punt_vox.service.service_cgroup import ServiceCgroup
+from punt_vox.setup.service.backend import PortProbeError
+from punt_vox.setup.service.service_cgroup import ServiceCgroup
 
 
 def test_service_owned_reads_the_cgroup(
@@ -58,4 +58,4 @@ def test_an_unreadable_cgroup_file_raises(
     (tmp_path / "42").mkdir()
     (tmp_path / "42" / "cgroup").mkdir()  # a directory: IsADirectoryError
     with pytest.raises(PortProbeError, match="cannot read"):
-        ServiceCgroup.counts(42)
+        ServiceCgroup(42).counts()

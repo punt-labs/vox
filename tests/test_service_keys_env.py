@@ -1,4 +1,4 @@
-"""Tests for punt_vox.service.keys_env — provider key file writing."""
+"""Tests for punt_vox.setup.service.keys_env — provider key file writing."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.service.keys_env import KeysEnvWriter
+from punt_vox.setup.service.keys_env import KeysEnvWriter
 
 
 @pytest.fixture()
@@ -186,7 +186,7 @@ def test_write_keys_env_keeps_a_stored_key_the_env_contradicts(
     """
     keys_path = tmp_path / "keys.env"
     keys_path.write_text("ELEVENLABS_API_KEY=sk-working\n")
-    with caplog.at_level(logging.WARNING, logger="punt_vox.service.keys_env"):
+    with caplog.at_level(logging.WARNING, logger="punt_vox.setup.service.keys_env"):
         report = writer.write({"ELEVENLABS_API_KEY": "sk-revoked"}, keys_path)
     assert "ELEVENLABS_API_KEY=sk-working" in keys_path.read_text()
     kept = (
@@ -224,7 +224,7 @@ def test_write_keys_env_keeps_existing_key_when_env_value_empty(
     """
     keys_path = tmp_path / "keys.env"
     keys_path.write_text("ELEVENLABS_API_KEY=sk-working-eleven\n")
-    with caplog.at_level(logging.WARNING, logger="punt_vox.service.keys_env"):
+    with caplog.at_level(logging.WARNING, logger="punt_vox.setup.service.keys_env"):
         writer.write({"ELEVENLABS_API_KEY": ""}, keys_path)
     assert "ELEVENLABS_API_KEY=sk-working-eleven" in keys_path.read_text()
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
@@ -237,13 +237,15 @@ def test_write_keys_env_empty_value_for_absent_key_is_reported(
 ) -> None:
     """An empty value for a key the file lacks writes no line, and says so."""
     keys_path = tmp_path / "keys.env"
-    with caplog.at_level(logging.WARNING, logger="punt_vox.service.keys_env"):
+    with caplog.at_level(logging.WARNING, logger="punt_vox.setup.service.keys_env"):
         writer.write({"ELEVENLABS_API_KEY": "", "OPENAI_API_KEY": "sk-o"}, keys_path)
     content = keys_path.read_text()
     assert "ELEVENLABS_API_KEY" not in content
     assert "OPENAI_API_KEY=sk-o" in content
     (message,) = [
-        r.getMessage() for r in caplog.records if r.name == "punt_vox.service.keys_env"
+        r.getMessage()
+        for r in caplog.records
+        if r.name == "punt_vox.setup.service.keys_env"
     ]
     assert message.startswith("ELEVENLABS_API_KEY: empty in the environment")
     assert "its provider has no credential" in message
@@ -292,7 +294,7 @@ def test_write_keys_env_override_and_absent_keys_log_nothing(
     """A non-empty override and a key absent from env are silent, as before."""
     keys_path = tmp_path / "keys.env"
     keys_path.write_text("ELEVENLABS_API_KEY=sk-kept\nOPENAI_API_KEY=sk-old\n")
-    with caplog.at_level(logging.WARNING, logger="punt_vox.service.keys_env"):
+    with caplog.at_level(logging.WARNING, logger="punt_vox.setup.service.keys_env"):
         writer.write({"OPENAI_API_KEY": "sk-new"}, keys_path, rotate=True)
     content = keys_path.read_text()
     assert "ELEVENLABS_API_KEY=sk-kept" in content
@@ -378,7 +380,7 @@ def test_write_keys_env_refuses_a_non_utf8_file_and_keeps_it(
     keys_path.write_bytes(original)
 
     with (
-        caplog.at_level(logging.DEBUG, logger="punt_vox.service.keys_env"),
+        caplog.at_level(logging.DEBUG, logger="punt_vox.setup.service.keys_env"),
         pytest.raises(SystemExit) as excinfo,
     ):
         writer.write({"OPENAI_API_KEY": "sk-new"}, keys_path)

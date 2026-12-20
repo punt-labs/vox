@@ -1,4 +1,4 @@
-"""Tests for punt_vox.service.published_port -- what voxd published, and whose."""
+"""Tests for punt_vox.setup.service.published_port -- what voxd published, and whose."""
 
 from __future__ import annotations
 
@@ -9,10 +9,10 @@ from typing import IO, cast
 
 import pytest
 
-from punt_vox.service.backend import PortProbeError
-from punt_vox.service.not_asked import NotAskedError
-from punt_vox.service.process import DEFAULT_PORT, ProcessManager
-from punt_vox.service.published_port import PublishedPort
+from punt_vox.setup.service.backend import PortProbeError
+from punt_vox.setup.service.not_asked import NotAskedError
+from punt_vox.setup.service.process import DEFAULT_PORT, ProcessManager
+from punt_vox.setup.service.published_port import PublishedPort
 
 
 def _publish(run_dir: Path, port: str = "8421", pid: str | None = None) -> Path:

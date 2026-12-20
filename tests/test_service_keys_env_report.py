@@ -1,4 +1,4 @@
-"""Tests for punt_vox.service.keys_env_report — what install tells the operator."""
+"""Test punt_vox.setup.service.keys_env_report — what install tells the operator."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.service.keys_env_report import KeyNotice, KeysEnvReport
+from punt_vox.setup.service.keys_env_report import KeyNotice, KeysEnvReport
 
 
 def test_kept_notice_says_the_stored_value_survived() -> None:
