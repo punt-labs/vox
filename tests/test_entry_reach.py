@@ -276,6 +276,62 @@ def test_a_dynamic_import_it_cannot_resolve_is_refused(source: str) -> None:
 
 
 @pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("__import__('punt_vox', fromlist=['daemon'])\n", {("punt_vox", "daemon")}),
+        (
+            "__import__('punt_vox.a', globals(), locals(), ['b'], 0)\n",
+            {("punt_vox.a", "b")},
+        ),
+        (
+            "__import__('punt_vox', fromlist=('a', 'b'))\n",
+            {("punt_vox", "a"), ("punt_vox", "b")},
+        ),
+        ("__import__('punt_vox.a', fromlist=[])\n", {("punt_vox.a", "")}),
+        ("__import__('punt_vox.a', None, None, None)\n", {("punt_vox.a", "")}),
+    ],
+)
+def test_a_dunder_import_fromlist_names_its_members(
+    source: str, expected: set[tuple[str, str]]
+) -> None:
+    """A fromlist loads its members the way ``from name import member`` does."""
+    assert _scan(source) == expected
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "__import__('punt_vox', fromlist=names)\n",
+        "__import__('punt_vox', None, None, ['a', member])\n",
+        "__import__('punt_vox', fromlist=[*names])\n",
+    ],
+)
+def test_a_fromlist_it_cannot_read_is_refused(source: str) -> None:
+    with pytest.raises(LookupError, match=r"punt_vox\.mcp\.lifecycle:1:"):
+        _scan(source)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import importlib\nload = importlib.import_module\n",
+        "from importlib import import_module\nf = import_module\n",
+        "from importlib import import_module as im\nhooks = [im]\n",
+        "import builtins\nimp = __import__\n",
+        "import functools\nfunctools.partial(importlib.import_module, 'punt_vox')\n",
+        "import importlib\nmap(importlib.import_module, names)\n",
+        "import importlib\ngetattr(importlib, 'import_module')(name)\n",
+        "import builtins\ngetattr(builtins, '__import__')('punt_vox')\n",
+        "import builtins\nloader = builtins.__import__\n",
+    ],
+)
+def test_a_loader_used_as_a_value_is_refused(source: str) -> None:
+    """A loader passed around as a value loads whatever it is later called with."""
+    with pytest.raises(LookupError, match=r"punt_vox\.mcp\.lifecycle:2:"):
+        _scan(source)
+
+
+@pytest.mark.parametrize(
     ("source", "module", "is_package"),
     [
         ("from ... import x\n", "punt_vox.client.connection", False),

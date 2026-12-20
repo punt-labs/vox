@@ -1,13 +1,21 @@
 """Compute which ``punt_vox`` modules a program can load by import.
 
 A program starts at one module.  :class:`ModuleReach` follows every import from
-there: top-level and function-level imports, ``TYPE_CHECKING`` blocks,
-``import_module`` and ``__import__`` calls under any alias, relative imports,
-and the packages above each loaded module (loading ``a.b.c`` runs ``a`` and
-``a.b``).  Anything
-it cannot resolve -- a computed module name, a relative import above the top
-package, a module with no file -- raises :class:`LookupError` rather than
-dropping out of the walk.
+there: top-level and function-level imports, ``TYPE_CHECKING`` blocks, relative
+imports, and the packages above each loaded module (loading ``a.b.c`` runs ``a``
+and ``a.b``).  It also follows a direct call to ``import_module`` or
+``__import__`` under any alias whose module name is a string literal, a
+relative ``import_module`` name anchored by a literal, ``__package__`` or
+``__name__``, and an ``__import__`` fromlist of string literals, which loads
+its members as ``from name import member`` does.
+
+What it cannot follow raises :class:`LookupError` rather than leaving the walk:
+a computed module name or fromlist, a nonzero ``__import__`` level, a relative
+import above the top package, a module with no file, and a loader used as a
+value (assigned, passed as an argument, or fetched with ``getattr``), which
+loads whatever it is later called with.  Other loaders, such as ``runpy`` and
+``importlib.util``, are not followed.
+
 Which programs exist and which components each may load is policy, stated in
 ``tools/layer_policy.py``; ``tests/test_entry_reach.py`` joins the two.
 
@@ -57,23 +65,32 @@ class ImportScanner:
 @final
 @dataclass(frozen=True, slots=True)
 class _Bindings:
-    """The local names a module binds to ``importlib``'s module loaders."""
+    """The local names a module binds to the loaders, and the expressions it calls.
+
+    A loader name that is not the callee of a call is a loader passed around as
+    a value; ``callees`` is what tells the two apart.
+    """
 
     loaders: frozenset[str]
+    callees: frozenset[ast.expr]
 
     @classmethod
     def of(cls, tree: ast.Module) -> Self:
         """Collect the bindings from every import in ``tree``, wherever it sits."""
+        nodes = tuple(ast.walk(tree))
         bound = {
             alias.asname or alias.name
-            for node in ast.walk(tree)
+            for node in nodes
             if isinstance(node, ast.ImportFrom)
             and node.module == "importlib"
             and node.level == 0
             for alias in node.names
             if alias.name == "import_module"
         }
-        return cls(frozenset({"import_module", "__import__", *bound}))
+        return cls(
+            frozenset({"import_module", "__import__", *bound}),
+            frozenset(node.func for node in nodes if isinstance(node, ast.Call)),
+        )
 
 
 @final
@@ -103,7 +120,16 @@ class _ModuleScan:
             case ast.Import(names=names):
                 yield from ((alias.name, "") for alias in names)
             case ast.Call(func=func) if self._is_loader(func):
-                yield (self._loaded(node), "")
+                yield from self._loaded(node)
+            case ast.Call(
+                func=ast.Name(id="getattr"),
+                args=[_, ast.Constant(value="import_module" | "__import__"), *_],
+            ):
+                raise self._unresolved(node)
+            case ast.Name(ctx=ast.Load()) | ast.Attribute(ctx=ast.Load()) if (
+                self._is_loader(node) and node not in self.__names.callees
+            ):
+                raise self._unresolved(node)
             case _:
                 return
 
@@ -117,18 +143,31 @@ class _ModuleScan:
             case _:
                 return False
 
-    def _loaded(self, call: ast.Call) -> str:
-        """Return the module an ``import_module`` or ``__import__`` call loads."""
+    def _loaded(self, call: ast.Call) -> Iterator[ImportPair]:
+        """Yield what an ``import_module`` or ``__import__`` call loads."""
         name = self._literal(call, self._argument(call, 0, "name"))
         if self._is_dunder_import(call.func):
             depth = self._argument(call, 4, "level")
             if not (depth is None or self._is_constant(depth, 0)):
                 raise self._unresolved(call)
-            return name
-        if not name.startswith("."):
-            return name
-        relative = name.lstrip(".")
-        return self._anchor(self._package_of(call), len(name) - len(relative), relative)
+            members = self._fromlist(call)
+            yield from ((name, member) for member in members or ("",))
+        elif not name.startswith("."):
+            yield (name, "")
+        else:
+            relative = name.lstrip(".")
+            depth = len(name) - len(relative)
+            yield (self._anchor(self._package_of(call), depth, relative), "")
+
+    def _fromlist(self, call: ast.Call) -> tuple[str, ...]:
+        """Return the members an ``__import__`` fromlist names; empty when none."""
+        match self._argument(call, 3, "fromlist"):
+            case None | ast.Constant(value=None):
+                return ()
+            case ast.List(elts=elts) | ast.Tuple(elts=elts):
+                return tuple(self._literal(call, elt) for elt in elts)
+            case _:
+                raise self._unresolved(call)
 
     def _package_of(self, call: ast.Call) -> str:
         """Return the package a relative ``import_module`` name resolves against."""
@@ -158,10 +197,10 @@ class _ModuleScan:
         anchor = ".".join(parts[: len(parts) - level + 1])
         return f"{anchor}.{base}" if base else anchor
 
-    def _unresolved(self, call: ast.Call) -> LookupError:
+    def _unresolved(self, node: ast.expr) -> LookupError:
         return LookupError(
-            f"{self.__module}:{call.lineno}: cannot tell which module "
-            f"{ast.unparse(call)} loads"
+            f"{self.__module}:{node.lineno}: cannot tell which module "
+            f"{ast.unparse(node)} loads"
         )
 
     @staticmethod
