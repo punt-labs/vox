@@ -42,7 +42,7 @@ from punt_vox.core.dirs import (
 from punt_vox.core.types.health import HealthStatus
 from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.core.voice_target import VoiceTarget
-from punt_vox.service.lifecycle_report import (
+from punt_vox.setup.service.lifecycle_report import (
     LifecycleOutcome,
     LifecycleRefusedError,
     LifecycleReport,
@@ -2646,9 +2646,9 @@ class TestDoctorCommand:
             mock_client.health.side_effect = VoxdRefusedError("not running")
 
         runner = CliRunner()
-        _doc = "punt_vox.doctor"
-        _mpv = "punt_vox.doctor_mpv"
-        _res = "punt_vox.doctor_result"
+        _doc = "punt_vox.setup.doctor"
+        _mpv = "punt_vox.setup.doctor_mpv"
+        _res = "punt_vox.setup.doctor_result"
         with (
             patch(f"{_doc}.shutil.which", side_effect=which_side_effect),
             patch(f"{_mpv}.shutil.which", side_effect=which_side_effect),
@@ -2662,18 +2662,20 @@ class TestDoctorCommand:
                 return_value=installed_version,
             ),
             patch(
-                "punt_vox.desktop_install.DesktopInstaller.config_path",
+                "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
                 return_value=config_path,
             ),
             patch(f"{_doc}.platform.system", return_value=system_platform),
             patch(f"{_mpv}.platform.system", return_value=system_platform),
-            patch("punt_vox.doctor_call_workers.Path") as worker_path,
+            patch("punt_vox.setup.doctor_call_workers.Path") as worker_path,
             # The mic probe and the allowlist are daemon answers; a healthy
             # daemon hears signal and allowlists one repository.
             patch.object(DaemonControl, "request", side_effect=self._daemon_answer),
             # Isolate the config-path helper from the real filesystem.
-            patch("punt_vox.desktop_install.Path.home", return_value=tmp_path),
-            patch("punt_vox.doctor_guide_files.find_repo_root", return_value=None),
+            patch("punt_vox.setup.desktop_install.Path.home", return_value=tmp_path),
+            patch(
+                "punt_vox.setup.doctor_guide_files.find_repo_root", return_value=None
+            ),
         ):
             worker_path.return_value.is_dir.return_value = False
             return runner.invoke(app, args)
@@ -2856,9 +2858,9 @@ class TestDoctorCommand:
         (tmp_path / "Music").mkdir(exist_ok=True)
         (tmp_path / "Music" / "vox").mkdir(parents=True, exist_ok=True)
 
-        _doc = "punt_vox.doctor"
-        _mpv = "punt_vox.doctor_mpv"
-        _res = "punt_vox.doctor_result"
+        _doc = "punt_vox.setup.doctor"
+        _mpv = "punt_vox.setup.doctor_mpv"
+        _res = "punt_vox.setup.doctor_result"
         with (
             patch(f"{_doc}.shutil.which", side_effect=which_side_effect),
             patch(f"{_mpv}.shutil.which", side_effect=which_side_effect),
@@ -2869,13 +2871,15 @@ class TestDoctorCommand:
             patch(f"{_CLI}.VoxClientSync", return_value=mock_client),
             patch(f"{_doc}.installed_version", return_value="4.2.0"),
             patch(
-                "punt_vox.desktop_install.DesktopInstaller.config_path",
+                "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
                 return_value=tmp_path / "nope.json",
             ),
             patch(f"{_doc}.platform.system", return_value="Darwin"),
             patch(f"{_mpv}.platform.system", return_value="Darwin"),
-            patch("punt_vox.desktop_install.Path.home", return_value=tmp_path),
-            patch("punt_vox.doctor_guide_files.find_repo_root", return_value=None),
+            patch("punt_vox.setup.desktop_install.Path.home", return_value=tmp_path),
+            patch(
+                "punt_vox.setup.doctor_guide_files.find_repo_root", return_value=None
+            ),
         ):
             result = runner.invoke(app, ["--json", "doctor"])
 
@@ -2936,9 +2940,9 @@ class TestDoctorCommand:
         (tmp_path / "Music").mkdir(exist_ok=True)
         (tmp_path / "Music" / "vox").mkdir(parents=True, exist_ok=True)
 
-        _doc = "punt_vox.doctor"
-        _mpv = "punt_vox.doctor_mpv"
-        _res = "punt_vox.doctor_result"
+        _doc = "punt_vox.setup.doctor"
+        _mpv = "punt_vox.setup.doctor_mpv"
+        _res = "punt_vox.setup.doctor_result"
         with (
             patch(f"{_doc}.shutil.which", side_effect=which_side_effect),
             patch(f"{_mpv}.shutil.which", side_effect=which_side_effect),
@@ -2949,13 +2953,15 @@ class TestDoctorCommand:
             patch(f"{_CLI}.VoxClientSync", return_value=mock_client),
             patch(f"{_doc}.installed_version", return_value="4.2.0"),
             patch(
-                "punt_vox.desktop_install.DesktopInstaller.config_path",
+                "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
                 return_value=tmp_path / "nope.json",
             ),
             patch(f"{_doc}.platform.system", return_value="Darwin"),
             patch(f"{_mpv}.platform.system", return_value="Darwin"),
-            patch("punt_vox.desktop_install.Path.home", return_value=tmp_path),
-            patch("punt_vox.doctor_guide_files.find_repo_root", return_value=None),
+            patch("punt_vox.setup.desktop_install.Path.home", return_value=tmp_path),
+            patch(
+                "punt_vox.setup.doctor_guide_files.find_repo_root", return_value=None
+            ),
         ):
             result = runner.invoke(app, ["--json", "doctor"])
 
@@ -3002,9 +3008,9 @@ class TestDoctorCommand:
         (tmp_path / "Music").mkdir(exist_ok=True)
         (tmp_path / "Music" / "vox").mkdir(parents=True, exist_ok=True)
 
-        _doc = "punt_vox.doctor"
-        _mpv = "punt_vox.doctor_mpv"
-        _res = "punt_vox.doctor_result"
+        _doc = "punt_vox.setup.doctor"
+        _mpv = "punt_vox.setup.doctor_mpv"
+        _res = "punt_vox.setup.doctor_result"
         with (
             patch(f"{_doc}.shutil.which", side_effect=which_side_effect),
             patch(f"{_mpv}.shutil.which", side_effect=which_side_effect),
@@ -3015,13 +3021,15 @@ class TestDoctorCommand:
             patch(f"{_CLI}.VoxClientSync", return_value=mock_client),
             patch(f"{_doc}.installed_version", return_value="4.2.0"),
             patch(
-                "punt_vox.desktop_install.DesktopInstaller.config_path",
+                "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
                 return_value=tmp_path / "nope.json",
             ),
             patch(f"{_doc}.platform.system", return_value="Darwin"),
             patch(f"{_mpv}.platform.system", return_value="Darwin"),
-            patch("punt_vox.desktop_install.Path.home", return_value=tmp_path),
-            patch("punt_vox.doctor_guide_files.find_repo_root", return_value=None),
+            patch("punt_vox.setup.desktop_install.Path.home", return_value=tmp_path),
+            patch(
+                "punt_vox.setup.doctor_guide_files.find_repo_root", return_value=None
+            ),
         ):
             result = runner.invoke(app, ["--json", "doctor"])
 
@@ -3051,7 +3059,7 @@ class TestInstallCommand:
             patch(f"{_CLI}.shutil.which", return_value="/usr/bin/claude"),
             patch(f"{_CLI}.subprocess.run") as mock_run,
             patch(
-                "punt_vox.service.installer.ServiceInstaller.install",
+                "punt_vox.setup.service.installer.ServiceInstaller.install",
                 return_value="voxd running",
             ),
         ):
@@ -3092,14 +3100,14 @@ class TestInstallCommand:
         the plugin install must still succeed rather than propagate a
         traceback.
         """
-        from punt_vox.service.launchctl_query import LaunchctlError
+        from punt_vox.setup.service.launchctl_query import LaunchctlError
 
         runner = CliRunner()
         with (
             patch(f"{_CLI}.shutil.which", return_value="/usr/bin/claude"),
             patch(f"{_CLI}.subprocess.run") as mock_run,
             patch(
-                "punt_vox.service.installer.ServiceInstaller.install",
+                "punt_vox.setup.service.installer.ServiceInstaller.install",
                 side_effect=LaunchctlError("bootstrap failed: 5"),
             ),
         ):
@@ -3120,14 +3128,14 @@ class TestInstallCommand:
         traceback. ``vox daemon install`` (a separate command) still fails
         loudly on the same error -- only this command degrades.
         """
-        from punt_vox.service.health_verify import ServiceHealthError
+        from punt_vox.setup.service.health_verify import ServiceHealthError
 
         runner = CliRunner()
         with (
             patch(f"{_CLI}.shutil.which", return_value="/usr/bin/claude"),
             patch(f"{_CLI}.subprocess.run") as mock_run,
             patch(
-                "punt_vox.service.installer.ServiceInstaller.install",
+                "punt_vox.setup.service.installer.ServiceInstaller.install",
                 side_effect=ServiceHealthError("never became reachable within 5s"),
             ),
         ):
@@ -3216,7 +3224,7 @@ def _invoke_cli_with_plugin(args: list[str]) -> None:
         patch(f"{_CLI}.shutil.which", return_value="/usr/bin/claude"),
         patch(f"{_CLI}.subprocess.run") as mock_run,
         patch(
-            "punt_vox.service.installer.ServiceInstaller.install",
+            "punt_vox.setup.service.installer.ServiceInstaller.install",
             return_value="voxd running",
         ),
     ):
@@ -3269,14 +3277,14 @@ class TestDesktopInstallCommand:
                 ),
             ),
             patch(
-                "punt_vox.desktop_install.DesktopInstaller.config_path",
+                "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
                 return_value=config_path,
             ),
             # Design §3.8: ``DesktopInstaller`` asks ``ProviderCredentials``
             # for its preferred provider; stub the answer so the test is
             # independent of the host's shell env and AWS chain.
             patch(
-                "punt_vox.desktop_install.ProviderCredentials",
+                "punt_vox.setup.desktop_install.ProviderCredentials",
                 return_value=mock_creds,
             ),
             patch.dict(os.environ, {}, clear=False),
@@ -3324,7 +3332,7 @@ class TestDesktopInstallCommand:
         with (
             patch(f"{_CLI_DESKTOP}.shutil.which", return_value=_UVX),
             patch(
-                "punt_vox.desktop_install.DesktopInstaller.config_path",
+                "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
                 return_value=config_path,
             ),
         ):
@@ -3351,7 +3359,7 @@ class TestDesktopInstallCommand:
         with (
             patch(f"{_CLI_DESKTOP}.shutil.which", return_value=_UVX),
             patch(
-                "punt_vox.desktop_install.DesktopInstaller.config_path",
+                "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
                 return_value=config_path,
             ),
             # ``providers.platform`` is gone with the auto-detect probe
@@ -3391,11 +3399,11 @@ class TestDesktopInstallCommand:
         with (
             patch(f"{_CLI_DESKTOP}.shutil.which", return_value=_UVX),
             patch(
-                "punt_vox.desktop_install.DesktopInstaller.config_path",
+                "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
                 return_value=config_path,
             ),
             patch(
-                "punt_vox.desktop_install.keys_env_file",
+                "punt_vox.setup.desktop_install.keys_env_file",
                 return_value=tmp_path / "absent.env",
             ),
             # ``--provider elevenlabs`` is explicit; the auto-detect
@@ -3442,11 +3450,11 @@ class TestDesktopInstallCommand:
         with (
             patch(f"{_CLI_DESKTOP}.shutil.which", return_value=_UVX),
             patch(
-                "punt_vox.desktop_install.DesktopInstaller.config_path",
+                "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
                 return_value=config_path,
             ),
             patch(
-                "punt_vox.desktop_install.ProviderCredentials",
+                "punt_vox.setup.desktop_install.ProviderCredentials",
                 return_value=mock_creds,
             ),
         ):
@@ -3477,7 +3485,7 @@ class TestDesktopUninstallCommand:
 
         runner = CliRunner()
         with patch(
-            "punt_vox.desktop_install.DesktopInstaller.config_path",
+            "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
             return_value=config_path,
         ):
             result = runner.invoke(app, ["desktop", "uninstall"])
@@ -3494,7 +3502,7 @@ class TestDesktopUninstallCommand:
 
         runner = CliRunner()
         with patch(
-            "punt_vox.desktop_install.DesktopInstaller.config_path",
+            "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
             return_value=config_path,
         ):
             result = runner.invoke(app, ["desktop", "uninstall"])
@@ -3512,7 +3520,7 @@ class TestDesktopUninstallCommand:
 
         runner = CliRunner()
         with patch(
-            "punt_vox.desktop_install.DesktopInstaller.config_path",
+            "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
             return_value=config_path,
         ):
             result = runner.invoke(app, ["desktop", "uninstall"])
@@ -3533,7 +3541,7 @@ class TestDesktopUninstallCommand:
 
         runner = CliRunner()
         with patch(
-            "punt_vox.desktop_install.DesktopInstaller.config_path",
+            "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
             return_value=config_path,
         ):
             result = runner.invoke(app, ["desktop", "uninstall", "--json"])
@@ -3617,7 +3625,7 @@ class TestGlobalFlags:
         assert data["log_level"] == "debug"
 
     @pytest.mark.parametrize("json_output", [False, True], ids=["text", "json"])
-    @patch("punt_vox.desktop_install.platform")
+    @patch("punt_vox.setup.desktop_install.platform")
     @patch("punt_vox.cli_daemon.VoxClientSync")
     def test_status_reports_unsupported_desktop(
         self,
@@ -3660,7 +3668,7 @@ class TestGlobalFlags:
         config_path = tmp_path / "claude_desktop_config.json"
         config_path.write_bytes(b"\xff")
         with patch(
-            "punt_vox.desktop_install.DesktopInstaller.config_path",
+            "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
             return_value=config_path,
         ):
             result = CliRunner().invoke(

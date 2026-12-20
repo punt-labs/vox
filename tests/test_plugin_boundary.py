@@ -176,7 +176,7 @@ def grid() -> Grid:
 
 def test_the_csv_places_some_modules_in_setup(grid: Grid) -> None:
     """A renamed component would make the check below vacuous."""
-    assert f"{NAMESPACE}.enablement_wiring" in grid.setup_modules()
+    assert f"{NAMESPACE}.{SETUP}.enablement_wiring" in grid.setup_modules()
 
 
 def test_no_setup_module_imports_a_plugin(grid: Grid) -> None:
@@ -188,7 +188,7 @@ def test_no_setup_module_imports_a_plugin(grid: Grid) -> None:
     assert offenders == {}
 
 
-_WIRING = f"{NAMESPACE}.enablement_wiring"
+_WIRING = f"{NAMESPACE}.{SETUP}.enablement_wiring"
 
 
 @pytest.mark.parametrize(
@@ -207,7 +207,7 @@ _WIRING = f"{NAMESPACE}.enablement_wiring"
             "punt_vox.claude_md",
         ),
         (
-            "from . import settings_registration\n",
+            "from .. import settings_registration\n",
             "punt_vox.settings_registration",
         ),
         (

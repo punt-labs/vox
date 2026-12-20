@@ -9,9 +9,9 @@ from unittest.mock import patch
 
 import pytest
 
-from punt_vox.doctor_call_claude import ClaudeLoginCheck
+from punt_vox.setup.doctor_call_claude import ClaudeLoginCheck
 
-_CLAUDE_CHECK = "punt_vox.doctor_call_claude"
+_CLAUDE_CHECK = "punt_vox.setup.doctor_call_claude"
 
 
 @pytest.mark.parametrize(

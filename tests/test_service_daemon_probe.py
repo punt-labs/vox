@@ -1,4 +1,4 @@
-"""Tests for punt_vox.service.daemon_probe -- what is on the port, who answers."""
+"""Tests for punt_vox.setup.service.daemon_probe -- what is on the port, who answers."""
 
 from __future__ import annotations
 
@@ -12,13 +12,13 @@ from _lifecycle_fakes import FakeClock, holding_voxd, probe_over
 
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 from punt_vox.core.types.health import HealthStatus
-from punt_vox.service.backend import PortProbeError
-from punt_vox.service.clock import Poll
-from punt_vox.service.daemon_probe import DaemonProbe
-from punt_vox.service.deadline import Deadline
-from punt_vox.service.health import HealthTarget
-from punt_vox.service.health_request import HealthRequest
-from punt_vox.service.port_file_cleanup import PortFileCleanup
+from punt_vox.setup.service.backend import PortProbeError
+from punt_vox.setup.service.clock import Poll
+from punt_vox.setup.service.daemon_probe import DaemonProbe
+from punt_vox.setup.service.deadline import Deadline
+from punt_vox.setup.service.health import HealthTarget
+from punt_vox.setup.service.health_request import HealthRequest
+from punt_vox.setup.service.port_file_cleanup import PortFileCleanup
 
 
 def test_voxd_processes_keeps_only_voxd_handles() -> None:
@@ -99,7 +99,7 @@ def test_port_listening_fails_closed_except_on_refusal(
         raise failure
 
     monkeypatch.setattr(
-        "punt_vox.service.daemon_probe.socket.create_connection", connect
+        "punt_vox.setup.service.daemon_probe.socket.create_connection", connect
     )
     with pytest.raises(PortProbeError, match="cannot connect"):
         probe_over(MagicMock()).port_listening()
@@ -483,7 +483,7 @@ def test_port_listening_connect_is_cut_to_the_deadline(
         raise ConnectionRefusedError
 
     monkeypatch.setattr(
-        "punt_vox.service.daemon_probe.socket.create_connection", connect
+        "punt_vox.setup.service.daemon_probe.socket.create_connection", connect
     )
     probe = probe_over(MagicMock()).within(Deadline(lambda: clock[0], 5.0))
     clock[0] = 4.9
@@ -497,7 +497,7 @@ def test_port_listening_after_the_deadline_never_connects(
     clock = [0.0]
     connect = MagicMock()
     monkeypatch.setattr(
-        "punt_vox.service.daemon_probe.socket.create_connection", connect
+        "punt_vox.setup.service.daemon_probe.socket.create_connection", connect
     )
     probe = probe_over(MagicMock()).within(Deadline(lambda: clock[0], 5.0))
     clock[0] = 6.0

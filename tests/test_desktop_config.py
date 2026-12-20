@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from punt_vox.core.output_formatter import OutputFormatter
-from punt_vox.desktop_config import DesktopConfig
+from punt_vox.setup.desktop_config import DesktopConfig
 
 
 def test_registration_round_trip(tmp_path: Path) -> None:

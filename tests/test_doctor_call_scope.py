@@ -8,12 +8,12 @@ from unittest.mock import patch
 import httpx
 import pytest
 
-from punt_vox.doctor_call_scope import ConvAIKeyCheck
+from punt_vox.setup.doctor_call_scope import ConvAIKeyCheck
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-_SCOPE_CHECK = "punt_vox.doctor_call_scope"
+_SCOPE_CHECK = "punt_vox.setup.doctor_call_scope"
 
 
 @pytest.mark.parametrize(

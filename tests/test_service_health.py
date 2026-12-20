@@ -1,4 +1,4 @@
-"""Tests for punt_vox.service.health -- where the token-bearing request goes.
+"""Tests for punt_vox.setup.service.health -- where the token-bearing request goes.
 
 Every connection value comes from a trusted source: the host from the bind the
 backend wrote into the installed unit, the port from ``DEFAULT_PORT``, the
@@ -13,10 +13,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from punt_vox.service.backend import PortProbeError
-from punt_vox.service.health import DaemonNotUpError, HealthTarget
-from punt_vox.service.not_asked import NotAskedError
-from punt_vox.service.process import DEFAULT_PORT
+from punt_vox.setup.service.backend import PortProbeError
+from punt_vox.setup.service.health import DaemonNotUpError, HealthTarget
+from punt_vox.setup.service.not_asked import NotAskedError
+from punt_vox.setup.service.process import DEFAULT_PORT
 
 # Construct the unspecified addresses rather than spelling "0.0.0.0" as a
 # literal, which trips ruff S104 (bind-all-interfaces) even in a test value.
@@ -97,7 +97,7 @@ def _capture_clients(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]
         captured.append(kwargs)
         return MagicMock()
 
-    monkeypatch.setattr("punt_vox.service.health.VoxClientSync", _factory)
+    monkeypatch.setattr("punt_vox.setup.service.health.VoxClientSync", _factory)
     return captured
 
 
@@ -107,7 +107,8 @@ def test_health_target_client_reads_run_file_token(
     """client() passes the run-file token, never a stray shell VOXD_TOKEN."""
     monkeypatch.setenv("VOXD_TOKEN", "shell-token")
     monkeypatch.setattr(
-        "punt_vox.service.health.RunFiles.token", lambda: "authoritative-run-token"
+        "punt_vox.setup.service.health.RunFiles.token",
+        lambda: "authoritative-run-token",
     )
     captured = _capture_clients(monkeypatch)
 
@@ -120,7 +121,7 @@ def test_health_target_client_reads_run_file_token(
 
 def _run_dir(monkeypatch: pytest.MonkeyPatch, path: Path) -> None:
     """Point both the token reader and the error's path at *path*."""
-    monkeypatch.setattr("punt_vox.service.health.run_dir", lambda: path)
+    monkeypatch.setattr("punt_vox.setup.service.health.run_dir", lambda: path)
     monkeypatch.setattr("punt_vox.client.endpoint._user_run_dir", lambda: path)
 
 

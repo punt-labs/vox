@@ -1,4 +1,4 @@
-"""Tests for :class:`punt_vox.vendored_subtree.VendoredSubtree` and its deposit.
+"""Tests for :class:`punt_vox.setup.vendored_subtree.VendoredSubtree` and its deposit.
 
 Each test plans and applies a deposit in a real directory: ``plan`` writes
 nothing, and ``apply`` writes the guide, removes what is no longer shipped, and
@@ -13,8 +13,8 @@ import pytest
 
 from punt_vox.core.pinned_directory import PinnedDirectory
 from punt_vox.core.seed_notices import SeedNotices
-from punt_vox.deposited_files import DepositedGuide
-from punt_vox.vendored_subtree import VendoredSubtree
+from punt_vox.setup.deposited_files import DepositedGuide
+from punt_vox.setup.vendored_subtree import VendoredSubtree
 
 _MANIFEST = ".vendored-manifest"
 _SHIPPED = ".vendored-manifest\nCLAUDE.md\n"

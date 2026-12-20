@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path, PurePosixPath
 
 from punt_vox.core.host_rule import HostRule
-from punt_vox.plugin_contract import InstallSite
+from punt_vox.setup.plugin_contract import InstallSite
 
 
 def _check(path: Path) -> None:

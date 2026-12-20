@@ -16,7 +16,7 @@ from typer.testing import CliRunner, Result
 
 from punt_vox.__main__ import app
 
-_INSTALL_MOD = "punt_vox.desktop_install"
+_INSTALL_MOD = "punt_vox.setup.desktop_install"
 _CLI_MOD = "punt_vox.cli_desktop"
 
 
@@ -31,7 +31,7 @@ def _failing_replace(monkeypatch: pytest.MonkeyPatch, exc: BaseException) -> Non
     def _boom(_self: object, _text: str, *, mode: int | None = None) -> None:
         raise exc
 
-    monkeypatch.setattr("punt_vox.desktop_config.AtomicFile.replace", _boom)
+    monkeypatch.setattr("punt_vox.setup.desktop_config.AtomicFile.replace", _boom)
 
 
 def _failing_mkdir(monkeypatch: pytest.MonkeyPatch, target: Path) -> None:

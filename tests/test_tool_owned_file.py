@@ -8,7 +8,7 @@ from typing import IO, TYPE_CHECKING
 
 import pytest
 
-from punt_vox.tool_owned_file import ToolOwnedFile
+from punt_vox.setup.tool_owned_file import ToolOwnedFile
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator

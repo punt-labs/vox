@@ -10,13 +10,13 @@ import json
 from typing import TYPE_CHECKING
 
 from punt_vox.claude_md import ClaudeMdImport
-from punt_vox.deposited_files import VoxMarker
 from punt_vox.settings_registration import SettingsRegistration
+from punt_vox.setup.deposited_files import VoxMarker
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from punt_vox.enablement_files import ImportHost, Marker, SettingsFile
+    from punt_vox.setup.enablement_files import ImportHost, Marker, SettingsFile
 
 
 def test_a_marker_is_written_seen_and_removed(tmp_path: Path) -> None:

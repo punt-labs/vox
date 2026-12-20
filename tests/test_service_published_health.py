@@ -1,4 +1,4 @@
-"""Tests for punt_vox.service.published_health -- the unattributed door for the token.
+"""Test punt_vox.setup.service.published_health -- the unattributed door for the token.
 
 Driven through ``DaemonProbe.published_health``, which composes the request
 over the process manager's ``serve.port`` and the probe's listener check.
@@ -18,13 +18,13 @@ from _lifecycle_fakes import FakeClock, probe_over
 
 from punt_vox.core.client_errors import VoxdConnectionError
 from punt_vox.core.types.health import HealthStatus
-from punt_vox.service.backend import PortProbeError
-from punt_vox.service.clock import Poll
-from punt_vox.service.daemon_probe import DaemonProbe
-from punt_vox.service.health import HealthTarget
-from punt_vox.service.health_request import HealthRequest
-from punt_vox.service.not_asked import NotAskedError
-from punt_vox.service.published_port import PublishedPort
+from punt_vox.setup.service.backend import PortProbeError
+from punt_vox.setup.service.clock import Poll
+from punt_vox.setup.service.daemon_probe import DaemonProbe
+from punt_vox.setup.service.health import HealthTarget
+from punt_vox.setup.service.health_request import HealthRequest
+from punt_vox.setup.service.not_asked import NotAskedError
+from punt_vox.setup.service.published_port import PublishedPort
 
 
 def _published(monkeypatch: pytest.MonkeyPatch, reading: PublishedPort) -> MagicMock:
@@ -55,7 +55,7 @@ def _listening(monkeypatch: pytest.MonkeyPatch, *, accept: bool = True) -> Magic
     if not accept:
         connect.side_effect = ConnectionRefusedError
     monkeypatch.setattr(
-        "punt_vox.service.daemon_probe.socket.create_connection", connect
+        "punt_vox.setup.service.daemon_probe.socket.create_connection", connect
     )
     return connect
 
@@ -435,7 +435,7 @@ def test_published_health_connect_failure_is_a_miss_not_an_error(
     """A connect vox cannot complete leaves attribution to decide."""
     connect = MagicMock(side_effect=TimeoutError("timed out"))
     monkeypatch.setattr(
-        "punt_vox.service.daemon_probe.socket.create_connection", connect
+        "punt_vox.setup.service.daemon_probe.socket.create_connection", connect
     )
     target = MagicMock(host="127.0.0.1", port=8421)
     probe = probe_over(_published(monkeypatch, _ours()), target)
@@ -454,7 +454,7 @@ def test_published_health_request_gets_what_the_connect_left(
         return MagicMock()
 
     monkeypatch.setattr(
-        "punt_vox.service.daemon_probe.socket.create_connection", connect
+        "punt_vox.setup.service.daemon_probe.socket.create_connection", connect
     )
     target = MagicMock(host="127.0.0.1", port=8421)
     target.client.return_value.health.return_value = HealthStatus(status="ok")
@@ -475,7 +475,7 @@ def test_published_health_connect_that_leaves_less_than_the_floor_sends_nothing(
         return MagicMock()
 
     monkeypatch.setattr(
-        "punt_vox.service.daemon_probe.socket.create_connection", connect
+        "punt_vox.setup.service.daemon_probe.socket.create_connection", connect
     )
     target = MagicMock(host="127.0.0.1", port=8421)
     probe = DaemonProbe(_published(monkeypatch, _ours()), lambda: target, Poll(clock))

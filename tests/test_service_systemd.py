@@ -1,4 +1,4 @@
-"""Tests for punt_vox.service.systemd -- the Linux systemd backend.
+"""Tests for punt_vox.setup.service.systemd -- the Linux systemd backend.
 
 ``PrivilegedRun`` is driven by ``FakeSudo`` (scripted exit codes per argv) and
 a scripted terminal check, so every sudoers policy -- scoped NOPASSWD, mixed
@@ -14,8 +14,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 from _lifecycle_fakes import FakeSudo
 
-from punt_vox.service.backend import BackendCommandError, PrivilegeDeniedError
-from punt_vox.service.systemd import PrivilegedRun, SystemdBackend
+from punt_vox.setup.service.backend import BackendCommandError, PrivilegeDeniedError
+from punt_vox.setup.service.systemd import PrivilegedRun, SystemdBackend
 
 _N_STOP = ("sudo", "-n", "systemctl", "stop", "voxd")
 _I_STOP = ("sudo", "systemctl", "stop", "voxd")
@@ -146,7 +146,7 @@ def _ran(code: int, stdout: str = "", stderr: str = "") -> MagicMock:
         ("failed", False),
     ],
 )
-@patch("punt_vox.service.systemd.subprocess.run")
+@patch("punt_vox.setup.service.systemd.subprocess.run")
 def test_is_active_counts_a_stopping_unit(
     mock_run: MagicMock, state: str, active: bool
 ) -> None:
@@ -156,13 +156,13 @@ def test_is_active_counts_a_stopping_unit(
 
 
 @pytest.mark.parametrize(("raw", "pid"), [("4242\n", 4242), ("0\n", None)])
-@patch("punt_vox.service.systemd.subprocess.run")
+@patch("punt_vox.setup.service.systemd.subprocess.run")
 def test_main_pid_zero_is_none(mock_run: MagicMock, raw: str, pid: int | None) -> None:
     mock_run.return_value = _ran(0, raw)
     assert _backend().main_pid() == pid
 
 
-@patch("punt_vox.service.systemd.subprocess.run")
+@patch("punt_vox.setup.service.systemd.subprocess.run")
 def test_main_pid_failure_raises(mock_run: MagicMock) -> None:
     mock_run.return_value = _ran(1, "", "Failed to connect to bus")
     with pytest.raises(BackendCommandError, match="Failed to connect to bus"):
@@ -179,7 +179,7 @@ def test_request_stop_and_start_go_through_privileged_run() -> None:
     assert _argvs(sudo) == [_N_STOP, ("sudo", "-n", "systemctl", "start", "voxd")]
 
 
-@patch("punt_vox.service.systemd._SYSTEMD_UNIT")
+@patch("punt_vox.setup.service.systemd._SYSTEMD_UNIT")
 def test_is_installed_follows_the_unit_file(mock_unit: MagicMock) -> None:
     mock_unit.exists.return_value = False
     assert _backend().is_installed() is False
@@ -192,7 +192,7 @@ def test_is_installed_follows_the_unit_file(mock_unit: MagicMock) -> None:
 # ---------------------------------------------------------------------------
 
 
-@patch("punt_vox.service.systemd.subprocess.run")
+@patch("punt_vox.setup.service.systemd.subprocess.run")
 def test_systemd_install_invokes_expected_sudo_commands(
     mock_run: MagicMock,
     tmp_path: Path,
@@ -223,7 +223,7 @@ def test_systemd_install_invokes_expected_sudo_commands(
     assert sudo_calls[3][0][0] == ["sudo", "systemctl", "restart", "voxd"]
 
 
-@patch("punt_vox.service.systemd.subprocess.run")
+@patch("punt_vox.setup.service.systemd.subprocess.run")
 def test_systemd_install_restarts_already_running_voxd(
     mock_run: MagicMock,
     tmp_path: Path,
@@ -251,7 +251,7 @@ def test_systemd_install_restarts_already_running_voxd(
     assert len(restart_calls) == 1
 
 
-@patch("punt_vox.service.systemd.subprocess.run")
+@patch("punt_vox.setup.service.systemd.subprocess.run")
 def test_systemd_install_writes_unit_to_user_tmp_first(
     mock_run: MagicMock,
     tmp_path: Path,
@@ -292,7 +292,7 @@ def test_systemd_install_writes_unit_to_user_tmp_first(
 @pytest.mark.parametrize(
     ("code", "stdout"), [(1, ""), (1, "Failed to connect to bus"), (4, "")]
 )
-@patch("punt_vox.service.systemd.subprocess.run")
+@patch("punt_vox.setup.service.systemd.subprocess.run")
 def test_is_active_query_error_raises(
     mock_run: MagicMock, code: int, stdout: str
 ) -> None:
@@ -303,7 +303,7 @@ def test_is_active_query_error_raises(
 
 
 @patch(
-    "punt_vox.service.systemd.subprocess.run",
+    "punt_vox.setup.service.systemd.subprocess.run",
     side_effect=subprocess.TimeoutExpired(cmd="systemctl", timeout=10),
 )
 def test_hung_systemctl_query_raises(_mock_run: MagicMock) -> None:
@@ -312,7 +312,7 @@ def test_hung_systemctl_query_raises(_mock_run: MagicMock) -> None:
         _backend().main_pid()
 
 
-@patch("punt_vox.service.systemd.subprocess.run")
+@patch("punt_vox.setup.service.systemd.subprocess.run")
 def test_every_systemctl_query_has_a_timeout(mock_run: MagicMock) -> None:
     mock_run.return_value = _ran(0, "4242\n")
     _backend().main_pid()
@@ -320,7 +320,7 @@ def test_every_systemctl_query_has_a_timeout(mock_run: MagicMock) -> None:
 
 
 @patch(
-    "punt_vox.service.systemd.subprocess.run",
+    "punt_vox.setup.service.systemd.subprocess.run",
     side_effect=subprocess.TimeoutExpired(cmd="sudo", timeout=60),
 )
 def test_hung_sudo_is_backend_command_error(_mock_run: MagicMock) -> None:
@@ -329,8 +329,8 @@ def test_hung_sudo_is_backend_command_error(_mock_run: MagicMock) -> None:
         PrivilegedRun.on_this_host()("stop")
 
 
-@patch("punt_vox.service.systemd.subprocess.run")
-@patch("punt_vox.service.systemd._SYSTEMD_UNIT")
+@patch("punt_vox.setup.service.systemd.subprocess.run")
+@patch("punt_vox.setup.service.systemd._SYSTEMD_UNIT")
 def test_uninstall_failure_is_reported(
     mock_unit: MagicMock, mock_run: MagicMock
 ) -> None:
@@ -347,7 +347,7 @@ def test_uninstall_failure_is_reported(
         _backend().uninstall()
 
 
-@patch("punt_vox.service.systemd.subprocess.run")
+@patch("punt_vox.setup.service.systemd.subprocess.run")
 def test_install_failure_is_backend_command_error(
     mock_run: MagicMock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -372,7 +372,7 @@ def test_install_unwritable_state_dir_is_backend_command_error(
 # -- a query inside a bounded wait never outlives the wait --------------------
 
 
-@patch("punt_vox.service.systemd.subprocess.run")
+@patch("punt_vox.setup.service.systemd.subprocess.run")
 def test_is_active_within_bounds_the_query_by_the_budget(mock_run: MagicMock) -> None:
     mock_run.return_value = _ran(0, "active\n")
     assert _backend().is_active_within(0.4).holds is True
@@ -380,7 +380,7 @@ def test_is_active_within_bounds_the_query_by_the_budget(mock_run: MagicMock) ->
 
 
 @patch(
-    "punt_vox.service.systemd.subprocess.run",
+    "punt_vox.setup.service.systemd.subprocess.run",
     side_effect=subprocess.TimeoutExpired(cmd="systemctl", timeout=0.4),
 )
 def test_is_active_within_a_query_cut_short_confirms_nothing(
@@ -392,7 +392,7 @@ def test_is_active_within_a_query_cut_short_confirms_nothing(
     assert answer.unanswered == "systemctl is-active voxd"
 
 
-@patch("punt_vox.service.systemd.subprocess.run")
+@patch("punt_vox.setup.service.systemd.subprocess.run")
 def test_is_active_within_a_failed_query_still_raises(mock_run: MagicMock) -> None:
     mock_run.return_value = _ran(1, "", "bus error")
     with pytest.raises(BackendCommandError, match="is-active"):

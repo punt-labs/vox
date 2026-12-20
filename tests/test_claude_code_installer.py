@@ -9,8 +9,8 @@ import pytest
 from punt_vox.claude_code_installer import ClaudeCodeInstaller
 from punt_vox.claude_md import ClaudeMdImport
 from punt_vox.core.host_rule import HostRule
-from punt_vox.plugin_contract import InstallSite
 from punt_vox.settings_registration import SettingsRegistration
+from punt_vox.setup.plugin_contract import InstallSite
 
 if TYPE_CHECKING:
     from pathlib import Path

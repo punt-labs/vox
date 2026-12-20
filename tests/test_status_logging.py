@@ -14,7 +14,7 @@ from punt_vox.__main__ import app
 from punt_vox.core.client_errors import VoxdProtocolError, VoxdRefusedError
 from punt_vox.core.paths import run_dir
 from punt_vox.core.types.health import HealthStatus
-from punt_vox.service.daemon_status import DaemonStatus
+from punt_vox.setup.service.daemon_status import DaemonStatus
 
 
 @pytest.mark.parametrize("command", [["status"], ["daemon", "status"]])

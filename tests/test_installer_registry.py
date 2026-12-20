@@ -8,8 +8,8 @@ import pytest
 from _installers import INSTALLERS
 
 from punt_vox.claude_code_installer import ClaudeCodeInstaller
-from punt_vox.enablement_wiring import RepoEnablements
-from punt_vox.installer_registry import InstallerMissingError, InstallerRegistry
+from punt_vox.setup.enablement_wiring import RepoEnablements
+from punt_vox.setup.installer_registry import InstallerMissingError, InstallerRegistry
 
 if TYPE_CHECKING:
     from pathlib import Path

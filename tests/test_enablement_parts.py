@@ -6,10 +6,10 @@ from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 from punt_vox.core.enablement_status import EffectiveEnablement, StateReader
-from punt_vox.enablement_files import ImportHost, Marker, SettingsFile
-from punt_vox.enablement_guards import GitignoreFile
-from punt_vox.enablement_parts import EnablementMarkers, ScopeFiles
-from punt_vox.vendored_ports import VendoredFiles
+from punt_vox.setup.enablement_files import ImportHost, Marker, SettingsFile
+from punt_vox.setup.enablement_guards import GitignoreFile
+from punt_vox.setup.enablement_parts import EnablementMarkers, ScopeFiles
+from punt_vox.setup.vendored_ports import VendoredFiles
 
 if TYPE_CHECKING:
     from pathlib import Path

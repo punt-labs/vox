@@ -12,9 +12,9 @@ from punt_vox.core.keys import (
     PROVIDER_KEY_NAMES,
     parse_keys_env,
 )
-from punt_vox.service.keys_env import KeysEnvWriter
+from punt_vox.setup.service.keys_env import KeysEnvWriter
 
-_LOGGER = "punt_vox.service.keys_env"
+_LOGGER = "punt_vox.setup.service.keys_env"
 _HEADER_KEYS = sorted(HEADER_CARRIED_KEY_NAMES)
 _SETTING_KEYS = sorted(PROVIDER_KEY_NAMES - HEADER_CARRIED_KEY_NAMES)
 # Every character ``str.splitlines`` breaks on: each one could end a keys.env line.

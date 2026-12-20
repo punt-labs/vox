@@ -1,4 +1,4 @@
-"""Tests for punt_vox.service.keys_env_merge -- what install takes from the env."""
+"""Test punt_vox.setup.service.keys_env_merge -- what install takes from the env."""
 
 from __future__ import annotations
 
@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from punt_vox.service.keys_env_catalog import KeysEnvCatalog
-from punt_vox.service.keys_env_merge import KeysEnvMerge
-from punt_vox.service.keys_env_report import KeyNotice
+from punt_vox.setup.service.keys_env_catalog import KeysEnvCatalog
+from punt_vox.setup.service.keys_env_merge import KeysEnvMerge
+from punt_vox.setup.service.keys_env_report import KeyNotice
 
 _CATALOG = KeysEnvCatalog()
 _ADMISSION = _CATALOG.admission

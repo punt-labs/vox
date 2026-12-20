@@ -17,11 +17,11 @@ from _installers import INSTALLERS
 
 from punt_vox.claude_md import ClaudeMdImport
 from punt_vox.core.config import ConfigStore
-from punt_vox.enablement_wiring import RepoEnablements
-from punt_vox.guide_stamp import GuideStamp
 from punt_vox.hook_payload import StopPayload
 from punt_vox.hooks import handle_stop
 from punt_vox.settings_registration import SettingsRegistration
+from punt_vox.setup.enablement_wiring import RepoEnablements
+from punt_vox.setup.guide_stamp import GuideStamp
 
 _IMPORT = "@.punt-labs/vox/CLAUDE.md"
 

@@ -1,4 +1,4 @@
-"""Tests for punt_vox.doctor — DoctorCheck diagnostic checks."""
+"""Tests for punt_vox.setup.doctor — DoctorCheck diagnostic checks."""
 
 from __future__ import annotations
 
@@ -22,10 +22,10 @@ from punt_vox.core.client_errors import (
 )
 from punt_vox.core.types.health import HealthStatus
 from punt_vox.core.types.provider import ProviderReadiness, ProviderStatusPayload
-from punt_vox.doctor import DoctorCheck
-from punt_vox.doctor_result import CheckResult, CheckResults
-from punt_vox.guide_stamp import GuideStamp
-from punt_vox.installer_registry import InstallerRegistry
+from punt_vox.setup.doctor import DoctorCheck
+from punt_vox.setup.doctor_result import CheckResult, CheckResults
+from punt_vox.setup.guide_stamp import GuideStamp
+from punt_vox.setup.installer_registry import InstallerRegistry
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -34,7 +34,7 @@ from punt_vox.installer_registry import InstallerRegistry
 
 @pytest.fixture(autouse=True)
 def _isolate_call_diagnostics() -> Iterator[None]:
-    with patch("punt_vox.doctor.CallChecks.run", return_value=[]):
+    with patch("punt_vox.setup.doctor.CallChecks.run", return_value=[]):
         yield
 
 
@@ -100,7 +100,7 @@ class TestCheckPythonVersion:
 
     def test_old_python_fails(self) -> None:
         fake_vi = _FakeVersionInfo(3, 12, 0)
-        with patch("punt_vox.doctor.sys") as mock_sys:
+        with patch("punt_vox.setup.doctor.sys") as mock_sys:
             mock_sys.version_info = fake_vi
             check = DoctorCheck(INSTALLERS)
             result = check.check_python_version()
@@ -114,14 +114,14 @@ class TestCheckPythonVersion:
 
 
 class TestCheckFfmpeg:
-    @patch("punt_vox.doctor.shutil.which", return_value="/usr/bin/ffmpeg")
+    @patch("punt_vox.setup.doctor.shutil.which", return_value="/usr/bin/ffmpeg")
     def test_ffmpeg_found_reports_present_no_path(self, _mock: MagicMock) -> None:
         result = DoctorCheck(INSTALLERS).check_ffmpeg()
         assert result.passed is True
         assert result.message == "ffmpeg: present"
         assert "/usr/bin/ffmpeg" not in result.message  # out-of-jail path dropped
 
-    @patch("punt_vox.doctor.shutil.which", return_value=None)
+    @patch("punt_vox.setup.doctor.shutil.which", return_value=None)
     def test_ffmpeg_missing(self, _mock: MagicMock) -> None:
         result = DoctorCheck(INSTALLERS).check_ffmpeg()
         assert result.passed is False
@@ -138,10 +138,10 @@ class TestCheckMpv:
     def _proc(stdout: str) -> MagicMock:
         return MagicMock(stdout=stdout)
 
-    @patch("punt_vox.doctor_mpv.shutil.which", return_value="/usr/bin/mpv")
+    @patch("punt_vox.setup.doctor_mpv.shutil.which", return_value="/usr/bin/mpv")
     def test_present_recent_passes(self, _which: MagicMock) -> None:
         with patch(
-            "punt_vox.doctor_mpv.subprocess.run",
+            "punt_vox.setup.doctor_mpv.subprocess.run",
             return_value=self._proc("mpv 0.38.0 Copyright"),
         ):
             result = DoctorCheck(INSTALLERS).check_mpv()
@@ -149,17 +149,17 @@ class TestCheckMpv:
         assert result.message == "mpv: present (0.38.0)"
         assert "/usr/bin/mpv" not in result.message  # out-of-jail path dropped
 
-    @patch("punt_vox.doctor_mpv.shutil.which", return_value=None)
+    @patch("punt_vox.setup.doctor_mpv.shutil.which", return_value=None)
     def test_missing_fails(self, _which: MagicMock) -> None:
         result = DoctorCheck(INSTALLERS).check_mpv()
         assert result.passed is False
         assert result.symbol == "✗"
         assert "not found" in result.message
 
-    @patch("punt_vox.doctor_mpv.shutil.which", return_value="/usr/bin/mpv")
+    @patch("punt_vox.setup.doctor_mpv.shutil.which", return_value="/usr/bin/mpv")
     def test_too_old_fails(self, _which: MagicMock) -> None:
         with patch(
-            "punt_vox.doctor_mpv.subprocess.run",
+            "punt_vox.setup.doctor_mpv.subprocess.run",
             return_value=self._proc("mpv 0.30.0 Copyright"),
         ):
             result = DoctorCheck(INSTALLERS).check_mpv()
@@ -169,10 +169,10 @@ class TestCheckMpv:
         assert "0.30.0" in result.message
         assert "0.35.0" in result.message  # names the required floor
 
-    @patch("punt_vox.doctor_mpv.shutil.which", return_value="/usr/bin/mpv")
+    @patch("punt_vox.setup.doctor_mpv.shutil.which", return_value="/usr/bin/mpv")
     def test_unparseable_version_fails(self, _which: MagicMock) -> None:
         with patch(
-            "punt_vox.doctor_mpv.subprocess.run",
+            "punt_vox.setup.doctor_mpv.subprocess.run",
             return_value=self._proc("not a version line"),
         ):
             result = DoctorCheck(INSTALLERS).check_mpv()
@@ -180,9 +180,11 @@ class TestCheckMpv:
         assert result.symbol == "✗"
         assert "unreadable" in result.message
 
-    @patch("punt_vox.doctor_mpv.shutil.which", return_value="/usr/bin/mpv")
+    @patch("punt_vox.setup.doctor_mpv.shutil.which", return_value="/usr/bin/mpv")
     def test_subprocess_error_fails(self, _which: MagicMock) -> None:
-        with patch("punt_vox.doctor_mpv.subprocess.run", side_effect=OSError("boom")):
+        with patch(
+            "punt_vox.setup.doctor_mpv.subprocess.run", side_effect=OSError("boom")
+        ):
             result = DoctorCheck(INSTALLERS).check_mpv()
         assert result.passed is False
         assert "unreadable" in result.message
@@ -199,12 +201,12 @@ class TestParseMpvVersion:
         ],
     )
     def test_parses_version(self, output: str, expected: tuple[int, int, int]) -> None:
-        from punt_vox.doctor_mpv import MpvCheck
+        from punt_vox.setup.doctor_mpv import MpvCheck
 
         assert MpvCheck.parse_version(output) == expected
 
     def test_no_version_returns_none(self) -> None:
-        from punt_vox.doctor_mpv import MpvCheck
+        from punt_vox.setup.doctor_mpv import MpvCheck
 
         assert MpvCheck.parse_version("no version here") is None
 
@@ -220,7 +222,7 @@ class TestCheckDaemonHealth:
         mock_client.health.return_value = HealthStatus(
             port=8421, daemon_version="5.0.0"
         )
-        with patch("punt_vox.doctor.installed_version", return_value="5.0.0"):
+        with patch("punt_vox.setup.doctor.installed_version", return_value="5.0.0"):
             results = DoctorCheck(INSTALLERS, client=mock_client).check_daemon_health()
         assert len(results) == 2
         assert results[0].passed is True
@@ -234,7 +236,7 @@ class TestCheckDaemonHealth:
         mock_client.health.return_value = HealthStatus(
             port=8421, daemon_version="4.8.0"
         )
-        with patch("punt_vox.doctor.installed_version", return_value="5.0.0"):
+        with patch("punt_vox.setup.doctor.installed_version", return_value="5.0.0"):
             results = DoctorCheck(INSTALLERS, client=mock_client).check_daemon_health()
         assert len(results) == 2
         assert results[0].passed is False
@@ -399,13 +401,13 @@ class TestCheckEnvOverrides:
 
 
 class TestCheckUvx:
-    @patch("punt_vox.doctor.shutil.which", return_value="/usr/local/bin/uvx")
+    @patch("punt_vox.setup.doctor.shutil.which", return_value="/usr/local/bin/uvx")
     def test_uvx_found(self, _mock: MagicMock) -> None:
         result = DoctorCheck(INSTALLERS).check_uvx()
         assert result.passed is True
         assert result.required is False
 
-    @patch("punt_vox.doctor.shutil.which", return_value=None)
+    @patch("punt_vox.setup.doctor.shutil.which", return_value=None)
     def test_uvx_missing(self, _mock: MagicMock) -> None:
         result = DoctorCheck(INSTALLERS).check_uvx()
         assert result.passed is False
@@ -423,7 +425,7 @@ def test_dir_checks_delegate_to_output_dir_check() -> None:
     music = CheckResult.warn("output music dir: absent")
     output = CheckResult.ok("output: writable")
     with (
-        patch("punt_vox.doctor.OutputDirCheck") as check,
+        patch("punt_vox.setup.doctor.OutputDirCheck") as check,
     ):
         client = MagicMock(spec=VoxClientSync)
         client.health.return_value = HealthStatus()
@@ -440,7 +442,7 @@ def test_dir_checks_delegate_to_output_dir_check() -> None:
 def test_check_deposited_guide_delegates_to_guide_check() -> None:
     """The verdicts are tested in test_doctor_guide; doctor only schedules."""
     row = CheckResult.ok("deposited guide: up to date")
-    with patch("punt_vox.doctor.GuideFiles.check", return_value=[row]):
+    with patch("punt_vox.setup.doctor.GuideFiles.check", return_value=[row]):
         assert DoctorCheck(INSTALLERS).check_deposited_guide() == [row]
 
 
@@ -453,7 +455,7 @@ class TestCheckClaudeDesktop:
     def test_config_not_found(self, tmp_path: Path) -> None:
         fake_path = tmp_path / "nonexistent" / "config.json"
         with patch(
-            "punt_vox.desktop_install.DesktopInstaller.config_path",
+            "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
             return_value=fake_path,
         ):
             results = DoctorCheck(INSTALLERS).check_claude_desktop()
@@ -467,7 +469,7 @@ class TestCheckClaudeDesktop:
             encoding="utf-8",
         )
         with patch(
-            "punt_vox.desktop_install.DesktopInstaller.config_path",
+            "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
             return_value=config,
         ):
             results = DoctorCheck(INSTALLERS).check_claude_desktop()
@@ -482,7 +484,7 @@ class TestCheckClaudeDesktop:
             encoding="utf-8",
         )
         with patch(
-            "punt_vox.desktop_install.DesktopInstaller.config_path",
+            "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
             return_value=config,
         ):
             results = DoctorCheck(INSTALLERS).check_claude_desktop()
@@ -500,7 +502,7 @@ class TestCheckClaudeDesktop:
         check (output dir, deposited guide) got to report.
         """
         with patch(
-            "punt_vox.desktop_install.DesktopInstaller.config_path",
+            "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
             side_effect=ValueError("Unsupported platform: Windows. vox knows ..."),
         ):
             results = DoctorCheck(INSTALLERS).check_claude_desktop()
@@ -521,7 +523,7 @@ class TestCheckClaudeDesktop:
         client.health.side_effect = VoxdConnectionError("down")
         client.provider_status.side_effect = VoxdConnectionError("down")
         with patch(
-            "punt_vox.desktop_install.DesktopInstaller.config_path",
+            "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
             side_effect=ValueError("Unsupported platform: Windows."),
         ):
             results = DoctorCheck(INSTALLERS, client).run_all()
@@ -541,7 +543,7 @@ class TestCheckClaudeDesktop:
         config = tmp_path / "config.json"
         config.write_text(json.dumps(["not", "an", "object"]), encoding="utf-8")
         with patch(
-            "punt_vox.desktop_install.DesktopInstaller.config_path",
+            "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
             return_value=config,
         ):
             results = DoctorCheck(INSTALLERS).check_claude_desktop()
@@ -554,7 +556,7 @@ class TestCheckClaudeDesktop:
         config = tmp_path / "config.json"
         config.write_text("{not json", encoding="utf-8")
         with patch(
-            "punt_vox.desktop_install.DesktopInstaller.config_path",
+            "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
             return_value=config,
         ):
             results = DoctorCheck(INSTALLERS).check_claude_desktop()
@@ -571,7 +573,7 @@ class TestCheckClaudeDesktop:
         config = tmp_path / "config.json"
         config.write_bytes(b'{"mcpServers": {"vox": "\xff\xfe"}}')
         with patch(
-            "punt_vox.desktop_install.DesktopInstaller.config_path",
+            "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
             return_value=config,
         ):
             results = DoctorCheck(INSTALLERS).check_claude_desktop()
@@ -590,7 +592,7 @@ class TestCheckClaudeDesktop:
         config = tmp_path / "config.json"
         config.write_text(json.dumps({"mcpServers": "vox"}), encoding="utf-8")
         with patch(
-            "punt_vox.desktop_install.DesktopInstaller.config_path",
+            "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
             return_value=config,
         ):
             results = DoctorCheck(INSTALLERS).check_claude_desktop()
@@ -682,7 +684,7 @@ class TestRunAll:
     def test_returns_list_of_check_results(self) -> None:
         mock_client = MagicMock(spec=VoxClientSync)
         mock_client.health.side_effect = VoxdConnectionError("nope")
-        with patch("punt_vox.doctor.installed_version", return_value="5.0.0"):
+        with patch("punt_vox.setup.doctor.installed_version", return_value="5.0.0"):
             results = DoctorCheck(INSTALLERS, client=mock_client).run_all()
         assert isinstance(results, list)
         assert all(isinstance(r, CheckResult) for r in results)
@@ -701,7 +703,10 @@ class TestRunAll:
         mock_client.health.side_effect = VoxdConnectionError("nope")
         mock_client.provider_status.side_effect = VoxdConnectionError("nope")
         with (
-            patch("punt_vox.doctor_guide_files.find_repo_root", return_value=tmp_path),
+            patch(
+                "punt_vox.setup.doctor_guide_files.find_repo_root",
+                return_value=tmp_path,
+            ),
             patch.object(GuideStamp, "for_packaged_asset", return_value=missing),
         ):
             results = DoctorCheck(INSTALLERS, client=mock_client).run_all()
@@ -721,7 +726,9 @@ class TestRunAll:
         mock_client = MagicMock(spec=VoxClientSync)
         mock_client.health.side_effect = VoxdConnectionError("nope")
         mock_client.provider_status.side_effect = VoxdConnectionError("nope")
-        with patch("punt_vox.doctor_guide_files.find_repo_root", return_value=tmp_path):
+        with patch(
+            "punt_vox.setup.doctor_guide_files.find_repo_root", return_value=tmp_path
+        ):
             results = DoctorCheck(InstallerRegistry(), client=mock_client).run_all()
 
         rows = [r for r in results if "no installer registered" in r.message]
@@ -742,9 +749,9 @@ class TestRunAll:
         which_path = "/opt/host/bin/tool"
         config_path = tmp_path / "sekret-home" / "config.json"
         with (
-            patch("punt_vox.doctor.shutil.which", return_value=which_path),
+            patch("punt_vox.setup.doctor.shutil.which", return_value=which_path),
             patch(
-                "punt_vox.desktop_install.DesktopInstaller.config_path",
+                "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
                 return_value=config_path,
             ),
         ):

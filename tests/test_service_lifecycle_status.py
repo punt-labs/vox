@@ -14,10 +14,10 @@ from _lifecycle_fakes import (
     lifecycle,
 )
 
-from punt_vox.service.backend import PortProbeError
-from punt_vox.service.daemon_status import DaemonState
-from punt_vox.service.health_request import HealthRequest
-from punt_vox.service.lifecycle import DaemonLifecycle
+from punt_vox.setup.service.backend import PortProbeError
+from punt_vox.setup.service.daemon_status import DaemonState
+from punt_vox.setup.service.health_request import HealthRequest
+from punt_vox.setup.service.lifecycle import DaemonLifecycle
 
 
 def test_status_a_voxd_that_answers_is_running() -> None:

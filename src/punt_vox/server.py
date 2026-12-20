@@ -29,7 +29,6 @@ from punt_vox.core.types.synthesis_errors import (
     ProviderNotConfiguredError,
 )
 from punt_vox.core.usage import McpTool
-from punt_vox.installer_registry import InstallerRegistry
 from punt_vox.server_audio_tools import RecTool
 from punt_vox.server_call_gate import MicCallGate
 from punt_vox.server_enablement import EnablementTool
@@ -39,6 +38,7 @@ from punt_vox.server_music_tool import MusicTool
 from punt_vox.server_status import StatusTool
 from punt_vox.server_switches import ModelTool, ProviderTool, VoiceTool
 from punt_vox.server_vibe import VibeTool
+from punt_vox.setup.installer_registry import InstallerRegistry
 from punt_vox.synthesis_batch import SegmentBatch
 
 if TYPE_CHECKING:  # annotation-only -- kept off the runtime import graph (PY-TS-7)

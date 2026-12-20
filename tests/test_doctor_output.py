@@ -1,4 +1,4 @@
-"""Tests for punt_vox.doctor_output.OutputDirCheck."""
+"""Tests for punt_vox.setup.doctor_output.OutputDirCheck."""
 
 from __future__ import annotations
 
@@ -13,8 +13,8 @@ from typer.testing import CliRunner
 from punt_vox.__main__ import app
 from punt_vox.core.types.health import HealthStatus
 from punt_vox.daemon.output_health import OutputHealth
-from punt_vox.doctor_output import OutputDirCheck
-from punt_vox.doctor_result import CheckResult
+from punt_vox.setup.doctor_output import OutputDirCheck
+from punt_vox.setup.doctor_result import CheckResult
 from punt_vox.testing.app_factory import DaemonApp
 
 _MUSIC_ON_ADVICE = "created when 'vox music on' saves its first album"

@@ -4,7 +4,7 @@
 *same* markers as the ``vox enable`` / ``vox disable`` CLI and takes the same
 ``scope`` parameter (``"local"`` default, or ``"project"``). Enablement is repo
 file operations, not daemon-owned audio state, so this tool acts directly on
-:class:`~punt_vox.enablement.RepoEnablement`.
+:class:`~punt_vox.setup.enablement.RepoEnablement`.
 """
 
 from __future__ import annotations
@@ -15,9 +15,9 @@ from typing import TYPE_CHECKING, Literal, Self, final
 from punt_vox.core.enablement_state import EnablementState
 from punt_vox.core.enablement_status import EffectiveEnablement, EnablementScope
 from punt_vox.core.seed_notices import SeedNotices
-from punt_vox.enablement import RepoEnablement
-from punt_vox.enablement_wiring import RepoEnablements
-from punt_vox.installer_registry import InstallerMissingError, InstallerRegistry
+from punt_vox.setup.enablement import RepoEnablement
+from punt_vox.setup.enablement_wiring import RepoEnablements
+from punt_vox.setup.installer_registry import InstallerMissingError, InstallerRegistry
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence

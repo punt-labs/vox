@@ -30,12 +30,6 @@
     "src/punt_vox/daemon/providers/provider_status.py": {
       "pyright_ignore": 1
     },
-    "src/punt_vox/doctor_call_claude.py": {
-      "noqa": 1
-    },
-    "src/punt_vox/doctor_call_workers.py": {
-      "noqa": 1
-    },
     "src/punt_vox/server.py": {
       "noqa": 3,
       "per_file_ignores": 1
@@ -43,7 +37,13 @@
     "src/punt_vox/server_audio_tools.py": {
       "noqa": 1
     },
-    "src/punt_vox/service/launchctl_query.py": {
+    "src/punt_vox/setup/doctor_call_claude.py": {
+      "noqa": 1
+    },
+    "src/punt_vox/setup/doctor_call_workers.py": {
+      "noqa": 1
+    },
+    "src/punt_vox/setup/service/launchctl_query.py": {
       "noqa": 1
     },
     "tests/*": {
@@ -64,7 +64,7 @@
     "src/punt_vox/core/rooted_git.py": {
       "per_file_ignores": 1
     },
-    "src/punt_vox/doctor_mpv.py": {
+    "src/punt_vox/setup/doctor_mpv.py": {
       "per_file_ignores": 1
     },
     "src/punt_vox/daemon/daemon.py": {
@@ -73,10 +73,10 @@
     "src/punt_vox/hooks.py": {
       "per_file_ignores": 2
     },
-    "src/punt_vox/service/process.py": {
+    "src/punt_vox/setup/service/process.py": {
       "per_file_ignores": 1
     },
-    "src/punt_vox/service/systemd.py": {
+    "src/punt_vox/setup/service/systemd.py": {
       "per_file_ignores": 1
     },
     "src/punt_vox/daemon/workers/policy.py": {
@@ -122,5 +122,5 @@
       "per_file_ignores": 1
     }
   },
-  "updated_at": "2026-12-20T12:48:04Z"
+  "updated_at": "2026-12-20T14:26:26Z"
 }

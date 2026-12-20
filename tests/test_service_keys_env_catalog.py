@@ -1,9 +1,9 @@
-"""Tests for punt_vox.service.keys_env_catalog: vox's names bound to the merge."""
+"""Tests for punt_vox.setup.service.keys_env_catalog: vox's names bound to the merge."""
 
 from __future__ import annotations
 
 from punt_vox.core.keys import HEADER_CARRIED_KEY_NAMES, PROVIDER_KEY_NAMES
-from punt_vox.service.keys_env_catalog import KeysEnvCatalog
+from punt_vox.setup.service.keys_env_catalog import KeysEnvCatalog
 
 
 def test_the_catalog_takes_exactly_the_registry_key_names() -> None:

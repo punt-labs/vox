@@ -43,7 +43,7 @@ __all__ = [
 # value not in it.  A new reason -- or a new producer of an
 # existing reason -- must land at the same time in the Literal, the
 # raise/assemble site that produces it, and every render
-# branch in :mod:`punt_vox.doctor` and :mod:`punt_vox.server`.  Grep
+# branch in :mod:`punt_vox.setup.doctor` and :mod:`punt_vox.server`.  Grep
 # ``ProviderReadiness(\n\s*reason=`` and ``reason="<value>"`` to verify
 # every construction site is one of the producers listed here.
 #     ok               ProviderCredentials.report when satisfied() True
@@ -165,8 +165,8 @@ class ProviderStatusPayload:
     ``provider`` returns exactly one :class:`ProviderReadiness`; a
     request omitting it returns every registered provider and the
     daemon's ``preferred`` proposal.  Callers of the second shape
-    (:mod:`punt_vox.doctor` for the readiness section,
-    :mod:`punt_vox.enablement` for the preferred provider) read this
+    (:mod:`punt_vox.setup.doctor` for the readiness section,
+    :mod:`punt_vox.setup.enablement` for the preferred provider) read this
     object rather than juggling raw dicts.
 
     ``preferred`` is deliberately ``str | None`` -- absence is the

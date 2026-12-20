@@ -21,12 +21,12 @@ from _lifecycle_fakes import (
     lifecycle,
 )
 
-from punt_vox.service.backend import PortProbeError
-from punt_vox.service.clock import Poll
-from punt_vox.service.lifecycle import DaemonLifecycle
-from punt_vox.service.lifecycle_report import LifecycleOutcome as Outcome
-from punt_vox.service.port_file_cleanup import PortFileCleanup
-from punt_vox.service.termination import Termination
+from punt_vox.setup.service.backend import PortProbeError
+from punt_vox.setup.service.clock import Poll
+from punt_vox.setup.service.lifecycle import DaemonLifecycle
+from punt_vox.setup.service.lifecycle_report import LifecycleOutcome as Outcome
+from punt_vox.setup.service.port_file_cleanup import PortFileCleanup
+from punt_vox.setup.service.termination import Termination
 
 if TYPE_CHECKING:
     from collections.abc import Callable

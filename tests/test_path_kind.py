@@ -1,4 +1,4 @@
-"""Tests for punt_vox.path_kind.PathKind."""
+"""Tests for punt_vox.setup.path_kind.PathKind."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.path_kind import PathKind
+from punt_vox.setup.path_kind import PathKind
 
 if TYPE_CHECKING:
     from pathlib import Path

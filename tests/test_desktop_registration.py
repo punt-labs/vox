@@ -7,8 +7,8 @@ from unittest.mock import patch
 
 import pytest
 
-from punt_vox.desktop_install import DesktopInstaller
-from punt_vox.desktop_registration import DesktopRegistration
+from punt_vox.setup.desktop_install import DesktopInstaller
+from punt_vox.setup.desktop_registration import DesktopRegistration
 
 
 @pytest.mark.parametrize(

@@ -1,4 +1,4 @@
-"""Tests for punt_vox.service.voxd_plist -- the voxd LaunchAgent plist."""
+"""Tests for punt_vox.setup.service.voxd_plist -- the voxd LaunchAgent plist."""
 
 from __future__ import annotations
 
@@ -10,9 +10,9 @@ from unittest.mock import patch
 import pytest
 
 from punt_vox.daemon.voice_call.handlers import _SHUTDOWN_END_TIMEOUT_S
-from punt_vox.service.backend import BackendCommandError
-from punt_vox.service.lifecycle import DaemonLifecycle
-from punt_vox.service.voxd_plist import VoxdPlist
+from punt_vox.setup.service.backend import BackendCommandError
+from punt_vox.setup.service.lifecycle import DaemonLifecycle
+from punt_vox.setup.service.voxd_plist import VoxdPlist
 
 if TYPE_CHECKING:
     from pathlib import Path

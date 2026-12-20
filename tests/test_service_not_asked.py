@@ -1,10 +1,10 @@
-"""Tests for punt_vox.service.not_asked -- why a token-bearing request stayed home."""
+"""Test punt_vox.setup.service.not_asked -- why a token-bearing request stayed home."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.service.not_asked import NotAskedError
+from punt_vox.setup.service.not_asked import NotAskedError
 
 SENT_NOTHING = "no token sent"
 

@@ -8,7 +8,7 @@ from _installers import INSTALLERS
 
 from punt_vox.core.enablement_state import EnablementState
 from punt_vox.core.enablement_status import EffectiveEnablement
-from punt_vox.enablement_wiring import RepoEnablements
+from punt_vox.setup.enablement_wiring import RepoEnablements
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -65,7 +65,9 @@ def test_every_transition_answers_with_the_injected_reader(
 ) -> None:
     """The machine reads state only through the reader it was handed."""
     (tmp_path / ".git").mkdir()
-    monkeypatch.setattr("punt_vox.enablement_wiring.EnablementState", _SentinelReader)
+    monkeypatch.setattr(
+        "punt_vox.setup.enablement_wiring.EnablementState", _SentinelReader
+    )
     machine = RepoEnablements(tmp_path, INSTALLERS).scoped("project")
 
     assert machine.effective_state is _SentinelReader.SENTINEL

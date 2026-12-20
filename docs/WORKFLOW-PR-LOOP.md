@@ -293,7 +293,7 @@ function demo(pr):
 #                  hooks.py, server.py, client/, plugin/, a dependency or
 #                  lock file, the Makefile, or the service installer and
 #                  its unit, environment and key files. Outside daemon/, a
-#                  file that only reads or reports state (service/*status*,
+#                  file that only reads or reports state (setup/service/*status*,
 #                  *health*, *probe*, lifecycle_status.py, doctor*,
 #                  cli_status.py, cli_doctor.py) is not audible;
 #                  lifecycle_start.py and lifecycle_stop.py start and stop

@@ -1,7 +1,7 @@
 """The ``vox enable`` / ``disable`` / ``notify`` / ``speak`` CLI verbs.
 
 ``enable`` / ``disable`` turn vox on and off in the repo the CLI runs from --
-pure file operations over :class:`~punt_vox.enablement.RepoEnablement`, never a
+pure file operations over :class:`~punt_vox.setup.enablement.RepoEnablement`, never a
 daemon round-trip. Both default to ``--scope local`` (personal, gitignored);
 ``--scope project`` writes the shared committed marker, guide, import, and
 grants. ``notify`` sets the personal notification level (``normal`` or
@@ -21,9 +21,9 @@ from punt_vox.core.dirs import writable_config_dir
 from punt_vox.core.enablement_status import EffectiveEnablement, EnablementScope
 from punt_vox.core.repo_config import RepoConfig
 from punt_vox.core.seed_notices import SeedNotices
-from punt_vox.enablement import RepoEnablement
-from punt_vox.enablement_wiring import RepoEnablements
-from punt_vox.installer_registry import InstallerMissingError, InstallerRegistry
+from punt_vox.setup.enablement import RepoEnablement
+from punt_vox.setup.enablement_wiring import RepoEnablements
+from punt_vox.setup.installer_registry import InstallerMissingError, InstallerRegistry
 
 if TYPE_CHECKING:
     from collections.abc import Callable

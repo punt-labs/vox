@@ -1,10 +1,10 @@
-"""Tests for punt_vox.service.process_identity -- one process, named by ps."""
+"""Tests for punt_vox.setup.service.process_identity -- one process, named by ps."""
 
 from __future__ import annotations
 
 import pytest
 
-from punt_vox.service.process_identity import ProcessIdentity
+from punt_vox.setup.service.process_identity import ProcessIdentity
 
 _LSTART = "Tue Nov  4 15:53:01 2026"
 

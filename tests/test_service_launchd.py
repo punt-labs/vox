@@ -1,4 +1,4 @@
-"""Tests for punt_vox.service.launchd -- macOS launchd backend."""
+"""Tests for punt_vox.setup.service.launchd -- macOS launchd backend."""
 
 from __future__ import annotations
 
@@ -9,13 +9,13 @@ from unittest.mock import MagicMock, patch
 import pytest
 from _lifecycle_fakes import FakeClock
 
-from punt_vox.service.backend import BackendCommandError
-from punt_vox.service.clock import SystemClock
-from punt_vox.service.launchctl import LaunchctlAgent
-from punt_vox.service.launchctl_query import LaunchctlError
-from punt_vox.service.launchd import LaunchdBackend
-from punt_vox.service.process import DEFAULT_PORT
-from punt_vox.service.query_answer import QueryAnswer
+from punt_vox.setup.service.backend import BackendCommandError
+from punt_vox.setup.service.clock import SystemClock
+from punt_vox.setup.service.launchctl import LaunchctlAgent
+from punt_vox.setup.service.launchctl_query import LaunchctlError
+from punt_vox.setup.service.launchd import LaunchdBackend
+from punt_vox.setup.service.process import DEFAULT_PORT
+from punt_vox.setup.service.query_answer import QueryAnswer
 
 
 def _backend_with_mock_agent(
@@ -36,8 +36,8 @@ def _backend_with_mock_agent(
     def _make_agent(label: str, plist_path: str) -> MagicMock:
         return agent
 
-    monkeypatch.setattr("punt_vox.service.launchd.LaunchctlAgent", _make_agent)
-    monkeypatch.setattr("punt_vox.service.launchd._LAUNCHD_PLIST", plist)
+    monkeypatch.setattr("punt_vox.setup.service.launchd.LaunchctlAgent", _make_agent)
+    monkeypatch.setattr("punt_vox.setup.service.launchd._LAUNCHD_PLIST", plist)
     be = LaunchdBackend(lambda: ["/usr/local/bin/voxd", "--port", "8421"])
     return be, agent
 
@@ -255,7 +255,7 @@ def test_launchd_install_writes_plist_and_starts(
     """install authors the plist, then delegates bring-up to agent.bootstrap()."""
     agents_dir = tmp_path / "Library" / "LaunchAgents"
     plist = agents_dir / "com.punt-labs.voxd.plist"
-    monkeypatch.setattr("punt_vox.service.launchd._LAUNCHD_DIR", agents_dir)
+    monkeypatch.setattr("punt_vox.setup.service.launchd._LAUNCHD_DIR", agents_dir)
     be, agent = _backend_with_mock_agent(monkeypatch, plist)
 
     be.install("someone")
@@ -271,7 +271,7 @@ def test_launchd_reinstall_over_stale_agent_is_idempotent(
     """A second install over a live agent boots it out, then re-starts it."""
     agents_dir = tmp_path / "Library" / "LaunchAgents"
     plist = agents_dir / "com.punt-labs.voxd.plist"
-    monkeypatch.setattr("punt_vox.service.launchd._LAUNCHD_DIR", agents_dir)
+    monkeypatch.setattr("punt_vox.setup.service.launchd._LAUNCHD_DIR", agents_dir)
     be, agent = _backend_with_mock_agent(monkeypatch, plist)
 
     be.install("someone")
@@ -299,7 +299,7 @@ def test_launchd_uninstall_boots_out_and_removes_plist(
     agents_dir.mkdir(parents=True)
     plist = agents_dir / "com.punt-labs.voxd.plist"
     plist.write_text("<plist/>")
-    monkeypatch.setattr("punt_vox.service.launchd._LAUNCHD_DIR", agents_dir)
+    monkeypatch.setattr("punt_vox.setup.service.launchd._LAUNCHD_DIR", agents_dir)
     be, agent = _backend_with_mock_agent(monkeypatch, plist)
 
     be.uninstall()
@@ -349,7 +349,7 @@ def test_launchd_install_failure_is_backend_command_error(
 ) -> None:
     """Install's launchctl failure is typed, so install reports it."""
     agents_dir = tmp_path / "Library" / "LaunchAgents"
-    monkeypatch.setattr("punt_vox.service.launchd._LAUNCHD_DIR", agents_dir)
+    monkeypatch.setattr("punt_vox.setup.service.launchd._LAUNCHD_DIR", agents_dir)
     be, agent = _backend_with_mock_agent(
         monkeypatch, agents_dir / "com.punt-labs.voxd.plist"
     )
@@ -412,7 +412,7 @@ def test_launchd_uninstall_keeps_the_plist_when_bootout_is_unconfirmed(
     """A print that times out after bootout fails uninstall, plist kept."""
     plist = tmp_path / "com.punt-labs.voxd.plist"
     plist.write_text("<plist/>")
-    monkeypatch.setattr("punt_vox.service.launchd._LAUNCHD_PLIST", plist)
+    monkeypatch.setattr("punt_vox.setup.service.launchd._LAUNCHD_PLIST", plist)
     monkeypatch.setattr(LaunchctlAgent, "_UNREGISTER_TIMEOUT_S", 0.02)
     monkeypatch.setattr(LaunchctlAgent, "_UNREGISTER_POLL_S", 0.005)
     calls: list[str] = []
@@ -423,7 +423,7 @@ def test_launchd_uninstall_keeps_the_plist_when_bootout_is_unconfirmed(
             return subprocess.CompletedProcess(argv, 0, "", "")
         raise subprocess.TimeoutExpired(cmd="launchctl", timeout=0.01)
 
-    monkeypatch.setattr("punt_vox.service.launchctl_query.subprocess.run", run)
+    monkeypatch.setattr("punt_vox.setup.service.launchctl_query.subprocess.run", run)
     be = LaunchdBackend(lambda: ["/usr/local/bin/voxd", "--port", "8421"])
     with pytest.raises(BackendCommandError, match="did not answer"):
         be.uninstall()
@@ -438,7 +438,7 @@ def test_launchd_uninstall_names_a_job_that_stayed_despite_a_last_sliver_timeout
     the reason is "still registered", not "did not answer"."""
     plist = tmp_path / "com.punt-labs.voxd.plist"
     plist.write_text("<plist/>")
-    monkeypatch.setattr("punt_vox.service.launchd._LAUNCHD_PLIST", plist)
+    monkeypatch.setattr("punt_vox.setup.service.launchd._LAUNCHD_PLIST", plist)
     monkeypatch.setattr(LaunchctlAgent, "_UNREGISTER_TIMEOUT_S", 0.25)
     monkeypatch.setattr(LaunchctlAgent, "_UNREGISTER_POLL_S", 0.1)
     clock = FakeClock()
@@ -459,7 +459,7 @@ def test_launchd_uninstall_names_a_job_that_stayed_despite_a_last_sliver_timeout
             raise subprocess.TimeoutExpired(cmd="launchctl", timeout=timeout)
         return subprocess.CompletedProcess(argv, 0, "", "")
 
-    monkeypatch.setattr("punt_vox.service.launchctl_query.subprocess.run", run)
+    monkeypatch.setattr("punt_vox.setup.service.launchctl_query.subprocess.run", run)
     be = LaunchdBackend(lambda: ["/usr/local/bin/voxd", "--port", "8421"])
     with pytest.raises(BackendCommandError, match="still registered") as info:
         be.uninstall()
@@ -474,7 +474,7 @@ def test_launchd_uninstall_names_a_launchctl_that_answered_then_hung(
     """A print said "registered", then later prints hung with a full budget."""
     plist = tmp_path / "com.punt-labs.voxd.plist"
     plist.write_text("<plist/>")
-    monkeypatch.setattr("punt_vox.service.launchd._LAUNCHD_PLIST", plist)
+    monkeypatch.setattr("punt_vox.setup.service.launchd._LAUNCHD_PLIST", plist)
     monkeypatch.setattr(LaunchctlAgent, "_UNREGISTER_TIMEOUT_S", 0.25)
     monkeypatch.setattr(LaunchctlAgent, "_UNREGISTER_POLL_S", 0.1)
     clock = FakeClock()
@@ -496,7 +496,7 @@ def test_launchd_uninstall_names_a_launchctl_that_answered_then_hung(
                 raise subprocess.TimeoutExpired(cmd="launchctl", timeout=0.2)
         return subprocess.CompletedProcess(argv, 0, "", "")
 
-    monkeypatch.setattr("punt_vox.service.launchctl_query.subprocess.run", run)
+    monkeypatch.setattr("punt_vox.setup.service.launchctl_query.subprocess.run", run)
     be = LaunchdBackend(lambda: ["/usr/local/bin/voxd", "--port", "8421"])
     with pytest.raises(BackendCommandError, match="still registered") as info:
         be.uninstall()

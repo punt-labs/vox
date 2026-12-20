@@ -8,7 +8,7 @@ from unittest.mock import patch
 import pytest
 from _installers import INSTALLERS
 
-from punt_vox.enablement_wiring import RepoEnablements
+from punt_vox.setup.enablement_wiring import RepoEnablements
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -37,7 +37,9 @@ def test_local_scope_binds_the_personal_files(tmp_path: Path) -> None:
 
 
 def test_for_cwd_binds_the_enclosing_repository(tmp_path: Path) -> None:
-    with patch("punt_vox.enablement_wiring.find_repo_root", return_value=tmp_path):
+    with patch(
+        "punt_vox.setup.enablement_wiring.find_repo_root", return_value=tmp_path
+    ):
         machine = RepoEnablements.for_cwd(INSTALLERS, "project")
 
     assert machine.root == tmp_path
@@ -46,7 +48,7 @@ def test_for_cwd_binds_the_enclosing_repository(tmp_path: Path) -> None:
 
 def test_for_cwd_outside_a_repository_is_refused() -> None:
     with (
-        patch("punt_vox.enablement_wiring.find_repo_root", return_value=None),
+        patch("punt_vox.setup.enablement_wiring.find_repo_root", return_value=None),
         pytest.raises(ValueError, match="not inside a git repository"),
     ):
         RepoEnablements.for_cwd(INSTALLERS)

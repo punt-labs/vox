@@ -1,4 +1,4 @@
-"""Tests for punt_vox.doctor_guide_row.DepositedGuide, on its own."""
+"""Tests for punt_vox.setup.doctor_guide_row.DepositedGuide, on its own."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.doctor_guide_row import DepositedGuide, Freshness
-from punt_vox.doctor_result import CheckResult
+from punt_vox.setup.doctor_guide_row import DepositedGuide, Freshness
+from punt_vox.setup.doctor_result import CheckResult
 
 if TYPE_CHECKING:
     from collections.abc import Callable

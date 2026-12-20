@@ -22,9 +22,9 @@ from _tree_snapshot import tree
 from _vox_repos import init_repo_with_baseline
 
 from punt_vox.core.seed_notices import SeedNotices
-from punt_vox.deposited_files import DepositedGuide
-from punt_vox.enablement import RepoEnablement
-from punt_vox.enablement_wiring import RepoEnablements
+from punt_vox.setup.deposited_files import DepositedGuide
+from punt_vox.setup.enablement import RepoEnablement
+from punt_vox.setup.enablement_wiring import RepoEnablements
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -473,9 +473,9 @@ def install() -> None:
     # LaunchctlError: macOS bring-up (bootstrap) fails on a GUI-less host.
     # ServiceHealthError: voxd registered but never answered health (silent-down).
     typer.echo("[2/2] Registering vox daemon...")
-    from punt_vox.service.health_verify import ServiceHealthError
-    from punt_vox.service.installer import ServiceInstaller
-    from punt_vox.service.launchctl_query import LaunchctlError
+    from punt_vox.setup.service.health_verify import ServiceHealthError
+    from punt_vox.setup.service.installer import ServiceInstaller
+    from punt_vox.setup.service.launchctl_query import LaunchctlError
 
     try:
         msg = ServiceInstaller().install()

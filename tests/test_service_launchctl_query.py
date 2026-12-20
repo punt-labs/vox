@@ -1,4 +1,4 @@
-"""Tests for punt_vox.service.launchctl_query -- bounded launchctl queries.
+"""Tests for punt_vox.setup.service.launchctl_query -- bounded launchctl queries.
 
 The agent-level behaviour (bootout, bootstrap, the unregister wait) is in
 test_service_launchctl.py; these pin the query object's own contract.
@@ -11,8 +11,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from punt_vox.service import launchctl
-from punt_vox.service.launchctl_query import LaunchctlError, LaunchctlQuery
+from punt_vox.setup.service import launchctl
+from punt_vox.setup.service.launchctl_query import LaunchctlError, LaunchctlQuery
 
 _LABEL = "com.punt-labs.voxd"
 _TARGET = f"gui/501/{_LABEL}"
@@ -27,7 +27,7 @@ def _completed(code: int, stdout: str = "") -> subprocess.CompletedProcess[str]:
 
 
 @pytest.mark.parametrize(("code", "gone"), [(0, False), (113, True)])
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_left_within_reads_113_as_gone(
     mock_run: MagicMock, code: int, gone: bool
 ) -> None:
@@ -40,7 +40,7 @@ def test_left_within_reads_113_as_gone(
 
 
 @patch(
-    "punt_vox.service.launchctl_query.subprocess.run",
+    "punt_vox.setup.service.launchctl_query.subprocess.run",
     side_effect=subprocess.TimeoutExpired(cmd="launchctl", timeout=0.5),
 )
 def test_left_within_cut_short_names_the_print(_mock_run: MagicMock) -> None:
@@ -49,7 +49,7 @@ def test_left_within_cut_short_names_the_print(_mock_run: MagicMock) -> None:
     assert answer.unanswered == f"launchctl print {_TARGET}"
 
 
-@patch("punt_vox.service.launchctl_query.subprocess.run")
+@patch("punt_vox.setup.service.launchctl_query.subprocess.run")
 def test_left_within_failed_print_raises(mock_run: MagicMock) -> None:
     mock_run.return_value = _completed(1)
     with pytest.raises(LaunchctlError, match="exit 1"):
@@ -57,7 +57,7 @@ def test_left_within_failed_print_raises(mock_run: MagicMock) -> None:
 
 
 @patch(
-    "punt_vox.service.launchctl_query.subprocess.run",
+    "punt_vox.setup.service.launchctl_query.subprocess.run",
     side_effect=FileNotFoundError("launchctl"),
 )
 def test_a_launchctl_that_cannot_start_raises(_mock_run: MagicMock) -> None:

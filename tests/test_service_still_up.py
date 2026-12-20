@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from punt_vox.service.still_up import StillUp
+from punt_vox.setup.service.still_up import StillUp
 
 
 def test_nothing_up_is_false() -> None:

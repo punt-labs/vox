@@ -6,10 +6,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.service.backend import PortProbeError
-from punt_vox.service.deadline import Deadline
-from punt_vox.service.listen_address import ListenAddress
-from punt_vox.service.proc_sockets import ProcSockets
+from punt_vox.setup.service.backend import PortProbeError
+from punt_vox.setup.service.deadline import Deadline
+from punt_vox.setup.service.listen_address import ListenAddress
+from punt_vox.setup.service.proc_sockets import ProcSockets
 
 if TYPE_CHECKING:
     from pathlib import Path

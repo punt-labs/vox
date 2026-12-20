@@ -91,7 +91,8 @@ This separation means: daemon bugs are about audio, providers, caching, and syst
 | `server.py` | FastMCP server (key: `mic`) — thin client of `voxd`. Session state in memory (`SessionState` dataclass). |
 | `daemon/providers/` | Provider registry + ElevenLabs, OpenAI, Polly, macOS `say`, Linux `espeak-ng`. Each provider is the only file importing its SDK. |
 | `daemon/quip_cache.py` | MP3 cache for quip phrases. Content-addressed by (text, voice, provider) via MD5. Runs inside `voxd`. |
-| `service/` | System daemon lifecycle (package: `installer`, `launchd`, `systemd`, `keys_env`). macOS: `/Library/LaunchDaemons/`. Linux: `/etc/systemd/system/`. |
+| `setup/` | The setup component: per-repo enablement, `vox doctor`, desktop install and vendored deposits. |
+| `setup/service/` | System daemon lifecycle (package: `installer`, `launchd`, `systemd`, `keys_env`). macOS: `/Library/LaunchDaemons/`. Linux: `/etc/systemd/system/`. |
 | `daemon/speech/normalize.py` | Text normalization for speech: snake_case, camelCase, abbreviation expansion |
 | `quips.py` | Centralized quip registry: all hook speech phrase pools as immutable tuples |
 | `panel/applet.py` | Lux display applet: builds element tree, connects to display server |
@@ -271,7 +272,7 @@ Vox spans three domains: (1) **audio/synthesis** — provider SDKs, audio format
 | MCP server (`server.py`) tool surface | `rmh` | `mdm` (Pike) |
 | CLI (`__main__.py`) command authoring | `mdm` | `rmh` |
 | Hook scripts (`plugin/hooks/*.sh`) — bash, signal classification | `mdm` | `rop` (McIlroy) |
-| System daemon install (`service/`, launchd/systemd) | `adb` (Lovelace) | `djb` (Bernstein) |
+| System daemon install (`setup/service/`, launchd/systemd) | `adb` (Lovelace) | `djb` (Bernstein) |
 | Provider auth / API-key handling / secrets | `djb` | `rmh` |
 | Audio playback / pydub / ffmpeg pipeline | `gvr` | `kpz` (Karpathy) |
 | Cache design (`daemon/quip_cache.py`) — content-addressing, dedup | `rmh` | `kpz` |

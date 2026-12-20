@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from punt_vox.claude_code_installer import ClaudeCodeInstaller
 from punt_vox.cli_installers import installer_registry
-from punt_vox.installer_registry import InstallerRegistry
+from punt_vox.setup.installer_registry import InstallerRegistry
 
 
 def test_the_default_tool_is_claude_code() -> None:

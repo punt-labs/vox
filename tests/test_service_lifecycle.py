@@ -31,9 +31,9 @@ from _lifecycle_fakes import (
     lifecycle,
 )
 
-from punt_vox.service.installer import ServiceInstaller
-from punt_vox.service.lifecycle import DaemonLifecycle
-from punt_vox.service.lifecycle_report import (
+from punt_vox.setup.service.installer import ServiceInstaller
+from punt_vox.setup.service.lifecycle import DaemonLifecycle
+from punt_vox.setup.service.lifecycle_report import (
     LifecycleOutcome as Outcome,
     LifecycleRefusedError,
 )
@@ -235,7 +235,7 @@ def _forbid_backend(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_root_refused_before_touching_backend(monkeypatch: pytest.MonkeyPatch) -> None:
     _forbid_backend(monkeypatch)
-    monkeypatch.setattr("punt_vox.service.lifecycle_system.os.geteuid", lambda: 0)
+    monkeypatch.setattr("punt_vox.setup.service.lifecycle_system.os.geteuid", lambda: 0)
     with pytest.raises(LifecycleRefusedError, match="not root or sudo"):
         DaemonLifecycle.for_this_host()
 
@@ -244,9 +244,11 @@ def test_unsupported_platform_refused_before_touching_backend(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _forbid_backend(monkeypatch)
-    monkeypatch.setattr("punt_vox.service.lifecycle_system.os.geteuid", lambda: 1000)
     monkeypatch.setattr(
-        "punt_vox.service.lifecycle_system.platform.system", lambda: "Windows"
+        "punt_vox.setup.service.lifecycle_system.os.geteuid", lambda: 1000
+    )
+    monkeypatch.setattr(
+        "punt_vox.setup.service.lifecycle_system.platform.system", lambda: "Windows"
     )
     with pytest.raises(LifecycleRefusedError, match="not Windows"):
         DaemonLifecycle.for_this_host()

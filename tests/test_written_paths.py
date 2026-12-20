@@ -1,4 +1,4 @@
-"""Tests for punt_vox.written_paths.WrittenPaths."""
+"""Tests for punt_vox.setup.written_paths.WrittenPaths."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from punt_vox.written_paths import WrittenPaths
+from punt_vox.setup.written_paths import WrittenPaths
 
 if TYPE_CHECKING:
     from collections.abc import Callable

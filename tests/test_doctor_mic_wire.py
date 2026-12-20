@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 import pytest
 from websockets.sync.server import serve
 
-from punt_vox.doctor_call_daemon import MicCaptureCheck
+from punt_vox.setup.doctor_call_daemon import MicCaptureCheck
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
