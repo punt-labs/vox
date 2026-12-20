@@ -78,14 +78,15 @@ This separation means: daemon bugs are about audio, providers, caching, and syst
 
 | Module | Responsibility |
 |--------|---------------|
-| `types.py` | Domain types: `TTSProvider` protocol, `AudioProviderId`, `AudioRequest`, `AudioResult`, `HealthCheck`, `MergeStrategy` |
+| `core/` | The core component: domain types, configuration, paths, logging, frontmatter and the other modules every other component may import. It imports no other component. |
+| `core/types/` | Domain types: `TTSProvider` protocol (`provider_protocols.py`), `AudioProviderId`, `AudioRequest`, `AudioResult`, `HealthCheck`, `MergeStrategy` |
 | `tts_client.py` | `TTSClient` — provider-agnostic orchestration: batching, pair stitching, audio merge, `stitch_audio()` |
 | `text_splitter.py` | `TextSplitter` — splits long text into sentence- or word-boundary chunks under a provider's character limit |
 | `voxd/` | Audio daemon (package). WebSocket server: synthesize, chime, record, voices, health. Playback queue, dedup, cache. System paths (Homebrew on macOS, FHS on Linux). |
 | `voxd/workers/` | Provider-neutral persistent coding worker registry, repository policy, harness profiles and tmux transport. RPCs and hidden CLI start/list/stop/steer workers; steering acknowledges input receipts without inferring turn completion or owning permissions. |
 | `voxd/voice_call/` | Vox call: `call_start`/`call_stop`/`call_status` RPCs run one ElevenLabs Conversational AI call (mic or scripted paced PCM in, agent audio through the streaming playback sink) whose tools start, steer, inspect and stop workers through the provider-neutral worker actor only. |
 | `client.py` | WebSocket client for `voxd`. `VoxClient` (async), `VoxClientSync` (sync). Lightweight — stdlib + websockets only. |
-| `config.py` | Two config files: `vox.md` (durable prefs) + `vox.local.md` (ephemeral state). Routes by `DURABLE_KEYS`/`EPHEMERAL_KEYS` frozensets. |
+| `core/config.py` | Two config files: `vox.md` (durable prefs) + `vox.local.md` (ephemeral state). Routes by `DURABLE_KEYS`/`EPHEMERAL_KEYS` frozensets. |
 | `hooks.py` | Hook handlers for Claude Code events — per-event dispatch (`handle_stop`, `handle_notification`, `handle_vibe_nudge`, `handle_pre_compact`, `handle_user_prompt_submit`, `handle_subagent_start`/`stop`, `handle_session_end`). Thin client of `voxd` via `VoxClientSync`. |
 | `server.py` | FastMCP server (key: `mic`) — thin client of `voxd`. Session state in memory (`SessionState` dataclass). |
 | `providers/` | Provider registry + ElevenLabs, OpenAI, Polly, macOS `say`, Linux `espeak-ng`. Each provider is the only file importing its SDK. |
@@ -93,7 +94,7 @@ This separation means: daemon bugs are about audio, providers, caching, and syst
 | `service/` | System daemon lifecycle (package: `installer`, `launchd`, `systemd`, `keys_env`). macOS: `/Library/LaunchDaemons/`. Linux: `/etc/systemd/system/`. |
 | `normalize.py` | Text normalization for speech: snake_case, camelCase, abbreviation expansion |
 | `quips.py` | Centralized quip registry: all hook speech phrase pools as immutable tuples |
-| `applet.py` | Lux display applet: builds element tree, connects to display server |
+| `panel/applet.py` | Lux display applet: builds element tree, connects to display server |
 
 ### Plugin structure
 
@@ -179,7 +180,7 @@ Split by **rollback granularity**, not size. Ask: if this broke production, what
 - **mypy vs pyright on boto3** (`providers/polly.py`): boto3-stubs types `boto3.client("polly")` correctly for mypy but pyright sees partially unknown overloads. Solution: every boto3 client is built by one factory, `PollyProvider._aws_client(service) -> object`, which holds the only `# pyright: ignore[reportUnknownMemberType]` (on its `cast("Callable[..., object]", boto3.client)`); each call site casts the `object` to its client type, e.g. `cast("PollyClientType", PollyProvider._aws_client("polly"))`, which needs no ignore. Add a new client through the factory, never with a direct `boto3.client(...)` call.
 - **pydub** has local type stubs in `typings/pydub/`. No `Any` annotations needed.
 - **elevenlabs** ships `py.typed` but has pyright issues on some generated client code. Inline pyright ignores where needed.
-- **`voxd` logs to the private shared file, never stderr.** Never use `print()` in server or daemon code. All entry points configure logging through `logging_config.py`.
+- **`voxd` logs to the private shared file, never stderr.** Never use `print()` in server or daemon code. All entry points configure logging through `core/logging_config.py`.
 
 ## Testing
 
@@ -264,7 +265,7 @@ Vox spans three domains: (1) **audio/synthesis** — provider SDKs, audio format
 
 | Task type | Worker | Evaluator |
 |-----------|--------|-----------|
-| Python core (`tts_client.py`, `client.py`, `config.py`) | `rmh` (Hettinger) | `gvr` (van Rossum) |
+| Python core (`tts_client.py`, `client.py`, `core/config.py`) | `rmh` (Hettinger) | `gvr` (van Rossum) |
 | Provider implementations (Polly, OpenAI, ElevenLabs, say, espeak) | `gvr` | `rmh` |
 | `voxd` audio daemon (WebSocket, queue, cache, playback) | `rmh` | `bwk` (Pike) |
 | MCP server (`server.py`) tool surface | `rmh` | `mdm` (Pike) |
@@ -275,7 +276,7 @@ Vox spans three domains: (1) **audio/synthesis** — provider SDKs, audio format
 | Audio playback / pydub / ffmpeg pipeline | `gvr` | `kpz` (Karpathy) |
 | Cache design (`cache.py`) — content-addressing, dedup | `rmh` | `kpz` |
 | Voice / vibe / quip prose curation | `mcg` (Cagan) | `edt` (Tufte) |
-| Lux applet (`applet.py`) — visual surface | `edt` (Tufte) | `gvr` (van Rossum) |
+| Lux applet (`panel/applet.py`) — visual surface | `edt` (Tufte) | `gvr` (van Rossum) |
 | Release / plugin name swap / cross-repo propagation | `adb` | `mdm` |
 | Test infrastructure / fixtures (esp. mock MP3 bytes) | `rmh` | `gvr` |
 
