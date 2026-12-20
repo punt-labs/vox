@@ -153,6 +153,13 @@ Counts from the CSV, including the four deleted modules in their components:
 `VoxClientSync`, the voxd errors, the Program wire types). It stays at the
 package root: PL-PA-1 requires the library import.
 
+oo-ratchet places a module in a declared layer by a dotted prefix, and the
+root package has no dot, so no prefix can name it. The pyproject therefore
+holds 23 tables, with no `client_entry` table. `tests/test_layer_policy.py`
+gates the root in its place: it resolves every `punt_vox.*` import in
+`punt_vox/__init__.py` and fails when one names a layer `client_entry` may
+not import.
+
 ## Imports that break the rule today
 
 A script kept out of the repository (`.tmp/pl786/grid.py`, stdlib only) reads
