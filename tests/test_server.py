@@ -37,6 +37,7 @@ from punt_vox.core.types.programs.status_views import NowPlaying
 from punt_vox.core.vibe import VibeChange
 from punt_vox.core.voice_target import VoiceTarget
 from punt_vox.mcp.audio_tools import RecArgs
+from punt_vox.mcp.config_dir import ConfigDir
 from punt_vox.mcp.input_error import CallerInputError
 from punt_vox.mcp.music_args import MusicArgs, MusicSubcommand
 from punt_vox.mcp.music_phrases import (
@@ -1362,7 +1363,7 @@ class TestSuiteDoesNotTouchRealDaemon:
         client.voices.return_value = ["roger"]
         monkeypatch.setattr(srv, "_voxd_client", lambda: client)
         monkeypatch.setattr(srv, "_session", SessionConfig(_provider="elevenlabs"))
-        monkeypatch.setattr(srv.ConfigDir, "writable", reached)
+        monkeypatch.setattr(ConfigDir, "writable", reached)
         with pytest.raises(_ReplacedWritableDirReachedError):
             call()
 
