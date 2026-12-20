@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from _installers import INSTALLERS
+
 from punt_vox.doctor_import_line import ImportLineCheck
 from punt_vox.enablement import RepoEnablement
 from punt_vox.enablement_wiring import RepoEnablements
@@ -17,7 +19,7 @@ _LINE = "@.punt-labs/vox/CLAUDE.md"
 
 
 def _project(repo: Path) -> RepoEnablement:
-    return RepoEnablements(repo).scoped("project")
+    return RepoEnablements(repo, INSTALLERS).scoped("project")
 
 
 def test_present_line_passes_with_its_label(tmp_path: Path) -> None:

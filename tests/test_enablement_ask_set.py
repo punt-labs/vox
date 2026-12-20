@@ -12,6 +12,7 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
+from _installers import INSTALLERS
 from _vox_repos import init_repo_with_baseline
 
 from punt_vox.enablement_wiring import RepoEnablements
@@ -66,7 +67,7 @@ def test_enable_writes_exactly_the_ask_set(
 ) -> None:
     repo = _repo(tmp_path)
 
-    RepoEnablements(repo).scoped(scope).enable()
+    RepoEnablements(repo, INSTALLERS).scoped(scope).enable()
 
     assert _permissions(repo / ".claude" / name)["ask"] == _ASK
 
@@ -77,7 +78,7 @@ def test_enable_allows_each_surface_broadly(
 ) -> None:
     repo = _repo(tmp_path)
 
-    RepoEnablements(repo).scoped(scope).enable()
+    RepoEnablements(repo, INSTALLERS).scoped(scope).enable()
 
     assert _permissions(repo / ".claude" / name)["allow"] == _ALLOW
 
@@ -90,7 +91,7 @@ def test_disable_removes_the_ask_and_allow_sets_and_nothing_else(
     settings = repo / ".claude" / name
     settings.parent.mkdir(exist_ok=True)
     settings.write_text(json.dumps(_UNRELATED), encoding="utf-8")
-    enablement = RepoEnablements(repo).scoped(scope)
+    enablement = RepoEnablements(repo, INSTALLERS).scoped(scope)
 
     enablement.enable()
     enablement.disable()

@@ -4,13 +4,24 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
+import typer
 from _git_sandbox import git, init_repo
+from _installers import INSTALLERS
 from typer.testing import CliRunner
 
 from punt_vox.__main__ import app
+from punt_vox.cli_enablement import EnablementCli, build_enablement_commands
+from punt_vox.cli_io import OutputFlags
 from punt_vox.dirs import find_config_dir, writable_config_dir
+from punt_vox.installer_registry import InstallerRegistry
+from punt_vox.output_formatter import OutputFormatter
+
+if TYPE_CHECKING:
+    from punt_vox.enablement import RepoEnablement
+    from punt_vox.enablement_status import EffectiveEnablement
 
 _IMPORT = "@.punt-labs/vox/CLAUDE.md"
 
@@ -175,6 +186,38 @@ def test_enable_outside_a_repo_fails_cleanly(
     result = CliRunner().invoke(app, ["enable"])
     assert result.exit_code == 1
     assert "git repository" in result.output.lower()
+
+
+@pytest.mark.parametrize("verb", ["enable", "disable"])
+def test_a_missing_installer_exits_1_with_one_line_not_a_traceback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, verb: str
+) -> None:
+    """An empty registry is a boundary fault: one ``vox:`` line, exit 1."""
+    _point_repo_at(monkeypatch, tmp_path)
+    bare = typer.Typer()
+    formatter = OutputFormatter()
+    build_enablement_commands(
+        bare, formatter, OutputFlags(formatter), InstallerRegistry()
+    )
+    result = CliRunner().invoke(bare, [verb, "--scope", "project"])
+
+    assert result.exit_code == 1
+    assert result.stderr.startswith("vox: no installer registered for 'claude-code'")
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_key_error_inside_the_transition_is_a_traceback_not_a_one_liner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only a missing installer is a reported fault; a bug in a step propagates."""
+    _point_repo_at(monkeypatch, tmp_path)
+
+    def broken(enablement: RepoEnablement) -> EffectiveEnablement:
+        raise KeyError(enablement.root)
+
+    with pytest.raises(KeyError):
+        EnablementCli._transition(INSTALLERS, "project", broken)
 
 
 def test_enable_with_symlinked_marker_exits_cleanly_target_intact(

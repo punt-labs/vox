@@ -16,16 +16,13 @@ from punt_vox.enablement import RepoEnablement
 from punt_vox.enablement_state import EnablementState
 from punt_vox.enablement_status import EffectiveEnablement, EnablementScope
 from punt_vox.enablement_wiring import RepoEnablements
+from punt_vox.installer_registry import InstallerMissingError, InstallerRegistry
 from punt_vox.seed_notices import SeedNotices
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
 __all__ = ["EnablementTool"]
-
-
-def _default_source(scope: EnablementScope) -> RepoEnablement:
-    return RepoEnablements.for_cwd(scope)
 
 
 @final
@@ -36,14 +33,24 @@ class EnablementTool:
 
     _source: Callable[[EnablementScope], RepoEnablement]
 
-    def __new__(
-        cls,
-        source: Callable[[EnablementScope], RepoEnablement] = _default_source,
-    ) -> Self:
-        """Create an enablement tool."""
+    def __new__(cls, source: Callable[[EnablementScope], RepoEnablement]) -> Self:
+        """Create an enablement tool that opens each scope's machine with *source*.
+
+        The server's source binds the installer registry ``vox mcp`` built at
+        start-up; a test passes one rooted in a temporary repository.
+        """
         self = super().__new__(cls)
         self._source = source
         return self
+
+    @classmethod
+    def in_cwd(cls, installers: Callable[[], InstallerRegistry]) -> Self:
+        """Create the tool that opens the repository enclosing the working directory.
+
+        *installers* is asked on every call, so the registry ``vox mcp`` hands
+        the server at start-up is the one each call looks the tool up in.
+        """
+        return cls(lambda scope: RepoEnablements.for_cwd(installers(), scope))
 
     def dispatch(
         self,
@@ -69,7 +76,7 @@ class EnablementTool:
         """
         try:
             enablement = EnablementTool._open(self._source, action, scope)
-        except ValueError as exc:
+        except (InstallerMissingError, ValueError) as exc:
             return self._error(str(exc))
         with SeedNotices.collected() as notices:
             try:
@@ -113,6 +120,8 @@ class EnablementTool:
         Raises:
             ValueError: If the action or scope is not one the tool accepts, or
                 the source cannot build the enablement for this checkout.
+            InstallerMissingError: If the source's registry holds no installer for the
+                AI tool.
         """
         if action not in ("enable", "disable"):
             msg = f"invalid action '{action}'. Use enable or disable."

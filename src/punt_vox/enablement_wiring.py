@@ -2,9 +2,10 @@
 
 :class:`~punt_vox.enablement.RepoEnablement` decides what enable, disable and
 purge do; it is handed every file it touches. This module is where those files
-are named: the markers, the guide subtree, the ``@``-import host, the settings
-file, the ``.gitignore`` and, for the personal scope, the guard that keeps
-personal writes out of git.
+are named: the markers, the guide subtree, the ``.gitignore`` and, for the
+personal scope, the guard that keeps personal writes out of git. The
+``@``-import host and the settings file belong to the AI tool; they come from
+the installer the registry holds for it.
 """
 
 from __future__ import annotations
@@ -12,7 +13,6 @@ from __future__ import annotations
 from functools import partial
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.claude_md import ClaudeMdImport
 from punt_vox.deposited_files import DepositedGuide, VoxMarker
 from punt_vox.dirs import find_repo_root
 from punt_vox.enablement import RepoEnablement
@@ -20,46 +20,54 @@ from punt_vox.enablement_parts import EnablementMarkers, ScopeFiles
 from punt_vox.enablement_state import EnablementState
 from punt_vox.gitignore_entry import VoxGitignore
 from punt_vox.host_rule import HostRule
+from punt_vox.installer_registry import InstallerRegistry
 from punt_vox.personal_target_guard import PersonalTargetGuard
-from punt_vox.settings_registration import SettingsRegistration
+from punt_vox.plugin_contract import InstallSite
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from punt_vox.enablement_status import EnablementScope
+    from punt_vox.plugin_contract import Installer, ToolFiles
 
 __all__ = ["RepoEnablements"]
-
-_SHARED_IMPORT_LINE = "@.punt-labs/vox/CLAUDE.md"
-_LOCAL_IMPORT_LINE = "@.punt-labs/local/vox/CLAUDE.md"
 
 
 @final
 class RepoEnablements:
     """The enablement machine of each scope of the repository at one root."""
 
-    __slots__ = ("_root",)
+    __slots__ = ("_installer", "_root")
 
     _root: Path
+    _installer: Installer
 
-    def __new__(cls, root: Path) -> Self:
-        """Bind the repository whose top directory is *root*."""
+    def __new__(cls, root: Path, installers: InstallerRegistry) -> Self:
+        """Bind the repository whose top directory is *root*.
+
+        Raises:
+            LookupError: *installers* holds no installer for the default tool.
+        """
         self = super().__new__(cls)
         self._root = root
+        self._installer = installers.installer(InstallerRegistry.DEFAULT)
         return self
 
     @classmethod
-    def for_cwd(cls, scope: EnablementScope = "local") -> RepoEnablement:
+    def for_cwd(
+        cls, installers: InstallerRegistry, scope: EnablementScope = "local"
+    ) -> RepoEnablement:
         """Return the *scope* machine of the git repository enclosing cwd.
 
         Raises:
             ValueError: If cwd is not inside a git repository.
+            LookupError: *installers* holds no installer for the default tool.
         """
         root = find_repo_root()
         if root is None:
             msg = "not inside a git repository; run from inside a repo"
             raise ValueError(msg)
-        return cls(root).scoped(scope)
+        return cls(root, installers).scoped(scope)
 
     @property
     def root(self) -> Path:
@@ -76,20 +84,15 @@ class RepoEnablements:
         """Bind the shared files every clone of the repository carries."""
         root = self._root
         shared_dir = root / ".punt-labs" / "vox"
-        settings = SettingsRegistration(root / ".claude" / "settings.json")
-        shared_marker = self._shared_marker()
+        tool = self._tool_files("project", HostRule(self._deposits(), self._owned()))
         return RepoEnablement(
             root,
             scope="project",
-            markers=self._markers(shared_marker),
+            markers=self._markers(self._shared_marker()),
             files=ScopeFiles(
-                import_host=ClaudeMdImport(
-                    root / "CLAUDE.md",
-                    _SHARED_IMPORT_LINE,
-                    HostRule(self._deposits(), (settings.path, root / ".gitignore")),
-                ),
+                import_host=tool.import_host,
                 vendored=DepositedGuide(shared_dir / "CLAUDE.md", root).subtree(),
-                settings=settings,
+                settings=tool.settings,
                 gitignore=VoxGitignore(root),
             ),
             guard=None,
@@ -100,28 +103,33 @@ class RepoEnablements:
         root = self._root
         local_dir = root / ".punt-labs" / "local" / "vox"
         guard = PersonalTargetGuard(root)
-        settings = SettingsRegistration(root / ".claude" / "settings.local.json")
+        rule = HostRule(
+            self._deposits(),
+            self._owned(),
+            partial(guard.verify, afresh=True),
+            lambda: (guard.exclude_file(),),
+        )
+        tool = self._tool_files("local", rule)
         return RepoEnablement(
             root,
             scope="local",
             markers=self._markers(VoxMarker(local_dir / "enabled", root)),
             files=ScopeFiles(
-                import_host=ClaudeMdImport(
-                    root / "CLAUDE.local.md",
-                    _LOCAL_IMPORT_LINE,
-                    HostRule(
-                        self._deposits(),
-                        (settings.path, root / ".gitignore"),
-                        partial(guard.verify, afresh=True),
-                        lambda: (guard.exclude_file(),),
-                    ),
-                ),
+                import_host=tool.import_host,
                 vendored=DepositedGuide(local_dir / "CLAUDE.md", root).subtree(),
-                settings=settings,
+                settings=tool.settings,
                 gitignore=VoxGitignore(root),
             ),
             guard=guard,
         )
+
+    def _tool_files(self, scope: EnablementScope, rule: HostRule) -> ToolFiles:
+        """Return the installer's import host and settings file for *scope*."""
+        return self._installer.files(InstallSite(self._root, scope, rule))
+
+    def _owned(self) -> tuple[Path, ...]:
+        """Return the files vox writes that are the same for every tool."""
+        return (self._root / ".gitignore",)
 
     def _markers(self, own: VoxMarker) -> EnablementMarkers:
         """Return the repository's markers, with *own* as the scope's ``enabled``."""

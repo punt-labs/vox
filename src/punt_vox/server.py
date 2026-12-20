@@ -21,6 +21,7 @@ from punt_vox.client_catalog_gateway import ClientCatalogGateway
 from punt_vox.client_gateway import ClientProgramGateway
 from punt_vox.client_sync import VoxClientSync
 from punt_vox.config import ConfigStore, SpeakMode
+from punt_vox.installer_registry import InstallerRegistry
 from punt_vox.logging_config import configure_client_logging
 from punt_vox.server_audio_tools import RecTool
 from punt_vox.server_call_gate import MicCallGate
@@ -575,7 +576,11 @@ _music_tool = MusicTool(
 # The repo enable/disable tool: one action-dispatched verb writing the same
 # `.punt-labs/vox/enabled` marker `vox enable` writes, so both surfaces agree
 # (tool-enable-disable.md 2.14). Repo file operations, not daemon-owned state.
-_enablement_tool = EnablementTool()
+# The installers arrive from `vox mcp` in run_server(); until then the registry
+# is empty, so a call made before start-up answers an error naming the missing
+# installer and writes nothing -- it never enables half of vox.
+_installers = InstallerRegistry()
+_enablement_tool = EnablementTool.in_cwd(lambda: _installers)
 
 
 # The three switch tools -- one MCP tool per engine capability (§4a). Each
@@ -639,10 +644,15 @@ for _tool, _fn in _TOOLS:
 # ---------------------------------------------------------------------------
 
 
-def run_server() -> None:
-    """Run the MCP server with stdio transport."""
-    global _session
+def run_server(installers: InstallerRegistry) -> None:
+    """Run the MCP server with stdio transport.
 
+    *installers* is the registry ``vox`` filled; ``mic:enablement`` looks the
+    AI tool's installer up in it.
+    """
+    global _session, _installers
+
+    _installers = installers
     configure_client_logging(role="mcp")
     logger.info("Starting vox MCP server (mic)")
 
@@ -652,7 +662,3 @@ def run_server() -> None:
     logger.info("%s", _session.summary_sentence())
 
     mcp.run(transport="stdio")
-
-
-if __name__ == "__main__":
-    run_server()

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
+from _installers import INSTALLERS
+
 from punt_vox.enablement_state import EnablementState
 from punt_vox.enablement_status import EffectiveEnablement
 from punt_vox.enablement_wiring import RepoEnablements
@@ -40,7 +42,7 @@ def test_the_disk_reader_satisfies_the_port(tmp_path: Path) -> None:
 def test_enable_answers_with_what_the_reader_reads(tmp_path: Path) -> None:
     (tmp_path / ".git").mkdir()
 
-    state = RepoEnablements(tmp_path).scoped("project").enable()
+    state = RepoEnablements(tmp_path, INSTALLERS).scoped("project").enable()
 
     assert state == EnablementState.resolve(tmp_path)
     assert state.status == "enabled_project"
@@ -64,7 +66,7 @@ def test_every_transition_answers_with_the_injected_reader(
     """The machine reads state only through the reader it was handed."""
     (tmp_path / ".git").mkdir()
     monkeypatch.setattr("punt_vox.enablement_wiring.EnablementState", _SentinelReader)
-    machine = RepoEnablements(tmp_path).scoped("project")
+    machine = RepoEnablements(tmp_path, INSTALLERS).scoped("project")
 
     assert machine.effective_state is _SentinelReader.SENTINEL
     assert machine.enable() is _SentinelReader.SENTINEL

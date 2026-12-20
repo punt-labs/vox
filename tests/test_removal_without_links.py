@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from _installers import INSTALLERS
 from _vox_repos import init_repo_with_baseline
 
 from punt_vox.enablement import RepoEnablement
@@ -79,7 +80,7 @@ def test_purge_does_not_delete_through_a_directory_swapped_in_after_the_checks(
     repo = tmp_path / "repo"
     repo.mkdir()
     init_repo_with_baseline(repo)
-    enablement = RepoEnablements(repo).scoped(scope)
+    enablement = RepoEnablements(repo, INSTALLERS).scoped(scope)
     enablement.enable()
     outside, victim = _outside_with(tmp_path, "keep.txt")
     vox = repo / ".punt-labs" / ("vox" if scope == "project" else "local/vox")

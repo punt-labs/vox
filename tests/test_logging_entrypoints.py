@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import typer
+from _installers import INSTALLERS
 from fastmcp.utilities.logging import configure_logging as configure_fastmcp_logging
 from punt_observe import logging as shared_logging
 
@@ -54,8 +55,9 @@ def test_mcp_role(configured: MagicMock) -> None:
         patch.object(server, "_find_config_dir", return_value=None),
         patch.object(server.mcp, "run"),
         patch.object(server, "_session"),
+        patch.object(server, "_installers"),
     ):
-        server.run_server()
+        server.run_server(INSTALLERS)
     assert configured.call_args.args == ("vox", "mcp")
 
 
@@ -103,8 +105,9 @@ def test_the_mcp_server_routes_fastmcp_into_vox_log(
         patch.object(server, "_find_config_dir", return_value=None),
         patch.object(server.mcp, "run"),
         patch.object(server, "_session"),
+        patch.object(server, "_installers"),
     ):
-        mcp_lifecycle.McpLifecycle().run()
+        mcp_lifecycle.McpLifecycle(INSTALLERS).run()
     assert _routed_to_vox_log(fastmcp_logger) == ([], True, logging.NOTSET)
 
 
@@ -143,8 +146,8 @@ def test_mcp_lifecycle_records_a_clean_stop(
         patch.object(server, "run_server") as run_server,
         caplog.at_level(logging.INFO),
     ):
-        mcp_lifecycle.McpLifecycle().run()
-    run_server.assert_called_once_with()
+        mcp_lifecycle.McpLifecycle(INSTALLERS).run()
+    run_server.assert_called_once_with(INSTALLERS)
     lifecycle_logging.assert_called_once_with(role="mcp")
     assert _lifecycle_records(caplog) == [
         (logging.INFO, "vox MCP server stopped: outcome=completed")
@@ -161,7 +164,7 @@ def test_mcp_lifecycle_records_a_server_failure(
         caplog.at_level(logging.INFO),
         pytest.raises(RuntimeError),
     ):
-        mcp_lifecycle.McpLifecycle().run()
+        mcp_lifecycle.McpLifecycle(INSTALLERS).run()
     assert _lifecycle_records(caplog) == [
         (logging.ERROR, "vox MCP server stopped: outcome=failed reason=RuntimeError")
     ]
@@ -175,7 +178,7 @@ def test_mcp_lifecycle_records_an_interrupt(caplog: pytest.LogCaptureFixture) ->
         caplog.at_level(logging.INFO),
         pytest.raises(KeyboardInterrupt),
     ):
-        mcp_lifecycle.McpLifecycle().run()
+        mcp_lifecycle.McpLifecycle(INSTALLERS).run()
     assert _lifecycle_records(caplog) == [
         (logging.INFO, "vox MCP server stopped: outcome=interrupted")
     ]
@@ -192,7 +195,7 @@ def test_mcp_lifecycle_records_an_incompatible_sdk(
         caplog.at_level(logging.INFO),
         pytest.raises(ImportError),
     ):
-        mcp_lifecycle.McpLifecycle().run()
+        mcp_lifecycle.McpLifecycle(INSTALLERS).run()
     assert _lifecycle_records(caplog) == [
         (
             logging.ERROR,

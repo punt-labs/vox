@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from _git_sandbox import git
+from _installers import INSTALLERS
 from _tree_snapshot import tree
 from _vox_repos import init_repo_with_baseline
 
@@ -61,14 +62,14 @@ def test_a_host_linked_into_a_deposit_under_another_spelling_is_refused(
     action: str,
 ) -> None:
     repo = _repo(tmp_path)
-    RepoEnablements(repo).scoped(scope).enable()
+    RepoEnablements(repo, INSTALLERS).scoped(scope).enable()
     for directory in _DEPOSITS:
         (repo / directory).mkdir(parents=True, exist_ok=True)
     host = repo / _HOSTS[scope]
     host.unlink()
     host.symlink_to(spelling(deposit))
     before = tree(tmp_path)
-    enablement = RepoEnablements(repo).scoped(scope)
+    enablement = RepoEnablements(repo, INSTALLERS).scoped(scope)
 
     with pytest.raises(ValueError, match="links into vox's own directory"):
         if action == "enable":
@@ -147,7 +148,7 @@ def test_an_unwritable_marker_is_refused_before_any_write(
     before = tree(tmp_path)
 
     with pytest.raises(ValueError, match=re.escape(str(marker))):
-        call(RepoEnablements(repo).scoped(scope))
+        call(RepoEnablements(repo, INSTALLERS).scoped(scope))
 
     assert tree(tmp_path) == before
 
@@ -174,7 +175,7 @@ def test_a_marker_the_call_leaves_alone_is_not_checked(
     marker.parent.mkdir(parents=True, exist_ok=True)
     _plant_directory(marker, tmp_path)
 
-    call(RepoEnablements(repo).scoped(scope))
+    call(RepoEnablements(repo, INSTALLERS).scoped(scope))
 
     assert (marker / "kept").read_text(encoding="utf-8") == "kept\n"
 
@@ -191,7 +192,7 @@ def test_an_unwritable_gitignore_is_refused_before_any_write(
     before = tree(tmp_path)
 
     with pytest.raises(ValueError, match=re.escape(str(gitignore))):
-        RepoEnablements(repo).scoped("project").enable()
+        RepoEnablements(repo, INSTALLERS).scoped("project").enable()
 
     assert tree(tmp_path) == before
 
@@ -210,7 +211,7 @@ def test_a_local_refresh_never_removes_a_tracked_file_under_another_case(
     tmp_path: Path,
 ) -> None:
     repo = _repo(tmp_path)
-    RepoEnablements(repo).scoped("local").enable()
+    RepoEnablements(repo, INSTALLERS).scoped("local").enable()
     directory = repo / ".punt-labs" / "local" / "vox"
     tracked = directory / "notes.md"
     tracked.write_text("committed notes\n", encoding="utf-8")
@@ -225,7 +226,7 @@ def test_a_local_refresh_never_removes_a_tracked_file_under_another_case(
     before = tree(tmp_path)
 
     with pytest.raises(ValueError, match=r"(?i)notes\.md is tracked in git"):
-        RepoEnablements(repo).scoped("local").enable(refresh=True)
+        RepoEnablements(repo, INSTALLERS).scoped("local").enable(refresh=True)
 
     assert tree(tmp_path) == before
 
@@ -258,7 +259,7 @@ def test_a_host_linked_to_a_file_vox_writes_is_refused(
     # opens the settings file itself.
     host.symlink_to(target)
     before = tree(tmp_path)
-    enablement = RepoEnablements(repo).scoped(scope)
+    enablement = RepoEnablements(repo, INSTALLERS).scoped(scope)
 
     with pytest.raises(ValueError, match="a file vox writes") as raised:
         if action == "enable":
@@ -285,7 +286,7 @@ def test_a_local_host_linked_to_gits_exclude_file_is_refused(
     host = repo / _HOSTS["local"]
     host.symlink_to(target)
     before = tree(tmp_path)
-    enablement = RepoEnablements(repo).scoped("local")
+    enablement = RepoEnablements(repo, INSTALLERS).scoped("local")
 
     with pytest.raises(ValueError, match="a file vox writes") as raised:
         if action == "enable":
@@ -309,13 +310,13 @@ def test_local_disable_keeps_a_marker_tracked_under_a_parent_of_another_case(
     tmp_path: Path,
 ) -> None:
     repo = _repo(tmp_path)
-    RepoEnablements(repo).scoped("local").enable()
+    RepoEnablements(repo, INSTALLERS).scoped("local").enable()
     marker = repo / ".punt-labs" / "local" / "vox" / "enabled"
     _index_as(repo, marker, ".punt-labs/LOCAL/vox/enabled")
     before = tree(tmp_path)
 
     with pytest.raises(ValueError, match="is tracked in git"):
-        RepoEnablements(repo).scoped("local").disable()
+        RepoEnablements(repo, INSTALLERS).scoped("local").disable()
 
     assert tree(tmp_path) == before
 
@@ -324,7 +325,7 @@ def test_local_disable_keeps_a_marker_renamed_by_case_and_not_staged(
     tmp_path: Path,
 ) -> None:
     repo = _repo(tmp_path)
-    RepoEnablements(repo).scoped("local").enable()
+    RepoEnablements(repo, INSTALLERS).scoped("local").enable()
     marker = repo / ".punt-labs" / "local" / "vox" / "enabled"
     _index_as(repo, marker, ".punt-labs/local/vox/Enabled")
     # The index says Enabled while the disk entry is spelled enabled: where
@@ -333,7 +334,7 @@ def test_local_disable_keeps_a_marker_renamed_by_case_and_not_staged(
     before = tree(tmp_path)
 
     with pytest.raises(ValueError, match="is tracked in git"):
-        RepoEnablements(repo).scoped("local").disable()
+        RepoEnablements(repo, INSTALLERS).scoped("local").disable()
 
     assert tree(tmp_path) == before
 
@@ -343,14 +344,14 @@ def test_local_disable_keeps_a_tracked_case_variant_whatever_git_says_of_case(
 ) -> None:
     """core.ignorecase describes the repository's config, not the disk."""
     repo = _repo(tmp_path)
-    RepoEnablements(repo).scoped("local").enable()
+    RepoEnablements(repo, INSTALLERS).scoped("local").enable()
     marker = repo / ".punt-labs" / "local" / "vox" / "enabled"
     git(repo, "config", "core.ignorecase", "false")
     _index_as(repo, marker, ".PUNT-LABS/local/vox/enabled")
     before = tree(tmp_path)
 
     with pytest.raises(ValueError, match="is tracked in git"):
-        RepoEnablements(repo).scoped("local").disable()
+        RepoEnablements(repo, INSTALLERS).scoped("local").disable()
 
     assert tree(tmp_path) == before
 
@@ -371,7 +372,7 @@ def test_project_enable_takes_no_lock_through_a_linked_local_directory(
     before = tree(repo)
 
     with pytest.raises(ValueError, match=r"gitignore\.lock"):
-        RepoEnablements(repo).scoped("project").enable()
+        RepoEnablements(repo, INSTALLERS).scoped("project").enable()
 
     assert list(outside.iterdir()) == []
     assert tree(repo) == before
@@ -414,7 +415,7 @@ def test_a_vox_path_linked_out_of_the_repo_is_refused_before_any_write(
         repo, outside, _SETTINGS[scope] if linked == "settings" else linked
     )
     before = tree(tmp_path)
-    enablement = RepoEnablements(repo).scoped(scope)
+    enablement = RepoEnablements(repo, INSTALLERS).scoped(scope)
 
     if (scope, action, linked) == ("local", "disable", ".claude"):
         # Personal disable rewrites settings only when the file is there: with
@@ -441,7 +442,7 @@ def test_project_enable_refuses_a_linked_gitignore_before_any_write(
     before = tree(tmp_path)
 
     with pytest.raises(ValueError):
-        RepoEnablements(repo).scoped("project").enable()
+        RepoEnablements(repo, INSTALLERS).scoped("project").enable()
 
     assert tree(tmp_path) == before
 
@@ -451,15 +452,15 @@ def test_local_enable_over_a_project_enable_ignores_a_linked_claude_directory(
 ) -> None:
     """Removing ``disabled`` writes nothing under ``.claude``: a link there is moot."""
     repo = _repo(tmp_path)
-    RepoEnablements(repo).scoped("project").enable()
-    RepoEnablements(repo).scoped("local").disable()
+    RepoEnablements(repo, INSTALLERS).scoped("project").enable()
+    RepoEnablements(repo, INSTALLERS).scoped("local").disable()
     disabled = repo / ".punt-labs" / "local" / "vox" / "disabled"
     assert disabled.exists()
     outside = tmp_path / "outside"
     shutil.move(repo / ".claude", outside)
     (repo / ".claude").symlink_to(outside, target_is_directory=True)
 
-    RepoEnablements(repo).scoped("local").enable()
+    RepoEnablements(repo, INSTALLERS).scoped("local").enable()
 
     assert not disabled.exists()
 
@@ -483,6 +484,6 @@ def test_a_linked_lock_file_is_refused_before_any_write(
     before = tree(tmp_path)
 
     with pytest.raises(ValueError):
-        RepoEnablements(repo).scoped(scope).enable()
+        RepoEnablements(repo, INSTALLERS).scoped(scope).enable()
 
     assert tree(tmp_path) == before

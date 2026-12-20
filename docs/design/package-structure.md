@@ -172,10 +172,14 @@ the table above. Two imports break it:
 | `enablement_wiring` (`setup_adapters`) | `claude_md` (`plugins_claude_code_adapters`) | PR 3: a plugin contract |
 | `enablement_wiring` (`setup_adapters`) | `settings_registration` (`plugins_claude_code_adapters`) | PR 3: a plugin contract |
 
-The fix is biff's: `setup/plugin_contract.py` declares an `Installer`
-protocol (write, remove and check what one AI tool needs in a repo).
-`plugins/claude_code/installer.py` implements it with `claude_md` and
-`settings_registration`. `cli_entry` builds the registry and hands it to
+The fix is biff's: `plugin_contract.py` (setup, application ring) declares
+an `Installer` protocol: the files one AI tool needs in a repo for a given
+scope. `installer_registry.py` (setup, application ring) holds installers by
+name and fails loudly on an unknown or duplicate name.
+`claude_code_installer.py` (plugins_claude_code, adapters ring) implements
+the protocol with `claude_md` and `settings_registration`.
+`cli_installers.py` (cli, entry ring) builds the registry, and `cli_entry`
+hands it to
 enablement, both for `vox enable` and, through `vox mcp`'s start-up, for the
 `mic:enablement` tool. Enablement looks the adapter up by name and never
 imports it.
@@ -326,11 +330,11 @@ src/punt_vox/
   setup/
     enablement*.py, doctor*.py, desktop_*.py, vendored_*.py, ...
     service/            service/
-    plugin_contract.py  (PR 3)
+    plugin_contract.py, installer_registry.py (PR 3)
   plugins/
     claude_code/        hooks.py, hook_*.py, claude_md.py, nudge_hook.py,
                         permission_rules.py, settings_*.py, vibe_nudge.py,
-                        installer.py (PR 3)
+                        installer.py (claude_code_installer.py, PR 3)
   panel/                panel/, unchanged
   testing/
     app_factory.py      voxd/app_factory.py
@@ -469,7 +473,7 @@ in `pyproject.toml` and the `"layers"` entry of `ALLOWANCE_CEILING` in
 |----|------------------|-----------|-------------------:|-------------------------:|
 | 1 | Delete the four dead modules, their tests and their doc rows; rename `core.py` to `tts_client.py`; delete the `SynthesisRequest`/`SynthesisResult` aliases | none moved | 1 | 1 |
 | 2 | The policy: per-cell `[tool.oo-ratchet.layers.*]` tables with today's module names as prefixes, the `testing` layer, `[tool.oo-ratchet]` roots; `tests/test_layer_policy.py`; `tests/layer_map.json`; `rings.toml` and `make check-design-rings`; the `layers-policy-change` label route; rewrite `test_design_layer_boundaries` | none moved | 2 | raised 1 to 2 |
-| 3 | `setup/plugin_contract.py` (`Installer`), the Claude Code installer, the registry `cli_entry` fills | none moved | 0 | lowered to 0 |
+| 3 | `plugin_contract.py` (`Installer`), `installer_registry.py`, `claude_code_installer.py`, and `cli_installers.py`, which `cli_entry` uses to build the registry; each is created at the package root and moves with its component later | none moved | 0 | lowered to 0 |
 | 4 | `types*.py`, `types_programs/`, `config*`, `paths`, `dirs`, `atomic_file`, `logging_*`, `log_sanitize`, `frontmatter*`, `lux_common/` and every other CSV `core` row into `core/`; drop the `HealthStatus` forward | `core` | 0 | 0 |
 | 5 | `client.py`, `client_*.py` (but `client_errors`), `daemon_control` into `client/` | `client` | 0 | 0 |
 | 6 | `voxd/`, `providers/`, `tts_client.py`, `cache.py`, `_audio.py`, the speech and currency modules, `normalize`, `process_env` and every other CSV `daemon` row into `daemon/`; `app_factory` into `testing/`; the `voxd` script target; drop the seven forwarded names | `daemon`, `testing` | 0 | 0 |

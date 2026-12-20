@@ -21,6 +21,7 @@ from punt_vox.dirs import writable_config_dir
 from punt_vox.enablement import RepoEnablement
 from punt_vox.enablement_status import EffectiveEnablement, EnablementScope
 from punt_vox.enablement_wiring import RepoEnablements
+from punt_vox.installer_registry import InstallerMissingError, InstallerRegistry
 from punt_vox.repo_config import RepoConfig
 from punt_vox.seed_notices import SeedNotices
 
@@ -85,17 +86,22 @@ _NotifyMode = Annotated[
 class EnablementCli:
     """The enable/disable/notify verbs, bound onto the top-level ``vox`` app."""
 
-    __slots__ = ("_formatter",)
+    __slots__ = ("_formatter", "_installers")
 
     _formatter: OutputFormatter
+    _installers: InstallerRegistry
 
     _NOTIFY_VALUES: ClassVar[dict[str, str]] = {"normal": "y", "continuous": "c"}
     _VALID_SCOPES: ClassVar[frozenset[str]] = frozenset({"local", "project"})
 
-    def __new__(cls, formatter: OutputFormatter) -> Self:
-        """Create an enablement cli; the output flags arrive via OutputCommand."""
+    def __new__(cls, formatter: OutputFormatter, installers: InstallerRegistry) -> Self:
+        """Create an enablement cli; the output flags arrive via OutputCommand.
+
+        *installers* holds the AI tool installer each transition looks up.
+        """
         self = super().__new__(cls)
         self._formatter = formatter
+        self._installers = installers
         return self
 
     @classmethod
@@ -121,6 +127,7 @@ class EnablementCli:
         parsed_scope = self._parse_scope(scope)
         with SeedNotices.collected() as notices:
             enablement, state = self._transition(
+                self._installers,
                 parsed_scope,
                 lambda e: e.enable(refresh=refresh, clear_opt_out=clear_opt_out),
             )
@@ -163,7 +170,7 @@ class EnablementCli:
         """
         parsed_scope = self._parse_scope(scope)
         verb, action = EnablementCli._disable_action(purge=purge, opt_out=opt_out)
-        enablement, state = self._transition(parsed_scope, action)
+        enablement, state = self._transition(self._installers, parsed_scope, action)
         removed = EnablementCli._removed_rules(enablement)
         settings_rel = enablement.settings_path.relative_to(enablement.root)
         lines = [
@@ -280,24 +287,28 @@ class EnablementCli:
 
     @staticmethod
     def _transition(
+        installers: InstallerRegistry,
         scope: EnablementScope,
         action: Callable[[RepoEnablement], EffectiveEnablement],
     ) -> tuple[RepoEnablement, EffectiveEnablement]:
         """Wire *scope*, run *action*, and map boundary faults to exit 1."""
         try:
-            enablement = RepoEnablements.for_cwd(scope)
+            enablement = RepoEnablements.for_cwd(installers, scope)
             state = action(enablement)
-        except (OSError, ValueError) as exc:
+        except (InstallerMissingError, OSError, ValueError) as exc:
             typer.echo(f"vox: {exc}", err=True)
             raise typer.Exit(code=1) from exc
         return enablement, state
 
 
 def build_enablement_commands(
-    app: typer.Typer, formatter: OutputFormatter, flags: OutputFlags
+    app: typer.Typer,
+    formatter: OutputFormatter,
+    flags: OutputFlags,
+    installers: InstallerRegistry,
 ) -> None:
     """Register ``enable``, ``disable``, ``notify``, ``speak`` as ``vox`` commands."""
-    cli = EnablementCli(formatter)
+    cli = EnablementCli(formatter, installers)
     settings = OutputCommand.context(flags)
     for name, verb in (
         ("enable", cli.enable),

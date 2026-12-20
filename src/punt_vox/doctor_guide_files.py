@@ -13,15 +13,15 @@ from typing import TYPE_CHECKING, Self, final
 from punt_vox.dirs import find_repo_root
 from punt_vox.doctor_guide import GuideCheck
 from punt_vox.doctor_guide_row import Freshness
+from punt_vox.doctor_result import CheckResult
 from punt_vox.enablement_state import EnablementState
 from punt_vox.enablement_wiring import RepoEnablements
 from punt_vox.guide_stamp import GuideStamp, GuideStampVerdict
+from punt_vox.installer_registry import InstallerMissingError, InstallerRegistry
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-
-    from punt_vox.doctor_result import CheckResult
 
 __all__ = ["GuideFiles"]
 
@@ -30,27 +30,36 @@ __all__ = ["GuideFiles"]
 class GuideFiles:
     """Run the guide check on the repository enclosing the working directory.
 
-    Stateless, like :class:`~punt_vox.doctor_mpv.MpvCheck`: the repository and
-    the packaged asset are located afresh on every run.
+    The repository and the packaged asset are located afresh on every run; the
+    AI tool's import host comes from the installer *installers* holds.
     """
 
-    __slots__ = ()
+    __slots__ = ("_installers",)
 
-    def __new__(cls) -> Self:
+    _installers: InstallerRegistry
+
+    def __new__(cls, installers: InstallerRegistry) -> Self:
         """Create the guide-file reader."""
-        return super().__new__(cls)
+        self = super().__new__(cls)
+        self._installers = installers
+        return self
 
-    @staticmethod
-    def check() -> list[CheckResult]:
-        """Return enablement and guide rows, or no rows outside a repository."""
+    def check(self) -> list[CheckResult]:
+        """Return enablement and guide rows, or no rows outside a repository.
+
+        A registry with no installer for the AI tool is one failed row, so
+        every other doctor check still reports.
+        """
         root = find_repo_root()
         if root is None:
             return []
+        try:
+            repo = RepoEnablements(root, self._installers)
+        except InstallerMissingError as exc:
+            return [CheckResult.fail(f"enablement: {exc}")]
         state = EnablementState.resolve(root)
         scopes = EnablementState.audited_scopes(root)
-        return GuideCheck(
-            RepoEnablements(root), state, scopes, GuideFiles.packaged
-        ).run()
+        return GuideCheck(repo, state, scopes, GuideFiles.packaged).run()
 
     @staticmethod
     def packaged() -> Callable[[Path], Freshness]:

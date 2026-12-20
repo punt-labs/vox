@@ -398,6 +398,7 @@ prefixes = [
     "cli_failures",
     "cli_group",
     "cli_guard",
+    "cli_installers",
     "cli_io",
     "cli_music",
     "cli_music_catalog",
@@ -972,6 +973,7 @@ imports = [
 
 [tool.oo-ratchet.layers.plugins_claude_code_adapters]
 prefixes = [
+    "claude_code_installer",
     "claude_md",
     "hook_context_admission",
     "hook_context_client",
@@ -1101,8 +1103,10 @@ prefixes = [
     "enablement_files",
     "enablement_guards",
     "enablement_parts",
+    "installer_registry",
     "linked_paths",
     "path_kind",
+    "plugin_contract",
     "refresh_blocker",
     "service",
     "vendored_collision",
@@ -1225,15 +1229,14 @@ precision = 2
 # tool cannot force it, and `goal show --base-ref` only prints a WARNING when
 # a change raises one, which a reviewer must read.
 #
-# Three allows rose with the per-cell layer tables, an audited exception:
-# layers to 2, the two enablement_wiring imports of the Claude Code plugin the
-# flat rings allowed (the plugin contract removes both); design and
-# design-advisory to the counts measured under the declared form, which drops
-# oo-ratchet's ring exemptions (stateless single-method classes and codecs in
-# the adapters and entry rings now count).
+# Two allows rose with the per-cell layer tables, an audited exception: design
+# and design-advisory to the counts measured under the declared form, which
+# drops oo-ratchet's ring exemptions (stateless single-method classes and
+# codecs in the adapters and entry rings now count). Layers is at zero: setup
+# reaches the Claude Code plugin only through the installer registry.
 [tool.oo-ratchet.goal.layers]
 mode = "enforce"
-allow = 2
+allow = 0
 
 [tool.oo-ratchet.goal.design]
 mode = "enforce"

@@ -31,6 +31,7 @@ from _git_sandbox import (
     git_failure,
     init_repo,
 )
+from _installers import INSTALLERS
 from _vox_repos import (
     init_repo_with_baseline,
     parent_with_submodule_at,
@@ -131,7 +132,7 @@ def test_local_enable_auto_excludes_when_gitignore_baseline_missing(
 ) -> None:
     """Bare local enable works in any git repo via .git/info/exclude with clean git."""
     _git(tmp_path, "init", "--quiet", "--template=")
-    state = RepoEnablements(tmp_path).scoped("local").enable()
+    state = RepoEnablements(tmp_path, INSTALLERS).scoped("local").enable()
     assert state.on is True
     assert state.status == "enabled_local"
     assert (tmp_path / ".punt-labs" / "local" / "vox" / "enabled").exists()
@@ -160,7 +161,7 @@ class TestGitCannotAnswer:
         tracked = repo / ".punt-labs" / "local" / "vox" / "notes.md"
 
         with pytest.raises(GitError, match=git_failure(repo, "ls-files")):
-            RepoEnablements(repo).scoped("local").purge()
+            RepoEnablements(repo, INSTALLERS).scoped("local").purge()
 
         assert tracked.read_text(encoding="utf-8") == "keep me\n"
 
@@ -169,7 +170,7 @@ class TestGitCannotAnswer:
     ) -> None:
         repo = _repo_with_tracked_local_state(tmp_path / "repo")
         with pytest.raises(ValueError, match="contains git-tracked file"):
-            RepoEnablements(repo).scoped("local").purge()
+            RepoEnablements(repo, INSTALLERS).scoped("local").purge()
 
     @pytest.mark.parametrize("ignorecase", [False, True])
     @pytest.mark.parametrize(
@@ -206,7 +207,7 @@ class TestGitCannotAnswer:
         with pytest.raises(ValueError, match="contains git-tracked file"):
             guard.verify_dir_untracked(tracked.parent)
         with pytest.raises(ValueError, match="contains git-tracked file"):
-            RepoEnablements(repo).scoped("local").purge()
+            RepoEnablements(repo, INSTALLERS).scoped("local").purge()
         assert tracked.read_text(encoding="utf-8") == "keep me\n"
 
     def test_purge_refuses_files_a_submodule_tracks(
@@ -217,7 +218,7 @@ class TestGitCannotAnswer:
         (vox / "notes.md").write_text("edited, not staged\n", encoding="utf-8")
 
         with pytest.raises(ValueError, match="another repository"):
-            RepoEnablements(parent_with_submodule).scoped("local").purge()
+            RepoEnablements(parent_with_submodule, INSTALLERS).scoped("local").purge()
 
         assert (vox / "enabled").is_file()
         assert (vox / "notes.md").read_text(encoding="utf-8") == "edited, not staged\n"
@@ -228,13 +229,13 @@ class TestGitCannotAnswer:
         """A repository under the purged directory is someone's work, not vox's."""
         repo = init_repo(tmp_path / "repo")
         VoxGitignore(repo).ensure()
-        RepoEnablements(repo).scoped("local").enable()
+        RepoEnablements(repo, INSTALLERS).scoped("local").enable()
         vox = repo / ".punt-labs" / "local" / "vox"
         inner = init_repo(vox / "deep" / "inner")
         (inner / "work.txt").write_text("unpushed\n", encoding="utf-8")
 
         with pytest.raises(ValueError, match="another repository") as refusal:
-            RepoEnablements(repo).scoped("local").purge()
+            RepoEnablements(repo, INSTALLERS).scoped("local").purge()
 
         assert str(inner) in str(refusal.value)
         assert (inner / ".git").is_dir()
@@ -247,7 +248,7 @@ class TestGitCannotAnswer:
         """A directory purge cannot search could hide a repository; nothing moves."""
         repo = init_repo(tmp_path / "repo")
         VoxGitignore(repo).ensure()
-        RepoEnablements(repo).scoped("local").enable()
+        RepoEnablements(repo, INSTALLERS).scoped("local").enable()
         vox = repo / ".punt-labs" / "local" / "vox"
         sealed = vox / "sealed"
         sealed.mkdir()
@@ -257,7 +258,7 @@ class TestGitCannotAnswer:
         sealed.chmod(0)
         try:
             with pytest.raises(ValueError, match="cannot read") as refusal:
-                RepoEnablements(repo).scoped("local").purge()
+                RepoEnablements(repo, INSTALLERS).scoped("local").purge()
         finally:
             sealed.chmod(0o755)
 
@@ -284,14 +285,14 @@ def test_lock_files_are_ignored_even_when_the_repo_already_ignores_the_targets(
     )
     commit_all(repo)
 
-    RepoEnablements(repo).scoped("local").enable()
+    RepoEnablements(repo, INSTALLERS).scoped("local").enable()
 
     assert (repo / ".CLAUDE.local.md.punt-import.lock").exists()
     assert _porcelain(repo) == ""
     git(repo, "add", "-A")
     assert git(repo, "diff", "--cached", "--name-only") == ""
 
-    RepoEnablements(repo).scoped("local").disable()
+    RepoEnablements(repo, INSTALLERS).scoped("local").disable()
     assert _porcelain(repo) == ""
 
 
@@ -311,7 +312,7 @@ def test_a_lock_only_repair_hides_nothing_but_the_locks(tmp_path: Path) -> None:
     example.parent.mkdir(parents=True)
     example.write_text("provider: say\n", encoding="utf-8")
 
-    RepoEnablements(repo).scoped("local").enable()
+    RepoEnablements(repo, INSTALLERS).scoped("local").enable()
 
     assert _porcelain(repo).splitlines() == [
         "?? .gitignore",
@@ -336,13 +337,13 @@ def test_a_lock_only_repair_on_disable_hides_nothing_but_the_locks(
     example = repo / ".punt-labs" / "vox" / "settings.local.example"
     example.parent.mkdir(parents=True)
     example.write_text("provider: say\n", encoding="utf-8")
-    RepoEnablements(repo).scoped("local").enable()
+    RepoEnablements(repo, INSTALLERS).scoped("local").enable()
     exclude = repo / ".git" / "info" / "exclude"
     exclude.write_text("", encoding="utf-8")
     uncovered = _porcelain(repo)
     assert ".CLAUDE.local.md.punt-import.lock" in uncovered
 
-    RepoEnablements(repo).scoped("local").disable()
+    RepoEnablements(repo, INSTALLERS).scoped("local").disable()
 
     assert _porcelain(repo).splitlines() == [
         "?? .gitignore",
@@ -359,7 +360,7 @@ def test_local_enable_refuses_when_target_is_tracked(tmp_path: Path) -> None:
     _git(repo, "commit", "-m", "track local file", "--quiet")
 
     with pytest.raises(ValueError, match="tracked in git"):
-        RepoEnablements(repo).scoped("local").enable()
+        RepoEnablements(repo, INSTALLERS).scoped("local").enable()
 
 
 # ---------------------------------------------------------------------------
@@ -384,21 +385,21 @@ def test_effective_state_precedence_and_deciding_files(tmp_path: Path) -> None:
     assert st.status == "dormant"
 
     # 4. Local enabled
-    RepoEnablements(repo).scoped("local").enable()
+    RepoEnablements(repo, INSTALLERS).scoped("local").enable()
     st = EnablementState.resolve(repo)
     assert st.on
     assert st.status == "enabled_local"
     assert st.deciding_file == repo / ".punt-labs" / "local" / "vox" / "enabled"
 
     # 3. Project enabled takes precedence as deciding file
-    RepoEnablements(repo).scoped("project").enable()
+    RepoEnablements(repo, INSTALLERS).scoped("project").enable()
     st = EnablementState.resolve(repo)
     assert st.on
     assert st.status == "enabled_project"
     assert st.deciding_file == repo / ".punt-labs" / "vox" / "enabled"
 
     # 2. Local disable overrides project enablement; shared guide still loads
-    st = RepoEnablements(repo).scoped("local").disable()
+    st = RepoEnablements(repo, INSTALLERS).scoped("local").disable()
     assert not st.on
     assert st.status == "disabled_local"
     assert st.deciding_file == repo / ".punt-labs" / "local" / "vox" / "disabled"
@@ -406,24 +407,24 @@ def test_effective_state_precedence_and_deciding_files(tmp_path: Path) -> None:
     assert (repo / ".punt-labs" / "vox" / "enabled").is_file()
 
     # Re-enabling locally clears the local disabled marker
-    st = RepoEnablements(repo).scoped("local").enable()
+    st = RepoEnablements(repo, INSTALLERS).scoped("local").enable()
     assert st.on
     assert not (repo / ".punt-labs" / "local" / "vox" / "disabled").exists()
 
     # 1. Committed opt-out overrides everything
-    st = RepoEnablements(repo).scoped("project").disable(opt_out=True)
+    st = RepoEnablements(repo, INSTALLERS).scoped("project").disable(opt_out=True)
     assert not st.on
     assert st.status == "opted_out"
     assert st.deciding_file == repo / ".punt-labs" / "vox" / "opt-out"
 
     # Both local and project enable refuse under opt-out
     with pytest.raises(ValueError, match="opt-out"):
-        RepoEnablements(repo).scoped("local").enable()
+        RepoEnablements(repo, INSTALLERS).scoped("local").enable()
     with pytest.raises(ValueError, match="opt-out"):
-        RepoEnablements(repo).scoped("project").enable()
+        RepoEnablements(repo, INSTALLERS).scoped("project").enable()
 
     # --clear-opt-out clears opt-out and enables project scope
-    st = RepoEnablements(repo).scoped("project").enable(clear_opt_out=True)
+    st = RepoEnablements(repo, INSTALLERS).scoped("project").enable(clear_opt_out=True)
     assert st.on
     assert st.status == "enabled_project"
     assert not (repo / ".punt-labs" / "vox" / "opt-out").exists()
@@ -460,7 +461,7 @@ def test_doctor_reports_effective_state_and_refresh_remediation(
 ) -> None:
     repo = _init_repo_with_baseline(tmp_path)
     _point_repo(monkeypatch, repo)
-    RepoEnablements(repo).scoped("local").enable()
+    RepoEnablements(repo, INSTALLERS).scoped("local").enable()
 
     guide_path = repo / ".punt-labs" / "local" / "vox" / "CLAUDE.md"
     guide_path.write_text("# drifted\n", encoding="utf-8")
@@ -468,7 +469,7 @@ def test_doctor_reports_effective_state_and_refresh_remediation(
     packaged.write_text("# current\n", encoding="utf-8")
     monkeypatch.setattr(GuideStamp, "for_packaged_asset", lambda: GuideStamp(packaged))
 
-    rows = GuideFiles.check()
+    rows = GuideFiles(INSTALLERS).check()
     assert len(rows) == 3
     assert "enabled_local" in rows[0].message
     assert ".punt-labs/local/vox/enabled" in rows[0].message
@@ -545,20 +546,20 @@ def test_shell_hook_effective_state_gate(tmp_path: Path) -> None:
     assert _run_hook_gate(repo) != 0
 
     # Local enable -> on
-    RepoEnablements(repo).scoped("local").enable()
+    RepoEnablements(repo, INSTALLERS).scoped("local").enable()
     assert _run_hook_gate(repo) == 0
 
     # Project enable + local disable -> off
-    RepoEnablements(repo).scoped("project").enable()
-    RepoEnablements(repo).scoped("local").disable()
+    RepoEnablements(repo, INSTALLERS).scoped("project").enable()
+    RepoEnablements(repo, INSTALLERS).scoped("local").disable()
     assert _run_hook_gate(repo) != 0
 
     # Local re-enable -> on
-    RepoEnablements(repo).scoped("local").enable()
+    RepoEnablements(repo, INSTALLERS).scoped("local").enable()
     assert _run_hook_gate(repo) == 0
 
     # Opt-out -> off
-    RepoEnablements(repo).scoped("project").disable(opt_out=True)
+    RepoEnablements(repo, INSTALLERS).scoped("project").disable(opt_out=True)
     assert _run_hook_gate(repo) != 0
 
 
@@ -590,7 +591,7 @@ async def test_mcp_tools_dormant_when_repo_is_off(
 
     # `enablement` remains callable while off and can turn local scope on.
     def _factory(scope: EnablementScope = "local") -> RepoEnablement:
-        return RepoEnablements(repo).scoped(scope)
+        return RepoEnablements(repo, INSTALLERS).scoped(scope)
 
     tool = EnablementTool(_factory)
     reply = json.loads(tool.dispatch("enable"))
@@ -604,7 +605,7 @@ def test_freshly_enabled_repo_defaults_notify_yes_without_config_file(
 ) -> None:
     """ConfigStore(None).read() in a freshly enabled repo defaults notify='y'."""
     repo = _init_repo_with_baseline(tmp_path)
-    RepoEnablements(repo).scoped("local").enable()
+    RepoEnablements(repo, INSTALLERS).scoped("local").enable()
     _point_repo(monkeypatch, repo)
     # No config file anywhere: the walk finds none, so the store falls back to
     # the global dir and reads this repo's enablement from the working directory.
@@ -629,7 +630,7 @@ def test_local_disable_succeeds_when_only_local_dir_is_ignored(
     (repo / ".punt-labs" / "vox").mkdir(parents=True)
     (repo / ".punt-labs" / "vox" / "enabled").write_text("on\n", encoding="utf-8")
 
-    state = RepoEnablements(repo).scoped("local").disable()
+    state = RepoEnablements(repo, INSTALLERS).scoped("local").disable()
     assert state.on is False
     assert state.status == "disabled_local"
     assert (repo / ".punt-labs" / "local" / "vox" / "disabled").exists()
@@ -646,7 +647,7 @@ def test_purge_refuses_symlinked_punt_labs_ancestor(tmp_path: Path) -> None:
     (repo / ".punt-labs").symlink_to(outside)
 
     with pytest.raises(ValueError, match="symlinked or external"):
-        RepoEnablements(repo).scoped("project").purge()
+        RepoEnablements(repo, INSTALLERS).scoped("project").purge()
     assert (outside / "vox" / "sentinel.txt").exists()
     assert (outside / "vox" / "enabled").exists()
 
@@ -657,7 +658,7 @@ def test_enabled_dir_resolves_for_freshly_enabled_repo_without_config(
 ) -> None:
     """Hooks resolve default config dir on freshly enabled repo without vox.md."""
     repo = _init_repo_with_baseline(tmp_path)
-    RepoEnablements(repo).scoped("local").enable()
+    RepoEnablements(repo, INSTALLERS).scoped("local").enable()
     sub = repo / "sub"
     sub.mkdir()
     resolved = ConfigStore.enabled_dir(sub)
@@ -671,12 +672,12 @@ def test_local_purge_on_project_enabled_repo_keeps_disabled_marker(
 ) -> None:
     """Local purge keeps local/vox/disabled so project-enabled vox stays off."""
     repo = _init_repo_with_baseline(tmp_path)
-    RepoEnablements(repo).scoped("project").enable()
+    RepoEnablements(repo, INSTALLERS).scoped("project").enable()
     extra = repo / ".punt-labs" / "local" / "vox" / "extra.txt"
     extra.parent.mkdir(parents=True, exist_ok=True)
     extra.write_text("remove me\n", encoding="utf-8")
 
-    state = RepoEnablements(repo).scoped("local").purge()
+    state = RepoEnablements(repo, INSTALLERS).scoped("local").purge()
     assert state.on is False
     assert state.status == "disabled_local"
     assert (repo / ".punt-labs" / "local" / "vox" / "disabled").exists()
@@ -695,7 +696,7 @@ def test_local_purge_refuses_git_tracked_file_under_local_dir(
     _git(repo, "add", "-f", str(tracked))
 
     with pytest.raises(ValueError, match="git-tracked"):
-        RepoEnablements(repo).scoped("local").purge()
+        RepoEnablements(repo, INSTALLERS).scoped("local").purge()
     assert tracked.exists()
 
 
@@ -705,7 +706,7 @@ def test_failed_clear_opt_out_keeps_opt_out_marker(
 ) -> None:
     """If project enable fails during --clear-opt-out, opt-out stays in place."""
     repo = _init_repo_with_baseline(tmp_path)
-    RepoEnablements(repo).scoped("project").disable(opt_out=True)
+    RepoEnablements(repo, INSTALLERS).scoped("project").disable(opt_out=True)
 
     def _boom(_self: RepoEnablement, *, refresh: bool) -> None:
         del refresh
@@ -714,7 +715,7 @@ def test_failed_clear_opt_out_keeps_opt_out_marker(
 
     monkeypatch.setattr(RepoEnablement, "_enable_project", _boom)
     with pytest.raises(OSError, match="simulated setup failure"):
-        RepoEnablements(repo).scoped("project").enable(clear_opt_out=True)
+        RepoEnablements(repo, INSTALLERS).scoped("project").enable(clear_opt_out=True)
     assert (repo / ".punt-labs" / "vox" / "opt-out").exists()
     assert EnablementState.resolve(repo).status == "opted_out"
 
@@ -723,9 +724,9 @@ def test_failed_clear_opt_out_keeps_opt_out_marker(
 def test_local_refresh_on_project_enabled_repo_raises(tmp_path: Path) -> None:
     """Local --refresh refuses when shared project guide is active."""
     repo = _init_repo_with_baseline(tmp_path)
-    RepoEnablements(repo).scoped("project").enable()
+    RepoEnablements(repo, INSTALLERS).scoped("project").enable()
     with pytest.raises(ValueError, match="--scope project --refresh"):
-        RepoEnablements(repo).scoped("local").enable(refresh=True)
+        RepoEnablements(repo, INSTALLERS).scoped("local").enable(refresh=True)
 
 
 @pytest.mark.subprocess
@@ -756,7 +757,7 @@ def test_local_disable_leaves_no_lockfiles_for_absent_targets(tmp_path: Path) ->
     (repo / ".punt-labs" / "vox").mkdir(parents=True)
     (repo / ".punt-labs" / "vox" / "enabled").write_text("on\n", encoding="utf-8")
 
-    RepoEnablements(repo).scoped("local").disable()
+    RepoEnablements(repo, INSTALLERS).scoped("local").disable()
     assert not (repo / ".CLAUDE.local.md.punt-import.lock").exists()
     assert not (repo / ".claude").exists()
 
@@ -767,11 +768,11 @@ def test_doctor_reports_shared_guide_still_loads_when_locally_disabled(
 ) -> None:
     """Doctor reports shared_guide_loads when locally disabled on project repo."""
     repo = _init_repo_with_baseline(tmp_path)
-    RepoEnablements(repo).scoped("project").enable()
-    RepoEnablements(repo).scoped("local").disable()
+    RepoEnablements(repo, INSTALLERS).scoped("project").enable()
+    RepoEnablements(repo, INSTALLERS).scoped("local").disable()
 
     monkeypatch.chdir(repo)
-    results = GuideFiles.check()
+    results = GuideFiles(INSTALLERS).check()
     messages = [r.message for r in results]
     assert any("shared guide still loads" in m for m in messages)
 
@@ -791,6 +792,6 @@ def test_nested_enabled_repo_inheriting_disabled_outer_config_defaults_notify_y(
     nested_dir = outer / "nested"
     nested_dir.mkdir()
     nested = _init_repo_with_baseline(nested_dir)
-    RepoEnablements(nested).scoped("local").enable()
+    RepoEnablements(nested, INSTALLERS).scoped("local").enable()
     monkeypatch.chdir(nested)
     assert ConfigStore(outer_cfg).read().notify == "y"

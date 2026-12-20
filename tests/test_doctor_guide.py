@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from _installers import INSTALLERS
 
 from punt_vox.doctor_guide_files import GuideFiles
 from punt_vox.doctor_result import CheckResult
@@ -35,7 +36,7 @@ class TestGuideCheck:
 
     def test_no_repo_is_not_applicable(self, tmp_path: Path) -> None:
         with patch("punt_vox.doctor_guide_files.find_repo_root", return_value=None):
-            results = GuideFiles.check()
+            results = GuideFiles(INSTALLERS).check()
         assert results == []
 
     def test_repo_without_deposited_guide_is_not_applicable(
@@ -43,7 +44,7 @@ class TestGuideCheck:
     ) -> None:
         repo = self._make_repo(tmp_path)
         with patch("punt_vox.doctor_guide_files.find_repo_root", return_value=repo):
-            results = GuideFiles.check()
+            results = GuideFiles(INSTALLERS).check()
         # Enablement status is reported even when no guide is deposited.
         assert len(results) == 1
         assert results[0].passed is True
@@ -60,7 +61,7 @@ class TestGuideCheck:
             patch("punt_vox.doctor_guide_files.find_repo_root", return_value=repo),
             patch.object(GuideStamp, "for_packaged_asset", return_value=stamp),
         ):
-            results = GuideFiles.check()
+            results = GuideFiles(INSTALLERS).check()
         assert len(results) == 2
         assert results[1].passed is True
         assert "up to date" in results[1].message
@@ -78,7 +79,7 @@ class TestGuideCheck:
             patch("punt_vox.doctor_guide_files.find_repo_root", return_value=repo),
             patch.object(GuideStamp, "for_packaged_asset", return_value=stamp),
         ):
-            results = GuideFiles.check()
+            results = GuideFiles(INSTALLERS).check()
         assert len(results) == 2
         assert results[1].passed is False
         assert results[1].symbol == "⚠"
@@ -97,7 +98,7 @@ class TestGuideCheck:
             patch("punt_vox.doctor_guide_files.find_repo_root", return_value=repo),
             patch.object(GuideStamp, "for_packaged_asset", return_value=stamp),
         ):
-            results = GuideFiles.check()
+            results = GuideFiles(INSTALLERS).check()
         assert len(results) == 2
         assert results[1].passed is False
         assert results[1].symbol == "⚠"
@@ -120,7 +121,7 @@ class TestGuideCheck:
             patch("punt_vox.doctor_guide_files.find_repo_root", return_value=repo),
             patch.object(GuideStamp, "for_packaged_asset", return_value=stamp),
         ):
-            results = GuideFiles.check()
+            results = GuideFiles(INSTALLERS).check()
         assert len(results) == 2
         assert results[1].symbol == "⚠"
         assert results[1].message.startswith("deposited guide: not valid utf-8")
@@ -140,7 +141,7 @@ class TestGuideCheck:
             patch("punt_vox.doctor_guide_files.find_repo_root", return_value=repo),
             patch.object(GuideStamp, "for_packaged_asset", return_value=stamp),
         ):
-            results = GuideFiles.check()
+            results = GuideFiles(INSTALLERS).check()
         assert len(results) == 2
         assert results[1].symbol == "✗"
         assert results[1].message == (
@@ -163,7 +164,7 @@ class TestGuideCheck:
             patch.object(GuideStamp, "for_packaged_asset", return_value=stamp),
             patch.object(Path, "read_bytes", raise_permission),
         ):
-            results = GuideFiles.check()
+            results = GuideFiles(INSTALLERS).check()
         assert len(results) == 2
         assert results[1].symbol == "✗"
         assert "packaged asset unreadable (permission denied)" in results[1].message
@@ -183,7 +184,7 @@ class TestGuideCheck:
             patch("punt_vox.doctor_guide_files.find_repo_root", return_value=repo),
             patch.object(GuideStamp, "for_packaged_asset", return_value=stamp),
         ):
-            results = GuideFiles.check()
+            results = GuideFiles(INSTALLERS).check()
         assert str(packaged) not in results[1].message
 
     def test_missing_asset_wins_over_an_unstamped_deposit(self, tmp_path: Path) -> None:
@@ -200,7 +201,7 @@ class TestGuideCheck:
             patch("punt_vox.doctor_guide_files.find_repo_root", return_value=repo),
             patch.object(GuideStamp, "for_packaged_asset", return_value=stamp),
         ):
-            results = GuideFiles.check()
+            results = GuideFiles(INSTALLERS).check()
         assert len(results) == 2
         assert results[1].symbol == "✗"
         assert "packaged asset unreadable" in results[1].message
@@ -257,7 +258,7 @@ class TestImportLineCheck:
             patch("punt_vox.doctor_guide_files.find_repo_root", return_value=repo),
             patch.object(GuideStamp, "for_packaged_asset", return_value=stamp),
         ):
-            return GuideFiles.check()
+            return GuideFiles(INSTALLERS).check()
 
     @pytest.mark.parametrize(
         ("scope", "host", "line", "command"),
@@ -354,9 +355,9 @@ class TestImportLineCheck:
     ) -> None:
         self._enable(tmp_path, "project")
         assert self._run(tmp_path)[-1].symbol == "✗"
-        RepoEnablements(tmp_path).scoped("project").enable(refresh=True)
+        RepoEnablements(tmp_path, INSTALLERS).scoped("project").enable(refresh=True)
         with patch("punt_vox.doctor_guide_files.find_repo_root", return_value=tmp_path):
-            rows = GuideFiles.check()
+            rows = GuideFiles(INSTALLERS).check()
         assert all(r.passed for r in rows), [r.message for r in rows]
 
     def test_local_remedy_is_accepted_by_the_command_it_names(
@@ -365,9 +366,9 @@ class TestImportLineCheck:
         subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
         self._enable(tmp_path, "local")
         assert self._run(tmp_path)[-1].symbol == "✗"
-        RepoEnablements(tmp_path).scoped("local").enable(refresh=True)
+        RepoEnablements(tmp_path, INSTALLERS).scoped("local").enable(refresh=True)
         with patch("punt_vox.doctor_guide_files.find_repo_root", return_value=tmp_path):
-            rows = GuideFiles.check()
+            rows = GuideFiles(INSTALLERS).check()
         assert all(r.passed for r in rows), [r.message for r in rows]
 
     @pytest.mark.skipif(os.geteuid() == 0, reason="root reads every directory")
@@ -512,9 +513,9 @@ class TestImportLineCheck:
         row = self._run(tmp_path)[-1]
         assert row.symbol == "✗"
         assert "vox enable --scope project --refresh" in row.message
-        RepoEnablements(tmp_path).scoped("project").enable(refresh=True)
+        RepoEnablements(tmp_path, INSTALLERS).scoped("project").enable(refresh=True)
         with patch("punt_vox.doctor_guide_files.find_repo_root", return_value=tmp_path):
-            rows = GuideFiles.check()
+            rows = GuideFiles(INSTALLERS).check()
         assert all(r.passed for r in rows), [r.message for r in rows]
 
     def test_dangling_host_link_leaving_the_repo_is_reported_not_advised(
@@ -608,7 +609,7 @@ class TestImportLineCheck:
         assert not any("vox disable" in r.message for r in rows)
         assert not any(r.symbol == "✗" for r in rows)
         with pytest.raises(ValueError, match="managed in project scope"):
-            RepoEnablements(tmp_path).scoped("local").enable(refresh=True)
+            RepoEnablements(tmp_path, INSTALLERS).scoped("local").enable(refresh=True)
 
     def test_a_dormant_stale_personal_copy_never_fails(self, tmp_path: Path) -> None:
         (tmp_path / ".git").mkdir()
@@ -637,7 +638,7 @@ class TestImportLineCheck:
         assert "UnicodeDecodeError" in row.message
         assert "--refresh" not in row.message
         with pytest.raises(UnicodeDecodeError):
-            RepoEnablements(tmp_path).scoped("project").enable(refresh=True)
+            RepoEnablements(tmp_path, INSTALLERS).scoped("project").enable(refresh=True)
 
     @pytest.mark.skipif(os.geteuid() == 0, reason="root searches every directory")
     def test_an_unsearchable_settings_directory_is_reported_not_raised(
