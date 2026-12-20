@@ -156,8 +156,8 @@ class _ModuleScan:
             yield (name, "")
         else:
             relative = name.lstrip(".")
-            depth = len(name) - len(relative)
-            yield (self._anchor(self._package_of(call), depth, relative), "")
+            dots = len(name) - len(relative)
+            yield (self._anchor(self._package_of(call), dots, relative), "")
 
     def _fromlist(self, call: ast.Call) -> tuple[str, ...]:
         """Return the members an ``__import__`` fromlist names; empty when none."""
