@@ -470,8 +470,17 @@ def _clean_fixture(root: Path) -> str:
     """Commit the fixture without its forbidden import, with its empty baseline."""
     _fixture(root)
     _write_module(root, "punt_vox.types", "")
+    # The baseline is scratch inside tmp_path, so CI's write guard does not apply.
     update = subprocess.run(
-        [sys.executable, "-m", "oo_ratchet", "layers", "update", "src/punt_vox/"],
+        [
+            sys.executable,
+            "-m",
+            "oo_ratchet",
+            "layers",
+            "update",
+            "src/punt_vox/",
+            "--allow-ci-write",
+        ],
         cwd=root,
         capture_output=True,
         text=True,
