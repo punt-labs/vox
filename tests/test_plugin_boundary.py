@@ -24,6 +24,36 @@ GRID_CSV = ROOT / "docs/design/package-structure.csv"
 NAMESPACE = "punt_vox"
 SETUP = "setup"
 PLUGIN_PREFIX = "plugins_"
+# The modules the design places in plugins_claude_code, pinned apart from the
+# CSV: a relabel there fails the agreement test and still trips the import check.
+CLAUDE_CODE_PLUGIN = frozenset(
+    f"{NAMESPACE}.{name}"
+    for name in [
+        "claude_code_installer",
+        "claude_md",
+        "hook_cli",
+        "hook_context_admission",
+        "hook_context_client",
+        "hook_context_relay",
+        "hook_context_stage",
+        "hook_delivery_retry",
+        "hook_payload",
+        "hook_sequence",
+        "hook_speech",
+        "hooks",
+        "host_link",
+        "markdown_doc",
+        "markdown_fence",
+        "nudge_hook",
+        "permission_rules",
+        "quips",
+        "settings_document",
+        "settings_json",
+        "settings_registration",
+        "vibe_nudge",
+        "vox_owned",
+    ]
+)
 
 
 @final
@@ -117,12 +147,25 @@ class Grid:
             if component == SETUP
         }
 
+    def claude_code_modules(self) -> frozenset[str]:
+        """Return every existing module the CSV places in ``plugins_claude_code``."""
+        return frozenset(
+            module
+            for module, component in self._components.items()
+            if component == "plugins_claude_code"
+        )
+
     def plugin_imports(self, imports: ModuleImports) -> list[str]:
-        """Return the imports among *imports* that land in a plugin component."""
+        """Return the imports among *imports* that land in a plugin component.
+
+        A module pinned in :data:`CLAUDE_CODE_PLUGIN` counts whatever the CSV
+        labels it.
+        """
         return sorted(
             name
             for name in imports.names()
-            if self._components.get(name, "").startswith(PLUGIN_PREFIX)
+            if name in CLAUDE_CODE_PLUGIN
+            or self._components.get(name, "").startswith(PLUGIN_PREFIX)
         )
 
 
@@ -179,3 +222,24 @@ def test_the_check_refuses_an_import_added_back(
 ) -> None:
     source = grid.setup_modules()[_WIRING].read_text() + "\n" + added
     assert expected in grid.plugin_imports(ModuleImports(_WIRING, source))
+
+
+def test_the_csv_places_exactly_the_pinned_claude_code_modules(grid: Grid) -> None:
+    assert grid.claude_code_modules() == CLAUDE_CODE_PLUGIN
+
+
+def test_a_relabel_in_the_csv_cannot_hide_a_plugin_import(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Moving ``claude_md`` out of the plugin fails both checks above."""
+    text = GRID_CSV.read_text().replace(
+        "src/punt_vox/claude_md.py,plugins_claude_code,",
+        "src/punt_vox/claude_md.py,setup,",
+    )
+    relabelled = tmp_path / "package-structure.csv"
+    relabelled.write_text(text)
+    monkeypatch.setattr(f"{__name__}.GRID_CSV", relabelled)
+    grid = Grid()
+    source = "from punt_vox.claude_md import ClaudeMdImport\n"
+    assert "punt_vox.claude_md" in grid.plugin_imports(ModuleImports(_WIRING, source))
+    assert grid.claude_code_modules() != CLAUDE_CODE_PLUGIN
