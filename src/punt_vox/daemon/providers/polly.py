@@ -222,7 +222,7 @@ class PollyProvider(TTSProvider):
 
         resolved_voice = request.voice or self.default_voice
         voice_cfg = self._voices.resolve(resolved_voice)
-        rate = request.rate if request.rate is not None else 100
+        rate = request.rate_or(100)
         ssml_text = f'<speak><prosody rate="{rate}%">{escape(text)}</prosody></speak>'
         with _translate_auth_errors():
             response = self._client.synthesize_speech(
@@ -245,14 +245,12 @@ class PollyProvider(TTSProvider):
         with output_path.open("wb") as f:
             f.write(response["AudioStream"].read())
         logger.info("Wrote %s", output_path)
-        language = request.language or _infer_iso_from_bcp47(voice_cfg.language_code)
-        return AudioResult(
-            path=output_path,
-            text=text,
-            provider=AudioProviderId.polly,
-            voice=voice_cfg.voice_id,
-            language=language,
-            metadata=request.metadata,
+        return request.result(
+            output_path,
+            text,
+            AudioProviderId.polly,
+            voice_cfg.voice_id,
+            fallback_language=_infer_iso_from_bcp47(voice_cfg.language_code),
         )
 
     def resolve_voice(self, name: str, language: str | None = None) -> str:

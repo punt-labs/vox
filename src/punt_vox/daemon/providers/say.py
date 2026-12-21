@@ -144,7 +144,7 @@ class SayProvider(TTSProvider):
 
         resolved_voice = request.voice or self.default_voice
         voice_cfg = self._voices.resolve(resolved_voice)
-        rate = request.rate if request.rate is not None else 100
+        rate = request.rate_or(100)
         wpm = rate_to_wpm(rate)
 
         output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -174,14 +174,12 @@ class SayProvider(TTSProvider):
 
         logger.info("Wrote %s", output_path)
 
-        language = request.language or _locale_to_iso(voice_cfg.locale)
-        return AudioResult(
-            path=output_path,
-            text=text,
-            provider=AudioProviderId.say,
-            voice=voice_cfg.name,
-            language=language,
-            metadata=request.metadata,
+        return request.result(
+            output_path,
+            text,
+            AudioProviderId.say,
+            voice_cfg.name,
+            fallback_language=_locale_to_iso(voice_cfg.locale),
         )
 
     def resolve_voice(self, name: str, language: str | None = None) -> str:

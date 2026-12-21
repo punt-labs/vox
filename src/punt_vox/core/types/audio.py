@@ -44,6 +44,32 @@ class AudioRequest:
     metadata: dict[str, str] = field(default_factory=_metadata)
     vibe_tags: str | None = None  # None means no separate session cue to prepend.
 
+    def rate_or(self, default: int) -> int:
+        """Return the requested speech rate, or *default* when none was set."""
+        return self.rate if self.rate is not None else default
+
+    def result(
+        self,
+        path: Path,
+        text: str,
+        provider: AudioProviderId,
+        voice: str | None,
+        *,
+        fallback_language: str | None = None,
+    ) -> AudioResult:
+        """Return the synthesis result for this request.
+
+        The request's own language wins; *fallback_language* is the voice's.
+        """
+        return AudioResult(
+            path=path,
+            text=text,
+            provider=provider,
+            voice=voice,
+            language=self.language or fallback_language,
+            metadata=self.metadata,
+        )
+
     @staticmethod
     def validate_language(code: str) -> str:
         """Validate and normalize an ISO 639-1 language code.

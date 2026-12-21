@@ -42,7 +42,7 @@ class SayDirectPlayer(DirectPlayProvider):
         """
         resolved_voice = request.voice or self._voices.default_key
         voice_cfg = self._voices.resolve(resolved_voice)
-        rate = request.rate if request.rate is not None else 100
+        rate = request.rate_or(100)
         wpm = rate_to_wpm(rate)
         text = strip_vibe_tags(request.text)
 
@@ -98,7 +98,7 @@ class EspeakDirectPlayer(DirectPlayProvider):
         """
         resolved_voice = request.voice or self._voices.default_key
         voice_cfg = self._voices.resolve(resolved_voice)
-        rate = request.rate if request.rate is not None else 100
+        rate = request.rate_or(100)
         wpm = rate_to_wpm(rate)
         text = strip_vibe_tags(request.text)
 
