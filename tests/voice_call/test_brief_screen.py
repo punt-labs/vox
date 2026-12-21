@@ -19,22 +19,22 @@ _KEY = "sk-" + "a1B2c3D4e5F6g7H8i9J0k1L2"
 
 
 def test_a_named_shape_is_found_by_both_screens() -> None:
-    assert BriefScreen.named_kind(_KEY) == "an API key"
-    assert BriefScreen.kind(_KEY) == "an API key"
+    assert BriefScreen(_KEY).named_kind() == "an API key"
+    assert BriefScreen(_KEY).kind() == "an API key"
 
 
 def test_a_git_sha_is_no_named_shape_but_the_brief_still_refuses_it() -> None:
-    assert BriefScreen.named_kind(_SHA) is None
-    assert BriefScreen.kind(_SHA) == "a long random string"
+    assert BriefScreen(_SHA).named_kind() is None
+    assert BriefScreen(_SHA).kind() == "a long random string"
 
 
 @pytest.mark.parametrize("hidden", ["sk-\u200b" + _KEY[3:], "\uff53k-" + _KEY[3:]])
 def test_the_named_screen_reads_the_text_as_the_model_would(hidden: str) -> None:
-    assert BriefScreen.named_kind(hidden) == "an API key"
+    assert BriefScreen(hidden).named_kind() == "an API key"
 
 
 def _kind(text: str) -> str | None:
-    return BriefScreen.named_kind(text)
+    return BriefScreen(text).named_kind()
 
 
 @pytest.mark.parametrize(
@@ -115,7 +115,7 @@ _PYTHON_LEVEL_CASES = [
 
 
 def _instructions(text: str) -> int:
-    return WorkMeter.measure(lambda: BriefScreen.kind(text))
+    return WorkMeter.measure(lambda: BriefScreen(text).kind())
 
 
 @pytest.mark.parametrize("case", _PYTHON_LEVEL_CASES, ids=lambda case: case.name)
@@ -123,7 +123,7 @@ def test_python_level_screening_work_grows_in_proportion_to_the_input_not_its_sq
     case: _Case,
 ) -> None:
     # The case must reach the path it names, so its kind is checked first.
-    assert BriefScreen.kind(case.build(_SMALL)) == case.expected
+    assert BriefScreen(case.build(_SMALL)).kind() == case.expected
     small = _instructions(case.build(_SMALL))
     large = _instructions(case.build(_SMALL * _GROWTH))
     assert large < small * _MAX_RATIO, (
@@ -195,12 +195,12 @@ from punt_vox.daemon.voice_call.brief_screen import BriefScreen
 
 job = json.load(sys.stdin)
 small, large = job["small"], job["large"]
-kind = BriefScreen.kind(small)
+kind = BriefScreen(small).kind()
 best = [float("inf"), float("inf")]
 for _ in range(job["runs"]):
     for index, text in enumerate((small, large)):
         started = time.thread_time()
-        BriefScreen.kind(text)
+        BriefScreen(text).kind()
         best[index] = min(best[index], time.thread_time() - started)
 print(json.dumps({"small": best[0], "large": best[1], "kind": kind}))
 """
@@ -256,14 +256,14 @@ def test_no_screening_pattern_backtracks_catastrophically(case: _Case) -> None:
     ],
 )
 def test_a_password_in_a_url_is_still_named(text: str) -> None:
-    assert BriefScreen.named_kind(text) == "a password in a URL"
+    assert BriefScreen(text).named_kind() == "a password in a URL"
 
 
 @pytest.mark.parametrize(
     "text", ["https://example.com/a:b@c", "://user:pw@host", "9://user:pw@host"]
 )
 def test_a_url_without_a_scheme_letter_or_password_is_not_named(text: str) -> None:
-    assert BriefScreen.named_kind(text) != "a password in a URL"
+    assert BriefScreen(text).named_kind() != "a password in a URL"
 
 
 @pytest.mark.parametrize(
@@ -276,7 +276,7 @@ def test_a_url_without_a_scheme_letter_or_password_is_not_named(text: str) -> No
     ],
 )
 def test_a_jwt_is_still_named(text: str) -> None:
-    assert BriefScreen.named_kind(text) == "a token"
+    assert BriefScreen(text).named_kind() == "a token"
 
 
 @pytest.mark.parametrize(
@@ -289,4 +289,4 @@ def test_a_jwt_is_still_named(text: str) -> None:
     ],
 )
 def test_text_that_is_not_a_jwt_is_not_named_a_token(text: str) -> None:
-    assert BriefScreen.named_kind(text) != "a token"
+    assert BriefScreen(text).named_kind() != "a token"

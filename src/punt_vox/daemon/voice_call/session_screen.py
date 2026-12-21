@@ -34,7 +34,7 @@ class SessionScreen:
 
     def clean(self, note: str, text: str, *, marker: str = "") -> str:
         """Return ``text``, or ``marker`` when it holds a named credential shape."""
-        if (kind := BriefScreen.named_kind(text)) is None:
+        if (kind := BriefScreen(text).named_kind()) is None:
             return text
         logger.warning("Session block: %s withheld: %s", note, kind)
         self._withheld.setdefault(note, kind)
