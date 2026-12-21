@@ -9,6 +9,7 @@ from punt_vox.daemon._parse import WireMessage
 from punt_vox.daemon.hook_context_handlers import HookContextHandlers
 from punt_vox.daemon.wire_reply import WireReply
 from punt_vox.daemon.workers.actor import WorkerActor
+from punt_vox.daemon.workers.consent import DiscardMode
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -76,8 +77,9 @@ class WorkerHandlers:
         return await self._actor.stop(WireMessage(msg).required_str("worker_id"))
 
     async def _retire(self, msg: dict[str, object]) -> RetireReport:
+        mode = DiscardMode.FORCE if msg.get("force") is True else DiscardMode.RETIRE
         return await self._actor.retire(
-            WireMessage(msg).required_str("worker_id"), force=msg.get("force") is True
+            WireMessage(msg).required_str("worker_id"), mode=mode
         )
 
     async def _list(self, _msg: dict[str, object]) -> list[WorkerPayload]:
