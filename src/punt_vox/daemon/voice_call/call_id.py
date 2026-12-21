@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import final
+from typing import Self, final
 
 __all__ = ["CallId"]
 
@@ -12,15 +12,22 @@ __all__ = ["CallId"]
 class CallId:
     """Read a request's ``call_id`` without treating a malformed one as absent."""
 
-    __slots__ = ()
+    __slots__ = ("_msg",)
+    _msg: dict[str, object]
 
-    @staticmethod
-    def requested(msg: dict[str, object]) -> uuid.UUID | None:
+    def __new__(cls, msg: dict[str, object]) -> Self:
+        """Create the reader for one wire request ``msg``."""
+        self = super().__new__(cls)
+        self._msg = msg
+        return self
+
+    def requested(self) -> uuid.UUID | None:
         """Return the named ID; None when the request leaves the choice open.
 
         Raises:
             ValueError: When a scoped request names no ID, or an ID is not a UUID.
         """
+        msg = self._msg
         if "call_id" not in msg:
             if msg.get("type") in ("call_start_scoped", "call_stop_scoped"):
                 raise ValueError("call_id is required for a scoped request")
@@ -35,19 +42,17 @@ class CallId:
         except ValueError:
             raise ValueError("call_id must be a UUID string") from None
 
-    @classmethod
-    def required(cls, msg: dict[str, object]) -> uuid.UUID:
+    def required(self) -> uuid.UUID:
         """Return the ID a request must name.
 
         Raises:
             ValueError: When the request names no ID, or a malformed one.
         """
-        call_id = cls.requested(msg)
+        call_id = self.requested()
         if call_id is None:  # Unreachable for the types requested() refuses.
-            raise ValueError("call_id is required")
+            raise ValueError(f"call_id is required for {self._msg.get('type')}")
         return call_id
 
-    @classmethod
-    def for_start(cls, msg: dict[str, object]) -> uuid.UUID:
+    def for_start(self) -> uuid.UUID:
         """Return the ID a call_start names, or a fresh one."""
-        return cls.requested(msg) or uuid.uuid4()
+        return self.required() if "call_id" in self._msg else uuid.uuid4()
