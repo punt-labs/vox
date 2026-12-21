@@ -333,6 +333,8 @@ src/punt_vox/daemon/pcm_release.py,daemon,adapters,src/punt_vox/daemon/pcm_relea
 src/punt_vox/daemon/pcm_report.py,daemon,adapters,src/punt_vox/daemon/pcm_report.py
 src/punt_vox/daemon/pcm_silent.py,daemon,adapters,src/punt_vox/daemon/pcm_silent.py
 src/punt_vox/daemon/pcm_stream.py,daemon,adapters,src/punt_vox/daemon/pcm_stream.py
+src/punt_vox/daemon/pcm_stream_spec.py,daemon,domain,src/punt_vox/daemon/pcm_stream_spec.py
+src/punt_vox/daemon/pcm_stream_factory.py,daemon,domain,src/punt_vox/daemon/pcm_stream_factory.py
 src/punt_vox/daemon/pcm_watch.py,daemon,adapters,src/punt_vox/daemon/pcm_watch.py
 src/punt_vox/daemon/play_handler.py,daemon,adapters,src/punt_vox/daemon/play_handler.py
 src/punt_vox/daemon/playback.py,daemon,application,src/punt_vox/daemon/playback.py

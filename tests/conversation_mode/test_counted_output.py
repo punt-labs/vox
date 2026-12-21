@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Self, final
+from typing import Self, final
 
 import pytest
 
@@ -12,11 +12,7 @@ from punt_vox.daemon.conversation_mode.counted_output import (
     CountedOutputStream,
 )
 from punt_vox.daemon.conversation_mode.device_table import DeviceTable
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
-
-    from punt_vox.daemon.pcm_device import OutputCallback
+from punt_vox.daemon.pcm_stream_spec import StreamSpec
 
 
 @final
@@ -82,17 +78,13 @@ class _Factory:
 
     def __call__(
         self,
-        *,
-        samplerate: int,
-        blocksize: int,
-        callback: OutputCallback,
-        finished_callback: Callable[[], None],
+        spec: StreamSpec,
     ) -> _Stream:
         self._kwargs = {
-            "samplerate": samplerate,
-            "blocksize": blocksize,
-            "callback": callback,
-            "finished_callback": finished_callback,
+            "samplerate": spec.samplerate,
+            "blocksize": spec.blocksize,
+            "callback": spec.callback,
+            "finished_callback": spec.finished_callback,
         }
         return self._stream
 
@@ -103,7 +95,12 @@ def _ignore(*_args: object) -> None:
 
 def _open(factory: _Factory, table: DeviceTable) -> CountedOutputStream:
     return CountedOutput(factory, table)(
-        samplerate=16_000, blocksize=320, callback=_ignore, finished_callback=_ignore
+        StreamSpec(
+            samplerate=16_000,
+            blocksize=320,
+            callback=_ignore,
+            finished_callback=_ignore,
+        )
     )
 
 
@@ -161,15 +158,17 @@ def test_a_stream_that_fails_to_start_gives_its_reservation_back() -> None:
 def test_a_factory_that_fails_gives_the_reservation_back() -> None:
     table = DeviceTable()
 
-    def refuse(**_kwargs: object) -> _Stream:
+    def refuse(spec: StreamSpec) -> _Stream:
         raise RuntimeError("no output device")
 
     with pytest.raises(RuntimeError, match="no output device"):
         CountedOutput(refuse, table)(
-            samplerate=16_000,
-            blocksize=320,
-            callback=_ignore,
-            finished_callback=_ignore,
+            StreamSpec(
+                samplerate=16_000,
+                blocksize=320,
+                callback=_ignore,
+                finished_callback=_ignore,
+            ),
         )
     assert table.open_streams == 0
 
@@ -191,13 +190,18 @@ def test_the_count_is_raised_before_the_native_stream_is_created(
     table = DeviceTable()
     refreshed: list[bool] = []
 
-    def create(**_kwargs: object) -> _Stream:
+    def create(spec: StreamSpec) -> _Stream:
         fake.connect("Headset")  # A device change arrives mid-creation.
         refreshed.append(table.refresh())
         return _Stream()
 
     stream = CountedOutput(create, table)(
-        samplerate=16_000, blocksize=320, callback=_ignore, finished_callback=_ignore
+        StreamSpec(
+            samplerate=16_000,
+            blocksize=320,
+            callback=_ignore,
+            finished_callback=_ignore,
+        )
     )
     assert refreshed == [False]
     assert fake.terminated == 1  # The refresh before creation, none during it.

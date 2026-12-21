@@ -15,14 +15,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Self, final
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from punt_vox.daemon.conversation_mode.device_table import DeviceTable, Reservation
     from punt_vox.daemon.pcm_device import (
-        OutputCallback,
         OutputStream,
-        OutputStreamFactory,
     )
+    from punt_vox.daemon.pcm_stream_factory import OutputStreamFactory
+    from punt_vox.daemon.pcm_stream_spec import StreamSpec
 
 __all__ = ["CountedOutput", "CountedOutputStream"]
 
@@ -82,14 +80,7 @@ class CountedOutput:
         self._factory, self._table = factory, table
         return self
 
-    def __call__(
-        self,
-        *,
-        samplerate: int,
-        blocksize: int,
-        callback: OutputCallback,
-        finished_callback: Callable[[], None],
-    ) -> CountedOutputStream:
+    def __call__(self, spec: StreamSpec) -> CountedOutputStream:
         """Re-read the table when nothing is open, then open an unstarted stream.
 
         The reservation is taken before the factory runs, so a refresh on
@@ -99,12 +90,7 @@ class CountedOutput:
         self._table.refresh()
         reservation = self._table.reserve()
         try:
-            stream = self._factory(
-                samplerate=samplerate,
-                blocksize=blocksize,
-                callback=callback,
-                finished_callback=finished_callback,
-            )
+            stream = self._factory(spec)
         except BaseException:
             reservation.release()
             raise

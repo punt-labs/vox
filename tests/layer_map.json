@@ -331,6 +331,8 @@
   "punt_vox.daemon.pcm_report": "daemon_adapters",
   "punt_vox.daemon.pcm_silent": "daemon_adapters",
   "punt_vox.daemon.pcm_stream": "daemon_adapters",
+  "punt_vox.daemon.pcm_stream_spec": "daemon_domain",
+  "punt_vox.daemon.pcm_stream_factory": "daemon_domain",
   "punt_vox.daemon.pcm_watch": "daemon_adapters",
   "punt_vox.daemon.play_handler": "daemon_adapters",
   "punt_vox.daemon.playback": "daemon_application",

@@ -21,10 +21,10 @@ if TYPE_CHECKING:
     from collections.abc import Buffer, Callable
 
     from punt_vox.daemon.pcm_device import (
-        OutputCallback,
         OutputStream,
-        OutputStreamFactory,
     )
+    from punt_vox.daemon.pcm_stream_factory import OutputStreamFactory
+    from punt_vox.daemon.pcm_stream_spec import StreamSpec
 
 logger = logging.getLogger(__name__)
 
@@ -49,13 +49,7 @@ class StreamCompleted(BaseException):
     """
 
 
-def sounddevice_output_stream(
-    *,
-    samplerate: int,
-    blocksize: int,
-    callback: OutputCallback,
-    finished_callback: Callable[[], None],
-) -> OutputStream:
+def sounddevice_output_stream(spec: StreamSpec) -> OutputStream:
     """Open the default PortAudio output device.
 
     Imports ``sounddevice`` here, not at module scope, so a ``voxd`` whose
@@ -69,18 +63,18 @@ def sounddevice_output_stream(
         # CallbackStop is PortAudio's paComplete: play the buffers already
         # queued, then finish and call finished_callback.
         try:
-            callback(outdata, frames, time, status)
+            spec.callback(outdata, frames, time, status)
         except StreamCompleted:
             raise CallbackStop from None
 
     return RawOutputStream(
-        samplerate=samplerate,
-        blocksize=blocksize,
+        samplerate=spec.samplerate,
+        blocksize=spec.blocksize,
         channels=1,
         dtype="int16",
         latency="low",
         callback=completing,
-        finished_callback=finished_callback,
+        finished_callback=spec.finished_callback,
     )
 
 
