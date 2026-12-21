@@ -103,7 +103,13 @@ class SessionContext:
         self._last_event_at = max(self._last_event_at, at)
         if event == "UserPromptSubmit":
             self._input.ingest(sequence, payload.get("prompt"))
-        self._decisions.ingest(sequence, event, payload)
+        match event:
+            case "Notification":
+                self._decisions.notification(sequence, payload)
+            case "Stop":
+                self._decisions.stop(sequence)
+            case _:
+                self._decisions.progress(sequence)
 
     @property
     def decisions(self) -> HookDecisions:
@@ -146,11 +152,7 @@ class SessionContext:
         self._gaps.restore(checkpoint["gaps"])
         self._last_event_at = checkpoint["last_event_at"]
         self._tools.restore(checkpoint["tool_history_checkpoint"])
-        self._decisions.restore(
-            checkpoint["worker_seq"],
-            checkpoint["prompt_epoch"],
-            checkpoint["pending_decision"],
-        )
+        self._decisions.restore(checkpoint)
 
     def inputs_since(self, baseline: int) -> list[tuple[int, str]]:
         """Retain intermediate receipts even when a newer input arrives."""
