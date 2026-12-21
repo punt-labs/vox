@@ -6487,7 +6487,7 @@
     "avg_params": 1.5,
     "max_complexity": 2.0,
     "avg_complexity": 1.5,
-    "module_size": 37.0,
+    "module_size": 33.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6516,8 +6516,8 @@
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
     "max_complexity": 7.0,
-    "avg_complexity": 2.75,
-    "module_size": 66.0,
+    "avg_complexity": 3.33,
+    "module_size": 50.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6617,7 +6617,7 @@
     "avg_params": 1.75,
     "max_complexity": 4.0,
     "avg_complexity": 2.12,
-    "module_size": 97.0,
+    "module_size": 94.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6677,7 +6677,7 @@
     "avg_params": 1.38,
     "max_complexity": 7.0,
     "avg_complexity": 3.38,
-    "module_size": 118.0,
+    "module_size": 113.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6704,10 +6704,10 @@
   },
   "src/punt_vox/daemon/workers/model.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.0,
+    "avg_params": 0.12,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 36.0,
+    "module_size": 67.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

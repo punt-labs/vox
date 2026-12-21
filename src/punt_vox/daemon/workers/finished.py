@@ -100,10 +100,7 @@ class FinishedWorkers:
     @staticmethod
     def _forgiven(record: WorkerRecord, mode: DiscardMode) -> bool:
         """Check whether ``--force`` clears a harness that can never clean up."""
-        if (
-            mode is not DiscardMode.FORCE
-            or record.last_report.get("cleanup_error") != "KeyError"
-        ):
+        if mode is not DiscardMode.FORCE or record.cleanup_error != "KeyError":
             return False
         logger.warning(
             "Worker %s cleared though harness %s is unknown: its trust entry "

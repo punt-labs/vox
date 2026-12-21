@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from copy import deepcopy
 from typing import cast, final
 
 from punt_vox.daemon.workers.model import WorkerRecord
@@ -24,7 +23,7 @@ class WorkerRecordCodec:
     @classmethod
     def public(cls, record: WorkerRecord) -> WorkerPayload:
         """Expose report excerpts without the internal tool history checkpoint."""
-        payload = cls.encode(record)
+        payload = record.payload()
         payload["last_report"].pop("tool_history_checkpoint", None)
         return payload
 
@@ -34,23 +33,6 @@ class WorkerRecordCodec:
         steps = cast("list[object]", record.last_report.get("discard_steps", []))
         done = [str(step) for step in steps]
         return {"id": record.id, "steps": [*done, "registry record cleared"]}
-
-    @staticmethod
-    def encode(record: WorkerRecord) -> WorkerPayload:
-        """Expose JSON-compatible data only when crossing a serialization edge."""
-        return {
-            "id": record.id,
-            "provider": record.provider,
-            "harness": record.harness,
-            "session": record.session,
-            "project": record.project,
-            "worktree": record.worktree,
-            "branch": record.branch,
-            "task": record.task,
-            "state": record.state,
-            "created_at": record.created_at,
-            "last_report": deepcopy(dict(record.last_report)),
-        }
 
     @staticmethod
     def decode(data: object) -> WorkerRecord:
