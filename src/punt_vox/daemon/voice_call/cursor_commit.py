@@ -5,39 +5,44 @@ from __future__ import annotations
 import os
 import tempfile
 from pathlib import Path
-from typing import final
+from typing import Self, final
 
 
 @final
 class CursorCommit:
-    """Own the ordering of directory creation, data sync, and rename."""
+    """Own the ordering of directory creation, data sync, and rename for a path."""
 
-    __slots__ = ()
+    __slots__ = ("_path",)
+    _path: Path
 
-    @classmethod
-    def prepare(cls, directory: Path) -> None:
-        """Create missing directories and sync their entries in their parents."""
+    def __new__(cls, path: Path) -> Self:
+        """Create the committer for ``path``: a directory or a file it writes."""
+        self = super().__new__(cls)
+        self._path = path
+        return self
+
+    def prepare(self) -> None:
+        """Create the path as a directory and sync its entry in its parent."""
         try:
-            directory.mkdir(mode=0o700)
+            self._path.mkdir(mode=0o700)
         except FileNotFoundError:
-            cls.prepare(directory.parent)
-            cls.prepare(directory)
+            CursorCommit(self._path.parent).prepare()
+            self.prepare()
             return
         except FileExistsError:
-            if not directory.is_dir():
+            if not self._path.is_dir():
                 raise
-        cls._sync_directory(directory.parent)
+        self._sync_directory(self._path.parent)
 
-    @classmethod
-    def write(cls, path: Path, text: str) -> None:
+    def write(self, text: str) -> None:
         """Sync private file data before rename and the directory afterward."""
-        directory = path.parent
-        cls.prepare(directory)
+        directory = self._path.parent
+        CursorCommit(directory).prepare()
         with tempfile.NamedTemporaryFile(
             mode="w",
             encoding="utf-8",
             dir=directory,
-            prefix=f".{path.name}.",
+            prefix=f".{self._path.name}.",
             suffix=".tmp",
             delete_on_close=False,
         ) as tmp:
@@ -46,8 +51,8 @@ class CursorCommit:
             os.fchmod(tmp.fileno(), 0o600)
             os.fsync(tmp.fileno())
             tmp.close()
-            Path(tmp.name).replace(path)
-        cls._sync_directory(directory)
+            Path(tmp.name).replace(self._path)
+        self._sync_directory(directory)
 
     @staticmethod
     def _sync_directory(directory: Path) -> None:
