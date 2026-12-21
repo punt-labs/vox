@@ -6,7 +6,7 @@ import asyncio
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.daemon.conversation_mode.mic_audio_source import MicAudioSource
-from punt_vox.daemon.pcm_output import require_loadable, sounddevice_output_stream
+from punt_vox.daemon.pcm_output import OutputPreflight, sounddevice_output_stream
 from punt_vox.daemon.voice_agent.call_overrides import CallOverrides
 from punt_vox.daemon.voice_call.inputs import ScriptInput
 from punt_vox.daemon.voice_call.mic_input import MicInput
@@ -43,7 +43,7 @@ class CallAudio:
             OSError: When PortAudio loads but will not initialize.
         """
         output = CallOverrides.pcm_output(sounddevice_output_stream)
-        await asyncio.to_thread(require_loadable, output)
+        await asyncio.to_thread(OutputPreflight(output).require_loadable)
         if "script" in self._msg:
             return await asyncio.to_thread(ScriptInput.from_wire, self._msg["script"])
         return MicInput.from_wire(self._msg, MicAudioSource.with_portaudio())
