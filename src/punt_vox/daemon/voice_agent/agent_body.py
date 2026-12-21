@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import TYPE_CHECKING, Final, final
+from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.daemon.voice_agent._decode import EventDecoder
 from punt_vox.daemon.voice_agent.settings import (
@@ -64,15 +64,22 @@ _FINGERPRINT_ZONE: Final = "UTC"  # A travelled host must not rebuild the agent.
 class AgentBody:
     """The one place the agent's request bodies are written down."""
 
-    __slots__ = ()
+    __slots__ = ("_settings",)
+    _settings: AgentSettings
 
-    @staticmethod
+    def __new__(cls, settings: AgentSettings) -> Self:
+        """Render bodies for *settings*."""
+        self = super().__new__(cls)
+        self._settings = settings
+        return self
+
     def create(
-        settings: AgentSettings,
+        self,
         tool_ids: tuple[str, ...],
         marker: str | None = None,  # None is the unmarked form the fingerprint hashes.
     ) -> CreateAgentConfig:
         """Return the create-agent body: signed access, PCM at 16 kHz, no recording."""
+        settings = self._settings
         name = _AGENT_NAME if marker is None else f"{_AGENT_NAME} {marker}"
         return {
             "name": name,
@@ -111,8 +118,7 @@ class AgentBody:
             },
         }
 
-    @staticmethod
-    def fingerprint(settings: AgentSettings, tools: tuple[ClientTool, ...]) -> str:
+    def fingerprint(self, tools: tuple[ClientTool, ...]) -> str:
         """Identify the provisioned settings and ordered tool catalog.
 
         The zone is left out: the per-call prompt names the time, so moving the
@@ -122,7 +128,7 @@ class AgentBody:
         if "" in names or len(names) != len(tools):
             msg = "ElevenLabs client-tool names must be nonempty and unique"
             raise ValueError(msg)
-        body = AgentBody.create(settings.with_zone(_FINGERPRINT_ZONE), ())
+        body = AgentBody(self._settings.with_zone(_FINGERPRINT_ZONE)).create(())
         rendered = (body, [tool.create_body() for tool in tools])
         return hashlib.sha256(
             json.dumps(rendered, sort_keys=True, allow_nan=False).encode()
