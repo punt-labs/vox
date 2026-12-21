@@ -22,6 +22,29 @@ class ClientTool:
     # How long the provider waits for the result; None keeps its own default.
     response_timeout_secs: int | None = None
 
+    def _described(self, marker: str | None) -> str:
+        if marker is None:
+            return self.description
+        return f"{self.description}\n\n{marker}"
+
+    def create_body(
+        self,
+        marker: str | None = None,  # None is the unmarked form the fingerprint hashes.
+    ) -> CreateToolConfig:
+        """Return the create body of this tool, marked as voxd's if asked."""
+        config: CreateToolConfig = {
+            "tool_config": {
+                "type": "client",
+                "name": self.name,
+                "description": self._described(marker),
+                "expects_response": True,
+                "parameters": self.parameters,
+            }
+        }
+        if self.response_timeout_secs is not None:
+            config["tool_config"]["response_timeout_secs"] = self.response_timeout_secs
+        return config
+
 
 @dataclass(frozen=True, slots=True)
 class SessionOptions:

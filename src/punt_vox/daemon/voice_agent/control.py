@@ -97,7 +97,7 @@ class ConvAIControl:
 
     def create_tool(self, tool: ClientTool, marker: str) -> str:
         """Register a client tool, marked as voxd's, with no remote execution."""
-        response = self._wire.request("POST", "/tools", AgentBody.tool(tool, marker))
+        response = self._wire.request("POST", "/tools", tool.create_body(marker))
         return response.created_id("id", UNKNOWN_CREATE)
 
     def create_agent(self, tool_ids: tuple[str, ...], marker: str) -> str:

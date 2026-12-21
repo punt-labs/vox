@@ -21,7 +21,6 @@ if TYPE_CHECKING:
         BuiltInTools,
         ClientTool,
         CreateAgentConfig,
-        CreateToolConfig,
     )
     from punt_vox.daemon.voice_agent.settings import AgentSettings
 
@@ -66,28 +65,6 @@ class AgentBody:
     """The one place the agent's request bodies are written down."""
 
     __slots__ = ()
-
-    @staticmethod
-    def tool(
-        tool: ClientTool,
-        marker: str | None = None,  # None is the unmarked form the fingerprint hashes.
-    ) -> CreateToolConfig:
-        """Return the create body of one client tool, marked as voxd's if asked."""
-        description = (
-            tool.description if marker is None else f"{tool.description}\n\n{marker}"
-        )
-        config: CreateToolConfig = {
-            "tool_config": {
-                "type": "client",
-                "name": tool.name,
-                "description": description,
-                "expects_response": True,
-                "parameters": tool.parameters,
-            }
-        }
-        if tool.response_timeout_secs is not None:
-            config["tool_config"]["response_timeout_secs"] = tool.response_timeout_secs
-        return config
 
     @staticmethod
     def create(
@@ -146,7 +123,7 @@ class AgentBody:
             msg = "ElevenLabs client-tool names must be nonempty and unique"
             raise ValueError(msg)
         body = AgentBody.create(settings.with_zone(_FINGERPRINT_ZONE), ())
-        rendered = (body, [AgentBody.tool(tool) for tool in tools])
+        rendered = (body, [tool.create_body() for tool in tools])
         return hashlib.sha256(
             json.dumps(rendered, sort_keys=True, allow_nan=False).encode()
         ).hexdigest()

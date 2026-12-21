@@ -143,7 +143,7 @@ def test_the_research_tools_get_a_deadline_longer_than_the_lookup_budget() -> No
     from punt_vox.daemon.voice_call.lookup.tools import ResearchTools
 
     slow = ClientTool("search_web", "d", {"type": "object"}, response_timeout_secs=30)
-    config = cast("dict[str, dict[str, object]]", AgentBody.tool(slow))
+    config = cast("dict[str, dict[str, object]]", slow.create_body())
     assert config["tool_config"]["response_timeout_secs"] == 30
     assert ResearchTools.BUDGET_SECONDS < 30
 
@@ -162,5 +162,5 @@ def test_the_boss_catalog_gives_only_the_research_tools_a_longer_deadline() -> N
 def test_a_tool_without_a_deadline_sends_none_to_the_provider() -> None:
     from punt_vox.daemon.voice_agent.contracts import ClientTool
 
-    config = cast("dict[str, dict[str, object]]", AgentBody.tool(ClientTool("a", "d")))
+    config = cast("dict[str, dict[str, object]]", ClientTool("a", "d").create_body())
     assert "response_timeout_secs" not in config["tool_config"]
