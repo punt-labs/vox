@@ -192,6 +192,7 @@ domain = [
     "punt_vox.daemon.voice_call.partial_reason",
     "punt_vox.daemon.voice_call.plain_text",
     "punt_vox.daemon.voice_call.progress_types",
+    "punt_vox.daemon.voice_call.reply_correction",
     "punt_vox.daemon.voice_call.session_history",
     "punt_vox.daemon.voice_call.session_screen",
     "punt_vox.daemon.voice_call.spoken_words",

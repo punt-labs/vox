@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Final, Self, final
 from punt_vox.daemon.voice_call.caller_voice import CallerVoice
 from punt_vox.daemon.voice_call.echo_guard import EchoGuard
 from punt_vox.daemon.voice_call.no_echo_watch import NoEchoWatch
+from punt_vox.daemon.voice_call.reply_correction import ReplyCorrection
 from punt_vox.daemon.voice_call.spoken_words import SpokenWords
 from punt_vox.daemon.voice_call.transcript import CallTranscript
 
@@ -151,7 +152,7 @@ class HeardCall:
             return
         self._transcript.record(turn)
         self._echo.note_correction(
-            turn.response_id, turn.original_text, turn.corrected_text
+            ReplyCorrection(turn.response_id, turn.original_text, turn.corrected_text)
         )
 
     def take_notice(self) -> bool:

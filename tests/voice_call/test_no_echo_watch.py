@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from punt_vox.daemon.voice_call.echo_match import EchoMatch
 from punt_vox.daemon.voice_call.no_echo_watch import NoEchoWatch
+from punt_vox.daemon.voice_call.reply_correction import ReplyCorrection
 
 
 def test_nothing_is_an_echo_and_nobody_is_muted() -> None:
@@ -18,7 +19,7 @@ def test_nothing_is_an_echo_and_nobody_is_muted() -> None:
 def test_no_interruption_is_absorbed_and_no_loop_is_found() -> None:
     watch = NoEchoWatch()
     watch.cut()
-    watch.note_correction("r1", "a b c", "a...")
+    watch.note_correction(ReplyCorrection("r1", "a b c", "a..."))
     watch.lift_mute()
     assert watch.absorbs_interruption() is None
     assert not watch.take_notice()

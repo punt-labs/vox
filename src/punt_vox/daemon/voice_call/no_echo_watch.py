@@ -8,6 +8,7 @@ from punt_vox.daemon.voice_call.echo_match import EchoMatch
 
 if TYPE_CHECKING:
     from punt_vox.daemon.voice_call.echo_watch import AbsorbReason
+    from punt_vox.daemon.voice_call.reply_correction import ReplyCorrection
 
 __all__ = ["NoEchoWatch"]
 
@@ -35,7 +36,7 @@ class NoEchoWatch:
     def note_agent_text(self, text: str, response_id: str | None) -> None:
         """Ignore what the agent said."""
 
-    def note_correction(self, response_id: str, original: str, corrected: str) -> None:
+    def note_correction(self, turn: ReplyCorrection) -> None:
         """Ignore a cut reply."""
 
     def note_audio(self, pcm: bytes) -> None:
