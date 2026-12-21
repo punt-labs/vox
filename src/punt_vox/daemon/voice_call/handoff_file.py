@@ -42,7 +42,7 @@ class HandoffFile:
 
     def write(self, document: dict[str, object]) -> None:
         """Replace the file with ``document``."""
-        CursorCommit.write(self._path, json.dumps(document, ensure_ascii=False))
+        CursorCommit(self._path).write(json.dumps(document, ensure_ascii=False))
 
     @classmethod
     def read(cls, directory: Path, call_id: str) -> dict[str, object]:

@@ -37,7 +37,7 @@ class CursorFile:
         """Write the cursor atomically without replacing a known special file."""
         with suppress(FileNotFoundError):
             self._require_regular(self._path.lstat().st_mode)
-        CursorCommit.write(self._path, text)
+        CursorCommit(self._path).write(text)
 
     @staticmethod
     def _require_regular(mode: int) -> None:

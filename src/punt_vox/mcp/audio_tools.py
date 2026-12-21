@@ -38,7 +38,7 @@ from punt_vox.mcp.synthesis_batch import SegmentBatch
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.client.sync import VoxClientSync
+    from punt_vox.client.sync_protocol import SyncClient
 
 __all__ = ["RecArgs", "RecSubcommand", "RecTool", "SessionDefaults"]
 
@@ -151,7 +151,7 @@ class RecTool:
     """Dispatch one ``rec`` subcommand to its recordings-store handler.
 
     Twin of the ``vox rec`` CLI (:class:`~punt_vox.cli.rec.RecCli`): every verb
-    formats a JSON reply and calls exactly one :class:`VoxClientSync` op -- the
+    formats a JSON reply and calls exactly one :class:`SyncClient` op -- the
     same op the CLI hits. The client factory is a seam a test replaces with an
     in-memory stand-in, and the session provider yields the live synthesis
     defaults. An MCP caller is an agent, not a shell, so ``get`` returns the
@@ -161,12 +161,12 @@ class RecTool:
     """
 
     __slots__ = ("_client_factory", "_session_provider")
-    _client_factory: Callable[[], VoxClientSync]
+    _client_factory: Callable[[], SyncClient]
     _session_provider: Callable[[], SessionDefaults]
 
     def __new__(
         cls,
-        client_factory: Callable[[], VoxClientSync],
+        client_factory: Callable[[], SyncClient],
         session_provider: Callable[[], SessionDefaults],
     ) -> Self:
         """Create a rec tool."""

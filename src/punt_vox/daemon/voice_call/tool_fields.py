@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Final, final
+from typing import TYPE_CHECKING, Final, Self, final
 
 if TYPE_CHECKING:
     from punt_vox.daemon.voice_call.contracts import ProjectAllowlist
@@ -19,26 +19,29 @@ NO_REPOS: Final = (
 class ToolFields:
     """Read the required fields of a request, or raise why it cannot run."""
 
-    __slots__ = ()
+    __slots__ = ("_arguments",)
+    _arguments: dict[str, object]
 
-    @staticmethod
-    def text(arguments: dict[str, object], field: str) -> str:
+    def __new__(cls, arguments: dict[str, object]) -> Self:
+        """Create the reader for one tool request's ``arguments``."""
+        self = super().__new__(cls)
+        self._arguments = arguments
+        return self
+
+    def text(self, field: str) -> str:
         """Return a non-empty string field."""
-        value = arguments.get(field)
+        value = self._arguments.get(field)
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"{field} must be a non-empty string")
         return value
 
-    @staticmethod
-    def start(
-        arguments: dict[str, object], projects: ProjectAllowlist
-    ) -> tuple[str, str]:
+    def start(self, projects: ProjectAllowlist) -> tuple[str, str]:
         """Return the validated task and project, or raise why nothing can start."""
-        task = ToolFields.text(arguments, "task")
+        task = self.text("task")
         allowlisted = list(projects.repos())
         if not allowlisted:  # Whatever was named: nothing can start.
             raise ValueError(NO_REPOS)
-        project = arguments.get("project")
+        project = self._arguments.get("project")
         if project is None:  # Several repos, so no default was filled in.
             raise ValueError(f"name a project; allowlisted: {allowlisted}")
         if not isinstance(project, str):

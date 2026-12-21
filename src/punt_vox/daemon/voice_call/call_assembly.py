@@ -58,7 +58,7 @@ class CallAssembly:
 
     def prepare(self) -> None:
         """Make the trace directory and prune the handoff files past their 14 days."""
-        CursorCommit.prepare(self._trace_dir)
+        CursorCommit(self._trace_dir).prepare()
         HandoffFile.prune(self._trace_dir, now=time.time())
 
     def stored_handoff(self, call_id: UUID) -> dict[str, object]:

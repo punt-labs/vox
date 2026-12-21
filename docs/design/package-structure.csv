@@ -103,6 +103,7 @@ src/punt_vox/client/programs.py,client,adapters,src/punt_vox/client/programs.py
 src/punt_vox/client/recordings.py,client,adapters,src/punt_vox/client/recordings.py
 src/punt_vox/client/results.py,client,adapters,src/punt_vox/client/results.py
 src/punt_vox/client/sync.py,client,adapters,src/punt_vox/client/sync.py
+src/punt_vox/client/sync_protocol.py,client,adapters,src/punt_vox/client/sync_protocol.py
 src/punt_vox/client/transport.py,client,adapters,src/punt_vox/client/transport.py
 src/punt_vox/client/vox_client.py,client,adapters,src/punt_vox/client/vox_client.py
 src/punt_vox/core/__init__.py,core,domain,src/punt_vox/core/__init__.py

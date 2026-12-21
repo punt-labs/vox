@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from logging import Logger
 
-    from punt_vox.client.sync import VoxClientSync
+    from punt_vox.client.sync_protocol import SyncClient
     from punt_vox.core.types.vox_config import VoxConfig
 
 
@@ -25,10 +25,10 @@ class HookSpeech:
     """Translate configured hook speech into one daemon request."""
 
     __slots__ = ("_client", "_logger")
-    _client: Callable[[], VoxClientSync]
+    _client: Callable[[], SyncClient]
     _logger: Logger
 
-    def __new__(cls, client: Callable[[], VoxClientSync], logger: Logger) -> Self:
+    def __new__(cls, client: Callable[[], SyncClient], logger: Logger) -> Self:
         """Bind the client factory and hook log sink."""
         self = super().__new__(cls)
         self._client = client

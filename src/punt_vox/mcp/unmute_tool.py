@@ -19,7 +19,7 @@ from punt_vox.mcp.synthesis_batch import SegmentBatch
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.client.sync import VoxClientSync
+    from punt_vox.client.sync_protocol import SyncClient
     from punt_vox.mcp.session_config import SessionConfig
 
 __all__ = ["UnmuteArgs", "UnmuteTool"]
@@ -113,12 +113,12 @@ class UnmuteTool:
 
     __slots__ = ("_client_factory", "_session_provider")
     _session_provider: Callable[[], SessionConfig]
-    _client_factory: Callable[[], VoxClientSync]
+    _client_factory: Callable[[], SyncClient]
 
     def __new__(
         cls,
         session_provider: Callable[[], SessionConfig],
-        client_factory: Callable[[], VoxClientSync],
+        client_factory: Callable[[], SyncClient],
     ) -> Self:
         """Create an unmute tool."""
         self = super().__new__(cls)

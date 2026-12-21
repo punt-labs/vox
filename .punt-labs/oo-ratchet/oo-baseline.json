@@ -1032,6 +1032,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/punt_vox/client/sync_protocol.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.41,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 71.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/punt_vox/client/transport.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 1.6,
@@ -2544,10 +2554,10 @@
   },
   "src/punt_vox/daemon/dedup/__init__.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.62,
+    "avg_params": 0.5,
     "max_complexity": 6.0,
-    "avg_complexity": 2.38,
-    "module_size": 90.0,
+    "avg_complexity": 2.1,
+    "module_size": 102.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3294,10 +3304,10 @@
   },
   "src/punt_vox/daemon/pcm_report.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.2,
+    "avg_params": 0.33,
     "max_complexity": 4.0,
-    "avg_complexity": 2.8,
-    "module_size": 61.0,
+    "avg_complexity": 2.5,
+    "module_size": 66.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3317,7 +3327,7 @@
     "avg_params": 0.65,
     "max_complexity": 5.0,
     "avg_complexity": 2.83,
-    "module_size": 287.0,
+    "module_size": 282.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3337,7 +3347,7 @@
     "avg_params": 2.5,
     "max_complexity": 4.0,
     "avg_complexity": 2.75,
-    "module_size": 80.0,
+    "module_size": 74.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3374,10 +3384,10 @@
   },
   "src/punt_vox/daemon/playback_wire.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.25,
+    "avg_params": 0.2,
     "max_complexity": 2.0,
-    "avg_complexity": 1.25,
-    "module_size": 28.0,
+    "avg_complexity": 1.2,
+    "module_size": 34.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3454,10 +3464,10 @@
   },
   "src/punt_vox/daemon/programs/album_creator.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.33,
+    "avg_params": 1.0,
     "max_complexity": 6.0,
     "avg_complexity": 1.89,
-    "module_size": 82.0,
+    "module_size": 76.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3664,10 +3674,10 @@
   },
   "src/punt_vox/daemon/programs/creation/creation_start.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 2.0,
-    "max_complexity": 4.0,
-    "avg_complexity": 2.67,
-    "module_size": 64.0,
+    "avg_params": 1.75,
+    "max_complexity": 3.0,
+    "avg_complexity": 2.25,
+    "module_size": 61.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3714,10 +3724,10 @@
   },
   "src/punt_vox/daemon/programs/creation_notes.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.71,
+    "avg_params": 1.5,
     "max_complexity": 5.0,
-    "avg_complexity": 3.0,
-    "module_size": 68.0,
+    "avg_complexity": 2.75,
+    "module_size": 72.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -3997,7 +4007,7 @@
     "avg_params": 1.0,
     "max_complexity": 1.0,
     "avg_complexity": 1.0,
-    "module_size": 18.0,
+    "module_size": 20.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -4204,10 +4214,10 @@
   },
   "src/punt_vox/daemon/programs/service.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.78,
+    "avg_params": 0.65,
     "max_complexity": 5.0,
     "avg_complexity": 1.39,
-    "module_size": 192.0,
+    "module_size": 185.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5067,7 +5077,7 @@
     "avg_params": 1.14,
     "max_complexity": 4.0,
     "avg_complexity": 2.14,
-    "module_size": 107.0,
+    "module_size": 99.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5734,10 +5744,10 @@
   },
   "src/punt_vox/daemon/voice_call/cursor_commit.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.33,
+    "avg_params": 0.75,
     "max_complexity": 4.0,
-    "avg_complexity": 2.0,
-    "module_size": 46.0,
+    "avg_complexity": 1.75,
+    "module_size": 49.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6264,10 +6274,10 @@
   },
   "src/punt_vox/daemon/voice_call/tool_fields.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 2.0,
+    "avg_params": 1.0,
     "max_complexity": 4.0,
-    "avg_complexity": 3.5,
-    "module_size": 32.0,
+    "avg_complexity": 2.67,
+    "module_size": 33.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7187,7 +7197,7 @@
     "avg_params": 2.21,
     "max_complexity": 4.0,
     "avg_complexity": 2.57,
-    "module_size": 190.0,
+    "module_size": 188.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7711,7 +7721,7 @@
     "avg_params": 1.4,
     "max_complexity": 4.0,
     "avg_complexity": 2.6,
-    "module_size": 59.0,
+    "module_size": 55.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -7768,10 +7778,10 @@
   },
   "src/punt_vox/plugins/claude_code/vibe_nudge.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 2.0,
+    "avg_params": 1.33,
     "max_complexity": 3.0,
-    "avg_complexity": 2.5,
-    "module_size": 36.0,
+    "avg_complexity": 2.33,
+    "module_size": 45.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

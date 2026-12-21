@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
+from punt_vox.core.types.programs.control import StartRequest
 from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.daemon.programs.command_handler import ProgramCommandHandler
 
@@ -27,9 +28,10 @@ class OnHandler(ProgramCommandHandler):
 
     def _run(self, msg: dict[str, object], /) -> CommandOutcome:
         """Parse style/vibe/name/prompts and start the creation."""
-        return self._service.create(
+        request = StartRequest(
             style=self._opt_str(msg, "style"),
             vibe=self._opt_str(msg, "vibe"),
             name=self._opt_str(msg, "name"),
             prompts=PromptSet.from_wire(msg),
-        ).outcome()
+        )
+        return self._service.create(request).outcome()

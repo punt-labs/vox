@@ -151,20 +151,12 @@ class SpeechRequest:
             await self.fail(exc)
             return
         logger.info(
-            "Dedup hit: id=%r text=%d chars original=%.3f ttl_remaining=%.1fs",
+            "Dedup hit: id=%r text=%d chars %s",
             self.request_id,
             len(self.text),
-            hit.original_played_at,
-            hit.ttl_seconds_remaining,
+            hit.log_text(),
         )
-        await self._wire.send(
-            {
-                "type": "done",
-                "deduped": True,
-                "original_played_at": hit.original_played_at,
-                "ttl_seconds_remaining": hit.ttl_seconds_remaining,
-            }
-        )
+        await self._wire.send(hit.done_frame())
 
     async def fault(self, fault: SafeFault | BaseException) -> None:
         """Audit a server-side OPERATIONAL failure and send a prefix-free frame.

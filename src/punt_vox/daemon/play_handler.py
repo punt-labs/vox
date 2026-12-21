@@ -19,7 +19,6 @@ from punt_vox.daemon._parse import WireMessage
 from punt_vox.daemon.playback import PlaybackItem
 from punt_vox.daemon.playback_wire import PlaybackWire
 from punt_vox.daemon.types import MessageHandler
-from punt_vox.daemon.wire_fault import SafeFault
 from punt_vox.daemon.wire_reply import WireReply
 
 if TYPE_CHECKING:
@@ -116,9 +115,4 @@ class PlayHandler(MessageHandler):
         # the rc/elapsed verdict with player-stderr paths relativized/stripped
         # (PlaybackWire.failure_detail); the raw failure_detail -- absolute
         # paths and all -- stays in the host-local log.
-        await reply.fault(
-            SafeFault(
-                f"playback failed: {PlaybackWire(result).failure_detail()}",
-                f"playback failed: {result.failure_detail()}",
-            )
-        )
+        await reply.fault(PlaybackWire(result).fault())
