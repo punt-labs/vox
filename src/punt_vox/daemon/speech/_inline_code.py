@@ -44,8 +44,8 @@ class InlineCode:
         labels = LinkLabels([span for span in spans if isinstance(span, LinkSpan)])
         return self._rewrite(
             self._code(spans),
-            lambda body, in_path: CodeCurrency.spell(body, in_path=in_path).replace(
-                "](", "] ("
+            lambda body, in_path: (
+                CodeCurrency(body).spell(in_path=in_path).replace("](", "] (")
             ),
             lambda start, end: ProseCurrency(tag).canonical(
                 labels.prose(text, start, end)

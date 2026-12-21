@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import final
+from typing import Self, final
 
 from punt_vox.daemon.speech._currency_code_sign import CodeCurrencySign
 
@@ -15,12 +15,21 @@ _TOKEN_RE = re.compile(r"\S+")
 class CodeCurrency:
     """Say a code currency symbol literally rather than as a monetary unit."""
 
-    @classmethod
-    def spell(cls, text: str, *, in_path: bool) -> str:
+    __slots__ = ("_text",)
+    _text: str
+
+    def __new__(cls, text: str) -> Self:
+        """Spell the currency signs of the inline code *text*."""
+        self = super().__new__(cls)
+        self._text = text
+        return self
+
+    def spell(self, *, in_path: bool) -> str:
         """Spell each code token's currency sign, leaving an attached path alone."""
+        text = self._text
         attached = _TOKEN_RE.match(text) if in_path else None
         start = attached.end() if attached else 0
-        return text[:start] + _TOKEN_RE.sub(cls._spell_token, text[start:])
+        return text[:start] + _TOKEN_RE.sub(CodeCurrency._spell_token, text[start:])
 
     @staticmethod
     def is_code_path(text: str) -> bool:
