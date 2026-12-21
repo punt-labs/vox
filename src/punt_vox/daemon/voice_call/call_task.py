@@ -86,7 +86,7 @@ class CallTask:
             except Exception as exc:
                 # Outside call.run nothing else reports a failure; a caller
                 # waiting to connect would otherwise time out on a false message.
-                self._call.mark_failed(LogText.failure(exc))
+                self._call.mark_failed(LogText(exc).failure())
                 raise
             finally:
                 # The state is final here: after the play-out, after any
@@ -120,7 +120,7 @@ class CallTask:
                         self._call.mark_ended()
                         self._close_out()
             elif (exc := task.exception()) is not None:
-                logger.warning("Call task ended with %s", LogText.failure(exc))
+                logger.warning("Call task ended with %s", LogText(exc).failure())
         finally:
             self._trace.stream.close()
 
@@ -155,4 +155,4 @@ class CallTask:
         try:
             await asyncio.to_thread(returning.depart, reported)
         except (OSError, RuntimeError, ValueError) as exc:
-            logger.warning("Call departure not saved (%s)", LogText.failure(exc))
+            logger.warning("Call departure not saved (%s)", LogText(exc).failure())
