@@ -69,7 +69,8 @@ def _render(text: str, tag_pattern: str) -> tuple[_Rendering, _Rendering]:
 
 def _rendering(text: str) -> _Rendering:
     spoken = " ".join(
-        core + suffix for core, suffix in map(SpeechPunctuation.split, text.split())
+        core + suffix
+        for core, suffix in (SpeechPunctuation(word).split() for word in text.split())
     )
     kept = len(_SIGN.findall(spoken)) + len(_UNIT_WORD.findall(spoken))
     return _Rendering(

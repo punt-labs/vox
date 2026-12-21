@@ -19,11 +19,11 @@ from punt_vox.daemon.speech._speech_punctuation import SpeechPunctuation
     ],
 )
 def test_split_currency_token(token: str, core: str, suffix: str) -> None:
-    assert SpeechPunctuation.split(token) == (core, suffix)
+    assert SpeechPunctuation(token).split() == (core, suffix)
 
 
 def test_combining_mark_after_trailing_underscore() -> None:
-    assert SpeechPunctuation.split("foo_\u0301") == ("foo", "")
+    assert SpeechPunctuation("foo_\u0301").split() == ("foo", "")
 
 
 @pytest.mark.parametrize(
@@ -46,7 +46,7 @@ def test_combining_mark_after_trailing_underscore() -> None:
     ],
 )
 def test_split_keeps_language_name_marks(token: str, core: str, suffix: str) -> None:
-    assert SpeechPunctuation.split(token) == (core, suffix)
+    assert SpeechPunctuation(token).split() == (core, suffix)
 
 
 @pytest.mark.parametrize(
@@ -54,7 +54,7 @@ def test_split_keeps_language_name_marks(token: str, core: str, suffix: str) -> 
     [("#include", "include"), ("SHA#", "SHA"), ("C++17", "C++17")],
 )
 def test_split_leaves_other_marks_alone(token: str, core: str) -> None:
-    assert SpeechPunctuation.split(token) == (core, "")
+    assert SpeechPunctuation(token).split() == (core, "")
 
 
 @pytest.mark.parametrize(
@@ -78,7 +78,7 @@ def test_split_leaves_other_marks_alone(token: str, core: str) -> None:
     ],
 )
 def test_split_speaks_percent_after_number(token: str, core: str, suffix: str) -> None:
-    assert SpeechPunctuation.split(token) == (core, suffix)
+    assert SpeechPunctuation(token).split() == (core, suffix)
 
 
 @pytest.mark.parametrize(
@@ -98,4 +98,4 @@ def test_split_speaks_percent_after_number(token: str, core: str, suffix: str) -
     ],
 )
 def test_split_leaves_other_percent_signs_alone(token: str, core: str) -> None:
-    assert SpeechPunctuation.split(token) == (core, "")
+    assert SpeechPunctuation(token).split() == (core, "")

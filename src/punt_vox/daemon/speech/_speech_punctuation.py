@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from typing import Self
 
 from punt_vox.daemon.speech._currency_dashed_word import EM_DASH
 from punt_vox.daemon.speech._currency_grammar import UNITS
@@ -26,8 +27,16 @@ _NUMERIC_PERCENT_RE = re.compile(
 class SpeechPunctuation:
     """Separate spoken semantics from punctuation in a speech token."""
 
-    @classmethod
-    def split(cls, token: str) -> tuple[str, str]:
+    __slots__ = ("_token",)
+    _token: str
+
+    def __new__(cls, token: str) -> Self:
+        """Separate the whitespace-delimited speech *token*."""
+        self = super().__new__(cls)
+        self._token = token
+        return self
+
+    def split(self) -> tuple[str, str]:
         """Return spoken core and prosody suffix for a whitespace-delimited token.
 
         Leading punctuation is discarded except file path and identifier prefixes
@@ -36,6 +45,7 @@ class SpeechPunctuation:
         except the ``#`` and ``++`` that name languages such as C# and C++, and
         a ``%`` after a number, which is spoken as "percent".
         """
+        token, cls = self._token, SpeechPunctuation
         money = rf"{CurrencyPhrase(token).pattern().pattern}[\W_]*(?:$|—)"
         leading = rf"^(?:[-\u2212]{{2,}}|(?!(?:{money}|[-\u2212]\.?\d))[^\w~/.])+"
         core_candidate = re.sub(leading, "", token)
@@ -43,7 +53,7 @@ class SpeechPunctuation:
             joined, name, mark, raw_suffix = named.groups(default="")
             return f"{joined}{name} {_SPOKEN_MARKS[mark]}", cls._prosody(raw_suffix)
         core, raw_suffix = cls._split_trailing(cls._spell_percent(core_candidate))
-        core, raw_suffix = cls._keep_dashed_amount_sign(token, core, raw_suffix)
+        core, raw_suffix = self._keep_dashed_amount_sign(core, raw_suffix)
         return CurrencyPhrase(core).speak(), cls._prosody(raw_suffix)
 
     @staticmethod
@@ -61,17 +71,14 @@ class SpeechPunctuation:
             core_candidate,
         )
 
-    @staticmethod
-    def _keep_dashed_amount_sign(
-        token: str, core: str, raw_suffix: str
-    ) -> tuple[str, str]:
+    def _keep_dashed_amount_sign(self, core: str, raw_suffix: str) -> tuple[str, str]:
         """Keep a sign that closes an amount in a dashed token.
 
         The mover has already taken the signs it can speak out of a dashed token,
         so one still trailing is kept as written: dropping it would leave a bare
         number.
         """
-        if EM_DASH in token and core[-1:].isdigit() and raw_suffix[:1] in _SIGNS:
+        if EM_DASH in self._token and core[-1:].isdigit() and raw_suffix[:1] in _SIGNS:
             return core + raw_suffix[0], raw_suffix[1:]
         return core, raw_suffix
 

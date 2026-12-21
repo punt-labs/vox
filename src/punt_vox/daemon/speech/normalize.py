@@ -97,7 +97,7 @@ class SpeechText:
 
     @classmethod
     def _token(cls, token: str) -> str:
-        core, suffix = SpeechPunctuation.split(token)
+        core, suffix = SpeechPunctuation(token).split()
         return " ".join(map(cls._identifier, core.split())) + suffix
 
     @staticmethod
