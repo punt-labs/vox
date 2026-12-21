@@ -34,7 +34,7 @@ class QuietFadingMusicProvider:
 async def test_a_finished_track_plays_at_the_target_with_no_dead_air(
     tmp_path: Path,
 ) -> None:
-    music = PlaylistMusic.finished(QuietFadingMusicProvider())
+    music = PlaylistMusic(QuietFadingMusicProvider()).finished()
 
     path = await music.generate_track("calm", 5000, tmp_path / "001.mp3")
 

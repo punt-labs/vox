@@ -74,7 +74,12 @@ class ProgramSubsystem:
         The settings file is re-read as each creation starts, so a changed
         ``parts_at_once`` applies to the next ``music on`` without a restart.
         """
-        return cls(root, PlaylistMusic.producer(), engine, DaemonSettings.installed)
+        return cls(
+            root,
+            PlaylistMusic.from_environment().producer(),
+            engine,
+            DaemonSettings.installed,
+        )
 
     @property
     def service(self) -> ProgramService:
