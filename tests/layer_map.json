@@ -257,6 +257,7 @@
   "punt_vox.daemon.hook_decision_types": "daemon_domain",
   "punt_vox.daemon.hook_decisions": "daemon_adapters",
   "punt_vox.daemon.hook_exchanges": "daemon_domain",
+  "punt_vox.daemon.hook_exchanges.utterance": "daemon_domain",
   "punt_vox.daemon.hook_failures": "daemon_domain",
   "punt_vox.daemon.hook_gaps": "daemon_domain",
   "punt_vox.daemon.hook_input_history": "daemon_adapters",

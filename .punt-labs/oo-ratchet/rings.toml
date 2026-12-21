@@ -78,6 +78,7 @@ domain = [
     "punt_vox.daemon.hook_context_types",
     "punt_vox.daemon.hook_decision_types",
     "punt_vox.daemon.hook_exchanges",
+    "punt_vox.daemon.hook_exchanges.utterance",
     "punt_vox.daemon.hook_failures",
     "punt_vox.daemon.hook_gaps",
     "punt_vox.daemon.hook_slash_command",

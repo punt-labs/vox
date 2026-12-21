@@ -2582,12 +2582,22 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
-  "src/punt_vox/daemon/hook_exchanges.py": {
+  "src/punt_vox/daemon/hook_exchanges/__init__.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.89,
+    "avg_params": 0.67,
     "max_complexity": 5.0,
-    "avg_complexity": 2.44,
+    "avg_complexity": 2.33,
     "module_size": 69.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/daemon/hook_exchanges/utterance.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.0,
+    "max_complexity": 2.0,
+    "avg_complexity": 1.33,
+    "module_size": 17.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -2697,7 +2707,7 @@
     "avg_params": 1.1,
     "max_complexity": 3.0,
     "avg_complexity": 1.4,
-    "module_size": 54.0,
+    "module_size": 55.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

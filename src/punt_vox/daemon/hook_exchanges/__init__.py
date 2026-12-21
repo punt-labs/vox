@@ -7,7 +7,10 @@ from bisect import bisect_left
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from itertools import pairwise
-from typing import Self, final
+from typing import TYPE_CHECKING, Self, final
+
+if TYPE_CHECKING:
+    from .utterance import Utterance
 
 __all__ = ["Exchange", "HookExchanges"]
 
@@ -45,9 +48,9 @@ class HookExchanges:
         self._replies = {}
         return self
 
-    def prompt(self, sequence: int, text: str) -> None:
+    def prompt(self, said: Utterance) -> None:
         """Record a submitted prompt; the first one seen for a sequence stands."""
-        self._prompts.setdefault(sequence, text)
+        said.keep_first(self._prompts)
 
     def command(self, sequence: int) -> None:
         """Record a slash command: it is no exchange, and nobody reads its reply.
@@ -66,13 +69,11 @@ class HookExchanges:
             s: t for s, t in self._replies.items() if not command < s < end
         }
 
-    def reply(self, sequence: int, text: str) -> None:
+    def reply(self, said: Utterance) -> None:
         """Record an assistant reply to be paired with the prompt before it."""
-        starts = self._starts()
-        at = bisect_left(starts, sequence) - 1
-        if at >= 0 and starts[at] in self._commands:
+        if said.opener(self._starts()) in self._commands:
             return  # A command's reply: the boundary is all that is kept.
-        self._replies[sequence] = text
+        said.keep(self._replies)
 
     def settle(self, has_gap: Callable[[int, int], bool]) -> None:
         """Drop the replies that can never be read.

@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Protocol, cast
 import pytest
 
 from punt_vox.daemon.hook_exchanges import HookExchanges
+from punt_vox.daemon.hook_exchanges.utterance import Utterance
 from punt_vox.daemon.voice_call.session_block import SessionBlock
 
 if TYPE_CHECKING:
@@ -1890,9 +1891,9 @@ def test_the_old_decision_is_outside_the_seed_and_in_the_stored_session() -> Non
     store = HookExchanges()
     for sequence, event in enumerate(verify_script.session_events(), 1):
         if event["hook_event_name"] == "UserPromptSubmit":
-            store.prompt(sequence, str(event["prompt"]))
+            store.prompt(Utterance(sequence, str(event["prompt"])))
         else:
-            store.reply(sequence, str(event["last_assistant_message"]))
+            store.reply(Utterance(sequence, str(event["last_assistant_message"])))
     kept = store.recent()
     assert "seasonal" in kept[0].reply
     block = SessionBlock.from_snapshot(_SNAPSHOT, kept)

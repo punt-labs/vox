@@ -258,7 +258,8 @@ src/punt_vox/daemon/hook_context_handlers.py,daemon,adapters,src/punt_vox/daemon
 src/punt_vox/daemon/hook_context_types.py,daemon,domain,src/punt_vox/daemon/hook_context_types.py
 src/punt_vox/daemon/hook_decision_types.py,daemon,domain,src/punt_vox/daemon/hook_decision_types.py
 src/punt_vox/daemon/hook_decisions.py,daemon,adapters,src/punt_vox/daemon/hook_decisions.py
-src/punt_vox/daemon/hook_exchanges.py,daemon,domain,src/punt_vox/daemon/hook_exchanges.py
+src/punt_vox/daemon/hook_exchanges/__init__.py,daemon,domain,src/punt_vox/daemon/hook_exchanges/__init__.py
+src/punt_vox/daemon/hook_exchanges/utterance.py,daemon,domain,src/punt_vox/daemon/hook_exchanges/utterance.py
 src/punt_vox/daemon/hook_failures.py,daemon,domain,src/punt_vox/daemon/hook_failures.py
 src/punt_vox/daemon/hook_gaps.py,daemon,domain,src/punt_vox/daemon/hook_gaps.py
 src/punt_vox/daemon/hook_input_history.py,daemon,adapters,src/punt_vox/daemon/hook_input_history.py
