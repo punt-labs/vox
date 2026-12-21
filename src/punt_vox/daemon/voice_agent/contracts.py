@@ -55,6 +55,31 @@ class SessionOptions:
     text_only: bool = False
     first_message: str | None = None  # None leaves the agent default in effect.
 
+    def start_message(self) -> SessionStart:
+        """Return the initiation message that opens a conversation."""
+        message: SessionStart = {
+            "type": "conversation_initiation_client_data",
+            "conversation_config_override": {
+                "agent": {
+                    "prompt": {
+                        "prompt": self.prompt,
+                        "tool_ids": list(self.tool_ids),
+                        "tool_ids_strict": True,
+                    },
+                },
+                "conversation": {"text_only": self.text_only},
+            },
+        }
+        if self.first_message is not None:
+            message["conversation_config_override"]["agent"]["first_message"] = (
+                self.first_message
+            )
+        return message
+
+    def trace_detail(self) -> dict[str, object]:
+        """Return the trace summary of the start message: no prompt text."""
+        return {"text_only": self.text_only, "tools": len(self.tool_ids)}
+
 
 @dataclass(frozen=True, slots=True)
 class Registration:
