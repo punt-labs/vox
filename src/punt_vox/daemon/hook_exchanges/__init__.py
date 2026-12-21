@@ -25,6 +25,17 @@ class Exchange:
     # part of what makes two exchanges equal.
     sequence: int = field(default=0, compare=False)
 
+    def cleaned(self, clean: Callable[[str], str]) -> Exchange:
+        """Return the exchange with *clean* applied to the prompt and the reply."""
+        return Exchange(clean(self.prompt), clean(self.reply), self.sequence)
+
+    def item(self) -> dict[str, object]:
+        """Return the exchange as one listed history item."""
+        item: dict[str, object] = {"position": self.sequence, "user": self.prompt}
+        if self.reply:
+            item["assistant"] = self.reply
+        return item
+
 
 @final
 class HookExchanges:
