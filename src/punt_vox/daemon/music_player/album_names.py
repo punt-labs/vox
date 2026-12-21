@@ -36,15 +36,15 @@ __all__ = ["AlbumNames"]
 class AlbumNames:
     """The catalogue-wide album <-> friendly-name map, built once and invertible."""
 
-    __slots__ = ("_by_cell", "_by_id")
+    __slots__ = ("_albums", "_by_id")
+    _albums: tuple[Album, ...]
     _by_id: dict[AlbumId, str]  # album id -> its unique friendly name
-    _by_cell: dict[str, Album]  # friendly name -> album
 
     def __new__(cls, albums: tuple[Album, ...]) -> Self:
         """Create an album names."""
         self = super().__new__(cls)
+        self._albums = albums
         self._by_id = cls._assign(albums)
-        self._by_cell = {self._by_id[album.id]: album for album in albums}
         return self
 
     @staticmethod
@@ -91,8 +91,8 @@ class AlbumNames:
         Raises:
             ValueError: If no album matches the requested name.
         """
-        album = self._by_cell.get(anchor)
-        if album is None:
-            msg = f"music.play anchor {anchor!r} names no catalogued album"
-            raise ValueError(msg)
-        return album
+        for album in self._albums:
+            if self._by_id[album.id] == anchor:
+                return album
+        msg = f"music.play anchor {anchor!r} names no catalogued album"
+        raise ValueError(msg)
