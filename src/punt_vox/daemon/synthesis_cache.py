@@ -12,7 +12,7 @@ from typing import Self
 from punt_vox.core.types.synthesis import SynthesisSpec
 from punt_vox.daemon.escaped_error import EscapedError
 from punt_vox.daemon.outcome_discard import OutcomeDiscard
-from punt_vox.daemon.quip_cache import CacheKey, cache_get, cache_put
+from punt_vox.daemon.quip_cache import CacheKey
 from punt_vox.daemon.synthesis_result import SynthesisOutcome
 
 logger = logging.getLogger(__name__)
@@ -64,7 +64,7 @@ class SynthesisCache:
         """Store anonymous audio; discard the output if the store cannot finish."""
         if not self._anonymous:
             return None
-        work = asyncio.create_task(asyncio.to_thread(cache_put, self._key, output.path))
+        work = asyncio.create_task(asyncio.to_thread(self._key.store, output.path))
         try:
             return await asyncio.shield(work)
         except asyncio.CancelledError:
@@ -78,7 +78,7 @@ class SynthesisCache:
         """Return reusable audio, or None for a miss or credential override."""
         if not self._anonymous:
             return None
-        cached = await asyncio.to_thread(cache_get, self._key)
+        cached = await asyncio.to_thread(self._key.lookup)
         if cached is None or (outcome := await self.snapshot(cached)) is None:
             return None
         logger.info(

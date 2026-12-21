@@ -273,10 +273,14 @@ class WorkerRegistry:
             )
 
     # PY-TS-14: absence means no later input matches this steering request yet.
-    def receipt(self, worker_id: str, words: str, baseline: int) -> int | None:
-        """Recognize a later matching input without inferring turn completion."""
+    def receipt(self, request: SteerRequest, baseline: int) -> int | None:
+        """Recognize a later matching input without inferring turn completion.
+
+        None is the documented "not heard yet" answer.
+        """
+        worker_id = request.worker_id
         profile = self._profiles[self._inventory.get(worker_id).harness]
         for receipt in profile.inputs_since(worker_id, baseline):
-            if receipt.seq > baseline and profile.matches_input(receipt, words):
+            if receipt.seq > baseline and profile.matches_input(receipt, request.words):
                 return receipt.seq
         return None

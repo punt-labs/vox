@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self, final
 
-from punt_vox.daemon._parse import parse_optional_str
+from punt_vox.daemon._parse import WireMessage
 from punt_vox.daemon.wire_reply import WireReply
 
 if TYPE_CHECKING:
@@ -47,7 +47,7 @@ class RecRemoveHandler:
 
     @staticmethod
     def _require_ref(msg: dict[str, object]) -> str:
-        ref = parse_optional_str(msg, "ref")
+        ref = WireMessage(msg).optional_str("ref")
         if not ref:
             raise ValueError("rec remove requires a ref")
         return ref

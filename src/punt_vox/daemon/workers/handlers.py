@@ -5,10 +5,11 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
-from punt_vox.daemon._parse import parse_required_str
+from punt_vox.daemon._parse import WireMessage
 from punt_vox.daemon.hook_context_handlers import HookContextHandlers
 from punt_vox.daemon.wire_reply import WireReply
 from punt_vox.daemon.workers.actor import WorkerActor
+from punt_vox.daemon.workers.consent import DiscardMode
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -66,18 +67,19 @@ class WorkerHandlers:
 
     async def _start(self, msg: dict[str, object]) -> WorkerPayload:
         return await self._actor.start(
-            parse_required_str(msg, "task"),
-            parse_required_str(msg, "project"),
+            WireMessage(msg).required_str("task"),
+            WireMessage(msg).required_str("project"),
             provider=str(msg.get("provider", "tmux")),
             harness=str(msg.get("harness", "claude")),
         )
 
     async def _stop(self, msg: dict[str, object]) -> WorkerPayload:
-        return await self._actor.stop(parse_required_str(msg, "worker_id"))
+        return await self._actor.stop(WireMessage(msg).required_str("worker_id"))
 
     async def _retire(self, msg: dict[str, object]) -> RetireReport:
+        mode = DiscardMode.FORCE if msg.get("force") is True else DiscardMode.RETIRE
         return await self._actor.retire(
-            parse_required_str(msg, "worker_id"), force=msg.get("force") is True
+            WireMessage(msg).required_str("worker_id"), mode=mode
         )
 
     async def _list(self, _msg: dict[str, object]) -> list[WorkerPayload]:

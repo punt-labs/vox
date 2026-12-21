@@ -15,7 +15,7 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Self
 
-from punt_vox.daemon._parse import parse_optional_str
+from punt_vox.daemon._parse import WireMessage
 from punt_vox.daemon.playback import PlaybackItem
 from punt_vox.daemon.playback_wire import PlaybackWire
 from punt_vox.daemon.types import MessageHandler
@@ -60,7 +60,7 @@ class PlayHandler(MessageHandler):
         """Resolve a store reference, then hand it to the daemon-host playback."""
         reply = WireReply(websocket, str(msg.get("id", "")))
         try:
-            ref = parse_optional_str(msg, "ref")
+            ref = WireMessage(msg).optional_str("ref")
             if not ref:
                 await reply.error("play requires a ref")
                 return
@@ -76,7 +76,7 @@ class PlayHandler(MessageHandler):
     async def _play(self, reply: WireReply, path: Path, ref: str) -> None:
         """Enqueue *path* on the daemon, ack when queued, await the host outcome."""
         admission = self._call_line.admit()
-        if admission.declined("recording", ref):
+        if admission.declined(f"recording {ref}"):
             await reply.send(self._call_line.declined_reply())
             return
         logger.info("Play: id=%r ref=%r", reply.request_id, ref)

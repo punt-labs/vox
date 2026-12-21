@@ -25,6 +25,7 @@ from punt_vox.core.types.provider_errors import (
 from punt_vox.daemon import quip_cache as cache
 from punt_vox.daemon.call_line import CallLine
 from punt_vox.daemon.dedup import OnceDedup
+from punt_vox.daemon.dedup.once_window import OnceWindow
 from punt_vox.daemon.output_discard import OutputDiscard
 from punt_vox.daemon.playback import PlaybackItem, PlaybackQueue
 from punt_vox.daemon.providers.provider_faults import UnsendableHeaderError
@@ -301,7 +302,7 @@ class TestSynthesizeParseGuard:
         handler = _make_synthesize_handler(once_dedup=dedup)
         msg: dict[str, object] = {"id": "1", "text": text, **fields}
         if dedup_hit:
-            dedup.check_and_record(text, 60)
+            dedup.check_and_record(OnceWindow(text, 60))
             msg["once"] = 60
 
         with (
@@ -322,7 +323,7 @@ class TestSynthesizeParseGuard:
         cache_lookup.assert_not_called()
         provider_factory.assert_not_called()
         if dedup_hit:
-            assert dedup.check_and_record(text, 60) is not None
+            assert dedup.check_and_record(OnceWindow(text, 60)) is not None
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
@@ -734,7 +735,7 @@ async def test_queued_cache_hit_survives_eviction(
     monkeypatch.setattr(cache, "MAX_ENTRIES", 1)
     source = tmp_path / "speech.mp3"
     source.write_bytes(b"speech")
-    queued = cache.cache_put(cache.CacheKey("hello", "", "elevenlabs"), source)
+    queued = cache.CacheKey("hello", "", "elevenlabs").store(source)
     assert queued is not None
 
     monkeypatch.setattr(PlaybackQueue, "_compute_timeout", AsyncMock(return_value=1.0))
@@ -767,7 +768,7 @@ async def test_queued_cache_hit_survives_eviction(
                 await asyncio.sleep(0)
             assert not request.done()
             os.utime(queued, (1, 1))
-            assert cache.cache_put(cache.CacheKey("later", "", "elevenlabs"), source)
+            assert cache.CacheKey("later", "", "elevenlabs").store(source)
             assert not queued.exists()
             consumer = asyncio.create_task(playback.consumer())
             try:
@@ -1057,7 +1058,7 @@ class TestSynthesizeHandlerTypedErrorRouting:
         websocket.send_json.assert_awaited_once_with(
             {"type": "error", "id": "local-rejection", "message": str(rejection)}
         )
-        assert dedup.check_and_record("private speech content", 30) is None
+        assert dedup.check_and_record(OnceWindow("private speech content", 30)) is None
 
     @pytest.mark.asyncio
     async def test_reject_log_omits_caller_supplied_strings(

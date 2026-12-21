@@ -7,9 +7,10 @@ import logging
 from contextlib import ExitStack
 from typing import TYPE_CHECKING, Self
 
-from punt_vox.daemon._parse import parse_optional_int
+from punt_vox.daemon._parse import WireMessage
 from punt_vox.daemon.call_line import CallDroppedError, CallLine
 from punt_vox.daemon.dedup import OnceDedup
+from punt_vox.daemon.dedup.once_window import OnceWindow
 from punt_vox.daemon.outcome_discard import OutcomeDiscard
 from punt_vox.daemon.playback import PlaybackItem, PlaybackQueue
 from punt_vox.daemon.speech_reply import SpeechReply
@@ -78,14 +79,14 @@ class SynthesizeHandler(MessageHandler):
         # Malformed input gets an id-stamped reply without closing the connection.
         try:
             req = SpeechRequest.from_msg(msg, websocket)
-            once = parse_optional_int(msg, "once") or 0
+            once = WireMessage(msg).optional_int("once") or 0
         except ValueError as exc:
             # WireReply makes a gone-peer send a clean no-op, matching the siblings.
             await SpeechReply(websocket, str(msg.get("id", ""))).error(exc)
             return
 
         admission = self._call_line.admit()
-        if admission.declined("speech", f"id={req.request_id!r}"):
+        if admission.declined(f"speech id={req.request_id!r}"):
             await req.reply(self._call_line.declined_reply())
             return
 
@@ -97,11 +98,12 @@ class SynthesizeHandler(MessageHandler):
         """Play a local provider directly, else synthesize to a file and enqueue."""
         with ExitStack() as reservation:
             if once > 0:
-                hit = self._once_dedup.check_and_record(req.text, float(once))
+                window = OnceWindow(req.text, float(once))
+                hit = self._once_dedup.check_and_record(window)
                 if hit is not None:
                     await req.reply_duplicate(hit)
                     return
-                reservation.callback(self._once_dedup.rollback_for(req.text))
+                reservation.callback(self._once_dedup.rollback_for(window))
 
             logger.info("Synthesize: id=%r chars=%d", req.request_id, len(req.text))
             if await self._play_local(req, reservation, admission):

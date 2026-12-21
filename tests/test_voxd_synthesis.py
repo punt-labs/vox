@@ -702,8 +702,8 @@ class TestApiKeyPassthroughIntegration:
         def _cache_noop(_key: _CacheKey, _path: Path) -> None:
             return None
 
-        monkeypatch.setattr("punt_vox.daemon.synthesis_cache.cache_get", _cache_miss)
-        monkeypatch.setattr("punt_vox.daemon.synthesis_cache.cache_put", _cache_noop)
+        monkeypatch.setattr("punt_vox.daemon.quip_cache.CacheKey.lookup", _cache_miss)
+        monkeypatch.setattr("punt_vox.daemon.quip_cache.CacheKey.store", _cache_noop)
 
         app = DaemonApp().app()
 
@@ -888,7 +888,7 @@ class TestCacheApiKeyBypass:
 
         return response
 
-    def test_api_key_call_bypasses_cache_get_and_put(
+    def test_api_key_call_bypasses_cache_lookup_and_store(
         self,
         monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path,
@@ -901,17 +901,17 @@ class TestCacheApiKeyBypass:
 
         from punt_vox.daemon.quip_cache import CacheKey as _CacheKey2
 
-        def spy_cache_get(_key: _CacheKey2) -> Path | None:
+        def spy_lookup(_key: _CacheKey2) -> Path | None:
             get_calls.append((_key,))
             return None
 
-        def spy_cache_put(_key: _CacheKey2, source: Path) -> Path | None:
+        def spy_store(_key: _CacheKey2, source: Path) -> Path | None:
             put_calls.append((_key, source))
             assert isinstance(source, Path)
             return source
 
-        monkeypatch.setattr("punt_vox.daemon.synthesis_cache.cache_get", spy_cache_get)
-        monkeypatch.setattr("punt_vox.daemon.synthesis_cache.cache_put", spy_cache_put)
+        monkeypatch.setattr("punt_vox.daemon.quip_cache.CacheKey.lookup", spy_lookup)
+        monkeypatch.setattr("punt_vox.daemon.quip_cache.CacheKey.store", spy_store)
 
         calls: list[str | None] = []
 
@@ -1010,7 +1010,7 @@ class TestCacheApiKeyBypass:
 
 
 class TestSynthesizeFailFast:
-    """0-byte synthesis must raise and skip cache_put to avoid poisoning."""
+    """0-byte synthesis must raise and skip the cache store to avoid poisoning."""
 
     def test_zero_byte_output_raises_and_skips_cache(self, tmp_path: Path) -> None:
         pipeline = _make_pipeline()
@@ -1028,8 +1028,8 @@ class TestSynthesizeFailFast:
             patch(
                 "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ),
-            patch("punt_vox.daemon.synthesis_cache.cache_get", return_value=None),
-            patch("punt_vox.daemon.synthesis_cache.cache_put") as mock_cache_put,
+            patch("punt_vox.daemon.quip_cache.CacheKey.lookup", return_value=None),
+            patch("punt_vox.daemon.quip_cache.CacheKey.store") as mock_store,
             patch("punt_vox.daemon.temp_synthesis.TTSClient") as mock_client_cls,
         ):
             mock_client = MagicMock()
@@ -1044,7 +1044,7 @@ class TestSynthesizeFailFast:
                     )
                 )
 
-        mock_cache_put.assert_not_called()
+        mock_store.assert_not_called()
         assert "path" in captured_temp
         assert not captured_temp["path"].exists()
 
@@ -1074,7 +1074,7 @@ class TestSynthesizeFailFast:
             patch(
                 "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ),
-            patch("punt_vox.daemon.synthesis_cache.cache_get", return_value=None),
+            patch("punt_vox.daemon.quip_cache.CacheKey.lookup", return_value=None),
             patch("punt_vox.daemon.temp_synthesis.TTSClient") as mock_client_cls,
         ):
             mock_client_cls.return_value.synthesize = failing_synth
@@ -1117,7 +1117,7 @@ class TestSynthesizeFailFast:
             patch(
                 "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ),
-            patch("punt_vox.daemon.synthesis_cache.cache_get", return_value=None),
+            patch("punt_vox.daemon.quip_cache.CacheKey.lookup", return_value=None),
             patch("punt_vox.daemon.temp_synthesis.TTSClient") as mock_client_cls,
         ):
             mock_client_cls.return_value.synthesize = slow_synth
@@ -1163,7 +1163,7 @@ class TestSynthesizeFailFast:
             patch(
                 "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ),
-            patch("punt_vox.daemon.synthesis_cache.cache_get", return_value=None),
+            patch("punt_vox.daemon.quip_cache.CacheKey.lookup", return_value=None),
             patch("punt_vox.daemon.temp_synthesis.TTSClient") as mock_client_cls,
         ):
             mock_client_cls.return_value.synthesize = failing_synth
@@ -1210,7 +1210,7 @@ class TestSynthesizeFailFast:
             patch(
                 "punt_vox.daemon.synthesis_backend.get_provider", return_value=provider
             ),
-            patch("punt_vox.daemon.synthesis_cache.cache_get", return_value=None),
+            patch("punt_vox.daemon.quip_cache.CacheKey.lookup", return_value=None),
             patch("punt_vox.daemon.temp_synthesis.TTSClient") as mock_client_cls,
         ):
             mock_client_cls.return_value.synthesize = failing_synth

@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
-from punt_vox.daemon._parse import parse_optional_str, parse_required_str
+from punt_vox.daemon._parse import WireMessage
 from punt_vox.daemon.repo_spellings import RepoSpellings
 from punt_vox.daemon.wire_reply import WireReply
 
@@ -45,7 +45,7 @@ class AllowlistHandlers:
     @staticmethod
     def _project(msg: dict[str, object]) -> str:
         """Refuse a blank project: an empty path would resolve to the daemon's cwd."""
-        project = parse_required_str(msg, "project")
+        project = WireMessage(msg).required_str("project")
         if not project.strip():
             raise ValueError("project is required")
         return project
@@ -62,7 +62,9 @@ class AllowlistHandlers:
     async def _disallow(self, msg: dict[str, object]) -> list[str]:
         # ``spelling`` is the path as the operator typed it, sent only when
         # the client could not resolve it to the same text.
-        named = RepoSpellings(self._project(msg), parse_optional_str(msg, "spelling"))
+        named = RepoSpellings(
+            self._project(msg), WireMessage(msg).optional_str("spelling")
+        )
         return await self._edited(lambda: self._policy.disallow(named))
 
     async def _repos(self, _msg: dict[str, object]) -> list[str]:

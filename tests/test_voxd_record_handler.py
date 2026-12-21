@@ -129,7 +129,7 @@ async def test_cache_hit_record_survives_eviction_during_cancellation(
     monkeypatch.setattr(cache, "MAX_ENTRIES", 1)
     source = tmp_path / "source.mp3"
     source.write_bytes(b"audio")
-    cached = cache.cache_put(cache.CacheKey("hello", "", "elevenlabs"), source)
+    cached = cache.CacheKey("hello", "", "elevenlabs").store(source)
     assert cached is not None
     store = _store(tmp_path)
     loop = asyncio.get_running_loop()
@@ -179,7 +179,7 @@ async def test_cache_hit_record_survives_eviction_during_cancellation(
     try:
         snapshot = await asyncio.wait_for(started, timeout=2)
         os.utime(cached, (1, 1))
-        assert cache.cache_put(cache.CacheKey("later", "", "elevenlabs"), source)
+        assert cache.CacheKey("later", "", "elevenlabs").store(source)
         assert not cached.exists()
         request.cancel()
         with pytest.raises(asyncio.CancelledError):

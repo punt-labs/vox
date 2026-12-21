@@ -61,7 +61,7 @@ class PlaybackItem:
 
         Return whether the item may play.
         """
-        if self.admission.declined("playback", self.path.name):
+        if self.admission.declined(f"playback {self.path.name}"):
             self.turn.settle("dropped")
             return False
         self.turn.settle("held")
@@ -365,7 +365,7 @@ class PlaybackQueue:
                 # costs the call no probe, and again by `claim` after it, since
                 # a call can begin while the probe runs.
                 try:
-                    if item.admission.declined("playback", item.path.name):
+                    if item.admission.declined(f"playback {item.path.name}"):
                         item.turn.settle("dropped")
                         raise CallDroppedError
                     await self.play_audio(item.path, claim=item.claim)

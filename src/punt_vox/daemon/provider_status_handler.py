@@ -29,7 +29,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.provider_credentials import ProviderCredentials
-from punt_vox.daemon._parse import parse_optional_str
+from punt_vox.daemon._parse import WireMessage
 from punt_vox.daemon.providers.live_check import LiveCheck
 from punt_vox.daemon.wire_reply import WireReply
 
@@ -109,7 +109,7 @@ class ProviderStatusHandler:
         first one already knew.
 
         The op never raises across the boundary: a
-        :class:`ValueError` from ``parse_optional_str`` on a
+        :class:`ValueError` from ``WireMessage.optional_str`` on a
         wrong-typed ``provider`` field routes through
         :meth:`WireReply.error` (rejected client request, WARNING),
         and every other exception is caught by the router's broad
@@ -122,7 +122,7 @@ class ProviderStatusHandler:
         reply = WireReply(websocket, str(msg.get("id", "")))
         verify = msg.get("verify", False)
         try:
-            requested = parse_optional_str(msg, "provider")
+            requested = WireMessage(msg).optional_str("provider")
         except ValueError as exc:
             await reply.error(exc)
             return

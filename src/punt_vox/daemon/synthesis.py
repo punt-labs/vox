@@ -240,12 +240,12 @@ class SynthesisPipeline:
         """
         # Asked before the waits too: a request admitted just before a call must
         # not queue behind the whole call for a turn it will be refused.
-        if admission.declined("speech", "direct play"):
+        if admission.declined("speech direct play"):
             raise CallDroppedError
         env_guard: asyncio.Lock | nullcontext[None] = nullcontext()
         if invocation.key_env.injects:
             env_guard = self._env_lock
         async with env_guard, self._playback_mutex:
-            if admission.declined("speech", "direct play"):
+            if admission.declined("speech direct play"):
                 raise CallDroppedError
             return await asyncio.to_thread(invocation.run)

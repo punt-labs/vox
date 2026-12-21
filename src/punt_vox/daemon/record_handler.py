@@ -7,7 +7,7 @@ import logging
 from functools import partial
 from typing import TYPE_CHECKING, Self
 
-from punt_vox.daemon._parse import parse_present_str
+from punt_vox.daemon._parse import WireMessage
 from punt_vox.daemon.outcome_discard import OutcomeDiscard
 from punt_vox.daemon.speech_request import SpeechRequest
 from punt_vox.daemon.synthesis import SynthesisPipeline
@@ -55,7 +55,7 @@ class RecordHandler(MessageHandler):
         # content-address. Defer hashing unnamed takes to place().
         try:
             req = SpeechRequest.from_msg(msg, websocket)
-            name = parse_present_str(msg, "name")
+            name = WireMessage(msg).present_str("name")
             await self._validate_name(name, req.text)
         except (ValueError, OSError) as exc:
             await reply.reject_or_fault(exc)

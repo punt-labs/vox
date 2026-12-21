@@ -16,8 +16,6 @@ from punt_vox.daemon.quip_cache import (
     CacheInfo,
     CacheKey,
     cache_clear,
-    cache_get,
-    cache_put,
     cache_status,
 )
 
@@ -99,7 +97,7 @@ class TestCacheKey:
         ).hexdigest()
         _fake_mp3(tmp_path / f"{legacy_digest}.mp3")
         with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
-            assert cache_get(CacheKey(text, voice, provider)) is None
+            assert CacheKey(text, voice, provider).lookup() is None
         text2 = "greetings"
         legacy_digest_2 = hashlib.md5(
             f"{text2}\0\0".encode(),
@@ -120,7 +118,7 @@ class TestCacheKey:
         digest = hashlib.md5(payload, usedforsecurity=False).hexdigest()
         _fake_mp3(tmp_path / f"{digest}.mp3")
         with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
-            assert cache_get(key) is None
+            assert key.lookup() is None
 
     def test_unset_settings_differ_from_zero_and_false(self) -> None:
         key = CacheKey("hello", None, None)
@@ -137,21 +135,21 @@ class TestCacheKey:
 
 
 # ---------------------------------------------------------------------------
-# cache_get tests
+# CacheKey.lookup tests
 # ---------------------------------------------------------------------------
 
 
 class TestCacheGet:
     def test_miss_returns_none(self, tmp_path: Path) -> None:
         with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
-            assert cache_get(CacheKey("nonexistent", None, None)) is None
+            assert CacheKey("nonexistent", None, None).lookup() is None
 
     def test_hit_returns_path(self, tmp_path: Path) -> None:
         with patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path):
             key = CacheKey("hello", "matilda", "elevenlabs")
             cached = tmp_path / key.filename
             _fake_mp3(cached)
-            result = cache_get(key)
+            result = key.lookup()
             assert result is not None
             assert result == cached
 
@@ -167,7 +165,7 @@ class TestCacheGet:
             os.utime(cached, (old_time, old_time))
             old_mtime = cached.stat().st_mtime
 
-            cache_get(key)
+            key.lookup()
             new_mtime = cached.stat().st_mtime
             assert new_mtime > old_mtime
 
@@ -176,7 +174,7 @@ class TestCacheGet:
             key = CacheKey("hello", None, None)
             cached = tmp_path / key.filename
             cached.write_bytes(b"")
-            assert cache_get(key) is None
+            assert key.lookup() is None
             # Empty file should be deleted
             assert not cached.exists()
 
@@ -193,12 +191,12 @@ class TestCacheGet:
             patch("punt_vox.daemon.quip_cache.CACHE_DIR", tmp_path),
             patch("punt_vox.daemon.quip_cache.os.utime", side_effect=remove_entry),
         ):
-            assert cache_get(key) is None
+            assert key.lookup() is None
         assert not cached.exists()
 
 
 # ---------------------------------------------------------------------------
-# cache_put tests
+# CacheKey.store tests
 # ---------------------------------------------------------------------------
 
 
@@ -210,7 +208,7 @@ class TestCachePut:
 
         key = CacheKey("hello", "matilda", "elevenlabs")
         with patch("punt_vox.daemon.quip_cache.CACHE_DIR", cache_dir):
-            result = cache_put(key, source)
+            result = key.store(source)
 
         assert result is not None
         assert result.exists()
@@ -222,7 +220,7 @@ class TestCachePut:
         source = tmp_path / "nonexistent.mp3"
 
         with patch("punt_vox.daemon.quip_cache.CACHE_DIR", cache_dir):
-            assert cache_put(CacheKey("hello", None, None), source) is None
+            assert CacheKey("hello", None, None).store(source) is None
 
     def test_empty_source_returns_none(self, tmp_path: Path) -> None:
         cache_dir = tmp_path / "cache"
@@ -230,7 +228,7 @@ class TestCachePut:
         source.write_bytes(b"")
 
         with patch("punt_vox.daemon.quip_cache.CACHE_DIR", cache_dir):
-            assert cache_put(CacheKey("hello", None, None), source) is None
+            assert CacheKey("hello", None, None).store(source) is None
 
     def test_creates_cache_dir(self, tmp_path: Path) -> None:
         cache_dir = tmp_path / "new_cache_dir"
@@ -238,7 +236,7 @@ class TestCachePut:
         _fake_mp3(source)
 
         with patch("punt_vox.daemon.quip_cache.CACHE_DIR", cache_dir):
-            result = cache_put(CacheKey("hello", None, None), source)
+            result = CacheKey("hello", None, None).store(source)
 
         assert result is not None
         assert cache_dir.exists()
@@ -255,7 +253,7 @@ class TestCachePut:
         destination.symlink_to(target)
 
         with patch("punt_vox.daemon.quip_cache.CACHE_DIR", cache_dir):
-            assert cache_put(key, source) is None
+            assert key.store(source) is None
 
         assert destination.is_symlink()
         assert target.read_bytes() == b"\xff" * 100
@@ -287,7 +285,7 @@ class TestEviction:
                 os.utime(f, (1000 + i, 1000 + i))
 
             # Adding one more should evict the oldest
-            cache_put(CacheKey("new_entry", None, None), source)
+            CacheKey("new_entry", None, None).store(source)
 
             mp3s = list(cache_dir.glob("*.mp3"))
             assert len(mp3s) <= 3

@@ -12,6 +12,7 @@ import pytest
 
 from punt_vox.daemon.workers.branch_status import BranchStatus
 from punt_vox.daemon.workers.git_failure import DiscardError, WorktreeInUseError
+from punt_vox.daemon.workers.worker_checkout import WorkerCheckout
 from punt_vox.daemon.workers.worktrees import WorkerWorktrees
 
 pytestmark = pytest.mark.subprocess
@@ -376,7 +377,7 @@ def test_the_comparison_never_excludes_the_branch_being_checked(
     _git(repo, "checkout", "-q", branch)
 
     with pytest.raises(ValueError, match="default branch"):
-        BranchStatus.commits_ahead(repo, worktree, branch)
+        BranchStatus.commits_ahead(WorkerCheckout(repo, worktree, branch))
 
 
 def test_a_forced_discard_without_a_repository_keeps_a_repurposed_directory(
@@ -546,7 +547,7 @@ def test_a_repository_with_no_commit_has_nothing_to_protect(tmp_path: Path) -> N
     _git(empty, "init", "-q", "-b", "main")
 
     commits, _base = BranchStatus.commits_ahead(
-        empty, tmp_path / "w", "vox-worker/x", launched=False
+        WorkerCheckout(empty, tmp_path / "w", "vox-worker/x"), launched=False
     )
 
     assert commits == 0

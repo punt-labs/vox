@@ -601,14 +601,13 @@ async def test_return_call_opens_with_recovered_worker_result(
         "work", str(tmp_path), provider="fake", harness="test"
     )
     before = HookContextStore()
-    before.ingest(
+    before.ingest_worker(
         {
             "session_id": worker.id,
             "hook_event_name": "Stop",
             "relay_seq": 3,
             "last_assistant_message": "Finished the tests.",
         },
-        worker_input=True,
     )
     checkpoint = before.checkpoint(worker.id)
     assert checkpoint is not None

@@ -73,46 +73,41 @@ class CacheKey:
         """Absolute path for this key in the given cache directory."""
         return cache_dir / self.filename
 
+    def lookup(self) -> Path | None:
+        """Look up this key's cached MP3 file.
 
-def cache_get(key: CacheKey) -> Path | None:
-    """Look up a cached MP3 file.
-
-    Returns the path if the file exists and is non-empty.  Touches the
-    file's mtime on hit so LRU eviction works correctly.  Returns None
-    on miss. Anonymous cache only — per-call credential overrides
-    bypass this layer entirely at the voxd call site so no sensitive
-    data ever reaches this function.
-    """
-    with _CacheFiles.lock():
-        path = key.path_in(CACHE_DIR)
-        try:
-            if path.stat().st_size == 0:
-                logger.debug(
-                    "Cache hit but empty file, treating as miss: %s", path.name
-                )
-                path.unlink(missing_ok=True)
+        Returns the path if the file exists and is non-empty, touching its
+        mtime so LRU eviction works. None is the documented miss. Anonymous
+        cache only: per-call credential overrides bypass this layer at the
+        voxd call site, so no sensitive data ever reaches it.
+        """
+        with _CacheFiles.lock():
+            path = self.path_in(CACHE_DIR)
+            try:
+                if path.stat().st_size == 0:
+                    logger.debug(
+                        "Cache hit but empty file, treating as miss: %s", path.name
+                    )
+                    path.unlink(missing_ok=True)
+                    return None
+                os.utime(path, None)
+            except FileNotFoundError:
                 return None
-            os.utime(path, None)
-        except FileNotFoundError:
+            logger.debug("Cache hit: %s", path.name)
+        return path
+
+    def store(self, source: Path) -> Path | None:
+        """Copy a synthesized MP3 into the cache under this key.
+
+        Returns the cached path, or None (the documented refusal) when the
+        source is missing or empty or the target is a symlink. Evicts the
+        oldest entries past ``MAX_ENTRIES``. Anonymous cache only, as
+        ``lookup``.
+        """
+        if not source.exists() or source.stat().st_size == 0:
             return None
-        logger.debug("Cache hit: %s", path.name)
-    return path
-
-
-def cache_put(key: CacheKey, source: Path) -> Path | None:
-    """Copy a synthesized MP3 into the cache.
-
-    Returns the cached path on success, or None if the source file
-    does not exist or is empty.  Evicts oldest entries when the cache
-    exceeds ``MAX_ENTRIES``. Anonymous cache only — per-call
-    credential overrides bypass this layer entirely at the voxd call
-    site so no sensitive data ever reaches this function.
-    """
-    if not source.exists() or source.stat().st_size == 0:
-        return None
-
-    with _CacheFiles.lock():
-        return _CacheFiles(source).publish(key.path_in(CACHE_DIR))
+        with _CacheFiles.lock():
+            return _CacheFiles(source).publish(self.path_in(CACHE_DIR))
 
 
 class _CacheFiles:

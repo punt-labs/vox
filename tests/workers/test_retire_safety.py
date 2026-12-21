@@ -31,6 +31,7 @@ from punt_vox.daemon.workers.git_failure import DiscardError, WorktreeInUseError
 from punt_vox.daemon.workers.model import WorkerRecord
 from punt_vox.daemon.workers.registry import WorkerRegistry
 from punt_vox.daemon.workers.unsaved_work import UnsavedWork
+from punt_vox.daemon.workers.worker_checkout import WorkerCheckout
 from punt_vox.daemon.workers.worktrees import WorkerWorktrees
 
 pytestmark = pytest.mark.subprocess
@@ -81,7 +82,7 @@ def test_a_git_ignored_file_refuses_the_retire_and_is_named(tmp_path: Path) -> N
         registry.finishing.retire(worker.id)
     assert notes.read_text() == "findings\n"
 
-    registry.finishing.retire(worker.id, force=True)
+    registry.finishing.retire(worker.id, mode=DiscardMode.FORCE)
     assert not Path(worker.worktree).exists()
     registry.shutdown()
 
@@ -155,7 +156,7 @@ def test_a_repository_with_no_default_branch_refuses_unless_forced(
         registry.finishing.retire(worker.id)
     assert Path(worker.worktree).is_dir()
 
-    registry.finishing.retire(worker.id, force=True)
+    registry.finishing.retire(worker.id, mode=DiscardMode.FORCE)
     assert not Path(worker.worktree).exists()
     registry.shutdown()
 
@@ -338,7 +339,7 @@ def test_force_clears_a_worker_whose_repository_is_gone(tmp_path: Path) -> None:
         registry.finishing.retire(worker.id)
     assert _kept(worker.worktree, "scratch.txt")
 
-    record = registry.finishing.retire(worker.id, force=True)
+    record = registry.finishing.retire(worker.id, mode=DiscardMode.FORCE)
 
     assert not Path(worker.worktree).exists()
     steps = record.last_report["discard_steps"]
@@ -514,7 +515,7 @@ def test_a_forced_retire_whose_thread_cannot_start_leaves_no_force_behind(
 
     with patch.object(threading.Thread, "start", start):
         with pytest.raises(RuntimeError, match="can't start"):
-            registry.finishing.retire(worker.id, force=True)
+            registry.finishing.retire(worker.id, mode=DiscardMode.FORCE)
         assert _kept(worker.worktree, "precious.txt")
         with pytest.raises(ValueError, match="uncommitted changes"):
             registry.finishing.retire(worker.id)
@@ -531,7 +532,7 @@ async def test_simultaneous_retires_each_get_their_own_outcome(
     actor = WorkerActor(registry)
 
     first = asyncio.ensure_future(actor.retire(worker.id))
-    forced = asyncio.ensure_future(actor.retire(worker.id, force=True))
+    forced = asyncio.ensure_future(actor.retire(worker.id, mode=DiscardMode.FORCE))
     third = asyncio.ensure_future(actor.retire(worker.id))
     outcomes = await asyncio.gather(first, forced, third, return_exceptions=True)
 
@@ -743,9 +744,9 @@ async def test_unfinished_probes_are_reused_not_piled_up(tmp_path: Path) -> None
     registry.shutdown()
 
 
-@pytest.mark.parametrize("force", [False, True])
+@pytest.mark.parametrize("mode", [DiscardMode.RETIRE, DiscardMode.FORCE])
 def test_the_retire_budget_covers_the_git_calls_a_real_retire_makes(
-    tmp_path: Path, force: bool
+    tmp_path: Path, mode: DiscardMode
 ) -> None:
     registry, worker = _finished(tmp_path)
     tree = Path(worker.worktree)
@@ -762,7 +763,7 @@ def test_the_retire_budget_covers_the_git_calls_a_real_retire_makes(
         return real(argv, *args, **kwargs)  # type: ignore[call-overload]
 
     with patch.object(subprocess, "run", counting):
-        registry.finishing.retire(worker.id, force=force)
+        registry.finishing.retire(worker.id, mode=mode)
 
     assert len(calls) <= WorkerDeadlines.RETIRE_GIT_CALLS, calls
     assert len(calls) * WorkerDeadlines.GIT_CALL <= WorkerDeadlines.RETIRE
@@ -845,9 +846,9 @@ def test_a_detached_commit_made_after_the_check_is_not_lost(
     real = BranchStatus.unsaved
 
     def commit_after_check(
-        project: Path, worktree: Path, branch: str, *, launched: bool = True
+        checkout: WorkerCheckout, *, launched: bool = True
     ) -> UnsavedWork:
-        found = real(project, worktree, branch, launched=launched)
+        found = real(checkout, launched=launched)
         _git(tree, "checkout", "-q", "--detach")
         _commit(tree, "late.txt")
         _git(tree, "checkout", "-q", worker.branch)
@@ -870,9 +871,9 @@ def test_a_branch_that_advanced_after_the_check_is_not_deleted(tmp_path: Path) -
     calls: list[int] = []
 
     def advance_after_counting(
-        project: Path, worktree: Path, branch: str, *, launched: bool = True
+        checkout: WorkerCheckout, *, launched: bool = True
     ) -> tuple[int, str]:
-        counted = real(project, worktree, branch, launched=launched)
+        counted = real(checkout, launched=launched)
         calls.append(1)
         if len(calls) == 2:  # the count right before the branch delete
             tree = _git(tmp_path, "rev-parse", "HEAD^{tree}")
@@ -970,7 +971,7 @@ def test_a_failed_harness_cleanup_names_the_steps_already_done(
             ValueError, match=r"harness cleanup did not finish.*done:.*worktree"
         ),
     ):
-        registry.finishing.retire(worker.id, force=True)
+        registry.finishing.retire(worker.id, mode=DiscardMode.FORCE)
 
     assert not Path(worker.worktree).exists()
     assert [w.id for w in registry.list()] == [worker.id]
@@ -986,7 +987,7 @@ def test_force_clears_a_worker_whose_harness_is_not_in_the_catalog(
 
     with pytest.raises(ValueError, match=r"with --force"):
         registry.finishing.retire(worker.id)
-    registry.finishing.retire(worker.id, force=True)
+    registry.finishing.retire(worker.id, mode=DiscardMode.FORCE)
 
     assert registry.list() == []
     registry.shutdown()
@@ -1029,7 +1030,7 @@ def test_an_automatic_job_finishing_late_never_erases_a_forced_request(
         assert job is not None
         release.set()
         job.result()
-        registry.finishing.conclude(worker.id, force=True)
+        registry.finishing.conclude(worker.id, mode=DiscardMode.FORCE)
 
     assert calls == [False, True]
     assert not Path(worker.worktree).exists()

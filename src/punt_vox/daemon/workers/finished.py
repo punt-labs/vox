@@ -77,7 +77,9 @@ class FinishedWorkers:
         self._inventory.update(worker_id, lambda r: WorkerDiscard.request(r, mode))
         return self._retirement.schedule(worker_id, mode=mode)
 
-    def conclude(self, worker_id: str, *, force: bool = False) -> WorkerRecord:
+    def conclude(
+        self, worker_id: str, *, mode: DiscardMode = DiscardMode.RETIRE
+    ) -> WorkerRecord:
         """Clear the record of a worker whose discard landed, else say why not.
 
         A harness cleanup that failed keeps the record too: the retry that
@@ -91,14 +93,17 @@ class FinishedWorkers:
             raise ValueError(
                 f"Worker {worker_id} kept: {WorkerDiscard.refusal(record)}"
             )
-        if WorkerCleanup.pending(record) and not self._forgiven(record, force=force):
+        if WorkerCleanup.pending(record) and not self._forgiven(record, mode):
             raise ValueError(self._cleanup_refusal(record))
         return self._inventory.forget(worker_id)
 
     @staticmethod
-    def _forgiven(record: WorkerRecord, *, force: bool) -> bool:
+    def _forgiven(record: WorkerRecord, mode: DiscardMode) -> bool:
         """Check whether ``--force`` clears a harness that can never clean up."""
-        if not force or record.last_report.get("cleanup_error") != "KeyError":
+        if (
+            mode is not DiscardMode.FORCE
+            or record.last_report.get("cleanup_error") != "KeyError"
+        ):
             return False
         logger.warning(
             "Worker %s cleared though harness %s is unknown: its trust entry "
@@ -120,14 +125,14 @@ class FinishedWorkers:
             f"retire it again to retry{hint}"
         )
 
-    def retire(self, worker_id: str, *, force: bool = False) -> WorkerRecord:
+    def retire(
+        self, worker_id: str, *, mode: DiscardMode = DiscardMode.RETIRE
+    ) -> WorkerRecord:
         """Remove a finished worker's worktree and branch and clear its record."""
-        job = self.request(
-            worker_id, mode=DiscardMode.FORCE if force else DiscardMode.RETIRE
-        )
+        job = self.request(worker_id, mode=mode)
         if job is not None:
             job.result()
-        return self.conclude(worker_id, force=force)
+        return self.conclude(worker_id, mode=mode)
 
     def _settle_owed_stop(self, worker_id: str) -> WorkerRecord:
         """Settle the pane stop a terminal worker owes; leave a live one alone."""

@@ -463,7 +463,7 @@ class TestVoicesHandler:
         """A wire message with no ``provider`` field is a rejected client op.
 
         State is the sole authority on which provider voxd runs (design
-        §3.7); the parse for ``provider`` is ``parse_required_str`` and
+        §3.7); the parse for ``provider`` is ``WireMessage.required_str`` and
         a missing field must not fall through to a daemon guess. The
         rejection audits as WARNING "rejected op", not ERROR "operation
         failed" -- the client sent an incomplete request, and the

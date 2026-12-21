@@ -9,10 +9,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Self
 
+from .once_window import OnceWindow
+
 __all__ = [
     "_DEDUP_WINDOW_SECONDS",
     "_ONCE_DEDUP_MAX_ENTRIES",
-    "_ONCE_DEDUP_MAX_TTL_SECONDS",
     "ChimeDedup",
     "DedupHit",
     "OnceDedup",
@@ -22,13 +23,6 @@ logger = logging.getLogger(__name__)
 
 # Audio deduplication window: skip identical audio within this many seconds.
 _DEDUP_WINDOW_SECONDS = 5.0
-
-# Hard cap on per-call ``once`` TTL to bound memory usage. Any caller
-# passing a larger value is clamped to this cap with a log warning. The
-# biff wall use case targets 600 seconds; 3600 is 6x that, more than
-# enough headroom without letting a stray ``once=99999999`` wedge
-# ``OnceDedup._seen`` with long-lived entries.
-_ONCE_DEDUP_MAX_TTL_SECONDS: float = 3600.0
 
 # Hard cap on the number of tracked keys. Entries are evicted in
 # insertion order (oldest first) when the cap is reached. Defensive
@@ -65,18 +59,13 @@ class ChimeDedup:
             f"chime:{signal}".encode(), usedforsecurity=False
         ).hexdigest()
 
-    def forget(self, signal: str, reserved_at: float) -> None:
-        """Release the window opened at ``reserved_at``: that chime never played.
+    def reserve(self, signal: str) -> Callable[[], None] | None:
+        """Open a window for *signal* and return the action that releases it.
 
-        A newer window for the same signal belongs to a chime that did play, so
-        it stays.
+        None means a duplicate: the signal's window is still open. Run the
+        action when the chime never played; it releases only this window, so
+        a newer one, opened by a chime that did play, stays.
         """
-        key = self._key(signal)
-        if self._seen.get(key) == reserved_at:
-            del self._seen[key]
-
-    def reserve(self, signal: str) -> float | None:
-        """Open a window for *signal* and return its stamp; None for a duplicate."""
         key = self._key(signal)
         now = time.monotonic()
         last = self._seen.get(key)
@@ -85,7 +74,12 @@ class ChimeDedup:
         self._seen[key] = now
         cutoff = now - self._window * 2
         self._seen = {k: v for k, v in self._seen.items() if v > cutoff}
-        return now
+
+        def release() -> None:
+            if self._seen.get(key) == now:
+                del self._seen[key]
+
+        return release
 
 
 @dataclass(frozen=True)
@@ -152,38 +146,19 @@ class OnceDedup:
         self._seen = {}
         return self
 
-    def check_and_record(self, text: str, ttl_seconds: float) -> DedupHit | None:
+    def check_and_record(self, window: OnceWindow) -> DedupHit | None:
         """Check for a recent duplicate; record this call if none found.
-
-        Args:
-            text: The speech text. Used as the dedup key via ``md5``.
-            ttl_seconds: Dedup window in seconds. Must be positive.
-                Values above ``_ONCE_DEDUP_MAX_TTL_SECONDS`` are
-                clamped to the cap with a log warning.
 
         Returns:
             ``None`` if no duplicate exists within the window --- the
-            caller should capture ``rollback_for(text)``, proceed with
+            caller should capture ``rollback_for(window)``, proceed with
             synthesis + playback, and invoke the action on failure.
             ``DedupHit(...)`` if a duplicate was found --- the caller
             should skip the play and return the hit to its client so
             the client can render an observable "deduped" response.
-
-        Raises:
-            ValueError: if ``ttl_seconds`` is zero or negative.
         """
-        if ttl_seconds <= 0:
-            msg = f"ttl_seconds must be positive, got {ttl_seconds}"
-            raise ValueError(msg)
-        if ttl_seconds > _ONCE_DEDUP_MAX_TTL_SECONDS:
-            logger.warning(
-                "OnceDedup: ttl_seconds=%.1f exceeds cap %.1f, clamping",
-                ttl_seconds,
-                _ONCE_DEDUP_MAX_TTL_SECONDS,
-            )
-            ttl_seconds = _ONCE_DEDUP_MAX_TTL_SECONDS
-
-        key = hashlib.md5(text.encode(), usedforsecurity=False).hexdigest()
+        key = window.key
+        ttl_seconds = window.ttl_seconds
         now_mono = time.monotonic()
         now_wall = time.time()
 
@@ -203,7 +178,7 @@ class OnceDedup:
 
         # Opportunistic time-based prune: drop entries older than the
         # cap so we never accumulate entries beyond the cap horizon.
-        cutoff = now_mono - _ONCE_DEDUP_MAX_TTL_SECONDS
+        cutoff = now_mono - OnceWindow.MAX_TTL_SECONDS
         self._seen = {k: entry for k, entry in self._seen.items() if entry[0] > cutoff}
 
         # Hard cap on dict size. If somehow the time prune left us with
@@ -217,9 +192,9 @@ class OnceDedup:
 
         return None
 
-    def rollback_for(self, text: str) -> Callable[[], None]:
+    def rollback_for(self, window: OnceWindow) -> Callable[[], None]:
         """Capture a release action for the current entry, not its replacement."""
-        key = hashlib.md5(text.encode(), usedforsecurity=False).hexdigest()
+        key = window.key
         entry = self._seen.get(key)
 
         def release() -> None:

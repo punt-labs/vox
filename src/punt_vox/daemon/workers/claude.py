@@ -73,12 +73,12 @@ class ClaudeProfile:
 
     def inputs_since(self, worker_id: str, baseline: int) -> list[WorkerInput]:
         """Search retained submissions, not just the latest prompt at poll time."""
+        context = self._store.context(worker_id)
         return [
-            WorkerInput(seq, text)
-            for seq, text in self._store.inputs_since(worker_id, baseline)
+            WorkerInput(seq, text) for seq, text in context.inputs_since(baseline)
         ] + [
             WorkerInput(seq, "", decision=True)
-            for seq in self._store.decision_receipts(worker_id, baseline)
+            for seq in context.decisions.receipts(baseline)
         ]
 
     def cleanup(self, worktree: Path) -> None:

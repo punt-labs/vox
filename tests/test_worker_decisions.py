@@ -23,9 +23,8 @@ def test_pending_decision_order_clear_and_receipt() -> None:
     profile = ClaudeProfile(store)
 
     def ingest(seq: int, event: str, **fields: object) -> None:
-        store.ingest(
+        store.ingest_worker(
             {"session_id": "w", "hook_event_name": event, "relay_seq": seq, **fields},
-            worker_input=True,
         )
 
     ingest(1, "UserPromptSubmit", prompt="start")
@@ -61,8 +60,8 @@ def test_new_decision_notification_is_also_a_receipt() -> None:
         "notification_type": "permission_prompt",
         "message": "Allow?",
     }
-    store.ingest(notification, worker_input=True)
-    store.ingest({**notification, "relay_seq": 4}, worker_input=True)
+    store.ingest_worker(notification)
+    store.ingest_worker({**notification, "relay_seq": 4})
     assert profile.inputs_since("w", 2) == [WorkerInput(4, "", decision=True)]
     assert profile.last_input("w") == WorkerInput(4, "", decision=True)
 
@@ -235,7 +234,7 @@ def test_registry_hears_pending_dialog_without_user_prompt(
         "notification_type": "permission_prompt",
         "message": "Allow?",
     }
-    store.ingest(payload, worker_input=True)
+    store.ingest_worker(payload)
     with (
         patch.object(
             FakeWorkerProvider, "progress", return_value=dict(store.snapshot(worker.id))
@@ -250,12 +249,16 @@ def test_registry_hears_pending_dialog_without_user_prompt(
             SteerRequest(worker.id, "The person's answer", choice=choice, prompt_seq=3)
         )
         assert baseline == 3
-        assert registry.receipt(worker.id, "Yes, allow it.", baseline) is None
-        store.ingest(
-            {**payload, "relay_seq": 5, "hook_event_name": "PostToolUse"},
-            worker_input=True,
+        assert (
+            registry.receipt(SteerRequest(worker.id, "Yes, allow it."), baseline)
+            is None
         )
-        assert registry.receipt(worker.id, "Yes, allow it.", baseline) == 5
+        store.ingest_worker(
+            {**payload, "relay_seq": 5, "hook_event_name": "PostToolUse"},
+        )
+        assert (
+            registry.receipt(SteerRequest(worker.id, "Yes, allow it."), baseline) == 5
+        )
         assert store.last_input(worker.id) == (0, "")
 
 
@@ -392,15 +395,14 @@ def test_idle_prompt_accepts_followup_text_and_requires_a_prompt_receipt(
         "relay_seq": 1,
         "prompt": "task",
     }
-    store.ingest(event, worker_input=True)
-    store.ingest(
+    store.ingest_worker(event)
+    store.ingest_worker(
         {
             **event,
             "relay_seq": 2,
             "hook_event_name": "Notification",
             "notification_type": "idle_prompt",
         },
-        worker_input=True,
     )
     assert store.snapshot(worker.id)["pending_decision"] is not None
     assert profile.last_input(worker.id) == WorkerInput(1, "task")
@@ -419,13 +421,12 @@ def test_idle_prompt_accepts_followup_text_and_requires_a_prompt_receipt(
         baseline = registry.steer(SteerRequest(worker.id, "followup"))
         text.assert_called_once()
         decision.assert_not_called()
-        store.ingest(
+        store.ingest_worker(
             {**event, "relay_seq": 3, "hook_event_name": "PostToolUse"},
-            worker_input=True,
         )
-        assert registry.receipt(worker.id, "followup", baseline) is None
-        store.ingest({**event, "relay_seq": 4, "prompt": "followup"}, worker_input=True)
-        assert registry.receipt(worker.id, "followup", baseline) == 4
+        assert registry.receipt(SteerRequest(worker.id, "followup"), baseline) is None
+        store.ingest_worker({**event, "relay_seq": 4, "prompt": "followup"})
+        assert registry.receipt(SteerRequest(worker.id, "followup"), baseline) == 4
         assert store.snapshot(worker.id)["pending_decision"] is None
 
 

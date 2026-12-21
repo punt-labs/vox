@@ -114,7 +114,9 @@ class WorkerActor:
                 self._store.release_worker(worker_id)
         return WorkerRecordCodec.public(await self._settled(record, cleanup))
 
-    async def retire(self, worker_id: str, *, force: bool = False) -> RetireReport:
+    async def retire(
+        self, worker_id: str, *, mode: DiscardMode = DiscardMode.RETIRE
+    ) -> RetireReport:
         """Remove a finished worker's worktree and branch and clear its record.
 
         The cleanup job owns the decision: it checks for unmerged commits,
@@ -124,7 +126,6 @@ class WorkerActor:
         waits on, so a cancelled reply never leaves a deleted worktree with a
         record that still lists it.
         """
-        mode = DiscardMode.FORCE if force else DiscardMode.RETIRE
 
         async def retire_in_turn() -> RetireReport:
             # The desk lets one retire at a time into a worker, so this
@@ -139,7 +140,7 @@ class WorkerActor:
             await self._await_job(job)
             async with self._lock:
                 record = await asyncio.to_thread(
-                    self._registry.finishing.conclude, worker_id, force=force
+                    self._registry.finishing.conclude, worker_id, mode=mode
                 )
             return WorkerRecordCodec.retired(record)
 
