@@ -6494,10 +6494,10 @@
   },
   "src/punt_vox/daemon/workers/cleanup.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.67,
+    "avg_params": 0.6,
     "max_complexity": 2.0,
-    "avg_complexity": 1.33,
-    "module_size": 35.0,
+    "avg_complexity": 1.6,
+    "module_size": 58.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -6614,10 +6614,10 @@
   },
   "src/punt_vox/daemon/workers/finished.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.75,
+    "avg_params": 1.83,
     "max_complexity": 4.0,
-    "avg_complexity": 2.12,
-    "module_size": 94.0,
+    "avg_complexity": 2.0,
+    "module_size": 74.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

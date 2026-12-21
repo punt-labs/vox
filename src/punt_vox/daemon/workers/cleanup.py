@@ -7,6 +7,8 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Self, final
 
+from punt_vox.daemon.workers.consent import DiscardMode
+from punt_vox.daemon.workers.discard import WorkerDiscard
 from punt_vox.daemon.workers.markers import ReportMarkers
 
 if TYPE_CHECKING:
@@ -49,3 +51,28 @@ class WorkerCleanup:
             logger.warning("Worker cleanup failed (%s)", type(exc).__name__)
             return record.with_cleanup_error(type(exc).__name__)
         return self.MARKERS.strip(record)
+
+    def forgiven(self, mode: DiscardMode) -> bool:
+        """Check whether ``--force`` clears a harness that can never clean up."""
+        record = self._record
+        if (mode, record.cleanup_error) != (DiscardMode.FORCE, "KeyError"):
+            return False
+        logger.warning(
+            "Worker %s cleared though harness %s is unknown: its trust entry "
+            "for %s stays",
+            record.id,
+            record.harness,
+            record.worktree,
+        )
+        return True
+
+    def refusal(self) -> str:
+        """Say why a failed harness cleanup keeps the record, and what ran."""
+        record = self._record
+        failure = record.last_report.get("cleanup_error", "pending")
+        hint = ", or retire it with --force" if failure == "KeyError" else ""
+        return (
+            f"Worker {record.id} kept: harness cleanup did not finish "
+            f"({failure}){WorkerDiscard(record).steps_done()}; "
+            f"retire it again to retry{hint}"
+        )
