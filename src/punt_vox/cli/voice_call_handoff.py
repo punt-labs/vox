@@ -11,8 +11,8 @@ from punt_vox.cli.commands.voice_call_control import CallControl
 from punt_vox.cli.commands.voice_call_handoff import HandoffView
 from punt_vox.cli.commands.voice_call_seal import SealWait
 from punt_vox.cli.io import OutputFlags
+from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
-from punt_vox.core.output_formatter import OutputFormatter
 
 __all__ = ["HandoffCli"]
 

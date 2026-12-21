@@ -12,7 +12,7 @@ from punt_vox.setup.desktop_registration import DesktopRegistration
 from punt_vox.setup.service.daemon_status import DaemonState
 
 if TYPE_CHECKING:
-    from punt_vox.core.output_formatter import OutputFormatter
+    from punt_vox.cli.output_formatter import OutputFormatter
     from punt_vox.core.repo_config import RepoConfig
 
 _PROVIDER_DISPLAY = {

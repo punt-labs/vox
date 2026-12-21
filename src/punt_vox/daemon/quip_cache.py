@@ -24,12 +24,13 @@ import logging
 import os
 import shutil
 import tempfile
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from threading import Lock
 from typing import ClassVar, Self
 
 from punt_vox.core.paths import user_state_dir
+from punt_vox.core.types.voice_tuning import VoiceTuning
 
 logger = logging.getLogger(__name__)
 
@@ -51,10 +52,7 @@ class CacheKey:
     rate: int | None = None
     model: str | None = None
     language: str | None = None
-    stability: float | None = None
-    similarity: float | None = None
-    style: float | None = None
-    speaker_boost: bool | None = None
+    tuning: VoiceTuning = field(default_factory=VoiceTuning)
     vibe_tags: str | None = None  # Omit absent session cues to retain no-cue keys.
 
     @property

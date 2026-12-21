@@ -31,6 +31,7 @@ from punt_vox.core.types.synthesis_errors import (
     ModelNotAvailableError,
     ProviderNotConfiguredError,
 )
+from punt_vox.core.types.voice_tuning import VoiceTuning
 from punt_vox.mcp.input_error import CallerInputError
 from punt_vox.mcp.synthesis_batch import SegmentBatch
 
@@ -227,10 +228,9 @@ class RecTool:
             voice=args.voice,
             language=args.language,
             rate=args.rate,
-            stability=args.stability,
-            similarity=args.similarity,
-            style=args.style,
-            speaker_boost=args.speaker_boost,
+            tuning=VoiceTuning(
+                args.stability, args.similarity, args.style, args.speaker_boost
+            ),
         )
         spec.validate()
         source = args.segments if args.segments is not None else args.text

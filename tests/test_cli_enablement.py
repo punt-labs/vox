@@ -15,8 +15,8 @@ from typer.testing import CliRunner
 from punt_vox.__main__ import app
 from punt_vox.cli.enablement import EnablementCli, build_enablement_commands
 from punt_vox.cli.io import OutputFlags
+from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.core.dirs import find_config_dir, writable_config_dir
-from punt_vox.core.output_formatter import OutputFormatter
 from punt_vox.setup.installer_registry import InstallerRegistry
 
 if TYPE_CHECKING:

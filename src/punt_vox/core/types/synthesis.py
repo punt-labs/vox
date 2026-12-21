@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import ClassVar
+
+from punt_vox.core.types.voice_tuning import VoiceTuning
 
 __all__ = ["DEFAULT_RATE", "SynthesisSpec"]
 
@@ -33,10 +35,7 @@ class SynthesisSpec:
     rate: int | None = None
     provider: str | None = None
     model: str | None = None
-    stability: float | None = None
-    similarity: float | None = None
-    style: float | None = None
-    speaker_boost: bool | None = None
+    tuning: VoiceTuning = field(default_factory=VoiceTuning)
     api_key: str | None = None
     vibe_tags: str | None = None
     once: bool = False
@@ -67,14 +66,7 @@ class SynthesisSpec:
         if self.rate is not None and self.rate <= 0:
             msg = f"rate must be greater than 0, got {self.rate}"
             raise ValueError(msg)
-        for name, value in (
-            ("stability", self.stability),
-            ("similarity", self.similarity),
-            ("style", self.style),
-        ):
-            if value is not None and not 0.0 <= value <= 1.0:
-                msg = f"{name} must be between 0.0 and 1.0, got {value}"
-                raise ValueError(msg)
+        self.tuning.validate()
 
     def to_client_kwargs(self) -> dict[str, object]:
         """Build a kwargs dict for ``VoxClientSync.synthesize`` / ``record``.
@@ -91,10 +83,7 @@ class SynthesisSpec:
             "language": self.language,
             "provider": self.provider,
             "model": self.model,
-            "stability": self.stability,
-            "similarity": self.similarity,
-            "style": self.style,
-            "speaker_boost": self.speaker_boost,
+            **self.tuning.wire(),
             "api_key": self.api_key,
             "vibe_tags": self.vibe_tags,
             "rate": self.rate if self.rate is not None else DEFAULT_RATE,

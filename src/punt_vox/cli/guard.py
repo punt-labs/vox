@@ -20,7 +20,7 @@ from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from punt_vox.core.output_formatter import OutputFormatter
+    from punt_vox.cli.output_formatter import OutputFormatter
 
 __all__ = ["GATEWAY_ERRORS", "CliGuard"]
 

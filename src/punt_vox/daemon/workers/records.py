@@ -55,7 +55,7 @@ class WorkerRecords:
         """Commit a full record with owner-only permissions."""
         worker_id = str(UUID(record.id))
         AtomicFile(self._root / f"{worker_id}.json").replace(
-            json.dumps(WorkerRecordCodec.encode(record), indent=2) + "\n", mode=0o600
+            json.dumps(record.payload(), indent=2) + "\n", mode=0o600
         )
 
     def delete(self, worker_id: str) -> None:

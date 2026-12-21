@@ -205,7 +205,7 @@ class WorkerInventory:
     def _admit_record(
         self, record: WorkerRecord, event: object
     ) -> tuple[WorkerRecord | None, bool]:
-        if "launch_error" in record.last_report or record.state == "stopped":
+        if record.launch_failed or record.state == "stopped":
             return None, False
         if event in ("Stop", "SessionEnd"):
             return record, False

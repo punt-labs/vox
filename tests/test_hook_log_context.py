@@ -316,7 +316,9 @@ def test_parent_exports_its_context_for_children(
         seen["repo"] = os.environ["VOX_HOOK_REPO"]
         seen["session"] = os.environ["VOX_HOOK_SESSION"]
 
-    with patch("punt_vox.plugins.claude_code.hooks.handle_stop", side_effect=capture):
+    with patch(
+        "punt_vox.plugins.claude_code.hooks.SessionHooks.stop", side_effect=capture
+    ):
         _run("stop", _plain_repo(tmp_path / "vox"), _PAYLOADS["stop"])
     assert seen == {"repo": "vox", "session": _SESSION}
 

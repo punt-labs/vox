@@ -30,7 +30,7 @@ from punt_vox.setup.doctor_call import CallChecks
 from punt_vox.setup.doctor_guide_files import GuideFiles
 from punt_vox.setup.doctor_mpv import MpvCheck
 from punt_vox.setup.doctor_output import OutputDirCheck
-from punt_vox.setup.doctor_result import OK, OPTIONAL, CheckResult
+from punt_vox.setup.doctor_result import OK, OPTIONAL, CheckResult, CheckResults
 
 if TYPE_CHECKING:
     from punt_vox.core.types.health import HealthStatus
@@ -86,8 +86,8 @@ class DoctorCheck:
 
     # -- public API --------------------------------------------------------
 
-    def run_all(self) -> list[CheckResult]:
-        """Execute every check and return results in order."""
+    def run_all(self) -> CheckResults:
+        """Execute every check and return the results, in order, ready to render."""
         results: list[CheckResult] = []
         results.append(self.check_python_version())
         results.append(self.check_ffmpeg())
@@ -100,7 +100,7 @@ class DoctorCheck:
         results.extend(self.check_claude_desktop())
         results.extend(self.check_deposited_guide())
         results.extend(CallChecks().run())
-        return results
+        return CheckResults(results)
 
     # -- individual checks -------------------------------------------------
 

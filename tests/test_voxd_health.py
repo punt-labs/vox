@@ -188,7 +188,7 @@ class TestHealthPayloadMinimal:
 
         from starlette.testclient import TestClient
 
-        from punt_vox.testing.app_factory import DaemonApp
+        from punt_vox.daemon.bare_app import DaemonApp
 
         health = _make_health()
         health.set_daemon_version("1.2.3-fingerprint-sentinel")
@@ -205,7 +205,7 @@ class TestHealthPayloadMinimal:
 
         from starlette.testclient import TestClient
 
-        from punt_vox.testing.app_factory import DaemonApp
+        from punt_vox.daemon.bare_app import DaemonApp
 
         playback = PlaybackQueue(SystemPlaybackHost())
         playback.set_last_result(

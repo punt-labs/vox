@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from punt_vox.client.sync import VoxClientSync
     from punt_vox.mcp.session_config import SessionConfig
 
-_CLI = "punt_vox.__main__"
+_CLI = "punt_vox.cli.settings_cli"
 
 # The CLI carries a verb-shaped key for the list ("names") while the tool
 # carries the domain-shaped key ("available") -- the same _CLI_RENAMES axis

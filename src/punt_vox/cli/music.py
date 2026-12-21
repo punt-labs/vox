@@ -20,10 +20,10 @@ from punt_vox.cli.music_catalog import CatalogCli
 from punt_vox.cli.music_control import ProgramControl
 from punt_vox.cli.music_control_verb import ON, PAUSE, PLAY, PREV, RESUME, STEP, STOP
 from punt_vox.cli.output_command import OutputCommand
+from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.client.gateway import ClientProgramGateway
 from punt_vox.core.music_catalog_view import SavedAlbums
 from punt_vox.core.music_state_view import MusicStateView
-from punt_vox.core.output_formatter import OutputFormatter
 from punt_vox.core.program_gateway import ProgramGateway
 from punt_vox.core.types.programs.control import (
     SelectionRequest,

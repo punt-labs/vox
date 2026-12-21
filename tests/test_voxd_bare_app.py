@@ -1,4 +1,4 @@
-"""Tests for punt_vox.testing.app_factory -- the daemon app wired for tests."""
+"""Tests for punt_vox.daemon.bare_app: the daemon app built without a boot."""
 
 from __future__ import annotations
 
@@ -6,10 +6,10 @@ import pytest
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from punt_vox.daemon.bare_app import DaemonApp
 from punt_vox.daemon.health import DaemonHealth
 from punt_vox.daemon.playback import PlaybackQueue
 from punt_vox.daemon.system_playback_host import SystemPlaybackHost
-from punt_vox.testing.app_factory import DaemonApp
 
 
 def test_given_health_serves_the_health_route() -> None:

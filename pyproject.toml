@@ -237,7 +237,7 @@ ignore = [
 "scripts/*" = ["T20", "S603", "S607"]
 "tools/*" = ["T20", "S603", "S607"]
 "typings/*" = ["A002", "N818"]
-"src/punt_vox/__main__.py" = ["PLC0415", "S603"]
+"src/punt_vox/cli/system_cli.py" = ["PLC0415", "S603"]
 "src/punt_vox/core/rooted_git.py" = ["S603"]
 "src/punt_vox/setup/doctor_mpv.py" = ["S603"]
 "src/punt_vox/mcp/server.py" = ["PLC0415"]
@@ -347,6 +347,7 @@ prefixes = [
     "cli.api_key_resolver",
     "cli.json_request",
     "cli.option_file",
+    "cli.output_formatter",
     "cli.recording_download",
     "cli.segment_array",
     "cli.segment_file",
@@ -448,7 +449,6 @@ prefixes = [
     "core.main_checkout_config",
     "core.music_directory",
     "core.new_file_mode",
-    "core.output_formatter",
     "core.path_containment",
     "core.paths",
     "core.personal_target_guard",
@@ -771,6 +771,7 @@ imports = [
 
 [tool.oo-ratchet.layers.daemon_entry]
 prefixes = [
+    "daemon.bare_app",
     "daemon.boot",
     "daemon.call_composition",
     "daemon.daemon",
@@ -1008,35 +1009,6 @@ prefixes = [
 imports = [
     "core_domain",
 ]
-
-[tool.oo-ratchet.layers.testing]
-prefixes = [
-    "testing",
-]
-imports = [
-    "cli_adapters",
-    "cli_application",
-    "cli_domain",
-    "cli_entry",
-    "client_adapters",
-    "core_adapters",
-    "core_application",
-    "core_domain",
-    "daemon_adapters",
-    "daemon_application",
-    "daemon_domain",
-    "daemon_entry",
-    "mcp_application",
-    "mcp_domain",
-    "mcp_entry",
-    "panel_adapters",
-    "plugins_claude_code_adapters",
-    "plugins_claude_code_domain",
-    "plugins_claude_code_entry",
-    "setup_adapters",
-    "setup_application",
-    "setup_domain",
-]
 [tool.pytest.ini_options]
 minversion = "8.0"
 addopts = "-ra -q -m 'not slow and not integration and not subprocess and not sdk and not e2e and not call_e2e and not roundtrip and not quarantine and not playback and not levels'"
@@ -1113,11 +1085,11 @@ allow = 0
 
 [tool.oo-ratchet.goal.coupling]
 mode = "enforce"
-allow = 91
+allow = 90
 
 [tool.oo-ratchet.goal.suppressions]
 mode = "enforce"
 allow = 57
 
 [tool.oo-ratchet.goal.design-advisory]
-allow = 513
+allow = 501

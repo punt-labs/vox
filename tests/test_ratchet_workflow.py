@@ -33,9 +33,9 @@ GOAL_CHECKS = ("layers", "design", "oo", "coupling", "suppressions")
 ALLOWANCE_CEILING = {
     "layers": 0,
     "design": 0,
-    "design-advisory": 513,
+    "design-advisory": 501,
     "oo": 0,
-    "coupling": 91,
+    "coupling": 90,
     "suppressions": 57,
 }
 # Anything that would let a failing gate leave its step green.
@@ -265,7 +265,7 @@ def test_goal_allowances_stay_at_or_under_their_ceiling() -> None:
         ("punt_vox.core.client_errors", "core_domain"),
         ("punt_vox.daemon.tts_client", "daemon_application"),
         ("punt_vox.daemon.text_splitter", "daemon_application"),
-        ("punt_vox.testing.app_factory", "testing"),
+        ("punt_vox.daemon.bare_app", "daemon_entry"),
         ("punt_vox.daemon.voice_agent.session", "daemon_adapters"),
         ("punt_vox.daemon.dedup", "daemon_domain"),
         ("punt_vox.undeclared", None),

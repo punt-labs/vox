@@ -16,6 +16,7 @@ from punt_vox.core.types.synthesis_errors import (
     ModelNotAvailableError,
     ProviderNotConfiguredError,
 )
+from punt_vox.core.types.voice_tuning import VoiceTuning
 
 
 @final
@@ -98,12 +99,12 @@ def test_override_preserves_per_call_fields_the_state_does_not_carry() -> None:
     state = _State(provider="elevenlabs")
 
     spec = SessionSpec(state).fill(
-        SynthesisSpec(rate=120, api_key="sk-abc", stability=0.5)
+        SynthesisSpec(rate=120, api_key="sk-abc", tuning=VoiceTuning(stability=0.5))
     )
 
     assert spec.rate == 120
     assert spec.api_key == "sk-abc"
-    assert spec.stability == 0.5
+    assert spec.tuning.stability == 0.5
 
 
 def test_unconfigured_provider_raises_provider_not_configured() -> None:

@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.core.types.voice_tuning import VoiceTuning
 
 __all__ = ["VoiceSettings"]
 
@@ -18,10 +19,7 @@ class VoiceSettings:
     rate: int
     provider: str | None  # Unset inherits the session provider.
     model: str | None  # Unset inherits the session or provider model.
-    stability: float | None  # Unset leaves the provider's stability unchanged.
-    similarity: float | None  # Unset leaves the provider's similarity unchanged.
-    style: float | None  # Unset leaves the provider's style unchanged.
-    speaker_boost: bool | None  # Unset leaves the provider's speaker boost.
+    tuning: VoiceTuning  # An unset setting leaves the provider's own value.
 
     def spec(self, api_key: str | None) -> SynthesisSpec:
         """Return the unvalidated synthesis spec these settings ask for.
@@ -34,9 +32,6 @@ class VoiceSettings:
             rate=self.rate,
             provider=self.provider,
             model=self.model,
-            stability=self.stability,
-            similarity=self.similarity,
-            style=self.style,
-            speaker_boost=self.speaker_boost,
+            tuning=self.tuning,
             api_key=api_key,
         )

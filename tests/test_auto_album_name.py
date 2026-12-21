@@ -25,7 +25,7 @@ from _program_fakes import FakeProgramGateway
 from programs.conftest import QuietProducer, make_creations
 
 from punt_vox.cli.music import MusicCli
-from punt_vox.core.output_formatter import OutputFormatter
+from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.core.types.programs.prompts import POOL_SIZE
 from punt_vox.core.vibe_trace import VibeTraceLog
 from punt_vox.daemon.programs.album_creator import AlbumCreator

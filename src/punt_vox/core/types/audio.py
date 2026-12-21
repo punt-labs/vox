@@ -6,6 +6,8 @@ import hashlib
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from punt_vox.core.types.voice_tuning import VoiceTuning
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -37,10 +39,7 @@ class AudioRequest:
     voice: str | None = None
     language: str | None = None
     rate: int | None = None
-    stability: float | None = None
-    similarity: float | None = None
-    style: float | None = None
-    speaker_boost: bool | None = None
+    tuning: VoiceTuning = field(default_factory=VoiceTuning)
     provider: AudioProviderId | None = None
     metadata: dict[str, str] = field(default_factory=_metadata)
     vibe_tags: str | None = None  # None means no separate session cue to prepend.

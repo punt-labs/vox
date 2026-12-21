@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import subprocess
-from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, final
 
@@ -44,8 +43,5 @@ class WorkerCleanup:
             subprocess.SubprocessError,
         ) as exc:
             logger.warning("Worker cleanup failed (%s)", type(exc).__name__)
-            return replace(
-                record,
-                last_report={**record.last_report, "cleanup_error": type(exc).__name__},
-            )
+            return record.with_cleanup_error(type(exc).__name__)
         return cls.MARKERS.strip(record)

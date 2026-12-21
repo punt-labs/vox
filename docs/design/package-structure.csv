@@ -6,9 +6,12 @@ src/punt_vox/audible_notify.py,setup,adapters,deleted
 src/punt_vox/cli/__init__.py,cli,entry,src/punt_vox/cli/__init__.py
 src/punt_vox/cli/api_key_file.py,cli,adapters,src/punt_vox/cli/api_key_file.py
 src/punt_vox/cli/api_key_resolver.py,cli,adapters,src/punt_vox/cli/api_key_resolver.py
+src/punt_vox/cli/app.py,cli,entry,src/punt_vox/cli/app.py
 src/punt_vox/cli/cache.py,cli,entry,src/punt_vox/cli/cache.py
 src/punt_vox/cli/call.py,cli,entry,src/punt_vox/cli/call.py
 src/punt_vox/cli/call_context.py,cli,entry,src/punt_vox/cli/call_context.py
+src/punt_vox/cli/cli_output.py,cli,entry,src/punt_vox/cli/cli_output.py
+src/punt_vox/cli/command_groups.py,cli,entry,src/punt_vox/cli/command_groups.py
 src/punt_vox/cli/commands/__init__.py,cli,application,src/punt_vox/cli/commands/__init__.py
 src/punt_vox/cli/commands/_result.py,cli,application,src/punt_vox/cli/commands/_result.py
 src/punt_vox/cli/commands/daemon_rpc.py,cli,application,src/punt_vox/cli/commands/daemon_rpc.py
@@ -24,6 +27,7 @@ src/punt_vox/cli/commands/voice_call_brief_guard.py,cli,application,src/punt_vox
 src/punt_vox/cli/commands/voice_call_cli.py,cli,application,src/punt_vox/cli/commands/voice_call_cli.py
 src/punt_vox/cli/commands/voice_call_context.py,cli,application,src/punt_vox/cli/commands/voice_call_context.py
 src/punt_vox/cli/commands/voice_call_control.py,cli,application,src/punt_vox/cli/commands/voice_call_control.py
+src/punt_vox/cli/commands/voice_call_departure.py,cli,application,src/punt_vox/cli/commands/voice_call_departure.py
 src/punt_vox/cli/commands/voice_call_detach.py,cli,application,src/punt_vox/cli/commands/voice_call_detach.py
 src/punt_vox/cli/commands/voice_call_flags.py,cli,application,src/punt_vox/cli/commands/voice_call_flags.py
 src/punt_vox/cli/commands/voice_call_follow.py,cli,application,src/punt_vox/cli/commands/voice_call_follow.py
@@ -48,7 +52,6 @@ src/punt_vox/cli/commands/worker_repos.py,cli,application,src/punt_vox/cli/comma
 src/punt_vox/cli/commands/worker_requests.py,cli,application,src/punt_vox/cli/commands/worker_requests.py
 src/punt_vox/cli/daemon.py,cli,entry,src/punt_vox/cli/daemon.py
 src/punt_vox/cli/desktop.py,cli,entry,src/punt_vox/cli/desktop.py
-src/punt_vox/cli/doctor.py,cli,entry,src/punt_vox/cli/doctor.py
 src/punt_vox/cli/enablement.py,cli,entry,src/punt_vox/cli/enablement.py
 src/punt_vox/cli/failures.py,cli,entry,src/punt_vox/cli/failures.py
 src/punt_vox/cli/group.py,cli,entry,src/punt_vox/cli/group.py
@@ -64,14 +67,18 @@ src/punt_vox/cli/option_bundle.py,cli,entry,src/punt_vox/cli/option_bundle.py
 src/punt_vox/cli/option_file.py,cli,adapters,src/punt_vox/cli/option_file.py
 src/punt_vox/cli/options.py,cli,entry,src/punt_vox/cli/options.py
 src/punt_vox/cli/output_command.py,cli,entry,src/punt_vox/cli/output_command.py
+src/punt_vox/cli/output_formatter.py,cli,adapters,src/punt_vox/cli/output_formatter.py
 src/punt_vox/cli/rec.py,cli,entry,src/punt_vox/cli/rec.py
 src/punt_vox/cli/recording_download.py,cli,adapters,src/punt_vox/cli/recording_download.py
 src/punt_vox/cli/segment_array.py,cli,adapters,src/punt_vox/cli/segment_array.py
 src/punt_vox/cli/segment_file.py,cli,adapters,src/punt_vox/cli/segment_file.py
+src/punt_vox/cli/settings_cli.py,cli,entry,src/punt_vox/cli/settings_cli.py
+src/punt_vox/cli/speech_cli.py,cli,entry,src/punt_vox/cli/speech_cli.py
 src/punt_vox/cli/speech_command.py,cli,entry,src/punt_vox/cli/speech_command.py
 src/punt_vox/cli/speech_stdin.py,cli,entry,src/punt_vox/cli/speech_stdin.py
 src/punt_vox/cli/status.py,cli,entry,src/punt_vox/cli/status.py
 src/punt_vox/cli/synthesis.py,cli,entry,src/punt_vox/cli/synthesis.py
+src/punt_vox/cli/system_cli.py,cli,entry,src/punt_vox/cli/system_cli.py
 src/punt_vox/cli/text_input.py,cli,entry,src/punt_vox/cli/text_input.py
 src/punt_vox/cli/usage_parser.py,cli,adapters,src/punt_vox/cli/usage_parser.py
 src/punt_vox/cli/voice_call_handoff.py,cli,entry,src/punt_vox/cli/voice_call_handoff.py
@@ -150,7 +157,6 @@ src/punt_vox/core/music_catalog_view.py,core,domain,src/punt_vox/core/music_cata
 src/punt_vox/core/music_directory.py,core,adapters,src/punt_vox/core/music_directory.py
 src/punt_vox/core/music_state_view.py,core,domain,src/punt_vox/core/music_state_view.py
 src/punt_vox/core/new_file_mode.py,core,adapters,src/punt_vox/core/new_file_mode.py
-src/punt_vox/core/output_formatter.py,core,adapters,src/punt_vox/core/output_formatter.py
 src/punt_vox/core/path_containment.py,core,adapters,src/punt_vox/core/path_containment.py
 src/punt_vox/core/paths.py,core,adapters,src/punt_vox/core/paths.py
 src/punt_vox/core/personal_target_guard.py,core,adapters,src/punt_vox/core/personal_target_guard.py
@@ -202,6 +208,7 @@ src/punt_vox/core/types/synthesis.py,core,domain,src/punt_vox/core/types/synthes
 src/punt_vox/core/types/synthesis_errors.py,core,domain,src/punt_vox/core/types/synthesis_errors.py
 src/punt_vox/core/types/voice_call_catalog.py,core,domain,src/punt_vox/core/types/voice_call_catalog.py
 src/punt_vox/core/types/voice_roster.py,core,domain,src/punt_vox/core/types/voice_roster.py
+src/punt_vox/core/types/voice_tuning.py,core,domain,src/punt_vox/core/types/voice_tuning.py
 src/punt_vox/core/types/vox_config.py,core,domain,src/punt_vox/core/types/vox_config.py
 src/punt_vox/core/types/worker_cleanup.py,core,domain,src/punt_vox/core/types/worker_cleanup.py
 src/punt_vox/core/types/worker_deadlines.py,core,domain,src/punt_vox/core/types/worker_deadlines.py
@@ -218,6 +225,7 @@ src/punt_vox/daemon/api_key_env.py,daemon,adapters,src/punt_vox/daemon/api_key_e
 src/punt_vox/daemon/audio_context.py,daemon,adapters,src/punt_vox/daemon/audio_context.py
 src/punt_vox/daemon/audit_log_level.py,daemon,domain,src/punt_vox/daemon/audit_log_level.py
 src/punt_vox/daemon/background_tasks.py,daemon,application,src/punt_vox/daemon/background_tasks.py
+src/punt_vox/daemon/bare_app.py,daemon,entry,src/punt_vox/daemon/bare_app.py
 src/punt_vox/daemon/boot.py,daemon,entry,src/punt_vox/daemon/boot.py
 src/punt_vox/daemon/cache_handlers.py,daemon,adapters,src/punt_vox/daemon/cache_handlers.py
 src/punt_vox/daemon/cache_reply_types.py,daemon,domain,src/punt_vox/daemon/cache_reply_types.py
@@ -774,6 +782,7 @@ src/punt_vox/resolve.py,core,adapters,deleted
 src/punt_vox/setup/__init__.py,setup,domain,src/punt_vox/setup/__init__.py
 src/punt_vox/setup/deposited_files.py,setup,adapters,src/punt_vox/setup/deposited_files.py
 src/punt_vox/setup/desktop_config.py,setup,adapters,src/punt_vox/setup/desktop_config.py
+src/punt_vox/setup/desktop_config_error.py,setup,domain,src/punt_vox/setup/desktop_config_error.py
 src/punt_vox/setup/desktop_install.py,setup,adapters,src/punt_vox/setup/desktop_install.py
 src/punt_vox/setup/desktop_registration.py,setup,adapters,src/punt_vox/setup/desktop_registration.py
 src/punt_vox/setup/doctor.py,setup,adapters,src/punt_vox/setup/doctor.py
@@ -857,5 +866,3 @@ src/punt_vox/setup/vendored_inventory.py,setup,adapters,src/punt_vox/setup/vendo
 src/punt_vox/setup/vendored_ports.py,setup,application,src/punt_vox/setup/vendored_ports.py
 src/punt_vox/setup/vendored_subtree.py,setup,adapters,src/punt_vox/setup/vendored_subtree.py
 src/punt_vox/setup/written_paths.py,setup,application,src/punt_vox/setup/written_paths.py
-src/punt_vox/testing/__init__.py,testing,entry,src/punt_vox/testing/__init__.py
-src/punt_vox/testing/app_factory.py,testing,entry,src/punt_vox/testing/app_factory.py

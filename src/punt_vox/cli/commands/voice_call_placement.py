@@ -9,8 +9,8 @@ import typer
 
 from punt_vox.cli.commands.voice_call_brief_guard import BriefGuard
 from punt_vox.cli.commands.voice_call_context import ContextNotice
+from punt_vox.cli.commands.voice_call_departure import Departure
 from punt_vox.cli.commands.voice_call_detach import (
-    STATUS_LOST_CODE,
     CallDetach,
     DetachSignalError,
     StopSignals,
@@ -116,7 +116,7 @@ class CallPlacement:
         except _NOT_TAKEN:
             raise
         except (VoxdConnectionError, VoxdProtocolError):
-            return await self._probe("start reply lost", STATUS_LOST_CODE)
+            return await self._probe(Departure.status_lost("start reply lost"))
 
     async def _followed(self, started: CallStatusView) -> CallStatusView:
         """Follow the call to its end; when its status is lost, ask voxd once.
@@ -130,7 +130,7 @@ class CallPlacement:
             # Asked under the guard that spans the whole invocation.
             ended = self._detach.last_end
             if ended is None:
-                ended = await self._probe("status lost", STATUS_LOST_CODE)
+                ended = await self._probe(Departure.status_lost("status lost"))
             try:
                 return await SealWait.after_end().ended(self._control, ended)
             except (VoxdConnectionError, VoxdProtocolError):
@@ -144,15 +144,15 @@ class CallPlacement:
         """
         if not self._detach.placing:
             raise error
-        code = 128 + error.arrived
-        ended = await self._probe(error.arrived.name, code)
+        departure = Departure.signalled(error.arrived)
+        ended = await self._probe(departure)
         self._follower.finish(ended)
-        raise typer.Exit(code)
+        raise typer.Exit(departure.code)
 
-    async def _probe(self, cause: str, code: int) -> CallStatusView:
+    async def _probe(self, departure: Departure) -> CallStatusView:
         """Ask voxd once where the call stands; a signal during it is still said."""
         try:
-            return await CallProbe(self._control).where(self._detach, cause, code)
+            return await CallProbe(self._control, self._detach).where(departure)
         except (asyncio.CancelledError, DetachSignalError, KeyboardInterrupt) as again:
             if isinstance(again, DetachSignalError):
                 raise self._detach.recovery_interrupted(again) from None

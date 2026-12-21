@@ -325,8 +325,8 @@ class TestRecordHandler:
         """After a client vanishes mid-record, a NEW connection still works."""
         from starlette.testclient import TestClient
 
+        from punt_vox.daemon.bare_app import DaemonApp
         from punt_vox.daemon.synthesis import SynthesisPipeline
-        from punt_vox.testing.app_factory import DaemonApp
 
         async def fake_synth(
             _self: SynthesisPipeline, _text: str, _spec: object

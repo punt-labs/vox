@@ -31,6 +31,7 @@ from punt_vox.cli.options import (
 )
 from punt_vox.cli.output_command import OutputCommand
 from punt_vox.core.types.cli_synthesis import VoiceSettings
+from punt_vox.core.types.voice_tuning import VoiceTuning
 
 if TYPE_CHECKING:
     from typer._click import Context
@@ -69,7 +70,8 @@ class SpeechCommand(OutputCommand):
     # Any: the parsed voice options, typed by VoiceSettings' fields.
     def _store(ctx: Context, values: dict[str, Any]) -> None:
         """Keep the parsed voice options in *ctx* as one VoiceSettings."""
-        ctx.meta[SpeechCommand._SETTINGS_KEY] = VoiceSettings(**values)
+        tuning = VoiceTuning.from_options(values)
+        ctx.meta[SpeechCommand._SETTINGS_KEY] = VoiceSettings(tuning=tuning, **values)
 
     @staticmethod
     def _choice(

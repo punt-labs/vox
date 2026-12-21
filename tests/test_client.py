@@ -37,6 +37,7 @@ from punt_vox.core.types.programs.control import (
 from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.core.types.programs.status import ProgramStatus
 from punt_vox.core.types.synthesis import SynthesisSpec
+from punt_vox.core.types.voice_tuning import VoiceTuning
 
 # ---------------------------------------------------------------------------
 # Path resolution
@@ -253,10 +254,12 @@ class TestVoxClientSynthesize:
                 rate=100,
                 language="en",
                 vibe_tags="calm",
-                stability=0.5,
-                similarity=0.8,
-                style=0.3,
-                speaker_boost=True,
+                tuning=VoiceTuning(
+                    stability=0.5,
+                    similarity=0.8,
+                    style=0.3,
+                    speaker_boost=True,
+                ),
                 api_key="sk-test",
             ),
         )

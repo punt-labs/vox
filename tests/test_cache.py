@@ -11,6 +11,7 @@ from pathlib import Path
 from threading import Barrier, Lock
 from unittest.mock import patch
 
+from punt_vox.core.types.voice_tuning import VoiceTuning
 from punt_vox.daemon import quip_cache as cache
 from punt_vox.daemon.quip_cache import (
     CacheInfo,
@@ -122,9 +123,15 @@ class TestCacheKey:
 
     def test_unset_settings_differ_from_zero_and_false(self) -> None:
         key = CacheKey("hello", None, None)
-        assert key.filename != CacheKey("hello", None, None, stability=0.0).filename
         assert (
-            key.filename != CacheKey("hello", None, None, speaker_boost=False).filename
+            key.filename
+            != CacheKey("hello", None, None, tuning=VoiceTuning(stability=0.0)).filename
+        )
+        assert (
+            key.filename
+            != CacheKey(
+                "hello", None, None, tuning=VoiceTuning(speaker_boost=False)
+            ).filename
         )
 
     def test_path_in(self, tmp_path: Path) -> None:

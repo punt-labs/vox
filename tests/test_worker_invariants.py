@@ -15,7 +15,6 @@ from punt_vox.daemon.hook_decisions import HookDecisions
 from punt_vox.daemon.hook_sessions import HookContextStore
 from punt_vox.daemon.voice_call.steering import SteeringTool
 from punt_vox.daemon.workers.claude import ClaudeProfile
-from punt_vox.daemon.workers.codec import WorkerRecordCodec
 from punt_vox.daemon.workers.contracts import WorkerInput, WorkerProvider
 from punt_vox.daemon.workers.model import WorkerRecord
 from punt_vox.daemon.workers.steer_delivery import SteerDelivery
@@ -44,7 +43,7 @@ def test_worker_record_detaches_report_snapshots_on_both_edges(tmp_path: Path) -
     files = ["a.py"]
     record = replace(record, last_report={"active_files": files})
     files.append("outside.py")
-    wire = WorkerRecordCodec.encode(record)
+    wire = record.payload()
     cast("list[str]", wire["last_report"]["active_files"]).append("wire.py")
     assert record.last_report == {"active_files": ["a.py"]}
 

@@ -44,6 +44,19 @@ class StopPayload:
             f"agent_type={HookEnvelope.loggable(self.agent_type)}"
         )
 
+    @property
+    def quiet_reason(self) -> str | None:
+        """Return why this stop stays silent; ``None`` (the contract) lets it sound."""
+        # A subagent Stop is fully silent, chime and summary both: the parent
+        # session speaks (or chimes) when it finishes, so a subagent doing either
+        # would double up.
+        if self.is_subagent:
+            return f"subagent stop, {self.agent_label}"
+        # Already continuing from a previous Stop hook: prevent an infinite loop.
+        if self.stop_hook_active is True:
+            return "stop_hook_active=True, preventing loop"
+        return None
+
     @staticmethod
     def _active(raw: object) -> bool:
         """Return True for ``True`` or ``1``; warn when the type is not bool/int."""

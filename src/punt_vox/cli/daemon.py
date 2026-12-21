@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from punt_vox.cli.io import OutputFlags
-    from punt_vox.core.output_formatter import OutputFormatter
+    from punt_vox.cli.output_formatter import OutputFormatter
     from punt_vox.setup.service.lifecycle_report import LifecycleReport
 
 __all__ = ["DaemonCli"]
