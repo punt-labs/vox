@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator
-from typing import NamedTuple, final
+from typing import NamedTuple, Self, final
 
 from punt_vox.daemon.speech._currency_grammar import SCALES, UNITS, CurrencyGrammar
 from punt_vox.daemon.speech._currency_prose import ProseCurrency
@@ -47,10 +47,21 @@ class _Word(NamedTuple):
 class SpeechInput:
     """Prepare speech input without treating Markdown separators as operators."""
 
-    @classmethod
-    def prepare(cls, text: str, *, vibed: bool = False) -> str:
+    __slots__ = ("_text", "_vibed")
+    _text: str
+    _vibed: bool
+
+    def __new__(cls, text: str, *, vibed: bool = False) -> Self:
+        """Prepare *text*, which carries expressive tags when *vibed*."""
+        self = super().__new__(cls)
+        self._text = text
+        self._vibed = vibed
+        return self
+
+    def prepare(self) -> str:
         """Rewrite Markdown labels, amounts, and same-line comparison operators."""
-        prepared = cls._spell_around_links(text, vibed=vibed)
+        vibed = self._vibed
+        prepared = SpeechInput._spell_around_links(self._text, vibed=vibed)
         return InlineCode(prepared).rewrite_currency(vibed=vibed)
 
     @classmethod
