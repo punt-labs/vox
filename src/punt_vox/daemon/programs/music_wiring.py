@@ -11,7 +11,7 @@ the same ``PlaylistMusic.finished`` recipe, so it measures what voxd plays.
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.provider_credentials import ProviderCredentials
 from punt_vox.daemon.programs.edge_trim import EdgeTrim, EdgeTrimmedMusic
@@ -29,16 +29,18 @@ __all__ = ["PlaylistMusic"]
 class PlaylistMusic:
     """Build the playlist ``MusicProducer`` voxd runs in production."""
 
-    __slots__ = ()
+    __slots__ = ("_music",)
+    _music: MusicProvider
 
-    @staticmethod
-    def finished(music: MusicProvider) -> MusicProvider:
-        """Wrap ``music`` so each track is leveled, then trimmed as it is heard."""
-        return EdgeTrimmedMusic(music, EdgeTrim(MUSIC_VOLUME.silence_floor_dbfs))
+    def __new__(cls, music: MusicProvider) -> Self:
+        """Wrap the raw ``music`` provider for the playlist."""
+        self = super().__new__(cls)
+        self._music = music
+        return self
 
-    @staticmethod
-    def producer() -> MusicProducer:
-        """Return ElevenLabs music, leveled and trimmed, at varied lengths.
+    @classmethod
+    def from_environment(cls) -> Self:
+        """Return ElevenLabs music holding the key the readiness gate names.
 
         The key is read here, from the variable the readiness gate names, and
         passed explicitly. Boot calls this after the keys file is loaded and
@@ -47,5 +49,16 @@ class PlaylistMusic:
         environment for its own duration.
         """
         key_var = ProviderCredentials().api_key_env_vars()["elevenlabs"]
-        music = ElevenLabsMusicProvider(api_key=os.environ.get(key_var))
-        return MusicProducer(PlaylistMusic.finished(music), LengthPolicy())
+        return cls(ElevenLabsMusicProvider(api_key=os.environ.get(key_var)))
+
+    def finished(self) -> MusicProvider:
+        """Wrap the music so each track is leveled, then trimmed as it is heard."""
+        return PlaylistMusic._trimmed(self._music)
+
+    def producer(self) -> MusicProducer:
+        """Return the music, leveled and trimmed, at varied lengths."""
+        return MusicProducer(PlaylistMusic._trimmed(self._music), LengthPolicy())
+
+    @staticmethod
+    def _trimmed(music: MusicProvider) -> MusicProvider:
+        return EdgeTrimmedMusic(music, EdgeTrim(MUSIC_VOLUME.silence_floor_dbfs))

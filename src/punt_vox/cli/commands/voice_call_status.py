@@ -119,14 +119,14 @@ class CallStatusView:
         """Return the end-of-call lines: turns, tools, error, trace, handoff."""
         lines = CallTurns(self._status).lines()
         if self.ended_by:
-            lines.append(f"ended by {WireLine.of(self.ended_by)}")
+            lines.append(f"ended by {WireLine(self.ended_by).line()}")
         lines.extend(
-            f"note: {WireLine.of(note)}" for note in self._status.get("notes", [])
+            f"note: {WireLine(note).line()}" for note in self._status.get("notes", [])
         )
         if error := self._status.get("error"):
-            lines.append(f"error: {WireLine.of(error)}")
+            lines.append(f"error: {WireLine(error).line()}")
         if self.trace:
-            lines.append(f"trace: {WireLine.path(self.trace)}")
+            lines.append(f"trace: {WireLine(self.trace).path()}")
         if (handoff := self.handoff) is not None:
             lines.extend(handoff.lines(self.call_id, running=self.running))
         return lines

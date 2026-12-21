@@ -237,5 +237,5 @@ class InputDevice:
             logger.warning(
                 "Input stream on %s not closed after a start failure (%s)",
                 self._name,
-                LogText.failure(exc),
+                LogText(exc).failure(),
             )

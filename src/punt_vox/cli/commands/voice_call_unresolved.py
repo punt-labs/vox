@@ -31,13 +31,13 @@ class UnresolvedItem:
         question = self._item.get("question")
         head = "handoff unresolved"
         if question is not None:
-            head = f"{head} {WireLine.of(question)}"
+            head = f"{head} {WireLine(question).line()}"
         return f"{head} ({self._label()}): {self._words()}"
 
     def _label(self) -> str:
-        return WireLine.of(self._item.get("why", "open"))
+        return WireLine(self._item.get("why", "open")).line()
 
     def _words(self) -> str:
         if self._item.get("question") is None:
-            return WireLine.of(self._item.get("text", ""))
-        return WireLine.of(self._item.get("ask", ""))
+            return WireLine(self._item.get("text", "")).line()
+        return WireLine(self._item.get("ask", "")).line()

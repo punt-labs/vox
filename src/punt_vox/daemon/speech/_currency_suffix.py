@@ -65,7 +65,7 @@ def _own_unit(symbol: str) -> str:
 # is left alone, and the sign stays.
 _NAMED_UNIT = "(?:" + "|".join(map(_named_unit, UNITS)) + ")"
 _OWN_UNIT = "(?P<unit>" + "|".join(map(_own_unit, UNITS)) + ")"
-_PREFIX_RANGE = CurrencyGrammar.spaced_prose_pattern("")
+_PREFIX_RANGE = CurrencyGrammar("").spaced_prose_pattern()
 
 
 @final

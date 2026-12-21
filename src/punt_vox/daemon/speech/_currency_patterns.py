@@ -3,12 +3,21 @@
 from __future__ import annotations
 
 import re
-from typing import final
+from typing import Self, final
 
 
 @final
 class CurrencyPatterns:
     """Build money patterns without extending currency notation in code."""
+
+    __slots__ = ("_match",)
+    _match: re.Match[str]
+
+    def __new__(cls, match: re.Match[str]) -> Self:
+        """Read the fields of one currency expression *match*."""
+        self = super().__new__(cls)
+        self._match = match
+        return self
 
     SIGN = r"[-+\u2212]"
     _WHOLE = r"(?:\d{1,3}(?:,\d{3})+|\d+)"
@@ -28,19 +37,19 @@ class CurrencyPatterns:
         rf"|(?(dotted){DOTTED}(?!\d|[.,]\d)|(?!)))|(?!))|{NUMBER})"
     )
 
-    @classmethod
-    def prose_fields(cls, match: re.Match[str], prefix: str) -> tuple[str, str, str]:
+    def prose_fields(self, prefix: str) -> tuple[str, str, str]:
         """Read the currency symbol, canonical number, and sign."""
+        match = self._match
         amount, decimal = match.group(prefix + "amount", prefix + "comma_decimal")
         sign = "".join(
             filter(None, match.group(prefix + "sign_before", prefix + "sign_after"))
         )
-        return match[prefix + "symbol"], cls._canonical(amount, decimal), sign
+        return match[prefix + "symbol"], self._canonical(amount, decimal), sign
 
-    @classmethod
-    def bare_end(cls, match: re.Match[str]) -> str:
+    def bare_end(self) -> str:
         """Read the canonical number for a range end with no currency sign."""
-        return cls._canonical(match["bare_end"] or "", match["bare_euro"])
+        match = self._match
+        return self._canonical(match["bare_end"] or "", match["bare_euro"])
 
     @staticmethod
     def _canonical(number: str, euro_number: str | None) -> str:

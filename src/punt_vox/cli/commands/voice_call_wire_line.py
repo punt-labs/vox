@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import unicodedata
-from typing import Final, final
+from typing import Final, Self, final
 
 __all__ = ["WireLine"]
 
@@ -19,18 +19,23 @@ class WireLine:
     to start one.
     """
 
-    __slots__ = ()
+    __slots__ = ("_value",)
+    _value: object  # Reply fields are untrusted JSON; only their text is printed.
 
-    @staticmethod
-    def of(value: object) -> str:
-        """Return *value* as text on one line: breaks and controls become spaces."""
+    def __new__(cls, value: object) -> Self:
+        """Wrap the reply field *value* for printing."""
+        self = super().__new__(cls)
+        self._value = value
+        return self
+
+    def line(self) -> str:
+        """Return the value as text on one line: breaks and controls become spaces."""
         cleaned = (
-            " " if unicodedata.category(c) in _BREAKING else c for c in str(value)
+            " " if unicodedata.category(c) in _BREAKING else c for c in str(self._value)
         )
         return " ".join("".join(cleaned).split())
 
-    @staticmethod
-    def path(value: object) -> str:
+    def path(self) -> str:
         """Return a file path as printed: spaces kept, breaks and controls marked.
 
         Collapsing whitespace would turn ``my  dir`` into ``my dir``, a path
@@ -38,5 +43,5 @@ class WireLine:
         by ``?`` so it can neither start a line nor move the cursor.
         """
         return "".join(
-            "?" if unicodedata.category(c) in _BREAKING else c for c in str(value)
+            "?" if unicodedata.category(c) in _BREAKING else c for c in str(self._value)
         )

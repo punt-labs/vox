@@ -55,10 +55,10 @@ class HandoffView:
         found = [self._status_line(), *self._storage_warning()]
         found.extend(self._answer(a) for a in self._items("answers"))
         found.extend(
-            f"handoff decision: {WireLine.of(t)}" for t in self._texts("decisions")
+            f"handoff decision: {WireLine(t).line()}" for t in self._texts("decisions")
         )
         found.extend(
-            f"handoff instruction: {WireLine.of(t)}"
+            f"handoff instruction: {WireLine(t).line()}"
             for t in self._texts("instructions")
         )
         found.extend(UnresolvedItem(u).line() for u in self._items("unresolved"))
@@ -90,16 +90,18 @@ class HandoffView:
         reason = self._wire.get("partial_reason")
         status = self._wire["status"]
         return (
-            f"handoff: {status} ({WireLine.of(reason)})"
+            f"handoff: {status} ({WireLine(reason).line()})"
             if reason
             else f"handoff: {status}"
         )
 
     @staticmethod
     def _answer(item: dict[str, object]) -> str:
-        choice = f" [{WireLine.of(item['choice'])}]" if item.get("choice") else ""
-        question = WireLine.of(item.get("question", "?"))
-        return f"handoff answer {question}{choice} {WireLine.of(item.get('said', ''))}"
+        choice = f" [{WireLine(item['choice']).line()}]" if item.get("choice") else ""
+        question = WireLine(item.get("question", "?")).line()
+        return (
+            f"handoff answer {question}{choice} {WireLine(item.get('said', '')).line()}"
+        )
 
     def _texts(self, key: str) -> list[str]:
         return [str(t) for t in self._entries(key)]

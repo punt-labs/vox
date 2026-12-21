@@ -577,6 +577,7 @@
   "punt_vox.daemon.voice_call.earlier_turns": "daemon_domain",
   "punt_vox.daemon.voice_call.echo_control": "daemon_domain",
   "punt_vox.daemon.voice_call.echo_guard": "daemon_domain",
+  "punt_vox.daemon.voice_call.reply_correction": "daemon_domain",
   "punt_vox.daemon.voice_call.echo_match": "daemon_domain",
   "punt_vox.daemon.voice_call.echo_watch": "daemon_domain",
   "punt_vox.daemon.voice_call.end_reason": "daemon_domain",

@@ -38,10 +38,10 @@ class CallTurns:
         if not self._transcript:
             return ""
         latest = self._transcript[-1]
-        text = WireLine.of(latest.get("text", ""))
+        text = WireLine(latest.get("text", "")).line()
         if len(text) > _TEXT_WIDTH:
             text = text[: _TEXT_WIDTH - 3] + "..."
-        return f"{WireLine.of(latest.get('role', '?'))}: {text}"
+        return f"{WireLine(latest.get('role', '?')).line()}: {text}"
 
     def lines(self) -> list[str]:
         """Return every turn as ``role: text``, then every tool call, one line each.
@@ -50,7 +50,10 @@ class CallTurns:
         line: no line but the handoff block may begin ``handoff``.
         """
         turns = [
-            f"{WireLine.of(turn.get('role', '?'))}: {WireLine.of(turn.get('text', ''))}"
+            "{}: {}".format(
+                WireLine(turn.get("role", "?")).line(),
+                WireLine(turn.get("text", "")).line(),
+            )
             for turn in self._transcript
         ]
         return [*turns, *(self._tool_line(call) for call in self._tool_calls)]
@@ -60,7 +63,9 @@ class CallTurns:
         """Return one tool call as ``tool: name(args) -> ok|error``."""
         outcome = "error" if call.get("error") else "ok"
         name, arguments = call.get("tool", "?"), call.get("arguments", {})
-        return f"tool: {WireLine.of(name)}({WireLine.of(arguments)}) -> {outcome}"
+        return (
+            f"tool: {WireLine(name).line()}({WireLine(arguments).line()}) -> {outcome}"
+        )
 
     @staticmethod
     def _entries(

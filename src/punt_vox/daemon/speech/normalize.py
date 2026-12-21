@@ -71,12 +71,12 @@ class SpeechText:
     @classmethod
     def normalize(cls, text: str) -> str:
         """Normalize text without interpreting expressive tags."""
-        return cls._words(SpeechInput.prepare(text))
+        return cls._words(SpeechInput(text).prepare())
 
     @classmethod
     def for_synthesis(cls, text: str, *, expressive: bool) -> str:
         """Normalize text, retaining expressive tags only for supported models."""
-        prepared = SpeechInput.prepare(text, vibed=True)
+        prepared = SpeechInput(text, vibed=True).prepare()
         if not expressive:
             return cls._words(VIBE_TAG_RE.sub("", prepared))
         return " ".join(filter(None, cls._expressive_parts(prepared)))
@@ -97,7 +97,7 @@ class SpeechText:
 
     @classmethod
     def _token(cls, token: str) -> str:
-        core, suffix = SpeechPunctuation.split(token)
+        core, suffix = SpeechPunctuation(token).split()
         return " ".join(map(cls._identifier, core.split())) + suffix
 
     @staticmethod

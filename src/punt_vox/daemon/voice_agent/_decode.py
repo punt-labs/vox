@@ -109,23 +109,30 @@ class Message:
 class EventDecoder:
     """Convert known events and ignore extensions we do not consume."""
 
+    __slots__ = ("_message",)
+    _message: Message
+
+    def __new__(cls, message: Message) -> Self:
+        """Decode events carried by the validated *message*."""
+        self = super().__new__(cls)
+        self._message = message
+        return self
+
     @classmethod
     def subscriptions(cls) -> tuple[str, ...]:
         """Return the protocol events an ElevenLabs agent should send."""
         return (*cls._EVENTS, "client_error")
 
-    @classmethod
-    def decode(
-        cls, kind: str, message: Message
-    ) -> Decoded | None:  # None skips extensions.
+    def decode(self, kind: str) -> Decoded | None:  # None skips extensions.
         """Decode one event without letting remote error text reach logs."""
         if kind == "client_error":
             msg = "ElevenLabs sent a client_error event"
             raise ConvAIError(msg)
-        if kind not in cls._EVENTS:
+        events = EventDecoder._EVENTS
+        if kind not in events:
             return None
-        key, decode = cls._EVENTS[kind]
-        return decode(message.body(key))
+        key, decode = events[kind]
+        return decode(self._message.body(key))
 
     @staticmethod
     def _metadata(body: Message) -> Metadata:

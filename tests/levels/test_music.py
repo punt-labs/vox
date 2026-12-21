@@ -38,7 +38,7 @@ def tracks(tmp_path_factory: pytest.TempPathFactory) -> list[Path]:
             pytest.fail(reason)
         pytest.skip(reason)
     folder = tmp_path_factory.mktemp("music")
-    provider = PlaylistMusic.finished(ElevenLabsMusicProvider())
+    provider = PlaylistMusic(ElevenLabsMusicProvider()).finished()
 
     async def generate() -> list[Path]:
         return list(
