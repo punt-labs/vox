@@ -18,7 +18,7 @@ from _installers import INSTALLERS
 from punt_vox.core.config import ConfigStore
 from punt_vox.plugins.claude_code.claude_md import ClaudeMdImport
 from punt_vox.plugins.claude_code.hook_payload import StopPayload
-from punt_vox.plugins.claude_code.hooks import handle_stop
+from punt_vox.plugins.claude_code.hooks import SessionHooks
 from punt_vox.plugins.claude_code.settings_registration import SettingsRegistration
 from punt_vox.setup.enablement_wiring import RepoEnablements
 from punt_vox.setup.guide_stamp import GuideStamp
@@ -210,9 +210,7 @@ def test_enable_makes_handle_stop_fire_in_enabled_repo(tmp_path: Path) -> None:
     # not None. This is the audible outcome a user hears on task completion.
     RepoEnablements(tmp_path, INSTALLERS).scoped("project").enable()
     config = _config_store(tmp_path).read()
-    result = handle_stop(
-        StopPayload(stop_hook_active=False), config, tmp_path / ".punt-labs" / "vox"
-    )
+    result = SessionHooks(config).stop(StopPayload(stop_hook_active=False))
     assert result is not None
     assert result["decision"] == "block"
 

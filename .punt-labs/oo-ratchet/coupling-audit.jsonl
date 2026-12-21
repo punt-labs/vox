@@ -1638,3 +1638,4 @@
 {"ts":"2026-12-21T01:36:12Z","commit":"1e9009a6","source":null,"files_scored":856,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/daemon/hook_decisions.py":{"max_lcom":[0.321,0.309],"avg_lcom":[0.321,0.309]}}}
 {"ts":"2026-12-21T01:43:18Z","commit":"66d8810c","source":null,"files_scored":856,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/daemon/workers/handlers.py":{"efferent_coupling":[4.0,5.0]}}}
 {"ts":"2026-12-21T01:49:56Z","commit":"85ddd8a8","source":null,"files_scored":856,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-21T02:11:01Z","commit":"0f8cb128","source":null,"files_scored":856,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/plugins/claude_code/hooks.py":{"public_names":[19.0,12.0]}}}
