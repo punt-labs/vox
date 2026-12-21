@@ -204,6 +204,7 @@ domain = [
     "punt_vox.daemon.workers.codec",
     "punt_vox.daemon.workers.markers",
     "punt_vox.daemon.workers.model",
+    "punt_vox.daemon.workers.start_request",
     "punt_vox.daemon.workers.steering_types",
     "punt_vox.daemon.workers.types",
     "punt_vox.daemon.workers.worker_checkout",

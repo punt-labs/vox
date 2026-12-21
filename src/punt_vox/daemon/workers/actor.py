@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from punt_vox.daemon.voice_call.progress import ProgressEvents
     from punt_vox.daemon.workers.model import WorkerRecord
     from punt_vox.daemon.workers.registry import WorkerRegistry
+    from punt_vox.daemon.workers.start_request import WorkerStart
     from punt_vox.daemon.workers.steering_types import SteerReceipt
     from punt_vox.daemon.workers.types import RetireReport, WorkerPayload
 
@@ -57,14 +58,7 @@ class WorkerActor:
         self._steering = WorkerSteering(registry, self._lock)
         return self
 
-    async def start(
-        self,
-        task: str,
-        project: str,
-        *,
-        provider: str = "tmux",
-        harness: str = "claude",
-    ) -> WorkerPayload:
+    async def start(self, request: WorkerStart) -> WorkerPayload:
         """Start one persistent worker in an allowlisted project.
 
         Every worker RPC holds the lock while it runs, so a start queued
@@ -72,11 +66,9 @@ class WorkerActor:
         is then refused with the reason; the client's budget covers one
         start, not a start behind a slow call.
         """
-        await self._acquire_for_start(project)
+        await self._acquire_for_start(request.project)
         try:
-            record = await asyncio.to_thread(
-                self._registry.start, task, project, provider=provider, harness=harness
-            )
+            record = await asyncio.to_thread(self._registry.start, request)
         finally:
             self._lock.release()
         return WorkerRecordCodec.public(record)

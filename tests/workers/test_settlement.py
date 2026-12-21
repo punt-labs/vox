@@ -13,6 +13,7 @@ from punt_vox.daemon.workers.consent import DiscardMode
 from punt_vox.daemon.workers.discard import WorkerDiscard
 from punt_vox.daemon.workers.policy import WorkerRepoPolicy
 from punt_vox.daemon.workers.settlement import SettledDebts, WorkerSettlement
+from punt_vox.daemon.workers.start_request import WorkerStart
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -31,7 +32,9 @@ def _discarded(
 
 def _record(tmp_path: Path) -> WorkerRecord:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    return registry.start("work", str(tmp_path), provider="fake", harness="test")
+    return registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
 
 
 def _settlement(policy: Mock | None = None) -> WorkerSettlement:

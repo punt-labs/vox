@@ -30,6 +30,7 @@ from punt_vox.daemon.workers.finished import FinishedWorkers
 from punt_vox.daemon.workers.git_failure import DiscardError, WorktreeInUseError
 from punt_vox.daemon.workers.model import WorkerRecord
 from punt_vox.daemon.workers.registry import WorkerRegistry
+from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.unsaved_work import UnsavedWork
 from punt_vox.daemon.workers.worker_checkout import WorkerCheckout
 from punt_vox.daemon.workers.worktrees import WorkerWorktrees
@@ -404,7 +405,9 @@ async def test_a_slow_probe_cannot_hold_the_listing_past_its_budget(
     tmp_path: Path,
 ) -> None:
     registry, _worker = _finished(tmp_path)
-    live = registry.start("live", str(tmp_path), provider="fake", harness="test")
+    live = registry.start(
+        WorkerStart("live", str(tmp_path), provider="fake", harness="test")
+    )
     release = threading.Event()
 
     def slow(record: object) -> object:

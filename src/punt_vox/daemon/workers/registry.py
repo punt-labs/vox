@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 
     from punt_vox.daemon.workers.policy import WorkerRepoPolicy
     from punt_vox.daemon.workers.records import WorkerRecords
+    from punt_vox.daemon.workers.start_request import WorkerStart
     from punt_vox.daemon.workers.steer_request import SteerRequest
 
 logger = logging.getLogger(__name__)
@@ -100,17 +101,11 @@ class WorkerRegistry:
         """Expose admission and receipt lookup without exposing worker control."""
         return self._inventory
 
-    def start(
-        self,
-        task: str,
-        project: str,
-        *,
-        provider: str = "tmux",
-        harness: str = "claude",
-    ) -> WorkerRecord:
+    def start(self, request: WorkerStart) -> WorkerRecord:
         """Validate all inputs before making any worktree or launching a process."""
+        task, provider, harness = request.task, request.provider, request.harness
         self._validate(task, provider, harness)
-        repo = self._policy.resolve(project)
+        repo = self._policy.resolve(request.project)
         worker_id = str(uuid4())
         worktree = self._inventory.worktree(worker_id)
         branch = f"vox-worker/{worker_id}"

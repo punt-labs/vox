@@ -15,6 +15,7 @@ from punt_vox.daemon.hook_sessions import HookContextStore
 from punt_vox.daemon.workers.claude import ClaudeProfile
 from punt_vox.daemon.workers.model import WorkerRecord
 from punt_vox.daemon.workers.records import WorkerRecords
+from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
 from punt_vox.daemon.workers.tmux_probe import TmuxProbe
 from punt_vox.plugins.claude_code.hook_context_relay import HookContextRelay
@@ -35,7 +36,7 @@ def test_worker_environment_keeps_other_tool_credentials_private() -> None:
 def test_dead_worker_cleanup_cannot_block_registry_rebuild(tmp_path: Path) -> None:
     provider = FakeWorkerProvider()
     registry = _registry(tmp_path, provider)
-    registry.start("edit", str(tmp_path), provider="fake", harness="test")
+    registry.start(WorkerStart("edit", str(tmp_path), provider="fake", harness="test"))
     provider.alive = False
     published = Event()
     save = WorkerRecords.save
@@ -72,7 +73,9 @@ def test_dead_worker_cleanup_cannot_block_registry_rebuild(tmp_path: Path) -> No
 def test_provider_unavailable_cannot_block_registry_rebuild(tmp_path: Path) -> None:
     provider = FakeWorkerProvider()
     registry = _registry(tmp_path, provider)
-    record = registry.start("edit", str(tmp_path), provider="fake", harness="test")
+    record = registry.start(
+        WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+    )
     with patch.object(FakeWorkerProvider, "status", side_effect=FileNotFoundError):
         restored = _registry(tmp_path, provider)
         assert restored.list()[0] == record
@@ -87,7 +90,9 @@ def test_failed_first_save_creates_no_worktree(tmp_path: Path) -> None:
         patch.object(registry._policy, "create") as create,
     ):
         with pytest.raises(OSError, match="disk full"):
-            registry.start("edit", str(tmp_path), provider="fake", harness="test")
+            registry.start(
+                WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+            )
         create.assert_not_called()
     assert registry.list() == []
 
@@ -135,7 +140,9 @@ def test_tmux_no_current_target_checks_exact_session_absence() -> None:
 def test_managed_worker_hooks_need_no_repository_marker(tmp_path: Path) -> None:
     provider = FakeWorkerProvider()
     registry = _registry(tmp_path, provider)
-    record = registry.start("edit", str(tmp_path), provider="fake", harness="test")
+    record = registry.start(
+        WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+    )
     worktree = Path(record.worktree)
     worktree.mkdir(parents=True)
     payload: dict[str, object] = {"session_id": record.id, "cwd": str(worktree)}
@@ -157,7 +164,9 @@ def test_managed_worker_hooks_need_no_repository_marker(tmp_path: Path) -> None:
 @pytest.mark.parametrize("data", ["broken JSON", "[]", "{}"])
 def test_invalid_managed_record_cannot_admit_hooks(tmp_path: Path, data: str) -> None:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    record = registry.start("edit", str(tmp_path), provider="fake", harness="test")
+    record = registry.start(
+        WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+    )
     (tmp_path / "workers" / f"{record.id}.json").write_text(data)
     rebuilt = _registry(tmp_path, FakeWorkerProvider())
     # The worktree is its own repository root on disk, so no checkout that

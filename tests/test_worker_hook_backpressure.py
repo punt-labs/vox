@@ -19,6 +19,7 @@ from punt_vox.daemon.hook_context_handlers import HookContextHandlers
 from punt_vox.daemon.hook_sessions import HookContextStore
 from punt_vox.daemon.workers.hooks import WorkerHooks
 from punt_vox.daemon.workers.records import WorkerRecords
+from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.plugins.claude_code.hook_context_client import HookContextClient
 
 if TYPE_CHECKING:
@@ -45,7 +46,9 @@ async def test_hook_queued_during_launch_outlives_its_client_timeout(
 
     monkeypatch.setattr(FakeWorkerProvider, "progress", progress)
     registry = _registry(tmp_path, FakeWorkerProvider())
-    record = registry.start("edit", str(tmp_path), provider="fake", harness="test")
+    record = registry.start(
+        WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+    )
     lock = asyncio.Lock()
     hooks = WorkerHooks(store, registry, lock)
     handlers = HookContextHandlers(store, hooks.ingest).handlers()

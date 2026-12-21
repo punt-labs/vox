@@ -38,6 +38,7 @@ from punt_vox.daemon.workers.handlers import WorkerHandlers
 from punt_vox.daemon.workers.records import WorkerRecords
 from punt_vox.daemon.workers.recovery import WorkerRecovery
 from punt_vox.daemon.workers.registry import WorkerRegistry
+from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.steer_request import SteerRequest
 from punt_vox.daemon.workers.wiring import WorkerSubsystem
 from punt_vox.plugins.claude_code.hook_context_client import HookContextClient
@@ -127,7 +128,9 @@ def test_startup_skips_incomplete_hook_checkpoint(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     records = WorkerRecords(tmp_path / "workers")
     records.save(replace(worker, last_report={"worker_seq": 1}))
     restarted = HookContextStore()
@@ -142,7 +145,9 @@ def test_startup_skips_incomplete_hook_checkpoint(
 
 def test_checkpoint_missing_tool_history_is_not_restored(tmp_path: Path) -> None:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     store = HookContextStore()
     store.ingest_worker(
         {"session_id": worker.id, "hook_event_name": "SessionStart", "relay_seq": 1},
@@ -188,7 +193,7 @@ async def test_restart_preserves_result_and_current_decision(tmp_path: Path) -> 
         patch.object(ClaudeProfile, "prepare"),
         patch.object(FakeWorkerProvider, "progress", side_effect=_profile_progress),
     ):
-        worker = registry.start("work", str(tmp_path))
+        worker = registry.start(WorkerStart("work", str(tmp_path)))
         hooks = WorkerActor(registry).hooks(before)
         base: dict[str, object] = {"session_id": worker.id, "cwd": worker.worktree}
         await hooks.ingest(
@@ -296,7 +301,9 @@ async def test_startup_reconciles_dead_worker_before_hook_admission(
     """StartupAdoptsAndReaps: Startup retires dead workers before hook admission."""
     provider = FakeWorkerProvider()
     registry = _registry(tmp_path, provider)
-    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     before = HookContextStore()
     before.ingest_worker(
         {"session_id": worker.id, "hook_event_name": "SessionStart", "relay_seq": 1},
@@ -350,7 +357,7 @@ async def test_natural_exit_removes_only_worker_trust(
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
     provider = FakeWorkerProvider()
     worker = _registry(tmp_path, provider).start(
-        "work", str(tmp_path), provider="fake", harness="test"
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
     )
     records = WorkerRecords(tmp_path / "workers")
     records.save(replace(worker, provider="tmux", harness="claude"))
@@ -381,7 +388,7 @@ async def test_inconclusive_restart_does_not_reopen_active_hook_admission(
 ) -> None:
     provider = FakeWorkerProvider()
     worker = _registry(tmp_path, provider).start(
-        "work", str(tmp_path), provider="fake", harness="test"
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
     )
     records = WorkerRecords(tmp_path / "workers")
     records.save(replace(worker, provider="tmux", harness="claude"))
@@ -427,7 +434,7 @@ async def test_positive_liveness_restores_hooks_despite_progress_error(
 ) -> None:
     provider = FakeWorkerProvider()
     worker = _registry(tmp_path, provider).start(
-        "work", str(tmp_path), provider="fake", harness="test"
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
     )
     WorkerRecords(tmp_path / "workers").save(
         replace(worker, provider="tmux", harness="claude")
@@ -466,7 +473,7 @@ async def test_unknown_startup_liveness_accepts_terminal_hooks_only(
 ) -> None:
     provider = FakeWorkerProvider()
     worker = _registry(tmp_path, provider).start(
-        "work", str(tmp_path), provider="fake", harness="test"
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
     )
     records = WorkerRecords(tmp_path / "workers")
     records.save(replace(worker, provider="tmux", harness="claude"))
@@ -513,7 +520,7 @@ async def test_quarantined_worker_delivers_permission_notification(
 ) -> None:
     provider = FakeWorkerProvider()
     worker = _registry(tmp_path, provider).start(
-        "work", str(tmp_path), provider="fake", harness="test"
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
     )
     records = WorkerRecords(tmp_path / "workers")
     records.save(replace(worker, provider="tmux", harness="claude"))
@@ -572,7 +579,7 @@ async def test_quarantined_progress_retries_before_return_opener(
 ) -> None:
     provider = FakeWorkerProvider()
     worker = _registry(tmp_path, provider).start(
-        "work", str(tmp_path), provider="fake", harness="test"
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
     )
     records = WorkerRecords(tmp_path / "workers")
     base = {"session_id": worker.id, "cwd": worker.worktree}
@@ -658,8 +665,12 @@ async def test_explicit_stop_cleanup_does_not_block_another_workers_completion(
 ) -> None:
     provider = FakeWorkerProvider()
     registry = _registry(tmp_path, provider)
-    stopped = registry.start("stop", str(tmp_path), provider="fake", harness="test")
-    live = registry.start("finish", str(tmp_path), provider="fake", harness="test")
+    stopped = registry.start(
+        WorkerStart("stop", str(tmp_path), provider="fake", harness="test")
+    )
+    live = registry.start(
+        WorkerStart("finish", str(tmp_path), provider="fake", harness="test")
+    )
     store = HookContextStore()
     actor = WorkerActor(registry, store)
     hooks = actor.hooks(store)
@@ -715,7 +726,7 @@ async def test_listing_unpins_exited_worker_without_losing_checkpoint(
 ) -> None:
     provider = FakeWorkerProvider()
     worker = _registry(tmp_path, provider).start(
-        "work", str(tmp_path), provider="fake", harness="test"
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
     )
     records = WorkerRecords(tmp_path / "workers")
     records.save(replace(worker, provider="tmux", harness="claude"))
@@ -816,7 +827,7 @@ async def test_listing_unpins_exited_worker_without_losing_checkpoint(
 async def test_steer_exit_releases_pinned_worker_context(tmp_path: Path) -> None:
     provider = FakeWorkerProvider()
     worker = _registry(tmp_path, provider).start(
-        "work", str(tmp_path), provider="fake", harness="test"
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
     )
     records = WorkerRecords(tmp_path / "workers")
     store = HookContextStore()
@@ -865,7 +876,7 @@ async def test_retirement_does_not_evict_context_during_late_session_end(
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
     provider = FakeWorkerProvider()
     worker = _registry(tmp_path, provider).start(
-        "work", str(tmp_path), provider="fake", harness="test"
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
     )
     store = HookContextStore()
     base = {"session_id": worker.id, "cwd": worker.worktree}
@@ -944,7 +955,9 @@ async def test_first_worker_completion_after_exit_ignores_ordinary_context(
 ) -> None:
     provider = FakeWorkerProvider()
     registry = _registry(tmp_path, provider)
-    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     store = HookContextStore()
     actor = WorkerActor(registry, store)
     provider.alive = False
@@ -973,7 +986,9 @@ async def test_malformed_gap_checkpoint_does_not_block_fresh_hooks(
 ) -> None:
     provider = FakeWorkerProvider()
     registry = _registry(tmp_path, provider)
-    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     store = HookContextStore()
     store.ingest_worker(
         {"session_id": worker.id, "hook_event_name": "SessionStart", "relay_seq": 1},
@@ -1036,7 +1051,9 @@ async def test_malformed_ordering_checkpoint_does_not_block_fresh_hooks(
 ) -> None:
     provider = FakeWorkerProvider()
     registry = _registry(tmp_path, provider)
-    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     before = HookContextStore()
     before.ingest_worker(
         {"session_id": worker.id, "hook_event_name": "SessionStart", "relay_seq": 1},
@@ -1102,7 +1119,9 @@ async def test_failed_trust_cleanup_still_releases_terminal_context(
     (tmp_path / ".claude.json").write_text("not valid JSON")
     store = HookContextStore()
     registry = _registry(tmp_path, FakeWorkerProvider())
-    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     store.ingest_worker(
         {"session_id": worker.id, "hook_event_name": "SessionStart", "relay_seq": 1},
     )
@@ -1156,7 +1175,9 @@ async def test_delivered_session_start_is_durable_without_list(tmp_path: Path) -
         patch.object(TrivialProfile, "progress", side_effect=profile.progress),
     ):
         registry = _registry(tmp_path, provider)
-        record = registry.start("edit", str(tmp_path), provider="fake", harness="test")
+        record = registry.start(
+            WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+        )
         assert record.state == "starting"
         with (
             patch(
@@ -1254,7 +1275,9 @@ async def test_stopping_between_admission_and_delivery_discards_the_hook(
 ) -> None:
     store = HookContextStore()
     registry = _registry(tmp_path, FakeWorkerProvider())
-    record = registry.start("edit", str(tmp_path), provider="fake", harness="test")
+    record = registry.start(
+        WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+    )
     routes = WorkerHandlers.build(registry, store)
     socket = AsyncMock()
     await routes["worker_hook_admission"](
@@ -1284,7 +1307,9 @@ async def test_failed_checkpoint_is_not_acknowledged(tmp_path: Path) -> None:
     store = HookContextStore()
     provider = FakeWorkerProvider()
     registry = _registry(tmp_path, provider)
-    record = registry.start("edit", str(tmp_path), provider="fake", harness="test")
+    record = registry.start(
+        WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+    )
     provider.ready = True
     routes = WorkerHandlers.build(registry, store)
     socket = AsyncMock()
@@ -1366,7 +1391,9 @@ async def test_recursive_envelopes_have_a_safe_ingestion_error() -> None:
 @pytest.mark.asyncio
 async def test_admission_path_errors_are_wire_errors(tmp_path: Path) -> None:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     socket = AsyncMock()
     with patch.object(Path, "resolve", side_effect=OSError("path unavailable")):
         await WorkerHandlers.build(registry, HookContextStore())[
@@ -1409,7 +1436,9 @@ def test_registry_steering_uses_its_selected_provider(tmp_path: Path) -> None:
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    record = registry.start("edit", str(tmp_path), provider="fake", harness="test")
+    record = registry.start(
+        WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+    )
     with patch.object(FakeWorkerProvider, "steer") as steer:
         registry.steer(SteerRequest(record.id, "continue", urgent=True))
     assert steer.call_args.args == (record.session, "continue")

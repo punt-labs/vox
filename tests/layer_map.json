@@ -684,6 +684,7 @@
   "punt_vox.daemon.workers.startup": "daemon_adapters",
   "punt_vox.daemon.workers.startup_probes": "daemon_adapters",
   "punt_vox.daemon.workers.startup_result": "daemon_adapters",
+  "punt_vox.daemon.workers.start_request": "daemon_domain",
   "punt_vox.daemon.workers.steer_delivery": "daemon_adapters",
   "punt_vox.daemon.workers.steer_request": "daemon_adapters",
   "punt_vox.daemon.workers.steering": "daemon_adapters",

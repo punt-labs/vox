@@ -13,6 +13,7 @@ from punt_vox.daemon.voice_call.progress import CallProgress, ProgressEvents
 from punt_vox.daemon.workers.claude import ClaudeProfile
 from punt_vox.daemon.workers.contracts import WorkerInput
 from punt_vox.daemon.workers.hooks import WorkerHooks
+from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.steer_request import SteerRequest
 from punt_vox.daemon.workers.steering_types import DecisionChoice
 from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
@@ -70,7 +71,9 @@ async def test_admitted_publication_deduplicated(tmp_path: Path) -> None:
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     events = ProgressEvents()
     store = HookContextStore()
     hooks = WorkerHooks(store, registry, asyncio.Lock(), events)
@@ -152,7 +155,9 @@ async def test_unadmitted_context_cannot_suppress_worker_progress(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     events = ProgressEvents()
     store = HookContextStore()
     hooks = WorkerHooks(store, registry, asyncio.Lock(), events)
@@ -190,7 +195,9 @@ async def test_failed_checkpoint_keeps_admitted_freshness_separate_from_delivery
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     events = ProgressEvents()
     store = HookContextStore()
     hooks = WorkerHooks(store, registry, asyncio.Lock(), events)
@@ -224,7 +231,9 @@ def test_registry_hears_pending_dialog_without_user_prompt(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     store = HookContextStore()
     profile = ClaudeProfile(store)
     payload: dict[str, object] = {
@@ -295,7 +304,9 @@ def test_mismatched_decision_requests_never_touch_the_transport(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     report: dict[str, object] = {"session_started": True}
     if pending:
         report["pending_decision"] = {
@@ -334,7 +345,9 @@ def test_missing_permission_sequence_never_touches_the_transport(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     with (
         patch.object(FakeWorkerProvider, "steer") as text,
         patch.object(FakeWorkerProvider, "decide") as decision,
@@ -353,7 +366,9 @@ async def test_delayed_decision_does_not_publish_an_obsolete_question(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     events = ProgressEvents()
     store = HookContextStore()
     hooks = WorkerHooks(store, registry, asyncio.Lock(), events)
@@ -386,7 +401,9 @@ def test_idle_prompt_accepts_followup_text_and_requires_a_prompt_receipt(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     store = HookContextStore()
     profile = ClaudeProfile(store)
     event: dict[str, object] = {
@@ -436,7 +453,9 @@ async def test_superseded_stop_is_silent_and_preserves_a_queued_result(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     events = ProgressEvents()
     hooks = WorkerHooks(HookContextStore(), registry, asyncio.Lock(), events)
     conversation = AsyncMock(spec=Conversation)

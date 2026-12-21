@@ -14,6 +14,7 @@ from test_workers import FakeWorkerProvider, _registry
 from punt_vox.daemon.workers.broker_reaper import BrokerReaper
 from punt_vox.daemon.workers.reaper import WorkerReaper
 from punt_vox.daemon.workers.records import WorkerRecords
+from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.steer_request import SteerRequest
 from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
 
@@ -30,7 +31,9 @@ def test_ready_survives_restart_until_provider_exits(tmp_path: Path) -> None:
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    ready = registry.start("edit", str(tmp_path), provider="fake", harness="test")
+    ready = registry.start(
+        WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+    )
     assert ready.state == "ready"
     provider.ready = False
     restored = _registry(tmp_path, provider)
@@ -41,7 +44,7 @@ def test_ready_survives_restart_until_provider_exits(tmp_path: Path) -> None:
 
 def test_startup_only_reaps_marked_orphans(tmp_path: Path) -> None:
     registered = _registry(tmp_path, FakeWorkerProvider()).start(
-        "edit", str(tmp_path), provider="fake", harness="test"
+        WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
     )
     records = WorkerRecords(tmp_path / "workers")
     orphan_id = str(uuid4())
@@ -87,7 +90,9 @@ def test_unreadable_worker_record_protects_its_session(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     records = WorkerRecords(tmp_path / "workers")
     path = tmp_path / "workers" / f"{worker.id}.json"
     worker_id = str(uuid4())
@@ -128,7 +133,9 @@ def test_ready_worker_accepts_fresh_post_restart_report(tmp_path: Path) -> None:
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    ready = registry.start("edit", str(tmp_path), provider="fake", harness="test")
+    ready = registry.start(
+        WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+    )
     provider.ready = False
     restored = _registry(tmp_path, provider)
     assert restored.list()[0] == ready
@@ -143,7 +150,9 @@ def test_ready_worker_accepts_fresh_post_restart_report(tmp_path: Path) -> None:
 def test_terminal_stop_is_a_noop(tmp_path: Path, exited: bool) -> None:
     provider = FakeWorkerProvider()
     registry = _registry(tmp_path, provider)
-    record = registry.start("edit", str(tmp_path), provider="fake", harness="test")
+    record = registry.start(
+        WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+    )
     if exited:
         provider.alive = False
         record = registry.stop(record.id)
@@ -163,7 +172,9 @@ def test_disk_edge_rejects_invalid_typed_fields(
     tmp_path: Path, field: str, value: object
 ) -> None:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    record = registry.start("edit", str(tmp_path), provider="fake", harness="test")
+    record = registry.start(
+        WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+    )
     path = tmp_path / "workers" / f"{record.id}.json"
     data = json.loads(path.read_text())
     data[field] = value

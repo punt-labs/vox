@@ -17,6 +17,7 @@ from punt_vox.daemon.voice_call.steering import SteeringTool
 from punt_vox.daemon.workers.claude import ClaudeProfile
 from punt_vox.daemon.workers.contracts import WorkerInput, WorkerProvider
 from punt_vox.daemon.workers.model import WorkerRecord
+from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.steer_delivery import SteerDelivery
 from punt_vox.daemon.workers.steer_request import SteerRequest
 from punt_vox.daemon.workers.steering_types import DecisionChoice
@@ -24,7 +25,9 @@ from punt_vox.daemon.workers.steering_types import DecisionChoice
 
 def test_worker_record_is_a_frozen_domain_value(tmp_path: Path) -> None:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    record = registry.start("edit", str(tmp_path), provider="fake", harness="test")
+    record = registry.start(
+        WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+    )
     assert is_dataclass(record)
     with pytest.raises(FrozenInstanceError):
         object.__getattribute__(record, "__setattr__")("state", "stopped")
@@ -39,7 +42,9 @@ def test_worker_launch_obeys_parameter_limit() -> None:
 
 def test_worker_record_detaches_report_snapshots_on_both_edges(tmp_path: Path) -> None:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    record = registry.start("edit", str(tmp_path), provider="fake", harness="test")
+    record = registry.start(
+        WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+    )
     files = ["a.py"]
     record = replace(record, last_report={"active_files": files})
     files.append("outside.py")
@@ -119,7 +124,9 @@ def test_prompt_epoch_delivery_invariant_requires_current_prompt(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     with patch.object(FakeWorkerProvider, "steer") as send:
         if observed == 0:
             assert (

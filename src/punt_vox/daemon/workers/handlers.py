@@ -10,6 +10,7 @@ from punt_vox.daemon.hook_context_handlers import HookContextHandlers
 from punt_vox.daemon.wire_reply import WireReply
 from punt_vox.daemon.workers.actor import WorkerActor
 from punt_vox.daemon.workers.consent import DiscardMode
+from punt_vox.daemon.workers.start_request import WorkerStart
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -67,10 +68,12 @@ class WorkerHandlers:
 
     async def _start(self, msg: dict[str, object]) -> WorkerPayload:
         return await self._actor.start(
-            WireMessage(msg).required_str("task"),
-            WireMessage(msg).required_str("project"),
-            provider=str(msg.get("provider", "tmux")),
-            harness=str(msg.get("harness", "claude")),
+            WorkerStart(
+                WireMessage(msg).required_str("task"),
+                WireMessage(msg).required_str("project"),
+                provider=str(msg.get("provider", "tmux")),
+                harness=str(msg.get("harness", "claude")),
+            )
         )
 
     async def _stop(self, msg: dict[str, object]) -> WorkerPayload:

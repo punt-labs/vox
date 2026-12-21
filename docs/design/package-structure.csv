@@ -686,6 +686,7 @@ src/punt_vox/daemon/workers/settlement.py,daemon,adapters,src/punt_vox/daemon/wo
 src/punt_vox/daemon/workers/startup.py,daemon,adapters,src/punt_vox/daemon/workers/startup.py
 src/punt_vox/daemon/workers/startup_probes.py,daemon,adapters,src/punt_vox/daemon/workers/startup_probes.py
 src/punt_vox/daemon/workers/startup_result.py,daemon,adapters,src/punt_vox/daemon/workers/startup_result.py
+src/punt_vox/daemon/workers/start_request.py,daemon,domain,src/punt_vox/daemon/workers/start_request.py
 src/punt_vox/daemon/workers/steer_delivery.py,daemon,adapters,src/punt_vox/daemon/workers/steer_delivery.py
 src/punt_vox/daemon/workers/steer_request.py,daemon,adapters,src/punt_vox/daemon/workers/steer_request.py
 src/punt_vox/daemon/workers/steering.py,daemon,adapters,src/punt_vox/daemon/workers/steering.py
