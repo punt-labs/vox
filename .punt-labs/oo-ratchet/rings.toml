@@ -203,6 +203,7 @@ domain = [
     "punt_vox.daemon.workers.model",
     "punt_vox.daemon.workers.steering_types",
     "punt_vox.daemon.workers.types",
+    "punt_vox.daemon.workers.worker_checkout",
     "punt_vox.mcp.music_args",
     "punt_vox.mcp.music_faults",
     "punt_vox.mcp.music_hint",

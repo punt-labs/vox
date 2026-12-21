@@ -683,6 +683,7 @@
   "punt_vox.daemon.workers.types": "daemon_domain",
   "punt_vox.daemon.workers.unsaved_work": "daemon_adapters",
   "punt_vox.daemon.workers.wiring": "daemon_adapters",
+  "punt_vox.daemon.workers.worker_checkout": "daemon_domain",
   "punt_vox.daemon.workers.worktrees": "daemon_adapters",
   "punt_vox.daemon.ws_session": "daemon_adapters",
   "punt_vox.mcp": "mcp_entry",

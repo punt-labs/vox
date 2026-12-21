@@ -31,6 +31,7 @@ from punt_vox.daemon.workers.git_failure import DiscardError, WorktreeInUseError
 from punt_vox.daemon.workers.model import WorkerRecord
 from punt_vox.daemon.workers.registry import WorkerRegistry
 from punt_vox.daemon.workers.unsaved_work import UnsavedWork
+from punt_vox.daemon.workers.worker_checkout import WorkerCheckout
 from punt_vox.daemon.workers.worktrees import WorkerWorktrees
 
 pytestmark = pytest.mark.subprocess
@@ -845,9 +846,9 @@ def test_a_detached_commit_made_after_the_check_is_not_lost(
     real = BranchStatus.unsaved
 
     def commit_after_check(
-        project: Path, worktree: Path, branch: str, *, launched: bool = True
+        checkout: WorkerCheckout, *, launched: bool = True
     ) -> UnsavedWork:
-        found = real(project, worktree, branch, launched=launched)
+        found = real(checkout, launched=launched)
         _git(tree, "checkout", "-q", "--detach")
         _commit(tree, "late.txt")
         _git(tree, "checkout", "-q", worker.branch)
@@ -870,9 +871,9 @@ def test_a_branch_that_advanced_after_the_check_is_not_deleted(tmp_path: Path) -
     calls: list[int] = []
 
     def advance_after_counting(
-        project: Path, worktree: Path, branch: str, *, launched: bool = True
+        checkout: WorkerCheckout, *, launched: bool = True
     ) -> tuple[int, str]:
-        counted = real(project, worktree, branch, launched=launched)
+        counted = real(checkout, launched=launched)
         calls.append(1)
         if len(calls) == 2:  # the count right before the branch delete
             tree = _git(tmp_path, "rev-parse", "HEAD^{tree}")

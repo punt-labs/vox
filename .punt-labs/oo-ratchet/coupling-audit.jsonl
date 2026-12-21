@@ -1626,3 +1626,6 @@
 {"ts":"2026-12-20T23:27:01Z","commit":"81ead255","source":null,"files_scored":853,"files_improved":1,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/daemon/_parse.py":{"public_names":[6.0,2.0]}}}
 {"ts":"2026-12-20T23:33:29Z","commit":"81ead255","source":null,"files_scored":853,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-20T23:36:58Z","commit":"dbbd7e0f","source":null,"files_scored":853,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-20T23:52:36Z","commit":"0fa12ee4","source":null,"files_scored":853,"files_improved":0,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{}}
+{"ts":"2026-12-20T23:53:16Z","commit":"0fa12ee4","source":null,"files_scored":854,"files_improved":2,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/daemon/workers/branch_status.py":{"efferent_coupling":[3.0,4.0]},"src/punt_vox/daemon/workers/worktrees.py":{"efferent_coupling":[6.0,7.0]}},"backfilled":["src/punt_vox/daemon/workers/worker_checkout.py"]}
+{"ts":"2026-12-21T00:07:58Z","commit":"0fa12ee4","source":null,"files_scored":854,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}

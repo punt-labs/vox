@@ -685,6 +685,7 @@ src/punt_vox/daemon/workers/trust.py,daemon,adapters,src/punt_vox/daemon/workers
 src/punt_vox/daemon/workers/types.py,daemon,domain,src/punt_vox/daemon/workers/types.py
 src/punt_vox/daemon/workers/unsaved_work.py,daemon,adapters,src/punt_vox/daemon/workers/unsaved_work.py
 src/punt_vox/daemon/workers/wiring.py,daemon,adapters,src/punt_vox/daemon/workers/wiring.py
+src/punt_vox/daemon/workers/worker_checkout.py,daemon,domain,src/punt_vox/daemon/workers/worker_checkout.py
 src/punt_vox/daemon/workers/worktrees.py,daemon,adapters,src/punt_vox/daemon/workers/worktrees.py
 src/punt_vox/daemon/ws_session.py,daemon,adapters,src/punt_vox/daemon/ws_session.py
 src/punt_vox/mcp/__init__.py,mcp,entry,src/punt_vox/mcp/__init__.py
