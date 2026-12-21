@@ -17,6 +17,7 @@ from typer.testing import CliRunner
 
 from punt_vox.cli.call import CallCli
 from punt_vox.core.client_errors import VoxdProtocolError
+from punt_vox.daemon.bare_app import DaemonApp
 from punt_vox.daemon.hook_sessions import HookContextStore
 from punt_vox.plugins.claude_code.hook_context_client import HookContextClient
 from punt_vox.plugins.claude_code.hook_context_relay import (
@@ -25,7 +26,6 @@ from punt_vox.plugins.claude_code.hook_context_relay import (
     main,
 )
 from punt_vox.plugins.claude_code.hook_sequence import HookSequence
-from punt_vox.testing.app_factory import DaemonApp
 
 
 def _event(event: str, sequence: int, **fields: object) -> dict[str, object]:

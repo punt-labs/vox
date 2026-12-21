@@ -839,6 +839,7 @@ entry = [
     "punt_vox.cli.voice_call_handoff",
     "punt_vox.cli.voice_call_status",
     "punt_vox.cli.worker_repos",
+    "punt_vox.daemon.bare_app",
     "punt_vox.daemon.boot",
     "punt_vox.daemon.call_composition",
     "punt_vox.daemon.daemon",
@@ -871,6 +872,4 @@ entry = [
     "punt_vox.plugins.claude_code.hook_cli",
     "punt_vox.plugins.claude_code.hook_context_relay",
     "punt_vox.plugins.claude_code.hooks",
-    "punt_vox.testing",
-    "punt_vox.testing.app_factory",
 ]

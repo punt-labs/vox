@@ -771,6 +771,7 @@ imports = [
 
 [tool.oo-ratchet.layers.daemon_entry]
 prefixes = [
+    "daemon.bare_app",
     "daemon.boot",
     "daemon.call_composition",
     "daemon.daemon",
@@ -1007,35 +1008,6 @@ prefixes = [
 ]
 imports = [
     "core_domain",
-]
-
-[tool.oo-ratchet.layers.testing]
-prefixes = [
-    "testing",
-]
-imports = [
-    "cli_adapters",
-    "cli_application",
-    "cli_domain",
-    "cli_entry",
-    "client_adapters",
-    "core_adapters",
-    "core_application",
-    "core_domain",
-    "daemon_adapters",
-    "daemon_application",
-    "daemon_domain",
-    "daemon_entry",
-    "mcp_application",
-    "mcp_domain",
-    "mcp_entry",
-    "panel_adapters",
-    "plugins_claude_code_adapters",
-    "plugins_claude_code_domain",
-    "plugins_claude_code_entry",
-    "setup_adapters",
-    "setup_application",
-    "setup_domain",
 ]
 [tool.pytest.ini_options]
 minversion = "8.0"

@@ -676,7 +676,7 @@ class TestApiKeyPassthroughIntegration:
         """Send a record message over a real WebSocket and return the response."""
         from starlette.testclient import TestClient
 
-        from punt_vox.testing.app_factory import DaemonApp
+        from punt_vox.daemon.bare_app import DaemonApp
 
         stub_provider_cls = self._build_stub_provider(observed)
 
@@ -845,7 +845,7 @@ class TestCacheApiKeyBypass:
         """Send a ``record`` message over a real WebSocket."""
         from starlette.testclient import TestClient
 
-        from punt_vox.testing.app_factory import DaemonApp
+        from punt_vox.daemon.bare_app import DaemonApp
 
         provider_cls = self._build_counting_provider(calls)
 

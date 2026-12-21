@@ -225,6 +225,7 @@ src/punt_vox/daemon/api_key_env.py,daemon,adapters,src/punt_vox/daemon/api_key_e
 src/punt_vox/daemon/audio_context.py,daemon,adapters,src/punt_vox/daemon/audio_context.py
 src/punt_vox/daemon/audit_log_level.py,daemon,domain,src/punt_vox/daemon/audit_log_level.py
 src/punt_vox/daemon/background_tasks.py,daemon,application,src/punt_vox/daemon/background_tasks.py
+src/punt_vox/daemon/bare_app.py,daemon,entry,src/punt_vox/daemon/bare_app.py
 src/punt_vox/daemon/boot.py,daemon,entry,src/punt_vox/daemon/boot.py
 src/punt_vox/daemon/cache_handlers.py,daemon,adapters,src/punt_vox/daemon/cache_handlers.py
 src/punt_vox/daemon/cache_reply_types.py,daemon,domain,src/punt_vox/daemon/cache_reply_types.py
@@ -864,5 +865,3 @@ src/punt_vox/setup/vendored_inventory.py,setup,adapters,src/punt_vox/setup/vendo
 src/punt_vox/setup/vendored_ports.py,setup,application,src/punt_vox/setup/vendored_ports.py
 src/punt_vox/setup/vendored_subtree.py,setup,adapters,src/punt_vox/setup/vendored_subtree.py
 src/punt_vox/setup/written_paths.py,setup,application,src/punt_vox/setup/written_paths.py
-src/punt_vox/testing/__init__.py,testing,entry,src/punt_vox/testing/__init__.py
-src/punt_vox/testing/app_factory.py,testing,entry,src/punt_vox/testing/app_factory.py

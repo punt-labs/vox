@@ -265,7 +265,7 @@ def test_goal_allowances_stay_at_or_under_their_ceiling() -> None:
         ("punt_vox.core.client_errors", "core_domain"),
         ("punt_vox.daemon.tts_client", "daemon_application"),
         ("punt_vox.daemon.text_splitter", "daemon_application"),
-        ("punt_vox.testing.app_factory", "testing"),
+        ("punt_vox.daemon.bare_app", "daemon_entry"),
         ("punt_vox.daemon.voice_agent.session", "daemon_adapters"),
         ("punt_vox.daemon.dedup", "daemon_domain"),
         ("punt_vox.undeclared", None),

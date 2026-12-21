@@ -10,6 +10,7 @@ from unittest.mock import patch
 from starlette.testclient import TestClient
 from test_workers import FakeWorkerProvider, TrivialProfile, _registry
 
+from punt_vox.daemon.bare_app import DaemonApp
 from punt_vox.daemon.hook_sessions import HookContextStore
 from punt_vox.daemon.workers.actor import WorkerActor
 from punt_vox.daemon.workers.cleanup_handlers import CleanupHandlers
@@ -17,7 +18,6 @@ from punt_vox.daemon.workers.reaper import WorkerReaper
 from punt_vox.daemon.workers.records import WorkerRecords
 from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
 from punt_vox.daemon.workers.wiring import WorkerSubsystem
-from punt_vox.testing.app_factory import DaemonApp
 
 if TYPE_CHECKING:
     from pathlib import Path

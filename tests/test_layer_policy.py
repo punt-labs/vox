@@ -215,14 +215,14 @@ def test_core_imports_only_core() -> None:
     assert reached == {"core"}
 
 
-def test_only_the_vox_entry_and_testing_import_a_plugin() -> None:
+def test_only_the_vox_entry_imports_a_plugin() -> None:
     importers = {
         name
         for name, spec in _specs().items()
         if not name.startswith(f"{PLUGINS}_")
         and any(target.startswith(f"{PLUGINS}_") for target in spec["imports"])
     }
-    assert importers == {"cli_entry", TESTING}
+    assert importers == {"cli_entry"}
 
 
 def test_mcp_may_import_setup_for_the_enablement_tool() -> None:

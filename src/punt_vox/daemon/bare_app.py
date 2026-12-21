@@ -1,4 +1,4 @@
-"""The voxd ASGI app wired from test-supplied subsystems."""
+"""The voxd ASGI app wired from caller-supplied subsystems, with no boot sequence."""
 
 from __future__ import annotations
 

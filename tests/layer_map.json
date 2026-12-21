@@ -223,6 +223,7 @@
   "punt_vox.daemon.audio_context": "daemon_adapters",
   "punt_vox.daemon.audit_log_level": "daemon_domain",
   "punt_vox.daemon.background_tasks": "daemon_application",
+  "punt_vox.daemon.bare_app": "daemon_entry",
   "punt_vox.daemon.boot": "daemon_entry",
   "punt_vox.daemon.cache_handlers": "daemon_adapters",
   "punt_vox.daemon.cache_reply_types": "daemon_domain",
@@ -858,7 +859,5 @@
   "punt_vox.setup.vendored_inventory": "setup_adapters",
   "punt_vox.setup.vendored_ports": "setup_application",
   "punt_vox.setup.vendored_subtree": "setup_adapters",
-  "punt_vox.setup.written_paths": "setup_application",
-  "punt_vox.testing": "testing",
-  "punt_vox.testing.app_factory": "testing"
+  "punt_vox.setup.written_paths": "setup_application"
 }
