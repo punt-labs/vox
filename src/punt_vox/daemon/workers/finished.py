@@ -73,8 +73,8 @@ class FinishedWorkers:
         with the queued job and nowhere else.
         """
         record = self._settle_owed_stop(worker_id)
-        WorkerDiscard.ensure_finished(record)
-        self._inventory.update(worker_id, lambda r: WorkerDiscard.request(r, mode))
+        WorkerDiscard(record).ensure_finished()
+        self._inventory.update(worker_id, lambda r: WorkerDiscard(r).request(mode))
         return self._retirement.schedule(worker_id, mode=mode)
 
     def conclude(
@@ -89,9 +89,9 @@ class FinishedWorkers:
         record is gone finds no worker and does nothing.
         """
         record = self._inventory.get(worker_id)
-        if not WorkerDiscard.done(record):
+        if not WorkerDiscard(record).done():
             raise ValueError(
-                f"Worker {worker_id} kept: {WorkerDiscard.refusal(record)}"
+                f"Worker {worker_id} kept: {WorkerDiscard(record).refusal()}"
             )
         if WorkerCleanup.pending(record) and not self._forgiven(record, mode):
             raise ValueError(self._cleanup_refusal(record))
@@ -118,7 +118,7 @@ class FinishedWorkers:
         hint = ", or retire it with --force" if failure == "KeyError" else ""
         return (
             f"Worker {record.id} kept: harness cleanup did not finish "
-            f"({failure}){WorkerDiscard.steps_done(record)}; "
+            f"({failure}){WorkerDiscard(record).steps_done()}; "
             f"retire it again to retry{hint}"
         )
 

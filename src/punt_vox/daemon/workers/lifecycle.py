@@ -114,7 +114,7 @@ class WorkerLifecycle:
         else:
             record = replace(record, state="stopped")
         cleaned = WorkerCleanup.run(replace(record, last_report=report), self._profiles)
-        return WorkerDiscard.mark(cleaned)
+        return WorkerDiscard(cleaned).mark()
 
     @staticmethod
     def failure_text(exc: Exception) -> str:
@@ -132,7 +132,7 @@ class WorkerLifecycle:
             record = record.pane_stopped()
         if record.state not in ("stopped", "exited"):
             record = self._stop(record)
-        return WorkerDiscard.retry(record)
+        return WorkerDiscard(record).retry()
 
     def _stop(self, record: WorkerRecord) -> WorkerRecord:
         """Stop a live or starting worker and checkpoint its terminal phase."""

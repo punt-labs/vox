@@ -79,7 +79,7 @@ class WorkerRegistry:
         unconfirmed: set[str] | None = None,  # PY-TS-14: omit without a probe pass.
     ) -> None:
         """Install reconciled checkpoints before admitting callers."""
-        records = [WorkerDiscard.unrequested(record) for record in records]
+        records = [WorkerDiscard(record).unrequested() for record in records]
         self._inventory.restore(records, unconfirmed=unconfirmed)
         for record in records:
             self._retirement.schedule(record.id)

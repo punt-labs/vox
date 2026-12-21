@@ -88,7 +88,7 @@ class WorkerStartup:
     @staticmethod
     def _retire(record: WorkerRecord, records: WorkerRecords) -> WorkerRecord:
         try:
-            retired = WorkerDiscard.retire(record)
+            retired = WorkerDiscard(record).retire()
             records.save(retired)
             return retired
         except (OSError, ValueError) as exc:
