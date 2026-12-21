@@ -1302,7 +1302,7 @@
     "avg_lcom": 0.0
   },
   "src/punt_vox/core/types/programs/control.py": {
-    "efferent_coupling": 2.0,
+    "efferent_coupling": 3.0,
     "public_names": 4.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,

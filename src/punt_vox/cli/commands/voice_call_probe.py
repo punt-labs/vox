@@ -25,16 +25,18 @@ __all__ = ["CallProbe"]
 class CallProbe:
     """One status read, and what each answer lets ``vox call`` claim."""
 
-    __slots__ = ("_control",)
+    __slots__ = ("_control", "_detach")
     _control: CallControl
+    _detach: CallDetach
 
-    def __new__(cls, control: CallControl) -> Self:
-        """Probe through the ``call_*`` RPC client *control*."""
+    def __new__(cls, control: CallControl, detach: CallDetach) -> Self:
+        """Probe through the ``call_*`` RPC client *control* for *detach*'s call."""
         self = super().__new__(cls)
         self._control = control
+        self._detach = detach
         return self
 
-    async def where(self, detach: CallDetach, departure: Departure) -> CallStatusView:
+    async def where(self, departure: Departure) -> CallStatusView:
         """Return the call's final status when it already ended.
 
         Anything else is said in one line and raised as the exit: still live,
@@ -45,9 +47,8 @@ class CallProbe:
         Raises:
             typer.Exit: Exit *departure*'s code unless the call has ended.
         """
-        status = await self._answered(
-            self._control.request("status"), detach, departure
-        )
+        detach = self._detach
+        status = await self._answered(self._control.request("status"), departure)
         if status.call_id != detach.call_id:
             raise detach.absent(departure, other_running=status.running)
         # Kept before anything can interrupt: a signal handled before this
@@ -57,11 +58,11 @@ class CallProbe:
             raise detach.leave(departure)
         return status
 
-    @staticmethod
     async def _answered(
-        read: Awaitable[CallStatusView], detach: CallDetach, departure: Departure
+        self, read: Awaitable[CallStatusView], departure: Departure
     ) -> CallStatusView:
         """Await the status read; a failed one is said, not guessed at."""
+        detach = self._detach
         try:
             return await read
         except VoxdRefusedError:

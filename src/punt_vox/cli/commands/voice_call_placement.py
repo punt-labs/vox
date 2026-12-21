@@ -152,7 +152,7 @@ class CallPlacement:
     async def _probe(self, departure: Departure) -> CallStatusView:
         """Ask voxd once where the call stands; a signal during it is still said."""
         try:
-            return await CallProbe(self._control).where(self._detach, departure)
+            return await CallProbe(self._control, self._detach).where(departure)
         except (asyncio.CancelledError, DetachSignalError, KeyboardInterrupt) as again:
             if isinstance(again, DetachSignalError):
                 raise self._detach.recovery_interrupted(again) from None

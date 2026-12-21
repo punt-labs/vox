@@ -13,6 +13,7 @@ from typing import ClassVar, Self, final
 
 from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.core.types.programs.vibe_label import VibeLabel
+from punt_vox.core.types.programs.wire import JsonObject
 
 __all__ = ["CommandOutcome", "ProgramSummary", "SelectionRequest", "StartRequest"]
 
@@ -49,6 +50,20 @@ class StartRequest:
     vibe: str | None = None
     name: str | None = None
     prompts: PromptSet | None = None
+
+    def wire_fields(self) -> dict[str, object]:
+        """Return the ``program_on`` fields this request sets; absent ones stay off."""
+        fields: dict[str, object] = {}
+        if self.style is not None:
+            fields["style"] = self.style
+        if self.vibe is not None:
+            fields["vibe"] = self.vibe
+        if self.name is not None:
+            fields["name"] = self.name
+        if self.prompts is not None:
+            fields["base_prompt"] = self.prompts.base
+            fields["variations"] = list(self.prompts.variations)
+        return fields
 
     def __post_init__(self) -> None:
         """Trim every tag, so no request can carry a blank one.
@@ -151,6 +166,19 @@ class SelectionRequest:
         object.__setattr__(self, "vibe", canonical(self.vibe))
         object.__setattr__(self, "name", canonical(self.name))
         object.__setattr__(self, "id", canonical(self.id))
+
+    def wire_fields(self) -> dict[str, object]:
+        """Return the ``program_select`` fields this request sets."""
+        fields: dict[str, object] = {}
+        if self.id is not None:
+            fields["album_id"] = self.id
+        if self.style is not None:
+            fields["style"] = self.style
+        if self.vibe is not None:
+            fields["vibe"] = self.vibe
+        if self.name is not None:
+            fields["name"] = self.name
+        return fields
 
     @property
     def is_empty(self) -> bool:
@@ -271,6 +299,26 @@ class ProgramSummary:
     making: bool = False  # whether a creation is making the album's tracks now
     unmade: int = 0  # tracks an outage left unmade; music on retries
     last_unmade: str | None = None  # the latest known reason for the above
+
+    @classmethod
+    def from_wire(cls, obj: JsonObject) -> Self:
+        """Parse one catalogue entry (id, tags, counts) from the wire."""
+        return cls(
+            id=obj.require_str("id"),
+            style=obj.require_str("style"),
+            vibe=obj.require_str("vibe"),
+            format=obj.require_str("format"),
+            ready=obj.require_int("ready"),
+            total=obj.opt_int("total") or 0,
+            name=obj.opt_str("name"),
+            failed=obj.opt_int("failed") or 0,
+            last_failure=obj.opt_str("last_failure"),
+            unrecorded=obj.opt_strings("unrecorded"),
+            error=obj.opt_str("error"),
+            making=obj.opt_bool("making") is True,
+            unmade=obj.opt_int("unmade") or 0,
+            last_unmade=obj.opt_str("last_unmade"),
+        )
 
     def display_line(self) -> str:
         """Return a human-readable one-line summary of the album."""
