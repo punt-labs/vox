@@ -23,6 +23,28 @@ class AlbumTally:
     lost: int  # made or failed, but the outcome could not be written
     held: bool  # whether another creation is making the missing tracks
 
+    def reason(self, album: str) -> str:
+        """Return why *album* has nothing left to make.
+
+        A track already in the manifest -- ready or failed -- is never
+        made again, so an album whose every track is recorded has nothing left;
+        an album whose missing tracks another creation holds (``held``) is
+        already underway; and ``lost`` tracks were made or failed but their
+        outcome could not be written, so they are not made again either.
+        """
+        if self.held:
+            return f"the rest of {album} is already being made"
+        unrecorded = (
+            f", and {self.lost} whose outcome was not recorded (see music list)"
+            if self.lost
+            else ""
+        )
+        return (
+            f"{album} has {self.ready} finished and {self.failed} failed tracks"
+            f"{unrecorded};"
+            " a failed track is not made again"
+        )
+
 
 @final
 @dataclass(frozen=True, slots=True)
@@ -53,32 +75,9 @@ class CreationStart:
     def nothing_to_make(
         cls, tags: AlbumTags, tally: AlbumTally, *, album_id: str
     ) -> Self:
-        """Return an empty start for the album ``tags`` name, and why.
-
-        A track already in the manifest -- ready or failed -- is never
-        made again, so an album whose every track is recorded has nothing left;
-        an album whose missing tracks another creation holds (``held``) is
-        already underway; and ``lost`` tracks were made or failed but their
-        outcome could not be written, so they are not made again either.
-        """
+        """Return an empty start for the album ``tags`` name, and why."""
         album = tags.name or tags.slug()
-        if tally.held:
-            return cls(
-                album, album_id, (), f"the rest of {album} is already being made"
-            )
-        unrecorded = (
-            f", and {tally.lost} whose outcome was not recorded (see music list)"
-            if tally.lost
-            else ""
-        )
-        return cls(
-            album,
-            album_id,
-            (),
-            f"{album} has {tally.ready} finished and {tally.failed} failed tracks"
-            f"{unrecorded};"
-            " a failed track is not made again",
-        )
+        return cls(album, album_id, (), tally.reason(album))
 
     def outcome(self) -> CommandOutcome:
         """Return the command reply: applied with the indices, else refused."""
