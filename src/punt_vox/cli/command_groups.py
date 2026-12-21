@@ -6,10 +6,10 @@ from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.cli.call import CallCli
 from punt_vox.cli.daemon import DaemonCli
-from punt_vox.cli.desktop import build_desktop_app
+from punt_vox.cli.desktop import DesktopCli
 from punt_vox.cli.group import VoxGroup
 from punt_vox.cli.music import MusicCli
-from punt_vox.cli.rec import build_rec_app
+from punt_vox.cli.rec import RecCli
 from punt_vox.plugins.claude_code.hooks import hook_app
 
 if TYPE_CHECKING:
@@ -43,7 +43,7 @@ class CommandGroups:
         """Attach music, rec, call, daemon and desktop to *app*, in help order."""
         formatter, flags = self._output.formatter, self._output.flags
         app.add_typer(MusicCli.build_app(formatter, flags), name="music")
-        app.add_typer(build_rec_app(formatter, flags), name="rec")
+        app.add_typer(RecCli.build_app(formatter, flags), name="rec")
         app.add_typer(CallCli((formatter, flags)).build_app(), name="call")
         app.add_typer(DaemonCli.typer_app(formatter, flags), name="daemon")
-        app.add_typer(build_desktop_app(formatter, flags), name="desktop")
+        app.add_typer(DesktopCli.build_app(formatter, flags), name="desktop")

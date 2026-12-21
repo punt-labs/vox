@@ -37,7 +37,7 @@ if TYPE_CHECKING:
     from punt_vox.cli.io import OutputFlags
     from punt_vox.cli.output_formatter import OutputFormatter
 
-__all__ = ["DesktopCli", "build_desktop_app"]
+__all__ = ["DesktopCli"]
 
 _OutputDirOpt = Annotated[
     Path | None,
@@ -237,17 +237,19 @@ class DesktopCli:
             "Restart Claude Desktop to apply.",
         )
 
-
-def build_desktop_app(formatter: OutputFormatter, flags: OutputFlags) -> typer.Typer:
-    """Return the ``vox desktop`` Typer group with bound verbs (no wrappers)."""
-    cli = DesktopCli(formatter)
-    app = typer.Typer(
-        help="Manage the Claude Desktop MCP registration.",
-        no_args_is_help=True,
-    )
-    settings = OutputCommand.context(flags)
-    app.command("install", cls=OutputCommand, context_settings=settings)(cli.install)
-    app.command("uninstall", cls=OutputCommand, context_settings=settings)(
-        cli.uninstall
-    )
-    return app
+    @staticmethod
+    def build_app(formatter: OutputFormatter, flags: OutputFlags) -> typer.Typer:
+        """Return the ``vox desktop`` Typer group with bound verbs (no wrappers)."""
+        cli = DesktopCli(formatter)
+        app = typer.Typer(
+            help="Manage the Claude Desktop MCP registration.",
+            no_args_is_help=True,
+        )
+        settings = OutputCommand.context(flags)
+        app.command("install", cls=OutputCommand, context_settings=settings)(
+            cli.install
+        )
+        app.command("uninstall", cls=OutputCommand, context_settings=settings)(
+            cli.uninstall
+        )
+        return app

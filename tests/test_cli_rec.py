@@ -4,7 +4,7 @@ RecCli is a humble object: each verb is driven directly with an in-memory
 RecordGateway and a mock formatter -- no daemon, no socket -- so new/list/play/
 get/remove behaviour (bare-id output, the collision refusal, byte-correct
 get, error paths) is asserted without a wire. CliRunner tests confirm
-build_rec_app wires the group and that the old top-level verbs are gone.
+RecCli.build_app wires the group and that the old top-level verbs are gone.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from websockets.exceptions import WebSocketException
 from punt_vox.__main__ import app
 from punt_vox.cli.io import OutputFlags
 from punt_vox.cli.output_formatter import OutputFormatter
-from punt_vox.cli.rec import RecCli, RecordGateway, build_rec_app
+from punt_vox.cli.rec import RecCli, RecordGateway
 from punt_vox.client.play_result import PlayResult
 from punt_vox.client.results import RecordingSummary, RecordResult
 from punt_vox.client.sync import VoxClientSync
@@ -580,14 +580,14 @@ def test_remove_not_found_is_clean_error() -> None:
 
 
 # ---------------------------------------------------------------------------
-# build_rec_app wiring + forward-integration guard (old verbs gone, no -o)
+# RecCli.build_app wiring + forward-integration guard (old verbs gone, no -o)
 # ---------------------------------------------------------------------------
 
 
 def _build_rec_app() -> typer.Typer:
     """Build the rec Typer group with a formatter and its OutputFlags."""
     fmt = OutputFormatter()
-    return build_rec_app(fmt, OutputFlags(fmt))
+    return RecCli.build_app(fmt, OutputFlags(fmt))
 
 
 def _rec_verb_names() -> set[str]:

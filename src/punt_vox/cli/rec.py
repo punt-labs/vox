@@ -44,7 +44,7 @@ if TYPE_CHECKING:
     from punt_vox.client.results import RecordingSummary, RecordResult
     from punt_vox.core.types.synthesis import SynthesisSpec
 
-__all__ = ["RecCli", "build_rec_app"]
+__all__ = ["RecCli"]
 
 
 @runtime_checkable
@@ -270,19 +270,19 @@ class RecCli:
         if name and len(segments) > 1:
             self._guard.fail("--name supports a single segment only")
 
-
-def build_rec_app(formatter: OutputFormatter, flags: OutputFlags) -> typer.Typer:
-    """Return the ``vox rec`` Typer group with bound methods (no wrappers)."""
-    cli = RecCli(formatter, flags=flags)
-    app = typer.Typer(
-        help="Author and manage stored recordings.",
-        no_args_is_help=True,
-    )
-    app.command(
-        "new", cls=SpeechCommand, context_settings=SpeechCommand.context(flags)
-    )(cli.new)
-    app.command("list")(cli.list_recordings)
-    app.command("play")(cli.play)
-    app.command("get")(cli.get)
-    app.command("remove")(cli.remove)
-    return app
+    @staticmethod
+    def build_app(formatter: OutputFormatter, flags: OutputFlags) -> typer.Typer:
+        """Return the ``vox rec`` Typer group with bound methods (no wrappers)."""
+        cli = RecCli(formatter, flags=flags)
+        app = typer.Typer(
+            help="Author and manage stored recordings.",
+            no_args_is_help=True,
+        )
+        app.command(
+            "new", cls=SpeechCommand, context_settings=SpeechCommand.context(flags)
+        )(cli.new)
+        app.command("list")(cli.list_recordings)
+        app.command("play")(cli.play)
+        app.command("get")(cli.get)
+        app.command("remove")(cli.remove)
+        return app
