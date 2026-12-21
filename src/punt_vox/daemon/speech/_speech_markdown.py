@@ -43,7 +43,7 @@ class SpeechMarkdown:
         if "`" not in text and "](" not in text:
             return
         for content, children, lines in self._inline_sources():
-            offsets = MarkdownOffsets.from_content(text, lines, content)
+            offsets = MarkdownOffsets(text).from_content(lines, content)
             for child, relative in SpeechMarkdown._source_tokens(children):
                 if span := SpeechMarkdown._source_span(child, relative, offsets):
                     yield span
@@ -79,7 +79,7 @@ class SpeechMarkdown:
 
     def _inline_sources(self) -> Iterator[tuple[str, list[Token], list[int]]]:
         text = self._text
-        lines = MarkdownOffsets.line_boundaries(text)
+        lines = MarkdownOffsets(text).line_boundaries()
         env = md.SpeechParser.speech_env(vibed=self._vibed)
         for token in SpeechMarkdown._MARKDOWN.parse(text, env):
             if token.type == "inline" and token.map is not None and token.children:
