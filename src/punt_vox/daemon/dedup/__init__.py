@@ -102,6 +102,22 @@ class DedupHit:
     """How many more seconds this dedup key remains valid. When the
     TTL expires, the next identical request will play fresh."""
 
+    def done_frame(self) -> dict[str, object]:
+        """Return the ``done`` frame that tells the client its text was deduped."""
+        return {
+            "type": "done",
+            "deduped": True,
+            "original_played_at": self.original_played_at,
+            "ttl_seconds_remaining": self.ttl_seconds_remaining,
+        }
+
+    def log_text(self) -> str:
+        """Return the original play time and the remaining window, for a log line."""
+        return (
+            f"original={self.original_played_at:.3f} "
+            f"ttl_remaining={self.ttl_seconds_remaining:.1f}s"
+        )
+
 
 class OnceDedup:
     """Opt-in in-memory dedup for speech with per-call TTL.
