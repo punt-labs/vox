@@ -88,7 +88,7 @@ class ChimeHandler(MessageHandler):
             admission=admission,
         )
         await self._playback.enqueue(item)
-        state = await self._acknowledge(reply, item)
+        state = await item.acknowledge("chime", lambda kind: reply.send({"type": kind}))
         if item.turn.outcome == "failed":
             release()
             await reply.fault(SafeFault.opaque(f"chime {signal} did not play"))
@@ -99,20 +99,6 @@ class ChimeHandler(MessageHandler):
             return
         logger.info("played chime: %s", signal)
         await reply.send({"type": "done"})
-
-    @staticmethod
-    async def _acknowledge(reply: WireReply, item: PlaybackItem) -> TurnState:
-        """Tell the client how its chime stands, then wait for the item to settle.
-
-        A call may begin while the chime waits behind other audio, so the client
-        hears "playing" once the chime holds the output, and "queued" if its
-        time budget ran out first. A drop gets no acknowledgement.
-        """
-        state = await item.turn.wait("chime", item.admission)
-        if state not in ("dropped", "failed"):
-            await reply.send({"type": "playing" if state == "held" else "queued"})
-            await item.notify.wait()
-        return state
 
     async def _report_drop(
         self, reply: WireReply, signal: str, state: TurnState
