@@ -104,7 +104,7 @@ class MusicManifestHandler:
             if not album:
                 await reply.error("music get requires an album")
                 return
-            contents = await AlbumExportReader.export(self._library, AlbumId(album))
+            contents = await AlbumExportReader(self._library).export(AlbumId(album))
         except _LIBRARY_FAILURES as exc:
             await reply.reject_or_fault(exc)
             return

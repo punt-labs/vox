@@ -1686,3 +1686,6 @@
 {"ts":"2026-12-21T20:40:11Z","commit":"3c7f22c8","source":null,"files_scored":864,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-21T20:51:33Z","commit":"23d2530f","source":null,"files_scored":865,"files_improved":2,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{"src/punt_vox/daemon/voice_call/boss_tools.py":{"efferent_coupling":[7.0,8.0]},"src/punt_vox/daemon/workers/handlers.py":{"efferent_coupling":[5.0,6.0]}},"backfilled":["src/punt_vox/daemon/workers/start_request.py"]}
 {"ts":"2026-12-21T20:52:45Z","commit":"23d2530f","source":null,"files_scored":865,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-21T20:57:12Z","commit":"6a038ee9","source":null,"files_scored":865,"files_improved":0,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{}}
+{"ts":"2026-12-21T20:58:04Z","commit":"6a038ee9","source":null,"files_scored":865,"files_improved":0,"files_regressed":1,"verdict":"fail","reason":null,"deltas":{}}
+{"ts":"2026-12-21T20:58:21Z","commit":"6a038ee9","source":null,"files_scored":865,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}

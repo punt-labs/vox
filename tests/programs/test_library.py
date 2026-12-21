@@ -334,7 +334,7 @@ class TestManifestAndResolve:
     async def test_manifest_lists_parts_with_bytes(self, tmp_path: Path) -> None:
         fx = _fx(tmp_path)
         album_id = await fx.library.new("a prompt", name="pads")
-        contents = await AlbumExportReader.export(fx.library, album_id)
+        contents = await AlbumExportReader(fx.library).export(album_id)
         assert contents.name.endswith(album_id.value)
         assert [p.name for p in contents.parts] == ["001.mp3"]
         assert contents.parts[0].byte_count > 0
@@ -342,7 +342,7 @@ class TestManifestAndResolve:
     async def test_unknown_album_id_is_a_clean_error(self, tmp_path: Path) -> None:
         fx = _fx(tmp_path)
         with pytest.raises(ValueError, match="no album named"):
-            await AlbumExportReader.export(fx.library, AlbumId("abcdef"))
+            await AlbumExportReader(fx.library).export(AlbumId("abcdef"))
 
     async def test_part_file_contains_within_album(self, tmp_path: Path) -> None:
         fx = _fx(tmp_path)
@@ -573,12 +573,12 @@ class TestManifestContainment:
         _seed_hostile_manifest(tmp_path / "programs", identity)
         fx = _fx(tmp_path)  # scans the seeded album into the shared catalog
         with pytest.raises(ValueError):
-            await AlbumExportReader.export(fx.library, AlbumId("cccccc"))
+            await AlbumExportReader(fx.library).export(AlbumId("cccccc"))
 
     async def test_manifest_lists_a_normal_part(self, tmp_path: Path) -> None:
         """A well-formed manifest still lists its parts with byte counts."""
         fx = _fx(tmp_path)
         album_id = await fx.library.new("a prompt", name="clean")
-        contents = await AlbumExportReader.export(fx.library, album_id)
+        contents = await AlbumExportReader(fx.library).export(album_id)
         assert [p.name for p in contents.parts] == ["001.mp3"]
         assert contents.parts[0].byte_count > 0
