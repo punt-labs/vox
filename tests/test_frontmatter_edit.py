@@ -59,17 +59,17 @@ def test_fields_are_computed_from_the_held_block() -> None:
         return {"voice": f"{current}-fin"}
 
     edit = FrontmatterEdit(_PATH, bump, None)
-    assert edit.fields(None) == {"voice": "None-fin"}
-    assert edit.fields(_FENCED) == {"voice": "charlie-fin"}
+    assert edit.apply(None)[0] == {"voice": "None-fin"}
+    assert edit.apply(_FENCED)[0] == {"voice": "charlie-fin"}
 
 
 def test_block_renders_a_fresh_file_when_there_is_none() -> None:
-    block = _plain({}).block(None, {"voice": "fin"})
+    block = _plain({"voice": "fin"}).apply(None)[1]
     assert block.text == '---\nvoice: "fin"\n---\n'
 
 
 def test_block_edits_a_fenced_file_in_place() -> None:
-    block = _plain({}).block(_FENCED, {"voice": "fin"})
+    block = _plain({"voice": "fin"}).apply(_FENCED)[1]
     assert block.text == '---\nvoice: "fin"\n---\n'
 
 
@@ -77,7 +77,7 @@ def test_block_rebuilds_an_unfenced_file_with_a_warning(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     with caplog.at_level(logging.WARNING, logger="punt_vox.core.frontmatter_edit"):
-        block = _plain({}).block(_UNFENCED, {"notify": "y"})
+        block = _plain({"notify": "y"}).apply(_UNFENCED)[1]
     assert block.text == '---\nnotify: "y"\n---\n'
     assert any(str(_PATH) in r.getMessage() for r in caplog.records)
 
@@ -87,7 +87,7 @@ def test_a_checked_edit_refuses_to_rebuild_an_unfenced_file() -> None:
     prose = FrontmatterBlock("# notes\n\nprose only\n")
     edit.admit(prose)
     with pytest.raises(OSError, match="no closing ---") as refused:
-        edit.block(prose, {"notify": "y"})
+        edit.apply(prose)
     assert refused.value.errno == errno.EBADMSG
     assert refused.value.filename == str(_PATH)
 
