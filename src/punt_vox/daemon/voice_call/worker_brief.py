@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Final, final
+from typing import TYPE_CHECKING, Final, Self, final
 
 from punt_vox.daemon.voice_call.worker_activity import WorkerActivity
 
@@ -27,47 +27,51 @@ _CLIP: Final = 400
 class WorkerBrief:
     """Project a worker payload to what the voice agent needs to speak about it."""
 
-    __slots__ = ()
+    __slots__ = ("_worker",)
+    _worker: WorkerPayload
 
-    @staticmethod
-    def summary(worker: WorkerPayload) -> dict[str, object]:
+    def __new__(cls, worker: WorkerPayload) -> Self:
+        """Brief *worker*."""
+        self = super().__new__(cls)
+        self._worker = worker
+        return self
+
+    def summary(self) -> dict[str, object]:
         """Return the identity, task, spoken state and lifecycle, for lists.
 
         ``state`` is the spoken word (working, blocked, idle, finished);
         ``lifecycle`` is the registry's launch phase.
         """
+        worker = self._worker
+        activity = WorkerActivity(worker)
         return {
             "worker_id": worker["id"],
-            "task": WorkerBrief._clip(worker["task"]),
+            "task": self._clip(worker["task"]),
             "project": worker["project"],
-            "state": WorkerActivity(worker).state,
+            "state": activity.state,
             "lifecycle": worker["state"],
-            "decision_choices": WorkerActivity(worker).decision_choices,
+            "decision_choices": activity.decision_choices,
         }
 
-    @staticmethod
-    def snapshot(
-        worker: WorkerPayload, fields: tuple[str, ...] = _REPORT_FIELDS
-    ) -> dict[str, object]:
+    def snapshot(self, fields: tuple[str, ...] = _REPORT_FIELDS) -> dict[str, object]:
         """Return the summary plus the worker's latest curated progress."""
-        report = worker["last_report"]
+        report = self._worker["last_report"]
         progress = {
-            field: WorkerBrief._clip(value) if isinstance(value, str) else value
+            field: self._clip(value) if isinstance(value, str) else value
             for field in fields
             if (value := report.get(field)) is not None
         }
         return {
-            **WorkerBrief.summary(worker),
-            "branch": worker["branch"],
+            **self.summary(),
+            "branch": self._worker["branch"],
             "progress": progress,
         }
 
-    @staticmethod
-    def detail(worker: WorkerPayload, now: float) -> dict[str, object]:
+    def detail(self, now: float) -> dict[str, object]:
         """Return the snapshot plus what the worker is doing as of ``now``."""
         return {
-            **WorkerBrief.snapshot(worker, _STATUS_FIELDS),
-            "activity": WorkerActivity(worker).detail(now),
+            **self.snapshot(_STATUS_FIELDS),
+            "activity": WorkerActivity(self._worker).detail(now),
         }
 
     @staticmethod

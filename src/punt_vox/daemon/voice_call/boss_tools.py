@@ -125,20 +125,20 @@ class BossTools:
 
     async def _start(self, arguments: dict[str, object]) -> object:
         task, project = ToolFields(arguments).start(self._projects)
-        return WorkerBrief.summary(
+        return WorkerBrief(
             await self._workers.start(WorkerStart(task, project))
-        )
+        ).summary()
 
     async def _status(self, arguments: dict[str, object]) -> object:
         worker = await self._directory.find(ToolFields(arguments).text("worker_id"))
-        return WorkerBrief.detail(worker, self._clock())
+        return WorkerBrief(worker).detail(self._clock())
 
     async def _list(self, _arguments: dict[str, object]) -> object:
-        return [WorkerBrief.summary(w) for w in await self._workers.workers()]
+        return [WorkerBrief(w).summary() for w in await self._workers.workers()]
 
     async def _stop(self, arguments: dict[str, object]) -> object:
         worker = await self._directory.find(ToolFields(arguments).text("worker_id"))
-        return WorkerBrief.summary(await self._workers.stop(worker["id"]))
+        return WorkerBrief(await self._workers.stop(worker["id"])).summary()
 
     @staticmethod
     async def _silent(_arguments: dict[str, object]) -> object:
