@@ -2224,7 +2224,7 @@
   },
   "src/punt_vox/daemon/call_line.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 0.8,
+    "avg_params": 0.6,
     "max_complexity": 3.0,
     "avg_complexity": 1.5,
     "module_size": 60.0,

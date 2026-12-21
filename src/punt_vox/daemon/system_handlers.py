@@ -70,7 +70,7 @@ class ChimeHandler(MessageHandler):
             return
 
         admission = self._call_line.admit()
-        if admission.declined("chime", signal):
+        if admission.declined(f"chime {signal}"):
             await reply.send(self._call_line.declined_reply())
             return
 

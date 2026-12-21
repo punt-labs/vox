@@ -76,7 +76,7 @@ class PlayHandler(MessageHandler):
     async def _play(self, reply: WireReply, path: Path, ref: str) -> None:
         """Enqueue *path* on the daemon, ack when queued, await the host outcome."""
         admission = self._call_line.admit()
-        if admission.declined("recording", ref):
+        if admission.declined(f"recording {ref}"):
             await reply.send(self._call_line.declined_reply())
             return
         logger.info("Play: id=%r ref=%r", reply.request_id, ref)

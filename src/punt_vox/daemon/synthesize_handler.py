@@ -86,7 +86,7 @@ class SynthesizeHandler(MessageHandler):
             return
 
         admission = self._call_line.admit()
-        if admission.declined("speech", f"id={req.request_id!r}"):
+        if admission.declined(f"speech id={req.request_id!r}"):
             await req.reply(self._call_line.declined_reply())
             return
 
