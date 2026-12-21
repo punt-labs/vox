@@ -1711,3 +1711,5 @@
 {"ts":"2026-12-21T21:59:07Z","commit":"51168a91","source":null,"files_scored":865,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-21T22:01:17Z","commit":"51168a91","source":null,"files_scored":865,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
 {"ts":"2026-12-21T22:03:03Z","commit":"4b2a82c8","source":null,"files_scored":865,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}
+{"ts":"2026-12-21T22:04:56Z","commit":"72181f59","source":null,"files_scored":864,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{},"removed":["src/punt_vox/daemon/speech/_currency_speech.py"]}
+{"ts":"2026-12-21T22:05:59Z","commit":"72181f59","source":null,"files_scored":864,"files_improved":0,"files_regressed":0,"verdict":"pass","reason":null,"deltas":{}}

@@ -3443,13 +3443,6 @@
     "max_lcom": 0.0,
     "avg_lcom": 0.0
   },
-  "src/punt_vox/daemon/speech/_currency_speech.py": {
-    "efferent_coupling": 2.0,
-    "public_names": 1.0,
-    "circular_imports": 0.0,
-    "max_lcom": 0.0,
-    "avg_lcom": 0.0
-  },
   "src/punt_vox/daemon/speech/_currency_suffix.py": {
     "efferent_coupling": 3.0,
     "public_names": 1.0,

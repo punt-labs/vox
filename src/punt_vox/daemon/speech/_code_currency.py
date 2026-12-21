@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import final
 
-from punt_vox.daemon.speech._currency_speech import CurrencySpeech
+from punt_vox.daemon.speech._currency_code_sign import CodeCurrencySign
 
 _CODE_PATH_RE = re.compile(r"^(?:\$[a-zA-Z_]\w*|[\w.~+-]*)\\?/")
 _TOKEN_RE = re.compile(r"\S+")
@@ -30,4 +30,4 @@ class CodeCurrency:
     @classmethod
     def _spell_token(cls, match: re.Match[str]) -> str:
         token = match[0]
-        return token if cls.is_code_path(token) else CurrencySpeech.speak_code(token)
+        return token if cls.is_code_path(token) else CodeCurrencySign(token).spoken()

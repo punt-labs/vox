@@ -7,7 +7,7 @@ import unicodedata
 
 from punt_vox.daemon.speech._currency_dashed_word import EM_DASH
 from punt_vox.daemon.speech._currency_grammar import UNITS
-from punt_vox.daemon.speech._currency_speech import CurrencySpeech
+from punt_vox.daemon.speech._currency_phrase import CurrencyPhrase
 
 _VARIATION_SELECTOR_RE = re.compile(r"[\uFE00-\uFE0F\U000E0100-\U000E01EF]")
 _FILE_PATH_RE = re.compile(r"^[~/.]?/")
@@ -36,7 +36,7 @@ class SpeechPunctuation:
         except the ``#`` and ``++`` that name languages such as C# and C++, and
         a ``%`` after a number, which is spoken as "percent".
         """
-        money = rf"{CurrencySpeech.prose_pattern(token).pattern}[\W_]*(?:$|—)"
+        money = rf"{CurrencyPhrase.pattern(token).pattern}[\W_]*(?:$|—)"
         leading = rf"^(?:[-\u2212]{{2,}}|(?!(?:{money}|[-\u2212]\.?\d))[^\w~/.])+"
         core_candidate = re.sub(leading, "", token)
         if named := _SYMBOL_NAME_RE.fullmatch(core_candidate):
@@ -44,7 +44,7 @@ class SpeechPunctuation:
             return f"{joined}{name} {_SPOKEN_MARKS[mark]}", cls._prosody(raw_suffix)
         core, raw_suffix = cls._split_trailing(cls._spell_percent(core_candidate))
         core, raw_suffix = cls._keep_dashed_amount_sign(token, core, raw_suffix)
-        return CurrencySpeech.speak_prose(core), cls._prosody(raw_suffix)
+        return CurrencyPhrase.speak(core), cls._prosody(raw_suffix)
 
     @staticmethod
     def is_path(core: str) -> bool:

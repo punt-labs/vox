@@ -155,7 +155,6 @@ domain = [
     "punt_vox.daemon.speech._currency_patterns",
     "punt_vox.daemon.speech._currency_phrase",
     "punt_vox.daemon.speech._currency_prose",
-    "punt_vox.daemon.speech._currency_speech",
     "punt_vox.daemon.speech._currency_suffix",
     "punt_vox.daemon.speech._inline_code",
     "punt_vox.daemon.speech._link_labels",
