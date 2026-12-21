@@ -12,7 +12,7 @@ from punt_vox.daemon.speech._currency_suffix import SuffixCurrency
 def test_prose_fields_preserve_grouping_and_canonicalize_fraction(prefix: str) -> None:
     match = re.fullmatch(CurrencyPatterns.prose_amount("$€", prefix), "€-1,500,25")
     assert match is not None
-    assert CurrencyPatterns.prose_fields(match, prefix) == ("€", "1,500.25", "-")
+    assert CurrencyPatterns(match).prose_fields(prefix) == ("€", "1,500.25", "-")
 
 
 def test_code_does_not_consume_comma_decimal() -> None:
@@ -24,7 +24,7 @@ def test_code_does_not_consume_comma_decimal() -> None:
 def test_prose_fields_canonicalize_dotted_euro_groups() -> None:
     match = re.fullmatch(CurrencyPatterns.prose_amount("$€"), "-€1.234.567,89")
     assert match is not None
-    assert CurrencyPatterns.prose_fields(match, "") == ("€", "1,234,567.89", "-")
+    assert CurrencyPatterns(match).prose_fields("") == ("€", "1,234,567.89", "-")
 
 
 @pytest.mark.parametrize(("text", "eligible"), [("1,50€", True), ("1,50$", False)])

@@ -34,7 +34,7 @@ class CurrencyAmount:
     def speak(self, prefix: str = "") -> str:
         """Speak the main or endpoint amount in the matched expression."""
         match, cls = self._match, CurrencyAmount
-        symbol, amount, sign = CurrencyPatterns.prose_fields(match, prefix)
+        symbol, amount, sign = CurrencyPatterns(match).prose_fields(prefix)
         word = match[prefix + "word"] or ""
         scale = SCALES.get(word.lower(), "")
         suffix = "" if scale else word
@@ -48,7 +48,7 @@ class CurrencyAmount:
 
     def _speak_bare_end(self) -> str:
         match, cls = self._match, CurrencyAmount
-        if not (end := CurrencyPatterns.bare_end(match)):
+        if not (end := CurrencyPatterns(match).bare_end()):
             return ""
         end_scale = SCALES.get((match["bare_scale"] or match["word"] or "").lower(), "")
         return " ".join(filter(None, ("to", cls._spoken_number(end), end_scale)))
