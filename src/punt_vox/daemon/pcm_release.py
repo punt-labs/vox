@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.daemon.pcm_output import DeviceCall
 
@@ -20,12 +20,20 @@ __all__ = ["StreamRelease"]
 class StreamRelease:
     """Stop or abort an output stream, then always close it, on a worker thread."""
 
-    __slots__ = ()
+    __slots__ = ("_stream",)
+    _stream: OutputStream
 
-    @classmethod
-    async def run(cls, stream: OutputStream, *, drain: bool) -> None:
-        """Release *stream*; re-raise a cancelled caller or a failed release."""
-        releasing = await DeviceCall.run(cls._release_device, stream, drain=drain)
+    def __new__(cls, stream: OutputStream) -> Self:
+        """Hold the *stream* to release."""
+        self = super().__new__(cls)
+        self._stream = stream
+        return self
+
+    async def run(self, *, drain: bool) -> None:
+        """Release the stream; re-raise a cancelled caller or a failed release."""
+        releasing = await DeviceCall.run(
+            self._release_device, self._stream, drain=drain
+        )
         error = releasing.error()
         if releasing.cancelled:
             if error is not None:
