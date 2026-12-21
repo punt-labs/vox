@@ -287,7 +287,7 @@ class PcmStreamSink:
                 # stop() waits for the device to play what it holds: only after
                 # the device said it did (finished_callback) is that instant.
                 drain = is_played_out and self._watch.loss is None
-                await StreamRelease.run(stream, drain=drain)
+                await StreamRelease(stream).run(drain=drain)
         finally:
             report = self._report(interrupted=ending == "interrupted")
             self._note = report.note

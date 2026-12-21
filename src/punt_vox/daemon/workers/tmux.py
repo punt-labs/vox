@@ -98,7 +98,7 @@ class TmuxWorkerProvider:
         pane = self._run(
             "display-message", "-p", "-t", f"={handle}:", "#{pane_dead}", check=False
         )
-        return not self._server_exited(pane) and TmuxProbe.pane_alive(pane)
+        return not self._server_exited(pane) and TmuxProbe(pane).pane_alive()
 
     def _session_missing(
         self, handle: str, result: subprocess.CompletedProcess[str]
@@ -107,10 +107,10 @@ class TmuxWorkerProvider:
             sessions = self._run("list-sessions", "-F", "#{session_name}", check=False)
             return (
                 self._server_exited(sessions)
-                or TmuxProbe.missing(sessions)
+                or TmuxProbe(sessions).missing()
                 or handle not in sessions.stdout.splitlines()
             )
-        return self._server_exited(result) or TmuxProbe.missing(result)
+        return self._server_exited(result) or TmuxProbe(result).missing()
 
     @staticmethod
     def _server_exited(result: subprocess.CompletedProcess[str]) -> bool:
@@ -160,7 +160,7 @@ class TmuxWorkerProvider:
         if result.returncode == 0:
             return False
         try:
-            return TmuxProbe.missing(result)
+            return TmuxProbe(result).missing()
         except RuntimeError as exc:
             raise RuntimeError("Worker session could not be killed") from exc
 

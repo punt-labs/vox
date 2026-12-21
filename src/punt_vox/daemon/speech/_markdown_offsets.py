@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from itertools import dropwhile, pairwise
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, Self, final
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -17,14 +17,23 @@ _LINE_END = re.compile(r"\r\n?|\n")
 class MarkdownOffsets:
     """Align parsed inline content with its original Markdown lines."""
 
-    @staticmethod
-    def line_boundaries(text: str) -> list[int]:
+    __slots__ = ("_text",)
+    _text: str
+
+    def __new__(cls, text: str) -> Self:
+        """Align parsed inline content with the raw Markdown *text*."""
+        self = super().__new__(cls)
+        self._text = text
+        return self
+
+    def line_boundaries(self) -> list[int]:
         """Return raw line boundaries before CommonMark normalizes newlines."""
+        text = self._text
         return [0, *(end.end() for end in _LINE_END.finditer(text)), len(text)]
 
-    @staticmethod
-    def from_content(text: str, lines: Sequence[int], content: str) -> dict[int, int]:
+    def from_content(self, lines: Sequence[int], content: str) -> dict[int, int]:
         """Map inline syntax marks to the raw text, skipping block prefixes."""
+        text = self._text
         offsets: dict[int, int] = {}
         position = 0
         raw_lines = (

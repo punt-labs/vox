@@ -22,7 +22,7 @@ def _settings(
 def _body(
     settings: AgentSettings, tool_ids: tuple[str, ...] = ("t1",)
 ) -> dict[str, object]:
-    return cast("dict[str, object]", AgentBody.create(settings, tool_ids))
+    return cast("dict[str, object]", AgentBody(settings).create(tool_ids))
 
 
 def _at(node: object, *path: str) -> object:
@@ -107,11 +107,11 @@ def test_a_call_may_override_only_prompt_tools_and_first_message() -> None:
 
 
 def test_a_new_prompt_is_a_new_fingerprint_and_a_new_zone_is_not() -> None:
-    assert AgentBody.fingerprint(_settings("a"), ()) != AgentBody.fingerprint(
-        _settings("b"), ()
-    )
-    assert AgentBody.fingerprint(_settings(zone="Asia/Tokyo"), ()) == (
-        AgentBody.fingerprint(_settings(zone="Europe/Paris"), ())
+    assert AgentBody(_settings("a")).fingerprint(()) != AgentBody(
+        _settings("b")
+    ).fingerprint(())
+    assert AgentBody(_settings(zone="Asia/Tokyo")).fingerprint(()) == (
+        AgentBody(_settings(zone="Europe/Paris")).fingerprint(())
     )
 
 

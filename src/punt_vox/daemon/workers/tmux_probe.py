@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.daemon.workers.pane_process_group import PaneProcessGroup
 
@@ -14,11 +14,18 @@ if TYPE_CHECKING:
 class TmuxProbe:
     """Classify checked tmux liveness responses."""
 
-    __slots__ = ()
+    __slots__ = ("_result",)
+    _result: CompletedProcess[str]
 
-    @staticmethod
-    def missing(result: CompletedProcess[str]) -> bool:
+    def __new__(cls, result: CompletedProcess[str]) -> Self:
+        """Classify the tmux liveness *result*."""
+        self = super().__new__(cls)
+        self._result = result
+        return self
+
+    def missing(self) -> bool:
         """Identify an absent session or absent local server socket."""
+        result = self._result
         if result.returncode == 0:
             return False
         error = result.stderr.strip()
@@ -32,12 +39,11 @@ class TmuxProbe:
             return True
         raise RuntimeError("Worker tmux liveness probe failed")
 
-    @classmethod
-    def pane_alive(cls, result: CompletedProcess[str]) -> bool:
+    def pane_alive(self) -> bool:
         """Return liveness only when tmux reports a definite pane state."""
-        if cls.missing(result):
+        if self.missing():
             return False
-        match result.stdout.strip():
+        match self._result.stdout.strip():
             case "0":
                 return True
             case "1":

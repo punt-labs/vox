@@ -146,7 +146,7 @@ class SpeechRequest:
     async def reply_duplicate(self, hit: DedupHit) -> None:
         """Validate and acknowledge a duplicate without a synthesis advisory."""
         try:
-            SpeechPreparation.audio_request(self.text, self.spec)
+            SpeechPreparation(self.text, self.spec).audio_request()
         except EmptyNormalizedTextError as exc:
             await self.fail(exc)
             return

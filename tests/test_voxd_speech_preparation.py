@@ -32,7 +32,7 @@ class TestSpeechBodyMemo:
             SynthesisSpec(provider="elevenlabs", model="eleven_v3"),
         ]
 
-        bodies = [SpeechPreparation.audio_request(text, s).text for s in specs]
+        bodies = [SpeechPreparation(text, s).audio_request().text for s in specs]
 
         assert bodies == ["hello", "hello", "[sighs] hello"]
         info = SpeechPreparation._speech_body.cache_info()
@@ -147,9 +147,9 @@ class TestApplyVibeForSynthesis:
     def test_scaled_currency_at_punctuation(
         self, text: str, expected: str, model: str
     ) -> None:
-        request = SpeechPreparation.audio_request(
+        request = SpeechPreparation(
             text, SynthesisSpec(provider="elevenlabs", model=model)
-        )
+        ).audio_request()
         assert request.text == expected
 
     @pytest.mark.parametrize(
@@ -181,9 +181,9 @@ class TestApplyVibeForSynthesis:
     def test_scaled_currency_at_pause_tag(
         self, text: str, left: str, right: str, model: str, pause: str
     ) -> None:
-        request = SpeechPreparation.audio_request(
+        request = SpeechPreparation(
             text, SynthesisSpec(provider="elevenlabs", model=model)
-        )
+        ).audio_request()
         assert request.text == f"{left} {pause}{right}"
 
     @pytest.mark.parametrize(
@@ -201,9 +201,9 @@ class TestApplyVibeForSynthesis:
     def test_range_survives_a_stripped_pause_tag(
         self, text: str, expected: str
     ) -> None:
-        request = SpeechPreparation.audio_request(
+        request = SpeechPreparation(
             text, SynthesisSpec(provider="elevenlabs", model="eleven_multilingual_v2")
-        )
+        ).audio_request()
         assert request.text == expected
 
     @pytest.mark.parametrize(
@@ -224,9 +224,9 @@ class TestApplyVibeForSynthesis:
             "[whispering] Run [draft](https://example.com) now. "
             "Read [the guide](https://example.com/guide) next."
         )
-        request = SpeechPreparation.audio_request(
+        request = SpeechPreparation(
             text, SynthesisSpec(provider=provider, model=model)
-        )
+        ).audio_request()
         assert request.text == expected
 
     @pytest.mark.parametrize(
@@ -251,9 +251,9 @@ class TestApplyVibeForSynthesis:
     def test_markdown_image_alt_is_spoken(
         self, text: str, expected: str, provider: str, model: str | None
     ) -> None:
-        request = SpeechPreparation.audio_request(
+        request = SpeechPreparation(
             text, SynthesisSpec(provider=provider, model=model)
-        )
+        ).audio_request()
         assert request.text == expected
 
     @pytest.mark.parametrize(
@@ -271,16 +271,16 @@ class TestApplyVibeForSynthesis:
     def test_markdown_labels_stay_prose(
         self, text: str, expected: str, provider: str, model: str | None
     ) -> None:
-        request = SpeechPreparation.audio_request(
+        request = SpeechPreparation(
             text, SynthesisSpec(provider=provider, model=model)
-        )
+        ).audio_request()
         assert request.text == expected
 
     @staticmethod
     def _apply(raw: str, tags: str | None, provider: str, model: str | None) -> str:
-        body, vibe_tags = SpeechPreparation._normalize(
+        body, vibe_tags = SpeechPreparation(
             raw, SynthesisSpec(provider=provider, model=model, vibe_tags=tags)
-        )
+        )._normalize()
         return f"{vibe_tags} {body}" if vibe_tags and body else body
 
     def test_v3_preserves_vibe_tags(self, monkeypatch: pytest.MonkeyPatch) -> None:

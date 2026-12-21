@@ -132,7 +132,7 @@ class WorkerReaper:
     def _server_absent(result: subprocess.CompletedProcess[str]) -> bool:
         """Return whether a failed tmux command only found no server or session."""
         try:
-            return TmuxProbe.missing(result)
+            return TmuxProbe(result).missing()
         except RuntimeError:
             return False
 
@@ -205,7 +205,7 @@ class WorkerReaper:
         ).run(check=False)
         if owner.returncode:
             if not owner.stderr.strip().startswith("unknown variable:"):
-                TmuxProbe.missing(owner)
+                TmuxProbe(owner).missing()
             return False
         return owner.stdout.strip() == (
             f"VOX_WORKER_OWNER={records.namespace}:{worker_id}"

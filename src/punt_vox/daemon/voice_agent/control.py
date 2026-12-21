@@ -102,13 +102,13 @@ class ConvAIControl:
 
     def create_agent(self, tool_ids: tuple[str, ...], marker: str) -> str:
         """Provision a marked agent that needs a signed connection and 16 kHz PCM."""
-        body = AgentBody.create(self._settings, tool_ids, marker)
+        body = AgentBody(self._settings).create(tool_ids, marker)
         response = self._wire.request("POST", "/agents/create", body)
         return response.created_id("agent_id", UNKNOWN_CREATE)
 
     def registration_fingerprint(self, tools: tuple[ClientTool, ...]) -> str:
         """Identify the provisioned settings and ordered tool catalog."""
-        return AgentBody.fingerprint(self._settings, tools)
+        return AgentBody(self._settings).fingerprint(tools)
 
     def signed_url(self, agent_id: str) -> str:
         """Fetch a fresh, short-lived WebSocket URL; never cache it."""

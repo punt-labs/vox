@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable, Iterator
-from typing import final
+from typing import Self, final
 
 from punt_vox.daemon.speech._code_currency import CodeCurrency
 from punt_vox.daemon.speech._currency_prose import ProseCurrency
@@ -18,25 +18,32 @@ _WORD = re.compile(r"\S+")
 class InlineCode:
     """Rewrite inline code without re-rendering the Markdown around it."""
 
-    @classmethod
-    def rewrite(cls, text: str, transform: Callable[[str], str]) -> str:
+    __slots__ = ("_text",)
+    _text: str
+
+    def __new__(cls, text: str) -> Self:
+        """Rewrite the code spans of the speech input *text*."""
+        self = super().__new__(cls)
+        self._text = text
+        return self
+
+    def rewrite(self, transform: Callable[[str], str]) -> str:
         """Apply *transform* inside matched spans, leaving delimiters intact."""
-        return cls._rewrite(
-            text,
-            cls._code(SpeechMarkdown(text, vibed=False).spans()),
+        text = self._text
+        return self._rewrite(
+            self._code(SpeechMarkdown(text, vibed=False).spans()),
             lambda body, _: transform(body),
             lambda start, end: text[start:end],
         )
 
-    @classmethod
-    def rewrite_currency(cls, text: str, *, vibed: bool = False) -> str:
+    def rewrite_currency(self, *, vibed: bool = False) -> str:
         """Prepare Markdown link labels and distinguish prose from code amounts."""
+        text = self._text
         tag = VIBE_TAG_RE if vibed else None
         spans = tuple(SpeechMarkdown(text, vibed=vibed).spans())
         labels = LinkLabels([span for span in spans if isinstance(span, LinkSpan)])
-        return cls._rewrite(
-            text,
-            cls._code(spans),
+        return self._rewrite(
+            self._code(spans),
             lambda body, in_path: CodeCurrency.spell(body, in_path=in_path).replace(
                 "](", "] ("
             ),
@@ -49,28 +56,27 @@ class InlineCode:
     def _code(spans: Iterable[CodeSpan | LinkSpan]) -> Iterator[CodeSpan]:
         return (span for span in spans if isinstance(span, CodeSpan))
 
-    @classmethod
     def _rewrite(
-        cls,
-        text: str,
+        self,
         spans: Iterator[CodeSpan],
         transform: Callable[[str, bool], str],
         prose: Callable[[int, int], str],
     ) -> str:
         """Transform prose separately from code, with path context for code."""
+        text = self._text
         parts: list[str] = []
         cursor = 0
-        for in_path, start, end in cls._with_path_context(text, spans):
+        for in_path, start, end in self._with_path_context(spans):
             parts.append(prose(cursor, start))
             parts.append(transform(text[start:end], in_path))
             cursor = end
         parts.append(prose(cursor, len(text)))
         return "".join(parts)
 
-    @staticmethod
     def _with_path_context(
-        text: str, spans: Iterator[CodeSpan]
+        self, spans: Iterator[CodeSpan]
     ) -> Iterator[tuple[bool, int, int]]:
+        text = self._text
         words = _WORD.finditer(text)
         word = None
         in_path: bool | None = None

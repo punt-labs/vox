@@ -93,34 +93,10 @@ class FinishedWorkers:
             raise ValueError(
                 f"Worker {worker_id} kept: {WorkerDiscard(record).refusal()}"
             )
-        if WorkerCleanup(record).pending() and not self._forgiven(record, mode):
-            raise ValueError(self._cleanup_refusal(record))
+        cleanup = WorkerCleanup(record)
+        if cleanup.pending() and not cleanup.forgiven(mode):
+            raise ValueError(cleanup.refusal())
         return self._inventory.forget(worker_id)
-
-    @staticmethod
-    def _forgiven(record: WorkerRecord, mode: DiscardMode) -> bool:
-        """Check whether ``--force`` clears a harness that can never clean up."""
-        if mode is not DiscardMode.FORCE or record.cleanup_error != "KeyError":
-            return False
-        logger.warning(
-            "Worker %s cleared though harness %s is unknown: its trust entry "
-            "for %s stays",
-            record.id,
-            record.harness,
-            record.worktree,
-        )
-        return True
-
-    @staticmethod
-    def _cleanup_refusal(record: WorkerRecord) -> str:
-        """Say why a failed harness cleanup keeps the record, and what ran."""
-        failure = record.last_report.get("cleanup_error", "pending")
-        hint = ", or retire it with --force" if failure == "KeyError" else ""
-        return (
-            f"Worker {record.id} kept: harness cleanup did not finish "
-            f"({failure}){WorkerDiscard(record).steps_done()}; "
-            f"retire it again to retry{hint}"
-        )
 
     def retire(
         self, worker_id: str, *, mode: DiscardMode = DiscardMode.RETIRE

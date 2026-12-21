@@ -490,7 +490,6 @@
   "punt_vox.daemon.speech._currency_patterns": "daemon_domain",
   "punt_vox.daemon.speech._currency_phrase": "daemon_domain",
   "punt_vox.daemon.speech._currency_prose": "daemon_domain",
-  "punt_vox.daemon.speech._currency_speech": "daemon_domain",
   "punt_vox.daemon.speech._currency_suffix": "daemon_domain",
   "punt_vox.daemon.speech._inline_code": "daemon_domain",
   "punt_vox.daemon.speech._link_labels": "daemon_domain",

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import functools
-from typing import Final
+from typing import Final, Self
 
 from punt_vox.core.types.caller_errors import CALLER_ERRORS
 from punt_vox.core.types.expressive_tags import ExpressiveTags
@@ -35,7 +35,16 @@ SYNTHESIS_REJECTIONS: Final[tuple[type[ValueError], ...]] = (
 class SpeechPreparation:
     """Normalize request text and gate vibe tags for the requested model."""
 
-    __slots__ = ()
+    __slots__ = ("_spec", "_text")
+    _text: str
+    _spec: SynthesisSpec
+
+    def __new__(cls, text: str, spec: SynthesisSpec) -> Self:
+        """Prepare *text* for the provider named in *spec*."""
+        self = super().__new__(cls)
+        self._text = text
+        self._spec = spec
+        return self
 
     @staticmethod
     def model_supports_expressive_tags(provider_name: str, model: str | None) -> bool:
@@ -47,10 +56,10 @@ class SpeechPreparation:
         """
         return ExpressiveTags(provider_name, model).supported()
 
-    @staticmethod
-    def audio_request(text: str, spec: SynthesisSpec) -> AudioRequest:
+    def audio_request(self) -> AudioRequest:
         """Normalize and validate text before preparing a provider request."""
-        body, vibe_tags = SpeechPreparation._normalize(text, spec)
+        spec = self._spec
+        body, vibe_tags = self._normalize()
         if not body:
             raise EmptyNormalizedTextError("empty text after normalization")
         provider_id = spec.provider or ""
@@ -64,14 +73,14 @@ class SpeechPreparation:
             vibe_tags=vibe_tags,
         )
 
-    @staticmethod
     def _normalize(
-        raw_text: str, spec: SynthesisSpec
+        self,
     ) -> tuple[str, str | None]:  # Cue is None when blank, unset, or unsupported.
+        spec = self._spec
         expressive = SpeechPreparation.model_supports_expressive_tags(
             spec.provider or "", spec.model
         )
-        body = SpeechPreparation._speech_body(raw_text, expressive=expressive)
+        body = self._speech_body(self._text, expressive=expressive)
         vibe_tags = spec.vibe_tags.strip() if expressive and spec.vibe_tags else ""
         return body, vibe_tags or None
 

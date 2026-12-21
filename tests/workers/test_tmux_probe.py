@@ -23,6 +23,6 @@ def test_tmux_probe_distinguishes_absence_from_unknown(
     result = CompletedProcess([], int(bool(stderr)), stdout, stderr)
     if alive is None:
         with pytest.raises(RuntimeError, match="liveness probe"):
-            TmuxProbe.pane_alive(result)
+            TmuxProbe(result).pane_alive()
     else:
-        assert TmuxProbe.pane_alive(result) is alive
+        assert TmuxProbe(result).pane_alive() is alive

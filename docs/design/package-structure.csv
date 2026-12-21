@@ -492,7 +492,6 @@ src/punt_vox/daemon/speech/_currency_moved.py,daemon,domain,src/punt_vox/daemon/
 src/punt_vox/daemon/speech/_currency_patterns.py,daemon,domain,src/punt_vox/daemon/speech/_currency_patterns.py
 src/punt_vox/daemon/speech/_currency_phrase.py,daemon,domain,src/punt_vox/daemon/speech/_currency_phrase.py
 src/punt_vox/daemon/speech/_currency_prose.py,daemon,domain,src/punt_vox/daemon/speech/_currency_prose.py
-src/punt_vox/daemon/speech/_currency_speech.py,daemon,domain,src/punt_vox/daemon/speech/_currency_speech.py
 src/punt_vox/daemon/speech/_currency_suffix.py,daemon,domain,src/punt_vox/daemon/speech/_currency_suffix.py
 src/punt_vox/daemon/speech/_inline_code.py,daemon,domain,src/punt_vox/daemon/speech/_inline_code.py
 src/punt_vox/daemon/speech/_link_labels.py,daemon,domain,src/punt_vox/daemon/speech/_link_labels.py
