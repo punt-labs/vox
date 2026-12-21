@@ -23,6 +23,15 @@ class WorkerLaunch:
     task: str
     namespace: str = ""
 
+    @property
+    def owner(self) -> str:
+        """Return the ``namespace:worker_id`` tag that names the worker's owner."""
+        return f"{self.namespace}:{self.worker_id}"
+
+    def argv(self, profile: HarnessProfile) -> list[str]:
+        """Return the harness command line that runs this launch's task."""
+        return profile.argv(self.worker_id, self.task)
+
 
 @dataclass(frozen=True, slots=True)
 class WorkerInput:

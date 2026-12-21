@@ -25,7 +25,6 @@ if TYPE_CHECKING:
     from starlette.websockets import WebSocket
 
     from punt_vox.daemon.call_line import Admission
-    from punt_vox.daemon.turn import TurnState
 
 __all__ = ["SynthesizeHandler"]
 
@@ -177,7 +176,9 @@ class SynthesizeHandler(MessageHandler):
 
         A drop after "queued" reaches no client, so it is logged.
         """
-        state = await SynthesizeHandler._acknowledge(req, item, cached=cached)
+        state = await item.acknowledge(
+            "speech", lambda kind: req.reply({"type": kind, "cached": cached})
+        )
         if item.turn.outcome == "failed":
             await req.fail(RuntimeError("speech did not play"))
             return
@@ -189,21 +190,3 @@ class SynthesizeHandler(MessageHandler):
                 "speech %r was queued, then dropped by a call", req.request_id
             )
         await req.reply(CallLine.declined_reply())
-
-    @staticmethod
-    async def _acknowledge(
-        req: SpeechRequest, item: PlaybackItem, *, cached: bool
-    ) -> TurnState:
-        """Tell the client how its speech stands, then wait for the item to settle.
-
-        The item may wait behind other audio while a call begins. The client
-        hears "playing" once the item holds the output, and "queued" when its
-        time budget (synthesis included) ran out first: accepted, not yet
-        playing. A drop gets no acknowledgement.
-        """
-        state = await item.turn.wait("speech", item.admission)
-        if state not in ("dropped", "failed"):
-            kind = "playing" if state == "held" else "queued"
-            await req.reply({"type": kind, "cached": cached})
-            await item.notify.wait()
-        return state

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
 from typing import ClassVar
 
 from punt_vox.core.types.voice_tuning import VoiceTuning
@@ -56,6 +57,15 @@ class SynthesisSpec:
         blank input carries no voice and returns ``None``.
         """
         return (name or "").strip().removeprefix("@").strip() or None
+
+    def overridden_by(self, seg: Mapping[str, str]) -> SynthesisSpec:
+        """Return this spec with a segment's voice, language and cue winning."""
+        return replace(
+            self,
+            voice=seg.get("voice") or self.voice,
+            language=seg.get("language") or self.language,
+            vibe_tags=seg.get("vibe_tags") or self.vibe_tags,
+        )
 
     def validate(self) -> None:
         """Validate speech rate and voice settings ranges.

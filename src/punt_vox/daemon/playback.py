@@ -7,14 +7,14 @@ import contextlib
 import logging
 import math
 import time
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
 from punt_vox.daemon.call_line import CallDroppedError
 from punt_vox.daemon.playback_result import PlaybackResult
-from punt_vox.daemon.turn import Turn
+from punt_vox.daemon.turn import Turn, TurnKind, TurnState
 
 if TYPE_CHECKING:
     from punt_vox.daemon.call_line import Admission
@@ -66,6 +66,21 @@ class PlaybackItem:
             return False
         self.turn.settle("held")
         return True
+
+    async def acknowledge(
+        self, kind: TurnKind, say: Callable[[str], Awaitable[object]]
+    ) -> TurnState:
+        """Tell the client how the item stands, then wait for it to settle.
+
+        *say* receives "playing" once the item holds the output and "queued"
+        when its time budget ran out first. A drop or a failure gets no
+        acknowledgement.
+        """
+        state = await self.turn.wait(kind, self.admission)
+        if state not in ("dropped", "failed"):
+            await say("playing" if state == "held" else "queued")
+            await self.notify.wait()
+        return state
 
     def finish(self, result: PlaybackResult | str) -> None:
         """Release the item and complete any waiters."""

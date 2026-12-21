@@ -126,13 +126,8 @@ class ElevenLabsProvider(TTSProvider):
         self._synthesize_text(request, output_path, voice_id)
 
         logger.info("Wrote %s", output_path)
-        return AudioResult(
-            path=output_path,
-            text=request.text,
-            provider=AudioProviderId.elevenlabs,
-            voice=display_voice,
-            language=request.language,
-            metadata=request.metadata,
+        return request.result(
+            output_path, request.text, AudioProviderId.elevenlabs, display_voice
         )
 
     @override

@@ -8,6 +8,7 @@ import hashlib
 import logging
 import os
 import stat
+from collections.abc import Iterator
 from contextlib import ExitStack
 from dataclasses import dataclass
 from threading import Event
@@ -34,6 +35,38 @@ class MeasuredFile:
     total: int
     chunks: int
     sha256: str
+
+    def begin_frame(self, ref: str) -> dict[str, object]:
+        """Return the ``fetch_begin`` frame announcing this file's totals."""
+        return {
+            "type": "fetch_begin",
+            "ref": ref,
+            "bytes": self.total,
+            "chunks": self.chunks,
+            "sha256": self.sha256,
+        }
+
+    def end_frame(self, ref: str) -> dict[str, object]:
+        """Return the ``fetch_end`` frame closing a complete transfer."""
+        return {"type": "fetch_end", "ref": ref, "bytes": self.total}
+
+    def slices(self, chunk_bytes: int) -> Iterator[bytes]:
+        """Yield exactly ``total`` bytes in reads of at most *chunk_bytes*.
+
+        Bounded by the declared total, not the live file size: a file grown
+        after the measure pass transfers exactly its declared prefix.
+
+        Raises:
+            OSError: If the file ends before the declared total.
+        """
+        sent = 0
+        while sent < self.total:
+            slice_ = self.handle.read(min(chunk_bytes, self.total - sent))
+            if not slice_:
+                msg = f"file changed mid-fetch: sent {sent} of {self.total} bytes"
+                raise OSError(msg)
+            sent += len(slice_)
+            yield slice_
 
 
 @final

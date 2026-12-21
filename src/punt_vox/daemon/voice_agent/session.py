@@ -26,7 +26,6 @@ if TYPE_CHECKING:
     from punt_vox.daemon.voice_agent.contracts import (
         OptionalTrace,
         SessionOptions,
-        SessionStart,
     )
     from punt_vox.daemon.voice_agent.events import Decoded, Event
 
@@ -125,29 +124,13 @@ class Conversation:
     async def _start(
         socket: ClientConnection, options: SessionOptions, trace: OptionalTrace
     ) -> None:
-        payload: SessionStart = {
-            "type": "conversation_initiation_client_data",
-            "conversation_config_override": {
-                "agent": {
-                    "prompt": {
-                        "prompt": options.prompt,
-                        "tool_ids": list(options.tool_ids),
-                        "tool_ids_strict": True,
-                    },
-                },
-                "conversation": {"text_only": options.text_only},
-            },
-        }
-        if options.first_message is not None:
-            payload["conversation_config_override"]["agent"]["first_message"] = (
-                options.first_message
-            )
+        payload = options.start_message()
         await Socket.send(socket, payload)
         if trace is not None:
             trace.record(
                 "send",
                 payload["type"],
-                {"text_only": options.text_only, "tools": len(options.tool_ids)},
+                options.trace_detail(),
             )
 
     @classmethod

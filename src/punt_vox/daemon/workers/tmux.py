@@ -44,7 +44,7 @@ class TmuxWorkerProvider:
                 "-c",
                 str(launch.worktree),
                 "-e",
-                f"VOX_WORKER_OWNER={launch.namespace}:{launch.worker_id}",
+                f"VOX_WORKER_OWNER={launch.owner}",
                 "--",
                 "env",
                 "-i",
@@ -54,7 +54,7 @@ class TmuxWorkerProvider:
                 "-m",
                 "punt_vox.daemon.workers.bootstrap",
                 str(environment.address),
-                *profile.argv(launch.worker_id, launch.task),
+                *launch.argv(profile),
             )
             environment.send(
                 {
