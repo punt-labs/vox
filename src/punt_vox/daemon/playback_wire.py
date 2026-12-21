@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.daemon.data_root_boundary import relativize_to_data_root
+from punt_vox.daemon.wire_fault import SafeFault
 from punt_vox.daemon.wire_text import SafeText
 
 if TYPE_CHECKING:
@@ -37,6 +38,13 @@ class PlaybackWire:
     def failure_detail(self) -> str:
         """Return why playback failed, with every host path stripped."""
         return SafeText.of(self._result.failure_detail()).text
+
+    def fault(self) -> SafeFault:
+        """Return the fault: the client sees the stripped detail, the log the raw."""
+        return SafeFault(
+            f"playback failed: {self.failure_detail()}",
+            f"playback failed: {self._result.failure_detail()}",
+        )
 
     def health_dict(self) -> dict[str, object]:
         """Serialize for the authenticated health payload."""
