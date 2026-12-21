@@ -45,7 +45,7 @@ async def test_cancelled_cache_store_keeps_audio_until_worker_finishes(
         discarded.set()
 
     with (
-        patch("punt_vox.daemon.synthesis_cache.cache_put", delayed_put),
+        patch("punt_vox.daemon.quip_cache.CacheKey.store", delayed_put),
         patch.object(OutcomeDiscard, "__call__", discard_output),
     ):
         store = asyncio.create_task(lookup.store(output))
@@ -197,8 +197,8 @@ class TestSynthesisCache:
         spec = SynthesisSpec(api_key="scoped")
         lookup = SynthesisCache(CacheKey("hello", "", "openai"), spec, 5)
         with (
-            patch("punt_vox.daemon.synthesis_cache.cache_get") as get,
-            patch("punt_vox.daemon.synthesis_cache.cache_put") as put,
+            patch("punt_vox.daemon.quip_cache.CacheKey.lookup") as get,
+            patch("punt_vox.daemon.quip_cache.CacheKey.store") as put,
         ):
             assert await lookup.outcome() is None
             assert await lookup.outcome() is None
@@ -210,7 +210,7 @@ class TestSynthesisCache:
         lookup = SynthesisCache(CacheKey("hello", "", "openai"), SynthesisSpec(), 5)
         with (
             patch(
-                "punt_vox.daemon.synthesis_cache.cache_get",
+                "punt_vox.daemon.quip_cache.CacheKey.lookup",
                 side_effect=PermissionError("cache denied"),
             ),
             pytest.raises(PermissionError, match="cache denied"),
@@ -226,7 +226,7 @@ class TestSynthesisCache:
         lookup = SynthesisCache(CacheKey("hello", "", "openai"), SynthesisSpec(), 5)
         denied = PermissionError("cache write denied")
         with (
-            patch("punt_vox.daemon.synthesis_cache.cache_put", side_effect=denied),
+            patch("punt_vox.daemon.quip_cache.CacheKey.store", side_effect=denied),
             pytest.raises(PermissionError, match="cache write denied") as raised,
         ):
             await lookup.store(output)

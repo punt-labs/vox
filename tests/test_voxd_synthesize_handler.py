@@ -735,7 +735,7 @@ async def test_queued_cache_hit_survives_eviction(
     monkeypatch.setattr(cache, "MAX_ENTRIES", 1)
     source = tmp_path / "speech.mp3"
     source.write_bytes(b"speech")
-    queued = cache.cache_put(cache.CacheKey("hello", "", "elevenlabs"), source)
+    queued = cache.CacheKey("hello", "", "elevenlabs").store(source)
     assert queued is not None
 
     monkeypatch.setattr(PlaybackQueue, "_compute_timeout", AsyncMock(return_value=1.0))
@@ -768,7 +768,7 @@ async def test_queued_cache_hit_survives_eviction(
                 await asyncio.sleep(0)
             assert not request.done()
             os.utime(queued, (1, 1))
-            assert cache.cache_put(cache.CacheKey("later", "", "elevenlabs"), source)
+            assert cache.CacheKey("later", "", "elevenlabs").store(source)
             assert not queued.exists()
             consumer = asyncio.create_task(playback.consumer())
             try:

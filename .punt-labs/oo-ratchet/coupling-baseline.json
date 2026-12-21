@@ -3207,7 +3207,7 @@
   },
   "src/punt_vox/daemon/quip_cache.py": {
     "efferent_coupling": 1.0,
-    "public_names": 9.0,
+    "public_names": 7.0,
     "circular_imports": 0.0,
     "max_lcom": 0.0,
     "avg_lcom": 0.0
