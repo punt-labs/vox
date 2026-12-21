@@ -814,7 +814,6 @@ entry = [
     "punt_vox.cli.command_groups",
     "punt_vox.cli.daemon",
     "punt_vox.cli.desktop",
-    "punt_vox.cli.doctor",
     "punt_vox.cli.enablement",
     "punt_vox.cli.failures",
     "punt_vox.cli.group",

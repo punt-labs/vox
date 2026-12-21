@@ -52,7 +52,6 @@ src/punt_vox/cli/commands/worker_repos.py,cli,application,src/punt_vox/cli/comma
 src/punt_vox/cli/commands/worker_requests.py,cli,application,src/punt_vox/cli/commands/worker_requests.py
 src/punt_vox/cli/daemon.py,cli,entry,src/punt_vox/cli/daemon.py
 src/punt_vox/cli/desktop.py,cli,entry,src/punt_vox/cli/desktop.py
-src/punt_vox/cli/doctor.py,cli,entry,src/punt_vox/cli/doctor.py
 src/punt_vox/cli/enablement.py,cli,entry,src/punt_vox/cli/enablement.py
 src/punt_vox/cli/failures.py,cli,entry,src/punt_vox/cli/failures.py
 src/punt_vox/cli/group.py,cli,entry,src/punt_vox/cli/group.py

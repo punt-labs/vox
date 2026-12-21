@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from unittest.mock import MagicMock, patch
 
 import typer
@@ -12,6 +13,7 @@ from punt_vox.cli.installers import installer_registry
 from punt_vox.cli.io import OutputFlags
 from punt_vox.cli.system_cli import SystemCli
 from punt_vox.core.output_formatter import OutputFormatter
+from punt_vox.setup.doctor_result import CheckResult, CheckResults
 
 _MODULE = "punt_vox.cli.system_cli"
 
@@ -64,3 +66,14 @@ def test_cache_clear_reports_the_count(client_cls: MagicMock) -> None:
 
     assert result.exit_code == 0, result.output
     assert "Cleared 3 cached files." in result.output
+
+
+def test_doctor_reports_a_failed_check_then_exits_one() -> None:
+    failed = CheckResults([CheckResult.fail("Daemon: not running")])
+    with patch("punt_vox.setup.doctor.DoctorCheck.run_all", return_value=failed):
+        result = CliRunner().invoke(_app(), ["doctor", "--json"])
+
+    assert result.exit_code == 1
+    payload = json.loads(result.stdout)
+    assert payload["failed"] == 1
+    assert payload["checks"][0]["message"] == "Daemon: not running"

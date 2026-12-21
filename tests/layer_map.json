@@ -50,7 +50,6 @@
   "punt_vox.cli.commands.worker_requests": "cli_application",
   "punt_vox.cli.daemon": "cli_entry",
   "punt_vox.cli.desktop": "cli_entry",
-  "punt_vox.cli.doctor": "cli_entry",
   "punt_vox.cli.enablement": "cli_entry",
   "punt_vox.cli.failures": "cli_entry",
   "punt_vox.cli.group": "cli_entry",

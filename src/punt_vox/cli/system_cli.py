@@ -66,9 +66,13 @@ class SystemCli:
         Raises:
             typer.Exit: If any diagnostic check fails.
         """
-        from punt_vox.cli.doctor import DoctorCli
+        from punt_vox.setup.doctor import DoctorCheck
 
-        DoctorCli(self._output.formatter, VoxClientSync(), self._installers).emit()
+        check = DoctorCheck(self._installers, client=VoxClientSync())
+        payload, text = check.run_all().format()
+        self._output.formatter.emit(payload, text)
+        if payload.get("failed", 0):
+            raise typer.Exit(code=1)
 
     def install(self) -> None:
         """Install the Claude Code plugin and daemon service."""

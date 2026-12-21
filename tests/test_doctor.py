@@ -686,7 +686,7 @@ class TestRunAll:
         mock_client.health.side_effect = VoxdConnectionError("nope")
         with patch("punt_vox.setup.doctor.installed_version", return_value="5.0.0"):
             results = DoctorCheck(INSTALLERS, client=mock_client).run_all()
-        assert isinstance(results, list)
+        assert isinstance(results, CheckResults)
         assert all(isinstance(r, CheckResult) for r in results)
         assert len(results) >= 4  # python, ffmpeg, daemon, uvx at minimum
 
