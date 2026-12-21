@@ -11,10 +11,10 @@
   },
   "src/punt_vox/__main__.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 2.21,
-    "max_complexity": 4.0,
-    "avg_complexity": 1.74,
-    "module_size": 310.0,
+    "avg_params": 0.0,
+    "max_complexity": 0.0,
+    "avg_complexity": 0.0,
+    "module_size": 5.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -62,6 +62,16 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/punt_vox/cli/app.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.0,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 68.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/punt_vox/cli/cache.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 1.0,
@@ -88,6 +98,26 @@
     "max_complexity": 2.0,
     "avg_complexity": 1.5,
     "module_size": 28.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/cli/cli_output.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.0,
+    "max_complexity": 0.0,
+    "avg_complexity": 0.0,
+    "module_size": 12.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/cli/command_groups.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.0,
+    "max_complexity": 1.0,
+    "avg_complexity": 1.0,
+    "module_size": 32.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -692,6 +722,26 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
+  "src/punt_vox/cli/settings_cli.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.82,
+    "max_complexity": 4.0,
+    "avg_complexity": 1.55,
+    "module_size": 108.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/cli/speech_cli.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 1.83,
+    "max_complexity": 4.0,
+    "avg_complexity": 2.0,
+    "module_size": 88.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
   "src/punt_vox/cli/speech_command.py": {
     "encapsulation_ratio": 1.0,
     "avg_params": 2.0,
@@ -728,6 +778,16 @@
     "max_complexity": 3.0,
     "avg_complexity": 1.75,
     "module_size": 54.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/cli/system_cli.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.45,
+    "max_complexity": 3.0,
+    "avg_complexity": 1.27,
+    "module_size": 92.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0

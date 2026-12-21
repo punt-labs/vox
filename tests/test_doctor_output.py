@@ -41,7 +41,7 @@ def test_doctor_uses_the_running_daemons_output_dir(
     with (
         TestClient(daemon) as client,
         client.websocket_connect("/ws?token=doctor-test") as ws,
-        patch("punt_vox.__main__.VoxClientSync") as shell_client,
+        patch("punt_vox.cli.system_cli.VoxClientSync") as shell_client,
     ):
         ws.send_json({"type": "health"})
         assert "output_dir" not in ws.receive_json()

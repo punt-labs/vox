@@ -55,7 +55,9 @@ if TYPE_CHECKING:
     from typer.testing import Result
 
 
-_CLI = "punt_vox.__main__"
+_CLI = "punt_vox.cli.speech_cli"
+_SETTINGS = "punt_vox.cli.settings_cli"
+_SYSTEM = "punt_vox.cli.system_cli"
 _CLI_DAEMON = "punt_vox.cli.daemon"
 _CLI_DESKTOP = "punt_vox.cli.desktop"
 
@@ -1311,7 +1313,7 @@ class TestVibeCommand:
         def synthesize(*_args: object, **_kwargs: object) -> SynthesizeResult:
             return SynthesizeResult(request_id="abc")
 
-        with patch("punt_vox.__main__.VoxClientSync") as client:
+        with patch("punt_vox.cli.speech_cli.VoxClientSync") as client:
             client.return_value.synthesize.side_effect = synthesize
             result = runner.invoke(app, ["say", "Hello"])
 
@@ -2022,7 +2024,7 @@ def test_switch_errors_have_one_json_error_key(
     assert json.loads(machine.stdout) == {"error": message}
 
 
-@patch(f"{_CLI}.VoxClientSync")
+@patch(f"{_SETTINGS}.VoxClientSync")
 def test_model_roster_failure_has_one_json_error_key(
     mock_client_cls: MagicMock, hermetic_config: Path
 ) -> None:
@@ -2048,7 +2050,7 @@ class TestVoiceCommand:
     agree.
     """
 
-    @patch(f"{_CLI}.VoxClientSync")
+    @patch(f"{_SETTINGS}.VoxClientSync")
     def test_voice_set_rejects_unknown_name(
         self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
     ) -> None:
@@ -2072,7 +2074,7 @@ class TestVoiceCommand:
             VoiceTarget("elevenlabs")
         )
 
-    @patch(f"{_CLI}.VoxClientSync")
+    @patch(f"{_SETTINGS}.VoxClientSync")
     def test_voice_set(
         self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
     ) -> None:
@@ -2092,7 +2094,7 @@ class TestVoiceCommand:
         assert "Matilda's here." in result.output
         assert 'voice: "Matilda"' in (tmp_path / "vox.local.md").read_text()
 
-    @patch(f"{_CLI}.VoxClientSync")
+    @patch(f"{_SETTINGS}.VoxClientSync")
     def test_voice_set_rejects_provider_change_during_roster_fetch(
         self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
     ) -> None:
@@ -2117,7 +2119,7 @@ class TestVoiceCommand:
         assert config.read_text() == switched
 
     @pytest.mark.parametrize("provider", ["elevenlabs", "openai"])
-    @patch(f"{_CLI}.VoxClientSync")
+    @patch(f"{_SETTINGS}.VoxClientSync")
     def test_voice_set_raw_id_only_for_elevenlabs(
         self,
         mock_client_cls: MagicMock,
@@ -2165,7 +2167,7 @@ class TestVoiceCommand:
         result = runner.invoke(app, ["voice", "@"])
         assert result.exit_code != 0
 
-    @patch(f"{_CLI}.VoxClientSync")
+    @patch(f"{_SETTINGS}.VoxClientSync")
     def test_voice_no_arg_lists_the_roster(
         self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
     ) -> None:
@@ -2183,7 +2185,7 @@ class TestVoiceCommand:
         assert "matilda" in result.output
         assert "roger" in result.output
 
-    @patch(f"{_CLI}.VoxClientSync")
+    @patch(f"{_SETTINGS}.VoxClientSync")
     def test_voice_no_arg_marks_current(
         self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
     ) -> None:
@@ -2214,7 +2216,7 @@ class TestVoiceCommand:
         ],
         ids=["repo-default", "explicit-flag"],
     )
-    @patch(f"{_CLI}.VoxClientSync")
+    @patch(f"{_SETTINGS}.VoxClientSync")
     def test_voice_provider_ignores_environment(
         self,
         mock_client_cls: MagicMock,
@@ -2229,7 +2231,7 @@ class TestVoiceCommand:
         assert result.exit_code == 0
         mock_client_cls.return_value.voices.assert_called_once_with(expected)
 
-    @patch(f"{_CLI}.VoxClientSync")
+    @patch(f"{_SETTINGS}.VoxClientSync")
     def test_voice_no_arg_json_carries_names_and_current(
         self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
     ) -> None:
@@ -2253,7 +2255,7 @@ class TestVoiceCommand:
         assert data["names"] == ["matilda", "roger"]
         assert data["current"] == "matilda"
 
-    @patch(f"{_CLI}.VoxClientSync")
+    @patch(f"{_SETTINGS}.VoxClientSync")
     def test_voice_no_arg_reports_connection_error(
         self, mock_client_cls: MagicMock, tmp_path: Path, monkeypatch: MagicMock
     ) -> None:
@@ -2652,7 +2654,7 @@ class TestDoctorCommand:
         with (
             patch(f"{_doc}.shutil.which", side_effect=which_side_effect),
             patch(f"{_mpv}.shutil.which", side_effect=which_side_effect),
-            patch(f"{_CLI}.VoxClientSync", return_value=mock_client),
+            patch(f"{_SYSTEM}.VoxClientSync", return_value=mock_client),
             patch(
                 f"{_mpv}.subprocess.run",
                 return_value=MagicMock(stdout=f"mpv {mpv_version} Copyright"),
@@ -2868,7 +2870,7 @@ class TestDoctorCommand:
                 f"{_mpv}.subprocess.run",
                 return_value=MagicMock(stdout="mpv 0.38.0 Copyright"),
             ),
-            patch(f"{_CLI}.VoxClientSync", return_value=mock_client),
+            patch(f"{_SYSTEM}.VoxClientSync", return_value=mock_client),
             patch(f"{_doc}.installed_version", return_value="4.2.0"),
             patch(
                 "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
@@ -2950,7 +2952,7 @@ class TestDoctorCommand:
                 f"{_mpv}.subprocess.run",
                 return_value=MagicMock(stdout="mpv 0.38.0 Copyright"),
             ),
-            patch(f"{_CLI}.VoxClientSync", return_value=mock_client),
+            patch(f"{_SYSTEM}.VoxClientSync", return_value=mock_client),
             patch(f"{_doc}.installed_version", return_value="4.2.0"),
             patch(
                 "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
@@ -3018,7 +3020,7 @@ class TestDoctorCommand:
                 f"{_mpv}.subprocess.run",
                 return_value=MagicMock(stdout="mpv 0.38.0 Copyright"),
             ),
-            patch(f"{_CLI}.VoxClientSync", return_value=mock_client),
+            patch(f"{_SYSTEM}.VoxClientSync", return_value=mock_client),
             patch(f"{_doc}.installed_version", return_value="4.2.0"),
             patch(
                 "punt_vox.setup.desktop_install.DesktopInstaller.config_path",
@@ -3056,8 +3058,8 @@ class TestInstallCommand:
     def test_install_success(self) -> None:
         runner = CliRunner()
         with (
-            patch(f"{_CLI}.shutil.which", return_value="/usr/bin/claude"),
-            patch(f"{_CLI}.subprocess.run") as mock_run,
+            patch(f"{_SYSTEM}.shutil.which", return_value="/usr/bin/claude"),
+            patch(f"{_SYSTEM}.subprocess.run") as mock_run,
             patch(
                 "punt_vox.setup.service.installer.ServiceInstaller.install",
                 return_value="voxd running",
@@ -3071,7 +3073,7 @@ class TestInstallCommand:
 
     def test_install_no_claude(self) -> None:
         runner = CliRunner()
-        with patch(f"{_CLI}.shutil.which", return_value=None):
+        with patch(f"{_SYSTEM}.shutil.which", return_value=None):
             result = runner.invoke(app, ["install"])
 
         assert result.exit_code != 0
@@ -3079,8 +3081,8 @@ class TestInstallCommand:
     def test_install_reports_plugin_failure_with_exit_code(self) -> None:
         """A failed ``claude plugin install`` names the command and its status."""
         with (
-            patch(f"{_CLI}.shutil.which", return_value="/usr/bin/claude"),
-            patch(f"{_CLI}.subprocess.run") as mock_run,
+            patch(f"{_SYSTEM}.shutil.which", return_value="/usr/bin/claude"),
+            patch(f"{_SYSTEM}.subprocess.run") as mock_run,
         ):
             mock_run.return_value = MagicMock(returncode=2)
             result = CliRunner().invoke(app, ["install"])
@@ -3104,8 +3106,8 @@ class TestInstallCommand:
 
         runner = CliRunner()
         with (
-            patch(f"{_CLI}.shutil.which", return_value="/usr/bin/claude"),
-            patch(f"{_CLI}.subprocess.run") as mock_run,
+            patch(f"{_SYSTEM}.shutil.which", return_value="/usr/bin/claude"),
+            patch(f"{_SYSTEM}.subprocess.run") as mock_run,
             patch(
                 "punt_vox.setup.service.installer.ServiceInstaller.install",
                 side_effect=LaunchctlError("bootstrap failed: 5"),
@@ -3132,8 +3134,8 @@ class TestInstallCommand:
 
         runner = CliRunner()
         with (
-            patch(f"{_CLI}.shutil.which", return_value="/usr/bin/claude"),
-            patch(f"{_CLI}.subprocess.run") as mock_run,
+            patch(f"{_SYSTEM}.shutil.which", return_value="/usr/bin/claude"),
+            patch(f"{_SYSTEM}.subprocess.run") as mock_run,
             patch(
                 "punt_vox.setup.service.installer.ServiceInstaller.install",
                 side_effect=ServiceHealthError("never became reachable within 5s"),
@@ -3178,8 +3180,8 @@ class TestUninstallCommand:
     def test_uninstall_success(self) -> None:
         runner = CliRunner()
         with (
-            patch(f"{_CLI}.shutil.which", return_value="/usr/bin/claude"),
-            patch(f"{_CLI}.subprocess.run") as mock_run,
+            patch(f"{_SYSTEM}.shutil.which", return_value="/usr/bin/claude"),
+            patch(f"{_SYSTEM}.subprocess.run") as mock_run,
         ):
             mock_run.return_value = MagicMock(returncode=0)
             result = runner.invoke(app, ["uninstall"])
@@ -3191,8 +3193,8 @@ class TestUninstallCommand:
         """A failed ``claude plugin uninstall`` exits 1 and never claims success."""
         runner = CliRunner()
         with (
-            patch(f"{_CLI}.shutil.which", return_value="/usr/bin/claude"),
-            patch(f"{_CLI}.subprocess.run") as mock_run,
+            patch(f"{_SYSTEM}.shutil.which", return_value="/usr/bin/claude"),
+            patch(f"{_SYSTEM}.subprocess.run") as mock_run,
         ):
             mock_run.return_value = MagicMock(returncode=3)
             result = runner.invoke(app, ["uninstall"])
@@ -3221,8 +3223,8 @@ def _invoke_cli_with_plugin(args: list[str]) -> None:
     mocked; everything vox itself would do to the filesystem runs for real.
     """
     with (
-        patch(f"{_CLI}.shutil.which", return_value="/usr/bin/claude"),
-        patch(f"{_CLI}.subprocess.run") as mock_run,
+        patch(f"{_SYSTEM}.shutil.which", return_value="/usr/bin/claude"),
+        patch(f"{_SYSTEM}.subprocess.run") as mock_run,
         patch(
             "punt_vox.setup.service.installer.ServiceInstaller.install",
             return_value="voxd running",
@@ -4047,7 +4049,7 @@ class TestCacheCommands:
     @pytest.mark.parametrize("command", ["status", "clear"])
     @pytest.mark.parametrize("flag", ["--json", "-q", "--quiet", "-v", "--verbose"])
     @pytest.mark.parametrize("global_flag", [False, True])
-    @patch(f"{_CLI}.VoxClientSync")
+    @patch(f"{_SYSTEM}.VoxClientSync")
     @patch("punt_vox.cli.io.configure_client_logging")
     def test_output_flags(
         self,
@@ -4085,7 +4087,7 @@ class TestCacheCommands:
             assert expected_text in result.stdout
 
     @pytest.mark.parametrize("command", ["status", "clear"])
-    @patch(f"{_CLI}.VoxClientSync")
+    @patch(f"{_SYSTEM}.VoxClientSync")
     def test_trailing_json_reports_daemon_connection_error(
         self, mock_client_cls: MagicMock, command: str
     ) -> None:
@@ -4099,7 +4101,7 @@ class TestCacheCommands:
         assert result.stderr == ""
         rpc.assert_called_once_with()
 
-    @patch(f"{_CLI}.VoxClientSync")
+    @patch(f"{_SYSTEM}.VoxClientSync")
     def test_status_routes_through_client(self, mock_client_cls: MagicMock) -> None:
         from punt_vox.client.results import CacheStatus
 
@@ -4116,7 +4118,7 @@ class TestCacheCommands:
         assert "/daemon/home/.cache/vox" in result.output
 
     @patch("punt_vox.daemon.quip_cache.cache_status")
-    @patch(f"{_CLI}.VoxClientSync")
+    @patch(f"{_SYSTEM}.VoxClientSync")
     def test_status_does_not_touch_local_cache(
         self, mock_client_cls: MagicMock, mock_local_status: MagicMock
     ) -> None:
@@ -4133,7 +4135,7 @@ class TestCacheCommands:
         # The local-cache read is dead: the CLI never calls cache.cache_status().
         mock_local_status.assert_not_called()
 
-    @patch(f"{_CLI}.VoxClientSync")
+    @patch(f"{_SYSTEM}.VoxClientSync")
     def test_status_daemon_unreachable_exits_nonzero(
         self, mock_client_cls: MagicMock
     ) -> None:
@@ -4149,7 +4151,7 @@ class TestCacheCommands:
         assert result.exit_code == 1
         assert "refused" in result.output
 
-    @patch(f"{_CLI}.VoxClientSync")
+    @patch(f"{_SYSTEM}.VoxClientSync")
     def test_clear_routes_through_client(self, mock_client_cls: MagicMock) -> None:
         mock_client_cls.return_value.cache_clear.return_value = 9
 
@@ -4161,7 +4163,7 @@ class TestCacheCommands:
         assert "9" in result.output
 
     @patch("punt_vox.daemon.quip_cache.cache_clear")
-    @patch(f"{_CLI}.VoxClientSync")
+    @patch(f"{_SYSTEM}.VoxClientSync")
     def test_clear_does_not_touch_local_cache(
         self, mock_client_cls: MagicMock, mock_local_clear: MagicMock
     ) -> None:
@@ -4174,7 +4176,7 @@ class TestCacheCommands:
         # The remote daemon owns the cache: the CLI never calls cache.cache_clear().
         mock_local_clear.assert_not_called()
 
-    @patch(f"{_CLI}.VoxClientSync")
+    @patch(f"{_SYSTEM}.VoxClientSync")
     def test_clear_daemon_unreachable_exits_nonzero(
         self, mock_client_cls: MagicMock
     ) -> None:
