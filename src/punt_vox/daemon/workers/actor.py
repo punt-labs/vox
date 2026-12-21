@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Self, final
 
 from punt_vox.core.types.worker_deadlines import WorkerDeadlines
-from punt_vox.daemon.workers.codec import WorkerRecordCodec
 from punt_vox.daemon.workers.consent import DiscardMode
 from punt_vox.daemon.workers.hooks import WorkerHooks
 from punt_vox.daemon.workers.merge_states import MergeStates
@@ -71,7 +70,7 @@ class WorkerActor:
             record = await asyncio.to_thread(self._registry.start, request)
         finally:
             self._lock.release()
-        return WorkerRecordCodec.public(record)
+        return record.public()
 
     async def _acquire_for_start(self, project: str) -> None:
         """Take the actor lock within the start bound or refuse with the reason.
@@ -104,7 +103,7 @@ class WorkerActor:
             )
             if self._store is not None:
                 self._store.release_worker(worker_id)
-        return WorkerRecordCodec.public(await self._settled(record, cleanup))
+        return (await self._settled(record, cleanup)).public()
 
     async def retire(
         self, worker_id: str, *, mode: DiscardMode = DiscardMode.RETIRE
@@ -134,7 +133,7 @@ class WorkerActor:
                 record = await asyncio.to_thread(
                     self._registry.finishing.conclude, worker_id, mode=mode
                 )
-            return WorkerRecordCodec.retired(record)
+            return record.retirement()
 
         return await self._named(worker_id, self._desk.run(worker_id, retire_in_turn))
 
@@ -184,7 +183,7 @@ class WorkerActor:
         states = await MergeStates.probe(
             self._registry.finishing, records, WorkerDeadlines.LISTING_GIT
         )
-        return [states.annotate(WorkerRecordCodec.public(r)) for r in records]
+        return [states.annotate(r.public()) for r in records]
 
     async def steer(self, request: SteerRequest) -> SteerReceipt:
         """Deliver words verbatim and report whether the worker heard them."""

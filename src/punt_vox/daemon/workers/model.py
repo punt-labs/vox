@@ -6,10 +6,10 @@ from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Literal, final
+from typing import TYPE_CHECKING, Literal, cast, final
 
 if TYPE_CHECKING:
-    from punt_vox.daemon.workers.types import WorkerPayload
+    from punt_vox.daemon.workers.types import RetireReport, WorkerPayload
 
 __all__ = ["WorkerRecord", "WorkerState"]
 
@@ -80,6 +80,18 @@ class WorkerRecord:
             "created_at": self.created_at,
             "last_report": deepcopy(dict(self.last_report)),
         }
+
+    def public(self) -> WorkerPayload:
+        """Expose report excerpts without the internal tool history checkpoint."""
+        report = deepcopy(dict(self.last_report))
+        report.pop("tool_history_checkpoint", None)
+        return {**self.payload(), "last_report": report}
+
+    def retirement(self) -> RetireReport:
+        """Name what a completed retire did, as the discard recorded it."""
+        steps = cast("list[object]", self.last_report.get("discard_steps", []))
+        done = list(map(str, steps))
+        return {"id": self.id, "steps": [*done, "registry record cleared"]}
 
     def retire(self) -> WorkerRecord:
         """Record confirmed death without running harness cleanup."""

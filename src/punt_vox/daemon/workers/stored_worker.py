@@ -1,13 +1,15 @@
-"""Worker JSON conversion is confined to disk and RPC boundaries."""
+"""A durable worker record read back from disk, checked before it is admitted."""
 
 from __future__ import annotations
 
-from typing import cast, final
+from typing import TYPE_CHECKING, Self, cast, final
 
 from punt_vox.daemon.workers.model import WorkerRecord
-from punt_vox.daemon.workers.types import RetireReport, WorkerPayload
 
-__all__ = ["WorkerPayload", "WorkerRecordCodec"]
+if TYPE_CHECKING:
+    from punt_vox.daemon.workers.types import WorkerPayload
+
+__all__ = ["StoredWorker"]
 
 # The fields a record stores; a listing adds more to the payload. Spelled out
 # because postponed annotations hide ``NotRequired`` from ``__required_keys__``.
@@ -15,28 +17,18 @@ _STORED_KEYS = frozenset(WorkerRecord.__dataclass_fields__)
 
 
 @final
-class WorkerRecordCodec:
-    """Narrow untrusted JSON into an immutable, typed domain checkpoint."""
+class StoredWorker:
+    """Narrow untrusted JSON into the fields of one worker record."""
 
-    __slots__ = ()
+    __slots__ = ("_fields",)
+    _fields: dict[str, object]
 
-    @classmethod
-    def public(cls, record: WorkerRecord) -> WorkerPayload:
-        """Expose report excerpts without the internal tool history checkpoint."""
-        payload = record.payload()
-        payload["last_report"].pop("tool_history_checkpoint", None)
-        return payload
+    def __new__(cls, data: object) -> Self:
+        """Check every common field before the record is admitted.
 
-    @staticmethod
-    def retired(record: WorkerRecord) -> RetireReport:
-        """Name what a completed retire did, as the discard recorded it."""
-        steps = cast("list[object]", record.last_report.get("discard_steps", []))
-        done = [str(step) for step in steps]
-        return {"id": record.id, "steps": [*done, "registry record cleared"]}
-
-    @staticmethod
-    def decode(data: object) -> WorkerRecord:
-        """Validate all common fields before admitting a durable worker record."""
+        Raises:
+            ValueError: If *data* is not a complete worker record.
+        """
         if not isinstance(data, dict):
             raise ValueError("Invalid worker record")
         fields = cast("dict[str, object]", data)
@@ -49,10 +41,13 @@ class WorkerRecordCodec:
             or not isinstance(fields.get("last_report"), dict)
         ):
             raise ValueError("Invalid worker record")
-        stored = cast(
-            "WorkerPayload",
-            {key: fields[key] for key in _STORED_KEYS},
-        )
+        self = super().__new__(cls)
+        self._fields = {key: fields[key] for key in _STORED_KEYS}
+        return self
+
+    def record(self) -> WorkerRecord:
+        """Return the checked fields as an immutable worker record."""
+        stored = cast("WorkerPayload", self._fields)
         return WorkerRecord(
             id=stored["id"],
             provider=stored["provider"],
