@@ -1,10 +1,10 @@
-"""Tests for punt_vox.core.output_formatter."""
+"""Tests for punt_vox.cli.output_formatter."""
 
 from __future__ import annotations
 
 import json
 
-from punt_vox.core.output_formatter import OutputFormatter
+from punt_vox.cli.output_formatter import OutputFormatter
 
 
 class TestOutputFormatter:

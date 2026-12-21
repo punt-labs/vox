@@ -28,13 +28,13 @@ import typer
 from punt_vox.cli.guard import GATEWAY_ERRORS, CliGuard
 from punt_vox.cli.io import OutputFlags
 from punt_vox.cli.options import FromOpt
+from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.cli.recording_download import RecordingDownload
 from punt_vox.cli.speech_command import SpeechCommand
 from punt_vox.cli.synthesis import CliSynthesis
 from punt_vox.client.sync import VoxClientSync
 from punt_vox.core.bare_name import BareName
 from punt_vox.core.client_errors import FetchWriteError
-from punt_vox.core.output_formatter import OutputFormatter
 
 if TYPE_CHECKING:
     from collections.abc import Callable

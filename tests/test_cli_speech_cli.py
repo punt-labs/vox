@@ -10,9 +10,9 @@ from typer.testing import CliRunner
 
 from punt_vox.cli.cli_output import CliOutput
 from punt_vox.cli.io import OutputFlags
+from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.cli.speech_cli import SpeechCli
 from punt_vox.client.results import SynthesizeResult
-from punt_vox.core.output_formatter import OutputFormatter
 
 _CLIENT = "punt_vox.cli.speech_cli.VoxClientSync"
 

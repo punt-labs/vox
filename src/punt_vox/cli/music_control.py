@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
     from punt_vox.cli.music_control_verb import ControlVerb
-    from punt_vox.core.output_formatter import OutputFormatter
+    from punt_vox.cli.output_formatter import OutputFormatter
     from punt_vox.core.program_gateway import ProgramGateway
     from punt_vox.core.types.programs.control import CommandOutcome, SelectionRequest
 

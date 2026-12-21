@@ -8,7 +8,7 @@ import pytest
 
 from punt_vox.cli.cli_output import CliOutput
 from punt_vox.cli.io import OutputFlags
-from punt_vox.core.output_formatter import OutputFormatter
+from punt_vox.cli.output_formatter import OutputFormatter
 
 
 class TestCliOutput:

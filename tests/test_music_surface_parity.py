@@ -26,8 +26,8 @@ from _program_fakes import FakeProgramGateway
 from punt_vox.cli.io import OutputFlags
 from punt_vox.cli.music import MusicCli
 from punt_vox.cli.music_catalog import CatalogCli
+from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.client.album_export import AlbumExport
-from punt_vox.core.output_formatter import OutputFormatter
 from punt_vox.core.types.programs import ProgramName, ProgramStatus
 from punt_vox.core.types.programs.control import ProgramSummary
 from punt_vox.core.types.programs.status_views import NowPlaying

@@ -9,7 +9,7 @@ import typer
 from punt_vox.core.logging_config import configure_client_logging
 
 if TYPE_CHECKING:
-    from punt_vox.core.output_formatter import OutputFormatter
+    from punt_vox.cli.output_formatter import OutputFormatter
 
 __all__ = ["OutputFlags"]
 

@@ -12,8 +12,8 @@ from typer.testing import CliRunner
 from punt_vox import __version__
 from punt_vox.cli.cli_output import CliOutput
 from punt_vox.cli.io import OutputFlags
+from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.cli.settings_cli import SettingsCli
-from punt_vox.core.output_formatter import OutputFormatter
 
 if TYPE_CHECKING:
     from pathlib import Path

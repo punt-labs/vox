@@ -16,10 +16,10 @@ from punt_vox.cli.enablement import build_enablement_commands
 from punt_vox.cli.group import VoxGroup
 from punt_vox.cli.installers import installer_registry
 from punt_vox.cli.io import OutputFlags
+from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.cli.settings_cli import SettingsCli
 from punt_vox.cli.speech_cli import SpeechCli
 from punt_vox.cli.system_cli import SystemCli
-from punt_vox.core.output_formatter import OutputFormatter
 
 __all__ = ["VoxApp", "app"]
 

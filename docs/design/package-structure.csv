@@ -67,6 +67,7 @@ src/punt_vox/cli/option_bundle.py,cli,entry,src/punt_vox/cli/option_bundle.py
 src/punt_vox/cli/option_file.py,cli,adapters,src/punt_vox/cli/option_file.py
 src/punt_vox/cli/options.py,cli,entry,src/punt_vox/cli/options.py
 src/punt_vox/cli/output_command.py,cli,entry,src/punt_vox/cli/output_command.py
+src/punt_vox/cli/output_formatter.py,cli,adapters,src/punt_vox/cli/output_formatter.py
 src/punt_vox/cli/rec.py,cli,entry,src/punt_vox/cli/rec.py
 src/punt_vox/cli/recording_download.py,cli,adapters,src/punt_vox/cli/recording_download.py
 src/punt_vox/cli/segment_array.py,cli,adapters,src/punt_vox/cli/segment_array.py
@@ -156,7 +157,6 @@ src/punt_vox/core/music_catalog_view.py,core,domain,src/punt_vox/core/music_cata
 src/punt_vox/core/music_directory.py,core,adapters,src/punt_vox/core/music_directory.py
 src/punt_vox/core/music_state_view.py,core,domain,src/punt_vox/core/music_state_view.py
 src/punt_vox/core/new_file_mode.py,core,adapters,src/punt_vox/core/new_file_mode.py
-src/punt_vox/core/output_formatter.py,core,adapters,src/punt_vox/core/output_formatter.py
 src/punt_vox/core/path_containment.py,core,adapters,src/punt_vox/core/path_containment.py
 src/punt_vox/core/paths.py,core,adapters,src/punt_vox/core/paths.py
 src/punt_vox/core/personal_target_guard.py,core,adapters,src/punt_vox/core/personal_target_guard.py
@@ -782,6 +782,7 @@ src/punt_vox/resolve.py,core,adapters,deleted
 src/punt_vox/setup/__init__.py,setup,domain,src/punt_vox/setup/__init__.py
 src/punt_vox/setup/deposited_files.py,setup,adapters,src/punt_vox/setup/deposited_files.py
 src/punt_vox/setup/desktop_config.py,setup,adapters,src/punt_vox/setup/desktop_config.py
+src/punt_vox/setup/desktop_config_error.py,setup,domain,src/punt_vox/setup/desktop_config_error.py
 src/punt_vox/setup/desktop_install.py,setup,adapters,src/punt_vox/setup/desktop_install.py
 src/punt_vox/setup/desktop_registration.py,setup,adapters,src/punt_vox/setup/desktop_registration.py
 src/punt_vox/setup/doctor.py,setup,adapters,src/punt_vox/setup/doctor.py

@@ -26,8 +26,8 @@ from punt_vox.core.types.programs.prompts import PromptSet
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from punt_vox.cli.output_formatter import OutputFormatter
     from punt_vox.core.catalog_gateway import CatalogGateway
-    from punt_vox.core.output_formatter import OutputFormatter
 
 __all__ = ["CatalogCli"]
 

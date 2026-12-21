@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING
 import pytest
 import typer
 
+from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.cli.synthesis import CliSynthesis
-from punt_vox.core.output_formatter import OutputFormatter
 from punt_vox.core.types.cli_synthesis import VoiceSettings
 from punt_vox.core.types.voice_tuning import VoiceTuning
 

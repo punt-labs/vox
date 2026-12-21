@@ -9,8 +9,8 @@ import typer
 from punt_vox.cli.commands.voice_call import VoiceCall
 from punt_vox.cli.commands.voice_call_status import CallStatusView
 from punt_vox.cli.io import OutputFlags
+from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.core.client_errors import VoxdConnectionError, VoxdProtocolError
-from punt_vox.core.output_formatter import OutputFormatter
 
 __all__ = ["CallStatusCli"]
 

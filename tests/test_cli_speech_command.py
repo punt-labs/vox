@@ -12,8 +12,8 @@ from typer.testing import CliRunner
 from punt_vox.cli.api_key_resolver import ApiKeyResolver
 from punt_vox.cli.io import OutputFlags
 from punt_vox.cli.output_command import OutputCommand
+from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.cli.speech_command import KeyedSpeechCommand, SpeechCommand
-from punt_vox.core.output_formatter import OutputFormatter
 from punt_vox.core.types.cli_synthesis import VoiceSettings
 from punt_vox.core.types.voice_tuning import VoiceTuning
 

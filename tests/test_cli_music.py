@@ -26,7 +26,7 @@ from punt_vox.cli.io import OutputFlags
 from punt_vox.cli.music import MusicCli
 from punt_vox.cli.music_control_verb import ON
 from punt_vox.cli.output_command import OutputCommand
-from punt_vox.core.output_formatter import OutputFormatter
+from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.core.types.programs.control import ProgramSummary, StartRequest
 from punt_vox.core.types.programs.identifiers import ProgramName
 from punt_vox.core.types.programs.status import ProgramStatus

@@ -11,8 +11,8 @@ from typer.testing import CliRunner
 from punt_vox.cli.cli_output import CliOutput
 from punt_vox.cli.installers import installer_registry
 from punt_vox.cli.io import OutputFlags
+from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.cli.system_cli import SystemCli
-from punt_vox.core.output_formatter import OutputFormatter
 from punt_vox.setup.doctor_result import CheckResult, CheckResults
 
 _MODULE = "punt_vox.cli.system_cli"

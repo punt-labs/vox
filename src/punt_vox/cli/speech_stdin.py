@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Self, final
 import typer
 
 if TYPE_CHECKING:
-    from punt_vox.core.output_formatter import OutputFormatter
+    from punt_vox.cli.output_formatter import OutputFormatter
 
 
 @final

@@ -19,6 +19,7 @@ verdict and doctor's read-back cannot disagree about where the file lives.
 from __future__ import annotations
 
 import shutil
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, ClassVar, Self, final
 
@@ -27,11 +28,14 @@ import typer
 from punt_vox.cli.output_command import OutputCommand
 from punt_vox.core.dirs import default_output_dir
 from punt_vox.setup.desktop_config import DesktopConfig
+from punt_vox.setup.desktop_config_error import DesktopConfigError
 from punt_vox.setup.desktop_install import DesktopInstaller
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
+
     from punt_vox.cli.io import OutputFlags
-    from punt_vox.core.output_formatter import OutputFormatter
+    from punt_vox.cli.output_formatter import OutputFormatter
 
 __all__ = ["DesktopCli", "build_desktop_app"]
 
@@ -70,6 +74,15 @@ class DesktopCli:
         self = super().__new__(cls)
         self._formatter = formatter
         return self
+
+    @contextmanager
+    def _refusing_bad_config(self) -> Generator[None]:
+        """Report an unreadable or unwritable desktop config as one error and exit 1."""
+        try:
+            yield
+        except DesktopConfigError as exc:
+            self._formatter.error(str(exc), f"Error: {exc}")
+            raise typer.Exit(code=1) from exc
 
     def _resolve_config_path(self) -> Path:
         """Resolve this host's Claude Desktop config path, or refuse."""
@@ -155,8 +168,9 @@ class DesktopCli:
 
         self._make_dir(audio_dir, self._OUTPUT_DIR_MODE)
         self._make_dir(config_path.parent, self._CONFIG_DIR_MODE)
-        config = DesktopConfig(config_path, self._formatter)
-        overwriting = config.register(uvx, installer.server_env())
+        config = DesktopConfig(config_path)
+        with self._refusing_bad_config():
+            overwriting = config.register(uvx, installer.server_env())
 
         next_step = (
             "The installer did not set a provider. "
@@ -204,8 +218,9 @@ class DesktopCli:
             )
             return
 
-        config = DesktopConfig(config_path, self._formatter)
-        data = config.load()
+        config = DesktopConfig(config_path)
+        with self._refusing_bad_config():
+            data = config.load()
         servers = data.get("mcpServers")
         if not isinstance(servers, dict) or "vox" not in servers:
             self._report_nothing_to_do(
@@ -214,7 +229,8 @@ class DesktopCli:
             return
 
         del servers["vox"]
-        config.write(data)
+        with self._refusing_bad_config():
+            config.write(data)
         self._formatter.emit(
             {"unregistered": True, "config": str(config_path)},
             f"Removed vox MCP server from {config_path}.\n"

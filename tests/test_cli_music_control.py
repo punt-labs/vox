@@ -10,7 +10,7 @@ from _program_fakes import FakeProgramGateway
 
 from punt_vox.cli.music_control import ProgramControl
 from punt_vox.cli.music_control_verb import PLAY, STOP
-from punt_vox.core.output_formatter import OutputFormatter
+from punt_vox.cli.output_formatter import OutputFormatter
 from punt_vox.core.types.programs.control import SelectionRequest
 
 
