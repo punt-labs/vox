@@ -249,11 +249,16 @@ def test_registry_hears_pending_dialog_without_user_prompt(
             SteerRequest(worker.id, "The person's answer", choice=choice, prompt_seq=3)
         )
         assert baseline == 3
-        assert registry.receipt(worker.id, "Yes, allow it.", baseline) is None
+        assert (
+            registry.receipt(SteerRequest(worker.id, "Yes, allow it."), baseline)
+            is None
+        )
         store.ingest_worker(
             {**payload, "relay_seq": 5, "hook_event_name": "PostToolUse"},
         )
-        assert registry.receipt(worker.id, "Yes, allow it.", baseline) == 5
+        assert (
+            registry.receipt(SteerRequest(worker.id, "Yes, allow it."), baseline) == 5
+        )
         assert store.last_input(worker.id) == (0, "")
 
 
@@ -419,9 +424,9 @@ def test_idle_prompt_accepts_followup_text_and_requires_a_prompt_receipt(
         store.ingest_worker(
             {**event, "relay_seq": 3, "hook_event_name": "PostToolUse"},
         )
-        assert registry.receipt(worker.id, "followup", baseline) is None
+        assert registry.receipt(SteerRequest(worker.id, "followup"), baseline) is None
         store.ingest_worker({**event, "relay_seq": 4, "prompt": "followup"})
-        assert registry.receipt(worker.id, "followup", baseline) == 4
+        assert registry.receipt(SteerRequest(worker.id, "followup"), baseline) == 4
         assert store.snapshot(worker.id)["pending_decision"] is None
 
 

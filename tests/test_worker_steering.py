@@ -287,7 +287,7 @@ def test_profile_receipts_latest_prompt_and_clipping(
                 },
             )
             expected = 7 if seq == 7 and length <= 1000 else None
-            assert registry.receipt(worker.id, words, 5) == expected
+            assert registry.receipt(SteerRequest(worker.id, words), 5) == expected
         expected_text = words if length <= 1000 else "x" * 1000 + "..."
         assert profile.last_input("w") == WorkerInput(7, expected_text)
         store.ingest_worker(
@@ -327,9 +327,9 @@ def test_intermediate_input_remains_a_receipt_after_newer_prompt(
             TrivialProfile, "matches_input", side_effect=profile.matches_input
         ),
     ):
-        assert registry.receipt(worker.id, "steered", 4) == 5
-        assert registry.receipt(worker.id, "steered", 5) is None
-        assert registry.receipt(worker.id, "absent", 0) is None
+        assert registry.receipt(SteerRequest(worker.id, "steered"), 4) == 5
+        assert registry.receipt(SteerRequest(worker.id, "steered"), 5) is None
+        assert registry.receipt(SteerRequest(worker.id, "absent"), 0) is None
 
 
 def test_profile_rejects_clipped_prefix_collision() -> None:
@@ -367,7 +367,8 @@ async def test_same_worker_serialized_but_other_workers_remain_concurrent() -> N
         sequences[request.worker_id] = baseline + 1
         return baseline
 
-    def receipt(worker: str, words: str, baseline: int) -> int | None:
+    def receipt(request: SteerRequest, baseline: int) -> int | None:
+        worker = request.worker_id
         if worker == "one" and sequences[worker] == 1 and not release_first:
             return None
         return sequences[worker]
@@ -407,7 +408,7 @@ async def test_queued_steer_times_out_without_delivery() -> None:
     waiting = asyncio.Event()
     release = asyncio.Event()
 
-    async def receipt(worker_id: str, words: str, baseline: int) -> int:
+    async def receipt(request: SteerRequest, baseline: int) -> int:
         waiting.set()
         await release.wait()
         return 5

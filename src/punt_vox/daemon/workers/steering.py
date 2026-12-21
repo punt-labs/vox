@@ -59,18 +59,16 @@ class WorkerSteering:
             baseline = await asyncio.to_thread(self._registry.steer, request)
         finally:
             self._lock.release()
-        return request.receipt(
-            await self._receipt(request.worker_id, request.words, baseline)
-        )
+        return request.receipt(await self._receipt(request, baseline))
 
     # PY-TS-14: timeout without a matching input has no receipt sequence.
-    async def _receipt(self, worker_id: str, words: str, baseline: int) -> int | None:
+    async def _receipt(self, request: SteerRequest, baseline: int) -> int | None:
         receipt = None
         try:
             async with asyncio.timeout(self.TIMEOUT):
                 while receipt is None:
                     async with self._lock:
-                        receipt = self._registry.receipt(worker_id, words, baseline)
+                        receipt = self._registry.receipt(request, baseline)
                     if receipt is None:
                         await asyncio.sleep(self.INTERVAL)
         except TimeoutError:
