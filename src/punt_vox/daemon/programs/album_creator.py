@@ -10,7 +10,7 @@ from punt_vox.daemon.programs.album_tags import AlbumTags, PromptFingerprint, Ta
 from punt_vox.daemon.programs.creation import AlbumRequest, AlbumTally, CreationStart
 
 if TYPE_CHECKING:
-    from punt_vox.core.types.programs.prompts import PromptSet
+    from punt_vox.core.types.programs.control import StartRequest
     from punt_vox.daemon.programs.catalog import Catalog
     from punt_vox.daemon.programs.creation import Creations
     from punt_vox.daemon.programs.creation.unrecorded_track import UnrecordedTrack
@@ -58,14 +58,7 @@ class AlbumCreator:
         live = frozenset(album.locator for album in self._catalog.by_tags(TagQuery()))
         self._creations.forget_except(live)
 
-    def create(
-        self,
-        *,
-        style: str | None,
-        vibe: str | None,
-        name: str | None,
-        prompts: PromptSet | None,
-    ) -> CreationStart:
+    def create(self, request: StartRequest) -> CreationStart:
         """Bind or mint the album and start making its missing tracks.
 
         Returns the indices being made -- or why there are none -- at once:
@@ -83,15 +76,16 @@ class AlbumCreator:
                 or the daemon settings hold an invalid value.
             OSError: If the daemon settings file cannot be read.
         """
+        prompts = request.prompts
         if prompts is None:
             raise ValueError(_NO_PROMPTS)
         parts_at_once = self._creations.parts_at_once()
-        clean_style, clean_vibe = self._tag_pair(style, vibe)
+        clean_style, clean_vibe = self._tag_pair(request.style, request.vibe)
         fingerprint = PromptFingerprint.from_prompts(prompts.base, prompts.variations)
-        album = self._binder.bind(clean_style, clean_vibe, name, fingerprint)
+        album = self._binder.bind(clean_style, clean_vibe, request.name, fingerprint)
         store = self._store.open(album.locator)
-        request = AlbumRequest(store=store, tags=album.manifest.tags, prompts=prompts)
-        indices = self._creations.start(album.locator, request, parts_at_once)
+        job = AlbumRequest(store=store, tags=album.manifest.tags, prompts=prompts)
+        indices = self._creations.start(album.locator, job, parts_at_once)
         if indices:
             return CreationStart.started(
                 album.manifest.tags, indices, album_id=album.id.value

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Self, final
 
 import pytest
 
+from punt_vox.core.types.programs.control import StartRequest
 from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.daemon.programs.album_creator import AlbumCreator
 from punt_vox.daemon.programs.album_tags import TagQuery
@@ -124,7 +125,9 @@ class TestCreate:
         creations = make_creations(GatedProducer())
         store = _StoreFailingAfterStart(FilesystemProgramStore(tmp_path), creations)
         creator = AlbumCreator(Catalog(store.scan()), store, creations)
-        start = creator.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+        start = creator.create(
+            StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
+        )
         creations.shutdown()
         await creations.join()
         assert start.indices == tuple(range(1, 13))
@@ -132,19 +135,25 @@ class TestCreate:
     async def test_refuses_a_request_without_prompts(self, tmp_path: Path) -> None:
         creator, catalog, _ = _creator(tmp_path)
         with pytest.raises(ValueError, match="music needs prompts"):
-            creator.create(style="techno", vibe="calm", name=None, prompts=None)
+            creator.create(
+                StartRequest(style="techno", vibe="calm", name=None, prompts=None)
+            )
         assert catalog.by_tags(TagQuery()) == ()
 
     async def test_makes_every_track_of_a_fresh_album(self, tmp_path: Path) -> None:
         creator, catalog, creations = _creator(tmp_path)
-        creator.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+        creator.create(
+            StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
+        )
         await creations.join()
         (album,) = catalog.by_tags(TagQuery())
         assert len(album.ready_parts()) == 12
 
     async def test_locators_name_the_album_being_made(self, tmp_path: Path) -> None:
         creator, catalog, creations = _creator(tmp_path)
-        creator.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+        creator.create(
+            StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
+        )
         held = creator.locators()
         await creations.join()
         assert held == frozenset(album.locator for album in catalog.by_tags(TagQuery()))
@@ -152,18 +161,24 @@ class TestCreate:
     async def test_a_bad_settings_file_mints_no_album(self, tmp_path: Path) -> None:
         creator, catalog = _creator_with_bad_settings(tmp_path)
         with pytest.raises(ValueError, match="parts_at_once"):
-            creator.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            creator.create(
+                StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
+            )
         assert catalog.by_tags(TagQuery()) == ()
 
     async def test_a_bad_settings_file_holds_no_track(self, tmp_path: Path) -> None:
         creator, _ = _creator_with_bad_settings(tmp_path)
         with pytest.raises(ValueError, match="parts_at_once"):
-            creator.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+            creator.create(
+                StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
+            )
         assert creator.locators() == frozenset()
 
     async def test_shutdown_cancels_the_creation(self, tmp_path: Path) -> None:
         creator, catalog, creations = _creator(tmp_path)
-        creator.create(style="techno", vibe="calm", name=None, prompts=_ONE)
+        creator.create(
+            StartRequest(style="techno", vibe="calm", name=None, prompts=_ONE)
+        )
         creator.shutdown()
         await creations.join()
         (album,) = catalog.by_tags(TagQuery())

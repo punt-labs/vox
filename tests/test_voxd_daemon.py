@@ -21,6 +21,7 @@ import uvicorn
 from programs.conftest import seed_album
 
 from punt_vox.client.vox_client import VoxClient
+from punt_vox.core.types.programs.control import StartRequest
 from punt_vox.core.types.programs.mode import Mode
 from punt_vox.core.types.programs.prompts import PromptSet
 from punt_vox.daemon.background_tasks import BackgroundTasks
@@ -237,7 +238,9 @@ async def test_lifespan_creation_starts_no_playback(tmp_path: Path) -> None:
     service = rig.programs.service
 
     async with rig.lifetime.lifespan(app):
-        made = service.create(style="techno", vibe="calm", name="mix", prompts=_ONE)
+        made = service.create(
+            StartRequest(style="techno", vibe="calm", name="mix", prompts=_ONE)
+        )
         started_playing = await _wait_for_mode(service, Mode.PLAYING)
         creating = service.active_backing_locators()
 
