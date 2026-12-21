@@ -93,7 +93,7 @@ class FinishedWorkers:
             raise ValueError(
                 f"Worker {worker_id} kept: {WorkerDiscard(record).refusal()}"
             )
-        if WorkerCleanup.pending(record) and not self._forgiven(record, mode):
+        if WorkerCleanup(record).pending() and not self._forgiven(record, mode):
             raise ValueError(self._cleanup_refusal(record))
         return self._inventory.forget(worker_id)
 

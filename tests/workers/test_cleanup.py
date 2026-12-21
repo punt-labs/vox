@@ -23,11 +23,11 @@ def test_failed_cleanup_keeps_result_and_is_retryable(tmp_path: Path) -> None:
     retired = record.retire()
 
     with patch.object(TrivialProfile, "cleanup", side_effect=OSError("busy")):
-        failed = WorkerCleanup.run(retired, profiles)
-    assert WorkerCleanup.pending(failed)
+        failed = WorkerCleanup(retired).run(profiles)
+    assert WorkerCleanup(failed).pending()
     assert failed.last_report == {**retired.last_report, "cleanup_error": "OSError"}
 
-    cleaned = WorkerCleanup.run(failed, profiles)
+    cleaned = WorkerCleanup(failed).run(profiles)
     assert cleaned.state == "exited"
     assert cleaned.last_report == {**record.last_report, "pane_stop_pending": True}
-    assert not WorkerCleanup.pending(cleaned)
+    assert not WorkerCleanup(cleaned).pending()

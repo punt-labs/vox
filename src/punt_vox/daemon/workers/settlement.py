@@ -95,7 +95,7 @@ class WorkerSettlement:
     @staticmethod
     def owed(record: WorkerRecord) -> bool:
         """Check whether the record still carries a debt to settle."""
-        return WorkerCleanup.pending(record) or WorkerDiscard(record).queued()
+        return WorkerCleanup(record).pending() or WorkerDiscard(record).queued()
 
     @staticmethod
     def prompt(record: WorkerRecord) -> bool:
@@ -113,8 +113,8 @@ class WorkerSettlement:
         *mode* is what the job's requester allowed the discard to do.
         """
         ran: list[ReportMarkers] = []
-        if WorkerCleanup.pending(record):
-            record = WorkerCleanup.run(record, self._profiles)
+        if WorkerCleanup(record).pending():
+            record = WorkerCleanup(record).run(self._profiles)
             ran.append(WorkerCleanup.MARKERS)
         if WorkerDiscard(record).owed_to(mode):
             record = WorkerDiscard(record).run(self._policy, mode=mode)

@@ -113,7 +113,7 @@ class WorkerLifecycle:
             )
         else:
             record = replace(record, state="stopped")
-        cleaned = WorkerCleanup.run(replace(record, last_report=report), self._profiles)
+        cleaned = WorkerCleanup(replace(record, last_report=report)).run(self._profiles)
         return WorkerDiscard(cleaned).mark()
 
     @staticmethod

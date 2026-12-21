@@ -67,7 +67,7 @@ def test_settle_runs_only_the_owed_debts_and_names_their_markers(
     retired = _record(tmp_path).retire()
     settled = _settlement().settle(retired)
     assert settled.result.last_report.get("cleanup_pending") is None
-    assert not WorkerCleanup.pending(settled.result)
+    assert not WorkerCleanup(settled.result).pending()
     assert settled.fold(retired).last_report == settled.result.last_report
 
 
@@ -93,7 +93,7 @@ def test_a_job_that_withholds_the_discard_leaves_it_queued(tmp_path: Path) -> No
     )
     policy = Mock(spec=WorkerRepoPolicy)
     settled = _settlement(policy).settle(WorkerDiscard(owed_both).withheld())
-    assert not WorkerCleanup.pending(settled.result)
+    assert not WorkerCleanup(settled.result).pending()
     policy.discard_recorded.assert_not_called()
     assert WorkerDiscard(settled.fold(owed_both)).queued()
 
