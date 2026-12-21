@@ -4502,3 +4502,5 @@
 {"ts":"2026-12-21T21:18:25Z","commit":"1770939a","source":null,"files_scored":865,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/daemon/workers/disk_files.py":{"avg_params":[2.57,1.25],"avg_complexity":[3.71,3.38],"module_size":[73.0,69.0]}},"removed":[]}
 {"ts":"2026-12-21T21:19:07Z","commit":"1770939a","source":null,"files_scored":865,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/daemon/workers/disk_files.py":{"avg_params":[1.25,1.5]}},"removed":[]}
 {"ts":"2026-12-21T21:19:32Z","commit":"1770939a","source":null,"files_scored":865,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{},"removed":[]}
+{"ts":"2026-12-21T21:22:53Z","commit":"b8bce191","source":null,"files_scored":865,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{},"removed":[]}
+{"ts":"2026-12-21T21:23:38Z","commit":"b8bce191","source":null,"files_scored":865,"files_improved":0,"files_regressed":0,"verdict":"pass","deltas":{"src/punt_vox/daemon/voice_call/call_id.py":{"avg_complexity":[2.75,3.0],"module_size":[34.0,35.0]}},"removed":[]}

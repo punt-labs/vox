@@ -29,3 +29,8 @@ def test_a_scoped_request_must_name_an_id(kind: str) -> None:
 def test_a_malformed_id_is_refused_not_ignored(value: object) -> None:
     with pytest.raises(ValueError, match="call_id must be a UUID string"):
         CallId({"type": "call_stop", "call_id": value}).requested()
+
+
+def test_a_scoped_start_with_no_id_is_refused_not_given_a_fresh_one() -> None:
+    with pytest.raises(ValueError, match="call_id is required for a scoped request"):
+        CallId({"type": "call_start_scoped"}).for_start()

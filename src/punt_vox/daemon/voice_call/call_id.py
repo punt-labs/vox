@@ -54,5 +54,10 @@ class CallId:
         return call_id
 
     def for_start(self) -> uuid.UUID:
-        """Return the ID a call_start names, or a fresh one."""
-        return self.required() if "call_id" in self._msg else uuid.uuid4()
+        """Return the ID a call_start names, or a fresh one.
+
+        Raises:
+            ValueError: When a scoped start names no ID, or a malformed one.
+        """
+        named = self.requested()  # refuses a scoped start that names none
+        return named if "call_id" in self._msg and named else uuid.uuid4()
