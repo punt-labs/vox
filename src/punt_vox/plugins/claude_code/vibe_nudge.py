@@ -41,6 +41,17 @@ class NudgeDecision:
     next_turns: int
     reminder: str | None
 
+    def hook_output(self) -> dict[str, object] | None:
+        """Return the ``UserPromptSubmit`` output carrying the reminder, if any."""
+        if self.reminder is None:
+            return None
+        return {
+            "hookSpecificOutput": {
+                "hookEventName": "UserPromptSubmit",
+                "additionalContext": self.reminder,
+            }
+        }
+
 
 class VibeNudge:
     """A mod-``N`` cadence: fire the reminder every ``threshold`` auto prompts."""

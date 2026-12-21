@@ -71,18 +71,14 @@ class NudgeHook:
     @staticmethod
     def _fire(config: VoxConfig, decision: NudgeDecision) -> dict[str, object] | None:
         """Record the nudge event and wrap its reminder; ``None`` when none is due."""
-        if decision.reminder is None:
+        output = decision.hook_output()
+        if output is None:
             return None
         VibeTraceLog.default().record(
             f"nudge fired counter={config.vibe_nudge_turns + 1}->"
             f"{decision.next_turns} mode={config.vibe_mode}"
         )
-        return {
-            "hookSpecificOutput": {
-                "hookEventName": "UserPromptSubmit",
-                "additionalContext": decision.reminder,
-            }
-        }
+        return output
 
     def persist(self, next_turns: int) -> bool:
         """Persist the cadence counter; return ``False`` (and warn) on write failure."""
