@@ -31,7 +31,7 @@ async def _made_but_unrecorded(tmp_path: Path) -> AlbumRequest:
         SafeText.scrub,
     )
     request = faulty_record_request(tmp_path, 3)
-    first.start("album", request, first.parts_at_once())
+    first.start("album", request)
     await first.join()
     (manifest,) = tmp_path.glob("*/manifest.json")
     reopened = FilesystemProgramStore(tmp_path).open(manifest.parent.name)

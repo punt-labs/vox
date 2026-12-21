@@ -89,21 +89,19 @@ class Creations:
         """Wire the signal fired as each track ends, so a display redraws its count."""
         self._changes = changes
 
-    def parts_at_once(self) -> int:
-        """Return how many tracks a creation makes at a time, from the settings.
+    def check_settings(self) -> None:
+        """Refuse a settings file that cannot be read or holds a bad value.
 
-        Read before anything is minted or held, so a settings file that cannot
-        be read or holds a bad value refuses the request with nothing to undo.
+        Called before anything is minted or held, so a bad file refuses the
+        request with nothing to undo.
 
         Raises:
             ValueError: If the settings file holds an invalid value.
             OSError: If the settings file cannot be read.
         """
-        return self._parts_at_once()
+        self._parts_at_once()
 
-    def start(
-        self, locator: str, request: AlbumRequest, parts_at_once: int
-    ) -> tuple[int, ...]:
+    def start(self, locator: str, request: AlbumRequest) -> tuple[int, ...]:
         """Start making the album's missing tracks; return their indices at once.
 
         Returns without waiting for any track. An album with nothing missing
@@ -111,6 +109,7 @@ class Creations:
         """
         # A ledger is kept only while it holds something: one is filed here
         # just as tracks are held, never for an album with nothing to make.
+        parts_at_once = self._parts_at_once()
         self._admit(parts_at_once)
         ledger = self._ledgers.get(locator) or AlbumLedger()
         self._recovery.restore(ledger, request, self._changes.emit)
