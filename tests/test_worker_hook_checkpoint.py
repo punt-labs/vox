@@ -135,7 +135,7 @@ def test_startup_skips_incomplete_hook_checkpoint(
     records.save(replace(worker, last_report={"worker_seq": 1}))
     restarted = HookContextStore()
 
-    WorkerRecovery.restore(records.load(), restarted)
+    WorkerRecovery(restarted).restore(records.load())
 
     expected = "hook checkpoint unavailable (KeyError: missing 'prompt_epoch')"
     assert f"Worker {worker.id} {expected}" in caplog.text
@@ -160,7 +160,7 @@ def test_checkpoint_missing_tool_history_is_not_restored(tmp_path: Path) -> None
     records.save(replace(worker, last_report=incomplete))
 
     restarted = HookContextStore()
-    WorkerRecovery.restore(records.load(), restarted)
+    WorkerRecovery(restarted).restore(records.load())
 
     with pytest.raises(LookupError, match="no hook context"):
         restarted.snapshot(worker.id)

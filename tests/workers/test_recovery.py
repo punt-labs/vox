@@ -27,5 +27,5 @@ def test_corrupt_worker_checkpoint_does_not_block_next_restore(tmp_path: Path) -
         worker, id="bad", last_report={"last_assistant_message": "unsequenced"}
     )
     store = Mock(spec=HookContextStore)
-    WorkerRecovery.restore([bad, good], store)
+    WorkerRecovery(store).restore([bad, good])
     store.restore.assert_called_once_with(good.id, checkpoint)
