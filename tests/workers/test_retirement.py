@@ -21,6 +21,7 @@ from punt_vox.daemon.workers.policy import WorkerRepoPolicy
 from punt_vox.daemon.workers.records import WorkerRecords
 from punt_vox.daemon.workers.retirement import WorkerRetirement
 from punt_vox.daemon.workers.settlement import SettledDebts, WorkerSettlement
+from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.worktrees import WorkerWorktrees
 
 if TYPE_CHECKING:
@@ -46,7 +47,9 @@ def _raise(exc: Exception) -> None:
 
 def test_successful_stop_forgets_finished_cleanup_job(tmp_path: Path) -> None:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    record = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    record = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
 
     def check_durable_intent(_path: Path) -> None:
         [saved] = WorkerRecords(tmp_path / "workers").load()
@@ -68,7 +71,7 @@ def test_terminal_cleanup_does_not_block_status_or_replace_late_report(
     provider = FakeWorkerProvider()
     record = (
         _registry(tmp_path, provider)
-        .start("work", str(tmp_path), provider="fake", harness="test")
+        .start(WorkerStart("work", str(tmp_path), provider="fake", harness="test"))
         .retire()
     )
     started, release = Event(), Event()
@@ -110,7 +113,9 @@ async def test_stop_does_not_hold_hook_lock_while_retirement_cleanup_waits(
 ) -> None:
     provider = FakeWorkerProvider()
     registry = _registry(tmp_path, provider)
-    worker = registry.start("done", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("done", str(tmp_path), provider="fake", harness="test")
+    )
     started, release = Event(), Event()
 
     def hold_cleanup(_path: Path) -> None:
@@ -124,7 +129,7 @@ async def test_stop_does_not_hold_hook_lock_while_retirement_cleanup_waits(
             assert await asyncio.to_thread(started.wait, 1)
             provider.alive = True
             live = registry.start(
-                "live", str(tmp_path), provider="fake", harness="test"
+                WorkerStart("live", str(tmp_path), provider="fake", harness="test")
             )
             store = HookContextStore()
             actor = WorkerActor(registry, store)
@@ -149,7 +154,9 @@ async def test_cleanup_completion_checkpoints_without_another_worker_request(
 ) -> None:
     provider = FakeWorkerProvider()
     registry = _registry(tmp_path, provider)
-    worker = registry.start("done", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("done", str(tmp_path), provider="fake", harness="test")
+    )
     release = Event()
 
     def hold_cleanup(_path: Path) -> None:
@@ -198,7 +205,7 @@ def test_discard_retried_during_a_cleanup_only_job_is_not_lost(
     worktrees = MagicMock(spec=WorkerWorktrees)
     first = _registry(tmp_path, provider, worktrees)
     with pytest.raises(OSError, match="launch failed"):
-        first.start("edit", str(tmp_path), provider="fake", harness="test")
+        first.start(WorkerStart("edit", str(tmp_path), provider="fake", harness="test"))
     _settled(first)
     first.shutdown()
     launched = first.list()[0]
@@ -254,7 +261,9 @@ async def test_stop_returns_before_a_retried_discard_runs(tmp_path: Path) -> Non
     worktrees.discard.side_effect = busy
     registry = _registry(tmp_path, provider, worktrees)
     with pytest.raises(OSError, match="launch failed"):
-        registry.start("edit", str(tmp_path), provider="fake", harness="test")
+        registry.start(
+            WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+        )
     _settled(registry)
     failed = registry.list()[0]
     assert failed.last_report["discard_error"] == "rmtree: OSError: busy"
@@ -296,7 +305,7 @@ def test_unsaved_settlement_outcome_log_names_the_worker(
     """
     record = (
         _registry(tmp_path, FakeWorkerProvider())
-        .start("work", str(tmp_path), provider="fake", harness="test")
+        .start(WorkerStart("work", str(tmp_path), provider="fake", harness="test"))
         .retire()
     )
     inventory = Mock(spec=WorkerInventory)
@@ -344,7 +353,9 @@ def test_discard_retried_while_a_job_winds_down_is_not_dropped(
     with patch.object(WorkerRetirement, "_checkpoint", checkpoint_then_linger):
         registry = _registry(tmp_path, provider, worktrees)
         with pytest.raises(OSError, match="launch failed"):
-            registry.start("edit", str(tmp_path), provider="fake", harness="test")
+            registry.start(
+                WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+            )
         try:
             assert settled_once.wait(1)
             worktrees.discard.side_effect = None
@@ -386,11 +397,15 @@ async def test_another_workers_discard_does_not_delay_a_stop(tmp_path: Path) -> 
     registry = _registry(tmp_path, provider, worktrees)
     provider.fail = True
     with pytest.raises(OSError, match="launch failed"):
-        registry.start("doomed", str(tmp_path), provider="fake", harness="test")
+        registry.start(
+            WorkerStart("doomed", str(tmp_path), provider="fake", harness="test")
+        )
     provider.fail = False
     try:
         assert await asyncio.to_thread(discarding.wait, 1)
-        live = registry.start("live", str(tmp_path), provider="fake", harness="test")
+        live = registry.start(
+            WorkerStart("live", str(tmp_path), provider="fake", harness="test")
+        )
         actor = WorkerActor(registry)
         async with asyncio.timeout(1):
             reply = await actor.stop(live.id)
@@ -408,7 +423,7 @@ def test_unsaved_settlement_outcome_still_reaches_memory(tmp_path: Path) -> None
     after it ran would queue the discard again on the next stop.
     """
     launched = _registry(tmp_path, FakeWorkerProvider()).start(
-        "work", str(tmp_path), provider="fake", harness="test"
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
     )
     record = replace(launched, state="stopped", last_report={"discard_pending": True})
     inventory = WorkerInventory(WorkerRecords(tmp_path / "workers"))
@@ -461,7 +476,9 @@ async def test_a_second_stop_on_the_same_worker_never_grows_the_awaited_job(
 
     worktrees.discard.side_effect = blocking_discard
     registry = _registry(tmp_path, provider, worktrees)
-    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     cleaning, cleanup_release = Event(), Event()
 
     def hold_cleanup(_path: Path) -> None:
@@ -509,7 +526,9 @@ async def test_a_stop_marked_between_queueing_and_replying_still_awaits_cleanup(
     provider = FakeWorkerProvider()
     worktrees = MagicMock(spec=WorkerWorktrees)
     registry = _registry(tmp_path, provider, worktrees)
-    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     job_may_start = Event()
     run_job: Callable[..., None] = WorkerRetirement._cleanup
     submit = WorkerCleanupQueue.submit
@@ -566,7 +585,7 @@ def test_failed_settlement_save_never_overwrites_a_concurrent_stop(
     and the retry is lost until restart.
     """
     launched = _registry(tmp_path, FakeWorkerProvider()).start(
-        "work", str(tmp_path), provider="fake", harness="test"
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
     )
     record = replace(launched, state="stopped", last_report={"discard_pending": True})
     inventory = WorkerInventory(WorkerRecords(tmp_path / "workers"))

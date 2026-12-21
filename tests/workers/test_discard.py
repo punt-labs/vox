@@ -13,6 +13,7 @@ from test_workers import FakeWorkerProvider, _registry
 from punt_vox.daemon.workers.consent import DiscardMode
 from punt_vox.daemon.workers.discard import WorkerDiscard
 from punt_vox.daemon.workers.policy import WorkerRepoPolicy
+from punt_vox.daemon.workers.start_request import WorkerStart
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -31,23 +32,25 @@ def _discarded(
 
 def _record(tmp_path: Path) -> WorkerRecord:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    return registry.start("work", str(tmp_path), provider="fake", harness="test")
+    return registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
 
 
 def test_queued_reads_only_the_pending_marker(tmp_path: Path) -> None:
     base = _record(tmp_path)
-    assert not WorkerDiscard.queued(base)
-    assert WorkerDiscard.queued(
+    assert not WorkerDiscard(base).queued()
+    assert WorkerDiscard(
         replace(base, last_report={**base.last_report, "discard_pending": True})
-    )
-    assert not WorkerDiscard.queued(
+    ).queued()
+    assert not WorkerDiscard(
         replace(base, last_report={**base.last_report, "discard_error": "busy"})
-    )
+    ).queued()
 
 
 def test_mark_queues_a_stopped_launch(tmp_path: Path) -> None:
     stopped = replace(_record(tmp_path), state="stopped")
-    marked = WorkerDiscard.mark(stopped)
+    marked = WorkerDiscard(stopped).mark()
     assert marked.last_report["discard_pending"] is True
     assert "discard_skipped" not in marked.last_report
 
@@ -58,9 +61,9 @@ def test_mark_keeps_the_worktree_when_the_pane_may_still_be_live(
     """A launch whose provider could not be stopped is not terminal."""
     starting = _record(tmp_path)
     with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.workers.discard"):
-        kept = WorkerDiscard.mark(starting)
+        kept = WorkerDiscard(starting).mark()
     assert kept.last_report["discard_skipped"] == "provider stop failed"
-    assert not WorkerDiscard.queued(kept)
+    assert not WorkerDiscard(kept).queued()
     [warning] = caplog.records
     assert starting.id in warning.getMessage()
     assert "provider stop failed" in warning.getMessage()
@@ -76,7 +79,7 @@ def test_retry_requeues_a_skipped_or_failed_discard_once_stopped(
     stopped = replace(
         base, state="stopped", last_report={**base.last_report, **unsettled}
     )
-    retried = WorkerDiscard.retry(stopped)
+    retried = WorkerDiscard(stopped).retry()
     assert retried.last_report["discard_pending"] is True
     assert not any(k in retried.last_report for k in unsettled)
 
@@ -84,11 +87,11 @@ def test_retry_requeues_a_skipped_or_failed_discard_once_stopped(
 def test_retry_leaves_a_record_that_owes_nothing_alone(tmp_path: Path) -> None:
     base = _record(tmp_path)
     stopped = replace(base, state="stopped")
-    assert WorkerDiscard.retry(stopped) == stopped
+    assert WorkerDiscard(stopped).retry() == stopped
     still_starting = replace(
         base, last_report={**base.last_report, "discard_error": "x"}
     )
-    assert WorkerDiscard.retry(still_starting) == still_starting
+    assert WorkerDiscard(still_starting).retry() == still_starting
 
 
 def test_run_strips_the_pending_marker_and_records_the_policys_outcome(
@@ -100,11 +103,11 @@ def test_run_strips_the_pending_marker_and_records_the_policys_outcome(
     )
     policy = Mock(spec=WorkerRepoPolicy)
     policy.discard_recorded.side_effect = _discarded
-    done = WorkerDiscard.run(pending, policy)
+    done = WorkerDiscard(pending).run(policy)
     handed = policy.discard_recorded.call_args.args[0]
     assert "discard_pending" not in handed.last_report
     assert done.last_report["worktree_discarded"] is True
-    assert not WorkerDiscard.queued(done)
+    assert not WorkerDiscard(done).queued()
 
 
 def test_run_records_an_unexpected_policy_error_with_its_traceback(
@@ -117,9 +120,9 @@ def test_run_records_an_unexpected_policy_error_with_its_traceback(
     policy = Mock(spec=WorkerRepoPolicy)
     policy.discard_recorded.side_effect = RuntimeError("policy exploded")
     with caplog.at_level(logging.WARNING, logger="punt_vox.daemon.workers.discard"):
-        failed = WorkerDiscard.run(pending, policy)
+        failed = WorkerDiscard(pending).run(policy)
     assert failed.last_report["discard_error"] == "RuntimeError: policy exploded"
-    assert not WorkerDiscard.queued(failed)
+    assert not WorkerDiscard(failed).queued()
     [warning] = caplog.records
     assert base.id in warning.getMessage()
     assert warning.exc_info is not None
@@ -129,7 +132,7 @@ def test_request_queues_a_finished_worker_that_never_failed_a_launch(
     tmp_path: Path,
 ) -> None:
     stopped = replace(_record(tmp_path), state="stopped")
-    assert WorkerDiscard.queued(WorkerDiscard.request(stopped))
+    assert WorkerDiscard(WorkerDiscard(stopped).request()).queued()
 
 
 @pytest.mark.parametrize("state", ["starting", "ready"])
@@ -138,7 +141,7 @@ def test_request_refuses_a_worker_that_is_still_running(
 ) -> None:
     running = replace(_record(tmp_path), state=state)
     with pytest.raises(ValueError, match="stop it first"):
-        WorkerDiscard.request(running)
+        WorkerDiscard(running).request()
 
 
 def test_request_refuses_a_worker_that_still_owes_its_pane_stop(
@@ -146,9 +149,9 @@ def test_request_refuses_a_worker_that_still_owes_its_pane_stop(
 ) -> None:
     exited = _record(tmp_path).retire()
     with pytest.raises(ValueError, match="stop it first"):
-        WorkerDiscard.request(exited)
+        WorkerDiscard(exited).request()
 
 
 def test_request_leaves_an_already_discarded_worker_unqueued(tmp_path: Path) -> None:
     done = _discarded(replace(_record(tmp_path), state="stopped"))
-    assert not WorkerDiscard.queued(WorkerDiscard.request(done))
+    assert not WorkerDiscard(WorkerDiscard(done).request()).queued()

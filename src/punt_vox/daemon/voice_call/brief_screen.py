@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import ClassVar, Final, Protocol, final
+from typing import ClassVar, Final, Protocol, Self, final
 
 __all__ = ["BriefScreen"]
 
@@ -133,44 +133,46 @@ class BriefScreen:
     characters dropped, so a zero-width space cannot split a key.
     """
 
-    __slots__ = ()
+    __slots__ = ("_seen", "_text")
+    _text: str
+    _seen: str
 
-    @classmethod
-    def kind(cls, text: str) -> str | None:
-        """Return what ``text`` looks like, or ``None`` when it looks ordinary."""
-        return cls.named_kind(text) or cls._run_kind(cls._seen(text))
+    def __new__(cls, text: str) -> Self:
+        """Create the screen for ``text``, held as the model's reader would see it."""
+        self = super().__new__(cls)
+        self._text = text
+        folded = unicodedata.normalize("NFKC", text)
+        self._seen = "".join(c for c in folded if unicodedata.category(c) != "Cf")
+        return self
 
-    @classmethod
-    def named_kind(cls, text: str) -> str | None:
-        """Return the named credential shape ``text`` holds, or ``None``.
+    def kind(self) -> str | None:
+        """Return what the text looks like, or ``None`` when it looks ordinary."""
+        if not self._seen:  # nothing to screen
+            return None
+        return self.named_kind() or self._run_kind()
+
+    def named_kind(self) -> str | None:
+        """Return the named credential shape the text holds, or ``None``.
 
         For text such as a tool's error, where a long unbroken run is usually a
         commit hash, a digest or a path and no reason to hold the text back.
         """
-        seen = cls._seen(text)
-        return next((name for name, shape in _SHAPES if shape.search(seen)), None)
+        return next((name for name, shape in _SHAPES if shape.search(self._seen)), None)
 
-    @classmethod
-    def _run_kind(cls, seen: str) -> str | None:
-        """Return what a long unbroken run in ``seen`` looks like, if any."""
-        if any(cls._is_random(run) for run in _RUN.findall(seen)):
+    def _run_kind(self) -> str | None:
+        """Return what a long unbroken run in the text looks like, if any."""
+        if any(self._is_random(run) for run in _RUN.findall(self._seen)):
             return "a long random string"
-        if any(cls._is_mixed(run) for run in _BASE64.findall(seen)):
+        if any(self._is_mixed(run) for run in _BASE64.findall(self._seen)):
             return "a secret key"
-        if cls._joined_run(seen):
+        if self._joined_run():
             return "a long random string"
         return None
 
-    @staticmethod
-    def _seen(text: str) -> str:
-        folded = unicodedata.normalize("NFKC", text)
-        return "".join(c for c in folded if unicodedata.category(c) != "Cf")
-
-    @classmethod
-    def _joined_run(cls, seen: str) -> bool:
+    def _joined_run(self) -> bool:
         """Return whether a secret hides in separators: ``ab-cd_ef/gh`` is one run."""
-        joined = seen.translate(_SEPARATORS)
-        return any(cls._is_mixed(run) for run in _RUN.findall(joined))
+        joined = self._seen.translate(_SEPARATORS)
+        return any(self._is_mixed(run) for run in _RUN.findall(joined))
 
     @staticmethod
     def _is_random(run: str) -> bool:

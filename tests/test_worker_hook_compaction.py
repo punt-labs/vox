@@ -10,6 +10,7 @@ from unittest.mock import patch
 import pytest
 from test_workers import FakeWorkerProvider, _registry
 
+from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.plugins.claude_code.hook_context_relay import HookContextRelay
 
 
@@ -18,7 +19,9 @@ def test_compaction_preserves_managed_worker_admission(
     tmp_path: Path, event: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    worker = registry.start("edit", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("edit", str(tmp_path), provider="fake", harness="test")
+    )
     captured: list[dict[str, object]] = []
 
     def capture(_args: list[str], **kwargs: object) -> None:

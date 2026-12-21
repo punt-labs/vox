@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, cast
 
 from punt_vox.daemon.pcm_loss import DeviceLoss
 from punt_vox.daemon.pcm_output import OutputDeviceLostError
+from punt_vox.daemon.workers.start_request import WorkerStart
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -51,7 +52,8 @@ class FakeWorkers:
     def repos(self) -> tuple[str, ...]:
         return self.allowed
 
-    async def start(self, task: str, project: str) -> WorkerPayload:
+    async def start(self, request: WorkerStart) -> WorkerPayload:
+        task, project = request.task, request.project
         self.started.append((task, project))
         await self.gate.wait()
         worker = payload(f"w{len(self.started)}-0000-aaaa", task)

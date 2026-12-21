@@ -38,6 +38,7 @@ from punt_vox.daemon.voice_call.speaker import AgentSpeaker
 from punt_vox.daemon.workers.claude import ClaudeProfile
 from punt_vox.daemon.workers.cleanup_handlers import CleanupHandlers
 from punt_vox.daemon.workers.records import WorkerRecords
+from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
 from punt_vox.daemon.workers.wiring import WorkerSubsystem
 
@@ -598,7 +599,7 @@ async def test_return_call_opens_with_recovered_worker_result(
     tmp_path: Path, *, exits_before_call: bool
 ) -> None:
     worker = _registry(tmp_path, FakeWorkerProvider()).start(
-        "work", str(tmp_path), provider="fake", harness="test"
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
     )
     before = HookContextStore()
     before.ingest_worker(

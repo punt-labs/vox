@@ -26,6 +26,7 @@ from punt_vox.daemon.workers.git_failure import DiscardError
 from punt_vox.daemon.workers.model import WorkerRecord
 from punt_vox.daemon.workers.policy import WorkerRepoPolicy
 from punt_vox.daemon.workers.registry import WorkerRegistry
+from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.worktrees import WorkerWorktrees
 
 POPEN = "punt_vox.daemon.workers.worktrees.subprocess.Popen"
@@ -510,7 +511,7 @@ async def test_start_queued_behind_a_slow_start_is_refused_with_the_reason(
 
     actor = WorkerActor(_registry(tmp_path, SlowProvider()))
     first = asyncio.create_task(
-        actor.start("one", str(tmp_path), provider="fake", harness="test")
+        actor.start(WorkerStart("one", str(tmp_path), provider="fake", harness="test"))
     )
     try:
         await asyncio.to_thread(started.wait, 1)
@@ -519,7 +520,9 @@ async def test_start_queued_behind_a_slow_start_is_refused_with_the_reason(
             pytest.raises(ValueError, match="the worker controller is busy"),
         ):
             async with asyncio.timeout(1):
-                await actor.start("two", str(tmp_path), provider="fake", harness="test")
+                await actor.start(
+                    WorkerStart("two", str(tmp_path), provider="fake", harness="test")
+                )
         assert not first.done()
     finally:
         release.set()
@@ -558,7 +561,9 @@ async def test_start_refused_behind_a_slow_listing_names_the_controller(
             ):
                 async with asyncio.timeout(1):
                     await actor.start(
-                        "two", str(tmp_path), provider="fake", harness="test"
+                        WorkerStart(
+                            "two", str(tmp_path), provider="fake", harness="test"
+                        )
                     )
         finally:
             release.set()

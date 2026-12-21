@@ -65,7 +65,7 @@ class WorkerStartup:
             else record
             for record in registered
         ]
-        WorkerRecovery.restore(reconciled, store)
+        WorkerRecovery(store).restore(reconciled)
         confirmed_live = {
             worker_id
             for worker_id, liveness in status.items()
@@ -88,7 +88,7 @@ class WorkerStartup:
     @staticmethod
     def _retire(record: WorkerRecord, records: WorkerRecords) -> WorkerRecord:
         try:
-            retired = WorkerDiscard.retire(record)
+            retired = WorkerDiscard(record).retire()
             records.save(retired)
             return retired
         except (OSError, ValueError) as exc:

@@ -16,6 +16,7 @@ from punt_vox.daemon.workers.actor import WorkerActor
 from punt_vox.daemon.workers.cleanup_handlers import CleanupHandlers
 from punt_vox.daemon.workers.reaper import WorkerReaper
 from punt_vox.daemon.workers.records import WorkerRecords
+from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
 from punt_vox.daemon.workers.wiring import WorkerSubsystem
 
@@ -49,7 +50,9 @@ def test_daemon_shutdown_is_bounded_and_leaves_unfinished_cleanup_pending(
     provider = FakeWorkerProvider()
     registry = _registry(tmp_path, provider)
     one, two = (
-        registry.start(task, str(tmp_path), provider="fake", harness="test")
+        registry.start(
+            WorkerStart(task, str(tmp_path), provider="fake", harness="test")
+        )
         for task in ("one", "two")
     )
     provider.alive = False
@@ -121,7 +124,9 @@ async def test_daemon_starts_within_budget_despite_multiple_stalled_probes(
     registry = _registry(tmp_path, FakeWorkerProvider())
     records = WorkerRecords(tmp_path / "workers")
     for task in ("one", "two"):
-        worker = registry.start(task, str(tmp_path), provider="fake", harness="test")
+        worker = registry.start(
+            WorkerStart(task, str(tmp_path), provider="fake", harness="test")
+        )
         records.save(replace(worker, provider="tmux"))
     simultaneous = threading.Barrier(2)
     release = threading.Event()

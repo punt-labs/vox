@@ -74,11 +74,11 @@ class CallHandlers:
                     status = await self._start(msg)
                 case "call_stop":
                     async with self._lock:
-                        status = await self._stop(CallId.requested(msg))
+                        status = await self._stop(CallId(msg).requested())
                 case "call_teardown":
                     status = await self._teardown()
                 case "call_handoff":
-                    status = self._handoff(CallId.required(msg))
+                    status = self._handoff(CallId(msg).required())
                 case _:
                     status = self._status()
         except (ValueError, OSError, ConvAIError) as exc:
@@ -158,7 +158,7 @@ class CallHandlers:
         if self._closed:
             raise ValueError("voxd is shutting down; no call can start")
         self._require_idle()
-        call_id = CallId.for_start(msg)
+        call_id = CallId(msg).for_start()
         self._active = await self._launcher.launch(call_id, msg)
         self._line.attach(self._active)
         return self._active

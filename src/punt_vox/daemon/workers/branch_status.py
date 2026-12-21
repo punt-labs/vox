@@ -105,7 +105,7 @@ class BranchStatus:
         start = "HEAD"
         if BranchStatus.has_branch(project, branch):
             start = f"refs/heads/{branch}"
-        return DiskFiles.foreign(RootedGit(project), worktree, start)
+        return DiskFiles(RootedGit(project), worktree).foreign(start)
 
     @classmethod
     def _launch_state(cls, checkout: WorkerCheckout) -> tuple[bool, tuple[str, ...]]:
@@ -161,9 +161,9 @@ class BranchStatus:
         git = RootedGit(worktree)
         lines = cls._status(git)
         ignored = tuple(line[3:] for line in lines if line.startswith("!! "))
-        return len(lines) > len(ignored) or DiskFiles.hides_edits(
+        return len(lines) > len(ignored) or DiskFiles(
             git, worktree
-        ), ignored
+        ).hides_edits(), ignored
 
     @staticmethod
     def _without_index(worktree: Path) -> tuple[bool, tuple[str, ...]]:

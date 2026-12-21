@@ -54,7 +54,7 @@ def test_a_directory_matching_the_commit_has_no_foreign_files(
     copy.mkdir()
     (copy / "a.txt").write_text("orig\n")
 
-    assert DiskFiles.foreign(RootedGit(repo), copy, "HEAD") == []
+    assert DiskFiles(RootedGit(repo), copy).foreign("HEAD") == []
 
 
 def test_an_edited_an_untracked_and_a_truncated_file_are_foreign(
@@ -66,7 +66,7 @@ def test_an_edited_an_untracked_and_a_truncated_file_are_foreign(
     (copy / "new.txt").write_text("mine\n")
     (copy / "run.sh").write_text("")
 
-    foreign = DiskFiles.foreign(RootedGit(repo), copy, "HEAD")
+    foreign = DiskFiles(RootedGit(repo), copy).foreign("HEAD")
 
     assert foreign == ["a.txt", "new.txt", "run.sh"]
 
@@ -76,17 +76,17 @@ def test_an_untracked_empty_file_is_debris(repo: Path, tmp_path: Path) -> None:
     copy.mkdir()
     (copy / "empty").write_text("")
 
-    assert DiskFiles.foreign(RootedGit(repo), copy, "HEAD") == []
+    assert DiskFiles(RootedGit(repo), copy).foreign("HEAD") == []
 
 
 def test_a_clean_assume_unchanged_file_hides_nothing(repo: Path) -> None:
     _git(repo, "update-index", "--assume-unchanged", "a.txt")
 
-    assert not DiskFiles.hides_edits(RootedGit(repo), repo)
+    assert not DiskFiles(RootedGit(repo), repo).hides_edits()
 
 
 def test_an_assume_unchanged_edit_is_hidden_no_longer(repo: Path) -> None:
     _git(repo, "update-index", "--assume-unchanged", "a.txt")
     (repo / "a.txt").write_text("edited\n")
 
-    assert DiskFiles.hides_edits(RootedGit(repo), repo)
+    assert DiskFiles(RootedGit(repo), repo).hides_edits()

@@ -22,6 +22,7 @@ from punt_vox.daemon.workers.claude import ClaudeProfile
 from punt_vox.daemon.workers.contracts import WorkerInput
 from punt_vox.daemon.workers.handlers import WorkerHandlers
 from punt_vox.daemon.workers.registry import WorkerRegistry
+from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.steer_request import SteerRequest
 from punt_vox.daemon.workers.steering import WorkerSteering
 from punt_vox.daemon.workers.steering_types import DecisionChoice
@@ -44,7 +45,9 @@ async def test_prompt_epoch_is_checked_under_delivery_lock_after_roster_lookup(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     store = HookContextStore()
     profile = ClaudeProfile(store)
     actor = WorkerActor(registry)
@@ -197,7 +200,9 @@ def test_ready_only_and_baseline(tmp_path: Path, ready: bool) -> None:
     provider = FakeWorkerProvider()
     provider.ready = ready
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     with patch.object(TrivialProfile, "last_input", return_value=WorkerInput(7, "old")):
         if ready:
             assert registry.steer(SteerRequest(worker.id, "  literal words  ")) == 7
@@ -257,7 +262,9 @@ def test_profile_receipts_latest_prompt_and_clipping(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     words = "x" * length
 
     def last_input(worker_id: str) -> WorkerInput | None:
@@ -310,7 +317,9 @@ def test_intermediate_input_remains_a_receipt_after_newer_prompt(
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     for sequence, text in [(5, "steered"), (6, "later unrelated prompt")]:
         store.ingest_worker(
             {
@@ -343,7 +352,9 @@ def test_profile_limit_checked_before_delivery(tmp_path: Path) -> None:
     provider = FakeWorkerProvider()
     provider.ready = True
     registry = _registry(tmp_path, provider)
-    worker = registry.start("task", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("task", str(tmp_path), provider="fake", harness="test")
+    )
     with (
         patch.object(TrivialProfile, "input_limit", 8),
         patch.object(FakeWorkerProvider, "steer") as send,

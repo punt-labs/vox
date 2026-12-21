@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from test_workers import FakeWorkerProvider, _registry
 
 from punt_vox.daemon.workers.markers import ReportMarkers
+from punt_vox.daemon.workers.start_request import WorkerStart
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -17,7 +18,9 @@ if TYPE_CHECKING:
 
 def _record(tmp_path: Path) -> WorkerRecord:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    return registry.start("work", str(tmp_path), provider="fake", harness="test")
+    return registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
 
 
 def test_present_sees_any_owned_key_and_nothing_else(tmp_path: Path) -> None:

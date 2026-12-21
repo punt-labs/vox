@@ -10,6 +10,7 @@ from test_workers import FakeWorkerProvider, _registry
 from punt_vox.daemon.hook_sessions import HookContextStore
 from punt_vox.daemon.workers.command import WorkerCommand
 from punt_vox.daemon.workers.records import WorkerRecords
+from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.startup import WorkerStartup
 from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
 
@@ -21,7 +22,9 @@ def test_startup_does_not_retire_worker_when_provider_is_unavailable(
     tmp_path: Path,
 ) -> None:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     registered = replace(worker, provider="tmux")
     records = WorkerRecords(tmp_path / "workers")
     records.save(registered)
@@ -35,7 +38,9 @@ def test_startup_does_not_reap_live_worker_after_failed_tmux_probe(
     tmp_path: Path,
 ) -> None:
     registry = _registry(tmp_path, FakeWorkerProvider())
-    worker = registry.start("work", str(tmp_path), provider="fake", harness="test")
+    worker = registry.start(
+        WorkerStart("work", str(tmp_path), provider="fake", harness="test")
+    )
     registered = replace(worker, provider="tmux")
     records = WorkerRecords(tmp_path / "workers")
     records.save(registered)

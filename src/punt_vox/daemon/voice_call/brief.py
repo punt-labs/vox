@@ -196,7 +196,7 @@ class CallBrief:
 
     @staticmethod
     def _screen(field: str, text: str) -> None:
-        if (kind := BriefScreen.kind(text)) is not None:
+        if (kind := BriefScreen(text).kind()) is not None:
             raise ValueError(f"brief: {field} contains {kind}; remove it")
 
     @staticmethod

@@ -21,6 +21,7 @@ from punt_vox.core.types.worker_deadlines import WorkerDeadlines
 from punt_vox.daemon.hook_sessions import HookContextStore
 from punt_vox.daemon.workers import startup_probes
 from punt_vox.daemon.workers.records import WorkerRecords
+from punt_vox.daemon.workers.start_request import WorkerStart
 from punt_vox.daemon.workers.startup import WorkerStartup
 from punt_vox.daemon.workers.startup_probes import StartupProbes
 from punt_vox.daemon.workers.tmux import TmuxWorkerProvider
@@ -155,7 +156,9 @@ def test_probing_recorded_workers_cannot_use_up_the_cleanup_budget(
     registry = _registry(tmp_path, FakeWorkerProvider())
     records = WorkerRecords(tmp_path / "workers")
     for task in ("one", "two"):
-        worker = registry.start(task, str(tmp_path), provider="fake", harness="test")
+        worker = registry.start(
+            WorkerStart(task, str(tmp_path), provider="fake", harness="test")
+        )
         records.save(replace(worker, provider="tmux"))
     orphan = str(uuid4())
     handle = f"vox-worker-{orphan}"
