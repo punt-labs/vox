@@ -74,8 +74,8 @@ class ChimeHandler(MessageHandler):
             await reply.send(self._call_line.declined_reply())
             return
 
-        reserved_at = self._chime_dedup.reserve(signal)
-        if reserved_at is None:
+        release = self._chime_dedup.reserve(signal)
+        if release is None:
             logger.debug("Dedup: skipping duplicate chime %s", signal)
             await reply.send({"type": "done"})
             return
@@ -90,11 +90,12 @@ class ChimeHandler(MessageHandler):
         await self._playback.enqueue(item)
         state = await self._acknowledge(reply, item)
         if item.turn.outcome == "failed":
-            self._chime_dedup.forget(signal, reserved_at)
+            release()
             await reply.fault(SafeFault.opaque(f"chime {signal} did not play"))
             return
         if item.turn.outcome == "dropped":
-            await self._report_drop(reply, signal, reserved_at, state)
+            release()
+            await self._report_drop(reply, signal, state)
             return
         logger.info("played chime: %s", signal)
         await reply.send({"type": "done"})
@@ -114,10 +115,9 @@ class ChimeHandler(MessageHandler):
         return state
 
     async def _report_drop(
-        self, reply: WireReply, signal: str, reserved_at: float, state: TurnState
+        self, reply: WireReply, signal: str, state: TurnState
     ) -> None:
-        """Release the dedup window of a chime nobody heard, and tell the client."""
-        self._chime_dedup.forget(signal, reserved_at)
+        """Tell the client its chime was dropped, so nobody heard it."""
         if state == "pending":
             logger.warning("chime %s was queued, then dropped by a call", signal)
         await reply.send(self._call_line.declined_reply())

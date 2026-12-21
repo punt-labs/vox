@@ -74,6 +74,7 @@ domain = [
     "punt_vox.daemon.conversation_mode.audio_chunk",
     "punt_vox.daemon.conversation_mode.stt_provider",
     "punt_vox.daemon.dedup",
+    "punt_vox.daemon.dedup.once_window",
     "punt_vox.daemon.hook_context_types",
     "punt_vox.daemon.hook_decision_types",
     "punt_vox.daemon.hook_exchanges",

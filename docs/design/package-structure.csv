@@ -246,7 +246,8 @@ src/punt_vox/daemon/daemon.py,daemon,entry,src/punt_vox/daemon/daemon.py
 src/punt_vox/daemon/daemon_lifetime.py,daemon,entry,src/punt_vox/daemon/daemon_lifetime.py
 src/punt_vox/daemon/daemon_settings.py,daemon,adapters,src/punt_vox/daemon/daemon_settings.py
 src/punt_vox/daemon/data_root_boundary.py,daemon,adapters,src/punt_vox/daemon/data_root_boundary.py
-src/punt_vox/daemon/dedup.py,daemon,domain,src/punt_vox/daemon/dedup.py
+src/punt_vox/daemon/dedup/__init__.py,daemon,domain,src/punt_vox/daemon/dedup/__init__.py
+src/punt_vox/daemon/dedup/once_window.py,daemon,domain,src/punt_vox/daemon/dedup/once_window.py
 src/punt_vox/daemon/direct_play.py,daemon,application,src/punt_vox/daemon/direct_play.py
 src/punt_vox/daemon/escaped_error.py,daemon,adapters,src/punt_vox/daemon/escaped_error.py
 src/punt_vox/daemon/fetch_digest.py,daemon,application,src/punt_vox/daemon/fetch_digest.py

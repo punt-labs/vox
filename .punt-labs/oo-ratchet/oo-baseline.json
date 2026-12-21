@@ -2462,12 +2462,22 @@
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
-  "src/punt_vox/daemon/dedup.py": {
+  "src/punt_vox/daemon/dedup/__init__.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 1.0,
-    "max_complexity": 8.0,
-    "avg_complexity": 2.62,
-    "module_size": 101.0,
+    "avg_params": 0.62,
+    "max_complexity": 6.0,
+    "avg_complexity": 2.38,
+    "module_size": 90.0,
+    "init_violations": 0.0,
+    "public_attr_violations": 0.0,
+    "future_annotations": 1.0
+  },
+  "src/punt_vox/daemon/dedup/once_window.py": {
+    "encapsulation_ratio": 1.0,
+    "avg_params": 0.67,
+    "max_complexity": 3.0,
+    "avg_complexity": 1.67,
+    "module_size": 33.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
@@ -5017,14 +5027,14 @@
     "avg_params": 3.0,
     "max_complexity": 4.0,
     "avg_complexity": 2.89,
-    "module_size": 155.0,
+    "module_size": 157.0,
     "init_violations": 0.0,
     "public_attr_violations": 0.0,
     "future_annotations": 1.0
   },
   "src/punt_vox/daemon/system_handlers.py": {
     "encapsulation_ratio": 1.0,
-    "avg_params": 2.25,
+    "avg_params": 2.12,
     "max_complexity": 7.0,
     "avg_complexity": 3.12,
     "module_size": 136.0,

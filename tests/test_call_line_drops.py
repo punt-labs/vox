@@ -554,7 +554,7 @@ def test_an_older_chime_dropped_after_a_replacement_keeps_the_replacement_window
     replacement = dedup.reserve("done")  # 106.0: its window has expired
     assert older is not None
     assert replacement is not None
-    dedup.forget("done", older)  # The older chime is dropped now.
+    older()  # The older chime is dropped now.
     assert dedup.reserve("done") is None  # 107.0: the replacement still holds
 
 
