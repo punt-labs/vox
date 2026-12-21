@@ -165,7 +165,7 @@ class Conversation:
         while True:
             message = Message.from_frame(await Socket.receive(socket))
             kind = message.text("type")
-            event = EventDecoder.decode(kind, message)
+            event = EventDecoder(message).decode(kind)
             if event is None:
                 if trace is not None:
                     trace.record("recv", "ignored_event", {})

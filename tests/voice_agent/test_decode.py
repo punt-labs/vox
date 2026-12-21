@@ -22,12 +22,11 @@ from punt_vox.daemon.voice_agent.events import AgentToolResponse
 )
 def test_tool_ack_rejects_invalid_shape(body: object, diagnostic: str) -> None:
     with pytest.raises(ConvAIError, match=diagnostic):
-        EventDecoder.decode("agent_tool_response", Message(body))
+        EventDecoder(Message(body)).decode("agent_tool_response")
 
 
 def _ack(**fields: object) -> object:
-    return EventDecoder.decode(
-        "agent_tool_response",
+    return EventDecoder(
         Message(
             {
                 "agent_tool_response": {
@@ -38,8 +37,8 @@ def _ack(**fields: object) -> object:
                     **fields,
                 }
             }
-        ),
-    )
+        )
+    ).decode("agent_tool_response")
 
 
 def test_a_system_end_call_ack_is_the_agent_hanging_up() -> None:
@@ -85,8 +84,7 @@ def test_an_ack_with_the_called_flag_absent_is_a_tool_that_ran() -> None:
     supplies the default so that an acknowledgement without it still means
     what the provider means by sending one, a tool that ran.
     """
-    ack = EventDecoder.decode(
-        "agent_tool_response",
+    ack = EventDecoder(
         Message(
             {
                 "agent_tool_response": {
@@ -96,8 +94,8 @@ def test_an_ack_with_the_called_flag_absent_is_a_tool_that_ran() -> None:
                     "tool_type": "system",
                 }
             }
-        ),
-    )
+        )
+    ).decode("agent_tool_response")
     assert ack == AgentToolResponse("end_1", False, "end_call", "system")
     assert isinstance(ack, AgentToolResponse)
     assert ack.is_called
