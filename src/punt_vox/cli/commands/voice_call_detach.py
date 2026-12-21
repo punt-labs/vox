@@ -9,17 +9,17 @@ from typing import TYPE_CHECKING, Final, Self, final
 
 import typer
 
+from punt_vox.cli.commands.voice_call_departure import Departure
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
 
     from punt_vox.cli.commands.voice_call_status import CallStatusView
 
-__all__ = ["STATUS_LOST_CODE", "CallDetach", "DetachSignalError", "StopSignals"]
+__all__ = ["CallDetach", "DetachSignalError", "StopSignals"]
 
 # SIGINT is Python's own KeyboardInterrupt, which the runner turns into a cancel.
 _STOP_SIGNALS: Final = (signal.SIGTERM, signal.SIGHUP)
-_SIGINT_CODE: Final = 128 + signal.SIGINT
-STATUS_LOST_CODE: Final = 3  # Distinct from 1, a call that failed.
 _VERBS: Final = "`vox call status` to check it, `vox call stop` to end it"
 
 
@@ -157,45 +157,45 @@ class CallDetach:
         """Keep *view*, the latest status read of this call."""
         self._last = view
 
-    def leave(self, cause: str, code: int) -> typer.Exit:
+    def leave(self, departure: Departure) -> typer.Exit:
         """Say the call is live, and return the exit to raise."""
         return self._say(
-            f"vox call exited ({cause}); call {self._call_id} is still live in"
-            f" voxd: {_VERBS}",
-            code,
+            departure,
+            f"vox call exited ({departure.cause}); call {self._call_id} is still"
+            f" live in voxd: {_VERBS}",
         )
 
-    def unsure(self, cause: str, code: int) -> typer.Exit:
+    def unsure(self, departure: Departure) -> typer.Exit:
         """Say the call may be live: voxd answered, but not with its status."""
         return self._say(
-            f"vox call exited: {cause}; the call may still be live (call"
+            departure,
+            f"vox call exited: {departure.cause}; the call may still be live (call"
             f" {self._call_id}): {_VERBS}",
-            code,
         )
 
-    def unreachable(self, cause: str, code: int) -> typer.Exit:
+    def unreachable(self, departure: Departure) -> typer.Exit:
         """Say voxd refuses connections, which leaves the call's fate unknown.
 
         voxd stopping closes its port while the call it was ending still winds
         down, so a refusal does not prove the call is gone.
         """
         return self._say(
-            f"vox call exited: {cause}; voxd is unreachable, so this cannot tell"
-            f" what became of call {self._call_id}: run `vox call status` once voxd"
-            " is back",
-            code,
+            departure,
+            f"vox call exited: {departure.cause}; voxd is unreachable, so this"
+            f" cannot tell what became of call {self._call_id}: run `vox call"
+            " status` once voxd is back",
         )
 
-    def unavailable(self, cause: str, code: int) -> typer.Exit:
+    def unavailable(self, departure: Departure) -> typer.Exit:
         """Say the call may be live: the status read failed on a live connection."""
         return self._say(
-            f"vox call exited ({cause}); voxd status unavailable; the call may"
-            f" still be live (call {self._call_id}): {_VERBS}",
-            code,
+            departure,
+            f"vox call exited ({departure.cause}); voxd status unavailable; the"
+            f" call may still be live (call {self._call_id}): {_VERBS}",
         )
 
     def absent(
-        self, cause: str, code: int, *, other_running: bool = False
+        self, departure: Departure, *, other_running: bool = False
     ) -> typer.Exit:
         """Say what a status that names another call, or none, lets this claim.
 
@@ -205,23 +205,24 @@ class CallDetach:
         When *other_running*, another call is the running one, and ``vox call
         stop`` would end that call: no stop is advised.
         """
+        cause = departure.cause
         if other_running:
             return self._say(
+                departure,
                 f"vox call exited ({cause}); call {self._call_id} is not the"
                 " current call: voxd reports another call as running;"
                 " `vox call status` shows it",
-                code,
             )
         if self._placing:
             return self._say(
+                departure,
                 f"vox call exited ({cause}); call {self._call_id} was being placed"
                 f" when this CLI exited; {_VERBS}",
-                code,
             )
         return self._say(
+            departure,
             f"vox call exited ({cause}); voxd does not report call"
             f" {self._call_id} as running",
-            code,
         )
 
     def recovery_interrupted(self, error: DetachSignalError | None) -> typer.Exit:
@@ -230,30 +231,31 @@ class CallDetach:
         *error* is the signal, or None for a Ctrl-C.
         """
         if error is None:
-            return self.unsure("interrupted", _SIGINT_CODE)
-        return self.unsure(error.arrived.name, 128 + error.arrived)
+            return self.unsure(Departure.interrupted())
+        return self.unsure(Departure.signalled(error.arrived))
 
     def interrupted(self) -> typer.Exit:
         """Leave after a Ctrl-C."""
-        return self._depart("interrupted", _SIGINT_CODE)
+        return self._depart(Departure.interrupted())
 
     def signalled(self, error: DetachSignalError) -> typer.Exit:
         """Leave after SIGTERM or SIGHUP, with the shell's 128 + signal status."""
-        return self._depart(error.arrived.name, 128 + error.arrived)
+        return self._depart(Departure.signalled(error.arrived))
 
-    def _depart(self, cause: str, code: int) -> typer.Exit:
+    def _depart(self, departure: Departure) -> typer.Exit:
         """Leave claiming live only when a live status was actually read."""
         last = self._last
         if last is not None and last.running:
-            return self.leave(cause, code)
+            return self.leave(departure)
         return self._say(
-            f"vox call exited ({cause}); call {self._call_id} status unknown: {_VERBS}",
-            code,
+            departure,
+            f"vox call exited ({departure.cause}); call {self._call_id} status"
+            f" unknown: {_VERBS}",
         )
 
     @staticmethod
-    def _say(line: str, code: int) -> typer.Exit:
+    def _say(departure: Departure, line: str) -> typer.Exit:
         # A terminal is mid-way through a rewritten status line: start clean.
         lead = "\r\x1b[K" if sys.stdout.isatty() else ""
         typer.echo(f"{lead}{line}", err=True)
-        return typer.Exit(code)
+        return typer.Exit(departure.code)

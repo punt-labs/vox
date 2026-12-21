@@ -24,6 +24,7 @@ src/punt_vox/cli/commands/voice_call_brief_guard.py,cli,application,src/punt_vox
 src/punt_vox/cli/commands/voice_call_cli.py,cli,application,src/punt_vox/cli/commands/voice_call_cli.py
 src/punt_vox/cli/commands/voice_call_context.py,cli,application,src/punt_vox/cli/commands/voice_call_context.py
 src/punt_vox/cli/commands/voice_call_control.py,cli,application,src/punt_vox/cli/commands/voice_call_control.py
+src/punt_vox/cli/commands/voice_call_departure.py,cli,application,src/punt_vox/cli/commands/voice_call_departure.py
 src/punt_vox/cli/commands/voice_call_detach.py,cli,application,src/punt_vox/cli/commands/voice_call_detach.py
 src/punt_vox/cli/commands/voice_call_flags.py,cli,application,src/punt_vox/cli/commands/voice_call_flags.py
 src/punt_vox/cli/commands/voice_call_follow.py,cli,application,src/punt_vox/cli/commands/voice_call_follow.py
