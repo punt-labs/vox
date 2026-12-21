@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import stat
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, Self, final
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -21,40 +21,45 @@ class DiskFiles:
     symlink with the same text is a different file.
     """
 
-    __slots__ = ()
+    __slots__ = ("_git", "_worktree")
+    _git: RootedGit
+    _worktree: Path
 
-    @staticmethod
-    def hides_edits(git: RootedGit, worktree: Path) -> bool:
+    def __new__(cls, git: RootedGit, worktree: Path) -> Self:
+        """Compare *worktree*'s files with what *git* records for it."""
+        self = super().__new__(cls)
+        self._git = git
+        self._worktree = worktree
+        return self
+
+    def hides_edits(self) -> bool:
         """Check for files told to look unchanged whose content is not the index's.
 
         ``assume-unchanged`` and ``skip-worktree`` keep their edits out of
         status. A skip-worktree file absent from disk (outside a sparse
         checkout's cone) hides nothing.
         """
-        for entry in filter(None, git.output("ls-files", "-v", "-z").split("\0")):
+        for entry in filter(None, self._git.output("ls-files", "-v", "-z").split("\0")):
             tag = entry[0]
             # Assume-unchanged hides a deletion too; a sparse checkout's
             # skip-worktree file is meant to be absent.
             hidden = tag.islower() or tag == "S"
-            if hidden and DiskFiles._differs(
-                git, worktree, entry[2:], gone=tag.islower()
-            ):
+            if hidden and self._differs(entry[2:], gone=tag.islower()):
                 return True
         return False
 
-    @staticmethod
-    def foreign(git: RootedGit, worktree: Path, start: str) -> list[str]:
+    def foreign(self, start: str) -> list[str]:
         """List the files of an unindexed checkout that the launch did not write.
 
         A file is the launch's only when the commit *start* tracks that name
         with the same content and mode, or when it is empty and untracked. A
         tracked name holding other content is someone's edit.
         """
-        tracked = DiskFiles._tracked_blobs(git, start)
+        tracked = self._tracked_blobs(self._git, start)
         return sorted(
-            path.relative_to(worktree).as_posix()
-            for path in DiskFiles._files_in(worktree)
-            if not DiskFiles._launch_wrote(git, tracked, worktree, path)
+            path.relative_to(self._worktree).as_posix()
+            for path in self._files_in(self._worktree)
+            if not self._launch_wrote(tracked, path)
         )
 
     @staticmethod
@@ -68,18 +73,17 @@ class DiskFiles:
         blob = git.output("hash-object", "--no-filters", "--", str(found)).strip()
         return ("100755" if executable else "100644"), blob
 
-    @staticmethod
-    def _differs(git: RootedGit, worktree: Path, path: str, *, gone: bool) -> bool:
+    def _differs(self, path: str, *, gone: bool) -> bool:
         """Check whether the file on disk is anything but what the index holds.
 
         A file missing from disk differs when *gone* says its absence is an
         edit.
         """
-        found = worktree / path
+        found = self._worktree / path
         if not found.exists() and not found.is_symlink():
             return gone
-        mode, staged = git.output("ls-files", "-s", "-z", "--", path).split()[:2]
-        return DiskFiles.blob(git, found) != (mode, staged)
+        mode, staged = self._git.output("ls-files", "-s", "-z", "--", path).split()[:2]
+        return self.blob(self._git, found) != (mode, staged)
 
     @staticmethod
     def _tracked_blobs(git: RootedGit, start: str) -> dict[str, tuple[str, str]]:
@@ -101,22 +105,16 @@ class DiskFiles:
             and path.relative_to(worktree).parts[0] != ".git"
         ]
 
-    @staticmethod
-    def _launch_wrote(
-        git: RootedGit,
-        tracked: dict[str, tuple[str, str]],
-        worktree: Path,
-        path: Path,
-    ) -> bool:
+    def _launch_wrote(self, tracked: dict[str, tuple[str, str]], path: Path) -> bool:
         """Check that the file is exactly what the commit tracks there.
 
         A name the commit tracks must match its blob and mode, so a truncated
         file is an edit. Only an untracked empty regular file is debris; any
         other kind of file (a pipe, a socket) is someone's.
         """
-        name = path.relative_to(worktree).as_posix()
+        name = path.relative_to(self._worktree).as_posix()
         if not path.is_symlink() and not stat.S_ISREG(path.lstat().st_mode):
             return False
         if name not in tracked:
             return not path.is_symlink() and path.stat().st_size == 0
-        return tracked[name] == DiskFiles.blob(git, path)
+        return tracked[name] == self.blob(self._git, path)
